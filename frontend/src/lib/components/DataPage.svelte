@@ -225,9 +225,28 @@
     }
   }
 
+  async function onDatasetEdited() {
+    if (!$activeDatasetId) return;
+    console.log("[datapage] dataset-edited received for", $activeDatasetId);
+    try {
+      await refreshDatasets();
+      meta = await getMeta($activeDatasetId);
+      console.log("[datapage] meta refreshed:", meta.variables.map((v) => v.name));
+      await loadTable($activeDatasetId);
+      console.log("[datapage] perspective table reloaded");
+    } catch (e) {
+      console.error("[datapage] refresh failed", e);
+      error = String(e);
+    }
+  }
+
   $effect(() => {
     window.addEventListener("variables-updated", onVariablesUpdated);
-    return () => window.removeEventListener("variables-updated", onVariablesUpdated);
+    window.addEventListener("dataset-edited", onDatasetEdited);
+    return () => {
+      window.removeEventListener("variables-updated", onVariablesUpdated);
+      window.removeEventListener("dataset-edited", onDatasetEdited);
+    };
   });
 
   const numericVars = $derived(

@@ -511,6 +511,46 @@ class DatasetManager:
             )
         return {"updated": updated, "errors": errors}
 
+    def replace_dataset(self, dataset_id: str, columns: list, rows: list[list]) -> dict:
+        """Replace the dataset wholesale with the spreadsheet's current content.
+
+        Used for structural edits (insert/delete column/row, header renames)
+        made in the Univer sheet. Column names are sanitized and uniquified.
+        """
+        self._validate_id(dataset_id)
+        seen: set[str] = set()
+        final_cols: list[str] = []
+        for col in columns:
+            base = sanitize_table_name(str(col) if col not in (None, "") else "col")
+            name = base
+            i = 2
+            while name in seen:
+                name = f"{base}_{i}"
+                i += 1
+            seen.add(name)
+            final_cols.append(name)
+
+        old_vars = {v["name"]: v for v in self.meta(dataset_id)["variables"]}
+        df = pd.DataFrame(rows, columns=final_cols)
+        tmp = f"__replace_{dataset_id}"
+        self.conn.register("__replace_view", df)
+        try:
+            self.conn.execute(f'CREATE TABLE "{tmp}" AS SELECT * FROM __replace_view')
+        finally:
+            self.conn.unregister("__replace_view")
+        self.conn.execute(f'DROP TABLE "{dataset_id}"')
+        self.conn.execute(f'ALTER TABLE "{tmp}" RENAME TO "{dataset_id}"')
+
+        self.conn.execute("DELETE FROM dataset_vars WHERE dataset_id = ?", [dataset_id])
+        extra = {
+            name: {"label": old_vars[name]["label"]}
+            for name in final_cols
+            if name in old_vars and old_vars[name]["label"] != name
+        }
+        self._sync_var_metadata(dataset_id, extra or None)
+        self._log_op(dataset_id, "replace", "REPLACE DATASET FROM SPREADSHEET.")
+        return self.meta(dataset_id)
+
     def query_arrow(
         self,
         dataset_id: str,

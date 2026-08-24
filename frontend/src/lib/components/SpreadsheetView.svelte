@@ -4,7 +4,7 @@
   import { UniverSheetsCorePreset } from "@univerjs/preset-sheets-core";
   import UniverPresetSheetsCoreEnUS from "@univerjs/preset-sheets-core/locales/en-US";
   import "@univerjs/preset-sheets-core/lib/index.css";
-  import { getWindow, updateCells } from "../api";
+  import { getWindow, replaceDataset, updateCells } from "../api";
 
   let { datasetId }: { datasetId: string } = $props();
 
@@ -15,6 +15,7 @@
   let loadedRows = $state(0);
   let totalRows = $state(0);
   let savedCount = $state(0);
+  let dbg = $state("");
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let univer: any = null;
@@ -26,6 +27,9 @@
     values: Record<number, string | number | boolean | null>;
   }[] = [];
   let saveTimer: ReturnType<typeof setTimeout> | null = null;
+  let structTimer: ReturnType<typeof setTimeout> | null = null;
+  let sheetRows = 0;
+  let sheetCols = 0;
   const OFFSET = 0;
   const WINDOW_LIMIT = 100000;
 
@@ -53,6 +57,7 @@
 
   onDestroy(() => {
     if (saveTimer) clearTimeout(saveTimer);
+    if (structTimer) clearTimeout(structTimer);
     window.removeEventListener("spreadsheet-reload", onReloadEvent);
     univer?.dispose();
   });
@@ -90,13 +95,15 @@
       if (win.columns.length > 0) {
         sheet.getRange(0, 0, 1, nCols).setValues([win.columns]);
         sheet.getRange(0, 0, 1, nCols).setFontWeight("bold");
-        // sheet.getRange(0, 0, 1, nCols).setFontColor("#fafafa");
+        sheet.getRange(0, 0, 1, nCols).setFontColor("#ff2b2b");
         sheet.getRange(0, 0, 1, nCols).setFontSize(13);
       }
       if (nRows > 0) {
         sheet.getRange(1, 0, nRows, nCols).setValues(win.rows);
         // sheet.getRange(1, 0, nRows, nCols).setFontColor("#fafafa");
       }
+      sheetRows = nRows + 1;
+      sheetCols = nCols;
       notice =
         totalRows > loadedRows
           ? `Loaded first ${loadedRows.toLocaleString()} of ${totalRows.toLocaleString()} rows. Edits save to the dataset automatically.`
@@ -109,28 +116,116 @@
   }
 
   function subscribeEdits() {
+    dbg = "listeners attached";
     univerAPI.addEvent(univerAPI.Event.SheetValueChanged, (params: any) => {
       const { effectedRanges, payload } = params;
       const matrix = payload?.value ?? {};
+      console.log("[sheet] SheetValueChanged", {
+        ranges: effectedRanges?.length,
+        matrix,
+      });
+      let structural = false;
       for (const range of effectedRanges) {
         const { startRow, startColumn } = range.getRange();
         for (const [rowKey, rowVals] of Object.entries<Record<number, unknown>>(
           matrix,
         )) {
           const absRow = startRow + Number(rowKey);
-          if (absRow < 1) continue; // header row
           const values: Record<number, string | number | boolean | null> = {};
           for (const [colKey, val] of Object.entries(rowVals)) {
-            values[startColumn + Number(colKey)] = val as string | number | boolean | null;
+            const absCol = startColumn + Number(colKey);
+            // Dimension checks must run for header edits too: a new column's
+            // header lives in row 0 and must widen the synced range.
+            if (absCol >= sheetCols) {
+              sheetCols = absCol + 1;
+              structural = true;
+            }
+            if (absRow >= sheetRows) {
+              sheetRows = absRow + 1;
+              structural = true;
+            }
+            values[absCol] = val as string | number | boolean | null;
+          }
+          if (absRow < 1) {
+            structural = true; // header edited → full sync (column rename)
+            continue;
           }
           const existing = pendingEdits.find((e) => e.row === absRow);
           if (existing) Object.assign(existing.values, values);
           else pendingEdits.push({ row: absRow, values });
         }
       }
-      if (saveTimer) clearTimeout(saveTimer);
-      saveTimer = setTimeout(saveEdits, 900);
+      if (structural) {
+        pendingEdits = [];
+        scheduleFullSync();
+      } else {
+        if (saveTimer) clearTimeout(saveTimer);
+        saveTimer = setTimeout(saveEdits, 900);
+      }
     });
+
+    // Toolbar/context-menu structural commands (insert/delete column/row).
+    univerAPI.onCommandExecuted((cmd: any) => {
+      const id: string = cmd?.id ?? "";
+      console.log("[sheet] command executed:", id);
+      if (/insert-col/.test(id)) {
+        sheetCols += 1;
+        notice = "Structure changed — syncing…";
+        scheduleFullSync();
+      } else if (/delete-col/.test(id)) {
+        sheetCols = Math.max(1, sheetCols - 1);
+        notice = "Structure changed — syncing…";
+        scheduleFullSync();
+      } else if (/insert-row/.test(id)) {
+        sheetRows += 1;
+        notice = "Structure changed — syncing…";
+        scheduleFullSync();
+      } else if (/delete-row/.test(id)) {
+        sheetRows = Math.max(2, sheetRows - 1);
+        notice = "Structure changed — syncing…";
+        scheduleFullSync();
+      }
+    });
+  }
+
+  function scheduleFullSync() {
+    if (structTimer) clearTimeout(structTimer);
+    structTimer = setTimeout(fullSync, 900);
+  }
+
+  async function fullSync() {
+    structTimer = null;
+    console.log("[sheet] fullSync start", { sheetRows, sheetCols });
+    try {
+      const sheet = univerAPI.getActiveWorkbook().getActiveSheet();
+      const maxRow = Math.max(sheetRows, 2);
+      const maxCol = Math.max(sheetCols, 1);
+      const values = sheet.getRange(0, 0, maxRow, maxCol).getValues();
+      const columns = (values[0] ?? []).map((v: unknown) => String(v ?? "col"));
+      console.log("[sheet] fullSync read", {
+        maxRow,
+        maxCol,
+        headerRow: values[0],
+        columns,
+        dataRows: values.length - 1,
+      });
+      const rows = values.slice(1);
+      const meta = await replaceDataset(datasetId, columns, rows);
+      console.log(
+        "[sheet] fullSync replaced -> dataset columns:",
+        meta.variables.map((v) => v.name),
+      );
+      sheetRows = meta.n + 1;
+      sheetCols = Math.max(meta.variables.length, 1);
+      totalRows = meta.n;
+      loadedRows = meta.n;
+      dbg = `synced at ${new Date().toLocaleTimeString()}`;
+      notice = `Structure synced to dataset (${meta.n} rows × ${meta.variables.length} columns).`;
+      window.dispatchEvent(new CustomEvent("dataset-edited"));
+    } catch (e) {
+      console.error("[sheet] fullSync failed", e);
+      error = String(e);
+    }
   }
 
   async function saveEdits() {
@@ -160,7 +255,11 @@
       {totalRows.toLocaleString()} rows · edits auto-save {savedCount > 0
         ? `· ${savedCount} cells saved`
         : ""}
+      {dbg ? ` · ${dbg}` : ""}
     </span>
+    <button class="secondary small" onclick={() => fullSync()}
+      >Sync structure now</button
+    >
     <button class="secondary small" onclick={() => loadDataset()}
       >Reload from dataset</button
     >

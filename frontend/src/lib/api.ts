@@ -114,6 +114,23 @@ export async function updateCells(
   return res.json();
 }
 
+export async function replaceDataset(
+  datasetId: string,
+  columns: string[],
+  rows: (string | number | boolean | null)[][]
+): Promise<DatasetMeta> {
+  const res = await fetch(
+    `${engineBase()}/api/datasets/${encodeURIComponent(datasetId)}/replace`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ columns, rows }),
+    }
+  );
+  if (!res.ok) throw new Error(await errDetail(res));
+  return res.json();
+}
+
 export async function transform(datasetId: string, ops: unknown[]): Promise<DatasetMeta> {
   const res = await fetch(
     `${engineBase()}/api/datasets/${encodeURIComponent(datasetId)}/transform`,

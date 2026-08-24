@@ -85,6 +85,17 @@ def create_app(data_dir=None, legacy_dir=None) -> FastAPI:
         except KeyError as exc:
             raise HTTPException(status_code=404, detail=str(exc))
 
+    @app.post("/api/datasets/{dataset_id}/replace")
+    def datasets_replace(dataset_id: str, body: dict):
+        try:
+            return app.state.datasets.replace_dataset(
+                dataset_id, body.get("columns") or [], body.get("rows") or []
+            )
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+
     @app.post("/api/datasets/{dataset_id}/cells")
     def datasets_cells(dataset_id: str, body: dict):
         try:
