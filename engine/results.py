@@ -1,0 +1,99 @@
+"""Result block model shared by all ported tests.
+
+The engine never returns HTML. Every analysis produces a Result dict of
+typed blocks (text, table, figure, callouts) rendered by the frontend.
+
+Block kinds:
+  text    {"type": "text", "content": str}
+  table   {"type": "table", "title": str, "columns": [{"name", "type", "format"}],
+           "data": [[...]], "footnote": str|None, "style": str|None}
+  figure  {"type": "figure", "title": str, "plotly": dict}
+  info|success|warning|error  {"type": ..., "content": str}
+
+Table cells may be numbers (formatted per column `format`, e.g. ".3f")
+or pre-formatted strings (displayed verbatim).
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+import plotly.graph_objects as go
+
+
+def text(content: str) -> dict[str, Any]:
+    return {"type": "text", "content": content}
+
+
+def table(
+    title: str,
+    columns: list[dict[str, str]],
+    data: list[list[Any]],
+    footnote: str | None = None,
+    style: str | None = "apa",
+) -> dict[str, Any]:
+    return {
+        "type": "table",
+        "title": title,
+        "columns": columns,
+        "data": data,
+        "footnote": footnote,
+        "style": style,
+    }
+
+
+def figure(title: str, fig: go.Figure) -> dict[str, Any]:
+    return {"type": "figure", "title": title, "plotly": fig.to_dict()}
+
+
+def callout(kind: str, content: str) -> dict[str, Any]:
+    return {"type": kind, "content": content}
+
+
+def info(content: str) -> dict[str, Any]:
+    return callout("info", content)
+
+
+def success(content: str) -> dict[str, Any]:
+    return callout("success", content)
+
+
+def warning(content: str) -> dict[str, Any]:
+    return callout("warning", content)
+
+
+def error(content: str) -> dict[str, Any]:
+    return callout("error", content)
+
+
+def result(
+    test_id: str,
+    title: str,
+    blocks: list[dict[str, Any]],
+    dataset_id: str | None = None,
+    syntax: str = "",
+    citations: list[str] | None = None,
+) -> dict[str, Any]:
+    return {
+        "test_id": test_id,
+        "title": title,
+        "dataset_id": dataset_id,
+        "blocks": blocks,
+        "syntax": syntax,
+        "citations": citations or [],
+    }
+
+
+def error_result(test_id: str, message: str) -> dict[str, Any]:
+    return result(
+        test_id,
+        "Error",
+        [error(message)],
+        syntax="",
+    )
+
+
+def format_p_value(p: float) -> str:
+    if p < 0.001:
+        return "p < .001"
+    return f"p = {p:.3f}"

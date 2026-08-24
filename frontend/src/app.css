@@ -1,0 +1,128 @@
+:root {
+  --bg: #14161f;
+  --panel: #1d2130;
+  --panel2: #242a3d;
+  --border: #333a52;
+  --text: #e6e9f2;
+  --muted: #9aa3bd;
+  --accent: #4c78a8;
+  --accent2: #e45756;
+  --green: #59a14f;
+  --amber: #e6a23c;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+  font-size: 14px;
+  height: 100%;
+}
+
+#app {
+  height: 100vh;
+  display: flex;
+}
+
+button,
+select,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+select,
+input[type="number"],
+input[type="text"] {
+  background: var(--panel2);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px 10px;
+  width: 100%;
+}
+
+button {
+  background: var(--accent);
+  border: none;
+  border-radius: 6px;
+  padding: 7px 16px;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+button:hover {
+  filter: brightness(1.15);
+}
+
+button.secondary {
+  background: var(--panel2);
+  border: 1px solid var(--border);
+}
+
+button.ghost {
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+
+label {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+  margin: 10px 0 4px;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+
+.card {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 14px;
+  margin-bottom: 12px;
+}
+
+.block-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.block-table th {
+  text-align: left;
+  border-bottom: 2px solid var(--text);
+  padding: 6px 12px 6px 0;
+}
+
+.block-table td {
+  border-bottom: 1px solid var(--border);
+  padding: 6px 12px 6px 0;
+}
+
+.callout {
+  border-left: 4px solid var(--accent);
+  background: var(--panel);
+  padding: 10px 14px;
+  border-radius: 0 8px 8px 0;
+  margin: 10px 0;
+  white-space: pre-wrap;
+}
+
+.callout.success {
+  border-left-color: var(--green);
+}
+
+.callout.warning {
+  border-left-color: var(--amber);
+}
+
+.callout.error {
+  border-left-color: var(--accent2);
+}

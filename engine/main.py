@@ -1,0 +1,173 @@
+"""Statistics Desktop — Python analysis engine.
+
+FastAPI sidecar hosting DuckDB datasets + statistical computations.
+The chosen port is announced on stdout as "ENGINE_PORT=<port>" for the
+Tauri shell to read (use --auto-port to bind an OS-assigned port).
+
+Run standalone:  python main.py [--port 8765] [--data-dir PATH] [--legacy-dir PATH]
+"""
+
+from __future__ import annotations
+
+import argparse
+import os
+import socket
+from contextlib import asynccontextmanager
+
+import uvicorn
+from fastapi import FastAPI, HTTPException, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import Response
+
+from analyzer import analyze, list_tests
+from datasets import DatasetManager
+
+
+def create_app(data_dir=None, legacy_dir=None) -> FastAPI:
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        app.state.datasets = DatasetManager(data_dir=data_dir, legacy_dir=legacy_dir)
+        yield
+        app.state.datasets.conn.close()
+
+    app = FastAPI(title="Statistics Desktop Engine", version="0.1.0", lifespan=lifespan)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=["*"],
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+
+    @app.get("/health")
+    def health():
+        return {"status": "ok", "datasets": len(app.state.datasets.list_datasets())}
+
+    @app.get("/api/datasets")
+    def datasets_list():
+        return app.state.datasets.list_datasets()
+
+    @app.post("/api/datasets/import")
+    async def datasets_import(file: UploadFile):
+        raw = await file.read()
+        try:
+            return app.state.datasets.import_file(raw, file.filename or "import.csv")
+        except Exception as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+
+    @app.delete("/api/datasets/{dataset_id}")
+    def datasets_delete(dataset_id: str):
+        try:
+            app.state.datasets.delete_dataset(dataset_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+        return {"deleted": dataset_id}
+
+    @app.get("/api/datasets/{dataset_id}/variables")
+    def datasets_variables(dataset_id: str):
+        try:
+            return app.state.datasets.meta(dataset_id)["variables"]
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+
+    @app.put("/api/datasets/{dataset_id}/variables")
+    def datasets_variables_update(dataset_id: str, body: dict):
+        try:
+            return app.state.datasets.update_variables(dataset_id, body.get("variables") or [])
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+
+    @app.get("/api/datasets/{dataset_id}/syntax")
+    def datasets_syntax(dataset_id: str):
+        try:
+            return app.state.datasets.syntax_log(dataset_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+
+    @app.post("/api/datasets/{dataset_id}/transform")
+    def datasets_transform(dataset_id: str, body: dict):
+        try:
+            return app.state.datasets.transform(dataset_id, body.get("ops") or [])
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+
+    @app.get("/api/datasets/{dataset_id}/meta")
+    def datasets_meta(dataset_id: str):
+        try:
+            return app.state.datasets.meta(dataset_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+
+    @app.get("/api/datasets/{dataset_id}/levels")
+    def datasets_levels(dataset_id: str, column: str):
+        try:
+            return {"column": column, "levels": app.state.datasets.levels(dataset_id, column)}
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+
+    @app.get("/api/datasets/{dataset_id}/data")
+    def datasets_data(
+        dataset_id: str,
+        columns: str | None = None,
+        offset: int = 0,
+        limit: int | None = None,
+        sort: str | None = None,
+    ):
+        try:
+            cols = [c.strip() for c in columns.split(",")] if columns else None
+            payload = app.state.datasets.query_arrow(
+                dataset_id, columns=cols, offset=offset, limit=limit, sort=sort
+            )
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+        return Response(
+            content=payload,
+            media_type="application/vnd.apache.arrow.stream",
+        )
+
+    @app.get("/api/tests")
+    def tests():
+        return list_tests()
+
+    @app.post("/api/analyze")
+    def analyze_endpoint(spec: dict):
+        test_id = spec.get("test_id")
+        dataset_id = spec.get("dataset_id")
+        params = spec.get("params") or {}
+        if not test_id or not dataset_id:
+            raise HTTPException(status_code=400, detail="test_id and dataset_id are required")
+        return analyze(test_id, dataset_id, params, app.state.datasets)
+
+    return app
+
+
+def bind_random_port() -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Statistics Desktop engine")
+    parser.add_argument("--port", type=int, default=int(os.environ.get("ENGINE_PORT", "8765")))
+    parser.add_argument("--auto-port", action="store_true", help="bind an OS-assigned port and announce it")
+    parser.add_argument("--data-dir", default=os.environ.get("STATSDESKTOP_DATA_DIR"))
+    parser.add_argument("--legacy-dir", default=os.environ.get("STATSDESKTOP_LEGACY_DATASETS"))
+    args = parser.parse_args()
+
+    port = bind_random_port() if args.auto_port else args.port
+    print(f"ENGINE_PORT={port}", flush=True)
+
+    app = create_app(data_dir=args.data_dir, legacy_dir=args.legacy_dir)
+    uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning")
+
+
+if __name__ == "__main__":
+    main()

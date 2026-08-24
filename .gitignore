@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.vite/
+target/
+.venv/
+__pycache__/
+*.pyc
+*.duckdb
+*.log
+.devdata/
+.devbuild.log

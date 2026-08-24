@@ -1,0 +1,50 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "AnalysisResult",
+  "description": "Contract between the Python engine and the frontend. Every analysis returns this.",
+  "type": "object",
+  "required": ["test_id", "title", "blocks", "syntax", "citations"],
+  "properties": {
+    "test_id": { "type": "string" },
+    "title": { "type": "string" },
+    "dataset_id": { "type": ["string", "null"] },
+    "blocks": {
+      "type": "array",
+      "items": { "$ref": "#/definitions/Block" }
+    },
+    "syntax": { "type": "string" },
+    "citations": { "type": "array", "items": { "type": "string" } }
+  },
+  "definitions": {
+    "Column": {
+      "type": "object",
+      "required": ["name", "type"],
+      "properties": {
+        "name": { "type": "string" },
+        "type": { "enum": ["str", "int", "float"] },
+        "format": { "type": "string", "description": "printf-style, e.g. '.3f'" }
+      }
+    },
+    "Block": {
+      "oneOf": [
+        { "type": "object", "required": ["type", "content"],
+          "properties": { "type": { "enum": ["text", "info", "success", "warning", "error"] }, "content": { "type": "string" } } },
+        { "type": "object", "required": ["type", "title", "columns", "data"],
+          "properties": {
+            "type": { "const": "table" },
+            "title": { "type": "string" },
+            "columns": { "type": "array", "items": { "$ref": "#/definitions/Column" } },
+            "data": { "type": "array", "items": { "type": "array" } },
+            "footnote": { "type": ["string", "null"] },
+            "style": { "type": ["string", "null"], "description": "e.g. 'apa'" }
+          } },
+        { "type": "object", "required": ["type", "title", "plotly"],
+          "properties": {
+            "type": { "const": "figure" },
+            "title": { "type": "string" },
+            "plotly": { "type": "object", "description": "Plotly figure dict (data + layout)" }
+          } }
+      ]
+    }
+  }
+}

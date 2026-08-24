@@ -1,0 +1,403 @@
+<script lang="ts">
+  import "@finos/perspective-viewer";
+  import "@finos/perspective-viewer-datagrid";
+  import "@finos/perspective-viewer/dist/css/themes.css";
+  import { init_client } from "@finos/perspective-viewer";
+  import viewerWasmUrl from "@finos/perspective-viewer/dist/wasm/perspective-viewer.wasm?url";
+  import { onMount, tick } from "svelte";
+  import {
+    deleteDataset,
+    getData,
+    getDatasets,
+    getMeta,
+    getSyntax,
+    importFile,
+    transform,
+  } from "../api";
+  import { activeDatasetId } from "../stores";
+  import type { DatasetInfo, DatasetMeta, SyntaxEntry } from "../types";
+  import VariableView from "./VariableView.svelte";
+
+  let datasets = $state<DatasetInfo[]>([]);
+  let meta = $state<DatasetMeta | null>(null);
+  let syntax = $state<SyntaxEntry[]>([]);
+  let tab = $state<"data" | "variables">("data");
+  let loading = $state(false);
+  let error = $state("");
+  let status = $state("");
+  let importBusy = $state(false);
+  let showTransforms = $state(false);
+  let viewerEl = $state<HTMLElement | undefined>(undefined);
+
+  // transform form state
+  let filterExpr = $state("");
+  let computeName = $state("");
+  let computeExpr = $state("");
+  let recodeColumn = $state("");
+  let recodeMapping = $state("");
+  const recodePlaceholder = '{"setosa": "group_a"}';
+  let dropColumns = $state("");
+  let sortColumn = $state("");
+  let sortDir = $state("asc");
+
+  function withTimeout<T>(p: Promise<T>, ms: number, label: string): Promise<T> {
+    let timer: ReturnType<typeof setTimeout>;
+    const timeout = new Promise<never>((_, rej) => {
+      timer = setTimeout(() => rej(new Error(`${label} timed out after ${ms} ms`)), ms);
+    });
+    return Promise.race([p, timeout]).finally(() => clearTimeout(timer));
+  }
+
+  // Idempotent viewer bootstrap: loads the raw .wasm explicitly and registers
+  // the custom elements (deterministic — no self-extracting wasm machinery).
+  let viewerInit: Promise<void> | null = null;
+  function ensureViewer(): Promise<void> {
+    if (!viewerInit) {
+      viewerInit = init_client(fetch(viewerWasmUrl));
+    }
+    return viewerInit;
+  }
+
+  onMount(async () => {
+    try {
+      await refreshDatasets();
+      if (datasets.length > 0 && !$activeDatasetId) {
+        $activeDatasetId = datasets[0].id;
+      }
+      if ($activeDatasetId) await selectDataset($activeDatasetId);
+    } catch (e) {
+      error = String(e);
+    }
+  });
+
+  async function refreshDatasets() {
+    datasets = await getDatasets();
+    if ($activeDatasetId && !datasets.some((d) => d.id === $activeDatasetId)) {
+      $activeDatasetId = null;
+    }
+  }
+
+  async function selectDataset(id: string) {
+    $activeDatasetId = id;
+    meta = await getMeta(id);
+    syntax = await getSyntax(id);
+    await loadTable(id);
+  }
+
+  async function onSelect(e: Event) {
+    const id = (e.target as HTMLSelectElement).value;
+    try {
+      await selectDataset(id);
+    } catch (err) {
+      error = String(err);
+    }
+  }
+
+  async function loadTable(id: string) {
+    loading = true;
+    error = "";
+    try {
+      status = "Fetching data…";
+      const buf = await withTimeout(getData(id, {}), 15000, "data fetch");
+
+      status = "Initializing viewer…";
+      await withTimeout(ensureViewer(), 20000, "viewer init");
+
+      status = "Starting engine worker…";
+      const perspective = (await import("@finos/perspective")).default;
+      const worker = await withTimeout(perspective.worker(), 15000, "engine worker");
+
+      status = "Building table…";
+      const table = await withTimeout(worker.table(new Uint8Array(buf)), 20000, "table init");
+
+      status = "Loading grid…";
+      await withTimeout((viewerEl as any).load(table), 20000, "viewer load");
+      await (viewerEl as any).restore({ plugin: "Datagrid" });
+      status = "";
+    } catch (e) {
+      error = `[${status}] ${e}`;
+    } finally {
+      loading = false;
+    }
+  }
+
+  async function onImport(e: Event) {
+    const input = e.target as HTMLInputElement;
+    const file = input.files?.[0];
+    if (!file) return;
+    importBusy = true;
+    error = "";
+    try {
+      const m = await importFile(file);
+      await refreshDatasets();
+      await selectDataset(m.id);
+    } catch (err) {
+      error = String(err);
+    } finally {
+      importBusy = false;
+      input.value = "";
+    }
+  }
+
+  async function onDelete() {
+    if (!$activeDatasetId) return;
+    try {
+      await deleteDataset($activeDatasetId);
+      $activeDatasetId = null;
+      meta = null;
+      await refreshDatasets();
+    } catch (err) {
+      error = String(err);
+    }
+  }
+
+  async function runTransform(ops: unknown[], label: string) {
+    if (!$activeDatasetId) return;
+    try {
+      await transform($activeDatasetId, ops);
+      await refreshDatasets();
+      await selectDataset($activeDatasetId);
+      status = `${label} applied.`;
+    } catch (err) {
+      error = String(err);
+    }
+  }
+
+  async function onFilter() {
+    if (!filterExpr.trim()) return;
+    await runTransform([{ op: "filter", expr: filterExpr.trim() }], "Filter");
+    filterExpr = "";
+  }
+
+  async function onCompute() {
+    if (!computeName.trim() || !computeExpr.trim()) return;
+    await runTransform(
+      [{ op: "compute", column: computeName.trim(), expr: computeExpr.trim() }],
+      "Compute"
+    );
+    computeName = "";
+    computeExpr = "";
+  }
+
+  async function onRecode() {
+    if (!recodeColumn || !recodeMapping.trim()) return;
+    try {
+      const mapping = JSON.parse(recodeMapping);
+      await runTransform([{ op: "recode", column: recodeColumn, mapping }], "Recode");
+      recodeMapping = "";
+    } catch (err) {
+      error = `Recode mapping must be JSON like {"old": "new"}: ${err}`;
+    }
+  }
+
+  async function onDrop() {
+    if (!dropColumns.trim()) return;
+    const cols = dropColumns.split(",").map((c) => c.trim()).filter(Boolean);
+    await runTransform([{ op: "drop_columns", columns: cols }], "Drop columns");
+    dropColumns = "";
+  }
+
+  async function onSort() {
+    if (!sortColumn) return;
+    await runTransform(
+      [{ op: "sort", columns: [{ col: sortColumn, dir: sortDir }] }],
+      "Sort"
+    );
+  }
+
+  function switchTab(t: "data" | "variables") {
+    tab = t;
+    if (t === "data") {
+      // The viewer stays mounted (hidden via display:none) so its table
+      // survives tab switches; nudge it to recompute its layout.
+      tick().then(() => (viewerEl as any)?.notifyResize?.());
+    }
+  }
+
+  function onVariablesUpdated() {
+    if ($activeDatasetId) {
+      getMeta($activeDatasetId)
+        .then((m) => (meta = m))
+        .catch((e) => (error = String(e)));
+    }
+  }
+
+  $effect(() => {
+    window.addEventListener("variables-updated", onVariablesUpdated);
+    return () => window.removeEventListener("variables-updated", onVariablesUpdated);
+  });
+
+  const numericVars = $derived(
+    (meta?.variables ?? []).filter((v) =>
+      ["DOUBLE", "FLOAT", "REAL", "DECIMAL", "BIGINT", "INTEGER", "INT", "SMALLINT", "TINYINT", "HUGEINT", "UTINYINT", "UINTEGER", "UBIGINT", "USMALLINT"].includes(
+        v.type.toUpperCase()
+      )
+    )
+  );
+</script>
+
+<div class="card">
+  <div style="display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap">
+    <div style="flex: 1; min-width: 220px">
+      <label for="ds-select">Dataset</label>
+      <select id="ds-select" value={$activeDatasetId ?? ""} onchange={onSelect}>
+        {#each datasets as d (d.id)}
+          <option value={d.id}>{d.label} ({d.n.toLocaleString()} rows)</option>
+        {/each}
+      </select>
+    </div>
+    <div>
+      <label for="import-file">Import CSV / XLSX / SAV</label>
+      <input
+        id="import-file"
+        type="file"
+        accept=".csv,.xlsx,.xlsm,.sav"
+        onchange={onImport}
+        disabled={importBusy}
+      />
+    </div>
+    <div>
+      <label>Delete dataset</label>
+      <button class="secondary" onclick={onDelete} disabled={!$activeDatasetId}>Delete</button>
+    </div>
+    <div>
+      <label>Transforms</label>
+      <button class="secondary" onclick={() => (showTransforms = !showTransforms)}>
+        {showTransforms ? "Hide" : "Show"} transform tools
+      </button>
+    </div>
+  </div>
+
+  <div style="display: flex; gap: 8px; margin: 14px 0 0">
+    <button
+      class="secondary"
+      class:active-tab={tab === "data"}
+      onclick={() => switchTab("data")}
+    >
+      Data View
+    </button>
+    <button
+      class="secondary"
+      class:active-tab={tab === "variables"}
+      onclick={() => switchTab("variables")}
+    >
+      Variable View
+    </button>
+  </div>
+
+  {#if error}
+    <div class="callout error">{error}</div>
+  {/if}
+  {#if loading && tab === "data"}
+    <div class="callout">{status}</div>
+  {/if}
+</div>
+
+{#if showTransforms}
+  <div class="card">
+    <h3>Transform Tools</h3>
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px">
+      <div>
+        <label for="tf-filter">Filter cases (SQL WHERE expression)</label>
+        <input id="tf-filter" type="text" bind:value={filterExpr} placeholder='species = "setosa"' />
+        <div style="margin-top: 8px">
+          <button onclick={onFilter}>Apply filter</button>
+        </div>
+      </div>
+      <div>
+        <label for="tf-cname">Compute variable — name</label>
+        <input id="tf-cname" type="text" bind:value={computeName} placeholder="sepal_ratio" />
+        <label for="tf-cexpr">Expression</label>
+        <input
+          id="tf-cexpr"
+          type="text"
+          bind:value={computeExpr}
+          placeholder="sepal_length / sepal_width"
+        />
+        <div style="margin-top: 8px">
+          <button onclick={onCompute}>Compute</button>
+        </div>
+      </div>
+      <div>
+        <label for="tf-rcol">Recode — column</label>
+        <select id="tf-rcol" bind:value={recodeColumn}>
+          <option value="">Select…</option>
+          {#each meta?.variables ?? [] as v (v.name)}
+            <option value={v.name}>{v.name}</option>
+          {/each}
+        </select>
+        <label for="tf-rmap">Mapping (JSON)</label>
+        <input
+          id="tf-rmap"
+          type="text"
+          bind:value={recodeMapping}
+          placeholder={recodePlaceholder}
+        />
+        <div style="margin-top: 8px">
+          <button onclick={onRecode}>Recode</button>
+        </div>
+      </div>
+      <div>
+        <label for="tf-drop">Drop columns (comma-separated)</label>
+        <input id="tf-drop" type="text" bind:value={dropColumns} placeholder="col_a, col_b" />
+        <div style="margin-top: 8px">
+          <button onclick={onDrop}>Drop</button>
+        </div>
+      </div>
+      <div>
+        <label for="tf-sort">Sort by column</label>
+        <div style="display: flex; gap: 8px">
+          <select id="tf-sort" bind:value={sortColumn} style="flex: 1">
+            <option value="">Select…</option>
+            {#each numericVars as v (v.name)}
+              <option value={v.name}>{v.name}</option>
+            {/each}
+          </select>
+          <select bind:value={sortDir} style="width: 90px">
+            <option value="asc">Asc</option>
+            <option value="desc">Desc</option>
+          </select>
+        </div>
+        <div style="margin-top: 8px">
+          <button onclick={onSort}>Sort</button>
+        </div>
+      </div>
+    </div>
+  </div>
+{/if}
+
+<div style="display: {tab === 'data' ? 'block' : 'none'}">
+  <perspective-viewer
+    bind:this={viewerEl}
+    style="height: 60vh; width: 100%"
+  ></perspective-viewer>
+  {#if meta && meta.n > 500000}
+    <div class="callout warning">
+      Showing first 500,000 rows. Server-side paging for larger datasets lands in Phase 1 grid spike.
+    </div>
+  {/if}
+</div>
+{#if tab === "variables" && meta}
+  <VariableView datasetId={meta.id} variables={meta.variables} />
+{/if}
+
+{#if syntax.length > 0}
+  <details class="card">
+    <summary>Syntax log ({syntax.length} commands)</summary>
+    <pre>{syntax.map((s) => s.syntax).join("\n")}</pre>
+  </details>
+{/if}
+
+<style>
+  .active-tab {
+    border-color: var(--accent);
+    color: var(--text);
+    background: var(--panel2);
+  }
+
+  pre {
+    font-family: Consolas, monospace;
+    font-size: 13px;
+    white-space: pre-wrap;
+  }
+</style>

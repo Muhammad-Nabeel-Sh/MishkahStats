@@ -1,0 +1,142 @@
+import type { DatasetInfo, DatasetMeta, Result, SyntaxEntry, TestInfo, VariableInfo } from "./types";
+
+function engineBase(): string {
+  const injected = window.__ENGINE__;
+  if (injected?.baseUrl) return injected.baseUrl.replace(/\/$/, "");
+  return "http://127.0.0.1:8765";
+}
+
+async function getJSON<T>(path: string): Promise<T> {
+  const res = await fetch(`${engineBase()}${path}`);
+  if (!res.ok) {
+    throw new Error(`GET ${path} failed (${res.status}): ${await errDetail(res)}`);
+  }
+  return res.json();
+}
+
+async function errDetail(res: Response): Promise<string> {
+  try {
+    const body = await res.json();
+    return body.detail ?? JSON.stringify(body);
+  } catch {
+    return res.statusText;
+  }
+}
+
+// ----------------------------------------------------------------------
+// datasets
+// ----------------------------------------------------------------------
+
+export function getDatasets(): Promise<DatasetInfo[]> {
+  return getJSON("/api/datasets");
+}
+
+export function getMeta(datasetId: string): Promise<DatasetMeta> {
+  return getJSON(`/api/datasets/${encodeURIComponent(datasetId)}/meta`);
+}
+
+export function deleteDataset(datasetId: string): Promise<{ deleted: string }> {
+  return fetch(`${engineBase()}/api/datasets/${encodeURIComponent(datasetId)}`, {
+    method: "DELETE",
+  }).then(async (res) => {
+    if (!res.ok) throw new Error(await errDetail(res));
+    return res.json();
+  });
+}
+
+export async function importFile(file: File): Promise<DatasetMeta> {
+  const form = new FormData();
+  form.append("file", file);
+  const res = await fetch(`${engineBase()}/api/datasets/import`, {
+    method: "POST",
+    body: form,
+  });
+  if (!res.ok) throw new Error(await errDetail(res));
+  return res.json();
+}
+
+export async function getVariables(datasetId: string): Promise<VariableInfo[]> {
+  return getJSON(`/api/datasets/${encodeURIComponent(datasetId)}/variables`);
+}
+
+export async function updateVariables(
+  datasetId: string,
+  variables: { name: string; label: string; measure: string }[]
+): Promise<DatasetMeta> {
+  const res = await fetch(
+    `${engineBase()}/api/datasets/${encodeURIComponent(datasetId)}/variables`,
+    {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ variables }),
+    }
+  );
+  if (!res.ok) throw new Error(await errDetail(res));
+  return res.json();
+}
+
+export function getSyntax(datasetId: string): Promise<SyntaxEntry[]> {
+  return getJSON(`/api/datasets/${encodeURIComponent(datasetId)}/syntax`);
+}
+
+export async function transform(datasetId: string, ops: unknown[]): Promise<DatasetMeta> {
+  const res = await fetch(
+    `${engineBase()}/api/datasets/${encodeURIComponent(datasetId)}/transform`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ops }),
+    }
+  );
+  if (!res.ok) throw new Error(await errDetail(res));
+  return res.json();
+}
+
+// ----------------------------------------------------------------------
+// data access (Arrow — never JSON for grid data)
+// ----------------------------------------------------------------------
+
+export function getLevels(datasetId: string, column: string): Promise<{ column: string; levels: unknown[] }> {
+  return getJSON(
+    `/api/datasets/${encodeURIComponent(datasetId)}/levels?column=${encodeURIComponent(column)}`
+  );
+}
+
+export async function getData(datasetId: string, opts?: {
+  columns?: string[];
+  offset?: number;
+  limit?: number;
+}): Promise<ArrayBuffer> {
+  const params = new URLSearchParams();
+  if (opts?.columns) params.set("columns", opts.columns.join(","));
+  if (opts?.offset != null) params.set("offset", String(opts.offset));
+  if (opts?.limit != null) params.set("limit", String(opts.limit));
+  const qs = params.toString();
+  const res = await fetch(
+    `${engineBase()}/api/datasets/${encodeURIComponent(datasetId)}/data${qs ? `?${qs}` : ""}`
+  );
+  if (!res.ok) throw new Error(`GET data failed (${res.status}): ${await errDetail(res)}`);
+  return res.arrayBuffer();
+}
+
+// ----------------------------------------------------------------------
+// analysis
+// ----------------------------------------------------------------------
+
+export function getTests(): Promise<TestInfo[]> {
+  return getJSON("/api/tests");
+}
+
+export async function analyze(spec: {
+  test_id: string;
+  dataset_id: string;
+  params: Record<string, unknown>;
+}): Promise<Result> {
+  const res = await fetch(`${engineBase()}/api/analyze`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(spec),
+  });
+  if (!res.ok) throw new Error(`analyze failed (${res.status}): ${await errDetail(res)}`);
+  return res.json();
+}
