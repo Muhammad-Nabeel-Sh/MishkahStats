@@ -17,11 +17,13 @@
   import { activeDatasetId } from "../stores";
   import type { DatasetInfo, DatasetMeta, SyntaxEntry } from "../types";
   import VariableView from "./VariableView.svelte";
+  import SpreadsheetView from "./SpreadsheetView.svelte";
 
   let datasets = $state<DatasetInfo[]>([]);
   let meta = $state<DatasetMeta | null>(null);
   let syntax = $state<SyntaxEntry[]>([]);
-  let tab = $state<"data" | "variables">("data");
+  let tab = $state<"data" | "sheet" | "variables">("data");
+  let sheetMounted = $state(false);
   let loading = $state(false);
   let error = $state("");
   let status = $state("");
@@ -157,6 +159,7 @@
       await transform($activeDatasetId, ops);
       await refreshDatasets();
       await selectDataset($activeDatasetId);
+      window.dispatchEvent(new CustomEvent("spreadsheet-reload"));
       status = `${label} applied.`;
     } catch (err) {
       error = String(err);
@@ -205,8 +208,9 @@
     );
   }
 
-  function switchTab(t: "data" | "variables") {
+  function switchTab(t: "data" | "sheet" | "variables") {
     tab = t;
+    if (t === "sheet") sheetMounted = true; // mount lazily so Univer gets a real width
     if (t === "data") {
       // The viewer stays mounted (hidden via display:none) so its table
       // survives tab switches; nudge it to recompute its layout.
@@ -275,6 +279,13 @@
       onclick={() => switchTab("data")}
     >
       Data View
+    </button>
+    <button
+      class="secondary"
+      class:active-tab={tab === "sheet"}
+      onclick={() => switchTab("sheet")}
+    >
+      Spreadsheet
     </button>
     <button
       class="secondary"
@@ -369,6 +380,7 @@
 <div style="display: {tab === 'data' ? 'block' : 'none'}">
   <perspective-viewer
     bind:this={viewerEl}
+    theme="Pro Dark"
     style="height: 60vh; width: 100%"
   ></perspective-viewer>
   {#if meta && meta.n > 500000}
@@ -377,6 +389,11 @@
     </div>
   {/if}
 </div>
+{#if $activeDatasetId && sheetMounted}
+  <div style="display: {tab === 'sheet' ? 'block' : 'none'}">
+    <SpreadsheetView datasetId={$activeDatasetId} />
+  </div>
+{/if}
 {#if tab === "variables" && meta}
   <VariableView datasetId={meta.id} variables={meta.variables} />
 {/if}

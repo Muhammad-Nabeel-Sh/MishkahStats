@@ -78,6 +78,22 @@ def create_app(data_dir=None, legacy_dir=None) -> FastAPI:
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc))
 
+    @app.get("/api/datasets/{dataset_id}/window")
+    def datasets_window(dataset_id: str, limit: int = 100000, offset: int = 0):
+        try:
+            return app.state.datasets.window(dataset_id, limit=limit, offset=offset)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+
+    @app.post("/api/datasets/{dataset_id}/cells")
+    def datasets_cells(dataset_id: str, body: dict):
+        try:
+            return app.state.datasets.update_cells(
+                dataset_id, body.get("edits") or [], offset=body.get("offset") or 0
+            )
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+
     @app.get("/api/datasets/{dataset_id}/syntax")
     def datasets_syntax(dataset_id: str):
         try:

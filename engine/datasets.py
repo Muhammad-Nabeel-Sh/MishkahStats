@@ -453,6 +453,64 @@ class DatasetManager:
             )
         return df
 
+    def window(self, dataset_id: str, limit: int = 100_000, offset: int = 0) -> dict:
+        """Row window for the spreadsheet view (JSON; Arrow later if needed)."""
+        self._validate_id(dataset_id)
+        cols = [row[0] for row in self._describe(dataset_id)]
+        n = self.conn.execute(f'SELECT COUNT(*) FROM "{dataset_id}"').fetchone()[0]
+        col_sql = ", ".join(f'"{c}"' for c in cols)
+        rows = self.conn.execute(
+            f'SELECT {col_sql} FROM "{dataset_id}" LIMIT ? OFFSET ?',
+            [int(limit), int(offset)],
+        ).fetchall()
+        return {
+            "offset": offset,
+            "limit": limit,
+            "total": n,
+            "columns": cols,
+            "rows": [list(r) for r in rows],
+        }
+
+    def update_cells(self, dataset_id: str, edits: list[dict], offset: int = 0) -> dict:
+        """Write spreadsheet edits back to DuckDB by rowid.
+
+        Sheet layout: row 0 = header (column names), data rows start at 1.
+        Dataset row index = sheet_row - 1; duckdb rowid = offset + row index.
+        """
+        self._validate_id(dataset_id)
+        cols = [row[0] for row in self._describe(dataset_id)]
+        updated = 0
+        errors = []
+        for edit in edits:
+            sheet_row = edit.get("row")
+            values = edit.get("values") or {}
+            if sheet_row is None:
+                continue
+            data_row = int(sheet_row) - 1
+            if data_row < 0:
+                continue  # header row: not part of the dataset
+            rowid_val = int(offset) + data_row
+            for col_idx, val in values.items():
+                col_idx = int(col_idx)
+                if not (0 <= col_idx < len(cols)):
+                    errors.append(f"Column index out of range: {col_idx}")
+                    continue
+                col = cols[col_idx]
+                try:
+                    self.conn.execute(
+                        f'UPDATE "{dataset_id}" SET "{col}" = ? WHERE rowid = ?',
+                        [val, rowid_val],
+                    )
+                    updated += 1
+                except Exception as exc:  # type mismatch etc.
+                    errors.append(f"{col}: {exc}")
+        if updated:
+            self._log_op(
+                dataset_id, "edit_cells",
+                f"MODIFY CELLS {updated} VALUE(S) IN DATASET.",
+            )
+        return {"updated": updated, "errors": errors}
+
     def query_arrow(
         self,
         dataset_id: str,

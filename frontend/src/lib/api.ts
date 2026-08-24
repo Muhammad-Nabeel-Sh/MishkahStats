@@ -79,6 +79,41 @@ export function getSyntax(datasetId: string): Promise<SyntaxEntry[]> {
   return getJSON(`/api/datasets/${encodeURIComponent(datasetId)}/syntax`);
 }
 
+export interface DatasetWindow {
+  offset: number;
+  limit: number;
+  total: number;
+  columns: string[];
+  rows: (string | number | boolean | null)[][];
+}
+
+export function getWindow(
+  datasetId: string,
+  limit = 100000,
+  offset = 0
+): Promise<DatasetWindow> {
+  return getJSON(
+    `/api/datasets/${encodeURIComponent(datasetId)}/window?limit=${limit}&offset=${offset}`
+  );
+}
+
+export async function updateCells(
+  datasetId: string,
+  edits: { row: number; values: Record<number, string | number | boolean | null> }[],
+  offset = 0
+): Promise<{ updated: number; errors: string[] }> {
+  const res = await fetch(
+    `${engineBase()}/api/datasets/${encodeURIComponent(datasetId)}/cells`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ edits, offset }),
+    }
+  );
+  if (!res.ok) throw new Error(await errDetail(res));
+  return res.json();
+}
+
 export async function transform(datasetId: string, ops: unknown[]): Promise<DatasetMeta> {
   const res = await fetch(
     `${engineBase()}/api/datasets/${encodeURIComponent(datasetId)}/transform`,

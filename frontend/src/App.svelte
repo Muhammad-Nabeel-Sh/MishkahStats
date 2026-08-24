@@ -44,41 +44,43 @@
   }
 
   aside {
-    width: 170px;
+    width: 230px;
     background: var(--panel);
-    border-right: 1px solid var(--border);
-    padding: 18px 12px;
+    border-right: 1px solid var(--border-soft);
+    padding: 20px 12px;
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 4px;
     flex-shrink: 0;
   }
 
   .brand {
-    font-size: 20px;
+    font-size: 22px;
     font-weight: 700;
     color: var(--accent);
-    margin-bottom: 18px;
-    padding: 0 8px;
+    margin-bottom: 22px;
+    padding: 0 10px;
+    letter-spacing: -0.01em;
   }
 
   .nav-btn {
     background: transparent;
     text-align: left;
-    border-radius: 8px;
-    padding: 9px 12px;
+    border-radius: var(--radius);
+    padding: 9px 14px;
     color: var(--muted);
     font-weight: 500;
+    font-size: 15px;
   }
 
   .nav-btn.active {
-    background: var(--panel2);
+    background: rgba(255, 75, 75, 0.18);
     color: var(--text);
   }
 
   main {
     flex: 1;
     overflow-y: auto;
-    padding: 22px 26px;
+    padding: 26px 32px;
   }
 </style>

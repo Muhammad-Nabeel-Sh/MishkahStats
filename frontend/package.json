@@ -12,7 +12,10 @@
     "@finos/perspective": "^3.0.0",
     "@finos/perspective-viewer": "^3.0.0",
     "@finos/perspective-viewer-datagrid": "^3.0.0",
+    "@fontsource/source-code-pro": "^5.0.0",
+    "@fontsource/source-sans-3": "^5.0.0",
     "@tauri-apps/api": "^2.0.0",
+    "@univerjs/presets": "^0.25.1",
     "plotly.js-dist-min": "^3.0.0"
   },
   "devDependencies": {
