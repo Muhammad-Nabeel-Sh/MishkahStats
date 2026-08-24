@@ -21,7 +21,10 @@
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let univerAPI: any = null;
 
-  let pendingEdits: { row: number; values: Record<number, unknown> }[] = [];
+  let pendingEdits: {
+    row: number;
+    values: Record<number, string | number | boolean | null>;
+  }[] = [];
   let saveTimer: ReturnType<typeof setTimeout> | null = null;
   const OFFSET = 0;
   const WINDOW_LIMIT = 100000;
@@ -83,6 +86,7 @@
 
       sheet.setGridLinesColor("#33363f");
       sheet.setFrozenRows(1);
+      sheet.setDefaultStyle({ ht: 2 }); // center-align cells by default
       if (win.columns.length > 0) {
         sheet.getRange(0, 0, 1, nCols).setValues([win.columns]);
         sheet.getRange(0, 0, 1, nCols).setFontWeight("bold");
@@ -115,9 +119,9 @@
         )) {
           const absRow = startRow + Number(rowKey);
           if (absRow < 1) continue; // header row
-          const values: Record<number, unknown> = {};
+          const values: Record<number, string | number | boolean | null> = {};
           for (const [colKey, val] of Object.entries(rowVals)) {
-            values[startColumn + Number(colKey)] = val;
+            values[startColumn + Number(colKey)] = val as string | number | boolean | null;
           }
           const existing = pendingEdits.find((e) => e.row === absRow);
           if (existing) Object.assign(existing.values, values);

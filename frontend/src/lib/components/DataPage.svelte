@@ -1,5 +1,4 @@
 <script lang="ts">
-  import "@finos/perspective-viewer";
   import "@finos/perspective-viewer-datagrid";
   import "@finos/perspective-viewer/dist/css/themes.css";
   import { init_client } from "@finos/perspective-viewer";
