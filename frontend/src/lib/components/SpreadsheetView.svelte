@@ -30,7 +30,9 @@
     try {
       ({ univer, univerAPI } = createUniver({
         locale: LocaleType.EN_US,
-        locales: { [LocaleType.EN_US]: mergeLocales(UniverPresetSheetsCoreEnUS) },
+        locales: {
+          [LocaleType.EN_US]: mergeLocales(UniverPresetSheetsCoreEnUS),
+        },
         darkMode: true,
         presets: [
           UniverSheetsCorePreset({
@@ -70,7 +72,8 @@
       loadedRows = Math.min(win.rows.length, WINDOW_LIMIT);
 
       const existing = univerAPI.getActiveWorkbook();
-      const workbook = existing ?? univerAPI.createWorkbook({ name: datasetId });
+      const workbook =
+        existing ?? univerAPI.createWorkbook({ name: datasetId });
       if (existing) {
         // replace sheet content: clear then set
       }
@@ -78,22 +81,17 @@
       const nCols = Math.max(win.columns.length, 1);
       const nRows = win.rows.length;
 
-      sheet.setDefaultStyle({
-        cl: { rgb: "#ffffff" },
-        ff: '"Source Sans 3", -apple-system, "Segoe UI", sans-serif',
-        fs: 13,
-      });
       sheet.setGridLinesColor("#33363f");
       sheet.setFrozenRows(1);
       if (win.columns.length > 0) {
         sheet.getRange(0, 0, 1, nCols).setValues([win.columns]);
         sheet.getRange(0, 0, 1, nCols).setFontWeight("bold");
-        sheet.getRange(0, 0, 1, nCols).setFontColor("#fafafa");
+        // sheet.getRange(0, 0, 1, nCols).setFontColor("#fafafa");
         sheet.getRange(0, 0, 1, nCols).setFontSize(13);
       }
       if (nRows > 0) {
         sheet.getRange(1, 0, nRows, nCols).setValues(win.rows);
-        sheet.getRange(1, 0, nRows, nCols).setFontColor("#fafafa");
+        // sheet.getRange(1, 0, nRows, nCols).setFontColor("#fafafa");
       }
       notice =
         totalRows > loadedRows
@@ -112,7 +110,9 @@
       const matrix = payload?.value ?? {};
       for (const range of effectedRanges) {
         const { startRow, startColumn } = range.getRange();
-        for (const [rowKey, rowVals] of Object.entries<Record<number, unknown>>(matrix)) {
+        for (const [rowKey, rowVals] of Object.entries<Record<number, unknown>>(
+          matrix,
+        )) {
           const absRow = startRow + Number(rowKey);
           if (absRow < 1) continue; // header row
           const values: Record<number, unknown> = {};
@@ -153,9 +153,13 @@
   <div class="sheet-toolbar">
     <span class="sheet-title">{datasetId}</span>
     <span class="muted">
-      {totalRows.toLocaleString()} rows · edits auto-save {savedCount > 0 ? `· ${savedCount} cells saved` : ""}
+      {totalRows.toLocaleString()} rows · edits auto-save {savedCount > 0
+        ? `· ${savedCount} cells saved`
+        : ""}
     </span>
-    <button class="secondary small" onclick={() => loadDataset()}>Reload from dataset</button>
+    <button class="secondary small" onclick={() => loadDataset()}
+      >Reload from dataset</button
+    >
   </div>
   {#if error}
     <div class="callout error" style="margin: 10px">{error}</div>
@@ -164,7 +168,9 @@
     <div class="callout" style="margin: 10px">Loading spreadsheet…</div>
   {/if}
   {#if notice && !busy}
-    <div class="callout info" style="margin: 10px; font-size: 13px">{notice}</div>
+    <div class="callout info" style="margin: 10px; font-size: 13px">
+      {notice}
+    </div>
   {/if}
   <div class="univer-container" bind:this={containerEl}></div>
 </div>
