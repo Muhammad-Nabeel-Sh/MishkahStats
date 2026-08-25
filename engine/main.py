@@ -59,6 +59,17 @@ def create_app(data_dir=None, legacy_dir=None) -> FastAPI:
         except Exception as exc:
             raise HTTPException(status_code=400, detail=str(exc))
 
+    @app.post("/api/datasets/{dataset_id}/add_column")
+    def datasets_add_column(dataset_id: str, body: dict):
+        try:
+            return app.state.datasets.add_column(
+                dataset_id, body.get("name") or "", body.get("dtype") or "VARCHAR"
+            )
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+
     @app.post("/api/datasets/{dataset_id}/reset")
     def datasets_reset(dataset_id: str):
         try:

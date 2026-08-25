@@ -291,6 +291,19 @@ class DatasetManager:
         self._bump_version(dataset_id)
         return self.meta(dataset_id)
 
+    def add_column(self, dataset_id: str, name: str, dtype: str = "VARCHAR") -> dict:
+        """Add a new (empty) column to a dataset."""
+        self._validate_id(dataset_id)
+        col = sanitize_table_name(name)
+        if not col or col in self._column_set(dataset_id):
+            raise ValueError(f"Invalid or duplicate column name: {name!r}")
+        duck_type = dtype.upper() if dtype.upper() in ("VARCHAR", "DOUBLE", "BIGINT", "BOOLEAN", "DATE") else "VARCHAR"
+        self.conn.execute(f'ALTER TABLE "{dataset_id}" ADD COLUMN "{col}" {duck_type}')
+        self._sync_var_metadata(dataset_id)
+        self._log_op(dataset_id, "add_variable", f"ADD VARIABLE {col} ({duck_type}).")
+        self._bump_version(dataset_id)
+        return self.meta(dataset_id)
+
     def delete_dataset(self, dataset_id: str):
         self._validate_id(dataset_id)
         self.conn.execute(f'DROP TABLE "{dataset_id}"')

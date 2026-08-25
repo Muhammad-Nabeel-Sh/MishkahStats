@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { updateVariables } from "../api";
+  import { addColumn, removeColumns, updateVariables } from "../api";
   import type { VariableInfo } from "../../types";
 
   let {
@@ -11,6 +11,8 @@
   let busy = $state(false);
   let error = $state("");
   let saved = $state(false);
+  let newVarName = $state("");
+  let newVarType = $state("VARCHAR");
 
   function edit(name: string) {
     const v = variables.find((x) => x.name === name);
@@ -39,6 +41,36 @@
       busy = false;
     }
   }
+
+  async function onAddVariable() {
+    if (!newVarName.trim()) return;
+    busy = true;
+    error = "";
+    try {
+      await addColumn(datasetId, newVarName.trim(), newVarType);
+      newVarName = "";
+      window.dispatchEvent(new CustomEvent("variables-updated"));
+      window.dispatchEvent(new CustomEvent("spreadsheet-reload"));
+    } catch (e) {
+      error = String(e);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function onRemoveVariable(name: string) {
+    busy = true;
+    error = "";
+    try {
+      await removeColumns(datasetId, [name]);
+      window.dispatchEvent(new CustomEvent("variables-updated"));
+      window.dispatchEvent(new CustomEvent("spreadsheet-reload"));
+    } catch (e) {
+      error = String(e);
+    } finally {
+      busy = false;
+    }
+  }
 </script>
 
 <div class="card">
@@ -49,6 +81,26 @@
       <button onclick={save} disabled={busy}>{busy ? "Saving…" : "Save changes"}</button>
     {/if}
   </div>
+
+  <div class="add-row">
+    <input
+      type="text"
+      placeholder="New variable name…"
+      bind:value={newVarName}
+      style="flex: 1"
+    />
+    <select bind:value={newVarType} style="width: 130px">
+      <option value="VARCHAR">Text</option>
+      <option value="DOUBLE">Numeric</option>
+      <option value="BIGINT">Integer</option>
+      <option value="BOOLEAN">Boolean</option>
+      <option value="DATE">Date</option>
+    </select>
+    <button onclick={onAddVariable} disabled={busy || !newVarName.trim()}>
+      {busy ? "…" : "Add variable"}
+    </button>
+  </div>
+
   {#if saved}
     <div class="callout success">Variables saved.</div>
   {/if}
@@ -65,6 +117,7 @@
         <th>Measure</th>
         <th>Value Labels</th>
         <th>Missing</th>
+        <th></th>
       </tr>
     </thead>
     <tbody>
@@ -103,8 +156,31 @@
             {/if}
           </td>
           <td>{v.missing ?? ""}</td>
+          <td>
+            <button
+              class="ghost small"
+              title="Remove variable"
+              onclick={() => onRemoveVariable(v.name)}
+            >
+              Remove
+            </button>
+          </td>
         </tr>
       {/each}
     </tbody>
   </table>
 </div>
+
+<style>
+  .add-row {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    margin: 14px 0 6px;
+  }
+
+  .small {
+    padding: 3px 10px;
+    font-size: 12px;
+  }
+</style>

@@ -157,6 +157,27 @@ export async function resetDataset(datasetId: string): Promise<DatasetMeta> {
   return res.json();
 }
 
+export async function addColumn(
+  datasetId: string,
+  name: string,
+  dtype = "VARCHAR"
+): Promise<DatasetMeta> {
+  const res = await fetch(
+    `${engineBase()}/api/datasets/${encodeURIComponent(datasetId)}/add_column`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name, dtype }),
+    }
+  );
+  if (!res.ok) throw new Error(await errDetail(res));
+  return res.json();
+}
+
+export async function removeColumns(datasetId: string, columns: string[]): Promise<DatasetMeta> {
+  return transform(datasetId, [{ op: "drop_columns", columns }]);
+}
+
 export interface JobInfo {
   status: "running" | "done" | "error";
   result?: Result | null;

@@ -16,6 +16,7 @@
   let totalRows = $state(0);
   let savedCount = $state(0);
   let dbg = $state("");
+  let fullscreen = $state(false);
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let univer: any = null;
@@ -50,6 +51,8 @@
       subscribeEdits();
       loadDataset();
       window.addEventListener("spreadsheet-reload", onReloadEvent);
+      // Capture phase: fires even if the editor stops propagation on bubble.
+      window.addEventListener("keydown", onKeydown, true);
     } catch (e) {
       error = String(e);
     }
@@ -59,8 +62,19 @@
     if (saveTimer) clearTimeout(saveTimer);
     if (structTimer) clearTimeout(structTimer);
     window.removeEventListener("spreadsheet-reload", onReloadEvent);
+    window.removeEventListener("keydown", onKeydown, true);
     univer?.dispose();
   });
+
+  function onKeydown(e: KeyboardEvent) {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+      e.preventDefault();
+      notice = "Saving & syncing structure…";
+      fullSync();
+    } else if (e.key === "Escape" && fullscreen) {
+      fullscreen = false;
+    }
+  }
 
   function onReloadEvent() {
     if (datasetId) loadDataset();
@@ -247,7 +261,11 @@
   }
 </script>
 
-<div class="card" style="padding: 0; overflow: hidden">
+<div
+  class="card"
+  class:fs-host={fullscreen}
+  style="padding: 0; overflow: hidden"
+>
   <div class="sheet-toolbar">
     <span class="sheet-title">{datasetId}</span>
     <span class="muted">
@@ -256,11 +274,18 @@
         : ""}
       {dbg ? ` · ${dbg}` : ""}
     </span>
+    <span class="muted hint">Ctrl+S = save & sync</span>
     <button class="secondary small" onclick={() => fullSync()}
       >Sync structure now</button
     >
     <button class="secondary small" onclick={() => loadDataset()}
       >Reload from dataset</button
+    >
+    <button
+      class="secondary small"
+      onclick={() => (fullscreen = !fullscreen)}
+      title={fullscreen ? "Exit fullscreen (Esc)" : "Fullscreen"}
+      >{fullscreen ? "⤢ Minimize" : "⤡ Maximize"}</button
     >
   </div>
   {#if error}
@@ -304,6 +329,27 @@
   .univer-container {
     height: 62vh;
     width: 100%;
+  }
+
+  .fs-host {
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    background: var(--bg);
+    border: none;
+    border-radius: 0;
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .fs-host .univer-container {
+    height: auto;
+    flex: 1;
+  }
+
+  .hint {
+    margin-left: auto;
   }
 
   .callout.info {

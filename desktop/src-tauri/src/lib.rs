@@ -78,6 +78,31 @@ fn engine_config(state: State<'_, EngineState>) -> Option<EngineConfig> {
     state.config.lock().unwrap().clone()
 }
 
+/// WebView2 reserves Ctrl+S/Ctrl+P/F12 etc. as browser accelerators and
+/// swallows them before the page sees the key. Disable them so in-app
+/// shortcuts (Ctrl+S = save & sync) work like a native editor.
+#[cfg(target_os = "windows")]
+fn disable_browser_accelerators(app: &tauri::AppHandle) {
+    use tauri::Manager;
+    use webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Settings3;
+    use windows::core::Interface;
+
+    for window in app.webview_windows().values() {
+        let _ = window.with_webview(|platform| {
+            let controller = platform.controller();
+            unsafe {
+                if let Ok(core) = controller.CoreWebView2() {
+                    if let Ok(settings) = core.Settings() {
+                        if let Ok(settings3) = settings.cast::<ICoreWebView2Settings3>() {
+                            let _ = settings3.SetAreBrowserAcceleratorKeysEnabled(false);
+                        }
+                    }
+                }
+            }
+        });
+    }
+}
+
 pub fn run() {
     tauri::Builder::default()
         .manage(EngineState {
@@ -86,6 +111,8 @@ pub fn run() {
         })
         .setup(|app| {
             let handle = app.handle().clone();
+            #[cfg(target_os = "windows")]
+            disable_browser_accelerators(&handle);
             match spawn_engine() {
                 Ok((child, config)) => {
                     let state: State<'_, EngineState> = handle.state();
