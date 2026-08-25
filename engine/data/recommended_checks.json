@@ -1,0 +1,645 @@
+{
+  "One-sample t-test": [
+    [
+      "Shapiro-Wilk Test",
+      "Normality Tests",
+      "Verifies the sample follows a normal distribution"
+    ],
+    [
+      "Grubbs' Test",
+      "Outlier Detection Tests",
+      "Detects outliers that could bias the mean"
+    ]
+  ],
+  "One-sample z-test": [
+    [
+      "Shapiro-Wilk Test",
+      "Normality Tests",
+      "Verifies normality (or n ≥ 30 for CLT)"
+    ],
+    [
+      "Grubbs' Test",
+      "Outlier Detection Tests",
+      "Detects outliers that could bias the mean"
+    ]
+  ],
+  "One-sample Wilcoxon Signed-Rank Test": [
+    [
+      "IQR-Based Outlier Detection",
+      "Outlier Detection Tests",
+      "Flags extreme values that may affect ranks"
+    ]
+  ],
+  "Sign Test (One-sample)": [
+    [
+      "IQR-Based Outlier Detection",
+      "Outlier Detection Tests",
+      "Flags extreme values that may affect the sign test"
+    ]
+  ],
+  "Student's t-test (Independent)": [
+    [
+      "Shapiro-Wilk Test",
+      "Normality Tests",
+      "Checks normality within each group"
+    ],
+    [
+      "Levene's Test",
+      "Homogeneity of Variance Tests",
+      "Verifies equal variances between groups"
+    ],
+    [
+      "Grubbs' Test",
+      "Outlier Detection Tests",
+      "Detects outliers within each group"
+    ]
+  ],
+  "Welch's t-test (Independent, Unequal Variances)": [
+    [
+      "Shapiro-Wilk Test",
+      "Normality Tests",
+      "Checks normality within each group"
+    ],
+    [
+      "IQR-Based Outlier Detection",
+      "Outlier Detection Tests",
+      "Detects outliers within each group"
+    ]
+  ],
+  "F-Test for Two Variances": [
+    [
+      "Shapiro-Wilk Test",
+      "Normality Tests",
+      "F-test is sensitive to non-normality"
+    ],
+    [
+      "IQR-Based Outlier Detection",
+      "Outlier Detection Tests",
+      "Outliers inflate variance estimates"
+    ]
+  ],
+  "Equivalence Test (TOST) - Two Independent Samples": [
+    [
+      "Shapiro-Wilk Test",
+      "Normality Tests",
+      "TOST assumes normality for accurate CIs"
+    ],
+    [
+      "Levene's Test",
+      "Homogeneity of Variance Tests",
+      "Equal variances simplify equivalence bounds"
+    ]
+  ],
+  "Yuen's Trimmed t-test": [
+    [
+      "IQR-Based Outlier Detection",
+      "Outlier Detection Tests",
+      "Trimming addresses outliers, but check extent"
+    ]
+  ],
+  "Paired t-test": [
+    [
+      "Shapiro-Wilk Test",
+      "Normality Tests",
+      "Checks normality of paired differences"
+    ],
+    [
+      "IQR-Based Outlier Detection",
+      "Outlier Detection Tests",
+      "Detects extreme paired differences"
+    ]
+  ],
+  "Wilcoxon Signed-Rank Test": [
+    [
+      "IQR-Based Outlier Detection",
+      "Outlier Detection Tests",
+      "Flags extreme rank differences"
+    ]
+  ],
+  "Sign Test (Paired)": [
+    [
+      "IQR-Based Outlier Detection",
+      "Outlier Detection Tests",
+      "Flags extreme differences"
+    ]
+  ],
+  "One-way ANOVA": [
+    [
+      "Shapiro-Wilk Test",
+      "Normality Tests",
+      "Checks normality of residuals"
+    ],
+    [
+      "Levene's Test",
+      "Homogeneity of Variance Tests",
+      "Verifies equal variances across groups"
+    ],
+    [
+      "Rosner's Test",
+      "Outlier Detection Tests",
+      "Detects multiple outliers across groups"
+    ],
+    [
+      "IQR-Based Outlier Detection",
+      "Outlier Detection Tests",
+      "Quick outlier check per group"
+    ]
+  ],
+  "Two-way ANOVA": [
+    [
+      "Shapiro-Wilk Test",
+      "Normality Tests",
+      "Checks normality of residuals"
+    ],
+    [
+      "Levene's Test",
+      "Homogeneity of Variance Tests",
+      "Verifies equal variances across groups"
+    ],
+    [
+      "Rosner's Test",
+      "Outlier Detection Tests",
+      "Detects multiple outliers"
+    ],
+    [
+      "Variance Inflation Factor (VIF)",
+      "Multicollinearity Diagnostics",
+      "Checks multicollinearity among factors/covariates"
+    ]
+  ],
+  "ANCOVA": [
+    [
+      "Shapiro-Wilk Test",
+      "Normality Tests",
+      "Checks normality of residuals"
+    ],
+    [
+      "Levene's Test",
+      "Homogeneity of Variance Tests",
+      "Verifies equal variances across groups"
+    ],
+    [
+      "Variance Inflation Factor (VIF)",
+      "Multicollinearity Diagnostics",
+      "Checks multicollinearity among covariates"
+    ]
+  ],
+  "Repeated Measures ANOVA": [
+    [
+      "Shapiro-Wilk Test",
+      "Normality Tests",
+      "Checks normality of residuals"
+    ],
+    [
+      "IQR-Based Outlier Detection",
+      "Outlier Detection Tests",
+      "Detects within-subject outliers"
+    ]
+  ],
+  "MANOVA": [
+    [
+      "Shapiro-Wilk Test",
+      "Normality Tests",
+      "Checks multivariate normality per group"
+    ],
+    [
+      "Mahalanobis Distance",
+      "Outlier Detection Tests",
+      "Detects multivariate outliers"
+    ],
+    [
+      "Levene's Test",
+      "Homogeneity of Variance Tests",
+      "Verifies equal covariance matrices"
+    ]
+  ],
+  "Simple Linear Regression": [
+    [
+      "Shapiro-Wilk Test",
+      "Normality Tests",
+      "Checks normality of residuals"
+    ],
+    [
+      "Durbin-Watson Test",
+      "Autocorrelation Tests",
+      "Detects autocorrelation in residuals"
+    ],
+    [
+      "Breusch-Pagan Test",
+      "Heteroscedasticity Tests",
+      "Detects non-constant residual variance"
+    ],
+    [
+      "Cook's Distance",
+      "Influence Diagnostics",
+      "Identifies highly influential points"
+    ],
+    [
+      "Leverage / Hat Values",
+      "Influence Diagnostics",
+      "Flags extreme predictor values"
+    ],
+    [
+      "Grubbs' Test",
+      "Outlier Detection Tests",
+      "Detects outliers in residuals"
+    ]
+  ],
+  "Multiple Linear Regression": [
+    [
+      "Shapiro-Wilk Test",
+      "Normality Tests",
+      "Checks normality of residuals"
+    ],
+    [
+      "Durbin-Watson Test",
+      "Autocorrelation Tests",
+      "Detects autocorrelation in residuals"
+    ],
+    [
+      "Breusch-Pagan Test",
+      "Heteroscedasticity Tests",
+      "Detects non-constant residual variance"
+    ],
+    [
+      "White's Test",
+      "Heteroscedasticity Tests",
+      "General heteroscedasticity test"
+    ],
+    [
+      "Variance Inflation Factor (VIF)",
+      "Multicollinearity Diagnostics",
+      "Quantifies multicollinearity among predictors"
+    ],
+    [
+      "Condition Index",
+      "Multicollinearity Diagnostics",
+      "Detects severity of collinearity"
+    ],
+    [
+      "Cook's Distance",
+      "Influence Diagnostics",
+      "Identifies highly influential points"
+    ],
+    [
+      "DFFITS",
+      "Influence Diagnostics",
+      "Measures change in fitted values"
+    ],
+    [
+      "Leverage / Hat Values",
+      "Influence Diagnostics",
+      "Flags extreme predictor values"
+    ],
+    [
+      "Mahalanobis Distance",
+      "Outlier Detection Tests",
+      "Detects multivariate outliers in predictors"
+    ]
+  ],
+  "Logistic Regression": [
+    [
+      "Variance Inflation Factor (VIF)",
+      "Multicollinearity Diagnostics",
+      "Checks multicollinearity among predictors"
+    ],
+    [
+      "Cook's Distance",
+      "Influence Diagnostics",
+      "Identifies influential observations"
+    ],
+    [
+      "Leverage / Hat Values",
+      "Influence Diagnostics",
+      "Flags extreme predictor values"
+    ],
+    [
+      "Mahalanobis Distance",
+      "Outlier Detection Tests",
+      "Detects multivariate outliers in predictors"
+    ]
+  ],
+  "Multinomial Logistic Regression": [
+    [
+      "Variance Inflation Factor (VIF)",
+      "Multicollinearity Diagnostics",
+      "Checks multicollinearity among predictors"
+    ],
+    [
+      "Cook's Distance",
+      "Influence Diagnostics",
+      "Identifies influential observations"
+    ]
+  ],
+  "Ordinal Logistic Regression": [
+    [
+      "Variance Inflation Factor (VIF)",
+      "Multicollinearity Diagnostics",
+      "Checks multicollinearity among predictors"
+    ],
+    [
+      "Cook's Distance",
+      "Influence Diagnostics",
+      "Identifies influential observations"
+    ]
+  ],
+  "Poisson Regression": [
+    [
+      "Variance Inflation Factor (VIF)",
+      "Multicollinearity Diagnostics",
+      "Checks multicollinearity among predictors"
+    ],
+    [
+      "IQR-Based Outlier Detection",
+      "Outlier Detection Tests",
+      "Detects outliers in count data"
+    ]
+  ],
+  "Negative Binomial Regression": [
+    [
+      "Variance Inflation Factor (VIF)",
+      "Multicollinearity Diagnostics",
+      "Checks multicollinearity among predictors"
+    ],
+    [
+      "IQR-Based Outlier Detection",
+      "Outlier Detection Tests",
+      "Detects outliers in count data"
+    ]
+  ],
+  "Pearson Correlation": [
+    [
+      "Shapiro-Wilk Test",
+      "Normality Tests",
+      "Pearson r assumes bivariate normality"
+    ],
+    [
+      "Mahalanobis Distance",
+      "Outlier Detection Tests",
+      "Detects bivariate outliers that inflate/deflate r"
+    ]
+  ],
+  "Point-Biserial Correlation": [
+    [
+      "Shapiro-Wilk Test",
+      "Normality Tests",
+      "Assumes normality of the continuous variable per group"
+    ],
+    [
+      "Levene's Test",
+      "Homogeneity of Variance Tests",
+      "Equal variances across binary groups"
+    ]
+  ],
+  "Chi-Square Test": [
+    [
+      "IQR-Based Outlier Detection",
+      "Outlier Detection Tests",
+      "Unusual patterns in categorical data"
+    ]
+  ],
+  "Chi-Square Test of Independence": [
+    [
+      "IQR-Based Outlier Detection",
+      "Outlier Detection Tests",
+      "Unusual patterns in contingency tables"
+    ]
+  ],
+  "Fisher's Exact Test": [
+    [
+      "IQR-Based Outlier Detection",
+      "Outlier Detection Tests",
+      "Unusual patterns in contingency tables"
+    ]
+  ],
+  "McNemar's Test": [
+    [
+      "IQR-Based Outlier Detection",
+      "Outlier Detection Tests",
+      "Unusual patterns in paired binary data"
+    ]
+  ],
+  "Cochran's Q Test": [
+    [
+      "IQR-Based Outlier Detection",
+      "Outlier Detection Tests",
+      "Unusual patterns across repeated binary measures"
+    ]
+  ],
+  "Two-sample Proportion Test": [
+    [
+      "IQR-Based Outlier Detection",
+      "Outlier Detection Tests",
+      "Unusual patterns in proportion data"
+    ]
+  ],
+  "Kruskal-Wallis Test": [
+    [
+      "Kolmogorov-Smirnov Test",
+      "Normality Tests",
+      "Compares distribution shapes across groups — K-S tests if groups differ in distribution"
+    ],
+    [
+      "IQR-Based Outlier Detection",
+      "Outlier Detection Tests",
+      "Extreme ranks can distort the test"
+    ]
+  ],
+  "Mood's Median Test": [
+    [
+      "IQR-Based Outlier Detection",
+      "Outlier Detection Tests",
+      "Extreme values affect median comparison"
+    ]
+  ],
+  "Friedman Test": [
+    [
+      "IQR-Based Outlier Detection",
+      "Outlier Detection Tests",
+      "Extreme within-subject ranks"
+    ]
+  ],
+  "Cohen's Kappa (Agreement Analysis)": [
+    [
+      "IQR-Based Outlier Detection",
+      "Outlier Detection Tests",
+      "Unusual rating patterns"
+    ]
+  ],
+  "Weighted Kappa": [
+    [
+      "IQR-Based Outlier Detection",
+      "Outlier Detection Tests",
+      "Unusual rating patterns with ordinal weights"
+    ]
+  ],
+  "Fleiss' Kappa": [
+    [
+      "IQR-Based Outlier Detection",
+      "Outlier Detection Tests",
+      "Unusual patterns across multiple raters"
+    ]
+  ],
+  "Bland-Altman Analysis": [
+    [
+      "Shapiro-Wilk Test",
+      "Normality Tests",
+      "Assumes normality of differences for limits of agreement"
+    ],
+    [
+      "IQR-Based Outlier Detection",
+      "Outlier Detection Tests",
+      "Extreme differences bias the limits"
+    ]
+  ],
+  "Cox Proportional Hazards Regression": [
+    [
+      "Variance Inflation Factor (VIF)",
+      "Multicollinearity Diagnostics",
+      "Checks multicollinearity among predictors"
+    ],
+    [
+      "Cook's Distance",
+      "Influence Diagnostics",
+      "Identifies influential observations in Cox model"
+    ]
+  ],
+  "One-way Welch ANOVA": [
+    [
+      "Shapiro-Wilk Test",
+      "Normality Tests",
+      "Checks normality of residuals"
+    ],
+    [
+      "Levene's Test",
+      "Homogeneity of Variance Tests",
+      "Verifies equal variances (Welch's ANOVA is robust to violations)"
+    ],
+    [
+      "IQR-Based Outlier Detection",
+      "Outlier Detection Tests",
+      "Detects outliers within groups"
+    ]
+  ],
+  "Hotelling's T-Squared": [
+    [
+      "Shapiro-Wilk Test",
+      "Normality Tests",
+      "Checks multivariate normality per group"
+    ],
+    [
+      "Mahalanobis Distance",
+      "Outlier Detection Tests",
+      "Detects multivariate outliers"
+    ],
+    [
+      "Levene's Test",
+      "Homogeneity of Variance Tests",
+      "Verifies equal covariance matrices"
+    ]
+  ],
+  "Two-Sample Kolmogorov-Smirnov Test": [
+    [
+      "Kolmogorov-Smirnov Test",
+      "Normality Tests",
+      "Identifies distribution differences between groups"
+    ],
+    [
+      "IQR-Based Outlier Detection",
+      "Outlier Detection Tests",
+      "Detects extreme values affecting distribution shape"
+    ]
+  ],
+  "Jonckheere-Terpstra Test": [
+    [
+      "IQR-Based Outlier Detection",
+      "Outlier Detection Tests",
+      "Extreme ranks can distort ordered trend detection"
+    ]
+  ],
+  "Page Test": [
+    [
+      "IQR-Based Outlier Detection",
+      "Outlier Detection Tests",
+      "Extreme within-subject ranks affect ordered trend"
+    ]
+  ],
+  "Mann-Kendall Trend Test": [
+    [
+      "Durbin-Watson Test",
+      "Autocorrelation Tests",
+      "Checks for serial correlation in residuals after trend removal"
+    ],
+    [
+      "IQR-Based Outlier Detection",
+      "Outlier Detection Tests",
+      "Extreme values can create spurious trends"
+    ]
+  ],
+  "Goodness-of-Fit G-Test": [
+    [
+      "IQR-Based Outlier Detection",
+      "Outlier Detection Tests",
+      "Unusual cell patterns affect the G-statistic"
+    ]
+  ],
+  "Barnard's Exact Test": [
+    [
+      "IQR-Based Outlier Detection",
+      "Outlier Detection Tests",
+      "Unusual patterns in 2x2 tables"
+    ]
+  ],
+  "Boschloo's Exact Test": [
+    [
+      "IQR-Based Outlier Detection",
+      "Outlier Detection Tests",
+      "Unusual patterns in 2x2 tables"
+    ]
+  ],
+  "Stuart-Maxwell Test": [
+    [
+      "IQR-Based Outlier Detection",
+      "Outlier Detection Tests",
+      "Unusual patterns in paired categorical data"
+    ]
+  ],
+  "Gwet's AC1": [
+    [
+      "IQR-Based Outlier Detection",
+      "Outlier Detection Tests",
+      "Unusual rating patterns affect agreement estimates"
+    ]
+  ],
+  "Krippendorff's Alpha": [
+    [
+      "IQR-Based Outlier Detection",
+      "Outlier Detection Tests",
+      "Unusual rating patterns affect reliability estimates"
+    ]
+  ],
+  "Intraclass Correlation Coefficient (ICC)": [
+    [
+      "Shapiro-Wilk Test",
+      "Normality Tests",
+      "Assumes normality of random effects"
+    ],
+    [
+      "IQR-Based Outlier Detection",
+      "Outlier Detection Tests",
+      "Extreme measurements inflate between-subject variance"
+    ]
+  ],
+  "Hosmer-Lemeshow Test": [
+    [
+      "Variance Inflation Factor (VIF)",
+      "Multicollinearity Diagnostics",
+      "Checks multicollinearity among logistic regression predictors"
+    ],
+    [
+      "Cook's Distance",
+      "Influence Diagnostics",
+      "Identifies influential observations affecting model fit"
+    ]
+  ]
+}

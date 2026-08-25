@@ -4,25 +4,38 @@
   import DataPage from "./lib/components/DataPage.svelte";
   import AnalyzePage from "./lib/components/AnalyzePage.svelte";
   import OutputPage from "./lib/components/OutputPage.svelte";
+  import FinderPage from "./lib/components/FinderPage.svelte";
 
-  const nav: { id: Page; label: string }[] = [
-    { id: "data", label: "Data" },
-    { id: "analyze", label: "Analyze" },
-    { id: "output", label: "Output" },
+  const navGroups: { heading: string; items: { id: Page; label: string }[] }[] = [
+    {
+      heading: "Workflow",
+      items: [
+        { id: "data", label: "Data" },
+        { id: "analyze", label: "Analyze" },
+        { id: "output", label: "Output" },
+      ],
+    },
+    {
+      heading: "Reference",
+      items: [{ id: "finder", label: "Test finder" }],
+    },
   ];
 </script>
 
 <div class="shell">
   <aside>
     <div class="brand">Statistics<br />Desktop</div>
-    {#each nav as item (item.id)}
-      <button
-        class:active={$currentPage === item.id}
-        class="nav-btn"
-        onclick={() => currentPage.set(item.id)}
-      >
-        {item.label}
-      </button>
+    {#each navGroups as group (group.heading)}
+      <div class="nav-heading">{group.heading}</div>
+      {#each group.items as item (item.id)}
+        <button
+          class:active={$currentPage === item.id}
+          class="nav-btn"
+          onclick={() => currentPage.set(item.id)}
+        >
+          {item.label}
+        </button>
+      {/each}
     {/each}
   </aside>
   <main>
@@ -30,6 +43,8 @@
       <DataPage />
     {:else if $currentPage === "analyze"}
       <AnalyzePage />
+    {:else if $currentPage === "finder"}
+      <FinderPage />
     {:else}
       <OutputPage />
     {/if}
@@ -76,6 +91,15 @@
   .nav-btn.active {
     background: rgba(255, 75, 75, 0.18);
     color: var(--text);
+  }
+
+  .nav-heading {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+    opacity: 0.7;
+    padding: 16px 14px 4px;
   }
 
   main {

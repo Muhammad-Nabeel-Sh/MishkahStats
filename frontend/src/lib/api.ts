@@ -1,4 +1,13 @@
-import type { DatasetInfo, DatasetMeta, Result, SyntaxEntry, TestInfo, VariableInfo } from "./types";
+import type {
+  DatasetInfo,
+  DatasetMeta,
+  FinderCatalog,
+  FinderMatchResponse,
+  Result,
+  SyntaxEntry,
+  TestInfo,
+  VariableInfo,
+} from "./types";
 
 function engineBase(): string {
   const injected = window.__ENGINE__;
@@ -248,6 +257,27 @@ export async function getData(datasetId: string, opts?: {
 
 export function getTests(): Promise<TestInfo[]> {
   return getJSON("/api/tests");
+}
+
+export function getFinderCatalog(): Promise<FinderCatalog> {
+  return getJSON("/api/finder/catalog");
+}
+
+export async function finderMatch(input: {
+  objective: string;
+  dependent_var: string;
+  independent_var: string;
+  groups: string;
+  relation: string;
+  distribution: string;
+}): Promise<FinderMatchResponse> {
+  const res = await fetch(`${engineBase()}/api/finder/match`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) throw new Error(await errDetail(res));
+  return res.json();
 }
 
 export async function analyze(spec: {

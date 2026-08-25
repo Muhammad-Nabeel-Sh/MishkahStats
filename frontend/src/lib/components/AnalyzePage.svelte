@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { getDatasets, getTests } from "../api";
-  import { activeDatasetId } from "../stores";
+  import { activeDatasetId, pendingTestId } from "../stores";
   import type { DatasetInfo, TestInfo } from "../types";
   import GenericDialog from "./dialogs/GenericDialog.svelte";
 
@@ -16,6 +16,11 @@
       if ($activeDatasetId == null && datasets.length > 0) {
         $activeDatasetId = datasets[0].id;
       }
+      const pending = $pendingTestId;
+      if (pending && tests.some((t) => t.id === pending)) {
+        selectedTestId = pending;
+      }
+      pendingTestId.set(null);
     } catch (e) {
       error = String(e);
     }

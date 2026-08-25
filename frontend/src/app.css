@@ -202,7 +202,7 @@ label {
 
 .callout {
   border-left: 4px solid var(--blue);
-  background: var(--panel);
+  background: rgba(77, 163, 255, 0.08);
   padding: 10px 16px;
   border-radius: 0 var(--radius) var(--radius) 0;
   margin: 10px 0;
@@ -210,16 +210,24 @@ label {
   font-size: 15px;
 }
 
+.callout.info {
+  border-left-color: var(--blue);
+  background: rgba(77, 163, 255, 0.2);
+}
+
 .callout.success {
   border-left-color: var(--green);
+  background: rgba(33, 195, 84, 0.2);
 }
 
 .callout.warning {
   border-left-color: var(--amber);
+  background: rgba(255, 164, 33, 0.08);
 }
 
 .callout.error {
   border-left-color: var(--accent);
+  background: rgba(255, 75, 75, 0.08);
 }
 
 details.card {

@@ -66,7 +66,7 @@
       "table{border-collapse:collapse;margin:10px 0 18px}",
       "th{text-align:left;border-bottom:2px solid #fafafa;padding:6px 14px 6px 0}",
       "td{border-bottom:1px solid #3c3f4a;padding:6px 14px 6px 0}",
-      ".callout{border-left:4px solid #4da3ff;background:#262730;padding:10px 16px;margin:10px 0}",
+      ".callout{border-left:4px solid #4da3ff;background:rgba(77,163,255,0.08);padding:10px 16px;margin:10px 0}",
       ".head{font-size:17px;font-weight:600;margin:22px 0 4px}",
       ".muted{color:#a3a8b8;font-size:12px}",
       "</style></head><body>",

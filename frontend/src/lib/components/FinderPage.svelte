@@ -1,0 +1,432 @@
+<script lang="ts">
+  import { onMount } from "svelte";
+  import { finderMatch, getFinderCatalog } from "../api";
+  import { currentPage, pendingTestId } from "../stores";
+  import type {
+    ConditionalOption,
+    FinderCatalog,
+    FinderDefinition,
+    FinderMatchResponse,
+  } from "../types";
+  import RichText from "./RichText.svelte";
+
+  const OBJECTIVES = [
+    "Comparison",
+    "Association/Correlation",
+    "Prediction",
+    "Diagnostic Accuracy",
+    "Survival Analysis",
+    "Structure Discovery",
+    "Agreement / Reliability",
+    "Trend / Time Series",
+    "Equivalence / Non-inferiority",
+  ];
+  const DV_OPTIONS = [
+    "Binary/Dichotomous",
+    "Categorical",
+    "Ordinal",
+    "Discrete",
+    "Continuous",
+    "Multiple Continuous",
+    "Time-to-event",
+  ];
+  const IV_OPTIONS = [
+    "Binary/Dichotomous",
+    "Categorical",
+    "Ordinal",
+    "Discrete",
+    "Continuous",
+    "Multiple Continuous",
+    "None",
+  ];
+
+  let catalog = $state<FinderCatalog | null>(null);
+  let error = $state("");
+  let view = $state<"finder" | "detail">("finder");
+  let detailName = $state<string | null>(null);
+
+  let objective = $state(OBJECTIVES[0]);
+  let dependentVar = $state(DV_OPTIONS[0]);
+  let independentVar = $state(IV_OPTIONS[0]);
+  let groups = $state("1");
+  let relation = $state("Independent");
+  let distribution = $state("Normal");
+
+  let matchResult = $state<FinderMatchResponse | null>(null);
+  let selectedOption = $state<string>("");
+
+  onMount(async () => {
+    try {
+      catalog = await getFinderCatalog();
+    } catch (e) {
+      error = String(e);
+    }
+  });
+
+  const detail = $derived<FinderDefinition | null>(
+    catalog?.definitions.find((d) => d.name === detailName) ?? null
+  );
+
+  function conditional(): ConditionalOption[] | null {
+    return matchResult?.conditional?.options ?? null;
+  }
+
+  async function find() {
+    error = "";
+    selectedOption = "";
+    try {
+      matchResult = await finderMatch({
+        objective,
+        dependent_var: dependentVar,
+        independent_var: independentVar,
+        groups,
+        relation,
+        distribution,
+      });
+      if (matchResult.conditional) {
+        selectedOption = matchResult.conditional.options[0]?.label ?? "";
+      }
+    } catch (e) {
+      error = String(e);
+    }
+  }
+
+  const shownTests = $derived<string[]>(
+    matchResult && conditional() && selectedOption
+      ? (conditional()!.find((o) => o.label === selectedOption)?.tests ?? [])
+      : (matchResult?.matches ?? [])
+  );
+
+  function openDetail(name: string) {
+    detailName = name;
+    view = "detail";
+  }
+
+  function back() {
+    view = "finder";
+    detailName = null;
+  }
+
+  function runInAnalyze(testId: string | null) {
+    if (!testId) return;
+    pendingTestId.set(testId);
+    currentPage.set("analyze");
+  }
+</script>
+
+<h2>Statistical Test Finder</h2>
+<p class="hint">
+  Select your study characteristics to identify the appropriate statistical test.
+</p>
+
+{#if error}
+  <div class="callout error">{error}</div>
+{/if}
+
+{#if !catalog}
+  <div class="callout">Loading test catalog…</div>
+{:else if view === "detail" && detail}
+  <div class="card">
+    <button class="secondary" onclick={back}>← Back to finder</button>
+    <h3>{detail.name}</h3>
+
+    <div class="detail-grid">
+      <div class="col">
+        {#if detail.core_assumptions}
+          <h4>Core Assumptions</h4>
+          <div class="callout info"><RichText text={detail.core_assumptions} /></div>
+        {/if}
+        {#if detail.explanation}
+          <h4>Explanation</h4>
+          <div class="text-block"><RichText text={detail.explanation} /></div>
+        {/if}
+        {#if detail.formula}
+          <h4>Formulae</h4>
+          <div class="formula"><RichText text={detail.formula} /></div>
+        {/if}
+        {#if detail.decision_rules}
+          <h4>Decision Rules</h4>
+          <div class="callout info"><RichText text={detail.decision_rules} /></div>
+        {/if}
+        {#if detail.interpretation}
+          <h4>Interpretation</h4>
+          <div class="callout success"><RichText text={detail.interpretation} /></div>
+        {/if}
+        {#if detail.post_hoc}
+          <h4>Available Post-Hoc Tests</h4>
+          <div class="callout info">
+            {#each String(detail.post_hoc).split(",") as m}
+              • {m.trim()}<br />
+            {/each}
+          </div>
+        {/if}
+        {#if (catalog.checks[detail.name] ?? []).length > 0}
+          <h4>Recommended Assumption Checks</h4>
+          <div class="check-list">
+            {#each catalog.checks[detail.name] as [diag, cat, desc]}
+              <div class="check-item">
+                <b>{diag}</b>
+                <span class="sub">{cat}</span>
+                <p class="muted">{desc}</p>
+              </div>
+            {/each}
+          </div>
+        {/if}
+      </div>
+      <div class="col">
+        {#if detail.example}
+          <h4>Example</h4>
+          <div class="text-block"><RichText text={detail.example} /></div>
+        {/if}
+        {#if detail.realworld_apps}
+          <h4>Real-world Applications</h4>
+          <div class="callout info"><RichText text={detail.realworld_apps} /></div>
+        {/if}
+        <h4>Run Analysis</h4>
+        {#if detail.test_id}
+          <button onclick={() => runInAnalyze(detail.test_id)}>
+            Open in Analyze ▶
+          </button>
+        {:else}
+          <div class="callout">
+            This test's interactive calculator isn't ported to the desktop app yet.
+          </div>
+        {/if}
+      </div>
+    </div>
+  </div>
+{:else}
+  <div class="wizard-grid">
+    <div class="card">
+      <h3>1. Research Objective</h3>
+      <label for="f-obj">What is your goal?</label>
+      <select id="f-obj" bind:value={objective}>
+        {#each OBJECTIVES as o (o)}
+          <option value={o}>{o}</option>
+        {/each}
+      </select>
+
+      <h3>2. Variables</h3>
+      <label for="f-dv">Dependent variable (outcome / Y)</label>
+      <select id="f-dv" bind:value={dependentVar}>
+        {#each DV_OPTIONS as o (o)}
+          <option value={o}>{o}</option>
+        {/each}
+      </select>
+      <label for="f-iv">Independent variable (predictor / X)</label>
+      <select id="f-iv" bind:value={independentVar}>
+        {#each IV_OPTIONS as o (o)}
+          <option value={o}>{o}</option>
+        {/each}
+      </select>
+
+      <h3>3. Experimental Design</h3>
+      <label for="f-grp">Number of groups</label>
+      <select id="f-grp" bind:value={groups}>
+        <option value="1">1</option>
+        <option value="2">2</option>
+        <option value="More than 2">More than 2</option>
+        <option value="any">any</option>
+      </select>
+      <label for="f-rel">Relationship type</label>
+      <select id="f-rel" bind:value={relation}>
+        <option value="Independent">Independent</option>
+        <option value="Dependent">Dependent</option>
+        <option value="any">any</option>
+      </select>
+      <label for="f-dist">Distribution</label>
+      <select id="f-dist" bind:value={distribution}>
+        <option value="Normal">Normal</option>
+        <option value="Non-normal">Non-normal</option>
+        <option value="any">any</option>
+      </select>
+
+      {#if conditional()}
+        <h3>4. Refine Test Selection</h3>
+        <p class="hint">{matchResult!.conditional!.question}</p>
+        {#each conditional()! as opt (opt.label)}
+          <label class="radio-row">
+            <input
+              type="radio"
+              name="cond"
+              value={opt.label}
+              bind:group={selectedOption}
+            />
+            <span>{opt.label}</span>
+          </label>
+        {/each}
+      {/if}
+
+      <button onclick={find} style="margin-top: 14px">Find My Test</button>
+    </div>
+
+    <div class="card">
+      <h3>Results</h3>
+      {#if matchResult === null}
+        <div class="callout">Results will appear here once you click "Find My Test".</div>
+      {:else if shownTests.length === 0}
+        <div class="callout warning">
+          No matching statistical test found. Try adjusting your selections.
+        </div>
+      {:else}
+        <div class="callout success">Recommended Statistical Test(s):</div>
+        <div class="result-list">
+          {#each shownTests as t (t)}
+            <button class="secondary result-btn" onclick={() => openDetail(t)}>
+              ▶ {t}
+            </button>
+          {/each}
+        </div>
+      {/if}
+    </div>
+  </div>
+
+  <h3 style="margin-top: 24px">All Statistical Tests</h3>
+  <p class="hint">Click on any test name to view it directly.</p>
+  {#each catalog.categories as cat (cat.main + (cat.sub ?? ""))}
+    <h4 class="cat-main">{cat.main}</h4>
+    {#if cat.sub}
+      <p class="cat-sub">{cat.sub}:</p>
+    {/if}
+    <div class="test-list">
+      {#each cat.tests as t (t)}
+        <button class="secondary test-btn" onclick={() => openDetail(t)}>
+          📌 {t}
+        </button>
+      {/each}
+    </div>
+  {/each}
+{/if}
+
+<style>
+  .hint {
+    color: var(--muted);
+    font-size: 14px;
+    margin-top: 4px;
+  }
+
+  .wizard-grid {
+    display: grid;
+    grid-template-columns: minmax(320px, 1fr) minmax(280px, 0.8fr);
+    gap: 18px;
+    align-items: start;
+  }
+
+  label {
+    display: block;
+    font-size: 12px;
+    color: var(--muted);
+    margin: 10px 0 3px;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+  }
+
+  select {
+    width: 100%;
+  }
+
+  .radio-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    font-size: 13px;
+    text-transform: none;
+    letter-spacing: 0;
+    color: var(--text);
+    margin: 6px 0;
+  }
+
+  .radio-row input {
+    margin-top: 2px;
+  }
+
+  .result-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: 10px;
+  }
+
+  .result-btn {
+    text-align: left;
+  }
+
+  .detail-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+    margin-top: 14px;
+  }
+
+  h4 {
+    margin: 16px 0 6px;
+    font-size: 14px;
+    color: var(--accent);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
+  .text-block {
+    font-size: 13.5px;
+    line-height: 1.55;
+    color: var(--text);
+  }
+
+  .formula {
+    background: var(--panel);
+    border: 1px solid var(--border-soft);
+    border-radius: var(--radius);
+    padding: 12px 16px;
+    font-size: 13px;
+    overflow-x: auto;
+  }
+
+  .check-item {
+    border: 1px solid var(--border-soft);
+    border-radius: var(--radius);
+    padding: 8px 12px;
+    margin-bottom: 6px;
+    font-size: 13px;
+  }
+
+  .check-item .sub {
+    margin-left: 8px;
+    font-size: 11px;
+    color: var(--muted);
+    font-style: italic;
+  }
+
+  .check-item p {
+    margin: 4px 0 0;
+    color: var(--muted);
+    font-size: 12px;
+  }
+
+  .muted {
+    color: var(--muted);
+  }
+
+  .cat-main {
+    margin: 18px 0 2px;
+    font-size: 15px;
+    color: var(--text);
+  }
+
+  .cat-sub {
+    color: var(--muted);
+    font-size: 13px;
+    margin: 0 0 6px;
+  }
+
+  .test-list {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+    gap: 6px;
+    margin-bottom: 10px;
+  }
+
+  .test-btn {
+    text-align: left;
+    font-size: 13px;
+  }
+</style>

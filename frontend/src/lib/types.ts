@@ -103,3 +103,57 @@ export interface TestInfo {
   params: Record<string, string>;
   spec?: TestSpec;
 }
+
+// ----------------------------------------------------------------------
+// Test finder
+// ----------------------------------------------------------------------
+
+export interface CheckEntry {
+  name: string;
+  category: string;
+  description: string;
+}
+
+export interface FinderDefinition {
+  name: string;
+  objective: string | string[] | null;
+  dependent_var: string | string[] | null;
+  independent_var: string | string[] | null;
+  groups: string | string[] | null;
+  relation: string | string[] | null;
+  distribution: string | string[] | null;
+  explanation: string | null;
+  example: string | null;
+  formula: string | null;
+  decision_rules: string | null;
+  core_assumptions: string | null;
+  interpretation: string | null;
+  post_hoc: string | null;
+  realworld_apps: string | null;
+  test_id: string | null;
+}
+
+export interface FinderCategory {
+  main: string;
+  sub: string | null;
+  tests: string[];
+}
+
+export interface FinderCatalog {
+  definitions: FinderDefinition[];
+  categories: FinderCategory[];
+  checks: Record<string, [string, string, string][]>;
+}
+
+export interface ConditionalOption {
+  label: string;
+  tests: string[];
+}
+
+export interface FinderMatchResponse {
+  matches: string[];
+  conditional: {
+    question: string;
+    options: ConditionalOption[];
+  } | null;
+}

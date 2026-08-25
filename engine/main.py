@@ -24,6 +24,7 @@ from fastapi.responses import Response
 
 from analyzer import analyze, list_tests
 from datasets import DatasetManager
+from finder import find_matching_tests, get_catalog, get_conditional
 
 
 def create_app(data_dir=None, legacy_dir=None) -> FastAPI:
@@ -216,6 +217,39 @@ def create_app(data_dir=None, legacy_dir=None) -> FastAPI:
     @app.get("/api/tests")
     def tests():
         return list_tests()
+
+    @app.get("/api/finder/catalog")
+    def finder_catalog():
+        from analyzer import TEST_REGISTRY
+
+        titles = {tid: entry["name"] for tid, entry in TEST_REGISTRY.items()}
+        return get_catalog(titles)
+
+    @app.post("/api/finder/match")
+    def finder_match(body: dict):
+        user_input = {
+            "objective": body.get("objective"),
+            "dependent_var": body.get("dependent_var"),
+            "independent_var": body.get("independent_var"),
+            "groups": body.get("groups"),
+            "relation": body.get("relation"),
+            "distribution": body.get("distribution"),
+        }
+        matches = find_matching_tests(user_input)
+        conditional = get_conditional(user_input)
+        if conditional:
+            question, answer_map = conditional
+            return {
+                "matches": matches,
+                "conditional": {
+                    "question": question,
+                    "options": [
+                        {"label": label, "tests": answer_map[label]}
+                        for label in answer_map
+                    ],
+                },
+            }
+        return {"matches": matches, "conditional": None}
 
     @app.post("/api/analyze")
     def analyze_endpoint(spec: dict):
