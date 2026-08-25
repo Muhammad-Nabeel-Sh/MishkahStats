@@ -367,7 +367,7 @@
   }
 
   .text-block {
-    font-size: 13.5px;
+    font-size: 15px;
     line-height: 1.55;
     color: var(--text);
   }
@@ -377,7 +377,7 @@
     border: 1px solid var(--border-soft);
     border-radius: var(--radius);
     padding: 12px 16px;
-    font-size: 13px;
+    font-size: 15px;
     overflow-x: auto;
   }
 
@@ -386,12 +386,12 @@
     border-radius: var(--radius);
     padding: 8px 12px;
     margin-bottom: 6px;
-    font-size: 13px;
+    font-size: 15px;
   }
 
   .check-item .sub {
     margin-left: 8px;
-    font-size: 11px;
+    font-size: 12px;
     color: var(--muted);
     font-style: italic;
   }
@@ -399,7 +399,7 @@
   .check-item p {
     margin: 4px 0 0;
     color: var(--muted);
-    font-size: 12px;
+    font-size: 15px;
   }
 
   .muted {
