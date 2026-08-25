@@ -11,6 +11,8 @@
     getMeta,
     getSyntax,
     importFile,
+    mergeDatasets,
+    resetDataset,
     transform,
   } from "../api";
   import { activeDatasetId } from "../stores";
@@ -41,6 +43,19 @@
   let sortColumn = $state("");
   let sortDir = $state("asc");
 
+  // missing values form state
+  let mvColumn = $state("");
+  let mvStrategy = $state("drop_rows");
+  let mvConstant = $state("");
+
+  // merge form state
+  let mergeRight = $state("");
+  let mergeHow = $state("append");
+  let mergeLeftOn = $state("");
+  let mergeRightOn = $state("");
+  let mergeName = $state("");
+  let mergeRightMeta = $state<DatasetMeta | null>(null);
+
   function withTimeout<T>(p: Promise<T>, ms: number, label: string): Promise<T> {
     let timer: ReturnType<typeof setTimeout>;
     const timeout = new Promise<never>((_, rej) => {
@@ -51,10 +66,21 @@
 
   // Idempotent viewer bootstrap: loads the raw .wasm explicitly and registers
   // the custom elements (deterministic — no self-extracting wasm machinery).
+  // If a hot-reload re-runs the module while the element is still registered
+  // from the previous copy, reuse the existing element instead of throwing.
   let viewerInit: Promise<void> | null = null;
   function ensureViewer(): Promise<void> {
     if (!viewerInit) {
-      viewerInit = init_client(fetch(viewerWasmUrl));
+      viewerInit = init_client(fetch(viewerWasmUrl)).catch((e) => {
+        if (customElements.get("perspective-viewer")) {
+          console.warn(
+            "[viewer] perspective-viewer already registered — reusing existing instance.",
+            e
+          );
+          return;
+        }
+        throw e;
+      });
     }
     return viewerInit;
   }
@@ -152,6 +178,19 @@
     }
   }
 
+  async function onReset() {
+    if (!$activeDatasetId) return;
+    try {
+      await resetDataset($activeDatasetId);
+      await refreshDatasets();
+      await selectDataset($activeDatasetId);
+      window.dispatchEvent(new CustomEvent("spreadsheet-reload"));
+      status = "Dataset reset to original state.";
+    } catch (err) {
+      error = String(err);
+    }
+  }
+
   async function runTransform(ops: unknown[], label: string) {
     if (!$activeDatasetId) return;
     try {
@@ -205,6 +244,51 @@
       [{ op: "sort", columns: [{ col: sortColumn, dir: sortDir }] }],
       "Sort"
     );
+  }
+
+  async function onMissingValues() {
+    if (!mvColumn) return;
+    if (mvStrategy === "drop_rows") {
+      await runTransform([{ op: "drop_na", columns: [mvColumn] }], "Drop missing");
+    } else if (mvStrategy === "constant") {
+      if (mvConstant === "") return;
+      await runTransform(
+        [{ op: "fill_na", column: mvColumn, strategy: "constant", value: mvConstant }],
+        "Fill missing"
+      );
+    } else {
+      await runTransform(
+        [{ op: "fill_na", column: mvColumn, strategy: mvStrategy }],
+        "Fill missing"
+      );
+    }
+  }
+
+  async function onMergeRightChange(e: Event) {
+    mergeRight = (e.target as HTMLSelectElement).value;
+    mergeRightMeta = mergeRight ? await getMeta(mergeRight) : null;
+  }
+
+  async function onMerge() {
+    if (!$activeDatasetId || !mergeRight) return;
+    try {
+      const m = await mergeDatasets({
+        left: $activeDatasetId,
+        right: mergeRight,
+        how: mergeHow as "append" | "join",
+        name: mergeName || undefined,
+        left_on: mergeLeftOn || undefined,
+        right_on: mergeRightOn || undefined,
+      });
+      await refreshDatasets();
+      await selectDataset(m.id);
+      status = `Merged into ${m.id}.`;
+      mergeRight = "";
+      mergeName = "";
+      mergeRightMeta = null;
+    } catch (err) {
+      error = String(err);
+    }
   }
 
   function switchTab(t: "data" | "sheet" | "variables") {
@@ -279,8 +363,11 @@
       />
     </div>
     <div>
-      <label>Delete dataset</label>
-      <button class="secondary" onclick={onDelete} disabled={!$activeDatasetId}>Delete</button>
+      <label>Dataset actions</label>
+      <div style="display: flex; gap: 8px">
+        <button class="secondary" onclick={onReset} disabled={!$activeDatasetId}>Reset to original</button>
+        <button class="secondary" onclick={onDelete} disabled={!$activeDatasetId}>Delete</button>
+      </div>
     </div>
     <div>
       <label>Transforms</label>
@@ -389,6 +476,70 @@
         </div>
         <div style="margin-top: 8px">
           <button onclick={onSort}>Sort</button>
+        </div>
+      </div>
+      <div>
+        <label for="tf-mvcol">Missing values — column</label>
+        <select id="tf-mvcol" bind:value={mvColumn}>
+          <option value="">Select…</option>
+          {#each meta?.variables ?? [] as v (v.name)}
+            <option value={v.name}>{v.name}</option>
+          {/each}
+        </select>
+        <label for="tf-mvstrat">Action</label>
+        <select id="tf-mvstrat" bind:value={mvStrategy}>
+          <option value="drop_rows">Drop rows with missing</option>
+          <option value="mean">Fill with mean</option>
+          <option value="median">Fill with median</option>
+          <option value="constant">Fill with constant</option>
+        </select>
+        {#if mvStrategy === "constant"}
+          <label for="tf-mvconst">Constant</label>
+          <input id="tf-mvconst" type="text" bind:value={mvConstant} placeholder="0 or NA" />
+        {/if}
+        <div style="margin-top: 8px">
+          <button onclick={onMissingValues}>Apply</button>
+        </div>
+      </div>
+      <div>
+        <label for="tf-mright">Merge with dataset</label>
+        <select id="tf-mright" value={mergeRight} onchange={onMergeRightChange}>
+          <option value="">Select…</option>
+          {#each datasets.filter((d) => d.id !== $activeDatasetId) as d (d.id)}
+            <option value={d.id}>{d.label}</option>
+          {/each}
+        </select>
+        <label for="tf-mhow">Mode</label>
+        <select id="tf-mhow" bind:value={mergeHow}>
+          <option value="append">Append rows (union by name)</option>
+          <option value="join">Inner join</option>
+        </select>
+        {#if mergeHow === "join"}
+          <div style="display: flex; gap: 8px">
+            <div style="flex: 1">
+              <label for="tf-mlo">This dataset column</label>
+              <select id="tf-mlo" bind:value={mergeLeftOn}>
+                <option value="">Select…</option>
+                {#each meta?.variables ?? [] as v (v.name)}
+                  <option value={v.name}>{v.name}</option>
+                {/each}
+              </select>
+            </div>
+            <div style="flex: 1">
+              <label for="tf-mro">Other dataset column</label>
+              <select id="tf-mro" bind:value={mergeRightOn}>
+                <option value="">Select…</option>
+                {#each mergeRightMeta?.variables ?? [] as v (v.name)}
+                  <option value={v.name}>{v.name}</option>
+                {/each}
+              </select>
+            </div>
+          </div>
+        {/if}
+        <label for="tf-mname">New dataset name (optional)</label>
+        <input id="tf-mname" type="text" bind:value={mergeName} placeholder="merged_dataset" />
+        <div style="margin-top: 8px">
+          <button onclick={onMerge}>Merge</button>
         </div>
       </div>
     </div>

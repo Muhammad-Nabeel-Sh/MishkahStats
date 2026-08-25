@@ -3,7 +3,7 @@
   import { getDatasets, getTests } from "../api";
   import { activeDatasetId } from "../stores";
   import type { DatasetInfo, TestInfo } from "../types";
-  import IndependentTTest from "./dialogs/IndependentTTest.svelte";
+  import GenericDialog from "./dialogs/GenericDialog.svelte";
 
   let tests = $state<TestInfo[]>([]);
   let datasets = $state<DatasetInfo[]>([]);
@@ -45,10 +45,15 @@
   </div>
 </div>
 
-{#if selectedTestId === "independent_ttest" && $activeDatasetId}
-  <IndependentTTest datasetId={$activeDatasetId} />
-{:else if selectedTestId}
-  <div class="callout">Dialog for "{selectedTestId}" lands in a later phase.</div>
+{#if selectedTestId && $activeDatasetId}
+  {#if tests.find((t) => t.id === selectedTestId)?.spec}
+    <GenericDialog
+      test={tests.find((t) => t.id === selectedTestId)!}
+      datasetId={$activeDatasetId}
+    />
+  {:else}
+    <div class="callout">Dialog for "{selectedTestId}" lands in a later phase.</div>
+  {/if}
 {/if}
 
 <style>

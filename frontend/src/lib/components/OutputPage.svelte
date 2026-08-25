@@ -1,7 +1,11 @@
 <script lang="ts">
-  import { results } from "../stores";
-  import type { Block, Column, Result } from "../types";
+  import { runs } from "../stores";
+  import { analyze } from "../api";
+  import { plotlyPngCache } from "../plotlyCache";
+  import type { Block, Column, RunEntry } from "../types";
   import FigureBlock from "./FigureBlock.svelte";
+
+  let collapsed = $state<Record<string, boolean>>({});
 
   function formatCell(value: string | number, col: Column): string {
     if (typeof value === "string") return value;
@@ -23,75 +27,283 @@
   function isFigure(b: Block): b is Extract<Block, { type: "figure" }> {
     return b.type === "figure";
   }
+
+  function tableTsv(b: Extract<Block, { type: "table" }>): string {
+    const lines = [b.columns.map((c) => c.name).join("\t")];
+    for (const row of b.data) {
+      lines.push(row.map((cell, i) => formatCell(cell, b.columns[i])).join("\t"));
+    }
+    return lines.join("\n");
+  }
+
+  async function copyTsv(b: Extract<Block, { type: "table" }>) {
+    await navigator.clipboard.writeText(tableTsv(b));
+  }
+
+  function scrollToRun(id: string) {
+    document.getElementById(`run-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  async function rerun(entry: RunEntry) {
+    try {
+      const result = await analyze({
+        test_id: entry.testId,
+        dataset_id: entry.datasetId,
+        params: entry.params,
+      });
+      runs.update((r) =>
+        r.map((e) => (e.id === entry.id ? { ...e, ts: Date.now(), result } : e))
+      );
+    } catch (e) {
+      console.error("rerun failed", e);
+    }
+  }
+
+  function exportHtml() {
+    const parts: string[] = [
+      "<html><head><meta charset='utf-8'><style>",
+      "body{font-family:sans-serif;background:#0e1117;color:#fafafa;padding:24px;font-size:14px}",
+      "table{border-collapse:collapse;margin:10px 0 18px}",
+      "th{text-align:left;border-bottom:2px solid #fafafa;padding:6px 14px 6px 0}",
+      "td{border-bottom:1px solid #3c3f4a;padding:6px 14px 6px 0}",
+      ".callout{border-left:4px solid #4da3ff;background:#262730;padding:10px 16px;margin:10px 0}",
+      ".head{font-size:17px;font-weight:600;margin:22px 0 4px}",
+      ".muted{color:#a3a8b8;font-size:12px}",
+      "</style></head><body>",
+    ];
+    for (const entry of $runs) {
+      parts.push(
+        `<div class="head">${entry.result.title}</div>`,
+        `<div class="muted">${entry.datasetId} · ${new Date(entry.ts).toLocaleString()}${entry.result.cached ? " · cached" : ""}</div>`
+      );
+      for (const b of entry.result.blocks) {
+        if (isCallout(b)) {
+          parts.push(`<div class="callout">${escapeHtml(b.content).replace(/\n/g, "<br>")}</div>`);
+        } else if (isTable(b)) {
+          parts.push(`<div class="head">${escapeHtml(b.title)}</div><table>`);
+          parts.push("<tr>" + b.columns.map((c) => `<th>${escapeHtml(c.name)}</th>`).join("") + "</tr>");
+          for (const row of b.data) {
+            parts.push(
+              "<tr>" +
+                row.map((cell, i) => `<td>${escapeHtml(formatCell(cell, b.columns[i]))}</td>`).join("") +
+                "</tr>"
+            );
+          }
+          parts.push("</table>");
+        } else if (isFigure(b)) {
+          const img = plotlyPngCache.get(entry.id + b.title);
+          if (img) {
+            parts.push(`<div class="head">${escapeHtml(b.title)}</div><img src="${img}" style="max-width:700px">`);
+          } else {
+            parts.push(`<div class="head">${escapeHtml(b.title)}</div><div class="muted">(figure not rendered)</div>`);
+          }
+        }
+      }
+    }
+    parts.push("</body></html>");
+    downloadBlob(parts.join(""), "statistics-output.html", "text/html");
+  }
+
+  function escapeHtml(s: string): string {
+    return s
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function downloadBlob(content: string, filename: string, type: string) {
+    const blob = new Blob([content], { type });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
 </script>
 
 <h2>Output</h2>
-{#if $results.length === 0}
+
+{#if $runs.length === 0}
   <div class="callout">No results yet. Run an analysis from the Analyze tab.</div>
+{:else}
+  <div class="output-layout">
+    <div class="tree">
+      <div class="tree-head">
+        Runs ({$runs.length})
+        <button class="ghost small" onclick={exportHtml}>Export HTML</button>
+      </div>
+      {#each $runs as entry (entry.id)}
+        <button
+          class="tree-item"
+          onclick={() => scrollToRun(entry.id)}
+          onfocus={() => scrollToRun(entry.id)}
+        >
+          <span class="tree-title">{entry.result.title}</span>
+          <span class="muted">
+            {entry.datasetId} · {new Date(entry.ts).toLocaleTimeString()}
+            {entry.result.cached ? " · cached" : ""}
+          </span>
+        </button>
+      {/each}
+    </div>
+
+    <div class="stream">
+      {#each $runs as entry (entry.id)}
+        <div id={`run-${entry.id}`} class="run">
+          <div class="result-head">
+            <strong>{entry.result.title}</strong>
+            {#if entry.result.cached}
+              <span class="badge">cached</span>
+            {/if}
+            <span class="muted">
+              {entry.datasetId} · {new Date(entry.ts).toLocaleString()}
+            </span>
+            <span class="spacer"></span>
+            <button class="ghost small" onclick={() => rerun(entry)}>Re-run</button>
+            <button
+              class="ghost small"
+              onclick={() => (collapsed[entry.id] = !collapsed[entry.id])}
+            >
+              {collapsed[entry.id] ? "Expand" : "Collapse"}
+            </button>
+            <button
+              class="ghost small"
+              onclick={() => runs.update((r) => r.filter((x) => x.id !== entry.id))}
+            >
+              Remove
+            </button>
+          </div>
+
+          {#if !collapsed[entry.id]}
+            {#each entry.result.blocks as b, j (`${entry.id}-${j}`)}
+              {#if isCallout(b)}
+                <div class="callout {b.type}">{b.content}</div>
+              {:else if isTable(b)}
+                <div class="card">
+                  <div class="block-head">
+                    <h4>{b.title}</h4>
+                    <button class="ghost small" onclick={() => copyTsv(b)}>Copy TSV</button>
+                  </div>
+                  <table class="block-table">
+                    <thead>
+                      <tr>
+                        {#each b.columns as c (c.name)}
+                          <th>{c.name}</th>
+                        {/each}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {#each b.data as row}
+                        <tr>
+                          {#each row as cell, ci (ci)}
+                            <td>{formatCell(cell, b.columns[ci])}</td>
+                          {/each}
+                        </tr>
+                      {/each}
+                    </tbody>
+                  </table>
+                  {#if b.footnote}
+                    <div class="muted" style="margin-top: 8px">{b.footnote}</div>
+                  {/if}
+                </div>
+              {:else if isFigure(b)}
+                <FigureBlock block={b} cacheKey={`${entry.id}${b.title}`} />
+              {/if}
+            {/each}
+
+            {#if entry.result.syntax}
+              <details class="card">
+                <summary>Syntax</summary>
+                <pre>{entry.result.syntax}</pre>
+              </details>
+            {/if}
+          {/if}
+        </div>
+      {/each}
+    </div>
+  </div>
 {/if}
 
-{#each $results as res, i (i)}
-  <div class="result-head">
-    <strong>{res.title}</strong>
-    {#if res.dataset_id}
-      <span class="muted"> · dataset: {res.dataset_id}</span>
-    {/if}
-    <button
-      class="ghost small"
-      onclick={() => results.update((r) => r.filter((_, j) => j !== i))}
-    >
-      Remove
-    </button>
-  </div>
-
-  {#each res.blocks as b, j (`${i}-${j}`)}
-    {#if isCallout(b)}
-      <div class="callout {b.type}">{b.content}</div>
-    {:else if isTable(b)}
-      <div class="card">
-        <h4>{b.title}</h4>
-        <table class="block-table">
-          <thead>
-            <tr>
-              {#each b.columns as c (c.name)}
-                <th>{c.name}</th>
-              {/each}
-            </tr>
-          </thead>
-          <tbody>
-            {#each b.data as row}
-              <tr>
-                {#each row as cell, ci (ci)}
-                  <td>{formatCell(cell, b.columns[ci])}</td>
-                {/each}
-              </tr>
-            {/each}
-          </tbody>
-        </table>
-        {#if b.footnote}
-          <div class="muted" style="margin-top: 8px">{b.footnote}</div>
-        {/if}
-      </div>
-    {:else if isFigure(b)}
-      <FigureBlock block={b} />
-    {/if}
-  {/each}
-
-  {#if res.syntax}
-    <details class="card">
-      <summary>Syntax</summary>
-      <pre>{res.syntax}</pre>
-    </details>
-  {/if}
-{/each}
-
 <style>
+  .output-layout {
+    display: flex;
+    gap: 18px;
+    align-items: flex-start;
+  }
+
+  .tree {
+    width: 250px;
+    flex-shrink: 0;
+    position: sticky;
+    top: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .tree-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-weight: 600;
+    margin-bottom: 4px;
+  }
+
+  .tree-item {
+    background: var(--panel);
+    border: 1px solid var(--border-soft);
+    border-radius: var(--radius);
+    padding: 8px 12px;
+    text-align: left;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .tree-item:hover {
+    border-color: var(--accent);
+  }
+
+  .tree-title {
+    font-weight: 600;
+    font-size: 13px;
+  }
+
+  .stream {
+    flex: 1;
+    min-width: 0;
+  }
+
+  .run {
+    margin-bottom: 26px;
+  }
+
   .result-head {
     display: flex;
     align-items: center;
     gap: 10px;
-    margin: 18px 0 8px;
+    margin: 6px 0 10px;
     font-size: 16px;
+  }
+
+  .badge {
+    background: rgba(76, 120, 168, 0.25);
+    color: #8fb8e8;
+    border-radius: 20px;
+    padding: 2px 10px;
+    font-size: 11px;
+  }
+
+  .spacer {
+    flex: 1;
+  }
+
+  .block-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
   }
 
   .muted {
@@ -100,13 +312,12 @@
   }
 
   .small {
-    margin-left: auto;
     padding: 4px 10px;
     font-size: 12px;
   }
 
   pre {
-    font-family: Consolas, monospace;
+    font-family: var(--font-mono);
     font-size: 13px;
     white-space: pre-wrap;
   }

@@ -94,6 +94,14 @@ class DatasetManager:
             )
             """
         )
+        self.conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS dataset_versions (
+                dataset_id VARCHAR PRIMARY KEY,
+                version BIGINT
+            )
+            """
+        )
 
     def _register_builtins(self):
         if not self.legacy_dir.is_dir():
@@ -240,9 +248,53 @@ class DatasetManager:
             )
         return {"id": dataset_id, "label": self._label_for(dataset_id), "n": n, "variables": variables}
 
+    def _snapshot_original(self, dataset_id: str):
+        """Save the import-time state so the dataset can be reset later."""
+        snap = f"__orig_{dataset_id}"
+        self.conn.execute(f'DROP TABLE IF EXISTS "{snap}"')
+        self.conn.execute(
+            f'CREATE TABLE "{snap}" AS SELECT * FROM "{dataset_id}"'
+        )
+
+    def reset(self, dataset_id: str) -> dict:
+        """Reset a dataset to its import-time state (or re-read builtin CSV).
+
+        The ops log remains as a record; version bumps so cached results
+        invalidate.
+        """
+        self._validate_id(dataset_id)
+        if dataset_id in self.builtin_names:
+            csv_file = self.legacy_dir / f"{dataset_id}.csv"
+            if not csv_file.exists():
+                raise ValueError(f"Original CSV not found for builtin '{dataset_id}'")
+            self.conn.execute(
+                f'CREATE OR REPLACE TABLE "{dataset_id}" AS SELECT * FROM read_csv_auto(?)',
+                [str(csv_file)],
+            )
+        else:
+            snap = f"__orig_{dataset_id}"
+            has_snap = self.conn.execute(
+                "SELECT COUNT(*) FROM information_schema.tables "
+                "WHERE table_schema = 'main' AND table_name = ?",
+                [snap],
+            ).fetchone()[0]
+            if not has_snap:
+                raise ValueError(
+                    f"No original snapshot for '{dataset_id}' (reset is available "
+                    "for datasets imported after this update)."
+                )
+            self.conn.execute(
+                f'CREATE OR REPLACE TABLE "{dataset_id}" AS SELECT * FROM "{snap}"'
+            )
+        self._sync_var_metadata(dataset_id)
+        self._log_op(dataset_id, "reset", "RESET DATASET TO ORIGINAL STATE.")
+        self._bump_version(dataset_id)
+        return self.meta(dataset_id)
+
     def delete_dataset(self, dataset_id: str):
         self._validate_id(dataset_id)
         self.conn.execute(f'DROP TABLE "{dataset_id}"')
+        self.conn.execute(f'DROP TABLE IF EXISTS "__orig_{dataset_id}"')
         self.conn.execute("DELETE FROM dataset_vars WHERE dataset_id = ?", [dataset_id])
         self.conn.execute("DELETE FROM dataset_ops WHERE dataset_id = ?", [dataset_id])
 
@@ -310,6 +362,7 @@ class DatasetManager:
         finally:
             os.unlink(tmp_path)
         self._log_op(name, "import", f"GET FILE = '{filename}'.")
+        self._snapshot_original(name)
         return self.meta(name)
 
     # ------------------------------------------------------------------
@@ -394,6 +447,51 @@ class DatasetManager:
                 )
                 self._sync_var_metadata(dataset_id)
                 self._log_op(dataset_id, "compute", f"COMPUTE {column} = {expr}.")
+            elif kind == "drop_na":
+                cols = op.get("columns") or [c for c in self._column_set(dataset_id)]
+                missing = [c for c in cols if c not in self._column_set(dataset_id)]
+                if missing:
+                    raise ValueError(f"Unknown columns: {missing}")
+                where = " OR ".join(f'"{c}" IS NULL' for c in cols)
+                self.conn.execute(f'DELETE FROM "{dataset_id}" WHERE {where}')
+                self._log_op(
+                    dataset_id, "drop_na",
+                    f"SELECT IF (NOT MISSING({' '.join(cols)})).",
+                )
+            elif kind == "fill_na":
+                column = op.get("column")
+                strategy = op.get("strategy")
+                value = op.get("value")
+                if column not in self._column_set(dataset_id):
+                    raise ValueError(f"Unknown column: {column}")
+                col_type = {r[0]: r[1] for r in self._describe(dataset_id)}[column].upper()
+                if strategy in ("mean", "median"):
+                    agg = "MEAN" if strategy == "mean" else "MEDIAN"
+                    stat = self.conn.execute(
+                        f'SELECT {agg}(TRY_CAST("{column}" AS DOUBLE)) FROM "{dataset_id}" '
+                        f'WHERE TRY_CAST("{column}" AS DOUBLE) IS NOT NULL'
+                    ).fetchone()[0]
+                    if stat is None:
+                        raise ValueError(
+                            f"Cannot compute {strategy} of column '{column}' (no numeric values)"
+                        )
+                    val = str(stat) if col_type == "VARCHAR" else stat
+                    self.conn.execute(
+                        f'UPDATE "{dataset_id}" SET "{column}" = ? WHERE "{column}" IS NULL',
+                        [val],
+                    )
+                    self._log_op(dataset_id, "fill_na",
+                                 f"MISSING VALUES {column} ({strategy.upper()}).")
+                elif strategy == "constant":
+                    val = str(value) if col_type == "VARCHAR" else value
+                    self.conn.execute(
+                        f'UPDATE "{dataset_id}" SET "{column}" = ? WHERE "{column}" IS NULL',
+                        [val],
+                    )
+                    self._log_op(dataset_id, "fill_na",
+                                 f"MISSING VALUES {column} ({value}).")
+                else:
+                    raise ValueError(f"Bad fill strategy: {strategy}")
             elif kind == "sort":
                 specs = op.get("columns") or []
                 clauses = []
@@ -414,7 +512,65 @@ class DatasetManager:
                 self._log_op(dataset_id, "sort", f"SORT CASES BY {', '.join(clauses)}.")
             else:
                 raise ValueError(f"Unknown transform op: {kind}")
+        self._bump_version(dataset_id)
         return self.meta(dataset_id)
+
+    def merge(self, left: str, right: str, how: str, name: str | None = None,
+              left_on: str | None = None, right_on: str | None = None) -> dict:
+        """Merge two datasets: 'append' (union by name) or 'join' (inner)."""
+        for ds in (left, right):
+            self._validate_id(ds)
+        if how not in ("append", "join"):
+            raise ValueError(f"Bad merge mode: {how}")
+        base = sanitize_table_name(name or f"{left}_{how}_{right}")
+        result = self._next_free_name(base)
+
+        if how == "append":
+            self.conn.execute(
+                f'CREATE TABLE "{result}" AS SELECT * FROM "{left}" '
+                f'UNION ALL BY NAME SELECT * FROM "{right}"'
+            )
+        else:
+            if not left_on or not right_on:
+                raise ValueError("join requires left_on and right_on")
+            if left_on not in self._column_set(left):
+                raise ValueError(f"Unknown column: {left_on}")
+            if right_on not in self._column_set(right):
+                raise ValueError(f"Unknown column: {right_on}")
+            left_cols = [c for c in self._column_set(left)]
+            right_cols = [c for c in self._column_set(right) if c != right_on and c not in left_cols]
+            left_sql = ", ".join(f'l."{c}"' for c in left_cols)
+            right_sql = ", ".join(f'r."{c}"' for c in right_cols)
+            join_sql = f'SELECT {left_sql}'
+            if right_sql:
+                join_sql += f", {right_sql}"
+            join_sql += (
+                f' FROM "{left}" l JOIN "{right}" r ON l."{left_on}" = r."{right_on}"'
+            )
+            self.conn.execute(f'CREATE TABLE "{result}" AS {join_sql}')
+
+        self._sync_var_metadata(result)
+        self._log_op(
+            result, "merge",
+            f"MERGE {left} WITH {right} (MODE={how.upper()}) INTO {result}.",
+        )
+        self._snapshot_original(result)
+        return self.meta(result)
+
+    def version(self, dataset_id: str) -> int:
+        """Monotonic version of dataset content (bumped by every mutation)."""
+        self._validate_id(dataset_id)
+        row = self.conn.execute(
+            "SELECT version FROM dataset_versions WHERE dataset_id = ?", [dataset_id]
+        ).fetchone()
+        return row[0] if row else 0
+
+    def _bump_version(self, dataset_id: str):
+        self.conn.execute(
+            "INSERT INTO dataset_versions (dataset_id, version) VALUES (?, 1) "
+            "ON CONFLICT (dataset_id) DO UPDATE SET version = version + 1",
+            [dataset_id],
+        )
 
     def syntax_log(self, dataset_id: str) -> list[dict]:
         self._validate_id(dataset_id)
@@ -509,6 +665,7 @@ class DatasetManager:
                 dataset_id, "edit_cells",
                 f"MODIFY CELLS {updated} VALUE(S) IN DATASET.",
             )
+            self._bump_version(dataset_id)
         return {"updated": updated, "errors": errors}
 
     def replace_dataset(self, dataset_id: str, columns: list, rows: list[list]) -> dict:
@@ -549,6 +706,7 @@ class DatasetManager:
         }
         self._sync_var_metadata(dataset_id, extra or None)
         self._log_op(dataset_id, "replace", "REPLACE DATASET FROM SPREADSHEET.")
+        self._bump_version(dataset_id)
         return self.meta(dataset_id)
 
     def query_arrow(

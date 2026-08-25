@@ -12,6 +12,9 @@ from __future__ import annotations
 import argparse
 import os
 import socket
+import threading
+import uuid
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 
 import uvicorn
@@ -26,7 +29,9 @@ from datasets import DatasetManager
 def create_app(data_dir=None, legacy_dir=None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
+        global _jobs_datasets
         app.state.datasets = DatasetManager(data_dir=data_dir, legacy_dir=legacy_dir)
+        _jobs_datasets = app.state.datasets
         yield
         app.state.datasets.conn.close()
 
@@ -52,6 +57,15 @@ def create_app(data_dir=None, legacy_dir=None) -> FastAPI:
         try:
             return app.state.datasets.import_file(raw, file.filename or "import.csv")
         except Exception as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+
+    @app.post("/api/datasets/{dataset_id}/reset")
+    def datasets_reset(dataset_id: str):
+        try:
+            return app.state.datasets.reset(dataset_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+        except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc))
 
     @app.delete("/api/datasets/{dataset_id}")
@@ -121,6 +135,22 @@ def create_app(data_dir=None, legacy_dir=None) -> FastAPI:
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc))
 
+    @app.post("/api/datasets/merge")
+    def datasets_merge(body: dict):
+        try:
+            return app.state.datasets.merge(
+                body.get("left"),
+                body.get("right"),
+                how=body.get("how") or "append",
+                name=body.get("name"),
+                left_on=body.get("left_on"),
+                right_on=body.get("right_on"),
+            )
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+
     @app.get("/api/datasets/{dataset_id}/meta")
     def datasets_meta(dataset_id: str):
         try:
@@ -159,6 +189,19 @@ def create_app(data_dir=None, legacy_dir=None) -> FastAPI:
             media_type="application/vnd.apache.arrow.stream",
         )
 
+    @app.get("/api/jobs/{job_id}")
+    def jobs_get(job_id: str):
+        job = _JOBS.get(job_id)
+        if job is None:
+            raise HTTPException(status_code=404, detail="Unknown job")
+        return job
+
+    @app.post("/api/jobs")
+    def jobs_create(spec: dict):
+        if not spec.get("test_id") or not spec.get("dataset_id"):
+            raise HTTPException(status_code=400, detail="test_id and dataset_id are required")
+        return create_job(spec)
+
     @app.get("/api/tests")
     def tests():
         return list_tests()
@@ -170,9 +213,40 @@ def create_app(data_dir=None, legacy_dir=None) -> FastAPI:
         params = spec.get("params") or {}
         if not test_id or not dataset_id:
             raise HTTPException(status_code=400, detail="test_id and dataset_id are required")
+        if spec.get("async"):
+            return create_job(spec)
         return analyze(test_id, dataset_id, params, app.state.datasets)
 
     return app
+
+
+_job_executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="analyze")
+_JOBS: dict[str, dict] = {}
+
+
+def create_job(spec: dict) -> dict:
+    from analyzer import analyze
+
+    job_id = str(uuid.uuid4())
+    _JOBS[job_id] = {"status": "running", "result": None, "error": None}
+
+    def worker():
+        try:
+            result = analyze(
+                spec.get("test_id"),
+                spec.get("dataset_id"),
+                spec.get("params") or {},
+                _jobs_datasets,
+            )
+            _JOBS[job_id] = {"status": "done", "result": result, "error": None}
+        except Exception as exc:  # pragma: no cover
+            _JOBS[job_id] = {"status": "error", "result": None, "error": str(exc)}
+
+    _job_executor.submit(worker)
+    return {"job_id": job_id}
+
+
+_jobs_datasets = None  # bound at startup (see lifespan)
 
 
 def bind_random_port() -> int:

@@ -120,10 +120,6 @@
     univerAPI.addEvent(univerAPI.Event.SheetValueChanged, (params: any) => {
       const { effectedRanges, payload } = params;
       const matrix = payload?.value ?? {};
-      console.log("[sheet] SheetValueChanged", {
-        ranges: effectedRanges?.length,
-        matrix,
-      });
       let structural = false;
       for (const range of effectedRanges) {
         const { startRow, startColumn } = range.getRange();
@@ -167,20 +163,23 @@
     // Toolbar/context-menu structural commands (insert/delete column/row).
     univerAPI.onCommandExecuted((cmd: any) => {
       const id: string = cmd?.id ?? "";
-      console.log("[sheet] command executed:", id);
       if (/insert-col/.test(id)) {
+        console.log("[sheet] structural:", id);
         sheetCols += 1;
         notice = "Structure changed — syncing…";
         scheduleFullSync();
       } else if (/delete-col/.test(id)) {
+        console.log("[sheet] structural:", id);
         sheetCols = Math.max(1, sheetCols - 1);
         notice = "Structure changed — syncing…";
         scheduleFullSync();
       } else if (/insert-row/.test(id)) {
+        console.log("[sheet] structural:", id);
         sheetRows += 1;
         notice = "Structure changed — syncing…";
         scheduleFullSync();
       } else if (/delete-row/.test(id)) {
+        console.log("[sheet] structural:", id);
         sheetRows = Math.max(2, sheetRows - 1);
         notice = "Structure changed — syncing…";
         scheduleFullSync();

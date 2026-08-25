@@ -131,6 +131,56 @@ export async function replaceDataset(
   return res.json();
 }
 
+export async function mergeDatasets(body: {
+  left: string;
+  right: string;
+  how: "append" | "join";
+  name?: string;
+  left_on?: string;
+  right_on?: string;
+}): Promise<DatasetMeta> {
+  const res = await fetch(`${engineBase()}/api/datasets/merge`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(await errDetail(res));
+  return res.json();
+}
+
+export async function resetDataset(datasetId: string): Promise<DatasetMeta> {
+  const res = await fetch(
+    `${engineBase()}/api/datasets/${encodeURIComponent(datasetId)}/reset`,
+    { method: "POST" }
+  );
+  if (!res.ok) throw new Error(await errDetail(res));
+  return res.json();
+}
+
+export interface JobInfo {
+  status: "running" | "done" | "error";
+  result?: Result | null;
+  error?: string | null;
+}
+
+export async function submitJob(spec: {
+  test_id: string;
+  dataset_id: string;
+  params: Record<string, unknown>;
+}): Promise<{ job_id: string }> {
+  const res = await fetch(`${engineBase()}/api/jobs`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(spec),
+  });
+  if (!res.ok) throw new Error(await errDetail(res));
+  return res.json();
+}
+
+export async function getJob(jobId: string): Promise<JobInfo> {
+  return getJSON(`/api/jobs/${encodeURIComponent(jobId)}`);
+}
+
 export async function transform(datasetId: string, ops: unknown[]): Promise<DatasetMeta> {
   const res = await fetch(
     `${engineBase()}/api/datasets/${encodeURIComponent(datasetId)}/transform`,

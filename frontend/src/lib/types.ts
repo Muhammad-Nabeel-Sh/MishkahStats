@@ -33,6 +33,37 @@ export interface Result {
   blocks: Block[];
   syntax: string;
   citations: string[];
+  cached?: boolean;
+}
+
+export interface RunEntry {
+  id: string;
+  ts: number;
+  title: string;
+  datasetId: string;
+  testId: string;
+  params: Record<string, unknown>;
+  result: Result;
+}
+
+export interface SpecField {
+  name: string;
+  label: string;
+  kind: "variable" | "number" | "select" | "levels";
+  numeric?: boolean;
+  required?: boolean;
+  default?: unknown;
+  min?: number;
+  max?: number;
+  step?: number;
+  options?: { value: string; label: string }[];
+  from?: string;
+}
+
+export interface TestSpec {
+  roles: SpecField[];
+  levels: SpecField[];
+  options: SpecField[];
 }
 
 export interface DatasetInfo {
@@ -71,4 +102,5 @@ export interface TestInfo {
   group: string;
   kind: string;
   params: Record<string, string>;
+  spec?: TestSpec;
 }
