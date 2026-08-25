@@ -30,7 +30,11 @@
         // the user picks the source variable (see onRoleChange) — the role
         // *name* is not a column name at init time.
         for (const f of [...spec.roles, ...spec.options]) {
-          if (f.default !== undefined) params[f.name] = f.default;
+          if (f.kind === "variables") {
+            params[f.name] = [];
+          } else if (f.default !== undefined) {
+            params[f.name] = f.default;
+          }
         }
         for (const f of spec.levels) {
           params[f.name] = null;
@@ -73,9 +77,23 @@
   function canRun(): boolean {
     for (const f of spec.roles) {
       const v = params[f.name];
+      if (f.kind === "variables") {
+        const min = f.min ?? 2;
+        if ((v as string[] ?? []).length < min) return false;
+        continue;
+      }
       if (f.required && (v === undefined || v === null || v === "")) return false;
     }
     return true;
+  }
+
+  function toggleVariable(f: SpecField, name: string, checked: boolean) {
+    const cur = (params[f.name] as string[]) ?? [];
+    if (checked && !cur.includes(name)) {
+      params[f.name] = [...cur, name];
+    } else if (!checked && cur.includes(name)) {
+      params[f.name] = cur.filter((x) => x !== name);
+    }
   }
 
   async function run() {
@@ -147,6 +165,23 @@
             {/each}
           </select>
         </div>
+      {:else if f.kind === "variables"}
+        <div>
+          <label>{f.label}</label>
+          <div class="var-checks">
+            {#each varsFor(f) as v (v.name)}
+              <label class="var-check">
+                <input
+                  type="checkbox"
+                  checked={((params[f.name] as string[]) ?? []).includes(v.name)}
+                  onchange={(e) =>
+                    toggleVariable(f, v.name, (e.target as HTMLInputElement).checked)}
+                />
+                <span>{v.name}</span>
+              </label>
+            {/each}
+          </div>
+        </div>
       {:else if f.kind === "levels"}
         <div>
           <label for={`f-${f.name}`}>{f.label}</label>
@@ -187,5 +222,25 @@
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
     gap: 4px 18px;
+  }
+
+  .var-checks {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 14px;
+    max-height: 140px;
+    overflow-y: auto;
+    border: 1px solid var(--panel2);
+    border-radius: 6px;
+    padding: 6px 10px;
+    background: var(--panel);
+  }
+
+  .var-check {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 13px;
+    cursor: pointer;
   }
 </style>

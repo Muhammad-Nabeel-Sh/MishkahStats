@@ -448,3 +448,376 @@ def one_way_anova(df, dataset_id, dv, group, alpha: float = 0.05, **_):
     syntax = (f"ONEWAY {dv} BY {group} /STATISTICS DESCRIPTIVES /CRITERIA=ALPHA({alpha}).")
     return result("one_way_anova", "One-way ANOVA", blocks,
                   dataset_id=dataset_id, syntax=syntax)
+
+
+def _cohens_d_ci(d: float, n1: int, n2: int, conf_level: float = 0.95):
+    """95% CI for Cohen's d via the non-central t approximation."""
+    try:
+        from scipy.optimize import root_scalar
+        from scipy.stats import nct
+
+        df_n = n1 + n2 - 2
+        n_tilde = (n1 * n2) / (n1 + n2)
+        t_stat = d * np.sqrt(n_tilde)
+        alpha = 1 - conf_level
+        lo = root_scalar(
+            lambda ncp: nct.cdf(t_stat, df_n, ncp) - (1 - alpha / 2),
+            bracket=[-20, 20], method="bisect",
+        ).root / np.sqrt(n_tilde)
+        hi = root_scalar(
+            lambda ncp: nct.cdf(t_stat, df_n, ncp) - (alpha / 2),
+            bracket=[-20, 20], method="bisect",
+        ).root / np.sqrt(n_tilde)
+        return lo, hi
+    except Exception:
+        from scipy.stats import norm
+
+        se = np.sqrt((n1 + n2) / (n1 * n2) + d**2 / (2 * (n1 + n2)))
+        z = norm.ppf(1 - alpha / 2)
+        return d - z * se, d + z * se
+
+
+def _hedges_g(d: float, n1: int, n2: int | None = None) -> float:
+    df_n = (n1 + n2 - 2) if n2 is not None else (n1 - 1)
+    correction = 1 - 3 / (4 * df_n - 1) if df_n > 1 else 1
+    return d * correction
+
+
+def _interpret_cohens_d(d: float) -> str:
+    ad = abs(d)
+    if ad < 0.2:
+        return "Trivial"
+    if ad < 0.5:
+        return "Small"
+    if ad < 0.8:
+        return "Medium"
+    return "Large"
+
+
+def welch_ttest(
+    df: pd.DataFrame,
+    dataset_id: str,
+    dv: str,
+    group: str,
+    group1: str | int | float | None = None,
+    group2: str | int | float | None = None,
+    alpha: float = 0.05,
+    tails: str = "two",
+    **_,
+) -> dict:
+    if dv not in df.columns or group not in df.columns:
+        raise ValueError("Column not found.")
+    sub = df[[dv, group]].dropna()
+    levels = sub[group].unique().tolist()
+    g1_val = group1 if group1 in levels else (levels[0] if levels else None)
+    g2_val = group2 if (group2 in levels and group2 != g1_val) else next(
+        (l for l in levels if l != g1_val), None)
+    if g1_val is None or g2_val is None:
+        raise ValueError(f"Grouping variable '{group}' has fewer than 2 distinct levels.")
+    g1 = sub[sub[group] == g1_val][dv].to_numpy(dtype=float)
+    g2 = sub[sub[group] == g2_val][dv].to_numpy(dtype=float)
+    if len(g1) < 2 or len(g2) < 2:
+        raise ValueError("Each group needs at least 2 observations.")
+    g1_name, g2_name = str(g1_val), str(g2_val)
+
+    alternative = "greater" if tails == "greater" else "less" if tails == "less" else "two-sided"
+    t, p = sps.ttest_ind(g1, g2, equal_var=False, alternative=alternative)
+    n1, n2 = len(g1), len(g2)
+    m1, m2 = np.mean(g1), np.mean(g2)
+    sd1, sd2 = np.std(g1, ddof=1), np.std(g2, ddof=1)
+    se_w = np.sqrt(sd1**2 / n1 + sd2**2 / n2)
+    df_w = (sd1**2 / n1 + sd2**2 / n2) ** 2 / (
+        (sd1**2 / n1) ** 2 / (n1 - 1) + (sd2**2 / n2) ** 2 / (n2 - 1))
+    diff = m1 - m2
+    if tails == "greater":
+        ci = (diff - sps.t.ppf(1 - alpha, df_w) * se_w, np.inf)
+    elif tails == "less":
+        ci = (-np.inf, diff + sps.t.ppf(1 - alpha, df_w) * se_w)
+    else:
+        crit = sps.t.ppf(1 - alpha / 2, df_w)
+        ci = (diff - crit * se_w, diff + crit * se_w)
+    pooled_avg_sd = np.sqrt((sd1**2 + sd2**2) / 2)
+    d = diff / pooled_avg_sd if pooled_avg_sd > 0 else np.nan
+    d_lo, d_hi = _cohens_d_ci(d, n1, n2, conf_level=1 - alpha)
+    g = _hedges_g(d, n1, n2)
+
+    blocks = [
+        table(
+            "Group Statistics",
+            [{"name": "Group", "type": "str"}, {"name": "n", "type": "int"},
+             {"name": "Mean", "type": "float", "format": ".3f"},
+             {"name": "SD", "type": "float", "format": ".3f"}],
+            [[g1_name, n1, m1, sd1], [g2_name, n2, m2, sd2]],
+        ),
+        table(
+            "Welch's t-Test",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [
+                ["Mean difference", f"{diff:.4f}"],
+                [f"{int((1 - alpha) * 100)}% CI of difference",
+                 f"[{ci[0]:.4f}, {ci[1]:.4f}]"],
+                ["t-statistic", f"{t:.4f}"],
+                ["Welch df", f"{df_w:.2f}"],
+                ["p-value", format_p_value(p)],
+                ["Cohen's d [CI]",
+                 f"{d:.3f} [{d_lo:.3f}, {d_hi:.3f}]"],
+                ["Hedges' g (unbiased)", f"{g:.3f}"],
+                ["Interpretation", _interpret_cohens_d(d)],
+            ],
+            footnote="Welch's t-test does not assume equal variances; df uses the Welch-Satterthwaite approximation.",
+        ),
+    ]
+    if p < alpha:
+        blocks.append(success(f"Means differ significantly (p < {alpha})."))
+    else:
+        blocks.append(info(f"No significant difference between means (α = {alpha})."))
+
+    fig = go.Figure()
+    for vals, name, color in ((g1, g1_name, "#4C78A8"), (g2, g2_name, "#E45756")):
+        fig.add_trace(go.Violin(y=vals, name=name, box_visible=True,
+                                meanline_visible=True, points=False,
+                                marker_color=color))
+    fig.update_layout(template="plotly_dark", height=450, yaxis_title=dv,
+                      title=f"Violin plots: {g1_name} vs {g2_name}")
+    blocks.append(figure("Violin plots", fig))
+
+    syntax = (f"T-TEST GROUPS={group}({g1_val} {g2_val}) /VARIABLES={dv} "
+              f"/CRITERIA=CI({(1 - alpha) * 100:.0f}) /EQUALVAR=NO.")
+    return result("welch_ttest", "Welch's t-test (Unequal Variances)", blocks,
+                  dataset_id=dataset_id, syntax=syntax)
+
+
+def f_test_variances(
+    df: pd.DataFrame,
+    dataset_id: str,
+    dv: str,
+    group: str,
+    group1: str | int | float | None = None,
+    group2: str | int | float | None = None,
+    alpha: float = 0.05,
+    **_,
+) -> dict:
+    if dv not in df.columns or group not in df.columns:
+        raise ValueError("Column not found.")
+    sub = df[[dv, group]].dropna()
+    levels = sub[group].unique().tolist()
+    g1_val = group1 if group1 in levels else (levels[0] if levels else None)
+    g2_val = group2 if (group2 in levels and group2 != g1_val) else next(
+        (l for l in levels if l != g1_val), None)
+    if g1_val is None or g2_val is None:
+        raise ValueError(f"Grouping variable '{group}' has fewer than 2 distinct levels.")
+    g1 = sub[sub[group] == g1_val][dv].to_numpy(dtype=float)
+    g2 = sub[sub[group] == g2_val][dv].to_numpy(dtype=float)
+    if len(g1) < 3 or len(g2) < 3:
+        raise ValueError("Each group needs at least 3 observations.")
+    g1_name, g2_name = str(g1_val), str(g2_val)
+
+    s1_sq, s2_sq = np.var(g1, ddof=1), np.var(g2, ddof=1)
+    n1, n2 = len(g1), len(g2)
+    if s1_sq >= s2_sq:
+        f_stat = s1_sq / s2_sq if s2_sq > 0 else np.inf
+        df1, df2 = n1 - 1, n2 - 1
+    else:
+        f_stat = s2_sq / s1_sq if s1_sq > 0 else np.inf
+        df1, df2 = n2 - 1, n1 - 1
+    p_f = 2 * (1 - sps.f.cdf(f_stat, df1, df2)) if np.isfinite(f_stat) else 0.0
+
+    blocks = [
+        table(
+            "Group Statistics",
+            [{"name": "Group", "type": "str"}, {"name": "n", "type": "int"},
+             {"name": "Variance", "type": "float", "format": ".4f"},
+             {"name": "SD", "type": "float", "format": ".4f"}],
+            [[g1_name, n1, s1_sq, np.sqrt(s1_sq)],
+             [g2_name, n2, s2_sq, np.sqrt(s2_sq)]],
+        ),
+        table(
+            "F-Test for Two Variances",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [
+                ["F-statistic (larger/smaller)", f"{f_stat:.4f}"],
+                ["df1", f"{df1}"],
+                ["df2", f"{df2}"],
+                ["p-value", format_p_value(p_f)],
+            ],
+            footnote="Two-sided F-test for H₀: σ₁² = σ₂². Highly sensitive to non-normality; Levene's test is the robust alternative.",
+        ),
+    ]
+    if p_f < alpha:
+        blocks.append(success(f"Variances differ significantly (p < {alpha})."))
+    else:
+        blocks.append(info(f"No significant difference between variances (α = {alpha})."))
+
+    fig = go.Figure()
+    fig.add_trace(go.Box(y=g1, name=g1_name, boxmean="sd", marker_color="#4C78A8"))
+    fig.add_trace(go.Box(y=g2, name=g2_name, boxmean="sd", marker_color="#F58518"))
+    fig.update_layout(template="plotly_dark", height=420, yaxis_title=dv,
+                      title=f"Group comparison (variance): {g1_name} vs {g2_name}")
+    blocks.append(figure("Boxplots", fig))
+
+    syntax = (f"T-TEST GROUPS={group}({g1_val} {g2_val}) /VARIABLES={dv} "
+              f"/CRITERIA=CI({(1 - alpha) * 100:.0f}) /EQUALVAR=YES.")
+    return result("f_test_variances", "F-Test for Two Variances", blocks,
+                  dataset_id=dataset_id, syntax=syntax)
+
+
+def welch_anova(df: pd.DataFrame, dataset_id: str, dv: str, group: str,
+                alpha: float = 0.05, **_):
+    if dv not in df.columns or group not in df.columns:
+        raise ValueError("Column not found.")
+    sub = df[[dv, group]].dropna()
+    levels = sub[group].unique().tolist()
+    groups = [sub[sub[group] == l][dv].to_numpy(dtype=float) for l in levels]
+    groups = [g for g in groups if len(g) > 1]
+    if len(groups) < 2:
+        raise ValueError(f"Grouping variable '{group}' has fewer than 2 groups with data.")
+
+    k = len(groups)
+    n = np.array([len(g) for g in groups])
+    means = np.array([np.mean(g) for g in groups])
+    sds = np.array([np.std(g, ddof=1) for g in groups])
+    vars_ = np.array([np.var(g, ddof=1) for g in groups])
+
+    weights = n / vars_
+    x_tilde = np.sum(weights * means) / np.sum(weights)
+    numer = np.sum(weights * (means - x_tilde) ** 2) / (k - 1)
+    denom = 1 + (2 * (k - 2) / (k**2 - 1)) * np.sum(
+        ((1 - weights / np.sum(weights)) ** 2) / (n - 1))
+    f_welch = numer / denom
+    df1 = k - 1
+    df2 = 1 / ((3 / (k**2 - 1)) * np.sum(
+        ((1 - weights / np.sum(weights)) ** 2) / (n - 1)))
+    p_w = 1 - sps.f.cdf(f_welch, df1, df2)
+
+    blocks = [
+        table(
+            "Group Statistics",
+            [{"name": "Group", "type": "str"}, {"name": "n", "type": "int"},
+             {"name": "Mean", "type": "float", "format": ".3f"},
+             {"name": "SD", "type": "float", "format": ".3f"},
+             {"name": "Variance", "type": "float", "format": ".3f"}],
+            [[str(l), int(ni), mi, si, vi]
+             for l, ni, mi, si, vi in zip(levels, n, means, sds, vars_)],
+        ),
+        table(
+            "Welch's ANOVA",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [
+                ["F (Welch)", f"{f_welch:.4f}"],
+                ["df1", f"{df1}"],
+                ["df2", f"{df2:.2f}"],
+                ["p-value", format_p_value(p_w)],
+            ],
+            footnote="Welch's ANOVA does not assume equal variances across groups (Welch, 1951).",
+        ),
+    ]
+    if p_w < alpha:
+        blocks.append(success(f"Group means differ significantly (p < {alpha})."))
+    else:
+        blocks.append(info(f"No significant difference among group means (α = {alpha})."))
+    blocks.append(info(
+        "Follow up with 'Post-hoc Tests (Between Groups)' in the Analyze menu "
+        "to locate which pairs differ (Games-Howell is appropriate for "
+        "unequal variances)."
+    ))
+
+    fig = go.Figure()
+    for l, g in zip(levels, groups):
+        if len(g):
+            fig.add_trace(go.Box(y=g, name=str(l), boxmean="sd"))
+    fig.update_layout(template="plotly_dark", height=420, yaxis_title=dv,
+                      title=f"Boxplots by {group}")
+    blocks.append(figure("Boxplots", fig))
+
+    syntax = f"ONEWAY {dv} BY {group} /STATISTICS WELCH /CRITERIA=ALPHA({alpha})."
+    return result("welch_anova", "One-way Welch ANOVA", blocks,
+                  dataset_id=dataset_id, syntax=syntax)
+
+
+def _eta_sq_label(eta2: float) -> str:
+    if eta2 < 0.01:
+        return "Small"
+    if eta2 < 0.06:
+        return "Medium"
+    return "Large"
+
+
+def two_way_anova(df: pd.DataFrame, dataset_id: str, dv: str, factor_a: str,
+                  factor_b: str, alpha: float = 0.05, **_):
+    for col in (dv, factor_a, factor_b):
+        if col not in df.columns:
+            raise ValueError(f"Column not found: {col}")
+    if factor_a == factor_b:
+        raise ValueError("The two factors must be different columns.")
+    sub = df[[dv, factor_a, factor_b]].dropna()
+    if len(sub) < 10:
+        raise ValueError("Need at least 10 complete observations.")
+    for col in (factor_a, factor_b):
+        if sub[col].nunique() < 2:
+            raise ValueError(f"Factor '{col}' has fewer than 2 levels.")
+
+    import statsmodels.api as sm
+    from statsmodels.formula.api import ols
+
+    data = sub.rename(columns={dv: "y", factor_a: "A", factor_b: "B"})
+    model = ols("y ~ C(A) * C(B)", data=data).fit()
+    anova = sm.stats.anova_lm(model, typ=2)
+    resid = anova.loc["Residual"]
+    ms_resid = resid["sum_sq"] / resid["df"]
+    n_total = len(data)
+
+    def _row(effect, ss):
+        df_e = anova.loc[effect, "df"]
+        pe = ss / (ss + resid["sum_sq"]) if (ss + resid["sum_sq"]) > 0 else np.nan
+        num = ss - df_e * ms_resid
+        den = ss + (n_total - df_e) * ms_resid
+        po = max(0.0, num / den) if den > 0 else np.nan
+        return [anova.loc[effect, "F"], df_e, anova.loc[effect, "PR(>F)"], pe, po]
+
+    ra = _row("C(A)", anova.loc["C(A)", "sum_sq"])
+    rb = _row("C(B)", anova.loc["C(B)", "sum_sq"])
+    rab = _row("C(A):C(B)", anova.loc["C(A):C(B)", "sum_sq"])
+
+    blocks = [
+        table(
+            "Cell Statistics",
+            [{"name": "Cell", "type": "str"}, {"name": "n", "type": "int"},
+             {"name": "Mean", "type": "float", "format": ".3f"},
+             {"name": "SD", "type": "float", "format": ".3f"}],
+            [[f"{a} × {b}", len(g), np.mean(g[dv]), np.std(g[dv], ddof=1)]
+             for (a, b), g in sub.groupby([factor_a, factor_b])],
+        ),
+        table(
+            "Two-way ANOVA",
+            [{"name": "Effect", "type": "str"}, {"name": "F", "type": "float", "format": ".3f"},
+             {"name": "df", "type": "int"}, {"name": "p-value", "type": "str"},
+             {"name": "η²ₚ", "type": "float", "format": ".3f"},
+             {"name": "ω²ₚ", "type": "float", "format": ".3f"}],
+            [
+                [factor_a, ra[0], ra[1], format_p_value(ra[2]), ra[3], ra[4]],
+                [factor_b, rb[0], rb[1], format_p_value(rb[2]), rb[3], rb[4]],
+                [f"{factor_a} × {factor_b}", rab[0], rab[1],
+                 format_p_value(rab[2]), rab[3], rab[4]],
+            ],
+            footnote="Type II sums of squares. η²ₚ = partial eta-squared, ω²ₚ = partial omega-squared (unbiased).",
+        ),
+    ]
+    sig = [name for name, r in ((factor_a, ra), (factor_b, rb),
+                                (f"{factor_a} × {factor_b}", rab)) if r[2] < alpha]
+    if sig:
+        blocks.append(success(f"Significant effects (p < {alpha}): {', '.join(sig)}."))
+    else:
+        blocks.append(info(f"No significant main effects or interaction (α = {alpha})."))
+
+    fig = go.Figure()
+    for (a, b), g in sub.groupby([factor_a, factor_b]):
+        fig.add_trace(go.Box(y=g[dv], name=f"{a} × {b}", boxmean="sd"))
+    fig.update_layout(template="plotly_dark", height=450, yaxis_title=dv,
+                      title=f"{factor_a} × {factor_b}")
+    blocks.append(figure("Boxplots by cell", fig))
+
+    syntax = (f"UNIANOVA {dv} BY {factor_a} {factor_b} "
+              f"/DESIGN={factor_a} {factor_b} {factor_a}*{factor_b} "
+              f"/CRITERIA=ALPHA({alpha}).")
+    return result("two_way_anova", "Two-way ANOVA", blocks,
+                  dataset_id=dataset_id, syntax=syntax)

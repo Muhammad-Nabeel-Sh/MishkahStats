@@ -49,12 +49,11 @@ export interface RunEntry {
 export interface SpecField {
   name: string;
   label: string;
-  kind: "variable" | "number" | "select" | "levels";
+  kind: "variable" | "variables" | "number" | "select" | "levels";
   numeric?: boolean;
   required?: boolean;
-  default?: unknown;
   min?: number;
-  max?: number;
+  default?: unknown;
   step?: number;
   options?: { value: string; label: string }[];
   from?: string;
