@@ -259,6 +259,16 @@ export function getTests(): Promise<TestInfo[]> {
   return getJSON("/api/tests");
 }
 
+export interface TestGroup {
+  main: string;
+  sub: string | null;
+  tests: string[];
+}
+
+export function getTestsGrouped(): Promise<TestGroup[]> {
+  return getJSON("/api/tests/grouped");
+}
+
 export function getFinderCatalog(): Promise<FinderCatalog> {
   return getJSON("/api/finder/catalog");
 }

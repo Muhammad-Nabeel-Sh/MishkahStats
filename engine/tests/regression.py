@@ -1,0 +1,758 @@
+"""Ported regression & correlation tests (Phase 3 batch 5a).
+
+Pure functions `df, spec -> Result`, mirroring the legacy widgets' compute
+(features/widgets/regression.py).
+"""
+
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+import plotly.graph_objects as go
+from scipy import stats as sps
+
+from results import figure, format_p_value, info, result, success, table, warning
+
+
+def _two_numeric(df, x_col, y_col):
+    for col in (x_col, y_col):
+        if col not in df.columns:
+            raise ValueError(f"Column not found: {col}")
+    sub = df[[x_col, y_col]].dropna()
+    if len(sub) < 3:
+        raise ValueError("Need at least 3 complete observations.")
+    return sub[x_col].to_numpy(dtype=float), sub[y_col].to_numpy(dtype=float)
+
+
+def _scatter_with_line(x, y, col_names, title, line_name=None):
+    fig = go.Figure()
+    fig.add_trace(go.Scatter(x=x, y=y, mode="markers", name="Data",
+                             marker=dict(color="rgba(100,150,255,0.7)", size=8)))
+    slope, intercept, *_ = sps.linregress(x, y)
+    xs = np.array([x.min(), x.max()])
+    fig.add_trace(go.Scatter(x=xs, y=intercept + slope * xs, mode="lines",
+                             name=line_name or f"ŷ = {intercept:.2f} + {slope:.2f}x",
+                             line=dict(color="#E45756", width=2, dash="dash")))
+    fig.update_layout(template="plotly_dark", height=420,
+                      xaxis_title=col_names[0], yaxis_title=col_names[1],
+                      title=title)
+    return fig
+
+
+def pearson_correlation(df, dataset_id, x_col, y_col, alpha: float = 0.05, **_):
+    x, y = _two_numeric(df, x_col, y_col)
+    r, p = sps.pearsonr(x, y)
+    n = len(x)
+
+    blocks = [
+        table(
+            "Summary Statistics",
+            [{"name": "Variable", "type": "str"}, {"name": "n", "type": "int"},
+             {"name": "Mean", "type": "float", "format": ".3f"},
+             {"name": "SD", "type": "float", "format": ".3f"}],
+            [[x_col, n, np.mean(x), np.std(x, ddof=1)],
+             [y_col, n, np.mean(y), np.std(y, ddof=1)]],
+        ),
+        table(
+            "Pearson Correlation",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [
+                ["r", f"{r:.4f}"],
+                ["R²", f"{r**2:.4f}"],
+                ["p-value", format_p_value(p)],
+                ["n", f"{n}"],
+            ],
+            footnote="Measures the linear relationship between two continuous variables.",
+        ),
+    ]
+    if p < alpha:
+        blocks.append(success(f"Correlation is significant (p < {alpha})."))
+    else:
+        blocks.append(info(f"No significant linear correlation (α = {alpha})."))
+
+    blocks.append(figure("Scatter with regression line",
+                         _scatter_with_line(x, y, (x_col, y_col),
+                                            f"r = {r:.3f}, n = {n}")))
+    syntax = f"CORRELATIONS /VARIABLES={x_col} {y_col} /PRINT=TWOTAIL NOSIG."
+    return result("pearson_correlation", "Pearson Correlation", blocks,
+                  dataset_id=dataset_id, syntax=syntax)
+
+
+def spearman_correlation(df, dataset_id, x_col, y_col, alpha: float = 0.05, **_):
+    x, y = _two_numeric(df, x_col, y_col)
+    rho, p = sps.spearmanr(x, y)
+    r_pearson, _ = sps.pearsonr(x, y)
+
+    blocks = [
+        table(
+            "Spearman Rank Correlation",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [
+                ["ρ (Spearman)", f"{rho:.4f}"],
+                ["r (Pearson, for comparison)", f"{r_pearson:.4f}"],
+                ["p-value", format_p_value(p)],
+                ["n", f"{len(x)}"],
+            ],
+            footnote="Nonparametric; measures monotonic association on ranks.",
+        ),
+    ]
+    if p < alpha:
+        blocks.append(success(f"Rank correlation is significant (p < {alpha})."))
+    else:
+        blocks.append(info(f"No significant monotonic association (α = {alpha})."))
+
+    fig = go.Figure()
+    fig.add_trace(go.Scatter(x=x, y=y, mode="markers", name="Data",
+                             marker=dict(color="rgba(100,200,150,0.6)", size=6)))
+    fig.update_layout(template="plotly_dark", height=420,
+                      xaxis_title=x_col, yaxis_title=y_col,
+                      title=f"Spearman ρ = {rho:.3f}")
+    blocks.append(figure("Scatter", fig))
+
+    syntax = f"NONPAR CORR /VARIABLES={x_col} {y_col} /PRINT=SPEARMAN TWOTAIL."
+    return result("spearman_correlation", "Spearman Rank Correlation", blocks,
+                  dataset_id=dataset_id, syntax=syntax)
+
+
+def kendall_tau_b(df, dataset_id, x_col, y_col, alpha: float = 0.05, **_):
+    x, y = _two_numeric(df, x_col, y_col)
+    tau, p = sps.kendalltau(x, y)
+    r_pearson, _ = sps.pearsonr(x, y)
+    rho, _ = sps.spearmanr(x, y)
+
+    blocks = [
+        table(
+            "Kendall's Tau-b",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [
+                ["τ-b (Kendall)", f"{tau:.4f}"],
+                ["p-value", format_p_value(p)],
+                ["n", f"{len(x)}"],
+            ],
+        ),
+        table(
+            "Comparison with Other Measures",
+            [{"name": "Measure", "type": "str"}, {"name": "Value", "type": "str"},
+             {"name": "Type", "type": "str"}],
+            [
+                ["Pearson's r", f"{r_pearson:.4f}", "Linear (parametric)"],
+                ["Spearman's ρ", f"{rho:.4f}", "Monotonic (nonparametric)"],
+                ["Kendall's τ-b", f"{tau:.4f}", "Concordant pairs (nonparametric)"],
+            ],
+        ),
+    ]
+    if p < alpha:
+        blocks.append(success(f"Association is significant (p < {alpha})."))
+    else:
+        blocks.append(info(f"No significant association (α = {alpha})."))
+
+    fig = go.Figure()
+    fig.add_trace(go.Scatter(x=x, y=y, mode="markers", name="Data",
+                             marker=dict(color="rgba(200,150,100,0.6)", size=7)))
+    fig.update_layout(template="plotly_dark", height=420,
+                      xaxis_title=x_col, yaxis_title=y_col,
+                      title=f"Kendall's τ-b = {tau:.3f}")
+    blocks.append(figure("Scatter", fig))
+
+    syntax = f"NONPAR CORR /VARIABLES={x_col} {y_col} /PRINT=KENDALL TWOTAIL."
+    return result("kendall_tau_b", "Kendall's Tau-b", blocks,
+                  dataset_id=dataset_id, syntax=syntax)
+
+
+def point_biserial(df, dataset_id, dv, group, alpha: float = 0.05, **_):
+    for col in (dv, group):
+        if col not in df.columns:
+            raise ValueError(f"Column not found: {col}")
+    sub = df[[dv, group]].dropna()
+    levels = sub[group].unique().tolist()
+    if len(levels) != 2:
+        raise ValueError("Point-Biserial Correlation needs a binary grouping variable.")
+    g0 = sub[sub[group] == levels[0]][dv].to_numpy(dtype=float)
+    g1 = sub[sub[group] == levels[1]][dv].to_numpy(dtype=float)
+    binary = np.concatenate([np.zeros(len(g0)), np.ones(len(g1))])
+    y = np.concatenate([g0, g1])
+    r_pb, p = sps.pointbiserialr(binary, y)
+    t_ind, p_ind = sps.ttest_ind(g0, g1)
+
+    blocks = [
+        table(
+            "Group Statistics",
+            [{"name": "Group", "type": "str"}, {"name": "n", "type": "int"},
+             {"name": "Mean", "type": "float", "format": ".3f"},
+             {"name": "SD", "type": "float", "format": ".3f"}],
+            [[str(levels[0]), len(g0), np.mean(g0), np.std(g0, ddof=1)],
+             [str(levels[1]), len(g1), np.mean(g1), np.std(g1, ddof=1)]],
+        ),
+        table(
+            "Point-Biserial Correlation",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [
+                ["r_pb", f"{r_pb:.4f}"],
+                ["R² (variance explained)", f"{r_pb**2:.4f}"],
+                ["p-value", format_p_value(p)],
+                ["t (independent, for comparison)", f"{t_ind:.4f}"],
+                ["t-test p-value", format_p_value(p_ind)],
+            ],
+            footnote=f"Equivalent to Pearson's r between '{dv}' and a 0/1 indicator of '{group}'.",
+        ),
+    ]
+    if p < alpha:
+        blocks.append(success(f"Point-biserial correlation is significant (p < {alpha})."))
+    else:
+        blocks.append(info(f"No significant point-biserial correlation (α = {alpha})."))
+
+    fig = go.Figure()
+    fig.add_trace(go.Box(y=g0, name=str(levels[0]), boxmean="sd"))
+    fig.add_trace(go.Box(y=g1, name=str(levels[1]), boxmean="sd"))
+    fig.update_layout(template="plotly_dark", height=400, yaxis_title=dv,
+                      title=f"Point-biserial r = {r_pb:.3f}")
+    blocks.append(figure("Boxplots", fig))
+
+    syntax = f"CORRELATIONS /VARIABLES={dv} WITH {group} /PRINT=TWOTAIL."
+    return result("point_biserial", "Point-Biserial Correlation", blocks,
+                  dataset_id=dataset_id, syntax=syntax)
+
+
+def _require_binary(y, name):
+    uniq = np.unique(y)
+    if len(uniq) != 2:
+        raise ValueError(f"Outcome '{name}' must be binary.")
+    return (y == uniq[1]).astype(float)
+
+
+def logistic_regression(df, dataset_id, dv, predictor, alpha: float = 0.05, **_):
+    from sklearn.linear_model import LogisticRegression as LR
+
+    x = pd.to_numeric(df[predictor], errors="coerce")
+    sub = pd.DataFrame({"x": x, "y": df[dv]}).dropna()
+    if len(sub) < 10:
+        raise ValueError("Need at least 10 complete observations.")
+    y_bin = _require_binary(sub["y"].to_numpy(), dv)
+    X = sub["x"].to_numpy(dtype=float).reshape(-1, 1)
+    model = LR(C=1e6, solver="lbfgs", max_iter=1000).fit(X, y_bin)
+    coef = model.coef_[0][0]
+    intercept = model.intercept_[0]
+    y_prob = model.predict_proba(X)[:, 1]
+
+    ll_null = -np.sum(y_bin * np.log(np.mean(y_bin) + 1e-12)
+                      + (1 - y_bin) * np.log(1 - np.mean(y_bin) + 1e-12))
+    ll_model = -np.sum(y_bin * np.log(np.clip(y_prob, 1e-12, 1))
+                       + (1 - y_bin) * np.log(np.clip(1 - y_prob, 1e-12, 1)))
+    pseudo_r2 = 1 - ll_model / ll_null if ll_null > 0 else np.nan
+
+    blocks = [
+        table(
+            "Logistic Regression",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [
+                ["n", f"{len(sub)}"],
+                [f"Coefficient β₁ ({predictor})", f"{coef:.4f}"],
+                ["Intercept β₀", f"{intercept:.4f}"],
+                ["Odds ratio exp(β₁)", f"{np.exp(coef):.4f}"],
+                ["McFadden R²", f"{pseudo_r2:.4f}"],
+            ],
+            footnote="P(Y=1) = 1/(1 + exp(−(β₀ + β₁x))).",
+        ),
+    ]
+    if pseudo_r2 > 0.1:
+        blocks.append(success(f"Model explains {pseudo_r2:.1%} of the null deviance."))
+    else:
+        blocks.append(info(f"Weak fit: McFadden R² = {pseudo_r2:.4f}."))
+
+    x_sorted = np.linspace(X.min(), X.max(), 500)
+    fig = go.Figure()
+    fig.add_trace(go.Scatter(x=X[:, 0], y=y_bin, mode="markers", name="Observed",
+                             marker=dict(size=6, color="rgba(100,150,255,0.6)")))
+    fig.add_trace(go.Scatter(x=x_sorted,
+                             y=1 / (1 + np.exp(-(intercept + coef * x_sorted))),
+                             mode="lines", name="Sigmoid fit",
+                             line=dict(color="#E45756", width=3)))
+    fig.update_layout(template="plotly_dark", height=420, xaxis_title=predictor,
+                      yaxis_title="Probability", yaxis=dict(range=[-0.05, 1.05]))
+    blocks.append(figure("Sigmoid fit", fig))
+
+    syntax = f"LOGISTIC REGRESSION VARIABLES {dv} WITH {predictor}."
+    return result("logistic_regression", "Logistic Regression", blocks,
+                  dataset_id=dataset_id, syntax=syntax)
+
+
+def simple_linear_regression(df, dataset_id, dv, predictor, alpha: float = 0.05, **_):
+    x, y = _two_numeric(df, predictor, dv)
+    n = len(x)
+    slope, intercept, r, p, se_slope = sps.linregress(x, y)
+    r2 = r**2
+    y_pred = intercept + slope * x
+    residuals = y - y_pred
+    rmse = np.sqrt(np.mean(residuals**2))
+    se_intercept = np.std(residuals, ddof=1) * np.sqrt(1 / n + np.mean(x)**2 / np.sum((x - np.mean(x))**2)) if n > 2 else np.nan
+    t_intercept = intercept / se_intercept if se_intercept and se_intercept > 0 else np.nan
+    p_intercept = 2 * (1 - sps.t.cdf(abs(t_intercept), n - 2)) if np.isfinite(t_intercept) else np.nan
+
+    blocks = [
+        table(
+            "Regression Coefficients",
+            [{"name": "Term", "type": "str"}, {"name": "Estimate", "type": "float", "format": ".4f"},
+             {"name": "SE", "type": "float", "format": ".4f"},
+             {"name": "t", "type": "float", "format": ".3f"},
+             {"name": "p-value", "type": "str"}],
+            [
+                ["Intercept (β₀)", intercept, se_intercept, t_intercept,
+                 format_p_value(p_intercept) if np.isfinite(p_intercept) else "—"],
+                [f"Slope (β₁, {predictor})", slope, se_slope,
+                 slope / se_slope if se_slope > 0 else np.nan, format_p_value(p)],
+            ],
+        ),
+        table(
+            "Model Fit",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [
+                ["n", f"{n}"],
+                ["Pearson r", f"{r:.4f}"],
+                ["R²", f"{r2:.4f}"],
+                ["Adjusted R²", f"{1 - (1 - r2) * (n - 1) / (n - 2):.4f}" if n > 2 else "—"],
+                ["RMSE", f"{rmse:.4f}"],
+            ],
+            footnote=f"ŷ = {intercept:.3f} + ({slope:.3f})x.",
+        ),
+    ]
+    if p < alpha:
+        blocks.append(success(f"Slope differs significantly from zero (p < {alpha})."))
+    else:
+        blocks.append(info(f"Slope is not significantly different from zero (α = {alpha})."))
+
+    fig = go.Figure()
+    fig.add_trace(go.Scatter(x=x, y=y, mode="markers", name="Observed",
+                             marker=dict(color="rgba(100,150,255,0.6)", size=8)))
+    s_idx = np.argsort(x)
+    fig.add_trace(go.Scatter(x=x[s_idx], y=y_pred[s_idx], mode="lines",
+                             name=f"ŷ = {intercept:.2f} + {slope:.2f}x",
+                             line=dict(color="#E45756", width=3)))
+    fig.update_layout(template="plotly_dark", height=420,
+                      xaxis_title=predictor, yaxis_title=dv,
+                      title=f"Simple linear regression: R² = {r2:.4f}")
+    blocks.append(figure("Scatter with regression line", fig))
+
+    fig2 = go.Figure()
+    fig2.add_trace(go.Scatter(x=y_pred, y=residuals, mode="markers",
+                              name="Residuals",
+                              marker=dict(color="rgba(255,150,100,0.6)", size=6)))
+    fig2.add_hline(y=0, line=dict(color="#E45756", dash="dash"))
+    fig2.update_layout(template="plotly_dark", height=380,
+                       xaxis_title="Predicted values (ŷ)", yaxis_title="Residuals",
+                       title="Residuals vs fitted")
+    blocks.append(figure("Residual plot", fig2))
+
+    syntax = f"REGRESSION /VARIABLES={dv} /DEPENDENT={predictor} /STATISTICS COEFF R ANOVA."
+    return result("simple_linear_regression", "Simple Linear Regression", blocks,
+                  dataset_id=dataset_id, syntax=syntax)
+
+
+def multiple_linear_regression(df, dataset_id, dv, predictors, alpha: float = 0.05, **_):
+    if not predictors or len(predictors) < 1:
+        raise ValueError("Multiple regression needs at least 1 predictor.")
+    import statsmodels.api as sm
+
+    cols = [dv, *predictors]
+    sub = df[cols].apply(pd.to_numeric, errors="coerce").dropna()
+    if len(sub) < len(predictors) + 5:
+        raise ValueError("Need at least (predictors + 5) complete observations.")
+    y = sub[dv].to_numpy(dtype=float)
+    X = sm.add_constant(sub[predictors].to_numpy(dtype=float))
+    model = sm.OLS(y, X).fit()
+
+    rows = [[("Intercept (β₀)" if name == "const" else name),
+             model.params[i], model.bse[i], model.tvalues[i], model.pvalues[i]]
+            for i, name in enumerate(["const", *predictors])]
+    blocks = [
+        table(
+            "Regression Coefficients",
+            [{"name": "Term", "type": "str"}, {"name": "Estimate", "type": "float", "format": ".4f"},
+             {"name": "SE", "type": "float", "format": ".4f"},
+             {"name": "t", "type": "float", "format": ".3f"},
+             {"name": "p-value", "type": "str"}],
+            [[r[0], r[1], r[2], r[3], format_p_value(r[4])] for r in rows],
+        ),
+        table(
+            "Model Fit",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [
+                ["n", f"{len(sub)}"],
+                ["R²", f"{model.rsquared:.4f}"],
+                ["Adjusted R²", f"{model.rsquared_adj:.4f}"],
+                ["F", f"{model.fvalue:.4f}"],
+                ["F p-value", format_p_value(model.f_pvalue)],
+                ["RMSE", f"{np.sqrt(model.mse_resid):.4f}"],
+            ],
+        ),
+    ]
+    if model.f_pvalue < alpha:
+        blocks.append(success(f"Overall model is significant (p < {alpha})."))
+    else:
+        blocks.append(info(f"Overall model is not significant (α = {alpha})."))
+
+    fig = go.Figure()
+    fig.add_trace(go.Scatter(x=model.fittedvalues, y=model.resid, mode="markers",
+                             name="Residuals",
+                             marker=dict(color="rgba(255,150,100,0.6)", size=6)))
+    fig.add_hline(y=0, line=dict(color="#E45756", dash="dash"))
+    fig.update_layout(template="plotly_dark", height=380,
+                      xaxis_title="Predicted values (ŷ)", yaxis_title="Residuals",
+                      title="Residuals vs fitted")
+    blocks.append(figure("Residual plot", fig))
+
+    syntax = (f"REGRESSION /VARIABLES={dv} /DEPENDENT={' '.join(predictors)} "
+              f"/STATISTICS COEFF R ANOVA.")
+    return result("multiple_linear_regression", "Multiple Linear Regression", blocks,
+                  dataset_id=dataset_id, syntax=syntax)
+
+
+def multinomial_logistic(df, dataset_id, dv, predictor, alpha: float = 0.05, **_):
+    from sklearn.linear_model import LogisticRegression as LR
+
+    x = pd.to_numeric(df[predictor], errors="coerce")
+    sub = pd.DataFrame({"x": x, "y": df[dv]}).dropna()
+    if len(sub) < 15:
+        raise ValueError("Need at least 15 complete observations.")
+    cats = sub["y"].unique()
+    if len(cats) < 3:
+        raise ValueError("Multinomial logistic regression needs 3+ outcome categories.")
+    model = LR(C=1e6, solver="lbfgs", max_iter=1000)
+    model.fit(sub["x"].to_numpy(dtype=float).reshape(-1, 1), sub["y"])
+
+    x_sorted = np.linspace(sub["x"].min(), sub["x"].max(), 400)
+    proba = model.predict_proba(x_sorted.reshape(-1, 1))
+
+    rows = []
+    for i, cat in enumerate(model.classes_):
+        rows.append([str(cat), model.coef_[i][0], model.intercept_[i],
+                     f"{np.exp(model.coef_[i][0]):.4f}"])
+    blocks = [
+        table(
+            "Multinomial Logistic Regression",
+            [{"name": "Category", "type": "str"}, {"name": f"β₁ ({predictor})", "type": "float", "format": ".4f"},
+             {"name": "Intercept", "type": "float", "format": ".4f"},
+             {"name": "exp(β₁)", "type": "str"}],
+            rows,
+            footnote="Reference-category softmax parameterization; log-loss fit.",
+        ),
+    ]
+    blocks.append(info(
+        "Each category is modeled relative to the reference class. "
+        "Curves show predicted class probabilities across the predictor range."))
+
+    fig = go.Figure()
+    for i, cat in enumerate(model.classes_):
+        fig.add_trace(go.Scatter(x=x_sorted, y=proba[:, i], mode="lines",
+                                 name=f"P({cat})"))
+    fig.update_layout(template="plotly_dark", height=420, xaxis_title=predictor,
+                      yaxis_title="Class probability", yaxis=dict(range=[0, 1]))
+    blocks.append(figure("Predicted class probabilities", fig))
+
+    syntax = f"NOMREG {dv} WITH {predictor}."
+    return result("multinomial_logistic", "Multinomial Logistic Regression", blocks,
+                  dataset_id=dataset_id, syntax=syntax)
+
+
+def ordinal_logistic(df, dataset_id, dv, predictor, alpha: float = 0.05, **_):
+    from statsmodels.miscmodels.ordinal_model import OrderedModel
+
+    x = pd.to_numeric(df[predictor], errors="coerce")
+    sub = pd.DataFrame({"x": x, "y": df[dv]}).dropna()
+    if len(sub) < 15:
+        raise ValueError("Need at least 15 complete observations.")
+    if sub["y"].nunique() < 3:
+        raise ValueError("Ordinal logistic regression needs 3+ ordered categories.")
+    model = OrderedModel(sub["y"], sub[["x"]], distr="logit")
+    res = model.fit(method="bfgs", disp=False)
+    beta = res.params.get("x", np.nan)
+
+    blocks = [
+        table(
+            "Ordinal Logistic Regression (proportional odds)",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [
+                [f"β ({predictor})", f"{beta:.4f}"],
+                ["Odds ratio exp(β)", f"{np.exp(beta):.4f}"],
+                ["n", f"{len(sub)}"],
+                ["Log-likelihood", f"{res.llf:.2f}"],
+            ],
+            footnote="Proportional-odds (cumulative logit) model.",
+        ),
+    ]
+    if np.exp(beta) > 1:
+        blocks.append(info(
+            f"Each unit increase in {predictor} multiplies the odds of a higher category by {np.exp(beta):.3f}."))
+
+    x_grid = np.linspace(sub["x"].min(), sub["x"].max(), 400)
+    pred = res.predict(pd.DataFrame({"x": x_grid}))
+    fig = go.Figure()
+    for col in pred.columns:
+        fig.add_trace(go.Scatter(x=x_grid, y=pred[col], mode="lines", name=str(col)))
+    fig.update_layout(template="plotly_dark", height=420, xaxis_title=predictor,
+                      yaxis_title="Cumulative probability", yaxis=dict(range=[0, 1]))
+    blocks.append(figure("Cumulative probability curves", fig))
+
+    syntax = f"PLUM {dv} WITH {predictor} /LINK=LOGIT."
+    return result("ordinal_logistic", "Ordinal Logistic Regression", blocks,
+                  dataset_id=dataset_id, syntax=syntax)
+
+
+def poisson_regression(df, dataset_id, dv, predictor, alpha: float = 0.05, **_):
+    import statsmodels.api as sm
+
+    x = pd.to_numeric(df[predictor], errors="coerce")
+    y = pd.to_numeric(df[dv], errors="coerce")
+    sub = pd.DataFrame({"x": x, "y": y}).dropna()
+    if len(sub) < 10:
+        raise ValueError("Need at least 10 complete observations.")
+    if not np.all(sub["y"] >= 0):
+        raise ValueError("Count outcome must be non-negative.")
+    X = sm.add_constant(sub["x"].to_numpy(dtype=float))
+    model = sm.GLM(sub["y"].to_numpy(dtype=float), X,
+                   family=sm.families.Poisson()).fit()
+    beta0, beta1 = model.params[0], model.params[1]
+
+    blocks = [
+        table(
+            "Poisson Regression",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [
+                ["n", f"{len(sub)}"],
+                ["β₀ (Intercept)", f"{beta0:.4f}"],
+                [f"β₁ ({predictor})", f"{beta1:.4f}"],
+                ["exp(β₁) (rate ratio)", f"{np.exp(beta1):.4f}"],
+                [f"p-value ({predictor})", format_p_value(model.pvalues[1])],
+                ["AIC", f"{model.aic:.2f}"],
+            ],
+            footnote="log(λ) = β₀ + β₁x, fit by iteratively reweighted least squares.",
+        ),
+    ]
+    if model.pvalues[1] < alpha:
+        blocks.append(success(f"Predictor effect is significant (p < {alpha})."))
+    else:
+        blocks.append(info(f"No significant predictor effect (α = {alpha})."))
+
+    fig = go.Figure()
+    fig.add_trace(go.Scatter(x=sub["x"], y=sub["y"], mode="markers", name="Observed",
+                             marker=dict(color="rgba(100,150,255,0.6)", size=6)))
+    x_sorted = np.linspace(sub["x"].min(), sub["x"].max(), 300)
+    fig.add_trace(go.Scatter(x=x_sorted, y=np.exp(beta0 + beta1 * x_sorted),
+                             mode="lines", name="Expected count",
+                             line=dict(color="#E45756", width=3)))
+    fig.update_layout(template="plotly_dark", height=420, xaxis_title=predictor,
+                      yaxis_title=dv)
+    blocks.append(figure("Observed vs fitted counts", fig))
+
+    syntax = f"GENLIN {dv} WITH {predictor} /DISTRIBUTION=POISSON LINK=LOG."
+    return result("poisson_regression", "Poisson Regression", blocks,
+                  dataset_id=dataset_id, syntax=syntax)
+
+
+def negative_binomial_regression(df, dataset_id, dv, predictor,
+                                 alpha: float = 0.05, **_):
+    import statsmodels.api as sm
+
+    x = pd.to_numeric(df[predictor], errors="coerce")
+    y = pd.to_numeric(df[dv], errors="coerce")
+    sub = pd.DataFrame({"x": x, "y": y}).dropna()
+    if len(sub) < 10:
+        raise ValueError("Need at least 10 complete observations.")
+    if not np.all(sub["y"] >= 0):
+        raise ValueError("Count outcome must be non-negative.")
+    X = sm.add_constant(sub["x"].to_numpy(dtype=float))
+    model = sm.GLM(sub["y"].to_numpy(dtype=float), X,
+                   family=sm.families.NegativeBinomial()).fit()
+    beta0, beta1 = model.params[0], model.params[1]
+    alpha_disp = float(model.scale)
+
+    blocks = [
+        table(
+            "Negative Binomial Regression",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [
+                ["n", f"{len(sub)}"],
+                ["β₀ (Intercept)", f"{beta0:.4f}"],
+                [f"β₁ ({predictor})", f"{beta1:.4f}"],
+                ["exp(β₁) (rate ratio)", f"{np.exp(beta1):.4f}"],
+                ["α (dispersion)", f"{alpha_disp:.4f}"],
+                [f"p-value ({predictor})", format_p_value(model.pvalues[1])],
+                ["AIC", f"{model.aic:.2f}"],
+            ],
+            footnote="Var(Y) = μ + αμ²; α → 0 reduces to Poisson.",
+        ),
+    ]
+    if alpha_disp > 0.05:
+        blocks.append(info(f"Dispersion α = {alpha_disp:.4f} indicates over-dispersion; NB is appropriate."))
+    else:
+        blocks.append(info("Dispersion close to 0 — Poisson may suffice."))
+
+    fig = go.Figure()
+    fig.add_trace(go.Scatter(x=sub["x"], y=sub["y"], mode="markers", name="Observed",
+                             marker=dict(color="rgba(100,150,255,0.6)", size=6)))
+    x_sorted = np.linspace(sub["x"].min(), sub["x"].max(), 300)
+    fig.add_trace(go.Scatter(x=x_sorted, y=np.exp(beta0 + beta1 * x_sorted),
+                             mode="lines", name="Expected count",
+                             line=dict(color="#E45756", width=3)))
+    fig.update_layout(template="plotly_dark", height=420, xaxis_title=predictor,
+                      yaxis_title=dv)
+    blocks.append(figure("Observed vs fitted counts", fig))
+
+    syntax = (f"GENLIN {dv} WITH {predictor} "
+              f"/DISTRIBUTION=NEGBIN LINK=LOG.")
+    return result("negative_binomial_regression", "Negative Binomial Regression", blocks,
+                  dataset_id=dataset_id, syntax=syntax)
+
+
+def cox_regression(df, dataset_id, time_col, event_col, predictor,
+                   alpha: float = 0.05, **_):
+    from scipy.optimize import minimize_scalar
+
+    sub = df[[time_col, event_col, predictor]].apply(pd.to_numeric,
+                                                     errors="coerce").dropna()
+    if len(sub) < 15:
+        raise ValueError("Need at least 15 complete observations.")
+    t = sub[time_col].to_numpy(dtype=float)
+    e = sub[event_col].to_numpy(dtype=float)
+    x = sub[predictor].to_numpy(dtype=float)
+    if not (np.all(t >= 0) and np.isin(np.unique(e), [0, 1]).all()):
+        raise ValueError("Time must be non-negative and event must be 0/1.")
+
+    def _neg_pll(beta):
+        order = np.argsort(t)
+        ts, es, xs = t[order], e[order], x[order]
+        risk = np.exp(beta * xs)
+        total_risk = np.cumsum(risk[::-1])[::-1]
+        return -np.sum(es * (beta * xs - np.log(np.clip(total_risk, 1e-12, None))))
+
+    cox_res = minimize_scalar(_neg_pll, bounds=(-5, 5), method="bounded")
+    beta = float(cox_res.x)
+    hr = np.exp(beta)
+    lr_stat = 2 * (_neg_pll(0) - _neg_pll(beta))
+    p = 1 - sps.chi2.cdf(lr_stat, 1)
+
+    blocks = [
+        table(
+            "Cox Proportional Hazards Regression",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [
+                ["N", f"{len(sub)}"],
+                ["Events", f"{int(e.sum())}"],
+                [f"β ({predictor})", f"{beta:.4f}"],
+                ["Hazard ratio exp(β)", f"{hr:.4f}"],
+                ["LR χ²", f"{lr_stat:.4f}"],
+                ["p-value", format_p_value(p)],
+            ],
+            footnote="Partial-likelihood fit of h(t) = h₀(t)·exp(βx).",
+        ),
+    ]
+    if p < alpha:
+        blocks.append(success(f"Predictor has a significant effect on survival (p < {alpha})."))
+    else:
+        blocks.append(info(f"No significant effect on survival (α = {alpha})."))
+
+    t_grid = np.linspace(0, np.percentile(t[e == 1], 95) * 1.2, 200)
+    low_x, high_x = np.percentile(x, 25), np.percentile(x, 75)
+    base_haz = e.sum() / t.sum()
+    fig = go.Figure()
+    for val, lbl, clr in ((low_x, f"Low {predictor} (Q1)", "#4C78A8"),
+                          (high_x, f"High {predictor} (Q3)", "#E45756")):
+        surv = np.exp(-base_haz * np.exp(beta * val) * t_grid)
+        fig.add_trace(go.Scatter(x=t_grid, y=surv, mode="lines", name=lbl,
+                                 line=dict(color=clr, width=2.5)))
+    fig.update_layout(template="plotly_dark", height=400, xaxis_title="Time",
+                      yaxis_title="Survival probability",
+                      title="Predicted survival by predictor level")
+    blocks.append(figure("Survival curves", fig))
+
+    syntax = f"COXREG {time_col} /STATUS={event_col}(1) /METHOD=ENTER {predictor}."
+    return result("cox_regression", "Cox Proportional Hazards Regression", blocks,
+                  dataset_id=dataset_id, syntax=syntax)
+
+
+def hosmer_lemeshow(df, dataset_id, dv, predictors, alpha: float = 0.05, **_):
+    from sklearn.linear_model import LogisticRegression as LR
+
+    if not predictors:
+        raise ValueError("Hosmer-Lemeshow needs at least 1 predictor.")
+    cols = [dv, *predictors]
+    sub = df[cols].apply(pd.to_numeric, errors="coerce").dropna()
+    if len(sub) < 30:
+        raise ValueError("Need at least 30 complete observations.")
+    y_bin = _require_binary(sub[dv].to_numpy(), dv)
+    X = sub[predictors].to_numpy(dtype=float)
+    model = LR(C=1e10, solver="lbfgs", max_iter=1000).fit(X, y_bin)
+    pred = model.predict_proba(X)[:, 1]
+
+    G = 10
+    n_hl = len(sub)
+    order = np.argsort(pred)
+    pred_sorted, y_sorted = pred[order], y_bin[order]
+    obs_counts, exp_counts, mid_probs = [], [], []
+    chi2_hl = 0.0
+    n_per = n_hl // G
+    for g in range(G):
+        start = g * n_per
+        end = start + n_per if g < G - 1 else n_hl
+        y_g, p_g = y_sorted[start:end], pred_sorted[start:end]
+        obs_g, exp_g = y_g.sum(), p_g.sum()
+        obs_counts.append(int(obs_g))
+        exp_counts.append(float(exp_g))
+        mid_probs.append(float(p_g.mean()))
+        n_g = len(y_g)
+        if n_g > 0 and 0 < exp_g < n_g:
+            chi2_hl += (obs_g - exp_g)**2 / (exp_g * (1 - exp_g / n_g) * n_g)
+
+    df_hl = G - 2
+    p_hl = 1 - sps.chi2.cdf(chi2_hl, df_hl) if df_hl > 0 else 1.0
+
+    blocks = [
+        table(
+            "Hosmer-Lemeshow Test",
+            [{"name": "Decile", "type": "str"}, {"name": "Observed events", "type": "int"},
+             {"name": "Expected events", "type": "float", "format": ".2f"}],
+            [[f"D{g + 1}", obs_counts[g], exp_counts[g]] for g in range(G)],
+        ),
+        table(
+            "Test Result",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [
+                ["H-L χ²", f"{chi2_hl:.4f}"],
+                ["df", f"{df_hl}"],
+                ["p-value", format_p_value(p_hl)],
+                ["n", f"{n_hl}"],
+                ["Predictors", f"{len(predictors)}"],
+            ],
+            footnote="H₀: the logistic model fits well. Significant p suggests poor calibration.",
+        ),
+    ]
+    if p_hl < alpha:
+        blocks.append(warning(f"Model calibration is poor (p < {alpha})."))
+    else:
+        blocks.append(success(f"Model fits adequately (p = {p_hl:.4f})."))
+
+    fig = go.Figure()
+    fig.add_trace(go.Bar(x=[f"D{g + 1}" for g in range(G)], y=obs_counts,
+                         name="Observed events", marker_color="#4C78A8"))
+    fig.add_trace(go.Bar(x=[f"D{g + 1}" for g in range(G)], y=exp_counts,
+                         name="Expected events", marker_color="#F58518"))
+    fig.update_layout(template="plotly_dark", height=380, barmode="group",
+                      xaxis_title="Risk decile", yaxis_title="Count")
+    blocks.append(figure("Observed vs expected per decile", fig))
+
+    fig2 = go.Figure()
+    fig2.add_trace(go.Scatter(x=mid_probs, y=np.array(obs_counts) / max(n_per, 1),
+                              mode="markers+lines", name="Calibration curve",
+                              marker=dict(color="#4C78A8", size=10),
+                              line=dict(color="#4C78A8")))
+    fig2.add_trace(go.Scatter(x=[0, 1], y=[0, 1], mode="lines",
+                              name="Perfect calibration",
+                              line=dict(color="#E45756", dash="dash")))
+    fig2.update_layout(template="plotly_dark", height=380,
+                       xaxis_title="Predicted risk", yaxis_title="Observed proportion",
+                       xaxis_range=[0, 1], yaxis_range=[0, 1])
+    blocks.append(figure("Calibration plot", fig2))
+
+    syntax = (f"LOGISTIC REGRESSION VARIABLES {dv} WITH {' '.join(predictors)} "
+              f"/GOF=HOSMER.")
+    return result("hosmer_lemeshow", "Hosmer-Lemeshow Test", blocks,
+                  dataset_id=dataset_id, syntax=syntax)

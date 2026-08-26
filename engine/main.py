@@ -218,6 +218,14 @@ def create_app(data_dir=None, legacy_dir=None) -> FastAPI:
     def tests():
         return list_tests()
 
+    @app.get("/api/tests/grouped")
+    def tests_grouped():
+        from analyzer import TEST_REGISTRY
+        from finder import categorize_registry
+
+        titles = {tid: entry["name"] for tid, entry in TEST_REGISTRY.items()}
+        return categorize_registry(titles)
+
     @app.get("/api/finder/catalog")
     def finder_catalog():
         from analyzer import TEST_REGISTRY

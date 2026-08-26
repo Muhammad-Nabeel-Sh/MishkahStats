@@ -1,18 +1,23 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { getDatasets, getTests } from "../api";
+  import { getDatasets, getTests, getTestsGrouped } from "../api";
   import { activeDatasetId, pendingTestId } from "../stores";
   import type { DatasetInfo, TestInfo } from "../types";
   import GenericDialog from "./dialogs/GenericDialog.svelte";
 
   let tests = $state<TestInfo[]>([]);
+  let groups = $state<{ main: string; sub: string | null; tests: string[] }[]>([]);
   let datasets = $state<DatasetInfo[]>([]);
   let selectedTestId = $state<string | null>(null);
   let error = $state("");
 
   onMount(async () => {
     try {
-      [tests, datasets] = await Promise.all([getTests(), getDatasets()]);
+      [tests, groups, datasets] = await Promise.all([
+        getTests(),
+        getTestsGrouped(),
+        getDatasets(),
+      ]);
       if ($activeDatasetId == null && datasets.length > 0) {
         $activeDatasetId = datasets[0].id;
       }
@@ -26,7 +31,7 @@
     }
   });
 
-  const groups = [...new Set(tests.map((t) => t.group))];
+  const testById = $derived(new Map(tests.map((t) => [t.id, t])));
 </script>
 
 <h2>Analyze</h2>
@@ -36,18 +41,25 @@
 
 <div class="card">
   <label>Test</label>
-  <div class="test-list">
-    {#each tests as t (t.id)}
-      <button
-        class="secondary test-btn"
-        class:selected={selectedTestId === t.id}
-        onclick={() => (selectedTestId = t.id)}
-      >
-        <div>{t.name}</div>
-        <div class="sub">{t.group}</div>
-      </button>
-    {/each}
-  </div>
+  {#each groups as g (`${g.main}-${g.sub ?? ""}`)}
+    <h4 class="cat-main">{g.main}</h4>
+    {#if g.sub}
+      <p class="cat-sub">{g.sub}</p>
+    {/if}
+    <div class="test-list">
+      {#each g.tests as tid (tid)}
+        {#if testById.get(tid)}
+          <button
+            class="secondary test-btn"
+            class:selected={selectedTestId === tid}
+            onclick={() => (selectedTestId = tid)}
+          >
+            <div>{testById.get(tid)!.name}</div>
+          </button>
+        {/if}
+      {/each}
+    </div>
+  {/each}
 </div>
 
 {#if selectedTestId && $activeDatasetId}
@@ -62,11 +74,28 @@
 {/if}
 
 <style>
+  .cat-main {
+    margin: 16px 0 0;
+    font-size: 15px;
+    color: var(--text);
+  }
+
+  .cat-main:first-child {
+    margin-top: 4px;
+  }
+
+  .cat-sub {
+    color: var(--muted);
+    font-size: 13px;
+    margin: 0 0 6px;
+  }
+
   .test-list {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
     gap: 8px;
     margin-top: 6px;
+    margin-bottom: 10px;
   }
 
   .test-btn {

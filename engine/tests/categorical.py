@@ -1,0 +1,934 @@
+"""Ported categorical tests (Phase 3 batch 4).
+
+Pure functions `df, spec -> Result`, mirroring the legacy widgets' compute
+(features/widgets/categorical.py).
+"""
+
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+import plotly.graph_objects as go
+from scipy import stats as sps
+
+from results import figure, format_p_value, info, result, success, table, warning
+
+_TAILS_MAP = {"two": "two-sided", "greater": "greater", "less": "less"}
+
+
+def _two_way_table(df, c1, c2):
+    """Crosstab of two categorical columns (complete cases)."""
+    sub = df[[c1, c2]].dropna()
+    ct = pd.crosstab(sub[c1], sub[c2])
+    return ct.values.astype(float), [str(l) for l in ct.index], [str(l) for l in ct.columns]
+
+
+def _require_2x2(table, test_name):
+    if table.shape != (2, 2):
+        raise ValueError(
+            f"{test_name} requires a 2×2 contingency table; "
+            "select two binary categorical variables."
+        )
+
+
+def _contingency_figure(table, row_labels, col_labels, title="Contingency Table",
+                        colorscale="Blues"):
+    fig = go.Figure(data=go.Heatmap(
+        z=table, text=table.astype(int), texttemplate="%{text}",
+        x=col_labels, y=row_labels, colorscale=colorscale, showscale=False,
+    ))
+    fig.update_layout(template="plotly_dark", height=340, title=title)
+    return fig
+
+
+def _obs_exp_bars(cells, observed, expected, title):
+    fig = go.Figure()
+    fig.add_trace(go.Bar(name="Observed", x=cells, y=observed,
+                         marker_color="rgba(54,162,235,0.7)"))
+    fig.add_trace(go.Bar(name="Expected", x=cells, y=expected,
+                         marker_color="rgba(255,99,71,0.7)"))
+    fig.update_layout(template="plotly_dark", height=380,
+                      xaxis_title="Cell", yaxis_title="Count", barmode="group",
+                      title=title)
+    return fig
+
+
+# =========================
+# ONE-SAMPLE PROPORTIONS
+# =========================
+
+def _resolve_success(sub, dv, success):
+    levels = sub[dv].unique().tolist()
+    if success in levels:
+        return success
+    for cand in (1, "1", True, "True", "yes", "Yes"):
+        if cand in levels:
+            return cand
+    return levels[1] if len(levels) > 1 else (levels[0] if levels else None)
+
+
+def one_sample_proportion(df, dataset_id, dv, success=None, p0: float = 0.5,
+                          alpha: float = 0.05, tails: str = "two", **_):
+    if dv not in df.columns:
+        raise ValueError(f"Column not found: {dv}")
+    if not (0 < p0 < 1):
+        raise ValueError("Hypothesized proportion p₀ must be between 0 and 1.")
+    sub = df[[dv]].dropna()
+    n = len(sub)
+    if n < 5:
+        raise ValueError("Need at least 5 observations.")
+    success_val = _resolve_success(sub, dv, success)
+    if success_val is None:
+        raise ValueError(f"Column '{dv}' has no categories.")
+    k = int((sub[dv] == success_val).sum())
+
+    p_hat = k / n
+    se = np.sqrt(p0 * (1 - p0) / n)
+    z = (p_hat - p0) / se if se > 0 else 0.0
+    alt = _TAILS_MAP.get(tails, "two-sided")
+    res = sps.binomtest(k, n, p0, alternative=alt)
+    z_crit = sps.norm.ppf(1 - alpha / 2)
+    se_hat = np.sqrt(p_hat * (1 - p_hat) / n)
+    ci = (p_hat - z_crit * se_hat, p_hat + z_crit * se_hat)
+
+    blocks = [
+        table(
+            "One-Sample Proportion Test",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [
+                [f"Successes ('{success_val}')", f"{k}"],
+                ["Sample size (n)", f"{n}"],
+                ["Observed proportion", f"{p_hat:.4f}"],
+                ["Hypothesized proportion (p₀)", f"{p0:g}"],
+                ["Difference", f"{p_hat - p0:+.4f}"],
+                ["z-approximation", f"{z:.4f}"],
+                ["Exact p-value (binomial)", format_p_value(res.pvalue)],
+                [f"{int((1 - alpha) * 100)}% CI lower", f"{ci[0]:.4f}"],
+                [f"{int((1 - alpha) * 100)}% CI upper", f"{ci[1]:.4f}"],
+            ],
+            footnote=f"Exact binomial test (alternative: {alt}); normal-approximation CI.",
+        ),
+    ]
+    if res.pvalue < alpha:
+        blocks.append(success(f"Proportion differs significantly from {p0:g} (p < {alpha})."))
+    else:
+        blocks.append(info(f"No significant difference from {p0:g} (α = {alpha})."))
+
+    fig = go.Figure()
+    fig.add_trace(go.Bar(x=["Expected", "Observed"], y=[p0, p_hat],
+                         marker_color=["rgba(255,99,71,0.7)", "rgba(54,162,235,0.7)"]))
+    fig.add_trace(go.Scatter(x=["Observed"], y=[p_hat], mode="markers",
+                             error_y=dict(type="data", symmetric=True,
+                                          array=[1.96 * np.sqrt(p_hat * (1 - p_hat) / n)],
+                                          color="#4C78A8"),
+                             marker=dict(size=8, color="#4C78A8"), showlegend=False))
+    fig.update_layout(template="plotly_dark", height=380, yaxis=dict(range=[0, 1]),
+                      title="Expected vs observed proportion")
+    blocks.append(figure("Proportion comparison", fig))
+
+    syntax = f"NPAR TESTS /BINOMIAL({p0:g})={dv}({success_val} 1) /EXACT."
+    return result("one_sample_proportion", "One-sample Proportion Test", blocks,
+                  dataset_id=dataset_id, syntax=syntax)
+
+
+def binomial_test(df, dataset_id, dv, success=None, p0: float = 0.5,
+                  alpha: float = 0.05, tails: str = "two", **_):
+    if dv not in df.columns:
+        raise ValueError(f"Column not found: {dv}")
+    if not (0 < p0 < 1):
+        raise ValueError("Hypothesized probability p₀ must be between 0 and 1.")
+    sub = df[[dv]].dropna()
+    n = len(sub)
+    success_val = _resolve_success(sub, dv, success)
+    if success_val is None:
+        raise ValueError(f"Column '{dv}' has no categories.")
+    k = int((sub[dv] == success_val).sum())
+
+    alt = _TAILS_MAP.get(tails, "two-sided")
+    res = sps.binomtest(k, n, p0, alternative=alt)
+    ci = res.proportion_ci(confidence_level=1 - alpha)
+
+    blocks = [
+        table(
+            "Binomial Test (Exact)",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [
+                ["Observed proportion", f"{k / n:.4f}"],
+                ["Hypothesized p₀", f"{p0:g}"],
+                ["Successes", f"{k}"],
+                ["Trials (n)", f"{n}"],
+                [f"{int((1 - alpha) * 100)}% CI lower", f"{ci.low:.4f}"],
+                [f"{int((1 - alpha) * 100)}% CI upper", f"{ci.high:.4f}"],
+                ["Exact p-value", format_p_value(res.pvalue)],
+            ],
+            footnote=f"Exact binomial test (alternative: {alt}); Clopper-Pearson confidence interval.",
+        ),
+    ]
+    if res.pvalue < alpha:
+        blocks.append(success(f"Proportion differs significantly from {p0:g} (p < {alpha})."))
+    else:
+        blocks.append(info(f"No significant difference from {p0:g} (α = {alpha})."))
+
+    fig = go.Figure()
+    fig.add_trace(go.Bar(x=["Expected", "Observed"], y=[p0, k / n],
+                         marker_color=["rgba(255,99,71,0.7)", "rgba(54,162,235,0.7)"]))
+    fig.add_hline(y=p0, line_dash="dash", line_color="#E45756",
+                  annotation_text=f"p₀ = {p0:g}")
+    fig.update_layout(template="plotly_dark", height=360, yaxis=dict(range=[0, 1]))
+    blocks.append(figure("Proportion comparison", fig))
+
+    syntax = f"NPAR TESTS /BINOMIAL({p0:g})={dv}({success_val} 1) /EXACT."
+    return result("binomial_test", "Binomial Test", blocks,
+                  dataset_id=dataset_id, syntax=syntax)
+
+
+def multinomial_test(df, dataset_id, dv, alpha: float = 0.05, **_):
+    if dv not in df.columns:
+        raise ValueError(f"Column not found: {dv}")
+    sub = df[[dv]].dropna()
+    vc = sub[dv].value_counts()
+    categories = [str(l) for l in vc.index]
+    observed = vc.to_numpy(dtype=float)
+    if len(observed) < 3:
+        raise ValueError("Multinomial Test needs at least 3 categories.")
+    expected = np.full_like(observed, observed.sum() / len(observed))
+    chi2, p = sps.chisquare(observed)
+    df_m = len(observed) - 1
+    n_m = int(observed.sum())
+
+    blocks = [
+        table(
+            "Multinomial Test",
+            [{"name": "Category", "type": "str"}, {"name": "Observed", "type": "int"},
+             {"name": "Expected (uniform)", "type": "float", "format": ".2f"}],
+            [[c, int(o), e] for c, o, e in zip(categories, observed, expected)],
+        ),
+        table(
+            "Test Result",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [
+                ["χ²", f"{chi2:.4f}"],
+                ["df", f"{df_m}"],
+                ["p-value", format_p_value(p)],
+            ],
+            footnote="H₀: all categories are equally likely. Uses the χ² approximation (exact enumeration available in the legacy app).",
+        ),
+    ]
+    if p < alpha:
+        blocks.append(success(f"Observed proportions differ from uniform (p < {alpha})."))
+    else:
+        blocks.append(info(f"No significant deviation from uniform (α = {alpha})."))
+
+    fig = go.Figure()
+    fig.add_trace(go.Bar(x=categories, y=observed, name="Observed",
+                         marker_color="rgba(54,162,235,0.7)"))
+    fig.add_trace(go.Scatter(x=categories, y=expected, mode="lines+markers",
+                             name="Expected (uniform)",
+                             line=dict(color="#E45756", width=3, dash="dash")))
+    fig.update_layout(template="plotly_dark", height=380, xaxis_title="Category",
+                      yaxis_title="Count", title=f"Observed vs expected (n={n_m})")
+    blocks.append(figure("Observed vs expected", fig))
+
+    syntax = f"NPAR TESTS /CHISQUARE={dv} /EXPECTED=EQUAL."
+    return result("multinomial_test", "Multinomial Test", blocks,
+                  dataset_id=dataset_id, syntax=syntax)
+
+
+def chi_square_gof(df, dataset_id, dv, alpha: float = 0.05, **_):
+    if dv not in df.columns:
+        raise ValueError(f"Column not found: {dv}")
+    sub = df[[dv]].dropna()
+    vc = sub[dv].value_counts()
+    categories = [str(l) for l in vc.index]
+    observed = vc.to_numpy(dtype=float)
+    if len(observed) < 2:
+        raise ValueError("Chi-Square GOF needs at least 2 categories.")
+    expected = np.full_like(observed, observed.mean())
+    chi2, p = sps.chisquare(observed)
+    n_gof = observed.sum()
+    k_gof = len(observed)
+    df_gof = k_gof - 1
+    cramer_v = np.sqrt(chi2 / (n_gof * (k_gof - 1))) if n_gof > 0 and k_gof > 1 else 0.0
+
+    blocks = [
+        table(
+            "Chi-Square Goodness-of-Fit",
+            [{"name": "Category", "type": "str"}, {"name": "Observed", "type": "int"},
+             {"name": "Expected", "type": "float", "format": ".2f"}],
+            [[c, int(o), e] for c, o, e in zip(categories, observed, expected)],
+        ),
+        table(
+            "Test Result",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [
+                ["χ²", f"{chi2:.4f}"],
+                ["df", f"{df_gof}"],
+                ["p-value", format_p_value(p)],
+                ["Cramér's V", f"{cramer_v:.4f}"],
+            ],
+            footnote="H₀: observed frequencies match a uniform distribution.",
+        ),
+    ]
+    if p < alpha:
+        blocks.append(success(f"Observed frequencies differ from expected (p < {alpha})."))
+    else:
+        blocks.append(info(f"No significant deviation from expected (α = {alpha})."))
+
+    blocks.append(figure("Observed vs expected",
+                         _obs_exp_bars(categories, observed, expected, "Observed vs expected")))
+    syntax = f"NPAR TESTS /CHISQUARE={dv} /EXPECTED=EQUAL."
+    return result("chi_square_gof", "Chi-Square Goodness-of-Fit Test", blocks,
+                  dataset_id=dataset_id, syntax=syntax)
+
+
+def poisson_gof(df, dataset_id, dv, alpha: float = 0.05, **_):
+    if dv not in df.columns:
+        raise ValueError(f"Column not found: {dv}")
+    x = pd.to_numeric(df[dv], errors="coerce").dropna().to_numpy(dtype=float)
+    if len(x) < 10:
+        raise ValueError("Need at least 10 observations.")
+    if not np.all(x >= 0) or not np.all(x == np.floor(x)):
+        raise ValueError("Poisson GOF needs non-negative integer counts.")
+
+    lam = float(np.mean(x))
+    if lam <= 0:
+        raise ValueError("Mean must be positive.")
+    max_k = int(np.max(x))
+    bins = np.arange(max_k + 1)
+    observed = np.array([np.sum(x == k) for k in bins], dtype=float)
+    expected_raw = np.array([sps.poisson.pmf(k, lam) for k in bins]) * len(x)
+    # Pool sparse upper bins so no expected cell is tiny
+    while len(expected_raw) > 1 and expected_raw[-1] < 1.0:
+        observed[-2] += observed[-1]
+        expected_raw[-2] += expected_raw[-1]
+        observed = observed[:-1]
+        expected_raw = expected_raw[:-1]
+    expected = np.maximum(expected_raw, 0.5)
+    expected = expected * (observed.sum() / expected.sum())
+    chi2, p = sps.chisquare(observed, expected)
+    df_pois = max(1, len(observed) - 2)
+    vmr = np.var(x) / lam if lam > 0 else 1.0
+
+    cat_labels = [str(int(bins[i])) for i in range(len(observed) - 1)] + [
+        f"≥{int(bins[len(observed) - 1])}" if len(observed) < len(bins) else str(int(bins[-1]))]
+
+    blocks = [
+        table(
+            "Poisson Goodness-of-Fit",
+            [{"name": "Count", "type": "str"}, {"name": "Observed", "type": "int"},
+             {"name": "Expected", "type": "float", "format": ".2f"}],
+            [[cat_labels[i], int(observed[i]), expected[i]]
+             for i in range(len(observed))],
+            footnote=f"λ̂ = {lam:.3f} (sample mean). Upper bins pooled so expected ≥ 1.",
+        ),
+        table(
+            "Test Result",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [
+                ["λ̂ (mean)", f"{lam:.4f}"],
+                ["χ²", f"{chi2:.4f}"],
+                ["df", f"{df_pois}"],
+                ["p-value", format_p_value(p)],
+                ["Variance/Mean ratio", f"{vmr:.3f}"],
+            ],
+            footnote="df = (pooled categories) − 2 because λ is estimated from the data.",
+        ),
+    ]
+    if p < alpha:
+        blocks.append(warning(
+            f"The data does NOT follow a Poisson distribution (p = {p:.4f}). "
+            f"Variance/Mean ratio = {vmr:.3f}."))
+        if vmr > 1.2:
+            blocks.append(info(
+                "Variance > mean indicates over-dispersion; consider Negative Binomial regression."))
+    else:
+        blocks.append(success(
+            f"The data is consistent with a Poisson distribution (p = {p:.4f})."))
+
+    fig = go.Figure()
+    fig.add_trace(go.Bar(x=cat_labels, y=observed, name="Observed",
+                         marker_color="rgba(54,162,235,0.7)"))
+    fig.add_trace(go.Scatter(x=cat_labels, y=expected, mode="lines+markers",
+                             name="Poisson expected",
+                             line=dict(color="#E45756", width=3)))
+    fig.update_layout(template="plotly_dark", height=380, xaxis_title="Count",
+                      yaxis_title="Frequency")
+    blocks.append(figure("Observed vs Poisson expected", fig))
+
+    syntax = f"NPAR TESTS /CHISQUARE={dv} /EXPECTED=POISSON."
+    return result("poisson_gof", "Poisson Goodness-of-Fit Test", blocks,
+                  dataset_id=dataset_id, syntax=syntax)
+
+
+# =========================
+# TWO-WAY / CONTINGENCY
+# =========================
+
+def chi_square_2x2(df, dataset_id, col1, col2, alpha: float = 0.05, **_):
+    table_m, rows, cols = _two_way_table(df, col1, col2)
+    _require_2x2(table_m, "Chi-Square Test (2×2)")
+    chi2, p, dof, expected = sps.chi2_contingency(table_m)
+    n_cs = table_m.sum()
+    cramer_v = np.sqrt(chi2 / (n_cs * min(1, 1))) if n_cs > 0 else 0.0
+
+    blocks = [
+        table(
+            "Contingency Table",
+            [{"name": "", "type": "str"}, *[{"name": c, "type": "int"} for c in cols]],
+            [[r, *[int(v) for v in table_m[i]]] for i, r in enumerate(rows)],
+        ),
+        table(
+            "Chi-Square Test (2×2)",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [
+                ["χ²", f"{chi2:.4f}"],
+                ["df", f"{dof}"],
+                ["p-value", format_p_value(p)],
+                ["φ (effect size)", f"{cramer_v:.4f}"],
+            ],
+            footnote="Yates' continuity correction applied (scipy default for 2×2).",
+        ),
+    ]
+    if p < alpha:
+        blocks.append(success(f"Association is significant (p < {alpha})."))
+    else:
+        blocks.append(info(f"No significant association (α = {alpha})."))
+
+    blocks.append(figure("Contingency heatmap", _contingency_figure(table_m, rows, cols)))
+    cells = [f"{r} × {c}" for r in rows for c in cols]
+    blocks.append(figure("Observed vs expected",
+                         _obs_exp_bars(cells, table_m.flatten(), expected.flatten(),
+                                       "Observed vs expected counts")))
+    syntax = (f"CROSSTABS /TABLES={col1} BY {col2} "
+              f"/STATISTICS=CHISQ PHI /CELLS=COUNT EXPECTED.")
+    return result("chi_square_2x2", "Chi-Square Test (2×2)", blocks,
+                  dataset_id=dataset_id, syntax=syntax)
+
+
+def chi_square_independence(df, dataset_id, col1, col2, alpha: float = 0.05, **_):
+    table_m, rows, cols = _two_way_table(df, col1, col2)
+    if table_m.shape[0] < 2 or table_m.shape[1] < 2:
+        raise ValueError("Each variable needs at least 2 categories.")
+    chi2, p, dof, expected = sps.chi2_contingency(table_m, correction=False)
+    n_cs = table_m.sum()
+    k_min = min(table_m.shape[0] - 1, table_m.shape[1] - 1)
+    cramer_v = np.sqrt(chi2 / (n_cs * k_min)) if n_cs > 0 and k_min > 0 else 0.0
+
+    blocks = [
+        table(
+            "Contingency Table",
+            [{"name": "", "type": "str"}, *[{"name": c, "type": "int"} for c in cols]],
+            [[r, *[int(v) for v in table_m[i]]] for i, r in enumerate(rows)],
+        ),
+        table(
+            "Chi-Square Test of Independence",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [
+                ["χ²", f"{chi2:.4f}"],
+                ["df", f"{dof}"],
+                ["p-value", format_p_value(p)],
+                ["Cramér's V", f"{cramer_v:.4f}"],
+            ],
+            footnote="No continuity correction (applies to r×c tables).",
+        ),
+    ]
+    if p < alpha:
+        blocks.append(success(f"Variables are associated (p < {alpha})."))
+    else:
+        blocks.append(info(f"No significant association (α = {alpha})."))
+
+    blocks.append(figure("Contingency heatmap", _contingency_figure(table_m, rows, cols)))
+    cells = [f"{r} × {c}" for r in rows for c in cols]
+    blocks.append(figure("Observed vs expected",
+                         _obs_exp_bars(cells, table_m.flatten(), expected.flatten(),
+                                       "Observed vs expected counts")))
+    syntax = (f"CROSSTABS /TABLES={col1} BY {col2} "
+              f"/STATISTICS=CHISQ PHI /CELLS=COUNT EXPECTED.")
+    return result("chi_square_independence", "Chi-Square Test of Independence", blocks,
+                  dataset_id=dataset_id, syntax=syntax)
+
+
+def mcnemar_test(df, dataset_id, col1, col2, alpha: float = 0.05, **_):
+    from statsmodels.stats.contingency_tables import mcnemar
+
+    table_m, rows, cols = _two_way_table(df, col1, col2)
+    _require_2x2(table_m, "McNemar's Test")
+    res = mcnemar(table_m, exact=False, correction=True)
+    b_mc = table_m[0, 1]
+    c_mc = table_m[1, 0]
+    odds_ratio = b_mc / c_mc if c_mc > 0 else np.inf
+
+    blocks = [
+        table(
+            "Contingency Table",
+            [{"name": "", "type": "str"}, *[{"name": c, "type": "int"} for c in cols]],
+            [[r, *[int(v) for v in table_m[i]]] for i, r in enumerate(rows)],
+        ),
+        table(
+            "McNemar's Test",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [
+                ["χ²", f"{res.statistic:.4f}"],
+                ["p-value", format_p_value(res.pvalue)],
+                [f"b ({rows[0]}→{cols[1]})", f"{int(b_mc)}"],
+                [f"c ({rows[1]}→{cols[0]})", f"{int(c_mc)}"],
+                ["Odds ratio (b/c)", f"{odds_ratio:.3f}" if np.isfinite(odds_ratio) else "∞"],
+            ],
+            footnote="Tests marginal homogeneity of paired binary outcomes; χ² with continuity correction.",
+        ),
+    ]
+    if res.pvalue < alpha:
+        blocks.append(success(f"Marginal change is significant (p < {alpha})."))
+    else:
+        blocks.append(info(f"No significant marginal change (α = {alpha})."))
+
+    blocks.append(figure("Contingency heatmap", _contingency_figure(table_m, rows, cols)))
+    fig = go.Figure()
+    fig.add_trace(go.Bar(x=[f"b ({rows[0]}→{cols[1]})", f"c ({rows[1]}→{cols[0]})"],
+                         y=[b_mc, c_mc],
+                         marker_color=["rgba(255,99,71,0.7)", "rgba(54,162,235,0.7)"]))
+    fig.update_layout(template="plotly_dark", height=360,
+                      xaxis_title="Discordant pair type", yaxis_title="Count")
+    blocks.append(figure("Discordant pairs", fig))
+
+    syntax = f"NPAR TESTS /MCNEMAR={col1} WITH {col2} (PAIRED)."
+    return result("mcnemar_test", "McNemar's Test", blocks,
+                  dataset_id=dataset_id, syntax=syntax)
+
+
+def cochrans_q(df, dataset_id, variables, alpha: float = 0.05, **_):
+    from statsmodels.stats.contingency_tables import cochrans_q as sm_cochrans_q
+
+    if not variables or len(variables) < 2:
+        raise ValueError("Cochran's Q needs at least 2 binary columns.")
+    for col in variables:
+        if col not in df.columns:
+            raise ValueError(f"Column not found: {col}")
+    sub = df[variables].apply(pd.to_numeric, errors="coerce").dropna()
+    data = sub.to_numpy()
+    if len(data) < 3:
+        raise ValueError("Need at least 3 complete subjects.")
+    uniq = set(np.unique(data))
+    if not uniq.issubset({0.0, 1.0}):
+        raise ValueError("Cochran's Q requires binary (0/1) columns.")
+
+    res = sm_cochrans_q(data)
+    k = data.shape[1]
+    means = data.mean(axis=0)
+
+    blocks = [
+        table(
+            "Condition Proportions",
+            [{"name": "Condition", "type": "str"}, {"name": "Proportion", "type": "float", "format": ".3f"}],
+            [[c, means[i]] for i, c in enumerate(variables)],
+        ),
+        table(
+            "Cochran's Q Test",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [
+                ["Q", f"{res.statistic:.4f}"],
+                ["df", f"{k - 1}"],
+                ["p-value", format_p_value(res.pvalue)],
+                ["Subjects", f"{len(data)}"],
+                ["Conditions", f"{k}"],
+            ],
+            footnote="Tests whether k related binary outcomes have the same proportion.",
+        ),
+    ]
+    if res.pvalue < alpha:
+        blocks.append(success(f"Proportions differ significantly across conditions (p < {alpha})."))
+    else:
+        blocks.append(info(f"No significant difference among conditions (α = {alpha})."))
+
+    fig = go.Figure()
+    fig.add_trace(go.Bar(x=variables, y=means, name="Proportion",
+                         marker_color="rgba(54,162,235,0.7)"))
+    fig.update_layout(template="plotly_dark", height=360, yaxis=dict(range=[0, 1]),
+                      yaxis_title="Proportion", xaxis_title="Condition")
+    blocks.append(figure("Condition proportions", fig))
+
+    syntax = f"NPAR TESTS /COCHRAN= {' '.join(variables)}."
+    return result("cochrans_q", "Cochran's Q Test", blocks,
+                  dataset_id=dataset_id, syntax=syntax)
+
+
+def fisher_exact_test(df, dataset_id, col1, col2, alpha: float = 0.05,
+                      tails: str = "two", **_):
+    table_m, rows, cols = _two_way_table(df, col1, col2)
+    _require_2x2(table_m, "Fisher's Exact Test")
+    or_f, p_f = sps.fisher_exact(table_m, alternative=_TAILS_MAP.get(tails, "two-sided"))
+    log_or = np.log(or_f) if or_f > 0 else 0.0
+    se_log_or = np.sqrt(np.sum(1 / table_m[table_m > 0])) if np.all(table_m > 0) else 0.0
+    ci_low = np.exp(log_or - 1.96 * se_log_or) if se_log_or > 0 else 0.0
+    ci_high = np.exp(log_or + 1.96 * se_log_or) if se_log_or > 0 else np.inf
+
+    blocks = [
+        table(
+            "Contingency Table",
+            [{"name": "", "type": "str"}, *[{"name": c, "type": "int"} for c in cols]],
+            [[r, *[int(v) for v in table_m[i]]] for i, r in enumerate(rows)],
+        ),
+        table(
+            "Fisher's Exact Test",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [
+                ["Odds ratio", f"{or_f:.4f}"],
+                ["95% CI (OR)", f"[{ci_low:.4f}, {ci_high:.4f}]"],
+                ["p-value", format_p_value(p_f)],
+            ],
+            footnote=f"Exact hypergeometric test (alternative: {_TAILS_MAP.get(tails, 'two-sided')}).",
+        ),
+    ]
+    if p_f < alpha:
+        blocks.append(success(f"Association is significant (p < {alpha})."))
+    else:
+        blocks.append(info(f"No significant association (α = {alpha})."))
+
+    fig = _contingency_figure(table_m, rows, cols)
+    fig.add_annotation(x=0.5, y=-0.18, xref="paper", yref="paper",
+                       text=f"OR = {or_f:.3f}, 95% CI: [{ci_low:.3f}, {ci_high:.3f}]",
+                       showarrow=False, font=dict(size=13))
+    blocks.append(figure("Contingency heatmap", fig))
+
+    syntax = f"CROSSTABS /TABLES={col1} BY {col2} /STATISTICS=FISHER."
+    return result("fisher_exact_test", "Fisher's Exact Test", blocks,
+                  dataset_id=dataset_id, syntax=syntax)
+
+
+def cmh_test(df, dataset_id, outcome, exposure, strata, alpha: float = 0.05, **_):
+    from statsmodels.stats.contingency_tables import StratifiedTable
+
+    for col in (outcome, exposure, strata):
+        if col not in df.columns:
+            raise ValueError(f"Column not found: {col}")
+    sub = df[[outcome, exposure, strata]].dropna()
+    stratum_levels = sub[strata].unique().tolist()
+    if len(stratum_levels) < 2:
+        raise ValueError("CMH needs at least 2 strata.")
+
+    tables = []
+    stratum_rows = []
+    for s in stratum_levels:
+        ssub = sub[sub[strata] == s]
+        ct = pd.crosstab(ssub[exposure], ssub[outcome])
+        t = ct.values.astype(float)
+        if t.shape != (2, 2):
+            raise ValueError(
+                f"Stratum '{s}' does not produce a 2×2 table; "
+                f"{exposure} and {outcome} must be binary within each stratum.")
+        tables.append(t)
+        or_s = (t[0, 0] * t[1, 1]) / (t[0, 1] * t[1, 0]) if (t[0, 1] * t[1, 0]) > 0 else np.inf
+        stratum_rows.append([str(s), int(t[0, 0]), int(t[0, 1]), int(t[1, 0]),
+                             int(t[1, 1]),
+                             f"{or_s:.3f}" if np.isfinite(or_s) else "∞"])
+
+    st_cmh = StratifiedTable(np.array(tables))
+    res = st_cmh.test_null_odds()
+    common_or = float(st_cmh.oddsratio_pooled)
+    ci = st_cmh.oddsratio_pooled_confint()
+
+    blocks = [
+        table(
+            "Stratum-level Details",
+            [{"name": "Stratum", "type": "str"}, {"name": "a", "type": "int"},
+             {"name": "b", "type": "int"}, {"name": "c", "type": "int"},
+             {"name": "d", "type": "int"}, {"name": "OR", "type": "str"}],
+            stratum_rows,
+        ),
+        table(
+            "Cochran-Mantel-Haenszel Test",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [
+                ["χ² (Mantel-Haenszel)", f"{res.statistic:.4f}"],
+                ["p-value", format_p_value(res.pvalue)],
+                ["Common odds ratio", f"{common_or:.4f}"],
+                ["95% CI (common OR)", f"[{ci[0]:.4f}, {ci[1]:.4f}]"],
+                ["Strata", f"{len(tables)}"],
+            ],
+            footnote=f"Association between {exposure} and {outcome} adjusted for {strata}.",
+        ),
+    ]
+    if res.pvalue < alpha:
+        blocks.append(success(
+            f"Association remains significant after adjusting for {strata} (p < {alpha})."))
+    else:
+        blocks.append(info(
+            f"No significant association after adjusting for {strata} (α = {alpha})."))
+
+    for i, (t, s) in enumerate(zip(tables, stratum_levels)):
+        blocks.append(figure(f"Stratum {s}",
+                             _contingency_figure(t, [str(v) for v in
+                                                     pd.crosstab(sub[sub[strata] == s][exposure],
+                                                                 sub[sub[strata] == s][outcome]).index],
+                                                 [str(v) for v in
+                                                  pd.crosstab(sub[sub[strata] == s][exposure],
+                                                              sub[sub[strata] == s][outcome]).columns],
+                                                 title=f"Stratum {s}")))
+
+    syntax = (f"CROSSTABS /TABLES={exposure} BY {outcome} BY {strata} "
+              f"/STATISTICS=CMH(1).")
+    return result("cmh_test", "Cochran-Mantel-Haenszel Test", blocks,
+                  dataset_id=dataset_id, syntax=syntax)
+
+
+def two_sample_proportion(df, dataset_id, dv, group, success=None, group1=None,
+                          group2=None, alpha: float = 0.05, **_):
+    from statsmodels.stats.proportion import confint_proportions_2indep, test_proportions_2indep
+
+    for col in (dv, group):
+        if col not in df.columns:
+            raise ValueError(f"Column not found: {col}")
+    sub = df[[dv, group]].dropna()
+    levels = sub[group].unique().tolist()
+    g1_val = group1 if group1 in levels else (levels[0] if levels else None)
+    g2_val = group2 if (group2 in levels and group2 != g1_val) else next(
+        (l for l in levels if l != g1_val), None)
+    if g1_val is None or g2_val is None:
+        raise ValueError(f"Grouping variable '{group}' has fewer than 2 distinct levels.")
+    success_val = _resolve_success(sub, dv, success)
+    if success_val is None:
+        raise ValueError(f"Column '{dv}' has no categories.")
+
+    g1_sub = sub[sub[group] == g1_val]
+    g2_sub = sub[sub[group] == g2_val]
+    n1, n2 = len(g1_sub), len(g2_sub)
+    s1 = int((g1_sub[dv] == success_val).sum())
+    s2 = int((g2_sub[dv] == success_val).sum())
+    if n1 < 5 or n2 < 5:
+        raise ValueError("Each group needs at least 5 observations.")
+
+    p1, p2 = s1 / n1, s2 / n2
+    res = test_proportions_2indep(s1, n1, s2, n2, compare="diff")
+    ci = confint_proportions_2indep(s1, n1, s2, n2, compare="diff")
+
+    blocks = [
+        table(
+            "Group Proportions",
+            [{"name": "Group", "type": "str"}, {"name": "Successes", "type": "str"},
+             {"name": "n", "type": "int"}, {"name": "Proportion", "type": "float", "format": ".4f"}],
+            [[str(g1_val), f"{s1}", n1, p1], [str(g2_val), f"{s2}", n2, p2]],
+            footnote=f"Success category: '{success_val}'.",
+        ),
+        table(
+            "Two-Sample Proportion Test",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [
+                ["Difference", f"{p1 - p2:+.4f}"],
+                ["z-statistic", f"{res.statistic:.4f}"],
+                ["p-value", format_p_value(res.pvalue)],
+                ["95% CI (difference)", f"[{ci[0]:.4f}, {ci[1]:.4f}]"],
+            ],
+        ),
+    ]
+    if res.pvalue < alpha:
+        blocks.append(success(f"Proportions differ significantly (p < {alpha})."))
+    else:
+        blocks.append(info(f"No significant difference between proportions (α = {alpha})."))
+
+    fig = go.Figure()
+    fig.add_trace(go.Bar(x=[str(g1_val), str(g2_val)], y=[p1, p2], name="Proportion",
+                         marker_color=["rgba(54,162,235,0.7)", "rgba(255,99,71,0.7)"],
+                         text=[f"{p1:.1%}", f"{p2:.1%}"], textposition="outside"))
+    fig.update_layout(template="plotly_dark", height=360, yaxis_title="Proportion",
+                      yaxis_range=[0, 1], title=f"Proportion of '{success_val}' by {group}")
+    blocks.append(figure("Group proportions", fig))
+
+    syntax = (f"T-TEST GROUPS={group}({g1_val} {g2_val}) /VARIABLES={dv} "
+              f"/SUCCESS={success_val} /CRITERIA=CI(95).")
+    return result("two_sample_proportion", "Two-sample Proportion Test", blocks,
+                  dataset_id=dataset_id, syntax=syntax)
+
+
+def g_test_gof(df, dataset_id, dv, alpha: float = 0.05, **_):
+    if dv not in df.columns:
+        raise ValueError(f"Column not found: {dv}")
+    sub = df[[dv]].dropna()
+    vc = sub[dv].value_counts()
+    categories = [str(l) for l in vc.index]
+    observed = vc.to_numpy(dtype=float)
+    if len(observed) < 2:
+        raise ValueError("G-test needs at least 2 categories.")
+    expected = np.full_like(observed, observed.sum() / len(observed))
+    mask = observed > 0
+    g_stat = 2 * np.sum(observed[mask] * np.log(observed[mask] / expected[mask]))
+    df_g = len(observed) - 1
+    p_g = 1 - sps.chi2.cdf(g_stat, df_g)
+
+    blocks = [
+        table(
+            "G-Test (Likelihood Ratio GOF)",
+            [{"name": "Category", "type": "str"}, {"name": "Observed", "type": "int"},
+             {"name": "Expected", "type": "float", "format": ".2f"}],
+            [[c, int(o), e] for c, o, e in zip(categories, observed, expected)],
+        ),
+        table(
+            "Test Result",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [
+                ["G", f"{g_stat:.4f}"],
+                ["df", f"{df_g}"],
+                ["p-value", format_p_value(p_g)],
+            ],
+            footnote="G = 2 Σ O·ln(O/E), asymptotically χ² with k−1 df under H₀ (uniform).",
+        ),
+    ]
+    if p_g < alpha:
+        blocks.append(success(f"Observed frequencies differ from uniform (p < {alpha})."))
+    else:
+        blocks.append(info(f"No significant deviation from uniform (α = {alpha})."))
+
+    blocks.append(figure("Observed vs expected",
+                         _obs_exp_bars(categories, observed, expected, "Observed vs expected")))
+    syntax = f"NPAR TESTS /G-TEST={dv} /EXPECTED=EQUAL."
+    return result("g_test_gof", "Goodness-of-Fit G-Test", blocks,
+                  dataset_id=dataset_id, syntax=syntax)
+
+
+def barnard_exact_test(df, dataset_id, col1, col2, alpha: float = 0.05,
+                       tails: str = "two", **_):
+    from scipy.stats import barnard_exact
+
+    table_m, rows, cols = _two_way_table(df, col1, col2)
+    _require_2x2(table_m, "Barnard's Exact Test")
+    res = barnard_exact(table_m, alternative=_TAILS_MAP.get(tails, "two-sided"))
+    p1, p2 = table_m[0, 0] / table_m[0].sum(), table_m[1, 0] / table_m[1].sum()
+
+    blocks = [
+        table(
+            "Barnard's Exact Test",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [
+                ["Wald statistic", f"{res.statistic:.4f}"],
+                ["p-value", format_p_value(res.pvalue)],
+                [f"{rows[0]} successes/n", f"{int(table_m[0, 0])}/{int(table_m[0].sum())} ({p1:.1%})"],
+                [f"{rows[1]} successes/n", f"{int(table_m[1, 0])}/{int(table_m[1].sum())} ({p2:.1%})"],
+                ["Observed difference", f"{p1 - p2:+.3f}"],
+            ],
+            footnote="Unconditional exact test; uniformly more powerful than Fisher's for 2×2 tables.",
+        ),
+    ]
+    if res.pvalue < alpha:
+        blocks.append(success(f"Proportions differ significantly (p < {alpha})."))
+    else:
+        blocks.append(info(f"No significant difference (α = {alpha})."))
+
+    fig = go.Figure()
+    fig.add_trace(go.Bar(x=rows, y=[p1, p2], name="Proportion",
+                         marker_color=["#4C78A8", "#F58518"]))
+    fig.update_layout(template="plotly_dark", height=360, yaxis_title="Proportion",
+                      yaxis_range=[0, 1])
+    blocks.append(figure("Group proportions", fig))
+
+    syntax = f"CROSSTABS /TABLES={col1} BY {col2} /STATISTICS=BARNARD."
+    return result("barnard_exact_test", "Barnard's Exact Test", blocks,
+                  dataset_id=dataset_id, syntax=syntax)
+
+
+def boschloo_exact_test(df, dataset_id, col1, col2, alpha: float = 0.05,
+                        tails: str = "two", **_):
+    from scipy.stats import boschloo_exact
+
+    table_m, rows, cols = _two_way_table(df, col1, col2)
+    _require_2x2(table_m, "Boschloo's Exact Test")
+    res = boschloo_exact(table_m, alternative=_TAILS_MAP.get(tails, "two-sided"))
+    p1, p2 = table_m[0, 0] / table_m[0].sum(), table_m[1, 0] / table_m[1].sum()
+
+    blocks = [
+        table(
+            "Boschloo's Exact Test",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [
+                ["p-value (Boschloo)", format_p_value(res.pvalue)],
+                [f"{rows[0]} successes/n", f"{int(table_m[0, 0])}/{int(table_m[0].sum())} ({p1:.1%})"],
+                [f"{rows[1]} successes/n", f"{int(table_m[1, 0])}/{int(table_m[1].sum())} ({p2:.1%})"],
+                ["Observed difference", f"{p1 - p2:+.3f}"],
+            ],
+            footnote="Uses Fisher's p-value as the test statistic; uniform power advantage over Fisher's.",
+        ),
+    ]
+    if res.pvalue < alpha:
+        blocks.append(success(f"Proportions differ significantly (p < {alpha})."))
+    else:
+        blocks.append(info(f"No significant difference (α = {alpha})."))
+
+    fig = go.Figure()
+    fig.add_trace(go.Bar(x=rows, y=[p1, p2], name="Proportion",
+                         marker_color=["#4C78A8", "#F58518"]))
+    fig.update_layout(template="plotly_dark", height=360, yaxis_title="Proportion",
+                      yaxis_range=[0, 1])
+    blocks.append(figure("Group proportions", fig))
+
+    syntax = f"CROSSTABS /TABLES={col1} BY {col2} /STATISTICS=BOSCHLOO."
+    return result("boschloo_exact_test", "Boschloo's Exact Test", blocks,
+                  dataset_id=dataset_id, syntax=syntax)
+
+
+def stuart_maxwell(df, dataset_id, col1, col2, alpha: float = 0.05, **_):
+    sub = df[[col1, col2]].dropna()
+    ct = pd.crosstab(sub[col1], sub[col2])
+    table_sm = ct.values.astype(float)
+    k = table_sm.shape[0]
+    if table_sm.shape != (k, k):
+        raise ValueError("Stuart-Maxwell needs two categorical variables with the same categories.")
+    if k < 3:
+        raise ValueError("Stuart-Maxwell needs at least 3 categories (use McNemar for 2).")
+
+    row_marg = table_sm.sum(axis=1)
+    col_marg = table_sm.sum(axis=0)
+    d = row_marg - col_marg
+    V = np.zeros((k, k))
+    for i in range(k):
+        for j in range(k):
+            if i == j:
+                V[i, j] = row_marg[i] + col_marg[i] - 2 * table_sm[i, i]
+            else:
+                V[i, j] = -(table_sm[i, j] + table_sm[j, i])
+    V_red, d_red = V[:-1, :-1], d[:-1]
+    try:
+        chi2_sm = d_red @ np.linalg.inv(V_red) @ d_red
+    except np.linalg.LinAlgError:
+        chi2_sm = 0.0
+    df_sm = k - 1
+    p_sm = 1 - sps.chi2.cdf(chi2_sm, df_sm) if chi2_sm > 0 else 1.0
+    n_sm = table_sm.sum()
+    labels = [str(l) for l in ct.index]
+
+    blocks = [
+        table(
+            "Paired Contingency Table",
+            [{"name": "", "type": "str"}, *[{"name": c, "type": "int"} for c in labels]],
+            [[r, *[int(v) for v in table_sm[i]]] for i, r in enumerate(labels)],
+        ),
+        table(
+            "Stuart-Maxwell Test",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [
+                ["χ² (Stuart-Maxwell)", f"{chi2_sm:.4f}"],
+                ["df", f"{df_sm}"],
+                ["p-value", format_p_value(p_sm)],
+                ["Categories", f"{k}"],
+                ["Sample size", f"{int(n_sm)}"],
+            ],
+            footnote="Tests marginal homogeneity in paired categorical data (k ≥ 3).",
+        ),
+    ]
+    if p_sm < alpha:
+        blocks.append(success(f"Marginal distributions differ significantly (p < {alpha})."))
+    else:
+        blocks.append(info(f"No significant marginal change (α = {alpha})."))
+
+    blocks.append(figure("Paired table heatmap",
+                         _contingency_figure(table_sm, labels, labels,
+                                             title=f"{col1} → {col2}")))
+    fig = go.Figure()
+    fig.add_trace(go.Bar(x=labels, y=row_marg / n_sm, name=f"{col1} (row %)",
+                         marker_color="#4C78A8"))
+    fig.add_trace(go.Bar(x=labels, y=col_marg / n_sm, name=f"{col2} (col %)",
+                         marker_color="#F58518"))
+    fig.update_layout(template="plotly_dark", height=360, barmode="group",
+                      xaxis_title="Category", yaxis_title="Proportion")
+    blocks.append(figure("Marginal distributions", fig))
+
+    syntax = f"CROSSTABS /TABLES={col1} BY {col2} /STATISTICS=MARGINAL."
+    return result("stuart_maxwell", "Stuart-Maxwell Test", blocks,
+                  dataset_id=dataset_id, syntax=syntax)

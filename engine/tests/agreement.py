@@ -1,0 +1,450 @@
+"""Ported agreement / reliability tests (Phase 3 batch 5b).
+
+Pure functions `df, spec -> Result`, mirroring the legacy widgets' compute
+(features/widgets/agreement.py).
+"""
+
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+import plotly.graph_objects as go
+from scipy import stats as sps
+
+from results import figure, format_p_value, info, result, success, table
+from tests.categorical import _contingency_figure
+
+
+def _kappa_interpretation(kappa):
+    if kappa > 0.8:
+        return "Almost Perfect Agreement"
+    if kappa > 0.6:
+        return "Substantial Agreement"
+    if kappa > 0.4:
+        return "Moderate Agreement"
+    if kappa > 0.2:
+        return "Fair Agreement"
+    return "Slight/Poor Agreement"
+
+
+def _square_table(df, c1, c2, test_name):
+    sub = df[[c1, c2]].dropna()
+    ct = pd.crosstab(sub[c1], sub[c2])
+    t = ct.values.astype(float)
+    if t.shape[0] != t.shape[1]:
+        raise ValueError(f"{test_name} requires both variables to share the same categories.")
+    labels = [str(l) for l in ct.index]
+    return t, labels
+
+
+def gwets_ac1(df, dataset_id, col1, col2, alpha: float = 0.05, **_):
+    t, labels = _square_table(df, col1, col2, "Gwet's AC1")
+    n = t.sum()
+    k = len(labels)
+    po = np.trace(t) / n
+    pk = t.sum(axis=1) / n
+    qk = t.sum(axis=0) / n
+    pe = np.sum(pk * qk) / (1 - 1 / k) if k > 1 else 0.0
+    ac1 = (po - pe) / (1 - pe) if pe < 1 else 0.0
+
+    blocks = [
+        table(
+            "Gwet's AC1",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [
+                ["Observed agreement (pₒ)", f"{po:.4f}"],
+                ["Chance agreement (pₑ)", f"{pe:.4f}"],
+                ["AC1", f"{ac1:.4f}"],
+                ["Subjects", f"{int(n)}"],
+                ["Categories", f"{k}"],
+                ["Interpretation", _kappa_interpretation(ac1)],
+            ],
+            footnote="AC1 is less affected by prevalence than Cohen's κ.",
+        ),
+    ]
+    if ac1 > 0.8:
+        blocks.append(success("High agreement between raters."))
+    elif ac1 > 0.4:
+        blocks.append(info("Moderate agreement between raters."))
+    else:
+        blocks.append(info("Low agreement between raters."))
+
+    blocks.append(figure("Agreement matrix",
+                         _contingency_figure(t, labels, labels,
+                                             title=f"{col1} × {col2}")))
+    syntax = f"RELIABILITY /VARIABLES={col1} {col2} /SCALE=AC1."
+    return result("gwets_ac1", "Gwet's AC1", blocks,
+                  dataset_id=dataset_id, syntax=syntax)
+
+
+def _rater_matrix(df, variables):
+    for col in variables:
+        if col not in df.columns:
+            raise ValueError(f"Column not found: {col}")
+    sub = df[variables].dropna()
+    if len(sub) < 3:
+        raise ValueError("Need at least 3 complete subjects.")
+    codes, _ = pd.factorize(pd.concat([sub[c] for c in variables]).astype(str))
+    # reshape codes back into columns, aligned to sub index
+    split = np.split(codes, len(variables))
+    return sub, np.column_stack(split), len(np.unique(codes))
+
+
+def krippendorff_alpha(df, dataset_id, variables, level: str = "Nominal",
+                       alpha: float = 0.05, **_):
+    sub, data, n_cat = _rater_matrix(df, variables)
+    n_subj, n_rat = data.shape
+
+    n_pairs = 0
+    total_distance = 0.0
+    for s in range(n_subj):
+        vals = data[s, :]
+        for i in range(n_rat):
+            for j in range(i + 1, n_rat):
+                n_pairs += 1
+                if level == "Nominal":
+                    d = 0.0 if vals[i] == vals[j] else 1.0
+                else:
+                    d = float((vals[i] - vals[j]) ** 2)
+                total_distance += d
+
+    if level == "Nominal":
+        counts = np.bincount(data.ravel(), minlength=n_cat)
+        counts = counts / counts.sum()
+        de = n_pairs * (1 - np.sum(counts**2))
+    elif level == "Ordinal":
+        de = n_pairs * (n_cat**2 - 1) / (6 * n_cat)
+    else:
+        de = n_pairs * np.var(data.ravel(), ddof=0) * 2
+
+    alpha_k = 1 - total_distance / de if de > 0 else 0.0
+    interp = ("Poor" if alpha_k < 0.4 else "Fair" if alpha_k < 0.6
+              else "Good" if alpha_k < 0.75 else "Excellent")
+
+    blocks = [
+        table(
+            "Krippendorff's Alpha",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [
+                ["α", f"{alpha_k:.4f}"],
+                ["Interpretation", interp],
+                ["Observed disagreement", f"{total_distance:.1f}"],
+                ["Expected disagreement", f"{de:.1f}"],
+                ["Subjects", f"{n_subj}"],
+                ["Raters", f"{n_rat}"],
+                ["Measurement level", level],
+            ],
+        ),
+    ]
+    blocks.append(success(f"Interpretation: {interp} reliability."))
+
+    fig = go.Figure(data=go.Heatmap(
+        z=data, colorscale="Blues",
+        x=[f"R{r + 1}" for r in range(n_rat)],
+        y=[f"S{s + 1}" for s in range(n_subj)],
+        text=data, texttemplate="%{text}", textfont={"size": 9}))
+    fig.update_layout(template="plotly_dark", height=460,
+                      xaxis_title="Rater", yaxis_title="Subject",
+                      title="Agreement matrix (subject × rater)")
+    blocks.append(figure("Agreement matrix", fig))
+
+    syntax = f"RELIABILITY /VARIABLES={' '.join(variables)} /SCALE=ALPHA."
+    return result("krippendorff_alpha", "Krippendorff's Alpha", blocks,
+                  dataset_id=dataset_id, syntax=syntax)
+
+
+def icc(df, dataset_id, variables, icc_type: str = "ICC(1,1)",
+        alpha: float = 0.05, **_):
+    for col in variables:
+        if col not in df.columns:
+            raise ValueError(f"Column not found: {col}")
+    sub = df[variables].apply(pd.to_numeric, errors="coerce").dropna()
+    data = sub.to_numpy()
+    n_subj, n_rat = data.shape
+    if n_subj < 3 or n_rat < 2:
+        raise ValueError("Need at least 3 subjects and 2 raters.")
+
+    grand = data.mean()
+    ss_subj = n_rat * np.sum((data.mean(axis=1) - grand) ** 2)
+    ss_rater = n_subj * np.sum((data.mean(axis=0) - grand) ** 2)
+    ss_total = np.sum((data - grand) ** 2)
+    ss_res = ss_total - ss_subj - ss_rater
+    ss_within = ss_total - ss_subj
+
+    ms_subj = ss_subj / (n_subj - 1)
+    ms_rater = ss_rater / (n_rat - 1)
+    ms_res = ss_res / ((n_subj - 1) * (n_rat - 1))
+    ms_within = ss_within / (n_subj * (n_rat - 1))
+
+    if icc_type == "ICC(1,1)":
+        icc_val = (ms_subj - ms_within) / (ms_subj + (n_rat - 1) * ms_within)
+        f_icc = ms_subj / ms_within
+        df1, df2 = n_subj - 1, n_subj * (n_rat - 1)
+    elif icc_type == "ICC(2,1)":
+        icc_val = (ms_subj - ms_res) / (ms_subj + (n_rat - 1) * ms_res
+                                        + n_rat * (ms_rater - ms_res) / n_subj)
+        f_icc = ms_subj / ms_res
+        df1, df2 = n_subj - 1, (n_subj - 1) * (n_rat - 1)
+    else:
+        icc_val = (ms_subj - ms_res) / (ms_subj + (n_rat - 1) * ms_res)
+        f_icc = ms_subj / ms_res
+        df1, df2 = n_subj - 1, (n_subj - 1) * (n_rat - 1)
+
+    icc_val = float(np.clip(icc_val, -1, 1))
+    p_icc = 1 - sps.f.cdf(f_icc, df1, df2) if np.isfinite(f_icc) else 1.0
+    se_icc = np.sqrt((2 * (1 - icc_val)**2 * (1 + (n_rat - 1) * icc_val)**2)
+                     / (n_rat * (n_rat - 1) * (n_subj - 1))) if n_subj > 1 else 0.0
+    ci_low, ci_high = icc_val - 1.96 * se_icc, icc_val + 1.96 * se_icc
+
+    blocks = [
+        table(
+            "Intraclass Correlation Coefficient",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [
+                [icc_type, f"{icc_val:.4f}"],
+                ["F", f"{f_icc:.4f}"],
+                ["df", f"{df1}, {df2}"],
+                ["p-value", format_p_value(p_icc)],
+                ["95% CI", f"[{ci_low:.4f}, {ci_high:.4f}]"],
+                ["Subjects", f"{n_subj}"],
+                ["Raters", f"{n_rat}"],
+            ],
+        ),
+    ]
+    if icc_val > 0.75:
+        blocks.append(success(f"{icc_type} indicates excellent reliability."))
+    elif icc_val > 0.5:
+        blocks.append(info(f"{icc_type} indicates moderate reliability."))
+    else:
+        blocks.append(info(f"{icc_type} indicates poor reliability."))
+
+    subj_means = data.mean(axis=1)
+    fig = go.Figure()
+    for r in range(n_rat):
+        fig.add_trace(go.Scatter(x=subj_means, y=data[:, r], mode="markers",
+                                 name=f"Rater {r + 1}", marker=dict(size=6)))
+    fig.add_trace(go.Scatter(x=[subj_means.min(), subj_means.max()],
+                             y=[subj_means.min(), subj_means.max()],
+                             mode="lines", name="Perfect agreement",
+                             line=dict(color="#E45756", dash="dash")))
+    fig.update_layout(template="plotly_dark", height=420,
+                      xaxis_title="Subject mean across raters",
+                      yaxis_title="Individual rater score",
+                      title=f"{icc_type} = {icc_val:.3f}")
+    blocks.append(figure("Rater agreement", fig))
+
+    syntax = f"RELIABILITY /VARIABLES={' '.join(variables)} /SCALE={icc_type}."
+    return result("icc", "Intraclass Correlation Coefficient (ICC)", blocks,
+                  dataset_id=dataset_id, syntax=syntax)
+
+
+def cohens_kappa(df, dataset_id, col1, col2, alpha: float = 0.05, **_):
+    sub = df[[col1, col2]].dropna()
+    ct = pd.crosstab(sub[col1], sub[col2])
+    t = ct.values.astype(float)
+    n = t.sum()
+    if n < 10:
+        raise ValueError("Need at least 10 complete observations.")
+    po = np.trace(t) / n
+    pe = np.sum(t.sum(axis=1) * t.sum(axis=0)) / (n * n)
+    kappa = (po - pe) / (1 - pe) if pe < 1 else 1.0
+    labels = [str(l) for l in ct.index]
+
+    blocks = [
+        table(
+            "Cohen's Kappa",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [
+                ["Observed agreement (pₒ)", f"{po:.4f}"],
+                ["Chance agreement (pₑ)", f"{pe:.4f}"],
+                ["κ", f"{kappa:.4f}"],
+                ["Interpretation", _kappa_interpretation(kappa)],
+                ["n", f"{int(n)}"],
+            ],
+        ),
+    ]
+    blocks.append(success(f"Interpretation: {_kappa_interpretation(kappa)}."))
+    blocks.append(figure("Agreement matrix",
+                         _contingency_figure(t, labels, labels,
+                                             title=f"{col1} × {col2}")))
+    syntax = f"CROSSTABS /TABLES={col1} BY {col2} /STATISTICS=KAPPA."
+    return result("cohens_kappa", "Cohen's Kappa (Agreement Analysis)", blocks,
+                  dataset_id=dataset_id, syntax=syntax)
+
+
+def fleiss_kappa(df, dataset_id, variables, alpha: float = 0.05, **_):
+    sub, data, n_cat = _rater_matrix(df, variables)
+    n_subj, n_rat = data.shape
+    if n_rat < 3:
+        raise ValueError("Fleiss' Kappa is for 3+ raters.")
+
+    table_fk = np.zeros((n_subj, n_cat), dtype=float)
+    for i in range(n_subj):
+        for c in data[i]:
+            table_fk[i, c] += 1
+
+    N = n_rat * n_subj
+    p_j = table_fk.sum(axis=0) / N
+    P_i = ((table_fk**2).sum(axis=1) - n_rat) / (n_rat * (n_rat - 1))
+    P_bar = P_i.mean()
+    P_e = (p_j**2).sum()
+    kappa = (P_bar - P_e) / (1 - P_e) if P_e < 1 else 0.0
+
+    var_kappa = 2 / (n_subj * n_rat * (n_rat - 1)) * (
+        (P_bar - (2 * n_rat - 1) * P_e / (n_rat - 1)) / (1 - P_e)**2
+    ) if P_e < 1 else 0.0
+    se = np.sqrt(max(var_kappa, 0.0))
+    z = kappa / se if se > 0 else 0.0
+    p = 2 * (1 - sps.norm.cdf(abs(z)))
+
+    blocks = [
+        table(
+            "Fleiss' Kappa",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [
+                ["κ", f"{kappa:.4f}"],
+                ["SE", f"{se:.4f}"],
+                ["z", f"{z:.4f}"],
+                ["p-value", format_p_value(p)],
+                ["Subjects", f"{n_subj}"],
+                ["Raters", f"{n_rat}"],
+                ["Categories", f"{n_cat}"],
+                ["Interpretation", _kappa_interpretation(kappa)],
+            ],
+        ),
+        table(
+            "Category Marginals",
+            [{"name": "Category", "type": "str"}, {"name": "p_j", "type": "float", "format": ".4f"}],
+            [[f"Cat {j + 1}", p_j[j]] for j in range(n_cat)],
+        ),
+    ]
+    blocks.append(success(f"Interpretation: {_kappa_interpretation(kappa)}."))
+
+    fig = go.Figure(data=go.Heatmap(
+        z=data, colorscale="Blues",
+        x=[f"R{r + 1}" for r in range(n_rat)],
+        y=[f"S{s + 1}" for s in range(n_subj)],
+        text=data, texttemplate="%{text}", textfont={"size": 9}))
+    fig.update_layout(template="plotly_dark", height=460,
+                      xaxis_title="Rater", yaxis_title="Subject",
+                      title="Ratings matrix (subject × rater)")
+    blocks.append(figure("Ratings matrix", fig))
+
+    syntax = f"RELIABILITY /VARIABLES={' '.join(variables)} /SCALE=FLEISS."
+    return result("fleiss_kappa", "Fleiss' Kappa", blocks,
+                  dataset_id=dataset_id, syntax=syntax)
+
+
+def weighted_kappa(df, dataset_id, col1, col2, alpha: float = 0.05, **_):
+    t, labels = _square_table(df, col1, col2, "Weighted Kappa")
+    n_lev = t.shape[0]
+    if n_lev < 2:
+        raise ValueError("Weighted Kappa needs at least 2 categories.")
+    weights = np.zeros((n_lev, n_lev))
+    for i in range(n_lev):
+        for j in range(n_lev):
+            weights[i, j] = 1 - (i - j)**2 / (n_lev - 1)**2
+
+    total = t.sum()
+    prop = t / total if total > 0 else t
+    po = (weights * prop).sum()
+    row_m, col_m = prop.sum(axis=1), prop.sum(axis=0)
+    pe = (weights * np.outer(row_m, col_m)).sum()
+    wk = (po - pe) / (1 - pe) if pe < 1 else 0.0
+
+    var_wk = (po * (1 - po)) / (total * (1 - pe)**2) if pe < 1 and total > 0 else 0.0
+    se = np.sqrt(max(var_wk, 0.0))
+    z = wk / se if se > 0 else 0.0
+    p = 2 * (1 - sps.norm.cdf(abs(z)))
+
+    po_unw = np.trace(prop)
+    pe_unw = (row_m * col_m).sum()
+    unw = (po_unw - pe_unw) / (1 - pe_unw) if pe_unw < 1 else 0.0
+
+    blocks = [
+        table(
+            "Weighted Kappa (quadratic weights)",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [
+                ["Weighted κ", f"{wk:.4f}"],
+                ["Unweighted κ (comparison)", f"{unw:.4f}"],
+                ["p-value", format_p_value(p)],
+                ["Interpretation", _kappa_interpretation(wk)],
+                ["n", f"{int(total)}"],
+            ],
+        ),
+    ]
+    blocks.append(success(f"Interpretation: {_kappa_interpretation(wk)}."))
+    blocks.append(figure("Agreement matrix",
+                         _contingency_figure(t, labels, labels,
+                                             title=f"{col1} × {col2}")))
+
+    fig = go.Figure(data=go.Heatmap(
+        z=weights, x=labels, y=labels, colorscale="Blues",
+        text=[[f"{weights[i, j]:.2f}" for j in range(n_lev)] for i in range(n_lev)],
+        texttemplate="%{text}"))
+    fig.update_layout(template="plotly_dark", height=380,
+                      title="Quadratic weight matrix")
+    blocks.append(figure("Weight matrix", fig))
+
+    syntax = f"CROSSTABS /TABLES={col1} BY {col2} /STATISTICS=WKAPPA."
+    return result("weighted_kappa", "Weighted Kappa", blocks,
+                  dataset_id=dataset_id, syntax=syntax)
+
+
+def bland_altman(df, dataset_id, col1, col2, alpha: float = 0.05, **_):
+    for col in (col1, col2):
+        if col not in df.columns:
+            raise ValueError(f"Column not found: {col}")
+    sub = df[[col1, col2]].apply(pd.to_numeric, errors="coerce").dropna()
+    if len(sub) < 5:
+        raise ValueError("Need at least 5 paired observations.")
+    m1 = sub[col1].to_numpy(dtype=float)
+    m2 = sub[col2].to_numpy(dtype=float)
+    mean_pair = (m1 + m2) / 2
+    diff_pair = m1 - m2
+    mean_diff = np.mean(diff_pair)
+    sd_diff = np.std(diff_pair, ddof=1)
+    upper_loa = mean_diff + 1.96 * sd_diff
+    lower_loa = mean_diff - 1.96 * sd_diff
+    n_outside = int(np.sum((diff_pair > upper_loa) | (diff_pair < lower_loa)))
+
+    blocks = [
+        table(
+            "Bland-Altman Analysis",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [
+                ["Mean difference (bias)", f"{mean_diff:.4f}"],
+                ["SD of differences", f"{sd_diff:.4f}"],
+                ["Upper LoA (+1.96 SD)", f"{upper_loa:.4f}"],
+                ["Lower LoA (−1.96 SD)", f"{lower_loa:.4f}"],
+                ["Points outside LoA", f"{n_outside} / {len(sub)}"],
+            ],
+            footnote=f"Limits of agreement: {mean_diff:.3f} ± 1.96 × {sd_diff:.3f}.",
+        ),
+    ]
+    if n_outside / len(sub) <= 0.05:
+        blocks.append(success(
+            f"≤5% of points outside the limits of agreement — methods agree acceptably."))
+    else:
+        blocks.append(info(
+            f"{n_outside / len(sub):.1%} of points lie outside the limits of agreement."))
+
+    fig = go.Figure()
+    fig.add_trace(go.Scatter(x=mean_pair, y=diff_pair, mode="markers",
+                             name="Differences",
+                             marker=dict(color="rgba(100,150,255,0.7)", size=8)))
+    fig.add_hline(y=mean_diff, line_dash="solid", line_color="#21c354",
+                  annotation_text=f"Bias = {mean_diff:.3f}")
+    fig.add_hline(y=upper_loa, line_dash="dash", line_color="#E45756",
+                  annotation_text=f"+1.96 SD = {upper_loa:.3f}")
+    fig.add_hline(y=lower_loa, line_dash="dash", line_color="#E45756",
+                  annotation_text=f"−1.96 SD = {lower_loa:.3f}")
+    fig.update_layout(template="plotly_dark", height=440,
+                      xaxis_title="Mean of two measurements",
+                      yaxis_title=f"Difference ({col1} − {col2})")
+    blocks.append(figure("Bland-Altman plot", fig))
+
+    syntax = f"RELIABILITY /VARIABLES={col1} {col2} /SCALE=BA."
+    return result("bland_altman", "Bland-Altman Analysis", blocks,
+                  dataset_id=dataset_id, syntax=syntax)

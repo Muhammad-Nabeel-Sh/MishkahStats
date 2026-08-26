@@ -26,6 +26,8 @@ _LEGACY_ALIASES = {
     "Wilcoxon Signed-Rank Test": "wilcoxon_paired",
     "Equivalence Test (TOST) - Two Independent Samples": "tost_equivalence",
     "Permutation MANOVA or Non-Parametric MANOVA": "permutation_manova",
+    "One-sample Proportion Test (Binomial Test)": "one_sample_proportion",
+    "Chi-Square Test": "chi_square_2x2",
 }
 
 _cache: dict = {}
@@ -399,22 +401,38 @@ def _is_any_dist(rule):
     return "any" in dist or ("Normal" in dist and "Non-normal" in dist)
 
 
+def _is_categorical(rule):
+    """Third bucket: tests whose outcome is categorical/count data."""
+    dv = rule.get("dependent_var")
+    if isinstance(dv, str):
+        return dv in ("Binary/Dichotomous", "Categorical")
+    if isinstance(dv, list):
+        return any(v in ("Binary/Dichotomous", "Categorical") for v in dv)
+    return False
+
+
+def _third_bucket(rule):
+    """Sub-category for distribution-agnostic tests: Categorical vs Non-parametric."""
+    return "Categorical" if _is_categorical(rule) else "Non-parametric"
+
+
 _CATEGORY_PRIORITY = {
     ("One-sample", "Parametric"): 100,
     ("One-sample", "Non-parametric"): 110,
-    ("One-sample", "Any Distribution"): 120,
+    ("One-sample", "Categorical"): 120,
     ("Two-sample (Independent)", "Parametric"): 200,
     ("Two-sample (Independent)", "Non-parametric"): 210,
-    ("Two-sample (Independent)", "Any Distribution"): 220,
+    ("Two-sample (Independent)", "Categorical"): 220,
     ("Two-sample (Dependent/Paired)", "Parametric"): 300,
     ("Two-sample (Dependent/Paired)", "Non-parametric"): 310,
-    ("Two-sample (Dependent/Paired)", "Any Distribution"): 320,
+    ("Two-sample (Dependent/Paired)", "Categorical"): 320,
     ("Multi-sample (Independent)", "Parametric"): 400,
     ("Multi-sample (Independent)", "Non-parametric"): 410,
-    ("Multi-sample (Independent)", "Any Distribution"): 420,
+    ("Multi-sample (Independent)", "Categorical"): 420,
     ("Multi-sample (Dependent/Paired)", "Parametric"): 500,
     ("Multi-sample (Dependent/Paired)", "Non-parametric"): 510,
-    ("Multi-sample (Dependent/Paired)", "Any Distribution"): 520,
+    ("Multi-sample (Dependent/Paired)", "Categorical"): 520,
+    ("Post-hoc Tests",): 525,
     ("Correlation & Association",): 600,
     ("Regression & Prediction",): 700,
     ("Survival Analysis",): 800,
@@ -425,7 +443,7 @@ _CATEGORY_PRIORITY = {
     ("Equivalence / Non-inferiority",): 980,
     ("Other Tests", "Parametric"): 1000,
     ("Other Tests", "Non-parametric"): 1010,
-    ("Other Tests", "Flexible/Any Design"): 1020,
+    ("Other Tests", "Categorical"): 1020,
 }
 
 
@@ -460,38 +478,38 @@ def categorize_tests() -> list[dict]:
             elif _is_nonparametric(rule):
                 cat_key = ("One-sample", "Non-parametric")
             else:
-                cat_key = ("One-sample", "Any Distribution")
+                cat_key = ("One-sample", _third_bucket(rule))
         elif groups == "2" and relation == "Independent":
             if _is_parametric(rule):
                 cat_key = ("Two-sample (Independent)", "Parametric")
             elif _is_nonparametric(rule):
                 cat_key = ("Two-sample (Independent)", "Non-parametric")
             else:
-                cat_key = ("Two-sample (Independent)", "Any Distribution")
+                cat_key = ("Two-sample (Independent)", _third_bucket(rule))
         elif groups == "2" and relation == "Dependent":
             if _is_parametric(rule):
                 cat_key = ("Two-sample (Dependent/Paired)", "Parametric")
             elif _is_nonparametric(rule):
                 cat_key = ("Two-sample (Dependent/Paired)", "Non-parametric")
             else:
-                cat_key = ("Two-sample (Dependent/Paired)", "Any Distribution")
+                cat_key = ("Two-sample (Dependent/Paired)", _third_bucket(rule))
         elif groups == "More than 2" and relation == "Independent":
             if _is_parametric(rule):
                 cat_key = ("Multi-sample (Independent)", "Parametric")
             elif _is_nonparametric(rule):
                 cat_key = ("Multi-sample (Independent)", "Non-parametric")
             else:
-                cat_key = ("Multi-sample (Independent)", "Any Distribution")
+                cat_key = ("Multi-sample (Independent)", _third_bucket(rule))
         elif groups == "More than 2" and relation == "Dependent":
             if _is_parametric(rule):
                 cat_key = ("Multi-sample (Dependent/Paired)", "Parametric")
             elif _is_nonparametric(rule):
                 cat_key = ("Multi-sample (Dependent/Paired)", "Non-parametric")
             else:
-                cat_key = ("Multi-sample (Dependent/Paired)", "Any Distribution")
+                cat_key = ("Multi-sample (Dependent/Paired)", _third_bucket(rule))
         else:
             if _is_any_dist(rule):
-                cat_key = ("Other Tests", "Flexible/Any Design")
+                cat_key = ("Other Tests", _third_bucket(rule))
             elif _is_parametric(rule):
                 cat_key = ("Other Tests", "Parametric")
             else:
@@ -536,3 +554,43 @@ def get_catalog(registry_titles: dict[str, str]) -> dict:
         "categories": categorize_tests(),
         "checks": _load_checks(),
     }
+
+
+def categorize_registry(registry_titles: dict[str, str]) -> list[dict]:
+    """Group registry test ids into the finder's 'All Tests' categories."""
+    cat_of_name: dict[str, tuple] = {}
+    for cat in categorize_tests():
+        for name in cat["tests"]:
+            cat_of_name[name] = (cat["main"], cat["sub"])
+
+    name_by_id: dict[str, str] = {}
+    for defn in _load_definitions():
+        tid = test_id_for_name(defn["name"], registry_titles)
+        if tid:
+            name_by_id[tid] = defn["name"]
+
+    groups: dict[tuple, list[str]] = defaultdict(list)
+    extras: list[str] = []
+    for tid, title in registry_titles.items():
+        name = name_by_id.get(tid)
+        if name and name in cat_of_name:
+            groups[cat_of_name[name]].append(tid)
+        else:
+            extras.append(tid)
+
+    keys: list[tuple] = list(groups.keys())
+    if extras:
+        keys.append(("Post-hoc Tests",))
+    ordered = sorted(keys, key=lambda k: _CATEGORY_PRIORITY.get(k, 9999))
+    result = []
+    for key in ordered:
+        if key == ("Post-hoc Tests",):
+            result.append({"main": "Post-hoc Tests", "sub": None,
+                           "tests": sorted(extras)})
+        else:
+            result.append({
+                "main": key[0],
+                "sub": key[1] if len(key) > 1 else None,
+                "tests": sorted(groups[key]),
+            })
+    return result
