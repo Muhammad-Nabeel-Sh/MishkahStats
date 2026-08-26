@@ -455,3 +455,539 @@ def friedman(df, dataset_id, variables, alpha: float = 0.05, **_):
     syntax = ("FRIEDMAN=" + " ".join(variables) + " /MISSING ANALYSIS.")
     return result("friedman", "Friedman Test", blocks,
                   dataset_id=dataset_id, syntax=syntax)
+
+
+def moods_median(df, dataset_id, dv, group, alpha: float = 0.05, **_):
+    if dv not in df.columns or group not in df.columns:
+        raise ValueError("Column not found.")
+    sub = df[[dv, group]].dropna()
+    levels = sub[group].unique().tolist()
+    groups = [sub[sub[group] == l][dv].to_numpy(dtype=float) for l in levels]
+    groups = [g for g in groups if len(g) > 0]
+    if len(groups) < 2:
+        raise ValueError(f"Grouping variable '{group}' has fewer than 2 groups with data.")
+
+    all_vals = np.concatenate(groups)
+    grand_median = np.median(all_vals)
+    above = np.array([np.sum(g > grand_median) for g in groups])
+    below = np.array([np.sum(g <= grand_median) for g in groups])
+    ct = np.column_stack([above, below])
+    chi2, p, dof, expected = sps.chi2_contingency(ct)
+    phi = np.sqrt(chi2 / len(all_vals))
+
+    blocks = [
+        table(
+            "Group Statistics",
+            [{"name": "Group", "type": "str"}, {"name": "n", "type": "int"},
+             {"name": "Median", "type": "float", "format": ".3f"},
+             {"name": "Above GM", "type": "int"}, {"name": "Below/Equal GM", "type": "int"}],
+            [[str(l), len(g), np.median(g), int(above[i]), int(below[i])]
+             for i, (l, g) in enumerate(zip(levels, groups))],
+            footnote=f"Grand median = {grand_median:.3f}.",
+        ),
+        table(
+            "Mood's Median Test",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [
+                ["χ²", f"{chi2:.4f}"],
+                ["df", f"{dof}"],
+                ["p-value", format_p_value(p)],
+                ["φ (effect size)", f"{phi:.4f}"],
+            ],
+            footnote="Chi-square test on the above/below-grand-median contingency table.",
+        ),
+    ]
+    if p < alpha:
+        blocks.append(success(f"Group medians differ significantly (p < {alpha})."))
+    else:
+        blocks.append(info(f"No significant difference among group medians (α = {alpha})."))
+
+    fig = go.Figure()
+    for l, g in zip(levels, groups):
+        fig.add_trace(go.Box(y=g, name=str(l), boxmean="sd"))
+    fig.add_hline(y=grand_median, line_dash="dash", line_color="#E45756",
+                  annotation_text=f"Grand median = {grand_median:.2f}")
+    fig.update_layout(template="plotly_dark", height=420, yaxis_title=dv,
+                      title="Boxplots with grand median")
+    blocks.append(figure("Boxplots", fig))
+
+    syntax = f"NPAR TESTS /MEDIAN={dv} BY {group}({grand_median:.4f})."
+    return result("moods_median", "Mood's Median Test", blocks,
+                  dataset_id=dataset_id, syntax=syntax)
+
+
+def permutation_manova(df, dataset_id, variables, group, alpha: float = 0.05,
+                       n_perms: int = 199, seed: int = 42, **_):
+    if not variables or len(variables) < 2:
+        raise ValueError("Permutation MANOVA needs at least 2 dependent variables.")
+    for col in variables + [group]:
+        if col not in df.columns:
+            raise ValueError(f"Column not found: {col}")
+    sub = df[variables + [group]].dropna()
+    levels = sub[group].unique().tolist()
+    if len(levels) < 2:
+        raise ValueError(f"Grouping variable '{group}' has fewer than 2 levels.")
+    groups = [sub[sub[group] == l][variables].to_numpy(dtype=float) for l in levels]
+    groups = [g for g in groups if len(g) > 1]
+    if len(groups) < 2:
+        raise ValueError("Each group needs at least 2 complete observations.")
+    ns = [len(g) for g in groups]
+    k = len(groups)
+    n_total = sum(ns)
+
+    y_all = np.vstack(groups)
+    grand = np.mean(y_all, axis=0)
+    ss_t = np.sum((y_all - grand) ** 2)
+    ss_b = sum(ns[i] * np.sum((np.mean(g, axis=0) - grand) ** 2)
+               for i, g in enumerate(groups))
+    ss_w = ss_t - ss_b
+    pseudo_f = (ss_b / (k - 1)) / (ss_w / (n_total - k))
+    r2 = ss_b / ss_t if ss_t > 0 else 0.0
+
+    rng = np.random.default_rng(seed)
+    combined = y_all.copy()
+    perm_fs = np.zeros(n_perms)
+    idx = np.concatenate([np.full(ns[i], i) for i in range(k)])
+    for perm in range(n_perms):
+        shuffled_idx = rng.permutation(idx)
+        perm_ss_b = 0.0
+        perm_grand = np.mean(combined, axis=0)
+        for gi in range(k):
+            g_perm = combined[shuffled_idx == gi]
+            perm_ss_b += ns[gi] * np.sum((np.mean(g_perm, axis=0) - perm_grand) ** 2)
+        perm_ss_w = np.sum((combined - perm_grand) ** 2) - perm_ss_b
+        perm_fs[perm] = (perm_ss_b / (k - 1)) / (perm_ss_w / (n_total - k))
+
+    p_perm = (np.sum(perm_fs >= pseudo_f) + 1) / (n_perms + 1)
+
+    blocks = [
+        table(
+            "Permutation MANOVA",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [
+                ["Pseudo-F", f"{pseudo_f:.4f}"],
+                ["R²", f"{r2:.4f}"],
+                ["Permutations", f"{n_perms + 1}"],
+                ["p-value (permutation)", format_p_value(p_perm)],
+                ["Groups", f"{k}"],
+                ["Dependent variables", f"{len(variables)}"],
+            ],
+            footnote=f"Permutation test with {n_perms} shuffles of group labels (seed {seed}).",
+        ),
+    ]
+    if p_perm < alpha:
+        blocks.append(success(f"Group centroids differ significantly (p < {alpha})."))
+    else:
+        blocks.append(info(f"No significant difference among group centroids (α = {alpha})."))
+
+    colors = ["#4C78A8", "#E45756", "#54A24B", "#F58518", "#B279A2", "#72B7B2"]
+    fig = go.Figure()
+    for i, (g, l) in enumerate(zip(groups, levels)):
+        c = colors[i % len(colors)]
+        fig.add_trace(go.Scatter(x=g[:, 0], y=g[:, 1], mode="markers",
+                                 name=str(l), marker=dict(color=c, size=6, opacity=0.5)))
+        mean_pos = np.mean(g, axis=0)
+        cov_pos = np.cov(g, rowvar=False)
+        theta = np.linspace(0, 2 * np.pi, 100)
+        try:
+            eigvals, eigvecs = np.linalg.eigh(cov_pos)
+            order = eigvals.argsort()[::-1]
+            eigvals, eigvecs = eigvals[order], eigvecs[:, order]
+            ellipse = (np.column_stack([np.cos(theta), np.sin(theta)])
+                       @ np.diag(np.sqrt(eigvals) * 2) @ eigvecs.T + mean_pos)
+            fig.add_trace(go.Scatter(x=ellipse[:, 0], y=ellipse[:, 1],
+                                     mode="lines", showlegend=False,
+                                     line=dict(color=c, width=2, dash="dash")))
+        except np.linalg.LinAlgError:
+            pass
+    fig.update_layout(template="plotly_dark", height=440,
+                      xaxis_title=variables[0], yaxis_title=variables[1],
+                      title="Groups with 2-SD ellipses")
+    blocks.append(figure("Group scatter", fig))
+
+    syntax = (f"PERMANOVA {' '.join(variables)} BY {group} "
+              f"/PERMUTATIONS={n_perms}.")
+    return result("permutation_manova", "Permutation MANOVA", blocks,
+                  dataset_id=dataset_id, syntax=syntax)
+
+
+def brunner_munzel(df, dataset_id, dv, group, group1=None, group2=None,
+                   alpha: float = 0.05, **_):
+    if dv not in df.columns or group not in df.columns:
+        raise ValueError("Column not found.")
+    sub = df[[dv, group]].dropna()
+    levels = sub[group].unique().tolist()
+    g1_val = group1 if group1 in levels else (levels[0] if levels else None)
+    g2_val = group2 if (group2 in levels and group2 != g1_val) else next(
+        (l for l in levels if l != g1_val), None)
+    if g1_val is None or g2_val is None:
+        raise ValueError(f"Grouping variable '{group}' has fewer than 2 distinct levels.")
+    x = sub[sub[group] == g1_val][dv].to_numpy(dtype=float)
+    y = sub[sub[group] == g2_val][dv].to_numpy(dtype=float)
+    g1_name, g2_name = str(g1_val), str(g2_val)
+    n1, n2 = len(x), len(y)
+    if n1 < 2 or n2 < 2:
+        raise ValueError("Each group needs at least 2 observations.")
+
+    combined = np.concatenate([x, y])
+    R = sps.rankdata(combined)
+    R1, R2 = R[:n1], R[n1:]
+    R1_bar, R2_bar = np.mean(R1), np.mean(R2)
+    p_hat = (R2_bar - (n2 + 1) / 2) / n1
+
+    S_sq = np.var(R, ddof=1)
+    S1_sq = np.var(R1, ddof=1)
+    S2_sq = np.var(R2, ddof=1)
+    sigma_sq = (n1 * n2) * (S_sq / (n1 + n2)
+                            - (S1_sq / n1 * (n1 - 1) + S2_sq / n2 * (n2 - 1))
+                            / ((n1 + n2) * (n1 + n2 - 1)))
+    sigma_sq = max(sigma_sq, 1e-10)
+    W = (p_hat - 0.5) / np.sqrt(sigma_sq) * np.sqrt(n1 * n2)
+    num = (S1_sq / n1 + S2_sq / n2) ** 2
+    den = (S1_sq / n1) ** 2 / (n1 - 1) + (S2_sq / n2) ** 2 / (n2 - 1)
+    df_bm = num / den if den > 0 else 1.0
+    p_bm = 2 * (1 - sps.t.cdf(abs(W), df_bm))
+
+    mw_stat, mw_p = sps.mannwhitneyu(x, y, alternative="two-sided")
+
+    blocks = [
+        table(
+            "Brunner-Munzel Test",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [
+                ["W", f"{W:.4f}"],
+                ["df", f"{df_bm:.2f}"],
+                ["p-value", format_p_value(p_bm)],
+                ["Relative effect p̂", f"{p_hat:.4f}"],
+                [f"P({g2_name} > {g1_name})", f"{p_hat:.4f}"],
+                ["Mann-Whitney U (reference)", f"{mw_stat:.1f}"],
+                ["Mann-Whitney p", format_p_value(mw_p)],
+            ],
+            footnote="Brunner-Munzel does not require equal variances or equal shapes (unlike Mann-Whitney).",
+        ),
+    ]
+    if p_bm < alpha:
+        blocks.append(success(f"Distributions differ significantly (p < {alpha})."))
+    else:
+        blocks.append(info(f"No significant difference between distributions (α = {alpha})."))
+
+    fig = go.Figure()
+    fig.add_trace(go.Violin(y=x, name=g1_name, box_visible=True,
+                            meanline_visible=True, line_color="#4C78A8"))
+    fig.add_trace(go.Violin(y=y, name=g2_name, box_visible=True,
+                            meanline_visible=True, line_color="#F58518"))
+    fig.update_layout(template="plotly_dark", height=400, yaxis_title=dv,
+                      title="Group distributions (Brunner-Munzel)")
+    blocks.append(figure("Violin plots", fig))
+
+    syntax = f"NPAR TESTS /BM= {dv} BY {group}({g1_val} {g2_val})."
+    return result("brunner_munzel", "Brunner-Munzel Test", blocks,
+                  dataset_id=dataset_id, syntax=syntax)
+
+
+def two_sample_ks(df, dataset_id, dv, group, group1=None, group2=None,
+                  alpha: float = 0.05, **_):
+    if dv not in df.columns or group not in df.columns:
+        raise ValueError("Column not found.")
+    sub = df[[dv, group]].dropna()
+    levels = sub[group].unique().tolist()
+    g1_val = group1 if group1 in levels else (levels[0] if levels else None)
+    g2_val = group2 if (group2 in levels and group2 != g1_val) else next(
+        (l for l in levels if l != g1_val), None)
+    if g1_val is None or g2_val is None:
+        raise ValueError(f"Grouping variable '{group}' has fewer than 2 distinct levels.")
+    s1 = sub[sub[group] == g1_val][dv].to_numpy(dtype=float)
+    s2 = sub[sub[group] == g2_val][dv].to_numpy(dtype=float)
+    g1_name, g2_name = str(g1_val), str(g2_val)
+    if len(s1) < 3 or len(s2) < 3:
+        raise ValueError("Each group needs at least 3 observations.")
+
+    d_ks, p_ks = sps.ks_2samp(s1, s2)
+
+    blocks = [
+        table(
+            "Two-Sample Kolmogorov-Smirnov Test",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [
+                ["D", f"{d_ks:.4f}"],
+                ["p-value", format_p_value(p_ks)],
+                [f"n ({g1_name})", f"{len(s1)}"],
+                [f"n ({g2_name})", f"{len(s2)}"],
+            ],
+            footnote="H₀: both samples come from the same continuous distribution.",
+        ),
+    ]
+    if p_ks < alpha:
+        blocks.append(success(f"Distributions differ significantly (p < {alpha})."))
+    else:
+        blocks.append(info(f"No significant distributional difference (α = {alpha})."))
+
+    fig = go.Figure()
+    fig.add_trace(go.Histogram(x=s1, name=g1_name, opacity=0.6,
+                               histnorm="probability density", marker_color="#4C78A8"))
+    fig.add_trace(go.Histogram(x=s2, name=g2_name, opacity=0.6,
+                               histnorm="probability density", marker_color="#F58518"))
+    x_grid = np.linspace(min(s1.min(), s2.min()), max(s1.max(), s2.max()), 200)
+    s1s, s2s = np.sort(s1), np.sort(s2)
+    fig.add_trace(go.Scatter(x=x_grid, y=np.searchsorted(s1s, x_grid, side="right") / len(s1),
+                             mode="lines", name=f"{g1_name} ECDF",
+                             line=dict(color="#4C78A8", dash="dot")))
+    fig.add_trace(go.Scatter(x=x_grid, y=np.searchsorted(s2s, x_grid, side="right") / len(s2),
+                             mode="lines", name=f"{g2_name} ECDF",
+                             line=dict(color="#F58518", dash="dot")))
+    fig.update_layout(template="plotly_dark", height=440, xaxis_title=dv,
+                      title="Histograms with empirical CDF overlay")
+    blocks.append(figure("Distribution comparison", fig))
+
+    syntax = f"NPAR TESTS /K-S= {dv} BY {group}({g1_val} {g2_val})."
+    return result("two_sample_ks", "Two-Sample Kolmogorov-Smirnov Test", blocks,
+                  dataset_id=dataset_id, syntax=syntax)
+
+
+def jonckheere_terpstra(df, dataset_id, dv, group, alpha: float = 0.05, **_):
+    if dv not in df.columns or group not in df.columns:
+        raise ValueError("Column not found.")
+    sub = df[[dv, group]].dropna()
+    levels = sub[group].unique().tolist()
+    if len(levels) < 3:
+        raise ValueError("Jonckheere-Terpstra needs at least 3 ordered groups.")
+    groups = [sub[sub[group] == l][dv].to_numpy(dtype=float) for l in levels]
+    groups = [g for g in groups if len(g) > 0]
+    if len(groups) < 3:
+        raise ValueError("Need at least 3 groups with data.")
+    ns = [len(g) for g in groups]
+    k = len(groups)
+    n_total = sum(ns)
+
+    J = 0.0
+    for i in range(k):
+        for j in range(i + 1, k):
+            u_stat, _ = sps.mannwhitneyu(groups[i], groups[j], alternative="less")
+            J += u_stat
+
+    e_j = (n_total**2 - sum(n_i**2 for n_i in ns)) / 4
+    var_j = (n_total**2 * (2 * n_total + 3)
+             - sum(n_i**2 * (2 * n_i + 3) for n_i in ns)) / 72
+    z_jt = (J - e_j) / np.sqrt(var_j) if var_j > 0 else 0.0
+    p_jt = 2 * (1 - sps.norm.cdf(abs(z_jt)))
+
+    blocks = [
+        table(
+            "Group Statistics",
+            [{"name": "Group", "type": "str"}, {"name": "n", "type": "int"},
+             {"name": "Median", "type": "float", "format": ".3f"}],
+            [[str(l), ns[i], np.median(g)] for i, (l, g) in enumerate(zip(levels, groups))],
+        ),
+        table(
+            "Jonckheere-Terpstra Test",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [
+                ["J", f"{J:.1f}"],
+                ["E[J]", f"{e_j:.1f}"],
+                ["Var[J]", f"{var_j:.1f}"],
+                ["z-score", f"{z_jt:.4f}"],
+                ["p-value", format_p_value(p_jt)],
+            ],
+            footnote="Ordered-alternative test: medians increase across groups in the level order shown.",
+        ),
+    ]
+    if p_jt < alpha:
+        blocks.append(success(f"Significant ordered trend across groups (p < {alpha})."))
+    else:
+        blocks.append(info(f"No significant ordered trend across groups (α = {alpha})."))
+
+    fig = go.Figure()
+    for i, (l, g) in enumerate(zip(levels, groups)):
+        fig.add_trace(go.Box(y=g, name=str(l), boxmean="sd"))
+    fig.update_layout(template="plotly_dark", height=420, yaxis_title=dv,
+                      title="Boxplots by group (ordered)")
+    blocks.append(figure("Boxplots", fig))
+
+    syntax = f"NPAR TESTS /J-T= {dv} BY {group}(1 {k})."
+    return result("jonckheere_terpstra", "Jonckheere-Terpstra Test", blocks,
+                  dataset_id=dataset_id, syntax=syntax)
+
+
+def page_test(df, dataset_id, variables, alpha: float = 0.05, **_):
+    if not variables or len(variables) < 3:
+        raise ValueError("Page Test needs at least 3 repeated-measure columns.")
+    for col in variables:
+        if col not in df.columns:
+            raise ValueError(f"Column not found: {col}")
+    sub = df[variables].dropna()
+    n = len(sub)
+    k = len(variables)
+    if n < 3:
+        raise ValueError("Need at least 3 complete subjects.")
+    from scipy.stats import page_trend_test
+
+    data = sub.to_numpy(dtype=float)
+    res = page_trend_test(data)
+    l_stat = res.statistic
+    p_page = res.pvalue
+    z_page = (12 * l_stat - 3 * n * k * (k + 1)**2) / np.sqrt(
+        n * k * (k + 1) * (k**2 - 1))
+    means = data.mean(axis=0)
+
+    blocks = [
+        table(
+            "Condition Statistics",
+            [{"name": "Condition", "type": "str"}, {"name": "Mean", "type": "float", "format": ".3f"},
+             {"name": "Median", "type": "float", "format": ".3f"}],
+            [[c, means[i], np.median(data[:, i])] for i, c in enumerate(variables)],
+        ),
+        table(
+            "Page's L Test",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [
+                ["L", f"{l_stat:.1f}"],
+                ["Z", f"{z_page:.4f}"],
+                ["p-value", format_p_value(p_page)],
+                ["Subjects", f"{n}"],
+                ["Conditions", f"{k}"],
+            ],
+            footnote="Ordered-alternative test for repeated measures: medians increase across conditions.",
+        ),
+    ]
+    if p_page < alpha:
+        blocks.append(success(f"Significant monotonic trend across conditions (p < {alpha})."))
+    else:
+        blocks.append(info(f"No significant monotonic trend across conditions (α = {alpha})."))
+
+    fig = go.Figure()
+    n_traces = min(n, 120)
+    for i in range(n_traces):
+        fig.add_trace(go.Scatter(
+            x=variables, y=data[i], mode="lines+markers", showlegend=False,
+            line=dict(color="rgba(150,150,150,0.3)", width=1),
+            marker=dict(size=3),
+        ))
+    fig.add_trace(go.Scatter(x=variables, y=means, mode="lines+markers",
+                             name="Mean trend", line=dict(color="#E45756", width=3),
+                             marker=dict(color="#E45756", size=10)))
+    fig.update_layout(template="plotly_dark", height=440,
+                      title=f"Subject trajectories (n={n})")
+    blocks.append(figure("Profile plot", fig))
+
+    syntax = f"NPAR TESTS /PAGE= {' '.join(variables)} /ORDERED."
+    return result("page_test", "Page Test", blocks,
+                  dataset_id=dataset_id, syntax=syntax)
+
+
+def _count_inversions(a: np.ndarray) -> int:
+    """Count pairs i < j with a[i] > a[j] via merge sort — O(n log n)."""
+    n = len(a)
+    tmp = np.empty_like(a)
+    arr = a.copy()
+    width = 1
+    inv = 0
+    while width < n:
+        for start in range(0, n, 2 * width):
+            mid = min(start + width, n)
+            end = min(start + 2 * width, n)
+            i, j, k = start, mid, start
+            while i < mid and j < end:
+                if arr[i] <= arr[j]:
+                    tmp[k] = arr[i]
+                    i += 1
+                else:
+                    tmp[k] = arr[j]
+                    inv += mid - i
+                    j += 1
+                k += 1
+            while i < mid:
+                tmp[k] = arr[i]
+                i += 1
+                k += 1
+            while j < end:
+                tmp[k] = arr[j]
+                j += 1
+                k += 1
+        arr, tmp = tmp, arr
+        width *= 2
+    return inv
+
+
+def _kendall_s(x: np.ndarray) -> tuple[int, float]:
+    """Kendall's S statistic and its tie-corrected variance — O(n log n)."""
+    n = len(x)
+    downs = _count_inversions(x)
+    total = n * (n - 1) // 2
+    vals, cnts = np.unique(x, return_counts=True)
+    ties = int(np.sum(cnts * (cnts - 1) // 2))
+    ups = total - downs - ties
+    S = ups - downs
+    tie_terms = np.sum(cnts * (cnts - 1) * (2 * cnts + 5))
+    var_s = (n * (n - 1) * (2 * n + 5) - float(tie_terms)) / 18.0
+    return S, var_s
+
+
+def mann_kendall(df, dataset_id, dv, alpha: float = 0.05, **_):
+    if dv not in df.columns:
+        raise ValueError(f"Column not found: {dv}")
+    x = df[dv].dropna().to_numpy(dtype=float)
+    n = len(x)
+    if n < 8:
+        raise ValueError("Need at least 8 time points.")
+    t = np.arange(n)
+
+    S, var_s = _kendall_s(x)
+    z_mk = (S - np.sign(S)) / np.sqrt(var_s) if var_s > 0 else 0.0
+    p_mk = 2 * (1 - sps.norm.cdf(abs(z_mk)))
+
+    # Sen's slope: median of all pairwise slopes. Exact for small n; for large
+    # n use a deterministic subsample of 200k pairs (full enumeration is O(n²)).
+    total_pairs = n * (n - 1) // 2
+    subsampled = False
+    if total_pairs <= 200_000:
+        i_idx, j_idx = np.triu_indices(n, k=1)
+    else:
+        subsampled = True
+        rng_slope = np.random.default_rng(42)
+        pair_ids = rng_slope.choice(total_pairs, size=200_000, replace=False)
+        starts = (np.arange(n) * (2 * n - np.arange(n) - 1)) // 2
+        i_idx = np.searchsorted(starts, pair_ids, side="right") - 1
+        j_idx = i_idx + 1 + (pair_ids - starts[i_idx])
+    slopes = x[j_idx] - x[i_idx]
+    sens_slope = float(np.median(slopes))
+
+    blocks = [
+        table(
+            "Mann-Kendall Trend Test",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [
+                ["S", f"{S:.0f}"],
+                ["Var(S)", f"{var_s:.1f}"],
+                ["z-score", f"{z_mk:.4f}"],
+                ["p-value", format_p_value(p_mk)],
+                ["Sen's slope", f"{sens_slope:.4f}"],
+                ["Time points", f"{n}"],
+            ],
+            footnote=("H₀: no monotonic trend. Rows are treated as consecutive time points."
+                      + (f" Sen's slope estimated from a random subsample of 200,000 pairs "
+                         f"(out of {total_pairs:,})." if subsampled else "")),
+        ),
+    ]
+    if p_mk < alpha:
+        direction = "increasing" if sens_slope > 0 else "decreasing"
+        blocks.append(success(
+            f"Significant {direction} monotonic trend (p < {alpha}, Sen's slope = {sens_slope:.4f})."))
+    else:
+        blocks.append(info(f"No significant monotonic trend (α = {alpha})."))
+
+    fig = go.Figure()
+    step = max(1, n // 5000)
+    fig.add_trace(go.Scatter(x=t[::step], y=x[::step], mode="markers+lines",
+                             name="Observed", marker=dict(color="#4C78A8", size=5),
+                             line=dict(color="#4C78A8", width=1)))
+    trend_line = sens_slope * t + (np.median(x) - sens_slope * np.median(t))
+    fig.add_trace(go.Scatter(x=t, y=trend_line, mode="lines",
+                             name=f"Sen's slope = {sens_slope:.3f}",
+                             line=dict(color="#E45756", width=2, dash="dash")))
+    fig.update_layout(template="plotly_dark", height=420, xaxis_title="Time",
+                      yaxis_title=dv, title="Time series with Sen's slope trend")
+    blocks.append(figure("Time series", fig))
+
+    syntax = f"NONPAR CORR /TREND=KENDALL VARIABLES={dv}."
+    return result("mann_kendall", "Mann-Kendall Trend Test", blocks,
+                  dataset_id=dataset_id, syntax=syntax)

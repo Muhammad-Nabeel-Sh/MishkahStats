@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { analyze, getLevels, getMeta } from "../../api";
+  import { getJob, getLevels, getMeta, submitJob } from "../../api";
   import { currentPage, runs } from "../../stores";
   import type { DatasetMeta, SpecField, TestInfo, VariableInfo } from "../../types";
 
@@ -13,6 +13,8 @@
   let params = $state<Record<string, unknown>>({});
   let error = $state("");
   let running = $state(false);
+  let elapsed = $state(0);
+  let elapsedTimer: ReturnType<typeof setInterval> | null = null;
 
   const spec = $derived(test.spec ?? { roles: [], levels: [], options: [] });
   const allFields = $derived<SpecField[]>([...spec.roles, ...spec.levels, ...spec.options]);
@@ -98,7 +100,9 @@
 
   async function run() {
     running = true;
+    elapsed = 0;
     error = "";
+    elapsedTimer = setInterval(() => (elapsed += 1), 1000);
     try {
       // Clear stale level values (e.g. left over from a different dataset or
       // test) so the engine auto-picks instead of erroring.
@@ -114,7 +118,23 @@
         if (v !== undefined && v !== null && v !== "") clean[k] = v;
       }
       console.log("[dialog] analyze params:", clean);
-      const result = await analyze({ test_id: test.id, dataset_id: datasetId, params: clean });
+      const { job_id } = await submitJob({
+        test_id: test.id,
+        dataset_id: datasetId,
+        params: clean,
+      });
+      let result;
+      for (;;) {
+        await new Promise((r) => setTimeout(r, 500));
+        const job = await getJob(job_id);
+        if (job.status === "done") {
+          result = job.result!;
+          break;
+        }
+        if (job.status === "error") {
+          throw new Error(job.error ?? "Analysis failed.");
+        }
+      }
       runs.update((r) => [
         ...r,
         {
@@ -131,6 +151,8 @@
     } catch (e) {
       error = String(e);
     } finally {
+      if (elapsedTimer) clearInterval(elapsedTimer);
+      elapsedTimer = null;
       running = false;
     }
   }
@@ -212,7 +234,7 @@
 
   <div style="margin-top: 16px">
     <button onclick={run} disabled={running || !canRun()}>
-      {running ? "Running…" : "Run analysis"}
+      {running ? (elapsed < 2 ? "Running…" : `Running… ${elapsed}s`) : "Run analysis"}
     </button>
   </div>
 </div>

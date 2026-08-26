@@ -24,6 +24,8 @@ CRITERIA_FIELDS = [
 _LEGACY_ALIASES = {
     "Welch's t-test (Independent, Unequal Variances)": "welch_ttest",
     "Wilcoxon Signed-Rank Test": "wilcoxon_paired",
+    "Equivalence Test (TOST) - Two Independent Samples": "tost_equivalence",
+    "Permutation MANOVA or Non-Parametric MANOVA": "permutation_manova",
 }
 
 _cache: dict = {}

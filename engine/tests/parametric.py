@@ -821,3 +821,580 @@ def two_way_anova(df: pd.DataFrame, dataset_id: str, dv: str, factor_a: str,
               f"/CRITERIA=ALPHA({alpha}).")
     return result("two_way_anova", "Two-way ANOVA", blocks,
                   dataset_id=dataset_id, syntax=syntax)
+
+
+def one_sample_z_test(df, dataset_id, dv, mu: float = 0.0, sigma: float = 1.0,
+                      alpha: float = 0.05, tails: str = "two", **_):
+    if dv not in df.columns:
+        raise ValueError(f"Column not found: {dv}")
+    x = df[dv].dropna().to_numpy(dtype=float)
+    n = len(x)
+    if n < 2:
+        raise ValueError("Need at least 2 observations.")
+    if sigma <= 0:
+        raise ValueError("Known σ must be positive.")
+
+    m = np.mean(x)
+    sd = np.std(x, ddof=1)
+    se = sigma / np.sqrt(n)
+    z = (m - mu) / se
+    if tails == "greater":
+        p = 1 - sps.norm.cdf(z)
+        ci = (m - sps.norm.ppf(1 - alpha) * se, np.inf)
+    elif tails == "less":
+        p = sps.norm.cdf(z)
+        ci = (-np.inf, m + sps.norm.ppf(1 - alpha) * se)
+    else:
+        p = 2 * (1 - sps.norm.cdf(abs(z)))
+        crit = sps.norm.ppf(1 - alpha / 2)
+        ci = (m - crit * se, m + crit * se)
+
+    blocks = [
+        table(
+            "One-Sample Statistics",
+            [{"name": "Statistic", "type": "str"}, {"name": "Value", "type": "str"}],
+            [
+                ["n", f"{n}"],
+                ["Sample mean", f"{m:.4f}"],
+                ["Sample SD", f"{sd:.4f}"],
+                ["Known σ", f"{sigma:.4f}"],
+                ["Population mean (μ₀)", f"{mu:g}"],
+            ],
+        ),
+        table(
+            "One-Sample z-Test",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [
+                ["Mean difference", f"{m - mu:.4f}"],
+                ["SE (σ/√n)", f"{se:.4f}"],
+                ["z-statistic", f"{z:.4f}"],
+                ["p-value", format_p_value(p)],
+                [f"{int((1 - alpha) * 100)}% CI lower", f"{ci[0]:.4f}"],
+                [f"{int((1 - alpha) * 100)}% CI upper", f"{ci[1]:.4f}"],
+            ],
+            footnote="The z-test assumes the population standard deviation σ is known.",
+        ),
+    ]
+    if p < alpha:
+        blocks.append(success(f"Mean differs significantly from {mu:g} (p < {alpha})."))
+    else:
+        blocks.append(info(f"No significant difference from {mu:g} (α = {alpha})."))
+
+    fig = go.Figure()
+    fig.add_trace(go.Histogram(x=x, nbinsx=25, histnorm="probability density",
+                               name="Sample", marker=dict(color="rgba(0,123,255,0.5)")))
+    x_dense = np.linspace(x.min(), x.max(), 200)
+    fig.add_trace(go.Scatter(x=x_dense, y=sps.norm.pdf(x_dense, m, sd),
+                             mode="lines", name="Normal fit",
+                             line=dict(color="#E45756", width=2)))
+    fig.add_vline(x=mu, line_dash="dash", line_color="#21c354",
+                  annotation_text=f"μ₀ = {mu:g}")
+    fig.add_vline(x=m, line_dash="dot", line_color="#4C78A8",
+                  annotation_text="Sample mean")
+    fig.update_layout(template="plotly_dark", height=420, xaxis_title=dv,
+                      title=f"Distribution of {dv}")
+    blocks.append(figure("Histogram", fig))
+
+    syntax = f"Z-TEST /TESTVAL={mu:g} /SIGMA={sigma:g} /VARIABLES={dv}."
+    return result("one_sample_z_test", "One-sample z-test", blocks,
+                  dataset_id=dataset_id, syntax=syntax)
+
+
+def ancova(df, dataset_id, dv, group, covariate, alpha: float = 0.05, **_):
+    for col in (dv, group, covariate):
+        if col not in df.columns:
+            raise ValueError(f"Column not found: {col}")
+    sub = df[[dv, group, covariate]].dropna()
+    if len(sub) < 10:
+        raise ValueError("Need at least 10 complete observations.")
+    levels = sub[group].unique().tolist()
+    if len(levels) < 2:
+        raise ValueError(f"Grouping variable '{group}' has fewer than 2 levels.")
+
+    import statsmodels.api as sm
+    from statsmodels.formula.api import ols
+
+    data = sub.rename(columns={dv: "y", group: "g", covariate: "cov"})
+    model = ols("y ~ C(g) + cov", data=data).fit()
+    anova = sm.stats.anova_lm(model, typ=2)
+    resid = anova.loc["Residual"]
+    f_group = anova.loc["C(g)", "F"]
+    p_group = anova.loc["C(g)", "PR(>F)"]
+    df_group = int(anova.loc["C(g)", "df"])
+    ss_group = anova.loc["C(g)", "sum_sq"]
+    ss_resid = resid["sum_sq"]
+    partial_eta = ss_group / (ss_group + ss_resid) if (ss_group + ss_resid) > 0 else np.nan
+    beta_cov = model.params["cov"]
+    grand_cov = data["cov"].mean()
+
+    adj_means = []
+    for l in levels:
+        trt = model.params.get(f"C(g)[T.{l}]", 0.0)
+        adj_means.append(model.params["Intercept"] + trt + beta_cov * grand_cov)
+
+    blocks = [
+        table(
+            "Group Statistics",
+            [{"name": "Group", "type": "str"}, {"name": "n", "type": "int"},
+             {"name": "Mean", "type": "float", "format": ".3f"},
+             {"name": "Adjusted mean", "type": "float", "format": ".3f"}],
+            [[str(l), int((data["g"] == l).sum()), data.loc[data["g"] == l, "y"].mean(),
+              adj]
+             for l, adj in zip(levels, adj_means)],
+            footnote=f"Adjusted means evaluate each group at the grand-mean covariate ({grand_cov:.2f}).",
+        ),
+        table(
+            "ANCOVA",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [
+                ["F (group)", f"{f_group:.4f}"],
+                ["df group", f"{df_group}"],
+                ["df residual", f"{int(resid['df'])}"],
+                ["p-value", format_p_value(p_group)],
+                [f"Covariate β ({covariate})", f"{beta_cov:.4f}"],
+                ["Partial η² (group)", f"{partial_eta:.4f}"],
+            ],
+            footnote="Type II sums of squares; group effect adjusted for the covariate.",
+        ),
+    ]
+    if p_group < alpha:
+        blocks.append(success(
+            f"Group effect is significant after adjusting for {covariate} (p < {alpha})."))
+    else:
+        blocks.append(info(
+            f"No significant group effect after adjusting for {covariate} (α = {alpha})."))
+
+    fig = go.Figure()
+    colors = ["#4C78A8", "#E45756", "#54A24B", "#F58518", "#B279A2", "#72B7B2"]
+    for i, l in enumerate(levels):
+        g = data[data["g"] == l]
+        c = colors[i % len(colors)]
+        fig.add_trace(go.Scatter(x=g["cov"], y=g["y"], mode="markers",
+                                 name=str(l), marker=dict(color=c, size=7, opacity=0.7)))
+        slope, intercept, *_ = sps.linregress(g["cov"], g["y"])
+        x_line = np.linspace(data["cov"].min(), data["cov"].max(), 100)
+        fig.add_trace(go.Scatter(x=x_line, y=intercept + slope * x_line,
+                                 mode="lines", showlegend=False,
+                                 line=dict(color=c, width=2, dash="dash")))
+    fig.update_layout(template="plotly_dark", height=440,
+                      xaxis_title=covariate, yaxis_title=dv,
+                      title=f"{dv} vs {covariate} by {group}")
+    blocks.append(figure("Scatter with fitted lines", fig))
+
+    syntax = (f"UNIANOVA {dv} BY {group} WITH {covariate} "
+              f"/METHOD=SSTYPE(2) /CRITERIA=ALPHA({alpha}).")
+    return result("ancova", "ANCOVA", blocks, dataset_id=dataset_id, syntax=syntax)
+
+
+def repeated_measures_anova(df, dataset_id, variables, alpha: float = 0.05, **_):
+    if not variables or len(variables) < 2:
+        raise ValueError("Repeated Measures ANOVA needs at least 2 columns.")
+    for col in variables:
+        if col not in df.columns:
+            raise ValueError(f"Column not found: {col}")
+    sub = df[variables].dropna()
+    n = len(sub)
+    k = len(variables)
+    if n < 3:
+        raise ValueError("Need at least 3 complete subjects.")
+
+    # Classical univariate RM ANOVA (single within factor) — direct sums of
+    # squares, equivalent to AnovaRM but O(n·k) instead of O(n²).
+    y = sub.to_numpy(dtype=float)
+    grand = y.mean()
+    ss_total = np.sum((y - grand) ** 2)
+    ss_subject = k * np.sum((y.mean(axis=1) - grand) ** 2)
+    ss_time = n * np.sum((y.mean(axis=0) - grand) ** 2)
+    ss_error = ss_total - ss_subject - ss_time
+    df_num = k - 1
+    df_den = (n - 1) * (k - 1)
+    ms_time = ss_time / df_num
+    ms_error = ss_error / df_den if df_den > 0 else np.inf
+    f_rm = ms_time / ms_error if ms_error > 0 else np.inf
+    p_rm = 1 - sps.f.cdf(f_rm, df_num, df_den) if np.isfinite(f_rm) else 0.0
+    partial_eta = ss_time / (ss_time + ss_error) if (ss_time + ss_error) > 0 else np.nan
+
+    means = sub.mean(axis=0).to_numpy()
+    blocks = [
+        table(
+            "Condition Statistics",
+            [{"name": "Condition", "type": "str"}, {"name": "Mean", "type": "float", "format": ".3f"},
+             {"name": "SD", "type": "float", "format": ".3f"}],
+            [[c, means[i], sub[c].std(ddof=1)] for i, c in enumerate(variables)],
+        ),
+        table(
+            "Repeated Measures ANOVA",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [
+                ["F", f"{f_rm:.4f}"],
+                ["df", f"{df_num}, {df_den}"],
+                ["p-value", format_p_value(p_rm)],
+                ["Partial η²", f"{partial_eta:.4f}"],
+            ],
+            footnote=f"n = {n} subjects × {k} conditions. Univariate approach; no Greenhouse-Geisser correction is applied.",
+        ),
+    ]
+    if p_rm < alpha:
+        blocks.append(success(f"Conditions differ significantly (p < {alpha})."))
+    else:
+        blocks.append(info(f"No significant difference among conditions (α = {alpha})."))
+    blocks.append(info(
+        "Follow up with 'Post-hoc Tests (Repeated Measures)' in the Analyze menu "
+        "to locate which conditions differ."
+    ))
+
+    fig = go.Figure()
+    n_traces = min(n, 120)
+    for i in range(n_traces):
+        fig.add_trace(go.Scatter(
+            x=variables, y=sub.iloc[i].to_numpy(), mode="lines+markers",
+            showlegend=False, line=dict(color="rgba(150,150,150,0.3)", width=1),
+            marker=dict(size=3),
+        ))
+    fig.add_trace(go.Scatter(
+        x=variables, y=means, mode="lines+markers", name="Mean trend",
+        line=dict(color="#E45756", width=3),
+        marker=dict(color="#E45756", size=10),
+    ))
+    title = f"Subject trajectories (n={n})" + (f" — first {n_traces} shown" if n > n_traces else "")
+    fig.update_layout(template="plotly_dark", height=440, title=title)
+    blocks.append(figure("Profile plot", fig))
+
+    syntax = (f"GLM {' '.join(variables)} /WSFACTOR=time {k} Repeated "
+              f"/CRITERIA=ALPHA({alpha}).")
+    return result("repeated_measures_anova", "Repeated Measures ANOVA", blocks,
+                  dataset_id=dataset_id, syntax=syntax)
+
+
+def manova(df, dataset_id, variables, group, alpha: float = 0.05, **_):
+    if not variables or len(variables) < 2:
+        raise ValueError("MANOVA needs at least 2 dependent variables.")
+    for col in variables + [group]:
+        if col not in df.columns:
+            raise ValueError(f"Column not found: {col}")
+    sub = df[variables + [group]].dropna()
+    levels = sub[group].unique().tolist()
+    if len(levels) < 2:
+        raise ValueError(f"Grouping variable '{group}' has fewer than 2 levels.")
+    groups = [sub[sub[group] == l][variables].to_numpy(dtype=float) for l in levels]
+    groups = [g for g in groups if len(g) > 1]
+    if len(groups) < 2:
+        raise ValueError("Each group needs at least 2 complete observations.")
+    ns = [len(g) for g in groups]
+    n_total = sum(ns)
+    p = len(variables)
+
+    y_all = np.vstack(groups)
+    grand = np.mean(y_all, axis=0)
+    H = sum(ns[i] * np.outer(np.mean(g, axis=0) - grand, np.mean(g, axis=0) - grand)
+            for i, g in enumerate(groups))
+    E = sum((ns[i] - 1) * np.cov(g, rowvar=False) for i, g in enumerate(groups))
+    try:
+        wilks = np.linalg.det(E) / np.linalg.det(E + H)
+    except np.linalg.LinAlgError:
+        raise ValueError("Covariance matrix is singular; try fewer variables or more rows.")
+
+    df1 = p
+    df2 = n_total - p - 1
+    f_approx = ((1 - wilks) / wilks) * (df2 / df1) if wilks > 0 else np.inf
+    p_val = 1 - sps.f.cdf(f_approx, df1, df2) if np.isfinite(f_approx) else 0.0
+
+    blocks = [
+        table(
+            "Group Statistics",
+            [{"name": "Variable", "type": "str"},
+             *[{"name": str(l), "type": "float", "format": ".3f"} for l in levels]],
+            [[v] + [np.mean(g[:, i]) for g in groups] for i, v in enumerate(variables)],
+        ),
+        table(
+            "MANOVA (Wilks' Lambda)",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [
+                ["Wilks' Λ", f"{wilks:.4f}"],
+                ["F-approx", f"{f_approx:.4f}"],
+                ["df", f"{df1}, {df2}"],
+                ["p-value", format_p_value(p_val)],
+                ["Dependent variables", f"{p}"],
+                ["Groups", f"{len(groups)}"],
+            ],
+            footnote="Rao's F approximation from Wilks' Λ.",
+        ),
+    ]
+    if p_val < alpha:
+        blocks.append(success(f"Group mean vectors differ significantly (p < {alpha})."))
+    else:
+        blocks.append(info(f"No significant difference among mean vectors (α = {alpha})."))
+
+    colors = ["#4C78A8", "#E45756", "#54A24B", "#F58518", "#B279A2", "#72B7B2"]
+    fig = go.Figure()
+    for i, (g, l) in enumerate(zip(groups, levels)):
+        c = colors[i % len(colors)]
+        fig.add_trace(go.Scatter(x=g[:, 0], y=g[:, 1], mode="markers",
+                                 name=str(l), marker=dict(color=c, size=6, opacity=0.55)))
+        fig.add_trace(go.Scatter(x=[g[:, 0].mean()], y=[g[:, 1].mean()],
+                                 mode="markers", showlegend=False,
+                                 marker=dict(color=c, size=15, symbol="x")))
+    fig.update_layout(template="plotly_dark", height=440,
+                      xaxis_title=variables[0], yaxis_title=variables[1],
+                      title=f"First two dependent variables by {group}")
+    blocks.append(figure("Scatter of first two DVs", fig))
+
+    syntax = (f"GLM {' '.join(variables)} BY {group} "
+              f"/METHOD=SSTYPE(3) /CRITERIA=ALPHA({alpha}).")
+    return result("manova", "MANOVA", blocks, dataset_id=dataset_id, syntax=syntax)
+
+
+def tost_equivalence(df, dataset_id, dv, group, group1=None, group2=None,
+                     delta: float = 1.0, alpha: float = 0.05, **_):
+    if dv not in df.columns or group not in df.columns:
+        raise ValueError("Column not found.")
+    sub = df[[dv, group]].dropna()
+    levels = sub[group].unique().tolist()
+    g1_val = group1 if group1 in levels else (levels[0] if levels else None)
+    g2_val = group2 if (group2 in levels and group2 != g1_val) else next(
+        (l for l in levels if l != g1_val), None)
+    if g1_val is None or g2_val is None:
+        raise ValueError(f"Grouping variable '{group}' has fewer than 2 distinct levels.")
+    g1 = sub[sub[group] == g1_val][dv].to_numpy(dtype=float)
+    g2 = sub[sub[group] == g2_val][dv].to_numpy(dtype=float)
+    if len(g1) < 2 or len(g2) < 2:
+        raise ValueError("Each group needs at least 2 observations.")
+    if delta <= 0:
+        raise ValueError("Equivalence bound Δ must be positive.")
+    g1_name, g2_name = str(g1_val), str(g2_val)
+
+    n1, n2 = len(g1), len(g2)
+    m1, m2 = np.mean(g1), np.mean(g2)
+    s1, s2 = np.std(g1, ddof=1), np.std(g2, ddof=1)
+    sp = np.sqrt(((n1 - 1) * s1**2 + (n2 - 1) * s2**2) / (n1 + n2 - 2))
+    se = sp * np.sqrt(1 / n1 + 1 / n2)
+    diff = m1 - m2
+    df_t = n1 + n2 - 2
+
+    t_lower = (diff + delta) / se
+    t_upper = (diff - delta) / se
+    p_lower = sps.t.cdf(t_lower, df_t)
+    p_upper = 1 - sps.t.cdf(t_upper, df_t)
+    p_tost = max(p_lower, p_upper)
+
+    t_crit = sps.t.ppf(0.95, df_t)
+    ci_low, ci_high = diff - t_crit * se, diff + t_crit * se
+    within_bounds = ci_low >= -delta and ci_high <= delta
+
+    t_ref, p_ref = sps.ttest_ind(g1, g2)
+
+    blocks = [
+        table(
+            "Group Statistics",
+            [{"name": "Group", "type": "str"}, {"name": "n", "type": "int"},
+             {"name": "Mean", "type": "float", "format": ".3f"},
+             {"name": "SD", "type": "float", "format": ".3f"}],
+            [[g1_name, n1, m1, s1], [g2_name, n2, m2, s2]],
+        ),
+        table(
+            "TOST Equivalence Test",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [
+                ["Mean difference", f"{diff:.4f}"],
+                ["SE of difference", f"{se:.4f}"],
+                ["Equivalence bound (±Δ)", f"{delta:g}"],
+                ["t lower", f"{t_lower:.4f}"],
+                ["p lower", f"{p_lower:.4f}"],
+                ["t upper", f"{t_upper:.4f}"],
+                ["p upper", f"{p_upper:.4f}"],
+                ["TOST p-value", format_p_value(p_tost)],
+                ["90% CI", f"[{ci_low:.4f}, {ci_high:.4f}]"],
+                ["Reference t-test p", format_p_value(p_ref)],
+            ],
+            footnote="TOST: equivalence concluded when the 90% CI falls entirely within [−Δ, Δ] (TOST p < 0.05).",
+        ),
+    ]
+    if within_bounds:
+        blocks.append(success(
+            f"The 90% CI [{ci_low:.3f}, {ci_high:.3f}] falls entirely within "
+            f"[−{delta:g}, {delta:g}] → equivalence concluded."))
+    else:
+        blocks.append(warning(
+            f"The 90% CI [{ci_low:.3f}, {ci_high:.3f}] extends outside "
+            f"[−{delta:g}, {delta:g}] → cannot conclude equivalence."))
+
+    fig = go.Figure()
+    fig.add_trace(go.Scatter(x=[diff], y=[0], mode="markers",
+                             marker=dict(size=12, color="#4C78A8"), name="Mean difference"))
+    fig.add_vline(x=-delta, line_dash="dash", line_color="#21c354",
+                  annotation_text=f"−Δ = {delta:g}")
+    fig.add_vline(x=delta, line_dash="dash", line_color="#21c354",
+                  annotation_text=f"+Δ = {delta:g}")
+    fig.add_vrect(x0=ci_low, x1=ci_high, fillcolor="rgba(0,255,0,0.1)", line_width=0,
+                  annotation_text="90% CI")
+    fig.add_vline(x=0, line_color="gray", opacity=0.4)
+    fig.update_layout(template="plotly_dark", height=320, xaxis_title="Mean difference",
+                      title="Equivalence bounds and 90% CI", margin=dict(t=40, b=10))
+    blocks.append(figure("Equivalence plot", fig))
+
+    syntax = (f"T-TEST GROUPS={group}({g1_val} {g2_val}) /VARIABLES={dv} "
+              f"/CRITERIA=CI(90) /TOST=({-delta:g},{delta:g}).")
+    return result("tost_equivalence", "Equivalence Test (TOST)", blocks,
+                  dataset_id=dataset_id, syntax=syntax)
+
+
+def yuen_ttest(df, dataset_id, dv, group, group1=None, group2=None,
+               trim: float = 0.2, alpha: float = 0.05, **_):
+    if dv not in df.columns or group not in df.columns:
+        raise ValueError("Column not found.")
+    sub = df[[dv, group]].dropna()
+    levels = sub[group].unique().tolist()
+    g1_val = group1 if group1 in levels else (levels[0] if levels else None)
+    g2_val = group2 if (group2 in levels and group2 != g1_val) else next(
+        (l for l in levels if l != g1_val), None)
+    if g1_val is None or g2_val is None:
+        raise ValueError(f"Grouping variable '{group}' has fewer than 2 distinct levels.")
+    g1 = sub[sub[group] == g1_val][dv].to_numpy(dtype=float)
+    g2 = sub[sub[group] == g2_val][dv].to_numpy(dtype=float)
+    g1_name, g2_name = str(g1_val), str(g2_val)
+
+    n1, n2 = len(g1), len(g2)
+    n1t, n2t = int(np.floor(n1 * trim)), int(np.floor(n2 * trim))
+    x_sorted, y_sorted = np.sort(g1), np.sort(g2)
+    x_trimmed = x_sorted[n1t:-n1t] if n1t > 0 else x_sorted
+    y_trimmed = y_sorted[n2t:-n2t] if n2t > 0 else y_sorted
+    h1, h2 = len(x_trimmed), len(y_trimmed)
+    if h1 < 2 or h2 < 2:
+        raise ValueError("Trim proportion too large; each group needs ≥ 2 retained observations.")
+    tx, ty = np.mean(x_trimmed), np.mean(y_trimmed)
+
+    x_winsor = x_sorted.copy()
+    y_winsor = y_sorted.copy()
+    if n1t > 0:
+        x_winsor[:n1t] = x_sorted[n1t]
+        x_winsor[-n1t:] = x_sorted[-n1t - 1]
+    if n2t > 0:
+        y_winsor[:n2t] = y_sorted[n2t]
+        y_winsor[-n2t:] = y_sorted[-n2t - 1]
+    sw1_sq, sw2_sq = np.var(x_winsor, ddof=1), np.var(y_winsor, ddof=1)
+    d1 = (n1 - 1) * sw1_sq / (h1 * (h1 - 1))
+    d2 = (n2 - 1) * sw2_sq / (h2 * (h2 - 1))
+    se = np.sqrt(d1 + d2)
+    t_yuen = (tx - ty) / se if se > 0 else 0.0
+    num = (d1 + d2) ** 2
+    den = d1**2 / (h1 - 1) + d2**2 / (h2 - 1)
+    df_y = num / den if den > 0 else 1.0
+    p_y = 2 * (1 - sps.t.cdf(abs(t_yuen), df_y)) if df_y > 0 else 1.0
+
+    blocks = [
+        table(
+            "Trimmed Group Statistics",
+            [{"name": "Group", "type": "str"}, {"name": "n", "type": "int"},
+             {"name": "Trimmed n", "type": "int"},
+             {"name": "Trimmed mean", "type": "float", "format": ".3f"}],
+            [[g1_name, n1, h1, tx], [g2_name, n2, h2, ty]],
+        ),
+        table(
+            "Yuen's Trimmed t-Test",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [
+                ["t (Yuen)", f"{t_yuen:.4f}"],
+                ["df", f"{df_y:.2f}"],
+                ["p-value", format_p_value(p_y)],
+                ["Trim proportion (per tail)", f"{trim:.0%}"],
+                ["Difference of trimmed means", f"{tx - ty:.4f}"],
+            ],
+            footnote="Winsorized variance with Welch-type df. Robust to outliers in the trimmed tails.",
+        ),
+    ]
+    if p_y < alpha:
+        blocks.append(success(f"Trimmed means differ significantly (p < {alpha})."))
+    else:
+        blocks.append(info(f"No significant difference between trimmed means (α = {alpha})."))
+
+    fig = go.Figure()
+    fig.add_trace(go.Box(y=g1, name=g1_name, boxmean=True, marker_color="#4C78A8"))
+    fig.add_trace(go.Box(y=g2, name=g2_name, boxmean=True, marker_color="#F58518"))
+    fig.add_hline(y=tx, line_dash="dash", line_color="#4C78A8",
+                  annotation_text=f"Trimmed mean {g1_name} = {tx:.2f}")
+    fig.add_hline(y=ty, line_dash="dash", line_color="#F58518",
+                  annotation_text=f"Trimmed mean {g2_name} = {ty:.2f}")
+    fig.update_layout(template="plotly_dark", height=400, yaxis_title=dv,
+                      title="Group distributions with trimmed means")
+    blocks.append(figure("Boxplots", fig))
+
+    syntax = f"T-TEST GROUPS={group}({g1_val} {g2_val}) /VARIABLES={dv} /TRIM={trim:g}."
+    return result("yuen_ttest", "Yuen's Trimmed t-test", blocks,
+                  dataset_id=dataset_id, syntax=syntax)
+
+
+def hotelling_t2(df, dataset_id, variables, group, group1=None, group2=None,
+                 alpha: float = 0.05, **_):
+    if not variables or len(variables) < 2:
+        raise ValueError("Hotelling's T² needs at least 2 dependent variables.")
+    for col in variables + [group]:
+        if col not in df.columns:
+            raise ValueError(f"Column not found: {col}")
+    sub = df[variables + [group]].dropna()
+    levels = sub[group].unique().tolist()
+    g1_val = group1 if group1 in levels else (levels[0] if levels else None)
+    g2_val = group2 if (group2 in levels and group2 != g1_val) else next(
+        (l for l in levels if l != g1_val), None)
+    if g1_val is None or g2_val is None:
+        raise ValueError(f"Grouping variable '{group}' has fewer than 2 distinct levels.")
+    g1 = sub[sub[group] == g1_val][variables].to_numpy(dtype=float)
+    g2 = sub[sub[group] == g2_val][variables].to_numpy(dtype=float)
+    n1, n2 = len(g1), len(g2)
+    p = len(variables)
+    if n1 < 3 or n2 < 3:
+        raise ValueError("Each group needs at least 3 complete observations.")
+    g1_name, g2_name = str(g1_val), str(g2_val)
+
+    mean1, mean2 = g1.mean(axis=0), g2.mean(axis=0)
+    diff = mean1 - mean2
+    S1, S2 = np.cov(g1, rowvar=False), np.cov(g2, rowvar=False)
+    Sp = ((n1 - 1) * S1 + (n2 - 1) * S2) / (n1 + n2 - 2)
+    try:
+        Sp_inv = np.linalg.inv(Sp)
+    except np.linalg.LinAlgError:
+        raise ValueError("Pooled covariance matrix is singular; try fewer variables or more rows.")
+    T2 = (n1 * n2 / (n1 + n2)) * diff @ Sp_inv @ diff
+    f_stat = (n1 + n2 - p - 1) / (p * (n1 + n2 - 2)) * T2
+    p_val = 1 - sps.f.cdf(f_stat, p, n1 + n2 - p - 1)
+
+    blocks = [
+        table(
+            "Group Means",
+            [{"name": "Variable", "type": "str"},
+             {"name": g1_name, "type": "float", "format": ".3f"},
+             {"name": g2_name, "type": "float", "format": ".3f"}],
+            [[v, mean1[i], mean2[i]] for i, v in enumerate(variables)],
+        ),
+        table(
+            "Hotelling's T-Squared",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [
+                ["T²", f"{T2:.4f}"],
+                ["F-approx", f"{f_stat:.4f}"],
+                ["df", f"{p}, {n1 + n2 - p - 1}"],
+                ["p-value", format_p_value(p_val)],
+            ],
+            footnote="Exact transformation of T² to the F-distribution for two groups.",
+        ),
+    ]
+    if p_val < alpha:
+        blocks.append(success(f"Mean vectors differ significantly (p < {alpha})."))
+    else:
+        blocks.append(info(f"No significant difference between mean vectors (α = {alpha})."))
+
+    fig = go.Figure()
+    for g, name, c in ((g1, g1_name, "#4C78A8"), (g2, g2_name, "#E45756")):
+        fig.add_trace(go.Scatter(x=g[:, 0], y=g[:, 1], mode="markers", name=name,
+                                 marker=dict(color=c, size=6, opacity=0.6)))
+        fig.add_trace(go.Scatter(x=[g[:, 0].mean()], y=[g[:, 1].mean()],
+                                 mode="markers", showlegend=False,
+                                 marker=dict(color=c, size=14, symbol="x")))
+    fig.update_layout(template="plotly_dark", height=420,
+                      xaxis_title=variables[0], yaxis_title=variables[1],
+                      title="First two variables with group means")
+    blocks.append(figure("Scatter", fig))
+
+    syntax = (f"GLM {' '.join(variables)} BY {group} "
+              f"/METHOD=HOTELLING /CRITERIA=ALPHA({alpha}).")
+    return result("hotelling_t2", "Hotelling's T-Squared", blocks,
+                  dataset_id=dataset_id, syntax=syntax)
