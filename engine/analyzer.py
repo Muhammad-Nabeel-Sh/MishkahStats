@@ -72,6 +72,43 @@ from tests.parametric import (
     yuen_ttest,
 )
 from tests.posthoc import posthoc_between, posthoc_repeated
+from tests.diagnostics import (
+    adf,
+    anderson_darling,
+    bartlett_sphericity,
+    bartlett_test,
+    breusch_godfrey,
+    breusch_pagan,
+    brown_forsythe,
+    chi2_variance,
+    chow_test,
+    cochran_c,
+    condition_index,
+    cooks_distance,
+    dagostino,
+    dffits,
+    durbin_watson,
+    fligner_killeen,
+    grubbs,
+    iqr_outliers,
+    jarque_bera,
+    kpss,
+    ks_normality,
+    levene_test,
+    leverage,
+    ljung_box,
+    mahalanobis,
+    mardia,
+    pettitt,
+    rainbow_test,
+    reset_test,
+    rosner,
+    shapiro_wilk,
+    transformation_explorer,
+    vif,
+    von_neumann,
+    white_test,
+)
 from tests.misc import (
     kaplan_meier,
     likelihood_ratio,
@@ -200,6 +237,50 @@ PREDICTORS_ROLE = {
     "required": True,
     "min": 1,
 }
+
+
+def _diag(num=True, label=None, name="dv", min_vars=None):
+    role = {
+        "name": name,
+        "label": label or "Variable",
+        "kind": "variables" if min_vars else "variable",
+        "required": True,
+    }
+    if num:
+        role["numeric"] = True
+    if min_vars:
+        role["min"] = min_vars
+    return role
+
+
+DIAG_DV = {"name": "dv", "label": "Variable", "kind": "variable",
+           "numeric": True, "required": True}
+DIAG_GROUP = {"name": "group", "label": "Grouping variable", "kind": "variable",
+              "required": True}
+DIAG_DV_GROUP = [dict(DIAG_DV), dict(DIAG_GROUP)]
+DIAG_PRED = {"name": "predictor", "label": "Predictor (X)", "kind": "variable",
+             "numeric": True, "required": True}
+DIAG_PREDS2 = {"name": "predictors", "label": "Predictors (2+)", "kind": "variables",
+               "numeric": True, "required": True, "min": 2}
+DIAG_MULTI2 = {"name": "variables", "label": "Variables (2+)", "kind": "variables",
+               "numeric": True, "required": True, "min": 2}
+
+
+def _diag_entry(name, title, roles, options=None, run=None):
+    if run is None:
+        run = globals().get(name)
+    return {
+        "name": title,
+        "category": "Diagnostics",
+        "group": "Diagnostics",
+        "kind": "dataset",
+        "spec": {
+            "roles": roles,
+            "levels": [],
+            "options": options or [dict(ALPHA_OPT)],
+        },
+        "run": run,
+    }
 PH_METHODS_BETWEEN = {
     "name": "method", "label": "Post-hoc method", "kind": "select",
     "default": "tukey_hsd",
@@ -1316,6 +1397,185 @@ TEST_REGISTRY = {
         },
         "run": runs_test,
     },
+
+    # ── Diagnostics: Normality ──────────────────────────────────────────
+    "shapiro_wilk": _diag_entry(
+        "shapiro_wilk", "Shapiro-Wilk Test (Normality)",
+        [dict(DIAG_DV)],
+    ),
+    "ks_normality": _diag_entry(
+        "ks_normality", "Kolmogorov-Smirnov Test (Normality)",
+        [dict(DIAG_DV)],
+    ),
+    "anderson_darling": _diag_entry(
+        "anderson_darling", "Anderson-Darling Test (Normality)",
+        [dict(DIAG_DV)],
+    ),
+    "jarque_bera": _diag_entry(
+        "jarque_bera", "Jarque-Bera Test (Normality)",
+        [dict(DIAG_DV)],
+    ),
+    "dagostino": _diag_entry(
+        "dagostino", "D'Agostino-Pearson Test (Normality)",
+        [dict(DIAG_DV)],
+    ),
+
+    # ── Diagnostics: Homogeneity of Variance ────────────────────────────
+    "levene_test": _diag_entry(
+        "levene_test", "Levene's Test (Variance Homogeneity)",
+        DIAG_DV_GROUP,
+    ),
+    "bartlett_test": _diag_entry(
+        "bartlett_test", "Bartlett's Test (Variance Homogeneity)",
+        DIAG_DV_GROUP,
+    ),
+    "fligner_killeen": _diag_entry(
+        "fligner_killeen", "Fligner-Killeen Test (Variance Homogeneity)",
+        DIAG_DV_GROUP,
+    ),
+    "brown_forsythe": _diag_entry(
+        "brown_forsythe", "Brown-Forsythe Test (Variance Homogeneity)",
+        DIAG_DV_GROUP,
+    ),
+    "cochran_c": _diag_entry(
+        "cochran_c", "Cochran's C Test (Outlier Variance)",
+        DIAG_DV_GROUP,
+    ),
+
+    # ── Diagnostics: Regression Residuals ───────────────────────────────
+    "rainbow_test": _diag_entry(
+        "rainbow_test", "Rainbow Test (Linearity)",
+        [dict(DIAG_DV), dict(DIAG_PRED)],
+    ),
+    "durbin_watson": _diag_entry(
+        "durbin_watson", "Durbin-Watson Test (Autocorrelation)",
+        [dict(DIAG_DV), dict(DIAG_PRED)],
+    ),
+    "breusch_pagan": _diag_entry(
+        "breusch_pagan", "Breusch-Pagan Test (Heteroscedasticity)",
+        [dict(DIAG_DV), dict(PREDICTORS_ROLE)],
+    ),
+    "white_test": _diag_entry(
+        "white_test", "White's Test (Heteroscedasticity)",
+        [dict(DIAG_DV), dict(PREDICTORS_ROLE)],
+    ),
+
+    # ── Diagnostics: Outlier Detection ──────────────────────────────────
+    "grubbs": _diag_entry(
+        "grubbs", "Grubbs' Test (Outlier Detection)",
+        [dict(DIAG_DV)],
+    ),
+    "rosner": _diag_entry(
+        "rosner", "Rosner's Test (Multiple Outliers)",
+        [dict(DIAG_DV)],
+        options=[
+            {"name": "max_outliers", "label": "Max outliers to test",
+             "kind": "number", "default": 3, "min": 1, "max": 20, "step": 1},
+            dict(ALPHA_OPT),
+        ],
+    ),
+    "mahalanobis": _diag_entry(
+        "mahalanobis", "Mahalanobis Distance (Multivariate Outliers)",
+        [dict(DIAG_MULTI2)],
+    ),
+    "iqr_outliers": _diag_entry(
+        "iqr_outliers", "IQR Method (Outlier Detection)",
+        [dict(DIAG_DV)],
+    ),
+
+    # ── Diagnostics: Multicollinearity ──────────────────────────────────
+    "vif": _diag_entry(
+        "vif", "Variance Inflation Factor (Multicollinearity)",
+        [dict(DIAG_PREDS2)],
+    ),
+    "condition_index": _diag_entry(
+        "condition_index", "Condition Index (Multicollinearity)",
+        [dict(DIAG_PREDS2)],
+    ),
+
+    # ── Diagnostics: Influence ──────────────────────────────────────────
+    "cooks_distance": _diag_entry(
+        "cooks_distance", "Cook's Distance (Influential Points)",
+        [dict(DIAG_DV), dict(PREDICTORS_ROLE)],
+    ),
+    "dffits": _diag_entry(
+        "dffits", "DFFITS (Influential Points)",
+        [dict(DIAG_DV), dict(PREDICTORS_ROLE)],
+    ),
+    "leverage": _diag_entry(
+        "leverage", "Leverage (Influential Points)",
+        [dict(DIAG_DV), dict(PREDICTORS_ROLE)],
+    ),
+
+    # ── Diagnostics: New Additions ──────────────────────────────────────
+    "chi2_variance": _diag_entry(
+        "chi2_variance", "χ² Test for Population Variance",
+        [dict(DIAG_DV)],
+        options=[
+            {"name": "sigma0", "label": "Hypothesized σ₀", "kind": "number",
+             "default": 1.0, "min": 0.0001, "step": "any"},
+            dict(ALPHA_OPT),
+        ],
+    ),
+    "reset_test": _diag_entry(
+        "reset_test", "Ramsey RESET Test (Specification)",
+        [dict(DIAG_DV), dict(PREDICTORS_ROLE)],
+    ),
+    "breusch_godfrey": _diag_entry(
+        "breusch_godfrey", "Breusch-Godfrey Test (Serial Correlation)",
+        [dict(DIAG_DV), dict(PREDICTORS_ROLE)],
+        options=[
+            {"name": "lags", "label": "Number of lags", "kind": "number",
+             "default": 2, "min": 1, "max": 50, "step": 1},
+            dict(ALPHA_OPT),
+        ],
+    ),
+    "chow_test": _diag_entry(
+        "chow_test", "Chow Test (Structural Break)",
+        [dict(DIAG_DV), dict(DIAG_PRED)],
+        options=[
+            {"name": "break_frac", "label": "Break fraction", "kind": "number",
+             "default": 0.5, "min": 0.1, "max": 0.9, "step": 0.05},
+            dict(ALPHA_OPT),
+        ],
+    ),
+    "mardia": _diag_entry(
+        "mardia", "Mardia's Test (Multivariate Normality)",
+        [dict(DIAG_MULTI2)],
+    ),
+    "bartlett_sphericity": _diag_entry(
+        "bartlett_sphericity", "Bartlett's Test of Sphericity",
+        [dict(DIAG_MULTI2)],
+    ),
+    "ljung_box": _diag_entry(
+        "ljung_box", "Ljung-Box Test (Autocorrelation)",
+        [dict(DIAG_DV)],
+        options=[
+            {"name": "lags", "label": "Number of lags", "kind": "number",
+             "default": 10, "min": 1, "max": 50, "step": 1},
+            dict(ALPHA_OPT),
+        ],
+    ),
+    "von_neumann": _diag_entry(
+        "von_neumann", "von Neumann Ratio Test (Randomness)",
+        [dict(DIAG_DV)],
+    ),
+    "kpss": _diag_entry(
+        "kpss", "KPSS Test (Stationarity)",
+        [dict(DIAG_DV)],
+    ),
+    "adf": _diag_entry(
+        "adf", "Augmented Dickey-Fuller Test (Unit Root)",
+        [dict(DIAG_DV)],
+    ),
+    "pettitt": _diag_entry(
+        "pettitt", "Pettitt Test (Change Point)",
+        [dict(DIAG_DV)],
+    ),
+    "transformation_explorer": _diag_entry(
+        "transformation_explorer", "Data Transformation Explorer",
+        [dict(DIAG_DV)],
+    ),
 }
 
 _RESULT_CACHE: OrderedDict[str, dict] = OrderedDict()

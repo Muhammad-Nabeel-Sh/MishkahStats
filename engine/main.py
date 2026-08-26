@@ -223,8 +223,7 @@ def create_app(data_dir=None, legacy_dir=None) -> FastAPI:
         from analyzer import TEST_REGISTRY
         from finder import categorize_registry
 
-        titles = {tid: entry["name"] for tid, entry in TEST_REGISTRY.items()}
-        return categorize_registry(titles)
+        return categorize_registry(TEST_REGISTRY)
 
     @app.get("/api/finder/catalog")
     def finder_catalog():

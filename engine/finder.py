@@ -444,6 +444,7 @@ _CATEGORY_PRIORITY = {
     ("Other Tests", "Parametric"): 1000,
     ("Other Tests", "Non-parametric"): 1010,
     ("Other Tests", "Categorical"): 1020,
+    ("Diagnostics",): 1100,
 }
 
 
@@ -556,8 +557,13 @@ def get_catalog(registry_titles: dict[str, str]) -> dict:
     }
 
 
-def categorize_registry(registry_titles: dict[str, str]) -> list[dict]:
-    """Group registry test ids into the finder's 'All Tests' categories."""
+def categorize_registry(registry: dict) -> list[dict]:
+    """Group registry test ids into the finder's 'All Tests' categories.
+
+    Tests that have no legacy definition (e.g. diagnostics added in the desktop
+    app) are grouped by their registry `group` field.
+    """
+    registry_titles = {tid: entry["name"] for tid, entry in registry.items()}
     cat_of_name: dict[str, tuple] = {}
     for cat in categorize_tests():
         for name in cat["tests"]:
@@ -570,23 +576,23 @@ def categorize_registry(registry_titles: dict[str, str]) -> list[dict]:
             name_by_id[tid] = defn["name"]
 
     groups: dict[tuple, list[str]] = defaultdict(list)
-    extras: list[str] = []
-    for tid, title in registry_titles.items():
+    extras: dict[str, list[str]] = defaultdict(list)
+    for tid, entry in registry.items():
         name = name_by_id.get(tid)
         if name and name in cat_of_name:
             groups[cat_of_name[name]].append(tid)
         else:
-            extras.append(tid)
+            extras[entry.get("group") or "Other"].append(tid)
 
     keys: list[tuple] = list(groups.keys())
-    if extras:
-        keys.append(("Post-hoc Tests",))
+    for extra_group in sorted(extras.keys()):
+        keys.append((extra_group,))
     ordered = sorted(keys, key=lambda k: _CATEGORY_PRIORITY.get(k, 9999))
     result = []
     for key in ordered:
-        if key == ("Post-hoc Tests",):
-            result.append({"main": "Post-hoc Tests", "sub": None,
-                           "tests": sorted(extras)})
+        if len(key) == 1 and key[0] in extras:
+            result.append({"main": key[0], "sub": None,
+                           "tests": sorted(extras[key[0]])})
         else:
             result.append({
                 "main": key[0],
