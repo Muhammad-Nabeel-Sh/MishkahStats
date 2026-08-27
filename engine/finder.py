@@ -558,45 +558,189 @@ def get_catalog(registry_titles: dict[str, str]) -> dict:
 
 
 def categorize_registry(registry: dict) -> list[dict]:
-    """Group registry test ids into the finder's 'All Tests' categories.
+    """Group registry test ids into a workflow-oriented hierarchy.
 
-    Tests that have no legacy definition (e.g. diagnostics added in the desktop
-    app) are grouped by their registry `group` field.
+    Returns an ordered list of workflow sections. Each section contains
+    ``main`` (workflow stage), ``sub`` (method sub-category), and ``tests``
+    (list of test ids).  Stubs appear with empty test lists.
     """
-    registry_titles = {tid: entry["name"] for tid, entry in registry.items()}
-    cat_of_name: dict[str, tuple] = {}
-    for cat in categorize_tests():
-        for name in cat["tests"]:
-            cat_of_name[name] = (cat["main"], cat["sub"])
 
-    name_by_id: dict[str, str] = {}
-    for defn in _load_definitions():
-        tid = test_id_for_name(defn["name"], registry_titles)
-        if tid:
-            name_by_id[tid] = defn["name"]
+    # Sub-category mapping: test_id -> sub-category name.
+    # Tests not listed here fall into a default bucket for their group.
+    _SUB: dict[str, str] = {
+        # ── Compare Groups: Parametric ──
+        "independent_ttest": "Parametric",
+        "one_sample_ttest": "Parametric",
+        "paired_ttest": "Parametric",
+        "one_way_anova": "Parametric",
+        "welch_ttest": "Parametric",
+        "f_test_variances": "Parametric",
+        "welch_anova": "Parametric",
+        "two_way_anova": "Parametric",
+        "one_sample_z_test": "Parametric",
+        "ancova": "Parametric",
+        "repeated_measures_anova": "Parametric",
+        "manova": "Parametric",
+        "tost_equivalence": "Parametric",
+        "yuen_ttest": "Parametric",
+        "hotelling_t2": "Parametric",
+        # ── Compare Groups: Non-parametric ──
+        "mann_whitney": "Non-parametric",
+        "kruskal_wallis": "Non-parametric",
+        "one_sample_wilcoxon": "Non-parametric",
+        "sign_test_one_sample": "Non-parametric",
+        "wilcoxon_paired": "Non-parametric",
+        "sign_test_paired": "Non-parametric",
+        "friedman": "Non-parametric",
+        "moods_median": "Non-parametric",
+        "permutation_manova": "Non-parametric",
+        "brunner_munzel": "Non-parametric",
+        "two_sample_ks": "Non-parametric",
+        "jonckheere_terpstra": "Non-parametric",
+        "page_test": "Non-parametric",
+        "mann_kendall": "Non-parametric",
+        # ── Compare Groups: Categorical ──
+        "one_sample_proportion": "Categorical",
+        "binomial_test": "Categorical",
+        "multinomial_test": "Categorical",
+        "chi_square_gof": "Categorical",
+        "poisson_gof": "Categorical",
+        "chi_square_2x2": "Categorical",
+        "chi_square_independence": "Categorical",
+        "mcnemar_test": "Categorical",
+        "cochrans_q": "Categorical",
+        "fisher_exact_test": "Categorical",
+        "cmh_test": "Categorical",
+        "two_sample_proportion": "Categorical",
+        "g_test_gof": "Categorical",
+        "barnard_exact_test": "Categorical",
+        "boschloo_exact_test": "Categorical",
+        "stuart_maxwell": "Categorical",
+        # ── Association & Regression ──
+        "pearson_correlation": "Correlation",
+        "spearman_correlation": "Correlation",
+        "kendall_tau_b": "Correlation",
+        "point_biserial": "Correlation",
+        "simple_linear_regression": "Linear Regression",
+        "multiple_linear_regression": "Linear Regression",
+        "logistic_regression": "Logistic Regression",
+        "multinomial_logistic": "Logistic Regression",
+        "ordinal_logistic": "Logistic Regression",
+        "poisson_regression": "GLM",
+        "negative_binomial_regression": "GLM",
+        "hosmer_lemeshow": "Model Diagnostics",
+        # ── Reliability & Agreement ──
+        "gwets_ac1": "Agreement",
+        "krippendorff_alpha": "Agreement",
+        "cohens_kappa": "Agreement",
+        "fleiss_kappa": "Agreement",
+        "weighted_kappa": "Agreement",
+        "icc": "Reliability",
+        "bland_altman": "Reliability",
+        # ── Prediction & Accuracy ──
+        "sensitivity_specificity": "Classification Metrics",
+        "roc_curve": "ROC Analysis",
+        "likelihood_ratio": "Classification Metrics",
+        # ── Advanced / Specialized ──
+        "cox_regression": "Survival Analysis",
+        "kaplan_meier": "Survival Analysis",
+        "log_rank": "Survival Analysis",
+        "posthoc": "Post-hoc Tests",
+        "posthoc_repeated": "Post-hoc Tests",
+        "runs_test": "Time Series",
+        # �� Dimension Reduction ��
+        "factor_analysis": "Factor Analysis",
+        # ── Assumptions & Diagnostics ──
+        "shapiro_wilk": "Normality",
+        "ks_normality": "Normality",
+        "anderson_darling": "Normality",
+        "jarque_bera": "Normality",
+        "dagostino": "Normality",
+        "levene_test": "Homogeneity",
+        "bartlett_test": "Homogeneity",
+        "fligner_killeen": "Homogeneity",
+        "brown_forsythe": "Homogeneity",
+        "cochran_c": "Homogeneity",
+        "breusch_pagan": "Homogeneity",
+        "white_test": "Homogeneity",
+        "durbin_watson": "Independence",
+        "ljung_box": "Independence",
+        "breusch_godfrey": "Independence",
+        "von_neumann": "Independence",
+        "rainbow_test": "Linearity",
+        "reset_test": "Linearity",
+        "chow_test": "Linearity",
+        "vif": "Multicollinearity",
+        "condition_index": "Multicollinearity",
+        "grubbs": "Outliers",
+        "rosner": "Outliers",
+        "mahalanobis": "Outliers",
+        "iqr_outliers": "Outliers",
+        "cooks_distance": "Influence",
+        "dffits": "Influence",
+        "leverage": "Influence",
+        "chi2_variance": "Other Diagnostics",
+        "mardia": "Other Diagnostics",
+        "bartlett_sphericity": "Other Diagnostics",
+        "kpss": "Other Diagnostics",
+        "adf": "Other Diagnostics",
+        "pettitt": "Other Diagnostics",
+        "transformation_explorer": "Other Diagnostics",
+    }
 
-    groups: dict[tuple, list[str]] = defaultdict(list)
-    extras: dict[str, list[str]] = defaultdict(list)
+    # Workflow order + sub-category order within each group.
+    _WORKFLOW: list[tuple[str, list[str]]] = [
+        ("Data Preparation", []),
+        ("Explore & Describe", []),
+        ("Assumptions & Diagnostics", [
+            "Normality", "Homogeneity", "Independence", "Linearity",
+            "Multicollinearity", "Outliers", "Influence", "Other Diagnostics",
+        ]),
+        ("Compare Groups", [
+            "Parametric", "Non-parametric", "Categorical",
+        ]),
+        ("Association & Regression", [
+            "Correlation", "Linear Regression", "Logistic Regression",
+            "GLM", "Model Diagnostics",
+        ]),
+        ("Reliability & Agreement", [
+            "Agreement", "Reliability",
+        ]),
+        ("Prediction & Accuracy", [
+            "Classification Metrics", "ROC Analysis",
+        ]),
+        ("Advanced / Specialized", [
+            "Survival Analysis", "Post-hoc Tests", "Time Series",
+        ]),
+        ("Dimension Reduction", [
+            "Factor Analysis",
+        ]),
+    ]
+
+    # Collect test ids by (group, sub).
+    by_group_sub: dict[tuple[str, str], list[str]] = defaultdict(list)
     for tid, entry in registry.items():
-        name = name_by_id.get(tid)
-        if name and name in cat_of_name:
-            groups[cat_of_name[name]].append(tid)
-        else:
-            extras[entry.get("group") or "Other"].append(tid)
+        g = entry.get("group", "Advanced / Specialized")
+        s = _SUB.get(tid, "")
+        by_group_sub[(g, s)].append(tid)
 
-    keys: list[tuple] = list(groups.keys())
-    for extra_group in sorted(extras.keys()):
-        keys.append((extra_group,))
-    ordered = sorted(keys, key=lambda k: _CATEGORY_PRIORITY.get(k, 9999))
-    result = []
-    for key in ordered:
-        if len(key) == 1 and key[0] in extras:
-            result.append({"main": key[0], "sub": None,
-                           "tests": sorted(extras[key[0]])})
-        else:
-            result.append({
-                "main": key[0],
-                "sub": key[1] if len(key) > 1 else None,
-                "tests": sorted(groups[key]),
-            })
+    result: list[dict] = []
+    for main, sub_order in _WORKFLOW:
+        subs_seen = set()
+        if sub_order:
+            for sub in sub_order:
+                key = (main, sub)
+                tests = sorted(by_group_sub.pop(key, []))
+                result.append({"main": main, "sub": sub, "tests": tests})
+                subs_seen.add(sub)
+        # catch any remaining subs not in _WORKFLOW order
+        for (g, s), tests in sorted(by_group_sub.items()):
+            if g == main and s not in subs_seen:
+                result.append({"main": main, "sub": s or None,
+                               "tests": sorted(tests)})
+                subs_seen.add(s)
+        # stubs: always emit a single entry
+        if not sub_order:
+            result.append({"main": main, "sub": None, "tests": []})
+
     return result

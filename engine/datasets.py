@@ -34,6 +34,10 @@ DEFAULT_LEGACY_DATASETS = (
     Path(__file__).resolve().parents[2] / "Statistics WebApp" / "datasets"
 )
 
+# Self-contained example datasets bundled with the desktop app (not part of the
+# legacy repo). Every CSV here is registered as a builtin on startup.
+EMBEDDED_DATASETS_DIR = Path(__file__).resolve().parent / "data" / "datasets"
+
 _MEASURE_BY_TYPE = {
     "BIGINT": "scale", "HUGEINT": "scale", "INTEGER": "scale", "SMALLINT": "scale",
     "TINYINT": "scale", "UTINYINT": "scale", "UINTEGER": "scale", "UBIGINT": "scale",
@@ -104,16 +108,26 @@ class DatasetManager:
         )
 
     def _register_builtins(self):
-        if not self.legacy_dir.is_dir():
-            return
-        for csv_file in sorted(self.legacy_dir.glob("*.csv")):
-            name = sanitize_table_name(csv_file.stem)
-            self.conn.execute(
-                f'CREATE OR REPLACE TABLE "{name}" AS SELECT * FROM read_csv_auto(?)',
-                [str(csv_file)],
-            )
-            self.builtin_names.add(name)
-            self._sync_var_metadata(name)
+        # Legacy repo datasets (read-only, if the folder exists).
+        if self.legacy_dir.is_dir():
+            for csv_file in sorted(self.legacy_dir.glob("*.csv")):
+                name = sanitize_table_name(csv_file.stem)
+                self.conn.execute(
+                    f'CREATE OR REPLACE TABLE "{name}" AS SELECT * FROM read_csv_auto(?)',
+                    [str(csv_file)],
+                )
+                self.builtin_names.add(name)
+                self._sync_var_metadata(name)
+        # Self-contained example datasets bundled with the desktop app.
+        if EMBEDDED_DATASETS_DIR.is_dir():
+            for csv_file in sorted(EMBEDDED_DATASETS_DIR.glob("*.csv")):
+                name = sanitize_table_name(csv_file.stem)
+                self.conn.execute(
+                    f'CREATE OR REPLACE TABLE "{name}" AS SELECT * FROM read_csv_auto(?)',
+                    [str(csv_file)],
+                )
+                self.builtin_names.add(name)
+                self._sync_var_metadata(name)
 
     def _table_names(self) -> list[str]:
         rows = self.conn.execute(

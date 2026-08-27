@@ -117,6 +117,7 @@ from tests.misc import (
     runs_test,
     sensitivity_specificity,
 )
+from tests.factor import factor_analysis
 from tests.regression import (
     cox_regression,
     hosmer_lemeshow,
@@ -271,8 +272,8 @@ def _diag_entry(name, title, roles, options=None, run=None):
         run = globals().get(name)
     return {
         "name": title,
-        "category": "Diagnostics",
-        "group": "Diagnostics",
+        "category": "Assumptions & Diagnostics",
+        "group": "Assumptions & Diagnostics",
         "kind": "dataset",
         "spec": {
             "roles": roles,
@@ -315,8 +316,8 @@ PH_METHODS_REPEATED = {
 TEST_REGISTRY = {
     "independent_ttest": {
         "name": "Student's t-test (Independent)",
-        "category": "Compare Means",
-        "group": "Parametric",
+        "category": "Compare Groups",
+        "group": "Compare Groups",
         "kind": "dataset",
         "spec": {
             "roles": [
@@ -366,7 +367,7 @@ TEST_REGISTRY = {
     "one_sample_ttest": {
         "name": "One-sample t-test",
         "category": "Compare Means",
-        "group": "Parametric",
+        "group": "Compare Groups",
         "kind": "dataset",
         "spec": {
             "roles": [DV_ROLE],
@@ -382,7 +383,7 @@ TEST_REGISTRY = {
     "paired_ttest": {
         "name": "Paired t-test",
         "category": "Compare Means",
-        "group": "Parametric",
+        "group": "Compare Groups",
         "kind": "dataset",
         "spec": {
             "roles": [
@@ -399,7 +400,7 @@ TEST_REGISTRY = {
     "one_way_anova": {
         "name": "One-way ANOVA",
         "category": "Compare Means",
-        "group": "Parametric",
+        "group": "Compare Groups",
         "kind": "dataset",
         "spec": {
             "roles": [DV_ROLE, GROUP_ROLE],
@@ -411,7 +412,7 @@ TEST_REGISTRY = {
     "mann_whitney": {
         "name": "Mann-Whitney U Test",
         "category": "Compare Groups",
-        "group": "Nonparametric",
+        "group": "Compare Groups",
         "kind": "dataset",
         "spec": {
             "roles": [DV_ROLE, GROUP_ROLE],
@@ -423,7 +424,7 @@ TEST_REGISTRY = {
     "kruskal_wallis": {
         "name": "Kruskal-Wallis Test",
         "category": "Compare Groups",
-        "group": "Nonparametric",
+        "group": "Compare Groups",
         "kind": "dataset",
         "spec": {
             "roles": [DV_ROLE, GROUP_ROLE],
@@ -435,7 +436,7 @@ TEST_REGISTRY = {
     "one_sample_wilcoxon": {
         "name": "One-sample Wilcoxon Signed-Rank Test",
         "category": "Compare Groups",
-        "group": "Nonparametric",
+        "group": "Compare Groups",
         "kind": "dataset",
         "spec": {
             "roles": [DV_ROLE],
@@ -451,7 +452,7 @@ TEST_REGISTRY = {
     "welch_ttest": {
         "name": "Welch's t-test (Unequal Variances)",
         "category": "Compare Means",
-        "group": "Parametric",
+        "group": "Compare Groups",
         "kind": "dataset",
         "spec": {
             "roles": [DV_ROLE, GROUP_ROLE],
@@ -463,7 +464,7 @@ TEST_REGISTRY = {
     "f_test_variances": {
         "name": "F-Test for Two Variances",
         "category": "Compare Means",
-        "group": "Parametric",
+        "group": "Compare Groups",
         "kind": "dataset",
         "spec": {
             "roles": [DV_ROLE, GROUP_ROLE],
@@ -475,7 +476,7 @@ TEST_REGISTRY = {
     "welch_anova": {
         "name": "One-way Welch ANOVA",
         "category": "Compare Means",
-        "group": "Parametric",
+        "group": "Compare Groups",
         "kind": "dataset",
         "spec": {
             "roles": [DV_ROLE, GROUP_ROLE],
@@ -487,7 +488,7 @@ TEST_REGISTRY = {
     "two_way_anova": {
         "name": "Two-way ANOVA",
         "category": "Compare Means",
-        "group": "Parametric",
+        "group": "Compare Groups",
         "kind": "dataset",
         "spec": {
             "roles": [
@@ -505,7 +506,7 @@ TEST_REGISTRY = {
     "sign_test_one_sample": {
         "name": "Sign Test (One-sample)",
         "category": "Compare Groups",
-        "group": "Nonparametric",
+        "group": "Compare Groups",
         "kind": "dataset",
         "spec": {
             "roles": [DV_ROLE],
@@ -521,7 +522,7 @@ TEST_REGISTRY = {
     "wilcoxon_paired": {
         "name": "Wilcoxon Signed-Rank Test (paired)",
         "category": "Compare Groups",
-        "group": "Nonparametric",
+        "group": "Compare Groups",
         "kind": "dataset",
         "spec": {
             "roles": [
@@ -538,7 +539,7 @@ TEST_REGISTRY = {
     "sign_test_paired": {
         "name": "Sign Test (Paired)",
         "category": "Compare Groups",
-        "group": "Nonparametric",
+        "group": "Compare Groups",
         "kind": "dataset",
         "spec": {
             "roles": [
@@ -555,7 +556,7 @@ TEST_REGISTRY = {
     "friedman": {
         "name": "Friedman Test",
         "category": "Compare Groups",
-        "group": "Nonparametric",
+        "group": "Compare Groups",
         "kind": "dataset",
         "spec": {
             "roles": [dict(VARIABLES_ROLE)],
@@ -567,7 +568,7 @@ TEST_REGISTRY = {
     "posthoc": {
         "name": "Post-hoc Tests (Between Groups)",
         "category": "Compare Groups",
-        "group": "Post-hoc",
+        "group": "Advanced / Specialized",
         "kind": "dataset",
         "spec": {
             "roles": [DV_ROLE, GROUP_ROLE],
@@ -579,7 +580,7 @@ TEST_REGISTRY = {
     "posthoc_repeated": {
         "name": "Post-hoc Tests (Repeated Measures)",
         "category": "Compare Groups",
-        "group": "Post-hoc",
+        "group": "Advanced / Specialized",
         "kind": "dataset",
         "spec": {
             "roles": [dict(VARIABLES_ROLE)],
@@ -591,7 +592,7 @@ TEST_REGISTRY = {
     "one_sample_z_test": {
         "name": "One-sample z-test",
         "category": "Compare Means",
-        "group": "Parametric",
+        "group": "Compare Groups",
         "kind": "dataset",
         "spec": {
             "roles": [DV_ROLE],
@@ -609,7 +610,7 @@ TEST_REGISTRY = {
     "ancova": {
         "name": "ANCOVA",
         "category": "Compare Means",
-        "group": "Parametric",
+        "group": "Compare Groups",
         "kind": "dataset",
         "spec": {
             "roles": [
@@ -626,7 +627,7 @@ TEST_REGISTRY = {
     "repeated_measures_anova": {
         "name": "Repeated Measures ANOVA",
         "category": "Compare Means",
-        "group": "Parametric",
+        "group": "Compare Groups",
         "kind": "dataset",
         "spec": {
             "roles": [{
@@ -645,7 +646,7 @@ TEST_REGISTRY = {
     "manova": {
         "name": "MANOVA",
         "category": "Compare Means",
-        "group": "Parametric",
+        "group": "Compare Groups",
         "kind": "dataset",
         "spec": {
             "roles": [dict(DV_MULTI_ROLE), GROUP_ROLE],
@@ -657,7 +658,7 @@ TEST_REGISTRY = {
     "tost_equivalence": {
         "name": "Equivalence Test (TOST)",
         "category": "Compare Means",
-        "group": "Parametric",
+        "group": "Compare Groups",
         "kind": "dataset",
         "spec": {
             "roles": [DV_ROLE, GROUP_ROLE],
@@ -673,7 +674,7 @@ TEST_REGISTRY = {
     "yuen_ttest": {
         "name": "Yuen's Trimmed t-test",
         "category": "Compare Means",
-        "group": "Parametric",
+        "group": "Compare Groups",
         "kind": "dataset",
         "spec": {
             "roles": [DV_ROLE, GROUP_ROLE],
@@ -690,7 +691,7 @@ TEST_REGISTRY = {
     "hotelling_t2": {
         "name": "Hotelling's T-Squared",
         "category": "Compare Means",
-        "group": "Parametric",
+        "group": "Compare Groups",
         "kind": "dataset",
         "spec": {
             "roles": [dict(DV_MULTI_ROLE), GROUP_ROLE],
@@ -702,7 +703,7 @@ TEST_REGISTRY = {
     "moods_median": {
         "name": "Mood's Median Test",
         "category": "Compare Groups",
-        "group": "Nonparametric",
+        "group": "Compare Groups",
         "kind": "dataset",
         "spec": {
             "roles": [DV_ROLE, GROUP_ROLE],
@@ -714,7 +715,7 @@ TEST_REGISTRY = {
     "permutation_manova": {
         "name": "Permutation MANOVA",
         "category": "Compare Groups",
-        "group": "Nonparametric",
+        "group": "Compare Groups",
         "kind": "dataset",
         "spec": {
             "roles": [dict(DV_MULTI_ROLE), GROUP_ROLE],
@@ -726,7 +727,7 @@ TEST_REGISTRY = {
     "brunner_munzel": {
         "name": "Brunner-Munzel Test",
         "category": "Compare Groups",
-        "group": "Nonparametric",
+        "group": "Compare Groups",
         "kind": "dataset",
         "spec": {
             "roles": [DV_ROLE, GROUP_ROLE],
@@ -738,7 +739,7 @@ TEST_REGISTRY = {
     "two_sample_ks": {
         "name": "Two-Sample Kolmogorov-Smirnov Test",
         "category": "Compare Groups",
-        "group": "Nonparametric",
+        "group": "Compare Groups",
         "kind": "dataset",
         "spec": {
             "roles": [DV_ROLE, GROUP_ROLE],
@@ -750,7 +751,7 @@ TEST_REGISTRY = {
     "jonckheere_terpstra": {
         "name": "Jonckheere-Terpstra Test",
         "category": "Compare Groups",
-        "group": "Nonparametric",
+        "group": "Compare Groups",
         "kind": "dataset",
         "spec": {
             "roles": [DV_ROLE, GROUP_ROLE],
@@ -762,7 +763,7 @@ TEST_REGISTRY = {
     "page_test": {
         "name": "Page Test",
         "category": "Compare Groups",
-        "group": "Nonparametric",
+        "group": "Compare Groups",
         "kind": "dataset",
         "spec": {
             "roles": [dict(VARIABLES_ROLE)],
@@ -774,7 +775,7 @@ TEST_REGISTRY = {
     "mann_kendall": {
         "name": "Mann-Kendall Trend Test",
         "category": "Trend / Time Series",
-        "group": "Nonparametric",
+        "group": "Compare Groups",
         "kind": "dataset",
         "spec": {
             "roles": [DV_ROLE],
@@ -786,7 +787,7 @@ TEST_REGISTRY = {
     "one_sample_proportion": {
         "name": "One-sample Proportion Test",
         "category": "Categorical",
-        "group": "Categorical",
+        "group": "Compare Groups",
         "kind": "dataset",
         "spec": {
             "roles": [dict(CAT_ROLE)],
@@ -803,7 +804,7 @@ TEST_REGISTRY = {
     "binomial_test": {
         "name": "Binomial Test",
         "category": "Categorical",
-        "group": "Categorical",
+        "group": "Compare Groups",
         "kind": "dataset",
         "spec": {
             "roles": [dict(CAT_ROLE)],
@@ -820,7 +821,7 @@ TEST_REGISTRY = {
     "multinomial_test": {
         "name": "Multinomial Test",
         "category": "Categorical",
-        "group": "Categorical",
+        "group": "Compare Groups",
         "kind": "dataset",
         "spec": {
             "roles": [dict(CAT_ROLE)],
@@ -832,7 +833,7 @@ TEST_REGISTRY = {
     "chi_square_gof": {
         "name": "Chi-Square Goodness-of-Fit Test",
         "category": "Categorical",
-        "group": "Categorical",
+        "group": "Compare Groups",
         "kind": "dataset",
         "spec": {
             "roles": [dict(CAT_ROLE)],
@@ -844,7 +845,7 @@ TEST_REGISTRY = {
     "poisson_gof": {
         "name": "Poisson Goodness-of-Fit Test",
         "category": "Categorical",
-        "group": "Categorical",
+        "group": "Compare Groups",
         "kind": "dataset",
         "spec": {
             "roles": [{"name": "dv", "label": "Count variable", "kind": "variable",
@@ -857,7 +858,7 @@ TEST_REGISTRY = {
     "chi_square_2x2": {
         "name": "Chi-Square Test (2×2)",
         "category": "Categorical",
-        "group": "Categorical",
+        "group": "Compare Groups",
         "kind": "dataset",
         "spec": {
             "roles": [dict(BIN_ROLE_1), dict(BIN_ROLE_2)],
@@ -869,7 +870,7 @@ TEST_REGISTRY = {
     "chi_square_independence": {
         "name": "Chi-Square Test of Independence",
         "category": "Categorical",
-        "group": "Categorical",
+        "group": "Compare Groups",
         "kind": "dataset",
         "spec": {
             "roles": [dict(BIN_ROLE_1), dict(BIN_ROLE_2)],
@@ -881,7 +882,7 @@ TEST_REGISTRY = {
     "mcnemar_test": {
         "name": "McNemar's Test",
         "category": "Categorical",
-        "group": "Categorical",
+        "group": "Compare Groups",
         "kind": "dataset",
         "spec": {
             "roles": [dict(BIN_ROLE_1), dict(BIN_ROLE_2)],
@@ -893,7 +894,7 @@ TEST_REGISTRY = {
     "cochrans_q": {
         "name": "Cochran's Q Test",
         "category": "Categorical",
-        "group": "Categorical",
+        "group": "Compare Groups",
         "kind": "dataset",
         "spec": {
             "roles": [dict(BINARY_COLS_ROLE)],
@@ -905,7 +906,7 @@ TEST_REGISTRY = {
     "fisher_exact_test": {
         "name": "Fisher's Exact Test",
         "category": "Categorical",
-        "group": "Categorical",
+        "group": "Compare Groups",
         "kind": "dataset",
         "spec": {
             "roles": [dict(BIN_ROLE_1), dict(BIN_ROLE_2)],
@@ -917,7 +918,7 @@ TEST_REGISTRY = {
     "cmh_test": {
         "name": "Cochran-Mantel-Haenszel Test",
         "category": "Categorical",
-        "group": "Categorical",
+        "group": "Compare Groups",
         "kind": "dataset",
         "spec": {
             "roles": [
@@ -936,7 +937,7 @@ TEST_REGISTRY = {
     "two_sample_proportion": {
         "name": "Two-sample Proportion Test",
         "category": "Categorical",
-        "group": "Categorical",
+        "group": "Compare Groups",
         "kind": "dataset",
         "spec": {
             "roles": [dict(CAT_ROLE), dict(GROUP_ROLE)],
@@ -948,7 +949,7 @@ TEST_REGISTRY = {
     "g_test_gof": {
         "name": "Goodness-of-Fit G-Test",
         "category": "Categorical",
-        "group": "Categorical",
+        "group": "Compare Groups",
         "kind": "dataset",
         "spec": {
             "roles": [dict(CAT_ROLE)],
@@ -960,7 +961,7 @@ TEST_REGISTRY = {
     "barnard_exact_test": {
         "name": "Barnard's Exact Test",
         "category": "Categorical",
-        "group": "Categorical",
+        "group": "Compare Groups",
         "kind": "dataset",
         "spec": {
             "roles": [dict(BIN_ROLE_1), dict(BIN_ROLE_2)],
@@ -972,7 +973,7 @@ TEST_REGISTRY = {
     "boschloo_exact_test": {
         "name": "Boschloo's Exact Test",
         "category": "Categorical",
-        "group": "Categorical",
+        "group": "Compare Groups",
         "kind": "dataset",
         "spec": {
             "roles": [dict(BIN_ROLE_1), dict(BIN_ROLE_2)],
@@ -984,7 +985,7 @@ TEST_REGISTRY = {
     "stuart_maxwell": {
         "name": "Stuart-Maxwell Test",
         "category": "Categorical",
-        "group": "Categorical",
+        "group": "Compare Groups",
         "kind": "dataset",
         "spec": {
             "roles": [dict(BIN_ROLE_1), dict(BIN_ROLE_2)],
@@ -996,7 +997,7 @@ TEST_REGISTRY = {
     "pearson_correlation": {
         "name": "Pearson Correlation",
         "category": "Correlation",
-        "group": "Correlation & Regression",
+        "group": "Association & Regression",
         "kind": "dataset",
         "spec": {
             "roles": [dict(NUM_X_ROLE), dict(NUM_Y_ROLE)],
@@ -1008,7 +1009,7 @@ TEST_REGISTRY = {
     "spearman_correlation": {
         "name": "Spearman Rank Correlation",
         "category": "Correlation",
-        "group": "Correlation & Regression",
+        "group": "Association & Regression",
         "kind": "dataset",
         "spec": {
             "roles": [dict(NUM_X_ROLE), dict(NUM_Y_ROLE)],
@@ -1020,7 +1021,7 @@ TEST_REGISTRY = {
     "kendall_tau_b": {
         "name": "Kendall's Tau-b",
         "category": "Correlation",
-        "group": "Correlation & Regression",
+        "group": "Association & Regression",
         "kind": "dataset",
         "spec": {
             "roles": [dict(NUM_X_ROLE), dict(NUM_Y_ROLE)],
@@ -1032,7 +1033,7 @@ TEST_REGISTRY = {
     "point_biserial": {
         "name": "Point-Biserial Correlation",
         "category": "Correlation",
-        "group": "Correlation & Regression",
+        "group": "Association & Regression",
         "kind": "dataset",
         "spec": {
             "roles": [DV_ROLE, GROUP_ROLE],
@@ -1044,7 +1045,7 @@ TEST_REGISTRY = {
     "logistic_regression": {
         "name": "Logistic Regression",
         "category": "Regression",
-        "group": "Correlation & Regression",
+        "group": "Association & Regression",
         "kind": "dataset",
         "spec": {
             "roles": [
@@ -1061,7 +1062,7 @@ TEST_REGISTRY = {
     "simple_linear_regression": {
         "name": "Simple Linear Regression",
         "category": "Regression",
-        "group": "Correlation & Regression",
+        "group": "Association & Regression",
         "kind": "dataset",
         "spec": {
             "roles": [
@@ -1078,7 +1079,7 @@ TEST_REGISTRY = {
     "multiple_linear_regression": {
         "name": "Multiple Linear Regression",
         "category": "Regression",
-        "group": "Correlation & Regression",
+        "group": "Association & Regression",
         "kind": "dataset",
         "spec": {
             "roles": [
@@ -1094,7 +1095,7 @@ TEST_REGISTRY = {
     "multinomial_logistic": {
         "name": "Multinomial Logistic Regression",
         "category": "Regression",
-        "group": "Correlation & Regression",
+        "group": "Association & Regression",
         "kind": "dataset",
         "spec": {
             "roles": [
@@ -1111,7 +1112,7 @@ TEST_REGISTRY = {
     "ordinal_logistic": {
         "name": "Ordinal Logistic Regression",
         "category": "Regression",
-        "group": "Correlation & Regression",
+        "group": "Association & Regression",
         "kind": "dataset",
         "spec": {
             "roles": [
@@ -1128,7 +1129,7 @@ TEST_REGISTRY = {
     "poisson_regression": {
         "name": "Poisson Regression",
         "category": "Regression",
-        "group": "Correlation & Regression",
+        "group": "Association & Regression",
         "kind": "dataset",
         "spec": {
             "roles": [
@@ -1145,7 +1146,7 @@ TEST_REGISTRY = {
     "negative_binomial_regression": {
         "name": "Negative Binomial Regression",
         "category": "Regression",
-        "group": "Correlation & Regression",
+        "group": "Association & Regression",
         "kind": "dataset",
         "spec": {
             "roles": [
@@ -1162,7 +1163,7 @@ TEST_REGISTRY = {
     "cox_regression": {
         "name": "Cox Proportional Hazards Regression",
         "category": "Survival",
-        "group": "Survival Analysis",
+        "group": "Advanced / Specialized",
         "kind": "dataset",
         "spec": {
             "roles": [
@@ -1181,7 +1182,7 @@ TEST_REGISTRY = {
     "hosmer_lemeshow": {
         "name": "Hosmer-Lemeshow Test",
         "category": "Regression",
-        "group": "Correlation & Regression",
+        "group": "Association & Regression",
         "kind": "dataset",
         "spec": {
             "roles": [
@@ -1197,7 +1198,7 @@ TEST_REGISTRY = {
     "kaplan_meier": {
         "name": "Kaplan-Meier Survival Analysis",
         "category": "Survival",
-        "group": "Survival Analysis",
+        "group": "Advanced / Specialized",
         "kind": "dataset",
         "spec": {
             "roles": [
@@ -1215,7 +1216,7 @@ TEST_REGISTRY = {
     "log_rank": {
         "name": "Log-Rank Test",
         "category": "Survival",
-        "group": "Survival Analysis",
+        "group": "Advanced / Specialized",
         "kind": "dataset",
         "spec": {
             "roles": [
@@ -1233,7 +1234,7 @@ TEST_REGISTRY = {
     "sensitivity_specificity": {
         "name": "Sensitivity & Specificity Analysis",
         "category": "Diagnostic",
-        "group": "Diagnostic Accuracy",
+        "group": "Prediction & Accuracy",
         "kind": "dataset",
         "spec": {
             "roles": [dict(BIN_ROLE_1), dict(BIN_ROLE_2)],
@@ -1245,7 +1246,7 @@ TEST_REGISTRY = {
     "roc_curve": {
         "name": "ROC Curve Analysis",
         "category": "Diagnostic",
-        "group": "Diagnostic Accuracy",
+        "group": "Prediction & Accuracy",
         "kind": "dataset",
         "spec": {
             "roles": [
@@ -1262,7 +1263,7 @@ TEST_REGISTRY = {
     "likelihood_ratio": {
         "name": "Likelihood Ratio Analysis",
         "category": "Diagnostic",
-        "group": "Diagnostic Accuracy",
+        "group": "Prediction & Accuracy",
         "kind": "dataset",
         "spec": {
             "roles": [dict(BIN_ROLE_1), dict(BIN_ROLE_2)],
@@ -1274,7 +1275,7 @@ TEST_REGISTRY = {
     "gwets_ac1": {
         "name": "Gwet's AC1",
         "category": "Agreement",
-        "group": "Agreement / Reliability",
+        "group": "Reliability & Agreement",
         "kind": "dataset",
         "spec": {
             "roles": [dict(BIN_ROLE_1), dict(BIN_ROLE_2)],
@@ -1286,7 +1287,7 @@ TEST_REGISTRY = {
     "krippendorff_alpha": {
         "name": "Krippendorff's Alpha",
         "category": "Agreement",
-        "group": "Agreement / Reliability",
+        "group": "Reliability & Agreement",
         "kind": "dataset",
         "spec": {
             "roles": [dict(RATER_COLS_ROLE)],
@@ -1307,7 +1308,7 @@ TEST_REGISTRY = {
     "icc": {
         "name": "Intraclass Correlation Coefficient (ICC)",
         "category": "Agreement",
-        "group": "Agreement / Reliability",
+        "group": "Reliability & Agreement",
         "kind": "dataset",
         "spec": {
             "roles": [{
@@ -1335,7 +1336,7 @@ TEST_REGISTRY = {
     "cohens_kappa": {
         "name": "Cohen's Kappa (Agreement Analysis)",
         "category": "Agreement",
-        "group": "Agreement / Reliability",
+        "group": "Reliability & Agreement",
         "kind": "dataset",
         "spec": {
             "roles": [dict(BIN_ROLE_1), dict(BIN_ROLE_2)],
@@ -1347,7 +1348,7 @@ TEST_REGISTRY = {
     "fleiss_kappa": {
         "name": "Fleiss' Kappa",
         "category": "Agreement",
-        "group": "Agreement / Reliability",
+        "group": "Reliability & Agreement",
         "kind": "dataset",
         "spec": {
             "roles": [dict(FLEISS_ROLE)],
@@ -1359,7 +1360,7 @@ TEST_REGISTRY = {
     "weighted_kappa": {
         "name": "Weighted Kappa",
         "category": "Agreement",
-        "group": "Agreement / Reliability",
+        "group": "Reliability & Agreement",
         "kind": "dataset",
         "spec": {
             "roles": [dict(BIN_ROLE_1), dict(BIN_ROLE_2)],
@@ -1371,7 +1372,7 @@ TEST_REGISTRY = {
     "bland_altman": {
         "name": "Bland-Altman Analysis",
         "category": "Agreement",
-        "group": "Agreement / Reliability",
+        "group": "Reliability & Agreement",
         "kind": "dataset",
         "spec": {
             "roles": [
@@ -1388,7 +1389,7 @@ TEST_REGISTRY = {
     "runs_test": {
         "name": "Runs Test for Randomness",
         "category": "Other",
-        "group": "Other",
+        "group": "Advanced / Specialized",
         "kind": "dataset",
         "spec": {
             "roles": [DV_ROLE],
@@ -1396,6 +1397,102 @@ TEST_REGISTRY = {
             "options": [dict(ALPHA_OPT)],
         },
         "run": runs_test,
+    },
+
+    "factor_analysis": {
+        "name": "Factor Analysis (PCA / PAF)",
+        "category": "Factor Analysis",
+        "group": "Dimension Reduction",
+        "kind": "dataset",
+        "spec": {
+            "roles": [
+                {
+                    "name": "variables",
+                    "label": "Analysis variables (3+)",
+                    "kind": "variables",
+                    "numeric": True,
+                    "required": True,
+                    "min": 3,
+                },
+                {
+                    "name": "group",
+                    "label": "Color by (optional)",
+                    "kind": "variable",
+                    "required": False,
+                },
+            ],
+            "levels": [],
+            "options": [
+                {
+                    "name": "method",
+                    "label": "Extraction method",
+                    "kind": "select",
+                    "default": "Principal Component Analysis (PCA)",
+                    "options": [
+                        {"value": "Principal Component Analysis (PCA)",
+                         "label": "Principal Component Analysis (PCA)"},
+                        {"value": "Principal Axis Factoring (PAF)",
+                         "label": "Principal Axis Factoring (PAF)"},
+                    ],
+                },
+                {
+                    "name": "criterion",
+                    "label": "Factor retention",
+                    "kind": "select",
+                    "default": "Eigenvalue > 1 (Kaiser)",
+                    "options": [
+                        {"value": "Eigenvalue > 1 (Kaiser)",
+                         "label": "Eigenvalue > 1 (Kaiser)"},
+                        {"value": "Scree Plot + Parallel Analysis",
+                         "label": "Scree Plot + Parallel Analysis"},
+                        {"value": "Fixed Number",
+                         "label": "Fixed Number"},
+                    ],
+                },
+                {
+                    "name": "rotation",
+                    "label": "Rotation method",
+                    "kind": "select",
+                    "default": "Varimax (Orthogonal)",
+                    "options": [
+                        {"value": "Varimax (Orthogonal)", "label": "Varimax (Orthogonal)"},
+                        {"value": "Promax (Oblique)", "label": "Promax (Oblique)"},
+                        {"value": "None", "label": "None"},
+                    ],
+                },
+                {
+                    "name": "n_factors",
+                    "label": "Number of factors (fixed)",
+                    "kind": "number",
+                    "default": 3,
+                    "min": 1,
+                    "max": 8,
+                    "step": 1,
+                },
+                {
+                    "name": "suppress",
+                    "label": "Suppress loadings |r| < 0.3",
+                    "kind": "select",
+                    "default": True,
+                    "options": [
+                        {"value": True, "label": "Yes"},
+                        {"value": False, "label": "No"},
+                    ],
+                },
+                {
+                    "name": "show_biplot",
+                    "label": "Show biplot (loading vectors)",
+                    "kind": "select",
+                    "default": True,
+                    "options": [
+                        {"value": True, "label": "Yes"},
+                        {"value": False, "label": "No"},
+                    ],
+                },
+                dict(ALPHA_OPT),
+            ],
+        },
+        "run": factor_analysis,
     },
 
     # ── Diagnostics: Normality ──────────────────────────────────────────
