@@ -23,6 +23,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
 
 from analyzer import analyze, list_tests
+from calculators import calculate, get_spec, list_calculators
 from datasets import DatasetManager
 from finder import find_matching_tests, get_catalog, get_conditional
 
@@ -257,6 +258,24 @@ def create_app(data_dir=None, legacy_dir=None) -> FastAPI:
                 },
             }
         return {"matches": matches, "conditional": None}
+
+    @app.get("/api/calculators")
+    def calculators_list():
+        return list_calculators()
+
+    @app.get("/api/calculators/{calculator_id}/spec")
+    def calculator_spec(calculator_id: str):
+        try:
+            return get_spec(calculator_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+
+    @app.post("/api/calculators/{calculator_id}/calculate")
+    def calculator_calculate(calculator_id: str, body: dict):
+        try:
+            return calculate(calculator_id, body)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
 
     @app.post("/api/analyze")
     def analyze_endpoint(spec: dict):

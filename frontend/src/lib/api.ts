@@ -303,3 +303,24 @@ export async function analyze(spec: {
   if (!res.ok) throw new Error(`analyze failed (${res.status}): ${await errDetail(res)}`);
   return res.json();
 }
+
+export function getCalculatorSpec(calculatorId: string): Promise<any> {
+  return getJSON(`/api/calculators/${calculatorId}/spec`);
+}
+
+export function getCalculators(): Promise<any[]> {
+  return getJSON("/api/calculators");
+}
+
+export async function calculate(
+  calculatorId: string,
+  params: Record<string, unknown>,
+): Promise<Result> {
+  const res = await fetch(`${engineBase()}/api/calculators/${calculatorId}/calculate`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(params),
+  });
+  if (!res.ok) throw new Error(`calculate failed (${res.status}): ${await errDetail(res)}`);
+  return res.json();
+}

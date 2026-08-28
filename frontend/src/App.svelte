@@ -5,6 +5,7 @@
   import AnalyzePage from "./lib/components/AnalyzePage.svelte";
   import OutputPage from "./lib/components/OutputPage.svelte";
   import FinderPage from "./lib/components/FinderPage.svelte";
+  import CalculatorPage from "./lib/components/CalculatorPage.svelte";
 
   const navGroups: { heading: string; items: { id: Page; label: string }[] }[] = [
     {
@@ -14,6 +15,10 @@
         { id: "analyze", label: "Analyze" },
         { id: "output", label: "Output" },
       ],
+    },
+    {
+      heading: "Calculators",
+      items: [{ id: "calculator", label: "Power & Sample Size" }],
     },
     {
       heading: "Reference",
@@ -45,6 +50,8 @@
       <AnalyzePage />
     {:else if $currentPage === "finder"}
       <FinderPage />
+    {:else if $currentPage === "calculator"}
+      <CalculatorPage />
     {:else}
       <OutputPage />
     {/if}
