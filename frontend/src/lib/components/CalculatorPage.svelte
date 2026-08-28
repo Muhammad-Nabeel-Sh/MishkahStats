@@ -32,10 +32,14 @@
   const visibleParams = $derived(() => {
     if (!typeDef) return [];
     const solveFor = typeDef.solve_for?.[selectedMode] ?? "n_total";
-    return typeDef.params.filter((p: any) => p.name !== solveFor && p.name !== "mode" && p.name !== "type");
+    return typeDef.params.filter(
+      (p: any) => p.name !== solveFor && p.name !== "mode" && p.name !== "type",
+    );
   });
 
-  const modeSolveFor = $derived(typeDef?.solve_for?.[selectedMode] ?? "n_total");
+  const modeSolveFor = $derived(
+    typeDef?.solve_for?.[selectedMode] ?? "n_total",
+  );
 
   const solvedLabel = $derived(() => {
     if (!typeDef) return "";
@@ -83,15 +87,23 @@
 
   function renderValue(v: any): string {
     if (typeof v === "number") {
-      return Number.isInteger(v) ? String(v) : v.toFixed(4).replace(/0+$/, "").replace(/\.$/, "");
+      return Number.isInteger(v)
+        ? String(v)
+        : v.toFixed(4).replace(/0+$/, "").replace(/\.$/, "");
     }
     return String(v);
+  }
+
+  function autoRun() {
+    if (selectedType) run();
   }
 </script>
 
 <h2>Power & Sample Size Calculator</h2>
 <p class="hint">
-  Compute a priori, post-hoc, sensitivity, and criterion power analyses for 28 statistical tests.
+  Compute a priori, post-hoc, sensitivity, criterion, and compromise power
+  analyses for 28 statistical tests. Includes power curves, distribution plots,
+  and sensitivity tables.
 </p>
 
 {#if error}
@@ -122,7 +134,11 @@
         <h3>{typeDef.label}</h3>
 
         <label for="calc-mode">Analysis Mode</label>
-        <select id="calc-mode" onchange={(e) => selectMode((e.target as HTMLSelectElement).value)} value={selectedMode}>
+        <select
+          id="calc-mode"
+          onchange={(e) => selectMode((e.target as HTMLSelectElement).value)}
+          value={selectedMode}
+        >
           {#each Object.entries(spec.modes) as [mid, mlabel] (mid)}
             <option value={mid}>{mlabel}</option>
           {/each}
@@ -135,11 +151,45 @@
         {#each visibleParams() as p (p.name)}
           <label for="calc-{p.name}">{p.label}</label>
           {#if p.kind === "select"}
-            <select id="calc-{p.name}" bind:value={values[p.name]}>
+            <select
+              id="calc-{p.name}"
+              bind:value={values[p.name]}
+              onchange={autoRun}
+            >
               {#each p.options as opt}
                 <option value={opt.value}>{opt.label}</option>
               {/each}
             </select>
+          {:else if p.name === "alpha"}
+            <div class="slider-row">
+              <input
+                id="calc-{p.name}"
+                type="range"
+                bind:value={values[p.name]}
+                min={p.min}
+                max={p.max}
+                step={p.step}
+                oninput={autoRun}
+              />
+              <span class="slider-val"
+                >{values[p.name]?.toFixed?.(3) ?? values[p.name]}</span
+              >
+            </div>
+          {:else if p.name === "power"}
+            <div class="slider-row">
+              <input
+                id="calc-{p.name}"
+                type="range"
+                bind:value={values[p.name]}
+                min={p.min}
+                max={p.max}
+                step={p.step}
+                oninput={autoRun}
+              />
+              <span class="slider-val"
+                >{values[p.name]?.toFixed?.(3) ?? values[p.name]}</span
+              >
+            </div>
           {:else}
             <input
               id="calc-{p.name}"
@@ -185,11 +235,16 @@
                 {/each}
               </tbody>
             </table>
+            {#if block.footnote}
+              <p class="table-footnote">{block.footnote}</p>
+            {/if}
           </div>
         {:else if block.type === "figure"}
           <FigureBlock {block} />
         {:else if block.type === "info"}
           <div class="callout info"><RichText text={block.content} /></div>
+        {:else if block.type === "success"}
+          <div class="callout success"><RichText text={block.content} /></div>
         {:else if block.type === "warning"}
           <div class="callout warning"><RichText text={block.content} /></div>
         {:else if block.type === "error"}
@@ -274,6 +329,43 @@
     width: 100%;
   }
 
+  .slider-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 4px;
+  }
+
+  .slider-row input[type="range"] {
+    flex: 1;
+    min-width: 0;
+    height: 6px;
+    -webkit-appearance: none;
+    appearance: none;
+    background: var(--border-soft);
+    border-radius: 3px;
+    outline: none;
+  }
+
+  .slider-row input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: var(--accent);
+    cursor: pointer;
+  }
+
+  .slider-val {
+    min-width: 48px;
+    text-align: right;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--accent);
+    font-variant-numeric: tabular-nums;
+  }
+
   .result-panel {
     margin-top: 18px;
   }
@@ -316,10 +408,17 @@
     color: var(--text);
   }
 
+  .table-footnote {
+    margin: 6px 0 14px;
+    font-size: 12px;
+    color: var(--muted);
+    font-style: italic;
+  }
+
   h3 {
     margin: 0;
     font-size: 16px;
-    color: var(--accent);
+    color: var(--amber);
     text-transform: uppercase;
     letter-spacing: 0.04em;
   }

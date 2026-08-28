@@ -1210,6 +1210,714 @@ def _pack(mode, explanation, formula, summary_dict):
     return result("power", "Power Analysis", blocks, syntax="")
 
 
+# ── Power at arbitrary N ─────────────────────────────────────────────────
+
+def _compute_power_for_n(type_id, params, n, alpha):
+    """Return power for *type_id* at sample size *n* and *alpha*.
+
+    Reuses the same logic as the power-curve section of the legacy calculator.
+    Returns 0.0 on any error.
+    """
+    from statsmodels.stats.power import (
+        TTestPower, TTestIndPower, NormalIndPower,
+        FTestAnovaPower, GofChisquarePower,
+    )
+
+    try:
+        alternative = params.get("alternative", "two-sided")
+        if type_id in ("one_mean", "paired"):
+            solver = TTestPower()
+            return solver.solve_power(
+                effect_size=params["effect_size"], nobs=n,
+                alpha=alpha, alternative=alternative)
+        elif type_id == "two_means":
+            solver = TTestIndPower()
+            return solver.solve_power(
+                effect_size=params["effect_size"], nobs1=n,
+                alpha=alpha, ratio=params.get("ratio", 1),
+                alternative=alternative)
+        elif type_id == "one_prop":
+            from statsmodels.stats.proportion import proportion_effectsize
+            d = abs(proportion_effectsize(params["prop_alt"], params["prop_null"]))
+            return NormalIndPower().solve_power(
+                effect_size=d, nobs1=n, alpha=alpha, alternative=alternative)
+        elif type_id == "two_prop":
+            from statsmodels.stats.proportion import proportion_effectsize
+            d = abs(proportion_effectsize(params["p2"], params["p1"]))
+            return NormalIndPower().solve_power(
+                effect_size=d, nobs1=n, alpha=alpha,
+                ratio=params.get("ratio", 1), alternative=alternative)
+        elif type_id == "anova":
+            return FTestAnovaPower().solve_power(
+                effect_size=params["effect_size"], nobs=n,
+                alpha=alpha, k_groups=params["k_groups"])
+        elif type_id == "correlation":
+            r = params["effect_size"]
+            fisher_z = math.atanh(r)
+            z_alpha_c = norm.ppf(1 - alpha / 2) if alternative == "two-sided" else norm.ppf(1 - alpha)
+            z_beta_c = (np.sqrt(n - 3) * fisher_z) - z_alpha_c
+            return float(norm.cdf(z_beta_c))
+        elif type_id == "regression":
+            from scipy.stats import ncf as ncf_dist, f as f_dist
+            k_r = params["k_predictors"]
+            dfd = n - k_r - 1
+            if dfd > 0:
+                ncp = params["effect_size"] * n
+                f_crit = f_dist.ppf(1 - alpha, k_r, dfd)
+                return 1 - ncf_dist.cdf(f_crit, k_r, dfd, ncp)
+            return 0
+        elif type_id == "logistic":
+            k = params["k"]
+            ev_rate, or_val = params["event_rate"], params["or"]
+            p1_log = (or_val * ev_rate) / (1 - ev_rate + or_val * ev_rate)
+            d_log = abs(p1_log - ev_rate)
+            p_bar = (ev_rate + p1_log) / 2
+            se = np.sqrt(2 * p_bar * (1 - p_bar))
+            d_eff = d_log / se if se > 0 else 0
+            return NormalIndPower().solve_power(
+                effect_size=d_eff, nobs1=n, alpha=alpha, alternative=alternative)
+        elif type_id == "chisq":
+            return GofChisquarePower().solve_power(
+                effect_size=params["effect_size"], nobs=n,
+                alpha=alpha, n_bins=params["df"] + 1)
+        elif type_id == "mannwhitney":
+            p_val = params["effect_size"]
+            d_mw = np.sqrt(3) * (p_val - 0.5)
+            are = params.get("are", 0.86)
+            return NormalIndPower().solve_power(
+                effect_size=abs(d_mw), nobs1=n, alpha=alpha,
+                ratio=params.get("ratio", 1), alternative=alternative)
+        elif type_id == "logrank":
+            hr = params["hr"]
+            log_hr = np.log(hr)
+            ncp = abs(log_hr) * np.sqrt(n) / 2
+            z_val = ncp - norm.ppf(1 - alpha / 2)
+            return float(norm.cdf(z_val))
+        elif type_id == "cox":
+            hr, sd_x, r2_x = params["hr"], params["sd_x"], params["r2_x"]
+            ev_rate = params["event_rate"]
+            log_hr = np.log(hr)
+            ncp = abs(log_hr) * sd_x * np.sqrt(ev_rate * (1 - r2_x)) * np.sqrt(n)
+            z_val = ncp - norm.ppf(1 - alpha / 2)
+            return float(norm.cdf(z_val))
+        elif type_id == "equiv":
+            from statsmodels.stats.power import NormalIndPower as NIP
+            margin = params["margin"]
+            exp_diff = params.get("expected_diff", 0)
+            sd = params.get("sd", 1.0)
+            d_e = margin - abs(exp_diff)
+            if d_e > 0:
+                es_e = d_e / sd
+                return NIP().solve_power(
+                    effect_size=es_e, nobs1=n, alpha=alpha,
+                    ratio=params.get("ratio", 1), alternative="larger")
+            return 0
+        elif type_id == "rm_anova":
+            from statsmodels.stats.power import FTestAnovaPower as FAP
+            f_eff = params["effect_size"]
+            k, m = params["k"], params["m"]
+            rho, eps = params["rho"], params["epsilon"]
+            solver = FAP()
+            n_base = solver.solve_power(
+                effect_size=f_eff, alpha=alpha, power=None,
+                k_groups=k)  # just to get a baseline
+            # approximate power at this n
+            deff = (1 + (m - 1) * rho) / m
+            n_indep = n * (m - 1) * eps / (deff * (k - 1))
+            n_indep = max(n_indep, k + 1)
+            return solver.solve_power(
+                effect_size=f_eff, nobs=n_indep, alpha=alpha, k_groups=k)
+        elif type_id == "twoway_anova":
+            from statsmodels.stats.power import FTestAnovaPower as FAP
+            focus = params["focus"]
+            if focus == "A":
+                f_use, k_use = params["f_a"], params["rows"]
+            elif focus == "B":
+                f_use, k_use = params["f_b"], params["cols"]
+            else:
+                f_use, k_use = params["f_ab"], params["rows"] * params["cols"]
+            return FAP().solve_power(
+                effect_size=f_use, nobs=n, alpha=alpha, k_groups=k_use)
+        elif type_id == "roc_auc":
+            auc, null_auc = params["auc"], params["null_auc"]
+            ratio = params.get("ratio", 1.0)
+            v_auc = auc * (1 - auc) + (ratio - 1) * (auc / (2 - auc) - auc ** 2) / (1 + ratio)
+            delta = auc - null_auc
+            if delta > 0:
+                n_cases_eff = n / (1 + ratio)
+                z_val = delta * np.sqrt(n_cases_eff / v_auc) - norm.ppf(1 - alpha / 2)
+                return float(norm.cdf(z_val))
+            return 0
+        elif type_id == "kappa":
+            dk = params["kappa"] - params["null_kappa"]
+            nk = params["null_kappa"] * (1 - params["null_kappa"])
+            if dk > 0 and nk > 0:
+                z_val = dk * np.sqrt(n / nk) - norm.ppf(1 - alpha / 2)
+                return float(norm.cdf(z_val))
+            return 0
+        elif type_id == "cluster_rct":
+            from statsmodels.stats.power import TTestIndPower as TIP
+            d, icc = params["effect_size"], params["icc"]
+            cm = params["cluster_size"]
+            ratio = params.get("ratio", 1.0)
+            deff = 1 + (cm - 1) * icc
+            n1_equiv = (n / (1 + ratio)) / deff
+            if n1_equiv > 1:
+                return TIP().solve_power(
+                    effect_size=d, nobs1=n1_equiv, alpha=alpha,
+                    ratio=ratio, alternative=params.get("alternative", "two-sided"))
+            return 0
+        elif type_id == "wilcoxon_sr":
+            p_val, are = params["effect_size"], params["are"]
+            d_wsr = np.sqrt(3) * (p_val - 0.5) * 2
+            if d_wsr > 0:
+                return NormalIndPower().solve_power(
+                    effect_size=d_wsr, nobs1=n * are, alpha=alpha,
+                    alternative=params.get("alternative", "two-sided"))
+            return 0
+        elif type_id == "kruskal":
+            f_eff = params["effect_size"]
+            are_kw = params.get("are", 0.955)
+            if f_eff > 0:
+                return FTestAnovaPower().solve_power(
+                    effect_size=f_eff, nobs=n * are_kw, alpha=alpha,
+                    k_groups=params["k_groups"])
+            return 0
+        elif type_id == "friedman":
+            w, k, m, are = params["w"], params["k"], params["m"], params["are"]
+            f_fr = np.sqrt(w / (1 - w)) if w < 1 else 0
+            if f_fr > 0:
+                return FTestAnovaPower().solve_power(
+                    effect_size=f_fr, nobs=n * are / m, alpha=alpha, k_groups=k)
+            return 0
+        elif type_id == "mcnemar":
+            d_mc = abs(params["p_b"] - params["p_c"])
+            p_disc = params["p_b"] + params["p_c"]
+            if d_mc > 0 and p_disc > 0:
+                z_val = d_mc * np.sqrt(n / p_disc) - norm.ppf(1 - alpha / 2)
+                return float(norm.cdf(z_val))
+            return 0
+        elif type_id == "fisher":
+            from statsmodels.stats.proportion import proportion_effectsize
+            d = abs(proportion_effectsize(params["p2"], params["p1"]))
+            are_f = params.get("are", 0.833)
+            ratio = params.get("ratio", 1.0)
+            if abs(d) > 0:
+                return NormalIndPower().solve_power(
+                    effect_size=d, nobs1=n / (1 + ratio) * are_f, alpha=alpha,
+                    ratio=ratio, alternative=params.get("alternative", "two-sided"))
+            return 0
+        elif type_id == "manova":
+            k, dv, f2, rho = params["k_groups"], params["dv"], params["f2"], params["rho"]
+            if f2 > 0:
+                u = dv
+                v_num = k - 1
+                v_den = n - k - dv
+                if v_den > 0:
+                    s_val = min(u, v_num)
+                    df1 = u * v_num
+                    df2 = s_val * (v_den - dv + 1) + 4
+                    ncp = f2 * n * (1 - rho)
+                    from scipy.stats import ncf as ncf_dist, f as f_dist
+                    f_crit = f_dist.ppf(1 - alpha, df1, df2)
+                    return 1 - ncf_dist.cdf(f_crit, df1, df2, ncp)
+            return 0
+        elif type_id == "binomial":
+            from scipy.stats import binom
+            p0, p1 = params["p0"], params["p1"]
+            alternative = params.get("alternative", "two-sided")
+            if p0 != p1:
+                if alternative == "two-sided":
+                    clo = binom.ppf(alpha / 2, n, p0)
+                    chi = binom.ppf(1 - alpha / 2, n, p0)
+                    return binom.cdf(chi, n, p1) - binom.cdf(clo - 1, n, p1)
+                elif p1 > p0:
+                    crit = binom.ppf(1 - alpha, n, p0)
+                    return 1 - binom.cdf(crit - 1, n, p1)
+                else:
+                    crit = binom.ppf(alpha, n, p0)
+                    return binom.cdf(crit, n, p1)
+            return 0
+        elif type_id == "precision":
+            hw, cl = params["half_width"], params["conf_level"]
+            ca = 1 - cl / 100
+            param_type = params["param_type"]
+            if param_type == "Mean":
+                sd = params["sd"]
+                if sd > 0 and hw > 0:
+                    n_req = max((norm.ppf(1 - ca / 2) * sd / hw) ** 2, 3)
+                    return min(n / n_req, 1.0) if n_req > 0 else 0
+            else:
+                prop = params["prop"]
+                z_hw = norm.ppf(1 - ca / 2)
+                if prop > 0 and hw > 0:
+                    n_req = (z_hw ** 2 * prop * (1 - prop)) / (hw ** 2)
+                    return min(n / n_req, 1.0) if n_req > 0 else 0
+            return 0
+        elif type_id == "pilot":
+            method = params["method"]
+            if method == "Rule of thumb":
+                n_req = params["n_per_group"]
+            elif method == "Precision-based":
+                cl = params["conf_level"]
+                ca = 1 - cl / 100
+                param_type = params["param_type"]
+                hw = params["half_width"]
+                if param_type == "Mean":
+                    sd = params["sd"]
+                    n_req = max((norm.ppf(1 - ca / 2) * sd / hw) ** 2, 3)
+                else:
+                    prop = params["prop"]
+                    z_hw = norm.ppf(1 - ca / 2)
+                    n_req = (z_hw ** 2 * prop * (1 - prop)) / (hw ** 2) if prop > 0 and hw > 0 else 0
+            else:
+                n_req = max(int(np.ceil(params["main_n"] * params["fraction"])), 5)
+            return min(n / n_req, 1.0) if n_req > 0 else 0
+        return 0
+    except Exception:
+        return 0
+
+
+# ── Power curve figure ───────────────────────────────────────────────────
+
+def _power_curve_fig(type_id, params, n_total, alpha, power, alternative):
+    """Return a Plotly figure: power vs N for multiple alpha levels."""
+    import plotly.graph_objects as go
+
+    max_n = max(n_total * 3, 30)
+    n_range = np.arange(5, max_n + 1, 2)
+
+    alpha_levels = sorted(set([0.01, 0.05, 0.10, alpha]))
+    colors = {0.01: "#FF6B6B", 0.05: "#00BFFF", 0.10: "#51CF66"}
+    if alpha not in colors:
+        colors[alpha] = "#FFD43B"
+
+    fig = go.Figure()
+    for a in alpha_levels:
+        pv = [_compute_power_for_n(type_id, params, n, a) for n in n_range]
+        is_sel = abs(a - alpha) < 1e-10
+        fig.add_trace(go.Scatter(
+            x=n_range.tolist(), y=pv, mode="lines",
+            name=f"\u03b1 = {a:.3f}",
+            line=dict(color=colors.get(a, "#FFD43B"),
+                      width=4 if is_sel else 2,
+                      dash="solid" if is_sel else "dash")))
+
+    fig.add_hline(y=power, line_dash="dash", line_color="orange",
+                  annotation_text=f"Target Power ({power:.0%})")
+    fig.add_vline(x=n_total, line_dash="dot", line_color="green",
+                  annotation_text=f"N = {n_total}")
+    fig.update_layout(template="plotly_dark", height=450,
+                      xaxis_title="Sample Size (N)",
+                      yaxis_title="Power (1 \u2212 \u03b2)")
+    return fig
+
+
+# ── Distribution plot ────────────────────────────────────────────────────
+
+def _compute_ncp(type_id, params, n_total, alternative):
+    """Non-centrality parameter for the z-approximation distribution plot."""
+    sqrt_n = np.sqrt(n_total)
+    if type_id in ("one_mean", "paired"):
+        d = params.get("effect_size", 0.5)
+        return d * sqrt_n
+    elif type_id == "two_means":
+        d = params.get("effect_size", 0.5)
+        return d * sqrt_n / np.sqrt(1 + 1 / params.get("ratio", 1))
+    elif type_id in ("one_prop", "binomial"):
+        p0 = params.get("prop_null", params.get("p0", 0.5))
+        p1 = params.get("prop_alt", params.get("p1", 0.7))
+        d = abs(p1 - p0) / np.sqrt(p0 * (1 - p0)) if 0 < p0 < 1 else 0
+        return d * sqrt_n
+    elif type_id in ("two_prop", "fisher"):
+        p1 = params.get("p1", 0.5)
+        p2 = params.get("p2", 0.65)
+        ratio = params.get("ratio", 1)
+        d = abs(p1 - p2) / np.sqrt(p1 * (1 - p1)) if 0 < p1 < 1 else 0
+        return d * sqrt_n / np.sqrt(1 + ratio)
+    elif type_id == "mcnemar":
+        p_b, p_c = params.get("p_b", 0.2), params.get("p_c", 0.4)
+        d = abs(p_b - p_c)
+        p_disc = p_b + p_c
+        return d * sqrt_n / np.sqrt(p_disc) if p_disc > 0 else 0
+    elif type_id == "correlation":
+        r = params.get("effect_size", 0.3)
+        return math.atanh(r) * sqrt_n
+    elif type_id == "mannwhitney":
+        p = params.get("effect_size", 0.65)
+        d_mw = np.sqrt(3) * (p - 0.5)
+        return d_mw * sqrt_n * np.sqrt(params.get("are", 1))
+    elif type_id == "logistic":
+        or_val = params.get("or", 2)
+        ev_rate = params.get("event_rate", 0.3)
+        p1_log = (or_val * ev_rate) / (1 - ev_rate + or_val * ev_rate)
+        d_log = abs(p1_log - ev_rate)
+        p_bar = (ev_rate + p1_log) / 2
+        se = np.sqrt(2 * p_bar * (1 - p_bar))
+        d_eff = d_log / se if se > 0 else 0
+        return d_eff * sqrt_n
+    elif type_id == "logrank":
+        return abs(np.log(params.get("hr", 2))) * sqrt_n / 2
+    elif type_id == "cox":
+        hr = params.get("hr", 2)
+        sd_x = params.get("sd_x", 1)
+        r2_x = params.get("r2_x", 0)
+        ev_rate = params.get("event_rate", 0.5)
+        return abs(np.log(hr)) * sd_x * np.sqrt(ev_rate * (1 - r2_x)) * sqrt_n
+    return 2.5  # fallback
+
+
+def _distribution_fig(type_id, params, n_total, alpha, power, alternative):
+    """Return a Plotly figure: null vs alternative distributions with shaded regions."""
+    import plotly.graph_objects as go
+
+    ncp = _compute_ncp(type_id, params, n_total, alternative)
+    if ncp <= 0:
+        return None
+
+    x_range = np.linspace(max(-4.5, ncp - 4), max(4.5, ncp + 4), 400).tolist()
+    null_pdf = norm.pdf(x_range, 0, 1).tolist()
+    alt_pdf = norm.pdf(x_range, ncp, 1).tolist()
+
+    z_crit = norm.ppf(1 - alpha / 2) if alternative == "two-sided" else norm.ppf(1 - alpha)
+    fig = go.Figure()
+
+    fig.add_trace(go.Scatter(x=x_range, y=null_pdf, mode="lines",
+                             name="H0 (null)", line=dict(color="#00BFFF", width=2)))
+    fig.add_trace(go.Scatter(x=x_range, y=alt_pdf, mode="lines",
+                             name="H1 (alternative)", line=dict(color="#FF6B6B", width=2)))
+
+    if alternative == "two-sided":
+        x_left = [x for x in x_range if x <= -z_crit]
+        x_right = [x for x in x_range if x >= z_crit]
+        y_left = null_pdf[:len(x_left)]
+        y_right = null_pdf[-len(x_right):] if x_right else []
+        if x_left:
+            fig.add_trace(go.Scatter(x=x_left, y=y_left, mode="lines", fill="tozeroy",
+                                     name=f"\u03b1/2 ({alpha/2:.4f})",
+                                     line=dict(color="rgba(255,0,0,0.3)"),
+                                     fillcolor="rgba(255,0,0,0.2)"))
+        if x_right:
+            fig.add_trace(go.Scatter(x=x_right, y=y_right, mode="lines", fill="tozeroy",
+                                     name=f"\u03b1/2 ({alpha/2:.4f})",
+                                     line=dict(color="rgba(255,0,0,0.3)"),
+                                     fillcolor="rgba(255,0,0,0.2)"))
+        x_beta = [x for x in x_range if x <= z_crit]
+        if x_beta:
+            beta_pdf = alt_pdf[:len(x_beta)]
+            fig.add_trace(go.Scatter(x=x_beta, y=beta_pdf, mode="lines", fill="tozeroy",
+                                     name=f"\u03b2 ({1-power:.2f})",
+                                     line=dict(color="rgba(255,165,0,0.3)"),
+                                     fillcolor="rgba(255,165,0,0.2)"))
+    else:
+        ncp_pos = ncp > 0
+        if ncp_pos:
+            x_shade = [x for x in x_range if x >= z_crit]
+            x_beta = [x for x in x_range if x <= z_crit]
+            null_shade = null_pdf[-len(x_shade):] if x_shade else []
+            alt_shade = alt_pdf[:len(x_beta)] if x_beta else []
+        else:
+            x_shade = [x for x in x_range if x <= -z_crit]
+            x_beta = [x for x in x_range if x >= -z_crit]
+            null_shade = null_pdf[:len(x_shade)] if x_shade else []
+            alt_shade = alt_pdf[-len(x_beta):] if x_beta else []
+        if x_shade:
+            fig.add_trace(go.Scatter(x=x_shade, y=null_shade, mode="lines", fill="tozeroy",
+                                     name=f"\u03b1 ({alpha:.4f})",
+                                     line=dict(color="rgba(255,0,0,0.3)"),
+                                     fillcolor="rgba(255,0,0,0.2)"))
+        if x_beta:
+            fig.add_trace(go.Scatter(x=x_beta, y=alt_shade, mode="lines", fill="tozeroy",
+                                     name=f"\u03b2 ({1-power:.2f})",
+                                     line=dict(color="rgba(255,165,0,0.3)"),
+                                     fillcolor="rgba(255,165,0,0.2)"))
+
+    fig.add_vline(x=0, line_dash="dot", line_color="#00BFFF", annotation_text="H0 center")
+    fig.add_vline(x=ncp, line_dash="dot", line_color="#FF6B6B", annotation_text="H1 center")
+    fig.update_layout(template="plotly_dark", height=350,
+                      xaxis_title="Test Statistic (z)", yaxis_title="Density",
+                      legend=dict(orientation="h", y=1.1))
+    return fig
+
+
+# ── Sensitivity table ───────────────────────────────────────────────────
+
+def _sensitivity_table(type_id, params, alpha, power, alternative):
+    """Return a table block showing how required N changes with effect size multipliers."""
+    multipliers = [0.5, 0.67, 0.8, 1.0, 1.25, 1.5, 2.0]
+    rows = []
+    for mult in multipliers:
+        try:
+            adj = dict(params)
+            # Scale the primary effect-size param
+            es_name = None
+            for pname in ("effect_size", "f_a", "f_b", "f_ab", "auc", "kappa"):
+                if pname in adj:
+                    es_name = pname
+                    break
+            if es_name and es_name in ("effect_size", "f_a", "f_b", "f_ab"):
+                adj[es_name] = params[es_name] * mult
+            elif es_name == "auc":
+                adj[es_name] = 0.5 + (params[es_name] - 0.5) * mult
+            elif es_name == "kappa":
+                adj[es_name] = 0.5 + (params[es_name] - 0.5) * mult
+            else:
+                # Proportion / probability based types: scale the primary param
+                if type_id in ("two_prop", "fisher") and "p2" in adj and "p1" in adj:
+                    adj["p2"] = params["p1"] + (params["p2"] - params["p1"]) * mult
+                    adj["p2"] = max(min(adj["p2"], 0.99), 0.01)
+                elif type_id in ("mannwhitney", "wilcoxon_sr") and "effect_size" in adj:
+                    adj["effect_size"] = 0.5 + (params["effect_size"] - 0.5) * mult
+                    adj["effect_size"] = max(min(adj["effect_size"], 0.99), 0.01)
+                elif type_id == "logistic" and "or" in adj:
+                    adj["or"] = max(params["or"] ** mult, 1.01)
+                elif type_id in ("logrank", "cox") and "hr" in adj:
+                    adj["hr"] = max(params["hr"] ** mult, 1.001)
+                elif type_id == "mcnemar":
+                    adj["p_b"] = max(min(params["p_b"] * mult, 0.99), 0.01)
+                    adj["p_c"] = max(min(params["p_c"] * mult, 0.99), 0.01)
+                elif type_id == "friedman" and "w" in adj:
+                    adj["w"] = max(min(params["w"] * mult, 0.99), 0.01)
+
+            # Solve for N
+            n_val = _solve_sensitivity_n(type_id, adj, alpha, power, alternative)
+            label = f"{mult:.2f}\u00d7"
+            if mult == 1.0:
+                label += " (current)"
+            rows.append([label, str(n_val) if n_val else "\u2014"])
+        except Exception:
+            rows.append([f"{mult:.2f}\u00d7", "\u2014"])
+
+    cols = [{"name": "Effect Size Multiplier", "type": "str"},
+            {"name": "Required N", "type": "str"}]
+    return table("Sensitivity Analysis", cols, rows,
+                 footnote="Shows how the required total sample size changes with different effect sizes.")
+
+
+def _solve_sensitivity_n(type_id, params, alpha, power, alternative):
+    """Solve for N in A Priori mode with the given (possibly scaled) params."""
+    from statsmodels.stats.power import (
+        TTestPower, TTestIndPower, NormalIndPower,
+        FTestAnovaPower, GofChisquarePower,
+    )
+    try:
+        if type_id in ("one_mean", "paired"):
+            return int(np.ceil(TTestPower().solve_power(
+                effect_size=params["effect_size"], alpha=alpha,
+                power=power, alternative=alternative)))
+        elif type_id == "two_means":
+            n1 = int(np.ceil(TTestIndPower().solve_power(
+                effect_size=params["effect_size"], alpha=alpha,
+                power=power, ratio=params.get("ratio", 1),
+                alternative=alternative)))
+            return n1 + int(np.ceil(n1 * params.get("ratio", 1)))
+        elif type_id == "correlation":
+            r = max(min(params["effect_size"], 0.99), 0.01)
+            fz = math.atanh(r)
+            za = norm.ppf(1 - alpha / 2) if alternative == "two-sided" else norm.ppf(1 - alpha)
+            zb = norm.ppf(power)
+            return int(np.ceil(3 + ((za + zb) / fz) ** 2))
+        elif type_id == "regression":
+            from scipy.stats import ncf as ncf_dist, f as f_dist
+            k_r = params["k_predictors"]
+            for nc in range(k_r + 2, 10000):
+                dfd = nc - k_r - 1
+                ncp = params["effect_size"] * nc
+                f_crit = f_dist.ppf(1 - alpha, k_r, dfd)
+                if 1 - ncf_dist.cdf(f_crit, k_r, dfd, ncp) >= power:
+                    return nc
+        elif type_id == "logistic":
+            k = params["k"]
+            ev_rate, or_val = params["event_rate"], params["or"]
+            p1_log = (or_val * ev_rate) / (1 - ev_rate + or_val * ev_rate)
+            d_log = abs(p1_log - ev_rate)
+            p_bar = (ev_rate + p1_log) / 2
+            se = np.sqrt(2 * p_bar * (1 - p_bar))
+            d_eff = d_log / se if se > 0 else 0
+            n_base = int(np.ceil(NormalIndPower().solve_power(
+                effect_size=d_eff, alpha=alpha, power=power, alternative=alternative)))
+            return max(n_base, 10 * k)
+        elif type_id == "chisq":
+            return int(np.ceil(GofChisquarePower().solve_power(
+                effect_size=params["effect_size"], alpha=alpha,
+                power=power, n_bins=params["df"] + 1)))
+        elif type_id == "anova":
+            n_per = int(np.ceil(FTestAnovaPower().solve_power(
+                effect_size=params["effect_size"], alpha=alpha,
+                power=power, k_groups=params["k_groups"])))
+            return n_per * params["k_groups"]
+        elif type_id == "mannwhitney":
+            p_val = params["effect_size"]
+            d_mw = np.sqrt(3) * (p_val - 0.5)
+            are = params.get("are", 0.86)
+            n1 = int(np.ceil(NormalIndPower().solve_power(
+                effect_size=abs(d_mw), alpha=alpha, power=power,
+                ratio=params.get("ratio", 1), alternative=alternative) / are))
+            return n1 + int(np.ceil(n1 * params.get("ratio", 1)))
+        elif type_id == "equiv":
+            margin = params["margin"]
+            exp_diff = params.get("expected_diff", 0)
+            sd = params.get("sd", 1.0)
+            d_e = margin - abs(exp_diff)
+            if d_e > 0:
+                es_e = d_e / sd
+                n1 = int(np.ceil(NormalIndPower().solve_power(
+                    effect_size=es_e, alpha=alpha, power=power,
+                    ratio=params.get("ratio", 1), alternative="larger")))
+                return n1 + int(np.ceil(n1 * params.get("ratio", 1)))
+        elif type_id == "rm_anova":
+            f_eff = params["effect_size"]
+            k, m = params["k"], params["m"]
+            rho, eps = params["rho"], params["epsilon"]
+            n_base = int(np.ceil(FTestAnovaPower().solve_power(
+                effect_size=f_eff, alpha=alpha, power=power, k_groups=k)))
+            deff = (1 + (m - 1) * rho) / m
+            n_adj = int(np.ceil(n_base * deff * k / (k * eps * (m - 1) / (m * (k - 1)))))
+            n_adj = max(n_adj, n_base)
+            return n_adj * k
+        elif type_id == "twoway_anova":
+            focus = params["focus"]
+            if focus == "A":
+                f_use, k_use = params["f_a"], params["rows"]
+            elif focus == "B":
+                f_use, k_use = params["f_b"], params["cols"]
+            else:
+                f_use, k_use = params["f_ab"], params["rows"] * params["cols"]
+            n_cell = int(np.ceil(FTestAnovaPower().solve_power(
+                effect_size=f_use, alpha=alpha, power=power, k_groups=k_use)))
+            return n_cell * params["rows"] * params["cols"]
+        elif type_id == "logrank":
+            hr = max(params["hr"], 1.001)
+            ratio = params.get("ratio", 1)
+            log_hr = np.log(hr)
+            n_events = (norm.ppf(1 - alpha / 2) + norm.ppf(power)) ** 2 / log_hr ** 2
+            # approximate event fraction
+            ev_frac = params.get("event_fraction", 0.5)
+            return int(np.ceil(n_events / ev_frac))
+        elif type_id == "roc_auc":
+            auc = params["auc"]
+            null_auc = params["null_auc"]
+            ratio = params.get("ratio", 1.0)
+            v_auc = auc * (1 - auc) + (ratio - 1) * (auc / (2 - auc) - auc ** 2) / (1 + ratio)
+            delta = auc - null_auc
+            if delta > 0:
+                n_cases = int(np.ceil((norm.ppf(1 - alpha / 2) + norm.ppf(power)) ** 2 * v_auc / delta ** 2))
+                return n_cases + int(np.ceil(n_cases * ratio))
+        elif type_id == "kappa":
+            dk = params["kappa"] - params["null_kappa"]
+            if dk > 0:
+                n = int(np.ceil((norm.ppf(1 - alpha / 2) + norm.ppf(power)) ** 2 *
+                                params["null_kappa"] * (1 - params["null_kappa"]) / dk ** 2))
+                return max(n, params["raters"] * params["categories"] * 5)
+        elif type_id == "cluster_rct":
+            from statsmodels.stats.power import TTestIndPower as TIP
+            d, icc = params["effect_size"], params["icc"]
+            cm = params["cluster_size"]
+            ratio = params.get("ratio", 1.0)
+            deff = 1 + (cm - 1) * icc
+            n1_ind = int(np.ceil(TIP().solve_power(
+                effect_size=d, alpha=alpha, power=power,
+                ratio=ratio, alternative=alternative)))
+            n1 = int(np.ceil(n1_ind * deff))
+            n1 = int(np.ceil(n1 / cm)) * cm
+            return n1 + int(np.ceil(n1 * ratio))
+        elif type_id == "wilcoxon_sr":
+            p_val, are = params["effect_size"], params["are"]
+            d_wsr = np.sqrt(3) * (p_val - 0.5) * 2
+            if d_wsr > 0:
+                return int(np.ceil(NormalIndPower().solve_power(
+                    effect_size=d_wsr, alpha=alpha, power=power,
+                    alternative=alternative) / are))
+        elif type_id == "kruskal":
+            f_eff = params["effect_size"]
+            are_kw = params.get("are", 0.955)
+            if f_eff > 0:
+                n_per = int(np.ceil(FTestAnovaPower().solve_power(
+                    effect_size=f_eff, alpha=alpha, power=power,
+                    k_groups=params["k_groups"]) / are_kw))
+                return n_per * params["k_groups"]
+        elif type_id == "friedman":
+            w, k, m, are = params["w"], params["k"], params["m"], params["are"]
+            f_fr = np.sqrt(w / (1 - w)) if w < 1 else 0
+            if f_fr > 0:
+                n_per = int(np.ceil(FTestAnovaPower().solve_power(
+                    effect_size=f_fr, alpha=alpha, power=power, k_groups=k) * m / are))
+                return n_per * k
+        elif type_id == "mcnemar":
+            d_mc = abs(params["p_b"] - params["p_c"])
+            p_disc = params["p_b"] + params["p_c"]
+            if d_mc > 0 and p_disc > 0:
+                return max(int(np.ceil((norm.ppf(1 - alpha / 2) + norm.ppf(power)) ** 2 * p_disc / d_mc ** 2)), 5)
+        elif type_id == "fisher":
+            from statsmodels.stats.proportion import proportion_effectsize
+            d = abs(proportion_effectsize(params["p2"], params["p1"]))
+            are_f = params.get("are", 0.833)
+            ratio = params.get("ratio", 1.0)
+            if abs(d) > 0:
+                n1 = int(np.ceil(NormalIndPower().solve_power(
+                    effect_size=d, alpha=alpha, power=power,
+                    ratio=ratio, alternative=alternative) / are_f))
+                return n1 + int(np.ceil(n1 * ratio))
+        elif type_id == "manova":
+            k, dv, f2, rho = params["k_groups"], params["dv"], params["f2"], params["rho"]
+            if f2 > 0:
+                u = dv
+                v_num = k - 1
+                for n_try in range(k * dv + 2, 5000):
+                    v_den = n_try - k - dv
+                    if v_den <= 0:
+                        continue
+                    s_val = min(u, v_num)
+                    df1 = u * v_num
+                    df2 = s_val * (v_den - dv + 1) + 4
+                    ncp = f2 * n_try * (1 - rho)
+                    from scipy.stats import ncf as ncf_dist, f as f_dist
+                    f_crit = f_dist.ppf(1 - alpha, df1, df2)
+                    if 1 - ncf_dist.cdf(f_crit, df1, df2, ncp) >= power:
+                        return n_try
+        elif type_id == "binomial":
+            from scipy.stats import binom
+            p0, p1 = params["p0"], params["p1"]
+            if p0 != p1:
+                for n_try in range(3, 10000):
+                    if alternative == "two-sided":
+                        clo = binom.ppf(alpha / 2, n_try, p0)
+                        chi = binom.ppf(1 - alpha / 2, n_try, p0)
+                        pp = binom.cdf(chi, n_try, p1) - binom.cdf(clo - 1, n_try, p1)
+                    elif p1 > p0:
+                        crit = binom.ppf(1 - alpha, n_try, p0)
+                        pp = 1 - binom.cdf(crit - 1, n_try, p1)
+                    else:
+                        crit = binom.ppf(alpha, n_try, p0)
+                        pp = binom.cdf(crit, n_try, p1)
+                    if pp >= power:
+                        return n_try
+        elif type_id == "precision":
+            hw, cl = params["half_width"], params["conf_level"]
+            ca = 1 - cl / 100
+            if params["param_type"] == "Mean":
+                sd = params["sd"]
+                if sd > 0 and hw > 0:
+                    n_req = max((norm.ppf(1 - ca / 2) * sd / hw) ** 2, 3)
+                    return int(np.ceil(n_req))
+            else:
+                prop = params["prop"]
+                z_hw = norm.ppf(1 - ca / 2)
+                if prop > 0 and hw > 0:
+                    return int(np.ceil((z_hw ** 2 * prop * (1 - prop)) / (hw ** 2)))
+        elif type_id == "pilot":
+            method = params["method"]
+            if method == "Rule of thumb":
+                return params["n_per_group"]
+            elif method == "Precision-based":
+                return _solve_sensitivity_n("precision", params, alpha, power, alternative)
+            else:
+                return max(int(np.ceil(params["main_n"] * params["fraction"])), 5)
+    except Exception:
+        pass
+    return None
+
+
 # ── Calculator entry point ────────────────────────────────────────────────
 
 def power_calculate(params: dict) -> dict:
@@ -1219,10 +1927,55 @@ def power_calculate(params: dict) -> dict:
         return result("power", "Power Analysis",
                       [warning(f"Unknown test type: {type_id!r}")], syntax="")
     try:
-        return _TYPES[type_id]["compute"](mode, params)
+        res = _TYPES[type_id]["compute"](mode, params)
     except Exception as exc:
         return result("power", "Power Analysis",
                       [warning(f"Computation failed: {exc}")], syntax="")
+
+    # Append power curve, distribution plot, sensitivity table
+    try:
+        alpha = params.get("alpha", 0.05)
+        power_val = params.get("power", 0.80)
+        alternative = params.get("alternative", "two-sided")
+
+        # Determine current N from the result
+        n_total = None
+        for b in res.get("blocks", []):
+            if b.get("type") == "table":
+                for row in b.get("data", []):
+                    if row[0] in ("N", "n", "Pairs (N)", "Per group (n)", "Per cell (n)"):
+                        try:
+                            n_total = int(row[1])
+                        except (ValueError, IndexError):
+                            pass
+        if n_total is None or n_total < 2:
+            n_total = params.get("n_total", 50)
+
+        # Power curve
+        try:
+            fig = _power_curve_fig(type_id, params, n_total, alpha, power_val, alternative)
+            res["blocks"].append(figure("Power Curve", fig))
+        except Exception:
+            pass
+
+        # Distribution plot
+        try:
+            fig = _distribution_fig(type_id, params, n_total, alpha, power_val, alternative)
+            if fig:
+                res["blocks"].append(figure("Distribution Plot (Null & Alternative)", fig))
+        except Exception:
+            pass
+
+        # Sensitivity table
+        try:
+            res["blocks"].append(_sensitivity_table(type_id, params, alpha, power_val, alternative))
+        except Exception:
+            pass
+
+    except Exception:
+        pass  # non-critical; main result still returned
+
+    return res
 
 
 # ── Self-register ─────────────────────────────────────────────────────────
