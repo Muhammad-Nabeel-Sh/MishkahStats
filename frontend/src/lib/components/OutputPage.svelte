@@ -28,6 +28,19 @@
     return b.type === "figure";
   }
 
+  function calloutSec(type: string): string {
+    switch (type) {
+      case "success":
+        return "sec-teal";
+      case "warning":
+        return "sec-amber";
+      case "error":
+        return "sec-error";
+      default:
+        return "sec-blue";
+    }
+  }
+
   function tableTsv(b: Extract<Block, { type: "table" }>): string {
     const lines = [b.columns.map((c) => c.name).join("\t")];
     for (const row of b.data) {
@@ -66,7 +79,11 @@
       "table{border-collapse:collapse;margin:10px 0 18px}",
       "th{text-align:left;border-bottom:2px solid #fafafa;padding:6px 14px 6px 0}",
       "td{border-bottom:1px solid #3c3f4a;padding:6px 14px 6px 0}",
-      ".callout{border-left:4px solid #4da3ff;background:rgba(77,163,255,0.08);padding:10px 16px;margin:10px 0}",
+      ".sec{border-left:4px solid #4da3ff;background:linear-gradient(180deg,rgba(77,163,255,0.15),rgba(77,163,255,0.05));padding:14px 16px;border-radius:10px;margin:10px 0;font-size:15px;line-height:1.55}",
+      ".sec-blue{border-left-color:#4da3ff}",
+      ".sec-teal{border-left-color:#21c354;background:linear-gradient(180deg,rgba(33,195,84,0.15),rgba(33,195,84,0.05))}",
+      ".sec-amber{border-left-color:#ffa421;background:linear-gradient(180deg,rgba(255,164,33,0.15),rgba(255,164,33,0.05))}",
+      ".sec-error{border-left-color:#ff4b4b;background:linear-gradient(180deg,rgba(255,75,75,0.15),rgba(255,75,75,0.05))}",
       ".head{font-size:17px;font-weight:600;margin:22px 0 4px}",
       ".muted{color:#a3a8b8;font-size:12px}",
       "</style></head><body>",
@@ -78,7 +95,7 @@
       );
       for (const b of entry.result.blocks) {
         if (isCallout(b)) {
-          parts.push(`<div class="callout">${escapeHtml(b.content).replace(/\n/g, "<br>")}</div>`);
+          parts.push(`<div class="sec ${calloutSec(b.type)}">${escapeHtml(b.content).replace(/\n/g, "<br>")}</div>`);
         } else if (isTable(b)) {
           parts.push(`<div class="head">${escapeHtml(b.title)}</div><table>`);
           parts.push("<tr>" + b.columns.map((c) => `<th>${escapeHtml(c.name)}</th>`).join("") + "</tr>");
@@ -126,7 +143,7 @@
 <h2>Output</h2>
 
 {#if $runs.length === 0}
-  <div class="callout">No results yet. Run an analysis from the Analyze tab.</div>
+  <div class="sec sec-blue">No results yet. Run an analysis from the Analyze tab.</div>
 {:else}
   <div class="output-layout">
     <div class="tree">
@@ -179,7 +196,7 @@
           {#if !collapsed[entry.id]}
             {#each entry.result.blocks as b, j (`${entry.id}-${j}`)}
               {#if isCallout(b)}
-                <div class="callout {b.type}">{b.content}</div>
+                <div class="sec {calloutSec(b.type)}">{b.content}</div>
               {:else if isTable(b)}
                 <div class="card">
                   <div class="block-head">

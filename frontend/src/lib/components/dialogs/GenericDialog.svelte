@@ -161,7 +161,7 @@
 <div class="card">
   <h3>{test.name}</h3>
   {#if error}
-    <div class="callout error">{error}</div>
+    <div class="sec sec-error">{error}</div>
   {/if}
 
   <div class="dialog-grid">

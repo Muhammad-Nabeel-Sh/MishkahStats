@@ -402,10 +402,10 @@
   </div>
 
   {#if error}
-    <div class="callout error">{error}</div>
+    <div class="sec sec-error">{error}</div>
   {/if}
   {#if loading && tab === "data"}
-    <div class="callout">{status}</div>
+    <div class="sec sec-blue">{status}</div>
   {/if}
 </div>
 
@@ -553,7 +553,7 @@
     style="height: 60vh; width: 100%"
   ></perspective-viewer>
   {#if meta && meta.n > 500000}
-    <div class="callout warning">
+    <div class="sec sec-amber">
       Showing first 500,000 rows. Server-side paging for larger datasets lands in Phase 1 grid spike.
     </div>
   {/if}

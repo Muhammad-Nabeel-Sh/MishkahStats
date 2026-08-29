@@ -289,13 +289,13 @@
     >
   </div>
   {#if error}
-    <div class="callout error" style="margin: 10px">{error}</div>
+    <div class="sec sec-error" style="margin: 10px">{error}</div>
   {/if}
   {#if busy}
-    <div class="callout" style="margin: 10px">Loading spreadsheet…</div>
+    <div class="sec sec-blue" style="margin: 10px">Loading spreadsheet…</div>
   {/if}
   {#if notice && !busy}
-    <div class="callout info" style="margin: 10px; font-size: 13px">
+    <div class="sec sec-blue" style="margin: 10px; font-size: 13px">
       {notice}
     </div>
   {/if}
@@ -350,9 +350,5 @@
 
   .hint {
     margin-left: auto;
-  }
-
-  .callout.info {
-    border-left-color: var(--blue);
   }
 </style>

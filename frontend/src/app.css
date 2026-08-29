@@ -177,6 +177,71 @@ label {
   margin-bottom: 14px;
 }
 
+/* Colored section containers (used for narrative blocks in results / detail views) */
+.sec {
+  position: relative;
+  margin-bottom: 14px;
+  padding: 14px 16px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  border-left: 4px solid var(--border);
+  font-size: 15px;
+  line-height: 1.55;
+  color: var(--text);
+  box-sizing: border-box;
+}
+
+.sec :global(p) {
+  margin: 0 0 8px;
+}
+
+.sec :global(p:last-child) {
+  margin-bottom: 0;
+}
+
+.sec .latex-block,
+.sec .latex-inline {
+  background: transparent;
+  border: none;
+  padding: 0;
+  overflow: visible;
+}
+
+.sec .sec-title {
+  margin: 0 0 8px;
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--accent);
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.sec-blue { background: linear-gradient(180deg, rgba(77, 163, 255, 0.15), rgba(77, 163, 255, 0.05)); border-left-color: #4da3ff; }
+.sec-teal { background: linear-gradient(180deg, rgba(33, 195, 84, 0.15), rgba(33, 195, 84, 0.05)); border-left-color: #21c354; }
+.sec-violet { background: linear-gradient(180deg, rgba(180, 140, 255, 0.15), rgba(180, 140, 255, 0.05)); border-left-color: #b48cff; }
+.sec-amber { background: linear-gradient(180deg, rgba(255, 164, 33, 0.15), rgba(255, 164, 33, 0.05)); border-left-color: #ffa421; }
+.sec-indigo { background: linear-gradient(180deg, rgba(120, 132, 255, 0.15), rgba(120, 132, 255, 0.05)); border-left-color: #7a84ff; }
+.sec-slate { background: linear-gradient(180deg, rgba(163, 168, 184, 0.15), rgba(163, 168, 184, 0.05)); border-left-color: #8a91a3; }
+.sec-orange { background: linear-gradient(180deg, rgba(201, 59, 20, 0.15), rgba(152, 44, 23, 0.05)); border-left-color: #ff8a3d; }
+.sec-pink { background: linear-gradient(180deg, rgba(255, 111, 190, 0.15), rgba(255, 111, 190, 0.05)); border-left-color: #ff6fbe; }
+.sec-cyan { background: linear-gradient(180deg, rgba(60, 218, 220, 0.15), rgba(60, 218, 220, 0.05)); border-left-color: #3cdadc; }
+.sec-green { background: linear-gradient(180deg, rgba(126, 217, 87, 0.15), rgba(126, 217, 87, 0.05)); border-left-color: #7ed957; }
+.sec-error { background: linear-gradient(180deg, rgba(255, 75, 75, 0.15), rgba(255, 75, 75, 0.05)); border-left-color: #ff4b4b; }
+
+/* Per-hue section titles */
+.sec-blue .sec-title { color: #4da3ff; }
+.sec-teal .sec-title { color: #21c354; }
+.sec-violet .sec-title { color: #b48cff; }
+.sec-amber .sec-title { color: #ffa421; }
+.sec-indigo .sec-title { color: #7a84ff; }
+.sec-slate .sec-title { color: #8a91a3; }
+.sec-orange .sec-title { color: #ff8a3d; }
+.sec-pink .sec-title { color: #ff6fbe; }
+.sec-cyan .sec-title { color: #3cdadc; }
+.sec-green .sec-title { color: #7ed957; }
+.sec-error .sec-title { color: #ff4b4b; }
+
+
 /* result tables — streamlit dataframe look */
 .block-table {
   width: 100%;
@@ -198,36 +263,6 @@ label {
 
 .block-table tbody tr:hover {
   background: rgba(255, 75, 75, 0.05);
-}
-
-.callout {
-  border-left: 4px solid var(--blue);
-  background: rgba(77, 163, 255, 0.08);
-  padding: 10px 16px;
-  border-radius: 0 var(--radius) var(--radius) 0;
-  margin: 10px 0;
-  white-space: pre-wrap;
-  font-size: 15px;
-}
-
-.callout.info {
-  border-left-color: var(--blue);
-  background: rgba(77, 163, 255, 0.2);
-}
-
-.callout.success {
-  border-left-color: var(--green);
-  background: rgba(33, 195, 84, 0.2);
-}
-
-.callout.warning {
-  border-left-color: var(--amber);
-  background: rgba(255, 164, 33, 0.08);
-}
-
-.callout.error {
-  border-left-color: var(--accent);
-  background: rgba(255, 75, 75, 0.08);
 }
 
 details.card {

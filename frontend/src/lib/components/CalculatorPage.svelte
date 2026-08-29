@@ -20,10 +20,20 @@
   let convError = $state("");
   let convValue = $state<number | null>(null);
 
-  const ADJUST_IDS = ["dropout_rate", "mc_method", "num_tests", "cost_per_participant", "recruitment_rate"];
+  const ADJUST_IDS = [
+    "dropout_rate",
+    "mc_method",
+    "num_tests",
+    "cost_per_participant",
+    "recruitment_rate",
+  ];
   let adjustValues = $state<Record<string, any>>({});
 
-  const CONVERSIONS: { id: string; label: string; fields: [string, string][] }[] = [
+  const CONVERSIONS: {
+    id: string;
+    label: string;
+    fields: [string, string][];
+  }[] = [
     { id: "d_to_r", label: "Cohen's d → r", fields: [["d", "d"]] },
     { id: "r_to_d", label: "r → Cohen's d", fields: [["r", "r"]] },
     { id: "d_to_or", label: "Cohen's d → Odds ratio", fields: [["d", "d"]] },
@@ -32,8 +42,23 @@
     { id: "f_to_eta2", label: "Cohen's f → η²", fields: [["f", "f"]] },
     { id: "r2_to_f2", label: "R² → f²", fields: [["r2", "R²"]] },
     { id: "f2_to_r2", label: "f² → R²", fields: [["f2", "f²"]] },
-    { id: "means_to_d", label: "Means & SD → Cohen's d", fields: [["m1", "Mean 1"], ["m2", "Mean 2"], ["sd", "Pooled SD"]] },
-    { id: "prop_to_d", label: "Proportions → Cohen's d", fields: [["p1", "p₁"], ["p2", "p₂"]] },
+    {
+      id: "means_to_d",
+      label: "Means & SD → Cohen's d",
+      fields: [
+        ["m1", "Mean 1"],
+        ["m2", "Mean 2"],
+        ["sd", "Pooled SD"],
+      ],
+    },
+    {
+      id: "prop_to_d",
+      label: "Proportions → Cohen's d",
+      fields: [
+        ["p1", "p₁"],
+        ["p2", "p₂"],
+      ],
+    },
   ];
 
   onMount(async () => {
@@ -56,7 +81,8 @@
     if (!typeDef) return [];
     const solveFor = typeDef.solve_for?.[selectedMode] ?? "n_total";
     return typeDef.params.filter((p: any) => {
-      if (p.name === solveFor || p.name === "mode" || p.name === "type") return false;
+      if (p.name === solveFor || p.name === "mode" || p.name === "type")
+        return false;
       if (p.when) {
         for (const [dep, want] of Object.entries(p.when)) {
           const vals = Array.isArray(want) ? want : [want];
@@ -158,9 +184,7 @@
     }
   }
 
-  const commonParams = $derived(
-    (spec?.common as any[]) ?? [],
-  );
+  const commonParams = $derived((spec?.common as any[]) ?? []);
 
   const adjustParams = $derived(() => {
     if (!typeDef) return [];
@@ -176,7 +200,8 @@
   function initAdjustValues() {
     const next: Record<string, any> = {};
     for (const p of commonParams) {
-      if (ADJUST_IDS.includes(p.name)) next[p.name] = adjustValues[p.name] ?? p.default;
+      if (ADJUST_IDS.includes(p.name))
+        next[p.name] = adjustValues[p.name] ?? p.default;
     }
     adjustValues = next;
   }
@@ -207,7 +232,11 @@
   // Output measure label -> target test param(s)
   const APPLY_TARGETS: Record<
     string,
-    { types: string[]; param: (t: string) => string; transform: (v: number, t: string) => number }[]
+    {
+      types: string[];
+      param: (t: string) => string;
+      transform: (v: number, t: string) => number;
+    }[]
   > = {
     d: [
       {
@@ -222,7 +251,13 @@
         transform: (v) => clamp(0.5 + v / (2 * Math.sqrt(3)), 0.51, 0.99),
       },
     ],
-    r: [{ types: ["correlation"], param: () => "effect_size", transform: (v) => v }],
+    r: [
+      {
+        types: ["correlation"],
+        param: () => "effect_size",
+        transform: (v) => v,
+      },
+    ],
     f: [
       {
         types: ["anova", "rm_anova", "kruskal"],
@@ -231,11 +266,22 @@
       },
       {
         types: ["twoway_anova"],
-        param: (t) => (values["focus"] === "B" ? "f_b" : values["focus"] === "AB" ? "f_ab" : "f_a"),
+        param: (t) =>
+          values["focus"] === "B"
+            ? "f_b"
+            : values["focus"] === "AB"
+              ? "f_ab"
+              : "f_a",
         transform: (v) => v,
       },
     ],
-    "f\u00b2": [{ types: ["regression"], param: () => "effect_size", transform: (v) => v }],
+    "f\u00b2": [
+      {
+        types: ["regression"],
+        param: () => "effect_size",
+        transform: (v) => v,
+      },
+    ],
     OR: [{ types: ["logistic"], param: () => "or", transform: (v) => v }],
   };
   const CONV_OUTPUT: Record<string, string> = {
@@ -274,7 +320,8 @@
 
   const resultFormula = $derived(
     allBlocks.filter(
-      (b: any) => b.type === "text" && String(b.content ?? "").includes("**Formula:**"),
+      (b: any) =>
+        b.type === "text" && String(b.content ?? "").includes("**Formula:**"),
     ),
   );
 
@@ -282,7 +329,9 @@
     allBlocks.filter(
       (b: any) =>
         b.type !== "figure" &&
-        !(b.type === "text" && String(b.content ?? "").includes("**Formula:**")),
+        !(
+          b.type === "text" && String(b.content ?? "").includes("**Formula:**")
+        ),
     ),
   );
   const resultRight = $derived(
@@ -296,6 +345,10 @@
     "sec-amber",
     "sec-indigo",
     "sec-slate",
+    "sec-orange",
+    "sec-pink",
+    "sec-cyan",
+    "sec-green",
   ];
 
   function sectionClass(block: any, i: number): string {
@@ -304,7 +357,8 @@
     if (c.includes("interpret")) return "sec-violet";
     if (c.includes("reference")) return "sec-slate";
     if (c.includes("protocol") || c.includes("justif")) return "sec-indigo";
-    if (c.includes("minimum detectable") || c.includes("mde")) return "sec-amber";
+    if (c.includes("minimum detectable") || c.includes("mde"))
+      return "sec-amber";
     return SECTION_CLASSES[i % SECTION_CLASSES.length];
   }
 </script>
@@ -317,11 +371,11 @@
 </p>
 
 {#if error}
-  <div class="callout error">{error}</div>
+  <div class="sec sec-error">{error}</div>
 {/if}
 
 {#if !spec}
-  <div class="callout">Loading calculator spec…</div>
+  <div class="sec sec-blue">Loading calculator spec…</div>
 {:else}
   <div class="calc-grid">
     <div class="card type-panel">
@@ -341,71 +395,71 @@
 
     <div class="right-split">
       <div class="card form-panel">
-      {#if typeDef}
-        <h3>{typeDef.label}</h3>
+        {#if typeDef}
+          <h3>{typeDef.label}</h3>
 
-        <label for="calc-mode">Analysis Mode</label>
-        <select
-          id="calc-mode"
-          onchange={(e) => selectMode((e.target as HTMLSelectElement).value)}
-          value={selectedMode}
-        >
-          {#each Object.entries(spec.modes) as [mid, mlabel] (mid)}
-            <option value={mid}>{mlabel}</option>
-          {/each}
-        </select>
+          <label for="calc-mode">Analysis Mode</label>
+          <select
+            id="calc-mode"
+            onchange={(e) => selectMode((e.target as HTMLSelectElement).value)}
+            value={selectedMode}
+          >
+            {#each Object.entries(spec.modes) as [mid, mlabel] (mid)}
+              <option value={mid}>{mlabel}</option>
+            {/each}
+          </select>
 
-        <div class="solve-for">
-          Solving for: <strong>{solvedLabel()}</strong>
-        </div>
+          <div class="solve-for">
+            Solving for: <strong>{solvedLabel()}</strong>
+          </div>
 
-        {#each visibleParams() as p (p.name)}
-          <label for="calc-{p.name}">{p.label}</label>
-          {#if p.kind === "select"}
-            <select
-              id="calc-{p.name}"
-              bind:value={values[p.name]}
-              onchange={autoRun}
-            >
-              {#each p.options as opt}
-                <option value={opt.value}>{opt.label}</option>
-              {/each}
-            </select>
-          {:else if p.name === "alpha" || p.name === "power"}
-            <div class="slider-row">
+          {#each visibleParams() as p (p.name)}
+            <label for="calc-{p.name}">{p.label}</label>
+            {#if p.kind === "select"}
+              <select
+                id="calc-{p.name}"
+                bind:value={values[p.name]}
+                onchange={autoRun}
+              >
+                {#each p.options as opt}
+                  <option value={opt.value}>{opt.label}</option>
+                {/each}
+              </select>
+            {:else if p.name === "alpha" || p.name === "power"}
+              <div class="slider-row">
+                <input
+                  id="calc-{p.name}"
+                  type="range"
+                  bind:value={values[p.name]}
+                  min={p.min}
+                  max={p.max}
+                  step={p.step}
+                  oninput={autoRun}
+                />
+                <span class="slider-val"
+                  >{values[p.name]?.toFixed?.(3) ?? values[p.name]}</span
+                >
+              </div>
+            {:else}
               <input
                 id="calc-{p.name}"
-                type="range"
+                type="number"
                 bind:value={values[p.name]}
                 min={p.min}
                 max={p.max}
                 step={p.step}
-                oninput={autoRun}
+                onchange={autoRun}
               />
-              <span class="slider-val"
-                >{values[p.name]?.toFixed?.(3) ?? values[p.name]}</span
-              >
-            </div>
-          {:else}
-            <input
-              id="calc-{p.name}"
-              type="number"
-              bind:value={values[p.name]}
-              min={p.min}
-              max={p.max}
-              step={p.step}
-              onchange={autoRun}
-            />
-          {/if}
-          {#if p.help}
-            <p class="param-help">{p.help}</p>
-          {/if}
-        {/each}
+            {/if}
+            {#if p.help}
+              <p class="param-help">{p.help}</p>
+            {/if}
+          {/each}
 
-        <button class="calc-btn" onclick={run} disabled={loading}>
-          {loading ? "Computing…" : "Calculate"}
-        </button>
-      {/if}
+          <button class="calc-btn" onclick={run} disabled={loading}>
+            {loading ? "Computing…" : "Calculate"}
+          </button>
+        {/if}
       </div>
 
       <div class="card form-panel col-right">
@@ -454,13 +508,16 @@
 
         <h3>Effect Size Converter</h3>
         <label for="conv-type">Conversion</label>
-        <select id="conv-type" onchange={(e) => selectConv((e.target as HTMLSelectElement).value)}>
+        <select
+          id="conv-type"
+          onchange={(e) => selectConv((e.target as HTMLSelectElement).value)}
+        >
           {#each CONVERSIONS as c (c.id)}
             <option value={c.id}>{c.label}</option>
           {/each}
         </select>
 
-        {#each (CONVERSIONS.find((c) => c.id === convType)?.fields ?? []) as [name, label] (name)}
+        {#each CONVERSIONS.find((c) => c.id === convType)?.fields ?? [] as [name, label] (name)}
           <label for="conv-{name}">{label}</label>
           <input
             id="conv-{name}"
@@ -485,10 +542,10 @@
         {/if}
 
         {#if convError}
-          <div class="callout error">{convError}</div>
+          <div class="sec sec-error">{convError}</div>
         {/if}
         {#if convResult}
-          <div class="callout success">Result: {convResult}</div>
+          <div class="sec sec-teal">Result: {convResult}</div>
         {/if}
       </div>
     </div>
@@ -504,7 +561,9 @@
         <div class="result-col">
           {#each resultLeft as block, i (block)}
             {#if block.type === "text"}
-              <div class="sec {sectionClass(block, i)}"><RichText text={block.content} /></div>
+              <div class="sec {sectionClass(block, i)}">
+                <RichText text={block.content} />
+              </div>
             {:else if block.type === "table"}
               <div class="table-wrap">
                 <table>
@@ -530,13 +589,17 @@
                 {/if}
               </div>
             {:else if block.type === "info"}
-              <div class="callout info"><RichText text={block.content} /></div>
+              <div class="sec sec-blue"><RichText text={block.content} /></div>
             {:else if block.type === "success"}
-              <div class="callout success"><RichText text={block.content} /></div>
+              <div class="sec sec-teal">
+                <RichText text={block.content} />
+              </div>
             {:else if block.type === "warning"}
-              <div class="callout warning"><RichText text={block.content} /></div>
+              <div class="sec sec-amber">
+                <RichText text={block.content} />
+              </div>
             {:else if block.type === "error"}
-              <div class="callout error"><RichText text={block.content} /></div>
+              <div class="sec sec-error"><RichText text={block.content} /></div>
             {/if}
           {/each}
         </div>
@@ -584,7 +647,11 @@
     margin-bottom: 16px;
     border: 1px solid var(--border);
     border-radius: 10px;
-    background: linear-gradient(180deg, rgba(77, 163, 255, 0.06), rgba(77, 163, 255, 0.02));
+    background: linear-gradient(
+      180deg,
+      rgba(77, 163, 255, 0.06),
+      rgba(77, 163, 255, 0.02)
+    );
   }
 
   .formula-hero :global(.latex-block) {
@@ -718,56 +785,6 @@
 
   .result-panel h3 {
     margin: 0 0 12px;
-  }
-
-  .sec {
-    position: relative;
-    margin-bottom: 14px;
-    padding: 14px 16px 14px 18px;
-    border-radius: 10px;
-    border: 1px solid transparent;
-    border-left: 4px solid var(--border);
-    font-size: 15px;
-    line-height: 1.55;
-    color: var(--text);
-  }
-
-  .sec :global(p) {
-    margin: 0 0 8px;
-  }
-
-  .sec :global(p:last-child) {
-    margin-bottom: 0;
-  }
-
-  .sec-blue {
-    background: linear-gradient(180deg, rgba(77, 163, 255, 0.10), rgba(77, 163, 255, 0.04));
-    border-left-color: #4da3ff;
-  }
-
-  .sec-teal {
-    background: linear-gradient(180deg, rgba(33, 195, 84, 0.10), rgba(33, 195, 84, 0.04));
-    border-left-color: #21c354;
-  }
-
-  .sec-violet {
-    background: linear-gradient(180deg, rgba(180, 140, 255, 0.12), rgba(180, 140, 255, 0.04));
-    border-left-color: #b48cff;
-  }
-
-  .sec-amber {
-    background: linear-gradient(180deg, rgba(255, 164, 33, 0.10), rgba(255, 164, 33, 0.04));
-    border-left-color: #ffa421;
-  }
-
-  .sec-indigo {
-    background: linear-gradient(180deg, rgba(120, 132, 255, 0.10), rgba(120, 132, 255, 0.04));
-    border-left-color: #7a84ff;
-  }
-
-  .sec-slate {
-    background: linear-gradient(180deg, rgba(163, 168, 184, 0.10), rgba(163, 168, 184, 0.04));
-    border-left-color: #8a91a3;
   }
 
   .table-wrap {

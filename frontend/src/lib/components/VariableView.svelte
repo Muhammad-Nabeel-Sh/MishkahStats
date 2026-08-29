@@ -102,10 +102,10 @@
   </div>
 
   {#if saved}
-    <div class="callout success">Variables saved.</div>
+    <div class="sec sec-teal">Variables saved.</div>
   {/if}
   {#if error}
-    <div class="callout error">{error}</div>
+    <div class="sec sec-error">{error}</div>
   {/if}
 
   <table class="block-table">

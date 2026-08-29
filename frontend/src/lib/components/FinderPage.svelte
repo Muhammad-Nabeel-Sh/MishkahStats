@@ -125,11 +125,11 @@
 </p>
 
 {#if error}
-  <div class="callout error">{error}</div>
+  <div class="sec sec-error">{error}</div>
 {/if}
 
 {#if !catalog}
-  <div class="callout">Loading test catalog…</div>
+  <div class="sec sec-blue">Loading test catalog…</div>
 {:else if view === "detail" && detail}
   <div class="detail-header">
     <button class="secondary" onclick={back}>← Back to finder</button>
@@ -177,7 +177,7 @@
         </div>
       {/if}
       {#if (catalog.checks[detail.name] ?? []).length > 0}
-        <div class="sec sec-blue">
+        <div class="sec sec-orange">
           <h4 class="sec-title">Recommended Assumption Checks</h4>
           <div class="check-list">
             {#each catalog.checks[detail.name] as [diag, cat, desc, testId] (diag)}
@@ -205,13 +205,13 @@
     </div>
     <div class="col">
       {#if detail.example}
-        <div class="sec sec-teal">
+        <div class="sec sec-cyan">
           <h4 class="sec-title">Example</h4>
           <RichText text={detail.example} />
         </div>
       {/if}
       {#if detail.realworld_apps}
-        <div class="sec sec-violet">
+        <div class="sec sec-pink">
           <h4 class="sec-title">Real-world Applications</h4>
           <RichText text={detail.realworld_apps} />
         </div>
@@ -223,7 +223,7 @@
             Open in Analyze ▶
           </button>
         {:else}
-          <div class="callout">
+          <div class="sec sec-blue">
             This test's interactive calculator isn't ported to the desktop app
             yet.
           </div>
@@ -299,15 +299,15 @@
     <div class="card">
       <h3>Results</h3>
       {#if matchResult === null}
-        <div class="callout">
+        <div class="sec sec-blue">
           Results will appear here once you click "Find My Test".
         </div>
       {:else if shownTests.length === 0}
-        <div class="callout warning">
+        <div class="sec sec-amber">
           No matching statistical test found. Try adjusting your selections.
         </div>
       {:else}
-        <div class="callout success">Recommended Statistical Test(s):</div>
+        <div class="sec sec-teal">Recommended Statistical Test(s):</div>
         <div class="result-list">
           {#each shownTests as t (t)}
             <button class="secondary result-btn" onclick={() => openDetail(t)}>
@@ -315,7 +315,7 @@
             </button>
           {/each}
         </div>
-        <div class="callout info screen-prompt">
+        <div class="sec sec-blue screen-prompt">
           <b>Screening:</b> Before running, verify the assumptions below on your
           loaded dataset (available under the
           <em>Assumptions &amp; Diagnostics</em> section).
@@ -473,116 +473,6 @@
     grid-template-columns: 1fr 1fr;
     gap: 20px;
     margin-top: 14px;
-  }
-
-  .sec {
-    position: relative;
-    margin-bottom: 14px;
-    padding: 14px 16px;
-    border-radius: 10px;
-    border: 1px solid transparent;
-    border-left: 4px solid var(--border);
-    font-size: 15px;
-    line-height: 1.55;
-    color: var(--text);
-  }
-
-  .sec :global(p) {
-    margin: 0 0 8px;
-  }
-
-  .sec :global(p:last-child) {
-    margin-bottom: 0;
-  }
-
-  .sec :global(.latex-block),
-  .sec :global(.latex-inline) {
-    background: transparent;
-    border: none;
-    padding: 0;
-    overflow: visible;
-  }
-
-  .sec-title {
-    margin: 0 0 8px;
-    font-size: 12px;
-    font-weight: 700;
-    color: var(--amber);
-    text-transform: uppercase;
-    letter-spacing: 0.05em;
-  }
-
-  .sec-blue .sec-title {
-    color: #4da3ff;
-  }
-  .sec-teal .sec-title {
-    color: #21c354;
-  }
-  .sec-violet .sec-title {
-    color: #b48cff;
-  }
-  .sec-amber .sec-title {
-    color: #ffa421;
-  }
-  .sec-indigo .sec-title {
-    color: #7a84ff;
-  }
-  .sec-slate .sec-title {
-    color: #8a91a3;
-  }
-
-  .sec-blue {
-    background: linear-gradient(
-      180deg,
-      rgba(77, 163, 255, 0.1),
-      rgba(77, 163, 255, 0.04)
-    );
-    border-left-color: #4da3ff;
-  }
-
-  .sec-teal {
-    background: linear-gradient(
-      180deg,
-      rgba(33, 195, 84, 0.1),
-      rgba(33, 195, 84, 0.04)
-    );
-    border-left-color: #21c354;
-  }
-
-  .sec-violet {
-    background: linear-gradient(
-      180deg,
-      rgba(180, 140, 255, 0.12),
-      rgba(180, 140, 255, 0.04)
-    );
-    border-left-color: #b48cff;
-  }
-
-  .sec-amber {
-    background: linear-gradient(
-      180deg,
-      rgba(255, 164, 33, 0.1),
-      rgba(255, 164, 33, 0.04)
-    );
-    border-left-color: #ffa421;
-  }
-
-  .sec-indigo {
-    background: linear-gradient(
-      180deg,
-      rgba(120, 132, 255, 0.1),
-      rgba(120, 132, 255, 0.04)
-    );
-    border-left-color: #7a84ff;
-  }
-
-  .sec-slate {
-    background: linear-gradient(
-      180deg,
-      rgba(163, 168, 184, 0.1),
-      rgba(163, 168, 184, 0.04)
-    );
-    border-left-color: #8a91a3;
   }
 
   .check-item {

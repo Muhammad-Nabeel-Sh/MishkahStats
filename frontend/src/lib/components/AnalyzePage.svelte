@@ -93,7 +93,7 @@
 
 <h2>Statistical Workflow</h2>
 {#if error}
-  <div class="callout error">{error}</div>
+  <div class="sec sec-error">{error}</div>
 {/if}
 
 <div class="workflow">
@@ -165,7 +165,7 @@
       datasetId={$activeDatasetId}
     />
   {:else}
-    <div class="callout">Dialog for "{selectedTestId}" lands in a later phase.</div>
+    <div class="sec sec-blue">Dialog for "{selectedTestId}" lands in a later phase.</div>
   {/if}
 {/if}
 
