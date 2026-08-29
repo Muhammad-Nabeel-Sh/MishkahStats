@@ -71,6 +71,78 @@
     return Promise.race([p, timeout]).finally(() => clearTimeout(timer));
   }
 
+  function injectViewerStyles() {
+    if (!viewerEl?.shadowRoot) return;
+    if (viewerEl.shadowRoot.querySelector("#pv-glass")) return;
+    const s = document.createElement("style");
+    s.id = "pv-glass";
+    s.textContent = `
+      :host {
+        --plugin--background: rgba(38,39,48,0.35) !important;
+        --inactive--color: #a3a8b8 !important;
+        --inactive--border-color: rgba(255,255,255,0.06) !important;
+        --active--color: #4da3ff !important;
+        --group--background: rgba(38,39,48,0.5) !important;
+        --group--border-color: rgba(255,255,255,0.08) !important;
+        --group--color: #fafafa !important;
+        --positional--background: rgba(38,39,48,0.5) !important;
+        --positional--border-color: rgba(255,255,255,0.08) !important;
+        --positional--color: #fafafa !important;
+        --overflow--background: rgba(38,39,48,0.5) !important;
+        --overflow--border-color: rgba(255,255,255,0.08) !important;
+        --overflow--color: #fafafa !important;
+        --sort--background: rgba(38,39,48,0.5) !important;
+        --sort--border-color: rgba(255,255,255,0.08) !important;
+        --sort--color: #fafafa !important;
+        --filter--background: rgba(38,39,48,0.5) !important;
+        --filter--border-color: rgba(255,255,255,0.08) !important;
+        --filter--color: #fafafa !important;
+        --hilite--background: rgba(38,39,48,0.5) !important;
+        --hilite--border-color: rgba(255,255,255,0.08) !important;
+        --hilite--color: #fafafa !important;
+        --select--background: rgba(77,163,255,0.12) !important;
+        --select--border-color: rgba(77,163,255,0.3) !important;
+        --input--background: rgba(38,39,48,0.6) !important;
+        --input--border-color: rgba(255,255,255,0.09) !important;
+        --input--color: #fafafa !important;
+        background: transparent !important;
+      }
+      regular-table {
+        --table-bgcolor: transparent !important;
+        --table-color: #fafafa !important;
+        font-family: "Source Sans 3","Source Sans Pro",-apple-system,"Segoe UI",sans-serif !important;
+        font-size: 14px !important;
+        color: #fafafa !important;
+      }
+      regular-table thead tr {
+        background: rgba(30,32,42,0.85) !important;
+      }
+      regular-table th {
+        font-weight: 600 !important;
+        color: #fafafa !important;
+        border-right: 1px solid rgba(255,255,255,0.06) !important;
+        border-bottom: 1px solid rgba(255,255,255,0.08) !important;
+      }
+      regular-table th:hover {
+        background: rgba(255,255,255,0.04) !important;
+      }
+      regular-table tbody tr {
+        border-bottom: 1px solid rgba(255,255,255,0.04) !important;
+      }
+      regular-table tbody tr:hover {
+        background: rgba(77,163,255,0.06) !important;
+      }
+      regular-table tbody td {
+        border-right: 1px solid rgba(255,255,255,0.04) !important;
+        color: #fafafa !important;
+      }
+      regular-table tbody td:hover {
+        background: rgba(77,163,255,0.10) !important;
+      }
+    `;
+    viewerEl.shadowRoot.appendChild(s);
+  }
+
   // Idempotent viewer bootstrap: loads the raw .wasm explicitly and registers
   // the custom elements (deterministic — no self-extracting wasm machinery).
   // If a hot-reload re-runs the module while the element is still registered
@@ -155,6 +227,8 @@
       status = "Loading grid…";
       await withTimeout((viewerEl as any).load(table), 20000, "viewer load");
       await (viewerEl as any).restore({ plugin: "Datagrid" });
+
+      injectViewerStyles();
       status = "";
     } catch (e) {
       error = `[${status}] ${e}`;
@@ -478,7 +552,7 @@
           id="tf-filter"
           type="text"
           bind:value={filterExpr}
-          placeholder='species = "setosa"'
+          placeholder="species = 'setosa'"
         />
         <div style="margin-top: 8px">
           <button onclick={onFilter}>Apply filter</button>

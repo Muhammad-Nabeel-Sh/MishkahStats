@@ -362,30 +362,44 @@ pre {
   background: #4a4d5c;
 }
 
-/* perspective grid blends into the streamlit-dark background */
+/* perspective grid — glassmorphism (CSS custom props penetrate shadow DOM) */
 perspective-viewer {
+  --root--background: transparent !important;
+  --plugin--background: rgba(38, 39, 48, 0.45) !important;
+  --inactive--color: var(--muted) !important;
+  --inactive--border-color: rgba(255, 255, 255, 0.06) !important;
+  --active--color: var(--blue) !important;
+  --group--background: rgba(38, 39, 48, 0.5) !important;
+  --group--border-color: rgba(255, 255, 255, 0.08) !important;
+  --group--color: var(--text) !important;
+  --positional--background: rgba(38, 39, 48, 0.5) !important;
+  --positional--border-color: rgba(255, 255, 255, 0.08) !important;
+  --positional--color: var(--text) !important;
+  --overflow--background: rgba(38, 39, 48, 0.5) !important;
+  --overflow--border-color: rgba(255, 255, 255, 0.08) !important;
+  --overflow--color: var(--text) !important;
+  --sort--background: rgba(38, 39, 48, 0.5) !important;
+  --sort--border-color: rgba(255, 255, 255, 0.08) !important;
+  --sort--color: var(--text) !important;
+  --filter--background: rgba(38, 39, 48, 0.5) !important;
+  --filter--border-color: rgba(255, 255, 255, 0.08) !important;
+  --filter--color: var(--text) !important;
+  --hilite--background: rgba(38, 39, 48, 0.5) !important;
+  --hilite--border-color: rgba(255, 255, 255, 0.08) !important;
+  --hilite--color: var(--text) !important;
+  --select--background: rgba(77, 163, 255, 0.12) !important;
+  --select--border-color: rgba(77, 163, 255, 0.3) !important;
+  --input--background: rgba(38, 39, 48, 0.6) !important;
+  --input--border-color: rgba(255, 255, 255, 0.09) !important;
+  --input--color: var(--text) !important;
   font-family: var(--font-ui) !important;
   font-size: 14px;
   color: var(--text);
-  --root--background: var(--bg) !important;
-  --plugin--background: var(--panel) !important;
-  --inactive--color: var(--muted) !important;
-  --inactive--border-color: var(--border) !important;
-  --active--color: var(--accent) !important;
-  border-radius: var(--radius);
+  border-radius: calc(var(--radius) + 3px);
   overflow: hidden;
-}
-
-perspective-viewer regular-table {
-  font-family: var(--font-ui) !important;
-  font-size: 14px !important;
-  color: var(--text) !important;
-}
-
-perspective-viewer regular-table th {
-  font-weight: 600 !important;
-}
-
-perspective-viewer regular-table tbody tr:hover {
-  background: rgba(255, 75, 75, 0.05) !important;
+  background: rgba(38, 39, 48, 0.4);
+  -webkit-backdrop-filter: blur(16px) saturate(140%);
+  backdrop-filter: blur(16px) saturate(140%);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
 }
