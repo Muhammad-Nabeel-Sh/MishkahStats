@@ -9,8 +9,25 @@
   let groups = $state<{ main: string; sub: string | null; tests: string[] }[]>([]);
   let datasets = $state<DatasetInfo[]>([]);
   let selectedTestId = $state<string | null>(null);
+  let dialogOpen = $state(false);
   let error = $state("");
   let expanded = $state<Record<string, boolean>>({});
+
+  function openDialog(testId: string) {
+    selectedTestId = testId;
+    dialogOpen = true;
+  }
+
+  function closeDialog() {
+    dialogOpen = false;
+    selectedTestId = null;
+  }
+
+  function handleKeydown(e: KeyboardEvent) {
+    if (e.key === "Escape" && dialogOpen) {
+      closeDialog();
+    }
+  }
 
   onMount(async () => {
     try {
@@ -29,7 +46,7 @@
       expanded = init;
       const pending = $pendingTestId;
       if (pending && tests.some((t) => t.id === pending)) {
-        selectedTestId = pending;
+        openDialog(pending);
       }
       pendingTestId.set(null);
     } catch (e) {
@@ -141,7 +158,7 @@
                         <button
                           class="wf-test-btn"
                           class:selected={selectedTestId === tid}
-                          onclick={() => (selectedTestId = tid)}
+                          onclick={() => openDialog(tid)}
                         >
                           {testById.get(tid)!.name}
                         </button>
@@ -158,15 +175,33 @@
   {/each}
 </div>
 
-{#if selectedTestId && $activeDatasetId}
-  {#if tests.find((t) => t.id === selectedTestId)?.spec}
-    <GenericDialog
-      test={tests.find((t) => t.id === selectedTestId)!}
-      datasetId={$activeDatasetId}
-    />
-  {:else}
-    <div class="sec sec-blue">Dialog for "{selectedTestId}" lands in a later phase.</div>
-  {/if}
+{#if dialogOpen && selectedTestId && $activeDatasetId}
+  <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
+  <div class="dialog-backdrop" onclick={closeDialog} onkeydown={handleKeydown}>
+    <div
+      class="dialog-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-label={tests.find((t) => t.id === selectedTestId)?.name ?? "Test configuration"}
+      tabindex="-1"
+      onclick={(e) => e.stopPropagation()}
+    >
+      <div class="dialog-header">
+        <h3>{tests.find((t) => t.id === selectedTestId)?.name ?? "Configure test"}</h3>
+        <button class="dialog-close" onclick={closeDialog} title="Close (Esc)">✕</button>
+      </div>
+      <div class="dialog-body">
+        {#if tests.find((t) => t.id === selectedTestId)?.spec}
+          <GenericDialog
+            test={tests.find((t) => t.id === selectedTestId)!}
+            datasetId={$activeDatasetId}
+          />
+        {:else}
+          <div class="sec sec-blue">Dialog for "{selectedTestId}" lands in a later phase.</div>
+        {/if}
+      </div>
+    </div>
+  </div>
 {/if}
 
 <style>
@@ -331,5 +366,73 @@
     margin: 0;
     max-width: 400px;
     margin-inline: auto;
+  }
+
+  .dialog-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 1000;
+    background: rgba(0, 0, 0, 0.55);
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+  }
+
+  .dialog-modal {
+    background: rgba(38, 39, 48, 0.72);
+    -webkit-backdrop-filter: blur(20px) saturate(140%);
+    backdrop-filter: blur(20px) saturate(140%);
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    border-radius: 14px;
+    max-width: min(820px, 92vw);
+    max-height: 88vh;
+    overflow-y: auto;
+    box-shadow: 0 18px 60px rgba(0, 0, 0, 0.55);
+    outline: none;
+  }
+
+  .dialog-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 18px 22px 0;
+  }
+
+  .dialog-header h3 {
+    margin: 0;
+    font-size: 1.1rem;
+  }
+
+  .dialog-close {
+    background: transparent;
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    color: var(--muted);
+    font-size: 16px;
+    cursor: pointer;
+    padding: 4px 10px;
+    border-radius: 8px;
+    line-height: 1;
+    transition: background 0.15s, color 0.15s;
+  }
+
+  .dialog-close:hover {
+    background: rgba(255, 255, 255, 0.08);
+    color: var(--text);
+  }
+
+  .dialog-body {
+    padding: 16px 22px 22px;
+  }
+
+  .dialog-body :global(.card) {
+    background: transparent;
+    border: none;
+    padding: 0;
+    margin-bottom: 0;
+    box-shadow: none;
+    backdrop-filter: none;
   }
 </style>

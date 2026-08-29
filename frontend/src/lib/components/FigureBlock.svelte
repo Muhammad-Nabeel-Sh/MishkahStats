@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import Plotly from "plotly.js-dist-min";
-  import type { FigureBlock } from "../../types";
+  import type { FigureBlock } from "../types";
   import { plotlyPngCache } from "../plotlyCache";
 
   let {

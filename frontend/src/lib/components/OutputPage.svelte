@@ -16,7 +16,7 @@
     return String(value);
   }
 
-  function isCallout(b: Block): b is Extract<Block, { type: "text" }> {
+  function isCallout(b: Block): b is Extract<Block, { type: "text" | "info" | "success" | "warning" | "error" }> {
     return ["text", "info", "success", "warning", "error"].includes(b.type);
   }
 

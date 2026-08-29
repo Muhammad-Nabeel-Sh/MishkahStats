@@ -56,10 +56,17 @@
   let mergeName = $state("");
   let mergeRightMeta = $state<DatasetMeta | null>(null);
 
-  function withTimeout<T>(p: Promise<T>, ms: number, label: string): Promise<T> {
+  function withTimeout<T>(
+    p: Promise<T>,
+    ms: number,
+    label: string,
+  ): Promise<T> {
     let timer: ReturnType<typeof setTimeout>;
     const timeout = new Promise<never>((_, rej) => {
-      timer = setTimeout(() => rej(new Error(`${label} timed out after ${ms} ms`)), ms);
+      timer = setTimeout(
+        () => rej(new Error(`${label} timed out after ${ms} ms`)),
+        ms,
+      );
     });
     return Promise.race([p, timeout]).finally(() => clearTimeout(timer));
   }
@@ -75,7 +82,7 @@
         if (customElements.get("perspective-viewer")) {
           console.warn(
             "[viewer] perspective-viewer already registered — reusing existing instance.",
-            e
+            e,
           );
           return;
         }
@@ -132,10 +139,18 @@
 
       status = "Starting engine worker…";
       const perspective = (await import("@finos/perspective")).default;
-      const worker = await withTimeout(perspective.worker(), 15000, "engine worker");
+      const worker = await withTimeout(
+        perspective.worker(),
+        15000,
+        "engine worker",
+      );
 
       status = "Building table…";
-      const table = await withTimeout(worker.table(new Uint8Array(buf)), 20000, "table init");
+      const table = await withTimeout(
+        worker.table(new Uint8Array(buf) as unknown as ArrayBuffer),
+        20000,
+        "table init",
+      );
 
       status = "Loading grid…";
       await withTimeout((viewerEl as any).load(table), 20000, "viewer load");
@@ -214,7 +229,7 @@
     if (!computeName.trim() || !computeExpr.trim()) return;
     await runTransform(
       [{ op: "compute", column: computeName.trim(), expr: computeExpr.trim() }],
-      "Compute"
+      "Compute",
     );
     computeName = "";
     computeExpr = "";
@@ -224,7 +239,10 @@
     if (!recodeColumn || !recodeMapping.trim()) return;
     try {
       const mapping = JSON.parse(recodeMapping);
-      await runTransform([{ op: "recode", column: recodeColumn, mapping }], "Recode");
+      await runTransform(
+        [{ op: "recode", column: recodeColumn, mapping }],
+        "Recode",
+      );
       recodeMapping = "";
     } catch (err) {
       error = `Recode mapping must be JSON like {"old": "new"}: ${err}`;
@@ -233,7 +251,10 @@
 
   async function onDrop() {
     if (!dropColumns.trim()) return;
-    const cols = dropColumns.split(",").map((c) => c.trim()).filter(Boolean);
+    const cols = dropColumns
+      .split(",")
+      .map((c) => c.trim())
+      .filter(Boolean);
     await runTransform([{ op: "drop_columns", columns: cols }], "Drop columns");
     dropColumns = "";
   }
@@ -242,24 +263,34 @@
     if (!sortColumn) return;
     await runTransform(
       [{ op: "sort", columns: [{ col: sortColumn, dir: sortDir }] }],
-      "Sort"
+      "Sort",
     );
   }
 
   async function onMissingValues() {
     if (!mvColumn) return;
     if (mvStrategy === "drop_rows") {
-      await runTransform([{ op: "drop_na", columns: [mvColumn] }], "Drop missing");
+      await runTransform(
+        [{ op: "drop_na", columns: [mvColumn] }],
+        "Drop missing",
+      );
     } else if (mvStrategy === "constant") {
       if (mvConstant === "") return;
       await runTransform(
-        [{ op: "fill_na", column: mvColumn, strategy: "constant", value: mvConstant }],
-        "Fill missing"
+        [
+          {
+            op: "fill_na",
+            column: mvColumn,
+            strategy: "constant",
+            value: mvConstant,
+          },
+        ],
+        "Fill missing",
       );
     } else {
       await runTransform(
         [{ op: "fill_na", column: mvColumn, strategy: mvStrategy }],
-        "Fill missing"
+        "Fill missing",
       );
     }
   }
@@ -315,7 +346,10 @@
     try {
       await refreshDatasets();
       meta = await getMeta($activeDatasetId);
-      console.log("[datapage] meta refreshed:", meta.variables.map((v) => v.name));
+      console.log(
+        "[datapage] meta refreshed:",
+        meta.variables.map((v) => v.name),
+      );
       await loadTable($activeDatasetId);
       console.log("[datapage] perspective table reloaded");
     } catch (e) {
@@ -335,10 +369,23 @@
 
   const numericVars = $derived(
     (meta?.variables ?? []).filter((v) =>
-      ["DOUBLE", "FLOAT", "REAL", "DECIMAL", "BIGINT", "INTEGER", "INT", "SMALLINT", "TINYINT", "HUGEINT", "UTINYINT", "UINTEGER", "UBIGINT", "USMALLINT"].includes(
-        v.type.toUpperCase()
-      )
-    )
+      [
+        "DOUBLE",
+        "FLOAT",
+        "REAL",
+        "DECIMAL",
+        "BIGINT",
+        "INTEGER",
+        "INT",
+        "SMALLINT",
+        "TINYINT",
+        "HUGEINT",
+        "UTINYINT",
+        "UINTEGER",
+        "UBIGINT",
+        "USMALLINT",
+      ].includes(v.type.toUpperCase()),
+    ),
   );
 </script>
 
@@ -363,15 +410,25 @@
       />
     </div>
     <div>
-      <label>Dataset actions</label>
-      <div style="display: flex; gap: 8px">
-        <button class="secondary" onclick={onReset} disabled={!$activeDatasetId}>Reset to original</button>
-        <button class="secondary" onclick={onDelete} disabled={!$activeDatasetId}>Delete</button>
+      <label id="actions-label">Dataset actions</label>
+      <div style="display: flex; gap: 8px" aria-labelledby="actions-label">
+        <button class="secondary" onclick={onReset} disabled={!$activeDatasetId}
+          >Reset to original</button
+        >
+        <button
+          class="secondary"
+          onclick={onDelete}
+          disabled={!$activeDatasetId}>Delete</button
+        >
       </div>
     </div>
     <div>
-      <label>Transforms</label>
-      <button class="secondary" onclick={() => (showTransforms = !showTransforms)}>
+      <label id="transforms-label">Transforms</label>
+      <button
+        class="secondary"
+        aria-labelledby="transforms-label"
+        onclick={() => (showTransforms = !showTransforms)}
+      >
         {showTransforms ? "Hide" : "Show"} transform tools
       </button>
     </div>
@@ -412,17 +469,29 @@
 {#if showTransforms}
   <div class="card">
     <h3>Transform Tools</h3>
-    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px">
+    <div
+      style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px"
+    >
       <div>
         <label for="tf-filter">Filter cases (SQL WHERE expression)</label>
-        <input id="tf-filter" type="text" bind:value={filterExpr} placeholder='species = "setosa"' />
+        <input
+          id="tf-filter"
+          type="text"
+          bind:value={filterExpr}
+          placeholder='species = "setosa"'
+        />
         <div style="margin-top: 8px">
           <button onclick={onFilter}>Apply filter</button>
         </div>
       </div>
       <div>
         <label for="tf-cname">Compute variable — name</label>
-        <input id="tf-cname" type="text" bind:value={computeName} placeholder="sepal_ratio" />
+        <input
+          id="tf-cname"
+          type="text"
+          bind:value={computeName}
+          placeholder="sepal_ratio"
+        />
         <label for="tf-cexpr">Expression</label>
         <input
           id="tf-cexpr"
@@ -455,7 +524,12 @@
       </div>
       <div>
         <label for="tf-drop">Drop columns (comma-separated)</label>
-        <input id="tf-drop" type="text" bind:value={dropColumns} placeholder="col_a, col_b" />
+        <input
+          id="tf-drop"
+          type="text"
+          bind:value={dropColumns}
+          placeholder="col_a, col_b"
+        />
         <div style="margin-top: 8px">
           <button onclick={onDrop}>Drop</button>
         </div>
@@ -495,7 +569,12 @@
         </select>
         {#if mvStrategy === "constant"}
           <label for="tf-mvconst">Constant</label>
-          <input id="tf-mvconst" type="text" bind:value={mvConstant} placeholder="0 or NA" />
+          <input
+            id="tf-mvconst"
+            type="text"
+            bind:value={mvConstant}
+            placeholder="0 or NA"
+          />
         {/if}
         <div style="margin-top: 8px">
           <button onclick={onMissingValues}>Apply</button>
@@ -537,7 +616,12 @@
           </div>
         {/if}
         <label for="tf-mname">New dataset name (optional)</label>
-        <input id="tf-mname" type="text" bind:value={mergeName} placeholder="merged_dataset" />
+        <input
+          id="tf-mname"
+          type="text"
+          bind:value={mergeName}
+          placeholder="merged_dataset"
+        />
         <div style="margin-top: 8px">
           <button onclick={onMerge}>Merge</button>
         </div>
@@ -554,7 +638,8 @@
   ></perspective-viewer>
   {#if meta && meta.n > 500000}
     <div class="sec sec-amber">
-      Showing first 500,000 rows. Server-side paging for larger datasets lands in Phase 1 grid spike.
+      Showing first 500,000 rows. Server-side paging for larger datasets lands
+      in Phase 1 grid spike.
     </div>
   {/if}
 </div>

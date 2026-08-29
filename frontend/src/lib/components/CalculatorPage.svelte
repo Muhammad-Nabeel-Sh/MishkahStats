@@ -295,7 +295,7 @@
     prop_to_d: "d",
   };
 
-  const applyIsAvailable = $derived(() => {
+  const applyIsAvailable = $derived.by(() => {
     const out = CONV_OUTPUT[convType];
     if (!out || convValue === null) return false;
     return (

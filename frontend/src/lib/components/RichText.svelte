@@ -223,11 +223,13 @@
 {/each}
 
 {#if modalTex !== null}
+  <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
   <div class="latex-backdrop" onclick={closeModal}>
     <div
       class="latex-modal"
       role="dialog"
       aria-modal="true"
+      tabindex="-1"
       onclick={(e) => e.stopPropagation()}
     >
       <button class="latex-close" onclick={closeModal} title="Close (Esc)">
