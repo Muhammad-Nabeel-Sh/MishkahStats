@@ -288,6 +288,25 @@
   const resultRight = $derived(
     allBlocks.filter((b: any) => b.type === "figure"),
   );
+
+  const SECTION_CLASSES = [
+    "sec-blue",
+    "sec-teal",
+    "sec-violet",
+    "sec-amber",
+    "sec-indigo",
+    "sec-slate",
+  ];
+
+  function sectionClass(block: any, i: number): string {
+    const c = String(block.content ?? "").toLowerCase();
+    if (c.includes("budget") || c.includes("cost")) return "sec-teal";
+    if (c.includes("interpret")) return "sec-violet";
+    if (c.includes("reference")) return "sec-slate";
+    if (c.includes("protocol") || c.includes("justif")) return "sec-indigo";
+    if (c.includes("minimum detectable") || c.includes("mde")) return "sec-amber";
+    return SECTION_CLASSES[i % SECTION_CLASSES.length];
+  }
 </script>
 
 <h2>Power & Sample Size Calculator</h2>
@@ -476,16 +495,16 @@
   </div>
 
   {#if result}
-    <div class="card result-panel">
+    <div class="result-panel">
       <h3>Results</h3>
       {#each resultFormula as block (block)}
         <div class="formula-hero"><RichText text={block.content} /></div>
       {/each}
       <div class="result-split">
         <div class="result-col">
-          {#each resultLeft as block (block)}
+          {#each resultLeft as block, i (block)}
             {#if block.type === "text"}
-              <div class="text-block"><RichText text={block.content} /></div>
+              <div class="sec {sectionClass(block, i)}"><RichText text={block.content} /></div>
             {:else if block.type === "table"}
               <div class="table-wrap">
                 <table>
@@ -523,7 +542,7 @@
         </div>
         <div class="result-col">
           {#each resultRight as block (block)}
-            <FigureBlock {block} />
+            <FigureBlock {block} bare />
           {/each}
         </div>
       </div>
@@ -701,10 +720,54 @@
     margin: 0 0 12px;
   }
 
-  .text-block {
-    margin-bottom: 12px;
+  .sec {
+    position: relative;
+    margin-bottom: 14px;
+    padding: 14px 16px 14px 18px;
+    border-radius: 10px;
+    border: 1px solid transparent;
+    border-left: 4px solid var(--border);
     font-size: 15px;
     line-height: 1.55;
+    color: var(--text);
+  }
+
+  .sec :global(p) {
+    margin: 0 0 8px;
+  }
+
+  .sec :global(p:last-child) {
+    margin-bottom: 0;
+  }
+
+  .sec-blue {
+    background: linear-gradient(180deg, rgba(77, 163, 255, 0.10), rgba(77, 163, 255, 0.04));
+    border-left-color: #4da3ff;
+  }
+
+  .sec-teal {
+    background: linear-gradient(180deg, rgba(33, 195, 84, 0.10), rgba(33, 195, 84, 0.04));
+    border-left-color: #21c354;
+  }
+
+  .sec-violet {
+    background: linear-gradient(180deg, rgba(180, 140, 255, 0.12), rgba(180, 140, 255, 0.04));
+    border-left-color: #b48cff;
+  }
+
+  .sec-amber {
+    background: linear-gradient(180deg, rgba(255, 164, 33, 0.10), rgba(255, 164, 33, 0.04));
+    border-left-color: #ffa421;
+  }
+
+  .sec-indigo {
+    background: linear-gradient(180deg, rgba(120, 132, 255, 0.10), rgba(120, 132, 255, 0.04));
+    border-left-color: #7a84ff;
+  }
+
+  .sec-slate {
+    background: linear-gradient(180deg, rgba(163, 168, 184, 0.10), rgba(163, 168, 184, 0.04));
+    border-left-color: #8a91a3;
   }
 
   .table-wrap {

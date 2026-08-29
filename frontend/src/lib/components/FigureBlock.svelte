@@ -7,7 +7,8 @@
   let {
     block,
     cacheKey = "",
-  }: { block: FigureBlock; cacheKey?: string } = $props();
+    bare = false,
+  }: { block: FigureBlock; cacheKey?: string; bare?: boolean } = $props();
 
   let el = $state<HTMLDivElement | undefined>(undefined);
 
@@ -39,7 +40,7 @@
   }
 </script>
 
-<div class="card">
+<div class="figure {bare ? 'bare' : 'card'}">
   <div class="block-head">
     <h4>{block.title}</h4>
     <button class="ghost small" onclick={downloadPng}>Download PNG</button>
@@ -57,5 +58,17 @@
   .small {
     padding: 4px 10px;
     font-size: 12px;
+  }
+
+  .figure.bare {
+    margin-bottom: 18px;
+  }
+
+  .figure.bare .block-head {
+    margin-bottom: 6px;
+  }
+
+  .figure.bare h4 {
+    margin: 0;
   }
 </style>
