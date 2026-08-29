@@ -88,7 +88,7 @@
         const cm = color.match(/^:(\w+)\[([^\]]*)\]$/);
         const inner = cm?.[2] ?? "";
         parts.push(
-          `<span class="rt-color" style="color:${colorCss(cm?.[1] ?? "orange")}">${richInline(inner)}</span>`
+          `<span class="rt-color" style="color:${colorCss(cm?.[1] ?? "orange")}">${richInline(inner)}</span>`,
         );
       }
       last = idx + full.length;
@@ -321,10 +321,10 @@
 
   .latex-modal {
     position: relative;
-    background: rgba(38, 39, 48, 0.72);
+    background: rgba(38, 39, 48, 0.22);
     -webkit-backdrop-filter: blur(20px) saturate(140%);
     backdrop-filter: blur(20px) saturate(140%);
-    border: 1px solid rgba(255, 255, 255, 0.10);
+    border: 1px solid rgba(255, 255, 255, 0.1);
     border-radius: 14px;
     padding: 28px 32px 18px;
     max-width: min(920px, 92vw);

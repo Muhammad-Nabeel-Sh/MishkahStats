@@ -456,12 +456,13 @@
   }
 
   .dialog-modal {
-    background: rgba(14, 173, 32, 0.35);
+    background: rgba(38, 39, 48, 0.22);
     -webkit-backdrop-filter: blur(20px) saturate(140%);
     backdrop-filter: blur(20px) saturate(140%);
     border: 1px solid rgba(255, 255, 255, 0.1);
     border-radius: 14px;
-    max-width: min(820px, 92vw);
+    min-width: 620px;
+    max-width: min(950px, 92vw);
     max-height: 88vh;
     overflow-y: auto;
     box-shadow: 0 18px 60px rgba(0, 0, 0, 0.55);

@@ -64,58 +64,307 @@ def _z(label):
     return f"z_{{{label}}}"
 
 
-# Types that only compute an A Priori required sample size and ignore
-# Post Hoc / Sensitivity / Criterion mode selections (mirrors legacy behaviour,
-# where unsupported modes returned "—"). We surface a warning instead of
-# silently returning an A Priori result.
-_A_PRIORI_ONLY = {
-    "logrank", "cox", "equiv", "rm_anova", "twoway_anova", "roc_auc",
-    "kappa", "cluster_rct", "precision", "pilot", "wilcoxon_sr", "kruskal",
-    "friedman", "mcnemar", "fisher", "manova", "binomial",
-}
+# All test types now support all 5 modes (A Priori, Post Hoc, Sensitivity, Criterion, Compromise).
+_A_PRIORI_ONLY: set[str] = set()
 
 
 def _unsupported_mode_warning(type_id, mode):
-    if mode in ("A Priori", "Compromise"):
-        return None
-    if type_id not in _A_PRIORI_ONLY:
-        return None
-    return (f"Note: the {mode} mode is not implemented for this test type. "
-            f"The required sample size (A Priori) is shown below.")
+    # No longer needed — all modes supported for all tests
+    return None
 
 
-# Per-test-formula LaTeX snippets (ported from legacy power_calculator.py).
-_FORMULAS: dict[str, str] = {
-    "one_mean": r"n = \left(\frac{z_{1-\alpha/2} + z_{1-\beta}}{d}\right)^2",
-    "two_means": r"n_1 = 2\left(\frac{z_{1-\alpha/2} + z_{1-\beta}}{d}\right)^2, \quad n_2 = r \cdot n_1",
-    "paired": r"n = \left(\frac{z_{1-\alpha/2} + z_{1-\beta}}{d_z}\right)^2",
-    "one_prop": r"n = \left(\frac{z_{\alpha/2}\sqrt{p_0(1-p_0)} + z_{1-\beta}\sqrt{p_1(1-p_1)}}{p_1 - p_0}\right)^2",
-    "two_prop": r"n_1 = \left(\frac{z_{\alpha/2}\sqrt{2\bar{p}(1-\bar{p})} + z_{1-\beta}\sqrt{p_1(1-p_1)+p_2(1-p_2)}}{p_1-p_2}\right)^2",
-    "anova": r"n = \frac{n_{\text{noncentral }F}}{k}, \quad f = \frac{\sigma_{\text{between}}}{\sigma_{\text{within}}}",
-    "correlation": r"n = 3 + \left(\frac{z_{1-\alpha/2} + z_{1-\beta}}{\text{atanh}(r)}\right)^2",
-    "regression": r"n = \text{(from noncentral } F), \quad f^2 = \frac{R^2}{1-R^2}",
-    "logistic": r"n = \frac{(z_{\alpha/2}+z_{1-\beta})^2 \bar{p}(1-\bar{p})}{(p_1 - p_0)^2}",
-    "chisq": r"n = \text{(noncentral } \chi^2), \quad w = \sqrt{\sum_i \frac{(p_{0i}-p_{1i})^2}{p_{0i}}}",
-    "mannwhitney": r"n_{\text{nonparam}} = \frac{n_{\text{param}}}{\text{ARE}}, \quad \text{ARE} \approx 0.955",
-    "logrank": r"E = \frac{(z_{\alpha/2}+z_{1-\beta})^2(r+1)^2}{r\,(\log HR)^2}, \quad N = \frac{E}{P(\text{event})}",
-    "cox": r"E = \frac{(z_{\alpha/2}+z_{1-\beta})^2}{\sigma_x^2 \beta^2 (1-R^2)}, \quad N = \frac{E}{P(\text{event})}",
-    "equiv": r"n_1 = \frac{(z_{1-\alpha}+z_{1-\beta})^2 \sigma^2 (1+1/r)}{(\delta - |d|)^2}",
-    "rm_anova": r"n_{\text{adj}} = n \times \frac{1+(m-1)\rho}{m}, \quad \text{GG: } \varepsilon",
-    "twoway_anova": r"n_{\text{per cell}} = \text{(noncentral } F), \quad N = n \times r \times c",
-    "roc_auc": r"n_{\text{cases}} = \frac{(z_{\alpha/2}+z_{1-\beta})^2 V(AUC)}{(AUC-0.5)^2}",
-    "kappa": r"n = \frac{(z_{\alpha/2}+z_{1-\beta})^2 \kappa_0(1-\kappa_0)}{(\kappa-\kappa_0)^2}",
-    "cluster_rct": r"N_{\text{clust}} = N_{\text{ind}} \times [1+(m-1)\rho], \quad \text{DEFF}",
-    "precision": r"n = \frac{t_{1-\alpha/2,n-1} \sigma}{w}^2 \quad \text{or} \quad n = \frac{z_{1-\alpha/2}^2 p(1-p)}{w^2}",
-    "pilot": r"n_{\text{pilot}} \approx 12 \text{ per group (rule of thumb)}",
-    "wilcoxon_sr": r"n = \frac{1}{\text{ARE}}\left(\frac{z_{\alpha/2}+z_{1-\beta}}{\sqrt{3}(P-0.5)}\right)^2",
-    "kruskal": r"n_{KW} = \frac{n_{\text{ANOVA}}}{\text{ARE}}, \quad f = \sqrt{\frac{\sum(\bar{R}_i-\bar{R})^2}{N(N+1)/12}}",
-    "friedman": r"W = \frac{12\sum R_i^2}{m^2 k(k^2-1)}, \quad f = \sqrt{\frac{W}{1-W}}",
-    "mcnemar": r"n = \frac{(z_{\alpha/2}+z_{1-\beta})^2(p_b+p_c)}{(p_b-p_c)^2}",
-    "fisher": r"n_{\text{Fisher}} \approx \frac{n_{\text{two-prop}}}{\text{ARE}} \quad \text{(exact conditional inference)}",
-    "manova": r"n \text{ from noncentral } F, \quad df_1 = u \cdot v, \quad f^2(V) = \frac{V}{s-V}",
-    "binomial": r"n = \min\{n : 1-\Phi(\Phi^{-1}(\cdot) - \sqrt{n}\,d) \ge \text{power}\}",
-    "simulation": r"\text{Power} = \frac{1}{N_{sim}} \sum_{i=1}^{N_{sim}} I(p_i < \alpha)",
+def _posthoc_power(type_id, params, alpha, alternative):
+    """Generic Post Hoc: compute achieved power from user-provided N."""
+    n = params.get("n_total", 0)
+    if n < 2:
+        return 0.0, 0
+    power_val = _compute_power_for_n(type_id, params, n, alpha)
+    return power_val, n
+
+
+def _sensitivity_effect(type_id, params, alpha, power_val, alternative,
+                        lo=0.001, hi=5.0, steps=200):
+    """Generic Sensitivity: binary-search for min detectable effect size."""
+    n = params.get("n_total", 0)
+    if n < 2:
+        return None, 0
+
+    # Determine which parameter is the effect size
+    es_name = None
+    for pname in ("effect_size", "f_a", "f_b", "f_ab", "auc", "kappa",
+                  "hr", "or", "margin"):
+        if pname in params:
+            es_name = pname
+            break
+    if es_name is None:
+        return None, n
+
+    # For proportion-based tests, search on a different scale
+    if type_id in ("two_prop", "fisher"):
+        orig_p2 = params.get("p2", 0.5)
+        orig_p1 = params.get("p1", 0.5)
+        best = None
+        for frac in np.linspace(0, 1, steps + 1):
+            p2_try = orig_p1 + frac * (orig_p2 - orig_p1)
+            p2_try = max(0.01, min(0.99, p2_try))
+            adj = dict(params)
+            adj["p2"] = p2_try
+            pwr = _compute_power_for_n(type_id, adj, n, alpha)
+            if pwr >= power_val:
+                best = abs(p2_try - orig_p1)
+                break
+        return best, n
+
+    if type_id in ("mannwhitney", "wilcoxon_sr"):
+        orig_p = params.get("effect_size", 0.65)
+        best = None
+        for p_try in np.linspace(max(0.501, orig_p - 0.4), min(0.999, orig_p + 0.4), steps):
+            adj = dict(params)
+            adj["effect_size"] = p_try
+            pwr = _compute_power_for_n(type_id, adj, n, alpha)
+            if pwr >= power_val:
+                best = abs(p_try - 0.5)
+                break
+        return best, n
+
+    if type_id in ("logistic",):
+        orig_or = params.get("or", 2.0)
+        best = None
+        for or_try in np.linspace(1.01, max(1.02, orig_or * 3), steps):
+            adj = dict(params)
+            adj["or"] = or_try
+            pwr = _compute_power_for_n(type_id, adj, n, alpha)
+            if pwr >= power_val:
+                best = or_try
+                break
+        return best, n
+
+    if type_id in ("logrank", "cox"):
+        orig_hr = params.get("hr", 1.5)
+        best = None
+        for hr_try in np.linspace(1.001, max(1.002, orig_hr * 3), steps):
+            adj = dict(params)
+            adj["hr"] = hr_try
+            pwr = _compute_power_for_n(type_id, adj, n, alpha)
+            if pwr >= power_val:
+                best = hr_try
+                break
+        return best, n
+
+    if type_id == "roc_auc":
+        orig_auc = params.get("auc", 0.75)
+        best = None
+        for auc_try in np.linspace(0.501, min(0.999, orig_auc + 0.4), steps):
+            adj = dict(params)
+            adj["auc"] = auc_try
+            pwr = _compute_power_for_n(type_id, adj, n, alpha)
+            if pwr >= power_val:
+                best = auc_try
+                break
+        return best, n
+
+    if type_id == "kappa":
+        orig_k = params.get("kappa", 0.7)
+        best = None
+        for k_try in np.linspace(params.get("null_kappa", 0) + 0.001, min(0.999, orig_k + 0.3), steps):
+            adj = dict(params)
+            adj["kappa"] = k_try
+            pwr = _compute_power_for_n(type_id, adj, n, alpha)
+            if pwr >= power_val:
+                best = k_try - params.get("null_kappa", 0)
+                break
+        return best, n
+
+    # Generic: scale effect_size
+    orig_es = params.get(es_name, 0.25)
+    best = None
+    for es_try in np.linspace(max(0.001, orig_es * 0.1), orig_es * 5, steps):
+        adj = dict(params)
+        adj[es_name] = es_try
+        pwr = _compute_power_for_n(type_id, adj, n, alpha)
+        if pwr >= power_val:
+            best = es_try
+            break
+    return best, n
+
+
+# Per-test-formula LaTeX snippets — keyed by (type_id, mode).
+# _FORMULAS[type_id][mode] → LaTeX string.
+_FORMULAS: dict[str, dict[str, str]] = {
+    "one_mean": {
+        "A Priori": r"n = \left(\frac{z_{1-\alpha/2} + z_{1-\beta}}{d}\right)^2",
+        "Post Hoc": r"1-\beta = \Phi\!\left(d\sqrt{n} - z_{1-\alpha/2}\right)",
+        "Sensitivity": r"d = \frac{z_{1-\alpha/2} + z_{1-\beta}}{\sqrt{n}}",
+        "Criterion": r"\alpha = 2\,\Phi\!\left(-d\sqrt{n} + z_{1-\beta}\right)",
+    },
+    "two_means": {
+        "A Priori": r"n_1 = \left(\frac{z_{1-\alpha/2} + z_{1-\beta}}{d}\right)^2 (1+1/r), \quad n_2 = r\,n_1",
+        "Post Hoc": r"1-\beta = \Phi\!\left(\frac{d\sqrt{n_1}}{\sqrt{1+1/r}} - z_{1-\alpha/2}\right)",
+        "Sensitivity": r"d = \frac{z_{1-\alpha/2} + z_{1-\beta}}{\sqrt{n_1}} \sqrt{1+1/r}",
+        "Criterion": r"\alpha = 2\,\Phi\!\left(-\frac{d\sqrt{n_1}}{\sqrt{1+1/r}} + z_{1-\beta}\right)",
+    },
+    "paired": {
+        "A Priori": r"n = \left(\frac{z_{1-\alpha/2} + z_{1-\beta}}{d_z}\right)^2",
+        "Post Hoc": r"1-\beta = \Phi\!\left(d_z\sqrt{n} - z_{1-\alpha/2}\right)",
+        "Sensitivity": r"d_z = \frac{z_{1-\alpha/2} + z_{1-\beta}}{\sqrt{n}}",
+        "Criterion": r"\alpha = 2\,\Phi\!\left(-d_z\sqrt{n} + z_{1-\beta}\right)",
+    },
+    "one_prop": {
+        "A Priori": r"n = \left(\frac{z_{1-\alpha/2}\sqrt{2\bar{p}(1-\bar{p})} + z_{1-\beta}\sqrt{p_0(1-p_0)+p_1(1-p_1)}}{p_1-p_0}\right)^2",
+        "Post Hoc": r"1-\beta = \Phi\!\left(\frac{|p_1-p_0|\sqrt{n}}{\sqrt{2\bar{p}(1-\bar{p})}} - z_{1-\alpha/2}\right)",
+        "Sensitivity": r"d = \frac{z_{1-\alpha/2}\sqrt{2\bar{p}(1-\bar{p})} + z_{1-\beta}\sqrt{p_0(1-p_0)+p_1(1-p_1)}}{\sqrt{n}}",
+        "Criterion": r"\alpha = 2\,\Phi\!\left(-\frac{|p_1-p_0|\sqrt{n}}{\sqrt{2\bar{p}(1-\bar{p})}} + z_{1-\beta}\right)",
+    },
+    "two_prop": {
+        "A Priori": r"n_1 = \left(\frac{z_{1-\alpha/2}\sqrt{2\bar{p}(1-\bar{p})} + z_{1-\beta}\sqrt{p_1(1-p_1)+p_2(1-p_2)}}{p_1-p_2}\right)^2",
+        "Post Hoc": r"1-\beta = \Phi\!\left(\frac{|p_1-p_2|\sqrt{n_1}}{\sqrt{2\bar{p}(1-\bar{p})}} - z_{1-\alpha/2}\right)",
+        "Sensitivity": r"d = \frac{z_{1-\alpha/2}\sqrt{2\bar{p}(1-\bar{p})} + z_{1-\beta}\sqrt{p_1(1-p_1)+p_2(1-p_2)}}{\sqrt{n_1}}",
+        "Criterion": r"\alpha = 2\,\Phi\!\left(-\frac{|p_1-p_2|\sqrt{n_1}}{\sqrt{2\bar{p}(1-\bar{p})}} + z_{1-\beta}\right)",
+    },
+    "anova": {
+        "A Priori": r"n = \frac{n_{\text{NC-F}}}{k}, \quad \lambda = f^2 \cdot N",
+        "Post Hoc": r"1-\beta = 1 - F_{\text{NC}}(F_{\text{crit}}; k,\, N-k,\, \lambda)",
+        "Sensitivity": r"f = \sqrt{\lambda / N}",
+        "Criterion": r"\alpha = 1 - F(F_{\text{crit}}^{-1}; k,\, N-k)",
+    },
+    "correlation": {
+        "A Priori": r"n = 3 + \left(\frac{z_{1-\alpha/2} + z_{1-\beta}}{\text{atanh}(r)}\right)^2",
+        "Post Hoc": r"1-\beta = \Phi\!\left(\text{atanh}(r)\sqrt{n-3} - z_{1-\alpha/2}\right)",
+        "Sensitivity": r"r = \tanh\!\left(\frac{z_{1-\alpha/2} + z_{1-\beta}}{\sqrt{n-3}}\right)",
+        "Criterion": r"\alpha = 2\,\Phi\!\left(-\text{atanh}(r)\sqrt{n-3} + z_{1-\beta}\right)",
+    },
+    "regression": {
+        "A Priori": r"n = \text{(from NC-}F\text{)}, \quad f^2 = \frac{R^2}{1-R^2}, \quad \lambda = f^2 \cdot n",
+        "Post Hoc": r"1-\beta = 1 - F_{\text{NC}}(F_{\text{crit}}; k,\, n-k-1,\, f^2 n)",
+        "Sensitivity": r"f^2 = \frac{R^2}{1-R^2}, \quad R^2 = \frac{f^2}{1+f^2}",
+        "Criterion": r"\alpha = 1 - F(F_{\text{crit}}^{-1}; k,\, n-k-1)",
+    },
+    "logistic": {
+        "A Priori": r"n = \max\!\left(\frac{(z_{\alpha/2}+z_{1-\beta})^2}{d_{\text{eff}}^2 \,\bar{p}(1-\bar{p})},\; 10k\right)",
+        "Post Hoc": r"1-\beta = \Phi\!\left(d_{\text{eff}}\sqrt{n\,\bar{p}(1-\bar{p})} - z_{1-\alpha/2}\right)",
+        "Sensitivity": r"d_{\text{eff}} = \frac{|p_1-p_0|}{\sqrt{2\bar{p}(1-\bar{p})}}, \quad \text{OR} = \frac{p_1/(1-p_1)}{p_0/(1-p_0)}",
+        "Criterion": r"\alpha = 2\,\Phi\!\left(-d_{\text{eff}}\sqrt{n\,\bar{p}(1-\bar{p})} + z_{1-\beta}\right)",
+    },
+    "chisq": {
+        "A Priori": r"n = \text{(from NC-}\chi^2\text{)}, \quad w = \sqrt{\sum_i (p_{0i}-p_{1i})^2 / p_{0i}}",
+        "Post Hoc": r"1-\beta = 1 - \chi^2_{\text{NC}}(\chi^2_{\text{crit}};\, df,\, nw^2)",
+        "Sensitivity": r"w = \sqrt{\lambda / n}",
+        "Criterion": r"\alpha = 1 - \chi^2(\chi^2_{\text{crit}};\, df)",
+    },
+    "mannwhitney": {
+        "A Priori": r"n = \frac{n_{\text{param}}}{\text{ARE}}, \quad d = \sqrt{12}\,(P(X>Y)-0.5)",
+        "Post Hoc": r"1-\beta = \Phi\!\left(d\sqrt{n \cdot \text{ARE}} - z_{1-\alpha/2}\right)",
+        "Sensitivity": r"P(X>Y) = 0.5 + \frac{d_{\text{min}}}{\sqrt{12}}, \quad d_{\text{min}} = \frac{z_{1-\alpha/2}+z_{1-\beta}}{\sqrt{n \cdot \text{ARE}}}",
+        "Criterion": r"\alpha = 2\,\Phi\!\left(-d\sqrt{n \cdot \text{ARE}} + z_{1-\beta}\right)",
+    },
+    "logrank": {
+        "A Priori": r"E = \frac{(z_{1-\alpha/2}+z_{1-\beta})^2(r+1)^2}{r\,(\log HR)^2}, \quad N = \lceil E / P(\text{event})\rceil",
+        "Post Hoc": r"1-\beta = \Phi\!\left(\frac{|\log HR|\sqrt{E}}{2} - z_{1-\alpha/2}\right)",
+        "Sensitivity": r"HR = \exp\!\left(\frac{2(z_{1-\alpha/2}+z_{1-\beta})}{\sqrt{E}}\right)",
+        "Criterion": r"\alpha = 2\,\Phi\!\left(-\frac{|\log HR|\sqrt{E}}{2} + z_{1-\beta}\right)",
+    },
+    "cox": {
+        "A Priori": r"E = \frac{(z_{1-\alpha/2}+z_{1-\beta})^2}{\sigma_x^2 (\log HR)^2 (1-R_x^2)}, \quad N = \lceil E / P(\text{event})\rceil",
+        "Post Hoc": r"1-\beta = \Phi\!\left(|\log HR|\,\sigma_x\sqrt{E(1-R_x^2)} - z_{1-\alpha/2}\right)",
+        "Sensitivity": r"\log HR = \frac{z_{1-\alpha/2}+z_{1-\beta}}{\sigma_x\sqrt{E(1-R_x^2)}}",
+        "Criterion": r"\alpha = 2\,\Phi\!\left(-|\log HR|\,\sigma_x\sqrt{E(1-R_x^2)} + z_{1-\beta}\right)",
+    },
+    "equiv": {
+        "A Priori": r"n_1 = \frac{(z_{1-\alpha}+z_{1-\beta})^2 \sigma^2 (1+1/r)}{(\delta - |d|)^2}",
+        "Post Hoc": r"1-\beta = \Phi\!\left(\frac{(\delta-|d|)\sqrt{n_1}}{\sigma\sqrt{1+1/r}} - z_{1-\alpha}\right)",
+        "Sensitivity": r"\delta = |d| + \frac{(z_{1-\alpha}+z_{1-\beta})\sigma\sqrt{1+1/r}}{\sqrt{n_1}}",
+        "Criterion": r"\alpha = \Phi\!\left(-\frac{(\delta-|d|)\sqrt{n_1}}{\sigma\sqrt{1+1/r}} + z_{1-\beta}\right)",
+    },
+    "rm_anova": {
+        "A Priori": r"n = \lceil n_{\text{cell}} \times \text{DEFF}\rceil, \quad \text{DEFF} = \frac{1+(m-1)\rho}{m}, \quad k' = \lceil k\varepsilon\rceil",
+        "Post Hoc": r"1-\beta = 1 - F_{\text{NC}}(F_{\text{crit}};\, k',\, n_{\text{eff}}-k',\, f^2 n_{\text{eff}})",
+        "Sensitivity": r"f = \sqrt{\lambda / n_{\text{eff}}}, \quad n_{\text{eff}} = n \cdot \varepsilon \cdot m / \text{DEFF}",
+        "Criterion": r"\alpha = 1 - F(F_{\text{crit}}^{-1};\, k',\, n_{\text{eff}}-k')",
+    },
+    "twoway_anova": {
+        "A Priori": r"n_{\text{cell}} = \text{(from NC-}F\text{)}, \quad N = n_{\text{cell}} \times a \times b",
+        "Post Hoc": r"1-\beta = 1 - F_{\text{NC}}(F_{\text{crit}};\, df_1,\, df_2,\, f^2 N)",
+        "Sensitivity": r"f = \sqrt{\lambda / N}",
+        "Criterion": r"\alpha = 1 - F(F_{\text{crit}}^{-1};\, df_1,\, df_2)",
+    },
+    "roc_auc": {
+        "A Priori": r"n_{\text{cases}} = \frac{(z_{1-\alpha/2}+z_{1-\beta})^2 V(AUC)}{(AUC - AUC_0)^2}",
+        "Post Hoc": r"1-\beta = \Phi\!\left(\frac{(AUC-AUC_0)\sqrt{n_{\text{cases}}}}{\sqrt{V(AUC)}} - z_{1-\alpha/2}\right)",
+        "Sensitivity": r"AUC = AUC_0 + \frac{(z_{1-\alpha/2}+z_{1-\beta})\sqrt{V(AUC)}}{\sqrt{n_{\text{cases}}}}",
+        "Criterion": r"\alpha = 2\,\Phi\!\left(-\frac{(AUC-AUC_0)\sqrt{n_{\text{cases}}}}{\sqrt{V(AUC)}} + z_{1-\beta}\right)",
+    },
+    "kappa": {
+        "A Priori": r"n = \frac{(z_{1-\alpha/2}+z_{1-\beta})^2 \kappa_0(1-\kappa_0)}{(\kappa-\kappa_0)^2}",
+        "Post Hoc": r"1-\beta = \Phi\!\left(\frac{(\kappa-\kappa_0)\sqrt{n}}{\sqrt{\kappa_0(1-\kappa_0)}} - z_{1-\alpha/2}\right)",
+        "Sensitivity": r"\kappa = \kappa_0 + \frac{(z_{1-\alpha/2}+z_{1-\beta})\sqrt{\kappa_0(1-\kappa_0)}}{\sqrt{n}}",
+        "Criterion": r"\alpha = 2\,\Phi\!\left(-\frac{(\kappa-\kappa_0)\sqrt{n}}{\sqrt{\kappa_0(1-\kappa_0)}} + z_{1-\beta}\right)",
+    },
+    "cluster_rct": {
+        "A Priori": r"N_{\text{clust}} = N_{\text{ind}} \times [1+(m-1)\rho], \quad \text{DEFF} = 1+(m-1)\rho",
+        "Post Hoc": r"1-\beta = \Phi\!\left(\frac{d\sqrt{N}}{\text{DEFF}\sqrt{1+1/r}} - z_{1-\alpha/2}\right)",
+        "Sensitivity": r"d = \frac{(z_{1-\alpha/2}+z_{1-\beta})\sqrt{\text{DEFF}(1+1/r)}}{\sqrt{N}}",
+        "Criterion": r"\alpha = 2\,\Phi\!\left(-\frac{d\sqrt{N}}{\text{DEFF}\sqrt{1+1/r}} + z_{1-\beta}\right)",
+    },
+    "precision": {
+        "A Priori": r"n = \left(\frac{z_{1-\alpha/2}\,\sigma}{w}\right)^2 \quad \text{(Mean)} \quad \text{or} \quad n = \frac{z_{1-\alpha/2}^2\,p(1-p)}{w^2} \quad \text{(Proportion)}",
+        "Post Hoc": r"w = \frac{z_{1-\alpha/2}\,\sigma}{\sqrt{n}} \quad \text{or} \quad w = \frac{z_{1-\alpha/2}\sqrt{p(1-p)}}{\sqrt{n}}",
+        "Sensitivity": r"\sigma = \frac{w\sqrt{n}}{z_{1-\alpha/2}} \quad \text{or} \quad p(1-p) = \frac{w^2 n}{z_{1-\alpha/2}^2}",
+    },
+    "pilot": {
+        "A Priori": r"n_{\text{pilot}} \approx \frac{n_{\text{main}}}{10} \quad \text{or} \quad n \approx 12 \text{ per group}",
+        "Post Hoc": r"\text{Fraction of main} = n_{\text{pilot}} / n_{\text{main}}",
+    },
+    "wilcoxon_sr": {
+        "A Priori": r"n = \frac{1}{\text{ARE}}\left(\frac{z_{1-\alpha/2}+z_{1-\beta}}{\sqrt{12}(P-0.5)}\right)^2",
+        "Post Hoc": r"1-\beta = \Phi\!\left(\sqrt{12}(P-0.5)\sqrt{n \cdot \text{ARE}} - z_{1-\alpha/2}\right)",
+        "Sensitivity": r"P = 0.5 + \frac{z_{1-\alpha/2}+z_{1-\beta}}{\sqrt{12\,n\,\text{ARE}}}",
+        "Criterion": r"\alpha = 2\,\Phi\!\left(-\sqrt{12}(P-0.5)\sqrt{n \cdot \text{ARE}} + z_{1-\beta}\right)",
+    },
+    "kruskal": {
+        "A Priori": r"n_{\text{KW}} = \frac{n_{\text{ANOVA}}}{\text{ARE}}, \quad f = \sqrt{\frac{\sum(\bar{R}_i-\bar{R})^2}{N(N+1)/12}}",
+        "Post Hoc": r"1-\beta = 1 - F_{\text{NC}}(F_{\text{crit}};\, k-1,\, N-k,\, f^2 N_{\text{eff}})",
+        "Sensitivity": r"f = \sqrt{\lambda / N_{\text{eff}}}, \quad N_{\text{eff}} = N \cdot \text{ARE}",
+        "Criterion": r"\alpha = 1 - F(F_{\text{crit}}^{-1};\, k-1,\, N-k)",
+    },
+    "friedman": {
+        "A Priori": r"n = \frac{m}{\text{ARE}} \cdot n_{\text{ANOVA}}, \quad f = \sqrt{\frac{W}{1-W}}",
+        "Post Hoc": r"1-\beta = 1 - F_{\text{NC}}(F_{\text{crit}};\, k-1,\, N-k,\, f^2 N_{\text{eff}})",
+        "Sensitivity": r"W = \frac{f^2}{1+f^2}, \quad N_{\text{eff}} = N \cdot \text{ARE} / m",
+        "Criterion": r"\alpha = 1 - F(F_{\text{crit}}^{-1};\, k-1,\, N-k)",
+    },
+    "mcnemar": {
+        "A Priori": r"n = \frac{(z_{1-\alpha/2}+z_{1-\beta})^2(p_b+p_c)}{(p_b-p_c)^2}",
+        "Post Hoc": r"1-\beta = \Phi\!\left(\frac{|p_b-p_c|\sqrt{n}}{\sqrt{p_b+p_c}} - z_{1-\alpha/2}\right)",
+        "Sensitivity": r"|p_b-p_c| = \frac{(z_{1-\alpha/2}+z_{1-\beta})\sqrt{p_b+p_c}}{\sqrt{n}}",
+        "Criterion": r"\alpha = 2\,\Phi\!\left(-\frac{|p_b-p_c|\sqrt{n}}{\sqrt{p_b+p_c}} + z_{1-\beta}\right)",
+    },
+    "fisher": {
+        "A Priori": r"n \approx \frac{n_{\text{two-prop}}}{\text{ARE}} \quad \text{(exact conditional inference)}",
+        "Post Hoc": r"1-\beta = \Phi\!\left(d\sqrt{n \cdot \text{ARE}} - z_{1-\alpha/2}\right)",
+        "Sensitivity": r"d = \frac{z_{1-\alpha/2}+z_{1-\beta}}{\sqrt{n \cdot \text{ARE}}}",
+        "Criterion": r"\alpha = 2\,\Phi\!\left(-d\sqrt{n \cdot \text{ARE}} + z_{1-\beta}\right)",
+    },
+    "manova": {
+        "A Priori": r"n \text{ from NC-}F, \quad df_1 = u \cdot v, \quad f^2(V) = V/(s-V)",
+        "Post Hoc": r"1-\beta = 1 - F_{\text{NC}}(F_{\text{crit}};\, df_1,\, df_2,\, \text{ncp})",
+        "Sensitivity": r"f^2 = \text{ncp} / (n(1-\rho))",
+        "Criterion": r"\alpha = 1 - F(F_{\text{crit}}^{-1};\, df_1,\, df_2)",
+    },
+    "binomial": {
+        "A Priori": r"n = \min\{n : P(\text{reject } H_0 \mid \pi_1) \ge 1-\beta\}",
+        "Post Hoc": r"1-\beta = P(\text{reject } H_0 \mid \pi_1, n)",
+        "Sensitivity": r"\pi_1 = \text{root of } P(\text{reject} \mid \pi_1) = 1-\beta",
+    },
+    "simulation": {
+        "A Priori": r"\hat{\text{Power}} = \frac{1}{N_{\text{sim}}} \sum_{i=1}^{N_{\text{sim}}} \mathbf{1}(p_i < \alpha)",
+        "Post Hoc": r"\hat{\text{Power}} = \frac{\text{rejects}}{N_{\text{sim}}}, \quad 95\%\,\text{CI}: \hat{p} \pm 1.96\sqrt{\hat{p}(1-\hat{p})/N_{\text{sim}}}",
+    },
 }
+
+# Compromise mode formula is generic across all tests
+_COMPROMISE_FORMULA = (r"\beta/\alpha = c, \quad "
+    r"\alpha^* = \text{brentq}\!\left(\frac{\beta(\alpha)}{\alpha} - c,\; 10^{-8},\; 0.5\right), \quad "
+    r"z_{\alpha^*} + z_{\beta^*} = d\sqrt{n}")
 
 
 # ── test-type definitions ──────────────────────────────────────────────────
@@ -647,40 +896,89 @@ def _logrank(mode, p):
     ratio = p.get("ratio", 1.0)
     log_hr = np.log(hr)
     method = p.get("survival_method", "Event fraction")
-    if abs(log_hr) < 1e-12:
-        n_total, num_events = 0, 0
-    else:
-        num_events = (norm.ppf(1 - alpha / 2) + norm.ppf(power)) ** 2 \
-                     * (ratio + 1) ** 2 / (ratio * log_hr ** 2)
-        if method == "Median survival + duration":
-            med_ctrl = p.get("median_survival", 12.0)
-            study_dur = p.get("study_duration", 24.0)
-            lambda_ctrl = np.log(2) / med_ctrl if med_ctrl > 0 else 0
-            p_event_ctrl = 1 - np.exp(-lambda_ctrl * study_dur)
-            p_event_trt = 1 - np.exp(-(lambda_ctrl / hr) * study_dur)
-            p_event = (p_event_ctrl + ratio * p_event_trt) / (1 + ratio)
-            ev_frac = p_event
-            n_total = int(np.ceil(num_events / ev_frac)) if ev_frac > 0 else 0
+    if mode == "A Priori":
+        if abs(log_hr) < 1e-12:
+            n_total, num_events = 0, 0
         else:
-            ev_frac = p.get("event_fraction", 0.5)
-            n_total = int(np.ceil(num_events / ev_frac)) if ev_frac > 0 else 0
-        n_total = int(n_total)
-    n1 = int(np.ceil(n_total / (1 + ratio)))
-    n2 = n_total - n1
-    if method == "Median survival + duration":
-        expl = (f"Required N = {n_total} (n\u2081 = {n1}, n\u2082 = {n2}) for log-rank test "
-                f"to detect HR = {hr:.2f} with median survival {p.get('median_survival', 12):.0f} "
-                f"months, study duration {p.get('study_duration', 24):.0f} months, "
-                f"\u03b1 = {alpha}, power = {power}. Events needed: {int(np.ceil(num_events))}.")
-    else:
-        expl = (f"Required N = {n_total} (n\u2081 = {n1}, n\u2082 = {n2}) for log-rank test "
-                f"to detect HR = {hr:.2f} with event fraction = {ev_frac:.2f}, "
-                f"\u03b1 = {alpha}, power = {power}. Events needed: {int(np.ceil(num_events))}.")
-    return _pack(mode, expl, None, {
-        "Test": "Log-rank test", "N": n_total, "Events": int(np.ceil(num_events)),
-        "HR": round(hr, 3), "Method": method,
-        "\u03b1": alpha, "Power": round(power, 4),
-    })
+            num_events = (norm.ppf(1 - alpha / 2) + norm.ppf(power)) ** 2 \
+                         * (ratio + 1) ** 2 / (ratio * log_hr ** 2)
+            if method == "Median survival + duration":
+                med_ctrl = p.get("median_survival", 12.0)
+                study_dur = p.get("study_duration", 24.0)
+                lambda_ctrl = np.log(2) / med_ctrl if med_ctrl > 0 else 0
+                p_event_ctrl = 1 - np.exp(-lambda_ctrl * study_dur)
+                p_event_trt = 1 - np.exp(-(lambda_ctrl / hr) * study_dur)
+                p_event = (p_event_ctrl + ratio * p_event_trt) / (1 + ratio)
+                ev_frac = p_event
+                n_total = int(np.ceil(num_events / ev_frac)) if ev_frac > 0 else 0
+            else:
+                ev_frac = p.get("event_fraction", 0.5)
+                n_total = int(np.ceil(num_events / ev_frac)) if ev_frac > 0 else 0
+            n_total = int(n_total)
+        n1 = int(np.ceil(n_total / (1 + ratio)))
+        n2 = n_total - n1
+        if method == "Median survival + duration":
+            expl = (f"Required N = {n_total} (n\u2081 = {n1}, n\u2082 = {n2}) for log-rank test "
+                    f"to detect HR = {hr:.2f} with median survival {p.get('median_survival', 12):.0f} "
+                    f"months, study duration {p.get('study_duration', 24):.0f} months, "
+                    f"\u03b1 = {alpha}, power = {power}. Events needed: {int(np.ceil(num_events))}.")
+        else:
+            expl = (f"Required N = {n_total} (n\u2081 = {n1}, n\u2082 = {n2}) for log-rank test "
+                    f"to detect HR = {hr:.2f} with event fraction = {ev_frac:.2f}, "
+                    f"\u03b1 = {alpha}, power = {power}. Events needed: {int(np.ceil(num_events))}.")
+        return _pack(mode, expl, None, {
+            "Test": "Log-rank test", "N": n_total, "Events": int(np.ceil(num_events)),
+            "HR": round(hr, 3), "Method": method,
+            "\u03b1": alpha, "Power": round(power, 4),
+        })
+    elif mode == "Post Hoc":
+        n_total = p.get("n_total", 0)
+        ev_frac = p.get("event_fraction", 0.5)
+        n_events = n_total * ev_frac
+        if abs(log_hr) > 1e-12 and n_events > 0:
+            ncp = abs(log_hr) * np.sqrt(n_events) / 2
+            z_val = ncp - norm.ppf(1 - alpha / 2)
+            power_out = float(norm.cdf(z_val))
+        else:
+            power_out = 0
+        expl = (f"Post-hoc power for log-rank test with N = {n_total}, "
+                f"HR = {hr:.2f}, events = {int(n_events)}, \u03b1 = {alpha}.")
+        return _pack(mode, expl, None, {
+            "Test": "Log-rank test", "N": n_total, "Events": int(n_events),
+            "HR": round(hr, 3), "\u03b1": alpha, "Power": round(power_out, 4),
+        })
+    elif mode == "Sensitivity":
+        n_total = p.get("n_total", 0)
+        ev_frac = p.get("event_fraction", 0.5)
+        n_events = n_total * ev_frac
+        if n_events > 0:
+            hr_min = np.exp(2 * (norm.ppf(1 - alpha / 2) + norm.ppf(power)) / np.sqrt(n_events))
+        else:
+            hr_min = None
+        expl = (f"Min detectable HR for log-rank test with N = {n_total}, "
+                f"events = {int(n_events)}, \u03b1 = {alpha}, power = {power}.")
+        return _pack(mode, expl, None, {
+            "Test": "Log-rank test", "N": n_total, "Events": int(n_events),
+            "HR (min detectable)": round(hr_min, 4) if hr_min else "\u2014",
+            "\u03b1": alpha, "Power": round(power, 4),
+        })
+    else:  # Criterion
+        n_total = p.get("n_total", 0)
+        ev_frac = p.get("event_fraction", 0.5)
+        n_events = n_total * ev_frac
+        if abs(log_hr) > 1e-12 and n_events > 0:
+            ncp = abs(log_hr) * np.sqrt(n_events) / 2
+            z_a = ncp - norm.ppf(power)
+            alpha_req = 2 * norm.cdf(-z_a)
+            alpha_req = max(min(alpha_req, 0.5), 1e-6)
+        else:
+            alpha_req = 0.5
+        expl = (f"Required \u03b1 for log-rank test with N = {n_total}, "
+                f"HR = {hr:.2f}, power = {power}.")
+        return _pack(mode, expl, None, {
+            "Test": "Log-rank test", "N": n_total,
+            "\u03b1 (required)": round(alpha_req, 4), "Power": round(power, 4),
+        })
 
 
 _t("logrank", label="Log-Rank Test (Survival)",
@@ -713,22 +1011,69 @@ def _cox(mode, p):
     alpha, power = p["alpha"], p["power"]
     log_hr = np.log(hr)
     var_denom = (sd_x ** 2) * (log_hr ** 2) * (1 - r2_x)
-    if var_denom > 0:
-        n_events = (norm.ppf(1 - alpha / 2) + norm.ppf(power)) ** 2 / var_denom
-        n_events = max(n_events, 10 * k)
-        n_total = int(np.ceil(n_events / ev_rate))
-    else:
-        n_total = 0
-        n_events = 0
-    expl = (f"Required N = {n_total} for Cox regression with {k} predictor(s) "
-            f"to detect HR = {hr:.2f} (SD = {sd_x:.1f}, R\u00b2 = {r2_x:.2f}) "
-            f"with \u03b1 = {alpha}, power = {power}, event rate = {ev_rate:.2f}. "
-            f"Events needed: {int(np.ceil(n_events))}.")
-    return _pack(mode, expl, None, {
-        "Test": "Cox Regression", "N": n_total, "Events": int(np.ceil(n_events)),
-        "HR": round(hr, 3), "Predictors": k, "Event rate": round(ev_rate, 3),
-        "\u03b1": alpha, "Power": round(power, 4),
-    })
+    if mode == "A Priori":
+        if var_denom > 0:
+            n_events = (norm.ppf(1 - alpha / 2) + norm.ppf(power)) ** 2 / var_denom
+            n_events = max(n_events, 10 * k)
+            n_total = int(np.ceil(n_events / ev_rate))
+        else:
+            n_total = 0
+            n_events = 0
+        expl = (f"Required N = {n_total} for Cox regression with {k} predictor(s) "
+                f"to detect HR = {hr:.2f} (SD = {sd_x:.1f}, R\u00b2 = {r2_x:.2f}) "
+                f"with \u03b1 = {alpha}, power = {power}, event rate = {ev_rate:.2f}. "
+                f"Events needed: {int(np.ceil(n_events))}.")
+        return _pack(mode, expl, None, {
+            "Test": "Cox Regression", "N": n_total, "Events": int(np.ceil(n_events)),
+            "HR": round(hr, 3), "Predictors": k, "Event rate": round(ev_rate, 3),
+            "\u03b1": alpha, "Power": round(power, 4),
+        })
+    elif mode == "Post Hoc":
+        n_total = p.get("n_total", 0)
+        n_events = n_total * ev_rate
+        if var_denom > 0 and n_events > 0:
+            ncp = np.sqrt(var_denom * n_events)
+            z_val = ncp - norm.ppf(1 - alpha / 2)
+            power_out = float(norm.cdf(z_val))
+        else:
+            power_out = 0
+        expl = (f"Post-hoc power for Cox regression with N = {n_total}, "
+                f"HR = {hr:.2f}, events = {int(n_events)}, \u03b1 = {alpha}.")
+        return _pack(mode, expl, None, {
+            "Test": "Cox Regression", "N": n_total, "Events": int(n_events),
+            "HR": round(hr, 3), "\u03b1": alpha, "Power": round(power_out, 4),
+        })
+    elif mode == "Sensitivity":
+        n_total = p.get("n_total", 0)
+        n_events = n_total * ev_rate
+        if n_events > 0 and sd_x > 0:
+            z_req = norm.ppf(1 - alpha / 2) + norm.ppf(power)
+            hr_min = np.exp(z_req / (sd_x * np.sqrt(n_events * (1 - r2_x))))
+        else:
+            hr_min = None
+        expl = (f"Min detectable HR for Cox regression with N = {n_total}, "
+                f"events = {int(n_events)}, \u03b1 = {alpha}, power = {power}.")
+        return _pack(mode, expl, None, {
+            "Test": "Cox Regression", "N": n_total, "Events": int(n_events),
+            "HR (min detectable)": round(hr_min, 4) if hr_min else "\u2014",
+            "\u03b1": alpha, "Power": round(power, 4),
+        })
+    else:  # Criterion
+        n_total = p.get("n_total", 0)
+        n_events = n_total * ev_rate
+        if var_denom > 0 and n_events > 0:
+            ncp = np.sqrt(var_denom * n_events)
+            z_a = ncp - norm.ppf(power)
+            alpha_req = 2 * norm.cdf(-z_a)
+            alpha_req = max(min(alpha_req, 0.5), 1e-6)
+        else:
+            alpha_req = 0.5
+        expl = (f"Required \u03b1 for Cox regression with N = {n_total}, "
+                f"HR = {hr:.2f}, power = {power}.")
+        return _pack(mode, expl, None, {
+            "Test": "Cox Regression", "N": n_total,
+            "\u03b1 (required)": round(alpha_req, 4), "Power": round(power, 4),
+        })
 
 
 _t("cox", label="Cox Proportional Hazards",
@@ -761,21 +1106,79 @@ def _equiv(mode, p):
             p_bar = (p1_eq + p2_eq) / 2
             se = np.sqrt(2 * p_bar * (1 - p_bar)) if 0 < p_bar < 1 else 1
             es_e = d_e / se if se > 0 else 0
-            n1 = int(np.ceil(NormalIndPower().solve_power(
-                effect_size=es_e, alpha=alpha, power=power,
-                ratio=ratio, alternative="larger")))
-            n2 = int(np.ceil(n1 * ratio))
-            n_total = n1 + n2
-            expl = (f"Required N = {n_total} (n\u2081 = {n1}, n\u2082 = {n2}) for TOST "
-                    f"with margin = {margin:.2f}, expected proportions "
-                    f"p\u2081 = {p1_eq:.3f}, p\u2082 = {p2_eq:.3f}, "
-                    f"\u03b1 = {alpha}, power = {power}.")
-            return _pack(mode, expl, None, {
-                "Test": "Equivalence (TOST, Proportion)", "N": n_total,
-                "n\u2081": n1, "n\u2082": n2, "Margin": margin,
-                "p\u2081": p1_eq, "p\u2082": p2_eq,
-                "\u03b1": alpha, "Power": round(power, 4),
-            })
+            if mode == "A Priori":
+                n1 = int(np.ceil(NormalIndPower().solve_power(
+                    effect_size=es_e, alpha=alpha, power=power,
+                    ratio=ratio, alternative="larger")))
+                n2 = int(np.ceil(n1 * ratio))
+                n_total = n1 + n2
+                expl = (f"Required N = {n_total} (n\u2081 = {n1}, n\u2082 = {n2}) for TOST "
+                        f"with margin = {margin:.2f}, expected proportions "
+                        f"p\u2081 = {p1_eq:.3f}, p\u2082 = {p2_eq:.3f}, "
+                        f"\u03b1 = {alpha}, power = {power}.")
+                return _pack(mode, expl, None, {
+                    "Test": "Equivalence (TOST, Proportion)", "N": n_total,
+                    "n\u2081": n1, "n\u2082": n2, "Margin": margin,
+                    "p\u2081": p1_eq, "p\u2082": p2_eq,
+                    "\u03b1": alpha, "Power": round(power, 4),
+                })
+            elif mode == "Post Hoc":
+                n_total = p.get("n_total", 0)
+                n1 = int(np.ceil(n_total / (1 + ratio))) if ratio > 0 else n_total // 2
+                if es_e > 0 and n1 > 0:
+                    power_out = NormalIndPower().solve_power(
+                        effect_size=es_e, nobs1=n1, alpha=alpha,
+                        ratio=ratio, alternative="larger")
+                else:
+                    power_out = 0
+                expl = (f"Post-hoc power for TOST with N = {n_total}, "
+                        f"margin = {margin:.2f}, p\u2081 = {p1_eq:.3f}, p\u2082 = {p2_eq:.3f}, "
+                        f"\u03b1 = {alpha}.")
+                return _pack(mode, expl, None, {
+                    "Test": "Equivalence (TOST, Proportion)", "N": n_total,
+                    "Margin": margin, "\u03b1": alpha, "Power": round(power_out, 4),
+                })
+            elif mode == "Sensitivity":
+                n_total = p.get("n_total", 0)
+                n1 = int(np.ceil(n_total / (1 + ratio))) if ratio > 0 else n_total // 2
+                if n1 > 0:
+                    es_min = NormalIndPower().solve_power(
+                        nobs1=n1, alpha=alpha, power=power,
+                        ratio=ratio, alternative="larger")
+                    margin_min = d_prop + es_min * se if se > 0 else None
+                else:
+                    margin_min = None
+                expl = (f"Min detectable equivalence margin for TOST with N = {n_total}, "
+                        f"\u03b1 = {alpha}, power = {power}.")
+                return _pack(mode, expl, None, {
+                    "Test": "Equivalence (TOST, Proportion)", "N": n_total,
+                    "Margin (min)": round(margin_min, 4) if margin_min else "\u2014",
+                    "\u03b1": alpha, "Power": round(power, 4),
+                })
+            else:  # Criterion
+                n_total = p.get("n_total", 0)
+                n1 = int(np.ceil(n_total / (1 + ratio))) if ratio > 0 else n_total // 2
+                if es_e > 0 and n1 > 0:
+                    from scipy.optimize import brentq
+                    def _f(a):
+                        return NormalIndPower().solve_power(
+                            effect_size=es_e, nobs1=n1, alpha=a,
+                            ratio=ratio, alternative="larger") - power
+                    try:
+                        if _f(1e-6) * _f(0.5) < 0:
+                            alpha_req = brentq(_f, 1e-6, 0.5)
+                        else:
+                            alpha_req = 0.05
+                    except Exception:
+                        alpha_req = 0.05
+                else:
+                    alpha_req = 0.5
+                expl = (f"Required \u03b1 for TOST with N = {n_total}, "
+                        f"margin = {margin:.2f}, power = {power}.")
+                return _pack(mode, expl, None, {
+                    "Test": "Equivalence (TOST, Proportion)", "N": n_total,
+                    "\u03b1 (required)": round(alpha_req, 4), "Power": round(power, 4),
+                })
         return _pack(mode, "Margin too small for proportion equivalence.", None, {
             "Test": "Equivalence (TOST, Proportion)", "N": 0,
             "Margin": margin, "\u03b1": alpha, "Power": round(power, 4),
@@ -786,11 +1189,69 @@ def _equiv(mode, p):
         d_e = margin - abs(exp_diff)
         if d_e > 0:
             es_e = d_e / sd
-            n1 = int(np.ceil(NormalIndPower().solve_power(
-                effect_size=es_e, alpha=alpha, power=power,
-                ratio=ratio, alternative="larger")))
-            n2 = int(np.ceil(n1 * ratio))
-            n_total = n1 + n2
+            if mode == "A Priori":
+                n1 = int(np.ceil(NormalIndPower().solve_power(
+                    effect_size=es_e, alpha=alpha, power=power,
+                    ratio=ratio, alternative="larger")))
+                n2 = int(np.ceil(n1 * ratio))
+                n_total = n1 + n2
+            elif mode == "Post Hoc":
+                n_total = p.get("n_total", 0)
+                n1 = int(np.ceil(n_total / (1 + ratio))) if ratio > 0 else n_total // 2
+                if es_e > 0 and n1 > 0:
+                    power_out = NormalIndPower().solve_power(
+                        effect_size=es_e, nobs1=n1, alpha=alpha,
+                        ratio=ratio, alternative="larger")
+                else:
+                    power_out = 0
+                expl = (f"Post-hoc power for TOST with N = {n_total}, "
+                        f"margin = {margin:.2f}, diff = {exp_diff:.2f}, SD = {sd:.1f}, "
+                        f"\u03b1 = {alpha}.")
+                return _pack(mode, expl, None, {
+                    "Test": "Equivalence (TOST)", "N": n_total,
+                    "Margin": margin, "\u03b1": alpha, "Power": round(power_out, 4),
+                })
+            elif mode == "Sensitivity":
+                n_total = p.get("n_total", 0)
+                n1 = int(np.ceil(n_total / (1 + ratio))) if ratio > 0 else n_total // 2
+                if n1 > 0:
+                    es_min = NormalIndPower().solve_power(
+                        nobs1=n1, alpha=alpha, power=power,
+                        ratio=ratio, alternative="larger")
+                    margin_min = abs(exp_diff) + es_min * sd
+                else:
+                    margin_min = None
+                expl = (f"Min detectable equivalence margin for TOST with N = {n_total}, "
+                        f"\u03b1 = {alpha}, power = {power}.")
+                return _pack(mode, expl, None, {
+                    "Test": "Equivalence (TOST)", "N": n_total,
+                    "Margin (min)": round(margin_min, 4) if margin_min else "\u2014",
+                    "\u03b1": alpha, "Power": round(power, 4),
+                })
+            else:  # Criterion
+                n_total = p.get("n_total", 0)
+                n1 = int(np.ceil(n_total / (1 + ratio))) if ratio > 0 else n_total // 2
+                if es_e > 0 and n1 > 0:
+                    from scipy.optimize import brentq
+                    def _f(a):
+                        return NormalIndPower().solve_power(
+                            effect_size=es_e, nobs1=n1, alpha=a,
+                            ratio=ratio, alternative="larger") - power
+                    try:
+                        if _f(1e-6) * _f(0.5) < 0:
+                            alpha_req = brentq(_f, 1e-6, 0.5)
+                        else:
+                            alpha_req = 0.05
+                    except Exception:
+                        alpha_req = 0.05
+                else:
+                    alpha_req = 0.5
+                expl = (f"Required \u03b1 for TOST with N = {n_total}, "
+                        f"margin = {margin:.2f}, power = {power}.")
+                return _pack(mode, expl, None, {
+                    "Test": "Equivalence (TOST)", "N": n_total,
+                    "\u03b1 (required)": round(alpha_req, 4), "Power": round(power, 4),
+                })
         else:
             n_total, n1, n2 = 0, 0, 0
         expl = (f"Required N = {n_total} (n\u2081 = {n1}, n\u2082 = {n2}) for TOST "
@@ -835,21 +1296,88 @@ def _rm_anova(mode, p):
     f_eff, alpha, power = p["effect_size"], p["alpha"], p["power"]
     k, m, rho, eps = p["k"], p["m"], p["rho"], p["epsilon"]
     solver = FTestAnovaPower()
-    n_base = solver.solve_power(effect_size=f_eff, alpha=alpha, power=power, k_groups=k)
     deff = (1 + (m - 1) * rho) / m
-    n_adj = int(np.ceil(n_base * deff * k / (k * eps * (m - 1) / (m * (k - 1)))))
-    n_adj = max(n_adj, int(np.ceil(n_base)))
-    n_total = n_adj * k
-    expl = (f"Required n = {n_adj} per group ({k} groups, N = {n_total}) for RM-ANOVA "
-            f"with {m} measurements, \u03c1 = {rho:.2f}, \u03b5 = {eps:.2f}, "
-            f"Cohen\u2019s f = {f_eff:.3f}, \u03b1 = {alpha}, power = {power}.")
-    return _pack(mode, expl, None, {
-        "Test": "Repeated-Measures ANOVA", "Groups": k, "Measurements": m,
-        "Per group (n)": n_adj, "N": n_total,
-        "\u03c1": round(rho, 3), "\u03b5": round(eps, 3),
-        "Cohen\u2019s f": round(f_eff, 4), "\u03b1": alpha,
-        "Power": round(power, 4),
-    })
+    k_adj = max(int(np.ceil(k * eps)), 2)
+    if mode == "A Priori":
+        n_cell = int(np.ceil(solver.solve_power(
+            effect_size=f_eff, alpha=alpha, power=power, k_groups=k_adj)))
+        n_adj = int(np.ceil(n_cell * deff))
+        n_adj = max(n_adj, 2)
+        n_total = n_adj * k
+        expl = (f"Required n = {n_adj} per group ({k} groups, N = {n_total}) for RM-ANOVA "
+                f"with {m} measurements, \u03c1 = {rho:.2f}, \u03b5 = {eps:.2f}, "
+                f"DEFF = {deff:.3f}, Cohen\u2019s f = {f_eff:.3f}, \u03b1 = {alpha}, power = {power}.")
+        return _pack(mode, expl, None, {
+            "Test": "Repeated-Measures ANOVA", "Groups": k, "Measurements": m,
+            "Per group (n)": n_adj, "N": n_total,
+            "\u03c1": round(rho, 3), "\u03b5": round(eps, 3),
+            "DEFF": round(deff, 3),
+            "Cohen\u2019s f": round(f_eff, 4), "\u03b1": alpha,
+            "Power": round(power, 4),
+        })
+    elif mode == "Post Hoc":
+        n_adj = p.get("n_total", 0)
+        n_total = n_adj * k
+        if f_eff > 0 and n_adj > 0:
+            n_indep = n_adj * eps * m / deff
+            n_indep = max(n_indep, k_adj + 1)
+            power_out = solver.solve_power(
+                effect_size=f_eff, nobs=n_indep, alpha=alpha, k_groups=k_adj)
+        else:
+            power_out = 0
+        expl = (f"Post-hoc power for RM-ANOVA with {k} groups, "
+                f"n = {n_adj}/group (N = {n_total}), f = {f_eff:.3f}, \u03b1 = {alpha}.")
+        return _pack(mode, expl, None, {
+            "Test": "Repeated-Measures ANOVA", "Groups": k, "Measurements": m,
+            "Per group (n)": n_adj, "N": n_total,
+            "\u03c1": round(rho, 3), "\u03b5": round(eps, 3),
+            "Cohen\u2019s f": round(f_eff, 4), "\u03b1": alpha,
+            "Power": round(power_out, 4),
+        })
+    elif mode == "Sensitivity":
+        n_adj = p.get("n_total", 0)
+        n_total = n_adj * k
+        if n_adj > 0 and k_adj > 0:
+            n_indep = n_adj * eps * m / deff
+            n_indep = max(n_indep, k_adj + 1)
+            f_min = solver.solve_power(
+                nobs=n_indep, alpha=alpha, power=power, k_groups=k_adj)
+        else:
+            f_min = None
+        expl = (f"Min detectable Cohen\u2019s f for RM-ANOVA with {k} groups, "
+                f"n = {n_adj}/group, \u03b1 = {alpha}, power = {power}.")
+        return _pack(mode, expl, None, {
+            "Test": "Repeated-Measures ANOVA", "Groups": k, "Measurements": m,
+            "Per group (n)": n_adj, "N": n_total,
+            "f (min detectable)": round(f_min, 4) if f_min else "\u2014",
+            "\u03b1": alpha, "Power": round(power, 4),
+        })
+    else:  # Criterion
+        n_adj = p.get("n_total", 0)
+        n_total = n_adj * k
+        if f_eff > 0 and n_adj > 0:
+            n_indep = n_adj * eps * m / deff
+            n_indep = max(n_indep, k_adj + 1)
+            from scipy.optimize import brentq
+            def _f(a):
+                return solver.solve_power(
+                    effect_size=f_eff, nobs=n_indep, alpha=a, k_groups=k_adj) - power
+            try:
+                if _f(1e-6) * _f(0.5) < 0:
+                    alpha_req = brentq(_f, 1e-6, 0.5)
+                else:
+                    alpha_req = 0.05
+            except Exception:
+                alpha_req = 0.05
+        else:
+            alpha_req = 0.5
+        expl = (f"Required \u03b1 for RM-ANOVA with {k} groups, "
+                f"n = {n_adj}/group, f = {f_eff:.3f}, power = {power}.")
+        return _pack(mode, expl, None, {
+            "Test": "Repeated-Measures ANOVA", "Groups": k,
+            "Per group (n)": n_adj, "N": n_total,
+            "\u03b1 (required)": round(alpha_req, 4), "Power": round(power, 4),
+        })
 
 
 _t("rm_anova", label="Repeated-Measures ANOVA",
@@ -879,18 +1407,75 @@ def _twoway_anova(mode, p):
     else:
         f_use, k_use = p["f_ab"], rows * cols
     solver = FTestAnovaPower()
-    n_cell = int(np.ceil(solver.solve_power(effect_size=f_use, alpha=alpha,
-                                            power=power, k_groups=k_use)))
-    n_total = n_cell * rows * cols
-    expl = (f"Required n = {n_cell} per cell ({rows}\u00d7{cols} design, "
-            f"N = {n_total}) for two-way ANOVA focus on {focus}, "
-            f"Cohen\u2019s f = {f_use:.3f}, \u03b1 = {alpha}, power = {power}.")
-    return _pack(mode, expl, None, {
-        "Test": "Two-Way ANOVA", "Design": f"{rows}\u00d7{cols}",
-        "Focus": focus, "Per cell (n)": n_cell, "N": n_total,
-        "Cohen\u2019s f": round(f_use, 4), "\u03b1": alpha,
-        "Power": round(power, 4),
-    })
+    if mode == "A Priori":
+        n_cell = int(np.ceil(solver.solve_power(effect_size=f_use, alpha=alpha,
+                                                power=power, k_groups=k_use)))
+        n_total = n_cell * rows * cols
+        expl = (f"Required n = {n_cell} per cell ({rows}\u00d7{cols} design, "
+                f"N = {n_total}) for two-way ANOVA focus on {focus}, "
+                f"Cohen\u2019s f = {f_use:.3f}, \u03b1 = {alpha}, power = {power}.")
+        return _pack(mode, expl, None, {
+            "Test": "Two-Way ANOVA", "Design": f"{rows}\u00d7{cols}",
+            "Focus": focus, "Per cell (n)": n_cell, "N": n_total,
+            "Cohen\u2019s f": round(f_use, 4), "\u03b1": alpha,
+            "Power": round(power, 4),
+        })
+    elif mode == "Post Hoc":
+        n_cell = p.get("n_total", 0)
+        n_total = n_cell * rows * cols
+        if f_use > 0 and n_cell > 0:
+            power_out = solver.solve_power(
+                effect_size=f_use, nobs=n_cell, alpha=alpha, k_groups=k_use)
+        else:
+            power_out = 0
+        expl = (f"Post-hoc power for two-way ANOVA ({rows}\u00d7{cols}), "
+                f"n = {n_cell}/cell, focus = {focus}, f = {f_use:.3f}, \u03b1 = {alpha}.")
+        return _pack(mode, expl, None, {
+            "Test": "Two-Way ANOVA", "Design": f"{rows}\u00d7{cols}",
+            "Focus": focus, "Per cell (n)": n_cell, "N": n_total,
+            "Cohen\u2019s f": round(f_use, 4), "\u03b1": alpha,
+            "Power": round(power_out, 4),
+        })
+    elif mode == "Sensitivity":
+        n_cell = p.get("n_total", 0)
+        n_total = n_cell * rows * cols
+        if n_cell > 0 and k_use > 0:
+            f_min = solver.solve_power(
+                nobs=n_cell, alpha=alpha, power=power, k_groups=k_use)
+        else:
+            f_min = None
+        expl = (f"Min detectable Cohen\u2019s f for two-way ANOVA ({rows}\u00d7{cols}), "
+                f"n = {n_cell}/cell, focus = {focus}, \u03b1 = {alpha}, power = {power}.")
+        return _pack(mode, expl, None, {
+            "Test": "Two-Way ANOVA", "Design": f"{rows}\u00d7{cols}",
+            "Focus": focus, "Per cell (n)": n_cell, "N": n_total,
+            "f (min detectable)": round(f_min, 4) if f_min else "\u2014",
+            "\u03b1": alpha, "Power": round(power, 4),
+        })
+    else:  # Criterion
+        n_cell = p.get("n_total", 0)
+        n_total = n_cell * rows * cols
+        if f_use > 0 and n_cell > 0:
+            from scipy.optimize import brentq
+            def _f(a):
+                return solver.solve_power(
+                    effect_size=f_use, nobs=n_cell, alpha=a, k_groups=k_use) - power
+            try:
+                if _f(1e-6) * _f(0.5) < 0:
+                    alpha_req = brentq(_f, 1e-6, 0.5)
+                else:
+                    alpha_req = 0.05
+            except Exception:
+                alpha_req = 0.05
+        else:
+            alpha_req = 0.5
+        expl = (f"Required \u03b1 for two-way ANOVA ({rows}\u00d7{cols}), "
+                f"n = {n_cell}/cell, focus = {focus}, f = {f_use:.3f}, power = {power}.")
+        return _pack(mode, expl, None, {
+            "Test": "Two-Way ANOVA", "Design": f"{rows}\u00d7{cols}",
+            "Focus": focus, "Per cell (n)": n_cell, "N": n_total,
+            "\u03b1 (required)": round(alpha_req, 4), "Power": round(power, 4),
+        })
 
 
 _t("twoway_anova", label="Two-Way ANOVA",
@@ -921,20 +1506,65 @@ def _roc_auc(mode, p):
     alpha, power = p["alpha"], p["power"]
     v_auc = auc * (1 - auc) + (ratio - 1) * (auc / (2 - auc) - auc ** 2) / (1 + ratio)
     delta = auc - null_auc
-    if delta > 0:
-        n_cases = int(np.ceil((norm.ppf(1 - alpha / 2) + norm.ppf(power)) ** 2 * v_auc / delta ** 2))
-        n_controls = int(np.ceil(n_cases * ratio))
-    else:
-        n_cases, n_controls = 0, 0
-    n_total = n_cases + n_controls
-    expl = (f"Required N = {n_total} (cases = {n_cases}, controls = {n_controls}) for "
-            f"ROC/AUC to detect AUC = {auc:.3f} (null = {null_auc:.1f}) "
-            f"with case:control ratio = {ratio:.2f}, \u03b1 = {alpha}, power = {power}.")
-    return _pack(mode, expl, None, {
-        "Test": "ROC / AUC", "Cases": n_cases, "Controls": n_controls,
-        "N": n_total, "AUC": round(auc, 4), "Null AUC": null_auc,
-        "\u03b1": alpha, "Power": round(power, 4),
-    })
+    if mode == "A Priori":
+        if delta > 0:
+            n_cases = int(np.ceil((norm.ppf(1 - alpha / 2) + norm.ppf(power)) ** 2 * v_auc / delta ** 2))
+            n_controls = int(np.ceil(n_cases * ratio))
+        else:
+            n_cases, n_controls = 0, 0
+        n_total = n_cases + n_controls
+        expl = (f"Required N = {n_total} (cases = {n_cases}, controls = {n_controls}) for "
+                f"ROC/AUC to detect AUC = {auc:.3f} (null = {null_auc:.1f}) "
+                f"with case:control ratio = {ratio:.2f}, \u03b1 = {alpha}, power = {power}.")
+        return _pack(mode, expl, None, {
+            "Test": "ROC / AUC", "Cases": n_cases, "Controls": n_controls,
+            "N": n_total, "AUC": round(auc, 4), "Null AUC": null_auc,
+            "\u03b1": alpha, "Power": round(power, 4),
+        })
+    elif mode == "Post Hoc":
+        n_total = p.get("n_total", 0)
+        n_cases = int(np.ceil(n_total / (1 + ratio))) if ratio > 0 else n_total // 2
+        if delta > 0 and v_auc > 0 and n_cases > 0:
+            z_val = delta * np.sqrt(n_cases / v_auc) - norm.ppf(1 - alpha / 2)
+            power_out = float(norm.cdf(z_val))
+        else:
+            power_out = 0
+        expl = (f"Post-hoc power for ROC/AUC with N = {n_total}, "
+                f"AUC = {auc:.3f}, \u03b1 = {alpha}.")
+        return _pack(mode, expl, None, {
+            "Test": "ROC / AUC", "N": n_total, "AUC": round(auc, 4),
+            "\u03b1": alpha, "Power": round(power_out, 4),
+        })
+    elif mode == "Sensitivity":
+        n_total = p.get("n_total", 0)
+        n_cases = int(np.ceil(n_total / (1 + ratio))) if ratio > 0 else n_total // 2
+        if n_cases > 0 and v_auc > 0:
+            delta_min = (norm.ppf(1 - alpha / 2) + norm.ppf(power)) * np.sqrt(v_auc / n_cases)
+            auc_min = null_auc + delta_min
+        else:
+            auc_min = None
+        expl = (f"Min detectable AUC for ROC analysis with N = {n_total}, "
+                f"\u03b1 = {alpha}, power = {power}.")
+        return _pack(mode, expl, None, {
+            "Test": "ROC / AUC", "N": n_total,
+            "AUC (min detectable)": round(auc_min, 4) if auc_min else "\u2014",
+            "\u03b1": alpha, "Power": round(power, 4),
+        })
+    else:  # Criterion
+        n_total = p.get("n_total", 0)
+        n_cases = int(np.ceil(n_total / (1 + ratio))) if ratio > 0 else n_total // 2
+        if delta > 0 and v_auc > 0 and n_cases > 0:
+            z_a = delta * np.sqrt(n_cases / v_auc) - norm.ppf(power)
+            alpha_req = 2 * norm.cdf(-z_a)
+            alpha_req = max(min(alpha_req, 0.5), 1e-6)
+        else:
+            alpha_req = 0.5
+        expl = (f"Required \u03b1 for ROC/AUC with N = {n_total}, "
+                f"AUC = {auc:.3f}, power = {power}.")
+        return _pack(mode, expl, None, {
+            "Test": "ROC / AUC", "N": n_total,
+            "\u03b1 (required)": round(alpha_req, 4), "Power": round(power, 4),
+        })
 
 
 _t("roc_auc", label="ROC / AUC Analysis",
@@ -954,20 +1584,66 @@ def _kappa(mode, p):
     raters, cats = p["raters"], p["categories"]
     alpha, power = p["alpha"], p["power"]
     dk = kappa - null_kappa
-    if dk > 0:
-        n = int(np.ceil((norm.ppf(1 - alpha / 2) + norm.ppf(power)) ** 2 *
-                        null_kappa * (1 - null_kappa) / dk ** 2))
-        n = max(n, raters * cats * 5)
-    else:
-        n = 0
-    expl = (f"Required N = {n} for Cohen\u2019s \u03ba with {raters} rater(s), "
-            f"{cats} categories, expected \u03ba = {kappa:.3f}, null \u03ba = {null_kappa:.2f}, "
-            f"\u03b1 = {alpha}, power = {power}.")
-    return _pack(mode, expl, None, {
-        "Test": "Cohen\u2019s Kappa", "N": n, "Raters": raters, "Categories": cats,
-        "\u03ba": round(kappa, 4), "Null \u03ba": round(null_kappa, 4),
-        "\u03b1": alpha, "Power": round(power, 4),
-    })
+    if mode == "A Priori":
+        if dk > 0:
+            n = int(np.ceil((norm.ppf(1 - alpha / 2) + norm.ppf(power)) ** 2 *
+                            null_kappa * (1 - null_kappa) / dk ** 2))
+            n = max(n, raters * cats * 5)
+        else:
+            n = 0
+        expl = (f"Required N = {n} for Cohen\u2019s \u03ba with {raters} rater(s), "
+                f"{cats} categories, expected \u03ba = {kappa:.3f}, null \u03ba = {null_kappa:.2f}, "
+                f"\u03b1 = {alpha}, power = {power}.")
+        return _pack(mode, expl, None, {
+            "Test": "Cohen\u2019s Kappa", "N": n, "Raters": raters, "Categories": cats,
+            "\u03ba": round(kappa, 4), "Null \u03ba": round(null_kappa, 4),
+            "\u03b1": alpha, "Power": round(power, 4),
+        })
+    elif mode == "Post Hoc":
+        n = p.get("n_total", 0)
+        nk = null_kappa * (1 - null_kappa)
+        if dk > 0 and nk > 0 and n > 0:
+            z_val = dk * np.sqrt(n / nk) - norm.ppf(1 - alpha / 2)
+            power_out = float(norm.cdf(z_val))
+        else:
+            power_out = 0
+        expl = (f"Post-hoc power for Cohen\u2019s \u03ba with N = {n}, "
+                f"\u03ba = {kappa:.3f}, null \u03ba = {null_kappa:.2f}, \u03b1 = {alpha}.")
+        return _pack(mode, expl, None, {
+            "Test": "Cohen\u2019s Kappa", "N": n, "Raters": raters, "Categories": cats,
+            "\u03ba": round(kappa, 4), "Null \u03ba": round(null_kappa, 4),
+            "\u03b1": alpha, "Power": round(power_out, 4),
+        })
+    elif mode == "Sensitivity":
+        n = p.get("n_total", 0)
+        nk = null_kappa * (1 - null_kappa)
+        if nk > 0 and n > 0:
+            dk_min = (norm.ppf(1 - alpha / 2) + norm.ppf(power)) * np.sqrt(nk / n)
+            kappa_min = null_kappa + dk_min
+        else:
+            kappa_min = None
+        expl = (f"Min detectable \u03ba for Cohen\u2019s \u03ba with N = {n}, "
+                f"\u03b1 = {alpha}, power = {power}.")
+        return _pack(mode, expl, None, {
+            "Test": "Cohen\u2019s Kappa", "N": n, "Raters": raters, "Categories": cats,
+            "\u03ba (min detectable)": round(kappa_min, 4) if kappa_min else "\u2014",
+            "\u03b1": alpha, "Power": round(power, 4),
+        })
+    else:  # Criterion
+        n = p.get("n_total", 0)
+        nk = null_kappa * (1 - null_kappa)
+        if dk > 0 and nk > 0 and n > 0:
+            z_a = dk * np.sqrt(n / nk) - norm.ppf(power)
+            alpha_req = 2 * norm.cdf(-z_a)
+            alpha_req = max(min(alpha_req, 0.5), 1e-6)
+        else:
+            alpha_req = 0.5
+        expl = (f"Required \u03b1 for Cohen\u2019s \u03ba with N = {n}, "
+                f"\u03ba = {kappa:.3f}, power = {power}.")
+        return _pack(mode, expl, None, {
+            "Test": "Cohen\u2019s Kappa", "N": n,
+            "\u03b1 (required)": round(alpha_req, 4), "Power": round(power, 4),
+        })
 
 
 _t("kappa", label="Cohen\u2019s Kappa (Agreement)",
@@ -991,23 +1667,82 @@ def _cluster_rct(mode, p):
     ratio = p.get("ratio", 1.0)
     deff = 1 + (cm - 1) * icc
     solver = TTestIndPower()
-    n1_ind = int(np.ceil(solver.solve_power(effect_size=d, alpha=alpha, power=power,
-                                            ratio=ratio, alternative=p["alternative"])))
-    n1 = int(np.ceil(n1_ind * deff))
-    n1 = int(np.ceil(n1 / cm)) * cm
-    n2 = int(np.ceil(n1 * ratio))
-    n_total = n1 + n2
-    c1 = int(np.ceil(n1 / cm))
-    c2 = int(np.ceil(n2 / cm))
-    expl = (f"Required N = {n_total} ({c1}+{c2} clusters, m = {cm}, ICC = {icc:.3f}, "
-            f"DEFF = {deff:.2f}) for cluster RCT to detect d = {d:.3f}, "
-            f"\u03b1 = {alpha}, power = {power}.")
-    return _pack(mode, expl, None, {
-        "Test": "Cluster RCT", "N": n_total, "Clusters": f"{c1}+{c2}",
-        "Cluster size": cm, "ICC": round(icc, 4), "DEFF": round(deff, 3),
-        "Cohen\u2019s d": round(d, 4), "\u03b1": alpha,
-        "Power": round(power, 4),
-    })
+    if mode == "A Priori":
+        n1_ind = int(np.ceil(solver.solve_power(effect_size=d, alpha=alpha, power=power,
+                                                ratio=ratio, alternative=p["alternative"])))
+        n1 = int(np.ceil(n1_ind * deff))
+        n1 = int(np.ceil(n1 / cm)) * cm
+        n2 = int(np.ceil(n1 * ratio))
+        n_total = n1 + n2
+        c1 = int(np.ceil(n1 / cm))
+        c2 = int(np.ceil(n2 / cm))
+        expl = (f"Required N = {n_total} ({c1}+{c2} clusters, m = {cm}, ICC = {icc:.3f}, "
+                f"DEFF = {deff:.2f}) for cluster RCT to detect d = {d:.3f}, "
+                f"\u03b1 = {alpha}, power = {power}.")
+        return _pack(mode, expl, None, {
+            "Test": "Cluster RCT", "N": n_total, "Clusters": f"{c1}+{c2}",
+            "Cluster size": cm, "ICC": round(icc, 4), "DEFF": round(deff, 3),
+            "Cohen\u2019s d": round(d, 4), "\u03b1": alpha,
+            "Power": round(power, 4),
+        })
+    elif mode == "Post Hoc":
+        n_total = p.get("n_total", 0)
+        n1 = int(np.ceil(n_total / (1 + ratio))) if ratio > 0 else n_total // 2
+        n_ind = n1 / deff
+        if d > 0 and n_ind > 1:
+            power_out = solver.solve_power(
+                effect_size=d, nobs1=n_ind, alpha=alpha,
+                ratio=ratio, alternative=p["alternative"])
+        else:
+            power_out = 0
+        expl = (f"Post-hoc power for cluster RCT with N = {n_total}, "
+                f"DEFF = {deff:.2f}, d = {d:.3f}, \u03b1 = {alpha}.")
+        return _pack(mode, expl, None, {
+            "Test": "Cluster RCT", "N": n_total, "DEFF": round(deff, 3),
+            "\u03b1": alpha, "Power": round(power_out, 4),
+        })
+    elif mode == "Sensitivity":
+        n_total = p.get("n_total", 0)
+        n1 = int(np.ceil(n_total / (1 + ratio))) if ratio > 0 else n_total // 2
+        n_ind = n1 / deff
+        if n_ind > 1:
+            d_min = solver.solve_power(
+                nobs1=n_ind, alpha=alpha, power=power,
+                ratio=ratio, alternative=p["alternative"])
+        else:
+            d_min = None
+        expl = (f"Min detectable Cohen\u2019s d for cluster RCT with N = {n_total}, "
+                f"DEFF = {deff:.2f}, \u03b1 = {alpha}, power = {power}.")
+        return _pack(mode, expl, None, {
+            "Test": "Cluster RCT", "N": n_total, "DEFF": round(deff, 3),
+            "d (min detectable)": round(d_min, 4) if d_min else "\u2014",
+            "\u03b1": alpha, "Power": round(power, 4),
+        })
+    else:  # Criterion
+        n_total = p.get("n_total", 0)
+        n1 = int(np.ceil(n_total / (1 + ratio))) if ratio > 0 else n_total // 2
+        n_ind = n1 / deff
+        if d > 0 and n_ind > 1:
+            from scipy.optimize import brentq
+            def _f(a):
+                return solver.solve_power(
+                    effect_size=d, nobs1=n_ind, alpha=a,
+                    ratio=ratio, alternative=p["alternative"]) - power
+            try:
+                if _f(1e-6) * _f(0.5) < 0:
+                    alpha_req = brentq(_f, 1e-6, 0.5)
+                else:
+                    alpha_req = 0.05
+            except Exception:
+                alpha_req = 0.05
+        else:
+            alpha_req = 0.5
+        expl = (f"Required \u03b1 for cluster RCT with N = {n_total}, "
+                f"DEFF = {deff:.2f}, d = {d:.3f}, power = {power}.")
+        return _pack(mode, expl, None, {
+            "Test": "Cluster RCT", "N": n_total, "DEFF": round(deff, 3),
+            "\u03b1 (required)": round(alpha_req, 4), "Power": round(power, 4),
+        })
 
 
 _t("cluster_rct", label="Cluster Randomised Trial",
@@ -1027,31 +1762,66 @@ def _precision(mode, p):
     hw, cl = p["half_width"], p["conf_level"]
     ca = 1 - cl / 100
     ptype = p["param_type"]
-    if ptype == "Mean":
-        sd = p["sd"]
-        n_total = int(np.ceil((norm.ppf(1 - ca / 2) * sd / hw) ** 2))
-        n_total = max(n_total, 3)
-        for _ in range(20):
-            from scipy.stats import t as t_dist
-            tv = t_dist.ppf(1 - ca / 2, df=n_total - 1)
-            nn = int(np.ceil((tv * sd / hw) ** 2))
-            nn = max(nn, 3)
-            if nn == n_total:
-                break
-            n_total = nn
-        expl = (f"Required N = {n_total} for estimating a mean with "
-                f"{cl:.0f}% CI half-width = {hw:.2f}, \u03c3 = {sd:.2f}.")
-    else:
-        prop = p["prop"]
-        n_total = int(np.ceil(norm.ppf(1 - ca / 2) ** 2 * prop * (1 - prop) / hw ** 2))
-        n_total = max(n_total, 3)
-        expl = (f"Required N = {n_total} for estimating a proportion with "
-                f"{cl:.0f}% CI half-width = {hw:.2f}, p = {prop:.3f}.")
-    return _pack(mode, expl, None, {
-        "Test": "Precision / CI Width", "N": n_total,
-        "Parameter": ptype, "Half-width": hw,
-        "Confidence level": f"{cl:.0f}%", "\u03b1": round(ca, 4),
-    })
+    if mode == "A Priori":
+        if ptype == "Mean":
+            sd = p["sd"]
+            n_total = int(np.ceil((norm.ppf(1 - ca / 2) * sd / hw) ** 2))
+            n_total = max(n_total, 3)
+            for _ in range(20):
+                from scipy.stats import t as t_dist
+                tv = t_dist.ppf(1 - ca / 2, df=n_total - 1)
+                nn = int(np.ceil((tv * sd / hw) ** 2))
+                nn = max(nn, 3)
+                if nn == n_total:
+                    break
+                n_total = nn
+            expl = (f"Required N = {n_total} for estimating a mean with "
+                    f"{cl:.0f}% CI half-width = {hw:.2f}, \u03c3 = {sd:.2f}.")
+        else:
+            prop = p["prop"]
+            n_total = int(np.ceil(norm.ppf(1 - ca / 2) ** 2 * prop * (1 - prop) / hw ** 2))
+            n_total = max(n_total, 3)
+            expl = (f"Required N = {n_total} for estimating a proportion with "
+                    f"{cl:.0f}% CI half-width = {hw:.2f}, p = {prop:.3f}.")
+        return _pack(mode, expl, None, {
+            "Test": "Precision / CI Width", "N": n_total,
+            "Parameter": ptype, "Half-width": hw,
+            "Confidence level": f"{cl:.0f}%", "\u03b1": round(ca, 4),
+        })
+    elif mode == "Post Hoc":
+        n = p.get("n_total", 0)
+        if ptype == "Mean":
+            sd = p["sd"]
+            hw_actual = norm.ppf(1 - ca / 2) * sd / np.sqrt(n) if n > 0 else float("inf")
+        else:
+            prop = p["prop"]
+            hw_actual = norm.ppf(1 - ca / 2) * np.sqrt(prop * (1 - prop) / n) if n > 0 else float("inf")
+        expl = (f"Achieved CI half-width = {hw_actual:.4f} for N = {n}, "
+                f"{cl:.0f}% confidence, {ptype.lower()}.")
+        return _pack(mode, expl, None, {
+            "Test": "Precision / CI Width", "N": n, "Parameter": ptype,
+            "Achieved half-width": round(hw_actual, 4),
+            "Confidence level": f"{cl:.0f}%", "\u03b1": round(ca, 4),
+        })
+    elif mode == "Sensitivity":
+        n = p.get("n_total", 0)
+        if ptype == "Mean":
+            sd = p["sd"]
+            hw_min = norm.ppf(1 - ca / 2) * sd / np.sqrt(n) if n > 0 else float("inf")
+        else:
+            prop = p["prop"]
+            hw_min = norm.ppf(1 - ca / 2) * np.sqrt(prop * (1 - prop) / n) if n > 0 else float("inf")
+        expl = (f"Min achievable CI half-width = {hw_min:.4f} for N = {n}, "
+                f"{cl:.0f}% confidence, {ptype.lower()}.")
+        return _pack(mode, expl, None, {
+            "Test": "Precision / CI Width", "N": n, "Parameter": ptype,
+            "Min half-width": round(hw_min, 4),
+            "Confidence level": f"{cl:.0f}%", "\u03b1": round(ca, 4),
+        })
+    else:  # Criterion — not applicable for precision
+        return _pack(mode, "Criterion mode is not applicable for precision analysis.", None, {
+            "Test": "Precision / CI Width", "N": 0,
+        })
 
 
 _t("precision", label="Sample Size for Precision (CI Width)",
@@ -1077,27 +1847,53 @@ _t("precision", label="Sample Size for Precision (CI Width)",
 
 def _pilot(mode, p):
     method = p["method"]
-    if method == "Rule of thumb":
-        n = p.get("n_per_group", 12)
-    elif method == "Precision-based":
-        hw, cl = p["half_width"], p["conf_level"]
-        ca = 1 - cl / 100
-        if p["param_type"] == "Mean":
-            sd = p["sd"]
-            n = int(np.ceil((norm.ppf(1 - ca / 2) * sd / hw) ** 2))
+    if mode == "A Priori":
+        if method == "Rule of thumb":
+            n = p.get("n_per_group", 12)
+        elif method == "Precision-based":
+            hw, cl = p["half_width"], p["conf_level"]
+            ca = 1 - cl / 100
+            if p["param_type"] == "Mean":
+                sd = p["sd"]
+                n = int(np.ceil((norm.ppf(1 - ca / 2) * sd / hw) ** 2))
+            else:
+                prop = p["prop"]
+                n = int(np.ceil(norm.ppf(1 - ca / 2) ** 2 * prop * (1 - prop) / hw ** 2))
+            n = max(n, 5)
         else:
-            prop = p["prop"]
-            n = int(np.ceil(norm.ppf(1 - ca / 2) ** 2 * prop * (1 - prop) / hw ** 2))
-        n = max(n, 5)
-    else:
-        main_n = p["main_n"]
-        fraction = p["fraction"]
-        n = max(int(np.ceil(main_n * fraction)), 5)
-    expl = (f"Pilot study: N = {n} per group using '{method}' method. "
-            f"For estimating parameters for a future definitive trial.")
-    return _pack(mode, expl, None, {
-        "Test": "Pilot Study", "N per group": n, "Method": method,
-    })
+            main_n = p["main_n"]
+            fraction = p["fraction"]
+            n = max(int(np.ceil(main_n * fraction)), 5)
+        expl = (f"Pilot study: N = {n} per group using '{method}' method. "
+                f"For estimating parameters for a future definitive trial.")
+        return _pack(mode, expl, None, {
+            "Test": "Pilot Study", "N per group": n, "Method": method,
+        })
+    elif mode == "Post Hoc":
+        n = p.get("n_total", 0)
+        expl = (f"Pilot study with N = {n} per group. "
+                f"This provides preliminary estimates for a future definitive trial.")
+        return _pack(mode, expl, None, {
+            "Test": "Pilot Study", "N per group": n, "Method": method,
+        })
+    elif mode == "Sensitivity":
+        n = p.get("n_total", 0)
+        if p.get("param_type", "Mean") == "Mean" and method == "Precision-based":
+            hw = p.get("half_width", 0.5)
+            cl = p.get("conf_level", 95)
+            ca = 1 - cl / 100
+            sd = p.get("sd", 1.0)
+            hw_min = norm.ppf(1 - ca / 2) * sd / np.sqrt(n) if n > 0 else float("inf")
+            expl = (f"Min achievable half-width = {hw_min:.4f} for pilot N = {n}.")
+        else:
+            expl = (f"Pilot study sensitivity for N = {n} per group.")
+        return _pack(mode, expl, None, {
+            "Test": "Pilot Study", "N per group": n, "Method": method,
+        })
+    else:  # Criterion — not applicable for pilot
+        return _pack(mode, "Criterion mode is not applicable for pilot study planning.", None, {
+            "Test": "Pilot Study", "N per group": 0,
+        })
 
 
 _t("pilot", label="Pilot / Feasibility Study",
@@ -1143,17 +1939,64 @@ def _wilcoxon_sr(mode, p):
     p_prob, are = p["effect_size"], p["are"]
     d_wsr = np.sqrt(3) * (p_prob - 0.5) * 2
     alpha, power = p["alpha"], p["power"]
-    n_raw = NormalIndPower().solve_power(effect_size=abs(d_wsr), alpha=alpha,
-                                         power=power, alternative=p["alternative"])
-    n = int(np.ceil(n_raw / are))
-    expl = (f"Required n = {n} for Wilcoxon signed-rank test "
-            f"to detect Pr(pos) = {p_prob:.3f} with \u03b1 = {alpha}, "
-            f"power = {power}, ARE = {are:.3f}.")
-    return _pack(mode, expl, None, {
-        "Test": "Wilcoxon Signed-Rank", "n": n,
-        "Pr(pos)": round(p_prob, 4), "ARE": round(are, 4),
-        "\u03b1": alpha, "Power": round(power, 4),
-    })
+    if mode == "A Priori":
+        n_raw = NormalIndPower().solve_power(effect_size=abs(d_wsr), alpha=alpha,
+                                             power=power, alternative=p["alternative"])
+        n = int(np.ceil(n_raw / are))
+        expl = (f"Required n = {n} for Wilcoxon signed-rank test "
+                f"to detect Pr(pos) = {p_prob:.3f} with \u03b1 = {alpha}, "
+                f"power = {power}, ARE = {are:.3f}.")
+        return _pack(mode, expl, None, {
+            "Test": "Wilcoxon Signed-Rank", "n": n,
+            "Pr(pos)": round(p_prob, 4), "ARE": round(are, 4),
+            "\u03b1": alpha, "Power": round(power, 4),
+        })
+    elif mode == "Post Hoc":
+        n = p.get("n_total", 0)
+        if d_wsr > 0 and n > 0:
+            power_out = NormalIndPower().solve_power(
+                effect_size=abs(d_wsr), nobs1=n * are, alpha=alpha,
+                alternative=p["alternative"])
+        else:
+            power_out = 0
+        expl = (f"Post-hoc power for Wilcoxon signed-rank with n = {n}, "
+                f"Pr(pos) = {p_prob:.3f}, \u03b1 = {alpha}, ARE = {are:.3f}.")
+        return _pack(mode, expl, None, {
+            "Test": "Wilcoxon Signed-Rank", "n": n,
+            "Pr(pos)": round(p_prob, 4), "ARE": round(are, 4),
+            "\u03b1": alpha, "Power": round(power_out, 4),
+        })
+    elif mode == "Sensitivity":
+        n = p.get("n_total", 0)
+        if n > 0 and are > 0:
+            d_min = NormalIndPower().solve_power(
+                nobs1=n * are, alpha=alpha, power=power,
+                alternative=p["alternative"])
+            p_min = 0.5 + d_min / (np.sqrt(12) * 2)
+        else:
+            p_min = None
+        expl = (f"Min detectable Pr(pos) for Wilcoxon signed-rank with n = {n}, "
+                f"\u03b1 = {alpha}, power = {power}, ARE = {are:.3f}.")
+        return _pack(mode, expl, None, {
+            "Test": "Wilcoxon Signed-Rank", "n": n,
+            "Pr(pos) (min)": round(p_min, 4) if p_min else "\u2014",
+            "\u03b1": alpha, "Power": round(power, 4),
+        })
+    else:  # Criterion
+        n = p.get("n_total", 0)
+        if d_wsr > 0 and n > 0:
+            from scipy.stats import norm as _norm
+            z_a = _norm.ppf(power) + abs(d_wsr) * np.sqrt(n * are)
+            alpha_req = 2 * _norm.cdf(-z_a) if p["alternative"] == "two-sided" else _norm.cdf(-z_a)
+            alpha_req = max(min(alpha_req, 0.5), 1e-6)
+        else:
+            alpha_req = 0.5
+        expl = (f"Required \u03b1 for Wilcoxon signed-rank with n = {n}, "
+                f"Pr(pos) = {p_prob:.3f}, power = {power}.")
+        return _pack(mode, expl, None, {
+            "Test": "Wilcoxon Signed-Rank", "n": n,
+            "\u03b1 (required)": round(alpha_req, 4), "Power": round(power, 4),
+        })
 
 
 _t("wilcoxon_sr", label="Wilcoxon Signed-Rank Test",
@@ -1171,18 +2014,76 @@ def _kruskal(mode, p):
     f_eff, k = p["effect_size"], p["k_groups"]
     are = p.get("are", 0.955)
     alpha, power = p["alpha"], p["power"]
-    n_base = FTestAnovaPower().solve_power(effect_size=f_eff, alpha=alpha,
-                                           power=power, k_groups=k)
-    n = int(np.ceil(n_base / are))
-    n_total = n * k
-    expl = (f"Required n = {n} per group ({k} groups, N = {n_total}) for "
-            f"Kruskal-Wallis to detect f = {f_eff:.3f} with \u03b1 = {alpha}, "
-            f"power = {power}. ARE = {are:.3f} (inflated by {1/are:.2f}\u00d7 vs ANOVA).")
-    return _pack(mode, expl, None, {
-        "Test": "Kruskal-Wallis", "Groups": k, "Per group": n, "N": n_total,
-        "Cohen\u2019s f": round(f_eff, 4), "ARE": round(are, 4),
-        "\u03b1": alpha, "Power": round(power, 4),
-    })
+    if mode == "A Priori":
+        n_base = FTestAnovaPower().solve_power(effect_size=f_eff, alpha=alpha,
+                                               power=power, k_groups=k)
+        n = int(np.ceil(n_base / are))
+        n_total = n * k
+        expl = (f"Required n = {n} per group ({k} groups, N = {n_total}) for "
+                f"Kruskal-Wallis to detect f = {f_eff:.3f} with \u03b1 = {alpha}, "
+                f"power = {power}. ARE = {are:.3f} (inflated by {1/are:.2f}\u00d7 vs ANOVA).")
+        return _pack(mode, expl, None, {
+            "Test": "Kruskal-Wallis", "Groups": k, "Per group": n, "N": n_total,
+            "Cohen\u2019s f": round(f_eff, 4), "ARE": round(are, 4),
+            "\u03b1": alpha, "Power": round(power, 4),
+        })
+    elif mode == "Post Hoc":
+        n = p.get("n_total", 0)
+        n_total = n * k
+        if f_eff > 0 and n > 0:
+            n_indep = n * are
+            power_out = FTestAnovaPower().solve_power(
+                effect_size=f_eff, nobs=n_indep * k, alpha=alpha, k_groups=k)
+        else:
+            power_out = 0
+        expl = (f"Post-hoc power for Kruskal-Wallis with {k} groups, "
+                f"n = {n}/group (N = {n_total}), f = {f_eff:.3f}, \u03b1 = {alpha}.")
+        return _pack(mode, expl, None, {
+            "Test": "Kruskal-Wallis", "Groups": k, "Per group": n, "N": n_total,
+            "Cohen\u2019s f": round(f_eff, 4), "ARE": round(are, 4),
+            "\u03b1": alpha, "Power": round(power_out, 4),
+        })
+    elif mode == "Sensitivity":
+        n = p.get("n_total", 0)
+        n_total = n * k
+        if n > 0 and k > 0:
+            n_indep = n * are
+            f_min = FTestAnovaPower().solve_power(
+                nobs=n_indep * k, alpha=alpha, power=power, k_groups=k)
+        else:
+            f_min = None
+        expl = (f"Min detectable Cohen\u2019s f for Kruskal-Wallis with {k} groups, "
+                f"n = {n}/group, \u03b1 = {alpha}, power = {power}.")
+        return _pack(mode, expl, None, {
+            "Test": "Kruskal-Wallis", "Groups": k, "Per group": n, "N": n_total,
+            "f (min detectable)": round(f_min, 4) if f_min else "\u2014",
+            "\u03b1": alpha, "Power": round(power, 4),
+        })
+    else:  # Criterion
+        n = p.get("n_total", 0)
+        n_total = n * k
+        if f_eff > 0 and n > 0:
+            n_indep = n * are
+            # Search for alpha
+            from scipy.optimize import brentq
+            def _f(a):
+                return FTestAnovaPower().solve_power(
+                    effect_size=f_eff, nobs=n_indep * k, alpha=a, k_groups=k) - power
+            try:
+                if _f(1e-6) * _f(0.5) < 0:
+                    alpha_req = brentq(_f, 1e-6, 0.5)
+                else:
+                    alpha_req = 0.05
+            except Exception:
+                alpha_req = 0.05
+        else:
+            alpha_req = 0.5
+        expl = (f"Required \u03b1 for Kruskal-Wallis with {k} groups, "
+                f"n = {n}/group, f = {f_eff:.3f}, power = {power}.")
+        return _pack(mode, expl, None, {
+            "Test": "Kruskal-Wallis", "Groups": k, "Per group": n, "N": n_total,
+            "\u03b1 (required)": round(alpha_req, 4), "Power": round(power, 4),
+        })
 
 
 _t("kruskal", label="Kruskal-Wallis Test",
@@ -1201,18 +2102,78 @@ def _friedman(mode, p):
     k, m, w, are = p["k"], p["m"], p["w"], p["are"]
     alpha, power = p["alpha"], p["power"]
     f_fr = np.sqrt(w / (1 - w)) if w < 1 else 0
-    n_base = FTestAnovaPower().solve_power(effect_size=f_fr, alpha=alpha,
-                                           power=power, k_groups=k)
-    n = int(np.ceil(n_base * m / are))
-    n_total = n * k
-    expl = (f"Required n = {n} per group ({k} groups, N = {n_total}) for "
-            f"Friedman test with {m} measurements, Kendall\u2019s W = {w:.3f}, "
-            f"\u03b1 = {alpha}, power = {power}.")
-    return _pack(mode, expl, None, {
-        "Test": "Friedman Test", "Groups": k, "Measurements": m,
-        "Per group": n, "N": n_total, "Kendall\u2019s W": round(w, 4),
-        "\u03b1": alpha, "Power": round(power, 4),
-    })
+    if mode == "A Priori":
+        n_base = FTestAnovaPower().solve_power(effect_size=f_fr, alpha=alpha,
+                                               power=power, k_groups=k)
+        n = int(np.ceil(n_base * m / are))
+        n_total = n * k
+        expl = (f"Required n = {n} per group ({k} groups, N = {n_total}) for "
+                f"Friedman test with {m} measurements, Kendall\u2019s W = {w:.3f}, "
+                f"\u03b1 = {alpha}, power = {power}.")
+        return _pack(mode, expl, None, {
+            "Test": "Friedman Test", "Groups": k, "Measurements": m,
+            "Per group": n, "N": n_total, "Kendall\u2019s W": round(w, 4),
+            "\u03b1": alpha, "Power": round(power, 4),
+        })
+    elif mode == "Post Hoc":
+        n = p.get("n_total", 0)
+        n_total = n * k
+        if f_fr > 0 and n > 0:
+            n_indep = n * are / m
+            power_out = FTestAnovaPower().solve_power(
+                effect_size=f_fr, nobs=n_indep * k, alpha=alpha, k_groups=k)
+        else:
+            power_out = 0
+        expl = (f"Post-hoc power for Friedman test with {k} groups, "
+                f"n = {n}/group, W = {w:.3f}, \u03b1 = {alpha}.")
+        return _pack(mode, expl, None, {
+            "Test": "Friedman Test", "Groups": k, "Measurements": m,
+            "Per group": n, "N": n_total, "Kendall\u2019s W": round(w, 4),
+            "\u03b1": alpha, "Power": round(power_out, 4),
+        })
+    elif mode == "Sensitivity":
+        n = p.get("n_total", 0)
+        n_total = n * k
+        if n > 0 and k > 0:
+            n_indep = n * are / m
+            f_min = FTestAnovaPower().solve_power(
+                nobs=n_indep * k, alpha=alpha, power=power, k_groups=k)
+            w_min = f_min ** 2 / (1 + f_min ** 2) if f_min else None
+        else:
+            w_min = None
+        expl = (f"Min detectable Kendall\u2019s W for Friedman test with {k} groups, "
+                f"n = {n}/group, \u03b1 = {alpha}, power = {power}.")
+        return _pack(mode, expl, None, {
+            "Test": "Friedman Test", "Groups": k, "Measurements": m,
+            "Per group": n, "N": n_total,
+            "W (min detectable)": round(w_min, 4) if w_min else "\u2014",
+            "\u03b1": alpha, "Power": round(power, 4),
+        })
+    else:  # Criterion
+        n = p.get("n_total", 0)
+        n_total = n * k
+        if f_fr > 0 and n > 0:
+            n_indep = n * are / m
+            from scipy.optimize import brentq
+            def _f(a):
+                return FTestAnovaPower().solve_power(
+                    effect_size=f_fr, nobs=n_indep * k, alpha=a, k_groups=k) - power
+            try:
+                if _f(1e-6) * _f(0.5) < 0:
+                    alpha_req = brentq(_f, 1e-6, 0.5)
+                else:
+                    alpha_req = 0.05
+            except Exception:
+                alpha_req = 0.05
+        else:
+            alpha_req = 0.5
+        expl = (f"Required \u03b1 for Friedman test with {k} groups, "
+                f"n = {n}/group, W = {w:.3f}, power = {power}.")
+        return _pack(mode, expl, None, {
+            "Test": "Friedman Test", "Groups": k, "Measurements": m,
+            "Per group": n, "N": n_total,
+            "\u03b1 (required)": round(alpha_req, 4), "Power": round(power, 4),
+        })
 
 
 _t("friedman", label="Friedman Test",
@@ -1234,18 +2195,60 @@ def _mcnemar(mode, p):
     alpha, power = p["alpha"], p["power"]
     dm = abs(p_b - p_c)
     pdisc = p_b + p_c
-    if dm > 0 and pdisc > 0:
-        n = int(np.ceil((norm.ppf(1 - alpha / 2) + norm.ppf(power)) ** 2 * pdisc / dm ** 2))
-    else:
-        n = 0
-    expl = (f"Required pairs N = {n} for McNemar\u2019s test "
-            f"to detect discordant proportions p\u2099 = {p_b:.3f}, p\u2099 = {p_c:.3f} "
-            f"with \u03b1 = {alpha}, power = {power}.")
-    return _pack(mode, expl, None, {
-        "Test": "McNemar\u2019s Test", "Pairs (N)": n,
-        "p\u2099": round(p_b, 4), "p\u2099": round(p_c, 4),
-        "\u03b1": alpha, "Power": round(power, 4),
-    })
+    if mode == "A Priori":
+        if dm > 0 and pdisc > 0:
+            n = int(np.ceil((norm.ppf(1 - alpha / 2) + norm.ppf(power)) ** 2 * pdisc / dm ** 2))
+        else:
+            n = 0
+        expl = (f"Required pairs N = {n} for McNemar\u2019s test "
+                f"to detect discordant proportions p\u2099 = {p_b:.3f}, p\u2099 = {p_c:.3f} "
+                f"with \u03b1 = {alpha}, power = {power}.")
+        return _pack(mode, expl, None, {
+            "Test": "McNemar\u2019s Test", "Pairs (N)": n,
+            "p\u2099": round(p_b, 4), "p\u2099": round(p_c, 4),
+            "\u03b1": alpha, "Power": round(power, 4),
+        })
+    elif mode == "Post Hoc":
+        n = p.get("n_total", 0)
+        if dm > 0 and pdisc > 0 and n > 0:
+            z_val = dm * np.sqrt(n / pdisc) - norm.ppf(1 - alpha / 2)
+            power_out = float(norm.cdf(z_val))
+        else:
+            power_out = 0
+        expl = (f"Post-hoc power for McNemar\u2019s test with N = {n} pairs, "
+                f"p\u2099 = {p_b:.3f}, p\u2099 = {p_c:.3f}, \u03b1 = {alpha}.")
+        return _pack(mode, expl, None, {
+            "Test": "McNemar\u2019s Test", "Pairs (N)": n,
+            "p\u2099": round(p_b, 4), "p\u2099": round(p_c, 4),
+            "\u03b1": alpha, "Power": round(power_out, 4),
+        })
+    elif mode == "Sensitivity":
+        n = p.get("n_total", 0)
+        if pdisc > 0 and n > 0:
+            dm_min = (norm.ppf(1 - alpha / 2) + norm.ppf(power)) * np.sqrt(pdisc / n)
+        else:
+            dm_min = None
+        expl = (f"Min detectable discordant-proportion difference for McNemar\u2019s "
+                f"with N = {n} pairs, \u03b1 = {alpha}, power = {power}.")
+        return _pack(mode, expl, None, {
+            "Test": "McNemar\u2019s Test", "Pairs (N)": n,
+            "|p\u2099\u2093-p\u2099\u2092| (min)": round(dm_min, 4) if dm_min else "\u2014",
+            "\u03b1": alpha, "Power": round(power, 4),
+        })
+    else:  # Criterion
+        n = p.get("n_total", 0)
+        if dm > 0 and pdisc > 0 and n > 0:
+            z_req = dm * np.sqrt(n / pdisc) - norm.ppf(power)
+            alpha_req = 2 * norm.cdf(-z_req) if p["alternative"] == "two-sided" else norm.cdf(-z_req)
+            alpha_req = max(min(alpha_req, 0.5), 1e-6)
+        else:
+            alpha_req = 0.5
+        expl = (f"Required \u03b1 for McNemar\u2019s test with N = {n} pairs, "
+                f"p\u2099 = {p_b:.3f}, p\u2099 = {p_c:.3f}, power = {power}.")
+        return _pack(mode, expl, None, {
+            "Test": "McNemar\u2019s Test", "Pairs (N)": n,
+            "\u03b1 (required)": round(alpha_req, 4), "Power": round(power, 4),
+        })
 
 
 _t("mcnemar", label="McNemar\u2019s Test",
@@ -1265,19 +2268,76 @@ def _fisher(mode, p):
     are = p.get("are", 0.833)
     alpha, power = p["alpha"], p["power"]
     d = abs(proportion_effectsize(p2, p1))
-    n1 = int(np.ceil(NormalIndPower().solve_power(
-        effect_size=d, alpha=alpha, power=power,
-        ratio=ratio, alternative=p["alternative"]) / are))
-    n2 = int(np.ceil(n1 * ratio))
-    n_total = n1 + n2
-    expl = (f"Required N = {n_total} (n\u2081 = {n1}, n\u2082 = {n2}) for Fisher\u2019s exact test "
-            f"to detect difference between {p1:.3f} and {p2:.3f} "
-            f"with \u03b1 = {alpha}, power = {power}, ratio = {ratio:.2f}, ARE = {are:.3f}.")
-    return _pack(mode, expl, None, {
-        "Test": "Fisher\u2019s Exact", "N": n_total,
-        "n\u2081": n1, "n\u2082": n2, "p\u2081": p1, "p\u2082": p2,
-        "\u03b1": alpha, "Power": round(power, 4),
-    })
+    if mode == "A Priori":
+        n1 = int(np.ceil(NormalIndPower().solve_power(
+            effect_size=d, alpha=alpha, power=power,
+            ratio=ratio, alternative=p["alternative"]) / are))
+        n2 = int(np.ceil(n1 * ratio))
+        n_total = n1 + n2
+        expl = (f"Required N = {n_total} (n\u2081 = {n1}, n\u2082 = {n2}) for Fisher\u2019s exact test "
+                f"to detect difference between {p1:.3f} and {p2:.3f} "
+                f"with \u03b1 = {alpha}, power = {power}, ratio = {ratio:.2f}, ARE = {are:.3f}.")
+        return _pack(mode, expl, None, {
+            "Test": "Fisher\u2019s Exact", "N": n_total,
+            "n\u2081": n1, "n\u2082": n2, "p\u2081": p1, "p\u2082": p2,
+            "\u03b1": alpha, "Power": round(power, 4),
+        })
+    elif mode == "Post Hoc":
+        n_total = p.get("n_total", 0)
+        n1 = int(np.ceil(n_total / (1 + ratio))) if ratio > 0 else n_total // 2
+        if abs(d) > 0 and n1 > 0:
+            power_out = NormalIndPower().solve_power(
+                effect_size=d, nobs1=n1 * are, alpha=alpha,
+                ratio=ratio, alternative=p["alternative"])
+        else:
+            power_out = 0
+        expl = (f"Post-hoc power for Fisher\u2019s exact test with N = {n_total}, "
+                f"p\u2081 = {p1:.3f}, p\u2082 = {p2:.3f}, \u03b1 = {alpha}.")
+        return _pack(mode, expl, None, {
+            "Test": "Fisher\u2019s Exact", "N": n_total,
+            "p\u2081": p1, "p\u2082": p2,
+            "\u03b1": alpha, "Power": round(power_out, 4),
+        })
+    elif mode == "Sensitivity":
+        n_total = p.get("n_total", 0)
+        n1 = int(np.ceil(n_total / (1 + ratio))) if ratio > 0 else n_total // 2
+        if n1 > 0 and are > 0:
+            d_min = NormalIndPower().solve_power(
+                nobs1=n1 * are, alpha=alpha, power=power,
+                ratio=ratio, alternative=p["alternative"])
+        else:
+            d_min = None
+        expl = (f"Min detectable Cohen\u2019s h for Fisher\u2019s exact test with "
+                f"N = {n_total}, \u03b1 = {alpha}, power = {power}.")
+        return _pack(mode, expl, None, {
+            "Test": "Fisher\u2019s Exact", "N": n_total,
+            "h (min detectable)": round(d_min, 4) if d_min else "\u2014",
+            "\u03b1": alpha, "Power": round(power, 4),
+        })
+    else:  # Criterion
+        n_total = p.get("n_total", 0)
+        n1 = int(np.ceil(n_total / (1 + ratio))) if ratio > 0 else n_total // 2
+        if abs(d) > 0 and n1 > 0:
+            from scipy.optimize import brentq
+            def _f(a):
+                return NormalIndPower().solve_power(
+                    effect_size=d, nobs1=n1 * are, alpha=a,
+                    ratio=ratio, alternative=p["alternative"]) - power
+            try:
+                if _f(1e-6) * _f(0.5) < 0:
+                    alpha_req = brentq(_f, 1e-6, 0.5)
+                else:
+                    alpha_req = 0.05
+            except Exception:
+                alpha_req = 0.05
+        else:
+            alpha_req = 0.5
+        expl = (f"Required \u03b1 for Fisher\u2019s exact test with N = {n_total}, "
+                f"p\u2081 = {p1:.3f}, p\u2082 = {p2:.3f}, power = {power}.")
+        return _pack(mode, expl, None, {
+            "Test": "Fisher\u2019s Exact", "N": n_total,
+            "\u03b1 (required)": round(alpha_req, 4), "Power": round(power, 4),
+        })
 
 
 _t("fisher", label="Fisher\u2019s Exact Test",
@@ -1301,39 +2361,132 @@ def _manova(mode, p):
     mtest = p.get("manova_test", "Pillai's Trace")
     u = dv
     v_num = k - 1
-    n_total = None
-    for n_try in range(k * dv + 2, 5000):
-        v_den = n_try - k - dv
-        if v_den <= 0:
-            continue
-        s_val = min(u, v_num)
-        df1 = u * v_num
-        if mtest == "Pillai's Trace":
-            df2 = s_val * (v_den - dv + 1) + 4
-        elif mtest == "Wilks' Lambda":
-            t_val = max(np.sqrt((u**2 * v_num**2 - 4) / max(u**2 + v_num**2 - 5, 1)), 1)
-            df2 = (v_den - (u - v_num + 1) / 2) * t_val - (u * v_num - 2) / 2
-        elif mtest == "Hotelling-Lawley Trace":
-            df2 = s_val * (v_den - dv - 1) + 4
-        else:  # Roy's Largest Root
-            df2 = s_val * (v_den - dv + 1) + 4
-        ncp = f2 * n_try * (1 - rho)
-        f_crit = f_dist.ppf(1 - alpha, df1, df2)
-        p_cur = 1 - ncf.cdf(f_crit, df1, df2, ncp)
-        if p_cur >= power:
-            n_total = n_try
-            break
-    n_total = n_total or 0
-    n_per_g = int(np.ceil(n_total / k))
-    n_total = n_per_g * k
-    expl = (f"Required N = {n_total} ({k} groups, {dv} DVs) for MANOVA "
-            f"({mtest}) with f\u00b2 = {f2:.4f}, \u03c1 = {rho:.2f}, "
-            f"\u03b1 = {alpha}, power = {power}.")
-    return _pack(mode, expl, None, {
-        "Test": "MANOVA", "N": n_total, "Groups": k, "DVs": dv,
-        "Test statistic": mtest, "f\u00b2": round(f2, 4), "\u03c1": round(rho, 3),
-        "\u03b1": alpha, "Power": round(power, 4),
-    })
+    if mode == "A Priori":
+        n_total = None
+        for n_try in range(k * dv + 2, 5000):
+            v_den = n_try - k - dv
+            if v_den <= 0:
+                continue
+            s_val = min(u, v_num)
+            df1 = u * v_num
+            if mtest == "Pillai's Trace":
+                df2 = s_val * (v_den - dv + 1) + 4
+            elif mtest == "Wilks' Lambda":
+                t_val = max(np.sqrt((u**2 * v_num**2 - 4) / max(u**2 + v_num**2 - 5, 1)), 1)
+                df2 = (v_den - (u - v_num + 1) / 2) * t_val - (u * v_num - 2) / 2
+            elif mtest == "Hotelling-Lawley Trace":
+                df2 = s_val * (v_den - dv - 1) + 4
+            else:  # Roy's Largest Root
+                df2 = v_den - u + s_val + 2
+            ncp = f2 * n_try * (1 - rho)
+            f_crit = f_dist.ppf(1 - alpha, df1, df2)
+            p_cur = 1 - ncf.cdf(f_crit, df1, df2, ncp)
+            if p_cur >= power:
+                n_total = n_try
+                break
+        n_total = n_total or 0
+        n_per_g = int(np.ceil(n_total / k))
+        n_total = n_per_g * k
+        expl = (f"Required N = {n_total} ({k} groups, {dv} DVs) for MANOVA "
+                f"({mtest}) with f\u00b2 = {f2:.4f}, \u03c1 = {rho:.2f}, "
+                f"\u03b1 = {alpha}, power = {power}.")
+        return _pack(mode, expl, None, {
+            "Test": "MANOVA", "N": n_total, "Groups": k, "DVs": dv,
+            "Test statistic": mtest, "f\u00b2": round(f2, 4), "\u03c1": round(rho, 3),
+            "\u03b1": alpha, "Power": round(power, 4),
+        })
+    elif mode == "Post Hoc":
+        n_total = p.get("n_total", 0)
+        v_den = n_total - k - dv
+        if v_den > 0 and f2 > 0:
+            s_val = min(u, v_num)
+            df1 = u * v_num
+            if mtest == "Pillai's Trace":
+                df2 = s_val * (v_den - dv + 1) + 4
+            elif mtest == "Wilks' Lambda":
+                t_val = max(np.sqrt((u**2 * v_num**2 - 4) / max(u**2 + v_num**2 - 5, 1)), 1)
+                df2 = (v_den - (u - v_num + 1) / 2) * t_val - (u * v_num - 2) / 2
+            elif mtest == "Hotelling-Lawley Trace":
+                df2 = s_val * (v_den - dv - 1) + 4
+            else:
+                df2 = v_den - u + s_val + 2
+            ncp = f2 * n_total * (1 - rho)
+            f_crit = f_dist.ppf(1 - alpha, df1, df2)
+            power_out = float(1 - ncf.cdf(f_crit, df1, df2, ncp))
+        else:
+            power_out = 0
+        expl = (f"Post-hoc power for MANOVA ({mtest}) with N = {n_total}, "
+                f"f\u00b2 = {f2:.4f}, \u03c1 = {rho:.2f}, \u03b1 = {alpha}.")
+        return _pack(mode, expl, None, {
+            "Test": "MANOVA", "N": n_total, "Groups": k, "DVs": dv,
+            "Test statistic": mtest, "f\u00b2": round(f2, 4),
+            "\u03b1": alpha, "Power": round(power_out, 4),
+        })
+    elif mode == "Sensitivity":
+        n_total = p.get("n_total", 0)
+        v_den = n_total - k - dv
+        if v_den > 0:
+            # Search for f2
+            s_val = min(u, v_num)
+            df1 = u * v_num
+            f2_min = None
+            for f2_try in np.arange(0.001, 2.0, 0.005):
+                if mtest == "Pillai's Trace":
+                    df2 = s_val * (v_den - dv + 1) + 4
+                elif mtest == "Wilks' Lambda":
+                    t_val = max(np.sqrt((u**2 * v_num**2 - 4) / max(u**2 + v_num**2 - 5, 1)), 1)
+                    df2 = (v_den - (u - v_num + 1) / 2) * t_val - (u * v_num - 2) / 2
+                elif mtest == "Hotelling-Lawley Trace":
+                    df2 = s_val * (v_den - dv - 1) + 4
+                else:
+                    df2 = v_den - u + s_val + 2
+                ncp = f2_try * n_total * (1 - rho)
+                f_crit = f_dist.ppf(1 - alpha, df1, df2)
+                p_cur = 1 - ncf.cdf(f_crit, df1, df2, ncp)
+                if p_cur >= power:
+                    f2_min = f2_try
+                    break
+        else:
+            f2_min = None
+        expl = (f"Min detectable f\u00b2 for MANOVA ({mtest}) with N = {n_total}, "
+                f"\u03b1 = {alpha}, power = {power}.")
+        return _pack(mode, expl, None, {
+            "Test": "MANOVA", "N": n_total, "Groups": k, "DVs": dv,
+            "Test statistic": mtest,
+            "f\u00b2 (min detectable)": round(f2_min, 4) if f2_min else "\u2014",
+            "\u03b1": alpha, "Power": round(power, 4),
+        })
+    else:  # Criterion
+        n_total = p.get("n_total", 0)
+        v_den = n_total - k - dv
+        if v_den > 0 and f2 > 0:
+            from scipy.optimize import brentq
+            s_val = min(u, v_num)
+            df1 = u * v_num
+            if mtest == "Pillai's Trace":
+                df2 = s_val * (v_den - dv + 1) + 4
+            else:
+                df2 = v_den - u + s_val + 2
+            ncp = f2 * n_total * (1 - rho)
+            def _f(a):
+                f_crit = f_dist.ppf(1 - a, df1, df2)
+                return float(1 - ncf.cdf(f_crit, df1, df2, ncp)) - power
+            try:
+                if _f(1e-6) * _f(0.5) < 0:
+                    alpha_req = brentq(_f, 1e-6, 0.5)
+                else:
+                    alpha_req = 0.05
+            except Exception:
+                alpha_req = 0.05
+        else:
+            alpha_req = 0.5
+        expl = (f"Required \u03b1 for MANOVA ({mtest}) with N = {n_total}, "
+                f"f\u00b2 = {f2:.4f}, power = {power}.")
+        return _pack(mode, expl, None, {
+            "Test": "MANOVA", "N": n_total, "Groups": k,
+            "Test statistic": mtest,
+            "\u03b1 (required)": round(alpha_req, 4), "Power": round(power, 4),
+        })
 
 
 _t("manova", label="MANOVA",
@@ -1361,30 +2514,111 @@ def _binomial(mode, p):
     from scipy.stats import binom
     p0, p1 = p["p0"], p["p1"]
     alpha, power = p["alpha"], p["power"]
-    n = None
-    if p0 != p1:
-        for n_try in range(3, 10000):
-            if p["alternative"] == "two-sided":
-                clo = binom.ppf(alpha / 2, n_try, p0)
-                chi = binom.ppf(1 - alpha / 2, n_try, p0)
-                pp = binom.cdf(chi, n_try, p1) - binom.cdf(clo - 1, n_try, p1)
+    alternative = p.get("alternative", "two-sided")
+    if mode == "A Priori":
+        n = None
+        if p0 != p1:
+            for n_try in range(3, 10000):
+                if alternative == "two-sided":
+                    clo = binom.ppf(alpha / 2, n_try, p0)
+                    chi = binom.ppf(1 - alpha / 2, n_try, p0)
+                    pp = binom.cdf(chi, n_try, p1) - binom.cdf(clo - 1, n_try, p1)
+                elif p1 > p0:
+                    crit = binom.ppf(1 - alpha, n_try, p0)
+                    pp = 1 - binom.cdf(crit - 1, n_try, p1)
+                else:
+                    crit = binom.ppf(alpha, n_try, p0)
+                    pp = binom.cdf(crit, n_try, p1)
+                if pp >= power:
+                    n = n_try
+                    break
+        n = n or 0
+        expl = (f"Required N = {n} for binomial exact test "
+                f"to detect \u03c0\u2081 = {p1:.3f} vs \u03c0\u2080 = {p0:.3f} "
+                f"with \u03b1 = {alpha}, power = {power}.")
+        return _pack(mode, expl, None, {
+            "Test": "Binomial Exact", "N": n, "\u03c0\u2080": p0, "\u03c0\u2081": p1,
+            "\u03b1": alpha, "Power": round(power, 4),
+        })
+    elif mode == "Post Hoc":
+        n = p.get("n_total", 0)
+        if p0 != p1 and n > 0:
+            if alternative == "two-sided":
+                clo = binom.ppf(alpha / 2, n, p0)
+                chi = binom.ppf(1 - alpha / 2, n, p0)
+                power_out = binom.cdf(chi, n, p1) - binom.cdf(clo - 1, n, p1)
             elif p1 > p0:
-                crit = binom.ppf(1 - alpha, n_try, p0)
-                pp = 1 - binom.cdf(crit - 1, n_try, p1)
+                crit = binom.ppf(1 - alpha, n, p0)
+                power_out = 1 - binom.cdf(crit - 1, n, p1)
             else:
-                crit = binom.ppf(alpha, n_try, p0)
-                pp = binom.cdf(crit, n_try, p1)
-            if pp >= power:
-                n = n_try
-                break
-    n = n or 0
-    expl = (f"Required N = {n} for binomial exact test "
-            f"to detect \u03c0\u2081 = {p1:.3f} vs \u03c0\u2080 = {p0:.3f} "
-            f"with \u03b1 = {alpha}, power = {power}.")
-    return _pack(mode, expl, None, {
-        "Test": "Binomial Exact", "N": n, "\u03c0\u2080": p0, "\u03c0\u2081": p1,
-        "\u03b1": alpha, "Power": round(power, 4),
-    })
+                crit = binom.ppf(alpha, n, p0)
+                power_out = binom.cdf(crit, n, p1)
+        else:
+            power_out = 0
+        expl = (f"Post-hoc power for binomial exact test with N = {n}, "
+                f"\u03c0\u2080 = {p0:.3f}, \u03c0\u2081 = {p1:.3f}, \u03b1 = {alpha}.")
+        return _pack(mode, expl, None, {
+            "Test": "Binomial Exact", "N": n, "\u03c0\u2080": p0, "\u03c0\u2081": p1,
+            "\u03b1": alpha, "Power": round(power_out, 4),
+        })
+    elif mode == "Sensitivity":
+        n = p.get("n_total", 0)
+        # Find min p1 that achieves power
+        p1_min = None
+        if n > 0:
+            for p1_try in np.linspace(p0 + 0.001, min(0.999, p0 + 0.5), 200):
+                if alternative == "two-sided":
+                    clo = binom.ppf(alpha / 2, n, p0)
+                    chi = binom.ppf(1 - alpha / 2, n, p0)
+                    pp = binom.cdf(chi, n, p1_try) - binom.cdf(clo - 1, n, p1_try)
+                elif p1_try > p0:
+                    crit = binom.ppf(1 - alpha, n, p0)
+                    pp = 1 - binom.cdf(crit - 1, n, p1_try)
+                else:
+                    crit = binom.ppf(alpha, n, p0)
+                    pp = binom.cdf(crit, n, p1_try)
+                if pp >= power:
+                    p1_min = p1_try
+                    break
+        expl = (f"Min detectable \u03c0\u2081 for binomial exact test with N = {n}, "
+                f"\u03c0\u2080 = {p0:.3f}, \u03b1 = {alpha}, power = {power}.")
+        return _pack(mode, expl, None, {
+            "Test": "Binomial Exact", "N": n, "\u03c0\u2080": p0,
+            "\u03c0\u2081 (min detectable)": round(p1_min, 4) if p1_min else "\u2014",
+            "\u03b1": alpha, "Power": round(power, 4),
+        })
+    else:  # Criterion
+        n = p.get("n_total", 0)
+        # Find max alpha that achieves power
+        alpha_max = None
+        if p0 != p1 and n > 0:
+            from scipy.optimize import brentq
+            def _f(a):
+                if alternative == "two-sided":
+                    clo = binom.ppf(a / 2, n, p0)
+                    chi = binom.ppf(1 - a / 2, n, p0)
+                    return (binom.cdf(chi, n, p1) - binom.cdf(clo - 1, n, p1)) - power
+                elif p1 > p0:
+                    crit = binom.ppf(1 - a, n, p0)
+                    return (1 - binom.cdf(crit - 1, n, p1)) - power
+                else:
+                    crit = binom.ppf(a, n, p0)
+                    return (binom.cdf(crit, n, p1)) - power
+            try:
+                if _f(1e-6) * _f(0.5) < 0:
+                    alpha_max = brentq(_f, 1e-6, 0.5)
+                else:
+                    alpha_max = 0.05
+            except Exception:
+                alpha_max = 0.05
+        else:
+            alpha_max = 0.5
+        expl = (f"Required \u03b1 for binomial exact test with N = {n}, "
+                f"\u03c0\u2080 = {p0:.3f}, \u03c0\u2081 = {p1:.3f}, power = {power}.")
+        return _pack(mode, expl, None, {
+            "Test": "Binomial Exact", "N": n,
+            "\u03b1 (required)": round(alpha_max, 4), "Power": round(power, 4),
+        })
 
 
 _t("binomial", label="Binomial Exact Test",
@@ -1602,9 +2836,9 @@ def _pack(mode, explanation, formula, summary_dict, *,
 def _compute_power_for_n(type_id, params, n, alpha):
     """Return power for *type_id* at sample size *n* and *alpha*.
 
-    Reuses the same logic as the power-curve section of the legacy calculator.
-    Returns 0.0 on any error.
+    Returns 0.0 on any error or non-finite result (NaN/Inf).
     """
+    import math as _math
     from statsmodels.stats.power import (
         TTestPower, TTestIndPower, NormalIndPower,
         FTestAnovaPower, GofChisquarePower,
@@ -1614,7 +2848,7 @@ def _compute_power_for_n(type_id, params, n, alpha):
         alternative = params.get("alternative", "two-sided")
         if type_id in ("one_mean", "paired"):
             solver = TTestPower()
-            return solver.solve_power(
+            raw = solver.solve_power(
                 effect_size=params["effect_size"], nobs=n,
                 alpha=alpha, alternative=alternative)
         elif type_id == "two_means":
@@ -1647,9 +2881,11 @@ def _compute_power_for_n(type_id, params, n, alpha):
         elif type_id == "regression":
             from scipy.stats import ncf as ncf_dist, f as f_dist
             k_r = params["k_predictors"]
+            r2 = params["effect_size"]
+            f2 = r2 / (1 - r2) if r2 < 1 else 0
             dfd = n - k_r - 1
             if dfd > 0:
-                ncp = params["effect_size"] * n
+                ncp = f2 * n
                 f_crit = f_dist.ppf(1 - alpha, k_r, dfd)
                 return 1 - ncf_dist.cdf(f_crit, k_r, dfd, ncp)
             return 0
@@ -1661,8 +2897,14 @@ def _compute_power_for_n(type_id, params, n, alpha):
             p_bar = (ev_rate + p1_log) / 2
             se = np.sqrt(2 * p_bar * (1 - p_bar))
             d_eff = d_log / se if se > 0 else 0
-            return NormalIndPower().solve_power(
-                effect_size=d_eff, nobs1=n, alpha=alpha, alternative=alternative)
+            n_eff = n * ev_rate * (1 - ev_rate)
+            if n_eff > 0 and d_eff > 0:
+                from scipy.stats import ncf as ncf_dist, f as f_dist
+                ncp = d_eff ** 2 * n_eff
+                f_crit = f_dist.ppf(1 - alpha, 1, n - k - 1)
+                if n - k - 1 > 0:
+                    return 1 - ncf_dist.cdf(f_crit, 1, n - k - 1, ncp)
+            return 0
         elif type_id == "chisq":
             return GofChisquarePower().solve_power(
                 effect_size=params["effect_size"], nobs=n,
@@ -1676,8 +2918,9 @@ def _compute_power_for_n(type_id, params, n, alpha):
                 ratio=params.get("ratio", 1), alternative=alternative)
         elif type_id == "logrank":
             hr = params["hr"]
+            ev_rate = params.get("event_fraction", 0.5)
             log_hr = np.log(hr)
-            ncp = abs(log_hr) * np.sqrt(n) / 2
+            ncp = abs(log_hr) * np.sqrt(n * ev_rate) / 2
             z_val = ncp - norm.ppf(1 - alpha / 2)
             return float(norm.cdf(z_val))
         elif type_id == "cox":
@@ -1704,16 +2947,18 @@ def _compute_power_for_n(type_id, params, n, alpha):
             f_eff = params["effect_size"]
             k, m = params["k"], params["m"]
             rho, eps = params["rho"], params["epsilon"]
-            solver = FAP()
-            n_base = solver.solve_power(
-                effect_size=f_eff, alpha=alpha, power=None,
-                k_groups=k)  # just to get a baseline
-            # approximate power at this n
             deff = (1 + (m - 1) * rho) / m
-            n_indep = n * (m - 1) * eps / (deff * (k - 1))
-            n_indep = max(n_indep, k + 1)
-            return solver.solve_power(
-                effect_size=f_eff, nobs=n_indep, alpha=alpha, k_groups=k)
+            k_adj = max(int(np.ceil(k * eps)), 2)
+            n_cell = int(np.ceil(FAP().solve_power(
+                effect_size=f_eff, alpha=alpha, power=None, k_groups=k_adj)))
+            n_adj = int(np.ceil(n_cell * deff))
+            n_adj = max(n_adj, 2)
+            n_total = n_adj * k
+            # Compute power at this n_total
+            n_indep = n_total * eps / (m * deff * k_adj / k)
+            n_indep = max(n_indep, k_adj + 1)
+            return FAP().solve_power(
+                effect_size=f_eff, nobs=n_indep, alpha=alpha, k_groups=k_adj)
         elif type_id == "twoway_anova":
             from statsmodels.stats.power import FTestAnovaPower as FAP
             focus = params["focus"]
@@ -1774,9 +3019,11 @@ def _compute_power_for_n(type_id, params, n, alpha):
             w, k, m, are = params["w"], params["k"], params["m"], params["are"]
             f_fr = np.sqrt(w / (1 - w)) if w < 1 else 0
             if f_fr > 0:
-                return FTestAnovaPower().solve_power(
-                    effect_size=f_fr, nobs=n * are / m, alpha=alpha, k_groups=k)
-            return 0
+                n_eff = max(n * are / m, k + 1)
+                raw = FTestAnovaPower().solve_power(
+                    effect_size=f_fr, nobs=n_eff, alpha=alpha, k_groups=k)
+            else:
+                raw = 0
         elif type_id == "mcnemar":
             d_mc = abs(params["p_b"] - params["p_c"])
             p_disc = params["p_b"] + params["p_c"]
@@ -2156,11 +3403,12 @@ def _solve_sensitivity_n(type_id, params, alpha, power, alternative):
             f_eff = params["effect_size"]
             k, m = params["k"], params["m"]
             rho, eps = params["rho"], params["epsilon"]
-            n_base = int(np.ceil(FTestAnovaPower().solve_power(
-                effect_size=f_eff, alpha=alpha, power=power, k_groups=k)))
             deff = (1 + (m - 1) * rho) / m
-            n_adj = int(np.ceil(n_base * deff * k / (k * eps * (m - 1) / (m * (k - 1)))))
-            n_adj = max(n_adj, n_base)
+            k_adj = max(int(np.ceil(k * eps)), 2)
+            n_cell = int(np.ceil(FTestAnovaPower().solve_power(
+                effect_size=f_eff, alpha=alpha, power=power, k_groups=k_adj)))
+            n_adj = int(np.ceil(n_cell * deff))
+            n_adj = max(n_adj, 2)
             return n_adj * k
         elif type_id == "twoway_anova":
             focus = params["focus"]
@@ -2181,6 +3429,19 @@ def _solve_sensitivity_n(type_id, params, alpha, power, alternative):
             # approximate event fraction
             ev_frac = params.get("event_fraction", 0.5)
             return int(np.ceil(n_events / ev_frac))
+        elif type_id == "cox":
+            hr = max(params["hr"], 1.001)
+            k = params.get("k", 3)
+            sd_x = params.get("sd_x", 1.0)
+            r2_x = params.get("r2_x", 0.2)
+            ev_rate = params.get("event_rate", 0.5)
+            log_hr = np.log(hr)
+            var_denom = (sd_x ** 2) * (log_hr ** 2) * (1 - r2_x)
+            if var_denom > 0:
+                n_events = (norm.ppf(1 - alpha / 2) + norm.ppf(power)) ** 2 / var_denom
+                n_events = max(n_events, 10 * k)
+                return int(np.ceil(n_events / ev_rate))
+            return None
         elif type_id == "roc_auc":
             auc = params["auc"]
             null_auc = params["null_auc"]
@@ -2332,6 +3593,9 @@ def power_calculate(params: dict) -> dict:
         if mc_method in ("Bonferroni", "Holm-Bonferroni"):
             alpha = alpha / num_tests
         elif mc_method == "Benjamini-Hochberg (FDR)":
+            # BH step-up: for a single test at unknown rank, use the
+            # mid-rank approximation α(m+1)/(2m), which is the expected
+            # threshold when the test's rank is uniformly distributed.
             alpha = alpha * (num_tests + 1) / (2 * num_tests)
         params = dict(params)
         params["alpha"] = alpha
@@ -2492,18 +3756,21 @@ def power_calculate(params: dict) -> dict:
     try:
         res = _TYPES[type_id]["compute"](mode, params)
     except Exception as exc:
+        import traceback as _tb
+        _tb.print_exc()
         return result("power", "Power Analysis",
                       [warning(f"Computation failed: {exc}")], syntax="")
 
     # Simulation type: skip the analytic power-curve/distribution/sensitivity
     # sections (they rely on parametric solvers not applicable to Monte Carlo).
     if type_id == "simulation":
+        _inject_formula(res, type_id, mode)
         res["blocks"].append(warning(
             "Power curve, distribution, and sensitivity sections are not shown for "
             "simulation-based power. The empirical power above is the Monte Carlo estimate."))
         return res
 
-    _inject_formula(res, type_id)
+    _inject_formula(res, type_id, mode)
 
     mode_warn = _unsupported_mode_warning(type_id, mode)
     if mode_warn:
@@ -2513,9 +3780,16 @@ def power_calculate(params: dict) -> dict:
                          alpha_raw=alpha_raw, dropout_rate=dropout_rate)
 
 
-def _inject_formula(res, type_id):
+def _inject_formula(res, type_id, mode):
     """Prepend a per-test formula block if the compute didn't already add one."""
-    f_tex = _FORMULAS.get(type_id)
+    formulas = _FORMULAS.get(type_id)
+    if not formulas:
+        return
+    # Use Compromise formula for Compromise mode, else per-mode, else fallback to A Priori
+    if mode == "Compromise":
+        f_tex = _COMPROMISE_FORMULA
+    else:
+        f_tex = formulas.get(mode) or formulas.get("A Priori")
     if not f_tex:
         return
     for b in res.get("blocks", []):
@@ -2531,14 +3805,20 @@ def _post_process(res, type_id, params, alpha, power_val, alternative,
     import plotly.graph_objects as go
     mode = params.get("mode", "A Priori")
 
-    # Determine current N from the result
+    # Determine current N and achieved power from the result
     n_total = None
+    achieved_power = power_val
     for b in res.get("blocks", []):
         if b.get("type") == "table":
             for row in b.get("data", []):
                 if row[0] in ("N", "n", "Pairs (N)", "Per group (n)", "Per cell (n)"):
                     try:
                         n_total = int(float(row[1]))
+                    except (ValueError, IndexError):
+                        pass
+                if row[0] == "Power" and mode == "Post Hoc":
+                    try:
+                        achieved_power = float(row[1])
                     except (ValueError, IndexError):
                         pass
     if n_total is None or n_total < 2:
@@ -2623,7 +3903,8 @@ def _post_process(res, type_id, params, alpha, power_val, alternative,
 
     # ── Interpretation guide ────────────────────────────────────────────
     try:
-        interp = _interpretation_guide(type_id, params, mode, alpha, power_val, n_total)
+        interp_power = achieved_power if mode == "Post Hoc" else power_val
+        interp = _interpretation_guide(type_id, params, mode, alpha, interp_power, n_total)
         if interp:
             res["blocks"].append(interp)
     except Exception:
