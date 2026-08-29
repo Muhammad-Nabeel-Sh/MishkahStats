@@ -25,23 +25,57 @@
       items: [{ id: "finder", label: "Test finder" }],
     },
   ];
+
+  const icons: Record<Page, string> = {
+    data: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+    analyze:
+      '<path d="M5 3h6l4 12a4 4 0 0 0 4 0"/><path d="M7 3h2"/><path d="M13 21a4 4 0 0 0 4 0l-2-6"/>',
+    output:
+      '<path d="M3 3v18h18"/><path d="M7 15l4-5 4 3 5-7"/>',
+    calculator:
+      '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8"/><path d="M8 11h.01M12 11h.01M16 11h.01M8 15h.01M12 15h.01M16 15h.01M8 19h.01M12 19h.01M16 19h.01"/>',
+    finder:
+      '<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>',
+  };
 </script>
 
 <div class="shell">
   <aside>
-    <div class="brand">Statistics<br />Desktop</div>
+    <div class="brand">
+      <span class="brand-mark">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M5 3h6l4 12a4 4 0 0 0 4 0"/><path d="M7 3h2"/><path d="M13 21a4 4 0 0 0 4 0l-2-6"/>
+        </svg>
+      </span>
+      <span class="brand-text">Statistics<span>Desktop</span></span>
+    </div>
+
     {#each navGroups as group (group.heading)}
-      <div class="nav-heading">{group.heading}</div>
-      {#each group.items as item (item.id)}
-        <button
-          class:active={$currentPage === item.id}
-          class="nav-btn"
-          onclick={() => currentPage.set(item.id)}
-        >
-          {item.label}
-        </button>
-      {/each}
+      <div class="nav-heading">
+        <span>{group.heading}</span>
+      </div>
+      <div class="nav-group">
+        {#each group.items as item (item.id)}
+          <button
+            class:active={$currentPage === item.id}
+            class="nav-btn"
+            onclick={() => currentPage.set(item.id)}
+          >
+            <span
+              class="nav-icon"
+              aria-hidden="true"
+              >{@html icons[item.id]}</span
+            >
+            <span class="nav-label">{item.label}</span>
+          </button>
+        {/each}
+      </div>
     {/each}
+
+    <div class="side-footer">
+      <span class="dot"></span>
+      Local models · v0.1
+    </div>
   </aside>
   <main>
     {#if $currentPage === "data"}
@@ -60,53 +94,205 @@
 
 <style>
   .shell {
+    position: relative;
+    z-index: 1;
     display: flex;
     width: 100%;
     height: 100%;
   }
 
   aside {
-    width: 230px;
-    background: var(--panel);
-    border-right: 1px solid var(--border-soft);
-    padding: 20px 12px;
+    width: 232px;
+    background: rgba(30, 32, 42, 0.55);
+    -webkit-backdrop-filter: blur(18px) saturate(140%);
+    backdrop-filter: blur(18px) saturate(140%);
+    border-right: 1px solid rgba(255, 255, 255, 0.08);
+    padding: 18px 12px 14px;
     display: flex;
     flex-direction: column;
-    gap: 4px;
     flex-shrink: 0;
+    position: relative;
+    overflow-y: auto;
+    gap: 2px;
+    box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.03);
+  }
+
+  aside::after {
+    content: "";
+    position: absolute;
+    inset: 0 0 auto 0;
+    height: 1px;
+    background: linear-gradient(90deg, rgba(255, 255, 255, 0.14), transparent 60%);
+    pointer-events: none;
   }
 
   .brand {
-    font-size: 22px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 0 8px 18px;
+    margin-bottom: 4px;
+    position: relative;
+  }
+
+  .brand-mark {
+    width: 34px;
+    height: 34px;
+    flex-shrink: 0;
+    display: grid;
+    place-items: center;
+    color: #fff;
+    border-radius: 9px;
+    background: linear-gradient(135deg, #4da3ff, #7a6bff);
+    box-shadow: 0 4px 14px rgba(77, 163, 255, 0.35);
+  }
+
+  .brand-mark svg {
+    width: 19px;
+    height: 19px;
+  }
+
+  .brand-text {
+    font-size: 17px;
     font-weight: 700;
-    color: var(--accent);
-    margin-bottom: 22px;
-    padding: 0 10px;
     letter-spacing: -0.01em;
-  }
-
-  .nav-btn {
-    background: transparent;
-    text-align: left;
-    border-radius: var(--radius);
-    padding: 9px 14px;
-    color: var(--muted);
-    font-weight: 500;
-    font-size: 15px;
-  }
-
-  .nav-btn.active {
-    background: rgba(255, 75, 75, 0.18);
     color: var(--text);
+    line-height: 1.1;
+  }
+
+  .brand-text span {
+    display: block;
+    font-weight: 600;
+    font-size: 12px;
+    letter-spacing: 0.03em;
+    color: var(--muted);
   }
 
   .nav-heading {
-    font-size: 11px;
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 16px 10px 6px;
+    font-size: 10px;
     text-transform: uppercase;
-    letter-spacing: 0.08em;
+    letter-spacing: 0.14em;
     color: var(--muted);
-    opacity: 0.7;
-    padding: 16px 14px 4px;
+    opacity: 0.72;
+  }
+
+  .nav-heading span {
+    white-space: nowrap;
+  }
+
+  .nav-heading::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: linear-gradient(90deg, var(--border-soft), transparent);
+  }
+
+  .nav-group {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+
+  .nav-btn {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: transparent;
+    text-align: left;
+    border-radius: 9px;
+    padding: 9px 10px;
+    border: 1px solid transparent;
+    color: var(--muted);
+    font-weight: 500;
+    font-size: 14.5px;
+    transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+  }
+
+  .nav-btn:hover {
+    background: rgba(255, 255, 255, 0.06);
+    border-color: rgba(255, 255, 255, 0.08);
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+    color: var(--text);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  }
+
+  .nav-icon {
+    width: 17px;
+    height: 17px;
+    flex-shrink: 0;
+    display: grid;
+    place-items: center;
+    color: var(--muted);
+    opacity: 0.9;
+    transition: color 0.16s ease;
+  }
+
+  .nav-icon :global(svg) {
+    width: 17px;
+    height: 17px;
+    stroke-width: 1.8;
+  }
+
+  .nav-btn:hover .nav-icon {
+    color: #4da3ff;
+  }
+
+  .nav-btn.active {
+    background: linear-gradient(180deg, rgba(77, 163, 255, 0.22), rgba(77, 163, 255, 0.08));
+    border-color: rgba(77, 163, 255, 0.30);
+    color: var(--text);
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
+    box-shadow:
+      inset 0 1px 0 rgba(255, 255, 255, 0.10),
+      0 4px 14px rgba(77, 163, 255, 0.18);
+  }
+
+  .nav-btn.active::before {
+    content: "";
+    position: absolute;
+    left: -1px;
+    top: 20%;
+    bottom: 20%;
+    width: 3px;
+    border-radius: 3px;
+    background: linear-gradient(180deg, #4da3ff, #7a6bff);
+  }
+
+  .nav-btn.active .nav-icon {
+    color: #7aa8ff;
+  }
+
+  .nav-label {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .side-footer {
+    margin-top: auto;
+    padding: 14px 10px 0;
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 11.5px;
+    color: var(--muted);
+    opacity: 0.75;
+  }
+
+  .side-footer .dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #21c354;
+    box-shadow: 0 0 8px rgba(33, 195, 84, 0.6);
   }
 
   main {
