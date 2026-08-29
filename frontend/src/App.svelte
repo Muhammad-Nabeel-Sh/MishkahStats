@@ -7,35 +7,34 @@
   import FinderPage from "./lib/components/FinderPage.svelte";
   import CalculatorPage from "./lib/components/CalculatorPage.svelte";
 
-  const navGroups: { heading: string; items: { id: Page; label: string }[] }[] = [
-    {
-      heading: "Workflow",
-      items: [
-        { id: "data", label: "Data" },
-        { id: "analyze", label: "Analyze" },
-        { id: "output", label: "Output" },
-      ],
-    },
-    {
-      heading: "Calculators",
-      items: [{ id: "calculator", label: "Power & Sample Size" }],
-    },
-    {
-      heading: "Reference",
-      items: [{ id: "finder", label: "Test finder" }],
-    },
-  ];
+  const navGroups: { heading: string; items: { id: Page; label: string }[] }[] =
+    [
+      {
+        heading: "Workflow",
+        items: [
+          { id: "data", label: "Data" },
+          { id: "analyze", label: "Analyze" },
+          { id: "output", label: "Output" },
+        ],
+      },
+      {
+        heading: "Calculators",
+        items: [{ id: "calculator", label: "Power & Sample Size" }],
+      },
+      {
+        heading: "Reference",
+        items: [{ id: "finder", label: "Test finder" }],
+      },
+    ];
 
   const icons: Record<Page, string> = {
     data: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
     analyze:
       '<path d="M5 3h6l4 12a4 4 0 0 0 4 0"/><path d="M7 3h2"/><path d="M13 21a4 4 0 0 0 4 0l-2-6"/>',
-    output:
-      '<path d="M3 3v18h18"/><path d="M7 15l4-5 4 3 5-7"/>',
+    output: '<path d="M3 3v18h18"/><path d="M7 15l4-5 4 3 5-7"/>',
     calculator:
       '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8"/><path d="M8 11h.01M12 11h.01M16 11h.01M8 15h.01M12 15h.01M16 15h.01M8 19h.01M12 19h.01M16 19h.01"/>',
-    finder:
-      '<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>',
+    finder: '<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>',
   };
 </script>
 
@@ -43,8 +42,17 @@
   <aside>
     <div class="brand">
       <span class="brand-mark">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M5 3h6l4 12a4 4 0 0 0 4 0"/><path d="M7 3h2"/><path d="M13 21a4 4 0 0 0 4 0l-2-6"/>
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+        >
+          <path d="M5 3h6l4 12a4 4 0 0 0 4 0" /><path d="M7 3h2" /><path
+            d="M13 21a4 4 0 0 0 4 0l-2-6"
+          />
         </svg>
       </span>
       <span class="brand-text">Statistics<span>Desktop</span></span>
@@ -61,9 +69,7 @@
             class="nav-btn"
             onclick={() => currentPage.set(item.id)}
           >
-            <span
-              class="nav-icon"
-              aria-hidden="true"
+            <span class="nav-icon" aria-hidden="true"
               >{@html icons[item.id]}</span
             >
             <span class="nav-label">{item.label}</span>
@@ -103,7 +109,7 @@
 
   aside {
     width: 232px;
-    background: rgba(30, 32, 42, 0.55);
+    background: rgba(30, 32, 42, 0.15);
     -webkit-backdrop-filter: blur(18px) saturate(140%);
     backdrop-filter: blur(18px) saturate(140%);
     border-right: 1px solid rgba(255, 255, 255, 0.08);
@@ -122,7 +128,10 @@
     position: absolute;
     inset: 0 0 auto 0;
     height: 1px;
-    background: linear-gradient(90deg, rgba(255, 255, 255, 0.14), transparent 60%);
+    background: linear-gradient(
+      90deg,
+      rgba(179, 31, 31, 0.685) transparent 60%
+    );
     pointer-events: none;
   }
 
@@ -207,11 +216,14 @@
     text-align: left;
     border-radius: 9px;
     padding: 9px 10px;
-    border: 1px solid transparent;
+    /* border: 1px solid transparent; */
     color: var(--muted);
     font-weight: 500;
     font-size: 14.5px;
-    transition: background 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+    transition:
+      background 0.16s ease,
+      color 0.16s ease,
+      border-color 0.16s ease;
   }
 
   .nav-btn:hover {
@@ -246,12 +258,12 @@
 
   .nav-btn.active {
     background: rgba(77, 163, 255, 0.14);
-    border-color: rgba(77, 163, 255, 0.30);
+    border-color: rgba(77, 163, 255, 0.3);
     color: var(--text);
     -webkit-backdrop-filter: blur(8px);
     backdrop-filter: blur(8px);
     box-shadow:
-      inset 0 1px 0 rgba(255, 255, 255, 0.10),
+      inset 0 1px 0 rgba(255, 255, 255, 0.1),
       0 4px 14px rgba(77, 163, 255, 0.18);
   }
 
