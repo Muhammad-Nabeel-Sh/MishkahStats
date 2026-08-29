@@ -645,13 +645,9 @@
   .formula-hero {
     padding: 12px 14px;
     margin-bottom: 16px;
-    border: 1px solid var(--border);
+    border: 1px solid rgba(77, 163, 255, 0.18);
+    background: rgba(77, 163, 255, 0.07);
     border-radius: 10px;
-    background: linear-gradient(
-      180deg,
-      rgba(77, 163, 255, 0.06),
-      rgba(77, 163, 255, 0.02)
-    );
   }
 
   .formula-hero :global(.latex-block) {

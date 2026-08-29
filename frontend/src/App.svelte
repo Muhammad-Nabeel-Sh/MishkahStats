@@ -245,7 +245,7 @@
   }
 
   .nav-btn.active {
-    background: linear-gradient(180deg, rgba(77, 163, 255, 0.22), rgba(77, 163, 255, 0.08));
+    background: rgba(77, 163, 255, 0.14);
     border-color: rgba(77, 163, 255, 0.30);
     color: var(--text);
     -webkit-backdrop-filter: blur(8px);
@@ -263,7 +263,7 @@
     bottom: 20%;
     width: 3px;
     border-radius: 3px;
-    background: linear-gradient(180deg, #4da3ff, #7a6bff);
+    background: #4da3ff;
   }
 
   .nav-btn.active .nav-icon {
