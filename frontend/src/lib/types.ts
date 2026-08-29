@@ -142,7 +142,9 @@ export interface FinderCategory {
 export interface FinderCatalog {
   definitions: FinderDefinition[];
   categories: FinderCategory[];
-  checks: Record<string, [string, string, string][]>;
+  registry_categories: FinderCategory[];
+  registry_titles: Record<string, string>;
+  checks: Record<string, [string, string, string, string | null][]>;
 }
 
 export interface ConditionalOption {

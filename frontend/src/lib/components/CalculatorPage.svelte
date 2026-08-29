@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { getCalculatorSpec, calculate } from "../api";
+  import { getCalculatorSpec, calculate, convertEffectSize } from "../api";
   import type { Result, Block } from "../types";
   import FigureBlock from "./FigureBlock.svelte";
   import RichText from "./RichText.svelte";
@@ -14,6 +14,30 @@
   let values = $state<Record<string, any>>({});
   let result = $state<Result | null>(null);
 
+  let converterOpen = $state(false);
+  let convType = $state("d_to_r");
+  let convParams = $state<Record<string, number>>({});
+  let convResult = $state("");
+  let convError = $state("");
+  let convValue = $state<number | null>(null);
+
+  let adjustOpen = $state(false);
+  const ADJUST_IDS = ["dropout_rate", "mc_method", "num_tests", "cost_per_participant", "recruitment_rate"];
+  let adjustValues = $state<Record<string, any>>({});
+
+  const CONVERSIONS: { id: string; label: string; fields: [string, string][] }[] = [
+    { id: "d_to_r", label: "Cohen's d → r", fields: [["d", "d"]] },
+    { id: "r_to_d", label: "r → Cohen's d", fields: [["r", "r"]] },
+    { id: "d_to_or", label: "Cohen's d → Odds ratio", fields: [["d", "d"]] },
+    { id: "or_to_d", label: "Odds ratio → Cohen's d", fields: [["or", "OR"]] },
+    { id: "eta2_to_f", label: "η² → Cohen's f", fields: [["eta2", "η²"]] },
+    { id: "f_to_eta2", label: "Cohen's f → η²", fields: [["f", "f"]] },
+    { id: "r2_to_f2", label: "R² → f²", fields: [["r2", "R²"]] },
+    { id: "f2_to_r2", label: "f² → R²", fields: [["f2", "f²"]] },
+    { id: "means_to_d", label: "Means & SD → Cohen's d", fields: [["m1", "Mean 1"], ["m2", "Mean 2"], ["sd", "Pooled SD"]] },
+    { id: "prop_to_d", label: "Proportions → Cohen's d", fields: [["p1", "p₁"], ["p2", "p₂"]] },
+  ];
+
   onMount(async () => {
     try {
       spec = await getCalculatorSpec("power");
@@ -21,6 +45,7 @@
       if (types.length > 0) {
         selectedType = types[0];
         initValues();
+        initAdjustValues();
       }
     } catch (e) {
       error = String(e);
@@ -32,9 +57,16 @@
   const visibleParams = $derived(() => {
     if (!typeDef) return [];
     const solveFor = typeDef.solve_for?.[selectedMode] ?? "n_total";
-    return typeDef.params.filter(
-      (p: any) => p.name !== solveFor && p.name !== "mode" && p.name !== "type",
-    );
+    return typeDef.params.filter((p: any) => {
+      if (p.name === solveFor || p.name === "mode" || p.name === "type") return false;
+      if (p.when) {
+        for (const [dep, want] of Object.entries(p.when)) {
+          const vals = Array.isArray(want) ? want : [want];
+          if (!vals.includes(values[dep])) return false;
+        }
+      }
+      return true;
+    });
   });
 
   const modeSolveFor = $derived(
@@ -77,6 +109,7 @@
     try {
       values["type"] = selectedType;
       values["mode"] = selectedMode;
+      applyAdjustToRun();
       result = await calculate("power", values);
     } catch (e) {
       error = String(e);
@@ -96,6 +129,133 @@
 
   function autoRun() {
     if (selectedType) run();
+  }
+
+  function selectConv(id: string) {
+    convType = id;
+    convResult = "";
+    convError = "";
+    const f = CONVERSIONS.find((c) => c.id === id);
+    if (f) {
+      const next: Record<string, number> = {};
+      for (const [name] of f.fields) next[name] = convParams[name] ?? 0.3;
+      convParams = next;
+    }
+  }
+
+  async function runConvert() {
+    convError = "";
+    convResult = "";
+    convValue = null;
+    try {
+      const r = await convertEffectSize(convType, convParams);
+      if (r.error) {
+        convError = r.error;
+      } else {
+        convValue = Number(r.result);
+        convResult = `${r.label} = ${r.result}`;
+      }
+    } catch (e) {
+      convError = String(e);
+    }
+  }
+
+  const commonParams = $derived(
+    (spec?.common as any[]) ?? [],
+  );
+
+  const adjustParams = $derived(() => {
+    if (!typeDef) return [];
+    const typeNames = new Set(typeDef.params.map((p: any) => p.name));
+    return commonParams.filter(
+      (p: any) =>
+        ADJUST_IDS.includes(p.name) &&
+        !["alpha", "power", "alternative"].includes(p.name) &&
+        !(p.name === "dropout_rate" && typeNames.has("dropout_rate")),
+    );
+  });
+
+  function initAdjustValues() {
+    const next: Record<string, any> = {};
+    for (const p of commonParams) {
+      if (ADJUST_IDS.includes(p.name)) next[p.name] = adjustValues[p.name] ?? p.default;
+    }
+    adjustValues = next;
+  }
+
+  function applyAdjustToRun() {
+    for (const pid of ADJUST_IDS) {
+      if (adjustValues[pid] !== undefined) values[pid] = adjustValues[pid];
+    }
+  }
+
+  // Effect-size converter -> test back-feed (mirrors legacy "Apply to current test").
+  const clamp = (v: number, lo: number, hi: number) =>
+    Math.min(hi, Math.max(lo, v));
+  // Output measure label -> target test param(s)
+  const APPLY_TARGETS: Record<
+    string,
+    { types: string[]; param: (t: string) => string; transform: (v: number, t: string) => number }[]
+  > = {
+    d: [
+      {
+        types: ["one_mean", "two_means", "paired", "cluster_rct"],
+        param: () => "effect_size",
+        transform: (v) => v,
+      },
+      {
+        types: ["mannwhitney", "wilcoxon_sr"],
+        param: () => "effect_size",
+        // d -> P(X>Y), like legacy: p = 0.5 + d/(2*sqrt(3))
+        transform: (v) => clamp(0.5 + v / (2 * Math.sqrt(3)), 0.51, 0.99),
+      },
+    ],
+    r: [{ types: ["correlation"], param: () => "effect_size", transform: (v) => v }],
+    f: [
+      {
+        types: ["anova", "rm_anova", "kruskal"],
+        param: () => "effect_size",
+        transform: (v) => v,
+      },
+      {
+        types: ["twoway_anova"],
+        param: (t) => (values["focus"] === "B" ? "f_b" : values["focus"] === "AB" ? "f_ab" : "f_a"),
+        transform: (v) => v,
+      },
+    ],
+    "f\u00b2": [{ types: ["regression"], param: () => "effect_size", transform: (v) => v }],
+    OR: [{ types: ["logistic"], param: () => "or", transform: (v) => v }],
+  };
+  const CONV_OUTPUT: Record<string, string> = {
+    d_to_r: "r",
+    r_to_d: "d",
+    d_to_or: "OR",
+    or_to_d: "d",
+    eta2_to_f: "f",
+    r2_to_f2: "f\u00b2",
+    means_to_d: "d",
+    prop_to_d: "d",
+  };
+
+  const applyIsAvailable = $derived(() => {
+    const out = CONV_OUTPUT[convType];
+    if (!out || convValue === null) return false;
+    return (
+      APPLY_TARGETS[out]?.some((t) => t.types.includes(selectedType)) ?? false
+    );
+  });
+
+  function applyConvToTest() {
+    const out = CONV_OUTPUT[convType];
+    if (!out || convValue === null) return;
+    const t = APPLY_TARGETS[out]?.find((x) => x.types.includes(selectedType));
+    if (!t) return;
+    const paramName = t.param(selectedType);
+    const applied = t.transform(convValue, selectedType);
+    values[paramName] = applied;
+    result = null;
+    run();
+    convResult = `Applied ${out} = ${applied.toFixed(4)} to ${selectedType}.${paramName}`;
   }
 </script>
 
@@ -160,22 +320,7 @@
                 <option value={opt.value}>{opt.label}</option>
               {/each}
             </select>
-          {:else if p.name === "alpha"}
-            <div class="slider-row">
-              <input
-                id="calc-{p.name}"
-                type="range"
-                bind:value={values[p.name]}
-                min={p.min}
-                max={p.max}
-                step={p.step}
-                oninput={autoRun}
-              />
-              <span class="slider-val"
-                >{values[p.name]?.toFixed?.(3) ?? values[p.name]}</span
-              >
-            </div>
-          {:else if p.name === "power"}
+          {:else if p.name === "alpha" || p.name === "power"}
             <div class="slider-row">
               <input
                 id="calc-{p.name}"
@@ -198,7 +343,11 @@
               min={p.min}
               max={p.max}
               step={p.step}
+              onchange={autoRun}
             />
+          {/if}
+          {#if p.help}
+            <p class="param-help">{p.help}</p>
           {/if}
         {/each}
 
@@ -208,6 +357,99 @@
       {/if}
     </div>
   </div>
+
+  <button
+    class="calc-btn conv-toggle"
+    onclick={() => (adjustOpen = !adjustOpen)}
+  >
+    {adjustOpen ? "Hide" : "Show"} Study Adjustments
+  </button>
+
+  {#if adjustOpen}
+    <div class="card conv-panel adjust-panel">
+      <h3>Study Adjustments</h3>
+      <p class="hint" style="margin-top:4px">
+        Attrition, multiple-testing correction, and budget / feasibility estimates.
+      </p>
+      {#each adjustParams() as p (p.name)}
+        <label for="adj-{p.name}">{p.label}</label>
+        {#if p.kind === "select"}
+          <select
+            id="adj-{p.name}"
+            bind:value={adjustValues[p.name]}
+            onchange={autoRun}
+          >
+            {#each p.options as opt}
+              <option value={opt.value}>{opt.label}</option>
+            {/each}
+          </select>
+        {:else}
+          <input
+            id="adj-{p.name}"
+            type="number"
+            bind:value={adjustValues[p.name]}
+            min={p.min}
+            max={p.max}
+            step={p.step}
+            onchange={autoRun}
+          />
+        {/if}
+        {#if p.help}
+          <p class="param-help">{p.help}</p>
+        {/if}
+      {/each}
+    </div>
+  {/if}
+
+  <button
+    class="calc-btn conv-toggle"
+    onclick={() => (converterOpen = !converterOpen)}
+  >
+    {converterOpen ? "Hide" : "Show"} Effect Size Converter
+  </button>
+
+  {#if converterOpen}
+    <div class="card conv-panel">
+      <h3>Effect Size Converter</h3>
+      <label for="conv-type">Conversion</label>
+      <select id="conv-type" onchange={(e) => selectConv((e.target as HTMLSelectElement).value)}>
+        {#each CONVERSIONS as c (c.id)}
+          <option value={c.id}>{c.label}</option>
+        {/each}
+      </select>
+
+      {#each (CONVERSIONS.find((c) => c.id === convType)?.fields ?? []) as [name, label] (name)}
+        <label for="conv-{name}">{label}</label>
+        <input
+          id="conv-{name}"
+          type="number"
+          bind:value={convParams[name]}
+          step="0.01"
+        />
+      {/each}
+
+      <button class="calc-btn" onclick={runConvert} disabled={loading}>
+        Convert
+      </button>
+
+      {#if applyIsAvailable}
+        <button
+          class="calc-btn apply-btn"
+          onclick={applyConvToTest}
+          disabled={loading}
+        >
+          Apply to current test
+        </button>
+      {/if}
+
+      {#if convError}
+        <div class="callout error">{convError}</div>
+      {/if}
+      {#if convResult}
+        <div class="callout success">Result: {convResult}</div>
+      {/if}
+    </div>
+  {/if}
 
   {#if result}
     <div class="card result-panel">
@@ -427,5 +669,49 @@
     color: var(--muted);
     font-size: 14px;
     margin-top: 4px;
+  }
+
+  .param-help {
+    margin: 2px 0 0;
+    font-size: 11.5px;
+    line-height: 1.4;
+    color: var(--muted);
+    font-style: italic;
+  }
+
+  .conv-toggle {
+    margin-top: 18px;
+    background: rgba(255, 200, 60, 0.12);
+    color: var(--text);
+    border: 1px solid rgba(255, 200, 60, 0.3);
+  }
+
+  .conv-toggle:hover {
+    background: rgba(255, 200, 60, 0.2);
+  }
+
+  .conv-panel {
+    margin-top: 12px;
+    max-width: 480px;
+  }
+
+  .conv-panel .callout {
+    margin-top: 10px;
+  }
+
+  .apply-btn {
+    margin-top: 8px;
+    background: rgba(0, 191, 255, 0.15);
+    border: 1px solid rgba(0, 191, 255, 0.35);
+    color: var(--text);
+  }
+
+  .apply-btn:hover {
+    background: rgba(0, 191, 255, 0.25);
+  }
+
+  .adjust-panel {
+    margin-top: 12px;
+    max-width: 480px;
   }
 </style>

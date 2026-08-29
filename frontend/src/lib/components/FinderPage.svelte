@@ -112,6 +112,10 @@
     pendingTestId.set(testId);
     currentPage.set("analyze");
   }
+
+  function regTitle(testId: string): string {
+    return catalog?.registry_titles?.[testId] ?? testId;
+  }
 </script>
 
 <h2>Statistical Test Finder</h2>
@@ -163,10 +167,22 @@
         {#if (catalog.checks[detail.name] ?? []).length > 0}
           <h4>Recommended Assumption Checks</h4>
           <div class="check-list">
-            {#each catalog.checks[detail.name] as [diag, cat, desc]}
+            {#each catalog.checks[detail.name] as [diag, cat, desc, testId] (diag)}
               <div class="check-item">
-                <b>{diag}</b>
-                <span class="sub">{cat}</span>
+                <div class="check-head">
+                  <b>{diag}</b>
+                  <span class="sub">{cat}</span>
+                  {#if testId}
+                    <button
+                      class="mini-run"
+                      onclick={() => runInAnalyze(testId as string)}
+                    >
+                      Run ▶
+                    </button>
+                  {:else}
+                    <span class="sub unported">not ported</span>
+                  {/if}
+                </div>
                 <p class="muted">{desc}</p>
               </div>
             {/each}
@@ -277,6 +293,27 @@
             </button>
           {/each}
         </div>
+        <div class="callout info screen-prompt">
+          <b>Screening:</b> Before running, verify the assumptions below on your
+          loaded dataset (available under the
+          <em>Assumptions &amp; Diagnostics</em> section).
+        </div>
+        {#each shownTests as t (t)}
+          {#if (catalog.checks[t] ?? []).length}
+            <div class="screen-checks">
+              {#each catalog.checks[t] as [diag, cat, desc, testId] (t + diag)}
+                <button
+                  class="secondary screen-check"
+                  onclick={() => testId && runInAnalyze(testId as string)}
+                  disabled={!testId}
+                >
+                  <span class="screen-check-name">{diag}</span>
+                  <span class="sub">{cat}</span>
+                </button>
+              {/each}
+            </div>
+          {/if}
+        {/each}
       {/if}
     </div>
   </div>
@@ -296,6 +333,24 @@
       {/each}
     </div>
   {/each}
+
+  {#if catalog.registry_categories?.length}
+    <h3 style="margin-top: 24px">Diagnostics & Workflow (portable)</h3>
+    <p class="hint">Assumption checks, diagnostics, and analysis tools runnable on a loaded dataset.</p>
+    {#each catalog.registry_categories as cat (cat.main + (cat.sub ?? ""))}
+      <h4 class="cat-main">{cat.main}</h4>
+      {#if cat.sub}
+        <p class="cat-sub">{cat.sub}:</p>
+      {/if}
+      <div class="test-list">
+        {#each cat.tests as tid (tid)}
+          <button class="secondary test-btn" onclick={() => runInAnalyze(tid as string)}>
+            ▶ {regTitle(tid as string)}
+          </button>
+        {/each}
+      </div>
+    {/each}
+  {/if}
 {/if}
 
 <style>
@@ -347,6 +402,29 @@
     margin-top: 10px;
   }
 
+  .screen-prompt {
+    margin-top: 12px;
+  }
+
+  .screen-checks {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: 8px;
+  }
+
+  .screen-check {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    text-align: left;
+  }
+
+  .screen-check-name {
+    font-weight: 500;
+  }
+
   .result-btn {
     text-align: left;
   }
@@ -387,6 +465,36 @@
     padding: 8px 12px;
     margin-bottom: 6px;
     font-size: 15px;
+  }
+
+  .check-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+
+  .check-head .sub {
+    margin-left: 0;
+  }
+
+  .mini-run {
+    margin-left: auto;
+    font-size: 12px;
+    padding: 3px 10px;
+    border-radius: var(--radius);
+    background: rgba(84, 162, 75, 0.15);
+    color: var(--text);
+    border: 1px solid rgba(84, 162, 75, 0.35);
+  }
+
+  .mini-run:hover {
+    background: rgba(84, 162, 75, 0.25);
+  }
+
+  .unported {
+    font-style: italic;
+    opacity: 0.6;
   }
 
   .check-item .sub {

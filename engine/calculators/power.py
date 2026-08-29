@@ -64,6 +64,60 @@ def _z(label):
     return f"z_{{{label}}}"
 
 
+# Types that only compute an A Priori required sample size and ignore
+# Post Hoc / Sensitivity / Criterion mode selections (mirrors legacy behaviour,
+# where unsupported modes returned "—"). We surface a warning instead of
+# silently returning an A Priori result.
+_A_PRIORI_ONLY = {
+    "logrank", "cox", "equiv", "rm_anova", "twoway_anova", "roc_auc",
+    "kappa", "cluster_rct", "precision", "pilot", "wilcoxon_sr", "kruskal",
+    "friedman", "mcnemar", "fisher", "manova", "binomial",
+}
+
+
+def _unsupported_mode_warning(type_id, mode):
+    if mode in ("A Priori", "Compromise"):
+        return None
+    if type_id not in _A_PRIORI_ONLY:
+        return None
+    return (f"Note: the {mode} mode is not implemented for this test type. "
+            f"The required sample size (A Priori) is shown below.")
+
+
+# Per-test-formula LaTeX snippets (ported from legacy power_calculator.py).
+_FORMULAS: dict[str, str] = {
+    "one_mean": r"n = \left(\frac{z_{1-\alpha/2} + z_{1-\beta}}{d}\right)^2",
+    "two_means": r"n_1 = 2\left(\frac{z_{1-\alpha/2} + z_{1-\beta}}{d}\right)^2, \quad n_2 = r \cdot n_1",
+    "paired": r"n = \left(\frac{z_{1-\alpha/2} + z_{1-\beta}}{d_z}\right)^2",
+    "one_prop": r"n = \left(\frac{z_{\alpha/2}\sqrt{p_0(1-p_0)} + z_{1-\beta}\sqrt{p_1(1-p_1)}}{p_1 - p_0}\right)^2",
+    "two_prop": r"n_1 = \left(\frac{z_{\alpha/2}\sqrt{2\bar{p}(1-\bar{p})} + z_{1-\beta}\sqrt{p_1(1-p_1)+p_2(1-p_2)}}{p_1-p_2}\right)^2",
+    "anova": r"n = \frac{n_{\text{noncentral }F}}{k}, \quad f = \frac{\sigma_{\text{between}}}{\sigma_{\text{within}}}",
+    "correlation": r"n = 3 + \left(\frac{z_{1-\alpha/2} + z_{1-\beta}}{\text{atanh}(r)}\right)^2",
+    "regression": r"n = \text{(from noncentral } F), \quad f^2 = \frac{R^2}{1-R^2}",
+    "logistic": r"n = \frac{(z_{\alpha/2}+z_{1-\beta})^2 \bar{p}(1-\bar{p})}{(p_1 - p_0)^2}",
+    "chisq": r"n = \text{(noncentral } \chi^2), \quad w = \sqrt{\sum_i \frac{(p_{0i}-p_{1i})^2}{p_{0i}}}",
+    "mannwhitney": r"n_{\text{nonparam}} = \frac{n_{\text{param}}}{\text{ARE}}, \quad \text{ARE} \approx 0.955",
+    "logrank": r"E = \frac{(z_{\alpha/2}+z_{1-\beta})^2(r+1)^2}{r\,(\log HR)^2}, \quad N = \frac{E}{P(\text{event})}",
+    "cox": r"E = \frac{(z_{\alpha/2}+z_{1-\beta})^2}{\sigma_x^2 \beta^2 (1-R^2)}, \quad N = \frac{E}{P(\text{event})}",
+    "equiv": r"n_1 = \frac{(z_{1-\alpha}+z_{1-\beta})^2 \sigma^2 (1+1/r)}{(\delta - |d|)^2}",
+    "rm_anova": r"n_{\text{adj}} = n \times \frac{1+(m-1)\rho}{m}, \quad \text{GG: } \varepsilon",
+    "twoway_anova": r"n_{\text{per cell}} = \text{(noncentral } F), \quad N = n \times r \times c",
+    "roc_auc": r"n_{\text{cases}} = \frac{(z_{\alpha/2}+z_{1-\beta})^2 V(AUC)}{(AUC-0.5)^2}",
+    "kappa": r"n = \frac{(z_{\alpha/2}+z_{1-\beta})^2 \kappa_0(1-\kappa_0)}{(\kappa-\kappa_0)^2}",
+    "cluster_rct": r"N_{\text{clust}} = N_{\text{ind}} \times [1+(m-1)\rho], \quad \text{DEFF}",
+    "precision": r"n = \frac{t_{1-\alpha/2,n-1} \sigma}{w}^2 \quad \text{or} \quad n = \frac{z_{1-\alpha/2}^2 p(1-p)}{w^2}",
+    "pilot": r"n_{\text{pilot}} \approx 12 \text{ per group (rule of thumb)}",
+    "wilcoxon_sr": r"n = \frac{1}{\text{ARE}}\left(\frac{z_{\alpha/2}+z_{1-\beta}}{\sqrt{3}(P-0.5)}\right)^2",
+    "kruskal": r"n_{KW} = \frac{n_{\text{ANOVA}}}{\text{ARE}}, \quad f = \sqrt{\frac{\sum(\bar{R}_i-\bar{R})^2}{N(N+1)/12}}",
+    "friedman": r"W = \frac{12\sum R_i^2}{m^2 k(k^2-1)}, \quad f = \sqrt{\frac{W}{1-W}}",
+    "mcnemar": r"n = \frac{(z_{\alpha/2}+z_{1-\beta})^2(p_b+p_c)}{(p_b-p_c)^2}",
+    "fisher": r"n_{\text{Fisher}} \approx \frac{n_{\text{two-prop}}}{\text{ARE}} \quad \text{(exact conditional inference)}",
+    "manova": r"n \text{ from noncentral } F, \quad df_1 = u \cdot v, \quad f^2(V) = \frac{V}{s-V}",
+    "binomial": r"n = \min\{n : 1-\Phi(\Phi^{-1}(\cdot) - \sqrt{n}\,d) \ge \text{power}\}",
+    "simulation": r"\text{Power} = \frac{1}{N_{sim}} \sum_{i=1}^{N_{sim}} I(p_i < \alpha)",
+}
+
+
 # ── test-type definitions ──────────────────────────────────────────────────
 
 _TYPES: dict[str, dict[str, Any]] = {}
@@ -81,23 +135,38 @@ def _t(tid, *, label, params, modes=None, compute):
 # ── Common params shared by most types ────────────────────────────────────
 
 _ALPHA = {"name": "alpha", "label": "Significance level (\u03b1)", "kind": "number",
-          "default": 0.05, "min": 0.0001, "max": 0.5, "step": 0.005}
+          "default": 0.05, "min": 0.0001, "max": 0.5, "step": 0.005,
+          "help": "A smaller \u03b1 reduces the chance of a false positive but raises the required sample size."}
 _ALT = {"name": "alternative", "label": "Alternative hypothesis", "kind": "select",
         "default": "two-sided", "options": [
             {"value": "two-sided", "label": "Two-sided"},
             {"value": "larger", "label": "Larger (one-sided)"},
             {"value": "smaller", "label": "Smaller (one-sided)"},
-        ]}
+        ],
+        "help": "Two-sided tests the possibility of an effect in either direction; one-sided tests only one direction."}
 _POWER = {"name": "power", "label": "Statistical power (1\u2212\u03b2)", "kind": "number",
-           "default": 0.80, "min": 0.01, "max": 0.999, "step": 0.01}
+          "default": 0.80, "min": 0.01, "max": 0.999, "step": 0.01,
+          "help": "The desired probability of detecting a true effect. Common convention: 0.80."}
 _N = {"name": "n_total", "label": "Total sample size (N)", "kind": "number",
-      "default": 50, "min": 2, "max": 1000000, "step": 1}
+      "default": 50, "min": 2, "max": 1000000, "step": 1,
+      "help": "The total number of participants (all groups combined) available for the study."}
 _EFFECT_D = {"name": "effect_size", "label": "Cohen's d", "kind": "number",
-             "default": 0.5, "min": 0.001, "max": 5, "step": 0.01}
+             "default": 0.5, "min": 0.001, "max": 5, "step": 0.01,
+             "help": "Cohen's d = |mean\u2081 \u2212 mean\u2082| / SD. Benchmarks: "
+                     "small = 0.2, medium = 0.5, large = 0.8 (Cohen, 1992)."}
 _EFFECT_F = {"name": "effect_size", "label": "Cohen's f", "kind": "number",
-             "default": 0.25, "min": 0.001, "max": 5, "step": 0.01}
+             "default": 0.25, "min": 0.001, "max": 5, "step": 0.01,
+             "help": "Cohen's f for ANOVA/MANOVA. Benchmarks: "
+                     "small = 0.10, medium = 0.25, large = 0.40 (Cohen, 1992)."}
 _DROPOUT = {"name": "dropout_rate", "label": "Expected dropout / attrition rate",
-            "kind": "number", "default": 0.0, "min": 0.0, "max": 0.5, "step": 0.01}
+            "kind": "number", "default": 0.0, "min": 0.0, "max": 0.5, "step": 0.01,
+            "help": "Fraction of participants expected to drop out. The required "
+                    "sample size is inflated by 1/(1\u2212rate) to compensate."}
+
+_ALPHA_HELP = "A smaller \u03b1 reduces the chance of a false positive but raises the required sample size."
+_POWER_HELP = "The desired probability of detecting a true effect. Common convention: 0.80."
+_N_HELP = "The total number of participants (all groups combined) available for the study."
+_ALT_HELP = "Two-sided tests the possibility of an effect in either direction; one-sided tests only one direction."
 
 
 def _solve_for(mode):
@@ -330,25 +399,53 @@ _t("anova", label="One-Way ANOVA",
 # ── 7. Correlation ────────────────────────────────────────────────────────
 
 def _correlation(mode, p):
-    from statsmodels.stats.power import NormalIndPower
+    import math as _math
     r = p["effect_size"]
     alpha, power = p["alpha"], p["power"]
-    d = r * 2 / np.sqrt(1 - r**2) if abs(r) < 1 else 0
-    solver = NormalIndPower()
-    raw = _solve_with_mode(solver, mode, effect_size=d, nobs=p.get("n_total"),
-                           alpha=alpha, power=power, nobs_name="nobs1",
-                           alternative=p["alternative"])
+    alt = p["alternative"]
+    za = norm.ppf(1 - alpha / 2) if alt == "two-sided" else norm.ppf(1 - alpha)
+    zb = norm.ppf(power)
+    fisher_z = _math.atanh(r) if abs(r) < 1 else 1.0
     if mode == "A Priori":
-        n = int(np.ceil(raw))
+        n = int(np.ceil(3 + ((za + zb) / fisher_z) ** 2))
         expl = (f"Required n for a correlation test to detect r = {r:.3f} "
-                f"with \u03b1 = {alpha}, power = {power}.")
-    else:
+                f"with \u03b1 = {alpha}, power = {power} (Fisher's z transformation).")
+        power_out = power
+    elif mode == "Post Hoc":
         n = p.get("n_total", 0)
-        expl = (f"Power analysis for correlation test with n = {n}, "
-                f"r = {r:.3f}, \u03b1 = {alpha}.")
+        z_beta = np.sqrt(n - 3) * fisher_z - za if n > 3 else 0
+        power_out = float(norm.cdf(z_beta))
+        expl = (f"Post-hoc power for correlation test with n = {n}, "
+                f"r = {r:.3f}, \u03b1 = {alpha} (Fisher's z).")
+    elif mode == "Sensitivity":
+        n = p.get("n_total", 0)
+        r_min = _math.tanh((za + zb) / np.sqrt(n - 3)) if n > 3 else 0
+        power_out = power
+        expl = (f"Min detectable r for correlation test with n = {n}, "
+                f"\u03b1 = {alpha}, power = {power}.")
+        return _pack(mode, expl, None, {
+            "Test": "Correlation (Pearson r)", "n": n, "r (min detectable)": round(r_min, 4),
+            "\u03b1": alpha, "Power": round(power, 4),
+        })
+    elif mode == "Criterion":
+        n = p.get("n_total", 0)
+        z_a_crit = np.sqrt(n - 3) * fisher_z - zb if n > 3 else 0
+        alpha_c = (norm.cdf(-z_a_crit) * 2 if alt == "two-sided" else norm.cdf(-z_a_crit))
+        alpha_c = max(min(alpha_c, 0.5), 1e-6)
+        power_out = power
+        expl = (f"Required \u03b1 for correlation test with n = {n}, "
+                f"r = {r:.3f}, power = {power}.")
+        return _pack(mode, expl, None, {
+            "Test": "Correlation (Pearson r)", "n": n, "r": round(r, 4),
+            "\u03b1 (required)": round(alpha_c, 4), "Power": round(power, 4),
+        })
+    else:  # Compromise handled upstream
+        n = p.get("n_total", 0)
+        power_out = power
+        expl = f"Compromise analysis for correlation with n = {n}, r = {r:.3f}."
     return _pack(mode, expl, None, {
         "Test": "Correlation (Pearson r)", "n": n, "r": round(r, 4),
-        "\u03b1": alpha, "Power": round(raw if mode == "Post Hoc" else power, 4),
+        "\u03b1": alpha, "Power": round(power_out, 4),
     })
 
 
@@ -361,29 +458,67 @@ _t("correlation", label="Correlation (Pearson r)",
 # ── 8. Regression R\u00b2 ──────────────────────────────────────────────────
 
 def _regression(mode, p):
-    from statsmodels.stats.power import NormalIndPower
+    from scipy.stats import ncf as ncf_dist, f as f_dist
     r2 = p["effect_size"]
     k = p["k_predictors"]
-    f2 = r2 / (1 - r2) if r2 < 1 else 0
     alpha, power = p["alpha"], p["power"]
-    solver = NormalIndPower()
-    raw = _solve_with_mode(solver, mode, effect_size=np.sqrt(f2),
-                           nobs=p.get("n_total"), alpha=alpha, power=power,
-                           nobs_name="nobs1", alternative=p["alternative"])
     if mode == "A Priori":
-        n = int(np.ceil(raw))
+        n = None
+        for nc in range(k + 2, 10000):
+            dfd = nc - k - 1
+            if dfd <= 0:
+                continue
+            ncp = r2 * nc
+            f_crit = f_dist.ppf(1 - alpha, k, dfd)
+            if 1 - ncf_dist.cdf(f_crit, k, dfd, ncp) >= power:
+                n = nc
+                break
+        n = n or 0
         n = max(n, k + 2)
         expl = (f"Required n for multiple regression with {k} predictor(s) "
-                f"to detect R\u00b2 = {r2:.3f} (f\u00b2 = {f2:.3f}) "
-                f"with \u03b1 = {alpha}, power = {power}.")
+                f"to detect R\u00b2 = {r2:.3f} with \u03b1 = {alpha}, "
+                f"power = {power} (non-central F).")
+        power_out = power
+    elif mode == "Post Hoc":
+        n = p.get("n_total", 0)
+        dfd = n - k - 1
+        if dfd > 0:
+            ncp = r2 * n
+            f_crit = f_dist.ppf(1 - alpha, k, dfd)
+            power_out = float(1 - ncf_dist.cdf(f_crit, k, dfd, ncp))
+        else:
+            power_out = 0
+        expl = (f"Post-hoc power for multiple regression with {k} predictor(s), "
+                f"n = {n}, R\u00b2 = {r2:.3f}, \u03b1 = {alpha}.")
+    elif mode == "Sensitivity":
+        n = p.get("n_total", 0)
+        f2_out = None
+        for f2t in np.arange(0.001, 2.0, 0.001):
+            dfd = n - k - 1
+            if dfd <= 0:
+                break
+            ncp = f2t * n
+            f_crit = f_dist.ppf(1 - alpha, k, dfd)
+            if 1 - ncf_dist.cdf(f_crit, k, dfd, ncp) >= power:
+                f2_out = f2t
+                break
+        r2_out = f2_out / (1 + f2_out) if f2_out else 0
+        power_out = power
+        expl = (f"Min detectable R\u00b2 for multiple regression with {k} predictor(s), "
+                f"n = {n}, \u03b1 = {alpha}, power = {power}.")
+        return _pack(mode, expl, None, {
+            "Test": "Multiple Regression", "n": n, "Predictors (k)": k,
+            "R\u00b2 (min detectable)": round(r2_out, 4), "f\u00b2": round(f2_out or 0, 4),
+            "\u03b1": alpha, "Power": round(power, 4),
+        })
     else:
         n = p.get("n_total", 0)
-        expl = (f"Power analysis for multiple regression with {k} predictor(s), "
-                f"R\u00b2 = {r2:.3f}, \u03b1 = {alpha}.")
+        power_out = power
+        expl = f"Power analysis for multiple regression with {k} predictor(s), n = {n}."
     return _pack(mode, expl, None, {
         "Test": "Multiple Regression", "n": n, "Predictors (k)": k,
-        "R\u00b2": round(r2, 4), "f\u00b2": round(f2, 4),
-        "\u03b1": alpha, "Power": round(raw if mode == "Post Hoc" else power, 4),
+        "R\u00b2": round(r2, 4), "f\u00b2": round(r2 / (1 - r2) if r2 < 1 else 0, 4),
+        "\u03b1": alpha, "Power": round(power_out, 4),
     })
 
 
@@ -509,22 +644,41 @@ _t("mannwhitney", label="Mann-Whitney U Test",
 
 def _logrank(mode, p):
     hr, alpha, power = p["hr"], p["alpha"], p["power"]
-    ev_frac = p.get("event_fraction", 0.5)
     ratio = p.get("ratio", 1.0)
     log_hr = np.log(hr)
-    if abs(log_hr) > 0:
-        n_events = (norm.ppf(1 - alpha / 2) + norm.ppf(power)) ** 2 / log_hr ** 2
-        n_total = int(np.ceil(n_events / ev_frac))
+    method = p.get("survival_method", "Event fraction")
+    if abs(log_hr) < 1e-12:
+        n_total, num_events = 0, 0
     else:
-        n_total = 0
+        num_events = (norm.ppf(1 - alpha / 2) + norm.ppf(power)) ** 2 \
+                     * (ratio + 1) ** 2 / (ratio * log_hr ** 2)
+        if method == "Median survival + duration":
+            med_ctrl = p.get("median_survival", 12.0)
+            study_dur = p.get("study_duration", 24.0)
+            lambda_ctrl = np.log(2) / med_ctrl if med_ctrl > 0 else 0
+            p_event_ctrl = 1 - np.exp(-lambda_ctrl * study_dur)
+            p_event_trt = 1 - np.exp(-(lambda_ctrl / hr) * study_dur)
+            p_event = (p_event_ctrl + ratio * p_event_trt) / (1 + ratio)
+            ev_frac = p_event
+            n_total = int(np.ceil(num_events / ev_frac)) if ev_frac > 0 else 0
+        else:
+            ev_frac = p.get("event_fraction", 0.5)
+            n_total = int(np.ceil(num_events / ev_frac)) if ev_frac > 0 else 0
+        n_total = int(n_total)
     n1 = int(np.ceil(n_total / (1 + ratio)))
     n2 = n_total - n1
-    expl = (f"Required N = {n_total} (n\u2081 = {n1}, n\u2082 = {n2}) for log-rank test "
-            f"to detect HR = {hr:.2f} with event fraction = {ev_frac:.2f}, "
-            f"\u03b1 = {alpha}, power = {power}. Events needed: {int(np.ceil(n_events))}.")
+    if method == "Median survival + duration":
+        expl = (f"Required N = {n_total} (n\u2081 = {n1}, n\u2082 = {n2}) for log-rank test "
+                f"to detect HR = {hr:.2f} with median survival {p.get('median_survival', 12):.0f} "
+                f"months, study duration {p.get('study_duration', 24):.0f} months, "
+                f"\u03b1 = {alpha}, power = {power}. Events needed: {int(np.ceil(num_events))}.")
+    else:
+        expl = (f"Required N = {n_total} (n\u2081 = {n1}, n\u2082 = {n2}) for log-rank test "
+                f"to detect HR = {hr:.2f} with event fraction = {ev_frac:.2f}, "
+                f"\u03b1 = {alpha}, power = {power}. Events needed: {int(np.ceil(num_events))}.")
     return _pack(mode, expl, None, {
-        "Test": "Log-rank test", "N": n_total, "Events": int(np.ceil(n_events)),
-        "HR": round(hr, 3), "Event fraction": round(ev_frac, 3),
+        "Test": "Log-rank test", "N": n_total, "Events": int(np.ceil(num_events)),
+        "HR": round(hr, 3), "Method": method,
         "\u03b1": alpha, "Power": round(power, 4),
     })
 
@@ -532,8 +686,20 @@ def _logrank(mode, p):
 _t("logrank", label="Log-Rank Test (Survival)",
    params=[{"name": "hr", "label": "Hazard ratio to detect", "kind": "number",
             "default": 1.5, "min": 1.01, "max": 10, "step": 0.05},
+           {"name": "survival_method", "label": "Input method", "kind": "select",
+            "default": "Event fraction", "options": [
+                {"value": "Event fraction", "label": "Event fraction"},
+                {"value": "Median survival + duration", "label": "Median survival + duration"},
+            ]},
            {"name": "event_fraction", "label": "Expected event fraction", "kind": "number",
-            "default": 0.5, "min": 0.01, "max": 1.0, "step": 0.01},
+            "default": 0.5, "min": 0.01, "max": 1.0, "step": 0.01,
+            "when": {"survival_method": "Event fraction"}},
+           {"name": "median_survival", "label": "Median survival, control (days/months)",
+            "kind": "number", "default": 12.0, "min": 0.1, "max": 1000, "step": 0.5,
+            "when": {"survival_method": "Median survival + duration"}},
+           {"name": "study_duration", "label": "Study duration (accrual + follow-up)",
+            "kind": "number", "default": 24.0, "min": 1, "max": 1000, "step": 0.5,
+            "when": {"survival_method": "Median survival + duration"}},
            {"name": "ratio", "label": "Allocation ratio n\u2082/n\u2081", "kind": "number",
             "default": 1.0, "min": 0.1, "max": 10, "step": 0.1},
            _ALPHA, _POWER], compute=_logrank)
@@ -584,37 +750,79 @@ _t("cox", label="Cox Proportional Hazards",
 def _equiv(mode, p):
     from statsmodels.stats.power import NormalIndPower
     margin = p["margin"]
-    exp_diff = p.get("expected_diff", 0)
-    sd = p.get("sd", 1.0)
     ratio = p.get("ratio", 1.0)
     alpha, power = p["alpha"], p["power"]
-    d_e = margin - abs(exp_diff)
-    if d_e > 0:
-        es_e = d_e / sd
-        n1 = int(np.ceil(NormalIndPower().solve_power(
-            effect_size=es_e, alpha=alpha, power=power,
-            ratio=ratio, alternative="larger")))
-        n2 = int(np.ceil(n1 * ratio))
-        n_total = n1 + n2
+    etype = p.get("param_type", "Mean")
+    if etype == "Proportion":
+        p1_eq, p2_eq = p.get("p1_eq", 0.5), p.get("p2_eq", 0.5)
+        d_prop = abs(p1_eq - p2_eq)
+        d_e = margin - d_prop
+        if d_e > 0:
+            p_bar = (p1_eq + p2_eq) / 2
+            se = np.sqrt(2 * p_bar * (1 - p_bar)) if 0 < p_bar < 1 else 1
+            es_e = d_e / se if se > 0 else 0
+            n1 = int(np.ceil(NormalIndPower().solve_power(
+                effect_size=es_e, alpha=alpha, power=power,
+                ratio=ratio, alternative="larger")))
+            n2 = int(np.ceil(n1 * ratio))
+            n_total = n1 + n2
+            expl = (f"Required N = {n_total} (n\u2081 = {n1}, n\u2082 = {n2}) for TOST "
+                    f"with margin = {margin:.2f}, expected proportions "
+                    f"p\u2081 = {p1_eq:.3f}, p\u2082 = {p2_eq:.3f}, "
+                    f"\u03b1 = {alpha}, power = {power}.")
+            return _pack(mode, expl, None, {
+                "Test": "Equivalence (TOST, Proportion)", "N": n_total,
+                "n\u2081": n1, "n\u2082": n2, "Margin": margin,
+                "p\u2081": p1_eq, "p\u2082": p2_eq,
+                "\u03b1": alpha, "Power": round(power, 4),
+            })
+        return _pack(mode, "Margin too small for proportion equivalence.", None, {
+            "Test": "Equivalence (TOST, Proportion)", "N": 0,
+            "Margin": margin, "\u03b1": alpha, "Power": round(power, 4),
+        })
     else:
-        n_total, n1, n2 = 0, 0, 0
-    expl = (f"Required N = {n_total} (n\u2081 = {n1}, n\u2082 = {n2}) for TOST "
-            f"with margin = {margin:.2f}, expected diff = {exp_diff:.2f}, "
-            f"SD = {sd:.1f}, \u03b1 = {alpha}, power = {power}.")
-    return _pack(mode, expl, None, {
-        "Test": "Equivalence (TOST)", "N": n_total,
-        "n\u2081": n1, "n\u2082": n2, "Margin": margin,
-        "\u03b1": alpha, "Power": round(power, 4),
-    })
+        exp_diff = p.get("expected_diff", 0)
+        sd = p.get("sd", 1.0)
+        d_e = margin - abs(exp_diff)
+        if d_e > 0:
+            es_e = d_e / sd
+            n1 = int(np.ceil(NormalIndPower().solve_power(
+                effect_size=es_e, alpha=alpha, power=power,
+                ratio=ratio, alternative="larger")))
+            n2 = int(np.ceil(n1 * ratio))
+            n_total = n1 + n2
+        else:
+            n_total, n1, n2 = 0, 0, 0
+        expl = (f"Required N = {n_total} (n\u2081 = {n1}, n\u2082 = {n2}) for TOST "
+                f"with margin = {margin:.2f}, expected diff = {exp_diff:.2f}, "
+                f"SD = {sd:.1f}, \u03b1 = {alpha}, power = {power}.")
+        return _pack(mode, expl, None, {
+            "Test": "Equivalence (TOST)", "N": n_total,
+            "n\u2081": n1, "n\u2082": n2, "Margin": margin,
+            "\u03b1": alpha, "Power": round(power, 4),
+        })
 
 
 _t("equiv", label="Equivalence / TOST",
-   params=[{"name": "margin", "label": "Equivalence margin (\u03b4)", "kind": "number",
+   params=[{"name": "param_type", "label": "Parameter type", "kind": "select",
+            "default": "Mean", "options": [
+                {"value": "Mean", "label": "Mean"},
+                {"value": "Proportion", "label": "Proportion"},
+            ]},
+           {"name": "margin", "label": "Equivalence margin (\u03b4)", "kind": "number",
             "default": 0.5, "min": 0.01, "max": 5, "step": 0.01},
-           {"name": "expected_diff", "label": "Expected true difference", "kind": "number",
-            "default": 0.0, "min": 0.0, "max": 5, "step": 0.01},
-           {"name": "sd", "label": "Common SD", "kind": "number",
-            "default": 1.0, "min": 0.01, "max": 100, "step": 0.1},
+           {"name": "expected_diff", "label": "Expected true difference (Mean)", "kind": "number",
+            "default": 0.0, "min": 0.0, "max": 5, "step": 0.01,
+            "when": {"param_type": "Mean"}},
+           {"name": "sd", "label": "Common SD (Mean)", "kind": "number",
+            "default": 1.0, "min": 0.01, "max": 100, "step": 0.1,
+            "when": {"param_type": "Mean"}},
+           {"name": "p1_eq", "label": "Proportion group 1 (Prop)", "kind": "number",
+            "default": 0.5, "min": 0.001, "max": 0.999, "step": 0.01,
+            "when": {"param_type": "Proportion"}},
+           {"name": "p2_eq", "label": "Proportion group 2 (Prop)", "kind": "number",
+            "default": 0.5, "min": 0.001, "max": 0.999, "step": 0.01,
+            "when": {"param_type": "Proportion"}},
            _ALPHA, _POWER,
            {"name": "ratio", "label": "Allocation ratio", "kind": "number",
             "default": 1.0, "min": 0.1, "max": 10, "step": 0.1}], compute=_equiv)
@@ -857,9 +1065,11 @@ _t("precision", label="Sample Size for Precision (CI Width)",
                 {"value": "Proportion", "label": "Proportion"},
             ]},
            {"name": "sd", "label": "SD (\u03c3)", "kind": "number",
-            "default": 1.0, "min": 0.01, "max": 100, "step": 0.1},
+            "default": 1.0, "min": 0.01, "max": 100, "step": 0.1,
+            "when": {"param_type": "Mean"}},
            {"name": "prop", "label": "Proportion (p)", "kind": "number",
-            "default": 0.5, "min": 0.001, "max": 0.999, "step": 0.01}],
+            "default": 0.5, "min": 0.001, "max": 0.999, "step": 0.01,
+            "when": {"param_type": "Proportion"}}],
    compute=_precision)
 
 
@@ -898,24 +1108,31 @@ _t("pilot", label="Pilot / Feasibility Study",
                 {"value": "Fraction of main", "label": "Fraction of main trial"},
             ]},
            {"name": "n_per_group", "label": "N per group (rule of thumb)", "kind": "number",
-            "default": 12, "min": 1, "max": 200, "step": 1},
+            "default": 12, "min": 1, "max": 200, "step": 1,
+            "when": {"method": "Rule of thumb"}},
            {"name": "half_width", "label": "CI half-width", "kind": "number",
-            "default": 0.5, "min": 0.01, "max": 10, "step": 0.01},
+            "default": 0.5, "min": 0.01, "max": 10, "step": 0.01,
+            "when": {"method": "Precision-based"}},
            {"name": "conf_level", "label": "Confidence level (%)", "kind": "number",
-            "default": 95, "min": 50, "max": 99.9, "step": 0.5},
+            "default": 95, "min": 50, "max": 99.9, "step": 0.5,
+            "when": {"method": "Precision-based"}},
            {"name": "param_type", "label": "Parameter type", "kind": "select",
             "default": "Mean", "options": [
                 {"value": "Mean", "label": "Mean"},
                 {"value": "Proportion", "label": "Proportion"},
-            ]},
+            ], "when": {"method": "Precision-based"}},
            {"name": "sd", "label": "SD", "kind": "number",
-            "default": 1.0, "min": 0.01, "max": 100, "step": 0.1},
+            "default": 1.0, "min": 0.01, "max": 100, "step": 0.1,
+            "when": {"method": "Precision-based", "param_type": "Mean"}},
            {"name": "prop", "label": "Proportion", "kind": "number",
-            "default": 0.5, "min": 0.001, "max": 0.999, "step": 0.01},
+            "default": 0.5, "min": 0.001, "max": 0.999, "step": 0.01,
+            "when": {"method": "Precision-based", "param_type": "Proportion"}},
            {"name": "main_n", "label": "Main trial N per group", "kind": "number",
-            "default": 200, "min": 10, "max": 100000, "step": 10},
+            "default": 200, "min": 10, "max": 100000, "step": 10,
+            "when": {"method": "Fraction of main"}},
            {"name": "fraction", "label": "Fraction of main trial", "kind": "number",
-            "default": 0.1, "min": 0.01, "max": 1.0, "step": 0.01}],
+            "default": 0.1, "min": 0.01, "max": 1.0, "step": 0.01,
+            "when": {"method": "Fraction of main"}}],
    compute=_pilot)
 
 
@@ -1078,8 +1295,10 @@ _t("fisher", label="Fisher\u2019s Exact Test",
 # ── 27. MANOVA ────────────────────────────────────────────────────────────
 
 def _manova(mode, p):
+    from scipy.stats import ncf as ncf, f as f_dist
     k, dv, f2, rho = p["k_groups"], p["dv"], p["f2"], p["rho"]
     alpha, power = p["alpha"], p["power"]
+    mtest = p.get("manova_test", "Pillai's Trace")
     u = dv
     v_num = k - 1
     n_total = None
@@ -1089,9 +1308,16 @@ def _manova(mode, p):
             continue
         s_val = min(u, v_num)
         df1 = u * v_num
-        df2 = s_val * (v_den - dv + 1) + 4
+        if mtest == "Pillai's Trace":
+            df2 = s_val * (v_den - dv + 1) + 4
+        elif mtest == "Wilks' Lambda":
+            t_val = max(np.sqrt((u**2 * v_num**2 - 4) / max(u**2 + v_num**2 - 5, 1)), 1)
+            df2 = (v_den - (u - v_num + 1) / 2) * t_val - (u * v_num - 2) / 2
+        elif mtest == "Hotelling-Lawley Trace":
+            df2 = s_val * (v_den - dv - 1) + 4
+        else:  # Roy's Largest Root
+            df2 = s_val * (v_den - dv + 1) + 4
         ncp = f2 * n_try * (1 - rho)
-        from scipy.stats import ncf as ncf, f as f_dist
         f_crit = f_dist.ppf(1 - alpha, df1, df2)
         p_cur = 1 - ncf.cdf(f_crit, df1, df2, ncp)
         if p_cur >= power:
@@ -1101,17 +1327,24 @@ def _manova(mode, p):
     n_per_g = int(np.ceil(n_total / k))
     n_total = n_per_g * k
     expl = (f"Required N = {n_total} ({k} groups, {dv} DVs) for MANOVA "
-            f"with f\u00b2 = {f2:.4f}, \u03c1 = {rho:.2f}, "
+            f"({mtest}) with f\u00b2 = {f2:.4f}, \u03c1 = {rho:.2f}, "
             f"\u03b1 = {alpha}, power = {power}.")
     return _pack(mode, expl, None, {
         "Test": "MANOVA", "N": n_total, "Groups": k, "DVs": dv,
-        "f\u00b2": round(f2, 4), "\u03c1": round(rho, 3),
+        "Test statistic": mtest, "f\u00b2": round(f2, 4), "\u03c1": round(rho, 3),
         "\u03b1": alpha, "Power": round(power, 4),
     })
 
 
 _t("manova", label="MANOVA",
-   params=[{"name": "k_groups", "label": "Number of groups", "kind": "number",
+   params=[{"name": "manova_test", "label": "Test statistic", "kind": "select",
+            "default": "Pillai's Trace", "options": [
+                {"value": "Pillai's Trace", "label": "Pillai's Trace"},
+                {"value": "Wilks' Lambda", "label": "Wilks' Lambda"},
+                {"value": "Hotelling-Lawley Trace", "label": "Hotelling-Lawley Trace"},
+                {"value": "Roy's Largest Root", "label": "Roy's Largest Root"},
+            ]},
+           {"name": "k_groups", "label": "Number of groups", "kind": "number",
             "default": 3, "min": 2, "max": 50, "step": 1},
            {"name": "dv", "label": "Number of DVs", "kind": "number",
             "default": 3, "min": 2, "max": 20, "step": 1},
@@ -1162,6 +1395,130 @@ _t("binomial", label="Binomial Exact Test",
            _ALPHA, _POWER, _ALT], compute=_binomial)
 
 
+# ── Simulation-based Power (Monte Carlo) ─────────────────────────────────
+
+def _simulate(mode, p):
+    import numpy as np
+    rng = np.random.default_rng(42)
+
+    sim_test = p.get("sim_test", "Independent t-test (pooled)")
+    n_sim = int(p.get("n_sim", 1000))
+    mu1 = float(p.get("mu1", 0))
+    mu2 = float(p.get("mu2", 0.5))
+    sd = float(p.get("sd", 1))
+    n_per = int(p.get("n_per", 50))
+    dist_type = p.get("dist_type", "Normal")
+    n_sim = max(10, min(n_sim, 10000))
+    n_per = max(2, int(n_per))
+
+    if sim_test == "Two-proportion z-test":
+        p1 = float(p.get("p1_s", 0.3))
+        p2 = float(p.get("p2_s", 0.5))
+        from scipy.stats import chi2_contingency
+        rejects = 0
+        for _ in range(n_sim):
+            x1 = rng.binomial(n_per, p1)
+            x2 = rng.binomial(n_per, p2)
+            obs = np.array([[x1, n_per - x1], [x2, n_per - x2]])
+            try:
+                _, pval, _, _ = chi2_contingency(obs, correction=False)
+            except Exception:
+                pval = 1.0
+            if pval < p["alpha"]:
+                rejects += 1
+        dist_desc = f"P(X)=y successes in {n_per} per group (p\u2081={p1}, p\u2082={p2})"
+        es_desc = f"Proportions p\u2081 = {p1:.2f} vs p\u2082 = {p2:.2f}"
+    else:
+        if dist_type == "Skewed (Exponential)":
+            def rvs(mu, sd, size):
+                return rng.exponential(sd, size=size) + mu
+            dist_desc = f"{dist_type} (shifted Exponential) per group"
+        elif dist_type == "Heavy-tailed (Uniform)":
+            def rvs(mu, sd, size):
+                a = mu - 1.73205 * sd
+                b = mu + 1.73205 * sd
+                return rng.uniform(a, b, size=size)
+            dist_desc = f"{dist_type} (Uniform) per group"
+        else:
+            def rvs(mu, sd, size):
+                return rng.normal(mu, sd, size=size)
+            dist_desc = f"{dist_type} per group"
+
+        from scipy.stats import ttest_ind, mannwhitneyu
+        rejects = 0
+        for _ in range(n_sim):
+            g1 = rvs(mu1, sd, n_per)
+            g2 = rvs(mu2, sd, n_per)
+            if sim_test == "Mann-Whitney U test":
+                pval = mannwhitneyu(g1, g2, alternative="two-sided").pvalue
+            elif sim_test == "Welch's t-test":
+                pval = ttest_ind(g1, g2, equal_var=False).pvalue
+            else:
+                pval = ttest_ind(g1, g2, equal_var=True).pvalue
+            if pval < p["alpha"]:
+                rejects += 1
+        es_desc = f"Cohen's d = {abs(mu1 - mu2) / sd:.3f} (means {mu1:.2f} vs {mu2:.2f}, SD {sd:.2f})"
+
+    empirical = rejects / n_sim
+    se = math.sqrt(empirical * (1 - empirical) / n_sim) if n_sim > 0 else 0
+    ci_lo = max(0.0, empirical - 1.96 * se)
+    ci_hi = min(1.0, empirical + 1.96 * se)
+
+    expl = (f"Monte Carlo simulation complete \u2014 **{rejects}/{n_sim}** simulations rejected "
+            f"the null at \u03b1 = {p['alpha']}. Empirical power = **{empirical:.1%}** "
+            f"(95% CI {ci_lo:.1%}\u2013{ci_hi:.1%}).\n\n"
+            f"Config: {sim_test}, {dist_desc}, n={n_per}/group, {es_desc}.")
+    return _pack(mode, expl, None, {
+        "Test": sim_test, "Simulations (n_sim)": n_sim,
+        "N per group": n_per, "Empirical Power": f"{empirical:.1%}",
+        "95% CI": f"{ci_lo:.1%} \u2013 {ci_hi:.1%}",
+        "Rejections": f"{rejects}/{n_sim}", "\u03b1": p["alpha"],
+    })
+
+
+_t("simulation", label="Simulation-based Power (Monte Carlo)",
+   modes=["A Priori", "Post Hoc"],
+   params=[
+       {"name": "sim_test", "label": "Statistical test (simulation)", "kind": "select",
+        "default": "Independent t-test (pooled)", "options": [
+            {"value": "Independent t-test (pooled)", "label": "Independent t-test (pooled)"},
+            {"value": "Welch's t-test", "label": "Welch's t-test"},
+            {"value": "Mann-Whitney U test", "label": "Mann-Whitney U test"},
+            {"value": "Two-proportion z-test", "label": "Two-proportion z-test"},
+        ]},
+       {"name": "n_sim", "label": "Number of simulations", "kind": "number",
+        "default": 1000, "min": 100, "max": 10000, "step": 100,
+        "help": "Higher = more precise but slower."},
+       {"name": "n_per", "label": "N per group", "kind": "number",
+        "default": 50, "min": 5, "max": 5000, "step": 5},
+       {"name": "dist_type", "label": "Distribution shape", "kind": "select",
+        "default": "Normal", "options": [
+            {"value": "Normal", "label": "Normal"},
+            {"value": "Skewed (Exponential)", "label": "Skewed (Exponential)"},
+            {"value": "Heavy-tailed (Uniform)", "label": "Heavy-tailed (Uniform)"},
+        ],
+        "when": {"sim_test": ["Mann-Whitney U test"]},
+        "help": "Normal = standard normal. Exponential = skewed right. Uniform = light tails."},
+       {"name": "mu1", "label": "Mean of Group 1", "kind": "number",
+        "default": 0, "min": -100, "max": 100, "step": 0.1,
+        "when": {"sim_test": ["Independent t-test (pooled)", "Welch's t-test", "Mann-Whitney U test"]}},
+       {"name": "mu2", "label": "Mean of Group 2", "kind": "number",
+        "default": 0.5, "min": -100, "max": 100, "step": 0.1,
+        "when": {"sim_test": ["Independent t-test (pooled)", "Welch's t-test", "Mann-Whitney U test"]}},
+       {"name": "sd", "label": "Standard deviation (both groups)", "kind": "number",
+        "default": 1, "min": 0.1, "max": 100, "step": 0.1,
+        "when": {"sim_test": ["Independent t-test (pooled)", "Welch's t-test", "Mann-Whitney U test"]},
+        "help": "Assumed equal SD in both groups."},
+       {"name": "p1_s", "label": "Proportion in Group 1", "kind": "number",
+        "default": 0.3, "min": 0.001, "max": 0.999, "step": 0.01,
+        "when": {"sim_test": ["Two-proportion z-test"]}},
+       {"name": "p2_s", "label": "Proportion in Group 2", "kind": "number",
+        "default": 0.5, "min": 0.001, "max": 0.999, "step": 0.01,
+        "when": {"sim_test": ["Two-proportion z-test"]}},
+       _ALPHA,
+   ], compute=_simulate)
+
+
 # ── Spec ──────────────────────────────────────────────────────────────────
 
 def _build_spec():
@@ -1176,7 +1533,7 @@ def _build_spec():
     return {
         "meta": {
             "label": "Power & Sample Size Calculator",
-            "description": "A priori, post-hoc, sensitivity, criterion, and compromise power analysis for 28 statistical tests.",
+            "description": "A priori, post-hoc, sensitivity, criterion, and compromise power analysis for 29 statistical tests.",
         },
         "types": types,
         "modes": {
@@ -1186,7 +1543,23 @@ def _build_spec():
             "Criterion": "Criterion (Find Alpha)",
             "Compromise": "Compromise (Find Optimal \u03b1 given \u03b2/\u03b1 cost ratio)",
         },
-        "common": [_ALPHA, _POWER, _ALT, _DROPOUT],
+        "common": [_ALPHA, _POWER, _ALT, _DROPOUT,
+                   {"name": "mc_method", "label": "Multiple testing correction", "kind": "select",
+                    "default": "None", "options": [
+                        {"value": "None", "label": "None"},
+                        {"value": "Bonferroni", "label": "Bonferroni"},
+                        {"value": "Holm-Bonferroni", "label": "Holm-Bonferroni"},
+                        {"value": "Benjamini-Hochberg (FDR)", "label": "Benjamini-Hochberg (FDR)"},
+                    ]},
+                   {"name": "num_tests", "label": "Number of tests (for correction)",
+                    "kind": "number", "default": 1, "min": 1, "max": 1000, "step": 1},
+                   {"name": "cost_ratio", "label": "Cost ratio \u03b2/\u03b1 (Compromise mode)",
+                    "kind": "number", "default": 1.0, "min": 0.01, "max": 100, "step": 0.1},
+                   {"name": "cost_per_participant", "label": "Cost per participant (\u00a3)",
+                    "kind": "number", "default": 0, "min": 0, "max": 100000, "step": 10},
+                   {"name": "recruitment_rate", "label": "Recruitment rate (per week)",
+                    "kind": "number", "default": 0, "min": 0, "max": 10000, "step": 1},
+                   ],
     }
 
 
@@ -1195,7 +1568,9 @@ SPEC = _build_spec()
 
 # ── Result packer ──────────────────────────────────────────────────────────
 
-def _pack(mode, explanation, formula, summary_dict):
+def _pack(mode, explanation, formula, summary_dict, *,
+          alpha_raw=None, dropout_rate=0, n_total_raw=None,
+          compromise_result=None):
     blocks = []
     blocks.append(text(f"**{explanation}**"))
     cols = [{"name": "Parameter", "type": "str"}, {"name": "Value", "type": "str"}]
@@ -1207,6 +1582,18 @@ def _pack(mode, explanation, formula, summary_dict):
         n_val = summary_dict.get("N") or summary_dict.get("n") or summary_dict.get("Pairs (N)")
         if n_val:
             blocks.append(info(f"Recommended total sample size: **{n_val}**"))
+    if mode == "Compromise" and compromise_result:
+        cr = compromise_result
+        blocks.append(info(
+            f"Adjusted \u03b1 = **{cr['alpha']:.4f}**, achieved power = **{cr['power']:.1%}** "
+            f"(cost ratio \u03b2/\u03b1 = {cr.get('cost_ratio', 1.0):.2f})"))
+    if alpha_raw is not None and alpha_raw != summary_dict.get("\u03b1"):
+        blocks.append(info(
+            f"Multiple-testing adjusted \u03b1: {alpha_raw:.4f} \u2192 **{summary_dict.get('\u03b1', '?')}**"))
+    if dropout_rate > 0 and n_total_raw is not None and mode == "A Priori":
+        blocks.append(info(
+            f"Before attrition adjustment: N = {n_total_raw}. "
+            f"After {dropout_rate:.0%} dropout: **N = {summary_dict.get('N', summary_dict.get('n', '?'))}**"))
     return result("power", "Power Analysis", blocks, syntax="")
 
 
@@ -1243,7 +1630,7 @@ def _compute_power_for_n(type_id, params, n, alpha):
                 effect_size=d, nobs1=n, alpha=alpha, alternative=alternative)
         elif type_id == "two_prop":
             from statsmodels.stats.proportion import proportion_effectsize
-            d = abs(proportion_effectsize(params["p2"], params["p1"]))
+            d = abs(proportion_effectsize(params["prop2"], params["prop1"]))
             return NormalIndPower().solve_power(
                 effect_size=d, nobs1=n, alpha=alpha,
                 ratio=params.get("ratio", 1), alternative=alternative)
@@ -1921,61 +2308,705 @@ def _solve_sensitivity_n(type_id, params, alpha, power, alternative):
 # ── Calculator entry point ────────────────────────────────────────────────
 
 def power_calculate(params: dict) -> dict:
+    import plotly.graph_objects as go
+
     type_id = params.get("type")
     mode = params.get("mode", "A Priori")
     if type_id not in _TYPES:
         return result("power", "Power Analysis",
                       [warning(f"Unknown test type: {type_id!r}")], syntax="")
+
+    # ── Global adjustments ──────────────────────────────────────────────
+    alpha = params.get("alpha", 0.05)
+    power_val = params.get("power", 0.80)
+    alternative = params.get("alternative", "two-sided")
+    dropout_rate = params.get("dropout_rate", 0)
+    num_tests = params.get("num_tests", 1)
+    mc_method = params.get("mc_method", "None")
+    cost_ratio = params.get("cost_ratio", 1.0)
+
+    alpha_raw = alpha
+
+    # Multiple testing correction
+    if num_tests > 1 and mc_method != "None":
+        if mc_method in ("Bonferroni", "Holm-Bonferroni"):
+            alpha = alpha / num_tests
+        elif mc_method == "Benjamini-Hochberg (FDR)":
+            alpha = alpha * (num_tests + 1) / (2 * num_tests)
+        params = dict(params)
+        params["alpha"] = alpha
+
+    # ── Compromise mode (generic z-approximation) ───────────────────────
+    if mode == "Compromise":
+        from scipy.optimize import brentq as _brentq
+
+        n_total = params.get("n_total", 0)
+        if n_total > 0:
+            es_val = None
+            n_eff = n_total
+            if type_id in ("one_mean", "paired"):
+                es_val = params.get("effect_size", 0.5)
+            elif type_id == "two_means":
+                es_val = params.get("effect_size", 0.5)
+                ratio = params.get("ratio", 1.0)
+                n_eff = int(n_total / (1 + ratio)) if ratio > 0 else int(n_total / 2)
+            elif type_id == "one_prop":
+                from statsmodels.stats.proportion import proportion_effectsize
+                es_val = abs(proportion_effectsize(params["prop_alt"], params["prop_null"]))
+            elif type_id == "two_prop":
+                from statsmodels.stats.proportion import proportion_effectsize
+                es_val = abs(proportion_effectsize(params["prop2"], params["prop1"]))
+                ratio = params.get("ratio", 1.0)
+                n_eff = int(n_total / (1 + ratio)) if ratio > 0 else int(n_total / 2)
+            elif type_id == "anova":
+                es_val = params.get("effect_size", 0.25)
+                k = params.get("k_groups", 3)
+                n_eff = n_total // k if k > 0 else n_total
+            elif type_id == "correlation":
+                r = params.get("effect_size", 0.3)
+                es_val = r * 2 / np.sqrt(1 - r**2) if abs(r) < 1 else 0
+            elif type_id == "regression":
+                es_val = np.sqrt(params.get("effect_size", 0.1))
+            elif type_id == "logistic":
+                ev_cr = params.get("event_rate", 0.3)
+                or_cr = params.get("or", 2.0)
+                p1_cr = (or_cr * ev_cr) / (1 - ev_cr + or_cr * ev_cr)
+                d_cr = abs(p1_cr - ev_cr)
+                p_bar_cr = (ev_cr + p1_cr) / 2
+                se_cr = np.sqrt(2 * p_bar_cr * (1 - p_bar_cr))
+                es_val = d_cr / se_cr if se_cr > 0 else 0
+            elif type_id == "chisq":
+                es_val = params.get("effect_size", 0.3)
+            elif type_id == "mannwhitney":
+                es_val = np.sqrt(3) * (params.get("effect_size", 0.65) - 0.5)
+                ratio = params.get("ratio", 1.0)
+                n_eff = int(n_total / (1 + ratio)) if ratio > 0 else int(n_total / 2)
+            elif type_id in ("logrank", "cox"):
+                es_val = abs(np.log(params.get("hr", 1.5)))
+            elif type_id == "equiv":
+                margin = params.get("margin", 0.5)
+                exp_diff = params.get("expected_diff", 0)
+                sd = params.get("sd", 1.0)
+                d_e = margin - abs(exp_diff)
+                es_val = d_e / sd if d_e > 0 else 0
+            elif type_id == "rm_anova":
+                es_val = params.get("effect_size", 0.25)
+            elif type_id == "twoway_anova":
+                focus = params.get("focus", "A")
+                if focus == "A":
+                    es_val = params.get("f_a", 0.25)
+                elif focus == "B":
+                    es_val = params.get("f_b", 0.25)
+                else:
+                    es_val = params.get("f_ab", 0.1)
+            elif type_id == "roc_auc":
+                auc = params.get("auc", 0.75)
+                null_auc = params.get("null_auc", 0.5)
+                ratio = params.get("ratio", 1.0)
+                v_auc = auc * (1 - auc) + (ratio - 1) * (auc / (2 - auc) - auc ** 2) / (1 + ratio)
+                delta = auc - null_auc
+                if delta > 0 and v_auc > 0:
+                    es_val = delta / np.sqrt(v_auc)
+                    n_eff = n_total / (1 + ratio)
+            elif type_id == "kappa":
+                es_val = params.get("kappa", 0.7) - params.get("null_kappa", 0.0)
+            elif type_id == "cluster_rct":
+                es_val = params.get("effect_size", 0.5)
+                icc = params.get("icc", 0.05)
+                cm = params.get("cluster_size", 20)
+                deff = 1 + (cm - 1) * icc
+                ratio = params.get("ratio", 1.0)
+                n_eff = (n_total / (1 + ratio)) / deff
+            elif type_id == "wilcoxon_sr":
+                es_val = np.sqrt(3) * (params.get("effect_size", 0.65) - 0.5) * 2
+            elif type_id == "kruskal":
+                es_val = params.get("effect_size", 0.25)
+                are_kw = params.get("are", 0.955)
+                n_eff = n_total * are_kw / params.get("k_groups", 3)
+            elif type_id == "friedman":
+                w = params.get("w", 0.3)
+                es_val = np.sqrt(w / (1 - w)) if w < 1 else 0
+                n_eff = n_total * params.get("are", 0.955) / params.get("m", 3)
+            elif type_id == "mcnemar":
+                d_mc = abs(params.get("p_b", 0.15) - params.get("p_c", 0.05))
+                p_disc = params.get("p_b", 0.15) + params.get("p_c", 0.05)
+                es_val = d_mc / np.sqrt(p_disc) if p_disc > 0 else 0
+            elif type_id == "fisher":
+                from statsmodels.stats.proportion import proportion_effectsize
+                es_val = abs(proportion_effectsize(params["p2"], params["p1"]))
+                ratio = params.get("ratio", 1.0)
+                n_eff = n_total / (1 + ratio)
+            elif type_id == "manova":
+                es_val = np.sqrt(params.get("f2", 0.05))
+            elif type_id == "binomial":
+                from statsmodels.stats.proportion import proportion_effectsize
+                es_val = abs(proportion_effectsize(params["p1"], params["p0"]))
+            elif type_id == "precision":
+                es_val = 1.0  # placeholder
+            elif type_id == "pilot":
+                es_val = 1.0  # placeholder
+
+            compromise_result = None
+            if es_val is not None and es_val > 0 and n_eff > 0:
+                def _f(alpha_c):
+                    z_a = norm.ppf(1 - alpha_c / 2) if alternative == "two-sided" else norm.ppf(1 - alpha_c)
+                    z_b = es_val * np.sqrt(n_eff) - z_a
+                    achieved = norm.cdf(z_b)
+                    beta = max(1e-10, 1 - achieved)
+                    return beta / alpha_c - cost_ratio
+
+                try:
+                    if _f(1e-8) * _f(0.5) < 0:
+                        alpha_solved = _brentq(_f, 1e-8, 0.5)
+                        z_a_s = norm.ppf(1 - alpha_solved / 2) if alternative == "two-sided" else norm.ppf(1 - alpha_solved)
+                        z_b_s = es_val * np.sqrt(n_eff) - z_a_s
+                        power_solved = float(norm.cdf(z_b_s))
+                        compromise_result = {"alpha": alpha_solved, "power": power_solved, "cost_ratio": cost_ratio}
+                except Exception:
+                    pass
+
+            if compromise_result:
+                params_c = dict(params)
+                params_c["alpha"] = compromise_result["alpha"]
+                params_c["power"] = compromise_result["power"]
+                try:
+                    res = _TYPES[type_id]["compute"](mode, params_c)
+                    # Override pack with compromise info
+                    blocks = []
+                    blocks.append(text(
+                        f"**Compromise power analysis** with N = {n_total}, "
+                        f"cost ratio \u03b2/\u03b1 = {cost_ratio:.2f}."))
+                    blocks.append(info(
+                        f"Adjusted \u03b1 = **{compromise_result['alpha']:.4f}**, "
+                        f"achieved power = **{compromise_result['power']:.1%}**"))
+                    res["blocks"] = blocks + res["blocks"][1:]  # keep subsequent blocks
+                    return _post_process(res, type_id, params, alpha, power_val, alternative)
+                except Exception:
+                    pass
+
+            return result("power", "Power Analysis",
+                          [warning("Compromise analysis could not converge. Try adjusting N or cost ratio.")],
+                          syntax="")
+
+    # ── Normal computation ──────────────────────────────────────────────
     try:
         res = _TYPES[type_id]["compute"](mode, params)
     except Exception as exc:
         return result("power", "Power Analysis",
                       [warning(f"Computation failed: {exc}")], syntax="")
 
-    # Append power curve, distribution plot, sensitivity table
-    try:
-        alpha = params.get("alpha", 0.05)
-        power_val = params.get("power", 0.80)
-        alternative = params.get("alternative", "two-sided")
+    # Simulation type: skip the analytic power-curve/distribution/sensitivity
+    # sections (they rely on parametric solvers not applicable to Monte Carlo).
+    if type_id == "simulation":
+        res["blocks"].append(warning(
+            "Power curve, distribution, and sensitivity sections are not shown for "
+            "simulation-based power. The empirical power above is the Monte Carlo estimate."))
+        return res
 
-        # Determine current N from the result
-        n_total = None
+    _inject_formula(res, type_id)
+
+    mode_warn = _unsupported_mode_warning(type_id, mode)
+    if mode_warn:
+        res["blocks"].append(warning(mode_warn))
+
+    return _post_process(res, type_id, params, alpha, power_val, alternative,
+                         alpha_raw=alpha_raw, dropout_rate=dropout_rate)
+
+
+def _inject_formula(res, type_id):
+    """Prepend a per-test formula block if the compute didn't already add one."""
+    f_tex = _FORMULAS.get(type_id)
+    if not f_tex:
+        return
+    for b in res.get("blocks", []):
+        if b.get("type") == "text" and "Formula:" in str(b.get("content", "")):
+            return
+    res.setdefault("blocks", []).insert(
+        0, text(f"**Formula:** {f_tex}"))
+
+
+def _post_process(res, type_id, params, alpha, power_val, alternative,
+                  alpha_raw=None, dropout_rate=0):
+    """Append power curve, distribution plot, sensitivity table, and additional sections."""
+    import plotly.graph_objects as go
+    mode = params.get("mode", "A Priori")
+
+    # Determine current N from the result
+    n_total = None
+    for b in res.get("blocks", []):
+        if b.get("type") == "table":
+            for row in b.get("data", []):
+                if row[0] in ("N", "n", "Pairs (N)", "Per group (n)", "Per cell (n)"):
+                    try:
+                        n_total = int(float(row[1]))
+                    except (ValueError, IndexError):
+                        pass
+    if n_total is None or n_total < 2:
+        n_total = params.get("n_total", 50)
+
+    n_total_raw = n_total
+
+    # ── Dropout / Attrition adjustment ──────────────────────────────────
+    if mode == "A Priori" and dropout_rate > 0 and n_total > 0:
+        n_total_adj = int(np.ceil(n_total / (1 - dropout_rate)))
+        # Update the summary table
         for b in res.get("blocks", []):
-            if b.get("type") == "table":
-                for row in b.get("data", []):
+            if b.get("type") == "table" and b.get("title") == "Summary":
+                for row in b["data"]:
                     if row[0] in ("N", "n", "Pairs (N)", "Per group (n)", "Per cell (n)"):
-                        try:
-                            n_total = int(row[1])
-                        except (ValueError, IndexError):
-                            pass
-        if n_total is None or n_total < 2:
-            n_total = params.get("n_total", 50)
+                        row[1] = str(n_total_adj)
+        res["blocks"].append(info(
+            f"Raw N = {n_total} before {dropout_rate:.0%} dropout adjustment "
+            f"\u2192 **N = {n_total_adj}**"))
+        n_total = n_total_adj
 
-        # Power curve
-        try:
-            fig = _power_curve_fig(type_id, params, n_total, alpha, power_val, alternative)
-            res["blocks"].append(figure("Power Curve", fig))
-        except Exception:
-            pass
+    # ── Multiple-testing adjusted-α caption ────────────────────────────
+    if alpha_raw is not None and alpha_raw != alpha:
+        mc = params.get("mc_method", "N/A")
+        nt = params.get("num_tests", 1)
+        res["blocks"].append(info(
+            f"{mc} \u03b1 = **{alpha:.4f}** (original: {alpha_raw}) "
+            f"for {nt} comparisons"))
 
-        # Distribution plot
-        try:
-            fig = _distribution_fig(type_id, params, n_total, alpha, power_val, alternative)
-            if fig:
-                res["blocks"].append(figure("Distribution Plot (Null & Alternative)", fig))
-        except Exception:
-            pass
-
-        # Sensitivity table
-        try:
-            res["blocks"].append(_sensitivity_table(type_id, params, alpha, power_val, alternative))
-        except Exception:
-            pass
-
+    # ── Power curve ─────────────────────────────────────────────────────
+    try:
+        fig = _power_curve_fig(type_id, params, n_total, alpha, power_val, alternative)
+        res["blocks"].append(figure("Power Curve", fig))
     except Exception:
-        pass  # non-critical; main result still returned
+        pass
+
+    # ── Distribution plot ───────────────────────────────────────────────
+    try:
+        fig = _distribution_fig(type_id, params, n_total, alpha, power_val, alternative)
+        if fig:
+            res["blocks"].append(figure("Distribution Plot (Null & Alternative)", fig))
+    except Exception:
+        pass
+
+    # ── Sensitivity table ───────────────────────────────────────────────
+    try:
+        res["blocks"].append(_sensitivity_table(type_id, params, alpha, power_val, alternative))
+    except Exception:
+        pass
+
+    # ── What-If heatmap (power x effect size) ───────────────────────────
+    try:
+        fig = _whatif_heatmap(type_id, params, n_total, alpha, alternative)
+        if fig:
+            res["blocks"].append(figure("What-If Scenario Explorer", fig))
+    except Exception:
+        pass
+
+    # ── Pie chart (group allocation) ────────────────────────────────────
+    try:
+        fig = _allocation_pie(type_id, params, n_total)
+        if fig:
+            res["blocks"].append(figure("Sample Allocation", fig))
+    except Exception:
+        pass
+
+    # ── Inverse power analysis / MDE ────────────────────────────────────
+    try:
+        mde_block = _mde_analysis(type_id, params, alpha, power_val, alternative)
+        if mde_block:
+            res["blocks"].append(mde_block)
+    except Exception:
+        pass
+
+    # ── Budget & Feasibility ────────────────────────────────────────────
+    try:
+        budget = _budget_block(params, n_total, dropout_rate)
+        if budget:
+            res["blocks"].append(budget)
+    except Exception:
+        pass
+
+    # ── Interpretation guide ────────────────────────────────────────────
+    try:
+        interp = _interpretation_guide(type_id, params, mode, alpha, power_val, n_total)
+        if interp:
+            res["blocks"].append(interp)
+    except Exception:
+        pass
+
+    # ── Sample size justification / protocol ────────────────────────────
+    try:
+        proto = _protocol_text(type_id, params, mode, n_total, alpha, power_val,
+                               alternative, dropout_rate, alpha_raw)
+        if proto:
+            res["blocks"].append(proto)
+    except Exception:
+        pass
+
+    # ── References ──────────────────────────────────────────────────────
+    try:
+        ref = _references_block(type_id)
+        if ref:
+            res["blocks"].append(ref)
+    except Exception:
+        pass
 
     return res
+
+
+# ── What-If heatmap ──────────────────────────────────────────────────────
+
+def _whatif_heatmap(type_id, params, n_total, alpha, alternative):
+    """Power x Effect-Size heatmap: 3 power levels x 5 effect multipliers."""
+    import plotly.graph_objects as go
+
+    power_levels = [0.70, 0.80, 0.90]
+    effect_mults = [0.5, 0.75, 1.0, 1.25, 1.5]
+    z_data = []
+
+    for pwr in power_levels:
+        row = []
+        for mult in effect_mults:
+            adj = dict(params)
+            adj["power"] = pwr
+            # Scale effect size
+            es_name = None
+            for pname in ("effect_size", "f_a", "f_b", "f_ab", "auc", "kappa"):
+                if pname in adj:
+                    es_name = pname
+                    break
+            if es_name and es_name in ("effect_size", "f_a", "f_b", "f_ab"):
+                adj[es_name] = params[es_name] * mult
+            elif es_name == "auc":
+                adj[es_name] = 0.5 + (params[es_name] - 0.5) * mult
+            elif es_name == "kappa":
+                adj[es_name] = 0.5 + (params[es_name] - 0.5) * mult
+            elif type_id in ("two_prop", "fisher") and "p2" in adj:
+                adj["p2"] = params["p1"] + (params["p2"] - params["p1"]) * mult
+            elif type_id in ("mannwhitney", "wilcoxon_sr") and "effect_size" in adj:
+                adj["effect_size"] = 0.5 + (params["effect_size"] - 0.5) * mult
+            elif type_id == "logistic" and "or" in adj:
+                adj["or"] = max(params["or"] ** mult, 1.01)
+            elif type_id in ("logrank", "cox") and "hr" in adj:
+                adj["hr"] = max(params["hr"] ** mult, 1.001)
+
+            n_val = _solve_sensitivity_n(type_id, adj, alpha, pwr, alternative)
+            row.append(n_val if n_val else None)
+        z_data.append(row)
+
+    # Check if all values are the same (boring heatmap)
+    flat = [v for row in z_data for v in row if v is not None]
+    if not flat or len(set(flat)) <= 1:
+        return None
+
+    fig = go.Figure(data=go.Heatmap(
+        z=z_data,
+        x=[f"{m}\u00d7" for m in effect_mults],
+        y=[f"{int(p*100)}%" for p in power_levels],
+        colorscale="Viridis",
+        text=[[str(v) if v else "" for v in row] for row in z_data],
+        texttemplate="%{text}",
+        hovertemplate="Effect: %{x}<br>Power: %{y}<br>N = %{z}<extra></extra>"))
+    fig.update_layout(
+        template="plotly_dark", height=280,
+        xaxis_title="Effect Size Multiplier",
+        yaxis_title="Target Power",
+        title="Required N across scenarios")
+    return fig
+
+
+# ── Allocation pie chart ─────────────────────────────────────────────────
+
+def _allocation_pie(type_id, params, n_total):
+    """Pie chart showing group allocation for two-group designs."""
+    import plotly.graph_objects as go
+
+    ratio = params.get("ratio", 1.0)
+    two_group = type_id in ("two_means", "two_prop", "fisher", "mannwhitney",
+                             "cluster_rct", "equiv", "logrank", "cox")
+    if not two_group or n_total <= 0:
+        return None
+
+    n1 = int(np.ceil(n_total / (1 + ratio))) if ratio > 0 else n_total // 2
+    n2 = n_total - n1
+    if n1 <= 0 or n2 <= 0:
+        return None
+
+    fig = go.Figure(data=[go.Pie(
+        labels=[f"Group 1 (n={n1})", f"Group 2 (n={n2})"],
+        values=[n1, n2],
+        hole=0.4,
+        marker=dict(colors=["#00BFFF", "#FF6B6B"]),
+        textinfo="label+percent")])
+    fig.update_layout(
+        template="plotly_dark", height=280,
+        showlegend=False,
+        title=f"Allocation (ratio {ratio:.2f}:1)")
+    return fig
+
+
+# ── Minimum Detectable Effect ────────────────────────────────────────────
+
+def _mde_analysis(type_id, params, alpha, power_val, alternative):
+    """Compute MDE for the current sample size."""
+    import plotly.graph_objects as go
+
+    n_total = params.get("n_total", 50)
+    if n_total < 3:
+        return None
+
+    try:
+        # Use z-approximation to compute MDE from target power
+        za = norm.ppf(1 - alpha / 2) if alternative == "two-sided" else norm.ppf(1 - alpha)
+        zb = norm.ppf(power_val)
+        sqrt_n = np.sqrt(n_total)
+
+        # Determine the MDE label and compute MDE
+        if type_id in ("one_mean", "paired"):
+            mde = (za + zb) / sqrt_n
+            label = "Cohen\u2019s d"
+        elif type_id == "two_means":
+            ratio = params.get("ratio", 1.0)
+            mde = (za + zb) / sqrt_n * np.sqrt(1 + 1 / ratio)
+            label = "Cohen\u2019s d"
+        elif type_id in ("anova",):
+            k = params.get("k_groups", 3)
+            # Approximate via f = sqrt(chi2/k / (N/k - 1))
+            mde = (za + zb) / sqrt_n * np.sqrt(k / (k - 1))
+            label = "Cohen\u2019s f"
+        elif type_id == "correlation":
+            mde_raw = (za + zb) / sqrt_n
+            # Convert from d to r: r = d / sqrt(d^2 + 4)
+            mde = mde_raw / np.sqrt(mde_raw ** 2 + 4) if mde_raw < 10 else 0.99
+            label = "Pearson r"
+        elif type_id == "regression":
+            k = params.get("k_predictors", 3)
+            mde = (za + zb) ** 2 / n_total
+            label = "R\u00b2"
+        elif type_id in ("one_prop", "binomial"):
+            mde = (za + zb) / sqrt_n
+            label = "Proportion difference"
+        elif type_id in ("two_prop", "fisher"):
+            ratio = params.get("ratio", 1.0)
+            mde = (za + zb) / sqrt_n * np.sqrt(1 + 1 / ratio)
+            label = "Proportion difference"
+        elif type_id == "logistic":
+            mde = (za + zb) / sqrt_n
+            label = "Log-odds"
+        elif type_id == "chisq":
+            mde = (za + zb) / sqrt_n
+            label = "Effect size w"
+        elif type_id in ("mannwhitney", "wilcoxon_sr"):
+            mde = (za + zb) / sqrt_n
+            label = "Pr(X>Y)"
+        elif type_id in ("logrank", "cox"):
+            mde = (za + zb) / sqrt_n
+            label = "log(HR)"
+        elif type_id == "rm_anova":
+            k = params.get("k_groups", 3)
+            mde = (za + zb) / sqrt_n * np.sqrt(k / (k - 1))
+            label = "Cohen\u2019s f"
+        elif type_id == "twoway_anova":
+            focus = params.get("focus", "A")
+            if focus == "A":
+                k = params.get("rows", 3)
+            elif focus == "B":
+                k = params.get("cols", 2)
+            else:
+                k = params.get("rows", 3) * params.get("cols", 2)
+            mde = (za + zb) / sqrt_n * np.sqrt(k / (k - 1))
+            label = "Cohen\u2019s f"
+        elif type_id == "roc_auc":
+            mde = (za + zb) / sqrt_n
+            label = "AUC"
+        elif type_id == "kappa":
+            nk = params.get("null_kappa", 0.0) * (1 - params.get("null_kappa", 0.0))
+            mde = (za + zb) * np.sqrt(nk / n_total) if nk > 0 else 0
+            label = "\u03ba"
+        elif type_id == "cluster_rct":
+            icc = params.get("icc", 0.05)
+            cm = params.get("cluster_size", 20)
+            ratio = params.get("ratio", 1.0)
+            deff = 1 + (cm - 1) * icc
+            mde = (za + zb) / sqrt_n * np.sqrt((1 + 1 / ratio) * deff)
+            label = "Cohen\u2019s d"
+        elif type_id == "equiv":
+            mde = (za + zb) / sqrt_n
+            label = "Equivalence margin"
+        elif type_id == "mcnemar":
+            mde = (za + zb) / sqrt_n
+            label = "Discordant proportion"
+        elif type_id == "kruskal":
+            k = params.get("k_groups", 3)
+            are = params.get("are", 0.955)
+            mde = (za + zb) / sqrt_n * np.sqrt(k / (are * (k - 1)))
+            label = "Cohen\u2019s f"
+        elif type_id == "friedman":
+            k = params.get("k_groups", 3)
+            m = params.get("m", 3)
+            are = params.get("are", 0.955)
+            mde = (za + zb) / sqrt_n * np.sqrt(k * m / (are * (k - 1)))
+            label = "Kendall\u2019s W"
+        elif type_id == "manova":
+            mde = (za + zb) / sqrt_n
+            label = "f\u00b2"
+        elif type_id == "precision":
+            mde = None  # N/A
+            label = "Half-width"
+        elif type_id == "pilot":
+            mde = None  # N/A
+            label = "N per group"
+        else:
+            mde = (za + zb) / sqrt_n
+            label = "Effect size"
+
+        if mde is None:
+            return None
+
+        return info(
+            f"**Minimum detectable {label}:** {mde:.4f} "
+            f"(with N = {n_total}, \u03b1 = {alpha}, power = {power_val:.0%})")
+    except Exception:
+        return None
+
+
+# ── Budget & Feasibility ─────────────────────────────────────────────────
+
+def _budget_block(params, n_total, dropout_rate):
+    """Cost and recruitment feasibility estimates."""
+    cost_per = params.get("cost_per_participant")
+    recruitment_rate = params.get("recruitment_rate")
+    if (cost_per is None or cost_per == 0) and (recruitment_rate is None or recruitment_rate == 0):
+        return None
+
+    lines = ["**Budget & Feasibility**\n"]
+    if cost_per is not None and cost_per > 0:
+        base_cost = n_total * cost_per
+        lines.append(f"- Base cost: N \u00d7 \u00a3{cost_per:.0f} = **\u00a3{base_cost:,.0f}**")
+        if dropout_rate > 0:
+            extra = int(np.ceil(n_total * dropout_rate / (1 - dropout_rate))) * cost_per
+            lines.append(f"- Dropout buffer cost: **\u00a3{extra:,.0f}**")
+            lines.append(f"- Total with buffer: **\u00a3{base_cost + extra:,.0f}**")
+    if recruitment_rate is not None and recruitment_rate > 0:
+        weeks = n_total / recruitment_rate
+        months = weeks / 4.33
+        lines.append(f"- Recruitment rate: {recruitment_rate:.0f}/week")
+        lines.append(f"- Estimated duration: **{weeks:.0f} weeks** ({months:.1f} months)")
+    return text("\n".join(lines))
+
+
+# ── Interpretation guide ─────────────────────────────────────────────────
+
+def _interpretation_guide(type_id, params, mode, alpha, power_val, n_total):
+    """Context-sensitive interpretation of results."""
+    tips = []
+    if mode == "A Priori":
+        tips.append(f"You need at least **N = {n_total}** participants "
+                     f"to detect the specified effect with {power_val:.0%} power at \u03b1 = {alpha}.")
+        tips.append("This assumes a two-sided test (unless otherwise specified) and no attrition.")
+    elif mode == "Post Hoc":
+        tips.append(f"With your current N = {n_total}, the achieved power is shown above.")
+        if power_val < 0.5:
+            tips.append("\u26a0\ufe0f Power is low \u2014 the study may be underpowered.")
+        elif power_val >= 0.8:
+            tips.append("\u2705 Power is adequate (\u2265 80%).")
+    elif mode == "Sensitivity":
+        tips.append("The minimum detectable effect size shown is the smallest effect "
+                     "your study can detect with the given power and \u03b1.")
+    elif mode == "Criterion":
+        tips.append("The required \u03b1 is shown. Consider whether this is "
+                     "acceptable for your field.")
+    elif mode == "Compromise":
+        tips.append("The compromise analysis balances Type I and Type II error "
+                     "costs to find the optimal \u03b1.")
+
+    if type_id in ("one_mean", "two_means", "paired"):
+        tips.append("Effect size is Cohen\u2019s d: small = 0.20, medium = 0.50, large = 0.80.")
+    elif type_id in ("anova", "rm_anova", "twoway_anova"):
+        tips.append("Effect size is Cohen\u2019s f: small = 0.10, medium = 0.25, large = 0.40.")
+    elif type_id == "correlation":
+        tips.append("Effect size is Pearson r: small = 0.10, medium = 0.30, large = 0.50.")
+    elif type_id == "regression":
+        tips.append("Effect size is R\u00b2: small = 0.02, medium = 0.13, large = 0.26.")
+    elif type_id in ("logistic",):
+        tips.append("Consider using OR = 1.5 (small), 2.0 (medium), 3.0 (large) as benchmarks.")
+
+    return text("**Interpretation Guide**\n\n" + "\n".join(f"- {t}" for t in tips))
+
+
+# ── Protocol / Justification text ────────────────────────────────────────
+
+def _protocol_text(type_id, params, mode, n_total, alpha, power_val,
+                   alternative, dropout_rate, alpha_raw):
+    """Auto-generated sample-size justification for grant/IRB protocols."""
+    test_label = _TYPES.get(type_id, {}).get("label", type_id)
+    lines = [
+        f"**Sample Size Justification**\n",
+        f"A {test_label.lower()} was used to determine the required sample size.",
+        f"The significance level was set at \u03b1 = {alpha}" +
+        (f" (adjusted from {alpha_raw} for multiple comparisons)" if alpha_raw and alpha_raw != alpha else "") + ".",
+        f"Statistical power was set at {power_val:.0%} (1 \u2212 \u03b2).",
+        f"The alternative hypothesis was {alternative}.",
+    ]
+    if mode == "A Priori":
+        lines.append(f"The analysis indicated a minimum of **N = {n_total}** participants are required.")
+        if dropout_rate > 0:
+            raw_n = int(np.ceil(n_total * (1 - dropout_rate)))
+            lines.append(f"Adjusting for an anticipated {dropout_rate:.0%} attrition rate, "
+                         f"we will recruit **N = {n_total}** participants (pre-adjustment: {raw_n}).")
+    lines.append("This sample size ensures adequate statistical power to detect a meaningful effect "
+                 "if one exists, while controlling the false positive rate.")
+    return text("\n".join(lines))
+
+
+# ── References ───────────────────────────────────────────────────────────
+
+def _references_block(type_id):
+    """Key references by topic area."""
+    refs = {
+        "general": [
+            "Cohen, J. (1992). A power primer. *Psychological Bulletin*, 112(1), 155\u2013159.",
+            "Faul, F., Erdfelder, E., Lang, A.-G., & Buchner, A. (2007). G*Power 3. *Behavior Research Methods*, 39(2), 175\u2013191.",
+        ],
+        "t_test": [
+            "Lachin, J. M. (1981). Introduction to sample size determination and power analysis for clinical trials. *Controlled Clinical Trials*, 2(2), 93\u2013113.",
+        ],
+        "anova": [
+            "Cohen, J. (1988). *Statistical Power Analysis for the Behavioral Sciences* (2nd ed.). Lawrence Erlbaum.",
+        ],
+        "regression": [
+            "Green, S. B. (1991). How many subjects does it take to do a regression analysis? *Multivariate Behavioral Research*, 26(3), 499\u2013510.",
+        ],
+        "survival": [
+            "Schoenfeld, D. A. (1983). Sample-size formula for the proportional-hazards regression model. *Biometrics*, 39(2), 499\u2013503.",
+        ],
+        "nonparametric": [
+            "Noether, G. E. (1987). Sample size determination for some common nonparametric tests. *Journal of the American Statistical Association*, 82(397), 645\u2013647.",
+        ],
+        "equivalence": [
+            "Schuirmann, D. J. (1987). A comparison of the two one-sided tests procedure and the power approach for assessing the equivalence of average bioavailability. *Journal of Pharmacokinetics and Biopharmaceutics*, 15(6), 657\u2013680.",
+        ],
+        "cluster": [
+            "Donner, A., & Klar, N. (2000). *Design and Analysis of Cluster Randomization Trials in Health Research*. Arnold.",
+        ],
+        "meta": [
+            "Hedges, L. V. (1981). Distribution theory for Glass's estimator of effect size and related estimators. *Journal of Educational Statistics*, 6(2), 107\u2013128.",
+        ],
+    }
+
+    # Pick relevant refs
+    topic_map = {
+        "one_mean": "t_test", "two_means": "t_test", "paired": "t_test",
+        "anova": "anova", "rm_anova": "anova", "twoway_anova": "anova",
+        "regression": "regression", "logistic": "regression",
+        "logrank": "survival", "cox": "survival",
+        "mannwhitney": "nonparametric", "wilcoxon_sr": "nonparametric",
+        "kruskal": "nonparametric", "friedman": "nonparametric",
+        "equiv": "equivalence",
+        "cluster_rct": "cluster",
+    }
+    topic = topic_map.get(type_id, "general")
+    selected = refs.get("general", []) + refs.get(topic, [])
+
+    lines = ["**Key References**\n"]
+    for i, r in enumerate(selected, 1):
+        lines.append(f"{i}. {r}")
+    return text("\n".join(lines))
 
 
 # ── Self-register ─────────────────────────────────────────────────────────

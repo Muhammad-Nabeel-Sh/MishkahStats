@@ -324,3 +324,16 @@ export async function calculate(
   if (!res.ok) throw new Error(`calculate failed (${res.status}): ${await errDetail(res)}`);
   return res.json();
 }
+
+export async function convertEffectSize(
+  conversion: string,
+  params: Record<string, number>,
+): Promise<{ result?: number; label?: string; error?: string }> {
+  const res = await fetch(`${engineBase()}/api/calculators/effect-size-convert`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ conversion, params }),
+  });
+  if (!res.ok) throw new Error(`convert failed (${res.status}): ${await errDetail(res)}`);
+  return res.json();
+}

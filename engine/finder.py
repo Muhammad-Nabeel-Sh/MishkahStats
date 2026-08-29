@@ -30,6 +30,27 @@ _LEGACY_ALIASES = {
     "Chi-Square Test": "chi_square_2x2",
 }
 
+# Map the diagnostic display names used in recommended_checks.json to the
+# analysis registry test ids, so the finder page can offer "Run" buttons for
+# each recommended assumption check.
+_CHECK_TO_TEST_ID = {
+    "Breusch-Pagan Test": "breusch_pagan",
+    "Condition Index": "condition_index",
+    "Cook's Distance": "cooks_distance",
+    "DFFITS": "dffits",
+    "Durbin-Watson Test": "durbin_watson",
+    "Grubbs' Test": "grubbs",
+    "IQR-Based Outlier Detection": "iqr_outliers",
+    "Kolmogorov-Smirnov Test": "ks_normality",
+    "Levene's Test": "levene_test",
+    "Leverage / Hat Values": "leverage",
+    "Mahalanobis Distance": "mahalanobis",
+    "Rosner's Test": "rosner",
+    "Shapiro-Wilk Test": "shapiro_wilk",
+    "Variance Inflation Factor (VIF)": "vif",
+    "White's Test": "white_test",
+}
+
 _cache: dict = {}
 
 
@@ -543,17 +564,25 @@ def test_id_for_name(name: str, registry_titles: dict[str, str]) -> str | None:
     return None
 
 
-def get_catalog(registry_titles: dict[str, str]) -> dict:
+def get_catalog(registry_titles: dict[str, str], registry: dict | None = None) -> dict:
     """Everything the finder page needs in one payload."""
     definitions = []
     for rule in _load_definitions():
         item = dict(rule)
         item["test_id"] = test_id_for_name(rule["name"], registry_titles)
         definitions.append(item)
+    checks = {}
+    for test, entries in _load_checks().items():
+        checks[test] = [
+            [diag, cat, desc, _CHECK_TO_TEST_ID.get(diag)]
+            for diag, cat, desc in entries
+        ]
     return {
         "definitions": definitions,
         "categories": categorize_tests(),
-        "checks": _load_checks(),
+        "registry_categories": categorize_registry(registry) if registry else [],
+        "registry_titles": registry_titles,
+        "checks": checks,
     }
 
 
