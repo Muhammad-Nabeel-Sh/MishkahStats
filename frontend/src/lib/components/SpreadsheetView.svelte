@@ -103,6 +103,8 @@
       const nCols = Math.max(win.columns.length, 1);
       const nRows = win.rows.length;
 
+      sheet.setRowCount(nRows + 10);
+      sheet.setColumnCount(nCols + 5);
       sheet.setGridLinesColor("#33363f");
       sheet.setFrozenRows(1);
       sheet.setDefaultStyle({ ht: 2 }); // center-align cells by default
