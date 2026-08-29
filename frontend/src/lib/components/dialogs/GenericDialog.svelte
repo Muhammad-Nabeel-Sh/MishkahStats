@@ -252,10 +252,12 @@
     gap: 4px 14px;
     max-height: 140px;
     overflow-y: auto;
-    border: 1px solid var(--panel2);
+    border: 1px solid rgba(255, 255, 255, 0.09);
     border-radius: 6px;
     padding: 6px 10px;
-    background: var(--panel);
+    background: rgba(38, 39, 48, 0.5);
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
   }
 
   .var-check {

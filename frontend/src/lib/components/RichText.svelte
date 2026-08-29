@@ -319,13 +319,14 @@
 
   .latex-modal {
     position: relative;
-    background: var(--panel);
-    border: 1px solid var(--border);
-    border-radius: 12px;
+    background: rgba(38, 39, 48, 0.72);
+    -webkit-backdrop-filter: blur(20px) saturate(140%);
+    backdrop-filter: blur(20px) saturate(140%);
+    border: 1px solid rgba(255, 255, 255, 0.10);
+    border-radius: 14px;
     padding: 28px 32px 18px;
     max-width: min(920px, 92vw);
     max-height: 86vh;
-    /* overflow: auto; */
     box-shadow: 0 18px 60px rgba(0, 0, 0, 0.55);
   }
 
@@ -344,7 +345,7 @@
 
   .latex-close:hover {
     color: var(--text);
-    background: var(--panel2);
+    background: rgba(255, 255, 255, 0.08);
   }
 
   .latex-modal-body {

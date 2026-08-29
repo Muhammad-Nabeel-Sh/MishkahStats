@@ -283,8 +283,8 @@
   .wf-test-btn {
     text-align: left;
     padding: 8px 12px;
-    background: var(--panel);
-    border: 1px solid var(--border-soft);
+    background: rgba(38, 39, 48, 0.5);
+    border: 1px solid rgba(255, 255, 255, 0.08);
     color: var(--text);
     border-radius: 6px;
     font-size: 13px;
@@ -294,10 +294,12 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
   }
 
   .wf-test-btn:hover {
-    background: var(--panel2);
+    background: rgba(62, 64, 78, 0.6);
     border-color: var(--accent);
   }
 

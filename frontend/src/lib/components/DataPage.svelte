@@ -578,7 +578,9 @@
   .active-tab {
     border-color: var(--accent);
     color: var(--text);
-    background: var(--panel2);
+    background: rgba(62, 64, 78, 0.6);
+    -webkit-backdrop-filter: blur(8px);
+    backdrop-filter: blur(8px);
   }
 
   pre {
