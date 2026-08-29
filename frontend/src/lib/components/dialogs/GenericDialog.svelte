@@ -1,12 +1,14 @@
 <script lang="ts">
   import { getJob, getLevels, getMeta, submitJob } from "../../api";
   import { currentPage, runs } from "../../stores";
-  import type { DatasetMeta, SpecField, TestInfo, VariableInfo } from "../../types";
+  import type {
+    DatasetMeta,
+    SpecField,
+    TestInfo,
+    VariableInfo,
+  } from "../../types";
 
-  let {
-    test,
-    datasetId,
-  }: { test: TestInfo; datasetId: string } = $props();
+  let { test, datasetId }: { test: TestInfo; datasetId: string } = $props();
 
   let meta = $state<DatasetMeta | null>(null);
   let levelOptions = $state<Record<string, unknown[]>>({});
@@ -17,7 +19,11 @@
   let elapsedTimer: ReturnType<typeof setInterval> | null = null;
 
   const spec = $derived(test.spec ?? { roles: [], levels: [], options: [] });
-  const allFields = $derived<SpecField[]>([...spec.roles, ...spec.levels, ...spec.options]);
+  const allFields = $derived<SpecField[]>([
+    ...spec.roles,
+    ...spec.levels,
+    ...spec.options,
+  ]);
 
   $effect(() => {
     const id = datasetId;
@@ -47,13 +53,26 @@
 
   function isNumericType(type: string): boolean {
     return [
-      "DOUBLE", "FLOAT", "REAL", "DECIMAL", "BIGINT", "INTEGER", "INT",
-      "SMALLINT", "TINYINT", "HUGEINT", "UTINYINT", "UINTEGER", "UBIGINT", "USMALLINT",
+      "DOUBLE",
+      "FLOAT",
+      "REAL",
+      "DECIMAL",
+      "BIGINT",
+      "INTEGER",
+      "INT",
+      "SMALLINT",
+      "TINYINT",
+      "HUGEINT",
+      "UTINYINT",
+      "UINTEGER",
+      "UBIGINT",
+      "USMALLINT",
     ].includes(type.toUpperCase());
   }
 
   function varsFor(f: SpecField): VariableInfo[] {
-    if (f.numeric) return (meta?.variables ?? []).filter((v) => isNumericType(v.type));
+    if (f.numeric)
+      return (meta?.variables ?? []).filter((v) => isNumericType(v.type));
     return meta?.variables ?? [];
   }
 
@@ -81,10 +100,11 @@
       const v = params[f.name];
       if (f.kind === "variables") {
         const min = f.min ?? 2;
-        if ((v as string[] ?? []).length < min) return false;
+        if (((v as string[]) ?? []).length < min) return false;
         continue;
       }
-      if (f.required && (v === undefined || v === null || v === "")) return false;
+      if (f.required && (v === undefined || v === null || v === ""))
+        return false;
     }
     return true;
   }
@@ -195,9 +215,15 @@
               <label class="var-check">
                 <input
                   type="checkbox"
-                  checked={((params[f.name] as string[]) ?? []).includes(v.name)}
+                  checked={((params[f.name] as string[]) ?? []).includes(
+                    v.name,
+                  )}
                   onchange={(e) =>
-                    toggleVariable(f, v.name, (e.target as HTMLInputElement).checked)}
+                    toggleVariable(
+                      f,
+                      v.name,
+                      (e.target as HTMLInputElement).checked,
+                    )}
                 />
                 <span>{v.name}</span>
               </label>
@@ -220,7 +246,8 @@
           <select
             id={`f-${f.name}`}
             value={String(params[f.name] ?? "")}
-            onchange={(e) => onRoleChange(f, (e.target as HTMLSelectElement).value)}
+            onchange={(e) =>
+              onRoleChange(f, (e.target as HTMLSelectElement).value)}
           >
             <option value="">Select…</option>
             {#each varsFor(f) as v (v.name)}
@@ -234,7 +261,11 @@
 
   <div style="margin-top: 16px">
     <button onclick={run} disabled={running || !canRun()}>
-      {running ? (elapsed < 2 ? "Running…" : `Running… ${elapsed}s`) : "Run analysis"}
+      {running
+        ? elapsed < 2
+          ? "Running…"
+          : `Running… ${elapsed}s`
+        : "Run analysis"}
     </button>
   </div>
 </div>
@@ -255,7 +286,7 @@
     border: 1px solid rgba(255, 255, 255, 0.09);
     border-radius: 6px;
     padding: 6px 10px;
-    background: rgba(38, 39, 48, 0.5);
+    background: rgba(25, 45, 220, 0.5);
     -webkit-backdrop-filter: blur(8px);
     backdrop-filter: blur(8px);
   }

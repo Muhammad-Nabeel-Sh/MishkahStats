@@ -6,7 +6,9 @@
   import GenericDialog from "./dialogs/GenericDialog.svelte";
 
   let tests = $state<TestInfo[]>([]);
-  let groups = $state<{ main: string; sub: string | null; tests: string[] }[]>([]);
+  let groups = $state<{ main: string; sub: string | null; tests: string[] }[]>(
+    [],
+  );
   let datasets = $state<DatasetInfo[]>([]);
   let selectedTestId = $state<string | null>(null);
   let dialogOpen = $state(false);
@@ -61,16 +63,64 @@
   }
 
   /* ---- workflow section colors ---- */
-  const SECTION_COLORS: Record<string, { accent: string; bg: string; border: string; tag: string }> = {
-    "Data Preparation":              { accent: "#0891b2", bg: "rgba(8,145,178,0.06)",  border: "rgba(8,145,178,0.25)",  tag: "cyan" },
-    "Explore & Describe":            { accent: "#8b5cf6", bg: "rgba(139,92,246,0.06)", border: "rgba(139,92,246,0.25)", tag: "violet" },
-    "Assumptions & Diagnostics":     { accent: "#f59e0b", bg: "rgba(245,158,11,0.06)", border: "rgba(245,158,11,0.25)", tag: "amber" },
-    "Compare Groups":                { accent: "#3b82f6", bg: "rgba(59,130,246,0.06)", border: "rgba(59,130,246,0.25)", tag: "blue" },
-    "Association & Regression":      { accent: "#10b981", bg: "rgba(16,185,129,0.06)", border: "rgba(16,185,129,0.25)", tag: "emerald" },
-    "Reliability & Agreement":       { accent: "#f43f5e", bg: "rgba(244,63,94,0.06)",  border: "rgba(244,63,94,0.25)",  tag: "rose" },
-    "Prediction & Accuracy":         { accent: "#f97316", bg: "rgba(249,115,22,0.06)", border: "rgba(249,115,22,0.25)", tag: "orange" },
-    "Advanced / Specialized":        { accent: "#6366f1", bg: "rgba(99,102,241,0.06)", border: "rgba(99,102,241,0.25)", tag: "indigo" },
-    "Dimension Reduction":           { accent: "#0ea5e9", bg: "rgba(14,165,233,0.06)",  border: "rgba(14,165,233,0.25)",  tag: "sky" },
+  const SECTION_COLORS: Record<
+    string,
+    { accent: string; bg: string; border: string; tag: string }
+  > = {
+    "Data Preparation": {
+      accent: "#0891b2",
+      bg: "rgba(8,145,178,0.06)",
+      border: "rgba(8,145,178,0.25)",
+      tag: "cyan",
+    },
+    "Explore & Describe": {
+      accent: "#8b5cf6",
+      bg: "rgba(139,92,246,0.06)",
+      border: "rgba(139,92,246,0.25)",
+      tag: "violet",
+    },
+    "Assumptions & Diagnostics": {
+      accent: "#f59e0b",
+      bg: "rgba(245,158,11,0.06)",
+      border: "rgba(245,158,11,0.25)",
+      tag: "amber",
+    },
+    "Compare Groups": {
+      accent: "#3b82f6",
+      bg: "rgba(59,130,246,0.06)",
+      border: "rgba(59,130,246,0.25)",
+      tag: "blue",
+    },
+    "Association & Regression": {
+      accent: "#10b981",
+      bg: "rgba(16,185,129,0.06)",
+      border: "rgba(16,185,129,0.25)",
+      tag: "emerald",
+    },
+    "Reliability & Agreement": {
+      accent: "#f43f5e",
+      bg: "rgba(244,63,94,0.06)",
+      border: "rgba(244,63,94,0.25)",
+      tag: "rose",
+    },
+    "Prediction & Accuracy": {
+      accent: "#f97316",
+      bg: "rgba(249,115,22,0.06)",
+      border: "rgba(249,115,22,0.25)",
+      tag: "orange",
+    },
+    "Advanced / Specialized": {
+      accent: "#6366f1",
+      bg: "rgba(99,102,241,0.06)",
+      border: "rgba(99,102,241,0.25)",
+      tag: "indigo",
+    },
+    "Dimension Reduction": {
+      accent: "#0ea5e9",
+      bg: "rgba(14,165,233,0.06)",
+      border: "rgba(14,165,233,0.25)",
+      tag: "sky",
+    },
   };
 
   /* step numbers */
@@ -91,13 +141,18 @@
 
   /* stub descriptions */
   const STUB_DESC: Record<string, string> = {
-    "Data Preparation": "Import, clean, transform, and recode your data before analysis.",
-    "Explore & Describe": "Descriptive statistics, frequency tables, and exploratory visualizations.",
+    "Data Preparation":
+      "Import, clean, transform, and recode your data before analysis.",
+    "Explore & Describe":
+      "Descriptive statistics, frequency tables, and exploratory visualizations.",
   };
 
   /* group the flat groups list by main to detect sub-categories */
   const sections = $derived.by(() => {
-    const map = new Map<string, { subs: { name: string; tests: string[] }[]; totalCount: number }>();
+    const map = new Map<
+      string,
+      { subs: { name: string; tests: string[] }[]; totalCount: number }
+    >();
     for (const g of groups) {
       if (!map.has(g.main)) map.set(g.main, { subs: [], totalCount: 0 });
       const sec = map.get(g.main)!;
@@ -115,12 +170,20 @@
 
 <div class="workflow">
   {#each [...sections.entries()] as [main, sec]}
-    {@const colors = SECTION_COLORS[main] ?? { accent: "#888", bg: "rgba(136,136,136,0.06)", border: "rgba(136,136,136,0.25)", tag: "" }}
+    {@const colors = SECTION_COLORS[main] ?? {
+      accent: "#888",
+      bg: "rgba(136,136,136,0.06)",
+      border: "rgba(136,136,136,0.25)",
+      tag: "",
+    }}
     {@const step = STEP_NUM[main] ?? 0}
     {@const isStub = sec.totalCount === 0}
     {@const isExpanded = expanded[main] ?? true}
 
-    <div class="wf-section" style="--accent: {colors.accent}; --bg: {colors.bg}; --border-c: {colors.border};">
+    <div
+      class="wf-section"
+      style="--accent: {colors.accent}; --bg: {colors.bg}; --border-c: {colors.border};"
+    >
       <!-- svelte-ignore a11y_click_events_have_key_events -->
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <div class="wf-header" onclick={() => toggle(main)}>
@@ -132,7 +195,9 @@
           {#if isStub}
             <span class="wf-stub-tag">Coming Soon</span>
           {:else}
-            <span class="wf-count">{sec.totalCount} test{sec.totalCount !== 1 ? "s" : ""}</span>
+            <span class="wf-count"
+              >{sec.totalCount} test{sec.totalCount !== 1 ? "s" : ""}</span
+            >
           {/if}
         </div>
         <span class="wf-chevron" class:open={isExpanded}>▾</span>
@@ -182,13 +247,18 @@
       class="dialog-modal"
       role="dialog"
       aria-modal="true"
-      aria-label={tests.find((t) => t.id === selectedTestId)?.name ?? "Test configuration"}
+      aria-label={tests.find((t) => t.id === selectedTestId)?.name ??
+        "Test configuration"}
       tabindex="-1"
       onclick={(e) => e.stopPropagation()}
     >
       <div class="dialog-header">
-        <h3>{tests.find((t) => t.id === selectedTestId)?.name ?? "Configure test"}</h3>
-        <button class="dialog-close" onclick={closeDialog} title="Close (Esc)">✕</button>
+        <h3>
+          {tests.find((t) => t.id === selectedTestId)?.name ?? "Configure test"}
+        </h3>
+        <button class="dialog-close" onclick={closeDialog} title="Close (Esc)"
+          >✕</button
+        >
       </div>
       <div class="dialog-body">
         {#if tests.find((t) => t.id === selectedTestId)?.spec}
@@ -197,7 +267,9 @@
             datasetId={$activeDatasetId}
           />
         {:else}
-          <div class="sec sec-blue">Dialog for "{selectedTestId}" lands in a later phase.</div>
+          <div class="sec sec-blue">
+            Dialog for "{selectedTestId}" lands in a later phase.
+          </div>
         {/if}
       </div>
     </div>
@@ -325,7 +397,9 @@
     font-size: 13px;
     font-weight: 500;
     cursor: pointer;
-    transition: border-color 0.15s, background 0.15s;
+    transition:
+      border-color 0.15s,
+      background 0.15s;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -382,10 +456,10 @@
   }
 
   .dialog-modal {
-    background: rgba(38, 39, 48, 0.72);
+    background: rgba(14, 173, 32, 0.35);
     -webkit-backdrop-filter: blur(20px) saturate(140%);
     backdrop-filter: blur(20px) saturate(140%);
-    border: 1px solid rgba(255, 255, 255, 0.10);
+    border: 1px solid rgba(255, 255, 255, 0.1);
     border-radius: 14px;
     max-width: min(820px, 92vw);
     max-height: 88vh;
@@ -408,14 +482,16 @@
 
   .dialog-close {
     background: transparent;
-    border: 1px solid rgba(255, 255, 255, 0.10);
+    border: 1px solid rgba(255, 255, 255, 0.1);
     color: var(--muted);
     font-size: 16px;
     cursor: pointer;
     padding: 4px 10px;
     border-radius: 8px;
     line-height: 1;
-    transition: background 0.15s, color 0.15s;
+    transition:
+      background 0.15s,
+      color 0.15s;
   }
 
   .dialog-close:hover {

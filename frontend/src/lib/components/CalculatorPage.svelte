@@ -645,8 +645,8 @@
   .formula-hero {
     padding: 12px 14px;
     margin-bottom: 16px;
-    border: 1px solid rgba(77, 163, 255, 0.18);
-    background: rgba(77, 163, 255, 0.07);
+    border: 1px solid rgba(200, 200, 255, 0.25);
+    background: rgba(50, 50, 50, 0.05);
     border-radius: 10px;
   }
 
