@@ -1577,7 +1577,7 @@ def _pack(mode, explanation, formula, summary_dict, *,
     data = [[k, str(v)] for k, v in summary_dict.items()]
     blocks.append(table("Summary", cols, data))
     if formula:
-        blocks.append(text(f"**Formula:** {formula}"))
+        blocks.append(text(f"**Formula:** $${formula}$$"))
     if mode == "A Priori":
         n_val = summary_dict.get("N") or summary_dict.get("n") or summary_dict.get("Pairs (N)")
         if n_val:
@@ -2522,7 +2522,7 @@ def _inject_formula(res, type_id):
         if b.get("type") == "text" and "Formula:" in str(b.get("content", "")):
             return
     res.setdefault("blocks", []).insert(
-        0, text(f"**Formula:** {f_tex}"))
+        0, text(f"**Formula:** $${f_tex}$$"))
 
 
 def _post_process(res, type_id, params, alpha, power_val, alternative,

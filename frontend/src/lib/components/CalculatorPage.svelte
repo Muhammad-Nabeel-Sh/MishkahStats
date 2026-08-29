@@ -14,14 +14,12 @@
   let values = $state<Record<string, any>>({});
   let result = $state<Result | null>(null);
 
-  let converterOpen = $state(false);
   let convType = $state("d_to_r");
   let convParams = $state<Record<string, number>>({});
   let convResult = $state("");
   let convError = $state("");
   let convValue = $state<number | null>(null);
 
-  let adjustOpen = $state(false);
   const ADJUST_IDS = ["dropout_rate", "mc_method", "num_tests", "cost_per_participant", "recruitment_rate"];
   let adjustValues = $state<Record<string, any>>({});
 
@@ -189,6 +187,20 @@
     }
   }
 
+  function commitAdjustSelect(name: string, raw: string) {
+    adjustValues[name] = raw;
+    autoRun();
+  }
+
+  function commitAdjustNumber(name: string, raw: string) {
+    if (raw === "") {
+      adjustValues[name] = 0;
+    } else {
+      adjustValues[name] = Number(raw);
+    }
+    autoRun();
+  }
+
   // Effect-size converter -> test back-feed (mirrors legacy "Apply to current test").
   const clamp = (v: number, lo: number, hi: number) =>
     Math.min(hi, Math.max(lo, v));
@@ -257,6 +269,25 @@
     run();
     convResult = `Applied ${out} = ${applied.toFixed(4)} to ${selectedType}.${paramName}`;
   }
+
+  const allBlocks = $derived((result?.blocks ?? []) as any[]);
+
+  const resultFormula = $derived(
+    allBlocks.filter(
+      (b: any) => b.type === "text" && String(b.content ?? "").includes("**Formula:**"),
+    ),
+  );
+
+  const resultLeft = $derived(
+    allBlocks.filter(
+      (b: any) =>
+        b.type !== "figure" &&
+        !(b.type === "text" && String(b.content ?? "").includes("**Formula:**")),
+    ),
+  );
+  const resultRight = $derived(
+    allBlocks.filter((b: any) => b.type === "figure"),
+  );
 </script>
 
 <h2>Power & Sample Size Calculator</h2>
@@ -289,7 +320,8 @@
       </div>
     </div>
 
-    <div class="card form-panel">
+    <div class="right-split">
+      <div class="card form-panel">
       {#if typeDef}
         <h3>{typeDef.label}</h3>
 
@@ -355,144 +387,146 @@
           {loading ? "Computing…" : "Calculate"}
         </button>
       {/if}
+      </div>
+
+      <div class="card form-panel col-right">
+        <h3>Study Adjustments</h3>
+        <p class="hint" style="margin-top:4px">
+          Attrition, multiple-testing correction, and budget / feasibility
+          estimates.
+        </p>
+        {#each adjustParams() as p (p.name)}
+          <label for="adj-{p.name}">{p.label}</label>
+          {#if p.kind === "select"}
+            <select
+              id="adj-{p.name}"
+              value={adjustValues[p.name] ?? p.default}
+              onchange={(e) =>
+                commitAdjustSelect(
+                  p.name,
+                  (e.currentTarget as HTMLSelectElement).value,
+                )}
+            >
+              {#each p.options as opt}
+                <option value={opt.value}>{opt.label}</option>
+              {/each}
+            </select>
+          {:else}
+            <input
+              id="adj-{p.name}"
+              type="number"
+              value={adjustValues[p.name] ?? p.default}
+              min={p.min}
+              max={p.max}
+              step={p.step}
+              onchange={(e) =>
+                commitAdjustNumber(
+                  p.name,
+                  (e.currentTarget as HTMLInputElement).value,
+                )}
+            />
+          {/if}
+          {#if p.help}
+            <p class="param-help">{p.help}</p>
+          {/if}
+        {/each}
+
+        <hr class="split-hr" />
+
+        <h3>Effect Size Converter</h3>
+        <label for="conv-type">Conversion</label>
+        <select id="conv-type" onchange={(e) => selectConv((e.target as HTMLSelectElement).value)}>
+          {#each CONVERSIONS as c (c.id)}
+            <option value={c.id}>{c.label}</option>
+          {/each}
+        </select>
+
+        {#each (CONVERSIONS.find((c) => c.id === convType)?.fields ?? []) as [name, label] (name)}
+          <label for="conv-{name}">{label}</label>
+          <input
+            id="conv-{name}"
+            type="number"
+            bind:value={convParams[name]}
+            step="0.01"
+          />
+        {/each}
+
+        <button class="calc-btn" onclick={runConvert} disabled={loading}>
+          Convert
+        </button>
+
+        {#if applyIsAvailable}
+          <button
+            class="calc-btn apply-btn"
+            onclick={applyConvToTest}
+            disabled={loading}
+          >
+            Apply to current test
+          </button>
+        {/if}
+
+        {#if convError}
+          <div class="callout error">{convError}</div>
+        {/if}
+        {#if convResult}
+          <div class="callout success">Result: {convResult}</div>
+        {/if}
+      </div>
     </div>
   </div>
-
-  <button
-    class="calc-btn conv-toggle"
-    onclick={() => (adjustOpen = !adjustOpen)}
-  >
-    {adjustOpen ? "Hide" : "Show"} Study Adjustments
-  </button>
-
-  {#if adjustOpen}
-    <div class="card conv-panel adjust-panel">
-      <h3>Study Adjustments</h3>
-      <p class="hint" style="margin-top:4px">
-        Attrition, multiple-testing correction, and budget / feasibility estimates.
-      </p>
-      {#each adjustParams() as p (p.name)}
-        <label for="adj-{p.name}">{p.label}</label>
-        {#if p.kind === "select"}
-          <select
-            id="adj-{p.name}"
-            bind:value={adjustValues[p.name]}
-            onchange={autoRun}
-          >
-            {#each p.options as opt}
-              <option value={opt.value}>{opt.label}</option>
-            {/each}
-          </select>
-        {:else}
-          <input
-            id="adj-{p.name}"
-            type="number"
-            bind:value={adjustValues[p.name]}
-            min={p.min}
-            max={p.max}
-            step={p.step}
-            onchange={autoRun}
-          />
-        {/if}
-        {#if p.help}
-          <p class="param-help">{p.help}</p>
-        {/if}
-      {/each}
-    </div>
-  {/if}
-
-  <button
-    class="calc-btn conv-toggle"
-    onclick={() => (converterOpen = !converterOpen)}
-  >
-    {converterOpen ? "Hide" : "Show"} Effect Size Converter
-  </button>
-
-  {#if converterOpen}
-    <div class="card conv-panel">
-      <h3>Effect Size Converter</h3>
-      <label for="conv-type">Conversion</label>
-      <select id="conv-type" onchange={(e) => selectConv((e.target as HTMLSelectElement).value)}>
-        {#each CONVERSIONS as c (c.id)}
-          <option value={c.id}>{c.label}</option>
-        {/each}
-      </select>
-
-      {#each (CONVERSIONS.find((c) => c.id === convType)?.fields ?? []) as [name, label] (name)}
-        <label for="conv-{name}">{label}</label>
-        <input
-          id="conv-{name}"
-          type="number"
-          bind:value={convParams[name]}
-          step="0.01"
-        />
-      {/each}
-
-      <button class="calc-btn" onclick={runConvert} disabled={loading}>
-        Convert
-      </button>
-
-      {#if applyIsAvailable}
-        <button
-          class="calc-btn apply-btn"
-          onclick={applyConvToTest}
-          disabled={loading}
-        >
-          Apply to current test
-        </button>
-      {/if}
-
-      {#if convError}
-        <div class="callout error">{convError}</div>
-      {/if}
-      {#if convResult}
-        <div class="callout success">Result: {convResult}</div>
-      {/if}
-    </div>
-  {/if}
 
   {#if result}
     <div class="card result-panel">
       <h3>Results</h3>
-      {#each result.blocks as block (block)}
-        {#if block.type === "text"}
-          <div class="text-block"><RichText text={block.content} /></div>
-        {:else if block.type === "table"}
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  {#each block.columns as col}
-                    <th>{col.name}</th>
-                  {/each}
-                </tr>
-              </thead>
-              <tbody>
-                {#each block.data as row}
-                  <tr>
-                    {#each row as cell}
-                      <td>{cell}</td>
-                    {/each}
-                  </tr>
-                {/each}
-              </tbody>
-            </table>
-            {#if block.footnote}
-              <p class="table-footnote">{block.footnote}</p>
-            {/if}
-          </div>
-        {:else if block.type === "figure"}
-          <FigureBlock {block} />
-        {:else if block.type === "info"}
-          <div class="callout info"><RichText text={block.content} /></div>
-        {:else if block.type === "success"}
-          <div class="callout success"><RichText text={block.content} /></div>
-        {:else if block.type === "warning"}
-          <div class="callout warning"><RichText text={block.content} /></div>
-        {:else if block.type === "error"}
-          <div class="callout error"><RichText text={block.content} /></div>
-        {/if}
+      {#each resultFormula as block (block)}
+        <div class="formula-hero"><RichText text={block.content} /></div>
       {/each}
+      <div class="result-split">
+        <div class="result-col">
+          {#each resultLeft as block (block)}
+            {#if block.type === "text"}
+              <div class="text-block"><RichText text={block.content} /></div>
+            {:else if block.type === "table"}
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      {#each block.columns as col}
+                        <th>{col.name}</th>
+                      {/each}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {#each block.data as row}
+                      <tr>
+                        {#each row as cell}
+                          <td>{cell}</td>
+                        {/each}
+                      </tr>
+                    {/each}
+                  </tbody>
+                </table>
+                {#if block.footnote}
+                  <p class="table-footnote">{block.footnote}</p>
+                {/if}
+              </div>
+            {:else if block.type === "info"}
+              <div class="callout info"><RichText text={block.content} /></div>
+            {:else if block.type === "success"}
+              <div class="callout success"><RichText text={block.content} /></div>
+            {:else if block.type === "warning"}
+              <div class="callout warning"><RichText text={block.content} /></div>
+            {:else if block.type === "error"}
+              <div class="callout error"><RichText text={block.content} /></div>
+            {/if}
+          {/each}
+        </div>
+        <div class="result-col">
+          {#each resultRight as block (block)}
+            <FigureBlock {block} />
+          {/each}
+        </div>
+      </div>
     </div>
   {/if}
 {/if}
@@ -504,6 +538,57 @@
     gap: 18px;
     align-items: start;
     margin-top: 14px;
+  }
+
+  .right-split {
+    display: grid;
+    grid-template-columns: 1.08fr 0.92fr;
+    gap: 18px;
+    align-items: start;
+  }
+
+  .split-hr {
+    margin: 18px 0;
+    border: none;
+    border-top: 1px solid var(--border-soft);
+  }
+
+  .result-split {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 18px;
+    align-items: start;
+  }
+
+  .formula-hero {
+    padding: 12px 14px;
+    margin-bottom: 16px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: linear-gradient(180deg, rgba(77, 163, 255, 0.06), rgba(77, 163, 255, 0.02));
+  }
+
+  .formula-hero :global(.latex-block) {
+    margin: 0;
+    padding: 0;
+    text-align: center;
+    font-size: 1.05em;
+  }
+
+  .formula-hero :global(.latex-block .latex-expand) {
+    display: none;
+  }
+
+  .form-panel.col-right {
+    max-height: none;
+    overflow: visible;
+  }
+
+  @media (max-width: 1100px) {
+    .right-split,
+    .result-split {
+      grid-template-columns: 1fr;
+    }
   }
 
   .type-panel {
@@ -679,26 +764,6 @@
     font-style: italic;
   }
 
-  .conv-toggle {
-    margin-top: 18px;
-    background: rgba(255, 200, 60, 0.12);
-    color: var(--text);
-    border: 1px solid rgba(255, 200, 60, 0.3);
-  }
-
-  .conv-toggle:hover {
-    background: rgba(255, 200, 60, 0.2);
-  }
-
-  .conv-panel {
-    margin-top: 12px;
-    max-width: 480px;
-  }
-
-  .conv-panel .callout {
-    margin-top: 10px;
-  }
-
   .apply-btn {
     margin-top: 8px;
     background: rgba(0, 191, 255, 0.15);
@@ -708,10 +773,5 @@
 
   .apply-btn:hover {
     background: rgba(0, 191, 255, 0.25);
-  }
-
-  .adjust-panel {
-    margin-top: 12px;
-    max-width: 480px;
   }
 </style>
