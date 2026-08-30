@@ -2803,8 +2803,7 @@ SPEC = _build_spec()
 # ── Result packer ──────────────────────────────────────────────────────────
 
 def _pack(mode, explanation, formula, summary_dict, *,
-          alpha_raw=None, dropout_rate=0, n_total_raw=None,
-          compromise_result=None):
+          alpha_raw=None, compromise_result=None):
     blocks = []
     blocks.append(text(f"**{explanation}**"))
     cols = [{"name": "Parameter", "type": "str"}, {"name": "Value", "type": "str"}]
@@ -2812,10 +2811,6 @@ def _pack(mode, explanation, formula, summary_dict, *,
     blocks.append(table("Summary", cols, data))
     if formula:
         blocks.append(text(f"**Formula:** $${formula}$$"))
-    if mode == "A Priori":
-        n_val = summary_dict.get("N") or summary_dict.get("n") or summary_dict.get("Pairs (N)")
-        if n_val:
-            blocks.append(info(f"Recommended total sample size: **{n_val}**"))
     if mode == "Compromise" and compromise_result:
         cr = compromise_result
         blocks.append(info(
@@ -2824,10 +2819,6 @@ def _pack(mode, explanation, formula, summary_dict, *,
     if alpha_raw is not None and alpha_raw != summary_dict.get("\u03b1"):
         blocks.append(info(
             f"Multiple-testing adjusted \u03b1: {alpha_raw:.4f} \u2192 **{summary_dict.get('\u03b1', '?')}**"))
-    if dropout_rate > 0 and n_total_raw is not None and mode == "A Priori":
-        blocks.append(info(
-            f"Before attrition adjustment: N = {n_total_raw}. "
-            f"After {dropout_rate:.0%} dropout: **N = {summary_dict.get('N', summary_dict.get('n', '?'))}**"))
     return result("power", "Power Analysis", blocks, syntax="")
 
 
@@ -3827,18 +3818,29 @@ def _post_process(res, type_id, params, alpha, power_val, alternative,
     n_total_raw = n_total
 
     # ── Dropout / Attrition adjustment ──────────────────────────────────
+    n_total_adj = None
     if mode == "A Priori" and dropout_rate > 0 and n_total > 0:
         n_total_adj = int(np.ceil(n_total / (1 - dropout_rate)))
-        # Update the summary table
+        # Add adjusted N row to the summary table (don't overwrite raw N)
         for b in res.get("blocks", []):
             if b.get("type") == "table" and b.get("title") == "Summary":
-                for row in b["data"]:
+                # Insert "Adjusted N" row after the existing N row
+                n_key = None
+                n_idx = None
+                for i, row in enumerate(b["data"]):
                     if row[0] in ("N", "n", "Pairs (N)", "Per group (n)", "Per cell (n)"):
-                        row[1] = str(n_total_adj)
+                        n_key = row[0]
+                        n_idx = i
+                        break
+                if n_key and n_idx is not None:
+                    b["data"].insert(n_idx + 1,
+                                     [f"Adjusted {n_key}", str(n_total_adj)])
+                break
         res["blocks"].append(info(
-            f"Raw N = {n_total} before {dropout_rate:.0%} dropout adjustment "
-            f"\u2192 **N = {n_total_adj}**"))
-        n_total = n_total_adj
+            f"Statistical minimum: **N = {n_total}**. "
+            f"After {dropout_rate:.0%} attrition adjustment: recruit **N = {n_total_adj}**."))
+        # Keep n_total as the raw/statistical N for power curve, sensitivity, etc.
+        # n_total_adj is the recruitment target.
 
     # ── Multiple-testing adjusted-α caption ────────────────────────────
     if alpha_raw is not None and alpha_raw != alpha:
@@ -3904,7 +3906,8 @@ def _post_process(res, type_id, params, alpha, power_val, alternative,
     # ── Interpretation guide ────────────────────────────────────────────
     try:
         interp_power = achieved_power if mode == "Post Hoc" else power_val
-        interp = _interpretation_guide(type_id, params, mode, alpha, interp_power, n_total)
+        interp = _interpretation_guide(type_id, params, mode, alpha, interp_power, n_total,
+                                       dropout_rate=dropout_rate, n_total_adj=n_total_adj)
         if interp:
             res["blocks"].append(interp)
     except Exception:
@@ -4173,13 +4176,20 @@ def _budget_block(params, n_total, dropout_rate):
 
 # ── Interpretation guide ─────────────────────────────────────────────────
 
-def _interpretation_guide(type_id, params, mode, alpha, power_val, n_total):
+def _interpretation_guide(type_id, params, mode, alpha, power_val, n_total,
+                          dropout_rate=0, n_total_adj=None):
     """Context-sensitive interpretation of results."""
     tips = []
     if mode == "A Priori":
-        tips.append(f"You need at least **N = {n_total}** participants "
-                     f"to detect the specified effect with {power_val:.0%} power at \u03b1 = {alpha}.")
-        tips.append("This assumes a two-sided test (unless otherwise specified) and no attrition.")
+        if n_total_adj:
+            tips.append(f"The statistical minimum is **N = {n_total}** participants "
+                         f"to detect the specified effect with {power_val:.0%} power at \u03b1 = {alpha}.")
+            tips.append(f"After accounting for {dropout_rate:.0%} expected attrition, "
+                         f"recruit **N = {n_total_adj}** participants.")
+        else:
+            tips.append(f"You need at least **N = {n_total}** participants "
+                         f"to detect the specified effect with {power_val:.0%} power at \u03b1 = {alpha}.")
+            tips.append("This assumes no attrition.")
     elif mode == "Post Hoc":
         tips.append(f"With your current N = {n_total}, the achieved power is shown above.")
         if power_val < 0.5:
@@ -4225,11 +4235,12 @@ def _protocol_text(type_id, params, mode, n_total, alpha, power_val,
         f"The alternative hypothesis was {alternative}.",
     ]
     if mode == "A Priori":
-        lines.append(f"The analysis indicated a minimum of **N = {n_total}** participants are required.")
+        lines.append(f"The power analysis indicated a minimum of **N = {n_total}** participants "
+                     f"are required for the statistical test.")
         if dropout_rate > 0:
-            raw_n = int(np.ceil(n_total * (1 - dropout_rate)))
+            n_adj = int(np.ceil(n_total / (1 - dropout_rate)))
             lines.append(f"Adjusting for an anticipated {dropout_rate:.0%} attrition rate, "
-                         f"we will recruit **N = {n_total}** participants (pre-adjustment: {raw_n}).")
+                         f"we will recruit **N = {n_adj}** participants.")
     lines.append("This sample size ensures adequate statistical power to detect a meaningful effect "
                  "if one exists, while controlling the false positive rate.")
     return text("\n".join(lines))

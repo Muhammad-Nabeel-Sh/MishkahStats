@@ -207,8 +207,10 @@
   }
 
   function applyAdjustToRun() {
+    const shown = new Set(adjustParams().map((p: any) => p.name));
     for (const pid of ADJUST_IDS) {
-      if (adjustValues[pid] !== undefined) values[pid] = adjustValues[pid];
+      if (shown.has(pid) && adjustValues[pid] !== undefined)
+        values[pid] = adjustValues[pid];
     }
   }
 
