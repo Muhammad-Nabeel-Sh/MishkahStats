@@ -84,9 +84,7 @@
   };
 
   // ── State ──────────────────────────────────────────────────────────
-  let section = $state<
-    "wizard" | "matrix" | "checklist" | "detail"
-  >("wizard");
+  let section = $state<"wizard" | "matrix" | "checklist" | "detail">("wizard");
   let designs = $state<any[]>([]);
   let selectedDesign = $state<any | null>(null);
   let error = $state("");
@@ -225,7 +223,9 @@
 
   async function openDesign(d: any) {
     try {
-      const full = await apiGet<any>(`/api/study-designs/${encodeURIComponent(d.name)}`);
+      const full = await apiGet<any>(
+        `/api/study-designs/${encodeURIComponent(d.name)}`,
+      );
       selectedDesign = full ?? d;
     } catch {
       selectedDesign = d;
@@ -241,9 +241,9 @@
       "Randomized Controlled Trial (RCT)": {
         title: "Risk Ratio & Risk Difference",
         formulas: [
-          "RR = a/(a+b) / c/(c+d)",
-          "RD = a/(a+b) - c/(c+d)",
-          "NNT = 1/|RD|",
+          "RR = \\dfrac{\\left(\\dfrac{a}{a+b}\\right)}{\\left(\\dfrac{c}{c+d}\\right)}",
+          "RD = \\dfrac{a}{(a+b)} - \\dfrac{c}{(c+d)}",
+          "NNT = \\dfrac{1}{|RD|}",
         ],
         description:
           "For a binary outcome, the effect is summarized as the risk ratio (RR), risk difference (RD), and number needed to treat (NNT).",
@@ -265,10 +265,7 @@
       },
       "Retrospective Cohort Study": {
         title: "Relative Risk & Odds Ratio",
-        formulas: [
-          "RR = a/(a+b) / c/(c+d)",
-          "OR = ad/(bc)",
-        ],
+        formulas: ["RR = a/(a+b) / c/(c+d)", "OR = ad/(bc)"],
         description:
           "Both RR and OR can be computed in a retrospective cohort when the sampling frame is known.",
         widget: "binary_2x2",
@@ -284,15 +281,21 @@
       },
       "Nested Case-Control Study": {
         title: "Conditional Odds Ratio",
-        formulas: ["OR_MLE = ad/(bc)", "OR_MH = sum(a_i*d_i/N_i) / sum(b_i*c_i/N_i)"],
-        description:
-          "Odds ratio estimated from matched sets within a cohort.",
+        formulas: [
+          "OR_MLE = ad/(bc)",
+          "OR_MH = sum(a_i*d_i/N_i) / sum(b_i*c_i/N_i)",
+        ],
+        description: "Odds ratio estimated from matched sets within a cohort.",
         widget: "binary_or",
         defaults: { a: 30, b: 10, c: 20, d: 40 },
       },
       "Cross-Sectional Study": {
         title: "Prevalence & Prevalence Ratio",
-        formulas: ["P = cases/total", "PR = P_exposed/P_unexposed", "OR = ad/(bc)"],
+        formulas: [
+          "P = cases/total",
+          "PR = P_exposed/P_unexposed",
+          "OR = ad/(bc)",
+        ],
         description:
           "Prevalence (P), prevalence ratio (PR), and odds ratio (OR) are the typical measures.",
         widget: "binary_2x2",
@@ -308,7 +311,11 @@
       },
       "Crossover Trial": {
         title: "Mean Difference (Paired)",
-        formulas: ["d_bar = (1/n) sum(X_A - X_B)", "t = d_bar / (s_d / sqrt(n))", "d_z = d_bar / s_d"],
+        formulas: [
+          "d_bar = (1/n) sum(X_A - X_B)",
+          "t = d_bar / (s_d / sqrt(n))",
+          "d_z = d_bar / s_d",
+        ],
         description:
           "Each participant serves as their own control. The paired t-test evaluates whether the mean within-person difference differs from zero.",
         widget: "paired_continuous",
@@ -342,11 +349,20 @@
       },
       "Non-inferiority / Equivalence Trial": {
         title: "Non-inferiority Margin & CI",
-        formulas: ["Delta = p_new - p_control", "H0: Delta <= -delta  H1: Delta > -delta"],
+        formulas: [
+          "Delta = p_new - p_control",
+          "H0: Delta <= -delta  H1: Delta > -delta",
+        ],
         description:
           "Non-inferiority is declared when the lower bound of the CI for the difference exceeds the pre-specified margin.",
         widget: "non_inferiority",
-        defaults: { p_new: 0.75, p_ctrl: 0.70, n_new: 200, n_ctrl: 200, margin: 0.10 },
+        defaults: {
+          p_new: 0.75,
+          p_ctrl: 0.7,
+          n_new: 200,
+          n_ctrl: 200,
+          margin: 0.1,
+        },
       },
       "Single-Arm Trial": {
         title: "Response Rate",
@@ -378,7 +394,10 @@
       },
       "Systematic Review": {
         title: "Summary Effect Size",
-        formulas: ["theta_bar = sum(w_i * theta_i) / sum(w_i)", "w_i = 1/(v_i + tau^2)"],
+        formulas: [
+          "theta_bar = sum(w_i * theta_i) / sum(w_i)",
+          "w_i = 1/(v_i + tau^2)",
+        ],
         description:
           "Individual study effects are weighted by precision. Under a random-effects model, tau-squared accounts for heterogeneity.",
         widget: "meta_forest",
@@ -534,7 +553,9 @@
   function renderMatrixPlot() {
     let container = plotlyContainer;
     if (!container) {
-      container = document.querySelector(".plotly-container") as HTMLDivElement | null;
+      container = document.querySelector(
+        ".plotly-container",
+      ) as HTMLDivElement | null;
     }
     if (!container || !plotlyLoaded || !matrixRows.length) return;
     const Plotly = (window as any).Plotly;
@@ -654,10 +675,13 @@
             <span class="level-label">Level {LEVEL_LABELS[level]}</span>
             {#each levelDesigns as d (d.name)}
               <button
-                class="design-btn {selectedDesign?.name === d.name ? '' : 'secondary'}"
+                class="design-btn {selectedDesign?.name === d.name
+                  ? ''
+                  : 'secondary'}"
                 onclick={() => openDesign(d)}
               >
-                {d.icon} {d.name}
+                {d.icon}
+                {d.name}
               </button>
             {/each}
           </div>
@@ -754,9 +778,7 @@
           <label>Is the intervention delivered at the group level?</label>
           <select bind:value={clusterLevel}>
             <option value="">-- Select --</option>
-            <option value="No - individual level"
-              >No — individual level</option
-            >
+            <option value="No - individual level">No — individual level</option>
             <option value="Yes - group/school/clinic level"
               >Yes — group/school/clinic level</option
             >
@@ -792,7 +814,8 @@
           {/each}
         {:else}
           <p class="hint">
-            Based on your answers, the following designs may be most appropriate:
+            Based on your answers, the following designs may be most
+            appropriate:
           </p>
           <div class="wizard-results">
             {#each wizardResults as rec (rec.name)}
@@ -824,9 +847,9 @@
         <h4>Understanding Your Results</h4>
         <div class="sec sec-blue">
           The wizard scores designs based on <strong>matching criteria</strong>,
-          not statistical validity. A high match score means the design fits your
-          structural parameters, not that it is automatically the best choice.
-          Consider:
+          not statistical validity. A high match score means the design fits
+          your structural parameters, not that it is automatically the best
+          choice. Consider:
           <br /><br />
           - <strong>Feasibility</strong>: Do you have the resources, time, and
           access to participants?<br />
@@ -838,7 +861,6 @@
           adequate statistical power?
         </div>
       {/if}
-
     {:else if section === "matrix"}
       <!-- ── BIAS MATRIX ────────────────────────────────────────── -->
       <h2>Bias Vulnerability Matrix</h2>
@@ -871,7 +893,8 @@
                       {@const risk = row[bias] ?? "N/A"}
                       <td
                         class="matrix-cell"
-                        style="background:{RISK_COLORS[risk] ?? 'rgba(128,128,128,0.25)'};"
+                        style="background:{RISK_COLORS[risk] ??
+                          'rgba(128,128,128,0.25)'};"
                         title="{row.Design}: {bias} = {risk}"
                       >
                         {risk}
@@ -890,10 +913,7 @@
         <h3>Legend</h3>
         <div class="legend-row">
           {#each RISK_ORDER as risk}
-            <div
-              class="legend-chip"
-              style="background:{RISK_COLORS[risk]};"
-            >
+            <div class="legend-chip" style="background:{RISK_COLORS[risk]};">
               {risk}
             </div>
           {/each}
@@ -912,14 +932,13 @@
           </div>
         </details>
       {/if}
-
     {:else if section === "checklist"}
       <!-- ── BIAS CHECKLIST ──────────────────────────────────────── -->
       <h2>Bias Checklist Tool</h2>
       <div class="sec sec-blue">
-        Select a study design and check which biases you have addressed. The tool
-        will summarize your remaining vulnerabilities and suggest mitigation
-        strategies.
+        Select a study design and check which biases you have addressed. The
+        tool will summarize your remaining vulnerabilities and suggest
+        mitigation strategies.
       </div>
 
       <label>Select a study design</label>
@@ -1015,7 +1034,6 @@
           </div>
         {/if}
       {/if}
-
     {:else if section === "detail" && selectedDesign}
       <!-- ── DESIGN DETAIL ───────────────────────────────────────── -->
       <button class="back-btn" onclick={() => setSection("wizard")}>
@@ -1036,7 +1054,8 @@
       {/if}
       <div
         class="ev-badge"
-        style="background:{EV_COLORS[selectedDesign.evidence_pyramid] || 'gray'};"
+        style="background:{EV_COLORS[selectedDesign.evidence_pyramid] ||
+          'gray'};"
       >
         Evidence Level {selectedDesign.evidence_pyramid}
       </div>
@@ -1079,7 +1098,7 @@
               {#if om.formulas.length}
                 <div class="om-formulas">
                   {#each om.formulas as f}
-                    <RichText text="${f}$" />
+                    <RichText text="$${f}$$" />
                   {/each}
                 </div>
               {/if}
@@ -1090,12 +1109,26 @@
                   {#each Object.entries(om.defaults) as [key, val]}
                     <div class="om-slider-row">
                       <label for="om-{selectedDesign.name}-{key}"
-                        >{key.replace(/_/g, " ")}: {outcomeParams[key] ?? val}</label
+                        >{key.replace(/_/g, " ")}: {outcomeParams[key] ??
+                          val}</label
                       >
                       <input
                         id="om-{selectedDesign.name}-{key}"
                         type="range"
-                        min={key === "n" || key === "m" || key === "k" || key === "eligible" || key === "enrolled" || key === "completed" || key === "n_new" || key === "n_ctrl" || key === "observed" || key === "expected" || key === "tp" || key === "fp" || key === "fn" || key === "tn"
+                        min={key === "n" ||
+                        key === "m" ||
+                        key === "k" ||
+                        key === "eligible" ||
+                        key === "enrolled" ||
+                        key === "completed" ||
+                        key === "n_new" ||
+                        key === "n_ctrl" ||
+                        key === "observed" ||
+                        key === "expected" ||
+                        key === "tp" ||
+                        key === "fp" ||
+                        key === "fn" ||
+                        key === "tn"
                           ? 0
                           : key === "icc"
                             ? 0
@@ -1106,7 +1139,10 @@
                                 : key === "mean_diff" || key === "sd_diff"
                                   ? 0
                                   : 0}
-                        max={key === "n" || key === "m" || key === "k" || key === "eligible"
+                        max={key === "n" ||
+                        key === "m" ||
+                        key === "k" ||
+                        key === "eligible"
                           ? 500
                           : key === "enrolled" || key === "completed"
                             ? 500
@@ -1114,7 +1150,10 @@
                               ? 500
                               : key === "observed" || key === "expected"
                                 ? 500
-                                : key === "tp" || key === "fp" || key === "fn" || key === "tn"
+                                : key === "tp" ||
+                                    key === "fp" ||
+                                    key === "fn" ||
+                                    key === "tn"
                                   ? 200
                                   : key === "icc"
                                     ? 0.5
@@ -1126,15 +1165,32 @@
                                           ? 50
                                           : key === "sd_diff"
                                             ? 50
-                                            : key === "y11" || key === "y10" || key === "y01" || key === "y00"
+                                            : key === "y11" ||
+                                                key === "y10" ||
+                                                key === "y01" ||
+                                                key === "y00"
                                               ? 100
                                               : 200}
-                        step={key === "icc" || key === "margin" || key === "p_new" || key === "p_ctrl" ? 0.01 : key === "mean_diff" || key === "sd_diff" || key === "y11" || key === "y10" || key === "y01" || key === "y00" ? 0.5 : 1}
+                        step={key === "icc" ||
+                        key === "margin" ||
+                        key === "p_new" ||
+                        key === "p_ctrl"
+                          ? 0.01
+                          : key === "mean_diff" ||
+                              key === "sd_diff" ||
+                              key === "y11" ||
+                              key === "y10" ||
+                              key === "y01" ||
+                              key === "y00"
+                            ? 0.5
+                            : 1}
                         value={outcomeParams[key] ?? (val as number)}
                         oninput={(e) => {
                           outcomeParams = {
                             ...outcomeParams,
-                            [key]: parseFloat((e.target as HTMLInputElement).value),
+                            [key]: parseFloat(
+                              (e.target as HTMLInputElement).value,
+                            ),
                           };
                         }}
                       />
