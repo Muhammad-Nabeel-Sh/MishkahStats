@@ -335,6 +335,11 @@ def create_app(data_dir=None, legacy_dir=None) -> FastAPI:
         from study_designs import get_designs
         return get_designs()
 
+    @app.get("/api/study-designs/bias-matrix")
+    def study_designs_bias_matrix():
+        from study_designs import get_bias_matrix
+        return get_bias_matrix()
+
     @app.get("/api/study-designs/{design_name}")
     def study_design_get(design_name: str):
         from study_designs import get_design
@@ -342,11 +347,6 @@ def create_app(data_dir=None, legacy_dir=None) -> FastAPI:
             return get_design(design_name)
         except KeyError:
             raise HTTPException(status_code=404, detail=f"Design not found: {design_name}")
-
-    @app.get("/api/study-designs/bias-matrix")
-    def study_designs_bias_matrix():
-        from study_designs import get_bias_matrix
-        return get_bias_matrix()
 
     @app.post("/api/study-designs/bias-checklist")
     def study_designs_bias_checklist(body: dict):

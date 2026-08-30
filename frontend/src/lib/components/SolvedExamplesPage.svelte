@@ -1372,7 +1372,7 @@
   }
 </script>
 
-<h2>Step-by-Step Solved Examples</h2>
+<h2>Step-by-Step Computation</h2>
 <p class="hint">
   Enter your data below to see a complete step-by-step solution for each test.
 </p>
@@ -1400,7 +1400,7 @@
 <!-- ==================== ONE-SAMPLE T-TEST ==================== -->
 {#if testChoice === "One-sample t-test"}
   <div class="card">
-    <h3>One-Sample t-Test — Solved Example</h3>
+    <h3>One-Sample t-Test — Step-by-Step</h3>
     <p class="hint">Enter your summary statistics or raw data:</p>
     <div class="radio-group">
       <label class="radio-row">
@@ -1452,7 +1452,7 @@
 <!-- ==================== ONE-SAMPLE Z-TEST ==================== -->
 {#if testChoice === "One-sample z-test"}
   <div class="card">
-    <h3>One-Sample z-Test — Solved Example</h3>
+    <h3>One-Sample z-Test — Step-by-Step</h3>
     <div class="input-grid cols-4">
       <div>
         <label for="ztest-xbar">Sample mean ({"$\\bar{x}$"})</label>
@@ -1480,7 +1480,7 @@
 <!-- ==================== PROPORTION TEST ==================== -->
 {#if testChoice === "One-sample Proportion Test (Binomial Test)"}
   <div class="card">
-    <h3>One-Sample Proportion Test (Binomial Test — Normal Approximation) — Solved Example</h3>
+    <h3>One-Sample Proportion Test (Binomial Test — Normal Approximation) — Step-by-Step</h3>
     <div class="input-grid cols-3">
       <div>
         <label for="prop-n">Total trials ($n$)</label>
@@ -1504,7 +1504,7 @@
 <!-- ==================== BINOMIAL EXACT ==================== -->
 {#if testChoice === "Binomial Test (Exact)"}
   <div class="card">
-    <h3>Binomial Test (Exact) — Solved Example</h3>
+    <h3>Binomial Test (Exact) — Step-by-Step</h3>
     <div class="input-grid cols-3">
       <div>
         <label for="binom-n">Total trials ($n$)</label>
@@ -1528,7 +1528,7 @@
 <!-- ==================== WILCOXON ONE-SAMPLE ==================== -->
 {#if testChoice === "One-sample Wilcoxon Signed-Rank Test"}
   <div class="card">
-    <h3>One-Sample Wilcoxon Signed-Rank Test — Solved Example</h3>
+    <h3>One-Sample Wilcoxon Signed-Rank Test — Step-by-Step</h3>
     <label for="wilcox-raw">Enter data values (comma-separated)</label>
     <textarea id="wilcox-raw" rows="3" bind:value={wilcoxRaw}></textarea>
     <div class="input-grid cols-1" style="margin-top: 8px;">
@@ -1546,7 +1546,7 @@
 <!-- ==================== CHI-SQUARE GOF ==================== -->
 {#if testChoice === "Chi-Square Goodness-of-Fit Test"}
   <div class="card">
-    <h3>Chi-Square Goodness-of-Fit Test — Solved Example</h3>
+    <h3>Chi-Square Goodness-of-Fit Test — Step-by-Step</h3>
     <p class="hint">Enter the category labels, observed counts, and expected proportions:</p>
     <div class="input-grid cols-1">
       <div>
@@ -1569,7 +1569,7 @@
 <!-- ==================== MULTINOMIAL ==================== -->
 {#if testChoice === "Multinomial Test"}
   <div class="card">
-    <h3>Multinomial Test (Exact) — Solved Example</h3>
+    <h3>Multinomial Test (Exact) — Step-by-Step</h3>
     <p class="hint">
       The exact multinomial test evaluates whether observed counts across multiple categories
       match a hypothesized probability distribution. The p-value is computed by summing the
@@ -1596,7 +1596,7 @@
 <!-- ==================== STUDENT'S T-TEST ==================== -->
 {#if testChoice === "Student's t-test (Independent)"}
   <div class="card">
-    <h3>Student's t-Test (Independent) — Solved Example</h3>
+    <h3>Student's t-Test (Independent) — Step-by-Step</h3>
     <p class="hint">Enter summary statistics or raw data for <b>two independent groups</b>:</p>
     <div class="radio-group">
       <label class="radio-row">
@@ -1644,7 +1644,7 @@
 <!-- ==================== WELCH'S T-TEST ==================== -->
 {#if testChoice === "Welch's t-test (Independent, Unequal Variances)"}
   <div class="card">
-    <h3>Welch's t-Test (Unequal Variances) — Solved Example</h3>
+    <h3>Welch's t-Test (Unequal Variances) — Step-by-Step</h3>
     <p class="hint">Enter summary statistics or raw data for <b>two independent groups</b>:</p>
     <div class="radio-group">
       <label class="radio-row">
@@ -1692,7 +1692,7 @@
 <!-- ==================== YUEN'S T-TEST ==================== -->
 {#if testChoice === "Yuen's Trimmed t-test"}
   <div class="card">
-    <h3>Yuen's Trimmed t-Test — Solved Example</h3>
+    <h3>Yuen's Trimmed t-Test — Step-by-Step</h3>
     <p class="hint">
       Yuen's test compares trimmed means of two independent groups.
       It trims a proportion <em>γ</em> of observations from each tail, reducing the influence of outliers.
@@ -1715,7 +1715,7 @@
 <!-- ==================== PAIRED T-TEST ==================== -->
 {#if testChoice === "Paired t-test"}
   <div class="card">
-    <h3>Paired t-Test — Solved Example</h3>
+    <h3>Paired t-Test — Step-by-Step</h3>
     <p class="hint">Enter paired (before/after) data:</p>
     <div class="radio-group">
       <label class="radio-row">
@@ -1759,7 +1759,7 @@
 <!-- ==================== SIGN TEST ==================== -->
 {#if testChoice === "Sign Test (Paired)"}
   <div class="card">
-    <h3>Sign Test (Paired) — Solved Example</h3>
+    <h3>Sign Test (Paired) — Step-by-Step</h3>
     <p class="hint">
       The Sign Test compares paired observations using only the <b>direction</b> (sign) of differences,
       ignoring magnitudes. It tests whether the median difference is zero.
@@ -1777,7 +1777,7 @@
 <!-- ==================== WILCOXON PAIRED ==================== -->
 {#if testChoice === "Wilcoxon Signed-Rank Test"}
   <div class="card">
-    <h3>Wilcoxon Signed-Rank Test (Paired) — Solved Example</h3>
+    <h3>Wilcoxon Signed-Rank Test (Paired) — Step-by-Step</h3>
     <p class="hint">
       The Wilcoxon Signed-Rank Test compares paired observations using both the <b>direction</b> and
       <b>magnitude</b> of differences (via ranks). It is the non-parametric alternative to the paired t-test.

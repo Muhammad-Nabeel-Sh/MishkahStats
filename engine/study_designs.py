@@ -8,11 +8,99 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from typing import Any, Dict, List, Optional
 
 import numpy as np
 import pandas as pd
 from scipy import stats as scipy_stats
+
+
+# ------------------------------------------------------------------
+# Simple markdown-to-HTML converter (bold, italic, lists, paragraphs)
+# ------------------------------------------------------------------
+
+def _md_to_html(md: str) -> str:
+    """Convert a subset of markdown to HTML for design sections."""
+    lines = md.split("\n")
+    out: list[str] = []
+    in_list = False
+    in_ol = False
+
+    for line in lines:
+        stripped = line.strip()
+
+        # Headings (### h3, ## h2, # h1)
+        heading_match = re.match(r"^(#{1,3})\s+(.+)$", stripped)
+        if heading_match:
+            if in_list:
+                out.append("</ul>")
+                in_list = False
+            if in_ol:
+                out.append("</ol>")
+                in_ol = False
+            level = len(heading_match.group(1))
+            content = heading_match.group(2)
+            content = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", content)
+            content = re.sub(r"\*(.+?)\*", r"<em>\1</em>", content)
+            out.append(f"<h{level}>{content}</h{level}>")
+        # Unordered list
+        elif stripped.startswith("- "):
+            if in_ol:
+                out.append("</ol>")
+                in_ol = False
+            if not in_list:
+                out.append("<ul>")
+                in_list = True
+            content = stripped[2:]
+            content = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", content)
+            content = re.sub(r"\*(.+?)\*", r"<em>\1</em>", content)
+            out.append(f"<li>{content}</li>")
+        # Ordered list (e.g. "1. text")
+        elif re.match(r"^\d+\.\s", stripped):
+            if in_list:
+                out.append("</ul>")
+                in_list = False
+            if not in_ol:
+                out.append("<ol>")
+                in_ol = True
+            content = re.sub(r"^\d+\.\s", "", stripped)
+            content = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", content)
+            content = re.sub(r"\*(.+?)\*", r"<em>\1</em>", content)
+            out.append(f"<li>{content}</li>")
+        else:
+            if in_list:
+                out.append("</ul>")
+                in_list = False
+            if in_ol:
+                out.append("</ol>")
+                in_ol = False
+            if not stripped:
+                out.append("<br>")
+            else:
+                content = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", stripped)
+                content = re.sub(r"\*(.+?)\*", r"<em>\1</em>", content)
+                out.append(f"<p>{content}</p>")
+
+    if in_list:
+        out.append("</ul>")
+    if in_ol:
+        out.append("</ol>")
+    return "\n".join(out)
+
+
+def _convert_design_sections(design: Dict[str, Any]) -> Dict[str, Any]:
+    """Convert markdown text fields in a design's sections to HTML."""
+    if not design or "sections" not in design:
+        return design
+    sections = design["sections"]
+    for key in ("definition", "when_to_use", "causal_inference", "strengths",
+                "weaknesses", "common_misuses", "real_world_examples", "summary",
+                "statistical_considerations", "software_notes", "worked_example",
+                "pitfalls", "further_reading", "reporting_guideline"):
+        if key in sections and isinstance(sections[key], str) and sections[key]:
+            sections[key] = _md_to_html(sections[key])
+    return design
 
 # ---------------------------------------------------------------------------
 # Data path – points at the WebApp assets directory.
@@ -298,7 +386,7 @@ def get_design(name: str) -> Optional[Dict[str, Any]]:
     """Return a single design dict matched by *exact* name, or None."""
     for d in _load_designs():
         if d["name"] == name:
-            return d
+            return _convert_design_sections(d)
     return None
 
 

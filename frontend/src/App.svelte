@@ -28,7 +28,7 @@
         heading: "Reference",
         items: [
           { id: "finder", label: "Test finder" },
-          { id: "solved", label: "Solved examples" },
+          { id: "solved", label: "Step-by-Step" },
           { id: "glossary", label: "Glossary" },
           { id: "study_designs", label: "Study designs" },
         ],

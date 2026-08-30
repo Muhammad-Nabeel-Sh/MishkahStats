@@ -142,7 +142,7 @@
     try {
       designs = await apiGet<any[]>("/api/study-designs");
       const rows = await apiGet<any[]>("/api/study-designs/bias-matrix");
-      matrixRows = rows;
+      matrixRows = rows ?? [];
     } catch (e) {
       error = String(e);
     } finally {
@@ -223,8 +223,13 @@
     wizardResults = scored.filter((d) => d.matchScore > 0).slice(0, 4);
   }
 
-  function openDesign(d: any) {
-    selectedDesign = d;
+  async function openDesign(d: any) {
+    try {
+      const full = await apiGet<any>(`/api/study-designs/${encodeURIComponent(d.name)}`);
+      selectedDesign = full ?? d;
+    } catch {
+      selectedDesign = d;
+    }
     section = "detail";
     outcomeResult = null;
     outcomeParams = {};
@@ -501,18 +506,25 @@
   // ── Plotly heatmap ─────────────────────────────────────────────────
   let plotlyContainer = $state<HTMLDivElement | null>(null);
   let plotlyLoaded = $state(false);
+  let plotlyFailed = $state(false);
 
   async function loadPlotly() {
     if ((window as any).Plotly) {
       plotlyLoaded = true;
       return;
     }
-    const script = document.createElement("script");
-    script.src = "https://cdn.plot.ly/plotly-2.27.0.min.js";
-    script.onload = () => {
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const script = document.createElement("script");
+        script.src = "https://cdn.plot.ly/plotly-2.27.0.min.js";
+        script.onload = () => resolve();
+        script.onerror = () => reject(new Error("Plotly CDN failed"));
+        document.head.appendChild(script);
+      });
       plotlyLoaded = true;
-    };
-    document.head.appendChild(script);
+    } catch {
+      plotlyFailed = true;
+    }
   }
 
   onMount(() => {
@@ -520,7 +532,11 @@
   });
 
   function renderMatrixPlot() {
-    if (!plotlyContainer || !plotlyLoaded || !matrixRows.length) return;
+    let container = plotlyContainer;
+    if (!container) {
+      container = document.querySelector(".plotly-container") as HTMLDivElement | null;
+    }
+    if (!container || !plotlyLoaded || !matrixRows.length) return;
     const Plotly = (window as any).Plotly;
     if (!Plotly) return;
 
@@ -568,7 +584,7 @@
       yaxis: { tickfont: { size: 11 } },
     };
 
-    Plotly.newPlot(plotlyContainer, [trace], layout, {
+    Plotly.newPlot(container, [trace], layout, {
       responsive: true,
       displayModeBar: false,
     });
@@ -576,7 +592,7 @@
 
   $effect(() => {
     if (section === "matrix" && plotlyLoaded && matrixRows.length) {
-      setTimeout(renderMatrixPlot, 100);
+      setTimeout(renderMatrixPlot, 150);
     }
   });
 
@@ -834,7 +850,41 @@
       </div>
 
       {#if matrixRows.length > 0}
-        <div bind:this={plotlyContainer} class="plotly-container"></div>
+        {#if plotlyLoaded}
+          <div bind:this={plotlyContainer} class="plotly-container"></div>
+        {:else if plotlyFailed}
+          <div class="matrix-table-wrap">
+            <table class="bias-matrix-table">
+              <thead>
+                <tr>
+                  <th class="matrix-design-col">Design</th>
+                  {#each Object.values(BIAS_LABELS) as bias}
+                    <th>{bias.replace(" Bias", "")}</th>
+                  {/each}
+                </tr>
+              </thead>
+              <tbody>
+                {#each matrixRows as row}
+                  <tr>
+                    <td class="matrix-design-col">{row.Design}</td>
+                    {#each Object.values(BIAS_LABELS) as bias}
+                      {@const risk = row[bias] ?? "N/A"}
+                      <td
+                        class="matrix-cell"
+                        style="background:{RISK_COLORS[risk] ?? 'rgba(128,128,128,0.25)'};"
+                        title="{row.Design}: {bias} = {risk}"
+                      >
+                        {risk}
+                      </td>
+                    {/each}
+                  </tr>
+                {/each}
+              </tbody>
+            </table>
+          </div>
+        {:else}
+          <div class="sec sec-blue">Loading Plotly heatmap...</div>
+        {/if}
 
         <hr class="section-divider" />
         <h3>Legend</h3>
@@ -1383,6 +1433,57 @@
     border-radius: var(--radius);
     overflow: hidden;
     margin: 10px 0;
+  }
+
+  .matrix-table-wrap {
+    overflow-x: auto;
+    margin: 10px 0;
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    background: var(--panel);
+  }
+
+  .bias-matrix-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+  }
+
+  .bias-matrix-table th {
+    padding: 8px 6px;
+    text-align: center;
+    font-weight: 600;
+    color: var(--text);
+    background: rgba(38, 39, 48, 0.8);
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+    font-size: 12px;
+  }
+
+  .bias-matrix-table td {
+    padding: 6px;
+    text-align: center;
+    border-bottom: 1px solid rgba(60, 63, 74, 0.4);
+    font-size: 12px;
+    font-weight: 600;
+    color: white;
+  }
+
+  .bias-matrix-table tr:hover td {
+    filter: brightness(1.15);
+  }
+
+  .matrix-design-col {
+    text-align: left !important;
+    white-space: nowrap;
+    min-width: 180px;
+    font-weight: 500 !important;
+    color: var(--text) !important;
+    background: rgba(38, 39, 48, 0.8) !important;
+  }
+
+  .matrix-cell {
+    min-width: 60px;
   }
 
   .legend-row {
