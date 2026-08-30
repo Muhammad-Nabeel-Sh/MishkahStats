@@ -325,6 +325,36 @@ export async function calculate(
   return res.json();
 }
 
+export interface SolvedExampleResult {
+  steps: {
+    num: number;
+    title: string;
+    formula: string;
+    result?: string;
+    subresult?: string;
+    table?: { columns: string[]; data: (string | number)[][] };
+    csv_data?: string;
+    csv_filename?: string;
+  }[];
+  summary: { columns: string[]; data: (string | number)[][] };
+  csv_data?: string;
+  csv_filename?: string;
+  error?: string;
+}
+
+export async function solvedExamplesCompute(
+  testId: string,
+  params: Record<string, unknown>,
+): Promise<SolvedExampleResult> {
+  const res = await fetch(`${engineBase()}/api/solved-examples/compute`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ test_id: testId, params }),
+  });
+  if (!res.ok) throw new Error(`solvedExamplesCompute failed (${res.status}): ${await errDetail(res)}`);
+  return res.json();
+}
+
 export async function convertEffectSize(
   conversion: string,
   params: Record<string, number>,

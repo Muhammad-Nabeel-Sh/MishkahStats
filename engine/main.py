@@ -330,6 +330,50 @@ def create_app(data_dir=None, legacy_dir=None) -> FastAPI:
         except Exception as e:
             return {"error": str(e)}
 
+    @app.get("/api/study-designs")
+    def study_designs_list():
+        from study_designs import get_designs
+        return get_designs()
+
+    @app.get("/api/study-designs/{design_name}")
+    def study_design_get(design_name: str):
+        from study_designs import get_design
+        try:
+            return get_design(design_name)
+        except KeyError:
+            raise HTTPException(status_code=404, detail=f"Design not found: {design_name}")
+
+    @app.get("/api/study-designs/bias-matrix")
+    def study_designs_bias_matrix():
+        from study_designs import get_bias_matrix
+        return get_bias_matrix()
+
+    @app.post("/api/study-designs/bias-checklist")
+    def study_designs_bias_checklist(body: dict):
+        from study_designs import get_bias_checklist
+        return get_bias_checklist(body.get("design_name", ""))
+
+    @app.post("/api/study-designs/compute")
+    def study_designs_compute(body: dict):
+        from study_designs import compute_outcome
+        try:
+            return compute_outcome(body.get("design_name", ""), body.get("params", {}))
+        except Exception as e:
+            return {"error": str(e)}
+
+    @app.post("/api/study-designs/wizard")
+    def study_designs_wizard(body: dict):
+        from study_designs import get_wizard_recommendations
+        return get_wizard_recommendations(body)
+
+    @app.post("/api/solved-examples/compute")
+    def solved_examples_compute(body: dict):
+        from solved_examples import compute_example
+        try:
+            return compute_example(body.get("test_id", ""), body.get("params", {}))
+        except Exception as e:
+            return {"error": str(e)}
+
     @app.post("/api/analyze")
     def analyze_endpoint(spec: dict):
         test_id = spec.get("test_id")

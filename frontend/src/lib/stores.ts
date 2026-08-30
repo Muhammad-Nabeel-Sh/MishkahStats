@@ -1,7 +1,7 @@
 import { writable } from "svelte/store";
 import type { RunEntry } from "./types";
 
-export type Page = "data" | "analyze" | "output" | "finder" | "calculator";
+export type Page = "data" | "analyze" | "output" | "finder" | "calculator" | "solved" | "glossary" | "study_designs";
 
 export const currentPage = writable<Page>("data");
 export const activeDatasetId = writable<string | null>(null);
