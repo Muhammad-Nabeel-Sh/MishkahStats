@@ -1,23 +1,13 @@
 <script lang="ts">
   import katex from "katex";
+  import { parseMarkdown, parseInline } from "../markdown.js";
 
   let { text }: { text: string } = $props();
 
-  type Part =
-    | { kind: "text"; html: string }
-    | { kind: "display"; tex: string; html: string }
-    | { kind: "inline"; html: string }
-    | { kind: "bold"; html: string }
-    | { kind: "italic"; html: string }
-    | { kind: "color"; color: string; html: string };
-
-  type Block = { type: "p" | "li"; parts: Part[] };
-
-  const TOKEN =
-    /(\$\$[\s\S]+?\$\$)|(\$[^$\n]+?\$)|(\*\*(?:.+?)\*\*)|(\*(?!\s)[^*\n]+\*(?!\*))|(:orange\[[^\]]*\]|:green\[[^\]]*\]|:red\[[^\]]*\])/g;
   let modalTex = $state<string | null>(null);
   let copied = $state(false);
 
+  const blocks = $derived(parseMarkdown(text ?? ""));
   const modalHtml = $derived(modalTex === null ? "" : latex(modalTex, true));
 
   $effect(() => {
@@ -29,10 +19,6 @@
     return () => window.removeEventListener("keydown", onKey, true);
   });
 
-  function escapeHtml(s: string): string {
-    return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-  }
-
   function latex(tex: string, display: boolean): string {
     try {
       return katex.renderToString(tex, {
@@ -42,7 +28,7 @@
         output: "html",
       });
     } catch {
-      return escapeHtml(tex);
+      return tex;
     }
   }
 
@@ -66,166 +52,94 @@
     }
   }
 
-  const INLINE_TOKEN =
-    /(\$[^$\n]+?\$)|(\*(?!\s)[^*\n]+\*(?!\*))|(:orange\[[^\]]*\]|:green\[[^\]]*\]|:red\[[^\]]*\])/g;
-
   function colorCss(name: string): string {
     if (name === "green") return "var(--green)";
     if (name === "red") return "var(--accent)";
     return "var(--amber)";
   }
 
-  /** Render inline markup within a single line (used for **bold** content too). */
-  function richInline(s: string): string {
-    const parts: string[] = [];
-    let last = 0;
-    for (const m of s.matchAll(INLINE_TOKEN)) {
-      const idx = m.index ?? 0;
-      if (idx > last) parts.push(escapeHtml(s.slice(last, idx)));
-      const [full, inline, italic, color] = m;
-      if (inline) {
-        parts.push(latex(inline.slice(1, -1).trim(), false));
-      } else if (italic) {
-        parts.push(`<em>${richInline(italic.slice(1, -1))}</em>`);
-      } else if (color) {
-        const cm = color.match(/^:(\w+)\[([^\]]*)\]$/);
-        const inner = cm?.[2] ?? "";
-        parts.push(
-          `<span class="rt-color" style="color:${colorCss(cm?.[1] ?? "orange")}">${richInline(inner)}</span>`,
-        );
-      }
-      last = idx + full.length;
-    }
-    if (last < s.length) parts.push(escapeHtml(s.slice(last)));
-    return parts.join("");
+  function parseInlineCell(cell: string) {
+    return parseInline(cell);
   }
-
-  function tokenize(line: string): Part[] {
-    const parts: Part[] = [];
-    let last = 0;
-    for (const m of line.matchAll(TOKEN)) {
-      const idx = m.index ?? 0;
-      if (idx > last) {
-        parts.push({ kind: "text", html: escapeHtml(line.slice(last, idx)) });
-      }
-      const [full, display, inline, bold, italic, color] = m;
-      if (display) {
-        const tex = display.slice(2, -2).trim();
-        parts.push({ kind: "display", tex, html: latex(tex, true) });
-      } else if (inline) {
-        parts.push({
-          kind: "inline",
-          html: latex(inline.slice(1, -1).trim(), false),
-        });
-      } else if (bold) {
-        parts.push({ kind: "bold", html: richInline(bold.slice(2, -2)) });
-      } else if (italic) {
-        parts.push({ kind: "italic", html: richInline(italic.slice(1, -1)) });
-      } else if (color) {
-        const cm = color.match(/^:(\w+)\[([^\]]*)\]$/);
-        const inner = cm?.[2] ?? color;
-        parts.push({
-          kind: "color",
-          color: cm?.[1] ?? "orange",
-          html: richInline(inner),
-        });
-      }
-      last = idx + full.length;
-    }
-    if (last < line.length) {
-      parts.push({ kind: "text", html: escapeHtml(line.slice(last)) });
-    }
-    return parts;
-  }
-
-  const blocks = $derived<Block[]>(
-    (text ?? "")
-      .split("\n")
-      .map((raw) => raw.trim())
-      .filter((l) => l !== "")
-      .map((line) => {
-        const isLi = line.startsWith("- ") || line.startsWith("* ");
-        return {
-          type: isLi ? "li" : "p",
-          parts: tokenize(isLi ? line.slice(2) : line),
-        } as Block;
-      })
-      .filter((b) => b.parts.length > 0),
-  );
 </script>
 
+{#snippet renderPart(p)}
+    {#if p.kind === "text"}
+      {p.text}
+    {:else if p.kind === "inline"}
+      <span class="latex-inline">{@html latex(p.tex, false)}</span>
+    {:else if p.kind === "display"}
+      <div
+        class="latex-block"
+        role="button"
+        tabindex="0"
+        title="Click to enlarge"
+        onclick={() => openModal(p.tex)}
+        onkeydown={(e) => e.key === "Enter" && openModal(p.tex)}
+      >
+        <span class="latex-expand" aria-hidden="true">⤢</span>
+        {@html latex(p.tex, true)}
+      </div>
+    {:else if p.kind === "code"}
+      <code>{p.text}</code>
+    {:else if p.kind === "bold"}
+      <strong>{#each p.parts as sub}{@render renderPart(sub)}{/each}</strong>
+    {:else if p.kind === "italic"}
+      <em>{#each p.parts as sub}{@render renderPart(sub)}{/each}</em>
+    {:else if p.kind === "link"}
+      <a href={p.href} target="_blank" rel="noopener">{#each p.parts as sub}{@render renderPart(sub)}{/each}</a>
+    {:else if p.kind === "color"}
+      <span class="rt-color" style="color:{colorCss(p.color)}">{#each p.parts as sub}{@render renderPart(sub)}{/each}</span>
+    {/if}
+  {/snippet}
+
 {#each blocks as b, bi (bi)}
-  {#if b.type === "li"}
+  {#if b.type === "table"}
+    <table class="block-table">
+      <thead>
+        <tr>
+          {#each b.header as h}
+            <th>{#each parseInlineCell(h) as sub}{@render renderPart(sub)}{/each}</th>
+          {/each}
+        </tr>
+      </thead>
+      <tbody>
+        {#each b.rows as row}
+          <tr>
+            {#each row as c}
+              <td>{#each parseInlineCell(c) as sub}{@render renderPart(sub)}{/each}</td>
+            {/each}
+          </tr>
+        {/each}
+      </tbody>
+    </table>
+  {:else if b.type === "code"}
+    <pre><code class={b.lang ? `language-${b.lang}` : ""}>{b.code}</code></pre>
+  {:else if b.type === "li"}
     <div class="rt-li">
-      <span class="rt-bullet">•</span>
+      <span class="rt-bullet">{b.ordered ? `${b.num}.` : "•"}</span>
       <div class="rt-inner">
         {#each b.parts as p, pi (pi)}
-          {#if p.kind === "display"}
-            <div
-              class="latex-block"
-              role="button"
-              tabindex="0"
-              title="Click to enlarge"
-              onclick={() => openModal(p.tex)}
-              onkeydown={(e) => e.key === "Enter" && openModal(p.tex)}
-            >
-              <span class="latex-expand" aria-hidden="true">⤢</span>
-              {@html p.html}
-            </div>
-          {:else if p.kind === "inline"}
-            <span class="latex-inline">{@html p.html}</span>
-          {:else if p.kind === "bold"}
-            <strong>{@html p.html}</strong>
-          {:else if p.kind === "italic"}
-            <em>{@html p.html}</em>
-          {:else if p.kind === "color"}
-            <span
-              class="rt-color"
-              style="color: var(--{p.color === 'green'
-                ? 'green'
-                : p.color === 'red'
-                  ? 'accent'
-                  : 'amber'})">{@html p.html}</span
-            >
-          {:else}
-            <span>{@html p.html}</span>
-          {/if}
+          {@render renderPart(p)}
         {/each}
       </div>
     </div>
+  {:else if b.type === "h1" || b.type === "h2" || b.type === "h3"}
+    <svelte:element this={b.type} class="rt-h">
+      {#each b.parts as p, pi (pi)}
+        {@render renderPart(p)}
+      {/each}
+    </svelte:element>
+  {:else if b.type === "quote"}
+    <blockquote class="rt-quote">
+      {#each b.parts as p, pi (pi)}
+        {@render renderPart(p)}
+      {/each}
+    </blockquote>
   {:else}
     <div class="rt-p">
       {#each b.parts as p, pi (pi)}
-        {#if p.kind === "display"}
-          <div
-            class="latex-block"
-            role="button"
-            tabindex="0"
-            title="Click to enlarge"
-            onclick={() => openModal(p.tex)}
-            onkeydown={(e) => e.key === "Enter" && openModal(p.tex)}
-          >
-            <span class="latex-expand" aria-hidden="true">⤢</span>
-            {@html p.html}
-          </div>
-        {:else if p.kind === "inline"}
-          <span class="latex-inline">{@html p.html}</span>
-        {:else if p.kind === "bold"}
-          <strong>{@html p.html}</strong>
-        {:else if p.kind === "italic"}
-          <em>{@html p.html}</em>
-        {:else if p.kind === "color"}
-          <span
-            class="rt-color"
-            style="color: var(--{p.color === 'green'
-              ? 'green'
-              : p.color === 'red'
-                ? 'accent'
-                : 'amber'})">{@html p.html}</span
-          >
-        {:else}
-          <span>{@html p.html}</span>
-        {/if}
+        {@render renderPart(p)}
       {/each}
     </div>
   {/if}
@@ -261,6 +175,11 @@
     line-height: 1.6;
   }
 
+  .rt-h {
+    margin: 12px 0 6px;
+    line-height: 1.3;
+  }
+
   .rt-li {
     display: flex;
     gap: 8px;
@@ -276,10 +195,16 @@
     flex: 1;
   }
 
+  .rt-quote {
+    margin: 8px 0;
+    padding: 4px 14px;
+    border-left: 3px solid var(--border-soft);
+    color: var(--muted);
+  }
+
   .latex-block {
     position: relative;
     margin: 8px 0;
-    /* overflow-x: auto; */
     padding: 4px 8px 4px 0;
     border-radius: 6px;
     cursor: zoom-in;
@@ -362,7 +287,6 @@
   .latex-modal-body {
     font-size: 26px;
     padding: 6px 0 4px;
-    /* overflow-x: auto; */
   }
 
   .latex-modal-body :global(.katex-display) {
@@ -387,7 +311,6 @@
     word-break: break-word;
     color: var(--muted);
     max-height: 120px;
-    /* overflow-y: auto; */
   }
 
   .latex-copy {

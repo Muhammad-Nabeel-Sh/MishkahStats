@@ -340,34 +340,64 @@ def create_app(data_dir=None, legacy_dir=None) -> FastAPI:
         from study_designs import get_bias_matrix
         return get_bias_matrix()
 
+    @app.get("/api/study-designs/meta")
+    def study_designs_meta():
+        from study_designs import get_study_design_meta
+        return get_study_design_meta()
+
     @app.get("/api/study-designs/detail")
-    def study_design_detail_query(name: str):
-        """Detail lookup by query param — required for names containing '/'
-        (e.g. 'Pilot / Feasibility Study'), which cannot be path segments."""
-        from study_designs import get_design
-        d = get_design(name)
+    def study_design_detail_query(name: str = "", id: str = ""):
+        """Detail lookup by query param — ids are preferred (stable slugs);
+        names are supported for backward compatibility, including names
+        containing '/' which cannot be path segments."""
+        from study_designs import get_design, get_design_by_id, get_outcome_measure
+        if id:
+            d = get_design_by_id(id)
+        else:
+            d = get_design(name)
         if d is None:
-            raise HTTPException(status_code=404, detail=f"Design not found: {name}")
+            raise HTTPException(status_code=404, detail=f"Design not found: {id or name}")
+        d["outcome_measures"] = get_outcome_measure(d["name"])
+        return d
+
+    @app.get("/api/study-designs/by-id/{design_id}")
+    def study_design_get_by_id(design_id: str):
+        from study_designs import get_design_by_id, get_outcome_measure
+        d = get_design_by_id(design_id)
+        if d is None:
+            raise HTTPException(status_code=404, detail=f"Design not found: {design_id}")
+        d["outcome_measures"] = get_outcome_measure(d["name"])
         return d
 
     @app.get("/api/study-designs/{design_name}")
     def study_design_get(design_name: str):
-        from study_designs import get_design
+        from study_designs import get_design, get_outcome_measure
         d = get_design(design_name)
         if d is None:
             raise HTTPException(status_code=404, detail=f"Design not found: {design_name}")
+        d["outcome_measures"] = get_outcome_measure(design_name)
         return d
 
     @app.post("/api/study-designs/bias-checklist")
     def study_designs_bias_checklist(body: dict):
-        from study_designs import get_bias_checklist
-        return get_bias_checklist(body.get("design_name", ""))
+        from study_designs import get_bias_checklist, get_design_by_id
+        design_id = body.get("design_id", "")
+        name = body.get("design_name", "")
+        if design_id:
+            d = get_design_by_id(design_id)
+            name = d["name"] if d else name
+        return get_bias_checklist(name)
 
     @app.post("/api/study-designs/compute")
     def study_designs_compute(body: dict):
-        from study_designs import compute_outcome
+        from study_designs import compute_outcome, get_design_by_id
+        design_id = body.get("design_id", "")
+        name = body.get("design_name", "")
+        if design_id:
+            d = get_design_by_id(design_id)
+            name = d["name"] if d else name
         try:
-            return compute_outcome(body.get("design_name", ""), body.get("params", {}))
+            return compute_outcome(name, body.get("params", {}))
         except Exception as e:
             return {"error": str(e)}
 

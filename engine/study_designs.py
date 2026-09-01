@@ -8,167 +8,13 @@ from __future__ import annotations
 
 import json
 import os
-import re
 from typing import Any, Dict, List, Optional
 
 import numpy as np
 import pandas as pd
 from scipy import stats as scipy_stats
 
-from study_design_data import _EMBEDDED_DESIGNS
-
-
-# ------------------------------------------------------------------
-# Simple markdown-to-HTML converter (bold, italic, lists, paragraphs)
-# ------------------------------------------------------------------
-
-def _apply_inline(text: str) -> str:
-    """Apply inline markdown: code, bold, italic."""
-    text = re.sub(r"`([^`]+)`", r"<code>\1</code>", text)
-    text = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", text)
-    text = re.sub(r"\*(.+?)\*", r"<em>\1</em>", text)
-    return text
-
-
-def _is_table_sep(line: str) -> bool:
-    cells = [c.strip() for c in line.split("|") if c.strip()]
-    return bool(cells) and all(re.fullmatch(r":?-+:?", c) for c in cells)
-
-
-def _is_table_row(line: str) -> bool:
-    return line.strip().count("|") >= 2
-
-
-def _table_cells(line: str) -> list[str]:
-    cells = line.strip().strip("|").split("|")
-    return [c.strip() for c in cells]
-
-
-def _render_table(header: str, body: list[str]) -> str:
-    thead = "".join(f"<th>{_apply_inline(c)}</th>" for c in _table_cells(header))
-    rows = []
-    for row in body:
-        tds = "".join(f"<td>{_apply_inline(c)}</td>" for c in _table_cells(row))
-        rows.append(f"<tr>{tds}</tr>")
-    return ('<table class="block-table"><thead><tr>' + thead + '</tr></thead><tbody>'
-            + "".join(rows) + "</tbody></table>")
-
-
-def _md_to_html(md: str) -> str:
-    """Convert a subset of markdown to HTML for design sections."""
-    lines = md.split("\n")
-    out: list[str] = []
-    in_list = False
-    in_ol = False
-    i = 0
-    n = len(lines)
-
-    def close_lists() -> None:
-        nonlocal in_list, in_ol
-        if in_list:
-            out.append("</ul>")
-            in_list = False
-        if in_ol:
-            out.append("</ol>")
-            in_ol = False
-
-    while i < n:
-        stripped = lines[i].strip()
-        nxt = lines[i + 1].strip() if i + 1 < n else ""
-
-        # Fenced code block (```lang ... ```)
-        if stripped.startswith("```"):
-            close_lists()
-            lang = stripped[3:].strip()
-            buf: list[str] = []
-            i += 1
-            while i < n and not lines[i].strip().startswith("```"):
-                buf.append(lines[i])
-                i += 1
-            if i < n:
-                i += 1  # skip the closing fence
-            code = "\n".join(buf)
-            code = (code.replace("&", "&amp;")
-                        .replace("<", "&lt;")
-                        .replace(">", "&gt;"))
-            cls = f' class="language-{lang}"' if lang else ""
-            out.append(f"<pre><code{cls}>{code}</code></pre>")
-            continue
-
-        # Table: header row followed by a separator row
-        if _is_table_row(lines[i]) and _is_table_sep(nxt):
-            close_lists()
-            header = lines[i]
-            body: list[str] = []
-            j = i + 2
-            while j < n and _is_table_row(lines[j]):
-                body.append(lines[j])
-                j += 1
-            out.append(_render_table(header, body))
-            i = j
-            continue
-
-        # Headings (### h3, ## h2, # h1)
-        heading_match = re.match(r"^(#{1,3})\s+(.+)$", stripped)
-        if heading_match:
-            close_lists()
-            level = len(heading_match.group(1))
-            out.append(f"<h{level}>{_apply_inline(heading_match.group(2))}</h{level}>")
-        # Unordered list
-        elif stripped.startswith("- "):
-            if in_ol:
-                out.append("</ol>")
-                in_ol = False
-            if not in_list:
-                out.append("<ul>")
-                in_list = True
-            out.append(f"<li>{_apply_inline(stripped[2:])}</li>")
-        # Ordered list (e.g. "1. text")
-        elif re.match(r"^\d+\.\s", stripped):
-            if in_list:
-                out.append("</ul>")
-                in_list = False
-            if not in_ol:
-                out.append("<ol>")
-                in_ol = True
-            content = re.sub(r"^\d+\.\s", "", stripped)
-            out.append(f"<li>{_apply_inline(content)}</li>")
-        else:
-            close_lists()
-            if not stripped:
-                out.append("<br>")
-            else:
-                out.append(f"<p>{_apply_inline(stripped)}</p>")
-        i += 1
-
-    close_lists()
-    return "\n".join(out)
-
-
-def _convert_design_sections(design: Dict[str, Any]) -> Dict[str, Any]:
-    """Convert markdown text fields in a design's sections to HTML."""
-    if not design or "sections" not in design:
-        return design
-    sections = design["sections"]
-    for key in ("definition", "when_to_use", "causal_inference", "strengths",
-                "weaknesses", "common_misuses", "real_world_examples", "summary",
-                "statistical_considerations", "software_notes", "worked_example",
-                "pitfalls", "further_reading", "reporting_guideline"):
-        if key in sections and isinstance(sections[key], str) and sections[key]:
-            sections[key] = _md_to_html(sections[key])
-    return design
-
-# ---------------------------------------------------------------------------
-# Data path – points at the WebApp assets directory.
-# ---------------------------------------------------------------------------
-_DATA_PATH = os.path.join(
-    os.path.dirname(__file__),
-    "..",
-    "..",
-    "Statistics WebApp",
-    "assets",
-    "study_designs.json",
-)
+from study_design_schema import DesignRecord, load_records
 
 # ---------------------------------------------------------------------------
 # Bias metadata (mirrored from the legacy Streamlit module)
@@ -225,272 +71,100 @@ BIAS_SUGGESTIONS: Dict[str, str] = {
     "Length-Time Bias": "Use incident (not prevalent) cases; avoid comparing screening-detected vs clinically detected cases without adjustment.",
 }
 
+LEVEL_LABELS: Dict[int, str] = {
+    1: "I — RCT / Experimental",
+    2: "II — Quasi-Experimental",
+    3: "III — Observational (Analytic)",
+    4: "IV — Observational (Descriptive)",
+    5: "V — Case Reports / Expert Opinion",
+}
+
+EV_COLORS: Dict[int, str] = {
+    1: "rgba(76,120,168,0.8)",
+    2: "rgba(76,120,168,0.6)",
+    3: "rgba(241,197,55,0.7)",
+    4: "rgba(228,87,86,0.5)",
+    5: "rgba(228,87,86,0.7)",
+}
+
+
+def get_study_design_meta() -> Dict[str, Any]:
+    """Shared display constants for the Study Designs feature."""
+    return {
+        "bias_labels": BIAS_LABELS,
+        "bias_descriptions": BIAS_DESCRIPTIONS,
+        "risk_colors": RISK_COLORS,
+        "risk_order": list(RISK_ORDER.keys()),
+        "bias_suggestions": BIAS_SUGGESTIONS,
+        "level_labels": LEVEL_LABELS,
+        "ev_colors": EV_COLORS,
+    }
+
 # ---------------------------------------------------------------------------
 # Outcome measure definitions (widget types & formulas)
 # ---------------------------------------------------------------------------
-_OUTCOME_MEASURES: Dict[str, Dict[str, Any]] = {
-    "Randomized Controlled Trial (RCT)": {
-        "title": "Risk Ratio & Risk Difference",
-        "formulas": [
-            r"RR = \frac{a/(a+b)}{c/(c+d)}",
-            r"RD = \frac{a}{a+b} - \frac{c}{c+d}",
-            r"NNT = \frac{1}{|RD|}",
-        ],
-        "description": "For a binary outcome, the effect is summarized as the risk ratio (RR), risk difference (RD), and number needed to treat (NNT). Adjust sliders to see how cell counts affect the estimates.",
-        "widget": "binary_2x2",
-    },
-    "Prospective Cohort Study": {
-        "title": "Cumulative Incidence & Relative Risk",
-        "formulas": [
-            r"CI_e = \frac{a}{a+b} \quad CI_u = \frac{c}{c+d}",
-            r"RR = \frac{CI_e}{CI_u}",
-            r"AR = CI_e - CI_u",
-        ],
-        "description": "Cumulative incidence in exposed (CIe) vs unexposed (CIu), relative risk (RR), and attributable risk (AR).",
-        "widget": "binary_2x2",
-    },
-    "Retrospective Cohort Study": {
-        "title": "Relative Risk & Odds Ratio",
-        "formulas": [
-            r"RR = \frac{a/(a+b)}{c/(c+d)}",
-            r"OR = \frac{a/c}{b/d} = \frac{ad}{bc}",
-        ],
-        "description": "Both RR and OR can be computed in a retrospective cohort when the sampling frame is known.",
-        "widget": "binary_2x2",
-    },
-    "Case-Control Study": {
-        "title": "Odds Ratio",
-        "formulas": [
-            r"OR = \frac{a/c}{b/d} = \frac{ad}{bc}",
-        ],
-        "description": "In a case-control study, the odds ratio is the only valid measure of association. RR cannot be computed because cases and controls are sampled separately.",
-        "widget": "binary_or",
-    },
-    "Nested Case-Control Study": {
-        "title": "Conditional Odds Ratio",
-        "formulas": [
-            r"OR_{MLE} = \frac{ad}{bc}",
-            r"OR_{MH} = \frac{\sum a_i d_i / N_i}{\sum b_i c_i / N_i}",
-        ],
-        "description": "Odds ratio estimated from matched sets within a cohort. The Mantel-Haenszel estimator combines information across matched strata.",
-        "widget": "binary_or",
-    },
-    "Cross-Sectional Study": {
-        "title": "Prevalence & Prevalence Ratio",
-        "formulas": [
-            r"P = \frac{\text{cases}}{\text{total population}}",
-            r"PR = \frac{P_{exposed}}{P_{unexposed}}",
-            r"OR = \frac{ad}{bc}",
-        ],
-        "description": "Prevalence (P), prevalence ratio (PR), and odds ratio (OR) are the typical measures in cross-sectional designs.",
-        "widget": "binary_2x2",
-    },
-    "Case Series / Case Report": {
-        "title": "Proportion & Confidence Interval",
-        "formulas": [
-            r"p = \frac{k}{n}",
-            r"CI_{\text{Wilson}} = \frac{p + \frac{z^2}{2n} \pm z\sqrt{\frac{p(1-p)}{n} + \frac{z^2}{4n^2}}}{1 + \frac{z^2}{n}}",
-        ],
-        "description": "A case series reports the proportion of participants with a given outcome. The Wilson confidence interval is recommended for binomial proportions.",
-        "widget": "single_proportion",
-    },
-    "Crossover Trial": {
-        "title": "Mean Difference (Paired)",
-        "formulas": [
-            r"\bar{d} = \frac{1}{n}\sum_{i=1}^n (X_{i,A} - X_{i,B})",
-            r"t = \frac{\bar{d}}{s_d / \sqrt{n}}",
-            r"d_z = \frac{\bar{d}}{s_d}",
-        ],
-        "description": "Each participant serves as their own control. The paired t-test evaluates whether the mean within-person difference differs from zero.",
-        "widget": "paired_continuous",
-    },
-    "Factorial Design": {
-        "title": "Main Effects & Interaction",
-        "formulas": [
-            r"A_{\text{effect}} = \frac{1}{2}(\bar{Y}_{A+} - \bar{Y}_{A-})",
-            r"AB_{\text{interaction}} = \frac{1}{2}(\bar{Y}_{A+B+} - \bar{Y}_{A+B-} - \bar{Y}_{A-B+} + \bar{Y}_{A-B-})",
-        ],
-        "description": "Factorial designs estimate main effects of each factor and their interaction. A 2x2 layout with sliders shows the four cell means.",
-        "widget": "factorial_2x2",
-    },
-    "Diagnostic Accuracy Study": {
-        "title": "Sensitivity & Specificity",
-        "formulas": [
-            r"Se = \frac{TP}{TP + FN} \quad Sp = \frac{TN}{TN + FP}",
-            r"PPV = \frac{TP}{TP + FP} \quad NPV = \frac{TN}{TN + FN}",
-            r"LR+ = \frac{Se}{1-Sp} \quad LR- = \frac{1-Se}{Sp}",
-        ],
-        "description": "Sensitivity and specificity measure intrinsic test accuracy. PPV and NPV depend on disease prevalence. Likelihood ratios combine both dimensions.",
-        "widget": "diagnostic",
-    },
-    "Non-inferiority / Equivalence Trial": {
-        "title": "Non-inferiority Margin & CI",
-        "formulas": [
-            r"\Delta = p_{\text{new}} - p_{\text{control}}",
-            r"H_0: \Delta \leq -\delta \quad H_1: \Delta > -\delta",
-        ],
-        "description": "Non-inferiority is declared when the lower bound of the CI for the difference exceeds the pre-specified margin -delta. Equivalence requires the entire CI to lie within +/-delta.",
-        "widget": "non_inferiority",
-    },
-    "Single-Arm Trial": {
-        "title": "Response Rate",
-        "formulas": [
-            r"p = \frac{\text{responders}}{n}",
-            r"CI_{\text{Wilson}} = \frac{p + \frac{z^2}{2n} \pm z\sqrt{\frac{p(1-p)}{n} + \frac{z^2}{4n^2}}}{1 + \frac{z^2}{n}}",
-        ],
-        "description": "The primary endpoint is typically the proportion of patients achieving a pre-defined response, reported with a Wilson confidence interval.",
-        "widget": "single_proportion",
-    },
-    "Cluster Randomized Trial (CRT)": {
-        "title": "Intracluster Correlation & Design Effect",
-        "formulas": [
-            r"ICC = \frac{\sigma^2_b}{\sigma^2_b + \sigma^2_w}",
-            r"DE = 1 + (m-1) \times ICC",
-            r"n_{\text{eff}} = \frac{n}{DE}",
-        ],
-        "description": "The intracluster correlation coefficient (ICC) measures within-cluster similarity. The design effect (DE) inflates the required sample size to account for clustering.",
-        "widget": "icc_calculator",
-    },
-    "Stepped Wedge Design": {
-        "title": "Time-Adjusted Treatment Effect",
-        "formulas": [
-            r"\log\left(\frac{p_{ij}}{1-p_{ij}}\right) = \beta_0 + \beta_1 \cdot X_{ij} + \theta_t + u_i",
-        ],
-        "description": "In a stepped wedge, the treatment effect is estimated from a mixed model adjusting for time period and cluster random effects. The widget below shows a simplified binary outcome analysis.",
-        "widget": "binary_2x2",
-    },
-    "Systematic Review": {
-        "title": "Summary Effect Size",
-        "formulas": [
-            r"\bar{\theta} = \frac{\sum w_i \theta_i}{\sum w_i}",
-            r"w_i = \frac{1}{v_i + \tau^2}",
-        ],
-        "description": "Individual study effects are weighted by precision. Under a random-effects model, tau-squared accounts for between-study heterogeneity.",
-        "widget": "meta_forest",
-    },
-    "Meta-Analysis": {
-        "title": "Pooled Effect & Heterogeneity",
-        "formulas": [
-            r"\bar{\theta}_{FE} = \frac{\sum w_i \theta_i}{\sum w_i}, \quad w_i = \frac{1}{v_i}",
-            r"\bar{\theta}_{RE} = \frac{\sum w_i^* \theta_i}{\sum w_i^*}, \quad w_i^* = \frac{1}{v_i + \hat{\tau}^2}",
-            r"I^2 = \frac{Q - (k-1)}{Q} \times 100\%",
-        ],
-        "description": "Fixed-effect (FE) and random-effects (RE) pooled estimates. I-squared quantifies the proportion of total variation due to heterogeneity.",
-        "widget": "meta_forest",
-    },
-    "Narrative Review": {
-        "title": "Narrative Synthesis",
-        "formulas": [],
-        "description": "A narrative review synthesizes findings qualitatively rather than quantitatively. Outcome measures vary by topic and are reported descriptively. No single formula applies across all narrative reviews.",
-        "widget": "descriptive_only",
-    },
-    "Scoping Review": {
-        "title": "Evidence Mapping",
-        "formulas": [],
-        "description": "Scoping reviews map the literature without quantitative synthesis. Outcome measures are reported as counts of studies, thematic summaries, and knowledge gaps. No single formula applies.",
-        "widget": "descriptive_only",
-    },
-    "Pilot / Feasibility Study": {
-        "title": "Feasibility Metrics",
-        "formulas": [
-            r"\text{Recruitment Rate} = \frac{\text{enrolled}}{\text{eligible} \times \text{time}}",
-            r"\text{Retention Rate} = \frac{\text{completed}}{\text{enrolled}}",
-            r"\text{Fidelity} = \frac{\text{sessions delivered}}{\text{sessions planned}}",
-        ],
-        "description": "Pilot studies estimate feasibility parameters -- recruitment, retention, protocol fidelity -- to inform the design of a definitive trial.",
-        "widget": "pilot_metrics",
-    },
-    "Ecological Study": {
-        "title": "Standardized Mortality/Morbidity Ratio",
-        "formulas": [
-            r"SMR = \frac{O}{E}",
-            r"CI_{\text{Byar}} = \left( O \left(1 - \frac{1}{9O} - \frac{z}{3\sqrt{O}}\right)^3, (O+1)\left(1 - \frac{1}{9(O+1)} + \frac{z}{3\sqrt{O+1}}\right)^3 \right)",
-        ],
-        "description": "The standardized mortality ratio (SMR) compares observed events (O) to expected events (E) based on a reference population rate.",
-        "widget": "ecological_smr",
-    },
-    "Critical Review": {
-        "title": "Critical Appraisal",
-        "formulas": [],
-        "description": "Critical reviews evaluate the quality and strength of existing evidence. Outcome measures are not pooled; instead, studies are assessed for bias, relevance, and methodological rigor.",
-        "widget": "descriptive_only",
-    },
-    "State-of-the-Art Review": {
-        "title": "Current State Synthesis",
-        "formulas": [],
-        "description": "State-of-the-art reviews summarize the current knowledge landscape. Quantitative outcome measures are not typically the focus; the review highlights trends, controversies, and future directions.",
-        "widget": "descriptive_only",
-    },
-    "Screening Program Study": {
-        "title": "Predictive Values & Detection",
-        "formulas": [
-            r"PPV = \frac{\text{Se} \times P}{(\text{Se} \times P) + (1-\text{Sp}) \times (1-P)}",
-            r"NPV = \frac{\text{Sp} \times (1-P)}{(\text{Sp} \times (1-P)) + (1-\text{Se}) \times P}",
-            r"\text{False Positive Rate} = (1-\text{Sp}) \times (1-P)",
-            r"\text{Detection Rate} = \text{Se} \times P",
-        ],
-        "description": "Positive and negative predictive values, plus the detection rate and false-positive rate, computed from sensitivity, specificity, and screening prevalence.",
-        "widget": "screening",
-    },
-    "Economic Evaluation (Health Economics)": {
-        "title": "Incremental Cost-Effectiveness",
-        "formulas": [
-            r"ICER = \frac{C_{\text{new}} - C_{\text{control}}}{Q_{\text{new}} - Q_{\text{control}}}",
-            r"NMB = (Q_{\text{new}} - Q_{\text{control}}) \times \lambda - (C_{\text{new}} - C_{\text{control}})",
-        ],
-        "description": "The incremental cost-effectiveness ratio (ICER) and net monetary benefit (NMB) compare the additional cost of a new intervention against its additional health gain.",
-        "widget": "economic_evaluation",
-    },
-    "N-of-1 Trial": {
-        "title": "Within-Patient Mean Difference",
-        "formulas": [
-            r"\bar{d} = \frac{1}{k}\sum_{j=1}^k (X_{j,\text{active}} - X_{j,\text{placebo}})",
-            r"t = \frac{\bar{d}}{s_d / \sqrt{k}}",
-        ],
-        "description": "In a single patient, repeated active-versus-placebo pairs are compared with a paired t-statistic on the within-patient mean difference.",
-        "widget": "paired_continuous",
-    },
-    "Case-Crossover Study": {
-        "title": "Matched-Pairs Odds Ratio",
-        "formulas": [
-            r"OR = \frac{b}{c}",
-        ],
-        "description": "The conditional (matched-pairs) odds ratio is the ratio of the two discordant pair counts: b (exposed only in the hazard period) over c (exposed only in a control period).",
-        "widget": "case_crossover",
-    },
-    "Network Meta-Analysis": {
-        "title": "Indirect Treatment Comparison (Bucher)",
-        "formulas": [
-            r"\ln OR_{AB} = \ln OR_{AC} - \ln OR_{BC}",
-            r"SE^2 = SE_{AC}^2 + SE_{BC}^2",
-        ],
-        "description": "The Bucher (indirect) method combines direct estimates of A-vs-C and B-vs-C on the log scale to estimate the A-vs-B comparison and its variance.",
-        "widget": "indirect_comparison",
-    },
-    "Difference-in-Differences (Natural Experiment)": {
-        "title": "DiD Estimate",
-        "formulas": [
-            r"\hat{\delta} = (\bar{Y}_{T,post} - \bar{Y}_{T,pre}) - (\bar{Y}_{C,post} - \bar{Y}_{C,pre})",
-        ],
-        "description": "The difference-in-differences estimator subtracts the pre/post change in the comparison group from the pre/post change in the treated group, removing parallel time trends.",
-        "widget": "diff_in_diff",
-    },
-    "Decision-Analytic (Markov) Modeling": {
-        "title": "Cohort QALYs & Cost",
-        "formulas": [
-            r"\text{newstate} = \text{oldstate} \times \mathbf{P}",
-            r"\text{QALYs} = \sum_t (\text{utility}_t \times \text{alive}_t)",
-        ],
-        "description": "A Markov cohort model cycles a population through mutually exclusive health states; utilities and costs accumulated each cycle yield total QALYs and cost.",
-        "widget": "markov_model",
-    },
-    "Adaptive / Platform Trial": {
-        "title": "Adaptive Decision Metrics",
-        "formulas": [],
-        "description": "Adaptive and platform trials use pre-planned, data-driven modifications (interim analyses, dropping arms, response-adaptive randomization). Ending metrics vary, so no single formula applies.",
-        "widget": "descriptive_only",
-    },
+_OUTCOME_MEASURES_PATH = os.path.join(
+    os.path.dirname(__file__), "data", "outcome_measures.json"
+)
+
+# Widget slider specs: key -> (min, max, step). Mirrors the legacy frontend
+# slider ranges so all widgets stay data-driven.
+_SPEC_RULES: Dict[str, tuple] = {
+    "n": (0, 500, 1), "m": (0, 500, 1), "k": (0, 500, 1),
+    "eligible": (0, 500, 1), "enrolled": (0, 500, 1), "completed": (0, 500, 1),
+    "n_new": (0, 500, 1), "n_ctrl": (0, 500, 1),
+    "observed": (0, 500, 1), "expected": (0, 500, 1),
+    "tp": (0, 200, 1), "fp": (0, 200, 1), "fn": (0, 200, 1), "tn": (0, 200, 1),
+    "icc": (0, 0.5, 0.01),
+    "margin": (0.01, 0.2, 0.01),
+    "p_new": (0, 1, 0.01), "p_ctrl": (0, 1, 0.01),
+    "se": (0, 1, 0.01), "sp": (0, 1, 0.01), "prev": (0, 1, 0.01),
+    "se_ac": (0, 1, 0.01), "se_bc": (0, 1, 0.01),
+    "util_well": (0, 1, 0.01), "util_dis": (0, 1, 0.01),
+    "p_well_dis": (0, 1, 0.01), "p_well_dead": (0, 1, 0.01),
+    "p_dis_well": (0, 1, 0.01), "p_dis_dead": (0, 1, 0.01),
+    "or_ac": (0, 3, 0.01), "or_bc": (0, 3, 0.01),
+    "cycles": (0, 100, 1),
+    "lambda": (0, 200, 1),
+    "qaly_new": (0, 50, 0.1), "qaly_ctrl": (0, 50, 0.1),
+    "mean_diff": (0, 50, 0.5), "sd_diff": (0, 50, 0.5),
+    "cost_well": (0, 50, 0.5), "cost_dis": (0, 50, 0.5),
+    "cost_new": (0, 200, 1), "cost_ctrl": (0, 200, 1),
+    "y11": (0, 100, 0.5), "y10": (0, 100, 0.5),
+    "y01": (0, 100, 0.5), "y00": (0, 100, 0.5),
+    "y_treat_pre": (0, 100, 0.5), "y_treat_post": (0, 100, 0.5),
+    "y_ctrl_pre": (0, 100, 0.5), "y_ctrl_post": (0, 100, 0.5),
 }
+_DEFAULT_SPEC: tuple = (0, 200, 1)
+
+
+def _load_outcome_measures() -> Dict[str, Dict[str, Any]]:
+    """Load outcome-measure metadata from the canonical store.
+
+    Each entry gains ``param_specs``: a list of {key, min, max, step, default}
+    derived from its defaults plus the shared slider-rule table, so the
+    frontend renders sliders purely from API data.
+    """
+    with open(_OUTCOME_MEASURES_PATH, "r", encoding="utf-8") as f:
+        raw = json.load(f)
+    out: Dict[str, Dict[str, Any]] = {}
+    for name, om in raw.items():
+        entry = dict(om)
+        entry["param_specs"] = [
+            {
+                "key": key,
+                "min": _SPEC_RULES.get(key, _DEFAULT_SPEC)[0],
+                "max": _SPEC_RULES.get(key, _DEFAULT_SPEC)[1],
+                "step": _SPEC_RULES.get(key, _DEFAULT_SPEC)[2],
+                "default": default,
+            }
+            for key, default in (om.get("defaults") or {}).items()
+        ]
+        out[name] = entry
+    return out
+
+
+_OUTCOME_MEASURES: Dict[str, Dict[str, Any]] = _load_outcome_measures()
 
 
 # ===================================================================
@@ -500,36 +174,11 @@ _OUTCOME_MEASURES: Dict[str, Dict[str, Any]] = {
 def _load_designs() -> List[Dict[str, Any]]:
     """Return the full list of study design dictionaries.
 
-    The desktop app is self-contained: the legacy WebApp JSON may or may
-    not be present. Embedded records always win/back-fill so that all
-    designs render regardless of the external file's availability.
+    Single source of truth: ``engine/data/study_designs.json``, validated
+    against the Pydantic schema in ``study_design_schema.py`` at load time.
     """
-    external: List[Dict[str, Any]] = []
-    if os.path.exists(_DATA_PATH):
-        try:
-            with open(_DATA_PATH, "r", encoding="utf-8") as f:
-                external = json.load(f)
-        except (json.JSONDecodeError, OSError):
-            external = []
-
-    embedded_by_name = {d["name"]: d for d in _EMBEDDED_DESIGNS}
-    seen: set[str] = set()
-    result: List[Dict[str, Any]] = []
-    for d in external:
-        seen.add(d["name"])
-        if d["name"] in embedded_by_name:
-            merged = {**embedded_by_name[d["name"]], **d}
-            merged["sections"] = {
-                **embedded_by_name[d["name"]].get("sections", {}),
-                **d.get("sections", {}),
-            }
-            result.append(merged)
-        else:
-            result.append(d)
-    for name, d in embedded_by_name.items():
-        if name not in seen:
-            result.append(d)
-    return result
+    records: List[DesignRecord] = load_records()
+    return [r.model_dump() for r in records]
 
 
 def get_designs() -> List[Dict[str, Any]]:
@@ -538,10 +187,22 @@ def get_designs() -> List[Dict[str, Any]]:
 
 
 def get_design(name: str) -> Optional[Dict[str, Any]]:
-    """Return a single design dict matched by *exact* name, or None."""
+    """Return a single design dict matched by *exact* name, or None.
+
+    Sections are returned as raw markdown; the frontend renders markdown
+    (see ``frontend/src/lib/markdown.js``).
+    """
     for d in _load_designs():
         if d["name"] == name:
-            return _convert_design_sections(d)
+            return d
+    return None
+
+
+def get_design_by_id(design_id: str) -> Optional[Dict[str, Any]]:
+    """Return a single design dict matched by stable id (slug), or None."""
+    for d in _load_designs():
+        if d.get("id") == design_id:
+            return d
     return None
 
 
@@ -1162,8 +823,13 @@ def _compute_markov_model(p: Dict[str, Any]) -> Dict[str, Any]:
 # ===================================================================
 
 def get_wizard_recommendations(params: Dict[str, Any]) -> Dict[str, Any]:
-    """Score all designs against the six radio-button parameters and
-    return the top-4 recommendations.
+    """Score all designs against the six wizard answers and return the
+    top-4 recommendations.
+
+    Scoring is driven by the structured ``attributes`` on each design
+    record (no name matching). Criteria whose answer is empty or whose
+    attribute is not applicable are skipped, so e.g. reviews are never
+    penalised.
 
     Parameters
     ----------
@@ -1184,65 +850,74 @@ def get_wizard_recommendations(params: Dict[str, Any]) -> Dict[str, Any]:
     """
     designs = _load_designs()
 
-    has_intervention = params.get("has_intervention", "")
-    randomization = params.get("randomization", "")
-    timeline = params.get("timeline", "")
-    comparison = params.get("comparison", "")
-    outcome_rarity = params.get("outcome_rarity", "")
-    cluster = params.get("cluster", "")
+    raw = {
+        "intervention": params.get("has_intervention", ""),
+        "randomization": params.get("randomization", ""),
+        "timeline": params.get("timeline", ""),
+        "comparison": params.get("comparison", ""),
+        "outcome_rare": params.get("outcome_rarity", ""),
+        "unit": params.get("cluster", ""),
+    }
+
+    def yn(v: str) -> Optional[bool]:
+        if v.startswith("Yes"):
+            return True
+        if v.startswith("No") or v.startswith("Not"):
+            return False
+        return None
+
+    timeline_map = {
+        "After the intervention (prospective)": "prospective",
+        "Looking back (retrospective)": "retrospective",
+        "At the same time (cross-sectional)": "cross_sectional",
+    }
+    comparison_map = {
+        "Yes - a separate control/comparison group": "control_group",
+        "Each participant serves as their own control": "own_control",
+        "No - all participants receive the same treatment": "single_arm",
+    }
+    unit_map = {
+        "Yes - group level": "cluster",
+        "No - individual level": "individual",
+    }
+
+    answers: Dict[str, Any] = {
+        "intervention": yn(raw["intervention"]),
+        "randomization": yn(raw["randomization"]),
+        "timeline": timeline_map.get(raw["timeline"]),
+        "comparison": comparison_map.get(raw["comparison"]),
+        "outcome_rare": yn(raw["outcome_rare"]),
+        "unit": unit_map.get(raw["unit"]),
+    }
+    weights = {
+        "intervention": 2,
+        "randomization": 3,
+        "timeline": 2,
+        "comparison": 3,
+        "outcome_rare": 2,
+        "unit": 2,
+    }
 
     scores: Dict[str, float] = {}
     for d in designs:
-        score = 0.0
-        n_criteria = 0
+        attrs = d.get("attributes") or {}
+        matched = 0.0
+        possible = 0.0
+        for key, weight in weights.items():
+            answer = answers.get(key)
+            attr = attrs.get(key)
+            if answer is None or attr is None:
+                continue
+            possible += weight
+            if answer == attr:
+                matched += weight
+        scores[d["name"]] = (matched / possible) if possible else 0.0
 
-        if has_intervention.startswith("Yes"):
-            if randomization == "Yes":
-                if cluster == "No - individual level":
-                    if timeline == "After the intervention (prospective)":
-                        score += 3 if "RCT" in d["name"] else 0
-                    else:
-                        score += 1 if "RCT" in d["name"] else 0
-                else:
-                    score += 2 if "Cluster" in d["name"] else 0
-                n_criteria += 1
-            else:
-                if any(kw in d["name"] for kw in ("Case", "Cohort", "Stepped")):
-                    score += 1
-                n_criteria += 1
-        else:
-            if comparison == "Yes - a separate control/comparison group":
-                if timeline == "Looking back (retrospective)":
-                    score += 2 if "Case-Control" in d["name"] else 0
-                elif timeline == "After the intervention (prospective)":
-                    score += 2 if "Cohort" in d["name"] else 0
-                n_criteria += 1
-
-            if outcome_rarity.startswith("Yes"):
-                score += 2 if "Case-Control" in d["name"] else 0
-                n_criteria += 1
-            elif outcome_rarity.startswith("No"):
-                score += 2 if "Cohort" in d["name"] or "Cross-Sectional" in d["name"] else 0
-                n_criteria += 1
-
-            if timeline == "At the same time (cross-sectional)":
-                score += 3 if "Cross-Sectional" in d["name"] else 0
-                n_criteria += 1
-
-        if comparison == "Each participant serves as their own control":
-            score += 3 if "Crossover" in d["name"] else 0
-            n_criteria += 1
-        elif comparison == "No - all participants receive the same treatment":
-            score += 3 if "Single-Arm" in d["name"] else 0
-            n_criteria += 1
-
-        scores[d["name"]] = score / max(n_criteria, 1)
-
-    top_n = sorted(scores.items(), key=lambda x: x[1], reverse=True)[:4]
-    top_designs = [(name, score) for name, score in top_n if score > 0]
+    ranked = sorted(scores.items(), key=lambda x: x[1], reverse=True)
+    top = [(name, score) for name, score in ranked[:4] if score > 0]
 
     recommendations = []
-    for name, score in top_designs:
+    for name, score in top:
         d = next(dd for dd in designs if dd["name"] == name)
         recommendations.append({
             "name": d["name"],
