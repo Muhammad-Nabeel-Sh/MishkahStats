@@ -9,6 +9,7 @@
   import SolvedExamplesPage from "./lib/components/SolvedExamplesPage.svelte";
   import GlossaryPage from "./lib/components/GlossaryPage.svelte";
   import StudyDesignsPage from "./lib/components/StudyDesignsPage.svelte";
+  import LatexModal from "./lib/components/LatexModal.svelte";
 
   const navGroups: { heading: string; items: { id: Page; label: string }[] }[] =
     [
@@ -116,6 +117,8 @@
     {/if}
   </main>
 </div>
+
+<LatexModal />
 
 <style>
   .shell {
