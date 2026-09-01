@@ -13,6 +13,22 @@
     ev_colors: {},
   });
 
+  // ── Matrix presentation palette (opaque, tuned for the dark theme) ──
+  const MATRIX_COLORS: Record<string, string> = {
+    "Very High": "#a5222b",
+    High: "#d64545",
+    Moderate: "#c99a2e",
+    Low: "#3a6ea8",
+    "N/A": "#2b2d36",
+  };
+  const MATRIX_TEXT: Record<string, string> = {
+    "Very High": "#ffffff",
+    High: "#ffffff",
+    Moderate: "#1c1a14",
+    Low: "#ffffff",
+    "N/A": "#8a8f9c",
+  };
+
   // ── State ──────────────────────────────────────────────────────────
   let section = $state<"wizard" | "matrix" | "checklist" | "detail">("wizard");
   let designs = $state<any[]>([]);
@@ -232,23 +248,27 @@
       textfont: { size: 10, color: "white" },
       type: "heatmap",
       colorscale: [
-        [0, "rgba(228,87,86,0.85)"],
-        [0.25, "rgba(228,87,86,0.55)"],
-        [0.5, "rgba(241,197,55,0.65)"],
-        [0.75, "rgba(76,120,168,0.55)"],
-        [1, "rgba(128,128,128,0.25)"],
+        [0, MATRIX_COLORS["Very High"]],
+        [0.25, MATRIX_COLORS["High"]],
+        [0.5, MATRIX_COLORS["Moderate"]],
+        [0.75, MATRIX_COLORS["Low"]],
+        [1, MATRIX_COLORS["N/A"]],
       ],
       zmin: 0,
       zmax: 4,
+      showscale: false,
       hovertemplate: "<b>%{y}</b><br>%{x}: %{text}<extra></extra>",
     };
 
     const layout = {
       template: "plotly_dark",
+      paper_bgcolor: "rgba(0,0,0,0)",
+      plot_bgcolor: "rgba(0,0,0,0)",
+      font: { color: "#fafafa" },
       height: Math.max(400, 60 + 40 * designLabels.length),
       margin: { l: 10, r: 10, t: 30, b: 10 },
-      xaxis: { side: "top", tickangle: -30 },
-      yaxis: { tickfont: { size: 11 } },
+      xaxis: { side: "top", tickangle: -30, gridcolor: "#2e303b", zeroline: false },
+      yaxis: { tickfont: { size: 11 }, gridcolor: "#2e303b", zeroline: false },
     };
 
     Plotly.newPlot(container, [trace], layout, {
@@ -539,8 +559,8 @@
                       {@const risk = row[bias] ?? "N/A"}
                       <td
                         class="matrix-cell"
-                        style="background:{meta.risk_colors[risk] ??
-                          'rgba(128,128,128,0.25)'};"
+                        style="background:{MATRIX_COLORS[risk] ??
+                          '#2b2d36'}; color:{MATRIX_TEXT[risk] ?? 'white'};"
                         title="{row.Design}: {bias} = {risk}"
                       >
                         {risk}
@@ -559,7 +579,11 @@
         <h3>Legend</h3>
         <div class="legend-row">
           {#each meta.risk_order as risk}
-            <div class="legend-chip" style="background:{meta.risk_colors[risk]};">
+            <div
+              class="legend-chip"
+              style="background:{MATRIX_COLORS[risk] ??
+                '#2b2d36'}; color:{MATRIX_TEXT[risk] ?? 'white'};"
+            >
               {risk}
             </div>
           {/each}
@@ -1158,6 +1182,8 @@
     border-radius: var(--radius);
     overflow: hidden;
     margin: 10px 0;
+    background: var(--panel);
+    border: 1px solid var(--border-soft);
   }
 
   .matrix-table-wrap {
