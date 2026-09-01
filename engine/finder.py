@@ -14,6 +14,8 @@ import json
 from collections import defaultdict
 from pathlib import Path
 
+from registry_details import REGISTRY_DETAILS
+
 _DATA_DIR = Path(__file__).resolve().parent / "data"
 
 CRITERIA_FIELDS = [
@@ -583,6 +585,7 @@ def get_catalog(registry_titles: dict[str, str], registry: dict | None = None) -
         "registry_categories": categorize_registry(registry) if registry else [],
         "registry_titles": registry_titles,
         "checks": checks,
+        "registry_details": REGISTRY_DETAILS,
     }
 
 

@@ -64,8 +64,22 @@
   });
 
   const detail = $derived<FinderDefinition | null>(
-    catalog?.definitions.find((d) => d.name === detailName) ?? null,
+    catalog?.definitions.find((d) => d.name === detailName) ??
+      (detailName ? (catalog?.registry_details?.[detailName] ?? null) : null) ??
+      null,
   );
+
+  // Registry tests with an authored explanation page open the detail view;
+  // the rest jump straight into the Analyze section.
+  function openDetail(name: string | null) {
+    if (!name) return;
+    detailName = name;
+    view = "detail";
+  }
+
+  function regButton(tid: string) {
+    return catalog?.registry_details?.[tid] ? "detail" : "run";
+  }
 
   function conditional(): ConditionalOption[] | null {
     return matchResult?.conditional?.options ?? null;
@@ -96,11 +110,6 @@
       ? (conditional()!.find((o) => o.label === selectedOption)?.tests ?? [])
       : (matchResult?.matches ?? []),
   );
-
-  function openDetail(name: string) {
-    detailName = name;
-    view = "detail";
-  }
 
   function back() {
     view = "finder";
@@ -369,12 +378,21 @@
       {/if}
       <div class="test-list">
         {#each cat.tests as tid (tid)}
-          <button
-            class="secondary test-btn"
-            onclick={() => runInAnalyze(tid as string)}
-          >
-            ▶ {regTitle(tid as string)}
-          </button>
+          {#if regButton(tid as string) === "detail"}
+            <button
+              class="secondary test-btn"
+              onclick={() => openDetail(tid as string)}
+            >
+              📖 {regTitle(tid as string)}
+            </button>
+          {:else}
+            <button
+              class="secondary test-btn"
+              onclick={() => runInAnalyze(tid as string)}
+            >
+              ▶ {regTitle(tid as string)}
+            </button>
+          {/if}
         {/each}
       </div>
     {/each}

@@ -157,6 +157,7 @@ export interface FinderCatalog {
   registry_categories: FinderCategory[];
   registry_titles: Record<string, string>;
   checks: Record<string, [string, string, string, string | null][]>;
+  registry_details: Record<string, FinderDefinition>;
 }
 
 export interface ConditionalOption {
