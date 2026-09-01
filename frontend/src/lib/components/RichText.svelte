@@ -8,12 +8,13 @@
     | { kind: "display"; tex: string; html: string }
     | { kind: "inline"; html: string }
     | { kind: "bold"; html: string }
+    | { kind: "italic"; html: string }
     | { kind: "color"; color: string; html: string };
 
   type Block = { type: "p" | "li"; parts: Part[] };
 
   const TOKEN =
-    /(\$\$[\s\S]+?\$\$)|(\$[^$\n]+?\$)|(\*\*[^*]+\*\*)|(:orange\[[^\]]*\]|:green\[[^\]]*\]|:red\[[^\]]*\])/g;
+    /(\$\$[\s\S]+?\$\$)|(\$[^$\n]+?\$)|(\*\*(?:.+?)\*\*)|(\*(?!\s)[^*\n]+\*(?!\*))|(:orange\[[^\]]*\]|:green\[[^\]]*\]|:red\[[^\]]*\])/g;
   let modalTex = $state<string | null>(null);
   let copied = $state(false);
 
@@ -66,7 +67,7 @@
   }
 
   const INLINE_TOKEN =
-    /(\$[^$\n]+?\$)|(:orange\[[^\]]*\]|:green\[[^\]]*\]|:red\[[^\]]*\])/g;
+    /(\$[^$\n]+?\$)|(\*(?!\s)[^*\n]+\*(?!\*))|(:orange\[[^\]]*\]|:green\[[^\]]*\]|:red\[[^\]]*\])/g;
 
   function colorCss(name: string): string {
     if (name === "green") return "var(--green)";
@@ -81,9 +82,11 @@
     for (const m of s.matchAll(INLINE_TOKEN)) {
       const idx = m.index ?? 0;
       if (idx > last) parts.push(escapeHtml(s.slice(last, idx)));
-      const [full, inline, color] = m;
+      const [full, inline, italic, color] = m;
       if (inline) {
         parts.push(latex(inline.slice(1, -1).trim(), false));
+      } else if (italic) {
+        parts.push(`<em>${richInline(italic.slice(1, -1))}</em>`);
       } else if (color) {
         const cm = color.match(/^:(\w+)\[([^\]]*)\]$/);
         const inner = cm?.[2] ?? "";
@@ -105,7 +108,7 @@
       if (idx > last) {
         parts.push({ kind: "text", html: escapeHtml(line.slice(last, idx)) });
       }
-      const [full, display, inline, bold, color] = m;
+      const [full, display, inline, bold, italic, color] = m;
       if (display) {
         const tex = display.slice(2, -2).trim();
         parts.push({ kind: "display", tex, html: latex(tex, true) });
@@ -116,6 +119,8 @@
         });
       } else if (bold) {
         parts.push({ kind: "bold", html: richInline(bold.slice(2, -2)) });
+      } else if (italic) {
+        parts.push({ kind: "italic", html: richInline(italic.slice(1, -1)) });
       } else if (color) {
         const cm = color.match(/^:(\w+)\[([^\]]*)\]$/);
         const inner = cm?.[2] ?? color;
@@ -171,6 +176,8 @@
             <span class="latex-inline">{@html p.html}</span>
           {:else if p.kind === "bold"}
             <strong>{@html p.html}</strong>
+          {:else if p.kind === "italic"}
+            <em>{@html p.html}</em>
           {:else if p.kind === "color"}
             <span
               class="rt-color"
@@ -205,6 +212,8 @@
           <span class="latex-inline">{@html p.html}</span>
         {:else if p.kind === "bold"}
           <strong>{@html p.html}</strong>
+        {:else if p.kind === "italic"}
+          <em>{@html p.html}</em>
         {:else if p.kind === "color"}
           <span
             class="rt-color"

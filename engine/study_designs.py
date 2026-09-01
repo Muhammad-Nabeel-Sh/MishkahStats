@@ -15,10 +15,44 @@ import numpy as np
 import pandas as pd
 from scipy import stats as scipy_stats
 
+from study_design_data import _EMBEDDED_DESIGNS
+
 
 # ------------------------------------------------------------------
 # Simple markdown-to-HTML converter (bold, italic, lists, paragraphs)
 # ------------------------------------------------------------------
+
+def _apply_inline(text: str) -> str:
+    """Apply inline markdown: code, bold, italic."""
+    text = re.sub(r"`([^`]+)`", r"<code>\1</code>", text)
+    text = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", text)
+    text = re.sub(r"\*(.+?)\*", r"<em>\1</em>", text)
+    return text
+
+
+def _is_table_sep(line: str) -> bool:
+    cells = [c.strip() for c in line.split("|") if c.strip()]
+    return bool(cells) and all(re.fullmatch(r":?-+:?", c) for c in cells)
+
+
+def _is_table_row(line: str) -> bool:
+    return line.strip().count("|") >= 2
+
+
+def _table_cells(line: str) -> list[str]:
+    cells = line.strip().strip("|").split("|")
+    return [c.strip() for c in cells]
+
+
+def _render_table(header: str, body: list[str]) -> str:
+    thead = "".join(f"<th>{_apply_inline(c)}</th>" for c in _table_cells(header))
+    rows = []
+    for row in body:
+        tds = "".join(f"<td>{_apply_inline(c)}</td>" for c in _table_cells(row))
+        rows.append(f"<tr>{tds}</tr>")
+    return ('<table class="block-table"><thead><tr>' + thead + '</tr></thead><tbody>'
+            + "".join(rows) + "</tbody></table>")
+
 
 def _md_to_html(md: str) -> str:
     """Convert a subset of markdown to HTML for design sections."""
@@ -26,24 +60,60 @@ def _md_to_html(md: str) -> str:
     out: list[str] = []
     in_list = False
     in_ol = False
+    i = 0
+    n = len(lines)
 
-    for line in lines:
-        stripped = line.strip()
+    def close_lists() -> None:
+        nonlocal in_list, in_ol
+        if in_list:
+            out.append("</ul>")
+            in_list = False
+        if in_ol:
+            out.append("</ol>")
+            in_ol = False
+
+    while i < n:
+        stripped = lines[i].strip()
+        nxt = lines[i + 1].strip() if i + 1 < n else ""
+
+        # Fenced code block (```lang ... ```)
+        if stripped.startswith("```"):
+            close_lists()
+            lang = stripped[3:].strip()
+            buf: list[str] = []
+            i += 1
+            while i < n and not lines[i].strip().startswith("```"):
+                buf.append(lines[i])
+                i += 1
+            if i < n:
+                i += 1  # skip the closing fence
+            code = "\n".join(buf)
+            code = (code.replace("&", "&amp;")
+                        .replace("<", "&lt;")
+                        .replace(">", "&gt;"))
+            cls = f' class="language-{lang}"' if lang else ""
+            out.append(f"<pre><code{cls}>{code}</code></pre>")
+            continue
+
+        # Table: header row followed by a separator row
+        if _is_table_row(lines[i]) and _is_table_sep(nxt):
+            close_lists()
+            header = lines[i]
+            body: list[str] = []
+            j = i + 2
+            while j < n and _is_table_row(lines[j]):
+                body.append(lines[j])
+                j += 1
+            out.append(_render_table(header, body))
+            i = j
+            continue
 
         # Headings (### h3, ## h2, # h1)
         heading_match = re.match(r"^(#{1,3})\s+(.+)$", stripped)
         if heading_match:
-            if in_list:
-                out.append("</ul>")
-                in_list = False
-            if in_ol:
-                out.append("</ol>")
-                in_ol = False
+            close_lists()
             level = len(heading_match.group(1))
-            content = heading_match.group(2)
-            content = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", content)
-            content = re.sub(r"\*(.+?)\*", r"<em>\1</em>", content)
-            out.append(f"<h{level}>{content}</h{level}>")
+            out.append(f"<h{level}>{_apply_inline(heading_match.group(2))}</h{level}>")
         # Unordered list
         elif stripped.startswith("- "):
             if in_ol:
@@ -52,10 +122,7 @@ def _md_to_html(md: str) -> str:
             if not in_list:
                 out.append("<ul>")
                 in_list = True
-            content = stripped[2:]
-            content = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", content)
-            content = re.sub(r"\*(.+?)\*", r"<em>\1</em>", content)
-            out.append(f"<li>{content}</li>")
+            out.append(f"<li>{_apply_inline(stripped[2:])}</li>")
         # Ordered list (e.g. "1. text")
         elif re.match(r"^\d+\.\s", stripped):
             if in_list:
@@ -65,27 +132,16 @@ def _md_to_html(md: str) -> str:
                 out.append("<ol>")
                 in_ol = True
             content = re.sub(r"^\d+\.\s", "", stripped)
-            content = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", content)
-            content = re.sub(r"\*(.+?)\*", r"<em>\1</em>", content)
-            out.append(f"<li>{content}</li>")
+            out.append(f"<li>{_apply_inline(content)}</li>")
         else:
-            if in_list:
-                out.append("</ul>")
-                in_list = False
-            if in_ol:
-                out.append("</ol>")
-                in_ol = False
+            close_lists()
             if not stripped:
                 out.append("<br>")
             else:
-                content = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", stripped)
-                content = re.sub(r"\*(.+?)\*", r"<em>\1</em>", content)
-                out.append(f"<p>{content}</p>")
+                out.append(f"<p>{_apply_inline(stripped)}</p>")
+        i += 1
 
-    if in_list:
-        out.append("</ul>")
-    if in_ol:
-        out.append("</ol>")
+    close_lists()
     return "\n".join(out)
 
 
@@ -365,6 +421,75 @@ _OUTCOME_MEASURES: Dict[str, Dict[str, Any]] = {
         "description": "State-of-the-art reviews summarize the current knowledge landscape. Quantitative outcome measures are not typically the focus; the review highlights trends, controversies, and future directions.",
         "widget": "descriptive_only",
     },
+    "Screening Program Study": {
+        "title": "Predictive Values & Detection",
+        "formulas": [
+            r"PPV = \frac{\text{Se} \times P}{(\text{Se} \times P) + (1-\text{Sp}) \times (1-P)}",
+            r"NPV = \frac{\text{Sp} \times (1-P)}{(\text{Sp} \times (1-P)) + (1-\text{Se}) \times P}",
+            r"\text{False Positive Rate} = (1-\text{Sp}) \times (1-P)",
+            r"\text{Detection Rate} = \text{Se} \times P",
+        ],
+        "description": "Positive and negative predictive values, plus the detection rate and false-positive rate, computed from sensitivity, specificity, and screening prevalence.",
+        "widget": "screening",
+    },
+    "Economic Evaluation (Health Economics)": {
+        "title": "Incremental Cost-Effectiveness",
+        "formulas": [
+            r"ICER = \frac{C_{\text{new}} - C_{\text{control}}}{Q_{\text{new}} - Q_{\text{control}}}",
+            r"NMB = (Q_{\text{new}} - Q_{\text{control}}) \times \lambda - (C_{\text{new}} - C_{\text{control}})",
+        ],
+        "description": "The incremental cost-effectiveness ratio (ICER) and net monetary benefit (NMB) compare the additional cost of a new intervention against its additional health gain.",
+        "widget": "economic_evaluation",
+    },
+    "N-of-1 Trial": {
+        "title": "Within-Patient Mean Difference",
+        "formulas": [
+            r"\bar{d} = \frac{1}{k}\sum_{j=1}^k (X_{j,\text{active}} - X_{j,\text{placebo}})",
+            r"t = \frac{\bar{d}}{s_d / \sqrt{k}}",
+        ],
+        "description": "In a single patient, repeated active-versus-placebo pairs are compared with a paired t-statistic on the within-patient mean difference.",
+        "widget": "paired_continuous",
+    },
+    "Case-Crossover Study": {
+        "title": "Matched-Pairs Odds Ratio",
+        "formulas": [
+            r"OR = \frac{b}{c}",
+        ],
+        "description": "The conditional (matched-pairs) odds ratio is the ratio of the two discordant pair counts: b (exposed only in the hazard period) over c (exposed only in a control period).",
+        "widget": "case_crossover",
+    },
+    "Network Meta-Analysis": {
+        "title": "Indirect Treatment Comparison (Bucher)",
+        "formulas": [
+            r"\ln OR_{AB} = \ln OR_{AC} - \ln OR_{BC}",
+            r"SE^2 = SE_{AC}^2 + SE_{BC}^2",
+        ],
+        "description": "The Bucher (indirect) method combines direct estimates of A-vs-C and B-vs-C on the log scale to estimate the A-vs-B comparison and its variance.",
+        "widget": "indirect_comparison",
+    },
+    "Difference-in-Differences (Natural Experiment)": {
+        "title": "DiD Estimate",
+        "formulas": [
+            r"\hat{\delta} = (\bar{Y}_{T,post} - \bar{Y}_{T,pre}) - (\bar{Y}_{C,post} - \bar{Y}_{C,pre})",
+        ],
+        "description": "The difference-in-differences estimator subtracts the pre/post change in the comparison group from the pre/post change in the treated group, removing parallel time trends.",
+        "widget": "diff_in_diff",
+    },
+    "Decision-Analytic (Markov) Modeling": {
+        "title": "Cohort QALYs & Cost",
+        "formulas": [
+            r"\text{newstate} = \text{oldstate} \times \mathbf{P}",
+            r"\text{QALYs} = \sum_t (\text{utility}_t \times \text{alive}_t)",
+        ],
+        "description": "A Markov cohort model cycles a population through mutually exclusive health states; utilities and costs accumulated each cycle yield total QALYs and cost.",
+        "widget": "markov_model",
+    },
+    "Adaptive / Platform Trial": {
+        "title": "Adaptive Decision Metrics",
+        "formulas": [],
+        "description": "Adaptive and platform trials use pre-planned, data-driven modifications (interim analyses, dropping arms, response-adaptive randomization). Ending metrics vary, so no single formula applies.",
+        "widget": "descriptive_only",
+    },
 }
 
 
@@ -373,8 +498,38 @@ _OUTCOME_MEASURES: Dict[str, Dict[str, Any]] = {
 # ===================================================================
 
 def _load_designs() -> List[Dict[str, Any]]:
-    with open(_DATA_PATH, "r", encoding="utf-8") as f:
-        return json.load(f)
+    """Return the full list of study design dictionaries.
+
+    The desktop app is self-contained: the legacy WebApp JSON may or may
+    not be present. Embedded records always win/back-fill so that all
+    designs render regardless of the external file's availability.
+    """
+    external: List[Dict[str, Any]] = []
+    if os.path.exists(_DATA_PATH):
+        try:
+            with open(_DATA_PATH, "r", encoding="utf-8") as f:
+                external = json.load(f)
+        except (json.JSONDecodeError, OSError):
+            external = []
+
+    embedded_by_name = {d["name"]: d for d in _EMBEDDED_DESIGNS}
+    seen: set[str] = set()
+    result: List[Dict[str, Any]] = []
+    for d in external:
+        seen.add(d["name"])
+        if d["name"] in embedded_by_name:
+            merged = {**embedded_by_name[d["name"]], **d}
+            merged["sections"] = {
+                **embedded_by_name[d["name"]].get("sections", {}),
+                **d.get("sections", {}),
+            }
+            result.append(merged)
+        else:
+            result.append(d)
+    for name, d in embedded_by_name.items():
+        if name not in seen:
+            result.append(d)
+    return result
 
 
 def get_designs() -> List[Dict[str, Any]]:
@@ -450,6 +605,18 @@ def compute_outcome(design_name: str, params: Dict[str, Any]) -> Dict[str, Any]:
         result = _compute_pilot_metrics(params)
     elif widget == "ecological_smr":
         result = _compute_ecological_smr(params)
+    elif widget == "screening":
+        result = _compute_screening(params)
+    elif widget == "economic_evaluation":
+        result = _compute_economic_evaluation(params)
+    elif widget == "case_crossover":
+        result = _compute_case_crossover(params)
+    elif widget == "indirect_comparison":
+        result = _compute_indirect_comparison(params)
+    elif widget == "diff_in_diff":
+        result = _compute_diff_in_diff(params)
+    elif widget == "markov_model":
+        result = _compute_markov_model(params)
     elif widget == "descriptive_only":
         result = {
             "measures": [],
@@ -821,6 +988,172 @@ def _compute_ecological_smr(p: Dict[str, Any]) -> Dict[str, Any]:
         ],
         "smr": round(smr, 3),
         "byar_ci": {"low": round(byar_low, 3), "high": round(byar_high, 3)},
+    }
+
+
+def _compute_screening(p: Dict[str, Any]) -> Dict[str, Any]:
+    se = float(p.get("se", 0.85))
+    sp = float(p.get("sp", 0.95))
+    prev = float(p.get("prev", 0.05))
+
+    se = min(max(se, 0.001), 0.999)
+    sp = min(max(sp, 0.001), 0.999)
+    prev = min(max(prev, 0.001), 0.999)
+
+    ppv = (se * prev) / ((se * prev) + (1 - sp) * (1 - prev))
+    npv = (sp * (1 - prev)) / ((sp * (1 - prev)) + (1 - se) * prev)
+    detection = se * prev
+    fpr = (1 - sp) * (1 - prev)
+
+    return {
+        "measures": [
+            {"label": "PPV", "value": round(ppv, 4)},
+            {"label": "NPV", "value": round(npv, 4)},
+            {"label": "Detection Rate", "value": round(detection, 4)},
+            {"label": "False Positive Rate", "value": round(fpr, 4)},
+        ],
+        "ppv": round(ppv, 4),
+        "npv": round(npv, 4),
+        "detection_rate": round(detection, 4),
+        "false_positive_rate": round(fpr, 4),
+    }
+
+
+def _compute_economic_evaluation(p: Dict[str, Any]) -> Dict[str, Any]:
+    c_new = float(p.get("cost_new", 120))
+    c_ctrl = float(p.get("cost_ctrl", 60))
+    q_new = float(p.get("qaly_new", 8.5))
+    q_ctrl = float(p.get("qaly_ctrl", 6.0))
+    lam = float(p.get("lambda", 50))
+
+    dc = c_new - c_ctrl
+    dq = q_new - q_ctrl
+    icer = dc / dq if dq != 0 else float("inf")
+    nmb = (dq * lam) - dc
+
+    return {
+        "measures": [
+            {"label": "Incremental Cost", "value": round(dc, 2)},
+            {"label": "Incremental QALYs", "value": round(dq, 3)},
+            {"label": "ICER", "value": round(icer, 2)},
+            {"label": "NMB", "value": round(nmb, 2)},
+        ],
+        "incremental_cost": round(dc, 2),
+        "incremental_qalys": round(dq, 3),
+        "icer": round(icer, 2),
+        "nmb": round(nmb, 2),
+    }
+
+
+def _compute_case_crossover(p: Dict[str, Any]) -> Dict[str, Any]:
+    b = float(p.get("b", 40))
+    c = float(p.get("c", 20))
+
+    or_val = b / c if c else float("inf")
+    se_ln = np.sqrt(1 / b + 1 / c) if b and c else float("inf")
+    ci_low = np.exp(np.log(or_val) - 1.96 * se_ln) if b and c else 0
+    ci_high = np.exp(np.log(or_val) + 1.96 * se_ln) if b and c else float("inf")
+
+    return {
+        "measures": [
+            {"label": "OR (b/c)", "value": round(or_val, 3)},
+            {"label": "95% CI Lower", "value": round(ci_low, 3)},
+            {"label": "95% CI Upper", "value": round(ci_high, 3)},
+        ],
+        "or": round(or_val, 3),
+        "ci": {"low": round(ci_low, 3), "high": round(ci_high, 3)},
+    }
+
+
+def _compute_indirect_comparison(p: Dict[str, Any]) -> Dict[str, Any]:
+    or_ac = float(p.get("or_ac", 1.5))
+    or_bc = float(p.get("or_bc", 0.8))
+    se_ac = float(p.get("se_ac", 0.2))
+    se_bc = float(p.get("se_bc", 0.25))
+
+    or_ac = max(or_ac, 1e-6)
+    or_bc = max(or_bc, 1e-6)
+
+    ln_or_ab = np.log(or_ac) - np.log(or_bc)
+    se_ab = np.sqrt(se_ac**2 + se_bc**2)
+    or_ab = np.exp(ln_or_ab)
+    ci_low = np.exp(ln_or_ab - 1.96 * se_ab)
+    ci_high = np.exp(ln_or_ab + 1.96 * se_ab)
+
+    return {
+        "measures": [
+            {"label": "Indirect ln(OR)", "value": round(ln_or_ab, 3)},
+            {"label": "Indirect OR (A vs B)", "value": round(or_ab, 3)},
+            {"label": "95% CI Lower", "value": round(ci_low, 3)},
+            {"label": "95% CI Upper", "value": round(ci_high, 3)},
+        ],
+        "ln_or": round(ln_or_ab, 3),
+        "or": round(or_ab, 3),
+        "ci": {"low": round(ci_low, 3), "high": round(ci_high, 3)},
+    }
+
+
+def _compute_diff_in_diff(p: Dict[str, Any]) -> Dict[str, Any]:
+    y_t_pre = float(p.get("y_treat_pre", 50))
+    y_t_post = float(p.get("y_treat_post", 62))
+    y_c_pre = float(p.get("y_ctrl_pre", 50))
+    y_c_post = float(p.get("y_ctrl_post", 52))
+
+    change_t = y_t_post - y_t_pre
+    change_c = y_c_post - y_c_pre
+    did = change_t - change_c
+
+    return {
+        "measures": [
+            {"label": "Change in Treated", "value": round(change_t, 2)},
+            {"label": "Change in Comparison", "value": round(change_c, 2)},
+            {"label": "DiD Estimate", "value": round(did, 2)},
+        ],
+        "change_treated": round(change_t, 2),
+        "change_comparison": round(change_c, 2),
+        "did": round(did, 2),
+    }
+
+
+def _compute_markov_model(p: Dict[str, Any]) -> Dict[str, Any]:
+    cycles = int(float(p.get("cycles", 20)))
+    cycles = min(max(cycles, 1), 200)
+    p_well_dis = float(p.get("p_well_dis", 0.10))
+    p_well_dead = float(p.get("p_well_dead", 0.02))
+    p_dis_well = float(p.get("p_dis_well", 0.15))
+    p_dis_dead = float(p.get("p_dis_dead", 0.05))
+    util_well = float(p.get("util_well", 1.0))
+    util_dis = float(p.get("util_dis", 0.6))
+    cost_well = float(p.get("cost_well", 100))
+    cost_dis = float(p.get("cost_dis", 1000))
+
+    well, diseased, dead = 1.0, 0.0, 0.0
+    total_qaly = 0.0
+    total_cost = 0.0
+    alive_trail = 0.0
+    for _ in range(cycles):
+        total_qaly += well * util_well + diseased * util_dis
+        total_cost += well * cost_well + diseased * cost_dis
+        alive_trail += well + diseased
+        new_well = well * (1 - p_well_dis - p_well_dead) + diseased * p_dis_well
+        new_dis = well * p_well_dis + diseased * (1 - p_dis_well - p_dis_dead)
+        new_dead = well * p_well_dead + diseased * p_dis_dead + dead
+        well, diseased, dead = new_well, new_dis, new_dead
+
+    survival = alive_trail / cycles
+    disc = 1.0
+    return {
+        "measures": [
+            {"label": "Total QALYs", "value": round(total_qaly, 3)},
+            {"label": "Total Cost", "value": round(total_cost, 2)},
+            {"label": "Mean Alive per Cycle", "value": round(survival, 4)},
+            {"label": "Dead after Cycles", "value": round(dead, 4)},
+        ],
+        "total_qalys": round(total_qaly, 3),
+        "total_cost": round(total_cost, 2),
+        "survival": round(survival, 4),
+        "dead": round(dead, 4),
+        "disc": disc,
     }
 
 

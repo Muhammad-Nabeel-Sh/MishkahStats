@@ -340,13 +340,23 @@ def create_app(data_dir=None, legacy_dir=None) -> FastAPI:
         from study_designs import get_bias_matrix
         return get_bias_matrix()
 
+    @app.get("/api/study-designs/detail")
+    def study_design_detail_query(name: str):
+        """Detail lookup by query param — required for names containing '/'
+        (e.g. 'Pilot / Feasibility Study'), which cannot be path segments."""
+        from study_designs import get_design
+        d = get_design(name)
+        if d is None:
+            raise HTTPException(status_code=404, detail=f"Design not found: {name}")
+        return d
+
     @app.get("/api/study-designs/{design_name}")
     def study_design_get(design_name: str):
         from study_designs import get_design
-        try:
-            return get_design(design_name)
-        except KeyError:
+        d = get_design(design_name)
+        if d is None:
             raise HTTPException(status_code=404, detail=f"Design not found: {design_name}")
+        return d
 
     @app.post("/api/study-designs/bias-checklist")
     def study_designs_bias_checklist(body: dict):
