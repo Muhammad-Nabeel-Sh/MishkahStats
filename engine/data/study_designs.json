@@ -81,7 +81,101 @@
         "**Stopping early for benefit**: Trials stopped early for apparent benefit often overestimate treatment effects; use pre-specified stopping rules"
       ],
       "statistical_considerations": "**Primary analysis**: Intention-to-treat (ITT) is the gold standard. Per-protocol (PP) and as-treated analyses are supplementary.\n\n**Effect measures**: Continuous outcomes → mean difference or standardized mean difference (Cohen's d). Binary outcomes → risk ratio (RR), odds ratio (OR), or absolute risk reduction (ARR) with NNT.\n\n**Subgroup analysis**: Pre-specified only, with interaction tests — not separate p-values within subgroups. Adjustment for multiplicity (e.g., Bonferroni, Hochberg) when multiple subgroups are tested.\n\n**Interim analyses**: Require pre-specified stopping boundaries (Haybittle-Peto, O'Brien-Fleming, or alpha-spending functions).\n\n**Sample size**: Based on the primary endpoint with clinically meaningful effect size, 80–90% power, and two-sided α = 0.05. Account for anticipated attrition (typically 10–20%).",
-      "software_notes": "**Data structure**: One row per participant. Columns: `id`, `arm`, `baseline_lipids`, `week2_lipids`, `week4_lipids`, `week12_lipids`, `adverse_events`, `completed`.\n\n**Tidy format for repeated measures**: `id`, `arm`, `visit`, `ldl`, `ae_count`.\n\n**Key packages**: `statsmodels` (ANCOVA, logistic regression), `scipy.stats` (t-tests), `lifelines` or `survival` (time-to-event), `scikit-learn` (propensity scores for sensitivity analyses).\n\n**Recommended analysis code pattern**:\n```python\nimport statsmodels.api as sm\nimport statsmodels.formula.api as smf\n\n# ANCOVA with baseline adjustment\nmodel = smf.ols('ldl_change ~ arm + baseline_ldl + site', data=df).fit()\nsm.stats.anova_lm(model, typ=2)\n\n# Binary outcome\nmodel_logit = smf.logit('outcome ~ arm + baseline_ldl', data=df).fit()\nprint(model_logit.summary())\n```",
+      "software_notes": {
+        "overview": "**Key packages**: `statsmodels` (ANCOVA, logistic regression), `scipy.stats` (t-tests), `lifelines` or `survival` (time-to-event), `scikit-learn` (propensity scores for sensitivity analyses).",
+        "data_structure": {
+          "unit": "participant",
+          "long_format": false,
+          "long_format_note": "Repeated measures: one row per id-visit with columns id, arm, visit, ldl, ae_count.",
+          "variables": [
+            {
+              "name": "id",
+              "type": "id",
+              "role": "identifier",
+              "description": "Participant ID"
+            },
+            {
+              "name": "arm",
+              "type": "categorical",
+              "role": "exposure",
+              "description": "Randomized treatment arm"
+            },
+            {
+              "name": "baseline_lipids",
+              "type": "continuous",
+              "role": "covariate",
+              "description": "Pre-treatment lipid level"
+            },
+            {
+              "name": "week12_lipids",
+              "type": "continuous",
+              "role": "outcome",
+              "description": "End-of-follow-up lipid level"
+            },
+            {
+              "name": "adverse_events",
+              "type": "count",
+              "role": "outcome",
+              "description": "Number of adverse events"
+            },
+            {
+              "name": "completed",
+              "type": "binary",
+              "role": "outcome",
+              "description": "Follow-up completed (1/0)"
+            }
+          ]
+        },
+        "tools": [
+          {
+            "platform": "Python",
+            "packages": [
+              "statsmodels",
+              "scipy",
+              "lifelines",
+              "scikit-learn"
+            ]
+          },
+          {
+            "platform": "R",
+            "packages": [
+              "lme4",
+              "survival",
+              "MatchIt"
+            ]
+          },
+          {
+            "platform": "Stata",
+            "packages": [
+              "regress",
+              "logit",
+              "stset"
+            ]
+          },
+          {
+            "platform": "SPSS",
+            "packages": [
+              "GLM",
+              "MIXED"
+            ]
+          },
+          {
+            "platform": "Jamovi",
+            "packages": []
+          }
+        ],
+        "code_examples": [
+          {
+            "language": "python",
+            "caption": "Recommended analysis code pattern",
+            "code": "import statsmodels.api as sm\nimport statsmodels.formula.api as smf\n\n# ANCOVA with baseline adjustment\nmodel = smf.ols('ldl_change ~ arm + baseline_ldl + site', data=df).fit()\nsm.stats.anova_lm(model, typ=2)\n\n# Binary outcome\nmodel_logit = smf.logit('outcome ~ arm + baseline_ldl', data=df).fit()\nprint(model_logit.summary())"
+          }
+        ],
+        "caveats": [
+          "Adjust for the stratification factors used at randomization",
+          "Pre-specify the primary analysis model in the protocol"
+        ]
+      },
       "further_reading": [
         "Schulz KF, Altman DG, Moher D (2010). CONSORT 2010 Statement: updated guidelines for reporting parallel group randomised trials. BMJ, 340, c332.",
         "Altman DG et al. (2001). The revised CONSORT statement for reporting randomized trials: explanation and elaboration. Annals of Internal Medicine, 134(8), 663–694.",
@@ -180,7 +274,86 @@
         "**Residual confounding**: Measured confounders can be adjusted for, but unmeasured confounders (e.g., personality type, genetic predisposition) remain"
       ],
       "statistical_considerations": "**Primary analysis**: Cox proportional hazards regression — hazard ratio (HR) with 95% CI. Kaplan-Meier curves for cumulative incidence.\n\n**Effect measures**: Incidence rate ratio (IRR), risk ratio (RR), hazard ratio (HR), or odds ratio (OR) depending on study design and analysis approach.\n\n**Confounding control**: Multivariable regression, propensity scores, or inverse probability weighting. Directed acyclic graphs (DAGs) should inform covariate selection.\n\n**Sample size**: Based on expected event rate in the unexposed group, minimum detectable effect size, desired power, and anticipated loss to follow-up. Schoenfeld formula for Cox regression.\n\n**Competing risks**: If death is a competing risk (not just censoring), use the Fine-Gray subdistribution hazard model or cause-specific hazards.",
-      "software_notes": "**Data structure**: One row per participant. Time-to-event format: `id`, `exposure`, `time_to_event`, `event_status`, `covariates`.\n\n**Tidy long format** for time-varying exposures: `id`, `start_time`, `end_time`, `exposure_status`, `event`.\n\n**Key packages**: `lifelines` (Cox PH, Kaplan-Meier, Aalen-Johansen), `statsmodels` (logistic regression for binary outcomes), `scikit-learn` (propensity scores).\n\n**Recommended analysis code**:\n```python\nfrom lifelines import CoxPHFitter\n\ndf['duration'] = df['event_time']  # in years\ncph = CoxPHFitter()\ncph.fit(df, duration_col='duration', event_col='event', formula='exposure + age + bmi + smoking')\ncph.print_summary()\n```",
+      "software_notes": {
+        "overview": "**Key packages**: `lifelines` (Cox PH, Kaplan-Meier, Aalen-Johansen), `statsmodels` (logistic regression for binary outcomes), `scikit-learn` (propensity scores).",
+        "data_structure": {
+          "unit": "participant",
+          "long_format": false,
+          "long_format_note": "Time-varying exposures: rows per id-period with start_time, end_time, exposure_status, event.",
+          "variables": [
+            {
+              "name": "id",
+              "type": "id",
+              "role": "identifier",
+              "description": ""
+            },
+            {
+              "name": "exposure",
+              "type": "categorical",
+              "role": "exposure",
+              "description": "Exposure group"
+            },
+            {
+              "name": "time_to_event",
+              "type": "continuous",
+              "role": "outcome",
+              "description": "Follow-up time"
+            },
+            {
+              "name": "event_status",
+              "type": "binary",
+              "role": "outcome",
+              "description": "Event occurred (1/0)"
+            },
+            {
+              "name": "covariates",
+              "type": "mixed",
+              "role": "covariate",
+              "description": "Age, sex, BMI, smoking, ..."
+            }
+          ]
+        },
+        "tools": [
+          {
+            "platform": "Python",
+            "packages": [
+              "lifelines",
+              "statsmodels"
+            ]
+          },
+          {
+            "platform": "R",
+            "packages": [
+              "survival",
+              "survminer"
+            ]
+          },
+          {
+            "platform": "Stata",
+            "packages": [
+              "stcox",
+              "stset"
+            ]
+          },
+          {
+            "platform": "SPSS",
+            "packages": [
+              "COXREG"
+            ]
+          }
+        ],
+        "code_examples": [
+          {
+            "language": "python",
+            "caption": "Recommended analysis code",
+            "code": "from lifelines import CoxPHFitter\n\ndf['duration'] = df['event_time']  # in years\ncph = CoxPHFitter()\ncph.fit(df, duration_col='duration', event_col='event', formula='exposure + age + bmi + smoking')\ncph.print_summary()"
+          }
+        ],
+        "caveats": [
+          "Check the proportional-hazards assumption (Schoenfeld residuals)",
+          "Model immortal time bias with time-varying covariates when applicable"
+        ]
+      },
       "further_reading": [
         "Rothman KJ, Greenland S, Lash TL (2008). *Modern Epidemiology*, 3rd ed. Lippincott Williams & Wilkins.",
         "Vandenbroucke JP et al. (2007). Strengthening the reporting of observational studies in epidemiology (STROBE): explanation and elaboration. *PLoS Medicine*, 4(10), e297.",
@@ -276,7 +449,79 @@
         "**Incomplete outcome ascertainment**: If participants move out of the registry catchment area, outcomes are missed; linkage to national databases helps"
       ],
       "statistical_considerations": "**Primary analysis**: Standardized mortality ratio (SMR) for external comparisons; Cox regression for internal comparisons.\n\n**Immortal time bias**: Use time-dependent exposure definitions or start follow-up at the time exposure is documented, not at cohort entry.\n\n**Missing data**: Multiple imputation (MICE) if missingness is at least MAR. Sensitivity analyses using E-values for unmeasured confounding.\n\n**Competing risks**: In occupational cohorts with long follow-up, competing mortality (cardiovascular disease, other cancers) is substantial. Use cause-specific hazards or Fine-Gray models.\n\n**Sample size**: Retrospective cohorts are usually limited by available records; power is based on expected number of events given the cohort size and expected rates.",
-      "software_notes": "**Data structure**: One row per participant. `id`, `exposure_level`, `exposure_duration`, `age_at_entry`, `sex`, `smoking_status`, `follow_up_years`, `lung_cancer_death`, `age_at_death`.\n\n**Key packages**: `lifelines` (Cox regression), `statsmodels` (logistic regression, missing data).\n\n**Sensitivity analysis for unmeasured confounding**:\n```python\nimport numpy as np\ndef e_value(observed_rr):\n    return observed_rr + np.sqrt(observed_rr * (observed_rr - 1))\n```",
+      "software_notes": {
+        "overview": "**Key packages**: `lifelines` (Cox regression), `statsmodels` (logistic regression, missing data).",
+        "data_structure": {
+          "unit": "participant",
+          "long_format": false,
+          "long_format_note": "",
+          "variables": [
+            {
+              "name": "id",
+              "type": "id",
+              "role": "identifier",
+              "description": ""
+            },
+            {
+              "name": "exposure_level",
+              "type": "categorical",
+              "role": "exposure",
+              "description": "Historical exposure"
+            },
+            {
+              "name": "age_at_entry",
+              "type": "continuous",
+              "role": "covariate",
+              "description": ""
+            },
+            {
+              "name": "follow_up_years",
+              "type": "continuous",
+              "role": "outcome",
+              "description": "Person-time at risk"
+            },
+            {
+              "name": "lung_cancer_death",
+              "type": "binary",
+              "role": "outcome",
+              "description": "Cause-specific mortality"
+            }
+          ]
+        },
+        "tools": [
+          {
+            "platform": "Python",
+            "packages": [
+              "lifelines",
+              "statsmodels"
+            ]
+          },
+          {
+            "platform": "R",
+            "packages": [
+              "survival",
+              "EValue"
+            ]
+          },
+          {
+            "platform": "Stata",
+            "packages": [
+              "stcox"
+            ]
+          }
+        ],
+        "code_examples": [
+          {
+            "language": "python",
+            "caption": "Sensitivity analysis for unmeasured confounding",
+            "code": "import numpy as np\ndef e_value(observed_rr):\n    return observed_rr + np.sqrt(observed_rr * (observed_rr - 1))"
+          }
+        ],
+        "caveats": [
+          "Missing-data and misclassification of historical records bias effect estimates",
+          "Quantify unmeasured confounding with E-values or sensitivity analyses"
+        ]
+      },
       "further_reading": [
         "Hernán MA, Robins JM (2020). *Causal Inference: What If*. Chapman & Hall/CRC.",
         "Vandenbroucke JP et al. (2007). STROBE: explanation and elaboration. *PLoS Medicine*, 4(10), e297.",
@@ -371,7 +616,84 @@
         "**Self-selection bias**: If cases or controls refuse participation differentially based on exposure, selection bias results"
       ],
       "statistical_considerations": "**Primary analysis**: Unconditional or conditional logistic regression depending on matching. Unmatched → OR with 95% CI. Matched → conditional OR.\n\n**Effect measure**: Odds ratio (OR). For rare diseases, OR ≈ risk ratio. For common outcomes, OR overstates the RR — use log-binomial regression or Poisson with robust variance.\n\n**Sample size**: Depends on expected exposure prevalence in controls, minimum detectable OR, power, and case-control ratio. Increasing the control-to-case ratio beyond 4:1 yields diminishing returns.\n\n**Matching analysis**: Conditional logistic regression for matched designs. Matching factors should NOT be included as covariates — they are already accounted for in the conditioning.\n\n**Attributable fraction**: If the OR is causal, population attributable fraction (PAF) = p_e×(OR−1)/(1+p_e×(OR−1)) where p_e is exposure prevalence in the population.",
-      "software_notes": "**Data structure**: One row per participant. `id`, `case_status` (1/0), `exposure`, `matched_set_id`, `covariates`.\n\n**Matched (conditional) logistic regression**:\n```python\nimport statsmodels.api as sm\nimport statsmodels.formula.api as smf\n\n# Conditional logistic regression\nmodel = smf.glm('case_status ~ exposure + smoking + matched_set_id',\n                data=df, family=sm.families.Binomial()).fit()\n```\n\n**Unmatched logistic regression**:\n```python\nmodel = smf.logit('case_status ~ exposure + age + sex + smoking', data=df).fit()\nprint(model.summary())\nprint(f\"OR = {np.exp(model.params['exposure']):.2f}\")\n```",
+      "software_notes": {
+        "overview": "",
+        "data_structure": {
+          "unit": "participant",
+          "long_format": false,
+          "long_format_note": "",
+          "variables": [
+            {
+              "name": "id",
+              "type": "id",
+              "role": "identifier",
+              "description": ""
+            },
+            {
+              "name": "case_status",
+              "type": "binary",
+              "role": "outcome",
+              "description": "Case (1) or control (0)"
+            },
+            {
+              "name": "exposure",
+              "type": "categorical",
+              "role": "exposure",
+              "description": ""
+            },
+            {
+              "name": "matched_set_id",
+              "type": "id",
+              "role": "auxiliary",
+              "description": "Matching set (matched designs)"
+            },
+            {
+              "name": "covariates",
+              "type": "mixed",
+              "role": "covariate",
+              "description": "Age, sex, smoking"
+            }
+          ]
+        },
+        "tools": [
+          {
+            "platform": "Python",
+            "packages": [
+              "statsmodels"
+            ]
+          },
+          {
+            "platform": "R",
+            "packages": [
+              "survival",
+              "logistf"
+            ]
+          },
+          {
+            "platform": "Stata",
+            "packages": [
+              "clogit",
+              "logistic"
+            ]
+          }
+        ],
+        "code_examples": [
+          {
+            "language": "python",
+            "caption": "Matched (conditional) logistic regression",
+            "code": "import statsmodels.api as sm\nimport statsmodels.formula.api as smf\n\n# Conditional logistic regression\nmodel = smf.glm('case_status ~ exposure + smoking + matched_set_id',\n                data=df, family=sm.families.Binomial()).fit()"
+          },
+          {
+            "language": "python",
+            "caption": "Unmatched logistic regression",
+            "code": "model = smf.logit('case_status ~ exposure + age + sex + smoking', data=df).fit()\nprint(model.summary())\nprint(f\"OR = {np.exp(model.params['exposure']):.2f}\")"
+          }
+        ],
+        "caveats": [
+          "Use conditional logistic regression for matched data",
+          "OR approximates RR only for rare outcomes"
+        ]
+      },
       "further_reading": [
         "Breslow NE, Day NE (1980). *Statistical Methods in Cancer Research, Vol 1: The Analysis of Case-Control Studies*. IARC Scientific Publications.",
         "Rothman KJ, Greenland S, Lash TL (2008). *Modern Epidemiology*, 3rd ed. Chapters 8–9. Lippincott Williams & Wilkins.",
@@ -468,7 +790,90 @@
         "**Loss of biological material**: Some samples may be depleted or degraded; report the proportion of cases/controls with available samples and compare characteristics with those missing"
       ],
       "statistical_considerations": "**Primary analysis**: Conditional logistic regression, conditioning on matched sets. OR directly estimates the incidence rate ratio under incidence density sampling.\n\n**Effect measures**: Odds ratio with 95% CI; p-trend across exposure categories.\n\n**Sample size**: Determined by the number of available cases in the cohort. Power can be increased by increasing the control-to-case ratio (up to 4:1).\n\n**Multiple testing**: When testing multiple biomarkers, adjust for false discovery rate (Benjamini-Hochberg) or use Bonferroni correction.\n\n**Dose-response**: Test for linear trend using the median value of each exposure category as a continuous variable in the model.",
-      "software_notes": "**Data structure**: `case_id`, `matched_set`, `case_status`, `vitamin_d`, `age`, `bmi`, `smoking`.\n\n**Conditional logistic regression**:\n```python\nimport statsmodels.api as sm\nimport statsmodels.formula.api as smf\n\n# Use matched_set as a categorical variable to condition on\nmodel = smf.glm('case_status ~ vitd_quintile + age + bmi',\n                data=df, family=sm.families.Binomial()).fit()\n```\n\nAlternatively, use `lifelines` for Cox regression with time-varying exposure if full cohort data is available.",
+      "software_notes": {
+        "overview": "Alternatively, use `lifelines` for Cox regression with time-varying exposure if full cohort data is available.",
+        "data_structure": {
+          "unit": "participant",
+          "long_format": false,
+          "long_format_note": "",
+          "variables": [
+            {
+              "name": "case_id",
+              "type": "id",
+              "role": "identifier",
+              "description": ""
+            },
+            {
+              "name": "matched_set",
+              "type": "id",
+              "role": "auxiliary",
+              "description": "Risk set identifier"
+            },
+            {
+              "name": "case_status",
+              "type": "binary",
+              "role": "outcome",
+              "description": ""
+            },
+            {
+              "name": "vitamin_d",
+              "type": "continuous",
+              "role": "exposure",
+              "description": "Exposure of interest"
+            },
+            {
+              "name": "age",
+              "type": "continuous",
+              "role": "covariate",
+              "description": ""
+            },
+            {
+              "name": "bmi",
+              "type": "continuous",
+              "role": "covariate",
+              "description": ""
+            },
+            {
+              "name": "smoking",
+              "type": "categorical",
+              "role": "covariate",
+              "description": ""
+            }
+          ]
+        },
+        "tools": [
+          {
+            "platform": "Python",
+            "packages": [
+              "statsmodels",
+              "lifelines"
+            ]
+          },
+          {
+            "platform": "R",
+            "packages": [
+              "survival"
+            ]
+          },
+          {
+            "platform": "Stata",
+            "packages": [
+              "clogit"
+            ]
+          }
+        ],
+        "code_examples": [
+          {
+            "language": "python",
+            "caption": "Conditional logistic regression",
+            "code": "import statsmodels.api as sm\nimport statsmodels.formula.api as smf\n\n# Use matched_set as a categorical variable to condition on\nmodel = smf.glm('case_status ~ vitd_quintile + age + bmi',\n                data=df, family=sm.families.Binomial()).fit()"
+          }
+        ],
+        "caveats": [
+          "Condition on the matched risk set, not on matching variables alone",
+          "Weights/sampling fractions differ from full-cohort analysis"
+        ]
+      },
       "further_reading": [
         "Ernster VL (1994). Nested case-control studies. *Preventive Medicine*, 23(5), 587–590.",
         "Rothman KJ, Greenland S, Lash TL (2008). *Modern Epidemiology*, 3rd ed. Chapter 8. Lippincott Williams & Wilkins.",
@@ -566,7 +971,101 @@
         "**Reverse causation**: The cross-sectional design cannot distinguish direction; avoid causal language in describing associations"
       ],
       "statistical_considerations": "**Primary analysis**: Prevalence estimation with 95% CI using the Wilson score method. Association analysis using prevalence ratio (PR) from log-binomial or Poisson regression.\n\n**Effect measures**: Prevalence ratio (PR) or prevalence odds ratio (POR). For common outcomes, the POR overstates the association — use PR instead.\n\n**Sample size**: Based on expected prevalence and desired precision. For rare diseases, larger samples are needed. For associations, use the standard sample size formula for two proportions.\n\n**Survey weights**: If sampling was stratified or clustered, use survey-weighted analysis with design-based variance estimation.\n\n**Non-response adjustment**: Use inverse probability weighting (IPW) based on predictors of non-response.",
-      "software_notes": "**Data structure**: One row per participant. `id`, `age`, `sex`, `social_media_hours`, `phq9_score`, `depression_status`, `sampling_weight`.\n\n**Prevalence estimation**:\n```python\nimport statsmodels.api as sm\n# Proportion with Wilson CI\nfrom statsmodels.stats.proportion import proportion_confint\nn_depressed = df['depression_status'].sum()\nn_total = len(df)\nci = proportion_confint(n_depressed, n_total, method='wilson')\n```\n\n**Prevalence ratio (log-binomial)**:\n```python\nmodel = smf.glm('depression_status ~ C(social_media_hours) + age + sex',\n                data=df, family=sm.families.Binomial(link=sm.families.links.log())).fit()\n```",
+      "software_notes": {
+        "overview": "",
+        "data_structure": {
+          "unit": "participant",
+          "long_format": false,
+          "long_format_note": "",
+          "variables": [
+            {
+              "name": "id",
+              "type": "id",
+              "role": "identifier",
+              "description": ""
+            },
+            {
+              "name": "age",
+              "type": "continuous",
+              "role": "covariate",
+              "description": ""
+            },
+            {
+              "name": "sex",
+              "type": "categorical",
+              "role": "covariate",
+              "description": ""
+            },
+            {
+              "name": "social_media_hours",
+              "type": "categorical",
+              "role": "exposure",
+              "description": ""
+            },
+            {
+              "name": "phq9_score",
+              "type": "continuous",
+              "role": "outcome",
+              "description": ""
+            },
+            {
+              "name": "depression_status",
+              "type": "binary",
+              "role": "outcome",
+              "description": "Derived PHQ-9 >= 10"
+            },
+            {
+              "name": "sampling_weight",
+              "type": "continuous",
+              "role": "weight",
+              "description": "Survey weight"
+            }
+          ]
+        },
+        "tools": [
+          {
+            "platform": "Python",
+            "packages": [
+              "statsmodels"
+            ]
+          },
+          {
+            "platform": "R",
+            "packages": [
+              "survey",
+              "srvyr"
+            ]
+          },
+          {
+            "platform": "Stata",
+            "packages": [
+              "svy:"
+            ]
+          },
+          {
+            "platform": "SPSS",
+            "packages": [
+              "Complex Samples"
+            ]
+          }
+        ],
+        "code_examples": [
+          {
+            "language": "python",
+            "caption": "Prevalence estimation",
+            "code": "import statsmodels.api as sm\n# Proportion with Wilson CI\nfrom statsmodels.stats.proportion import proportion_confint\nn_depressed = df['depression_status'].sum()\nn_total = len(df)\nci = proportion_confint(n_depressed, n_total, method='wilson')"
+          },
+          {
+            "language": "python",
+            "caption": "Prevalence ratio (log-binomial)",
+            "code": "model = smf.glm('depression_status ~ C(social_media_hours) + age + sex',\n                data=df, family=sm.families.Binomial(link=sm.families.links.log())).fit()"
+          }
+        ],
+        "caveats": [
+          "Prevalence ratios: use log-binomial or Poisson with robust SE, not OR",
+          "Account for the sampling design with survey weights"
+        ]
+      },
       "further_reading": [
         "Levin KA (2006). Study design III: Cross-sectional studies. *Evidence-Based Dentistry*, 7(1), 24–25.",
         "Kesmodel US (2018). Cross-sectional studies — what are they good for? *Acta Obstetricia et Gynecologica Scandinavica*, 97(4), 388–393.",
@@ -664,7 +1163,76 @@
         "**No denominator**: For case series, the total number of exposed individuals is unknown, so risk cannot be calculated"
       ],
       "statistical_considerations": "**No formal statistical testing** is appropriate for case reports or most case series.\n\nFor larger case series (n > 20), descriptive statistics may be reported:\n- Means/medians with SD/IQR for continuous variables\n- Proportions with 95% CI for binary variables\n- Kaplan-Meier survival curves for time-to-event outcomes\n\n**Formal testing (p-values) should not be reported** unless a pre-specified comparison group exists — at which point the design is no longer a 'case series' but a cohort or case-control study.",
-      "software_notes": "**Data structure**: Typically presented as a patient-by-variable table rather than analyzed statistically.\n\n**CARE checklist tool**: Available at https://www.care-statement.org/checklist\n\n**For larger case series**: Standard descriptive statistics in `pandas`, `scipy.stats` for descriptive summaries only.",
+      "software_notes": {
+        "overview": "**CARE checklist tool**: Available at https://www.care-statement.org/checklist\n\n**For larger case series**: Standard descriptive statistics in `pandas`, `scipy.stats` for descriptive summaries only.",
+        "data_structure": {
+          "unit": "patient",
+          "long_format": false,
+          "long_format_note": "",
+          "variables": [
+            {
+              "name": "patient_id",
+              "type": "id",
+              "role": "identifier",
+              "description": ""
+            },
+            {
+              "name": "age",
+              "type": "continuous",
+              "role": "covariate",
+              "description": ""
+            },
+            {
+              "name": "sex",
+              "type": "categorical",
+              "role": "covariate",
+              "description": ""
+            },
+            {
+              "name": "clinical_features",
+              "type": "text",
+              "role": "outcome",
+              "description": "Symptoms and signs"
+            },
+            {
+              "name": "diagnostic_findings",
+              "type": "text",
+              "role": "outcome",
+              "description": ""
+            },
+            {
+              "name": "treatment",
+              "type": "categorical",
+              "role": "exposure",
+              "description": ""
+            },
+            {
+              "name": "outcome",
+              "type": "categorical",
+              "role": "outcome",
+              "description": "Recovery / sequelae"
+            }
+          ]
+        },
+        "tools": [
+          {
+            "platform": "Python",
+            "packages": [
+              "pandas",
+              "scipy"
+            ]
+          },
+          {
+            "platform": "R",
+            "packages": []
+          }
+        ],
+        "code_examples": [],
+        "caveats": [
+          "Present results as a patient-by-variable table; no hypothesis tests",
+          "Follow the CARE checklist (https://www.care-statement.org/checklist)"
+        ]
+      },
       "further_reading": [
         "Nissen T, Wynn R (2014). The clinical case report: a review of its merits and limitations. *BMC Research Notes*, 7, 264.",
         "Gagnier JJ et al. (2013). The CARE guidelines: consensus-based clinical case reporting guideline development. *BMJ Case Reports*, 2013, bcr2013201554.",
@@ -762,7 +1330,85 @@
         "**Using crossover for conditions that change**: Acute conditions (e.g., migraine) or progressive conditions (e.g., Parkinson's) are inappropriate for crossover designs"
       ],
       "statistical_considerations": "**Primary analysis**: Paired t-test or Wilcoxon signed-rank test for the within-subject difference. Equivalently, linear mixed model with fixed effects for treatment, period, and sequence.\n\n**Effect measure**: Mean paired difference with 95% CI and Cohen's d (using paired SD).\n\n**Period effects**: Include 'period' as a fixed effect in the model. If significant, consider whether the design is interpretable.\n\n**Carryover**: Not recommended to test for carryover with low power. Report baseline values at the start of each period to assess whether washout was adequate.\n\n**Sample size**: For a crossover, sample size is approximately 50% of a parallel-group design for the same power, assuming within-subject correlation r ≥ 0.5.\n\n**Analysis of variance**: Include terms for sequence, period, and treatment. The treatment effect is tested against the within-subject error term.\n\n```python\nimport statsmodels.api as sm\nimport statsmodels.formula.api as smf\n\nmodel = smf.ols('outcome ~ treatment + period + sequence', data=df).fit()\nsm.stats.anova_lm(model, typ=2)\n```",
-      "software_notes": "**Data structure**: Two rows per participant (one per period). Columns: `id`, `period` (1/2), `sequence` (AB/BA), `treatment` (A/B), `outcome`.\n\n**Paired analysis**:\n```python\nfrom scipy import stats as sp_stats\n\ndf_wide = df.pivot_table(index='id', columns='period', values='outcome')\nt_stat, p_val = sp_stats.ttest_rel(df_wide[1], df_wide[2])\n```\n\n**Linear mixed model**:\n```python\nmodel = smf.mixedlm('outcome ~ treatment + period', data=df,\n                    groups=df['id']).fit()\nprint(model.summary())\n```",
+      "software_notes": {
+        "overview": "",
+        "data_structure": {
+          "unit": "participant-period",
+          "long_format": true,
+          "long_format_note": "",
+          "variables": [
+            {
+              "name": "id",
+              "type": "id",
+              "role": "identifier",
+              "description": ""
+            },
+            {
+              "name": "period",
+              "type": "categorical",
+              "role": "auxiliary",
+              "description": "1 or 2"
+            },
+            {
+              "name": "sequence",
+              "type": "categorical",
+              "role": "exposure",
+              "description": "AB or BA"
+            },
+            {
+              "name": "treatment",
+              "type": "categorical",
+              "role": "exposure",
+              "description": "A or B"
+            },
+            {
+              "name": "outcome",
+              "type": "continuous",
+              "role": "outcome",
+              "description": "Measured response"
+            }
+          ]
+        },
+        "tools": [
+          {
+            "platform": "Python",
+            "packages": [
+              "scipy",
+              "statsmodels"
+            ]
+          },
+          {
+            "platform": "R",
+            "packages": [
+              "lme4",
+              "nlme"
+            ]
+          },
+          {
+            "platform": "Stata",
+            "packages": [
+              "ttest",
+              "mixed"
+            ]
+          }
+        ],
+        "code_examples": [
+          {
+            "language": "python",
+            "caption": "Paired analysis",
+            "code": "from scipy import stats as sp_stats\n\ndf_wide = df.pivot_table(index='id', columns='period', values='outcome')\nt_stat, p_val = sp_stats.ttest_rel(df_wide[1], df_wide[2])"
+          },
+          {
+            "language": "python",
+            "caption": "Linear mixed model",
+            "code": "model = smf.mixedlm('outcome ~ treatment + period', data=df,\n                    groups=df['id']).fit()\nprint(model.summary())"
+          }
+        ],
+        "caveats": [
+          "Test for carry-over effects; use an adequate washout",
+          "Analyze with paired t-test or a mixed model with random participant intercept"
+        ]
+      },
       "further_reading": [
         "Mills EJ et al. (2009). Design, analysis, and presentation of crossover trials. *Trials*, 10, 27.",
         "Senn S (2002). *Cross-over Trials in Clinical Research*, 2nd ed. Wiley.",
@@ -859,7 +1505,90 @@
         "**Analysis confusion**: The naive approach of testing all 4 pairwise comparisons is incorrect — the factorial structure must be respected"
       ],
       "statistical_considerations": "**Primary analysis**: Logistic regression or Poisson regression with two main effect terms (A and B) and optionally the interaction term A×B.\n\n**Effect measures**: Main effect OR or RR with 95% CI. Interaction measured on the multiplicative or additive scale.\n\n**Power**: For main effects, sample size is approximately the same as a two-arm trial of the same total N. For interaction, sample size must be inflated by a factor of approximately 4 / (design effect).\n\n**Analysis principle**: For main effects, pool across the other factor (e.g., all patients receiving A vs all not receiving A), assuming no interaction. If interaction is significant, report results stratified by the other treatment.\n\n**Subgroup analysis**: In addition to the factorial interaction, pre-specify whether subgroups (age, sex, etc.) will be tested for effect modification.",
-      "software_notes": "**Data structure**: One row per participant. Columns: `id`, `aspirin` (1/0), `fish_oil` (1/0), `recurrence` (1/0), `age`, `sex`.\n\n**Main effects analysis**:\n```python\nimport statsmodels.api as sm\nimport statsmodels.formula.api as smf\n\n# Main effects model (no interaction)\nmodel = smf.logit('recurrence ~ aspirin + fish_oil + age + sex', data=df).fit()\n```\n\n**With interaction**:\n```python\nmodel_int = smf.logit('recurrence ~ aspirin * fish_oil + age + sex', data=df).fit()\n# Likelihood ratio test for interaction\nmodel_main = smf.logit('recurrence ~ aspirin + fish_oil + age + sex', data=df).fit()\nlr_stat = 2 * (model_int.llf - model_main.llf)\np_val = 1 - sp_stats.chi2.cdf(lr_stat, 1)\n```",
+      "software_notes": {
+        "overview": "",
+        "data_structure": {
+          "unit": "participant",
+          "long_format": false,
+          "long_format_note": "",
+          "variables": [
+            {
+              "name": "id",
+              "type": "id",
+              "role": "identifier",
+              "description": ""
+            },
+            {
+              "name": "aspirin",
+              "type": "binary",
+              "role": "exposure",
+              "description": "Factor A (1/0)"
+            },
+            {
+              "name": "fish_oil",
+              "type": "binary",
+              "role": "exposure",
+              "description": "Factor B (1/0)"
+            },
+            {
+              "name": "recurrence",
+              "type": "binary",
+              "role": "outcome",
+              "description": ""
+            },
+            {
+              "name": "age",
+              "type": "continuous",
+              "role": "covariate",
+              "description": ""
+            },
+            {
+              "name": "sex",
+              "type": "categorical",
+              "role": "covariate",
+              "description": ""
+            }
+          ]
+        },
+        "tools": [
+          {
+            "platform": "Python",
+            "packages": [
+              "statsmodels"
+            ]
+          },
+          {
+            "platform": "R",
+            "packages": [
+              "lm",
+              "glm"
+            ]
+          },
+          {
+            "platform": "Stata",
+            "packages": [
+              "regress",
+              "logit"
+            ]
+          }
+        ],
+        "code_examples": [
+          {
+            "language": "python",
+            "caption": "Main effects analysis",
+            "code": "import statsmodels.api as sm\nimport statsmodels.formula.api as smf\n\n# Main effects model (no interaction)\nmodel = smf.logit('recurrence ~ aspirin + fish_oil + age + sex', data=df).fit()"
+          },
+          {
+            "language": "python",
+            "caption": "With interaction",
+            "code": "model_int = smf.logit('recurrence ~ aspirin * fish_oil + age + sex', data=df).fit()\n# Likelihood ratio test for interaction\nmodel_main = smf.logit('recurrence ~ aspirin + fish_oil + age + sex', data=df).fit()\nlr_stat = 2 * (model_int.llf - model_main.llf)\np_val = 1 - sp_stats.chi2.cdf(lr_stat, 1)"
+          }
+        ],
+        "caveats": [
+          "Fit the interaction term and test it with a likelihood-ratio test",
+          "Main-effects-only interpretation requires no interaction"
+        ]
+      },
       "further_reading": [
         "Montgomery AA, Peters TJ, Little P (2003). Design, analysis and presentation of factorial randomised controlled trials. *BMC Medical Research Methodology*, 3, 26.",
         "McAlister FA et al. (2003). Analysing and reporting of factorial trials: a systematic review. *JAMA*, 289(19), 2545–2553.",
@@ -956,7 +1685,74 @@
         "**Disease progression bias**: If the time between index test and reference standard is long, disease may progress, causing apparent errors that are actually true changes in status"
       ],
       "statistical_considerations": "**Primary measures**: Sensitivity = TP/(TP+FN), Specificity = TN/(TN+FP), PPV = TP/(TP+FP), NPV = TN/(TN+FN). Report all four with 95% CI.\n\n**Likelihood ratios**: LR+ = sensitivity / (1 − specificity). LR− = (1 − sensitivity) / specificity. These do not depend on prevalence and can be used in Bayesian updating.\n\n**ROC analysis**: For continuous tests, report the AUC (c-statistic) with 95% CI. Compare AUCs using the DeLong test.\n\n**Diagnostic odds ratio**: DOR = (TP×TN)/(FP×FN). Useful for meta-analysis (usually log-transformed).\n\n**Agreement**: Beyond accuracy, Cohen's kappa (unweighted for binary, weighted for ordinal) quantifies agreement beyond chance between index test and reference standard.\n\n**Sample size**: Based on desired precision for sensitivity and/or specificity. Use the expected sensitivity and the targeted CI width. Often calculated separately for sensitivity and specificity; use the larger N.",
-      "software_notes": "**Data structure**: Two columns: `index_test` (positive/negative), `reference_standard` (positive/negative).\n\n**Analysis**:\n```python\nfrom sklearn.metrics import confusion_matrix, roc_auc_score, roc_curve\nimport statsmodels.stats.api as sms\n\ncm = confusion_matrix(y_true=df['reference'], y_pred=(df['index_pred'] > threshold))\ntn, fp, fn, tp = cm.ravel()\n\nsens = tp / (tp + fn)\nspec = tn / (tn + fp)\n\n# Confidence intervals using Wilson method\nfrom statsmodels.stats.proportion import proportion_confint\nci_sens = proportion_confint(tp, tp + fn, method='wilson')\nci_spec = proportion_confint(tn, tn + fp, method='wilson')\n\n# ROC and AUC\nfpr, tpr, thresholds = roc_curve(df['reference'], df['index_pred'])\nauc = roc_auc_score(df['reference'], df['index_pred'])\n```",
+      "software_notes": {
+        "overview": "",
+        "data_structure": {
+          "unit": "participant",
+          "long_format": false,
+          "long_format_note": "",
+          "variables": [
+            {
+              "name": "id",
+              "type": "id",
+              "role": "identifier",
+              "description": ""
+            },
+            {
+              "name": "index_test",
+              "type": "categorical",
+              "role": "exposure",
+              "description": "Positive / negative"
+            },
+            {
+              "name": "index_pred",
+              "type": "continuous",
+              "role": "auxiliary",
+              "description": "Quantitative test value"
+            },
+            {
+              "name": "reference",
+              "type": "categorical",
+              "role": "outcome",
+              "description": "Gold-standard result"
+            }
+          ]
+        },
+        "tools": [
+          {
+            "platform": "Python",
+            "packages": [
+              "scikit-learn",
+              "statsmodels"
+            ]
+          },
+          {
+            "platform": "R",
+            "packages": [
+              "pROC",
+              "cutpointr",
+              "epiR"
+            ]
+          },
+          {
+            "platform": "Stata",
+            "packages": [
+              "diagt"
+            ]
+          }
+        ],
+        "code_examples": [
+          {
+            "language": "python",
+            "caption": "Analysis",
+            "code": "from sklearn.metrics import confusion_matrix, roc_auc_score, roc_curve\nimport statsmodels.stats.api as sms\n\ncm = confusion_matrix(y_true=df['reference'], y_pred=(df['index_pred'] > threshold))\ntn, fp, fn, tp = cm.ravel()\n\nsens = tp / (tp + fn)\nspec = tn / (tn + fp)\n\n# Confidence intervals using Wilson method\nfrom statsmodels.stats.proportion import proportion_confint\nci_sens = proportion_confint(tp, tp + fn, method='wilson')\nci_spec = proportion_confint(tn, tn + fp, method='wilson')\n\n# ROC and AUC\nfpr, tpr, thresholds = roc_curve(df['reference'], df['index_pred'])\nauc = roc_auc_score(df['reference'], df['index_pred'])"
+          }
+        ],
+        "caveats": [
+          "Verify against an appropriate reference standard; avoid verification bias",
+          "Report sensitivity and specificity with Wilson confidence intervals"
+        ]
+      },
       "further_reading": [
         "Bossuyt PM et al. (2015). STARD 2015: an updated list of essential items for reporting diagnostic accuracy studies. *BMJ*, 351, h5527.",
         "Whiting PF et al. (2011). QUADAS-2: a revised tool for the quality assessment of diagnostic accuracy studies. *Annals of Internal Medicine*, 155(8), 529–536.",
@@ -1053,7 +1849,73 @@
         "**Confusing non-inferiority with equivalence**: NI is one-sided (new treatment is not worse than comparator). Equivalence is two-sided (treatments are similar). Use NI unless you specifically need equivalence"
       ],
       "statistical_considerations": "**Primary analysis**: Two one-sided tests (TOST) for equivalence. For non-inferiority: one-sided test at α = 0.025, comparing the CI upper bound against the margin Δ.\n\n**Effect measures**: Risk difference (RD), risk ratio (RR), or hazard ratio (HR) with 95% CI. The CI is compared against Δ.\n\n**Sample size**: Non-inferiority trials typically require larger samples than superiority trials. The sample size depends on the assumed true effect of the new treatment and the NI margin.\n\n**Analysis populations**:\n- **ITT**: Include all randomized patients. For NI, ITT is anti-conservative (biases toward NI)\n- **PP**: Include only patients who completed treatment per protocol. For NI, PP is conservative (biases away from NI)\n- **Conclusion**: NI must be demonstrated in BOTH populations\n\n**Margin justification**: Typically Δ = 0.5–1.0 × the lower bound of the comparator's effect vs placebo (preserving 50% of the effect).",
-      "software_notes": "**Data structure**: Same as standard RCT: one row per participant with treatment arm and outcome.\n\n**Non-inferiority test for difference in proportions**:\n```python\nimport numpy as np\nfrom scipy import stats as sp_stats\n\np_new = 0.032; p_comp = 0.035; n = 9000\nse = np.sqrt(p_new * (1-p_new)/n + p_comp * (1-p_comp)/n)\ndiff = p_new - p_comp\nz = (diff + 0.02) / se  # 0.02 is the margin (2%)\np_ni = 1 - sp_stats.norm.cdf(z)\n```\n\n**For regression-based outcomes**: Use `statsmodels` or `lifelines` and compute the CI for the treatment effect. Compare the upper bound of the CI against the margin.",
+      "software_notes": {
+        "overview": "**For regression-based outcomes**: Use `statsmodels` or `lifelines` and compute the CI for the treatment effect. Compare the upper bound of the CI against the margin.",
+        "data_structure": {
+          "unit": "participant",
+          "long_format": false,
+          "long_format_note": "",
+          "variables": [
+            {
+              "name": "id",
+              "type": "id",
+              "role": "identifier",
+              "description": ""
+            },
+            {
+              "name": "arm",
+              "type": "categorical",
+              "role": "exposure",
+              "description": "New treatment / comparator"
+            },
+            {
+              "name": "outcome",
+              "type": "binary",
+              "role": "outcome",
+              "description": "Primary endpoint"
+            },
+            {
+              "name": "follow_up_time",
+              "type": "continuous",
+              "role": "outcome",
+              "description": "For time-to-event analyses"
+            }
+          ]
+        },
+        "tools": [
+          {
+            "platform": "Python",
+            "packages": [
+              "statsmodels",
+              "lifelines"
+            ]
+          },
+          {
+            "platform": "R",
+            "packages": [
+              "gsDesign",
+              "TrialSize"
+            ]
+          },
+          {
+            "platform": "Stata",
+            "packages": [
+              "ni"
+            ]
+          }
+        ],
+        "code_examples": [
+          {
+            "language": "python",
+            "caption": "Non-inferiority test for difference in proportions",
+            "code": "import numpy as np\nfrom scipy import stats as sp_stats\n\np_new = 0.032; p_comp = 0.035; n = 9000\nse = np.sqrt(p_new * (1-p_new)/n + p_comp * (1-p_comp)/n)\ndiff = p_new - p_comp\nz = (diff + 0.02) / se  # 0.02 is the margin (2%)\np_ni = 1 - sp_stats.norm.cdf(z)"
+          }
+        ],
+        "caveats": [
+          "Compare the CI bound against the margin, not the point estimate",
+          "Show non-inferiority in both ITT and per-protocol populations"
+        ]
+      },
       "further_reading": [
         "Piaggio G, Elbourne DR, Pocock SJ, Evans SJW, Altman DG (2006). Reporting of noninferiority and equivalence randomized trials: extension of the CONSORT statement. *JAMA*, 295(10), 1152–1160.",
         "Schumi J, Wittes JT (2011). Through the looking glass: understanding non-inferiority. *Trials*, 12, 106.",
@@ -1151,7 +2013,73 @@
         "**Small sample + large effect fallacy**: Even a large effect in a small study may be a random fluctuation; confidence intervals are wide"
       ],
       "statistical_considerations": "**Primary analysis**: Comparison to historical control using one-sample tests or standardized mortality ratios.\n\n**Effect measures**: One-sample proportion with 95% CI vs historical benchmark. For time-to-event: one-sample log-rank test or SMR.\n\n**Bayesian approaches**: Incorporate historical data as a prior (power prior, commensurate prior) for more efficient borrowing. Bayesian methods are increasingly accepted by regulators for rare disease trials.\n\n**Sample size**: Single-arm trials typically need larger effects to draw conclusions. Simon's two-stage design (Phase II): min N to declare 'promising' if ≥x responses observed.\n\n**Sensitivity analyses**: E-values for unmeasured confounding, 'what-if' scenarios that assume some of the observed effect is due to bias.\n\n```python\n# One-sample proportion vs historical benchmark\nfrom statsmodels.stats.proportion import proportions_ztest\np_observed = 0.87; n = 15; p_historical = 0.09\nstat, p_val = proportions_ztest(int(p_observed * n), n, p_historical)\n```",
-      "software_notes": "**Data structure**: `id`, `treatment`, `outcome`, `follow_up_time`, `event_status`.\n\n**Comparison to historical control (binary outcome)**:\n```python\nfrom statsmodels.stats.proportion import binom_test\np_val = binom_test(x=13, n=15, prop=0.09, alternative='greater')\n```\n\n**For time-to-event vs historical control**: Use `lifelines` with a known survival curve as reference, or use the one-sample log-rank test.",
+      "software_notes": {
+        "overview": "**For time-to-event vs historical control**: Use `lifelines` with a known survival curve as reference, or use the one-sample log-rank test.",
+        "data_structure": {
+          "unit": "participant",
+          "long_format": false,
+          "long_format_note": "",
+          "variables": [
+            {
+              "name": "id",
+              "type": "id",
+              "role": "identifier",
+              "description": ""
+            },
+            {
+              "name": "treatment",
+              "type": "categorical",
+              "role": "exposure",
+              "description": ""
+            },
+            {
+              "name": "outcome",
+              "type": "binary",
+              "role": "outcome",
+              "description": "Response (1/0)"
+            },
+            {
+              "name": "follow_up_time",
+              "type": "continuous",
+              "role": "outcome",
+              "description": ""
+            },
+            {
+              "name": "event_status",
+              "type": "binary",
+              "role": "outcome",
+              "description": ""
+            }
+          ]
+        },
+        "tools": [
+          {
+            "platform": "Python",
+            "packages": [
+              "statsmodels",
+              "lifelines"
+            ]
+          },
+          {
+            "platform": "R",
+            "packages": [
+              "binom",
+              "survival"
+            ]
+          }
+        ],
+        "code_examples": [
+          {
+            "language": "python",
+            "caption": "Comparison to historical control (binary outcome)",
+            "code": "from statsmodels.stats.proportion import binom_test\np_val = binom_test(x=13, n=15, prop=0.09, alternative='greater')"
+          }
+        ],
+        "caveats": [
+          "Choose the historical control before seeing the data",
+          "Report a Wilson CI and interpret against the historical rate"
+        ]
+      },
       "further_reading": [
         "Simon R (1989). Optimal two-stage designs for phase II clinical trials. *Controlled Clinical Trials*, 10(1), 1–10.",
         "US FDA (2019). Rare Diseases: Natural History Studies for Drug Development — Guidance for Industry.",
@@ -1248,7 +2176,91 @@
         "**Baseline imbalance**: With few clusters, randomization may not balance cluster-level characteristics (e.g., all large schools in one arm); stratification or constrained randomization helps"
       ],
       "statistical_considerations": "**Primary analysis**: Linear mixed model (continuous), generalized estimating equations (GEE, binary), or mixed-effects logistic regression. Include a random intercept for cluster.\n\n**Effect measures**: Mean difference, risk ratio, or odds ratio with cluster-adjusted 95% CI.\n\n**ICC**: The intracluster correlation coefficient ρ = σ²_between / (σ²_between + σ²_within). For binary outcomes, the ICC is on the latent scale.\n\n**Sample size**: Multiply the individual-level sample size by the design effect: DE = 1 + (m − 1) × ICC. Increase the number of clusters, not the cluster size, to improve power (diminishing returns for m > 50).\n\n**Analysis methods**:\n- **Mixed model**: `Y ~ treatment + time + (1 | cluster)`\n- **GEE**: `Y ~ treatment + time`, with `groups=cluster` and exchangeable correlation structure\n- **Cluster-level analysis**: Aggregate to cluster means and analyze with a t-test (valid but less powerful)\n\n**Sensitivity analyses**: Account for small numbers of clusters using the Kenward-Roger or Satterthwaite degrees of freedom correction.",
-      "software_notes": "**Data structure**: One row per individual. `id`, `cluster_id`, `treatment`, `bmi_baseline`, `bmi_12mo`, `bmi_change`.\n\n**Linear mixed model**:\n```python\nimport statsmodels.api as sm\nimport statsmodels.formula.api as smf\n\nmodel = smf.mixedlm('bmi_change ~ treatment + bmi_baseline',\n                    data=df, groups=df['cluster_id']).fit()\nprint(model.summary())\n```\n\n**GEE for binary outcomes**:\n```python\nimport statsmodels.api as sm\n\nmodel = sm.GEE.from_formula('outcome ~ treatment + age',\n                            data=df, groups=df['cluster_id'],\n                            cov_struct=sm.cov_struct.Exchangeable(),\n                            family=sm.families.Binomial()).fit()\nprint(model.summary())\n```",
+      "software_notes": {
+        "overview": "",
+        "data_structure": {
+          "unit": "participant",
+          "long_format": false,
+          "long_format_note": "",
+          "variables": [
+            {
+              "name": "id",
+              "type": "id",
+              "role": "identifier",
+              "description": ""
+            },
+            {
+              "name": "cluster_id",
+              "type": "id",
+              "role": "auxiliary",
+              "description": "Cluster membership"
+            },
+            {
+              "name": "treatment",
+              "type": "categorical",
+              "role": "exposure",
+              "description": "Assigned at cluster level"
+            },
+            {
+              "name": "bmi_baseline",
+              "type": "continuous",
+              "role": "covariate",
+              "description": ""
+            },
+            {
+              "name": "bmi_12mo",
+              "type": "continuous",
+              "role": "outcome",
+              "description": ""
+            },
+            {
+              "name": "bmi_change",
+              "type": "continuous",
+              "role": "outcome",
+              "description": ""
+            }
+          ]
+        },
+        "tools": [
+          {
+            "platform": "Python",
+            "packages": [
+              "statsmodels"
+            ]
+          },
+          {
+            "platform": "R",
+            "packages": [
+              "lme4",
+              "gee",
+              "clubSandwich"
+            ]
+          },
+          {
+            "platform": "Stata",
+            "packages": [
+              "mixed",
+              "xtgee"
+            ]
+          }
+        ],
+        "code_examples": [
+          {
+            "language": "python",
+            "caption": "Linear mixed model",
+            "code": "import statsmodels.api as sm\nimport statsmodels.formula.api as smf\n\nmodel = smf.mixedlm('bmi_change ~ treatment + bmi_baseline',\n                    data=df, groups=df['cluster_id']).fit()\nprint(model.summary())"
+          },
+          {
+            "language": "python",
+            "caption": "GEE for binary outcomes",
+            "code": "import statsmodels.api as sm\n\nmodel = sm.GEE.from_formula('outcome ~ treatment + age',\n                            data=df, groups=df['cluster_id'],\n                            cov_struct=sm.cov_struct.Exchangeable(),\n                            family=sm.families.Binomial()).fit()\nprint(model.summary())"
+          }
+        ],
+        "caveats": [
+          "Account for clustering in the SE (mixed model, GEE, or CRVE)",
+          "Report the design effect; power is limited by the number of clusters"
+        ]
+      },
       "further_reading": [
         "Campbell MK, Piaggio G, Elbourne DR, Altman DG (2012). Consort 2010 statement: extension to cluster randomised trials. *BMJ*, 345, e5661.",
         "Donner A, Klar N (2000). *Design and Analysis of Cluster Randomization Trials in Health Research*. Arnold.",
@@ -1345,7 +2357,90 @@
         "**Implementation fidelity**: If the intervention is rolled out sequentially, fidelity may decline over time (late implementers may implement less thoroughly). Document implementation quality at each step"
       ],
       "statistical_considerations": "**Primary analysis**: Linear mixed model (continuous) or mixed-effects logistic regression (binary) with:\n- Fixed effect for treatment (0/1)\n- Fixed effect for time (categorical or continuous, with flexible specification)\n- Random intercept for cluster\n\n**Key parameters**:\n- **ICC**: Intracluster correlation coefficient\n- **IAC**: Intraperiod correlation coefficient (cluster-period correlation)\n- **CA**: Cluster autocorrelation (correlation across time within the same cluster)\n\n**Sample size**: The Hussey and Hughes formula is the standard. Power is sensitive to the number of clusters (K), steps (T), and the ICC. Increasing the number of clusters per step is more effective than increasing the observation duration.\n\n**Methods of analysis**:\n- Hussey & Hughes model (linear mixed model with time as categorical)\n- Time as continuous with linear or spline terms\n- Blocked design (each step separately)\n\n**Sensitivity analyses**: Vary the time specification, exclude individual steps, test for time-by-treatment interaction.",
-      "software_notes": "**Data structure**: One row per cluster-period. `cluster`, `step`, `time_period`, `n_patients`, `n_deaths`, `treatment`.\n\n**Aggregate cluster-period data**:\n```python\nimport statsmodels.api as sm\nimport statsmodels.formula.api as smf\n\n# Hussey & Hughes model (time as categorical)\nmodel = smf.glm('n_deaths / n_patients ~ treatment + C(time_period)',\n                data=df, family=sm.families.Binomial(),\n                var_weights=df['n_patients'],\n                groups=df['cluster']).fit()\n```\n\n**Individual-level data**:\n```python\nmodel = smf.mixedlm('outcome ~ treatment + C(time_period)',\n                    data=df, groups=df['cluster']).fit()\n```",
+      "software_notes": {
+        "overview": "",
+        "data_structure": {
+          "unit": "cluster-period",
+          "long_format": true,
+          "long_format_note": "",
+          "variables": [
+            {
+              "name": "cluster",
+              "type": "id",
+              "role": "identifier",
+              "description": ""
+            },
+            {
+              "name": "step",
+              "type": "categorical",
+              "role": "auxiliary",
+              "description": "Roll-out step"
+            },
+            {
+              "name": "time_period",
+              "type": "categorical",
+              "role": "auxiliary",
+              "description": ""
+            },
+            {
+              "name": "n_patients",
+              "type": "count",
+              "role": "auxiliary",
+              "description": "Denominator per cluster-period"
+            },
+            {
+              "name": "n_deaths",
+              "type": "count",
+              "role": "outcome",
+              "description": ""
+            },
+            {
+              "name": "treatment",
+              "type": "binary",
+              "role": "exposure",
+              "description": "Protocol active (1/0)"
+            }
+          ]
+        },
+        "tools": [
+          {
+            "platform": "Python",
+            "packages": [
+              "statsmodels"
+            ]
+          },
+          {
+            "platform": "R",
+            "packages": [
+              "lme4",
+              "swCRTdesign"
+            ]
+          },
+          {
+            "platform": "Stata",
+            "packages": [
+              "mixed",
+              "xtgee"
+            ]
+          }
+        ],
+        "code_examples": [
+          {
+            "language": "python",
+            "caption": "Aggregate cluster-period data",
+            "code": "import statsmodels.api as sm\nimport statsmodels.formula.api as smf\n\n# Hussey & Hughes model (time as categorical)\nmodel = smf.glm('n_deaths / n_patients ~ treatment + C(time_period)',\n                data=df, family=sm.families.Binomial(),\n                var_weights=df['n_patients'],\n                groups=df['cluster']).fit()"
+          },
+          {
+            "language": "python",
+            "caption": "Individual-level data",
+            "code": "model = smf.mixedlm('outcome ~ treatment + C(time_period)',\n                    data=df, groups=df['cluster']).fit()"
+          }
+        ],
+        "caveats": [
+          "Adjust for calendar time (secular trends) explicitly",
+          "Use the Hussey-Hughes model or mixed effects with cluster and time terms"
+        ]
+      },
       "further_reading": [
         "Hussey MA, Hughes JP (2007). Design and analysis of stepped wedge cluster randomized trials. *Contemporary Clinical Trials*, 28(2), 182–191.",
         "Hemming K, Haines TP, Chilton PJ, Girling AJ, Lilford RJ (2015). The stepped wedge cluster randomised trial: rationale, design, analysis, and reporting. *BMJ*, 350, h391.",
@@ -1444,7 +2539,107 @@
         "**Overinterpreting non-significant findings**: 'No evidence of effect' is not 'evidence of no effect'; consider whether the meta-analysis was adequately powered"
       ],
       "statistical_considerations": "**Primary synthesis**: Random-effects meta-analysis (DerSimonian-Laird or restricted maximum likelihood) when heterogeneity is present. Fixed-effects model when studies are methodologically homogeneous.\n\n**Effect measures**: Risk ratio (RR), odds ratio (OR), mean difference (MD), standardized mean difference (SMD), or hazard ratio (HR) depending on outcome type.\n\n**Heterogeneity**: I² statistic (percentage of variability due to true heterogeneity rather than chance). τ² (between-study variance). Prediction intervals for the expected effect in a new study.\n\n**Subgroup analysis**: Pre-specified subgroups to explore heterogeneity. Test for interaction (not separate p-values within subgroups).\n\n**Sensitivity analyses**: Leave-one-out analysis, influence diagnostics, exclusion of high-risk-of-bias studies.\n\n**Reporting bias**: Funnel plot asymmetry (Egger's regression test, Begg's rank test). Trim-and-fill method for adjustment.\n\n**GRADE**: Rate certainty of evidence as High, Moderate, Low, or Very Low based on risk of bias, inconsistency, indirectness, imprecision, and publication bias.",
-      "software_notes": "**Data structure**: One row per included study. Columns: `study_id`, `author_year`, `n_treatment`, `n_control`, `event_treatment`, `event_control`, `mean_treatment`, `sd_treatment`, `mean_control`, `sd_control`, `effect_size`, `se`, `risk_of_bias`.\n\n**Key packages**: `meta` or `metafor` (R), `statsmodels` (Python — limited meta-analysis), `scipy.stats`. For comprehensive meta-analysis in Python, consider `pymeta` or use R via `rpy2`.\n\n**Example meta-analysis in Python**:\n```python\nimport numpy as np\nfrom scipy import stats as sp_stats\n\n# Inverse-variance weighted fixed effects\nlog_or = np.log(odds_ratios)\nse = np.sqrt(1/n_events_t + 1/n_noevent_t + 1/n_events_c + 1/n_noevent_c)\nweights = 1 / se**2\npooled_log_or = np.sum(weights * log_or) / np.sum(weights)\nse_pooled = np.sqrt(1 / np.sum(weights))\nz = pooled_log_or / se_pooled\np = 2 * (1 - sp_stats.norm.cdf(abs(z)))\n```\n\n**PRISMA flow diagram**: Create manually in diagramming software or use `PRISMAstatement` in R.",
+      "software_notes": {
+        "overview": "**Key packages**: `meta` or `metafor` (R), `statsmodels` (Python — limited meta-analysis), `scipy.stats`. For comprehensive meta-analysis in Python, consider `pymeta` or use R via `rpy2`.\n\n**PRISMA flow diagram**: Create manually in diagramming software or use `PRISMAstatement` in R.",
+        "data_structure": {
+          "unit": "study",
+          "long_format": false,
+          "long_format_note": "",
+          "variables": [
+            {
+              "name": "study_id",
+              "type": "id",
+              "role": "identifier",
+              "description": ""
+            },
+            {
+              "name": "author_year",
+              "type": "text",
+              "role": "auxiliary",
+              "description": ""
+            },
+            {
+              "name": "n_treatment",
+              "type": "count",
+              "role": "auxiliary",
+              "description": ""
+            },
+            {
+              "name": "n_control",
+              "type": "count",
+              "role": "auxiliary",
+              "description": ""
+            },
+            {
+              "name": "event_treatment",
+              "type": "count",
+              "role": "outcome",
+              "description": ""
+            },
+            {
+              "name": "event_control",
+              "type": "count",
+              "role": "outcome",
+              "description": ""
+            },
+            {
+              "name": "effect_size",
+              "type": "continuous",
+              "role": "outcome",
+              "description": ""
+            },
+            {
+              "name": "se",
+              "type": "continuous",
+              "role": "auxiliary",
+              "description": ""
+            },
+            {
+              "name": "risk_of_bias",
+              "type": "categorical",
+              "role": "covariate",
+              "description": ""
+            }
+          ]
+        },
+        "tools": [
+          {
+            "platform": "R",
+            "packages": [
+              "meta",
+              "metafor",
+              "robvis"
+            ],
+            "note": "Recommended for meta-analysis"
+          },
+          {
+            "platform": "Python",
+            "packages": [
+              "statsmodels",
+              "PyMeta"
+            ]
+          },
+          {
+            "platform": "Other",
+            "packages": [
+              "Covidence",
+              "Rayyan"
+            ],
+            "note": "Screening"
+          }
+        ],
+        "code_examples": [
+          {
+            "language": "python",
+            "caption": "Example meta-analysis in Python",
+            "code": "import numpy as np\nfrom scipy import stats as sp_stats\n\n# Inverse-variance weighted fixed effects\nlog_or = np.log(odds_ratios)\nse = np.sqrt(1/n_events_t + 1/n_noevent_t + 1/n_events_c + 1/n_noevent_c)\nweights = 1 / se**2\npooled_log_or = np.sum(weights * log_or) / np.sum(weights)\nse_pooled = np.sqrt(1 / np.sum(weights))\nz = pooled_log_or / se_pooled\np = 2 * (1 - sp_stats.norm.cdf(abs(z)))"
+          }
+        ],
+        "caveats": [
+          "Extract outcomes in duplicate with a pre-specified form",
+          "Report a PRISMA flow diagram"
+        ]
+      },
       "further_reading": [
         "Page MJ et al. (2021). The PRISMA 2020 statement: an updated guideline for reporting systematic reviews. *BMJ*, 372, n71.",
         "Higgins JPT, Thomas J, Chandler J et al. (eds) (2019). *Cochrane Handbook for Systematic Reviews of Interventions*, 2nd ed. Wiley.",
@@ -1537,7 +2732,111 @@
         "**Including duplicate data**: Multiple publications from the same trial (different follow-up times, different outcomes) must be identified and handled appropriately"
       ],
       "statistical_considerations": "**Primary analysis**: Random-effects meta-analysis using DerSimonian-Laird (DL), restricted maximum likelihood (REML), or Paule-Mandel estimator. Fixed-effects using Mantel-Haenszel (binary) or inverse-variance (continuous).\n\n**Effect measures**: RR or OR (binary), MD or SMD (continuous), HR (time-to-event), IR (incidence rate).\n\n**Heterogeneity**:\n- **I²**: 0–40% = low, 30–60% = moderate, 50–90% = substantial, 75–100% = considerable\n- **τ²**: Between-study variance (absolute measure)\n- **Prediction interval**: The range where the true effect in a *new* study is expected to fall (important for clinical decision-making)\n\n**Small-study effects**: Egger's regression test (linear regression of SE on effect size). Begg's rank test. Trim-and-fill adjustment.\n\n**Sensitivity analyses**: Leave-one-out, influence diagnostics, using different priors for Bayesian MA.\n\n**Network meta-analysis**: When comparing multiple interventions simultaneously, enabling indirect comparisons (A vs C via B).",
-      "software_notes": "**Data structure**: Same as systematic review. Key columns: `study`, `event_t`, `n_t`, `event_c`, `n_c` for binary; `mean_t`, `sd_t`, `n_t`, `mean_c`, `sd_c`, `n_c` for continuous.\n\n**Forest plot**: Use Plotly for interactive forest plots, or export data to R for publication-quality figures.\n\n**Meta-analysis in Python** (basic):\n```python\nimport numpy as np\nfrom scipy import stats as sp_stats\n\n# Random-effects (DL method)\nlog_rr = np.log(rrs)\nweights = 1 / (se**2 + tau2)\npooled = np.sum(weights * log_rr) / np.sum(weights)\nse_pooled = np.sqrt(1 / np.sum(weights))\nci_lo = np.exp(pooled - 1.96 * se_pooled)\nci_hi = np.exp(pooled + 1.96 * se_pooled)\n```\n\n**Full-featured Meta-analysis in R** (recommended):\n```r\nlibrary(meta)\nmetabin(event.e, n.e, event.c, n.c, data = df, sm = \"RR\", method = \"MH\")\n```",
+      "software_notes": {
+        "overview": "**Forest plot**: Use Plotly for interactive forest plots, or export data to R for publication-quality figures.\n\n**Meta-analysis in Python** (basic):\n\n**Full-featured Meta-analysis in R** (recommended):",
+        "data_structure": {
+          "unit": "study",
+          "long_format": false,
+          "long_format_note": "",
+          "variables": [
+            {
+              "name": "study",
+              "type": "id",
+              "role": "identifier",
+              "description": ""
+            },
+            {
+              "name": "event_t",
+              "type": "count",
+              "role": "outcome",
+              "description": ""
+            },
+            {
+              "name": "n_t",
+              "type": "count",
+              "role": "auxiliary",
+              "description": ""
+            },
+            {
+              "name": "event_c",
+              "type": "count",
+              "role": "outcome",
+              "description": ""
+            },
+            {
+              "name": "n_c",
+              "type": "count",
+              "role": "auxiliary",
+              "description": ""
+            },
+            {
+              "name": "mean_t",
+              "type": "continuous",
+              "role": "outcome",
+              "description": ""
+            },
+            {
+              "name": "sd_t",
+              "type": "continuous",
+              "role": "auxiliary",
+              "description": ""
+            },
+            {
+              "name": "mean_c",
+              "type": "continuous",
+              "role": "outcome",
+              "description": ""
+            },
+            {
+              "name": "sd_c",
+              "type": "continuous",
+              "role": "auxiliary",
+              "description": ""
+            }
+          ]
+        },
+        "tools": [
+          {
+            "platform": "R",
+            "packages": [
+              "meta",
+              "metafor"
+            ],
+            "note": "metabin/metagen for pooling; recommended"
+          },
+          {
+            "platform": "Python",
+            "packages": [
+              "numpy",
+              "scipy"
+            ],
+            "note": "Manual inverse-variance pooling"
+          },
+          {
+            "platform": "Other",
+            "packages": [
+              "Plotly"
+            ],
+            "note": "Interactive forest plots"
+          }
+        ],
+        "code_examples": [
+          {
+            "language": "python",
+            "caption": "Meta-analysis in Python",
+            "code": "import numpy as np\nfrom scipy import stats as sp_stats\n\n# Random-effects (DL method)\nlog_rr = np.log(rrs)\nweights = 1 / (se**2 + tau2)\npooled = np.sum(weights * log_rr) / np.sum(weights)\nse_pooled = np.sqrt(1 / np.sum(weights))\nci_lo = np.exp(pooled - 1.96 * se_pooled)\nci_hi = np.exp(pooled + 1.96 * se_pooled)"
+          },
+          {
+            "language": "r",
+            "caption": "2 + tau2)\npooled = np.sum(weights * log_rr) / np.sum(weights)\nse_pooled = np.sqrt(1 / np.sum(weights))\nci_lo = np.exp(pooled - 1.96 * se_pooled)\nci_hi = np.exp(pooled + 1.96 * se_pooled)\n```\n\n",
+            "code": "library(meta)\nmetabin(event.e, n.e, event.c, n.c, data = df, sm = \"RR\", method = \"MH\")"
+          }
+        ],
+        "caveats": [
+          "Choose FE or RE model a priori; report tau2 and I2",
+          "Explore heterogeneity and publication bias (funnel plot, trim-and-fill)"
+        ]
+      },
       "further_reading": [
         "Borenstein M, Hedges LV, Higgins JPT, Rothstein HR (2009). *Introduction to Meta-Analysis*. Wiley.",
         "Higgins JPT, Thompson SG, Deeks JJ, Altman DG (2003). Measuring inconsistency in meta-analyses. *BMJ*, 327(7414), 557–560.",
@@ -1627,7 +2926,30 @@
         "**Becoming outdated**: Without a systematic and dated search, the review may reflect literature that is years out of date"
       ],
       "statistical_considerations": "**No formal statistical analysis** in a narrative review.\n\nDescriptive statistics (counts, proportions) of cited studies may be reported:\n- '12 of 18 studies found a significant association'\n- 'The median effect size across studies was X'\n\n**Formal meta-analysis should not be attempted** without systematic methodology.\n\n**Citation analysis**: Number of citations, publication dates, journal impact factors, and geographical distribution of cited studies can provide context but not evidence.",
-      "software_notes": "**Data structure**: Typically managed with reference managers (Zotero, EndNote, Mendeley) rather than statistical software.\n\n**No statistical code** is typically reported for a narrative review.\n\n**Reference management**: Export citations in BibTeX, RIS, or CSL format for integration with manuscript writing tools.",
+      "software_notes": {
+        "overview": "**No statistical code** is typically reported for a narrative review.\n\n**Reference management**: Export citations in BibTeX, RIS, or CSL format for integration with manuscript writing tools.",
+        "data_structure": {
+          "unit": "reference",
+          "long_format": false,
+          "long_format_note": "",
+          "variables": []
+        },
+        "tools": [
+          {
+            "platform": "Other",
+            "packages": [
+              "Zotero",
+              "EndNote",
+              "Mendeley"
+            ],
+            "note": "Reference management"
+          }
+        ],
+        "code_examples": [],
+        "caveats": [
+          "No statistical pooling is performed; describe methods explicitly"
+        ]
+      },
       "further_reading": [
         "Ferrari R (2015). Writing narrative style literature reviews. *Medical Writing*, 24(4), 230–235.",
         "Green BN, Johnson CD, Adams A (2006). Writing narrative literature reviews for peer-reviewed journals: secrets of the trade. *Journal of Chiropractic Medicine*, 5(3), 101–117.",
@@ -1719,7 +3041,106 @@
         "**No consultation**: The Joanna Briggs Institute recommends stakeholder consultation as part of scoping reviews; this is often omitted"
       ],
       "statistical_considerations": "**No formal statistical synthesis**. Descriptive statistics only:\n\n- Frequency tables: study types, countries, populations, AI methods\n- Bubble plots: number of studies by disease and year\n- Geographic maps: distribution of studies\n- Word clouds: frequently used terms and concepts\n\n**Bibliometric analysis**: Co-authorship networks, citation analysis, journal distribution — if relevant to the research question.\n\n**Inter-rater reliability**: Cohen's kappa for screening decisions (recommended but rarely reported in scoping reviews).",
-      "software_notes": "**Data structure**: One row per included study. Columns: `study_id`, `author_year`, `study_design`, `disease`, `ai_method`, `country`, `sample_size`, `outcome`, `validation_type`, `implementation_barriers`.\n\n**Screening**: Covidence, Rayyan, or DistillerSR.\n\n**Data charting**: Microsoft Excel or Google Sheets with drop-down menus for standardized fields.\n\n**Visualization**: Plotly or Tableau for interactive maps and bubble charts.\n\n```python\nimport pandas as pd\nimport plotly.express as px\n\n# Bubble chart: studies by disease and year\nfig = px.scatter(df, x='year', y='disease', size='n_studies',\n                 color='study_design', hover_data=['ai_method'])\nfig.update_layout(template='plotly_dark')\n```",
+      "software_notes": {
+        "overview": "**Screening**: Covidence, Rayyan, or DistillerSR.\n\n**Data charting**: Microsoft Excel or Google Sheets with drop-down menus for standardized fields.\n\n**Visualization**: Plotly or Tableau for interactive maps and bubble charts.",
+        "data_structure": {
+          "unit": "study",
+          "long_format": false,
+          "long_format_note": "",
+          "variables": [
+            {
+              "name": "study_id",
+              "type": "id",
+              "role": "identifier",
+              "description": ""
+            },
+            {
+              "name": "author_year",
+              "type": "text",
+              "role": "auxiliary",
+              "description": ""
+            },
+            {
+              "name": "study_design",
+              "type": "categorical",
+              "role": "covariate",
+              "description": ""
+            },
+            {
+              "name": "disease",
+              "type": "categorical",
+              "role": "covariate",
+              "description": ""
+            },
+            {
+              "name": "ai_method",
+              "type": "categorical",
+              "role": "exposure",
+              "description": ""
+            },
+            {
+              "name": "country",
+              "type": "categorical",
+              "role": "covariate",
+              "description": ""
+            },
+            {
+              "name": "sample_size",
+              "type": "count",
+              "role": "covariate",
+              "description": ""
+            },
+            {
+              "name": "outcome",
+              "type": "text",
+              "role": "outcome",
+              "description": ""
+            },
+            {
+              "name": "validation_type",
+              "type": "categorical",
+              "role": "covariate",
+              "description": ""
+            },
+            {
+              "name": "implementation_barriers",
+              "type": "text",
+              "role": "outcome",
+              "description": ""
+            }
+          ]
+        },
+        "tools": [
+          {
+            "platform": "Other",
+            "packages": [
+              "Covidence",
+              "Rayyan",
+              "DistillerSR"
+            ],
+            "note": "Screening"
+          },
+          {
+            "platform": "Python",
+            "packages": [
+              "pandas",
+              "plotly"
+            ],
+            "note": "Charting and maps"
+          }
+        ],
+        "code_examples": [
+          {
+            "language": "python",
+            "caption": "Visualization",
+            "code": "import pandas as pd\nimport plotly.express as px\n\n# Bubble chart: studies by disease and year\nfig = px.scatter(df, x='year', y='disease', size='n_studies',\n                 color='study_design', hover_data=['ai_method'])\nfig.update_layout(template='plotly_dark')"
+          }
+        ],
+        "caveats": [
+          "Standardize charting fields with drop-down menus",
+          "Follow PRISMA-ScR reporting"
+        ]
+      },
       "further_reading": [
         "Arksey H, O'Malley L (2005). Scoping studies: towards a methodological framework. *International Journal of Social Research Methodology*, 8(1), 19–32.",
         "Levac D, Colquhoun H, O'Brien KK (2010). Scoping studies: advancing the methodology. *Implementation Science*, 5, 69.",
@@ -1810,7 +3231,96 @@
         "**Not reporting pilot results**: Feasibility data (even from unsuccessful pilots) is valuable for other researchers; register and publish pilot results regardless of outcome"
       ],
       "statistical_considerations": "**No hypothesis testing for efficacy**. Statistical methods focus on estimation with adequate precision:\n\n- **Recruitment rate**: Mean per month with 95% CI (Poisson or binomial)\n- **Retention**: Proportion with 95% CI (Wilson score method)\n- **SD estimates**: 95% CI around the SD (chi-square distribution)\n- **Progression criteria**: Pre-specified thresholds with traffic-light system (green/amber/red)\n\n**Sample size**: Based on precision of feasibility estimates, not power for efficacy. Rule of thumb: 30 per arm for continuous feasibility outcomes, 50+ per arm for binary feasibility outcomes with reasonable precision.\n\n**Interim analyses**: Rare in pilots; all feasibility data is analyzed at the end of the pilot period.",
-      "software_notes": "**Data structure**: Two levels — participant-level and procedural-level. Participant data: `id`, `screened`, `consented`, `baseline_complete`, `week_4`, `week_8`, `week_12`, `logins`, `adverse_events`. Procedural data: `recruitment_date`, `screen_fail_reason`, `withdrawal_reason`.\n\n**Feasibility analysis**:\n```python\nfrom statsmodels.stats.proportion import proportion_confint\n\nn_retained = 30; n_enrolled = 40\nretention = n_retained / n_enrolled\nci = proportion_confint(n_retained, n_enrolled, method='wilson')\nprint(f\"Retention: {retention:.0%} (95% CI: {ci[0]:.1%}–{ci[1]:.1%})\")\n\n# SD estimation for sample size calculation\nsd_epds = 4.2; n = 30\nci_lo_sd = sd_epds * np.sqrt((n-1) / sp_stats.chi2.ppf(0.975, n-1))\nci_hi_sd = sd_epds * np.sqrt((n-1) / sp_stats.chi2.ppf(0.025, n-1))\n```",
+      "software_notes": {
+        "overview": "",
+        "data_structure": {
+          "unit": "participant",
+          "long_format": false,
+          "long_format_note": "Two levels: participant-level rows (screening, retention, engagement) and procedural-level fields (recruitment, screen-fail and withdrawal reasons).",
+          "variables": [
+            {
+              "name": "id",
+              "type": "id",
+              "role": "identifier",
+              "description": ""
+            },
+            {
+              "name": "screened",
+              "type": "binary",
+              "role": "auxiliary",
+              "description": ""
+            },
+            {
+              "name": "consented",
+              "type": "binary",
+              "role": "auxiliary",
+              "description": ""
+            },
+            {
+              "name": "week_12",
+              "type": "binary",
+              "role": "outcome",
+              "description": "Retained at 12 weeks"
+            },
+            {
+              "name": "logins",
+              "type": "count",
+              "role": "outcome",
+              "description": "App engagement"
+            },
+            {
+              "name": "adverse_events",
+              "type": "count",
+              "role": "outcome",
+              "description": ""
+            },
+            {
+              "name": "recruitment_date",
+              "type": "date",
+              "role": "auxiliary",
+              "description": ""
+            },
+            {
+              "name": "screen_fail_reason",
+              "type": "categorical",
+              "role": "auxiliary",
+              "description": ""
+            },
+            {
+              "name": "withdrawal_reason",
+              "type": "categorical",
+              "role": "auxiliary",
+              "description": ""
+            }
+          ]
+        },
+        "tools": [
+          {
+            "platform": "Python",
+            "packages": [
+              "statsmodels",
+              "scipy"
+            ]
+          },
+          {
+            "platform": "R",
+            "packages": [
+              "binom"
+            ]
+          }
+        ],
+        "code_examples": [
+          {
+            "language": "python",
+            "caption": "Feasibility analysis",
+            "code": "from statsmodels.stats.proportion import proportion_confint\n\nn_retained = 30; n_enrolled = 40\nretention = n_retained / n_enrolled\nci = proportion_confint(n_retained, n_enrolled, method='wilson')\nprint(f\"Retention: {retention:.0%} (95% CI: {ci[0]:.1%}–{ci[1]:.1%})\")\n\n# SD estimation for sample size calculation\nsd_epds = 4.2; n = 30\nci_lo_sd = sd_epds * np.sqrt((n-1) / sp_stats.chi2.ppf(0.975, n-1))\nci_hi_sd = sd_epds * np.sqrt((n-1) / sp_stats.chi2.ppf(0.025, n-1))"
+          }
+        ],
+        "caveats": [
+          "Pre-specify progression criteria with traffic-light thresholds",
+          "Report feasibility outcomes with confidence intervals, not hypothesis tests"
+        ]
+      },
       "further_reading": [
         "Eldridge SM et al. (2016). CONSORT 2010 statement: extension to randomised pilot and feasibility trials. *BMJ*, 355, i5239.",
         "Thabane L et al. (2010). A tutorial on pilot studies: the what, why and how. *BMC Medical Research Methodology*, 10, 1.",
@@ -1908,7 +3418,91 @@
         "**Simpson's paradox**: The direction of association may reverse when aggregate data is disaggregated to the individual level"
       ],
       "statistical_considerations": "**Primary analysis**: Poisson regression for rates, linear regression for continuous outcomes, logistic regression for proportions — all at the aggregate level.\n\n**Effect measures**: Rate ratios, prevalence differences, or correlation coefficients.\n\n**Fixed effects models**: Country and year fixed effects control for time-invariant country characteristics and global secular trends.\n\n**Random effects (multilevel) models**: When ecological units are nested (e.g., counties within states within countries), hierarchical models account for clustering.\n\n**Spatial regression**: When neighboring units are more similar than distant units (spatial autocorrelation), use SAR or CAR models.\n\n**Sensitivity analyses**: Change the areal unit definition, adjust for different sets of confounders, exclude influential observations.\n\n**Individual-level validation**: If individual-level data is available for a subset (e.g., a health survey within a country), conduct multilevel analysis to cross-validate ecological findings.",
-      "software_notes": "**Data structure**: One row per ecological unit per time period. `country`, `year`, `ssb_tax`, `tax_rate`, `obesity_prevalence`, `gdp_per_capita`, `urbanization`, `food_supply`.\n\n**Fixed-effects panel regression**:\n```python\nimport statsmodels.api as sm\nimport statsmodels.formula.api as smf\n\nmodel = smf.ols('obesity ~ ssb_tax + gdp + urbanization + C(country) + C(year)', data=df).fit()\n```\n\n**Multilevel model**:\n```python\nmodel = smf.mixedlm('obesity ~ ssb_tax + gdp + year', data=df,\n                    groups=df['country']).fit()\n```",
+      "software_notes": {
+        "overview": "",
+        "data_structure": {
+          "unit": "ecological unit-period",
+          "long_format": true,
+          "long_format_note": "",
+          "variables": [
+            {
+              "name": "country",
+              "type": "id",
+              "role": "identifier",
+              "description": ""
+            },
+            {
+              "name": "year",
+              "type": "date",
+              "role": "auxiliary",
+              "description": ""
+            },
+            {
+              "name": "ssb_tax",
+              "type": "binary",
+              "role": "exposure",
+              "description": "Tax in place (1/0)"
+            },
+            {
+              "name": "obesity_prevalence",
+              "type": "continuous",
+              "role": "outcome",
+              "description": ""
+            },
+            {
+              "name": "gdp_per_capita",
+              "type": "continuous",
+              "role": "covariate",
+              "description": ""
+            },
+            {
+              "name": "urbanization",
+              "type": "continuous",
+              "role": "covariate",
+              "description": ""
+            }
+          ]
+        },
+        "tools": [
+          {
+            "platform": "Python",
+            "packages": [
+              "statsmodels",
+              "linearmodels"
+            ]
+          },
+          {
+            "platform": "R",
+            "packages": [
+              "plm",
+              "lme4"
+            ]
+          },
+          {
+            "platform": "Stata",
+            "packages": [
+              "xtreg",
+              "xtmixed"
+            ]
+          }
+        ],
+        "code_examples": [
+          {
+            "language": "python",
+            "caption": "Fixed-effects panel regression",
+            "code": "import statsmodels.api as sm\nimport statsmodels.formula.api as smf\n\nmodel = smf.ols('obesity ~ ssb_tax + gdp + urbanization + C(country) + C(year)', data=df).fit()"
+          },
+          {
+            "language": "python",
+            "caption": "Multilevel model",
+            "code": "model = smf.mixedlm('obesity ~ ssb_tax + gdp + year', data=df,\n                    groups=df['country']).fit()"
+          }
+        ],
+        "caveats": [
+          "Ecological fallacy: unit-level associations need not hold at the individual level",
+          "Use panel fixed effects to control time-invariant unit confounders"
+        ]
+      },
       "further_reading": [
         "Morgenstern H (1995). Ecological studies in epidemiology: concepts, principles, and methods. *Annual Review of Public Health*, 16, 61–81.",
         "Robinson WS (1950). Ecological correlations and the behavior of individuals. *American Sociological Review*, 15(3), 351–357.",
@@ -2005,7 +3599,29 @@
         "**Lack of constructive alternatives**: Criticizing is easy; offering a better theory, method, or framework is the real contribution"
       ],
       "statistical_considerations": "**No statistical analysis** is expected or appropriate in a critical review.\n\nThe critical review may include **methodological quality counts** (e.g., 'of 15 studies, only 3 used blinding, 2 had adequate sample sizes, and 1 used a validated outcome measure') as part of the critique.\n\nThe emphasis is on **qualitative assessment** of study design, internal validity, and the gap between claims and evidence.",
-      "software_notes": "**No software** is specific to critical reviews. Reference management (Zotero, EndNote) and writing tools are the primary aids.\n\n**No analysis code** is typically provided.",
+      "software_notes": {
+        "overview": "**No software** is specific to critical reviews. Reference management (Zotero, EndNote) and writing tools are the primary aids.\n\n**No analysis code** is typically provided.",
+        "data_structure": {
+          "unit": "reference",
+          "long_format": false,
+          "long_format_note": "",
+          "variables": []
+        },
+        "tools": [
+          {
+            "platform": "Other",
+            "packages": [
+              "Zotero",
+              "EndNote"
+            ],
+            "note": "Reference management only"
+          }
+        ],
+        "code_examples": [],
+        "caveats": [
+          "State the appraisal criteria (e.g., CASP, AMSTAR) explicitly"
+        ]
+      },
       "further_reading": [
         "Jesson J, Matheson L, Lacey FM (2011). *Doing Your Literature Review: Traditional and Systematic Techniques*. Sage.",
         "Grant MJ, Booth A (2009). A typology of reviews: an analysis of 14 review types and associated methodologies. *Health Information & Libraries Journal*, 26(2), 91–108.",
@@ -2096,7 +3712,32 @@
         "**Rapid obsolescence**: The review itself becomes outdated quickly; some journals now publish 'living' SOTA reviews that are regularly updated"
       ],
       "statistical_considerations": "**No novel statistical analysis** — the SOTA review synthesizes published statistics.\n\nWhen recent meta-analyses are available, report their pooled estimates:\n- 'The most recent meta-analysis of 8 RCTs found an RR = 1.28 (95% CI: 1.15–1.42)'\n\n**Descriptive statistics** of the recent literature may be helpful:\n- Number of studies per year (showing acceleration)\n- Geographic distribution of recent studies\n- Study design types (showing methodological evolution)\n\n**Network visualization**: Co-citation networks to show which recent papers are most influential in the field.\n\n**Bibliometric indicators**: Altmetric scores, citation rates (with caveats about their limitations).",
-      "software_notes": "**No dedicated software**. Reference management and writing tools.\n\n**Citation analysis** tools for identifying influential recent papers:\n- Google Scholar (sort by date, view highly cited)\n- Web of Science / Scopus (citation alerts)\n- PubMed (sort by publication date, filter by article type)\n- Semantic Scholar (AI-enhanced literature discovery)\n\n**No analysis code** is typically required.",
+      "software_notes": {
+        "overview": "**No dedicated software**. Reference management and writing tools.\n\n**Citation analysis** tools for identifying influential recent papers:\n\n- Google Scholar (sort by date, view highly cited)\n\n- Web of Science / Scopus (citation alerts)\n\n- PubMed (sort by publication date, filter by article type)\n\n- Semantic Scholar (AI-enhanced literature discovery)\n\n**No analysis code** is typically required.",
+        "data_structure": {
+          "unit": "reference",
+          "long_format": false,
+          "long_format_note": "",
+          "variables": []
+        },
+        "tools": [
+          {
+            "platform": "Other",
+            "packages": [
+              "Google Scholar",
+              "Web of Science",
+              "Scopus",
+              "PubMed",
+              "Semantic Scholar"
+            ],
+            "note": "Citation and literature discovery"
+          }
+        ],
+        "code_examples": [],
+        "caveats": [
+          "Define the time window and inclusion criteria for 'current' evidence"
+        ]
+      },
       "further_reading": [
         "Grant MJ, Booth A (2009). A typology of reviews: an analysis of 14 review types and associated methodologies. *Health Information & Libraries Journal*, 26(2), 91–108.",
         "Ioannidis JPA (2005). Why most published research findings are false. *PLoS Medicine*, 2(8), e124.",
@@ -2126,7 +3767,61 @@
         "Treatment of screen-detected disease improves outcomes relative to clinically detected disease"
       ],
       "statistical_considerations": "Predictive values are **prevalence-dependent**: PPV rises and the false-positive burden falls as prevalence increases. Evaluate the incremental detection rate against the added false-positive rate and cost. Interpret survival-type endpoints with lead-time, length-time and overdiagnosis in mind; use interval-cancer rates and population mortality (not stage-specific survival) as definitive endpoints.",
-      "software_notes": "Represent screening counts in a 2x2 table (diseased/non-diseased vs positive/negative), then compute predictive values from sensitivity, specificity and prevalence. In R use `epiR::epi.tests`; in Python apply the same 2x2 formulas. Model programme evaluation with incidence, interval-cancer and mortality rates across screening rounds.",
+      "software_notes": {
+        "overview": "Represent screening counts in a 2x2 table (diseased/non-diseased vs positive/negative), then compute predictive values from sensitivity, specificity and prevalence. In R use `epiR::epi.tests`; in Python apply the same 2x2 formulas. Model programme evaluation with incidence, interval-cancer and mortality rates across screening rounds.",
+        "data_structure": {
+          "unit": "participant",
+          "long_format": false,
+          "long_format_note": "",
+          "variables": [
+            {
+              "name": "id",
+              "type": "id",
+              "role": "identifier",
+              "description": ""
+            },
+            {
+              "name": "disease_status",
+              "type": "binary",
+              "role": "outcome",
+              "description": "Diseased (1/0)"
+            },
+            {
+              "name": "test_result",
+              "type": "binary",
+              "role": "exposure",
+              "description": "Positive (1/0)"
+            },
+            {
+              "name": "prevalence",
+              "type": "continuous",
+              "role": "auxiliary",
+              "description": "Programme prevalence"
+            }
+          ]
+        },
+        "tools": [
+          {
+            "platform": "R",
+            "packages": [
+              "epiR"
+            ],
+            "note": "epi.tests computes predictive values"
+          },
+          {
+            "platform": "Python",
+            "packages": [
+              "numpy"
+            ],
+            "note": "Direct 2x2 formulas"
+          }
+        ],
+        "code_examples": [],
+        "caveats": [
+          "Watch for lead-time and length-time bias in screening outcomes",
+          "Evaluate programme metrics across screening rounds (interval cancers, mortality)"
+        ]
+      },
       "worked_example": "A breast-screening programme reports **sensitivity 0.85**, **specificity 0.95**, and a population **prevalence of 0.05 (5%)**. \n\nPPV = (0.85 x 0.05) / ((0.85 x 0.05) + (1-0.95) x (1-0.05)) = 0.0425 / (0.0425 + 0.0475) = **0.47**. \n\nSo even with 95% specificity, only about **47% of screen positives are true cases** at 5% prevalence; the other 53% are false positives needing follow-up. NPV is near 99%.",
       "pitfalls": [
         "Ignoring the effect of low prevalence on PPV — sensitivity/specificity alone are misleading for screening",
@@ -2216,7 +3911,63 @@
         "A decision-analytic model or extrapolation beyond the trial is structurally sound"
       ],
       "statistical_considerations": "The **ICER = ΔC / ΔQ** is a ratio and is reported with uncertainty (cost-effectiveness acceptability curves). **NMB = (ΔQ λ) − ΔC** is preferred for decision-making because a strategy with higher NMB is always preferred and avoids ratio pathologies. Discount future costs and QALYs, and conduct **probabilistic sensitivity analysis** over parameter uncertainty.",
-      "software_notes": "Pair parameter distributions for probabilistic sensitivity analysis. In R use `hesim` or `dampack` for CEACs; in Python build the Markov model with NumPy and resample parameters. Conduct one-way and probabilistic sensitivity analysis and report results on the cost-effectiveness plane.",
+      "software_notes": {
+        "overview": "Pair parameter distributions for probabilistic sensitivity analysis. In R use `hesim` or `dampack` for CEACs; in Python build the Markov model with NumPy and resample parameters. Conduct one-way and probabilistic sensitivity analysis and report results on the cost-effectiveness plane.",
+        "data_structure": {
+          "unit": "participant / simulation iteration",
+          "long_format": false,
+          "long_format_note": "",
+          "variables": [
+            {
+              "name": "cost",
+              "type": "continuous",
+              "role": "outcome",
+              "description": "Total per-strategy cost"
+            },
+            {
+              "name": "qalys",
+              "type": "continuous",
+              "role": "outcome",
+              "description": "Total per-strategy QALYs"
+            },
+            {
+              "name": "strategy",
+              "type": "categorical",
+              "role": "exposure",
+              "description": "New intervention / comparator"
+            },
+            {
+              "name": "psa_iteration",
+              "type": "id",
+              "role": "auxiliary",
+              "description": "Probabilistic sensitivity analysis draw"
+            }
+          ]
+        },
+        "tools": [
+          {
+            "platform": "R",
+            "packages": [
+              "hesim",
+              "dampack"
+            ],
+            "note": "CEACs and PSA"
+          },
+          {
+            "platform": "Python",
+            "packages": [
+              "numpy",
+              "scipy"
+            ],
+            "note": "Markov cohort with resampling"
+          }
+        ],
+        "code_examples": [],
+        "caveats": [
+          "Discount costs and outcomes consistently",
+          "Report the cost-effectiveness plane and acceptability curve, not just the point ICER"
+        ]
+      },
       "worked_example": "A new drug costs **120k** and produces **8.5 QALYs**; the control costs **60k** and produces **6.0 QALYs**. \n\nICER = (120 − 60) / (8.5 − 6.0) = 60 / 2.5 = **24,000 per QALY**. \n\nAt a threshold of 50,000 per QALY, NMB = (2.5 x 50) − 60 = **+65k > 0**; the new drug is cost-effective because its ICER lies below the threshold.",
       "pitfalls": [
         "Reporting ICER without its uncertainty (cost-effectiveness acceptability curve)",
@@ -2306,7 +4057,54 @@
         "The outcome is **repeatable and sensitive** to the treatment difference"
       ],
       "statistical_considerations": "Each pair yields a within-patient difference; the **paired t-test** evaluates whether the mean difference differs from zero. Report the mean difference d-bar, its standard error, and a confidence interval rather than relying solely on a p-value. Pooling across several N-of-1 trials (as in aggregate N-of-1 studies) improves precision and external validity.",
-      "software_notes": "Use a paired t-test on the within-patient differences: in R `t.test(diff)`; in Python `scipy.stats.ttest_rel` on the paired outcomes. For small k, consider a sign or randomization test, and report a within-patient effect size.",
+      "software_notes": {
+        "overview": "Use a paired t-test on the within-patient differences: in R `t.test(diff)`; in Python `scipy.stats.ttest_rel` on the paired outcomes. For small k, consider a sign or randomization test, and report a within-patient effect size.",
+        "data_structure": {
+          "unit": "treatment period",
+          "long_format": true,
+          "long_format_note": "",
+          "variables": [
+            {
+              "name": "period",
+              "type": "categorical",
+              "role": "auxiliary",
+              "description": ""
+            },
+            {
+              "name": "treatment",
+              "type": "categorical",
+              "role": "exposure",
+              "description": "Active / placebo"
+            },
+            {
+              "name": "outcome",
+              "type": "continuous",
+              "role": "outcome",
+              "description": "Symptom score"
+            }
+          ]
+        },
+        "tools": [
+          {
+            "platform": "Python",
+            "packages": [
+              "scipy"
+            ]
+          },
+          {
+            "platform": "R",
+            "packages": [
+              "t.test"
+            ],
+            "note": "Paired t-test on differences"
+          }
+        ],
+        "code_examples": [],
+        "caveats": [
+          "Use randomization tests when k is small",
+          "Report a within-patient effect size and its CI"
+        ]
+      },
       "worked_example": "A patient with chronic pain completes **10 pairs** comparing active treatment with placebo. Mean within-patient difference = **1.5** points; SD = **2.1**. \n\nSE = 2.1 / sqrt(10) = 0.66; t = 1.5 / 0.66 = **2.27**. \n\nWith 9 degrees of freedom the two-sided p-value is about **0.05**, providing modest evidence that this patient benefits from the active treatment.",
       "pitfalls": [
         "Inadequate washout producing carryover that mimics a treatment effect",
@@ -2395,7 +4193,61 @@
         "Exposure can be recalled or recorded **accurately** for short windows"
       ],
       "statistical_considerations": "Data are summarized in **discordant pairs**: count b (exposed only in the hazard period) and c (exposed only in a control period). The conditional **matched-pairs odds ratio is b/c**, and SE(ln OR) = sqrt(1/b + 1/c). With multiple control periods use conditional logistic regression or Mantel–Haenszel-type estimators.",
-      "software_notes": "Enter the discordant-pair counts b and c. The OR = b/c and its log standard error sqrt(1/b + 1/c) give the 95% CI. For multiple control windows, use conditional logistic regression in R (`survival::clogit`) or Python (`statsmodels` discrete choice).",
+      "software_notes": {
+        "overview": "Enter the discordant-pair counts b and c. The OR = b/c and its log standard error sqrt(1/b + 1/c) give the 95% CI. For multiple control windows, use conditional logistic regression in R (`survival::clogit`) or Python (`statsmodels` discrete choice).",
+        "data_structure": {
+          "unit": "participant-window",
+          "long_format": true,
+          "long_format_note": "",
+          "variables": [
+            {
+              "name": "id",
+              "type": "id",
+              "role": "identifier",
+              "description": ""
+            },
+            {
+              "name": "window",
+              "type": "categorical",
+              "role": "auxiliary",
+              "description": "Hazard / control window"
+            },
+            {
+              "name": "exposed",
+              "type": "binary",
+              "role": "exposure",
+              "description": ""
+            },
+            {
+              "name": "event",
+              "type": "binary",
+              "role": "outcome",
+              "description": ""
+            }
+          ]
+        },
+        "tools": [
+          {
+            "platform": "Python",
+            "packages": [
+              "statsmodels"
+            ],
+            "note": "Conditional logistic regression"
+          },
+          {
+            "platform": "R",
+            "packages": [
+              "survival"
+            ],
+            "note": "clogit for multiple windows"
+          }
+        ],
+        "code_examples": [],
+        "caveats": [
+          "Use control windows close in time to the hazard window",
+          "Beware of time-varying confounding (e.g., transient illness)"
+        ]
+      },
       "worked_example": "A study asks whether heavy physical exertion triggers myocardial infarction. Counts: **b = 40** cases exposed only during the hazard period and **c = 20** exposed only during a control period. \n\nOR = 40 / 20 = **2.0**. SE(ln OR) = sqrt(1/40 + 1/20) = 0.274. \n\n95% CI ≈ **e^(ln 2 ± 1.96 x 0.274) = (1.17, 3.42)**, indicating heavy exertion roughly doubles the odds of MI in the triggering window.",
       "pitfalls": [
         "Carryover of the exposure into control periods, biasing the OR toward the null",
@@ -2486,7 +4338,68 @@
         "No important **effect-modifying** differences across the comparisons"
       ],
       "statistical_considerations": "The **Bucher (indirect) method** gives, on the log scale, ln OR(AB) = ln OR(AC) − ln OR(BC), with variance SE² = SE(AC)² + SE(BC)². A full NMA fits a single model across the whole network, allowing ranking (SUCRA) and handling of multi-arm trials; report the between-study heterogeneity and assess consistency.",
-      "software_notes": "In R use `netmeta` (frequentist, including Bucher adjustment) or `gemtc` (Bayesian JAGS). In Python, Bayesian packages such as PyMC can fit a network model. Always report heterogeneity and inconsistency diagnostics.",
+      "software_notes": {
+        "overview": "In R use `netmeta` (frequentist, including Bucher adjustment) or `gemtc` (Bayesian JAGS). In Python, Bayesian packages such as PyMC can fit a network model. Always report heterogeneity and inconsistency diagnostics.",
+        "data_structure": {
+          "unit": "trial arm comparison",
+          "long_format": false,
+          "long_format_note": "",
+          "variables": [
+            {
+              "name": "study",
+              "type": "id",
+              "role": "identifier",
+              "description": ""
+            },
+            {
+              "name": "treatment",
+              "type": "categorical",
+              "role": "exposure",
+              "description": ""
+            },
+            {
+              "name": "comparator",
+              "type": "categorical",
+              "role": "exposure",
+              "description": ""
+            },
+            {
+              "name": "log_or",
+              "type": "continuous",
+              "role": "outcome",
+              "description": "Trial-level effect"
+            },
+            {
+              "name": "se",
+              "type": "continuous",
+              "role": "auxiliary",
+              "description": ""
+            }
+          ]
+        },
+        "tools": [
+          {
+            "platform": "R",
+            "packages": [
+              "netmeta",
+              "gemtc"
+            ],
+            "note": "Frequentist or Bayesian (JAGS)"
+          },
+          {
+            "platform": "Python",
+            "packages": [
+              "PyMC"
+            ],
+            "note": "Bayesian network models"
+          }
+        ],
+        "code_examples": [],
+        "caveats": [
+          "Assess consistency between direct and indirect evidence (node-splitting)",
+          "Report heterogeneity and inconsistency diagnostics"
+        ]
+      },
       "worked_example": "Treatment A vs C: ln OR = 0.405 (OR 1.5). Treatment B vs C: ln OR = −0.223 (OR 0.8). \n\nIndirect ln OR(A vs B) = 0.405 − (−0.223) = 0.628, so **OR(A vs B) = e^0.628 = 1.87**. \n\nA full network meta-analysis would also pool the direct estimates and assess consistency before using the indirect comparison.",
       "pitfalls": [
         "Breaching transitivity/consistency and reporting biased indirect effects",
@@ -2570,7 +4483,75 @@
         "Stable composition of the groups (no differential migration/attrition)"
       ],
       "statistical_considerations": "The canonical estimator is δ = (Y-bar_T,post − Y-bar_T,pre) − (Y-bar_C,post − Y-bar_C,pre), obtained from an interaction term in a two-way fixed-effects (group × time) regression. Use **clustered standard errors** at the treatment-unit level and test parallel pre-trends; consider event-study plots and robustness to staggered adoption.",
-      "software_notes": "Enter the pre/post means for the treated and comparison groups. DiD = change_treated − change_comparison. For inference use regression with group and time fixed effects and cluster-robust standard errors (R: `fixest`/`did`; Python: `linearmodels` or `statsmodels`).",
+      "software_notes": {
+        "overview": "Enter the pre/post means for the treated and comparison groups. DiD = change_treated − change_comparison. For inference use regression with group and time fixed effects and cluster-robust standard errors (R: `fixest`/`did`; Python: `linearmodels` or `statsmodels`).",
+        "data_structure": {
+          "unit": "unit-period",
+          "long_format": true,
+          "long_format_note": "",
+          "variables": [
+            {
+              "name": "unit_id",
+              "type": "id",
+              "role": "identifier",
+              "description": ""
+            },
+            {
+              "name": "time",
+              "type": "date",
+              "role": "auxiliary",
+              "description": ""
+            },
+            {
+              "name": "treated",
+              "type": "binary",
+              "role": "exposure",
+              "description": "Treatment group (1/0)"
+            },
+            {
+              "name": "post",
+              "type": "binary",
+              "role": "auxiliary",
+              "description": "Post-period (1/0)"
+            },
+            {
+              "name": "outcome",
+              "type": "continuous",
+              "role": "outcome",
+              "description": ""
+            }
+          ]
+        },
+        "tools": [
+          {
+            "platform": "Python",
+            "packages": [
+              "linearmodels",
+              "statsmodels"
+            ],
+            "note": "Two-way fixed effects"
+          },
+          {
+            "platform": "R",
+            "packages": [
+              "fixest",
+              "did"
+            ]
+          },
+          {
+            "platform": "Stata",
+            "packages": [
+              "reghdfe",
+              "didregress"
+            ]
+          }
+        ],
+        "code_examples": [],
+        "caveats": [
+          "Assess parallel pre-trends graphically and with placebo tests",
+          "Use cluster-robust standard errors at the treatment unit level"
+        ]
+      },
       "worked_example": "A state raises the minimum wage. Mean outcome: treated pre = 50, treated post = 62; comparison pre = 50, comparison post = 52. \n\nChange in treated = +12; change in comparison = +2. \n\nDiD = 12 − 2 = **+10 percentage points**, the intervention's estimated effect after removing the common +2 trend.",
       "pitfalls": [
         "Violating parallel pre-trends and attributing differential trends to the treatment",
@@ -2661,7 +4642,67 @@
         "The **time horizon** is long enough to capture all relevant costs and effects"
       ],
       "statistical_considerations": "The state vector updates as newstate = oldstate × P, with total QALYs = Σ (utility × alive) and cost = Σ (cost × alive) over cycles. Discount future outcomes, convert rates to probabilities for the cycle length (p = 1 − e^(−rt)), and run **probabilistic sensitivity analysis** to propagate parameter uncertainty. Use half-cycle correction where appropriate.",
-      "software_notes": "Implement as a matrix or microsimulation. In R use `heemod`/`hesim`; in Python use NumPy to iterate the state vector, then resample parameters for PSA. Report discounted QALYs, cost, and ICER with an acceptability curve.",
+      "software_notes": {
+        "overview": "Implement as a matrix or microsimulation. In R use `heemod`/`hesim`; in Python use NumPy to iterate the state vector, then resample parameters for PSA. Report discounted QALYs, cost, and ICER with an acceptability curve.",
+        "data_structure": {
+          "unit": "cohort / simulation cycle",
+          "long_format": true,
+          "long_format_note": "",
+          "variables": [
+            {
+              "name": "state",
+              "type": "categorical",
+              "role": "outcome",
+              "description": "Well / diseased / dead"
+            },
+            {
+              "name": "p_transition",
+              "type": "continuous",
+              "role": "auxiliary",
+              "description": "Transition probabilities"
+            },
+            {
+              "name": "utility",
+              "type": "continuous",
+              "role": "auxiliary",
+              "description": ""
+            },
+            {
+              "name": "cost",
+              "type": "continuous",
+              "role": "auxiliary",
+              "description": ""
+            },
+            {
+              "name": "cycle",
+              "type": "count",
+              "role": "auxiliary",
+              "description": ""
+            }
+          ]
+        },
+        "tools": [
+          {
+            "platform": "R",
+            "packages": [
+              "heemod",
+              "hesim"
+            ]
+          },
+          {
+            "platform": "Python",
+            "packages": [
+              "numpy"
+            ],
+            "note": "Iterate the state vector; resample for PSA"
+          }
+        ],
+        "code_examples": [],
+        "caveats": [
+          "Discount future costs and QALYs",
+          "Run probabilistic sensitivity analysis; report an acceptability curve"
+        ]
+      },
       "worked_example": "A cohort starts **100% well**. Each annual cycle: 10% of well become diseased and 2% die; of diseased, 15% recover to well and 5% die; utilities 1.0 (well) and 0.6 (diseased); costs 5 and 20 per cycle. `cycles = 20`. \n\nThe widget iterates the state vector monthly-averaged per cycle and accumulates total QALYs, total cost, mean alive-per-cycle (survival), and the proportion dead. Run a probabilistic version for decision-making.",
       "pitfalls": [
         "Using a cycle length inconsistent with the transition probabilities",
@@ -2751,7 +4792,64 @@
         "The platform uses a **shared control** with pre-defined arm-selection rules"
       ],
       "statistical_considerations": "Interim analyses use **group-sequential boundaries** or **error-spending functions** (e.g., O’Brien–Fleming, alpha spending) to preserve overall type-I error. Response-adaptive randomization changes allocation ratios toward promising arms and requires special estimators. Operating characteristics (power, error rates, bias) are established by **simulation** rather than a single closed-form formula.",
-      "software_notes": "No single formula applies; use dedicated platforms. In R, `rpact` and `gsDesign` implement group-sequential designs; `adaptTest` and `escalation`/`pocrm` cover response-adaptive and phase I designs. Establish operating characteristics by Monte Carlo simulation.",
+      "software_notes": {
+        "overview": "No single formula applies; use dedicated platforms. In R, `rpact` and `gsDesign` implement group-sequential designs; `adaptTest` and `escalation`/`pocrm` cover response-adaptive and phase I designs. Establish operating characteristics by Monte Carlo simulation.",
+        "data_structure": {
+          "unit": "participant",
+          "long_format": false,
+          "long_format_note": "",
+          "variables": [
+            {
+              "name": "id",
+              "type": "id",
+              "role": "identifier",
+              "description": ""
+            },
+            {
+              "name": "arm",
+              "type": "categorical",
+              "role": "exposure",
+              "description": "Platform arm"
+            },
+            {
+              "name": "outcome",
+              "type": "mixed",
+              "role": "outcome",
+              "description": ""
+            },
+            {
+              "name": "interim_look",
+              "type": "categorical",
+              "role": "auxiliary",
+              "description": ""
+            }
+          ]
+        },
+        "tools": [
+          {
+            "platform": "R",
+            "packages": [
+              "rpact",
+              "gsDesign",
+              "adaptTest",
+              "pocrm"
+            ],
+            "note": "Group-sequential and response-adaptive designs"
+          },
+          {
+            "platform": "Python",
+            "packages": [
+              "numpy"
+            ],
+            "note": "Monte Carlo simulation of operating characteristics"
+          }
+        ],
+        "code_examples": [],
+        "caveats": [
+          "Pre-specify all adaptation rules and alpha-spending in the protocol",
+          "Establish operating characteristics by simulation, not a closed-form test"
+        ]
+      },
       "worked_example": "A platform trial enrolls a shared control and adds/drops experimental arms as data accrue. The primary analysis uses an **O’Brien–Fleming alpha-spending** boundary with 3 planned interim looks. Because stopping rules, allocation ratios, and arm set are all adaptive, the trial has **no single outcome formula** — its validity is established by simulating the whole adaptive procedure under the protocol's pre-specified rules.",
       "pitfalls": [
         "Post-hoc (unplanned) adaptations that inflate type-I error",

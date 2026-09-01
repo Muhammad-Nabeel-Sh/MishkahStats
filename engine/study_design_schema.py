@@ -41,6 +41,55 @@ class ReportingGuideline(BaseModel):
     key_items: List[str] = Field(default_factory=list)
 
 
+# ---------------------------------------------------------------------------
+# Structured software notes
+# ---------------------------------------------------------------------------
+
+
+class DataVariable(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    name: str
+    type: str = ""  # id | categorical | binary | count | continuous | date
+    role: str = ""  # identifier | exposure | outcome | covariate | weight | auxiliary
+    description: str = ""
+
+
+class DataStructure(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    unit: str = "participant"  # what one row represents
+    long_format: bool = False  # True when one row is a person-period
+    long_format_note: str = ""
+    variables: List[DataVariable] = Field(default_factory=list)
+
+
+class ToolEntry(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    platform: str = ""  # R | Python | Stata | SPSS | Jamovi | Other
+    packages: List[str] = Field(default_factory=list)
+    note: str = ""
+
+
+class CodeExample(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    language: str = ""  # python | r | stata | ...
+    caption: str = ""
+    code: str = ""
+
+
+class SoftwareNotes(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    overview: str = ""
+    data_structure: DataStructure = Field(default_factory=DataStructure)
+    tools: List[ToolEntry] = Field(default_factory=list)
+    code_examples: List[CodeExample] = Field(default_factory=list)
+    caveats: List[str] = Field(default_factory=list)
+
+
 class DesignSections(BaseModel):
     model_config = ConfigDict(extra="allow")
 
@@ -49,12 +98,21 @@ class DesignSections(BaseModel):
     causal_inference: str = ""
     assumptions: List[str] = Field(default_factory=list)
     statistical_considerations: str = ""
-    software_notes: str = ""
+    software_notes: SoftwareNotes = Field(default_factory=SoftwareNotes)
     worked_example: str = ""
     pitfalls: List[str] = Field(default_factory=list)
     further_reading: List[str] = Field(default_factory=list)
     reporting_guideline: Optional[ReportingGuideline] = None
     bias_profile: Dict[str, BiasEntry] = Field(default_factory=dict)
+
+    @field_validator("software_notes", mode="before")
+    @classmethod
+    def _coerce_legacy_string(cls, v: Any) -> Any:
+        # tolerate legacy plain-string software notes by treating them
+        # as the overview paragraph
+        if isinstance(v, str):
+            return {"overview": v}
+        return v
 
 
 # ---------------------------------------------------------------------------

@@ -836,7 +836,88 @@
           <details class="card">
             <summary>Software Notes & Data Structure</summary>
             <div style="padding:10px 0;">
-              <RichText text={s.software_notes || ""} />
+              {#if typeof s.software_notes === "string"}
+                <RichText text={s.software_notes} />
+              {:else}
+                {@const sn = s.software_notes ?? {}}
+                {#if sn.overview}
+                  <RichText text={sn.overview} />
+                {/if}
+
+                {#if sn.data_structure?.variables?.length}
+                  <div class="sn-block">
+                    <h4 class="sec-title">Data Structure</h4>
+                    <p class="hint">
+                      Unit of analysis: <strong>{sn.data_structure.unit}</strong>
+                      {sn.data_structure.long_format
+                        ? " (long format — one row per period)"
+                        : " (one row per subject)"}
+                    </p>
+                    {#if sn.data_structure.long_format_note}
+                      <p class="hint">{sn.data_structure.long_format_note}</p>
+                    {/if}
+                    <table class="block-table">
+                      <thead>
+                        <tr>
+                          <th>Variable</th>
+                          <th>Type</th>
+                          <th>Role</th>
+                          <th>Description</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {#each sn.data_structure.variables as v}
+                          <tr>
+                            <td><code>{v.name}</code></td>
+                            <td>{v.type}</td>
+                            <td>{v.role}</td>
+                            <td>{v.description}</td>
+                          </tr>
+                        {/each}
+                      </tbody>
+                    </table>
+                  </div>
+                {/if}
+
+                {#if sn.tools?.length}
+                  <div class="sn-block">
+                    <h4 class="sec-title">Software</h4>
+                    {#each sn.tools as t}
+                      <div class="sn-tool">
+                        <strong>{t.platform}</strong>
+                        {#if t.packages?.length}: {t.packages.join(", ")}{/if}
+                        {#if t.note}<span class="hint"> ({t.note})</span>{/if}
+                      </div>
+                    {/each}
+                  </div>
+                {/if}
+
+                {#if sn.code_examples?.length}
+                  <div class="sn-block">
+                    <h4 class="sec-title">Code Examples</h4>
+                    {#each sn.code_examples as ex}
+                      {#if ex.caption}
+                        <div class="sn-caption"><strong>{ex.caption}</strong></div>
+                      {/if}
+                      <pre><code
+                          class={ex.language ? `language-${ex.language}` : ""}
+                        >{ex.code}</code
+                        ></pre>
+                    {/each}
+                  </div>
+                {/if}
+
+                {#if sn.caveats?.length}
+                  <div class="sn-block">
+                    <h4 class="sec-title">Implementation Caveats</h4>
+                    <ul>
+                      {#each sn.caveats as caveat}
+                        <li><RichText text={caveat} /></li>
+                      {/each}
+                    </ul>
+                  </div>
+                {/if}
+              {/if}
             </div>
           </details>
         </div>
@@ -1373,6 +1454,22 @@
 
   .om-table {
     margin-top: 12px;
+  }
+
+  .sn-block {
+    margin-top: 14px;
+  }
+
+  .sn-block .sec-title {
+    margin: 0 0 6px;
+  }
+
+  .sn-tool {
+    margin: 3px 0;
+  }
+
+  .sn-caption {
+    margin: 8px 0 2px;
   }
 
   .om-heatmap {
