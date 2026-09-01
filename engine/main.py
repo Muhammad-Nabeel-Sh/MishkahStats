@@ -148,6 +148,74 @@ def create_app(data_dir=None, legacy_dir=None) -> FastAPI:
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc))
 
+    @app.get("/api/datasets/functions")
+    def datasets_functions(query: str = "", limit: int = 1500):
+        """List SQL functions available in the console (scalar/aggregate/window)."""
+        return app.state.datasets.sql_functions(query=query, limit=limit)
+
+    @app.post("/api/datasets/{dataset_id}/sql")
+    def datasets_sql(dataset_id: str, body: dict):
+        """Execute a single SELECT/CTE statement against the dataset.
+
+        The active dataset is referenced as ``{src}``; other datasets by id.
+        A checkpoint is saved first so "Undo last prep" can roll back.
+        """
+        try:
+            app.state.datasets.checkpoint(dataset_id)
+            meta = app.state.datasets.transform(
+                dataset_id, [{"op": "sql", "sql": body.get("sql") or ""}]
+            )
+            meta["head"] = app.state.datasets.window(dataset_id, limit=10, offset=0)
+            return meta
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+        except Exception as exc:  # noqa: BLE001 — DuckDB/validation errors
+            # the statement never applied — drop the checkpoint we just saved
+            app.state.datasets.discard_last_checkpoint(dataset_id)
+            raise HTTPException(status_code=400, detail=str(exc))
+
+    @app.post("/api/datasets/{dataset_id}/transform/preview")
+    def datasets_transform_preview(dataset_id: str, body: dict):
+        try:
+            return app.state.datasets.preview_transform(dataset_id, body.get("ops") or [])
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+
+    @app.post("/api/prep/preview")
+    def prep_preview(body: dict):
+        """Dry-run a Data Preparation recipe (dialog params → ops → preview)."""
+        from tests.preparation import preview_prep
+
+        dataset_id = body.get("dataset_id")
+        try:
+            return preview_prep(
+                app.state.datasets, dataset_id, body.get("test_id", ""), body.get("params") or {}
+            )
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+
+    @app.post("/api/datasets/{dataset_id}/checkpoint")
+    def datasets_checkpoint(dataset_id: str):
+        try:
+            return app.state.datasets.checkpoint(dataset_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+
+    @app.post("/api/datasets/{dataset_id}/rollback")
+    def datasets_rollback(dataset_id: str):
+        try:
+            return app.state.datasets.rollback(dataset_id)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+
     @app.post("/api/datasets/merge")
     def datasets_merge(body: dict):
         try:

@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { getJob, getLevels, getMeta, submitJob } from "../../api";
+  import { getJob, getLevels, getMeta, previewPrep, submitJob } from "../../api";
+  import type { PrepPreview } from "../../api";
   import { currentPage, runs } from "../../stores";
   import type {
     DatasetMeta,
@@ -8,7 +9,11 @@
     VariableInfo,
   } from "../../types";
 
-  let { test, datasetId }: { test: TestInfo; datasetId: string } = $props();
+  let { test, datasetId, onPrepApplied }: {
+    test: TestInfo;
+    datasetId: string;
+    onPrepApplied?: () => void;
+  } = $props();
 
   let meta = $state<DatasetMeta | null>(null);
   let levelOptions = $state<Record<string, unknown[]>>({});
@@ -17,6 +22,13 @@
   let running = $state(false);
   let elapsed = $state(0);
   let elapsedTimer: ReturnType<typeof setInterval> | null = null;
+
+  // Preparation preview flow
+  const isPrep = $derived(test.kind === "prep");
+  const previewable = $derived(test.previewable ?? true);
+  let previewing = $state(false);
+  let preview = $state<PrepPreview | null>(null);
+  let previewError = $state("");
 
   const spec = $derived(test.spec ?? { roles: [], levels: [], options: [] });
   const allFields = $derived<SpecField[]>([
@@ -38,7 +50,7 @@
         // the user picks the source variable (see onRoleChange) — the role
         // *name* is not a column name at init time.
         for (const f of [...spec.roles, ...spec.options]) {
-          if (f.kind === "variables") {
+          if (f.kind === "variables" || f.kind === "variables_multi") {
             params[f.name] = [];
           } else if (f.default !== undefined) {
             params[f.name] = f.default;
@@ -98,11 +110,16 @@
   function canRun(): boolean {
     for (const f of spec.roles) {
       const v = params[f.name];
-      if (f.kind === "variables") {
-        const min = f.min ?? 2;
+      if (f.kind === "variables" || f.kind === "variables_multi") {
+        const min = f.min ?? (f.kind === "variables" ? 2 : 1);
         if (((v as string[]) ?? []).length < min) return false;
         continue;
       }
+      if (f.required && (v === undefined || v === null || v === ""))
+        return false;
+    }
+    for (const f of spec.options) {
+      const v = params[f.name];
       if (f.required && (v === undefined || v === null || v === ""))
         return false;
     }
@@ -118,25 +135,54 @@
     }
   }
 
+  function collectParams(): Record<string, unknown> {
+    // Clear stale level values (e.g. left over from a different dataset or
+    // test) so the engine auto-picks instead of erroring.
+    for (const lf of spec.levels) {
+      const opts = levelOptions[lf.name] ?? [];
+      const v = params[lf.name];
+      if (v != null && opts.length > 0 && !opts.includes(v)) {
+        params[lf.name] = null;
+      }
+    }
+    const clean: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(params)) {
+      if (v !== undefined && v !== null && v !== "") clean[k] = v;
+    }
+    return clean;
+  }
+
+  async function doPreview() {
+    previewing = true;
+    previewError = "";
+    preview = null;
+    try {
+      const p = await previewPrep({
+        test_id: test.id,
+        dataset_id: datasetId,
+        params: collectParams(),
+      });
+      preview = p;
+      if (!p.ok) previewError = p.error ?? "Preview failed.";
+    } catch (e) {
+      previewError = String(e);
+    } finally {
+      previewing = false;
+    }
+  }
+
+  function cancelPreview() {
+    preview = null;
+    previewError = "";
+  }
+
   async function run() {
     running = true;
     elapsed = 0;
     error = "";
     elapsedTimer = setInterval(() => (elapsed += 1), 1000);
     try {
-      // Clear stale level values (e.g. left over from a different dataset or
-      // test) so the engine auto-picks instead of erroring.
-      for (const lf of spec.levels) {
-        const opts = levelOptions[lf.name] ?? [];
-        const v = params[lf.name];
-        if (v != null && opts.length > 0 && !opts.includes(v)) {
-          params[lf.name] = null;
-        }
-      }
-      const clean: Record<string, unknown> = {};
-      for (const [k, v] of Object.entries(params)) {
-        if (v !== undefined && v !== null && v !== "") clean[k] = v;
-      }
+      const clean = collectParams();
       console.log("[dialog] analyze params:", clean);
       const { job_id } = await submitJob({
         test_id: test.id,
@@ -168,6 +214,7 @@
         },
       ]);
       currentPage.set("output");
+      if (isPrep && onPrepApplied) onPrepApplied();
     } catch (e) {
       error = String(e);
     } finally {
@@ -207,7 +254,7 @@
             {/each}
           </select>
         </div>
-      {:else if f.kind === "variables"}
+      {:else if f.kind === "variables" || f.kind === "variables_multi"}
         <div>
           <label>{f.label}</label>
           <div class="var-checks">
@@ -226,6 +273,54 @@
                     )}
                 />
                 <span>{v.name}</span>
+              </label>
+            {/each}
+          </div>
+        </div>
+      {:else if f.kind === "text"}
+        <div>
+          <label for={`f-${f.name}`}>{f.label}</label>
+          {#if f.multiline}
+            <textarea
+              id={`f-${f.name}`}
+              rows="3"
+              placeholder={f.placeholder ?? ""}
+              bind:value={params[f.name] as string}
+            ></textarea>
+          {:else}
+            <input
+              id={`f-${f.name}`}
+              type="text"
+              placeholder={f.placeholder ?? ""}
+              bind:value={params[f.name] as string}
+            />
+          {/if}
+        </div>
+      {:else if f.kind === "checkbox"}
+        <div>
+          <label class="var-check" for={`f-${f.name}`}>
+            <input
+              id={`f-${f.name}`}
+              type="checkbox"
+              bind:checked={params[f.name] as boolean}
+            />
+            <span>{f.label}</span>
+          </label>
+        </div>
+      {:else if f.kind === "radio"}
+        <div>
+          <label>{f.label}</label>
+          <div class="radio-group">
+            {#each f.options ?? [] as o (o.value)}
+              <label class="var-check">
+                <input
+                  type="radio"
+                  name={`f-${f.name}`}
+                  value={o.value}
+                  checked={params[f.name] === o.value}
+                  onchange={() => (params[f.name] = o.value)}
+                />
+                <span>{o.label}</span>
               </label>
             {/each}
           </div>
@@ -259,14 +354,74 @@
     {/each}
   </div>
 
+  {#if isPrep && previewError}
+    <div class="sec sec-error" style="margin-top: 12px">{previewError}</div>
+  {/if}
+
+  {#if isPrep && preview && preview.ok}
+    <div class="preview-panel">
+      <div class="preview-delta">
+        <strong>Preview</strong> — Rows: {preview.rows_before} → {preview.rows_after}
+        · Columns: {preview.columns_before} → {preview.columns_after}
+      </div>
+      {#if preview.head}
+        <div class="preview-table-wrap">
+          <table class="preview-table">
+            <thead>
+              <tr>
+                {#each preview.head.columns as c}
+                  <th>{c}</th>
+                {/each}
+              </tr>
+            </thead>
+            <tbody>
+              {#each preview.head.rows as row, i (i)}
+                <tr>
+                  {#each row as cell, j (j)}
+                    <td>{String(cell ?? "")}</td>
+                  {/each}
+                </tr>
+              {/each}
+            </tbody>
+          </table>
+        </div>
+        <p class="preview-note">
+          Showing first {preview.head.rows.length} of {preview.head.total} rows.
+        </p>
+      {/if}
+    </div>
+  {/if}
+
   <div style="margin-top: 16px">
-    <button onclick={run} disabled={running || !canRun()}>
-      {running
-        ? elapsed < 2
-          ? "Running…"
-          : `Running… ${elapsed}s`
-        : "Run analysis"}
-    </button>
+    {#if isPrep && previewable !== false}
+      {#if preview && preview.ok}
+        <button onclick={run} disabled={running}>Apply changes</button>
+        <button class="secondary" onclick={cancelPreview} disabled={running}>Cancel</button>
+      {:else}
+        <button onclick={doPreview} disabled={previewing || !canRun()}>
+          {previewing ? "Previewing…" : "Preview changes…"}
+        </button>
+      {/if}
+    {:else if isPrep}
+      <p class="hint" style="margin-top: 4px">
+        This step has no preview — it applies to the dataset.
+      </p>
+      <button onclick={run} disabled={running || !canRun()}>
+        {running
+          ? elapsed < 2
+            ? "Applying…"
+            : `Applying… ${elapsed}s`
+          : "Apply to dataset"}
+      </button>
+    {:else}
+      <button onclick={run} disabled={running || !canRun()}>
+        {running
+          ? elapsed < 2
+            ? "Running…"
+            : `Running… ${elapsed}s`
+          : "Run analysis"}
+      </button>
+    {/if}
   </div>
 </div>
 
@@ -297,5 +452,72 @@
     gap: 5px;
     font-size: 13px;
     cursor: pointer;
+  }
+
+  .radio-group {
+    display: flex;
+    gap: 14px;
+    flex-wrap: wrap;
+    padding: 4px 0;
+  }
+
+  textarea {
+    width: 100%;
+    font-family: var(--font-mono);
+    font-size: 13px;
+    background: var(--panel2);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 6px 8px;
+    resize: vertical;
+  }
+
+  .preview-panel {
+    margin-top: 12px;
+    border: 1px solid var(--border-soft);
+    border-radius: 8px;
+    padding: 10px 12px;
+    background: rgba(20, 184, 166, 0.05);
+  }
+
+  .preview-delta {
+    font-size: 13px;
+    margin-bottom: 8px;
+  }
+
+  .preview-table-wrap {
+    overflow-x: auto;
+    max-height: 180px;
+    overflow-y: auto;
+  }
+
+  .preview-table {
+    border-collapse: collapse;
+    font-size: 12px;
+    width: 100%;
+  }
+
+  .preview-table th,
+  .preview-table td {
+    border-bottom: 1px solid var(--border-soft);
+    padding: 4px 8px;
+    text-align: left;
+    white-space: nowrap;
+  }
+
+  .preview-table th {
+    font-weight: 600;
+    color: var(--text);
+  }
+
+  .preview-note {
+    font-size: 12px;
+    color: var(--muted);
+    margin: 6px 0 0;
+  }
+
+  button.secondary {
+    margin-left: 8px;
   }
 </style>

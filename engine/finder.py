@@ -597,6 +597,29 @@ def categorize_registry(registry: dict) -> list[dict]:
     # Sub-category mapping: test_id -> sub-category name.
     # Tests not listed here fall into a default bucket for their group.
     _SUB: dict[str, str] = {
+        # ── Data Preparation ──
+        "prep_filter": "Clean & Filter",
+        "prep_select_vars": "Clean & Filter",
+        "prep_drop_vars": "Clean & Filter",
+        "prep_rename": "Clean & Filter",
+        "prep_type_convert": "Clean & Filter",
+        "prep_compute": "Transform Variables",
+        "prep_recode": "Transform Variables",
+        "prep_bin": "Transform Variables",
+        "prep_standardize": "Transform Variables",
+        "prep_scale_range": "Transform Variables",
+        "prep_math_transform": "Transform Variables",
+        "prep_rank": "Transform Variables",
+        "prep_dummy_code": "Transform Variables",
+        "prep_aggregate": "Transform Variables",
+        "prep_missing_profile": "Missing Data",
+        "prep_drop_missing": "Missing Data",
+        "prep_fill_missing": "Missing Data",
+        "prep_missing_indicator": "Missing Data",
+        "prep_sort": "Restructure",
+        "prep_merge": "Restructure",
+        "prep_split_file": "Restructure",
+        "prep_weight": "Restructure",
         # ── Compare Groups: Parametric ──
         "independent_ttest": "Parametric",
         "one_sample_ttest": "Parametric",
@@ -719,7 +742,9 @@ def categorize_registry(registry: dict) -> list[dict]:
 
     # Workflow order + sub-category order within each group.
     _WORKFLOW: list[tuple[str, list[str]]] = [
-        ("Data Preparation", []),
+        ("Data Preparation", [
+            "Clean & Filter", "Transform Variables", "Missing Data", "Restructure",
+        ]),
         ("Explore & Describe", []),
         ("Assumptions & Diagnostics", [
             "Normality", "Homogeneity", "Independence", "Linearity",

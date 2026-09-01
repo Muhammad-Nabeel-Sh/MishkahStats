@@ -118,6 +118,30 @@ from tests.misc import (
     sensitivity_specificity,
 )
 from tests.factor import factor_analysis
+from tests.preparation import (
+    prep_aggregate,
+    prep_bin,
+    prep_compute,
+    prep_drop_missing,
+    prep_drop_vars,
+    prep_dummy_code,
+    prep_fill_missing,
+    prep_filter,
+    prep_math_transform,
+    prep_merge,
+    prep_missing_indicator,
+    prep_missing_profile,
+    prep_rank,
+    prep_recode,
+    prep_rename,
+    prep_scale_range,
+    prep_select_vars,
+    prep_sort,
+    prep_split_file,
+    prep_standardize,
+    prep_type_convert,
+    prep_weight,
+)
 from tests.regression import (
     cox_regression,
     hosmer_lemeshow,
@@ -282,6 +306,25 @@ def _diag_entry(name, title, roles, options=None, run=None):
         },
         "run": run,
     }
+
+
+def _prep_entry(name, title, roles=None, options=None, run=None, previewable=True):
+    """Registry entry for a mutating Data Preparation recipe."""
+    if run is None:
+        run = globals().get(name)
+    return {
+        "name": title,
+        "category": "Data Preparation",
+        "group": "Data Preparation",
+        "kind": "prep",
+        "previewable": previewable,
+        "spec": {
+            "roles": roles or [],
+            "levels": [],
+            "options": options or [],
+        },
+        "run": run,
+    }
 PH_METHODS_BETWEEN = {
     "name": "method", "label": "Post-hoc method", "kind": "select",
     "default": "tukey_hsd",
@@ -314,6 +357,224 @@ PH_METHODS_REPEATED = {
 }
 
 TEST_REGISTRY = {
+    # ── Data Preparation ──────────────────────────────────────────────
+    "prep_filter": _prep_entry(
+        "prep_filter", "Filter Cases",
+        options=[{"name": "expr", "label": "Filter expression (SQL WHERE)",
+                  "kind": "text", "required": True,
+                  "placeholder": 'e.g. age >= 18 AND group = \'a\''}],
+    ),
+    "prep_select_vars": _prep_entry(
+        "prep_select_vars", "Select / Keep Variables",
+        roles=[{"name": "columns", "label": "Variables to keep",
+                "kind": "variables_multi", "required": True, "min": 1}],
+    ),
+    "prep_drop_vars": _prep_entry(
+        "prep_drop_vars", "Delete Variables",
+        roles=[{"name": "columns", "label": "Variables to delete",
+                "kind": "variables_multi", "required": True, "min": 1}],
+    ),
+    "prep_rename": _prep_entry(
+        "prep_rename", "Rename Variable(s)",
+        options=[{"name": "rename_map", "label": "Renames (one per line: old = new)",
+                  "kind": "text", "required": True, "multiline": True,
+                  "placeholder": "oldname = newname"}],
+    ),
+    "prep_type_convert": _prep_entry(
+        "prep_type_convert", "Change Variable Type",
+        roles=[{"name": "column", "label": "Variable", "kind": "variable",
+                "required": True}],
+        options=[{"name": "to", "label": "Convert to", "kind": "select",
+                  "default": "numeric",
+                  "options": [{"value": v, "label": v} for v in
+                              ("numeric", "text", "date", "integer", "boolean")]}],
+    ),
+    "prep_compute": _prep_entry(
+        "prep_compute", "Compute New Variable",
+        options=[
+            {"name": "column", "label": "New variable name", "kind": "text",
+             "required": True},
+            {"name": "expr", "label": "Expression (SQL)", "kind": "text",
+             "required": True, "placeholder": 'e.g. "x" + "y" or LN("x")'},
+        ],
+    ),
+    "prep_recode": _prep_entry(
+        "prep_recode", "Recode Values",
+        roles=[{"name": "column", "label": "Variable", "kind": "variable",
+                "required": True}],
+        options=[
+            {"name": "mapping", "label": "Mapping (JSON)", "kind": "text",
+             "required": True, "placeholder": '{"a": "1", "b": "2"}'},
+            {"name": "into_new", "label": "Into new variable (optional)",
+             "kind": "text"},
+        ],
+    ),
+    "prep_bin": _prep_entry(
+        "prep_bin", "Bin / Group into Intervals",
+        roles=[{"name": "column", "label": "Numeric variable", "kind": "variable",
+                "numeric": True, "required": True}],
+        options=[
+            {"name": "new_name", "label": "New variable name", "kind": "text",
+             "required": True},
+            {"name": "strategy", "label": "Bin method", "kind": "select",
+             "default": "Equal-width",
+             "options": [{"value": v, "label": v} for v in
+                         ("Equal-width", "Equal-count", "Custom cut-points")]},
+            {"name": "n", "label": "Number of bins", "kind": "number",
+             "default": 4, "min": 2, "max": 20, "step": 1},
+            {"name": "cutpoints", "label": "Cut-points (comma-separated)",
+             "kind": "text", "placeholder": "10, 20, 30"},
+            {"name": "labels", "label": "Labels (comma-separated, optional)",
+             "kind": "text", "placeholder": "low, mid, high"},
+        ],
+    ),
+    "prep_standardize": _prep_entry(
+        "prep_standardize", "Z-Score Standardize",
+        roles=[
+            {"name": "columns", "label": "Numeric variables", "kind": "variables_multi",
+             "numeric": True, "required": True, "min": 1},
+            {"name": "group_by", "label": "Within groups of (optional)",
+             "kind": "variable", "required": False},
+        ],
+    ),
+    "prep_scale_range": _prep_entry(
+        "prep_scale_range", "Rescale Range",
+        roles=[{"name": "columns", "label": "Numeric variables", "kind": "variables_multi",
+                "numeric": True, "required": True, "min": 1}],
+        options=[{"name": "to", "label": "Target range", "kind": "select",
+                  "default": "01",
+                  "options": [{"value": "01", "label": "[0, 1]"},
+                              {"value": "n1p1", "label": "[-1, 1]"}]}],
+    ),
+    "prep_math_transform": _prep_entry(
+        "prep_math_transform", "Math Transform",
+        roles=[{"name": "columns", "label": "Numeric variables", "kind": "variables_multi",
+                "numeric": True, "required": True, "min": 1}],
+        options=[
+            {"name": "fn", "label": "Transform", "kind": "select", "default": "log",
+             "options": [{"value": v, "label": v} for v in
+                         ("log", "ln", "sqrt", "square", "reciprocal", "winsorize")]},
+            {"name": "winsorize_pct", "label": "Winsorize % (per tail)",
+             "kind": "number", "default": 0.05, "min": 0.001, "max": 0.25,
+             "step": 0.01},
+        ],
+    ),
+    "prep_rank": _prep_entry(
+        "prep_rank", "Rank Cases",
+        roles=[{"name": "column", "label": "Numeric variable", "kind": "variable",
+                "numeric": True, "required": True}],
+        options=[
+            {"name": "new_name", "label": "New variable name", "kind": "text",
+             "required": True},
+            {"name": "ties", "label": "Ties", "kind": "select", "default": "mean",
+             "options": [{"value": v, "label": v} for v in ("mean", "low", "high")]},
+            {"name": "direction", "label": "Direction", "kind": "select",
+             "default": "asc",
+             "options": [{"value": "asc", "label": "Ascending"},
+                         {"value": "desc", "label": "Descending"}]},
+        ],
+    ),
+    "prep_dummy_code": _prep_entry(
+        "prep_dummy_code", "Dummy-Code Indicator Variables",
+        roles=[{"name": "column", "label": "Categorical variable", "kind": "variable",
+                "required": True}],
+        options=[
+            {"name": "prefix", "label": "Variable prefix", "kind": "text"},
+            {"name": "reference", "label": "Reference category (optional)",
+             "kind": "text"},
+        ],
+    ),
+    "prep_aggregate": _prep_entry(
+        "prep_aggregate", "Aggregate (Group Summary)",
+        roles=[
+            {"name": "group_by", "label": "Break variable(s)", "kind": "variables_multi",
+             "required": True, "min": 1},
+            {"name": "column", "label": "Target variable", "kind": "variable",
+             "numeric": True, "required": True},
+        ],
+        options=[
+            {"name": "statistic", "label": "Statistic", "kind": "select",
+             "default": "mean",
+             "options": [{"value": v, "label": v} for v in
+                         ("mean", "sum", "count", "sd", "median", "min", "max")]},
+            {"name": "new_dataset_name", "label": "New dataset name (optional)",
+             "kind": "text"},
+        ],
+    ),
+    "prep_missing_profile": {
+        "name": "Missing Values Report",
+        "category": "Data Preparation",
+        "group": "Data Preparation",
+        "kind": "dataset",
+        "spec": {
+            "roles": [{"name": "columns", "label": "Variables (all if empty)",
+                       "kind": "variables_multi", "required": False}],
+            "levels": [],
+            "options": [],
+        },
+        "run": prep_missing_profile,
+    },
+    "prep_drop_missing": _prep_entry(
+        "prep_drop_missing", "Drop Cases with Missing",
+        roles=[{"name": "columns", "label": "Variables", "kind": "variables_multi",
+                "required": True, "min": 1}],
+        options=[{"name": "mode", "label": "Scope", "kind": "select", "default": "any",
+                  "options": [{"value": "any", "label": "Any variable missing"},
+                              {"value": "all", "label": "All variables missing"}]}],
+    ),
+    "prep_fill_missing": _prep_entry(
+        "prep_fill_missing", "Replace Missing Values",
+        roles=[{"name": "column", "label": "Variable", "kind": "variable",
+                "required": True}],
+        options=[
+            {"name": "strategy", "label": "Method", "kind": "select", "default": "mean",
+             "options": [{"value": v, "label": v} for v in
+                         ("mean", "median", "mode", "constant", "locf")]},
+            {"name": "value", "label": "Constant value (for 'constant')",
+             "kind": "text"},
+        ],
+    ),
+    "prep_missing_indicator": _prep_entry(
+        "prep_missing_indicator", "Create Missing-Value Indicators",
+        roles=[{"name": "columns", "label": "Variables", "kind": "variables_multi",
+                "required": True, "min": 1}],
+    ),
+    "prep_sort": _prep_entry(
+        "prep_sort", "Sort Cases",
+        roles=[{"name": "columns", "label": "Sort by (in order)", "kind": "variables_multi",
+                "required": True, "min": 1}],
+        options=[{"name": "direction", "label": "Direction", "kind": "select",
+                  "default": "asc",
+                  "options": [{"value": "asc", "label": "Ascending"},
+                              {"value": "desc", "label": "Descending"}]}],
+    ),
+    "prep_merge": _prep_entry(
+        "prep_merge", "Merge / Append Datasets",
+        options=[
+            {"name": "right", "label": "Dataset to merge (id)", "kind": "text",
+             "required": True},
+            {"name": "how", "label": "Mode", "kind": "select", "default": "append",
+             "options": [{"value": "append", "label": "Append (union rows)"},
+                         {"value": "join", "label": "Join (by keys)"}]},
+            {"name": "left_on", "label": "Left key (join)", "kind": "text"},
+            {"name": "right_on", "label": "Right key (join)", "kind": "text"},
+            {"name": "name", "label": "New dataset name (optional)", "kind": "text"},
+        ],
+        previewable=False,
+    ),
+    "prep_split_file": _prep_entry(
+        "prep_split_file", "Split File / Group Processing",
+        roles=[{"name": "group", "label": "Grouping variable (empty = off)",
+                "kind": "variable", "required": False}],
+        previewable=False,
+    ),
+    "prep_weight": _prep_entry(
+        "prep_weight", "Weight Cases",
+        roles=[{"name": "column", "label": "Weight variable (empty = off)",
+                "kind": "variable", "required": False}],
+        previewable=False,
+    ),
+
     "independent_ttest": {
         "name": "Student's t-test (Independent)",
         "category": "Compare Groups",
@@ -1688,6 +1949,7 @@ def list_tests() -> list[dict]:
             "group": entry["group"],
             "kind": entry["kind"],
             "spec": entry.get("spec"),
+            "previewable": entry.get("previewable", True),
         }
         for test_id, entry in TEST_REGISTRY.items()
     ]
@@ -1720,7 +1982,9 @@ def _analyze_locked(test_id: str, dataset_id: str, params: dict, datasets, entry
         return error_result(test_id, str(exc))
 
     key = _cache_key(test_id, dataset_id, version, params)
-    if key in _RESULT_CACHE:
+    is_prep = entry.get("kind") == "prep"
+    # Preparation runs mutate the dataset: never serve them from cache.
+    if not is_prep and key in _RESULT_CACHE:
         _RESULT_CACHE.move_to_end(key)
         cached = dict(_RESULT_CACHE[key])
         cached["cached"] = True
@@ -1728,7 +1992,14 @@ def _analyze_locked(test_id: str, dataset_id: str, params: dict, datasets, entry
 
     try:
         df = datasets.get_df(dataset_id)
-        result = entry["run"](df=df, dataset_id=dataset_id, **params)
+        if is_prep:
+            # Snapshot before mutating so "Undo last prep" can roll back.
+            datasets.checkpoint(dataset_id)
+            result = entry["run"](
+                df=df, dataset_id=dataset_id, manager=datasets, **params
+            )
+        else:
+            result = entry["run"](df=df, dataset_id=dataset_id, **params)
     except KeyError as exc:
         return error_result(test_id, str(exc))
     except ValueError as exc:
@@ -1741,7 +2012,8 @@ def _analyze_locked(test_id: str, dataset_id: str, params: dict, datasets, entry
         )
 
     result["cached"] = False
-    _RESULT_CACHE[key] = result
-    if len(_RESULT_CACHE) > _CACHE_MAX:
-        _RESULT_CACHE.popitem(last=False)
+    if not is_prep:
+        _RESULT_CACHE[key] = result
+        if len(_RESULT_CACHE) > _CACHE_MAX:
+            _RESULT_CACHE.popitem(last=False)
     return result

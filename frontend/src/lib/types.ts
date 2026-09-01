@@ -49,7 +49,16 @@ export interface RunEntry {
 export interface SpecField {
   name: string;
   label: string;
-  kind: "variable" | "variables" | "number" | "select" | "levels";
+  kind:
+    | "variable"
+    | "variables"
+    | "variables_multi"
+    | "number"
+    | "select"
+    | "levels"
+    | "text"
+    | "checkbox"
+    | "radio";
   numeric?: boolean;
   required?: boolean;
   min?: number;
@@ -57,6 +66,8 @@ export interface SpecField {
   step?: number;
   options?: { value: string; label: string }[];
   from?: string;
+  placeholder?: string;
+  multiline?: boolean;
 }
 
 export interface TestSpec {
@@ -101,6 +112,7 @@ export interface TestInfo {
   group: string;
   kind: string;
   params: Record<string, string>;
+  previewable?: boolean;
   spec?: TestSpec;
 }
 

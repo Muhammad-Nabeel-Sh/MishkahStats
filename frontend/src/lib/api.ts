@@ -225,6 +225,80 @@ export async function transform(datasetId: string, ops: unknown[]): Promise<Data
 }
 
 // ----------------------------------------------------------------------
+// data preparation: preview / history / rollback
+// ----------------------------------------------------------------------
+
+export interface PrepPreview {
+  ok: boolean;
+  error: string | null;
+  rows_before: number | null;
+  rows_after: number | null;
+  columns_before: number | null;
+  columns_after: number | null;
+  head: {
+    offset: number;
+    limit: number;
+    total: number;
+    columns: string[];
+    rows: unknown[][];
+  } | null;
+}
+
+export async function previewPrep(spec: {
+  test_id: string;
+  dataset_id: string;
+  params: Record<string, unknown>;
+}): Promise<PrepPreview> {
+  const res = await fetch(`${engineBase()}/api/prep/preview`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(spec),
+  });
+  if (!res.ok) throw new Error(await errDetail(res));
+  return res.json();
+}
+
+export async function rollbackDataset(datasetId: string): Promise<DatasetMeta> {
+  const res = await fetch(
+    `${engineBase()}/api/datasets/${encodeURIComponent(datasetId)}/rollback`,
+    { method: "POST" }
+  );
+  if (!res.ok) throw new Error(await errDetail(res));
+  return res.json();
+}
+
+export type SqlResult = DatasetMeta & { head: DatasetWindow | null };
+
+export async function runSql(datasetId: string, sql: string): Promise<SqlResult> {
+  const res = await fetch(
+    `${engineBase()}/api/datasets/${encodeURIComponent(datasetId)}/sql`,
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sql }),
+    }
+  );
+  if (!res.ok) throw new Error(await errDetail(res));
+  return res.json();
+}
+
+export interface SqlFunctionEntry {
+  name: string;
+  type: "scalar" | "aggregate" | "window";
+}
+
+export async function sqlFunctions(
+  query = "",
+  limit = 1500
+): Promise<{ count: number; functions: SqlFunctionEntry[] }> {
+  const qs = new URLSearchParams({ limit: String(limit) });
+  if (query.trim()) qs.set("query", query.trim());
+  const res = await fetch(`${engineBase()}/api/datasets/functions?${qs}`);
+  if (!res.ok) throw new Error(await errDetail(res));
+  return res.json();
+}
+
+// ----------------------------------------------------------------------
 // data access (Arrow — never JSON for grid data)
 // ----------------------------------------------------------------------
 

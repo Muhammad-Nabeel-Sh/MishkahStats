@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { getDatasets, getTests, getTestsGrouped } from "../api";
+  import { getDatasets, getSyntax, getTests, getTestsGrouped, getWindow, rollbackDataset, runSql, sqlFunctions } from "../api";
+  import type { SyntaxEntry, SqlFunctionEntry } from "../api";
   import { activeDatasetId, pendingTestId } from "../stores";
   import type { DatasetInfo, TestInfo } from "../types";
   import GenericDialog from "./dialogs/GenericDialog.svelte";
@@ -14,6 +15,166 @@
   let dialogOpen = $state(false);
   let error = $state("");
   let expanded = $state<Record<string, boolean>>({});
+
+  // Preparation history (syntax log + undo)
+  let prepHistory = $state<SyntaxEntry[]>([]);
+  let historyOpen = $state(false);
+  let historyError = $state("");
+  let undoing = $state(false);
+
+  async function loadHistory() {
+    if (!$activeDatasetId) {
+      prepHistory = [];
+      return;
+    }
+    try {
+      prepHistory = await getSyntax($activeDatasetId);
+    } catch (e) {
+      historyError = String(e);
+    }
+  }
+
+  $effect(() => {
+    $activeDatasetId;
+    loadHistory();
+    refreshPreview();
+  });
+
+  async function undoLast() {
+    if (!$activeDatasetId) return;
+    undoing = true;
+    historyError = "";
+    try {
+      await rollbackDataset($activeDatasetId);
+      await loadHistory();
+    } catch (e) {
+      historyError = String(e);
+    } finally {
+      undoing = false;
+    }
+  }
+
+  // SQL console
+  let sqlText = $state("");
+  let sqlOpen = $state(false);
+  let sqlExecuting = $state(false);
+  let sqlResult = $state("");
+  let sqlError = $state("");
+
+  // Dataset preview after SQL / prep operations
+  let previewHead = $state<{
+    columns: string[];
+    rows: (string | number | boolean | null)[][];
+    total: number;
+  } | null>(null);
+
+  async function refreshPreview() {
+    if (!$activeDatasetId) {
+      previewHead = null;
+      return;
+    }
+    try {
+      const w = await getWindow($activeDatasetId, 10, 0);
+      previewHead = {
+        columns: w.columns,
+        rows: w.rows.slice(0, 10),
+        total: w.total,
+      };
+    } catch {
+      previewHead = null;
+    }
+  }
+
+  // SQL functions modal (static list)
+  let funcsModalOpen = $state(false);
+  let funcs = $state<SqlFunctionEntry[]>([]);
+  let funcsLoading = $state(false);
+  let funcsError = $state("");
+  let funcsLoaded = $state(false);
+
+  async function openFuncsModal() {
+    funcsModalOpen = true;
+    if (funcsLoaded || funcsLoading) return;
+    funcsLoading = true;
+    funcsError = "";
+    try {
+      const data = await sqlFunctions("", 1500);
+      funcs = data.functions;
+      funcsLoaded = true;
+    } catch (e) {
+      funcsError = String(e);
+    } finally {
+      funcsLoading = false;
+    }
+  }
+
+  function closeFuncsModal() {
+    funcsModalOpen = false;
+  }
+
+  const funcGrouped = $derived.by(() => {
+    const groups: { type: string; names: string[] }[] = [];
+    for (const t of ["scalar", "aggregate", "window"]) {
+      const names = funcs.filter((f) => f.type === t).map((f) => f.name);
+      if (names.length) groups.push({ type: t, names });
+    }
+    return groups;
+  })
+
+  const SQL_EXAMPLES: { title: string; sql: string }[] = [
+    {
+      title: "Filter rows",
+      sql: "SELECT * FROM {src} WHERE age >= 18",
+    },
+    {
+      title: "Compute a new column",
+      sql: "SELECT *, ROUND(x * 100.0 / SUM(x) OVER (), 2) AS pct FROM {src}",
+    },
+    {
+      title: "Aggregate by group",
+      sql: "SELECT group, COUNT(*) AS n, AVG(score) AS mean, MIN(score), MAX(score) FROM {src} GROUP BY group",
+    },
+    {
+      title: "Recode with CASE",
+      sql: "SELECT *, CASE WHEN x > 10 THEN 'high' ELSE 'low' END AS band FROM {src}",
+    },
+    {
+      title: "Rank within a group (window)",
+      sql: "SELECT *, RANK() OVER (PARTITION BY group ORDER BY score DESC) AS pos FROM {src}",
+    },
+    {
+      title: "Correlation between two columns",
+      sql: "SELECT corr(x, y) AS r FROM {src}",
+    },
+    {
+      title: "String / date helpers",
+      sql: "SELECT id, UPPER(name) AS upper_name, LENGTH(name) AS l, DATE_PART('year', date) AS year FROM {src}",
+    },
+    {
+      title: "Group statistics joined back (CTE)",
+      sql: "WITH grp AS (SELECT group, AVG(x) AS m FROM {src} GROUP BY group) SELECT s.*, grp.m FROM {src} s JOIN grp USING (group)",
+    },
+  ]
+
+  async function executeSql() {
+    if (!$activeDatasetId || !sqlText.trim()) return;
+    sqlExecuting = true;
+    sqlResult = "";
+    sqlError = "";
+    try {
+      const meta = await runSql($activeDatasetId, sqlText);
+      sqlResult = `Executed — dataset now has ${meta.n.toLocaleString()} rows and ${
+        meta.variables.length
+      } variables.`;
+      sqlText = "";
+      await loadHistory();
+      await refreshPreview();
+    } catch (e) {
+      sqlError = String(e);
+    } finally {
+      sqlExecuting = false;
+    }
+  }
 
   function openDialog(testId: string) {
     selectedTestId = testId;
@@ -205,6 +366,118 @@
 
       {#if isExpanded}
         <div class="wf-body">
+          {#if main === "Data Preparation"}
+            <details class="dataset-preview" open>
+              <summary>
+                Dataset preview
+                {#if previewHead}
+                  <span class="hint"
+                    >({previewHead.rows.length} of {previewHead.total} rows)</span
+                  >
+                {/if}
+              </summary>
+              {#if previewHead}
+                <div class="preview-table-wrap">
+                  <table class="preview-table">
+                    <thead>
+                      <tr>
+                        {#each previewHead.columns as c (c)}
+                          <th>{c}</th>
+                        {/each}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {#each previewHead.rows as row, i (i)}
+                        <tr>
+                          {#each row as cell, j (j)}
+                            <td>{cell == null ? "∅" : String(cell)}</td>
+                          {/each}
+                        </tr>
+                      {/each}
+                    </tbody>
+                  </table>
+                </div>
+              {:else}
+                <p class="hint">No dataset selected.</p>
+              {/if}
+            </details>
+
+            <details class="prep-history" bind:open={historyOpen}>
+              <summary>Preparation history ({prepHistory.length})</summary>
+              {#if historyError}
+                <div class="sec sec-error">{historyError}</div>
+              {/if}
+              {#if prepHistory.length === 0}
+                <p class="hint">No preparation steps yet.</p>
+              {:else}
+                <button
+                  class="secondary"
+                  onclick={undoLast}
+                  disabled={undoing}
+                >
+                  {undoing ? "Undoing…" : "Undo last prep"}
+                </button>
+                <ul class="prep-history-list">
+                  {#each prepHistory.slice().reverse() as h, i (i)}
+                    <li>
+                      <code>{h.syntax}</code>
+                      <span class="hint"
+                        >{h.ts.replace("T", " ").slice(0, 19)}</span
+                      >
+                    </li>
+                  {/each}
+                </ul>
+              {/if}
+            </details>
+
+            <details class="sql-console" bind:open={sqlOpen}>
+              <summary>
+                <span>SQL console</span>
+                <button
+                  class="sql-help"
+                  title="Available SQL functions"
+                  aria-label="Available SQL functions"
+                  onclick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    openFuncsModal();
+                  }}
+                >
+                  ?
+                </button>
+              </summary>
+              <p class="hint">
+                Active dataset: <code>{$activeDatasetId ?? "none"}</code>.
+                Write one <code>SELECT</code> (or <code>WITH … SELECT</code>)
+                statement; its result replaces this dataset. Reference it by
+                its name (e.g. <code>SELECT * FROM anscombe WHERE age &gt;= 18</code>)
+                or as <code>{'{src}'}</code>. Other datasets can be joined by
+                their id. A checkpoint is saved before execution, so "Undo
+                last prep" can roll it back.
+              </p>
+              <textarea
+                class="sql-textarea"
+                rows="5"
+                spellcheck="false"
+                placeholder={'SELECT * FROM anscombe WHERE ...'}
+                bind:value={sqlText}
+              ></textarea>
+              {#if sqlError}
+                <div class="sec sec-error" style="margin-top: 8px">{sqlError}</div>
+              {/if}
+              {#if sqlResult}
+                <div class="sec sec-green" style="margin-top: 8px">{sqlResult}</div>
+              {/if}
+              <div style="margin-top: 8px">
+                <button
+                  onclick={executeSql}
+                  disabled={sqlExecuting || !sqlText.trim()}
+                >
+                  {sqlExecuting ? "Executing…" : "Execute"}
+                </button>
+              </div>
+            </details>
+          {/if}
           {#if isStub}
             <div class="wf-stub-card">
               <div class="wf-stub-icon">{STEP_ICON[main] ?? "🔧"}</div>
@@ -265,10 +538,71 @@
           <GenericDialog
             test={tests.find((t) => t.id === selectedTestId)!}
             datasetId={$activeDatasetId}
+            onPrepApplied={refreshPreview}
           />
         {:else}
           <div class="sec sec-blue">
             Dialog for "{selectedTestId}" lands in a later phase.
+          </div>
+        {/if}
+      </div>
+    </div>
+  </div>
+{/if}
+
+{#if funcsModalOpen}
+  <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
+  <div
+    class="dialog-backdrop"
+    onclick={closeFuncsModal}
+    onkeydown={(e) => {
+      if (e.key === "Escape") closeFuncsModal();
+    }}
+  >
+    <div
+      class="dialog-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Available SQL functions"
+      tabindex="-1"
+      onclick={(e) => e.stopPropagation()}
+    >
+      <div class="dialog-header">
+        <h3>Available SQL functions</h3>
+        <button class="dialog-close" onclick={closeFuncsModal} title="Close (Esc)"
+          >✕</button
+        >
+      </div>
+      <div class="dialog-body">
+        {#if funcsLoading}
+          <p class="hint">Loading functions…</p>
+        {:else if funcsError}
+          <div class="sec sec-error">{funcsError}</div>
+        {:else if funcs.length === 0}
+          <p class="hint">No functions available.</p>
+        {:else}
+          <p class="hint">
+            {funcs.length} functions available in SELECT statements ({'{src}'}
+            is the active dataset).
+          </p>
+          <div class="sql-examples">
+            <h4 class="func-group-title">Examples</h4>
+            {#each SQL_EXAMPLES as ex (ex.title)}
+              <div class="sql-example">
+                <span class="sql-example-title">{ex.title}</span>
+                <pre><code>{ex.sql}</code></pre>
+              </div>
+            {/each}
+          </div>
+          <div class="func-list">
+            {#each funcGrouped as g (g.type)}
+              <h4 class="func-group-title">{g.type}</h4>
+              <ul>
+                {#each g.names as name (g.type + ":" + name)}
+                  <li><code>{name}</code></li>
+                {/each}
+              </ul>
+            {/each}
           </div>
         {/if}
       </div>
@@ -361,6 +695,214 @@
   .wf-body {
     padding: 0 18px 16px;
     border-top: 1px solid rgba(255, 255, 255, 0.04);
+  }
+
+  .prep-history {
+    margin: 14px 0 6px;
+    border: 1px solid var(--border-soft);
+    border-radius: 8px;
+    padding: 8px 12px;
+    background: rgba(8, 145, 178, 0.05);
+  }
+
+  .prep-history summary {
+    cursor: pointer;
+    font-weight: 600;
+    font-size: 13px;
+  }
+
+  .prep-history .secondary {
+    margin: 8px 0;
+  }
+
+  .prep-history-list {
+    margin: 6px 0 2px;
+    padding-left: 18px;
+    max-height: 200px;
+    overflow-y: auto;
+  }
+
+  .prep-history-list li {
+    margin: 4px 0;
+    display: flex;
+    gap: 10px;
+    align-items: baseline;
+    flex-wrap: wrap;
+  }
+
+  .prep-history-list code {
+    font-size: 12px;
+  }
+
+  .dataset-preview {
+    margin: 6px 0 4px;
+    border: 1px solid var(--border-soft);
+    border-radius: 8px;
+    padding: 8px 12px;
+    background: rgba(139, 92, 246, 0.05);
+  }
+
+  .dataset-preview summary {
+    cursor: pointer;
+    font-weight: 600;
+    font-size: 13px;
+  }
+
+  .preview-table-wrap {
+    margin-top: 8px;
+    max-height: 300px;
+    overflow: auto;
+    border: 1px solid var(--border-soft);
+    border-radius: 6px;
+  }
+
+  .preview-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+  }
+
+  .preview-table th,
+  .preview-table td {
+    text-align: left;
+    padding: 5px 10px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+    white-space: nowrap;
+    max-width: 260px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .preview-table thead th {
+    position: sticky;
+    top: 0;
+    background: var(--bg);
+    color: var(--accent);
+    font-weight: 600;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    z-index: 1;
+  }
+
+  .sql-console {
+    margin: 8px 0 6px;
+    border: 1px solid var(--border-soft);
+    border-radius: 8px;
+    padding: 8px 12px;
+    background: rgba(8, 145, 178, 0.08);
+  }
+
+  .sql-console summary {
+    cursor: pointer;
+    font-weight: 600;
+    font-size: 13px;
+    display: flex;
+    align-items: center;
+  }
+
+  .sql-textarea {
+    width: 100%;
+    margin-top: 8px;
+    font-family: var(--font-mono);
+    font-size: 13px;
+    line-height: 1.5;
+    background: rgba(0, 0, 0, 0.3);
+    color: #e8e8e8;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 12px;
+    resize: vertical;
+    min-height: 96px;
+  }
+
+  .sql-help {
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--border);
+    border-radius: 50%;
+    width: 18px;
+    height: 18px;
+    line-height: 1;
+    font-size: 11px;
+    font-weight: 700;
+    color: #c8c8c8;
+    cursor: pointer;
+    padding: 0;
+    margin-left: 8px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+
+  .sql-help:hover {
+    color: #fff;
+    border-color: var(--accent);
+  }
+
+  .sql-examples {
+    margin: 8px 0 2px;
+    padding-bottom: 4px;
+    border-bottom: 1px dashed var(--border-soft);
+  }
+
+  .sql-example {
+    margin: 6px 0;
+  }
+
+  .sql-example-title {
+    display: block;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: #c8c8c8;
+    margin-bottom: 3px;
+  }
+
+  .sql-example pre {
+    margin: 0;
+    background: rgba(0, 0, 0, 0.35);
+    border: 1px solid var(--border-soft);
+    border-radius: 6px;
+    padding: 6px 10px;
+    overflow-x: auto;
+  }
+
+  .sql-example pre code {
+    font-size: 11.5px;
+    line-height: 1.45;
+    color: #b8e6ff;
+    font-family: var(--font-mono);
+  }
+
+  .func-list {
+    max-height: 55vh;
+    overflow-y: auto;
+    padding: 4px 2px 6px;
+  }
+
+  .func-group-title {
+    margin: 12px 0 4px;
+    font-size: 12px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: var(--accent);
+    opacity: 0.9;
+  }
+
+  .func-list ul {
+    margin: 0;
+    padding-left: 18px;
+    columns: 3;
+    column-gap: 18px;
+    font-size: 12.5px;
+  }
+
+  .func-list li {
+    margin: 1px 0;
+    break-inside: avoid;
+  }
+
+  .func-list code {
+    font-size: 12px;
   }
 
   .wf-sub {

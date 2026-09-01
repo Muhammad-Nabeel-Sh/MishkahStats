@@ -45,6 +45,19 @@ _MEASURE_BY_TYPE = {
     "DECIMAL": "scale", "DATE": "ordinal", "TIMESTAMP": "ordinal", "TIME": "ordinal",
 }
 
+_NUMERIC_DUCK_TYPES = {
+    "BIGINT", "HUGEINT", "INTEGER", "SMALLINT", "TINYINT", "UTINYINT", "UINTEGER",
+    "UBIGINT", "USMALLINT", "DOUBLE", "FLOAT", "REAL", "DECIMAL",
+}
+
+# Functions DuckDB catalogs as 'aggregate' but that only make sense over a
+# window (OVER clause). Surfaced separately in the console's helper.
+WINDOW_FUNCS = {
+    "row_number", "rank", "dense_rank", "percent_rank", "ntile",
+    "lag", "lead", "first_value", "last_value", "nth_value",
+    "cume_dist",
+}
+
 
 def sanitize_table_name(name: str) -> str:
     cleaned = re.sub(r"[^A-Za-z0-9_]", "_", name).strip("_")
@@ -68,6 +81,7 @@ class DatasetManager:
             legacy_dir = os.environ.get("STATSDESKTOP_LEGACY_DATASETS")
         self.legacy_dir = Path(legacy_dir) if legacy_dir else DEFAULT_LEGACY_DATASETS
         self.builtin_names: set[str] = set()
+        self._checkpoints: dict[str, list[str]] = {}
         self._init_meta_tables()
         self._register_builtins()
 
@@ -103,6 +117,16 @@ class DatasetManager:
             CREATE TABLE IF NOT EXISTS dataset_versions (
                 dataset_id VARCHAR PRIMARY KEY,
                 version BIGINT
+            )
+            """
+        )
+        self.conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS dataset_state (
+                dataset_id VARCHAR,
+                key VARCHAR,
+                value VARCHAR,
+                PRIMARY KEY (dataset_id, key)
             )
             """
         )
@@ -262,6 +286,29 @@ class DatasetManager:
             )
         return {"id": dataset_id, "label": self._label_for(dataset_id), "n": n, "variables": variables}
 
+    def sql_functions(self, query: str = "", limit: int = 1500) -> dict:
+        """Return a curated, searchable list of scalar / aggregate / window
+        functions available in the SQL console."""
+        q = (query or "").strip().lower()
+        rows = self.conn.execute(
+            "SELECT DISTINCT function_name, function_type FROM duckdb_functions()"
+        ).fetchall()
+        bucket: dict[str, set[str]] = {"scalar": set(), "aggregate": set(), "window": set()}
+        for name, ftype in rows:
+            if not name or ftype not in ("scalar", "aggregate"):
+                continue
+            if name.lower() in WINDOW_FUNCS:
+                bucket["window"].add(name)
+            else:
+                bucket[ftype].add(name)
+        entries = []
+        for ftype, names in bucket.items():
+            if q:
+                names = {n for n in names if q in n.lower()}
+            for name in sorted(names)[:limit]:
+                entries.append({"name": name, "type": ftype})
+        return {"count": len(entries), "functions": entries}
+
     def _snapshot_original(self, dataset_id: str):
         """Save the import-time state so the dataset can be reset later."""
         snap = f"__orig_{dataset_id}"
@@ -399,8 +446,22 @@ class DatasetManager:
     def _column_set(self, dataset_id: str) -> set[str]:
         return {row[0] for row in self._describe(dataset_id)}
 
+    def _col_type(self, dataset_id: str, column: str) -> str:
+        for name, dtype, *_ in self._describe(dataset_id):
+            if name == column:
+                return dtype.upper()
+        return ""
+
+    def _require_numeric(self, dataset_id: str, columns: list[str]):
+        for col in columns:
+            if col not in self._column_set(dataset_id):
+                raise ValueError(f"Unknown column: {col}")
+            if self._col_type(dataset_id, col) not in _NUMERIC_DUCK_TYPES:
+                raise ValueError(f"Column is not numeric: {col}")
+
     def transform(self, dataset_id: str, ops: list[dict]) -> dict:
         self._validate_id(dataset_id)
+        target_id = dataset_id
         for op in ops:
             kind = op.get("op")
             if kind == "filter":
@@ -439,8 +500,11 @@ class DatasetManager:
             elif kind == "recode":
                 column = op.get("column")
                 mapping = op.get("mapping") or {}
+                into_new = op.get("into_new") or ""
                 if column not in self._column_set(dataset_id):
                     raise ValueError(f"Unknown column: {column}")
+                if into_new and into_new in self._column_set(dataset_id):
+                    raise ValueError(f"Column already exists: {into_new} (drop it first)")
                 cases, params = [], []
                 for old, new in mapping.items():
                     cases.append(f'WHEN "{column}" = ? THEN ?')
@@ -448,18 +512,34 @@ class DatasetManager:
                 if not cases:
                     raise ValueError("recode requires non-empty 'mapping'")
                 case_sql = " ".join(cases)
-                self._rebuild(
-                    dataset_id,
-                    f'SELECT * REPLACE (CASE {case_sql} '
-                    f'ELSE CAST("{column}" AS VARCHAR) END AS "{column}") '
-                    f"FROM {{src}}",
-                    params,
-                )
-                self._log_op(
-                    dataset_id, "recode",
-                    f"RECODE {column} ({' '.join(f'{k}={v}' for k, v in mapping.items())}) "
-                    f"INTO {column}.",
-                )
+                if into_new:
+                    cols_sql = ", ".join(f'"{c}"' for c in self._column_set(dataset_id))
+                    self._rebuild(
+                        dataset_id,
+                        f'SELECT {cols_sql}, CASE {case_sql} '
+                        f'ELSE CAST("{column}" AS VARCHAR) END AS "{into_new}" '
+                        f"FROM {{src}}",
+                        params,
+                    )
+                    self._sync_var_metadata(dataset_id)
+                    self._log_op(
+                        dataset_id, "recode",
+                        f"RECODE {column} ({' '.join(f'{k}={v}' for k, v in mapping.items())}) "
+                        f"INTO {into_new}.",
+                    )
+                else:
+                    self._rebuild(
+                        dataset_id,
+                        f'SELECT * REPLACE (CASE {case_sql} '
+                        f'ELSE CAST("{column}" AS VARCHAR) END AS "{column}") '
+                        f"FROM {{src}}",
+                        params,
+                    )
+                    self._log_op(
+                        dataset_id, "recode",
+                        f"RECODE {column} ({' '.join(f'{k}={v}' for k, v in mapping.items())}) "
+                        f"INTO {column}.",
+                    )
             elif kind == "compute":
                 column = op.get("column")
                 expr = op.get("expr")
@@ -476,14 +556,20 @@ class DatasetManager:
                 self._log_op(dataset_id, "compute", f"COMPUTE {column} = {expr}.")
             elif kind == "drop_na":
                 cols = op.get("columns") or [c for c in self._column_set(dataset_id)]
+                mode = op.get("mode") or "any"
                 missing = [c for c in cols if c not in self._column_set(dataset_id)]
                 if missing:
                     raise ValueError(f"Unknown columns: {missing}")
-                where = " OR ".join(f'"{c}" IS NULL' for c in cols)
+                if mode == "all":
+                    where = " AND ".join(f'"{c}" IS NULL' for c in cols)
+                elif mode == "any":
+                    where = " OR ".join(f'"{c}" IS NULL' for c in cols)
+                else:
+                    raise ValueError(f"Bad drop_na mode: {mode} (use 'any' or 'all')")
                 self.conn.execute(f'DELETE FROM "{dataset_id}" WHERE {where}')
                 self._log_op(
                     dataset_id, "drop_na",
-                    f"SELECT IF (NOT MISSING({' '.join(cols)})).",
+                    f"SELECT IF (NOT MISSING({' '.join(cols)})) ({mode.upper()}).",
                 )
             elif kind == "fill_na":
                 column = op.get("column")
@@ -517,6 +603,32 @@ class DatasetManager:
                     )
                     self._log_op(dataset_id, "fill_na",
                                  f"MISSING VALUES {column} ({value}).")
+                elif strategy == "mode":
+                    mode_val = self.conn.execute(
+                        f'SELECT MODE("{column}") FROM "{dataset_id}" '
+                        f'WHERE "{column}" IS NOT NULL'
+                    ).fetchone()[0]
+                    if mode_val is None:
+                        raise ValueError(
+                            f"Cannot compute mode of column '{column}' (no non-null values)"
+                        )
+                    self.conn.execute(
+                        f'UPDATE "{dataset_id}" SET "{column}" = ? WHERE "{column}" IS NULL',
+                        [mode_val],
+                    )
+                    self._log_op(dataset_id, "fill_na",
+                                 f"MISSING VALUES {column} (MODE).")
+                elif strategy == "locf":
+                    self._rebuild(
+                        dataset_id,
+                        f'SELECT * EXCLUDE (__rn) REPLACE ('
+                        f'LAST_VALUE("{column}" IGNORE NULLS) OVER ('
+                        f'ORDER BY __rn ROWS BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW'
+                        f') AS "{column}") '
+                        f'FROM (SELECT *, ROW_NUMBER() OVER () AS __rn FROM {{src}}) sub',
+                    )
+                    self._log_op(dataset_id, "fill_na",
+                                 f"MISSING VALUES {column} (LOCF).")
                 else:
                     raise ValueError(f"Bad fill strategy: {strategy}")
             elif kind == "sort":
@@ -537,10 +649,527 @@ class DatasetManager:
                     f'SELECT * FROM {{src}} ORDER BY {", ".join(clauses)}',
                 )
                 self._log_op(dataset_id, "sort", f"SORT CASES BY {', '.join(clauses)}.")
+            elif kind == "rename":
+                mapping = op.get("mapping") or {}
+                if not mapping:
+                    raise ValueError("rename requires non-empty 'mapping'")
+                current = self._column_set(dataset_id)
+                targets = [str(new) for new in mapping.values()]
+                if any(not str(t).strip() for t in targets):
+                    raise ValueError("rename: new names must be non-empty")
+                if len(targets) != len(set(targets)):
+                    raise ValueError("rename: duplicate target names")
+                for old, new in mapping.items():
+                    if old not in current:
+                        raise ValueError(f"Unknown column: {old}")
+                    if new in current and new != old:
+                        raise ValueError(f"Column already exists: {new}")
+                for old, new in mapping.items():
+                    self.conn.execute(
+                        f'ALTER TABLE "{dataset_id}" RENAME COLUMN "{old}" TO "{new}"'
+                    )
+                    self.conn.execute(
+                        "UPDATE dataset_vars SET name = ? WHERE dataset_id = ? AND name = ?",
+                        [new, dataset_id, old],
+                    )
+                self._log_op(
+                    dataset_id, "rename",
+                    f"RENAME VARIABLES ({' '.join(f'{k}={v}' for k, v in mapping.items())}).",
+                )
+            elif kind == "alter_type":
+                column = op.get("column")
+                to = (op.get("to") or "").upper()
+                if column not in self._column_set(dataset_id):
+                    raise ValueError(f"Unknown column: {column}")
+                if to not in ("DOUBLE", "VARCHAR", "DATE", "BIGINT", "BOOLEAN"):
+                    raise ValueError(f"Bad target type: {to}")
+                n_failed = self.conn.execute(
+                    f'SELECT COUNT(*) FROM "{dataset_id}" '
+                    f'WHERE "{column}" IS NOT NULL AND TRY_CAST("{column}" AS {to}) IS NULL'
+                ).fetchone()[0]
+                self._rebuild(
+                    dataset_id,
+                    f'SELECT * REPLACE (TRY_CAST("{column}" AS {to}) AS "{column}") '
+                    f"FROM {{src}}",
+                )
+                self._sync_var_metadata(dataset_id)
+                self._log_op(
+                    dataset_id, "alter_type",
+                    f"ALTER TYPE {column} ({to})"
+                    + (f" — {n_failed} VALUE(S) COULD NOT BE CONVERTED." if n_failed else "."),
+                )
+            elif kind == "bin":
+                column = op.get("column")
+                new_column = op.get("new_column")
+                self._require_numeric(dataset_id, [column])
+                if not new_column:
+                    raise ValueError("bin requires 'new_column'")
+                if new_column in self._column_set(dataset_id):
+                    raise ValueError(f"Column already exists: {new_column} (drop it first)")
+                strategy = op.get("strategy") or "equal_width"
+                labels = op.get("labels") or []
+                params: list = []
+                if strategy == "custom":
+                    cutpoints = op.get("cutpoints") or []
+                    if len(cutpoints) < 1:
+                        raise ValueError("custom binning requires 'cutpoints'")
+                    if any(cp <= prev for prev, cp in zip(cutpoints, cutpoints[1:])):
+                        raise ValueError("cutpoints must be strictly increasing")
+                    lab = labels or [str(i) for i in range(1, len(cutpoints) + 2)]
+                    if len(lab) != len(cutpoints) + 1:
+                        raise ValueError(f"labels must have {len(cutpoints) + 1} entries")
+                    cases = []
+                    for cp, l in zip(cutpoints, lab[:-1]):
+                        cases.append(f'WHEN "{column}" <= ? THEN ?')
+                        params.extend([cp, l])
+                    case_sql = " ".join(cases) + " ELSE ?"
+                    params.append(lab[-1])
+                    self._rebuild(
+                        dataset_id,
+                        f'SELECT *, CASE {case_sql} END AS "{new_column}" FROM {{src}}',
+                        params,
+                    )
+                elif strategy in ("equal_width", "equal_count"):
+                    n_bins = int(op.get("n") or 4)
+                    if n_bins < 2 or n_bins > 20:
+                        raise ValueError("n must be between 2 and 20")
+                    lab = labels or [str(i) for i in range(1, n_bins + 1)]
+                    if len(lab) != n_bins:
+                        raise ValueError(f"labels must have {n_bins} entries")
+                    if strategy == "equal_width":
+                        lo, hi = self.conn.execute(
+                            f'SELECT MIN("{column}"), MAX("{column}") FROM "{dataset_id}"'
+                        ).fetchone()
+                        if lo is None or hi is None or lo == hi:
+                            raise ValueError(
+                                "equal_width binning requires at least two distinct values"
+                            )
+                        cutpoints = [lo + (hi - lo) * i / n_bins for i in range(1, n_bins)]
+                        cases = []
+                        for cp, l in zip(cutpoints, lab[:-1]):
+                            cases.append(f'WHEN "{column}" <= ? THEN ?')
+                            params.extend([cp, l])
+                        case_sql = " ".join(cases) + " ELSE ?"
+                        params.append(lab[-1])
+                        self._rebuild(
+                            dataset_id,
+                            f'SELECT *, CASE {case_sql} END AS "{new_column}" FROM {{src}}',
+                            params,
+                        )
+                    else:  # equal_count
+                        bucket = f'NTILE({n_bins}) OVER (ORDER BY "{column}")'
+                        cases = []
+                        for i, l in enumerate(lab, start=1):
+                            cases.append(f"WHEN {i} THEN ?")
+                            params.append(l)
+                        case_sql = " ".join(cases) + " ELSE ?"
+                        params.append(lab[-1])
+                        self._rebuild(
+                            dataset_id,
+                            f'SELECT *, CASE {bucket} {case_sql} END AS "{new_column}" FROM {{src}}',
+                            params,
+                        )
+                else:
+                    raise ValueError(f"Bad bin strategy: {strategy}")
+                self._sync_var_metadata(dataset_id)
+                self._log_op(
+                    dataset_id, "bin",
+                    f"RECODE {column} INTO {new_column} (BINNED, {strategy.upper()}).",
+                )
+            elif kind == "standardize":
+                columns = op.get("columns") or []
+                group_by = op.get("group_by") or ""
+                if not columns:
+                    raise ValueError("standardize requires 'columns'")
+                self._require_numeric(dataset_id, columns)
+                if group_by and group_by not in self._column_set(dataset_id):
+                    raise ValueError(f"Unknown column: {group_by}")
+                part = f'PARTITION BY "{group_by}"' if group_by else ""
+                rep = ", ".join(
+                    f'("{c}" - AVG("{c}") OVER ({part})) / '
+                    f'NULLIF(STDDEV_SAMP("{c}") OVER ({part}), 0) AS "{c}"'
+                    for c in columns
+                )
+                self._rebuild(dataset_id, f"SELECT * REPLACE ({rep}) FROM {{src}}")
+                self._log_op(
+                    dataset_id, "standardize",
+                    f"ZSCORE VARIABLES {' '.join(columns)}"
+                    + (f" BY {group_by}." if group_by else "."),
+                )
+            elif kind == "rescale":
+                columns = op.get("columns") or []
+                to = op.get("to") or "01"
+                if not columns:
+                    raise ValueError("rescale requires 'columns'")
+                self._require_numeric(dataset_id, columns)
+                if to not in ("01", "n1p1"):
+                    raise ValueError(f"Bad rescale target: {to}")
+                rep = []
+                for c in columns:
+                    norm = (
+                        f'("{c}" - MIN("{c}") OVER ()) / '
+                        f'NULLIF(MAX("{c}") OVER () - MIN("{c}") OVER (), 0)'
+                    )
+                    rep.append(
+                        f"(2.0 * ({norm}) - 1.0) AS \"{c}\"" if to == "n1p1"
+                        else f"({norm}) AS \"{c}\""
+                    )
+                self._rebuild(dataset_id, f"SELECT * REPLACE ({', '.join(rep)}) FROM {{src}}")
+                self._log_op(
+                    dataset_id, "rescale",
+                    f"RESCALE VARIABLES {' '.join(columns)} TO {to.upper()}.",
+                )
+            elif kind == "math_transform":
+                columns = op.get("columns") or []
+                fn = op.get("fn") or ""
+                winsorize_pct = float(op.get("winsorize_pct") or 0.05)
+                if not columns:
+                    raise ValueError("math_transform requires 'columns'")
+                self._require_numeric(dataset_id, columns)
+                guard = {"log": "<= 0", "ln": "<= 0", "sqrt": "< 0", "reciprocal": "= 0"}
+                if fn in guard:
+                    for c in columns:
+                        n_bad = self.conn.execute(
+                            f'SELECT COUNT(*) FROM "{dataset_id}" WHERE "{c}" {guard[fn]}'
+                        ).fetchone()[0]
+                        if n_bad:
+                            req = ("positive" if fn in ("log", "ln")
+                                   else "non-negative" if fn == "sqrt" else "non-zero")
+                            raise ValueError(
+                                f"{fn}({c}) is undefined for {n_bad} row(s) "
+                                f"(requires {req} values)"
+                            )
+                rep = []
+                for c in columns:
+                    if fn == "log":
+                        e = f'LOG10("{c}")'
+                    elif fn == "ln":
+                        e = f'LN("{c}")'
+                    elif fn == "sqrt":
+                        e = f'SQRT("{c}")'
+                    elif fn == "square":
+                        e = f'("{c}" * "{c}")'
+                    elif fn == "reciprocal":
+                        e = f'(1.0 / "{c}")'
+                    elif fn == "winsorize":
+                        e = (
+                            f'LEAST(GREATEST("{c}", (SELECT QUANTILE_CONT("{c}", '
+                            f'{winsorize_pct}) FROM {{src}})), '
+                            f'(SELECT QUANTILE_CONT("{c}", {1 - winsorize_pct}) FROM {{src}}))'
+                        )
+                    else:
+                        raise ValueError(
+                            f"Unknown transform fn: {fn} "
+                            "(use log, ln, sqrt, square, reciprocal, winsorize)"
+                        )
+                    rep.append(f'({e}) AS "{c}"')
+                self._rebuild(dataset_id, f"SELECT * REPLACE ({', '.join(rep)}) FROM {{src}}")
+                self._log_op(
+                    dataset_id, "math_transform",
+                    f"COMPUTE {' '.join(columns)} = {fn.upper()}() IN PLACE.",
+                )
+            elif kind == "rank":
+                column = op.get("column")
+                new_column = op.get("new_column")
+                self._require_numeric(dataset_id, [column])
+                if not new_column:
+                    raise ValueError("rank requires 'new_column'")
+                if new_column in self._column_set(dataset_id):
+                    raise ValueError(f"Column already exists: {new_column} (drop it first)")
+                ties = op.get("ties") or "mean"
+                direction = op.get("direction") or "asc"
+                order = "ASC" if direction == "asc" else "DESC"
+                if ties == "mean":
+                    sql = (
+                        f'SELECT * EXCLUDE (__rn), AVG(__rn) OVER (PARTITION BY "{column}") '
+                        f'AS "{new_column}" FROM (SELECT *, ROW_NUMBER() OVER '
+                        f'(ORDER BY "{column}" {order}) AS __rn FROM {{src}}) sub'
+                    )
+                elif ties in ("low", "high"):
+                    rnk_order = order if ties == "low" else ("DESC" if order == "ASC" else "ASC")
+                    sql = (
+                        f'SELECT *, RANK() OVER (ORDER BY "{column}" {rnk_order}) '
+                        f'AS "{new_column}" FROM {{src}}'
+                    )
+                else:
+                    raise ValueError(f"Bad ties method: {ties} (use mean, low, high)")
+                self._rebuild(dataset_id, sql)
+                self._sync_var_metadata(dataset_id)
+                self._log_op(
+                    dataset_id, "rank",
+                    f"RANK VARIABLES={column} INTO {new_column} "
+                    f"(TIES={ties.upper()}, {direction.upper()}).",
+                )
+            elif kind == "indicator":
+                column = op.get("column")
+                prefix = op.get("prefix") or f"{column}_d"
+                reference = op.get("reference")
+                if column not in self._column_set(dataset_id):
+                    raise ValueError(f"Unknown column: {column}")
+                rows = self.conn.execute(
+                    f'SELECT DISTINCT "{column}" FROM "{dataset_id}" '
+                    f'WHERE "{column}" IS NOT NULL ORDER BY 1 LIMIT 51'
+                ).fetchall()
+                vals = [r[0] for r in rows]
+                if len(vals) > 50:
+                    raise ValueError("indicator supports at most 50 distinct values")
+                if reference is not None:
+                    vals = [v for v in vals if v != reference]
+                if not vals:
+                    raise ValueError("no categories to dummy-code")
+                exprs, params = [], []
+                seen: set[str] = set()
+                for v in vals:
+                    base = sanitize_table_name(str(v)) or "cat"
+                    tgt = f"{prefix}_{base}"
+                    i = 2
+                    while tgt in self._column_set(dataset_id) or tgt in seen:
+                        tgt = f"{prefix}_{base}_{i}"
+                        i += 1
+                    seen.add(tgt)
+                    exprs.append(f'CASE WHEN "{column}" = ? THEN 1 ELSE 0 END AS "{tgt}"')
+                    params.append(v)
+                cols_sql = ", ".join(f'"{c}"' for c in self._column_set(dataset_id))
+                self._rebuild(
+                    dataset_id,
+                    f'SELECT {cols_sql}, {", ".join(exprs)} FROM {{src}}',
+                    params,
+                )
+                self._sync_var_metadata(dataset_id)
+                self._log_op(
+                    dataset_id, "indicator",
+                    f"DUMMY CODE {column} INTO {' '.join(sorted(seen))}.",
+                )
+            elif kind == "missing_indicator":
+                columns = op.get("columns") or []
+                exprs = []
+                for c in columns:
+                    if c not in self._column_set(dataset_id):
+                        raise ValueError(f"Unknown column: {c}")
+                    tgt = f"{c}_missing"
+                    if tgt in self._column_set(dataset_id):
+                        raise ValueError(f"Column already exists: {tgt}")
+                    exprs.append(f'CASE WHEN "{c}" IS NULL THEN 1 ELSE 0 END AS "{tgt}"')
+                if not exprs:
+                    raise ValueError("missing_indicator requires 'columns'")
+                cols_sql = ", ".join(f'"{c}"' for c in self._column_set(dataset_id))
+                self._rebuild(
+                    dataset_id,
+                    f'SELECT {cols_sql}, {", ".join(exprs)} FROM {{src}}',
+                )
+                self._sync_var_metadata(dataset_id)
+                self._log_op(
+                    dataset_id, "missing_indicator",
+                    f"MISSING INDICATOR {' '.join(columns)}.",
+                )
+            elif kind == "sql":
+                sql = (op.get("sql") or "").strip()
+                if not sql:
+                    raise ValueError("sql requires 'sql'")
+                stripped = sql.rstrip().rstrip(";").rstrip()
+                if ";" in stripped:
+                    raise ValueError(
+                        "Only a single SQL statement is allowed (remove extra ';')"
+                    )
+                if not re.match(r"^(SELECT|WITH)\b", stripped, re.IGNORECASE):
+                    raise ValueError(
+                        "Only SELECT or WITH ... SELECT statements are allowed "
+                        "(INSERT/UPDATE/DELETE/DROP/CREATE are blocked)"
+                    )
+                # DuckDB allows DML inside CTEs (chained SQL) — scan outside
+                # quotes and reject any data-definition/manipulation keyword so
+                # the SELECT-only guarantee holds.
+                forbidden = re.search(
+                    r"""(?x)
+                        (?:"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')   # skip quoted text
+                      | \b(INSERT|UPDATE|DELETE|DROP|ALTER|CREATE|COPY|ATTACH|PRAGMA|EXPORT|IMPORT)\b
+                    """,
+                    stripped,
+                    re.IGNORECASE,
+                )
+                if forbidden and forbidden.group(1):
+                    raise ValueError(
+                        f"'{forbidden.group(1).upper()}' is not allowed — only SELECT "
+                        "or WITH ... SELECT statements may run"
+                    )
+                # Build the result in a temp table so the statement can
+                # reference the active dataset by its real name (or {src}),
+                # then swap it into place.
+                tmp = f"__sql_tmp_{dataset_id}"
+                self.conn.execute(f'DROP TABLE IF EXISTS "{tmp}"')
+                resolved = stripped.replace("{src}", f'"{dataset_id}"')
+                try:
+                    self.conn.execute(f'CREATE TABLE "{tmp}" AS {resolved}')
+                except Exception:
+                    self.conn.execute(f'DROP TABLE IF EXISTS "{tmp}"')
+                    raise
+                self.conn.execute(f'DROP TABLE "{dataset_id}"')
+                self.conn.execute(f'ALTER TABLE "{tmp}" RENAME TO "{dataset_id}"')
+                self._sync_var_metadata(dataset_id)
+                self._log_op(
+                    dataset_id, "sql",
+                    f"SQL EXECUTE: {stripped[:200]}" + ("..." if len(stripped) > 200 else "") + ".",
+                )
+            elif kind == "aggregate":
+                group_by = op.get("group_by") or []
+                column = op.get("column")
+                statistic = op.get("statistic") or "mean"
+                if not group_by or not column:
+                    raise ValueError("aggregate requires 'group_by' and 'column'")
+                for g in group_by:
+                    if g not in self._column_set(dataset_id):
+                        raise ValueError(f"Unknown column: {g}")
+                fn_map = {
+                    "mean": "AVG", "sum": "SUM", "count": "COUNT",
+                    "sd": "STDDEV_SAMP", "median": "MEDIAN",
+                    "min": "MIN", "max": "MAX",
+                }
+                if statistic not in fn_map:
+                    raise ValueError(
+                        f"Bad statistic: {statistic} (use {', '.join(fn_map)})"
+                    )
+                if statistic in ("mean", "sd", "median"):
+                    self._require_numeric(dataset_id, [column])
+                name = self._next_free_name(sanitize_table_name(
+                    op.get("new_dataset_name") or f"{dataset_id}_{column}_{statistic}"
+                ))
+                g_sql = ", ".join(f'"{g}"' for g in group_by)
+                self.conn.execute(
+                    f'CREATE TABLE "{name}" AS SELECT {g_sql}, '
+                    f'{fn_map[statistic]}("{column}") AS "{column}_{statistic}" '
+                    f'FROM "{dataset_id}" GROUP BY {g_sql}'
+                )
+                self._sync_var_metadata(name)
+                self._snapshot_original(name)
+                self._log_op(
+                    name, "aggregate",
+                    f"AGGREGATE {column} ({statistic.upper()}) BY {' '.join(group_by)}.",
+                )
+                self._log_op(
+                    dataset_id, "aggregate",
+                    f"AGGREGATE {column} ({statistic.upper()}) BY "
+                    f"{' '.join(group_by)} INTO {name}.",
+                )
+                target_id = name
             else:
                 raise ValueError(f"Unknown transform op: {kind}")
         self._bump_version(dataset_id)
+        return self.meta(target_id)
+
+    # ------------------------------------------------------------------
+    # preview / checkpoint / rollback (preparation safety net)
+    # ------------------------------------------------------------------
+
+    def preview_transform(self, dataset_id: str, ops: list[dict]) -> dict:
+        """Dry-run transform ops on a temp copy; nothing is committed.
+
+        Metadata, ops log and version rows for the temp table are cleaned up
+        afterwards. A single ``aggregate`` op can be previewed: the grouped
+        result is computed into the temp table (the source dataset is left
+        untouched).
+        """
+        self._validate_id(dataset_id)
+        agg_ops = [o for o in ops if o.get("op") == "aggregate"]
+        if agg_ops and len(ops) > 1:
+            raise ValueError("preview supports only one 'aggregate' op per step")
+        tmp = f"__preview_{dataset_id}"
+        self.conn.execute(f'DROP TABLE IF EXISTS "{tmp}"')
+        self.conn.execute("DELETE FROM dataset_vars WHERE dataset_id = ?", [tmp])
+        self.conn.execute(
+            "INSERT INTO dataset_vars (dataset_id, name, label, measure, value_labels) "
+            "SELECT ?, name, label, measure, value_labels FROM dataset_vars "
+            "WHERE dataset_id = ?",
+            [tmp, dataset_id],
+        )
+        rows_before = self.conn.execute(f'SELECT COUNT(*) FROM "{dataset_id}"').fetchone()[0]
+        cols_before = len(self._column_set(dataset_id))
+        error = None
+        rows_after = cols_after = None
+        head = None
+        try:
+            if agg_ops:
+                op = agg_ops[0]
+                group_by = op.get("group_by") or []
+                column = op.get("column")
+                statistic = op.get("statistic") or "mean"
+                if not group_by or not column:
+                    raise ValueError("aggregate requires 'group_by' and 'column'")
+                for g in group_by:
+                    if g not in self._column_set(dataset_id):
+                        raise ValueError(f"Unknown column: {g}")
+                fn_map = {
+                    "mean": "AVG", "sum": "SUM", "count": "COUNT",
+                    "sd": "STDDEV_SAMP", "median": "MEDIAN",
+                    "min": "MIN", "max": "MAX",
+                }
+                if statistic not in fn_map:
+                    raise ValueError(f"Bad statistic: {statistic}")
+                if statistic in ("mean", "sd", "median"):
+                    self._require_numeric(dataset_id, [column])
+                g_sql = ", ".join(f'"{g}"' for g in group_by)
+                self.conn.execute(
+                    f'CREATE TABLE "{tmp}" AS SELECT {g_sql}, '
+                    f'{fn_map[statistic]}("{column}") AS "{column}_{statistic}" '
+                    f'FROM "{dataset_id}" GROUP BY {g_sql}'
+                )
+            else:
+                self.conn.execute(f'CREATE TABLE "{tmp}" AS SELECT * FROM "{dataset_id}"')
+                self.transform(tmp, ops)
+            rows_after = self.conn.execute(f'SELECT COUNT(*) FROM "{tmp}"').fetchone()[0]
+            cols_after = len(self._column_set(tmp))
+            head = self.window(tmp, limit=10, offset=0)
+        except Exception as exc:  # noqa: BLE001 — surface as preview error
+            error = str(exc)
+        self.conn.execute(f'DROP TABLE IF EXISTS "{tmp}"')
+        self.conn.execute("DELETE FROM dataset_vars WHERE dataset_id = ?", [tmp])
+        self.conn.execute("DELETE FROM dataset_ops WHERE dataset_id = ?", [tmp])
+        self.conn.execute("DELETE FROM dataset_versions WHERE dataset_id = ?", [tmp])
+        return {
+            "ok": error is None,
+            "error": error,
+            "rows_before": rows_before,
+            "rows_after": rows_after,
+            "columns_before": cols_before,
+            "columns_after": cols_after,
+            "head": head,
+        }
+
+    def checkpoint(self, dataset_id: str) -> dict:
+        """Save an in-memory checkpoint of the current dataset state."""
+        self._validate_id(dataset_id)
+        stack = self._checkpoints.setdefault(dataset_id, [])
+        name = f"__ckpt_{dataset_id}_{len(stack)}"
+        self.conn.execute(f'DROP TABLE IF EXISTS "{name}"')
+        self.conn.execute(f'CREATE TABLE "{name}" AS SELECT * FROM "{dataset_id}"')
+        stack.append(name)
+        if len(stack) > 5:
+            old = stack.pop(0)
+            self.conn.execute(f'DROP TABLE IF EXISTS "{old}"')
+        self._log_op(dataset_id, "checkpoint", "SAVE CHECKPOINT.")
+        return {"dataset_id": dataset_id, "depth": len(stack)}
+
+    def rollback(self, dataset_id: str) -> dict:
+        """Restore the most recent checkpoint, if any."""
+        self._validate_id(dataset_id)
+        stack = self._checkpoints.get(dataset_id) or []
+        if not stack:
+            raise ValueError(f"No checkpoint available for '{dataset_id}'")
+        name = stack.pop()
+        self._rebuild(dataset_id, f'SELECT * FROM "{name}"')
+        self.conn.execute(f'DROP TABLE IF EXISTS "{name}"')
+        self._sync_var_metadata(dataset_id)
+        self._log_op(dataset_id, "rollback", "ROLLBACK TO CHECKPOINT.")
+        self._bump_version(dataset_id)
         return self.meta(dataset_id)
+
+    def discard_last_checkpoint(self, dataset_id: str):
+        """Silently drop the most recent checkpoint (used when an operation
+        that was checkpointed ahead of time fails without mutating)."""
+        stack = self._checkpoints.get(dataset_id) or []
+        if not stack:
+            return
+        name = stack.pop()
+        self.conn.execute(f'DROP TABLE IF EXISTS "{name}"')
 
     def merge(self, left: str, right: str, how: str, name: str | None = None,
               left_on: str | None = None, right_on: str | None = None) -> dict:
@@ -606,6 +1235,28 @@ class DatasetManager:
             [dataset_id],
         ).fetchall()
         return [{"op": r[0], "syntax": r[1], "ts": str(r[2])} for r in rows]
+
+    # ------------------------------------------------------------------
+    # dataset state (split file / weight, consumed by report tests)
+    # ------------------------------------------------------------------
+
+    def set_state(self, dataset_id: str, key: str, value: str) -> dict:
+        self._validate_id(dataset_id)
+        self.conn.execute(
+            "INSERT INTO dataset_state (dataset_id, key, value) VALUES (?, ?, ?) "
+            "ON CONFLICT (dataset_id, key) DO UPDATE SET value = excluded.value",
+            [dataset_id, key, value or ""],
+        )
+        self._log_op(dataset_id, key, value or "")
+        return {"dataset_id": dataset_id, "key": key, "value": value or ""}
+
+    def get_state(self, dataset_id: str, key: str) -> str:
+        self._validate_id(dataset_id)
+        row = self.conn.execute(
+            "SELECT value FROM dataset_state WHERE dataset_id = ? AND key = ?",
+            [dataset_id, key],
+        ).fetchone()
+        return row[0] if row else ""
 
     # ------------------------------------------------------------------
     # data access
