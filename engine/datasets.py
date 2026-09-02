@@ -19,6 +19,7 @@ import json
 import os
 import re
 import tempfile
+import threading
 from pathlib import Path
 
 import duckdb
@@ -68,6 +69,42 @@ def sanitize_table_name(name: str) -> str:
     return cleaned
 
 
+class _ThreadSafeConn:
+    """Serialize low-level DuckDB calls on the single shared connection.
+
+    The engine is multi-threaded (FastAPI sync routes run on a threadpool, and
+    the analysis job workers run on their own pool), but a single shared
+    DuckDB connection is not safe to touch from two threads at once: doing so
+    corrupts prepared-statement state across the connection and can crash the
+    engine process, which the browser surfaces as "TypeError: Failed to
+    fetch". Every connection call is therefore serialized. Because DuckDB
+    keeps prepared-statement/parameter state on the connection, an execute and
+    its fetch must stay atomic (never let another thread execute between them);
+    DatasetManager public methods hold ``self._conn_lock`` across their whole
+    DB operation to guarantee this.
+    """
+
+    def __init__(self, conn, lock):
+        self._conn = conn
+        self._lock = lock
+
+    def execute(self, *args, **kwargs):
+        with self._lock:
+            return self._conn.execute(*args, **kwargs)
+
+    def register(self, *args, **kwargs):
+        with self._lock:
+            return self._conn.register(*args, **kwargs)
+
+    def unregister(self, *args, **kwargs):
+        with self._lock:
+            return self._conn.unregister(*args, **kwargs)
+
+    def close(self):
+        with self._lock:
+            return self._conn.close()
+
+
 class DatasetManager:
     def __init__(self, data_dir: str | os.PathLike | None = None, legacy_dir=None):
         if data_dir is None:
@@ -76,7 +113,17 @@ class DatasetManager:
             data_dir = Path.home() / ".statistics-desktop"
         self.data_dir = Path(data_dir)
         self.data_dir.mkdir(parents=True, exist_ok=True)
-        self.conn = duckdb.connect(str(self.data_dir / "datasets.duckdb"))
+        # A single shared DuckDB connection must never be touched by two
+        # threads at once (FastAPI sync routes run on a threadpool, and the
+        # analysis job workers run on their own pool too). Doing so corrupts
+        # the connection and can crash the engine process, which the browser
+        # surfaces as "TypeError: Failed to fetch". Wrap the connection so
+        # every low-level call is serialized; the lock is released before any
+        # CPU-heavy work (e.g. plotting), so reads are not meaningfully slowed.
+        self._conn_lock = threading.RLock()
+        self.conn = _ThreadSafeConn(
+            duckdb.connect(str(self.data_dir / "datasets.duckdb")), self._conn_lock
+        )
         if legacy_dir is None:
             legacy_dir = os.environ.get("STATSDESKTOP_LEGACY_DATASETS")
         self.legacy_dir = Path(legacy_dir) if legacy_dir else DEFAULT_LEGACY_DATASETS
@@ -1275,11 +1322,12 @@ class DatasetManager:
         return [r[0] for r in rows]
 
     def get_df(self, dataset_id: str, columns: list[str] | None = None, max_rows: int = MAX_IN_MEMORY_ROWS) -> "object":
-        self._validate_id(dataset_id)
-        col_sql = "*" if not columns else ", ".join(f'"{c}"' for c in columns)
-        df = self.conn.execute(
-            f'SELECT {col_sql} FROM "{dataset_id}" LIMIT {max_rows + 1}'
-        ).fetchdf()
+        with self._conn_lock:
+            self._validate_id(dataset_id)
+            col_sql = "*" if not columns else ", ".join(f'"{c}"' for c in columns)
+            df = self.conn.execute(
+                f'SELECT {col_sql} FROM "{dataset_id}" LIMIT {max_rows + 1}'
+            ).fetchdf()
         if len(df) > max_rows:
             raise ValueError(
                 f"Dataset exceeds in-memory limit ({max_rows:,} rows); "
@@ -1289,14 +1337,15 @@ class DatasetManager:
 
     def window(self, dataset_id: str, limit: int = 100_000, offset: int = 0) -> dict:
         """Row window for the spreadsheet view (JSON; Arrow later if needed)."""
-        self._validate_id(dataset_id)
-        cols = [row[0] for row in self._describe(dataset_id)]
-        n = self.conn.execute(f'SELECT COUNT(*) FROM "{dataset_id}"').fetchone()[0]
-        col_sql = ", ".join(f'"{c}"' for c in cols)
-        rows = self.conn.execute(
-            f'SELECT {col_sql} FROM "{dataset_id}" LIMIT ? OFFSET ?',
-            [int(limit), int(offset)],
-        ).fetchall()
+        with self._conn_lock:
+            self._validate_id(dataset_id)
+            cols = [row[0] for row in self._describe(dataset_id)]
+            n = self.conn.execute(f'SELECT COUNT(*) FROM "{dataset_id}"').fetchone()[0]
+            col_sql = ", ".join(f'"{c}"' for c in cols)
+            rows = self.conn.execute(
+                f'SELECT {col_sql} FROM "{dataset_id}" LIMIT ? OFFSET ?',
+                [int(limit), int(offset)],
+            ).fetchall()
         return {
             "offset": offset,
             "limit": limit,
@@ -1397,40 +1446,75 @@ class DatasetManager:
         filters: list[dict] | None = None,
     ) -> bytes:
         """Return an Arrow IPC stream (grid data never goes through JSON)."""
-        self._validate_id(dataset_id)
-        known = self._column_set(dataset_id)
-        if not columns:
-            columns = [row[0] for row in self._describe(dataset_id)]
-        for c in columns:
-            if c not in known:
-                raise ValueError(f"Unknown column: {c}")
-        if limit is None or limit > GRID_ROW_CAP:
-            limit = GRID_ROW_CAP
-        sql = f'SELECT {", ".join(f"\"{c}\"" for c in columns)} FROM "{dataset_id}"'
-        params: list = []
-        if filters:
-            clauses = []
-            allowed_ops = {"=", "!=", "<", "<=", ">", ">=", "LIKE"}
-            for f in filters:
-                col, op, value = f.get("col"), f.get("op"), f.get("value")
-                if col not in known:
-                    raise ValueError(f"Unknown column in filter: {col}")
-                if op not in allowed_ops:
-                    raise ValueError(f"Unsupported filter op: {op}")
-                clauses.append(f'"{col}" {op} ?')
-                params.append(value)
-            sql += " WHERE " + " AND ".join(clauses)
-        if sort:
-            try:
-                col, direction = sort.rsplit(":", 1)
-            except ValueError:
-                raise ValueError(f"Bad sort spec: {sort}")
-            if col not in known or direction not in ("asc", "desc"):
-                raise ValueError(f"Bad sort spec: {sort}")
-            sql += f' ORDER BY "{col}" {direction.upper()}'
-        sql += f" LIMIT {int(limit)} OFFSET {int(offset)}"
-        table = self.conn.execute(sql, params).fetch_arrow_table()
+        with self._conn_lock:
+            self._validate_id(dataset_id)
+            known = self._column_set(dataset_id)
+            if not columns:
+                columns = [row[0] for row in self._describe(dataset_id)]
+            for c in columns:
+                if c not in known:
+                    raise ValueError(f"Unknown column: {c}")
+            if limit is None or limit > GRID_ROW_CAP:
+                limit = GRID_ROW_CAP
+            sql = f'SELECT {", ".join(f"\"{c}\"" for c in columns)} FROM "{dataset_id}"'
+            params: list = []
+            if filters:
+                clauses = []
+                allowed_ops = {"=", "!=", "<", "<=", ">", ">=", "LIKE"}
+                for f in filters:
+                    col, op, value = f.get("col"), f.get("op"), f.get("value")
+                    if col not in known:
+                        raise ValueError(f"Unknown column in filter: {col}")
+                    if op not in allowed_ops:
+                        raise ValueError(f"Unsupported filter op: {op}")
+                    clauses.append(f'"{col}" {op} ?')
+                    params.append(value)
+                sql += " WHERE " + " AND ".join(clauses)
+            if sort:
+                try:
+                    col, direction = sort.rsplit(":", 1)
+                except ValueError:
+                    raise ValueError(f"Bad sort spec: {sort}")
+                if col not in known or direction not in ("asc", "desc"):
+                    raise ValueError(f"Bad sort spec: {sort}")
+                sql += f' ORDER BY "{col}" {direction.upper()}'
+            sql += f" LIMIT {int(limit)} OFFSET {int(offset)}"
+            table = self.conn.execute(sql, params).fetch_arrow_table()
         sink = pa.BufferOutputStream()
         with pa.ipc.new_stream(sink, table.schema) as writer:
             writer.write_table(table)
         return sink.getvalue().to_pybytes()
+
+
+# Methods that are heavy on pure-Python materialization (rows / DataFrames /
+# Arrow payloads) manage their own `_conn_lock` scoped narrowly around the
+# actual DuckDB query, so they never hold the connection lock while allocating
+# large Python structures (which made navigation feel slow). Everything else
+# gets a whole-method lock: DuckDB keeps prepared-statement/parameter state on
+# the single shared connection, so an execute + its fetch must be atomic or a
+# second thread's unrelated query corrupts it (intermittent 500s /
+# "TypeError: Failed to fetch").
+_HEAVY_SELF_LOCKED = {"get_df", "window", "query_arrow"}
+
+
+def _lock_public_methods(cls):
+    """Acquire ``self._conn_lock`` for the whole body of each public method."""
+    for name, value in list(vars(cls).items()):
+        if name.startswith("_") or name in _HEAVY_SELF_LOCKED or not callable(value):
+            continue
+        method = value
+
+        def wrap(method=method):
+            def locked(self, *args, **kwargs):
+                with self._conn_lock:
+                    return method(self, *args, **kwargs)
+
+            locked.__name__ = method.__name__
+            locked.__doc__ = method.__doc__
+            return locked
+
+        setattr(cls, name, wrap(method))
+    return cls
+
+
+DatasetManager = _lock_public_methods(DatasetManager)
