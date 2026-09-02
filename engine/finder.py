@@ -623,6 +623,20 @@ def categorize_registry(registry: dict) -> list[dict]:
         "prep_merge": "Restructure",
         "prep_split_file": "Restructure",
         "prep_weight": "Restructure",
+        # ── Explore & Describe ──
+        "explore_summary": "Descriptives",
+        "explore_summary_by_group": "Descriptives",
+        "explore_frequencies": "Frequencies",
+        "explore_numeric_bins": "Frequencies",
+        "explore_histogram": "Graphs",
+        "explore_boxplot": "Graphs",
+        "explore_violin": "Graphs",
+        "explore_qq": "Graphs",
+        "explore_scatter": "Graphs",
+        "explore_corr_matrix": "Graphs",
+        "explore_crosstab": "Cross-tabulation",
+        "explore_missing": "Missing Data",
+        "explore_variable_overview": "Variable Overview",
         # ── Compare Groups: Parametric ──
         "independent_ttest": "Parametric",
         "one_sample_ttest": "Parametric",
@@ -748,7 +762,10 @@ def categorize_registry(registry: dict) -> list[dict]:
         ("Data Preparation", [
             "Clean & Filter", "Transform Variables", "Missing Data", "Restructure",
         ]),
-        ("Explore & Describe", []),
+        ("Explore & Describe", [
+            "Descriptives", "Frequencies", "Graphs",
+            "Cross-tabulation", "Missing Data", "Variable Overview",
+        ]),
         ("Assumptions & Diagnostics", [
             "Normality", "Homogeneity", "Independence", "Linearity",
             "Multicollinearity", "Outliers", "Influence", "Other Diagnostics",

@@ -1,0 +1,1073 @@
+"""Explore & Describe — descriptive statistics, frequencies, and charts.
+
+Pure functions `df, dataset_id, *roles, **options -> Result` following the
+same conventions as all other test modules.  Every function is **read-only**
+(never mutates the dataset).
+
+Plotly dark-theme convention:
+  template="plotly_dark", primary="#4C78A8", contrast="#E45756",
+  heatmap colorscale "RdBu_r" (correlation) / "Blues" (contingency).
+"""
+
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+import plotly.graph_objects as go
+from scipy import stats as sps
+
+from results import figure, info, result, success, table, warning
+
+# ─── colour palette ──────────────────────────────────────────────────
+_PRIMARY = "#4C78A8"
+_CONTRAST = "#E45756"
+_PALETTE = [
+    "#4C78A8", "#E45756", "#54A24B", "#F58518",
+    "#9D755D", "#72B7B2", "#E45756", "#4C78A8",
+]
+_DARK_BG = "rgba(0,0,0,0)"
+_DARK_GRID = "#2e303b"
+
+
+# ─── shared helpers ──────────────────────────────────────────────────
+
+def _num_col(df, col):
+    """Return numeric Series (NaNs kept) or raise."""
+    if col not in df.columns:
+        raise ValueError(f"Column not found: {col}")
+    return pd.to_numeric(df[col], errors="coerce")
+
+
+def _cat_col(df, col):
+    """Return categorical Series (NaNs kept) or raise."""
+    if col not in df.columns:
+        raise ValueError(f"Column not found: {col}")
+    return df[col]
+
+
+def _dark(fig, height=420, title=""):
+    fig.update_layout(
+        template="plotly_dark",
+        height=height,
+        title=title,
+        paper_bgcolor=_DARK_BG,
+        plot_bgcolor=_DARK_BG,
+        margin=dict(l=50, r=30, t=50, b=50),
+    )
+    fig.update_xaxes(gridcolor=_DARK_GRID)
+    fig.update_yaxes(gridcolor=_DARK_GRID)
+    return fig
+
+
+def _describe_numeric(s: pd.Series) -> dict:
+    """Single-variable descriptive statistics row."""
+    x = s.dropna()
+    n = len(x)
+    if n == 0:
+        return {
+            "N": 0, "Missing": s.isna().sum(), "Mean": np.nan,
+            "SD": np.nan, "SE": np.nan, "Min": np.nan,
+            "Q1": np.nan, "Median": np.nan, "Q3": np.nan,
+            "Max": np.nan, "Skew": np.nan, "Kurtosis": np.nan,
+        }
+    return {
+        "N": n,
+        "Missing": int(s.isna().sum()),
+        "Mean": float(x.mean()),
+        "SD": float(x.std(ddof=1)) if n > 1 else 0.0,
+        "SE": float(x.std(ddof=1) / np.sqrt(n)) if n > 1 else 0.0,
+        "Min": float(x.min()),
+        "Q1": float(x.quantile(0.25)),
+        "Median": float(x.median()),
+        "Q3": float(x.quantile(0.75)),
+        "Max": float(x.max()),
+        "Skew": float(x.skew()) if n > 2 else np.nan,
+        "Kurtosis": float(x.kurtosis()) if n > 3 else np.nan,
+    }
+
+
+def _freq_table(s: pd.Series, cum_pct: bool = True) -> tuple[list[list], list[dict]]:
+    """Frequency table for a categorical variable.
+
+    Returns (rows, columns) suitable for results.table().
+    """
+    vc = s.value_counts(dropna=False)
+    total = len(s)
+    valid = s.dropna()
+    valid_total = len(valid)
+    rows = []
+    cum = 0.0
+    for val, count in vc.items():
+        pct = count / total * 100 if total else 0
+        valid_pct = count / valid_total * 100 if valid_total else 0
+        cum += valid_pct
+        row = [
+            str(val) if pd.notna(val) else "(missing)",
+            int(count),
+            round(pct, 1),
+            round(valid_pct, 1),
+        ]
+        if cum_pct:
+            row.append(round(cum, 1))
+        rows.append(row)
+    cols = [
+        {"name": "Value", "type": "text"},
+        {"name": "N", "type": "integer", "format": "d"},
+        {"name": "%", "type": "number", "format": ".1f"},
+        {"name": "Valid %", "type": "number", "format": ".1f"},
+    ]
+    if cum_pct:
+        cols.append({"name": "Cum %", "type": "number", "format": ".1f"})
+    return rows, cols
+
+
+# =====================================================================
+# 4.1.1 Sub: Descriptives
+# =====================================================================
+
+def explore_summary(
+    df: pd.DataFrame,
+    dataset_id: str,
+    variables: str | list[str] | None = None,
+    skew_kurtosis: bool = True,
+    percentiles: bool = True,
+    ci_mean: bool = False,
+    group_by: str | None = None,
+    **_,
+) -> dict:
+    """Summary statistics for one or more numeric variables."""
+    if variables is None:
+        raise ValueError("Select at least one numeric variable.")
+    if isinstance(variables, str):
+        variables = [variables]
+    if not variables:
+        raise ValueError("Select at least one numeric variable.")
+
+    for v in variables:
+        if v not in df.columns:
+            raise ValueError(f"Column not found: {v}")
+
+    blocks = []
+    rows = []
+    for v in variables:
+        s = _num_col(df, v)
+        row = _describe_numeric(s)
+        # Optionally strip skew/kurtosis
+        if not skew_kurtosis:
+            row.pop("Skew", None)
+            row.pop("Kurtosis", None)
+        # CI of mean
+        if ci_mean:
+            n = row["N"]
+            if n > 1:
+                se = row["SE"]
+                ci_lo = row["Mean"] - 1.96 * se
+                ci_hi = row["Mean"] + 1.96 * se
+                row["95% CI Low"] = round(ci_lo, 4)
+                row["95% CI High"] = round(ci_hi, 4)
+        rows.append([v] + list(row.values()))
+
+    cols = [{"name": "Variable", "type": "text"}]
+    # Use the keys from the first row (excluding variable name)
+    if rows:
+        for k in rows[0][1:]:
+            fmt = ".3f"
+            if k in ("N", "Missing"):
+                fmt = "d"
+            elif k in ("Skew", "Kurtosis"):
+                fmt = ".3f"
+            cols.append({"name": k, "type": "number", "format": fmt})
+
+    blocks.append(table("Descriptives", cols, rows))
+    blocks.append(info(
+        "Descriptives table shows central tendency, spread, and shape "
+        "for each selected variable. Missing values are excluded from "
+        "calculations but reported separately."
+    ))
+
+    syntax_parts = " ".join(variables)
+    syntax = f"DESCRIPTIVES VARIABLES={syntax_parts}"
+    if skew_kurtosis:
+        syntax += " /STATISTICS=MEAN STDDEV SEMEAN MIN MAX SKEW KUR"
+
+    return result(
+        "explore_summary",
+        "Summary Statistics",
+        blocks,
+        dataset_id=dataset_id,
+        syntax=syntax,
+    )
+
+
+def explore_summary_by_group(
+    df: pd.DataFrame,
+    dataset_id: str,
+    variables: str | list[str] | None = None,
+    group: str | None = None,
+    **_,
+) -> dict:
+    """Descriptives split by a grouping variable."""
+    if variables is None:
+        raise ValueError("Select at least one numeric variable.")
+    if isinstance(variables, str):
+        variables = [variables]
+    if not variables:
+        raise ValueError("Select at least one numeric variable.")
+    if not group:
+        raise ValueError("Select a grouping variable.")
+    for v in variables:
+        if v not in df.columns:
+            raise ValueError(f"Column not found: {v}")
+    if group not in df.columns:
+        raise ValueError(f"Column not found: {group}")
+
+    blocks = []
+    groups = sorted(df[group].dropna().unique(), key=str)
+
+    # Build a combined table with Group column
+    all_rows = []
+    cols = None
+    for g in groups:
+        sub = df[df[group] == g]
+        for v in variables:
+            s = _num_col(sub, v)
+            row = _describe_numeric(s)
+            vals = [str(g), v] + list(row.values())
+            all_rows.append(vals)
+            if cols is None:
+                cols = [{"name": "Group", "type": "text"}, {"name": "Variable", "type": "text"}]
+                for k in row.keys():
+                    fmt = "d" if k in ("N", "Missing") else ".3f"
+                    cols.append({"name": k, "type": "number", "format": fmt})
+
+    if cols:
+        blocks.append(table("Descriptives by Group", cols, all_rows))
+
+    n_groups = len(groups)
+    blocks.append(info(
+        f"Descriptive statistics split by {group} ({n_groups} groups). "
+        "Compare central tendency and spread across groups."
+    ))
+
+    syntax = f"DESCRIPTIVES VARIABLES={' '.join(variables)} /GROUP={group}"
+    return result(
+        "explore_summary_by_group",
+        "Descriptives by Group",
+        blocks,
+        dataset_id=dataset_id,
+        syntax=syntax,
+    )
+
+
+# =====================================================================
+# 4.1.2 Sub: Frequencies
+# =====================================================================
+
+def explore_frequencies(
+    df: pd.DataFrame,
+    dataset_id: str,
+    variables: str | list[str] | None = None,
+    cumulative_pct: bool = True,
+    bar_chart: bool = True,
+    pareto: bool = False,
+    **_,
+) -> dict:
+    """Frequency tables for categorical variable(s)."""
+    if variables is None:
+        raise ValueError("Select at least one categorical variable.")
+    if isinstance(variables, str):
+        variables = [variables]
+    if not variables:
+        raise ValueError("Select at least one categorical variable.")
+
+    blocks = []
+    for v in variables:
+        s = _cat_col(df, v)
+        rows, cols = _freq_table(s, cum_pct=cumulative_pct)
+        blocks.append(table(f"Frequencies — {v}", cols, rows))
+
+        if bar_chart and rows:
+            labels = [r[0] for r in rows]
+            counts = [r[1] for r in rows]
+            fig = go.Figure(go.Bar(
+                x=labels, y=counts,
+                marker_color=_PRIMARY, text=counts, textposition="outside",
+            ))
+            _dark(fig, height=380, title=f"Bar Chart — {v}")
+            fig.update_layout(xaxis_title=v, yaxis_title="Count", showlegend=False)
+            blocks.append(figure(f"Bar Chart — {v}", fig))
+
+            if pareto:
+                # Pareto: sorted bars + cumulative line
+                sorted_rows = sorted(rows, key=lambda r: r[1], reverse=True)
+                slabels = [r[0] for r in sorted_rows]
+                scounts = [r[1] for r in sorted_rows]
+                total = sum(scounts)
+                cum = np.cumsum(scounts) / total * 100
+
+                fig2 = go.Figure()
+                fig2.add_trace(go.Bar(
+                    x=slabels, y=scounts, marker_color=_PRIMARY,
+                    name="Count", text=scounts, textposition="outside",
+                ))
+                fig2.add_trace(go.Scatter(
+                    x=slabels, y=cum.tolist(), mode="lines+markers",
+                    name="Cum %", yaxis="y2",
+                    line=dict(color=_CONTRAST, width=2),
+                ))
+                _dark(fig2, height=400, title=f"Pareto Chart — {v}")
+                fig2.update_layout(
+                    xaxis_title=v, yaxis_title="Count",
+                    yaxis2=dict(title="Cumulative %", overlaying="y", side="right"),
+                    showlegend=True,
+                )
+                blocks.append(figure(f"Pareto Chart — {v}", fig2))
+
+    n_vars = len(variables)
+    blocks.append(info(
+        f"Frequency table(s) for {n_vars} categorical variable(s). "
+        "Valid % excludes missing values from the denominator."
+    ))
+
+    syntax = f"FREQUENCIES VARIABLES={' '.join(variables)} /ORDER=ANALYSIS"
+    return result(
+        "explore_frequencies",
+        "Frequencies",
+        blocks,
+        dataset_id=dataset_id,
+        syntax=syntax,
+    )
+
+
+def explore_numeric_bins(
+    df: pd.DataFrame,
+    dataset_id: str,
+    variable: str | None = None,
+    n_bins: int = 10,
+    **_,
+) -> dict:
+    """Frequency table for a numeric variable binned into intervals."""
+    if not variable:
+        raise ValueError("Select a numeric variable.")
+    if variable not in df.columns:
+        raise ValueError(f"Column not found: {variable}")
+
+    s = _num_col(df, variable).dropna()
+    n = len(s)
+    if n < 2:
+        raise ValueError("Need at least 2 non-missing observations.")
+
+    n_bins = max(2, min(int(n_bins), 30))
+    counts, edges = np.histogram(s.to_numpy(dtype=float), bins=n_bins)
+
+    rows = []
+    cum = 0
+    total = int(counts.sum())
+    for i in range(len(counts)):
+        lo, hi = edges[i], edges[i + 1]
+        cnt = int(counts[i])
+        pct = cnt / total * 100 if total else 0
+        cum += pct
+        label = f"[{'−∞' if i == 0 else f'{lo:.2g}'}, {hi:.2g})"
+        rows.append([label, cnt, round(pct, 1), round(cum, 1)])
+
+    cols = [
+        {"name": "Interval", "type": "text"},
+        {"name": "N", "type": "integer", "format": "d"},
+        {"name": "%", "type": "number", "format": ".1f"},
+        {"name": "Cum %", "type": "number", "format": ".1f"},
+    ]
+
+    blocks = [table(f"Frequencies — {variable} (binned)", cols, rows)]
+
+    # Histogram figure
+    fig = go.Figure(go.Histogram(
+        x=s.to_numpy(dtype=float), nbinsx=n_bins,
+        marker_color=_PRIMARY, opacity=0.8,
+        text=counts, textposition="outside",
+    ))
+    _dark(fig, height=380, title=f"Histogram — {variable}")
+    fig.update_layout(xaxis_title=variable, yaxis_title="Count", showlegend=False)
+    blocks.append(figure(f"Histogram — {variable}", fig))
+
+    blocks.append(info(
+        f"Histogram of {variable} with {n_bins} equal-width bins. "
+        f"N = {n}, range [{s.min():.4g}, {s.max():.4g}]."
+    ))
+
+    return result(
+        "explore_numeric_bins",
+        f"Frequencies (numeric binned) — {variable}",
+        blocks,
+        dataset_id=dataset_id,
+    )
+
+
+# =====================================================================
+# 4.1.3 Sub: Graphs
+# =====================================================================
+
+def explore_histogram(
+    df: pd.DataFrame,
+    dataset_id: str,
+    variable: str | None = None,
+    n_bins: int = 0,
+    overlay_normal: bool = True,
+    group_by: str | None = None,
+    **_,
+) -> dict:
+    """Histogram with optional normal curve overlay and group facets."""
+    if not variable:
+        raise ValueError("Select a numeric variable.")
+    if variable not in df.columns:
+        raise ValueError(f"Column not found: {variable}")
+
+    s = _num_col(df, variable).dropna()
+    n = len(s)
+    if n < 2:
+        raise ValueError("Need at least 2 non-missing observations.")
+
+    auto_bins = max(10, min(int(np.sqrt(n)), 50))
+    use_bins = int(n_bins) if n_bins and int(n_bins) >= 2 else auto_bins
+
+    if group_by and group_by in df.columns:
+        groups = sorted(df[group_by].dropna().unique(), key=str)
+        fig = go.Figure()
+        for i, g in enumerate(groups):
+            sub = df[df[group_by] == g]
+            xg = _num_col(sub, variable).dropna().to_numpy(dtype=float)
+            fig.add_trace(go.Histogram(
+                x=xg, nbinsx=use_bins, name=str(g),
+                marker_color=_PALETTE[i % len(_PALETTE)], opacity=0.65,
+            ))
+        fig.update_layout(barmode="overlay")
+        _dark(fig, height=420, title=f"Histogram — {variable} by {group_by}")
+        fig.update_layout(xaxis_title=variable, yaxis_title="Count", showlegend=True)
+    else:
+        x = s.to_numpy(dtype=float)
+        fig = go.Figure(go.Histogram(
+            x=x, nbinsx=use_bins, marker_color=_PRIMARY, opacity=0.8,
+        ))
+        _dark(fig, height=420, title=f"Histogram — {variable}")
+        fig.update_layout(xaxis_title=variable, yaxis_title="Count", showlegend=False)
+
+        if overlay_normal:
+            mu, sigma = float(s.mean()), float(s.std(ddof=1))
+            if sigma > 0:
+                xr = np.linspace(mu - 4 * sigma, mu + 4 * sigma, 300)
+                # Scale normal PDF to match histogram
+                bin_width = (s.max() - s.min()) / use_bins if use_bins else 1
+                y_scaled = sps.norm.pdf(xr, mu, sigma) * n * bin_width
+                fig.add_trace(go.Scatter(
+                    x=xr.tolist(), y=y_scaled.tolist(), mode="lines",
+                    line=dict(color=_CONTRAST, width=2.5), name="Normal fit",
+                ))
+                fig.update_layout(showlegend=True)
+
+    blocks = [figure(f"Histogram — {variable}", fig)]
+
+    # Skewness / normality hint
+    skew_val = float(s.skew()) if n > 2 else 0
+    if abs(skew_val) > 1:
+        direction = "right" if skew_val > 0 else "left"
+        blocks.append(warning(
+            f"Distribution is {direction}-skewed (skewness = {skew_val:.2f}). "
+            "Consider checking normality with Shapiro-Wilk."
+        ))
+    else:
+        blocks.append(info(
+            f"Histogram of {variable} (N = {n}, {use_bins} bins)."
+        ))
+
+    return result(
+        "explore_histogram",
+        f"Histogram — {variable}",
+        blocks,
+        dataset_id=dataset_id,
+        syntax=f"GRAPH /HISTOGRAM(NORMAL)= {variable}",
+    )
+
+
+def explore_boxplot(
+    df: pd.DataFrame,
+    dataset_id: str,
+    variable: str | None = None,
+    group_by: str | None = None,
+    **_,
+) -> dict:
+    """Boxplot with optional group-by and outlier points."""
+    if not variable:
+        raise ValueError("Select a numeric variable.")
+    if variable not in df.columns:
+        raise ValueError(f"Column not found: {variable}")
+
+    s = _num_col(df, variable).dropna()
+    n = len(s)
+    if n < 2:
+        raise ValueError("Need at least 2 non-missing observations.")
+
+    if group_by and group_by in df.columns:
+        groups = sorted(df[group_by].dropna().unique(), key=str)
+        data = []
+        for g in groups:
+            xg = _num_col(df[df[group_by] == g], variable).dropna().to_numpy(dtype=float)
+            data.append(xg.tolist() if len(xg) > 0 else [np.nan])
+        labels = [str(g) for g in groups]
+        fig = go.Figure()
+        for i, (d, lbl) in enumerate(zip(data, labels)):
+            fig.add_trace(go.Box(
+                y=d, name=lbl, boxpoints="outliers",
+                marker_color=_PALETTE[i % len(_PALETTE)],
+                line_color=_PRIMARY,
+            ))
+        _dark(fig, height=420, title=f"Boxplot — {variable} by {group_by}")
+        fig.update_layout(yaxis_title=variable, showlegend=False)
+    else:
+        fig = go.Figure(go.Box(
+            y=s.to_numpy(dtype=float), name=variable,
+            boxpoints="outliers", marker_color=_PRIMARY, line_color=_PRIMARY,
+        ))
+        _dark(fig, height=420, title=f"Boxplot — {variable}")
+        fig.update_layout(yaxis_title=variable, showlegend=False)
+
+    blocks = [figure(f"Boxplot — {variable}", fig)]
+
+    # Summary stats callout
+    q1, med, q3 = float(s.quantile(0.25)), float(s.median()), float(s.quantile(0.75))
+    iqr = q3 - q1
+    n_outliers = int(((s < q1 - 1.5 * iqr) | (s > q3 + 1.5 * iqr)).sum())
+    blocks.append(info(
+        f"Median = {med:.4g}, IQR = [{q1:.4g}, {q3:.4g}], "
+        f"{n_outliers} outlier(s) detected (>1.5×IQR)."
+    ))
+
+    return result(
+        "explore_boxplot",
+        f"Boxplot — {variable}",
+        blocks,
+        dataset_id=dataset_id,
+    )
+
+
+def explore_violin(
+    df: pd.DataFrame,
+    dataset_id: str,
+    variable: str | None = None,
+    group_by: str | None = None,
+    **_,
+) -> dict:
+    """Violin plot showing distribution density."""
+    if not variable:
+        raise ValueError("Select a numeric variable.")
+    if variable not in df.columns:
+        raise ValueError(f"Column not found: {variable}")
+
+    s = _num_col(df, variable).dropna()
+    if len(s) < 2:
+        raise ValueError("Need at least 2 non-missing observations.")
+
+    if group_by and group_by in df.columns:
+        groups = sorted(df[group_by].dropna().unique(), key=str)
+        fig = go.Figure()
+        for i, g in enumerate(groups):
+            xg = _num_col(df[df[group_by] == g], variable).dropna().to_numpy(dtype=float)
+            fig.add_trace(go.Violin(
+                y=xg, name=str(g), box_visible=True, meanline_visible=True,
+                fillcolor=_PALETTE[i % len(_PALETTE)], opacity=0.7,
+            ))
+        _dark(fig, height=420, title=f"Violin — {variable} by {group_by}")
+        fig.update_layout(yaxis_title=variable, showlegend=False)
+    else:
+        fig = go.Figure(go.Violin(
+            y=s.to_numpy(dtype=float), name=variable,
+            box_visible=True, meanline_visible=True,
+            fillcolor=_PRIMARY, opacity=0.7,
+        ))
+        _dark(fig, height=420, title=f"Violin — {variable}")
+        fig.update_layout(yaxis_title=variable, showlegend=False)
+
+    blocks = [figure(f"Violin — {variable}", fig)]
+    blocks.append(info(
+        f"Violin plot of {variable} (N = {len(s)}). "
+        "The box shows median and IQR; the white line shows the mean."
+    ))
+
+    return result(
+        "explore_violin",
+        f"Violin Plot — {variable}",
+        blocks,
+        dataset_id=dataset_id,
+    )
+
+
+def explore_qq(
+    df: pd.DataFrame,
+    dataset_id: str,
+    variable: str | None = None,
+    **_,
+) -> dict:
+    """Q-Q plot comparing sample quantiles to normal distribution."""
+    if not variable:
+        raise ValueError("Select a numeric variable.")
+    if variable not in df.columns:
+        raise ValueError(f"Column not found: {variable}")
+
+    s = _num_col(df, variable).dropna()
+    n = len(s)
+    if n < 4:
+        raise ValueError("Need at least 4 non-missing observations.")
+
+    data = s.to_numpy(dtype=float)
+    theoretical = np.sort(sps.norm.ppf(np.linspace(0.005, 0.995, n)))
+    sample = np.sort(data)
+
+    fig = go.Figure()
+    fig.add_trace(go.Scatter(
+        x=theoretical.tolist(), y=sample.tolist(), mode="markers",
+        marker=dict(color=_PRIMARY, size=5), name="Observed",
+    ))
+    m = min(theoretical.min(), sample.min())
+    M = max(theoretical.max(), sample.max())
+    fig.add_trace(go.Scatter(
+        x=[m, M], y=[m, M], mode="lines",
+        line=dict(color=_CONTRAST, dash="dash"), name="Reference",
+    ))
+    _dark(fig, height=400, title=f"Q-Q Plot — {variable}")
+    fig.update_layout(
+        xaxis_title="Theoretical quantiles", yaxis_title="Sample quantiles",
+        showlegend=True,
+    )
+
+    # Correlation with reference line (Shapiro-Francia style)
+    r = float(np.corrcoef(theoretical, sample)[0, 1])
+
+    blocks = [figure(f"Q-Q Plot — {variable}", fig)]
+    if r < 0.95:
+        blocks.append(warning(
+            f"Points deviate from the reference line (correlation = {r:.4f}). "
+            "The distribution may not be normal. Consider Shapiro-Wilk test."
+        ))
+    else:
+        blocks.append(info(
+            f"Q-Q plot shows good alignment with normal "
+            f"(correlation = {r:.4f}). Distribution appears approximately normal."
+        ))
+
+    return result(
+        "explore_qq",
+        f"Q-Q Plot — {variable}",
+        blocks,
+        dataset_id=dataset_id,
+    )
+
+
+def explore_scatter(
+    df: pd.DataFrame,
+    dataset_id: str,
+    variables: str | list[str] | None = None,
+    color_by: str | None = None,
+    **_,
+) -> dict:
+    """Scatter plot (2 vars) or scatter matrix (3+ vars)."""
+    if variables is None:
+        raise ValueError("Select at least 2 numeric variables.")
+    if isinstance(variables, str):
+        variables = [variables]
+    if len(variables) < 2:
+        raise ValueError("Select at least 2 numeric variables.")
+
+    for v in variables:
+        if v not in df.columns:
+            raise ValueError(f"Column not found: {v}")
+
+    n_vars = len(variables)
+
+    if n_vars == 2:
+        x, y = variables
+        sub = df[[x, y]].dropna()
+        if color_by and color_by in df.columns:
+            sub = df[[x, y, color_by]].dropna()
+            groups = sorted(sub[color_by].unique(), key=str)
+            fig = go.Figure()
+            for i, g in enumerate(groups):
+                mask = sub[color_by] == g
+                fig.add_trace(go.Scatter(
+                    x=sub.loc[mask, x].tolist(),
+                    y=sub.loc[mask, y].tolist(),
+                    mode="markers", name=str(g),
+                    marker=dict(color=_PALETTE[i % len(_PALETTE)], size=5),
+                ))
+            fig.update_layout(showlegend=True)
+        else:
+            fig = go.Figure(go.Scatter(
+                x=sub[x].tolist(), y=sub[y].tolist(),
+                mode="markers", marker=dict(color=_PRIMARY, size=5),
+            ))
+            fig.update_layout(showlegend=False)
+
+        _dark(fig, height=420, title=f"Scatter — {x} vs {y}")
+        fig.update_layout(xaxis_title=x, yaxis_title=y)
+
+        blocks = [figure(f"Scatter — {x} vs {y}", fig)]
+
+        # Pearson r
+        r = float(sub[x].corr(sub[y]))
+        blocks.append(info(
+            f"Pearson r = {r:.4f} (N = {len(sub)}). "
+            f"{'Strong' if abs(r) > 0.7 else 'Moderate' if abs(r) > 0.4 else 'Weak'} "
+            f"{'positive' if r > 0 else 'negative'} association."
+        ))
+
+    else:
+        # Scatter matrix (SPLOM)
+        sub = df[variables].dropna()
+        fig = go.Figure(data=go.Splom(
+            dimensions=[dict(label=v, values=sub[v].tolist()) for v in variables],
+            marker=dict(color=_PRIMARY, size=3, opacity=0.5),
+        ))
+        _dark(fig, height=max(500, 120 * n_vars), title="Scatter Matrix")
+        blocks = [figure("Scatter Matrix", fig)]
+        blocks.append(info(
+            f"Scatter matrix for {n_vars} variables (N = {len(sub)}). "
+            "Diagonal shows distributions; off-diagonal shows pairwise relationships."
+        ))
+
+    return result(
+        "explore_scatter",
+        f"Scatter Plot",
+        blocks,
+        dataset_id=dataset_id,
+    )
+
+
+def explore_corr_matrix(
+    df: pd.DataFrame,
+    dataset_id: str,
+    variables: str | list[str] | None = None,
+    method: str = "pearson",
+    **_,
+) -> dict:
+    """Correlation matrix table + heatmap."""
+    if variables is None:
+        raise ValueError("Select at least 2 numeric variables.")
+    if isinstance(variables, str):
+        variables = [variables]
+    if len(variables) < 2:
+        raise ValueError("Select at least 2 numeric variables.")
+
+    for v in variables:
+        if v not in df.columns:
+            raise ValueError(f"Column not found: {v}")
+
+    sub = df[variables].apply(pd.to_numeric, errors="coerce").dropna()
+    n = len(sub)
+    if n < 3:
+        raise ValueError("Need at least 3 complete observations.")
+
+    method = method.lower().strip()
+    if method not in ("pearson", "spearman", "kendall"):
+        method = "pearson"
+
+    corr = sub.corr(method=method)
+    n_vars = len(variables)
+
+    # Table rows
+    rows = []
+    for i, v in enumerate(variables):
+        rows.append([v] + [round(corr.iloc[i, j], 4) for j in range(n_vars)])
+
+    cols = [{"name": "Variable", "type": "text"}] + [
+        {"name": v, "type": "number", "format": ".3f"} for v in variables
+    ]
+
+    blocks = [table(f"Correlation Matrix ({method.title()})", cols, rows)]
+
+    # Heatmap
+    fig = go.Figure(data=go.Heatmap(
+        z=corr.values.tolist(),
+        x=variables, y=variables,
+        colorscale="RdBu_r", zmid=0,
+        text=[[f"{corr.iloc[i, j]:.3f}" for j in range(n_vars)] for i in range(n_vars)],
+        texttemplate="%{text}",
+        showscale=True,
+    ))
+    _dark(fig, height=max(400, 80 * n_vars + 100), title=f"Correlation Matrix ({method.title()})")
+    blocks.append(figure(f"Correlation Matrix ({method.title()})", fig))
+
+    # Assumption hint
+    if method == "pearson":
+        blocks.append(info(
+            "Pearson correlation assumes linear relationship and bivariate normality. "
+            "Use Spearman for monotonic or ordinal data."
+        ))
+    elif method == "spearman":
+        blocks.append(info(
+            "Spearman rank correlation assesses monotonic association. "
+            "No assumption of linearity or normality."
+        ))
+    else:
+        blocks.append(info(
+            "Kendall's tau-b measures ordinal association. "
+            "Preferred for small samples with many ties."
+        ))
+
+    syntax = f"CORRELATIONS VARIABLES={' '.join(variables)} /METHOD={method.upper()}"
+    return result(
+        "explore_corr_matrix",
+        f"Correlation Matrix ({method.title()})",
+        blocks,
+        dataset_id=dataset_id,
+        syntax=syntax,
+    )
+
+
+# =====================================================================
+# 4.1.4 Sub: Cross-tabulation
+# =====================================================================
+
+def explore_crosstab(
+    df: pd.DataFrame,
+    dataset_id: str,
+    row: str | None = None,
+    column: str | None = None,
+    expected: bool = False,
+    row_pct: bool = True,
+    col_pct: bool = True,
+    total_pct: bool = False,
+    **_,
+) -> dict:
+    """Crosstabulation of two categorical variables."""
+    if not row:
+        raise ValueError("Select a row variable.")
+    if not column:
+        raise ValueError("Select a column variable.")
+    if row not in df.columns:
+        raise ValueError(f"Column not found: {row}")
+    if column not in df.columns:
+        raise ValueError(f"Column not found: {column}")
+
+    sub = df[[row, column]].dropna()
+    ct = pd.crosstab(sub[row], sub[column])
+    observed = ct.values.astype(float)
+    row_labels = [str(l) for l in ct.index]
+    col_labels = [str(l) for l in ct.columns]
+
+    # Build cell labels
+    cell_rows = []
+    for i, rl in enumerate(row_labels):
+        for j, cl in enumerate(col_labels):
+            obs = int(observed[i, j])
+            parts = [str(obs)]
+            if expected:
+                exp_val = observed.sum(axis=1)[i] * observed.sum(axis=0)[j] / observed.sum()
+                parts.append(f"E={exp_val:.1f}")
+            if row_pct:
+                row_total = observed[i, :].sum()
+                parts.append(f"R={obs/row_total*100:.1f}%" if row_total else "R=0%")
+            if col_pct:
+                col_total = observed[:, j].sum()
+                parts.append(f"C={obs/col_total*100:.1f}%" if col_total else "C=0%")
+            if total_pct:
+                total = observed.sum()
+                parts.append(f"T={obs/total*100:.1f}%" if total else "T=0%")
+            cell_rows.append([rl, cl, " | ".join(parts)])
+
+    # Table
+    cols = [
+        {"name": row, "type": "text"},
+        {"name": column, "type": "text"},
+        {"name": "Cell", "type": "text"},
+    ]
+
+    blocks = [table("Crosstabulation", cols, cell_rows)]
+
+    # Stacked bar
+    fig = go.Figure()
+    for j, cl in enumerate(col_labels):
+        fig.add_trace(go.Bar(
+            name=cl, x=row_labels, y=observed[:, j].tolist(),
+            marker_color=_PALETTE[j % len(_PALETTE)],
+        ))
+    _dark(fig, height=420, title=f"Crosstabulation — {row} × {column}")
+    fig.update_layout(
+        barmode="stack", xaxis_title=row, yaxis_title="Count", showlegend=True,
+    )
+    blocks.append(figure(f"Crosstabulation — {row} × {column}", fig))
+
+    # Chi-square suggestion
+    blocks.append(info(
+        f"Crosstabulation of {row} × {column} ({len(row_labels)}×{len(col_labels)}). "
+        "Consider running Chi-Square Test of Independence for significance."
+    ))
+
+    syntax = (
+        f"CROSSTABS /TABLES={row} BY {column} /CELLS=COUNT"
+        + (" EXPECTED" if expected else "")
+        + (" ROW" if row_pct else "")
+        + (" COLUMN" if col_pct else "")
+        + (" TOTAL" if total_pct else "")
+        + "."
+    )
+
+    return result(
+        "explore_crosstab",
+        f"Crosstabulation — {row} × {column}",
+        blocks,
+        dataset_id=dataset_id,
+        syntax=syntax,
+    )
+
+
+# =====================================================================
+# 4.1.5 Sub: Missing Data
+# =====================================================================
+
+def explore_missing(
+    df: pd.DataFrame,
+    dataset_id: str,
+    variables: str | list[str] | None = None,
+    **_,
+) -> dict:
+    """Missing values profile — per-variable counts and patterns."""
+    if variables is None:
+        variables = list(df.columns)
+    elif isinstance(variables, str):
+        variables = [variables]
+    if not variables:
+        variables = list(df.columns)
+
+    for v in variables:
+        if v not in df.columns:
+            raise ValueError(f"Column not found: {v}")
+
+    n = len(df)
+    rows = []
+    for v in variables:
+        total = n
+        missing = int(df[v].isna().sum())
+        valid = total - missing
+        pct = missing / total * 100 if total else 0
+        dtype = str(df[v].dtype)
+        rows.append([v, dtype, valid, missing, round(pct, 1)])
+
+    cols = [
+        {"name": "Variable", "type": "text"},
+        {"name": "Type", "type": "text"},
+        {"name": "N Valid", "type": "integer", "format": "d"},
+        {"name": "N Missing", "type": "integer", "format": "d"},
+        {"name": "% Missing", "type": "number", "format": ".1f"},
+    ]
+
+    blocks = [table("Missing Values Profile", cols, rows)]
+
+    # Top missing patterns
+    sub = df[variables]
+    patterns = sub.isna().value_counts().head(10)
+    pattern_rows = []
+    for pat, cnt in patterns.items():
+        if isinstance(pat, tuple):
+            pat_str = ", ".join(
+                f"{variables[i]}={'miss' if v else 'ok'}"
+                for i, v in enumerate(pat)
+            )
+        else:
+            pat_str = str(pat)
+        pattern_rows.append([pat_str, int(cnt), round(cnt / n * 100, 1)])
+
+    if pattern_rows:
+        blocks.append(table(
+            "Top Missing Patterns",
+            [
+                {"name": "Pattern", "type": "text"},
+                {"name": "N", "type": "integer", "format": "d"},
+                {"name": "%", "type": "number", "format": ".1f"},
+            ],
+            pattern_rows,
+        ))
+
+    # Heatmap of missingness
+    miss_counts = [int(df[v].isna().sum()) for v in variables]
+    if any(m > 0 for m in miss_counts):
+        fig = go.Figure(data=go.Heatmap(
+            z=[miss_counts], x=variables, y=["Missing"],
+            colorscale="Reds", showscale=True,
+            text=[[str(m) for m in miss_counts]],
+            texttemplate="%{text}",
+        ))
+        _dark(fig, height=200, title="Missing Values Heatmap")
+        blocks.append(figure("Missing Values Heatmap", fig))
+
+    n_miss_vars = sum(1 for m in miss_counts if m > 0)
+    blocks.append(info(
+        f"Missing data profile for {len(variables)} variables. "
+        f"{n_miss_vars} variable(s) have at least one missing value."
+    ))
+
+    return result(
+        "explore_missing",
+        "Missing Values Profile",
+        blocks,
+        dataset_id=dataset_id,
+    )
+
+
+# =====================================================================
+# 4.1.6 Sub: Variable Overview
+# =====================================================================
+
+def explore_variable_overview(
+    df: pd.DataFrame,
+    dataset_id: str,
+    **_,
+) -> dict:
+    """Data dictionary — variable type, N, missing, unique, example values."""
+    n = len(df)
+    rows = []
+    for col in df.columns:
+        s = df[col]
+        dtype = str(s.dtype)
+        missing = int(s.isna().sum())
+        valid = n - missing
+        n_unique = int(s.nunique())
+        # Example values (up to 3)
+        examples = s.dropna().unique()[:3]
+        ex_str = ", ".join(str(v) for v in examples)
+        if len(ex_str) > 50:
+            ex_str = ex_str[:47] + "..."
+        # Measurement level
+        if pd.api.types.is_numeric_dtype(s):
+            level = "Scale"
+        elif pd.api.types.is_datetime64_any_dtype(s):
+            level = "Date"
+        elif n_unique <= 10:
+            level = "Nominal"
+        else:
+            level = "Nominal"
+        rows.append([col, level, dtype, valid, missing, n_unique, ex_str])
+
+    cols = [
+        {"name": "Variable", "type": "text"},
+        {"name": "Level", "type": "text"},
+        {"name": "Dtype", "type": "text"},
+        {"name": "N Valid", "type": "integer", "format": "d"},
+        {"name": "N Missing", "type": "integer", "format": "d"},
+        {"name": "Unique", "type": "integer", "format": "d"},
+        {"name": "Example", "type": "text"},
+    ]
+
+    blocks = [table("Variable Overview", cols, rows)]
+
+    n_num = sum(1 for c in df.columns if pd.api.types.is_numeric_dtype(df[c]))
+    n_cat = len(df.columns) - n_num
+    blocks.append(info(
+        f"Data dictionary for {len(df.columns)} variables "
+        f"({n_num} numeric, {n_cat} categorical). "
+        f"{n} rows in dataset."
+    ))
+
+    return result(
+        "explore_variable_overview",
+        "Data Dictionary / Variable Overview",
+        blocks,
+        dataset_id=dataset_id,
+    )

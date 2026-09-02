@@ -298,15 +298,13 @@
   };
 
   /* icons (simple emoji for now) */
-  const STEP_ICON: Record<string, string> = {};
+  const STEP_ICON: Record<string, string> = {
+    "Data Preparation": "🧹",
+    "Explore & Describe": "📊",
+  };
 
   /* stub descriptions */
-  const STUB_DESC: Record<string, string> = {
-    "Data Preparation":
-      "Import, clean, transform, and recode your data before analysis.",
-    "Explore & Describe":
-      "Descriptive statistics, frequency tables, and exploratory visualizations.",
-  };
+  const STUB_DESC: Record<string, string> = {};
 
   /* group the flat groups list by main to detect sub-categories */
   const sections = $derived.by(() => {

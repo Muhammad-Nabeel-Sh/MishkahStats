@@ -157,6 +157,21 @@ from tests.regression import (
     simple_linear_regression,
     spearman_correlation,
 )
+from tests.explore import (
+    explore_boxplot,
+    explore_corr_matrix,
+    explore_crosstab,
+    explore_frequencies,
+    explore_histogram,
+    explore_missing,
+    explore_numeric_bins,
+    explore_qq,
+    explore_scatter,
+    explore_summary,
+    explore_summary_by_group,
+    explore_variable_overview,
+    explore_violin,
+)
 
 _ANALYZE_LOCK = threading.Lock()
 
@@ -574,6 +589,256 @@ TEST_REGISTRY = {
                 "kind": "variable", "required": False}],
         previewable=False,
     ),
+
+    # ── Explore & Describe ──────────────────────────────────────────
+    "explore_summary": {
+        "name": "Summary Statistics",
+        "category": "Explore & Describe",
+        "group": "Explore & Describe",
+        "kind": "dataset",
+        "spec": {
+            "roles": [
+                {"name": "variables", "label": "Numeric variables",
+                 "kind": "variables", "numeric": True, "required": True, "min": 1},
+            ],
+            "levels": [],
+            "options": [
+                {"name": "skew_kurtosis", "label": "Skewness & Kurtosis",
+                 "kind": "checkbox", "default": True},
+                {"name": "percentiles", "label": "Percentiles (Q1/Median/Q3)",
+                 "kind": "checkbox", "default": True},
+                {"name": "ci_mean", "label": "95% CI of Mean",
+                 "kind": "checkbox", "default": False},
+                {"name": "group_by", "label": "Group by (optional)",
+                 "kind": "variable", "required": False},
+            ],
+        },
+        "run": explore_summary,
+    },
+    "explore_summary_by_group": {
+        "name": "Descriptives by Group",
+        "category": "Explore & Describe",
+        "group": "Explore & Describe",
+        "kind": "dataset",
+        "spec": {
+            "roles": [
+                {"name": "variables", "label": "Numeric variables",
+                 "kind": "variables", "numeric": True, "required": True, "min": 1},
+                {"name": "group", "label": "Grouping variable",
+                 "kind": "variable", "required": True},
+            ],
+            "levels": [],
+            "options": [],
+        },
+        "run": explore_summary_by_group,
+    },
+    "explore_frequencies": {
+        "name": "Frequencies",
+        "category": "Explore & Describe",
+        "group": "Explore & Describe",
+        "kind": "dataset",
+        "spec": {
+            "roles": [
+                {"name": "variables", "label": "Categorical variables",
+                 "kind": "variables", "required": True, "min": 1},
+            ],
+            "levels": [],
+            "options": [
+                {"name": "cumulative_pct", "label": "Show cumulative %",
+                 "kind": "checkbox", "default": True},
+                {"name": "bar_chart", "label": "Show bar chart",
+                 "kind": "checkbox", "default": True},
+                {"name": "pareto", "label": "Show Pareto chart",
+                 "kind": "checkbox", "default": False},
+            ],
+        },
+        "run": explore_frequencies,
+    },
+    "explore_numeric_bins": {
+        "name": "Frequencies (Numeric, Binned)",
+        "category": "Explore & Describe",
+        "group": "Explore & Describe",
+        "kind": "dataset",
+        "spec": {
+            "roles": [
+                {"name": "variable", "label": "Numeric variable",
+                 "kind": "variable", "numeric": True, "required": True},
+            ],
+            "levels": [],
+            "options": [
+                {"name": "n_bins", "label": "Number of bins",
+                 "kind": "number", "default": 10, "min": 2, "max": 30, "step": 1},
+            ],
+        },
+        "run": explore_numeric_bins,
+    },
+    "explore_histogram": {
+        "name": "Histogram (+ Normal Curve)",
+        "category": "Explore & Describe",
+        "group": "Explore & Describe",
+        "kind": "dataset",
+        "spec": {
+            "roles": [
+                {"name": "variable", "label": "Numeric variable",
+                 "kind": "variable", "numeric": True, "required": True},
+            ],
+            "levels": [],
+            "options": [
+                {"name": "n_bins", "label": "Number of bins (0 = auto)",
+                 "kind": "number", "default": 0, "min": 0, "max": 50, "step": 1},
+                {"name": "overlay_normal", "label": "Overlay normal curve",
+                 "kind": "checkbox", "default": True},
+                {"name": "group_by", "label": "Group by (optional)",
+                 "kind": "variable", "required": False},
+            ],
+        },
+        "run": explore_histogram,
+    },
+    "explore_boxplot": {
+        "name": "Boxplot",
+        "category": "Explore & Describe",
+        "group": "Explore & Describe",
+        "kind": "dataset",
+        "spec": {
+            "roles": [
+                {"name": "variable", "label": "Numeric variable",
+                 "kind": "variable", "numeric": True, "required": True},
+            ],
+            "levels": [],
+            "options": [
+                {"name": "group_by", "label": "Group by (optional)",
+                 "kind": "variable", "required": False},
+            ],
+        },
+        "run": explore_boxplot,
+    },
+    "explore_violin": {
+        "name": "Violin Plot",
+        "category": "Explore & Describe",
+        "group": "Explore & Describe",
+        "kind": "dataset",
+        "spec": {
+            "roles": [
+                {"name": "variable", "label": "Numeric variable",
+                 "kind": "variable", "numeric": True, "required": True},
+            ],
+            "levels": [],
+            "options": [
+                {"name": "group_by", "label": "Group by (optional)",
+                 "kind": "variable", "required": False},
+            ],
+        },
+        "run": explore_violin,
+    },
+    "explore_qq": {
+        "name": "Q-Q Plot (Normal)",
+        "category": "Explore & Describe",
+        "group": "Explore & Describe",
+        "kind": "dataset",
+        "spec": {
+            "roles": [
+                {"name": "variable", "label": "Numeric variable",
+                 "kind": "variable", "numeric": True, "required": True},
+            ],
+            "levels": [],
+            "options": [],
+        },
+        "run": explore_qq,
+    },
+    "explore_scatter": {
+        "name": "Scatter / Scatter Matrix",
+        "category": "Explore & Describe",
+        "group": "Explore & Describe",
+        "kind": "dataset",
+        "spec": {
+            "roles": [
+                {"name": "variables", "label": "Numeric variables (2+)",
+                 "kind": "variables", "numeric": True, "required": True, "min": 2},
+            ],
+            "levels": [],
+            "options": [
+                {"name": "color_by", "label": "Color by (optional)",
+                 "kind": "variable", "required": False},
+            ],
+        },
+        "run": explore_scatter,
+    },
+    "explore_corr_matrix": {
+        "name": "Correlation Matrix Heatmap",
+        "category": "Explore & Describe",
+        "group": "Explore & Describe",
+        "kind": "dataset",
+        "spec": {
+            "roles": [
+                {"name": "variables", "label": "Numeric variables (2+)",
+                 "kind": "variables", "numeric": True, "required": True, "min": 2},
+            ],
+            "levels": [],
+            "options": [
+                {"name": "method", "label": "Correlation method",
+                 "kind": "select", "default": "pearson",
+                 "options": [
+                     {"value": "pearson", "label": "Pearson"},
+                     {"value": "spearman", "label": "Spearman"},
+                     {"value": "kendall", "label": "Kendall"},
+                 ]},
+            ],
+        },
+        "run": explore_corr_matrix,
+    },
+    "explore_crosstab": {
+        "name": "Crosstabulation",
+        "category": "Explore & Describe",
+        "group": "Explore & Describe",
+        "kind": "dataset",
+        "spec": {
+            "roles": [
+                {"name": "row", "label": "Row variable",
+                 "kind": "variable", "required": True},
+                {"name": "column", "label": "Column variable",
+                 "kind": "variable", "required": True},
+            ],
+            "levels": [],
+            "options": [
+                {"name": "expected", "label": "Show expected counts",
+                 "kind": "checkbox", "default": False},
+                {"name": "row_pct", "label": "Show row %",
+                 "kind": "checkbox", "default": True},
+                {"name": "col_pct", "label": "Show column %",
+                 "kind": "checkbox", "default": True},
+                {"name": "total_pct", "label": "Show total %",
+                 "kind": "checkbox", "default": False},
+            ],
+        },
+        "run": explore_crosstab,
+    },
+    "explore_missing": {
+        "name": "Missing Values Profile",
+        "category": "Explore & Describe",
+        "group": "Explore & Describe",
+        "kind": "dataset",
+        "spec": {
+            "roles": [
+                {"name": "variables", "label": "Variables (all if empty)",
+                 "kind": "variables", "required": False},
+            ],
+            "levels": [],
+            "options": [],
+        },
+        "run": explore_missing,
+    },
+    "explore_variable_overview": {
+        "name": "Data Dictionary / Variable Summary",
+        "category": "Explore & Describe",
+        "group": "Explore & Describe",
+        "kind": "dataset",
+        "spec": {
+            "roles": [],
+            "levels": [],
+            "options": [],
+        },
+        "run": explore_variable_overview,
+    },
 
     "independent_ttest": {
         "name": "Student's t-test (Independent)",
