@@ -77,10 +77,6 @@
     view = "detail";
   }
 
-  function regButton(tid: string) {
-    return catalog?.registry_details?.[tid] ? "detail" : "run";
-  }
-
   function conditional(): ConditionalOption[] | null {
     return matchResult?.conditional?.options ?? null;
   }
@@ -124,6 +120,89 @@
 
   function regTitle(testId: string): string {
     return catalog?.registry_titles?.[testId] ?? testId;
+  }
+
+  let query = $state("");
+  // Which main categories are expanded. Default: all expanded.
+  let openMains = $state<Record<string, boolean>>({});
+  let toast = $state("");
+
+  interface ListItem {
+    label: string;
+    kind: "def" | "reg";
+    id: string;
+  }
+  interface ListSection {
+    main: string;
+    sub: string | null;
+    key: string;
+    tests: ListItem[];
+  }
+
+  // Merge legacy definitions (all have detail pages) with registry tests that
+  // have an authored explanation page. Run-only registry tests are omitted.
+  const allSections = $derived.by((): ListSection[] => {
+    if (!catalog) return [];
+    const out: ListSection[] = [];
+    for (const c of catalog.categories) {
+      out.push({
+        main: c.main,
+        sub: c.sub,
+        key: c.main + (c.sub ?? ""),
+        tests: c.tests.map((t) => ({ label: t, kind: "def" as const, id: t })),
+      });
+    }
+    if (catalog.registry_categories && catalog.registry_details) {
+      for (const c of catalog.registry_categories) {
+        const kept = c.tests.filter((tid) => catalog.registry_details?.[tid]);
+        if (!kept.length) continue;
+        out.push({
+          main: c.main,
+          sub: c.sub,
+          key: c.main + (c.sub ?? ""),
+          tests: kept.map((tid) => ({
+            label: catalog.registry_titles?.[tid] ?? tid,
+            kind: "reg" as const,
+            id: tid,
+          })),
+        });
+      }
+    }
+    return out;
+  });
+
+  const q = $derived(query.trim().toLowerCase());
+
+  const visibleSections = $derived.by(() => {
+    if (!q) return allSections;
+    const out: ListSection[] = [];
+    for (const s of allSections) {
+      const tests = s.tests.filter((t) => t.label.toLowerCase().includes(q));
+      if (tests.length) out.push({ ...s, tests });
+    }
+    return out;
+  });
+
+  function toggleMain(key: string, open: boolean) {
+    openMains[key] = open;
+  }
+
+  function isOpen(key: string) {
+    return q ? true : openMains[key] !== false;
+  }
+
+  function openListItem(item: ListItem) {
+    if (item.kind === "reg" && catalog?.registry_details?.[item.id]) {
+      openDetail(item.id);
+      return;
+    }
+    const def = catalog?.definitions.find((d) => d.name === item.id);
+    if (def) {
+      openDetail(item.id);
+    } else {
+      toast = `No detail page for "${item.label}" yet.`;
+      setTimeout(() => (toast = ""), 2000);
+    }
   }
 </script>
 
@@ -350,51 +429,51 @@
   </div>
 
   <h3 style="margin-top: 24px">All Statistical Tests</h3>
-  <p class="hint">Click on any test name to view it directly.</p>
-  {#each catalog.categories as cat (cat.main + (cat.sub ?? ""))}
-    <h4 class="cat-main">{cat.main}</h4>
-    {#if cat.sub}
-      <p class="cat-sub">{cat.sub}:</p>
-    {/if}
-    <div class="test-list">
-      {#each cat.tests as t (t)}
-        <button class="secondary test-btn" onclick={() => openDetail(t)}>
-          📌 {t}
-        </button>
-      {/each}
+  <p class="hint">
+    Tests with detailed explanation pages. Click a test name to view its page.
+  </p>
+  <input
+    class="test-search"
+    type="search"
+    placeholder="Search tests by name…"
+    bind:value={query}
+  />
+  {#if toast}
+    <div class="sec sec-amber" style="margin-top: 8px">{toast}</div>
+  {/if}
+  {#if visibleSections.length === 0}
+    <div class="sec sec-blue" style="margin-top: 8px">
+      No tests match “{query}”.
     </div>
-  {/each}
-
-  {#if catalog.registry_categories?.length}
-    <h3 style="margin-top: 24px">Diagnostics & Workflow (portable)</h3>
-    <p class="hint">
-      Assumption checks, diagnostics, and analysis tools runnable on a loaded
-      dataset.
-    </p>
-    {#each catalog.registry_categories as cat (cat.main + (cat.sub ?? ""))}
-      <h4 class="cat-main">{cat.main}</h4>
-      {#if cat.sub}
-        <p class="cat-sub">{cat.sub}:</p>
-      {/if}
-      <div class="test-list">
-        {#each cat.tests as tid (tid)}
-          {#if regButton(tid as string) === "detail"}
-            <button
-              class="secondary test-btn"
-              onclick={() => openDetail(tid as string)}
-            >
-              📖 {regTitle(tid as string)}
-            </button>
-          {:else}
-            <button
-              class="secondary test-btn"
-              onclick={() => runInAnalyze(tid as string)}
-            >
-              ▶ {regTitle(tid as string)}
-            </button>
+  {:else}
+    {#each visibleSections as sec (sec.key)}
+      {@const open = isOpen(sec.key)}
+      <details
+        class="cat-block"
+        {open}
+        ontoggle={(e) =>
+          toggleMain(sec.key, (e.currentTarget as HTMLDetailsElement).open)}
+      >
+        <summary class="cat-head">
+          <span class="chev">{open ? "▾" : "▸"}</span>
+          <span class="cat-main">{sec.main}</span>
+          {#if sec.sub}
+            <span class="cat-sub">{sec.sub}</span>
           {/if}
-        {/each}
-      </div>
+          <span class="count">{sec.tests.length}</span>
+        </summary>
+        <div class="test-list">
+          {#each sec.tests as item (sec.key + item.id)}
+            <button
+              class="secondary test-btn"
+              onclick={() => openListItem(item)}
+            >
+              {item.kind === "reg" ? "📕" : "📕"}
+              {item.label}
+            </button>
+          {/each}
+        </div>
+      </details>
     {/each}
   {/if}
 {/if}
@@ -548,16 +627,61 @@
     color: var(--muted);
   }
 
+  .test-search {
+    width: 100%;
+    max-width: 420px;
+    margin: 10px 0 6px;
+    padding: 8px 12px;
+    border: 1px solid var(--border-soft);
+    border-radius: var(--radius);
+    background: var(--card-bg);
+    color: var(--text);
+  }
+
+  .cat-block {
+    margin: 0;
+    border-bottom: 1px solid var(--border-soft);
+  }
+
+  .cat-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    cursor: pointer;
+    padding: 8px 4px;
+    list-style: none;
+    user-select: none;
+  }
+
+  .cat-head::-webkit-details-marker {
+    display: none;
+  }
+
+  .chev {
+    color: var(--muted);
+    font-size: 12px;
+    width: 14px;
+  }
+
   .cat-main {
-    margin: 18px 0 2px;
     font-size: 15px;
+    font-weight: 600;
     color: var(--text);
   }
 
   .cat-sub {
+    font-size: 12px;
     color: var(--muted);
-    font-size: 13px;
-    margin: 0 0 6px;
+    font-style: italic;
+  }
+
+  .count {
+    margin-left: auto;
+    font-size: 12px;
+    color: var(--muted);
+    background: rgba(255, 255, 255, 0.05);
+    border-radius: 999px;
+    padding: 1px 8px;
   }
 
   .test-list {
