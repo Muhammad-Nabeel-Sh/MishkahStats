@@ -12,9 +12,20 @@
 
   let el = $state<HTMLDivElement | undefined>(undefined);
 
+  // Every chart in the app renders through this component, so forcing a
+  // transparent paper/plot background here makes the glassmorphism card show
+  // through (legacy test modules otherwise emit an opaque dark background).
+  // A shallow clone keeps the source block.plotly.layout untouched.
+  function chartLayout() {
+    const layout = { ...(block.plotly.layout ?? {}) };
+    layout.paper_bgcolor = "rgba(0,0,0,0)";
+    layout.plot_bgcolor = "rgba(0,0,0,0)";
+    return layout;
+  }
+
   onMount(() => {
     if (el) {
-      Plotly.react(el, block.plotly.data, block.plotly.layout, {
+      Plotly.react(el, block.plotly.data, chartLayout(), {
         responsive: true,
         displaylogo: false,
       });
