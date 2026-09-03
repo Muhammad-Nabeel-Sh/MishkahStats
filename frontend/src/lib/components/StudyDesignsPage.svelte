@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import RichText from "./RichText.svelte";
+  import FigureBlock from "./FigureBlock.svelte";
+  import type { FigureBlock as FigureBlockType } from "../types";
 
   // ── Shared display constants (served by /api/study-designs/meta) ────
   let meta = $state<any>({
@@ -184,45 +186,11 @@
     checklistBiases.filter((b) => biasResponses[b.key] === "Fully Addressed"),
   );
 
-  // ── Plotly heatmap ─────────────────────────────────────────────────
-  let plotlyContainer = $state<HTMLDivElement | null>(null);
-  let plotlyLoaded = $state(false);
-  let plotlyFailed = $state(false);
-
-  async function loadPlotly() {
-    if ((window as any).Plotly) {
-      plotlyLoaded = true;
-      return;
-    }
-    try {
-      await new Promise<void>((resolve, reject) => {
-        const script = document.createElement("script");
-        script.src = "https://cdn.plot.ly/plotly-2.27.0.min.js";
-        script.onload = () => resolve();
-        script.onerror = () => reject(new Error("Plotly CDN failed"));
-        document.head.appendChild(script);
-      });
-      plotlyLoaded = true;
-    } catch {
-      plotlyFailed = true;
-    }
-  }
-
-  onMount(() => {
-    loadPlotly();
-  });
-
-  function renderMatrixPlot() {
-    let container = plotlyContainer;
-    if (!container) {
-      container = document.querySelector(
-        ".plotly-container",
-      ) as HTMLDivElement | null;
-    }
-    if (!container || !plotlyLoaded || !matrixRows.length) return;
-    const Plotly = (window as any).Plotly;
-    if (!Plotly) return;
-
+  // ── Bias matrix FigureBlock ────────────────────────────────────────
+  // Built from the matrix data and rendered through <FigureBlock> so the
+  // heatmap gets the fullscreen button / export menu like every other chart.
+  const matrixBlock = $derived.by<FigureBlockType | null>(() => {
+    if (!matrixRows.length) return null;
     const biasKeys = Object.values(meta.bias_labels);
     const designLabels = matrixRows.map((r: any) => r.Design);
     const riskValues: Record<string, number> = {
@@ -238,49 +206,55 @@
     const text = matrixRows.map((r: any) =>
       biasKeys.map((bk) => r[bk] ?? "N/A"),
     );
-
-    const trace = {
-      z,
-      x: biasKeys,
-      y: designLabels,
-      text,
-      texttemplate: "%{text}",
-      textfont: { size: 10, color: "white" },
-      type: "heatmap",
-      colorscale: [
-        [0, MATRIX_COLORS["Very High"]],
-        [0.25, MATRIX_COLORS["High"]],
-        [0.5, MATRIX_COLORS["Moderate"]],
-        [0.75, MATRIX_COLORS["Low"]],
-        [1, MATRIX_COLORS["N/A"]],
-      ],
-      zmin: 0,
-      zmax: 4,
-      showscale: false,
-      hovertemplate: "<b>%{y}</b><br>%{x}: %{text}<extra></extra>",
-    };
-
-    const layout = {
-      template: "plotly_dark",
-      paper_bgcolor: "rgba(0,0,0,0)",
-      plot_bgcolor: "rgba(0,0,0,0)",
-      font: { color: "#fafafa" },
-      height: Math.max(400, 60 + 40 * designLabels.length),
-      margin: { l: 10, r: 10, t: 30, b: 10 },
-      xaxis: { side: "top", tickangle: -30, gridcolor: "#2e303b", zeroline: false },
-      yaxis: { tickfont: { size: 11 }, gridcolor: "#2e303b", zeroline: false },
-    };
-
-    Plotly.newPlot(container, [trace], layout, {
-      responsive: true,
-      displayModeBar: false,
-    });
-  }
-
-  $effect(() => {
-    if (section === "matrix" && plotlyLoaded && matrixRows.length) {
-      setTimeout(renderMatrixPlot, 150);
-    }
+    return {
+      type: "figure",
+      title: "Bias Vulnerability Matrix",
+      plotly: {
+        data: [
+          {
+            z,
+            x: biasKeys,
+            y: designLabels,
+            text,
+            texttemplate: "%{text}",
+            textfont: { size: 10, color: "white" },
+            type: "heatmap",
+            colorscale: [
+              [0, MATRIX_COLORS["Very High"]],
+              [0.25, MATRIX_COLORS["High"]],
+              [0.5, MATRIX_COLORS["Moderate"]],
+              [0.75, MATRIX_COLORS["Low"]],
+              [1, MATRIX_COLORS["N/A"]],
+            ],
+            zmin: 0,
+            zmax: 4,
+            showscale: false,
+            hovertemplate: "<b>%{y}</b><br>%{x}: %{text}<extra></extra>",
+          },
+        ],
+        layout: {
+          template: "plotly_dark",
+          font: { color: "#fafafa" },
+          height: Math.max(420, 80 + 46 * designLabels.length),
+          // Generous top/left margins plus automargin keep the rotated bias
+          // labels and the design names from being clipped.
+          margin: { l: 16, r: 14, t: 80, b: 14 },
+          xaxis: {
+            side: "top",
+            tickangle: -30,
+            automargin: true,
+            gridcolor: "#2e303b",
+            zeroline: false,
+          },
+          yaxis: {
+            tickfont: { size: 11 },
+            automargin: true,
+            gridcolor: "#2e303b",
+            zeroline: false,
+          },
+        },
+      },
+    } as FigureBlockType;
   });
 
   // ── Sub-view rendering helpers ─────────────────────────────────────
@@ -538,41 +512,10 @@
       </div>
 
       {#if matrixRows.length > 0}
-        {#if plotlyLoaded}
-          <div bind:this={plotlyContainer} class="plotly-container"></div>
-        {:else if plotlyFailed}
-          <div class="matrix-table-wrap">
-            <table class="bias-matrix-table">
-              <thead>
-                <tr>
-                  <th class="matrix-design-col">Design</th>
-                  {#each Object.values(meta.bias_labels) as bias}
-                    <th>{bias.replace(" Bias", "")}</th>
-                  {/each}
-                </tr>
-              </thead>
-              <tbody>
-                {#each matrixRows as row}
-                  <tr>
-                    <td class="matrix-design-col">{row.Design}</td>
-                    {#each Object.values(meta.bias_labels) as bias}
-                      {@const risk = row[bias] ?? "N/A"}
-                      <td
-                        class="matrix-cell"
-                        style="background:{MATRIX_COLORS[risk] ??
-                          '#2b2d36'}; color:{MATRIX_TEXT[risk] ?? 'white'};"
-                        title="{row.Design}: {bias} = {risk}"
-                      >
-                        {risk}
-                      </td>
-                    {/each}
-                  </tr>
-                {/each}
-              </tbody>
-            </table>
-          </div>
+        {#if matrixBlock}
+          <FigureBlock block={matrixBlock} cacheKey="bias-matrix" />
         {:else}
-          <div class="sec sec-blue">Loading Plotly heatmap...</div>
+          <div class="sec sec-blue">Preparing bias matrix...</div>
         {/if}
 
         <hr class="section-divider" />
@@ -1176,67 +1119,6 @@
   }
 
   /* ── Matrix ───────────────────────────────────────────────────── */
-  .plotly-container {
-    width: 100%;
-    min-height: 400px;
-    border-radius: var(--radius);
-    overflow: hidden;
-    margin: 10px 0;
-    background: var(--panel);
-    border: 1px solid var(--border-soft);
-  }
-
-  .matrix-table-wrap {
-    overflow-x: auto;
-    margin: 10px 0;
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--panel);
-  }
-
-  .bias-matrix-table {
-    width: 100%;
-    border-collapse: collapse;
-    font-size: 13px;
-  }
-
-  .bias-matrix-table th {
-    padding: 8px 6px;
-    text-align: center;
-    font-weight: 600;
-    color: var(--text);
-    background: rgba(38, 39, 48, 0.8);
-    border-bottom: 1px solid var(--border);
-    white-space: nowrap;
-    font-size: 12px;
-  }
-
-  .bias-matrix-table td {
-    padding: 6px;
-    text-align: center;
-    border-bottom: 1px solid rgba(60, 63, 74, 0.4);
-    font-size: 12px;
-    font-weight: 600;
-    color: white;
-  }
-
-  .bias-matrix-table tr:hover td {
-    filter: brightness(1.15);
-  }
-
-  .matrix-design-col {
-    text-align: left !important;
-    white-space: nowrap;
-    min-width: 180px;
-    font-weight: 500 !important;
-    color: var(--text) !important;
-    background: rgba(38, 39, 48, 0.8) !important;
-  }
-
-  .matrix-cell {
-    min-width: 60px;
-  }
-
   .legend-row {
     display: flex;
     gap: 10px;
