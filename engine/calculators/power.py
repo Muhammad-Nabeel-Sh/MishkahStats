@@ -859,6 +859,14 @@ _t("chisq", label="Chi-Square Goodness-of-Fit",
 def _mannwhitney(mode, p):
     from statsmodels.stats.power import NormalIndPower
     p_prob = p["effect_size"]
+    # Pr(X>Y) = 0.5 means stochastic equality → no effect exists, so no finite
+    # sample size can be computed (statsmodels would raise a cryptic error).
+    if not (0.5 < p_prob < 1):
+        raise ValueError(
+            "Pr(X \u00bb Y) must be STRICTLY greater than 0.5 and less than 1. "
+            "Pr(X \u00bb Y) = 0.5 means the two groups are stochastically equal "
+            "(no effect to detect). Enter a value such as 0.6\u20130.9."
+        )
     are = p.get("are", 0.86)
     d_mw = np.sqrt(12) * (p_prob - 0.5)
     alpha, power = p["alpha"], p["power"]
@@ -1937,6 +1945,11 @@ _t("pilot", label="Pilot / Feasibility Study",
 def _wilcoxon_sr(mode, p):
     from statsmodels.stats.power import NormalIndPower
     p_prob, are = p["effect_size"], p["are"]
+    if not (0.5 < p_prob < 1):
+        raise ValueError(
+            "Pr(positive difference) must be STRICTLY greater than 0.5 and less than 1. "
+            "Pr(pos) = 0.5 means no systematic effect exists to detect."
+        )
     d_wsr = np.sqrt(3) * (p_prob - 0.5) * 2
     alpha, power = p["alpha"], p["power"]
     if mode == "A Priori":
