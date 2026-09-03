@@ -13,6 +13,137 @@
   let el = $state<HTMLDivElement | undefined>(undefined);
   let menuOpen = $state(false);
   let copied = $state(false);
+  let expanded = $state(false);
+
+  // Drag the modal by its title bar.
+  function makeDrag(handle: HTMLElement, modal: HTMLElement): () => void {
+    let x0 = 0, y0 = 0, l0 = 0, t0 = 0, dragging = false;
+    const down = (e: MouseEvent) => {
+      if ((e.target as HTMLElement).closest("button, select, input")) return;
+      dragging = true;
+      const r = modal.getBoundingClientRect();
+      x0 = e.clientX; y0 = e.clientY; l0 = r.left; t0 = r.top;
+      document.body.style.userSelect = "none";
+      window.addEventListener("mousemove", move);
+      window.addEventListener("mouseup", up);
+    };
+    const move = (e: MouseEvent) => {
+      if (!dragging) return;
+      modal.style.left = `${Math.max(0, l0 + e.clientX - x0)}px`;
+      modal.style.top = `${Math.max(0, t0 + e.clientY - y0)}px`;
+    };
+    const up = () => {
+      dragging = false;
+      document.body.style.userSelect = "";
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", up);
+    };
+    handle.style.cursor = "move";
+    handle.addEventListener("mousedown", down);
+    return () => {
+      handle.removeEventListener("mousedown", down);
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", up);
+    };
+  }
+
+  // Resize the modal by dragging its corner grip.
+  function makeResize(grip: HTMLElement, modal: HTMLElement, chart: HTMLElement): () => void {
+    let x0 = 0, y0 = 0, w0 = 0, h0 = 0, resizing = false;
+    const down = (e: MouseEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      resizing = true;
+      const r = modal.getBoundingClientRect();
+      x0 = e.clientX; y0 = e.clientY; w0 = r.width; h0 = r.height;
+      document.body.style.userSelect = "none";
+      window.addEventListener("mousemove", move);
+      window.addEventListener("mouseup", up);
+    };
+    const move = (e: MouseEvent) => {
+      if (!resizing) return;
+      modal.style.width = `${Math.max(360, w0 + e.clientX - x0)}px`;
+      modal.style.height = `${Math.max(260, h0 + e.clientY - y0)}px`;
+    };
+    const up = () => {
+      resizing = false;
+      document.body.style.userSelect = "";
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", up);
+      Plotly.Plots.resize(chart);
+    };
+    grip.addEventListener("mousedown", down);
+    return () => {
+      grip.removeEventListener("mousedown", down);
+      window.removeEventListener("mousemove", move);
+      window.removeEventListener("mouseup", up);
+    };
+  }
+
+  // Portal a floating, draggable, resizable modal to <body>. Rendering it on
+  // document.body escapes any transformed/filtered ancestor that would
+  // otherwise confine position:fixed (and clip/freeze the chart overlay).
+  $effect(() => {
+    if (!expanded) return;
+
+    const root = document.createElement("div");
+    root.className = "expand-overlay";
+
+    const modal = document.createElement("div");
+    modal.className = "expand-modal";
+
+    const head = document.createElement("div");
+    head.className = "expand-modal-head";
+    const title = document.createElement("h4");
+    title.textContent = block.title ?? "Chart";
+    const close = document.createElement("button");
+    close.className = "ghost small";
+    close.textContent = "Close";
+    close.onclick = () => (expanded = false);
+    head.append(title, close);
+
+    const body = document.createElement("div");
+    body.className = "expand-modal-body";
+    const chart = document.createElement("div");
+    chart.className = "expand-chart";
+    body.appendChild(chart);
+
+    const grip = document.createElement("div");
+    grip.className = "expand-grip";
+    grip.title = "Resize";
+
+    modal.append(head, body, grip);
+    root.appendChild(modal);
+    document.body.appendChild(root);
+
+    const data = JSON.parse(JSON.stringify(block.plotly.data ?? []));
+    const layout = JSON.parse(JSON.stringify(chartLayout()));
+    try {
+      Plotly.react(chart, data, layout, { responsive: true, displaylogo: false });
+    } catch (e) {
+      console.error("overlay render failed", e);
+    }
+
+    const stopDrag = makeDrag(head, modal);
+    const stopResize = makeResize(grip, modal, chart);
+    const onClick = (e: MouseEvent) => {
+      if (e.target === root) expanded = false;
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") expanded = false;
+    };
+    root.addEventListener("click", onClick);
+    window.addEventListener("keydown", onKey);
+
+    return () => {
+      root.removeEventListener("click", onClick);
+      window.removeEventListener("keydown", onKey);
+      stopDrag();
+      stopResize();
+      Plotly.purge(chart);
+      root.remove();
+    };
+  });
 
   // Every chart in the app renders through this component, so forcing a
   // transparent paper/plot background here makes the glassmorphism card show
@@ -127,10 +258,20 @@ fig.show()
 <div class="figure {bare ? 'bare' : 'card'}">
   <div class="block-head">
     <h4>{block.title}</h4>
-    <div class="export-wrap">
-      <button class="ghost small" onclick={() => (menuOpen = !menuOpen)}>
-        Export ▾
+    <div class="head-actions">
+      <button class="ghost small expand-btn" title="Expand" onclick={() => (expanded = true)}>
+        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"
+          stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M8 3H5a2 2 0 0 0-2 2v3" />
+          <path d="M21 8V5a2 2 0 0 0-2-2h-3" />
+          <path d="M3 16v3a2 2 0 0 0 2 2h3" />
+          <path d="M16 21h3a2 2 0 0 0 2-2v-3" />
+        </svg>
       </button>
+      <div class="export-wrap">
+        <button class="ghost small" onclick={() => (menuOpen = !menuOpen)}>
+          Export ▾
+        </button>
       {#if menuOpen}
         <div class="export-menu">
           <div class="export-row">
@@ -155,16 +296,103 @@ fig.show()
           <button class="menu-btn" onclick={copyPython}>{copied ? "Copied ✓" : "Copy Python code"}</button>
         </div>
       {/if}
+      </div>
     </div>
   </div>
-  <div bind:this={el}></div>
-</div>
+    <div bind:this={el}></div>
+  </div>
 
 <style>
   .block-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
+  }
+  .head-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .expand-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    line-height: 0;
+    padding: 5px 7px;
+  }
+
+  /* Portal modal is created with document.createElement on <body>, so these
+     must be global (not scoped) selectors. */
+  :global(.expand-overlay) {
+    position: fixed;
+    inset: 0;
+    z-index: 2000;
+    background: rgba(10, 11, 15, 0.72);
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+  }
+  :global(.expand-modal) {
+    position: fixed;
+    left: 12%;
+    top: 10%;
+    width: 76%;
+    height: 80%;
+    min-width: 360px;
+    min-height: 260px;
+    z-index: 2001;
+    display: flex;
+    flex-direction: column;
+    background: rgba(24, 27, 36, 0.94);
+    border: 1px solid var(--border-soft);
+    border-radius: 12px;
+    box-shadow: 0 24px 70px rgba(0, 0, 0, 0.55);
+    overflow: hidden;
+  }
+  :global(.expand-modal-head) {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 14px;
+    border-bottom: 1px solid var(--border-soft);
+    cursor: move;
+    user-select: none;
+    background: rgba(255, 255, 255, 0.03);
+  }
+  :global(.expand-modal-head h4) {
+    margin: 0;
+    font-size: 14px;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  :global(.expand-modal-body) {
+    flex: 1;
+    min-height: 0;
+    padding: 10px;
+  }
+  :global(.expand-chart) {
+    width: 100%;
+    height: 100%;
+  }
+  :global(.expand-grip) {
+    position: absolute;
+    right: 6px;
+    bottom: 6px;
+    width: 18px;
+    height: 18px;
+    cursor: nwse-resize;
+    z-index: 5;
+  }
+  :global(.expand-grip::after) {
+    content: "";
+    position: absolute;
+    right: 3px;
+    bottom: 3px;
+    width: 10px;
+    height: 10px;
+    border-right: 2px solid var(--muted);
+    border-bottom: 2px solid var(--muted);
   }
 
   .small {
