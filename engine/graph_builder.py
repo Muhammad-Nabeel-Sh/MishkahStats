@@ -126,20 +126,38 @@ def _apply_series_formatting(fig, opts):
                 pass
 
 
-def _apply_data_labels(fig, opts):
-    """Add data labels to chart traces."""
-    if not opts.get("data_labels"):
+def _apply_value_labels(fig, opts):
+    """Add value / data labels to chart traces across all chart types.
+
+    Covers both the global ``show_values`` flag and the richer ``data_labels``
+    set (position / decimals / font size). Scatter-style traces also need
+    ``text`` added to their ``mode`` before Plotly renders the labels, which is
+    why this is applied in a dedicated pass rather than at construction time.
+    """
+    labels = opts.get("data_labels")
+    values = opts.get("show_values")
+    if not labels and not values:
         return
     position = opts.get("dl_position", "top center")
     font_size = opts.get("dl_font_size", 11)
     show = opts.get("dl_show", "value")
     decimals = opts.get("dl_decimals", 2)
-    template = f"%{{y:.{decimals}f}}" if show == "value" else f"%{{label}}"
+    template = f"%{{y:.{decimals}f}}" if show == "value" else "%{label}"
     for trace in fig.data:
         try:
-            if trace.type in ("bar", "scatter", "scattergl", "line", "scatterpolar"):
-                trace.update(texttemplate=template, textposition=position,
+            t = trace.type
+            if t == "pie":
+                trace.update(textinfo="value+percent", insidetextorientation="horizontal")
+                continue
+            if t in ("bar", "barpolar", "waterfall"):
+                trace.update(texttemplate=template, textposition="outside",
                              textfont=dict(size=font_size))
+            elif t in ("scatter", "scattergl", "line", "scatterpolar", "scatterternary", "scatter3d"):
+                mode = str(getattr(trace, "mode", None) or "")
+                parts = [p for p in mode.split("+") if p and p != "text"]
+                parts.append("text")
+                trace.update(mode="+".join(parts), texttemplate=template,
+                             textposition=position, textfont=dict(size=font_size))
         except Exception:
             pass
 
@@ -953,8 +971,8 @@ def _make_chart(df: pd.DataFrame, graph_type: str, mapping: dict, opts: dict) ->
     # Per-series color overrides
     _apply_series_formatting(fig, opts)
 
-    # Data labels
-    _apply_data_labels(fig, opts)
+    # Data labels / show-values (universal across chart types)
+    _apply_value_labels(fig, opts)
 
     # Annotation
     if opts.get("annotation_enable") and opts.get("annotation_text"):

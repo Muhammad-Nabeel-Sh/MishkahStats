@@ -535,10 +535,17 @@
     margin-top: 10px;
   }
   .guide-box {
+    --g-glow: rgba(255, 255, 255, 0.08);
     padding: 12px 14px;
     border-radius: 10px;
     border: 1px solid var(--border-soft);
     background: rgba(255, 255, 255, 0.03);
+    transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+  }
+  .guide-box:hover {
+    transform: translateY(-2px);
+    border-color: var(--g-glow);
+    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35), 0 0 14px var(--g-glow);
   }
   .guide-box .guide-label {
     font-size: 11px;
@@ -556,18 +563,22 @@
   .guide-box.info {
     background: rgba(108, 179, 255, 0.25);
     border-color: rgba(108, 179, 255, 0.3);
+    --g-glow: rgba(108, 179, 255, 0.45);
   }
   .guide-box.success {
     background: rgba(103, 209, 138, 0.25);
     border-color: rgba(103, 209, 138, 0.3);
+    --g-glow: rgba(103, 209, 138, 0.45);
   }
   .guide-box.warning {
     background: rgba(233, 196, 106, 0.25);
     border-color: rgba(233, 196, 106, 0.3);
+    --g-glow: rgba(233, 196, 106, 0.45);
   }
   .guide-box.danger {
     background: rgba(255, 128, 128, 0.25);
     border-color: rgba(255, 128, 128, 0.3);
+    --g-glow: rgba(255, 128, 128, 0.45);
   }
   .guide-box.info .guide-label {
     color: #6cb3ff;

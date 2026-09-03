@@ -173,6 +173,45 @@
   const BOX_POINTS = ["outliers", "all", "suspectedoutliers", "false"];
   const VIOLIN_POINTS = ["outliers", "all", "suspectedoutliers", "false"];
 
+  // show_markers only has an effect on point/line charts.
+  const MARKER_CHARTS = new Set([
+    "scatter plot", "line plot", "time series plot", "run chart",
+    "dot plot", "dual y-axis combo", "marginal plot", "individual value plot",
+  ]);
+  // colorscale only has an effect on continuous-color charts.
+  const COLORSCALE_CHARTS = new Set([
+    "heatmap", "correlation heatmap", "correlogram", "hexbin plot",
+    "density plot", "contour plot", "parallel coordinates", "parallel categories",
+  ]);
+  function markerCharts(): boolean {
+    return MARKER_CHARTS.has(chartType.toLowerCase());
+  }
+  function colorscaleCharts(): boolean {
+    return COLORSCALE_CHARTS.has(chartType.toLowerCase());
+  }
+
+  // SPLOM uses a multi-select of numeric variables (opts.splom_dims) instead of
+  // x/y roles, because every variable participates in the pairwise matrix.
+  function splomDims(): string[] {
+    const d = opts.splom_dims;
+    return Array.isArray(d) ? (d as string[]) : [];
+  }
+  function isSplom(): boolean {
+    return chartType.toLowerCase() === "scatterplot matrix (splom)";
+  }
+  function numericVars(): string[] {
+    return variables.filter((v) => isNumeric(v.type)).map((v) => v.name);
+  }
+  function toggleSplomDim(name: string, on: boolean) {
+    const cur = splomDims();
+    if (on) {
+      if (!cur.includes(name)) opts.splom_dims = [...cur, name];
+    } else {
+      opts.splom_dims = cur.filter((n) => n !== name);
+    }
+    refresh();
+  }
+
   const CAN_AGGREGATE = new Set(["Bar Chart", "Line Plot", "Dot Plot", "Interval Plot"]);
   const FALLBACK_CATALOG: { category: string; charts: string[] }[] = [
     { category: "Distribution", charts: ["Histogram", "Box Plot", "Violin Plot", "Density Plot", "ECDF Plot", "Q-Q Plot", "Ridgeline Plot", "Individual Value Plot"] },
@@ -227,7 +266,9 @@
   function canRender(): boolean {
     if (!datasetId || !chartType) return false;
     const req = REQUIRES[chartType.toLowerCase()] ?? [];
-    return req.every((r) => roleValue(r).trim() !== "");
+    if (!req.every((r) => roleValue(r).trim() !== "")) return false;
+    if (isSplom() && splomDims().length < 2) return false;
+    return true;
   }
 
   async function render(persist = false) {
@@ -272,6 +313,9 @@
     try {
       variables = await getVariables(id);
       for (const k of Object.keys(mapping)) delete mapping[k];
+      if (isSplom() && numericVars().length >= 2) {
+        opts.splom_dims = numericVars();
+      }
     } catch (e) {
       error = String(e);
     }
@@ -289,6 +333,9 @@
     prop = null;
     error = "";
     for (const k of Object.keys(mapping)) delete mapping[k];
+    if (isSplom() && numericVars().length >= 2) {
+      opts.splom_dims = numericVars();
+    }
   }
 
   function chartsInCategory(): string[] {
@@ -385,6 +432,24 @@
           </select>
         </div>
       {/each}
+      {#if isSplom()}
+        <div class="field">
+          <label>Variables to plot (numeric)</label>
+          <div class="splom-var-grid">
+            {#each numericVars() as v (v)}
+              <label class="splom-var">
+                <input
+                  type="checkbox"
+                  checked={splomDims().includes(v)}
+                  onchange={(e) => toggleSplomDim(v, (e.target as HTMLInputElement).checked)}
+                />
+                <span>{v}</span>
+              </label>
+            {/each}
+          </div>
+          <p class="splom-hint">Ticked variables are compared pairwise in the matrix. Select at least 2.</p>
+        </div>
+      {/if}
     {/if}
   </div>
 
@@ -459,15 +524,17 @@
               </select>
             </label>
             <label class="row"><span>Palette</span>
-              <select bind:value={opts.palette} onchange={refresh}>
+              <select bind:value={opts.palette} onchange={refresh} disabled={colorscaleCharts()}>
                 {#each PALETTES as p (p)}<option value={p}>{p}</option>{/each}
               </select>
             </label>
-            <label class="row"><span>Colorscale</span>
-              <select bind:value={opts.colorscale} onchange={refresh}>
-                {#each COLORSCALES as c (c)}<option value={c}>{c}</option>{/each}
-              </select>
-            </label>
+            {#if colorscaleCharts()}
+              <label class="row"><span>Colorscale</span>
+                <select bind:value={opts.colorscale} onchange={refresh}>
+                  {#each COLORSCALES as c (c)}<option value={c}>{c}</option>{/each}
+                </select>
+              </label>
+            {/if}
           </div>
 
           <div class="opt-group">
@@ -516,9 +583,11 @@
                   onchange={refresh} />
               </label>
             {/if}
-            <label class="row"><span>Show markers</span>
-              <input type="checkbox" bind:checked={opts.show_markers} onchange={refresh} />
-            </label>
+            {#if markerCharts()}
+              <label class="row"><span>Show markers</span>
+                <input type="checkbox" bind:checked={opts.show_markers} onchange={refresh} />
+              </label>
+            {/if}
           </div>
 
           <div class="opt-group">
@@ -836,6 +905,41 @@
     letter-spacing: 0.08em;
     color: var(--muted);
     margin-bottom: 5px;
+  }
+
+  .splom-var-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+    gap: 6px;
+  }
+  .splom-var {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    padding: 6px 8px;
+    border-radius: 8px;
+    border: 1px solid var(--border-soft);
+    background: rgba(255, 255, 255, 0.04);
+    cursor: pointer;
+    user-select: none;
+    transition: transform 0.12s ease, border-color 0.12s ease, background 0.12s ease;
+  }
+  .splom-var:hover {
+    border-color: rgba(108, 179, 255, 0.5);
+    background: rgba(108, 179, 255, 0.1);
+  }
+  .splom-var input {
+    accent-color: #4c78a8;
+    cursor: pointer;
+  }
+  .splom-var span {
+    font-size: 12px;
+    color: var(--text);
+  }
+  .splom-hint {
+    margin: 6px 0 0;
+    font-size: 11px;
+    color: var(--muted);
   }
 
   .section-title {
