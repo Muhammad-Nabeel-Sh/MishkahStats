@@ -1003,6 +1003,13 @@ def explore_missing(
         f"{n_miss_vars} variable(s) have at least one missing value."
     ))
 
+    if n_miss_vars > 0:
+        blocks.append(info(
+            "Missing values detected. Consider Data Preparation > Missing Data "
+            "to drop cases (prep_drop_missing), impute values (prep_fill_missing), "
+            "or create missing-value indicators (prep_missing_indicator)."
+        ))
+
     return result(
         "explore_missing",
         "Missing Values Profile",

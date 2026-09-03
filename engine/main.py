@@ -493,6 +493,81 @@ def create_app(data_dir=None, legacy_dir=None) -> FastAPI:
             return create_job(spec)
         return analyze(test_id, dataset_id, params, app.state.datasets)
 
+    # ── Graph Explorer (pre-built teaching graphs) ──────────────────────────
+
+    @app.get("/api/graph/explorer/catalog")
+    def graph_explorer_catalog():
+        from graphs import get_catalog
+        return {"categories": get_catalog()}
+
+    @app.post("/api/graph/explorer/render")
+    def graph_explorer_render(body: dict):
+        from graphs import render_graph
+        graph_id = body.get("graph_id", "")
+        controls = body.get("controls") or {}
+        dataset = None
+        dataset_id = body.get("dataset_id")
+        if dataset_id:
+            try:
+                dataset = app.state.datasets.get_df(dataset_id)
+            except (KeyError, ValueError):
+                dataset = None
+        try:
+            return render_graph(graph_id, controls, dataset)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=f"Unknown graph: {graph_id}")
+
+    # ── Graph Builder (charts on user data) ─────────────────────────────────
+
+    @app.get("/api/graph/builder/catalog")
+    def graph_builder_catalog():
+        from graph_builder import get_catalog
+        return {"categories": get_catalog()}
+
+    def _builder_dataframe(dataset_id: str, max_rows: int | None = None):
+        """Load a dataset as a pandas DataFrame for the Builder (or 403 if
+        the dataset is too large / missing)."""
+        from datasets import MAX_IN_MEMORY_ROWS
+        if max_rows is None:
+            max_rows = MAX_IN_MEMORY_ROWS
+        try:
+            return app.state.datasets.get_df(dataset_id, max_rows=max_rows)
+        except KeyError as exc:
+            raise HTTPException(status_code=404, detail=str(exc))
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+
+    @app.post("/api/graph/builder/render")
+    def graph_builder_render(body: dict):
+        from graph_builder import make_chart
+        dataset_id = body.get("dataset_id")
+        chart_type = body.get("chart_type", "")
+        mapping = body.get("mapping") or {}
+        opts = body.get("opts") or {}
+        if not dataset_id:
+            raise HTTPException(status_code=400, detail="dataset_id is required")
+        df = _builder_dataframe(dataset_id)
+        try:
+            return {"plotly": make_chart(df, chart_type, mapping, opts)}
+        except Exception as exc:  # noqa: BLE001 — chart construction errors surface as figures
+            raise HTTPException(status_code=400, detail=str(exc))
+
+    @app.post("/api/graph/builder/preview")
+    def graph_builder_preview(body: dict):
+        """Same as render but caps the rows so live re-preview stays fast."""
+        from graph_builder import make_chart
+        dataset_id = body.get("dataset_id")
+        chart_type = body.get("chart_type", "")
+        mapping = body.get("mapping") or {}
+        opts = body.get("opts") or {}
+        if not dataset_id:
+            raise HTTPException(status_code=400, detail="dataset_id is required")
+        df = _builder_dataframe(dataset_id, max_rows=body.get("max_rows", 20000))
+        try:
+            return {"plotly": make_chart(df, chart_type, mapping, opts)}
+        except Exception as exc:  # noqa: BLE001
+            raise HTTPException(status_code=400, detail=str(exc))
+
     return app
 
 

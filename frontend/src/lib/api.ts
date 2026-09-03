@@ -429,6 +429,75 @@ export async function solvedExamplesCompute(
   return res.json();
 }
 
+// ----------------------------------------------------------------------
+// graph builder & explorer
+// ----------------------------------------------------------------------
+
+export interface BuilderCatalog {
+  categories: { category: string; charts: string[] }[];
+}
+
+export async function getBuilderCatalog(): Promise<BuilderCatalog> {
+  return getJSON("/api/graph/builder/catalog");
+}
+
+export interface BuilderRenderRequest {
+  dataset_id: string;
+  chart_type: string;
+  mapping: Record<string, string | string[]>;
+  opts: Record<string, unknown>;
+  max_rows?: number;
+}
+
+export async function renderBuilderChart(
+  body: BuilderRenderRequest
+): Promise<{ plotly: { data: unknown[]; layout: Record<string, unknown> } }> {
+  const res = await fetch(`${engineBase()}/api/graph/builder/render`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(`render failed (${res.status}): ${await errDetail(res)}`);
+  return res.json();
+}
+
+export interface ExplorerCatalog {
+  categories: {
+    category: string;
+    graphs: {
+      id: string;
+      name: string;
+      controls: {
+        name: string;
+        kind: string;
+        min?: number;
+        max?: number;
+        step?: number;
+        default?: unknown;
+        options?: { value: string; label: string }[];
+        help?: string;
+      }[];
+      help: Record<string, string[]>;
+    }[];
+  }[];
+}
+
+export async function getExplorerCatalog(): Promise<ExplorerCatalog> {
+  return getJSON("/api/graph/explorer/catalog");
+}
+
+export async function renderExplorerGraph(graph_id: string, controls: Record<string, unknown>): Promise<{
+  plotly: { data: unknown[]; layout: Record<string, unknown> };
+}> {
+  const res = await fetch(`${engineBase()}/api/graph/explorer/render`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ graph_id, controls }),
+  });
+  if (!res.ok) throw new Error(`render failed (${res.status}): ${await errDetail(res)}`);
+  return res.json();
+}
+
 export async function convertEffectSize(
   conversion: string,
   params: Record<string, number>,

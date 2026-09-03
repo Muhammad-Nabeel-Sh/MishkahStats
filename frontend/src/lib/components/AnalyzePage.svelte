@@ -1,6 +1,15 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { getDatasets, getSyntax, getTests, getTestsGrouped, getWindow, rollbackDataset, runSql, sqlFunctions } from "../api";
+  import {
+    getDatasets,
+    getSyntax,
+    getTests,
+    getTestsGrouped,
+    getWindow,
+    rollbackDataset,
+    runSql,
+    sqlFunctions,
+  } from "../api";
   import type { SyntaxEntry, SqlFunctionEntry } from "../api";
   import { activeDatasetId, pendingTestId } from "../stores";
   import type { DatasetInfo, TestInfo } from "../types";
@@ -119,7 +128,7 @@
       if (names.length) groups.push({ type: t, names });
     }
     return groups;
-  })
+  });
 
   const SQL_EXAMPLES: { title: string; sql: string }[] = [
     {
@@ -154,7 +163,7 @@
       title: "Group statistics joined back (CTE)",
       sql: "WITH grp AS (SELECT group, AVG(x) AS m FROM {src} GROUP BY group) SELECT s.*, grp.m FROM {src} s JOIN grp USING (group)",
     },
-  ]
+  ];
 
   async function executeSql() {
     if (!$activeDatasetId || !sqlText.trim()) return;
@@ -229,16 +238,16 @@
     { accent: string; bg: string; border: string; tag: string }
   > = {
     "Data Preparation": {
-      accent: "#0891b2",
-      bg: "rgba(8,145,178,0.06)",
-      border: "rgba(8,145,178,0.25)",
-      tag: "cyan",
+      accent: "#14b8a6",
+      bg: "rgba(20,184,166,0.06)",
+      border: "rgba(20,184,166,0.25)",
+      tag: "teal",
     },
     "Explore & Describe": {
-      accent: "#8b5cf6",
-      bg: "rgba(139,92,246,0.06)",
-      border: "rgba(139,92,246,0.25)",
-      tag: "violet",
+      accent: "#22c55e",
+      bg: "rgba(34,197,94,0.06)",
+      border: "rgba(34,197,94,0.25)",
+      tag: "green",
     },
     "Assumptions & Diagnostics": {
       accent: "#f59e0b",
@@ -297,12 +306,6 @@
     "Dimension Reduction": 9,
   };
 
-  /* icons (simple emoji for now) */
-  const STEP_ICON: Record<string, string> = {
-    "Data Preparation": "🧹",
-    "Explore & Describe": "📊",
-  };
-
   /* stub descriptions */
   const STUB_DESC: Record<string, string> = {};
 
@@ -350,7 +353,7 @@
           {step || ""}
         </div>
         <div class="wf-title-area">
-          <span class="wf-title">{STEP_ICON[main] ?? ""} {main}</span>
+          <span class="wf-title">{main}</span>
           {#if isStub}
             <span class="wf-stub-tag">Coming Soon</span>
           {:else}
@@ -408,11 +411,7 @@
               {#if prepHistory.length === 0}
                 <p class="hint">No preparation steps yet.</p>
               {:else}
-                <button
-                  class="secondary"
-                  onclick={undoLast}
-                  disabled={undoing}
-                >
+                <button class="secondary" onclick={undoLast} disabled={undoing}>
                   {undoing ? "Undoing…" : "Undo last prep"}
                 </button>
                 <ul class="prep-history-list">
@@ -445,26 +444,31 @@
                 </button>
               </summary>
               <p class="hint">
-                Active dataset: <code>{$activeDatasetId ?? "none"}</code>.
-                Write one <code>SELECT</code> (or <code>WITH … SELECT</code>)
-                statement; its result replaces this dataset. Reference it by
-                its name (e.g. <code>SELECT * FROM anscombe WHERE age &gt;= 18</code>)
-                or as <code>{'{src}'}</code>. Other datasets can be joined by
-                their id. A checkpoint is saved before execution, so "Undo
-                last prep" can roll it back.
+                Active dataset: <code>{$activeDatasetId ?? "none"}</code>. Write
+                one <code>SELECT</code> (or <code>WITH … SELECT</code>)
+                statement; its result replaces this dataset. Reference it by its
+                name (e.g.
+                <code>SELECT * FROM anscombe WHERE age &gt;= 18</code>) or as
+                <code>{"{src}"}</code>. Other datasets can be joined by their
+                id. A checkpoint is saved before execution, so "Undo last prep"
+                can roll it back.
               </p>
               <textarea
                 class="sql-textarea"
                 rows="5"
                 spellcheck="false"
-                placeholder={'SELECT * FROM anscombe WHERE ...'}
+                placeholder={"SELECT * FROM anscombe WHERE ..."}
                 bind:value={sqlText}
               ></textarea>
               {#if sqlError}
-                <div class="sec sec-error" style="margin-top: 8px">{sqlError}</div>
+                <div class="sec sec-error" style="margin-top: 8px">
+                  {sqlError}
+                </div>
               {/if}
               {#if sqlResult}
-                <div class="sec sec-green" style="margin-top: 8px">{sqlResult}</div>
+                <div class="sec sec-green" style="margin-top: 8px">
+                  {sqlResult}
+                </div>
               {/if}
               <div style="margin-top: 8px">
                 <button
@@ -478,7 +482,7 @@
           {/if}
           {#if isStub}
             <div class="wf-stub-card">
-              <div class="wf-stub-icon">{STEP_ICON[main] ?? "🔧"}</div>
+              <div class="wf-stub-icon"></div>
               <p>{STUB_DESC[main] ?? "This module is under development."}</p>
             </div>
           {:else}
@@ -567,8 +571,10 @@
     >
       <div class="dialog-header">
         <h3>Available SQL functions</h3>
-        <button class="dialog-close" onclick={closeFuncsModal} title="Close (Esc)"
-          >✕</button
+        <button
+          class="dialog-close"
+          onclick={closeFuncsModal}
+          title="Close (Esc)">✕</button
         >
       </div>
       <div class="dialog-body">
@@ -580,7 +586,7 @@
           <p class="hint">No functions available.</p>
         {:else}
           <p class="hint">
-            {funcs.length} functions available in SELECT statements ({'{src}'}
+            {funcs.length} functions available in SELECT statements ({"{src}"}
             is the active dataset).
           </p>
           <div class="sql-examples">

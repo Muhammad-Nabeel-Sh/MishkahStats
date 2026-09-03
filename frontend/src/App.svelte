@@ -9,6 +9,8 @@
   import SolvedExamplesPage from "./lib/components/SolvedExamplesPage.svelte";
   import GlossaryPage from "./lib/components/GlossaryPage.svelte";
   import StudyDesignsPage from "./lib/components/StudyDesignsPage.svelte";
+  import GraphBuilderPage from "./lib/components/GraphBuilderPage.svelte";
+  import GraphExplorerPage from "./lib/components/GraphExplorerPage.svelte";
   import LatexModal from "./lib/components/LatexModal.svelte";
 
   const navGroups: { heading: string; items: { id: Page; label: string }[] }[] =
@@ -34,6 +36,13 @@
           { id: "study_designs", label: "Study designs" },
         ],
       },
+      {
+        heading: "Graphs",
+        items: [
+          { id: "graph_builder", label: "Graph Builder" },
+          { id: "graph_explorer", label: "Graph Explorer" },
+        ],
+      },
     ];
 
   const icons: Record<Page, string> = {
@@ -49,6 +58,10 @@
       '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>',
     study_designs:
       '<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>',
+    graph_builder:
+      '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><path d="M3 14h7v7H3z"/><path d="M14 14h7v7h-7z"/>',
+    graph_explorer:
+      '<path d="M3 3v18h18"/><path d="M7 15l4-5 4 3 5-7"/><circle cx="15" cy="6" r="1"/>',
   };
 </script>
 
@@ -112,6 +125,10 @@
       <GlossaryPage />
     {:else if $currentPage === "study_designs"}
       <StudyDesignsPage />
+    {:else if $currentPage === "graph_builder"}
+      <GraphBuilderPage />
+    {:else if $currentPage === "graph_explorer"}
+      <GraphExplorerPage />
     {:else}
       <OutputPage />
     {/if}
