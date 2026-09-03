@@ -123,6 +123,16 @@
     } catch (e) {
       console.error("overlay render failed", e);
     }
+    // Re-measure once the modal is laid out at its default size so the plot
+    // fills the floating window on first launch (not just after a manual
+    // resize).
+    requestAnimationFrame(() => {
+      try {
+        Plotly.Plots.resize(chart);
+      } catch {
+        /* ignore */
+      }
+    });
 
     const stopDrag = makeDrag(head, modal);
     const stopResize = makeResize(grip, modal, chart);
