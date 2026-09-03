@@ -486,13 +486,17 @@ export async function getExplorerCatalog(): Promise<ExplorerCatalog> {
   return getJSON("/api/graph/explorer/catalog");
 }
 
-export async function renderExplorerGraph(graph_id: string, controls: Record<string, unknown>): Promise<{
+export async function renderExplorerGraph(
+  graph_id: string,
+  controls: Record<string, unknown>,
+  dataset_id?: string,
+): Promise<{
   plotly: { data: unknown[]; layout: Record<string, unknown> };
 }> {
   const res = await fetch(`${engineBase()}/api/graph/explorer/render`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ graph_id, controls }),
+    body: JSON.stringify({ graph_id, controls, dataset_id }),
   });
   if (!res.ok) throw new Error(`render failed (${res.status}): ${await errDetail(res)}`);
   return res.json();

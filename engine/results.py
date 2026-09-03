@@ -43,10 +43,24 @@ def table(
 
 
 def _sanitize_nan(obj):
-    """Recursively replace NaN/Inf floats with None for JSON safety."""
+    """Recursively normalize values for JSON safety:
+    - NaN/Inf floats -> None
+    - numpy arrays -> plain Python lists (recursively sanitized)
+    - numpy scalars -> plain Python scalars
+    """
     import math
+
     if isinstance(obj, float) and (math.isnan(obj) or math.isinf(obj)):
         return None
+    try:
+        import numpy as np
+
+        if isinstance(obj, np.ndarray):
+            return [_sanitize_nan(v) for v in obj.tolist()]
+        if isinstance(obj, np.generic):
+            return _sanitize_nan(obj.item())
+    except ImportError:
+        pass
     if isinstance(obj, dict):
         return {k: _sanitize_nan(v) for k, v in obj.items()}
     if isinstance(obj, (list, tuple)):

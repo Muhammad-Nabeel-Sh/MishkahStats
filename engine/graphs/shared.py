@@ -269,11 +269,45 @@ def finalize_figure(fig, height: int = 400) -> dict:
     try:
         fig.update_layout(template="plotly_dark")
         fig.update_layout(paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)")
+        _apply_hover_theme(fig)
         if height is not None:
             fig.update_layout(height=height)
     except Exception:
         pass
     return _sanitize(fig.to_dict())
+
+
+_HOVER = {
+    "hoverlabel": dict(
+        bgcolor="#23263a",
+        bordercolor="#4d516a",
+        font=dict(color="#ffffff", family="Arial", size=12),
+    ),
+    "legend": dict(
+        bgcolor="rgba(20,23,32,0.72)",
+        bordercolor="rgba(255,255,255,0.14)",
+        font=dict(color="#E9EBF4", family="Arial", size=12),
+    ),
+}
+
+
+def _apply_hover_theme(fig) -> None:
+    """Force high-contrast, consistent legend + hover labels for every trace.
+
+    Widgets set a mix of ``hovermode`` values and sometimes per-trace styling;
+    plotly lets each trace own a ``hoverlabel`` that otherwise overrides the
+    layout-level one — which produced inconsistent "two hover labels" (one dark,
+    one default light). Setting this on every trace plus the layout keeps all
+    hover/legend labels uniformly dark so text stays legible."""
+    try:
+        fig.update_layout(**_HOVER)
+        for trace in fig.data:
+            try:
+                trace.update(hoverlabel=_HOVER["hoverlabel"])
+            except Exception:
+                pass
+    except Exception:
+        pass
 
 
 def _sanitize(obj):

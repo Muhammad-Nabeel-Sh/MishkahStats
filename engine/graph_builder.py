@@ -162,6 +162,34 @@ def _placeholder_fig(message: str) -> go.Figure:
     return fig
 
 
+def _coerce_numeric(df: pd.DataFrame) -> pd.DataFrame:
+    """Normalize column dtypes so Plotly Express never sees mixed-type wide data.
+
+    CSV-imported datasets frequently keep numeric-looking columns as ``object``
+    dtype (pandas falls back to object when a column is heterogeneous or has
+    blank/missed cells). Passing such a frame to whole-frame Plotly Express
+    calls (scatter_matrix, parallel_coordinates, correlation) then raises
+    *"Plotly Express cannot process wide-form data with columns of different
+    type"* — once an object column is coerced to a real numeric dtype the
+    columns all agree and the chart renders.
+
+    We     only coerce object columns that are *fully* convertible to numeric, and
+    leave genuinely categorical/string columns alone. Nulls are preserved.
+    """
+    df = df.copy()
+    for col in df.columns:
+        if df[col].dtype == object:
+            try:
+                coerced = pd.to_numeric(df[col], errors="coerce")
+                # Only keep the numeric coercion if nothing that was a real
+                # string value got mangled to NaN (i.e. it was all numbers/blank).
+                if coerced.notna().sum() >= df[col].notna().sum():
+                    df[col] = coerced
+            except Exception:
+                continue
+    return df
+
+
 def _make_chart(df: pd.DataFrame, graph_type: str, mapping: dict, opts: dict) -> go.Figure:
     """Build a single Plotly figure for the requested graph type.
 
@@ -174,6 +202,10 @@ def _make_chart(df: pd.DataFrame, graph_type: str, mapping: dict, opts: dict) ->
     color_col = mapping.get("color") or None
     facet_col = mapping.get("facet") or None
     size_col = mapping.get("size") or None
+
+    # Normalize object->numeric dtypes so Plotly Express wide-form calls never
+    # trip over mixed-type columns (see _coerce_numeric).
+    df = _coerce_numeric(df)
 
     _REQUIRES = {
         "Scatter Plot": ("x", "y"), "Line Plot": ("x", "y"),
@@ -671,10 +703,17 @@ def _make_chart(df: pd.DataFrame, graph_type: str, mapping: dict, opts: dict) ->
         template="plotly_dark", height=550,
         margin=dict(l=60, r=30, t=60, b=60),
         hovermode="x unified" if graph_type in ("Line Plot", "Area Chart", "ECDF Plot", "Run Chart") else "closest",
+        hoverlabel=dict(
+            bgcolor="#23263a",
+            bordercolor="#4d516a",
+            font=dict(color="#ffffff", family="Arial", size=12),
+        ),
         showlegend=opts.get("legend_position", "top") != "none",
         legend=dict(
             title=dict(text=opts.get("legend_title", ""), font=font_legend),
             font=font_legend,
+            bgcolor="rgba(20,23,32,0.72)",
+            bordercolor="rgba(255,255,255,0.14)",
             orientation="h" if opts.get("legend_position") in ("top", "bottom") else "v",
             y=1.12 if opts.get("legend_position") == "top" else -0.15 if opts.get("legend_position") == "bottom" else 1,
             x=0.5 if opts.get("legend_position") in ("top", "bottom") else 1.02,
@@ -682,6 +721,17 @@ def _make_chart(df: pd.DataFrame, graph_type: str, mapping: dict, opts: dict) ->
             yanchor="bottom" if opts.get("legend_position") == "top" else "top",
         ),
     )
+
+    # Force per-trace hover labels to the same dark theme so unified/closest
+    # hover never shows a mismatched (default light) second label.
+    try:
+        for trace in fig.data:
+            trace.update(hoverlabel=dict(
+                bgcolor="#23263a", bordercolor="#4d516a",
+                font=dict(color="#ffffff", family="Arial", size=12),
+            ))
+    except Exception:
+        pass
 
     # Axis range
     xr, yr = opts.get("x_range"), opts.get("y_range")
