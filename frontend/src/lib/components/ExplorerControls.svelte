@@ -1,7 +1,8 @@
 <script lang="ts">
   import type { ExplorerCatalog } from "../api";
 
-  type Control = ExplorerCatalog["categories"][number]["graphs"][number]["controls"][number];
+  type Control =
+    ExplorerCatalog["categories"][number]["graphs"][number]["controls"][number];
 
   let {
     controls,
@@ -41,8 +42,7 @@
         <input
           type="checkbox"
           checked={!!values[c.name]}
-          onchange={(e) =>
-            onchange(c, (e.target as HTMLInputElement).checked)}
+          onchange={(e) => onchange(c, (e.target as HTMLInputElement).checked)}
         />
       </label>
     {:else if c.kind === "select" || c.kind === "select_slider"}
@@ -52,10 +52,7 @@
           value={String(values[c.name] ?? "")}
           onchange={(e) => {
             const raw = (e.target as HTMLSelectElement).value;
-            onchange(
-              c,
-              typeof c.options?.[0] === "number" ? Number(raw) : raw,
-            );
+            onchange(c, typeof c.options?.[0] === "number" ? Number(raw) : raw);
           }}
         >
           {#each c.options ?? [] as o (String(o))}
@@ -70,7 +67,7 @@
 
 <style>
   .controls {
-    width: 240px;
+    width: 100%;
     flex-shrink: 0;
     padding: 16px;
     border-radius: 14px;

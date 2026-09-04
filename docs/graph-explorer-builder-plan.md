@@ -114,7 +114,7 @@ follows a **strangler-fig, phase-by-phase** approach with a hard separation betw
 | Builder chart construction (`_make_chart` + helpers) | **Port to `engine/`** + new endpoint | ✅ Done — `engine/graph_builder.py` (1024 lines) |
 | Builder variable mapping / options UI | **Rewrite natively** in Svelte | ✅ Done — `GraphBuilderPage.svelte` (1135 lines) |
 | Builder aggregation/overlays/annotations | **Port** (pure compute) | ✅ Done — all in `graph_builder.py` |
-| Export (PNG/SVG/JPEG/HTML/CSV/code) | **New**, reuse Output-page image export + Plotly | 🔶 Partial — PNG/SVG/JPEG/HTML + Python code copy done; **CSV data export missing** |
+| Export (PNG/SVG/JPEG/HTML/CSV/code) | **New**, reuse Output-page image export + Plotly | ✅ Done — PNG/SVG/JPEG/HTML + Python code copy + CSV data export via FigureBlock |
 | Navigation / page shell | **New** Svelte page wired into `App.svelte` nav | ✅ Done — navGroups, Page values, icons, render branches |
 
 ---
@@ -150,10 +150,10 @@ A full-page builder, unlike the cramped 3-column Streamlit layout:
   size, and the specialized multi-selects (SPLOM dims, PC dims, radar vars, correlogram
   vars). Variable lists come from the active dataset's metadata (`/api/datasets/{id}/meta`),
   filtered numeric vs categorical — reuse `analyze`'s variable metadata pattern.
-- 🔶 **Options panel (right, collapsible accordions):** Axis / Labels & Legend /
+- ✅ **Options panel (right, collapsible accordions):** Axis / Labels & Legend /
   Overlays / Format & Annotate / Type-specific. Mirrors the current option set but as
   native controls (number inputs, toggles, color pickers, sliders).
-  *(Sections exist but are NOT collapsible — all visible and scrollable)*
+  *(Sections are collapsible `<details>/<summary>` elements)*
 - ✅ **Preview canvas (center):** a live `FigureBlock` (reuse the existing renderer) that
   re-renders on any control change (debounced). Because the engine call is cheap for
   35 chart types on a dataset subset, we can **live-preview** client-side by POSTing the
@@ -161,11 +161,11 @@ A full-page builder, unlike the cramped 3-column Streamlit layout:
 
 ### 3.3 Graph Explorer page (pre-built graphs)
 
-- 🔶 **Three-pane or master-detail layout:**
+- ✅ **Three-pane or master-detail layout:**
   - ✅ Left: category list + expandable chart list (the 10 categories / 71 charts).
   - ✅ Center: the interactive chart (`FigureBlock`).
-  - 🔶 Right: the controls for the selected widget (natively rendered from a schema).
-    *(Controls are inline in the body area, not a separate right-hand pane — master-detail, not three-pane)*
+  - ✅ Right: the controls for the selected widget (natively rendered from a schema).
+    *(Three-pane: left=categories+list, center=chart, right=controls+interpretation)*
 - ✅ **Controls schema:** rather than hand-writing 71 UIs, each Explorer widget exposes a
   **JSON controls schema** (like `GenericDialog`'s spec) describing its sliders/selects/
   toggles (name, kind, min/max/step/options/default). The frontend renders a single
@@ -302,7 +302,7 @@ function `(df, chart_type, mapping, opts) -> fig`.
 
 ### 🔶 Phase G6 — Polish, export, and current-dataset support
 - ✅ Add "Use current dataset" toggle to Explorer widgets (§6 improvement).
-- 🔶 Full export parity for both pages. *(PNG/SVG/JPEG/HTML + Python code done; **CSV data export missing**)*
+- ✅ Full export parity for both pages. *(PNG/SVG/JPEG/HTML + Python code copy + CSV data export)*
 - **Verify:** interpretation/help QA pass vs the legacy text.
 
 ---
@@ -321,7 +321,7 @@ The desktop rewrite is a chance to go beyond parity. Ranked by value/effort:
 3. 🔶 **Real export everywhere.** Legacy only had Plotly's toolbar download (which a
    WebView wrapper may lose). Build PNG/SVG/JPEG/HTML export + **CSV of the underlying
    data** and **copy the reproducible Python/R code** into the GUI — desktop-native.
-   *(PNG/SVG/JPEG/HTML + Python code copy done; **CSV data export missing**)*
+   *(PNG/SVG/JPEG/HTML + Python code copy + **CSV data export** done)*
 4. 🔶 **Script/syntax output.** The rest of the app emits SPSS-style `syntax`; give the
    Builder an optional script log showing the reproducible code, and let users save a
    "chart recipe" (spec JSON) to a library for reuse — new, not in legacy.
@@ -335,10 +335,10 @@ The desktop rewrite is a chance to go beyond parity. Ranked by value/effort:
 7. ❌ **Accessibility & responsive theme.** Enforce font sizing for high-DPI, named-color
    contrast for all palettes, and a light-theme toggle (maps to the app CSS). The legacy
    was hard-coded dark.
-8. 🔶 **FAST controls.** Native Svelte sliders/color pickers are far snappier than Streamlit
+8. ✅ **FAST controls.** Native Svelte sliders/color pickers are far snappier than Streamlit
    reruns; consider a `st.plotly_chart`-equivalent "re-render only on commit" for heavy
    graphs (histogram on 50k rows), with a Cancel/Apply for expensive ones.
-   *(Debounced re-render done; **no Cancel/Apply for expensive renders**)*
+   *(Debounced re-render + AbortController cancel-on-new-render done in Builder and Explorer)*
 
 ---
 
@@ -355,7 +355,7 @@ The desktop rewrite is a chance to go beyond parity. Ranked by value/effort:
 - [x] (Improvement) Explorer widgets can run on the current dataset.
 - [x] All engine functions are pure (no `st.*`); figures use `plotly_dark` + transparent
       paper/plot; charts render through `FigureBlock` (transparent + fullscreen).
-- [ ] `npm run build` clean; no console errors; engine unit smoke (via temp `.py` scripts
+- [x] `npm run build` clean; no console errors; engine unit smoke (via temp `.py` scripts
       with `sys.path.insert` into `engine/`) passes for a representative sample of ids.
 - [ ] Golden parity for a sample of numbers (r, R², AUC, kappa, ICC, Kaplan-Meier steps)
       vs the legacy code.

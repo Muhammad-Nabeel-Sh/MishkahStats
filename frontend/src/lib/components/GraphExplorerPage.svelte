@@ -23,6 +23,7 @@
   }>(null);
   let error = $state<string>("");
   let busy = $state<boolean>(false);
+  let abortCtrl = $state<AbortController | null>(null);
   let datasets = $state<DatasetInfo[]>([]);
   let useDataset = $state<boolean>(false);
   let datasetId = $state<string | null>(null);
@@ -63,6 +64,9 @@
 
   async function render() {
     if (!activeGraphId) return;
+    abortCtrl?.abort();
+    const ctrl = new AbortController();
+    abortCtrl = ctrl;
     error = "";
     busy = true;
     try {
@@ -74,14 +78,21 @@
         activeGraphId,
         clean,
         useDataset && datasetId ? datasetId : undefined,
+        ctrl.signal,
       );
-      prop = res;
+      if (!ctrl.signal.aborted) prop = res;
     } catch (e) {
+      if (e instanceof DOMException && e.name === "AbortError") return;
       error = String(e);
       prop = null;
     } finally {
-      busy = false;
+      if (!ctrl.signal.aborted) busy = false;
     }
+  }
+
+  function cancelRender() {
+    abortCtrl?.abort();
+    busy = false;
   }
 
   function onControl(
@@ -178,62 +189,67 @@
     </div>
   </div>
 
-  <div class="main">
+  <div class="chart-area">
     {#if activeGraph}
-      <div class="heading">
-        <div>
-          <h4>{activeGraph.name}</h4>
-          <span class="cat">{activeCategory || "All graphs"}</span>
+      <div class="chart-row">
+        <div class="center">
+          <div class="heading">
+            <div>
+              <h4>{activeGraph.name}</h4>
+              <span class="cat">{activeCategory || "All graphs"}</span>
+            </div>
+          </div>
+          <div class="dataset-bar">
+            <label class="ctl row">
+              <span class="ctl-label">Use current dataset</span>
+              <input
+                type="checkbox"
+                checked={useDataset}
+                onchange={(e) => {
+                  useDataset = (e.target as HTMLInputElement).checked;
+                  void render();
+                }}
+              />
+            </label>
+            {#if useDataset}
+              <select
+                value={datasetId ?? ""}
+                onchange={(e) => {
+                  datasetId = (e.target as HTMLSelectElement).value;
+                  void render();
+                }}
+              >
+                {#each datasets as d (d.id)}
+                  <option value={d.id}>{d.label}</option>
+                {/each}
+              </select>
+            {/if}
+            {#if useDataset}
+              <span class="dataset-hint"
+                >Uses columns from the selected dataset instead of synthetic
+                data.</span
+              >
+            {/if}
+          </div>
+          <div class="canvas">
+            {#if busy}
+              <div class="status">Rendering…</div>
+            {:else if error}
+              <div class="status error">{error}</div>
+            {:else if prop}
+              <FigureBlock block={figureBlock()} bare />
+            {:else}
+              <div class="status muted">No graph selected.</div>
+            {/if}
+          </div>
         </div>
-      </div>
-      <div class="dataset-bar">
-        <label class="ctl row">
-          <span class="ctl-label">Use current dataset</span>
-          <input
-            type="checkbox"
-            checked={useDataset}
-            onchange={(e) => {
-              useDataset = (e.target as HTMLInputElement).checked;
-              void render();
-            }}
-          />
-        </label>
-        {#if useDataset}
-          <select
-            value={datasetId ?? ""}
-            onchange={(e) => {
-              datasetId = (e.target as HTMLSelectElement).value;
-              void render();
-            }}
-          >
-            {#each datasets as d (d.id)}
-              <option value={d.id}>{d.label}</option>
-            {/each}
-          </select>
-        {/if}
-        {#if useDataset}
-          <span class="dataset-hint"
-            >Uses columns from the selected dataset instead of synthetic data.</span
-          >
-        {/if}
-      </div>
-      <div class="body">
-        {#if activeGraph.controls.length}
-          <ExplorerControls
-            controls={activeGraph.controls}
-            values={controls}
-            onchange={onControl}
-          />
-        {/if}
-        <div class="canvas">
-          {#if busy}
-            <div class="status">Rendering…</div>
-          {:else if error}
-            <div class="status error">{error}</div>
-          {:else if prop}
-            <FigureBlock block={figureBlock()} bare />
-          {:else}
-            <div class="status muted">No graph selected.</div>
+        <div class="sidebar">
+          {#if activeGraph.controls.length}
+            <ExplorerControls
+              controls={activeGraph.controls}
+              values={controls}
+              onchange={onControl}
+            />
           {/if}
         </div>
       </div>
@@ -346,7 +362,20 @@
     white-space: nowrap;
   }
 
-  .main {
+  .chart-area {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    overflow-y: auto;
+  }
+  .chart-row {
+    display: flex;
+    gap: 18px;
+    min-height: 0;
+  }
+  .center {
     flex: 1;
     min-width: 0;
     display: flex;
@@ -368,16 +397,25 @@
     color: var(--muted);
   }
 
-  .body {
-    flex: 1;
+  .sidebar {
+    width: 18vw;
+    flex-shrink: 0;
     display: flex;
-    gap: 18px;
-    min-height: 0;
+    flex-direction: column;
+    /* gap: 12px; */
+    overflow-y: auto;
+    /* padding: 18px; */
+    /* border-radius: 14px; */
+    /* background: rgba(30, 32, 42, 0.4); */
+    /* border: 1px solid var(--border-soft); */
+    /* -webkit-backdrop-filter: blur(18px) saturate(140%); */
+    /* backdrop-filter: blur(18px) saturate(140%); */
   }
 
   .canvas {
     flex: 1;
     min-width: 0;
+    min-height: 0;
     padding: 18px;
     border-radius: 14px;
     background: rgba(30, 32, 42, 0.25);
@@ -441,12 +479,17 @@
     border-radius: 10px;
     border: 1px solid var(--border-soft);
     background: rgba(255, 255, 255, 0.03);
-    transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+    transition:
+      transform 0.18s ease,
+      box-shadow 0.18s ease,
+      border-color 0.18s ease;
   }
   .guide-box:hover {
     transform: translateY(-2px);
     border-color: var(--g-glow);
-    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35), 0 0 14px var(--g-glow);
+    box-shadow:
+      0 6px 18px rgba(0, 0, 0, 0.35),
+      0 0 14px var(--g-glow);
   }
   .guide-box .guide-label {
     font-size: 11px;

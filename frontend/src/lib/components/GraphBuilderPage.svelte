@@ -19,6 +19,7 @@
   let prop = $state<null | { plotly: { data: unknown[]; layout: Record<string, unknown> } }>(null);
   let error = $state<string>("");
   let busy = $state<boolean>(false);
+  let abortCtrl = $state<AbortController | null>(null);
   let refreshTimer = 0;
 
   const mapping = $state<Record<string, string | string[]>>({});
@@ -273,6 +274,9 @@
   }
 
   async function render(persist = false) {
+    abortCtrl?.abort();
+    const ctrl = new AbortController();
+    abortCtrl = ctrl;
     error = "";
     busy = true;
     try {
@@ -291,14 +295,20 @@
         mapping: cleanMapping,
         opts: cleanOpts,
         max_rows: persist ? undefined : 20000,
-      });
-      prop = res;
+      }, ctrl.signal);
+      if (!ctrl.signal.aborted) prop = res;
     } catch (e) {
+      if (e instanceof DOMException && e.name === "AbortError") return;
       error = String(e);
       prop = null;
     } finally {
-      busy = false;
+      if (!ctrl.signal.aborted) busy = false;
     }
+  }
+
+  function cancelRender() {
+    abortCtrl?.abort();
+    busy = false;
   }
 
   function refresh() {
@@ -491,15 +501,15 @@ fig_dict.show()`;
     {:else}
       <div class="toolbar">
         <h4>{chartType}</h4>
-        <button class="primary" disabled={!canRender()} onclick={() => render(true)}>
-          {busy ? "Rendering…" : "Render"}
+        <button class="primary" disabled={!canRender() && !busy} onclick={() => busy ? cancelRender() : render(true)}>
+          {busy ? "Cancel" : "Render"}
         </button>
       </div>
 
       <div class="body">
         <div class="options">
-          <div class="opt-group">
-            <div class="opt-title">Axes</div>
+          <details class="opt-group" open>
+            <summary class="opt-title">Axes</summary>
             <label class="row"><span>X scale</span>
               <select bind:value={opts.x_scale} onchange={refresh}>
                 {#each SCALES as s (s)}<option value={s}>{s}</option>{/each}
@@ -544,10 +554,10 @@ fig_dict.show()`;
                 oninput={(e) => { opts.axis_line_width = Number((e.target as HTMLInputElement).value); }}
                 onchange={refresh} />
             </label>
-          </div>
+          </details>
 
-          <div class="opt-group">
-            <div class="opt-title">Legend & color</div>
+          <details class="opt-group" open>
+            <summary class="opt-title">Legend & color</summary>
             <label class="row"><span>Position</span>
               <select bind:value={opts.legend_position} onchange={refresh}>
                 {#each LEGEND_POS as p (p)}<option value={p}>{p}</option>{/each}
@@ -565,10 +575,10 @@ fig_dict.show()`;
                 </select>
               </label>
             {/if}
-          </div>
+          </details>
 
-          <div class="opt-group">
-            <div class="opt-title">Aggregation</div>
+          <details class="opt-group" open>
+            <summary class="opt-title">Aggregation</summary>
             <label class="row"><span>Method</span>
               <select
                 bind:value={opts.aggregation}
@@ -578,10 +588,10 @@ fig_dict.show()`;
                 {#each AGGREGATIONS as a (a ?? "None")}<option value={a ?? "None"}>{a ?? "None"}</option>{/each}
               </select>
             </label>
-          </div>
+          </details>
 
-          <div class="opt-group">
-            <div class="opt-title">Values & markers</div>
+          <details class="opt-group" open>
+            <summary class="opt-title">Values & markers</summary>
             <label class="row"><span>Show values</span>
               <input type="checkbox" bind:checked={opts.show_values} onchange={refresh} />
             </label>
@@ -618,10 +628,10 @@ fig_dict.show()`;
                 <input type="checkbox" bind:checked={opts.show_markers} onchange={refresh} />
               </label>
             {/if}
-          </div>
+          </details>
 
-          <div class="opt-group">
-            <div class="opt-title">Labels & legend</div>
+          <details class="opt-group" open>
+            <summary class="opt-title">Labels & legend</summary>
             <label class="colfield"><span>Title</span>
               <input type="text" bind:value={opts.title} onchange={refresh} placeholder="Chart title" />
             </label>
@@ -665,10 +675,10 @@ fig_dict.show()`;
                 {#each FONTS as f (f)}<option value={f}>{f}</option>{/each}
               </select>
             </div>
-          </div>
+          </details>
 
-          <div class="opt-group">
-            <div class="opt-title">Overlays</div>
+          <details class="opt-group" open>
+            <summary class="opt-title">Overlays</summary>
             {#if chartType.toLowerCase() === "scatter plot"}
               <label class="row"><span>Regression</span>
                 <input type="checkbox" bind:checked={opts.regression_line} onchange={refresh} />
@@ -734,10 +744,10 @@ fig_dict.show()`;
             <label class="row"><span>Median line</span>
               <input type="checkbox" bind:checked={opts.median_line} onchange={refresh} />
             </label>
-          </div>
+          </details>
 
-          <div class="opt-group">
-            <div class="opt-title">Format</div>
+          <details class="opt-group" open>
+            <summary class="opt-title">Format</summary>
             <label class="row"><span>Opacity</span>
               <input type="number" value={opts.fmt_opacity === null || opts.fmt_opacity === "" ? "" : String(opts.fmt_opacity)} step={0.1} min={0} max={1}
                 oninput={(e) => {
@@ -764,10 +774,10 @@ fig_dict.show()`;
                 }}
                 onchange={refresh} placeholder="auto" />
             </label>
-          </div>
+          </details>
 
-          <div class="opt-group">
-            <div class="opt-title">Annotation</div>
+          <details class="opt-group" open>
+            <summary class="opt-title">Annotation</summary>
             <label class="row"><span>Add annotation</span>
               <input type="checkbox" bind:checked={opts.annotation_enable} onchange={refresh} />
             </label>
@@ -794,10 +804,10 @@ fig_dict.show()`;
                   onchange={refresh} />
               </label>
             {/if}
-          </div>
+          </details>
 
-          <div class="opt-group">
-            <div class="opt-title">Chart-specific</div>
+          <details class="opt-group" open>
+            <summary class="opt-title">Chart-specific</summary>
             {#if ["histogram", "density plot", "ecdf plot"].includes(chartType.toLowerCase())}
               <label class="row"><span>Bins</span>
                 <input type="number" value={String(opts.nbins ?? 30)} step={1} min={1}
@@ -881,7 +891,7 @@ fig_dict.show()`;
                 </select>
               </div>
             {/if}
-          </div>
+          </details>
         </div>
 
         <div class="canvas">
@@ -1049,7 +1059,13 @@ fig_dict.show()`;
     text-transform: uppercase;
     letter-spacing: 0.1em;
     color: var(--muted);
+    cursor: pointer;
+    user-select: none;
+    padding: 6px 0;
+    list-style: none;
   }
+  .opt-title::-webkit-details-marker { display: none; }
+  .opt-title::marker { content: ""; }
   .row {
     display: flex;
     align-items: center;

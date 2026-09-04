@@ -238,6 +238,52 @@
     }
   }
 
+  function exportCsv() {
+    try {
+      const traces = (block.plotly.data ?? []) as Record<string, unknown>[];
+      if (!traces.length) return;
+      const maxLen = Math.max(...traces.map((t) => {
+        const y = t.y ?? t.values ?? [];
+        return Array.isArray(y) ? y.length : 0;
+      }));
+      if (maxLen === 0) return;
+      const headers: string[] = [];
+      const cols: unknown[][] = [];
+      traces.forEach((t, i) => {
+        const base = (t.name as string) ?? `trace_${i}`;
+        const x = t.x;
+        const y = t.y ?? t.values;
+        if (Array.isArray(x)) {
+          headers.push(`${base}_x`);
+          cols.push(x);
+        }
+        if (Array.isArray(y)) {
+          headers.push(`${base}_y`);
+          cols.push(y);
+        }
+      });
+      const rows: string[] = [headers.join(",")];
+      for (let r = 0; r < maxLen; r++) {
+        rows.push(cols.map((c) => {
+          const v = c[r];
+          if (v == null) return "";
+          const s = String(v);
+          return s.includes(",") || s.includes('"') || s.includes("\n")
+            ? `"${s.replace(/"/g, '""')}"`
+            : s;
+        }).join(","));
+      }
+      downloadDataUrl(
+        "data:text/csv;charset=utf-8," + encodeURIComponent(rows.join("\n")),
+        `${safeTitle()}.csv`,
+      );
+    } catch (e) {
+      console.error("csv export failed", e);
+    } finally {
+      menuOpen = false;
+    }
+  }
+
   function copyPython() {
     try {
       const code = pythonCode ?? (() => {
@@ -305,6 +351,7 @@ fig.show()`;
             {/each}
           </div>
           <button class="menu-btn" onclick={exportHtml}>Export as HTML</button>
+          <button class="menu-btn" onclick={exportCsv}>Download CSV</button>
           <button class="menu-btn" onclick={copyPython}>{copied ? "Copied ✓" : "Copy Python code"}</button>
         </div>
       {/if}
