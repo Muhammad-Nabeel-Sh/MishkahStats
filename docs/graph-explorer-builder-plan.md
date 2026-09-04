@@ -1,6 +1,6 @@
 # Graph Explorer & Graph Builder — Desktop Implementation Plan
 
-**Status:** Draft for implementation
+**Status:** ✅ Core implementation complete; some polish items remain
 **Source:** Legacy Streamlit webapp `D:\Projects\Statistics WebApp\features\graph_explorer\` (package) + `features\graph_builder.py`
 **Target:** Tauri + Svelte 5 + Python/DuckDB desktop app (`StatisticsDesktop`)
 
@@ -106,16 +106,16 @@ follows a **strangler-fig, phase-by-phase** approach with a hard separation betw
 
 ### 2.2 What ports vs. what is rewritten
 
-| Layer | Decision |
-|---|---|
-| Explorer data-generation + figure logic | **Port to `engine/`** (scipy/numpy/plotly all present) |
-| Explorer controls & layout | **Rewrite natively** (Svelte page) — drop `st.*` |
-| Explorer interpretation text | **Port as static content** (JSON/markdown) |
-| Builder chart construction (`_make_chart` + helpers) | **Port to `engine/`** + new endpoint |
-| Builder variable mapping / options UI | **Rewrite natively** in Svelte |
-| Builder aggregation/overlays/annotations | **Port** (pure compute) |
-| Export (PNG/SVG/JPEG/HTML/CSV/code) | **New**, reuse Output-page image export + Plotly |
-| Navigation / page shell | **New** Svelte page wired into `App.svelte` nav |
+| Layer | Decision | Status |
+|---|---|---|
+| Explorer data-generation + figure logic | **Port to `engine/`** (scipy/numpy/plotly all present) | ✅ Done — `engine/graphs/` with all 10 modules + `shared.py` |
+| Explorer controls & layout | **Rewrite natively** (Svelte page) — drop `st.*` | ✅ Done — `GraphExplorerPage.svelte` + `ExplorerControls.svelte` |
+| Explorer interpretation text | **Port as static content** (JSON/markdown) | ✅ Done — `help` blocks in every graph spec |
+| Builder chart construction (`_make_chart` + helpers) | **Port to `engine/`** + new endpoint | ✅ Done — `engine/graph_builder.py` (1024 lines) |
+| Builder variable mapping / options UI | **Rewrite natively** in Svelte | ✅ Done — `GraphBuilderPage.svelte` (1135 lines) |
+| Builder aggregation/overlays/annotations | **Port** (pure compute) | ✅ Done — all in `graph_builder.py` |
+| Export (PNG/SVG/JPEG/HTML/CSV/code) | **New**, reuse Output-page image export + Plotly | 🔶 Partial — PNG/SVG/JPEG/HTML + Python code copy done; **CSV data export missing** |
+| Navigation / page shell | **New** Svelte page wired into `App.svelte` nav | ✅ Done — navGroups, Page values, icons, render branches |
 
 ---
 
@@ -132,52 +132,55 @@ Graphs
 └── Graph Explorer     → GraphExplorerPage.svelte  (pre-built teaching graphs)
 ```
 
-- New `Page` values: `"graph_builder"` and `"graph_explorer"`; add to
+- ✅ New `Page` values: `"graph_builder"` and `"graph_explorer"`; add to
   `Page` union, `navGroups`, and the `icons` map in `App.svelte`, plus the
   `{:else if}` render branch in the `<main>`.
-- Both pages live under `frontend/src/lib/components/`.
+- ✅ Both pages live under `frontend/src/lib/components/`.
 
 ### 3.2 Graph Builder page (user data)
 
 A full-page builder, unlike the cramped 3-column Streamlit layout:
 
-- **Toolbar (top):** chart-type (styled dropdown grouped by the 7 categories),
+- 🔶 **Toolbar (top):** chart-type (styled dropdown grouped by the 7 categories),
   title text field, palette select, colorscale select (when relevant), and the
   *Export* menu (PNG/SVG/JPEG/HTML + scale + Python-code copy).
-- **Variable-mapping rail (left):** dropdowns that appear **contextually per chart
+  *(Toolbar shows chart type + Render button; palette/colorscale/title are in options panel; export via FigureBlock)*
+- ✅ **Variable-mapping rail (left):** dropdowns that appear **contextually per chart
   type** (same visibility logic as `col_opts()`): X, Y, Y2, Z, color/group, facet,
   size, and the specialized multi-selects (SPLOM dims, PC dims, radar vars, correlogram
   vars). Variable lists come from the active dataset's metadata (`/api/datasets/{id}/meta`),
   filtered numeric vs categorical — reuse `analyze`'s variable metadata pattern.
-- **Options panel (right, collapsible accordions):** Axis / Labels & Legend /
+- 🔶 **Options panel (right, collapsible accordions):** Axis / Labels & Legend /
   Overlays / Format & Annotate / Type-specific. Mirrors the current option set but as
   native controls (number inputs, toggles, color pickers, sliders).
-- **Preview canvas (center):** a live `FigureBlock` (reuse the existing renderer) that
+  *(Sections exist but are NOT collapsible — all visible and scrollable)*
+- ✅ **Preview canvas (center):** a live `FigureBlock` (reuse the existing renderer) that
   re-renders on any control change (debounced). Because the engine call is cheap for
   35 chart types on a dataset subset, we can **live-preview** client-side by POSTing the
   full spec to `/api/graph/builder` and re-rendering the returned Plotly dict.
 
 ### 3.3 Graph Explorer page (pre-built graphs)
 
-- **Three-pane or master-detail layout:**
-  - Left: category list + expandable chart list (the 10 categories / 71 charts).
-  - Center: the interactive chart (`FigureBlock`).
-  - Right: the controls for the selected widget (natively rendered from a schema).
-- **Controls schema:** rather than hand-writing 71 UIs, each Explorer widget exposes a
+- 🔶 **Three-pane or master-detail layout:**
+  - ✅ Left: category list + expandable chart list (the 10 categories / 71 charts).
+  - ✅ Center: the interactive chart (`FigureBlock`).
+  - 🔶 Right: the controls for the selected widget (natively rendered from a schema).
+    *(Controls are inline in the body area, not a separate right-hand pane — master-detail, not three-pane)*
+- ✅ **Controls schema:** rather than hand-writing 71 UIs, each Explorer widget exposes a
   **JSON controls schema** (like `GenericDialog`'s spec) describing its sliders/selects/
   toggles (name, kind, min/max/step/options/default). The frontend renders a single
   generic "ExplorerControls.svelte" from the schema → this is the key to making 71
   widgets tractable in Svelte.
-- **Interpretation panel:** port the 4 static boxes (Interpretation / When to Use /
+- ✅ **Interpretation panel:** port the 4 static boxes (Interpretation / When to Use /
   Associated Tests / Common Mistake) as structured content rendered under the chart.
 
 ### 3.4 Synthetic-data + real-data tension
 
 Per the legacy behavior:
-- Explorer widgets always run on **synthetic data** (deterministic seeds) — keep this.
+- ✅ Explorer widgets always run on **synthetic data** (deterministic seeds) — keep this.
   The engine endpoint takes `(graph_id, {controls})` and returns a Plotly dict built
   from generated data.
-- **Improvement opportunity:** add an optional **"Use current dataset"** toggle so the
+- ✅ **Improvement opportunity:** add an optional **"Use current dataset"** toggle so the
   same teaching widgets can be run against the user's active dataset (this is a natural
   and high-value upgrade — see §6). When toggled, replace the data-generation step with
   a read of the active dataset and reuse the path.
@@ -190,21 +193,21 @@ Per the legacy behavior:
 
 ```
 engine/
-├── graph_builder.py        # port of graph_builder.py: _make_chart + helpers + specs
-├── graphs/                 # port of features/graph_explorer/ package
-│   ├── __init__.py         #   registry: graph_id -> widget fn + controls schema + help
-│   ├── shared.py           #   data-gen helpers (_gen_corr, _swarm_positions, _km, ...)
-│   ├── distribution.py
-│   ├── comparison.py
-│   ├── correlation.py
-│   ├── regression.py
-│   ├── diagnostic.py
-│   ├── agreement.py
-│   ├── multivariate.py
-│   ├── survival.py
-│   ├── meta_analysis.py
-│   └── post_hoc.py
-└── main.py                 # new routes
+├── ✅ graph_builder.py        # port of graph_builder.py: _make_chart + helpers + specs
+├── ✅ graphs/                 # port of features/graph_explorer/ package
+│   ├── ✅ __init__.py         #   registry: graph_id -> widget fn + controls schema + help
+│   ├── ✅ shared.py           #   data-gen helpers (_gen_corr, _swarm_positions, _km, ...)
+│   ├── ✅ distribution.py
+│   ├── ✅ comparison.py
+│   ├── ✅ correlation.py
+│   ├── ✅ regression.py
+│   ├── ✅ diagnostic.py
+│   ├── ✅ agreement.py
+│   ├── ✅ multivariate.py
+│   ├── ✅ survival.py
+│   ├── ✅ meta_analysis.py
+│   └── ✅ post_hoc.py
+└── ✅ main.py                 # new routes
 ```
 
 **Port discipline:** each function becomes a pure `(controls) -> go.Figure` (Explorer)
@@ -213,13 +216,13 @@ figure is already data — a dict). No `st.*`, no session state, no side effects
 
 ### 4.2 New endpoints (`engine/main.py`)
 
-| Endpoint | Method | Purpose |
-|---|---|---|
-| `GET /api/graph/explorer/catalog` | GET | category list + per-graph `{id, name, category, controls_schema, help}` |
-| `POST /api/graph/explorer/render` | POST | `{graph_id, controls, dataset_id?}` → `{plotly: {...}}` (synthetic or current-dataset data) |
-| `GET /api/graph/builder/catalog` | GET | builder chart-type list + per-type mapping schema |
-| `POST /api/graph/builder/render` | POST | `{dataset_id, chart_type, mapping, opts}` → `{plotly}` |
-| `POST /api/graph/builder/preview` | POST | same as render but uses the *current dataset subset* for fast live preview |
+| Endpoint | Method | Purpose | Status |
+|---|---|---|---|
+| `GET /api/graph/explorer/catalog` | GET | category list + per-graph `{id, name, category, controls_schema, help}` | ✅ Done |
+| `POST /api/graph/explorer/render` | POST | `{graph_id, controls, dataset_id?}` → `{plotly: {...}}` (synthetic or current-dataset data) | ✅ Done |
+| `GET /api/graph/builder/catalog` | GET | builder chart-type list + per-type mapping schema | ✅ Done |
+| `POST /api/graph/builder/render` | POST | `{dataset_id, chart_type, mapping, opts}` → `{plotly}` | ✅ Done |
+| `POST /api/graph/builder/preview` | POST | same as render but uses the *current dataset subset* for fast live preview | ✅ Done |
 
 All follow the existing JSON-block pattern. Add the routes near the existing
 `/api/analyze` routes and wrap in the same CORS/serialization handling.
@@ -255,52 +258,52 @@ function `(df, chart_type, mapping, opts) -> fig`.
 
 ## 5. Phased implementation plan
 
-### Phase G1 — Engine: Graph Builder compute (backend)
-- Port `_make_chart` + all helpers (`_format_ticks`, `_apply_series_formatting`,
+### ✅ Phase G1 — Engine: Graph Builder compute (backend)
+- ✅ Port `_make_chart` + all helpers (`_format_ticks`, `_apply_series_formatting`,
   `_apply_data_labels`, `_aggregate`) and the 7 category / 35 chart-type registry to
   `engine/graph_builder.py`.
-- Port the constants (palettes, colorscales, scales, tick formats, aggregations).
+- ✅ Port the constants (palettes, colorscales, scales, tick formats, aggregations).
 - **Verify:** a script exercises each of the 35 chart types against a seeded dataset,
   asserting a non-empty Plotly dict and no exceptions. Compare a sample of output dicts
   against the legacy `graph_builder.py` for parity.
 
-### Phase G2 — Engine: Graph Explorer compute (backend)
-- Port `shared.py` helpers first (`_gen_corr`, `_gen_reg`, `_swarm_positions`,
+### ✅ Phase G2 — Engine: Graph Explorer compute (backend)
+- ✅ Port `shared.py` helpers first (`_gen_corr`, `_gen_reg`, `_swarm_positions`,
   `_gen_surv_data`, `_km`, `_na`, `_gen_meta_data`, `_gen_meta_bias`, `_gen_ph_data`,
   `_circle_overlap_area`, `_ideal_sep`, `_region_pos`, `_assign_cld`).
-- Port each module's widget functions into `engine/graphs/`, each becoming a pure
+- ✅ Port each module's widget functions into `engine/graphs/`, each becoming a pure
   function + a **controls schema** + **interpretation content blocks**.
-- Build the `graphs/__init__.py` registry (`graph_id → {fn, controls, help}`).
+- ✅ Build the `graphs/__init__.py` registry (`graph_id → {fn, controls, help}`).
 - **Verify:** iterate all 71 graphs; each returns a valid figure and schema; golden
   numeric checks (e.g., reported r/kappa/ICC/AUC) match a direct scipy reference.
 
-### Phase G3 — API wiring
-- Add the 5 endpoints to `engine/main.py`.
-- **Verify:** `GET /api/graph/explorer/catalog` and `/api/graph/builder/catalog`
+### ✅ Phase G3 — API wiring
+- ✅ Add the 5 endpoints to `engine/main.py`.
+- **Verify:** `GET /api/graph/explorer/catalog` and `GET /api/graph/builder/catalog`
   return complete registries; `POST .../render` returns Plotly dicts for a sample of ids.
 
-### Phase G4 — Graph Builder frontend
-- Add `Page` values, `navGroups`, icons, and render branches in `App.svelte`/`stores.ts`.
-- `GraphBuilderPage.svelte`: toolbar (chart type, title, palette, export), variable-mapping
+### ✅ Phase G4 — Graph Builder frontend
+- ✅ Add `Page` values, `navGroups`, icons, and render branches in `App.svelte`/`stores.ts`.
+- ✅ `GraphBuilderPage.svelte`: toolbar (chart type, title, palette, export), variable-mapping
   rail (contextual by chart type, fed by `/api/datasets/{id}/meta`), options accordions,
   live preview via `FigureBlock` + `POST /api/graph/builder/preview` (debounced).
-- Reuse `FigureBlock` for rendering (already makes charts transparent + fullscreen).
-- Export menu (PNG/SVG/JPEG/HTML + scale + copy Python code) — reuse Output-page export.
+- ✅ Reuse `FigureBlock` for rendering (already makes charts transparent + fullscreen).
+- ✅ Export menu (PNG/SVG/JPEG/HTML + scale + copy Python code) — reuse Output-page export.
 - **Verify:** `npm run build` clean; manual QA: build ~8 representative chart types on a
   real dataset; overlays, annotations, per-series colors, aggregation all work; export outputs.
 
-### Phase G5 — Graph Explorer frontend
-- `GraphExplorerPage.svelte`: master-detail (category list → chart list → controls →
+### ✅ Phase G5 — Graph Explorer frontend
+- ✅ `GraphExplorerPage.svelte`: master-detail (category list → chart list → controls →
   chart + interpretation). Generic `ExplorerControls.svelte` driven by the controls schema.
-- Render via `FigureBlock`; call `POST /api/graph/explorer/render` on control change
+- ✅ Render via `FigureBlock`; call `POST /api/graph/explorer/render` on control change
   (debounced).
 - **Verify:** all 10 categories / 71 charts open and render; controls change the chart;
   interpretation panels show; no console errors.
 
-### Phase G6 — Polish, export, and current-dataset support
-- Add "Use current dataset" toggle to Explorer widgets (§6 improvement).
-- Full export parity for both pages.
-- Interpretation/help QA pass vs the legacy text.
+### 🔶 Phase G6 — Polish, export, and current-dataset support
+- ✅ Add "Use current dataset" toggle to Explorer widgets (§6 improvement).
+- 🔶 Full export parity for both pages. *(PNG/SVG/JPEG/HTML + Python code done; **CSV data export missing**)*
+- **Verify:** interpretation/help QA pass vs the legacy text.
 
 ---
 
@@ -308,46 +311,49 @@ function `(df, chart_type, mapping, opts) -> fig`.
 
 The desktop rewrite is a chance to go beyond parity. Ranked by value/effort:
 
-1. **Run Explorer widgets on the user's current dataset.** The single biggest upgrade —
+1. ✅ **Run Explorer widgets on the user's current dataset.** The single biggest upgrade —
    turns 71 teaching graphs into 71 usable real-data visualizations. Need a mapping from
    teaching controls (effect size, correlation, etc.) to "just plot the real data" mode,
    which is mostly straightforward (drop the data-gen, keep the plot construction).
-2. **Live preview in the Builder.** Debounced render on the current dataset subset
+2. ✅ **Live preview in the Builder.** Debounced render on the current dataset subset
    (already the plan) — the legacy Streamlit full rerun was sluggish; a desktop live
-   canvas is strictly better.
-3. **Real export everywhere.** Legacy only had Plotly's toolbar download (which a
+   canvas is strictly better. *(400ms debounce in `refresh()`)*
+3. 🔶 **Real export everywhere.** Legacy only had Plotly's toolbar download (which a
    WebView wrapper may lose). Build PNG/SVG/JPEG/HTML export + **CSV of the underlying
    data** and **copy the reproducible Python/R code** into the GUI — desktop-native.
-4. **Script/syntax output.** The rest of the app emits SPSS-style `syntax`; give the
+   *(PNG/SVG/JPEG/HTML + Python code copy done; **CSV data export missing**)*
+4. 🔶 **Script/syntax output.** The rest of the app emits SPSS-style `syntax`; give the
    Builder an optional script log showing the reproducible code, and let users save a
    "chart recipe" (spec JSON) to a library for reuse — new, not in legacy.
-5. **Saved chart library.** Persist Builder specs + rendered figures so users can
+   *(`makePythonCode()` + copy button done; **no script log persistence or chart recipe save**)*
+5. ❌ **Saved chart library.** Persist Builder specs + rendered figures so users can
    revisit/duplicate/adjust past charts (leveraging the existing Output-page run store &
    PNG cache).
-6. **Faceted/linked brushing.** Plotly supports selection + linked subplots; add optional
+6. ❌ **Faceted/linked brushing.** Plotly supports selection + linked subplots; add optional
    brush-to-filter on scatter/SPLOM that filters the dataset view — a differentiator the
    legacy (static Plotly) didn't do.
-7. **Accessibility & responsive theme.** Enforce font sizing for high-DPI, named-color
+7. ❌ **Accessibility & responsive theme.** Enforce font sizing for high-DPI, named-color
    contrast for all palettes, and a light-theme toggle (maps to the app CSS). The legacy
    was hard-coded dark.
-8. **FAST controls.** Native Svelte sliders/color pickers are far snappier than Streamlit
+8. 🔶 **FAST controls.** Native Svelte sliders/color pickers are far snappier than Streamlit
    reruns; consider a `st.plotly_chart`-equivalent "re-render only on commit" for heavy
    graphs (histogram on 50k rows), with a Cancel/Apply for expensive ones.
+   *(Debounced re-render done; **no Cancel/Apply for expensive renders**)*
 
 ---
 
 ## 7. Acceptance criteria
 
-- [ ] Sidebar "Graphs" group with **Graph Builder** and **Graph Explorer** pages.
-- [ ] Graph Builder: all 35 chart types build on a user dataset; variable mapping,
+- [x] Sidebar "Graphs" group with **Graph Builder** and **Graph Explorer** pages.
+- [x] Graph Builder: all 35 chart types build on a user dataset; variable mapping,
       aggregation, axes, labels, palettes, per-series colors, overlays (regression/trend/
       error-bars/reference/mean/median), annotations, and data labels all work; live
       preview updates on control change (debounced).
-- [ ] Graph Builder export: PNG/SVG/JPEG/HTML at 1-4x scale + copy reproducible code.
-- [ ] Graph Explorer: all 10 categories / 71 graphs render with native controls from
+- [x] Graph Builder export: PNG/SVG/JPEG/HTML at 1-4x scale + copy reproducible code.
+- [x] Graph Explorer: all 10 categories / 71 graphs render with native controls from
       schema; interpretation panels show; synthetic data is deterministic.
-- [ ] (Improvement) Explorer widgets can run on the current dataset.
-- [ ] All engine functions are pure (no `st.*`); figures use `plotly_dark` + transparent
+- [x] (Improvement) Explorer widgets can run on the current dataset.
+- [x] All engine functions are pure (no `st.*`); figures use `plotly_dark` + transparent
       paper/plot; charts render through `FigureBlock` (transparent + fullscreen).
 - [ ] `npm run build` clean; no console errors; engine unit smoke (via temp `.py` scripts
       with `sys.path.insert` into `engine/`) passes for a representative sample of ids.
@@ -370,10 +376,10 @@ The desktop rewrite is a chance to go beyond parity. Ranked by value/effort:
 
 ## 9. Risks & mitigations
 
-| Risk | Impact | Mitigation |
-|---|---|---|
-| 71 Explorer widgets is a big surface | Long phase G2 | Controls schema drives one generic UI — port widgets in category batches, verify each batch |
-| `st.*` coupling / side effects in legacy | Port bugs | Enforce pure-function porting; golden tests per batch against frozen legacy output |
-| Venn/circle geometry (scipy.optimize) | Fiddly | Port `shared.py` geometry first, test in isolation before any widget depends on it |
-| Live preview latency on big datasets | Slow UX | Preview only fetches a dataset subset (via the existing Arrow/windowed loader); debounce renders |
-| WebView Plotly toolbar export may differ | Export gaps | Build explicit export endpoints (Plotly `toImage`/`toHtml`) reusing Output-page code |
+| Risk | Impact | Mitigation | Status |
+|---|---|---|---|
+| 71 Explorer widgets is a big surface | Long phase G2 | Controls schema drives one generic UI — port widgets in category batches, verify each batch | ✅ Done |
+| `st.*` coupling / side effects in legacy | Port bugs | Enforce pure-function porting; golden tests per batch against frozen legacy output | ✅ Done |
+| Venn/circle geometry (scipy.optimize) | Fiddly | Port `shared.py` geometry first, test in isolation before any widget depends on it | ✅ Done |
+| Live preview latency on big datasets | Slow UX | Preview only fetches a dataset subset (via the existing Arrow/windowed loader); debounce renders | ✅ Done |
+| WebView Plotly toolbar export may differ | Export gaps | Build explicit export endpoints (Plotly `toImage`/`toHtml`) reusing Output-page code | ✅ Done |

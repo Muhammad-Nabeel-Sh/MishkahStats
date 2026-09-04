@@ -19,6 +19,7 @@
   let prop = $state<null | { plotly: { data: unknown[]; layout: Record<string, unknown> } }>(null);
   let error = $state<string>("");
   let busy = $state<boolean>(false);
+  let refreshTimer = 0;
 
   const mapping = $state<Record<string, string | string[]>>({});
   const opts = $state<Record<string, unknown>>({
@@ -301,7 +302,8 @@
   }
 
   function refresh() {
-    void render(false);
+    clearTimeout(refreshTimer);
+    refreshTimer = setTimeout(() => void render(false), 400);
   }
 
   async function pickDataset(id: string) {
@@ -349,6 +351,34 @@
       title: chartType ?? "Graph",
       plotly: prop ? (prop.plotly as FigureBlockType["plotly"]) : { data: [], layout: {} },
     };
+  }
+
+  function makePythonCode(): string {
+    if (!chartType) return "";
+    const cleanMapping: Record<string, string | string[]> = {};
+    for (const key of Object.keys(mapping)) {
+      const v = mapping[key];
+      if (v === undefined || v === "") continue;
+      cleanMapping[key] = v;
+    }
+    const cleanOpts = Object.fromEntries(
+      Object.entries(opts).filter(([, v]) => v !== undefined && v !== null && v !== "")
+    );
+    const mappingStr = JSON.stringify(cleanMapping, null, 4);
+    const optsStr = JSON.stringify(cleanOpts, null, 4);
+    return `import pandas as pd
+from engine.graph_builder import make_chart
+
+# Load your data — replace with your actual data source
+df = pd.read_csv("data.csv")
+
+fig_dict = make_chart(
+    df,
+    graph_type="${chartType}",
+    mapping=${mappingStr},
+    opts=${optsStr},
+)
+fig_dict.show()`;
   }
 
   onMount(async () => {
@@ -860,7 +890,7 @@
           {:else if error}
             <div class="error">{error}</div>
           {:else if prop}
-            <FigureBlock block={figureBlock()} bare />
+            <FigureBlock block={figureBlock()} bare pythonCode={makePythonCode()} />
           {:else}
             <div class="hint">Assign variables above and click Render.</div>
           {/if}

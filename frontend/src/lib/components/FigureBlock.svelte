@@ -8,7 +8,8 @@
     block,
     cacheKey = "",
     bare = false,
-  }: { block: FigureBlock; cacheKey?: string; bare?: boolean } = $props();
+    pythonCode,
+  }: { block: FigureBlock; cacheKey?: string; bare?: boolean; pythonCode?: string } = $props();
 
   let el = $state<HTMLDivElement | undefined>(undefined);
   let menuOpen = $state(false);
@@ -239,9 +240,10 @@
 
   function copyPython() {
     try {
-      const data = JSON.stringify(block.plotly.data ?? [], null, 2);
-      const layout = JSON.stringify(chartLayout() ?? {}, null, 2);
-      const py = `import plotly.graph_objects as go
+      const code = pythonCode ?? (() => {
+        const data = JSON.stringify(block.plotly.data ?? [], null, 2);
+        const layout = JSON.stringify(chartLayout() ?? {}, null, 2);
+        return `import plotly.graph_objects as go
 
 data = ${data}
 
@@ -249,9 +251,9 @@ layout = ${layout}
 
 fig = go.Figure(data=data, layout=layout)
 fig.update_layout(paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)")
-fig.show()
-`;
-      navigator.clipboard?.writeText(py).then(
+fig.show()`;
+      })();
+      navigator.clipboard?.writeText(code).then(
         () => {
           copied = true;
           setTimeout(() => (copied = false), 1600);
