@@ -207,6 +207,19 @@ export async function submitJob(spec: {
   return res.json();
 }
 
+export async function runExplorer(
+  name: string,
+  params: Record<string, unknown>
+): Promise<Result> {
+  const res = await fetch(`${engineBase()}/api/explorers/compute`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name, params }),
+  });
+  if (!res.ok) throw new Error(await errDetail(res));
+  return res.json();
+}
+
 export async function getJob(jobId: string): Promise<JobInfo> {
   return getJSON(`/api/jobs/${encodeURIComponent(jobId)}`);
 }

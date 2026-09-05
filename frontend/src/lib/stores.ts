@@ -11,7 +11,8 @@ export type Page =
   | "glossary"
   | "study_designs"
   | "graph_builder"
-  | "graph_explorer";
+  | "graph_explorer"
+  | "tabulation";
 
 export const currentPage = writable<Page>("data");
 export const activeDatasetId = writable<string | null>(null);

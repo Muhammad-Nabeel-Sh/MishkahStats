@@ -482,6 +482,11 @@ def create_app(data_dir=None, legacy_dir=None) -> FastAPI:
         except Exception as e:
             return {"error": str(e)}
 
+    @app.post("/api/explorers/compute")
+    def explorers_compute(body: dict):
+        from explorers import compute_explorer
+        return compute_explorer(body.get("name", ""), body.get("params") or {})
+
     @app.post("/api/analyze")
     def analyze_endpoint(spec: dict):
         test_id = spec.get("test_id")

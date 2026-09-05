@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
+import plotly.express as px
 import plotly.graph_objects as go
 from scipy import stats as sps
 
@@ -424,3 +425,160 @@ def runs_test(df, dataset_id, dv, alpha: float = 0.05, **_):
     syntax = f"NPAR TESTS /RUNS (MEDIAN)={dv}."
     return result("runs_test", "Runs Test for Randomness", blocks,
                   dataset_id=dataset_id, syntax=syntax)
+
+
+# =========================
+# PCA
+# =========================
+
+def pca_analysis(df, dataset_id=None, variables=None, n_components=5, **_):
+    from sklearn.decomposition import PCA as SkPCA
+    from sklearn.preprocessing import StandardScaler
+
+    vars_ = variables or []
+    if not vars_ or len(vars_) < 2:
+        return result("pca", "PCA", [warning("Need at least 2 variables.")],
+                      dataset_id=dataset_id)
+
+    X = df[vars_].dropna().values
+    n, p = X.shape
+    if n < 3:
+        return result("pca", "PCA", [warning("Need at least 3 complete observations.")],
+                      dataset_id=dataset_id)
+
+    scaler = StandardScaler()
+    X_std = scaler.fit_transform(X)
+
+    n_comp = min(p, int(n_components))
+
+    pca = SkPCA(n_components=n_comp)
+    scores = pca.fit_transform(X_std)
+
+    eigvals = pca.explained_variance_
+    var_ratio = pca.explained_variance_ratio_
+    cum_var = np.cumsum(var_ratio)
+    loadings = pca.components_.T * np.sqrt(eigvals)
+
+    blocks = [
+        info(f"Analyzed {p} variables across {n} observations."),
+        table(
+            "Eigenvalues & Variance Explained",
+            [{"name": "Component", "type": "str"}, {"name": "Eigenvalue", "type": "str"},
+             {"name": "Variance %", "type": "str"}, {"name": "Cumulative %", "type": "str"}],
+            [
+                [f"PC{i+1}", f"{e:.4f}", f"{v*100:.1f}%", f"{c*100:.1f}%"]
+                for i, (e, v, c) in enumerate(zip(eigvals, var_ratio, cum_var))
+            ],
+        ),
+        table(
+            "Component Loadings",
+            [{"name": "Variable", "type": "str"}] + [{"name": f"PC{i+1}", "type": "str"} for i in range(n_comp)],
+            [
+                [vars_[j]] + [f"{loadings[j, i]:.4f}" for i in range(n_comp)]
+                for j in range(p)
+            ],
+        ),
+    ]
+
+    fig = go.Figure()
+    fig.add_trace(go.Bar(x=[f"PC{i+1}" for i in range(n_comp)],
+                         y=var_ratio, name="Individual"))
+    fig.add_trace(go.Scatter(x=[f"PC{i+1}" for i in range(n_comp)],
+                             y=cum_var, mode="lines+markers", name="Cumulative"))
+    fig.update_layout(template="plotly_dark", height=380,
+                      title="Scree Plot", yaxis_title="Variance Explained")
+    blocks.append(figure("Scree Plot", fig))
+
+    n_keep = int(np.sum(eigvals > 1.0)) or 1
+    blocks.append(success(
+        f"Kaiser criterion suggests {n_keep} component(s) "
+        f"(eigenvalue > 1). Total variance explained: {cum_var[-1]*100:.1f}%."
+    ))
+
+    return result("pca", "PCA", blocks, dataset_id=dataset_id)
+
+
+# =========================
+# CLUSTER ANALYSIS (K-Means)
+# =========================
+
+def cluster_analysis(df, dataset_id=None, variables=None, k=3, **_):
+    from sklearn.cluster import KMeans
+    from sklearn.preprocessing import StandardScaler
+
+    vars_ = variables or []
+    if not vars_ or len(vars_) < 2:
+        return result("cluster", "Cluster Analysis",
+                      [warning("Need at least 2 variables.")],
+                      dataset_id=dataset_id)
+
+    X = df[vars_].dropna().values
+    n = X.shape[0]
+    if n < 4:
+        return result("cluster", "Cluster Analysis",
+                      [warning("Need at least 4 complete observations.")],
+                      dataset_id=dataset_id)
+
+    k = max(2, min(int(k), n - 1))
+
+    scaler = StandardScaler()
+    X_std = scaler.fit_transform(X)
+
+    km = KMeans(n_clusters=k, n_init=10, random_state=42)
+    labels = km.fit_predict(X_std)
+    centers = km.cluster_centers_
+    inertia = km.inertia_
+
+    sizes = [int(np.sum(labels == i)) for i in range(k)]
+    within_ss = []
+    for i in range(k):
+        mask = labels == i
+        if mask.sum() > 0:
+            within_ss.append(float(np.sum((X_std[mask] - centers[i]) ** 2)))
+        else:
+            within_ss.append(0.0)
+
+    blocks = [
+        info(f"K-Means with k={k} clusters on {n} observations, {X.shape[1]} variables."),
+        table(
+            "Cluster Sizes",
+            [{"name": "Cluster", "type": "str"}, {"name": "Size", "type": "str"}, {"name": "Within SS", "type": "str"}],
+            [[f"Cluster {i+1}", s, f"{w:.2f}"] for i, (s, w) in enumerate(zip(sizes, within_ss))],
+        ),
+        table(
+            "Cluster Centers (standardized)",
+            [{"name": "Variable", "type": "str"}] + [{"name": f"Cluster {i+1}", "type": "str"} for i in range(k)],
+            [
+                [vars_[j]] + [f"{centers[i, j]:.4f}" for i in range(k)]
+                for j in range(X.shape[1])
+            ],
+        ),
+        info(f"Total within-cluster SS: {inertia:.2f}"),
+    ]
+
+    if X.shape[1] >= 2:
+        from sklearn.decomposition import PCA as SkPCA
+        pca = SkPCA(n_components=2)
+        X2 = pca.fit_transform(X_std)
+        fig = go.Figure()
+        colors = px.colors.qualitative.Plotly[:k]
+        for i in range(k):
+            mask = labels == i
+            fig.add_trace(go.Scatter(
+                x=X2[mask, 0], y=X2[mask, 1], mode="markers",
+                name=f"Cluster {i+1}",
+                marker=dict(color=colors[i], size=5, opacity=0.7),
+            ))
+        fig.add_trace(go.Scatter(
+            x=pca.transform(centers)[:, 0], y=pca.transform(centers)[:, 1],
+            mode="markers", marker=dict(color="white", size=12, symbol="x"),
+            name="Centroids",
+        ))
+        fig.update_layout(template="plotly_dark", height=420,
+                          title=f"K-Means Clustering (k={k})",
+                          xaxis_title="PC1", yaxis_title="PC2")
+        blocks.append(figure("Cluster Plot", fig))
+
+    blocks.append(success(f"Clustering complete. {k} clusters identified."))
+
+    return result("cluster", "Cluster Analysis", blocks, dataset_id=dataset_id)

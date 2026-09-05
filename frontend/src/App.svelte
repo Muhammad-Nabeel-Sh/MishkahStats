@@ -11,6 +11,7 @@
   import StudyDesignsPage from "./lib/components/StudyDesignsPage.svelte";
   import GraphBuilderPage from "./lib/components/GraphBuilderPage.svelte";
   import GraphExplorerPage from "./lib/components/GraphExplorerPage.svelte";
+  import TabulationPage from "./lib/components/TabulationPage.svelte";
   import LatexModal from "./lib/components/LatexModal.svelte";
 
   const navGroups: { heading: string; items: { id: Page; label: string }[] }[] =
@@ -43,6 +44,12 @@
           { id: "graph_explorer", label: "Graph Explorer" },
         ],
       },
+      {
+        heading: "Tables",
+        items: [
+          { id: "tabulation", label: "Tabulation" },
+        ],
+      },
     ];
 
   const icons: Record<Page, string> = {
@@ -62,6 +69,8 @@
       '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><path d="M3 14h7v7H3z"/><path d="M14 14h7v7h-7z"/>',
     graph_explorer:
       '<path d="M3 3v18h18"/><path d="M7 15l4-5 4 3 5-7"/><circle cx="15" cy="6" r="1"/>',
+    tabulation:
+      '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/><path d="M9 3v18"/>',
   };
 </script>
 
@@ -129,6 +138,8 @@
       <GraphBuilderPage />
     {:else if $currentPage === "graph_explorer"}
       <GraphExplorerPage />
+    {:else if $currentPage === "tabulation"}
+      <TabulationPage />
     {:else}
       <OutputPage />
     {/if}

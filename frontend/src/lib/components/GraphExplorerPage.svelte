@@ -1,13 +1,11 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import type { DatasetInfo, FigureBlock as FigureBlockType } from "../types";
+  import type { FigureBlock as FigureBlockType } from "../types";
   import {
-    getDatasets,
     getExplorerCatalog,
     renderExplorerGraph,
     type ExplorerCatalog,
   } from "../api";
-  import { activeDatasetId } from "../stores";
   import FigureBlock from "./FigureBlock.svelte";
   import ExplorerControls from "./ExplorerControls.svelte";
 
@@ -24,9 +22,7 @@
   let error = $state<string>("");
   let busy = $state<boolean>(false);
   let abortCtrl = $state<AbortController | null>(null);
-  let datasets = $state<DatasetInfo[]>([]);
-  let useDataset = $state<boolean>(false);
-  let datasetId = $state<string | null>(null);
+
   let controlTimer = 0;
 
   function graphById(id: string) {
@@ -77,7 +73,7 @@
       const res = await renderExplorerGraph(
         activeGraphId,
         clean,
-        useDataset && datasetId ? datasetId : undefined,
+        undefined,
         ctrl.signal,
       );
       if (!ctrl.signal.aborted) prop = res;
@@ -141,13 +137,6 @@
   onMount(async () => {
     try {
       catalog = await getExplorerCatalog();
-      try {
-        datasets = await getDatasets();
-        datasetId =
-          $activeDatasetId ?? (datasets.length ? datasets[0].id : null);
-      } catch {
-        datasets = [];
-      }
       const first = cats()[0];
       if (first?.graphs?.length) selectGraph(first.graphs[0].id);
     } catch (e) {
@@ -198,38 +187,6 @@
               <h4>{activeGraph.name}</h4>
               <span class="cat">{activeCategory || "All graphs"}</span>
             </div>
-          </div>
-          <div class="dataset-bar">
-            <label class="ctl row">
-              <span class="ctl-label">Use current dataset</span>
-              <input
-                type="checkbox"
-                checked={useDataset}
-                onchange={(e) => {
-                  useDataset = (e.target as HTMLInputElement).checked;
-                  void render();
-                }}
-              />
-            </label>
-            {#if useDataset}
-              <select
-                value={datasetId ?? ""}
-                onchange={(e) => {
-                  datasetId = (e.target as HTMLSelectElement).value;
-                  void render();
-                }}
-              >
-                {#each datasets as d (d.id)}
-                  <option value={d.id}>{d.label}</option>
-                {/each}
-              </select>
-            {/if}
-            {#if useDataset}
-              <span class="dataset-hint"
-                >Uses columns from the selected dataset instead of synthetic
-                data.</span
-              >
-            {/if}
           </div>
           <div class="canvas">
             {#if busy}
@@ -444,29 +401,6 @@
     border: 1px solid var(--border-soft);
   }
 
-  .dataset-bar {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    flex-wrap: wrap;
-    padding: 8px 16px;
-    margin-bottom: 10px;
-    border-radius: 10px;
-    background: rgba(30, 32, 42, 0.25);
-    border: 1px solid var(--border-soft);
-  }
-  .dataset-bar select {
-    background: rgba(0, 0, 0, 0.45);
-    color: var(--text);
-    border: 1px solid var(--border-soft);
-    border-radius: 8px;
-    padding: 6px 8px;
-    font-size: 12px;
-  }
-  .dataset-hint {
-    font-size: 11px;
-    color: var(--muted);
-  }
   .guide-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));

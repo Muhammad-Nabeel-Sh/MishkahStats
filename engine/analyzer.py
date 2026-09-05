@@ -116,6 +116,8 @@ from tests.misc import (
     roc_curve,
     runs_test,
     sensitivity_specificity,
+    pca_analysis,
+    cluster_analysis,
 )
 from tests.factor import factor_analysis
 from tests.preparation import (
@@ -171,6 +173,25 @@ from tests.explore import (
     explore_summary_by_group,
     explore_variable_overview,
     explore_violin,
+)
+from tests.tabulation import (
+    tab_frequency,
+    tab_relative_frequency,
+    tab_cumulative_frequency,
+    tab_pivot,
+    tab_distribution_summary,
+    tab_crosstab_2x2,
+    tab_crosstab_rxc,
+    tab_proportion,
+    tab_diagnostic_accuracy,
+    tab_agreement,
+    tab_regression_coefficients,
+    tab_anova,
+    tab_effect_sizes,
+    tab_odds_ratio,
+    tab_outliers,
+    tab_posthoc,
+    tab_multiple_testing,
 )
 
 _ANALYZE_LOCK = threading.Lock()
@@ -603,14 +624,18 @@ TEST_REGISTRY = {
             ],
             "levels": [],
             "options": [
-                {"name": "skew_kurtosis", "label": "Skewness & Kurtosis",
+                {"name": "skew_kurtosis", "label": "Skewness, Kurtosis & CV",
                  "kind": "checkbox", "default": True},
-                {"name": "percentiles", "label": "Percentiles (Q1/Median/Q3)",
+                {"name": "percentiles", "label": "Percentiles (P1–P99)",
                  "kind": "checkbox", "default": True},
                 {"name": "ci_mean", "label": "95% CI of Mean",
-                 "kind": "checkbox", "default": False},
-                {"name": "group_by", "label": "Group by (optional)",
-                 "kind": "variable", "required": False},
+                 "kind": "checkbox", "default": True},
+                {"name": "normality_test", "label": "Normality Tests (Shapiro-Wilk, K-S, A-D)",
+                 "kind": "checkbox", "default": True},
+                {"name": "histogram", "label": "Histograms with Normal Curve",
+                 "kind": "checkbox", "default": True},
+                {"name": "boxplot", "label": "Boxplot Comparison",
+                 "kind": "checkbox", "default": True},
             ],
         },
         "run": explore_summary,
@@ -2021,6 +2046,76 @@ TEST_REGISTRY = {
         "run": factor_analysis,
     },
 
+    "pca": {
+        "name": "PCA (Principal Component Analysis)",
+        "category": "Dimension Reduction",
+        "group": "Dimension Reduction",
+        "kind": "dataset",
+        "spec": {
+            "roles": [
+                {
+                    "name": "variables",
+                    "label": "Analysis variables (2+)",
+                    "kind": "variables",
+                    "numeric": True,
+                    "required": True,
+                    "min": 2,
+                },
+            ],
+            "levels": [],
+            "options": [
+                {
+                    "name": "n_components",
+                    "label": "Number of components",
+                    "kind": "select",
+                    "default": 5,
+                    "options": [
+                        {"value": 2, "label": "2"},
+                        {"value": 3, "label": "3"},
+                        {"value": 4, "label": "4"},
+                        {"value": 5, "label": "5"},
+                    ],
+                },
+            ],
+        },
+        "run": pca_analysis,
+    },
+
+    "cluster_analysis": {
+        "name": "Cluster Analysis (K-Means)",
+        "category": "Cluster Analysis",
+        "group": "Dimension Reduction",
+        "kind": "dataset",
+        "spec": {
+            "roles": [
+                {
+                    "name": "variables",
+                    "label": "Clustering variables (2+)",
+                    "kind": "variables",
+                    "numeric": True,
+                    "required": True,
+                    "min": 2,
+                },
+            ],
+            "levels": [],
+            "options": [
+                {
+                    "name": "k",
+                    "label": "Number of clusters (k)",
+                    "kind": "select",
+                    "default": 3,
+                    "options": [
+                        {"value": 2, "label": "2"},
+                        {"value": 3, "label": "3"},
+                        {"value": 4, "label": "4"},
+                        {"value": 5, "label": "5"},
+                    ],
+                },
+            ],
+        },
+        "run": cluster_analysis,
+    },
+
     # ── Diagnostics: Normality ──────────────────────────────────────────
     "shapiro_wilk": _diag_entry(
         "shapiro_wilk", "Shapiro-Wilk Test (Normality)",
@@ -2199,6 +2294,344 @@ TEST_REGISTRY = {
         "transformation_explorer", "Data Transformation Explorer",
         [dict(DIAG_DV)],
     ),
+    # ── Tabulation ──────────────────────────────────────────────────────
+    "tab_frequency": {
+        "name": "Frequency Tables",
+        "category": "Tabulation",
+        "group": "Tabulation",
+        "kind": "dataset",
+        "spec": {
+            "roles": [
+                {"name": "variables", "label": "Numeric variables",
+                 "kind": "variables", "numeric": True, "required": True, "min": 1},
+            ],
+            "options": [
+                {"name": "nbins", "label": "Number of bins",
+                 "kind": "number", "default": 10, "min": 2, "max": 50},
+                {"name": "show_cumulative", "label": "Show cumulative frequency",
+                 "kind": "checkbox", "default": True},
+            ],
+        },
+        "run": tab_frequency,
+    },
+    "tab_relative_frequency": {
+        "name": "Relative Frequency Tables",
+        "category": "Tabulation",
+        "group": "Tabulation",
+        "kind": "dataset",
+        "spec": {
+            "roles": [
+                {"name": "variables", "label": "Numeric variables",
+                 "kind": "variables", "numeric": True, "required": True, "min": 1},
+            ],
+            "options": [
+                {"name": "nbins", "label": "Number of bins",
+                 "kind": "number", "default": 10, "min": 2, "max": 50},
+            ],
+        },
+        "run": tab_relative_frequency,
+    },
+    "tab_cumulative_frequency": {
+        "name": "Cumulative Frequency Tables",
+        "category": "Tabulation",
+        "group": "Tabulation",
+        "kind": "dataset",
+        "spec": {
+            "roles": [
+                {"name": "variables", "label": "Numeric variables",
+                 "kind": "variables", "numeric": True, "required": True, "min": 1},
+            ],
+            "options": [
+                {"name": "nbins", "label": "Number of bins",
+                 "kind": "number", "default": 10, "min": 2, "max": 50},
+            ],
+        },
+        "run": tab_cumulative_frequency,
+    },
+    "tab_pivot": {
+        "name": "Pivot Table",
+        "category": "Tabulation",
+        "group": "Tabulation",
+        "kind": "dataset",
+        "spec": {
+            "roles": [
+                {"name": "row", "label": "Row variable",
+                 "kind": "variable", "required": True},
+                {"name": "column", "label": "Column variable",
+                 "kind": "variable", "required": True},
+                {"name": "values", "label": "Values (numeric)",
+                 "kind": "variable", "numeric": True, "required": True},
+            ],
+            "options": [
+                {"name": "aggfunc", "label": "Aggregation function",
+                 "kind": "select", "default": "mean",
+                 "options": [
+                     {"value": "mean", "label": "Mean"},
+                     {"value": "sum", "label": "Sum"},
+                     {"value": "count", "label": "Count"},
+                     {"value": "median", "label": "Median"},
+                     {"value": "min", "label": "Min"},
+                     {"value": "max", "label": "Max"},
+                     {"value": "std", "label": "Std Dev"},
+                 ]},
+            ],
+        },
+        "run": tab_pivot,
+    },
+    "tab_distribution_summary": {
+        "name": "Distribution Summary",
+        "category": "Tabulation",
+        "group": "Tabulation",
+        "kind": "dataset",
+        "spec": {
+            "roles": [
+                {"name": "variables", "label": "Numeric variables",
+                 "kind": "variables", "numeric": True, "required": True, "min": 1},
+            ],
+            "options": [
+                {"name": "nbins", "label": "Number of bins",
+                 "kind": "number", "default": 10, "min": 2, "max": 50},
+            ],
+        },
+        "run": tab_distribution_summary,
+    },
+    "tab_crosstab_2x2": {
+        "name": "2×2 Contingency Table",
+        "category": "Tabulation",
+        "group": "Tabulation",
+        "kind": "dataset",
+        "spec": {
+            "roles": [
+                {"name": "row", "label": "Row variable",
+                 "kind": "variable", "required": True},
+                {"name": "column", "label": "Column variable",
+                 "kind": "variable", "required": True},
+            ],
+            "options": [
+                {"name": "show_expected", "label": "Show expected frequencies",
+                 "kind": "checkbox", "default": True},
+                {"name": "show_heatmap", "label": "Show heatmap",
+                 "kind": "checkbox", "default": True},
+                {"name": "show_deviations", "label": "Show observed vs expected",
+                 "kind": "checkbox", "default": True},
+            ],
+        },
+        "run": tab_crosstab_2x2,
+    },
+    "tab_crosstab_rxc": {
+        "name": "R×C Contingency Table",
+        "category": "Tabulation",
+        "group": "Tabulation",
+        "kind": "dataset",
+        "spec": {
+            "roles": [
+                {"name": "row", "label": "Row variable",
+                 "kind": "variable", "required": True},
+                {"name": "column", "label": "Column variable",
+                 "kind": "variable", "required": True},
+            ],
+            "options": [
+                {"name": "show_expected", "label": "Show expected frequencies",
+                 "kind": "checkbox", "default": True},
+                {"name": "show_heatmap", "label": "Show heatmap",
+                 "kind": "checkbox", "default": True},
+                {"name": "show_row_pct", "label": "Show row percentages",
+                 "kind": "checkbox", "default": True},
+                {"name": "show_col_pct", "label": "Show column percentages",
+                 "kind": "checkbox", "default": True},
+            ],
+        },
+        "run": tab_crosstab_rxc,
+    },
+    "tab_proportion": {
+        "name": "Proportion Tables",
+        "category": "Tabulation",
+        "group": "Tabulation",
+        "kind": "dataset",
+        "spec": {
+            "roles": [
+                {"name": "variables", "label": "Categorical variables",
+                 "kind": "variables", "required": True, "min": 1},
+            ],
+            "options": [],
+        },
+        "run": tab_proportion,
+    },
+    "tab_diagnostic_accuracy": {
+        "name": "Diagnostic Accuracy",
+        "category": "Tabulation",
+        "group": "Tabulation",
+        "kind": "dataset",
+        "spec": {
+            "roles": [
+                {"name": "test", "label": "Test/diagnostic variable (numeric)",
+                 "kind": "variable", "numeric": True, "required": True},
+                {"name": "reference", "label": "Reference/gold standard (binary)",
+                 "kind": "variable", "required": True},
+            ],
+            "options": [
+                {"name": "cutoff", "label": "Cutoff value (optional)",
+                 "kind": "number", "default": None},
+            ],
+        },
+        "run": tab_diagnostic_accuracy,
+    },
+    "tab_agreement": {
+        "name": "Inter-Rater Agreement",
+        "category": "Tabulation",
+        "group": "Tabulation",
+        "kind": "dataset",
+        "spec": {
+            "roles": [
+                {"name": "rater1", "label": "Rater 1",
+                 "kind": "variable", "required": True},
+                {"name": "rater2", "label": "Rater 2",
+                 "kind": "variable", "required": True},
+            ],
+            "options": [],
+        },
+        "run": tab_agreement,
+    },
+    "tab_regression_coefficients": {
+        "name": "Regression Coefficients",
+        "category": "Tabulation",
+        "group": "Tabulation",
+        "kind": "dataset",
+        "spec": {
+            "roles": [
+                {"name": "dependent", "label": "Dependent variable",
+                 "kind": "variable", "numeric": True, "required": True},
+                {"name": "predictors", "label": "Predictor variables",
+                 "kind": "variables", "numeric": True, "required": True, "min": 1},
+            ],
+            "options": [
+                {"name": "include_intercept", "label": "Include intercept",
+                 "kind": "checkbox", "default": True},
+            ],
+        },
+        "run": tab_regression_coefficients,
+    },
+    "tab_anova": {
+        "name": "One-Way ANOVA Table",
+        "category": "Tabulation",
+        "group": "Tabulation",
+        "kind": "dataset",
+        "spec": {
+            "roles": [
+                {"name": "dependent", "label": "Dependent variable",
+                 "kind": "variable", "numeric": True, "required": True},
+                {"name": "factor", "label": "Factor variable",
+                 "kind": "variable", "required": True},
+            ],
+            "options": [],
+        },
+        "run": tab_anova,
+    },
+    "tab_effect_sizes": {
+        "name": "Effect Size Table",
+        "category": "Tabulation",
+        "group": "Tabulation",
+        "kind": "dataset",
+        "spec": {
+            "roles": [
+                {"name": "group", "label": "Grouping variable",
+                 "kind": "variable", "required": True},
+                {"name": "variables", "label": "Numeric variables",
+                 "kind": "variables", "numeric": True, "required": True, "min": 1},
+            ],
+            "options": [],
+        },
+        "run": tab_effect_sizes,
+    },
+    "tab_odds_ratio": {
+        "name": "Odds Ratio & Relative Risk",
+        "category": "Tabulation",
+        "group": "Tabulation",
+        "kind": "dataset",
+        "spec": {
+            "roles": [
+                {"name": "exposure", "label": "Exposure variable",
+                 "kind": "variable", "required": True},
+                {"name": "outcome", "label": "Outcome variable",
+                 "kind": "variable", "required": True},
+            ],
+            "options": [],
+        },
+        "run": tab_odds_ratio,
+    },
+    "tab_outliers": {
+        "name": "Outlier Detection",
+        "category": "Tabulation",
+        "group": "Tabulation",
+        "kind": "dataset",
+        "spec": {
+            "roles": [
+                {"name": "variables", "label": "Numeric variables",
+                 "kind": "variables", "numeric": True, "required": True, "min": 1},
+            ],
+            "options": [
+                {"name": "method", "label": "Detection method",
+                 "kind": "select", "default": "iqr",
+                 "options": [
+                     {"value": "iqr", "label": "IQR Method"},
+                     {"value": "zscore", "label": "Z-Score Method"},
+                 ]},
+                {"name": "threshold", "label": "Threshold",
+                 "kind": "number", "default": 1.5, "min": 0.5, "max": 5, "step": 0.1},
+            ],
+        },
+        "run": tab_outliers,
+    },
+    "tab_posthoc": {
+        "name": "Post-Hoc Comparisons",
+        "category": "Tabulation",
+        "group": "Tabulation",
+        "kind": "dataset",
+        "spec": {
+            "roles": [
+                {"name": "dependent", "label": "Dependent variable",
+                 "kind": "variable", "numeric": True, "required": True},
+                {"name": "factor", "label": "Factor variable",
+                 "kind": "variable", "required": True},
+            ],
+            "options": [
+                {"name": "method", "label": "Correction method",
+                 "kind": "select", "default": "tukey",
+                 "options": [
+                     {"value": "tukey", "label": "Tukey HSD"},
+                     {"value": "bonferroni", "label": "Bonferroni"},
+                     {"value": "scheffe", "label": "Scheffé"},
+                     {"value": "none", "label": "Uncorrected"},
+                 ]},
+            ],
+        },
+        "run": tab_posthoc,
+    },
+    "tab_multiple_testing": {
+        "name": "Multiple Testing Correction",
+        "category": "Tabulation",
+        "group": "Tabulation",
+        "kind": "dataset",
+        "spec": {
+            "roles": [
+                {"name": "variables", "label": "Numeric variables",
+                 "kind": "variables", "numeric": True, "required": True, "min": 1},
+                {"name": "group", "label": "Grouping variable",
+                 "kind": "variable", "required": True},
+            ],
+            "options": [
+                {"name": "corrections", "label": "Corrections",
+                 "kind": "select", "default": "all",
+                 "options": [
+                     {"value": "all", "label": "All (Bonferroni, Holm, BH)"},
+                     {"value": "bonferroni", "label": "Bonferroni only"},
+                     {"value": "holm", "label": "Holm only"},
+                     {"value": "bh", "label": "Benjamini-Hochberg only"},
+                 ]},
+            ],
+        },
+        "run": tab_multiple_testing,
+    },
 }
 
 _RESULT_CACHE: OrderedDict[str, dict] = OrderedDict()

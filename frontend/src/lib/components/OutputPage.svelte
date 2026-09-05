@@ -6,6 +6,7 @@
   import FigureBlock from "./FigureBlock.svelte";
 
   let collapsed = $state<Record<string, boolean>>({});
+  let copyOpen = $state<Record<string, boolean>>({});
 
   function formatCell(value: string | number, col: Column): string {
     if (typeof value === "string") return value;
@@ -49,8 +50,22 @@
     return lines.join("\n");
   }
 
+  function tableCsv(b: Extract<Block, { type: "table" }>): string {
+    const escape = (s: string) => s.includes(",") || s.includes('"') || s.includes("\n")
+      ? `"${s.replace(/"/g, '""')}"` : s;
+    const lines = [b.columns.map((c) => escape(c.name)).join(",")];
+    for (const row of b.data) {
+      lines.push(row.map((cell, i) => escape(formatCell(cell, b.columns[i]))).join(","));
+    }
+    return lines.join("\n");
+  }
+
   async function copyTsv(b: Extract<Block, { type: "table" }>) {
     await navigator.clipboard.writeText(tableTsv(b));
+  }
+
+  async function copyCsv(b: Extract<Block, { type: "table" }>) {
+    await navigator.clipboard.writeText(tableCsv(b));
   }
 
   function scrollToRun(id: string) {
@@ -201,7 +216,20 @@
                 <div class="card">
                   <div class="block-head">
                     <h4>{b.title}</h4>
-                    <button class="ghost small" onclick={() => copyTsv(b)}>Copy TSV</button>
+                    <div class="copy-dropdown">
+                      <button class="ghost small" onclick={() => {
+                        const key = `${entry.id}-${j}`;
+                        copyOpen[key] = !copyOpen[key];
+                      }}>
+                        Copy ▾
+                      </button>
+                      {#if copyOpen[`${entry.id}-${j}`]}
+                        <div class="copy-menu">
+                          <button class="copy-item" onclick={() => { copyTsv(b); copyOpen[`${entry.id}-${j}`] = false; }}>Copy TSV</button>
+                          <button class="copy-item" onclick={() => { copyCsv(b); copyOpen[`${entry.id}-${j}`] = false; }}>Copy CSV</button>
+                        </div>
+                      {/if}
+                    </div>
                   </div>
                   <table class="block-table">
                     <thead>
@@ -339,5 +367,38 @@
     font-family: var(--font-mono);
     font-size: 13px;
     white-space: pre-wrap;
+  }
+
+  .copy-dropdown {
+    position: relative;
+  }
+
+  .copy-menu {
+    position: absolute;
+    right: 0;
+    top: 100%;
+    background: var(--bg-elevated, #1e1e2e);
+    border: 1px solid var(--border, #333);
+    border-radius: 6px;
+    padding: 4px 0;
+    z-index: 100;
+    min-width: 110px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+  }
+
+  .copy-item {
+    display: block;
+    width: 100%;
+    padding: 6px 12px;
+    border: none;
+    background: none;
+    color: inherit;
+    font-size: 12px;
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .copy-item:hover {
+    background: var(--bg-hover, rgba(255, 255, 255, 0.08));
   }
 </style>

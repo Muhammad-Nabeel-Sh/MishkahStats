@@ -60,30 +60,63 @@ def _dark(fig, height=420, title=""):
 
 
 def _describe_numeric(s: pd.Series) -> dict:
-    """Single-variable descriptive statistics row."""
+    """Single-variable descriptive statistics row (SPSS-style)."""
     x = s.dropna()
     n = len(x)
     if n == 0:
         return {
             "N": 0, "Missing": s.isna().sum(), "Mean": np.nan,
-            "SD": np.nan, "SE": np.nan, "Min": np.nan,
-            "Q1": np.nan, "Median": np.nan, "Q3": np.nan,
-            "Max": np.nan, "Skew": np.nan, "Kurtosis": np.nan,
+            "SD": np.nan, "Variance": np.nan, "SE": np.nan,
+            "Min": np.nan, "Max": np.nan, "Range": np.nan,
+            "Q1": np.nan, "Median": np.nan, "Q3": np.nan, "IQR": np.nan,
+            "Skew": np.nan, "SE Skew": np.nan,
+            "Kurtosis": np.nan, "SE Kurt": np.nan,
+            "CV": np.nan,
         }
+    mean = float(x.mean())
+    sd = float(x.std(ddof=1)) if n > 1 else 0.0
+    variance = float(x.var(ddof=1)) if n > 1 else 0.0
+    se = float(sd / np.sqrt(n)) if n > 1 else 0.0
+    mn, mx = float(x.min()), float(x.max())
+    skew = float(x.skew()) if n > 2 else np.nan
+    kurt = float(x.kurtosis()) if n > 4 else np.nan
+    # SE of skewness (Fisher, 1930)
+    se_skew = np.sqrt(6 * n * (n - 1) / ((n - 2) * (n + 1) * (n + 3))) if n > 2 else np.nan
+    # SE of kurtosis (Anscombe & Glynn, 1983)
+    se_kurt = np.sqrt(24 * n * (n - 1) ** 2 / ((n - 3) * (n - 2) * (n + 3) * (n + 5))) if n > 4 else np.nan
+    cv = (sd / abs(mean) * 100) if mean != 0 and n > 1 else np.nan
     return {
         "N": n,
         "Missing": int(s.isna().sum()),
-        "Mean": float(x.mean()),
-        "SD": float(x.std(ddof=1)) if n > 1 else 0.0,
-        "SE": float(x.std(ddof=1) / np.sqrt(n)) if n > 1 else 0.0,
-        "Min": float(x.min()),
+        "Mean": mean,
+        "SD": sd,
+        "Variance": variance,
+        "SE": se,
+        "Min": mn,
+        "Max": mx,
+        "Range": mx - mn,
         "Q1": float(x.quantile(0.25)),
         "Median": float(x.median()),
         "Q3": float(x.quantile(0.75)),
-        "Max": float(x.max()),
-        "Skew": float(x.skew()) if n > 2 else np.nan,
-        "Kurtosis": float(x.kurtosis()) if n > 3 else np.nan,
+        "IQR": float(x.quantile(0.75) - x.quantile(0.25)),
+        "Skew": skew,
+        "SE Skew": se_skew,
+        "Kurtosis": kurt,
+        "SE Kurt": se_kurt,
+        "CV": cv,
     }
+
+
+def _describe_numeric_full(s: pd.Series) -> dict:
+    """Extended percentiles for a single variable."""
+    x = s.dropna()
+    n = len(x)
+    if n == 0:
+        return {"P1": np.nan, "P5": np.nan, "P10": np.nan, "P25": np.nan,
+                "P50": np.nan, "P75": np.nan, "P90": np.nan, "P95": np.nan, "P99": np.nan}
+    q = [0.01, 0.05, 0.10, 0.25, 0.50, 0.75, 0.90, 0.95, 0.99]
+    vals = x.quantile(q)
+    return {f"P{int(p*100)}": float(vals[p]) for p in q}
 
 
 def _freq_table(s: pd.Series, cum_pct: bool = True) -> tuple[list[list], list[dict]]:
@@ -131,64 +164,172 @@ def explore_summary(
     variables: str | list[str] | None = None,
     skew_kurtosis: bool = True,
     percentiles: bool = True,
-    ci_mean: bool = False,
+    ci_mean: bool = True,
+    histogram: bool = True,
+    boxplot: bool = True,
+    normality_test: bool = True,
     group_by: str | None = None,
     **_,
 ) -> dict:
-    """Summary statistics for one or more numeric variables."""
+    """Summary statistics for one or more numeric variables (SPSS-style)."""
     if variables is None:
         raise ValueError("Select at least one numeric variable.")
     if isinstance(variables, str):
         variables = [variables]
     if not variables:
         raise ValueError("Select at least one numeric variable.")
-
     for v in variables:
         if v not in df.columns:
             raise ValueError(f"Column not found: {v}")
 
     blocks = []
-    rows = []
+    stats_rows = []
+    shape_rows = []
+    pct_rows = []
+    norm_rows = []
+
     for v in variables:
         s = _num_col(df, v)
         row = _describe_numeric(s)
-        # Optionally strip skew/kurtosis
-        if not skew_kurtosis:
-            row.pop("Skew", None)
-            row.pop("Kurtosis", None)
-        # CI of mean
-        if ci_mean:
-            n = row["N"]
-            if n > 1:
-                se = row["SE"]
-                ci_lo = row["Mean"] - 1.96 * se
-                ci_hi = row["Mean"] + 1.96 * se
-                row["95% CI Low"] = round(ci_lo, 4)
-                row["95% CI High"] = round(ci_hi, 4)
-        rows.append([v] + list(row.values()))
+        x = s.dropna()
+        n = row["N"]
 
-    cols = [{"name": "Variable", "type": "text"}]
-    # Use the keys from the first row (excluding variable name)
-    if rows:
-        for k in rows[0][1:]:
-            fmt = ".3f"
-            if k in ("N", "Missing"):
-                fmt = "d"
-            elif k in ("Skew", "Kurtosis"):
-                fmt = ".3f"
-            cols.append({"name": k, "type": "number", "format": fmt})
+        # ── Main descriptives ──
+        main = [v, n, row["Missing"], row["Mean"], row["SD"], row["Variance"],
+                row["SE"], row["Min"], row["Max"], row["Range"],
+                row["Q1"], row["Median"], row["Q3"], row["IQR"]]
+        if ci_mean and n > 1:
+            se = row["SE"]
+            main += [row["Mean"] - 1.96 * se, row["Mean"] + 1.96 * se]
+        stats_rows.append(main)
 
-    blocks.append(table("Descriptives", cols, rows))
+        # ── Shape (skew / kurtosis) ──
+        if skew_kurtosis:
+            shape_rows.append([v, row["Skew"], row["SE Skew"],
+                               row["Kurtosis"], row["SE Kurt"], row["CV"]])
+
+        # ── Percentiles ──
+        if percentiles and n > 0:
+            pct = _describe_numeric_full(s)
+            pct_rows.append([v] + list(pct.values()))
+
+        # ── Normality tests ──
+        if normality_test and n >= 3:
+            sw_stat, sw_p = sps.shapiro(x) if n <= 5000 else (np.nan, np.nan)
+            ks_stat, ks_p = sps.kstest(x, lambda t: sps.norm.cdf(t, loc=x.mean(), scale=x.std(ddof=1))) if n >= 5 else (np.nan, np.nan)
+            ad_result = sps.anderson(x, dist="norm") if n >= 8 else None
+            ad_stat = float(ad_result.statistic) if ad_result else np.nan
+            ad_crit = ad_result.critical_values[2] if ad_result else np.nan  # 5% level
+            norm_rows.append([v, n,
+                              sw_stat, sw_p,
+                              ks_stat, ks_p,
+                              ad_stat, ad_crit])
+
+    # ── Build Table 1: Descriptives ──
+    cols1 = [{"name": "Variable", "type": "text"},
+             {"name": "N", "type": "number", "format": "d"},
+             {"name": "Missing", "type": "number", "format": "d"},
+             {"name": "Mean", "type": "number", "format": ".4f"},
+             {"name": "Std Dev", "type": "number", "format": ".4f"},
+             {"name": "Variance", "type": "number", "format": ".4f"},
+             {"name": "Std Error", "type": "number", "format": ".4f"},
+             {"name": "Minimum", "type": "number", "format": ".4f"},
+             {"name": "Maximum", "type": "number", "format": ".4f"},
+             {"name": "Range", "type": "number", "format": ".4f"},
+             {"name": "Q1 (25%)", "type": "number", "format": ".4f"},
+             {"name": "Median (50%)", "type": "number", "format": ".4f"},
+             {"name": "Q3 (75%)", "type": "number", "format": ".4f"},
+             {"name": "IQR", "type": "number", "format": ".4f"}]
+    if ci_mean:
+        cols1 += [{"name": "95% CI Low", "type": "number", "format": ".4f"},
+                  {"name": "95% CI High", "type": "number", "format": ".4f"}]
+    blocks.append(table("Descriptive Statistics", cols1, stats_rows))
+
+    # ── Build Table 2: Shape ──
+    if skew_kurtosis and shape_rows:
+        cols2 = [{"name": "Variable", "type": "text"},
+                 {"name": "Skewness", "type": "number", "format": ".4f"},
+                 {"name": "SE Skewness", "type": "number", "format": ".4f"},
+                 {"name": "Kurtosis", "type": "number", "format": ".4f"},
+                 {"name": "SE Kurtosis", "type": "number", "format": ".4f"},
+                 {"name": "CV (%)", "type": "number", "format": ".2f"}]
+        blocks.append(table("Distribution Shape", cols2, shape_rows))
+
+    # ── Build Table 3: Percentiles ──
+    if percentiles and pct_rows:
+        pct_keys = ["P1", "P5", "P10", "P25", "P50", "P75", "P90", "P95", "P99"]
+        cols3 = [{"name": "Variable", "type": "text"}]
+        for k in pct_keys:
+            cols3.append({"name": k, "type": "number", "format": ".4f"})
+        blocks.append(table("Percentiles", cols3, pct_rows))
+
+    # ── Build Table 4: Normality Tests ──
+    if normality_test and norm_rows:
+        cols4 = [{"name": "Variable", "type": "text"},
+                 {"name": "N", "type": "number", "format": "d"},
+                 {"name": "Shapiro-Wilk W", "type": "number", "format": ".4f"},
+                 {"name": "Shapiro p", "type": "number", "format": ".4f"},
+                 {"name": "K-S Statistic", "type": "number", "format": ".4f"},
+                 {"name": "K-S p", "type": "number", "format": ".4f"},
+                 {"name": "A-D Statistic", "type": "number", "format": ".4f"},
+                 {"name": "A-D Critical (5%)", "type": "number", "format": ".4f"}]
+        blocks.append(table("Normality Tests", cols4, norm_rows))
+        blocks.append(info(
+            "Shapiro-Wilk: p > 0.05 suggests normality (best for N < 2000). "
+            "Kolmogorov-Smirnov: p > 0.05 suggests normality (large samples). "
+            "Anderson-Darling: Statistic < Critical (5%) suggests normality."
+        ))
+
+    # ── Figures ──
+    if histogram and len(variables) <= 6:
+        for v in variables:
+            s = _num_col(df, v).dropna()
+            if len(s) < 2:
+                continue
+            fig = go.Figure()
+            fig.add_trace(go.Histogram(x=s, name=v, opacity=0.7,
+                                       marker_color=_PRIMARY, nbinsx=30))
+            # Normal curve overlay
+            mean, sd = s.mean(), s.std(ddof=1)
+            if sd > 0:
+                xr = np.linspace(s.min() - 0.5 * sd, s.max() + 0.5 * sd, 200)
+                yr = sps.norm.pdf(xr, mean, sd)
+                yr_scaled = yr * len(s) * (s.max() - s.min()) / 30
+                fig.add_trace(go.Scatter(x=xr, y=yr_scaled, mode="lines",
+                                         name="Normal", line=dict(color=_CONTRAST, width=2)))
+            fig.update_layout(barmode="overlay", template="plotly_dark", height=350,
+                              title=f"Distribution — {v}", xaxis_title=v, yaxis_title="Frequency",
+                              paper_bgcolor=_DARK_BG, plot_bgcolor=_DARK_BG,
+                              legend=dict(orientation="h", yanchor="bottom", y=1.02))
+            blocks.append(figure(f"Histogram — {v}", fig))
+
+    if boxplot and len(variables) >= 1:
+        fig = go.Figure()
+        for v in variables:
+            s = _num_col(df, v).dropna()
+            if len(s) < 2:
+                continue
+            fig.add_trace(go.Box(y=s, name=v, boxmean=True, marker_color=_PRIMARY))
+        fig.update_layout(template="plotly_dark", height=380,
+                          title="Boxplot Comparison", yaxis_title="Value",
+                          paper_bgcolor=_DARK_BG, plot_bgcolor=_DARK_BG)
+        blocks.append(figure("Boxplot", fig))
+
+    # ── Summary info ──
+    n_vars = len(variables)
+    n_obs = len(df)
     blocks.append(info(
-        "Descriptives table shows central tendency, spread, and shape "
-        "for each selected variable. Missing values are excluded from "
-        "calculations but reported separately."
+        f"Descriptive statistics for {n_vars} variable(s) across {n_obs} observations. "
+        "Missing values are excluded from calculations but reported separately. "
+        "95% CI = Mean ± 1.96 × SE."
     ))
 
     syntax_parts = " ".join(variables)
     syntax = f"DESCRIPTIVES VARIABLES={syntax_parts}"
     if skew_kurtosis:
-        syntax += " /STATISTICS=MEAN STDDEV SEMEAN MIN MAX SKEW KUR"
+        syntax += " /STATISTICS=MEAN STDDEV SEMEAN MIN MAX SKEW KURT"
+    if normality_test:
+        syntax += " /NORMALITY=SHAPIRO KS AD"
 
     return result(
         "explore_summary",
