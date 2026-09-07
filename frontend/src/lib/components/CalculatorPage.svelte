@@ -3,6 +3,7 @@
   import { getCalculatorSpec, calculate, convertEffectSize } from "../api";
   import type { Result, Block } from "../types";
   import FigureBlock from "./FigureBlock.svelte";
+  import InlineText from "./InlineText.svelte";
   import RichText from "./RichText.svelte";
 
   let spec = $state<any>(null);
@@ -572,7 +573,7 @@
                   <thead>
                     <tr>
                       {#each block.columns as col}
-                        <th>{col.name}</th>
+                        <th><InlineText text={col.name} /></th>
                       {/each}
                     </tr>
                   </thead>
@@ -580,14 +581,14 @@
                     {#each block.data as row}
                       <tr>
                         {#each row as cell}
-                          <td>{cell}</td>
+                          <td><InlineText text={cell} /></td>
                         {/each}
                       </tr>
                     {/each}
                   </tbody>
                 </table>
                 {#if block.footnote}
-                  <p class="table-footnote">{block.footnote}</p>
+                  <p class="table-footnote"><InlineText text={block.footnote} /></p>
                 {/if}
               </div>
             {:else if block.type === "info"}

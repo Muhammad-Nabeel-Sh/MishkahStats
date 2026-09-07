@@ -4,6 +4,8 @@
   import { plotlyPngCache } from "../plotlyCache";
   import type { Block, Column, RunEntry } from "../types";
   import FigureBlock from "./FigureBlock.svelte";
+  import InlineText from "./InlineText.svelte";
+  import RichText from "./RichText.svelte";
 
   let collapsed = $state<Record<string, boolean>>({});
   let copyOpen = $state<Record<string, boolean>>({});
@@ -211,11 +213,11 @@
           {#if !collapsed[entry.id]}
             {#each entry.result.blocks as b, j (`${entry.id}-${j}`)}
               {#if isCallout(b)}
-                <div class="sec {calloutSec(b.type)}">{b.content}</div>
+                <div class="sec {calloutSec(b.type)}"><RichText text={b.content} /></div>
               {:else if isTable(b)}
                 <div class="card">
                   <div class="block-head">
-                    <h4>{b.title}</h4>
+                    <h4><InlineText text={b.title} /></h4>
                     <div class="copy-dropdown">
                       <button class="ghost small" onclick={() => {
                         const key = `${entry.id}-${j}`;
@@ -235,7 +237,7 @@
                     <thead>
                       <tr>
                         {#each b.columns as c (c.name)}
-                          <th>{c.name}</th>
+                          <th><InlineText text={c.name} /></th>
                         {/each}
                       </tr>
                     </thead>
@@ -243,14 +245,14 @@
                       {#each b.data as row}
                         <tr>
                           {#each row as cell, ci (ci)}
-                            <td>{formatCell(cell, b.columns[ci])}</td>
+                            <td><InlineText text={formatCell(cell, b.columns[ci])} /></td>
                           {/each}
                         </tr>
                       {/each}
                     </tbody>
                   </table>
                   {#if b.footnote}
-                    <div class="muted" style="margin-top: 8px">{b.footnote}</div>
+                    <div class="muted" style="margin-top: 8px"><InlineText text={b.footnote} /></div>
                   {/if}
                 </div>
               {:else if isFigure(b)}

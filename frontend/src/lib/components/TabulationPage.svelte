@@ -4,12 +4,21 @@
   import { analyze, getDatasets, getVariables, runExplorer } from "../api";
   import type { Block, Column, DatasetInfo, Result, VariableInfo } from "../types";
   import FigureBlock from "./FigureBlock.svelte";
+  import InlineText from "./InlineText.svelte";
+  import RichText from "./RichText.svelte";
+
+  const EXAMPLE_DATASET_ID = "clinical_example";
 
   let datasets = $state<DatasetInfo[]>([]);
   let variables = $state<VariableInfo[]>([]);
   let loading = $state(false);
   let error = $state<string | null>(null);
   let resultBlocks = $state<Result | null>(null);
+
+  // Data source: preset illustrative example (default, like the original
+  // webapp) or the currently selected dataset.
+  let dataMode = $state<"example" | "dataset">("example");
+  let activeDs = $derived(dataMode === "example" ? EXAMPLE_DATASET_ID : ($activeDatasetId ?? ""));
 
   let activeSection = $state("oneTwo");
   let activeSubtab = $state("oneway");
@@ -163,15 +172,49 @@
   });
 
   $effect(() => {
-    if ($activeDatasetId) {
-      getVariables($activeDatasetId).then((v) => { variables = v; }).catch((e) => { error = String(e); });
+    if (activeDs) {
+      getVariables(activeDs).then((v) => { variables = v; }).catch((e) => { error = String(e); });
     }
   });
+
+  // Preset example-mode variable selections per engine subtab, mirroring the
+  // meaningful column pairs of the built-in clinical_example dataset.
+  const EXAMPLE_DEFAULTS: Record<string, () => void> = {
+    freq: () => { selectedVars = ["score"]; nbins = 10; showCumulative = true; },
+    relfreq: () => { selectedVars = ["score"]; nbins = 10; },
+    cumfreq: () => { selectedVars = ["score"]; nbins = 10; },
+    dist: () => { selectedVars = ["score", "age"]; nbins = 10; },
+    pivot: () => { rowVar = "group"; colVar = "sex"; valueVar = "score"; aggfunc = "mean"; },
+    outliers: () => { selectedVars = ["score", "bp"]; method = "iqr"; threshold = 1.5; },
+    proportion: () => { selectedVars = ["response", "exposure"]; },
+    crosstab2: () => { rowVar = "sex"; colVar = "response"; showExpected = true; showHeatmap = true; showDeviations = true; },
+    crosstabRxC: () => { rowVar = "group"; colVar = "site"; showExpected = true; showHeatmap = true; },
+    accuracy: () => { testVar = "test_marker"; referenceVar = "reference"; cutoff = ""; },
+    agreement: () => { rater1Var = "rater1"; rater2Var = "rater2"; },
+    coef: () => { dependentVar = "dv"; predictorVars = ["pred1", "pred2", "pred3"]; includeIntercept = true; },
+    anova: () => { dependentVar = "score"; factorVar = "group"; },
+    effect: () => { groupVar = "group"; selectedVars = ["score", "age", "bp"]; },
+    odds: () => { exposureVar = "exposure"; outcomeVar = "outcome"; },
+    multiTest: () => { selectedVars = ["age", "score", "bp", "cholesterol", "test_marker", "dv", "pred1", "pred2"]; groupVar = "group"; },
+    posthoc: () => { dependentVar = "score"; factorVar = "group"; posthocMethod = "tukey"; },
+  };
+
+  function applyExampleDefaults(subtab: string) {
+    EXAMPLE_DEFAULTS[subtab]?.();
+  }
+
+  function setMode(mode: "example" | "dataset") {
+    dataMode = mode;
+    resultBlocks = null;
+    error = null;
+    if (mode === "example" && currentSub.kind === "engine") applyExampleDefaults(currentSub.id);
+  }
 
   function selectSubtab(s: Subtab) {
     activeSubtab = s.id;
     resultBlocks = null;
     error = null;
+    if (dataMode === "example" && s.kind === "engine") applyExampleDefaults(s.id);
   }
 
   function selectSection(id: string) {
@@ -231,20 +274,21 @@
   }
 
   async function runEngine(subtab: string) {
-    if (!$activeDatasetId) {
-      error = "No dataset selected. Pick one from the toolbar.";
+    if (!activeDs) {
+      error = "No dataset selected. Switch to Preset Example mode or pick one from the toolbar.";
       return;
     }
     loading = true;
     error = null;
     resultBlocks = null;
     try {
+      if (dataMode === "example") applyExampleDefaults(subtab);
       const { testId, params } = engineParams(subtab);
       const clean: Record<string, unknown> = {};
       for (const [k, v] of Object.entries(params)) {
         if (v !== "" && v !== null && v !== undefined) clean[k] = v;
       }
-      const result = await analyze({ test_id: testId, dataset_id: $activeDatasetId, params: clean });
+      const result = await analyze({ test_id: testId, dataset_id: activeDs, params: clean });
       resultBlocks = result;
       pushRun(result, testId, clean);
     } catch (e) {
@@ -300,7 +344,7 @@
         id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
         ts: Date.now(),
         title: result.title,
-        datasetId: $activeDatasetId ?? "",
+        datasetId: activeDs,
         testId,
         params,
         result,
@@ -340,6 +384,17 @@
     await navigator.clipboard.writeText(lines.join("\n"));
   }
 
+  async function copyCsv(b: Extract<Block, { type: "table" }>) {
+    const esc = (s: string) => (s.includes(",") || s.includes('"') ? `"${s.replaceAll('"', '""')}"` : s);
+    const lines = [b.columns.map((c) => c.name).map(esc).join(",")];
+    for (const row of b.data) {
+      lines.push(row.map((cell, i) => esc(fmtCell(cell, b.columns[i]))).join(","));
+    }
+    await navigator.clipboard.writeText(lines.join("\n"));
+  }
+
+  const copyOpen = $state<Record<string, boolean>>({});
+
   // Explore control groups shown when active
   const isExplorer = () => currentSub?.kind === "explorer";
 </script>
@@ -353,13 +408,26 @@
       <span>Tabulation & Cross-Tabulation</span>
     </div>
     <div class="dataset-select">
-      <select bind:value={$activeDatasetId}>
-        {#each datasets as d}
-          <option value={d.id}>{d.label}</option>
-        {/each}
-      </select>
-      {#if $activeDatasetId}
-        <span class="dataset-badge">{$activeDatasetId}</span>
+      <div class="mode-switch">
+        <button
+          class="mode-btn"
+          class:active={dataMode === "example"}
+          onclick={() => setMode("example")}
+        >Preset Example</button>
+        <button
+          class="mode-btn"
+          class:active={dataMode === "dataset"}
+          onclick={() => setMode("dataset")}
+        >Selected Data</button>
+      </div>
+      {#if dataMode === "dataset"}
+        <select bind:value={$activeDatasetId}>
+          {#each datasets as d}
+            <option value={d.id}>{d.label}</option>
+          {/each}
+        </select>
+      {:else}
+        <span class="dataset-badge" title={EXAMPLE_DATASET_ID}>{EXAMPLE_DATASET_ID}</span>
       {/if}
     </div>
   </div>
@@ -749,22 +817,32 @@
           <div class="results-empty">Running…</div>
         {:else if resultBlocks}
           <div class="result-head">
-            <strong>{resultBlocks.title}</strong>
+            <strong><InlineText text={resultBlocks.title} /></strong>
           </div>
           {#each resultBlocks.blocks as b, j}
             {#if isCallout(b)}
-              <div class="sec {calloutSec(b.type)}">{b.content}</div>
+              <div class="sec {calloutSec(b.type)}"><RichText text={b.content} /></div>
             {:else if b.type === "table"}
               <div class="card">
                 <div class="block-head">
-                  <h4>{b.title}</h4>
-                  <button class="ghost small" onclick={() => copyTsv(b)}>Copy TSV</button>
+                  <h4><InlineText text={b.title} /></h4>
+                  <div class="copy-dropdown">
+                    <button class="ghost small" onclick={() => (copyOpen[`${currentSub?.id}-${j}`] = !copyOpen[`${currentSub?.id}-${j}`])}>
+                      Copy ▾
+                    </button>
+                    {#if copyOpen[`${currentSub?.id}-${j}`]}
+                      <div class="copy-menu">
+                        <button class="copy-item" onclick={() => { copyTsv(b); copyOpen[`${currentSub?.id}-${j}`] = false; }}>Copy TSV</button>
+                        <button class="copy-item" onclick={() => { copyCsv(b); copyOpen[`${currentSub?.id}-${j}`] = false; }}>Copy CSV</button>
+                      </div>
+                    {/if}
+                  </div>
                 </div>
                 <table class="block-table">
                   <thead>
                     <tr>
                       {#each b.columns as c (c.name)}
-                        <th>{c.name}</th>
+                        <th><InlineText text={c.name} /></th>
                       {/each}
                     </tr>
                   </thead>
@@ -772,18 +850,18 @@
                     {#each b.data as row}
                       <tr>
                         {#each row as cell, ci (ci)}
-                          <td>{fmtCell(cell, b.columns[ci])}</td>
+                          <td><InlineText text={fmtCell(cell, b.columns[ci])} /></td>
                         {/each}
                       </tr>
                     {/each}
                   </tbody>
                 </table>
                 {#if b.footnote}
-                  <div class="muted" style="margin-top: 8px">{b.footnote}</div>
+                  <div class="muted" style="margin-top: 8px"><InlineText text={b.footnote} /></div>
                 {/if}
               </div>
             {:else if b.type === "figure"}
-              <FigureBlock block={b} cacheKey={`tab-${currentSub.id}-${j}`} />
+              <FigureBlock block={b} cacheKey={`tab-${currentSub?.id}-${j}`} />
             {/if}
           {/each}
         {:else}
@@ -791,7 +869,12 @@
             {#if isExplorer()}
               Results appear here instantly — adjust the controls on the left.
             {:else}
-              Configure the analysis on the left, then press <strong>Run Analysis</strong>.
+              {#if dataMode === "example"}
+                Press <strong>Run Analysis</strong> to tabulate the preset clinical example
+                (or switch to <strong>Selected Data</strong> to analyze an imported dataset).
+              {:else}
+                Configure the analysis on the left, then press <strong>Run Analysis</strong>.
+              {/if}
             {/if}
           </div>
         {/if}
@@ -807,6 +890,10 @@
   .brand svg { width: 20px; height: 20px; }
   .dataset-badge { font-size: 11px; opacity: 0.6; }
   .dataset-select { display: flex; align-items: center; gap: 8px; }
+  .mode-switch { display: flex; border: 1px solid rgba(255,255,255,0.12); border-radius: 8px; overflow: hidden; }
+  .mode-btn { padding: 5px 10px; font-size: 11.5px; border: none; background: rgba(255,255,255,0.04); color: inherit; cursor: pointer; opacity: 0.7; transition: all 0.15s; }
+  .mode-btn:hover { opacity: 1; }
+  .mode-btn.active { background: var(--accent, #4C78A8); color: #fff; opacity: 1; font-weight: 600; }
   .dataset-select select { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1); border-radius: 6px; color: inherit; padding: 6px 10px; font-size: 13px; min-width: 160px; }
   .tabulation-layout { display: flex; flex: 1; overflow: hidden; }
   .sidebar { width: 170px; border-right: 1px solid rgba(255,255,255,0.08); overflow-y: auto; flex-shrink: 0; padding: 8px 0; }
@@ -838,7 +925,7 @@
   .results-empty { padding: 40px 20px; text-align: center; color: var(--muted, #555); font-size: 13px; }
   .result-head { margin-bottom: 14px; }
   .result-head strong { font-size: 17px; }
-  .sec { padding: 10px 14px; border-radius: 8px; margin-bottom: 12px; font-size: 13px; line-height: 1.5; white-space: pre-wrap; }
+  .sec { padding: 10px 14px; border-radius: 8px; margin-bottom: 12px; font-size: 13px; line-height: 1.5; }
   .sec-blue { background: rgba(76,120,168,0.12); border: 1px solid rgba(76,120,168,0.25); }
   .sec-teal { background: rgba(0,204,150,0.1); border: 1px solid rgba(0,204,150,0.25); }
   .sec-amber { background: rgba(245,133,24,0.12); border: 1px solid rgba(245,133,24,0.3); }
@@ -846,6 +933,10 @@
   .card { margin-bottom: 14px; background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.08); border-radius: 10px; padding: 12px 14px; }
   .block-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
   .block-head h4 { margin: 0; font-size: 13px; font-weight: 600; }
+  .copy-dropdown { position: relative; }
+  .copy-menu { position: absolute; right: 0; top: 100%; background: var(--bg-elevated, #1e1e2e); border: 1px solid var(--border, #333); border-radius: 6px; padding: 4px 0; z-index: 100; min-width: 110px; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4); }
+  .copy-item { display: block; width: 100%; padding: 6px 12px; border: none; background: none; color: inherit; font-size: 12px; text-align: left; cursor: pointer; }
+  .copy-item:hover { background: rgba(255,255,255,0.08); }
   .ghost { border: 1px solid rgba(255,255,255,0.15); background: transparent; color: inherit; border-radius: 6px; padding: 3px 8px; font-size: 11px; cursor: pointer; }
   .ghost:hover { background: rgba(255,255,255,0.08); }
   .small { font-size: 11px; }

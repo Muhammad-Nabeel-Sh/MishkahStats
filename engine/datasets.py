@@ -23,6 +23,7 @@ import threading
 from pathlib import Path
 
 import duckdb
+import numpy as np
 import pandas as pd
 import pyarrow as pa
 import pyreadstat
@@ -199,6 +200,119 @@ class DatasetManager:
                 )
                 self.builtin_names.add(name)
                 self._sync_var_metadata(name)
+        # Illustrative synthetic dataset used by the Tabulation page's preset
+        # example mode (so every section works without importing data).
+        self._register_synthetic_examples()
+
+    def _register_synthetic_examples(self):
+        """Register a deterministic clinical-style example dataset.
+
+        Columns are crafted so that every Tabulation engine test has a
+        meaningful combination: numeric variables for frequency/distribution
+        tables, matched factor/binary pairs for cross-tabs & odds ratios, a
+        numeric test + binary reference for diagnostic accuracy, two raters
+        for agreement, responders for regression, and enough variables + a
+        grouping factor for multiple-testing correction.
+        """
+        name = "clinical_example"
+        if name in self._table_names():
+            self.conn.execute(f'DROP TABLE IF EXISTS "{name}"')
+
+        rng = np.random.default_rng(20260905)
+        n = 240
+
+        group = rng.choice(["A", "B", "C", "D"], size=n)
+        grp_mean = np.array([30.0, 42.0, 54.0, 66.0])
+        grp_base = np.array([{"A": 0, "B": 1, "C": 2, "D": 3}[g] for g in group])
+        score = grp_base.astype(float) * 12 + 30 + rng.normal(0, 7, n)
+
+        age = rng.integers(18, 81, size=n).astype(float)
+        sex = rng.choice(["M", "F"], size=n)
+        site = rng.choice(["Clinic A", "Clinic B", "Clinic C"], size=n)
+        response = rng.choice(["Success", "Fail"], size=n, p=[0.72, 0.28])
+
+        exposed = rng.random(n) < 0.45
+        p_outcome = np.where(exposed, 0.45, 0.18)
+        outcome = rng.random(n) < p_outcome
+        exposure = np.where(exposed, "Exposed", "Unexposed")
+        outcome_lbl = np.where(outcome, "Diseased", "Healthy")
+
+        test_marker = 16.0 + np.where(outcome, 16.0, 0.0) + rng.normal(0, 5, n)
+        reference = np.where(outcome, "Positive", "Negative")
+
+        base_rating = rng.choice(["Low", "Med", "High"], size=n, p=[0.3, 0.4, 0.3])
+        rater1v = base_rating.copy()
+        rater2v = base_rating.copy()
+        flips = rng.random(n) < 0.12
+        rater2v[flips] = rng.choice(["Low", "Med", "High"], size=int(flips.sum()))
+
+        pred1 = rng.normal(0, 1, n)
+        pred2 = rng.normal(0, 1, n)
+        pred3 = rng.normal(0, 1, n)
+        dv = 50 + 3.2 * pred1 - 2.1 * pred2 + 1.4 * pred3 + rng.normal(0, 2, n)
+
+        time_months = rng.uniform(1, 48, n)
+        event = rng.random(n) < 0.10 + 0.10 * (time_months / 48)
+
+        df = pd.DataFrame(
+            {
+                "group": group,
+                "sex": sex,
+                "site": site,
+                "age": age,
+                "score": np.round(score, 2),
+                "response": response,
+                "exposure": exposure,
+                "outcome": outcome_lbl,
+                "test_marker": np.round(test_marker, 2),
+                "reference": reference,
+                "rater1": rater1v,
+                "rater2": rater2v,
+                "reaction": np.round(0.35 * (score - 40) + rng.normal(0, 5, n), 2),
+                "bp": np.round(110 + 0.25 * age + rng.normal(0, 9, n), 2),
+                "cholesterol": np.round(150 + 0.35 * age + rng.normal(0, 18, n), 2),
+                "dv": np.round(dv, 2),
+                "pred1": np.round(pred1, 3),
+                "pred2": np.round(pred2, 3),
+                "pred3": np.round(pred3, 3),
+                "time_months": np.round(time_months, 1),
+                "event": event.astype(int),
+            }
+        )
+
+        self.conn.register("__synthetic_view", df)
+        self.conn.execute(
+            f'CREATE OR REPLACE TABLE "{name}" AS SELECT * FROM __synthetic_view'
+        )
+        self.conn.unregister("__synthetic_view")
+        self.builtin_names.add(name)
+
+        self._sync_var_metadata(
+            name,
+            {
+                "group": {"label": "Treatment Group", "measure": "nominal"},
+                "sex": {"label": "Sex", "measure": "nominal"},
+                "site": {"label": "Study Site", "measure": "nominal"},
+                "age": {"label": "Age (years)", "measure": "scale"},
+                "score": {"label": "Outcome Score", "measure": "scale"},
+                "response": {"label": "Treatment Response", "measure": "nominal"},
+                "exposure": {"label": "Exposure Status", "measure": "nominal"},
+                "outcome": {"label": "Disease Status", "measure": "nominal"},
+                "test_marker": {"label": "Biomarker Level", "measure": "scale"},
+                "reference": {"label": "Reference (Gold Standard)", "measure": "nominal"},
+                "rater1": {"label": "Rater 1 Rating", "measure": "ordinal"},
+                "rater2": {"label": "Rater 2 Rating", "measure": "ordinal"},
+                "reaction": {"label": "Reaction Time (ms)", "measure": "scale"},
+                "bp": {"label": "Systolic BP (mmHg)", "measure": "scale"},
+                "cholesterol": {"label": "Cholesterol (mg/dL)", "measure": "scale"},
+                "dv": {"label": "Dependent Variable", "measure": "scale"},
+                "pred1": {"label": "Predictor 1", "measure": "scale"},
+                "pred2": {"label": "Predictor 2", "measure": "scale"},
+                "pred3": {"label": "Predictor 3", "measure": "scale"},
+                "time_months": {"label": "Follow-up (months)", "measure": "scale"},
+                "event": {"label": "Event Indicator", "measure": "ordinal"},
+            },
+        )
 
     def _table_names(self) -> list[str]:
         rows = self.conn.execute(
