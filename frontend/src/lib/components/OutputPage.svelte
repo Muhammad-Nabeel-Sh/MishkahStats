@@ -10,10 +10,13 @@
   let collapsed = $state<Record<string, boolean>>({});
   let copyOpen = $state<Record<string, boolean>>({});
 
-  function formatCell(value: string | number, col: Column): string {
+  function formatCell(value: string | number | null | undefined, col: Column | undefined): string {
+    if (value == null) return "";
     if (typeof value === "string") return value;
-    if (col.type === "int") return String(Math.round(value));
-    const fmt = col.format ?? ".3f";
+    if (typeof value === "boolean") return value ? "true" : "false";
+    if (typeof value !== "number" || !Number.isFinite(value)) return String(value);
+    if (col?.type === "int") return String(Math.round(value));
+    const fmt = col?.format ?? ".3f";
     const match = fmt.match(/\.(\d+)f/);
     if (match) return value.toFixed(parseInt(match[1], 10));
     return String(value);
@@ -91,7 +94,7 @@
 
   function exportHtml() {
     const parts: string[] = [
-      "<html><head><meta charset='utf-8'><style>",
+      "<!doctype html><html lang='en'><head><meta charset='utf-8'><style>",
       "body{font-family:sans-serif;background:#0e1117;color:#fafafa;padding:24px;font-size:14px}",
       "table{border-collapse:collapse;margin:10px 0 18px}",
       "th{text-align:left;border-bottom:2px solid #fafafa;padding:6px 14px 6px 0}",
@@ -107,8 +110,8 @@
     ];
     for (const entry of $runs) {
       parts.push(
-        `<div class="head">${entry.result.title}</div>`,
-        `<div class="muted">${entry.datasetId} · ${new Date(entry.ts).toLocaleString()}${entry.result.cached ? " · cached" : ""}</div>`
+        `<div class="head">${escapeHtml(entry.result.title)}</div>`,
+        `<div class="muted">${escapeHtml(entry.datasetId)} · ${new Date(entry.ts).toLocaleString()}${entry.result.cached ? " · cached" : ""}</div>`
       );
       for (const b of entry.result.blocks) {
         if (isCallout(b)) {
@@ -127,7 +130,7 @@
         } else if (isFigure(b)) {
           const img = plotlyPngCache.get(entry.id + b.title);
           if (img) {
-            parts.push(`<div class="head">${escapeHtml(b.title)}</div><img src="${img}" style="max-width:700px">`);
+            parts.push(`<div class="head">${escapeHtml(b.title)}</div><img src="${escapeHtml(img)}" style="max-width:700px" alt="">`);
           } else {
             parts.push(`<div class="head">${escapeHtml(b.title)}</div><div class="muted">(figure not rendered)</div>`);
           }
@@ -185,7 +188,8 @@
 
     <div class="stream">
       {#each $runs as entry (entry.id)}
-        <div id={`run-${entry.id}`} class="run">
+        <svelte:boundary>
+          <div id={`run-${entry.id}`} class="run">
           <div class="result-head">
             <strong>{entry.result.title}</strong>
             {#if entry.result.cached}
@@ -267,7 +271,19 @@
               </details>
             {/if}
           {/if}
-        </div>
+          </div>
+
+          {#snippet fallback(error, reset)}
+            <div class="run">
+              <div class="result-head">
+                <strong>Render error</strong>
+                <span class="spacer"></span>
+                <button class="ghost small" onclick={reset}>Retry render</button>
+              </div>
+              <div class="sec sec-error">This result contains a value that failed to render ({error?.message ?? error}). Removing or re-running it clears the error.</div>
+            </div>
+          {/snippet}
+        </svelte:boundary>
       {/each}
     </div>
   </div>

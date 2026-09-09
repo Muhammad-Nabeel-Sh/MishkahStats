@@ -161,7 +161,8 @@ def qq_graph(controls, dataset=None):
         data = np.random.uniform(-1.5, 1.5, n)
 
     os = np.sort(data)
-    theoretical = stats.norm.ppf(np.linspace(0.01, 0.99, n))
+    # Hazen plotting positions retain sample tails.
+    theoretical = stats.norm.ppf((np.arange(1, n + 1) - 0.5) / n)
     r, _ = stats.pearsonr(theoretical, os)
     fig = go.Figure()
     fig.add_trace(go.Scatter(x=theoretical, y=os, mode="markers", name="Observed",

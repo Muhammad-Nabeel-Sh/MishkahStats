@@ -15,7 +15,7 @@
     resetDataset,
     transform,
   } from "../api";
-  import { activeDatasetId } from "../stores";
+  import { activeDatasetId, datasetEdited, spreadsheetReload, variablesUpdated } from "../stores";
   import type { DatasetInfo, DatasetMeta, SyntaxEntry } from "../types";
   import VariableView from "./VariableView.svelte";
   import SpreadsheetView from "./SpreadsheetView.svelte";
@@ -273,7 +273,7 @@
       await resetDataset($activeDatasetId);
       await refreshDatasets();
       await selectDataset($activeDatasetId);
-      window.dispatchEvent(new CustomEvent("spreadsheet-reload"));
+      spreadsheetReload.update((n) => n + 1);
       status = "Dataset reset to original state.";
     } catch (err) {
       error = String(err);
@@ -286,7 +286,7 @@
       await transform($activeDatasetId, ops);
       await refreshDatasets();
       await selectDataset($activeDatasetId);
-      window.dispatchEvent(new CustomEvent("spreadsheet-reload"));
+      spreadsheetReload.update((n) => n + 1);
       status = `${label} applied.`;
     } catch (err) {
       error = String(err);
@@ -416,7 +416,6 @@
 
   async function onDatasetEdited() {
     if (!$activeDatasetId) return;
-    console.log("[datapage] dataset-edited received for", $activeDatasetId);
     try {
       await refreshDatasets();
       meta = await getMeta($activeDatasetId);
@@ -433,12 +432,13 @@
   }
 
   $effect(() => {
-    window.addEventListener("variables-updated", onVariablesUpdated);
-    window.addEventListener("dataset-edited", onDatasetEdited);
-    return () => {
-      window.removeEventListener("variables-updated", onVariablesUpdated);
-      window.removeEventListener("dataset-edited", onDatasetEdited);
-    };
+    if ($variablesUpdated === 0) return;
+    onVariablesUpdated();
+  });
+
+  $effect(() => {
+    if ($datasetEdited === 0) return;
+    onDatasetEdited();
   });
 
   const numericVars = $derived(

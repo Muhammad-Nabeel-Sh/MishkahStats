@@ -171,10 +171,23 @@ def point_biserial(df, dataset_id, dv, group, alpha: float = 0.05, **_):
     g1 = sub[sub[group] == levels[1]][dv].to_numpy(dtype=float)
     binary = np.concatenate([np.zeros(len(g0)), np.ones(len(g1))])
     y = np.concatenate([g0, g1])
-    r_pb, p = sps.pointbiserialr(binary, y)
-    t_ind, p_ind = sps.ttest_ind(g0, g1)
 
-    blocks = [
+    # Constant DV across groups → correlation is undefined and scipy's
+    # pointbiserialr / ttest_ind raise on a zero standard deviation.
+    if len(y) < 2 or np.std(y) == 0:
+        r_pb, p = np.nan, np.nan
+        t_ind, p_ind = np.nan, np.nan
+        blocks_note = [warning("The dependent variable is constant in the data, "
+                               "so a correlation cannot be computed.")]
+    else:
+        r_pb, p = sps.pointbiserialr(binary, y)
+        try:
+            t_ind, p_ind = sps.ttest_ind(g0, g1)
+        except (ZeroDivisionError, ValueError):
+            t_ind, p_ind = np.nan, np.nan
+        blocks_note = []
+
+    blocks = list(blocks_note) + [
         table(
             "Group Statistics",
             [{"name": "Group", "type": "str"}, {"name": "n", "type": "int"},
@@ -187,11 +200,11 @@ def point_biserial(df, dataset_id, dv, group, alpha: float = 0.05, **_):
             "Point-Biserial Correlation",
             [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
             [
-                ["r_pb", f"{r_pb:.4f}"],
-                ["R² (variance explained)", f"{r_pb**2:.4f}"],
-                ["p-value", format_p_value(p)],
-                ["t (independent, for comparison)", f"{t_ind:.4f}"],
-                ["t-test p-value", format_p_value(p_ind)],
+                ["r_pb", f"{r_pb:.4f}" if np.isfinite(r_pb) else "—"],
+                ["R² (variance explained)", f"{r_pb**2:.4f}" if np.isfinite(r_pb) else "—"],
+                ["p-value", format_p_value(p) if np.isfinite(p) else "—"],
+                ["t (independent, for comparison)", f"{t_ind:.4f}" if np.isfinite(t_ind) else "—"],
+                ["t-test p-value", format_p_value(p_ind) if np.isfinite(p_ind) else "—"],
             ],
             footnote=f"Equivalent to Pearson's r between '{dv}' and a 0/1 indicator of '{group}'.",
         ),

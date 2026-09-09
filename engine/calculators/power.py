@@ -9,7 +9,7 @@ import math
 from typing import Any
 
 import numpy as np
-from scipy.stats import norm
+from scipy.stats import norm, nct
 
 from results import figure, info, result, table, text, warning
 
@@ -59,6 +59,188 @@ def _solve_compromise(solver, effect_size, nobs, cost_ratio, *,
     kw.update(extra)
     return {"alpha": alpha_solved, "power": solver.solve_power(**kw)}
 
+def _f_power(df1, df2, ncp, alpha):
+    """Power of an F-test with (possibly fractional) df: 1 - CDF_ncf(Fcrit)."""
+    from scipy.stats import f, ncf
+    if df1 <= 0 or df2 <= 0 or ncp <= 0:
+        return 0.0
+    crit = f.isf(alpha, df1, df2)
+    return float(ncf.sf(crit, df1, df2, ncp))
+
+
+def _logistic_d_eff(ev_rate, or_val):
+    """Cohen's d for the Wald 'enter-the-event' term in logistic/OR power."""
+    p1 = (or_val * ev_rate) / (1 - ev_rate + or_val * ev_rate)
+    d_log = abs(p1 - ev_rate)
+    p_bar = (ev_rate + p1) / 2
+    se = np.sqrt(2 * p_bar * (1 - p_bar))
+    return d_log / se if se > 0 else 0.0
+
+
+def _logistic_power(k, ev_rate, or_val, n, alpha, alternative="two-sided"):
+    """Wald (non-central F) power for logistic regression with k predictors.
+
+    Single source of truth used by A Priori / Post Hoc / power curve /
+    sensitivity, so entering the A Priori N into Post Hoc reproduces the
+    requested power (audit 2.5).
+    """
+    d_eff = _logistic_d_eff(ev_rate, or_val)
+    n_eff = n * ev_rate * (1 - ev_rate)
+    df2 = n - k - 1
+    if n_eff <= 0 or d_eff <= 0 or df2 <= 0:
+        return 0.0
+    ncp = d_eff ** 2 * n_eff
+    if alternative in ("larger", "smaller"):
+        return float(norm.sf(norm.ppf(1 - alpha) - np.sqrt(ncp)))
+    return _f_power(1, df2, ncp, alpha)
+
+
+def _logistic_n_for_power(k, ev_rate, or_val, alpha, power,
+                          alternative="two-sided", min_per_predictor=10):
+    """Smallest N with power >= target under the shared Wald model."""
+    if power <= 0:
+        return max(2, min_per_predictor * k)
+    base = max(k + 2, min_per_predictor * k)
+    if _logistic_power(k, ev_rate, or_val, base, alpha, alternative) >= power:
+        return base
+    for n in range(base + 1, 300000):
+        if _logistic_power(k, ev_rate, or_val, n, alpha, alternative) >= power:
+            return n
+    return 300000
+
+
+def _solve_logistic_or(k, ev_rate, n, alpha, power, alternative="two-sided", hi=100.0):
+    from scipy.optimize import brentq
+    def g(o):
+        return _logistic_power(k, ev_rate, o, n, alpha, alternative) - power
+    lo = 1.0001
+    if g(lo) > 0 or g(hi) < 0:
+        return None
+    try:
+        return brentq(g, lo, hi)
+    except Exception:
+        return None
+
+
+def _solve_logistic_alpha(k, ev_rate, or_val, n, power, alternative="two-sided"):
+    from scipy.optimize import brentq
+    def g(a):
+        return _logistic_power(k, ev_rate, or_val, n, a, alternative) - power
+    lo, hi = 1e-6, 0.5
+    if g(lo) * g(hi) > 0:
+        return 0.05
+    try:
+        return brentq(g, lo, hi)
+    except Exception:
+        return 0.05
+
+
+def _tost_se(param_type, p1, p2, sd, n1, n2):
+    """Standard error of the difference for TOST (means or proportions)."""
+    if param_type == "Proportion":
+        p_bar = (p1 + p2) / 2
+        if not (0 < p_bar < 1):
+            return 0.0
+        return float(np.sqrt(p_bar * (1 - p_bar) * (1 / n1 + 1 / n2)))
+    return sd * float(np.sqrt(1 / n1 + 1 / n2))
+
+
+def _tost_power(param_type, delta, margin, p1, p2, sd, n1, n2, alpha):
+    """Schuirmann TOST power: joint probability of two non-central t tests
+    (one for each one-sided bound). Replaces the one-sided normal
+    approximation, which overestimates power by 10-20% near the margin
+    (audit 2.6).
+    """
+    if margin <= abs(delta):
+        return 0.0
+    df = n1 + n2 - 2
+    se = _tost_se(param_type, p1, p2, sd, n1, n2)
+    if se <= 0 or df <= 0:
+        return 0.0
+    tcrit = nct.ppf(1 - alpha, df, 0.0)
+    nc_lo = (delta + margin) / se
+    nc_hi = (margin - delta) / se
+    return float(max(min(nct.sf(tcrit, df, nc_lo) * nct.sf(tcrit, df, nc_hi), 1.0), 0.0))
+
+
+def _solve_tost_n(param_type, delta, margin, p1, p2, sd, alpha, power,
+                  ratio=1.0, max_iter=50000):
+    if margin <= abs(delta):
+        return 0
+    n1 = 2
+    while n1 < max_iter:
+        n2 = n1 * ratio
+        if _tost_power(param_type, delta, margin, p1, p2, sd, n1, n2, alpha) >= power:
+            return n1
+        n1 += 1
+    return 0
+
+
+def _solve_tost_margin(param_type, delta, p1, p2, sd, n1, n2, alpha, power, hi=50.0):
+    from scipy.optimize import brentq
+    def f(m):
+        return _tost_power(param_type, delta, m, p1, p2, sd, n1, n2, alpha) - power
+    lo = abs(delta) + 1e-9
+    while f(hi) < 0 and hi < 1e6:
+        hi *= 2
+    if f(lo) * f(hi) > 0:
+        return None
+    try:
+        return brentq(f, lo, hi)
+    except Exception:
+        return None
+
+
+def _rm_power(f, k, m, rho, eps, n_adj, alpha):
+    """RM-ANOVA power on the corrected, *non-integer* Greenhouse-Geisser df
+    instead of ceil(k*eps) groups (audit 2.7)."""
+    if f <= 0 or n_adj < 2:
+        return 0.0
+    deff = (1 + (m - 1) * rho) / m
+    if deff <= 0:
+        return 0.0
+    df1 = (k - 1) * eps
+    n_indep = n_adj * eps * m / deff
+    n_indep = max(n_indep, df1 + 1)
+    df2 = max(n_indep - df1, 1.0)
+    return _f_power(df1, df2, f ** 2 * n_indep, alpha)
+
+
+def _solve_rm_n(f, k, m, rho, eps, alpha, power, max_loop=2000):
+    if power <= 0:
+        return 2
+    n_adj = 2
+    while n_adj <= max_loop:
+        if _rm_power(f, k, m, rho, eps, n_adj, alpha) >= power:
+            return n_adj
+        n_adj += 1
+    return 0
+
+
+def _solve_rm_f(k, m, rho, eps, n_adj, alpha, power, hi=5.0):
+    from scipy.optimize import brentq
+    def g(fc):
+        return _rm_power(fc, k, m, rho, eps, n_adj, alpha) - power
+    lo = 1e-6
+    if g(lo) > 0 or g(hi) < 0:
+        return None
+    try:
+        return brentq(g, lo, hi)
+    except Exception:
+        return None
+
+
+def _solve_rm_alpha(f, k, m, rho, eps, n_adj, power):
+    from scipy.optimize import brentq
+    def g(a):
+        return _rm_power(f, k, m, rho, eps, n_adj, a) - power
+    lo, hi = 1e-6, 0.5
+    if g(lo) * g(hi) > 0:
+        return 0.05
+    try:
+        return brentq(g, lo, hi)
+    except Exception:
+        return 0.05
 
 def _z(label):
     return f"z_{{{label}}}"
@@ -782,33 +964,47 @@ _t("regression", label="Multiple Regression (R\u00b2)",
 # ── 9. Logistic regression ────────────────────────────────────────────────
 
 def _logistic(mode, p):
-    from statsmodels.stats.power import NormalIndPower
     k, ev_rate, or_val = p["k"], p["event_rate"], p["or"]
-    p1_log = (or_val * ev_rate) / (1 - ev_rate + or_val * ev_rate)
-    d_log = abs(p1_log - ev_rate)
-    p_bar = (ev_rate + p1_log) / 2
-    se = np.sqrt(2 * p_bar * (1 - p_bar))
-    d_eff = d_log / se if se > 0 else 0
     alpha, power = p["alpha"], p["power"]
-    solver = NormalIndPower()
-    raw = _solve_with_mode(solver, mode, effect_size=d_eff, nobs=p.get("n_total"),
-                           alpha=alpha, power=power, nobs_name="nobs1",
-                           alternative=p["alternative"])
+    alternative = p.get("alternative", "two-sided")
     if mode == "A Priori":
-        n_base = int(np.ceil(raw))
-        n = max(n_base, 10 * k)
+        n = _logistic_n_for_power(k, ev_rate, or_val, alpha, power, alternative)
         expl = (f"Required N = {n} for logistic regression with {k} predictor(s) "
                 f"to detect OR = {or_val:.2f} (event rate {ev_rate:.2f}) "
                 f"with \u03b1 = {alpha}, power = {power}. "
                 f"Min 10\u00d7k = {10*k} events per predictor applied.")
-    else:
-        n = p.get("n_total", 0)
+        return _pack(mode, expl, None, {
+            "Test": "Logistic Regression", "N": n, "Predictors (k)": k,
+            "Event rate": round(ev_rate, 4), "OR": round(or_val, 3),
+            "\u03b1": alpha, "Power": round(power, 4),
+        })
+    n = p.get("n_total", 0)
+    if mode == "Post Hoc":
+        power_out = _logistic_power(k, ev_rate, or_val, n, alpha, alternative)
         expl = (f"Power analysis for logistic regression with {k} predictor(s), "
                 f"N = {n}, OR = {or_val:.2f}, event rate = {ev_rate:.2f}, \u03b1 = {alpha}.")
+        return _pack(mode, expl, None, {
+            "Test": "Logistic Regression", "N": n, "Predictors (k)": k,
+            "Event rate": round(ev_rate, 4), "OR": round(or_val, 3),
+            "\u03b1": alpha, "Power": round(power_out, 4),
+        })
+    if mode == "Sensitivity":
+        or_min = _solve_logistic_or(k, ev_rate, n, alpha, power, alternative)
+        expl = (f"Min detectable OR for logistic regression with {k} predictor(s), "
+                f"N = {n}, event rate = {ev_rate:.2f}, \u03b1 = {alpha}, power = {power}.")
+        return _pack(mode, expl, None, {
+            "Test": "Logistic Regression", "N": n, "Predictors (k)": k,
+            "Event rate": round(ev_rate, 4),
+            "OR (min detectable)": round(or_min, 3) if or_min else "\u2014",
+            "\u03b1": alpha, "Power": round(power, 4),
+        })
+    alpha_req = _solve_logistic_alpha(k, ev_rate, or_val, n, power, alternative)
+    expl = (f"Required \u03b1 for logistic regression with {k} predictor(s), "
+            f"N = {n}, OR = {or_val:.2f}, event rate = {ev_rate:.2f}, power = {power}.")
     return _pack(mode, expl, None, {
         "Test": "Logistic Regression", "N": n, "Predictors (k)": k,
         "Event rate": round(ev_rate, 4), "OR": round(or_val, 3),
-        "\u03b1": alpha, "Power": round(raw if mode == "Post Hoc" else power, 4),
+        "\u03b1 (required)": round(alpha_req, 4), "Power": round(power, 4),
     })
 
 
@@ -1115,10 +1311,9 @@ def _equiv(mode, p):
             se = np.sqrt(2 * p_bar * (1 - p_bar)) if 0 < p_bar < 1 else 1
             es_e = d_e / se if se > 0 else 0
             if mode == "A Priori":
-                n1 = int(np.ceil(NormalIndPower().solve_power(
-                    effect_size=es_e, alpha=alpha, power=power,
-                    ratio=ratio, alternative="larger")))
-                n2 = int(np.ceil(n1 * ratio))
+                n1 = _solve_tost_n("Proportion", p1_eq - p2_eq, margin,
+                                   p1_eq, p2_eq, 1.0, alpha, power, ratio)
+                n2 = int(np.ceil(n1 * ratio)) if n1 else 0
                 n_total = n1 + n2
                 expl = (f"Required N = {n_total} (n\u2081 = {n1}, n\u2082 = {n2}) for TOST "
                         f"with margin = {margin:.2f}, expected proportions "
@@ -1133,10 +1328,10 @@ def _equiv(mode, p):
             elif mode == "Post Hoc":
                 n_total = p.get("n_total", 0)
                 n1 = int(np.ceil(n_total / (1 + ratio))) if ratio > 0 else n_total // 2
-                if es_e > 0 and n1 > 0:
-                    power_out = NormalIndPower().solve_power(
-                        effect_size=es_e, nobs1=n1, alpha=alpha,
-                        ratio=ratio, alternative="larger")
+                n2 = n_total - n1
+                if n1 > 0:
+                    power_out = _tost_power("Proportion", p1_eq - p2_eq, margin,
+                                            p1_eq, p2_eq, 1.0, n1, n2, alpha)
                 else:
                     power_out = 0
                 expl = (f"Post-hoc power for TOST with N = {n_total}, "
@@ -1149,11 +1344,11 @@ def _equiv(mode, p):
             elif mode == "Sensitivity":
                 n_total = p.get("n_total", 0)
                 n1 = int(np.ceil(n_total / (1 + ratio))) if ratio > 0 else n_total // 2
+                n2 = n_total - n1
                 if n1 > 0:
-                    es_min = NormalIndPower().solve_power(
-                        nobs1=n1, alpha=alpha, power=power,
-                        ratio=ratio, alternative="larger")
-                    margin_min = d_prop + es_min * se if se > 0 else None
+                    margin_min = _solve_tost_margin(
+                        "Proportion", p1_eq - p2_eq, p1_eq, p2_eq, 1.0,
+                        n1, n2, alpha, power)
                 else:
                     margin_min = None
                 expl = (f"Min detectable equivalence margin for TOST with N = {n_total}, "
@@ -1166,12 +1361,11 @@ def _equiv(mode, p):
             else:  # Criterion
                 n_total = p.get("n_total", 0)
                 n1 = int(np.ceil(n_total / (1 + ratio))) if ratio > 0 else n_total // 2
-                if es_e > 0 and n1 > 0:
+                if n1 > 0:
                     from scipy.optimize import brentq
                     def _f(a):
-                        return NormalIndPower().solve_power(
-                            effect_size=es_e, nobs1=n1, alpha=a,
-                            ratio=ratio, alternative="larger") - power
+                        return _tost_power("Proportion", p1_eq - p2_eq, margin,
+                                           p1_eq, p2_eq, 1.0, n1, n2, a) - power
                     try:
                         if _f(1e-6) * _f(0.5) < 0:
                             alpha_req = brentq(_f, 1e-6, 0.5)
@@ -1198,18 +1392,17 @@ def _equiv(mode, p):
         if d_e > 0:
             es_e = d_e / sd
             if mode == "A Priori":
-                n1 = int(np.ceil(NormalIndPower().solve_power(
-                    effect_size=es_e, alpha=alpha, power=power,
-                    ratio=ratio, alternative="larger")))
-                n2 = int(np.ceil(n1 * ratio))
+                n1 = _solve_tost_n("Mean", exp_diff, margin, 0.0, 0.0, sd,
+                                   alpha, power, ratio)
+                n2 = int(np.ceil(n1 * ratio)) if n1 else 0
                 n_total = n1 + n2
             elif mode == "Post Hoc":
                 n_total = p.get("n_total", 0)
                 n1 = int(np.ceil(n_total / (1 + ratio))) if ratio > 0 else n_total // 2
-                if es_e > 0 and n1 > 0:
-                    power_out = NormalIndPower().solve_power(
-                        effect_size=es_e, nobs1=n1, alpha=alpha,
-                        ratio=ratio, alternative="larger")
+                n2 = n_total - n1
+                if n1 > 0:
+                    power_out = _tost_power("Mean", exp_diff, margin,
+                                            0.0, 0.0, sd, n1, n2, alpha)
                 else:
                     power_out = 0
                 expl = (f"Post-hoc power for TOST with N = {n_total}, "
@@ -1223,10 +1416,8 @@ def _equiv(mode, p):
                 n_total = p.get("n_total", 0)
                 n1 = int(np.ceil(n_total / (1 + ratio))) if ratio > 0 else n_total // 2
                 if n1 > 0:
-                    es_min = NormalIndPower().solve_power(
-                        nobs1=n1, alpha=alpha, power=power,
-                        ratio=ratio, alternative="larger")
-                    margin_min = abs(exp_diff) + es_min * sd
+                    margin_min = _solve_tost_margin(
+                        "Mean", exp_diff, 0.0, 0.0, sd, n1, n2, alpha, power)
                 else:
                     margin_min = None
                 expl = (f"Min detectable equivalence margin for TOST with N = {n_total}, "
@@ -1239,12 +1430,11 @@ def _equiv(mode, p):
             else:  # Criterion
                 n_total = p.get("n_total", 0)
                 n1 = int(np.ceil(n_total / (1 + ratio))) if ratio > 0 else n_total // 2
-                if es_e > 0 and n1 > 0:
+                if n1 > 0:
                     from scipy.optimize import brentq
                     def _f(a):
-                        return NormalIndPower().solve_power(
-                            effect_size=es_e, nobs1=n1, alpha=a,
-                            ratio=ratio, alternative="larger") - power
+                        return _tost_power("Mean", exp_diff, margin,
+                                           0.0, 0.0, sd, n1, n2, a) - power
                     try:
                         if _f(1e-6) * _f(0.5) < 0:
                             alpha_req = brentq(_f, 1e-6, 0.5)
@@ -1300,17 +1490,11 @@ _t("equiv", label="Equivalence / TOST",
 # ── 15. Repeated-measures ANOVA ───────────────────────────────────────────
 
 def _rm_anova(mode, p):
-    from statsmodels.stats.power import FTestAnovaPower
     f_eff, alpha, power = p["effect_size"], p["alpha"], p["power"]
     k, m, rho, eps = p["k"], p["m"], p["rho"], p["epsilon"]
-    solver = FTestAnovaPower()
     deff = (1 + (m - 1) * rho) / m
-    k_adj = max(int(np.ceil(k * eps)), 2)
     if mode == "A Priori":
-        n_cell = int(np.ceil(solver.solve_power(
-            effect_size=f_eff, alpha=alpha, power=power, k_groups=k_adj)))
-        n_adj = int(np.ceil(n_cell * deff))
-        n_adj = max(n_adj, 2)
+        n_adj = max(_solve_rm_n(f_eff, k, m, rho, eps, alpha, power), 2)
         n_total = n_adj * k
         expl = (f"Required n = {n_adj} per group ({k} groups, N = {n_total}) for RM-ANOVA "
                 f"with {m} measurements, \u03c1 = {rho:.2f}, \u03b5 = {eps:.2f}, "
@@ -1327,10 +1511,7 @@ def _rm_anova(mode, p):
         n_adj = p.get("n_total", 0)
         n_total = n_adj * k
         if f_eff > 0 and n_adj > 0:
-            n_indep = n_adj * eps * m / deff
-            n_indep = max(n_indep, k_adj + 1)
-            power_out = solver.solve_power(
-                effect_size=f_eff, nobs=n_indep, alpha=alpha, k_groups=k_adj)
+            power_out = _rm_power(f_eff, k, m, rho, eps, n_adj, alpha)
         else:
             power_out = 0
         expl = (f"Post-hoc power for RM-ANOVA with {k} groups, "
@@ -1345,11 +1526,8 @@ def _rm_anova(mode, p):
     elif mode == "Sensitivity":
         n_adj = p.get("n_total", 0)
         n_total = n_adj * k
-        if n_adj > 0 and k_adj > 0:
-            n_indep = n_adj * eps * m / deff
-            n_indep = max(n_indep, k_adj + 1)
-            f_min = solver.solve_power(
-                nobs=n_indep, alpha=alpha, power=power, k_groups=k_adj)
+        if n_adj > 0:
+            f_min = _solve_rm_f(k, m, rho, eps, n_adj, alpha, power)
         else:
             f_min = None
         expl = (f"Min detectable Cohen\u2019s f for RM-ANOVA with {k} groups, "
@@ -1364,19 +1542,7 @@ def _rm_anova(mode, p):
         n_adj = p.get("n_total", 0)
         n_total = n_adj * k
         if f_eff > 0 and n_adj > 0:
-            n_indep = n_adj * eps * m / deff
-            n_indep = max(n_indep, k_adj + 1)
-            from scipy.optimize import brentq
-            def _f(a):
-                return solver.solve_power(
-                    effect_size=f_eff, nobs=n_indep, alpha=a, k_groups=k_adj) - power
-            try:
-                if _f(1e-6) * _f(0.5) < 0:
-                    alpha_req = brentq(_f, 1e-6, 0.5)
-                else:
-                    alpha_req = 0.05
-            except Exception:
-                alpha_req = 0.05
+            alpha_req = _solve_rm_alpha(f_eff, k, m, rho, eps, n_adj, power)
         else:
             alpha_req = 0.5
         expl = (f"Required \u03b1 for RM-ANOVA with {k} groups, "
@@ -2840,7 +3006,9 @@ def _pack(mode, explanation, formula, summary_dict, *,
 def _compute_power_for_n(type_id, params, n, alpha):
     """Return power for *type_id* at sample size *n* and *alpha*.
 
-    Returns 0.0 on any error or non-finite result (NaN/Inf).
+    Returns NaN on unexpected exceptions so the power curve visibly shows
+    an undefined region (and surfaces a warning) instead of silently
+    plotting power = 0 (audit 2.4).
     """
     import math as _math
     from statsmodels.stats.power import (
@@ -2896,19 +3064,7 @@ def _compute_power_for_n(type_id, params, n, alpha):
         elif type_id == "logistic":
             k = params["k"]
             ev_rate, or_val = params["event_rate"], params["or"]
-            p1_log = (or_val * ev_rate) / (1 - ev_rate + or_val * ev_rate)
-            d_log = abs(p1_log - ev_rate)
-            p_bar = (ev_rate + p1_log) / 2
-            se = np.sqrt(2 * p_bar * (1 - p_bar))
-            d_eff = d_log / se if se > 0 else 0
-            n_eff = n * ev_rate * (1 - ev_rate)
-            if n_eff > 0 and d_eff > 0:
-                from scipy.stats import ncf as ncf_dist, f as f_dist
-                ncp = d_eff ** 2 * n_eff
-                f_crit = f_dist.ppf(1 - alpha, 1, n - k - 1)
-                if n - k - 1 > 0:
-                    return 1 - ncf_dist.cdf(f_crit, 1, n - k - 1, ncp)
-            return 0
+            return _logistic_power(k, ev_rate, or_val, n, alpha, alternative)
         elif type_id == "chisq":
             return GofChisquarePower().solve_power(
                 effect_size=params["effect_size"], nobs=n,
@@ -2935,34 +3091,26 @@ def _compute_power_for_n(type_id, params, n, alpha):
             z_val = ncp - norm.ppf(1 - alpha / 2)
             return float(norm.cdf(z_val))
         elif type_id == "equiv":
-            from statsmodels.stats.power import NormalIndPower as NIP
             margin = params["margin"]
             exp_diff = params.get("expected_diff", 0)
             sd = params.get("sd", 1.0)
-            d_e = margin - abs(exp_diff)
-            if d_e > 0:
-                es_e = d_e / sd
-                return NIP().solve_power(
-                    effect_size=es_e, nobs1=n, alpha=alpha,
-                    ratio=params.get("ratio", 1), alternative="larger")
-            return 0
+            ratio = params.get("ratio", 1.0)
+            n1 = max(n / (1 + ratio), 2) if ratio > 0 else n / 2
+            n2 = n - n1
+            if params.get("param_type") == "Proportion":
+                p1_eq = params.get("p1_eq", 0.5)
+                p2_eq = params.get("p2_eq", 0.5)
+                return _tost_power("Proportion", p1_eq - p2_eq, margin,
+                                   p1_eq, p2_eq, 1.0, n1, n2, alpha)
+            return _tost_power("Mean", exp_diff, margin, 0.0, 0.0, sd, n1, n2, alpha)
         elif type_id == "rm_anova":
-            from statsmodels.stats.power import FTestAnovaPower as FAP
             f_eff = params["effect_size"]
             k, m = params["k"], params["m"]
             rho, eps = params["rho"], params["epsilon"]
-            deff = (1 + (m - 1) * rho) / m
-            k_adj = max(int(np.ceil(k * eps)), 2)
-            n_cell = int(np.ceil(FAP().solve_power(
-                effect_size=f_eff, alpha=alpha, power=None, k_groups=k_adj)))
-            n_adj = int(np.ceil(n_cell * deff))
-            n_adj = max(n_adj, 2)
-            n_total = n_adj * k
-            # Compute power at this n_total
-            n_indep = n_total * eps / (m * deff * k_adj / k)
-            n_indep = max(n_indep, k_adj + 1)
-            return FAP().solve_power(
-                effect_size=f_eff, nobs=n_indep, alpha=alpha, k_groups=k_adj)
+            n_adj = n / k
+            if n_adj >= 2:
+                return _rm_power(f_eff, k, m, rho, eps, n_adj, alpha)
+            return 0
         elif type_id == "twoway_anova":
             from statsmodels.stats.power import FTestAnovaPower as FAP
             focus = params["focus"]
@@ -3113,7 +3261,7 @@ def _compute_power_for_n(type_id, params, n, alpha):
             return min(n / n_req, 1.0) if n_req > 0 else 0
         return 0
     except Exception:
-        return 0
+        return float("nan")
 
 
 # ── Power curve figure ───────────────────────────────────────────────────
@@ -3133,6 +3281,11 @@ def _power_curve_fig(type_id, params, n_total, alpha, power, alternative):
     fig = go.Figure()
     for a in alpha_levels:
         pv = [_compute_power_for_n(type_id, params, n, a) for n in n_range]
+        if all(v is None or (isinstance(v, float) and math.isnan(v)) for v in pv):
+            raise ValueError(
+                f"power is undefined across all sample sizes ({type_id!r}): check that "
+                "N satisfies the degrees-of-freedom requirements and variance estimates "
+                "are positive")
         is_sel = abs(a - alpha) < 1e-10
         fig.add_trace(go.Scatter(
             x=n_range.tolist(), y=pv, mode="lines",
@@ -3312,8 +3465,13 @@ def _sensitivity_table(type_id, params, alpha, power, alternative):
                 elif type_id in ("logrank", "cox") and "hr" in adj:
                     adj["hr"] = max(params["hr"] ** mult, 1.001)
                 elif type_id == "mcnemar":
-                    adj["p_b"] = max(min(params["p_b"] * mult, 0.99), 0.01)
-                    adj["p_c"] = max(min(params["p_c"] * mult, 0.99), 0.01)
+                    # Scale the discordance gap |pb - pc| (the effect size)
+                    # while keeping the total discordant rate pb + pc (the
+                    # variance driver) constant.
+                    S_disc = params["p_b"] + params["p_c"]
+                    gap = (params["p_b"] - params["p_c"]) * mult
+                    adj["p_b"] = max(min((S_disc + gap) / 2, 0.99), 0.01)
+                    adj["p_c"] = max(min((S_disc - gap) / 2, 0.99), 0.01)
                 elif type_id == "friedman" and "w" in adj:
                     adj["w"] = max(min(params["w"] * mult, 0.99), 0.01)
 
@@ -3367,14 +3525,7 @@ def _solve_sensitivity_n(type_id, params, alpha, power, alternative):
         elif type_id == "logistic":
             k = params["k"]
             ev_rate, or_val = params["event_rate"], params["or"]
-            p1_log = (or_val * ev_rate) / (1 - ev_rate + or_val * ev_rate)
-            d_log = abs(p1_log - ev_rate)
-            p_bar = (ev_rate + p1_log) / 2
-            se = np.sqrt(2 * p_bar * (1 - p_bar))
-            d_eff = d_log / se if se > 0 else 0
-            n_base = int(np.ceil(NormalIndPower().solve_power(
-                effect_size=d_eff, alpha=alpha, power=power, alternative=alternative)))
-            return max(n_base, 10 * k)
+            return _logistic_n_for_power(k, ev_rate, or_val, alpha, power, alternative)
         elif type_id == "chisq":
             return int(np.ceil(GofChisquarePower().solve_power(
                 effect_size=params["effect_size"], alpha=alpha,
@@ -3398,22 +3549,16 @@ def _solve_sensitivity_n(type_id, params, alpha, power, alternative):
             sd = params.get("sd", 1.0)
             d_e = margin - abs(exp_diff)
             if d_e > 0:
-                es_e = d_e / sd
-                n1 = int(np.ceil(NormalIndPower().solve_power(
-                    effect_size=es_e, alpha=alpha, power=power,
-                    ratio=params.get("ratio", 1), alternative="larger")))
-                return n1 + int(np.ceil(n1 * params.get("ratio", 1)))
+                n1 = _solve_tost_n("Mean", exp_diff, margin, 0.0, 0.0, sd,
+                                   alpha, power, params.get("ratio", 1))
+                if n1:
+                    return n1 + int(np.ceil(n1 * params.get("ratio", 1)))
         elif type_id == "rm_anova":
             f_eff = params["effect_size"]
             k, m = params["k"], params["m"]
             rho, eps = params["rho"], params["epsilon"]
-            deff = (1 + (m - 1) * rho) / m
-            k_adj = max(int(np.ceil(k * eps)), 2)
-            n_cell = int(np.ceil(FTestAnovaPower().solve_power(
-                effect_size=f_eff, alpha=alpha, power=power, k_groups=k_adj)))
-            n_adj = int(np.ceil(n_cell * deff))
-            n_adj = max(n_adj, 2)
-            return n_adj * k
+            n_adj = _solve_rm_n(f_eff, k, m, rho, eps, alpha, power)
+            return max(n_adj, 2) * k
         elif type_id == "twoway_anova":
             focus = params["focus"]
             if focus == "A":
@@ -3867,8 +4012,8 @@ def _post_process(res, type_id, params, alpha, power_val, alternative,
     try:
         fig = _power_curve_fig(type_id, params, n_total, alpha, power_val, alternative)
         res["blocks"].append(figure("Power Curve", fig))
-    except Exception:
-        pass
+    except Exception as exc:
+        res["blocks"].append(warning(f"Power curve could not be rendered: {exc}"))
 
     # ── Distribution plot ───────────────────────────────────────────────
     try:

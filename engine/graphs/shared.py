@@ -110,6 +110,33 @@ def _na(t, e):
     return np.array(ot), np.array(oh)
 
 
+def _km_ci(t, e, z=1.96):
+    """Pointwise 95% (by default) confidence band for a KM curve.
+
+    Uses Greenwood's variance estimator accumulated at each distinct event
+    time and a linear (S ± z·S·SE) interval clipped to [0, 1]. Returns step
+    arrays parallel to :func:`_km` — ``times`` plus matching ``upper`` and
+    ``lower`` bounds — so a band trace can reuse the same stair-stepped x.
+    """
+    df = pd.DataFrame({"t": t, "e": e}).sort_values("t")
+    ts = sorted(df["t"].unique())
+    s = 1.0
+    var = 0.0
+    ot, ou, ol = [0], [1.0], [1.0]
+    for ti in ts:
+        nr = (df["t"] >= ti).sum()
+        ne = df.loc[df["t"] == ti, "e"].sum()
+        if nr > 0 and ne > 0:
+            s *= 1 - ne / nr
+            if nr > ne:
+                var += ne / (nr * (nr - ne))
+        se = math.sqrt(var) if var > 0 else 0.0
+        ot.extend([ti, ti])
+        ou.extend([ou[-1], min(1.0, s + z * s * se)])
+        ol.extend([ol[-1], max(0.0, s - z * s * se)])
+    return np.array(ot), np.array(ou), np.array(ol)
+
+
 def _gen_meta_data(k, eff, het):
     np.random.seed(42)
     se = np.random.uniform(0.05, 0.5, k)

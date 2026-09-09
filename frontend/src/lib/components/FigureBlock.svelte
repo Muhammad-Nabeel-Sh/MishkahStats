@@ -217,8 +217,12 @@
   function exportHtml() {
     if (!el) return;
     try {
-      const data = JSON.stringify(block.plotly.data ?? []);
-      const layout = JSON.stringify(chartLayout() ?? {});
+      // JSON embedded into a <script> element must not emit a literal
+      // "</script" — escape "<" so untrusted dataset text cannot break out.
+      const jsonForScript = (o: unknown) =>
+        JSON.stringify(o).replace(/</g, "\\u003c");
+      const data = jsonForScript(block.plotly.data ?? []);
+      const layout = jsonForScript(chartLayout() ?? {});
       const html = `<!doctype html>
 <html lang="en">
 <head>

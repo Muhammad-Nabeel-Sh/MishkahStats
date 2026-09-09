@@ -75,7 +75,7 @@
 </script>
 
 <div class="shell">
-  <aside>
+  <aside role="navigation" aria-label="Primary">
     <div class="brand">
       <span class="brand-mark">
         <svg
@@ -103,6 +103,7 @@
           <button
             class:active={$currentPage === item.id}
             class="nav-btn"
+            aria-current={$currentPage === item.id ? "page" : undefined}
             onclick={() => currentPage.set(item.id)}
           >
             <span class="nav-icon" aria-hidden="true"

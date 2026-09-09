@@ -1,6 +1,7 @@
 <script lang="ts">
   import { addColumn, removeColumns, updateVariables } from "../api";
   import type { VariableInfo } from "../../types";
+  import { spreadsheetReload, variablesUpdated } from "../stores";
 
   let {
     datasetId,
@@ -34,7 +35,7 @@
       await updateVariables(datasetId, payload);
       edits = {};
       saved = true;
-      window.dispatchEvent(new CustomEvent("variables-updated"));
+      variablesUpdated.update((n) => n + 1);
     } catch (e) {
       error = String(e);
     } finally {
@@ -49,8 +50,8 @@
     try {
       await addColumn(datasetId, newVarName.trim(), newVarType);
       newVarName = "";
-      window.dispatchEvent(new CustomEvent("variables-updated"));
-      window.dispatchEvent(new CustomEvent("spreadsheet-reload"));
+      variablesUpdated.update((n) => n + 1);
+      spreadsheetReload.update((n) => n + 1);
     } catch (e) {
       error = String(e);
     } finally {
@@ -63,8 +64,8 @@
     error = "";
     try {
       await removeColumns(datasetId, [name]);
-      window.dispatchEvent(new CustomEvent("variables-updated"));
-      window.dispatchEvent(new CustomEvent("spreadsheet-reload"));
+      variablesUpdated.update((n) => n + 1);
+      spreadsheetReload.update((n) => n + 1);
     } catch (e) {
       error = String(e);
     } finally {

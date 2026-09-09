@@ -343,30 +343,39 @@ def explore_odds_risk(p: dict) -> dict:
     def _fmt_inf(v, nd=3):
         return "∞" if v == float("inf") else f"{v:.{nd}f}"
 
+    # RRR describes risk *reduction*; a negative value means exposure increased
+    # risk and must be reported as a Relative Risk Increase (RRI).
+    rri_val = -rrr_val if rrr_val < 0 else 0.0
+    rrr_label = "Relative Risk Increase (RRI)" if rrr_val < 0 else "Relative Risk Reduction (RRR)"
+
     cols = [{"name": "Measure", "type": "mixed"}, {"name": "Value", "type": "mixed"},
             {"name": "Formula", "type": "mixed"}]
     rows = [
         ["Odds Ratio (OR)", _fmt_inf(or_val), "odds(exposed) ÷ odds(unexposed)"],
         ["Relative Risk (RR)", _fmt_inf(rr_val), "risk(exposed) ÷ risk(unexposed)"],
         ["Absolute Risk Reduction (ARR)", f"{arr_val:.4f}", "risk(unexp) − risk(exp)"],
-        ["Relative Risk Reduction (RRR)", _fmt_inf(rrr_val), "ARR ÷ risk(unexp)"],
+        [rrr_label, _fmt_inf(rri_val if rrr_val < 0 else rrr_val), "ARR ÷ risk(unexp)"],
         ["Number Needed to Treat (NNT)", _fmt_inf(nnt_val, 1), "1 ÷ |ARR|"],
         ["Odds in exposed", _fmt_inf(odds_exp), "a ÷ b"],
         ["Odds in unexposed", _fmt_inf(odds_unexp), "c ÷ d"],
         ["Fisher's exact p", f"{p_fisher:.4f}", "2×2 exact test"],
     ]
+    rrr_sentence = ("**RRR = {0}** — proportion of risk reduced by exposure/treatment"
+                    if rrr_val >= 0 else
+                    "**RRI = {0}** — proportion by which exposure/treatment *increased* the risk")
     blocks = [
         info("**OR = {0}** — odds of outcome in exposed ÷ odds in unexposed\n\n"
              "**RR = {1}** — risk in exposed ÷ risk in unexposed\n\n"
              "**ARR = {2:.3f}** — absolute difference in risk (unexposed − exposed)\n\n"
-             "**RRR = {3}** — proportion of risk reduced by exposure/treatment\n\n"
+             + rrr_sentence + "\n\n"
              "**NNT = {4}** — number of patients one needs to treat for one to benefit\n\n"
              "**When to use OR vs RR:**\n"
              "- OR is used in case-control studies and logistic regression\n"
              "- RR is preferred in cohort studies and RCTs\n"
              "- OR ≈ RR when the outcome is rare (<10%)\n"
              "- OR exaggerates the effect when the outcome is common"
-             .format(_fmt_inf(or_val), _fmt_inf(rr_val), arr_val, _fmt_inf(rrr_val), _fmt_inf(nnt_val, 1))),
+             .format(_fmt_inf(or_val), _fmt_inf(rr_val), arr_val,
+                     _fmt_inf(rri_val if rrr_val < 0 else rrr_val), _fmt_inf(nnt_val, 1))),
         _df_to_table("2×2 Contingency Table", table_df),
         figure("Risk Comparison", fig),
         table("Effect Measures", cols, rows),
@@ -788,9 +797,12 @@ def explore_outliers(p: dict) -> dict:
         flags = scores > 3
         col_name = "|Z|"
     elif method == "Modified Z-score":
+        # Iglewicz–Hoaglin modified z-score, using the scaled MAD
+        # (1.4826 × median absolute deviation) as the robust SD estimate:
+        # M_i = 0.6745·(x − median)/MAD ≡ (x − median)/(1.4826·MAD).
         median = np.median(data)
-        mad = np.median(np.abs(data - median))
-        scores = 0.6745 * (data - median) / (mad if mad > 0 else 1)
+        mad = 1.4826 * np.median(np.abs(data - median))
+        scores = (data - median) / (mad if mad > 0 else 1.0)
         flags = np.abs(scores) > 3.5
         col_name = "M-Zscore"
     elif method.startswith("IQR (3×)"):

@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import {
     getDatasets,
     getSyntax,
@@ -22,6 +22,7 @@
   let datasets = $state<DatasetInfo[]>([]);
   let selectedTestId = $state<string | null>(null);
   let dialogOpen = $state(false);
+  let dialogEl = $state<HTMLDivElement | null>(null);
   let error = $state("");
   let expanded = $state<Record<string, boolean>>({});
 
@@ -195,11 +196,25 @@
     selectedTestId = null;
   }
 
-  function handleKeydown(e: KeyboardEvent) {
-    if (e.key === "Escape" && dialogOpen) {
-      closeDialog();
+  // Reliable Escape for both modals: a capture-phase window listener fires
+  // even when focus is inside the dialog and keystrokes are not re-targeted
+  // to the (non-focusable) backdrop. Focus moves into the dialog on open.
+  $effect(() => {
+    if (!dialogOpen && !funcsModalOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (dialogOpen) closeDialog();
+      else if (funcsModalOpen) closeFuncsModal();
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  });
+
+  $effect(() => {
+    if (dialogOpen) {
+      tick().then(() => dialogEl?.focus());
     }
-  }
+  });
 
   onMount(async () => {
     try {
@@ -346,9 +361,19 @@
       class="wf-section"
       style="--accent: {colors.accent}; --bg: {colors.bg}; --border-c: {colors.border};"
     >
-      <!-- svelte-ignore a11y_click_events_have_key_events -->
-      <!-- svelte-ignore a11y_no_static_element_interactions -->
-      <div class="wf-header" onclick={() => toggle(main)}>
+      <div
+        class="wf-header"
+        role="button"
+        tabindex="0"
+        aria-expanded={isExpanded}
+        onclick={() => toggle(main)}
+        onkeydown={(e) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            toggle(main);
+          }
+        }}
+      >
         <div class="wf-badge" style="background: {colors.accent};">
           {step || ""}
         </div>
@@ -517,8 +542,9 @@
 
 {#if dialogOpen && selectedTestId && $activeDatasetId}
   <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
-  <div class="dialog-backdrop" onclick={closeDialog} onkeydown={handleKeydown}>
+  <div class="dialog-backdrop" onclick={closeDialog}>
     <div
+      bind:this={dialogEl}
       class="dialog-modal"
       role="dialog"
       aria-modal="true"
@@ -557,9 +583,6 @@
   <div
     class="dialog-backdrop"
     onclick={closeFuncsModal}
-    onkeydown={(e) => {
-      if (e.key === "Escape") closeFuncsModal();
-    }}
   >
     <div
       class="dialog-modal"

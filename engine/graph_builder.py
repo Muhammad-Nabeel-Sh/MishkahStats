@@ -108,6 +108,91 @@ def _format_ticks(fig, axis, fmt):
     (fig.update_xaxes if axis == "x" else fig.update_yaxes)(tickformat=tickformat, ticksuffix=ticksuffix)
 
 
+def _nice_ticks(lo, hi, n=6):
+    """Return ~``n`` 'nice' numbers spanning ``[lo, hi]`` inclusive."""
+    if lo >= hi or not (np.isfinite(lo) and np.isfinite(hi)):
+        return [lo]
+    raw = (hi - lo) / max(n, 1)
+    mag = 10.0 ** np.floor(np.log10(raw)) if raw > 0 else 1.0
+    step = mag
+    for m in (1.0, 2.0, 2.5, 5.0, 10.0):
+        if m * mag >= raw:
+            step = m * mag
+            break
+    start = np.floor(lo / step) * step
+    ticks = []
+    v = start
+    while v <= hi + step * 0.5 and len(ticks) < 25:
+        if v >= lo - step * 1e-6:
+            ticks.append(v)
+        v += step
+    return [float(t) for t in ticks]
+
+
+_TRANSFORMABLE_TRACES = {"scatter", "scattergl", "line", "scatterpolar", "bar"}
+
+
+def _apply_custom_axis_scale(fig, axis, scale):
+    """Apply a non-native data transform ('ln' / 'square root') to an axis.
+
+    Plotly only ships ``'log'``/``'linear'`` axis types, so these two options
+    are implemented by transforming the numeric trace coordinates in place and
+    pinning the axis to a linear scale whose tick *positions* are the
+    transformed nice values while the *labels* keep the original data units.
+    Traces without numeric coordinates (heatmaps, pies, box plots, …) are
+    left untouched and the transform is a graceful no-op for them.
+    """
+    if scale not in ("ln", "square root"):
+        return
+    transform = np.log if scale == "ln" else np.sqrt
+    domain = []
+    for tr in fig.data:
+        if getattr(tr, "type", "") not in _TRANSFORMABLE_TRACES:
+            continue
+        try:
+            arr = np.asarray(getattr(tr, axis), dtype=float)
+        except (TypeError, ValueError):
+            continue
+        if arr.size:
+            domain.append(arr[np.isfinite(arr)])
+    if not domain:
+        return
+    merged = np.concatenate(domain)
+    merged = merged[merged > 0] if scale == "ln" else merged[merged >= 0]
+    if merged.size == 0:
+        return
+    lo, hi = float(merged.min()), float(merged.max())
+
+    for tr in fig.data:
+        if getattr(tr, "type", "") not in _TRANSFORMABLE_TRACES:
+            continue
+        try:
+            arr = np.asarray(getattr(tr, axis), dtype=float)
+        except (TypeError, ValueError):
+            continue
+        if not arr.size:
+            continue
+        out = np.full_like(arr, np.nan)
+        ok = arr > 0 if scale == "ln" else arr >= 0
+        out[ok] = transform(arr[ok])
+        if axis == "x":
+            tr.x = out
+        else:
+            tr.y = out
+
+    ticks = _nice_ticks(lo, hi)
+    tpos, ttext = [], []
+    for t in ticks:
+        ok = t > 0 if scale == "ln" else t >= 0
+        if ok:
+            tpos.append(float(transform(t)))
+            ttext.append(f"{t:g}")
+    if tpos:
+        (fig.update_xaxes if axis == "x" else fig.update_yaxes)(
+            type="linear", tickvals=tpos, ticktext=ttext
+        )
+
+
 def _apply_series_formatting(fig, opts):
     """Apply per-series formatting overrides (colors)."""
     colors = opts.get("fmt_series_colors", {})
@@ -266,7 +351,7 @@ def _make_chart(df: pd.DataFrame, graph_type: str, mapping: dict, opts: dict) ->
     try:
         if graph_type == "Scatter Plot":
             fig = px.scatter(df, x=x_col, y=y_col, color=color_col, facet_col=facet_col,
-                             size=size_col, trendline="ols" if opts.get("regression_line") else None,
+                             size=size_col,
                              opacity=0.8, color_discrete_sequence=palette)
         elif graph_type == "Line Plot":
             fig = px.line(df, x=x_col, y=y_col, color=color_col, facet_col=facet_col,
@@ -359,7 +444,14 @@ def _make_chart(df: pd.DataFrame, graph_type: str, mapping: dict, opts: dict) ->
             fig = px.density_contour(df, x=x_col, y=y_col, color=color_col, facet_col=facet_col,
                                      color_discrete_sequence=palette)
         elif graph_type == "Area Chart":
-            fig = px.area(df, x=x_col, y=y_col, color=color_col, facet_col=facet_col,
+            # px.area draws each series in row order; unsorted x produces
+            # zig-zag fill between out-of-order points, so reorder first.
+            area_df = df
+            if x_col and y_col:
+                may_sort = pd.api.types.is_numeric_dtype(df[x_col]) or pd.api.types.is_datetime64_any_dtype(df[x_col])
+                if may_sort:
+                    area_df = df.sort_values(x_col, kind="stable")
+            fig = px.area(area_df, x=x_col, y=y_col, color=color_col, facet_col=facet_col,
                           line_shape=opts.get("line_shape", "linear"), color_discrete_sequence=palette)
         elif graph_type == "Pie Chart":
             if y_col:
@@ -367,7 +459,7 @@ def _make_chart(df: pd.DataFrame, graph_type: str, mapping: dict, opts: dict) ->
                 fig = px.pie(vals, names=x_col, values=y_col, color_discrete_sequence=palette,
                              hole=opts.get("donut_hole", 0.0))
             else:
-                counts = df[x_col].value_counts().reset_index()
+                counts = df[x_col].value_counts().rename("count").reset_index()
                 counts.columns = [x_col, "count"]
                 fig = px.pie(counts, names=x_col, values="count", color_discrete_sequence=palette,
                              hole=opts.get("donut_hole", 0.0))
@@ -404,7 +496,11 @@ def _make_chart(df: pd.DataFrame, graph_type: str, mapping: dict, opts: dict) ->
                                 text_auto=".2f", aspect="auto", zmin=-1, zmax=1)
         elif graph_type == "Q-Q Plot":
             vals = df[x_col].dropna().values
-            theoretical = scipy_stats.norm.ppf(np.linspace(0.01, 0.99, len(vals)), vals.mean(), vals.std())
+            n = len(vals)
+            # Hazen plotting positions (i - 0.5)/n retain the distribution
+            # tails instead of truncating at the 1st/99th percentiles.
+            probs = (np.arange(1, n + 1) - 0.5) / n
+            theoretical = scipy_stats.norm.ppf(probs, vals.mean(), vals.std())
             sorted_vals = np.sort(vals)
             r, _ = scipy_stats.pearsonr(theoretical, sorted_vals)
             fig = go.Figure()
@@ -434,8 +530,9 @@ def _make_chart(df: pd.DataFrame, graph_type: str, mapping: dict, opts: dict) ->
                                          marker=dict(size=10, color=palette[0] if palette else "#4C78A8"),
                                          error_x=dict(type="data", array=err.values, visible=True)))
             else:
-                agg2 = df[x_col].value_counts().reset_index()
-                fig = px.scatter(agg2, x=agg2.columns[1], y=agg2.columns[0], color_discrete_sequence=palette)
+                agg2 = df[x_col].value_counts().rename("count").reset_index()
+                agg2.columns = [x_col, "count"]
+                fig = px.scatter(agg2, x=agg2["count"], y=agg2[x_col], color_discrete_sequence=palette)
         elif graph_type == "Ridgeline Plot":
             if color_col:
                 groups = df.groupby(color_col)
@@ -518,7 +615,7 @@ def _make_chart(df: pd.DataFrame, graph_type: str, mapping: dict, opts: dict) ->
                 agg2 = df.groupby(x_col)[y_col].sum().reset_index()
                 agg2.columns = [x_col, "value"]
             else:
-                agg2 = df[x_col].value_counts().reset_index()
+                agg2 = df[x_col].value_counts().rename("count").reset_index()
                 agg2.columns = [x_col, "value"]
             agg2 = agg2.sort_values("value", ascending=False).reset_index(drop=True)
             agg2["cum_pct"] = agg2["value"].cumsum() / agg2["value"].sum() * 100
@@ -760,8 +857,10 @@ def _make_chart(df: pd.DataFrame, graph_type: str, mapping: dict, opts: dict) ->
     xs, ys = opts.get("x_scale"), opts.get("y_scale")
     if xs == "log": fig.update_xaxes(type="log")
     elif xs == "reversed": fig.update_xaxes(autorange="reversed")
+    elif xs in ("ln", "square root"): _apply_custom_axis_scale(fig, "x", xs)
     if ys == "log": fig.update_yaxes(type="log")
     elif ys == "reversed": fig.update_yaxes(autorange="reversed")
+    elif ys in ("ln", "square root"): _apply_custom_axis_scale(fig, "y", ys)
 
     _format_ticks(fig, "x", opts.get("x_tick_format", "none"))
     _format_ticks(fig, "y", opts.get("y_tick_format", "none"))
@@ -790,26 +889,71 @@ def _make_chart(df: pd.DataFrame, graph_type: str, mapping: dict, opts: dict) ->
 
     # ---- Overlays ----
     if opts.get("error_bars") and y_col and graph_type in ("Scatter Plot", "Line Plot", "Bar Chart", "Dot Plot"):
-        y_vals = df[y_col].dropna()
+        eb_type = opts.get("eb_type", "SE")
+        eb_dir = opts.get("eb_direction", "both")
+        sym = eb_dir == "both"
+
+        # Per-group error: compute SE/SD/CI separately for every x-axis
+        # category from the observations in *that* category. Applying one
+        # global variance to all bars/points (the old behaviour) is
+        # statistically invalid.
+        err_by_x: dict = {}
+        if df is not None and x_col and y_col in df.columns:
+            eff = df.dropna(subset=[y_col])
+            try:
+                for key, grp in eff.groupby(x_col, sort=False):
+                    ys = grp[y_col].dropna()
+                    if len(ys) < 2:
+                        err_by_x[key] = None  # insufficient data → fall back
+                        continue
+                    sd = float(ys.std())
+                    if eb_type == "SE":
+                        e = sd / np.sqrt(len(ys))
+                    elif eb_type == "SD":
+                        e = sd
+                    else:
+                        e = sd / np.sqrt(len(ys)) * scipy_stats.t.ppf(0.975, len(ys) - 1)
+                    err_by_x[key] = float(e)
+            except Exception:
+                err_by_x = {}
+
+        # Global estimate, kept only as a fallback for categories with a
+        # single observation (no within-group variance is estimable).
+        y_vals = df[y_col].dropna() if df is not None else pd.Series(dtype=float)
+        global_err = None
         if len(y_vals) > 1:
-            eb_type = opts.get("eb_type", "SE")
             if eb_type == "SE":
-                err = y_vals.std() / np.sqrt(len(y_vals))
+                global_err = float(y_vals.std() / np.sqrt(len(y_vals)))
             elif eb_type == "SD":
-                err = y_vals.std()
+                global_err = float(y_vals.std())
             else:
-                err = y_vals.std() / np.sqrt(len(y_vals)) * scipy_stats.t.ppf(0.975, len(y_vals) - 1)
-            eb_dir = opts.get("eb_direction", "both")
-            sym = eb_dir == "both"
-            upd = dict(type="data", array=[err] * len(y_vals), visible=True,
-                       symmetric=sym, width=opts.get("eb_cap", 8))
-            if eb_dir == "plus":
-                upd["arrayminus"] = [0] * len(y_vals)
-            elif eb_dir == "minus":
-                upd["array"] = [0] * len(y_vals)
-                upd["arrayminus"] = [err] * len(y_vals)
-            fig.update_traces(error_y=upd, selector=dict(type='bar'))
-            fig.update_traces(error_y=upd, selector=dict(type='scatter'))
+                global_err = float(y_vals.std() / np.sqrt(len(y_vals)) * scipy_stats.t.ppf(0.975, len(y_vals) - 1))
+
+        def _per_point_errors(xs):
+            out = []
+            for key in xs:
+                try:
+                    e = err_by_x.get(key)
+                except Exception:
+                    e = None
+                out.append(e if e is not None else (global_err if global_err is not None else 0.0))
+            return out
+
+        for trace in fig.data:
+            try:
+                if trace.x is None or trace.y is None or not len(list(trace.y)):
+                    continue
+                errs = _per_point_errors(list(trace.x))
+                upd = dict(type="data", array=errs, visible=True,
+                           symmetric=sym, width=opts.get("eb_cap", 8))
+                if eb_dir == "plus":
+                    upd["arrayminus"] = [0.0] * len(errs)
+                elif eb_dir == "minus":
+                    upd["array"] = [0.0] * len(errs)
+                    upd["arrayminus"] = errs
+                trace.update(error_y=upd)
+            except Exception:
+                continue
 
     if opts.get("regression_line") and graph_type == "Scatter Plot" and x_col and y_col:
         clean = df[[x_col, y_col]].dropna()

@@ -26,6 +26,7 @@ from analyzer import analyze, list_tests
 from calculators import calculate, get_spec, list_calculators
 from datasets import DatasetManager
 from finder import find_matching_tests, get_catalog, get_conditional
+from results import _sanitize_nan
 
 
 def create_app(data_dir=None, legacy_dir=None) -> FastAPI:
@@ -275,6 +276,8 @@ def create_app(data_dir=None, legacy_dir=None) -> FastAPI:
         job = _JOBS.get(job_id)
         if job is None:
             raise HTTPException(status_code=404, detail="Unknown job")
+        if job.get("result"):
+            job["result"] = _sanitize_nan(job["result"])
         return job
 
     @app.post("/api/jobs")
@@ -496,7 +499,7 @@ def create_app(data_dir=None, legacy_dir=None) -> FastAPI:
             raise HTTPException(status_code=400, detail="test_id and dataset_id are required")
         if spec.get("async"):
             return create_job(spec)
-        return analyze(test_id, dataset_id, params, app.state.datasets)
+        return _sanitize_nan(analyze(test_id, dataset_id, params, app.state.datasets))
 
     # ── Graph Explorer (pre-built teaching graphs) ──────────────────────────
 
@@ -594,7 +597,7 @@ def create_job(spec: dict) -> dict:
                 spec.get("params") or {},
                 _jobs_datasets,
             )
-            _JOBS[job_id] = {"status": "done", "result": result, "error": None}
+            _JOBS[job_id] = {"status": "done", "result": _sanitize_nan(result), "error": None}
         except Exception as exc:  # pragma: no cover
             _JOBS[job_id] = {"status": "error", "result": None, "error": str(exc)}
 

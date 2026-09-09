@@ -9,3 +9,5 @@ pyarrow>=18
 python-multipart>=0.0.20
 pyreadstat>=1.2
 openpyxl>=3.1
+statsmodels>=0.14
+scikit-learn>=1.5

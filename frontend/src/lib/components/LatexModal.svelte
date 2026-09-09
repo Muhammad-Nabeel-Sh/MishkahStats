@@ -112,6 +112,12 @@
       <div class="latex-modal-header">
         <span class="latex-grip" aria-hidden="true">⠿</span>
         <span class="latex-title">LaTeX</span>
+        <button
+          class="latex-close"
+          onclick={closeModal}
+          title="Close (Esc)"
+          aria-label="Close LaTeX modal"
+        >✕</button>
       </div>
       <div class="latex-modal-body">{@html modalHtml}</div>
       <div class="latex-src-row">

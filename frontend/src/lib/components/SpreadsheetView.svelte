@@ -5,6 +5,7 @@
   import UniverPresetSheetsCoreEnUS from "@univerjs/preset-sheets-core/locales/en-US";
   import "@univerjs/preset-sheets-core/lib/index.css";
   import { getWindow, replaceDataset, updateCells } from "../api";
+  import { datasetEdited, spreadsheetReload } from "../stores";
 
   let { datasetId }: { datasetId: string } = $props();
 
@@ -31,6 +32,7 @@
   let structTimer: ReturnType<typeof setTimeout> | null = null;
   let sheetRows = 0;
   let sheetCols = 0;
+  const disposers: (() => void)[] = [];
   const OFFSET = 0;
   const WINDOW_LIMIT = 100000;
 
@@ -50,7 +52,6 @@
       }));
       subscribeEdits();
       loadDataset();
-      window.addEventListener("spreadsheet-reload", onReloadEvent);
       // Capture phase: fires even if the editor stops propagation on bubble.
       window.addEventListener("keydown", onKeydown, true);
     } catch (e) {
@@ -61,9 +62,19 @@
   onDestroy(() => {
     if (saveTimer) clearTimeout(saveTimer);
     if (structTimer) clearTimeout(structTimer);
-    window.removeEventListener("spreadsheet-reload", onReloadEvent);
     window.removeEventListener("keydown", onKeydown, true);
+    for (const d of disposers) {
+      try {
+        d();
+      } catch {
+        /* ignore */
+      }
+    }
     univer?.dispose();
+  });
+
+  $effect(() => {
+    if ($spreadsheetReload > 0) loadDataset();
   });
 
   function onKeydown(e: KeyboardEvent) {
@@ -74,10 +85,6 @@
     } else if (e.key === "Escape" && fullscreen) {
       fullscreen = false;
     }
-  }
-
-  function onReloadEvent() {
-    if (datasetId) loadDataset();
   }
 
   $effect(() => {
@@ -133,7 +140,8 @@
 
   function subscribeEdits() {
     dbg = "listeners attached";
-    univerAPI.addEvent(univerAPI.Event.SheetValueChanged, (params: any) => {
+    disposers.push(
+      univerAPI.addEvent(univerAPI.Event.SheetValueChanged, (params: any) => {
       const { effectedRanges, payload } = params;
       const matrix = payload?.value ?? {};
       let structural = false;
@@ -174,10 +182,12 @@
         if (saveTimer) clearTimeout(saveTimer);
         saveTimer = setTimeout(saveEdits, 900);
       }
-    });
+    }),
+    );
 
     // Toolbar/context-menu structural commands (insert/delete column/row).
-    univerAPI.onCommandExecuted((cmd: any) => {
+    disposers.push(
+      univerAPI.onCommandExecuted((cmd: any) => {
       const id: string = cmd?.id ?? "";
       if (/insert-col/.test(id)) {
         console.log("[sheet] structural:", id);
@@ -200,7 +210,8 @@
         notice = "Structure changed — syncing…";
         scheduleFullSync();
       }
-    });
+      }),
+    );
   }
 
   function scheduleFullSync() {
@@ -236,7 +247,7 @@
       loadedRows = meta.n;
       dbg = `synced at ${new Date().toLocaleTimeString()}`;
       notice = `Structure synced to dataset (${meta.n} rows × ${meta.variables.length} columns).`;
-      window.dispatchEvent(new CustomEvent("dataset-edited"));
+      datasetEdited.update((n) => n + 1);
     } catch (e) {
       console.error("[sheet] fullSync failed", e);
       error = String(e);
@@ -255,7 +266,7 @@
         error = `Some edits failed:\n${res.errors.slice(0, 8).join("\n")}`;
       } else {
         notice = `${res.updated} cell(s) saved to dataset.`;
-        window.dispatchEvent(new CustomEvent("dataset-edited"));
+        datasetEdited.update((n) => n + 1);
       }
     } catch (e) {
       error = String(e);

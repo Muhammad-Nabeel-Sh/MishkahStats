@@ -5,6 +5,7 @@
 use std::io::{BufRead, BufReader};
 use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 use serde::Serialize;
 use tauri::{Manager, State};
@@ -22,8 +23,24 @@ struct EngineState {
 }
 
 fn engine_dir() -> String {
-    // desktop/src-tauri -> desktop -> StatisticsDesktop -> engine
-    format!("{}/../../engine", env!("CARGO_MANIFEST_DIR"))
+    // Production/packaged builds: the operator (or wrapper) points the engine
+    // at the bundled Python runtime/resources via STATISTICS_ENGINE_DIR.
+    // It must never be resolved from CARGO_MANIFEST_DIR at runtime in a
+    // packaged build, so that compile-time path is only a dev fallback.
+    if let Ok(dir) = std::env::var("STATISTICS_ENGINE_DIR") {
+        if !dir.trim().is_empty() {
+            return dir;
+        }
+    }
+    // Dev fallback: desktop/src-tauri -> desktop -> StatisticsDesktop -> engine
+    let dev = format!("{}/../../engine", env!("CARGO_MANIFEST_DIR"));
+    let dev = std::path::Path::new(&dev);
+    if dev.is_dir() {
+        dev.to_string_lossy().into_owned()
+    } else {
+        // Last resort: a relative "engine" folder next to the binary.
+        "engine".to_string()
+    }
 }
 
 fn python_exe() -> String {
@@ -31,7 +48,14 @@ fn python_exe() -> String {
     if std::path::Path::new(&venv).exists() {
         venv
     } else {
-        "python".to_string()
+        let bin = format!("{}/bin/python", engine_dir());
+        if std::path::Path::new(&bin).exists() {
+            bin
+        } else {
+            // Fall back to whatever `python` is on PATH (macOS/Linux venv, or
+            // a system interpreter for packaged builds).
+            "python".to_string()
+        }
     }
 }
 
@@ -51,14 +75,29 @@ fn spawn_engine() -> Result<(Child, EngineConfig), String> {
     let mut reader = BufReader::new(stdout);
     let mut line = String::new();
 
-    // Engine prints ENGINE_PORT=<port> first.
-    for _ in 0..100 {
+    // Engine prints ENGINE_PORT=<port> first. Give up fast if the child dies
+    // (e.g., missing dependency) instead of hanging on an empty stdout.
+    let start = Instant::now();
+    let timeout = Duration::from_secs(30);
+    loop {
+        if start.elapsed() > timeout {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err("timed out waiting for the engine to announce a port".to_string());
+        }
+        match child.try_wait() {
+            Ok(Some(status)) => {
+                return Err(format!("engine exited before announcing a port (status {status})"))
+            }
+            Ok(None) => {}
+            Err(e) => return Err(format!("failed polling engine status: {e}")),
+        }
         line.clear();
         let n = reader
             .read_line(&mut line)
             .map_err(|e| format!("failed reading engine stdout: {e}"))?;
         if n == 0 {
-            break;
+            break; // stdout closed (engine died or never wrote a port line)
         }
         if let Some(port) = line.trim().strip_prefix("ENGINE_PORT=") {
             return Ok((
@@ -126,6 +165,19 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![engine_config])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .build(tauri::generate_context!())
+        .expect("error while building tauri application")
+        .run(|app_handle, event| {
+            // Kill the engine sidecar when the shell exits so no orphan python
+            // process keeps the port / DuckDB lock held.
+            if matches!(event, tauri::RunEvent::Exit) {
+                if let Some(state) = app_handle.try_state::<EngineState>() {
+                    if let Some(child) = state.child.lock().unwrap().take() {
+                        let mut child = child;
+                        let _ = child.kill();
+                        let _ = child.wait();
+                    }
+                }
+            }
+        });
 }

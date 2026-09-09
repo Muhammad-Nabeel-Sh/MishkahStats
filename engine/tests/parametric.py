@@ -53,6 +53,7 @@ def _ttest_stats(g1: np.ndarray, g2: np.ndarray, alpha: float, tails: str) -> di
 
     pooled_sd = np.sqrt(((n1 - 1) * sd1**2 + (n2 - 1) * sd2**2) / (n1 + n2 - 2))
     cohens_d = diff / pooled_sd if pooled_sd > 0 else np.nan
+    hedges_g = _hedges_g(cohens_d, n1, n2) if np.isfinite(cohens_d) else np.nan
     levene = sps.levene(g1, g2, center="mean")
 
     return {
@@ -63,7 +64,8 @@ def _ttest_stats(g1: np.ndarray, g2: np.ndarray, alpha: float, tails: str) -> di
         "se_student": se_student, "se_welch": se_welch,
         "ci_low_student": ci_low_student, "ci_high_student": ci_high_student,
         "ci_low_welch": ci_low_welch, "ci_high_welch": ci_high_welch,
-        "cohens_d": cohens_d, "levene_stat": levene.statistic, "levene_p": levene.pvalue,
+        "cohens_d": cohens_d, "hedges_g": hedges_g,
+        "levene_stat": levene.statistic, "levene_p": levene.pvalue,
     }
 
 
@@ -172,11 +174,12 @@ def independent_ttest(
         table(
             "Effect Size & Assumption Check",
             [
-                {"name": "Statistic", "type": "str"},
+{"name": "Statistic", "type": "str"},
                 {"name": "Value", "type": "str"},
             ],
             [
-                ["Cohen's d (pooled SD)", f"{s['cohens_d']:.3f}"],
+                ["Cohen's d (pooled SD)", f"{s['cohens_d']:.3f}" if np.isfinite(s["cohens_d"]) else "—"],
+                ["Hedges' g (unbiased)", f"{s['hedges_g']:.3f}" if np.isfinite(s["hedges_g"]) else "—"],
                 ["Effect size interpretation", _cohens_d_label(s["cohens_d"])],
                 ["Levene's F", f"{s['levene_stat']:.3f}"],
                 ["Levene's p", format_p_value(s["levene_p"])],

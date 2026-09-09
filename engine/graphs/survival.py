@@ -13,7 +13,7 @@ import numpy as np
 import plotly.graph_objects as go
 from scipy import stats
 
-from .shared import finalize_figure, _gen_surv_data, _km, _na
+from .shared import finalize_figure, _gen_surv_data, _km, _km_ci, _na
 
 
 def _spec(graph_id, render_fn, controls, help_):
@@ -28,6 +28,12 @@ def _num(controls, name, default):
 def _opt(controls, name, default):
     v = controls.get(name)
     return default if v in (None, "") else v
+
+
+def _hex_to_rgba(hex_color, alpha=0.18):
+    h = hex_color.lstrip("#")
+    r, g, b = (int(h[i:i + 2], 16) for i in (0, 2, 4))
+    return f"rgba({r},{g},{b},{alpha})"
 
 
 # =========================
@@ -45,6 +51,23 @@ def kaplan_meier_graph(controls, dataset=None):
     for grp, name, color in [(0, "Control", "#4C78A8"), (1, "Treatment", "#E45756")]:
         mask = g == grp
         tt, ss = _km(t[mask], e[mask])
+        if show_ci:
+            bt, up, lo = _km_ci(t[mask], e[mask])
+            x_band = np.concatenate([bt, bt[::-1]])
+            y_band = np.concatenate([up, lo[::-1]])
+            fig.add_trace(
+                go.Scatter(
+                    x=x_band,
+                    y=y_band,
+                    fill="toself",
+                    fillcolor=_hex_to_rgba(color),
+                    line=dict(width=0),
+                    name=f"{name} 95% CI",
+                    legendgroup=name,
+                    showlegend=False,
+                    hoverinfo="skip",
+                )
+            )
         fig.add_trace(
             go.Scatter(
                 x=tt,
