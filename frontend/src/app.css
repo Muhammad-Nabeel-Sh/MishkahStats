@@ -205,25 +205,23 @@ button.ghost:hover {
 }
 
 button.danger {
-  background: rgba(255, 75, 75, 0.12);
-  border: 1px solid rgba(200, 32, 32, 0.4);
-  color: #ff7b7b;
+  background: rgba(231, 33, 69, 0.8);
+  border-color: rgba(244, 129, 129, 0.35);
+  color: #ffffff;
 }
 
 button.danger:hover {
-  background: rgba(255, 75, 75, 0.22);
-  color: #ff9a9a;
+  background: rgba(171, 6, 36, 0.8);
 }
 
 button.secondary.danger {
-  background: rgba(255, 75, 75, 0.1);
-  border-color: rgba(255, 75, 75, 0.35);
-  color: #ff8d8d;
+  background: rgba(231, 33, 69, 0.8);
+  border-color: rgba(244, 129, 129, 0.35);
+  color: #ffffff;
 }
 
 button.secondary.danger:hover {
-  background: rgba(255, 75, 75, 0.2);
-  color: #ffb0b0;
+ background: rgba(171, 6, 36, 0.8);
 }
 
 label {
