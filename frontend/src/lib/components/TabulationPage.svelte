@@ -1856,7 +1856,7 @@
   }
   .dataset-badge {
     font-size: 11px;
-    opacity: 0.6;
+    opacity: 0.85;
   }
   .dataset-select {
     display: flex;
@@ -1876,7 +1876,7 @@
     background: rgba(255, 255, 255, 0.04);
     color: inherit;
     cursor: pointer;
-    opacity: 0.7;
+    opacity: 0.85;
     transition: all 0.15s;
   }
   .mode-btn:hover {
@@ -1919,7 +1919,7 @@
     color: inherit;
     font-size: 12px;
     cursor: pointer;
-    opacity: 0.7;
+    opacity: 0.85;
     transition: all 0.15s;
   }
   .section-item:hover {
@@ -1950,7 +1950,7 @@
     color: inherit;
     font-size: 11.5px;
     cursor: pointer;
-    opacity: 0.65;
+    opacity: 0.8;
     transition: all 0.15s;
   }
   .sub-item:hover {
@@ -2064,7 +2064,7 @@
   .hint {
     margin-top: 10px;
     font-size: 11px;
-    opacity: 0.6;
+    opacity: 0.8;
     line-height: 1.4;
   }
   .error-msg {

@@ -1056,7 +1056,7 @@ fig_dict.show()`;
     gap: 8px;
   }
   .opt-title {
-    font-size: 10px;
+    font-size: 11px;
     text-transform: uppercase;
     letter-spacing: 0.1em;
     color: var(--muted);

@@ -10,6 +10,61 @@
   let collapsed = $state<Record<string, boolean>>({});
   let copyOpen = $state<Record<string, boolean>>({});
 
+  // Two-step remove confirmation (second click within 5 s performs it).
+  let confirmRemoveId = $state<string | null>(null);
+  let confirmRemoveTimer: ReturnType<typeof setTimeout> | null = null;
+
+  function requestRemove(entryId: string) {
+    if (confirmRemoveId === entryId) {
+      if (confirmRemoveTimer) clearTimeout(confirmRemoveTimer);
+      confirmRemoveTimer = null;
+      confirmRemoveId = null;
+      runs.update((r) => r.filter((x) => x.id !== entryId));
+      return;
+    }
+    confirmRemoveId = entryId;
+    if (confirmRemoveTimer) clearTimeout(confirmRemoveTimer);
+    confirmRemoveTimer = setTimeout(() => (confirmRemoveId = null), 5000);
+  }
+
+  function cancelConfirmRemove() {
+    if (confirmRemoveTimer) clearTimeout(confirmRemoveTimer);
+    confirmRemoveTimer = null;
+    confirmRemoveId = null;
+  }
+
+  $effect(() => {
+    const anyOpen = Object.values(copyOpen).some(Boolean);
+    if (!anyOpen) return;
+    const closeAll = () => {
+      for (const k of Object.keys(copyOpen)) copyOpen[k] = false;
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") closeAll();
+    };
+    const onDown = (e: PointerEvent) => {
+      const t = e.target as Element | null;
+      if (t && t.closest?.(".copy-dropdown")) return;
+      closeAll();
+    };
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", onDown);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("pointerdown", onDown);
+    };
+  });
+
+  $effect(() => {
+    if (confirmRemoveId) {
+      const onKey = (e: KeyboardEvent) => {
+        if (e.key === "Escape") cancelConfirmRemove();
+      };
+      window.addEventListener("keydown", onKey, true);
+      return () => window.removeEventListener("keydown", onKey, true);
+    }
+  });
+
   function formatCell(value: string | number | null | undefined, col: Column | undefined): string {
     if (value == null) return "";
     if (typeof value === "string") return value;
@@ -18,7 +73,16 @@
     if (col?.type === "int") return String(Math.round(value));
     const fmt = col?.format ?? ".3f";
     const match = fmt.match(/\.(\d+)f/);
-    if (match) return value.toFixed(parseInt(match[1], 10));
+    if (match) {
+      const digits = parseInt(match[1], 10);
+      const isP = /^(p|p-?value|p_?value|sig\.?|asymp\. sig\.?|significance)$/i.test(
+        (col?.name ?? "").trim(),
+      );
+      if (isP && value > 0 && value < 10 ** -digits) {
+        return `< ${(10 ** -digits).toFixed(digits)}`;
+      }
+      return value.toFixed(digits);
+    }
     return String(value);
   }
 
@@ -207,10 +271,10 @@
               {collapsed[entry.id] ? "Expand" : "Collapse"}
             </button>
             <button
-              class="ghost small"
-              onclick={() => runs.update((r) => r.filter((x) => x.id !== entry.id))}
+              class="ghost small {confirmRemoveId === entry.id ? 'danger' : ''}"
+              onclick={() => requestRemove(entry.id)}
             >
-              Remove
+              {confirmRemoveId === entry.id ? "Confirm remove?" : "Remove"}
             </button>
           </div>
 
@@ -238,10 +302,11 @@
                     </div>
                   </div>
                   <table class="block-table">
+                    <caption class="sr-only">{b.title}</caption>
                     <thead>
                       <tr>
                         {#each b.columns as c (c.name)}
-                          <th><InlineText text={c.name} /></th>
+                          <th scope="col"><InlineText text={c.name} /></th>
                         {/each}
                       </tr>
                     </thead>
@@ -290,6 +355,17 @@
 {/if}
 
 <style>
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+  }
   .output-layout {
     display: flex;
     gap: 18px;

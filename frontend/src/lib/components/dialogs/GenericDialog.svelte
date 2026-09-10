@@ -22,6 +22,8 @@
   let running = $state(false);
   let elapsed = $state(0);
   let elapsedTimer: ReturnType<typeof setInterval> | null = null;
+  let cancelled = $state(false);
+  let varSearch = $state<Record<string, string>>({});
 
   // Preparation preview flow
   const isPrep = $derived(test.kind === "prep");
@@ -123,7 +125,58 @@
       if (f.required && (v === undefined || v === null || v === ""))
         return false;
     }
+    return rangeOk();
+  }
+
+  function rangeOk(): boolean {
+    for (const f of allFields) {
+      if (f.kind !== "number") continue;
+      const v = params[f.name];
+      if (typeof v !== "number") continue;
+      if (f.min !== undefined && v < f.min) return false;
+      if (f.max !== undefined && v > f.max) return false;
+    }
     return true;
+  }
+
+  // First unsatisfied requirement, surfaced as an inline hint instead of a
+  // silently disabled Run button.
+  const runHint = $derived.by(() => {
+    for (const f of spec.roles) {
+      const v = params[f.name];
+      if (f.kind === "variables" || f.kind === "variables_multi") {
+        const min = f.min ?? (f.kind === "variables" ? 2 : 1);
+        if (((v as string[]) ?? []).length < min) {
+          return `Select at least ${min} variable${min > 1 ? "s" : ""} for “${f.label}”.`;
+        }
+        continue;
+      }
+      if (f.required && (v === undefined || v === null || v === "")) {
+        return `“${f.label}” is required.`;
+      }
+    }
+    for (const f of spec.options) {
+      const v = params[f.name];
+      if (f.required && (v === undefined || v === null || v === "")) {
+        return `“${f.label}” is required.`;
+      }
+    }
+    for (const f of allFields) {
+      if (f.kind !== "number") continue;
+      const v = params[f.name];
+      if (typeof v !== "number") continue;
+      if (f.min !== undefined && v < f.min) {
+        return `“${f.label}” must be at least ${f.min}.`;
+      }
+      if (f.max !== undefined && v > f.max) {
+        return `“${f.label}” must be at most ${f.max}.`;
+      }
+    }
+    return "";
+  });
+
+  function labelFor(f: SpecField): string {
+    return f.required ? `${f.label} *` : f.label;
   }
 
   function toggleVariable(f: SpecField, name: string, checked: boolean) {
@@ -133,6 +186,19 @@
     } else if (!checked && cur.includes(name)) {
       params[f.name] = cur.filter((x) => x !== name);
     }
+  }
+
+  function filterVariable(f: SpecField, name: string): boolean {
+    const q = (varSearch[f.name] ?? "").trim().toLowerCase();
+    return q ? name.toLowerCase().includes(q) : true;
+  }
+
+  function selectAll(f: SpecField) {
+    params[f.name] = varsFor(f).filter((v) => filterVariable(f, v.name)).map((v) => v.name);
+  }
+
+  function selectNone(f: SpecField) {
+    params[f.name] = [];
   }
 
   function collectParams(): Record<string, unknown> {
@@ -178,12 +244,14 @@
 
   async function run() {
     running = true;
+    cancelled = false;
     elapsed = 0;
     error = "";
     elapsedTimer = setInterval(() => (elapsed += 1), 1000);
+    const startedAt = Date.now();
+    const TIMEOUT_MS = 120_000;
     try {
       const clean = collectParams();
-      console.log("[dialog] analyze params:", clean);
       const { job_id } = await submitJob({
         test_id: test.id,
         dataset_id: datasetId,
@@ -191,6 +259,16 @@
       });
       let result;
       for (;;) {
+        if (cancelled) {
+          // User cancelled: stop polling, stay on the dialog.
+          return;
+        }
+        if (Date.now() - startedAt > TIMEOUT_MS) {
+          throw new Error(
+            `Analysis timed out after ${Math.floor(TIMEOUT_MS / 1000)} s. ` +
+              "The job may still be running in the engine — check the engine log.",
+          );
+        }
         await new Promise((r) => setTimeout(r, 500));
         const job = await getJob(job_id);
         if (job.status === "done") {
@@ -216,12 +294,17 @@
       currentPage.set("output");
       if (isPrep && onPrepApplied) onPrepApplied();
     } catch (e) {
-      error = String(e);
+      if (!cancelled) error = String(e);
     } finally {
       if (elapsedTimer) clearInterval(elapsedTimer);
       elapsedTimer = null;
       running = false;
+      cancelled = false;
     }
+  }
+
+  function cancelRun() {
+    cancelled = true;
   }
 </script>
 
@@ -235,7 +318,7 @@
     {#each allFields as f (f.name)}
       {#if f.kind === "number"}
         <div>
-          <label for={`f-${f.name}`}>{f.label}</label>
+          <label for={`f-${f.name}`}>{labelFor(f)}</label>
           <input
             id={`f-${f.name}`}
             type="number"
@@ -247,7 +330,7 @@
         </div>
       {:else if f.kind === "select"}
         <div>
-          <label for={`f-${f.name}`}>{f.label}</label>
+          <label for={`f-${f.name}`}>{labelFor(f)}</label>
           <select id={`f-${f.name}`} bind:value={params[f.name]}>
             {#each f.options ?? [] as o (o.value)}
               <option value={o.value}>{o.label}</option>
@@ -256,9 +339,21 @@
         </div>
       {:else if f.kind === "variables" || f.kind === "variables_multi"}
         <div>
-          <label>{f.label}</label>
+          <label>{labelFor(f)}</label>
           <div class="var-checks">
-            {#each varsFor(f) as v (v.name)}
+            {#if varsFor(f).length > 8}
+              <div class="var-tools">
+                <input
+                  type="search"
+                  placeholder="Search variables…"
+                  bind:value={varSearch[f.name]}
+                  aria-label="Search variables"
+                />
+                <button class="tiny" onclick={() => selectAll(f)}>All</button>
+                <button class="tiny" onclick={() => selectNone(f)}>None</button>
+              </div>
+            {/if}
+            {#each varsFor(f).filter((v) => filterVariable(f, v.name)) as v (v.name)}
               <label class="var-check">
                 <input
                   type="checkbox"
@@ -279,7 +374,7 @@
         </div>
       {:else if f.kind === "text"}
         <div>
-          <label for={`f-${f.name}`}>{f.label}</label>
+          <label for={`f-${f.name}`}>{labelFor(f)}</label>
           {#if f.multiline}
             <textarea
               id={`f-${f.name}`}
@@ -304,12 +399,12 @@
               type="checkbox"
               bind:checked={params[f.name] as boolean}
             />
-            <span>{f.label}</span>
+            <span>{labelFor(f)}</span>
           </label>
         </div>
       {:else if f.kind === "radio"}
         <div>
-          <label>{f.label}</label>
+          <label>{labelFor(f)}</label>
           <div class="radio-group">
             {#each f.options ?? [] as o (o.value)}
               <label class="var-check">
@@ -327,7 +422,7 @@
         </div>
       {:else if f.kind === "levels"}
         <div>
-          <label for={`f-${f.name}`}>{f.label}</label>
+          <label for={`f-${f.name}`}>{labelFor(f)}</label>
           <select id={`f-${f.name}`} bind:value={params[f.name]}>
             <option value={null}>Select…</option>
             {#each levelOptions[f.name] ?? [] as l (String(l))}
@@ -337,7 +432,7 @@
         </div>
       {:else}
         <div>
-          <label for={`f-${f.name}`}>{f.label}</label>
+          <label for={`f-${f.name}`}>{labelFor(f)}</label>
           <select
             id={`f-${f.name}`}
             value={String(params[f.name] ?? "")}
@@ -353,6 +448,10 @@
       {/if}
     {/each}
   </div>
+
+  {#if runHint && !running}
+    <p class="hint run-hint">⚠ {runHint}</p>
+  {/if}
 
   {#if isPrep && previewError}
     <div class="sec sec-error" style="margin-top: 12px">{previewError}</div>
@@ -421,6 +520,9 @@
             : `Running… ${elapsed}s`
           : "Run analysis"}
       </button>
+      {#if running}
+        <button class="secondary" onclick={cancelRun}>Cancel</button>
+      {/if}
     {/if}
   </div>
 </div>
@@ -432,11 +534,21 @@
     gap: 4px 18px;
   }
 
+  .dialog-grid input[type="number"]:out-of-range {
+    border-color: #ff4b4b;
+  }
+
+  .run-hint {
+    color: #ff9a9a;
+    font-size: 12.5px;
+    margin: 10px 0 0;
+  }
+
   .var-checks {
     display: flex;
     flex-wrap: wrap;
     gap: 4px 14px;
-    max-height: 140px;
+    max-height: 200px;
     overflow-y: auto;
     border: 1px solid rgba(255, 255, 255, 0.09);
     border-radius: 6px;
@@ -444,6 +556,37 @@
     background: rgba(25, 45, 220, 0.5);
     -webkit-backdrop-filter: blur(8px);
     backdrop-filter: blur(8px);
+  }
+
+  .var-tools {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    padding-bottom: 4px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    margin-bottom: 4px;
+  }
+
+  .var-tools input {
+    flex: 1;
+    min-width: 120px;
+    font-size: 12.5px;
+    padding: 4px 8px;
+  }
+
+  .var-tools .tiny {
+    padding: 4px 10px;
+    font-size: 12px;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--border-soft);
+    color: var(--text);
+    cursor: pointer;
+  }
+
+  .var-tools .tiny:hover {
+    background: rgba(255, 255, 255, 0.12);
   }
 
   .var-check {

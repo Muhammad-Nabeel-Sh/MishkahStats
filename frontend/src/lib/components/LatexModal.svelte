@@ -1,6 +1,7 @@
 <script lang="ts">
   import katex from "katex";
   import { latexModal } from "../latexModal.svelte.ts";
+  import { trapFocus } from "../focus-trap";
 
   let copied = $state(false);
 
@@ -108,6 +109,7 @@
       onpointermove={onPointerMove}
       onpointerup={onPointerUp}
       onpointercancel={onPointerUp}
+      use:trapFocus
     >
       <div class="latex-modal-header">
         <span class="latex-grip" aria-hidden="true">⠿</span>

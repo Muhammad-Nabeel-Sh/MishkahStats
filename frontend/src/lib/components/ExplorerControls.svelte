@@ -79,7 +79,7 @@
     gap: 12px;
   }
   .opt-title {
-    font-size: 10px;
+    font-size: 11px;
     text-transform: uppercase;
     letter-spacing: 0.1em;
     color: var(--muted);
@@ -100,7 +100,7 @@
     color: var(--text);
   }
   .ctl small {
-    font-size: 10px;
+    font-size: 11px;
     color: var(--muted);
     line-height: 1.35;
   }

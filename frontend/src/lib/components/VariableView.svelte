@@ -1,6 +1,6 @@
 <script lang="ts">
   import { addColumn, removeColumns, updateVariables } from "../api";
-  import type { VariableInfo } from "../../types";
+  import type { VariableInfo } from "../types";
   import { spreadsheetReload, variablesUpdated } from "../stores";
 
   let {
@@ -14,6 +14,37 @@
   let saved = $state(false);
   let newVarName = $state("");
   let newVarType = $state("VARCHAR");
+
+  // Two-step remove confirmation (second click within 5 s performs it).
+  let confirmRemove = $state<string | null>(null);
+  let confirmRemoveTimer: ReturnType<typeof setTimeout> | null = null;
+
+  function requestRemoveVariable(name: string) {
+    if (confirmRemove === name) {
+      if (confirmRemoveTimer) clearTimeout(confirmRemoveTimer);
+      confirmRemoveTimer = null;
+      confirmRemove = null;
+      onRemoveVariable(name);
+      return;
+    }
+    confirmRemove = name;
+    if (confirmRemoveTimer) clearTimeout(confirmRemoveTimer);
+    confirmRemoveTimer = setTimeout(() => (confirmRemove = null), 5000);
+  }
+
+  $effect(() => {
+    if (confirmRemove) {
+      const onKey = (e: KeyboardEvent) => {
+        if (e.key === "Escape") {
+          if (confirmRemoveTimer) clearTimeout(confirmRemoveTimer);
+          confirmRemoveTimer = null;
+          confirmRemove = null;
+        }
+      };
+      window.addEventListener("keydown", onKey, true);
+      return () => window.removeEventListener("keydown", onKey, true);
+    }
+  });
 
   function edit(name: string) {
     const v = variables.find((x) => x.name === name);
@@ -110,15 +141,16 @@
   {/if}
 
   <table class="block-table">
+    <caption class="sr-only">Variables in dataset {datasetId}</caption>
     <thead>
       <tr>
-        <th>Name</th>
-        <th>Type</th>
-        <th>Label</th>
-        <th>Measure</th>
-        <th>Value Labels</th>
-        <th>Missing</th>
-        <th></th>
+        <th scope="col">Name</th>
+        <th scope="col">Type</th>
+        <th scope="col">Label</th>
+        <th scope="col">Measure</th>
+        <th scope="col">Value Labels</th>
+        <th scope="col">Missing</th>
+        <th scope="col"></th>
       </tr>
     </thead>
     <tbody>
@@ -159,11 +191,11 @@
           <td>{v.missing ?? ""}</td>
           <td>
             <button
-              class="ghost small"
-              title="Remove variable"
-              onclick={() => onRemoveVariable(v.name)}
+              class="ghost small {confirmRemove === v.name ? 'danger' : ''}"
+              title={confirmRemove === v.name ? "Click again to confirm removal" : "Remove variable"}
+              onclick={() => requestRemoveVariable(v.name)}
             >
-              Remove
+              {confirmRemove === v.name ? "Confirm?" : "Remove"}
             </button>
           </td>
         </tr>
@@ -173,6 +205,17 @@
 </div>
 
 <style>
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+  }
   .add-row {
     display: flex;
     gap: 8px;

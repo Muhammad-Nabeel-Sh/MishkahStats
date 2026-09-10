@@ -1,8 +1,8 @@
 <script lang="ts">
-  import { onMount } from "svelte";
   import Plotly from "plotly.js-dist-min";
   import type { FigureBlock } from "../types";
-  import { plotlyPngCache } from "../plotlyCache";
+  import { cachePng, plotlyPngCache } from "../plotlyCache";
+  import { createFocusTrap } from "../focus-trap";
 
   let {
     block,
@@ -12,6 +12,25 @@
   }: { block: FigureBlock; cacheKey?: string; bare?: boolean; pythonCode?: string } = $props();
 
   let el = $state<HTMLDivElement | undefined>(undefined);
+  let menuWrap = $state<HTMLDivElement | undefined>(undefined);
+
+  $effect(() => {
+    if (!menuOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") menuOpen = false;
+    };
+    const onDown = (e: PointerEvent) => {
+      const t = e.target as Element | null;
+      if (t && menuWrap?.contains(t)) return;
+      menuOpen = false;
+    };
+    document.addEventListener("keydown", onKey);
+    document.addEventListener("pointerdown", onDown);
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.removeEventListener("pointerdown", onDown);
+    };
+  });
   let menuOpen = $state(false);
   let copied = $state(false);
   let expanded = $state(false);
@@ -137,6 +156,7 @@
 
     const stopDrag = makeDrag(head, modal);
     const stopResize = makeResize(grip, modal, chart);
+    const focusTrap = createFocusTrap(modal);
     const onClick = (e: MouseEvent) => {
       if (e.target === root) expanded = false;
     };
@@ -145,10 +165,12 @@
     };
     root.addEventListener("click", onClick);
     window.addEventListener("keydown", onKey);
+    close.focus();
 
     return () => {
       root.removeEventListener("click", onClick);
       window.removeEventListener("keydown", onKey);
+      focusTrap.detach();
       stopDrag();
       stopResize();
       Plotly.purge(chart);
@@ -176,13 +198,43 @@
     return layout;
   }
 
-  onMount(() => {
-    if (el) {
-      Plotly.react(el, block.plotly.data, chartLayout(), {
-        responsive: true,
-        displaylogo: false,
-      });
-    }
+  // Re-render whenever the block's plotly data/layout change (Re-run replaces
+  // the block with a freshly parsed result, but the run card keeps a stable
+  // key, so a mount-only render would leave the chart stale while tables
+  // refresh). The payload is computed in a $derived (which is memoized on the
+  // deep-reactive plotly state), so the effect only ever re-runs when the
+  // serialized data actually differs — never as a self-scheduling loop.
+  const renderPayload = $derived.by(() => {
+    const data = block?.plotly?.data;
+    if (!data) return null;
+    return JSON.stringify({ d: data, l: block.plotly.layout ?? {} });
+  });
+
+  $effect(() => {
+    const sig = renderPayload;
+    if (!el || sig === null) return;
+    const parsed = JSON.parse(sig) as {
+      d: unknown;
+      l: Record<string, unknown>;
+    };
+    const layout = { ...parsed.l };
+    layout.paper_bgcolor = "rgba(0,0,0,0)";
+    layout.plot_bgcolor = "rgba(0,0,0,0)";
+    layout.hoverlabel = {
+      ...(layout.hoverlabel ?? {}),
+      bgcolor: "rgba(35,38,58,0.98)",
+      bordercolor: "rgba(77,81,106,0.9)",
+      font: {
+        ...((layout.hoverlabel as Record<string, unknown> | undefined)
+          ?.font ?? {}),
+        color: "#ffffff",
+        size: 12,
+      },
+    };
+    Plotly.react(el, parsed.d, layout, {
+      responsive: true,
+      displaylogo: false,
+    });
   });
 
   function safeTitle(): string {
@@ -205,7 +257,7 @@
         height: 620 * scale,
         scale,
       });
-      if (format === "png" && cacheKey && scale === 2) plotlyPngCache.set(cacheKey, dataUrl);
+      if (format === "png" && cacheKey && scale === 2) cachePng(cacheKey, dataUrl);
       downloadDataUrl(dataUrl, `${safeTitle()}.${format}`);
     } catch (e) {
       console.error("image export failed", e);
@@ -297,6 +349,37 @@
     }
   }
 
+  const plotlyTraces = $derived(
+    Array.isArray(block.plotly.data)
+      ? (block.plotly.data as unknown as Array<Record<string, unknown>>)
+      : [],
+  );
+
+  const srTable = $derived.by(() => {
+    const traces = plotlyTraces;
+    const labels = traces.map((t) => String(t.name ?? t.type ?? "series"));
+    const len = Math.min(
+      50,
+      Math.max(0, ...traces.map((t) => (Array.isArray(t.y) ? (t.y as unknown[]).length : 0))),
+    );
+    const rows: string[][] = [];
+    for (let i = 0; i < len; i++) {
+      const cells: string[] = [];
+      for (const t of traces) {
+        const y = Array.isArray(t.y) ? (t.y as unknown[]) : [];
+        cells.push(y[i] == null ? "" : String(y[i]));
+      }
+      rows.push(cells);
+    }
+    return { labels, rows };
+  });
+
+  const chartA11yLabel = $derived(
+    `${block.title ?? "Figure"} — ${String(
+      plotlyTraces[0]?.type ?? "chart",
+    )} chart with ${plotlyTraces.length} series${srTable.rows.length ? `; first ${srTable.rows.length} data points in the table below` : ""}`,
+  );
+
   function copyPython() {
     try {
       const code = pythonCode ?? (() => {
@@ -330,7 +413,7 @@ fig.show()`;
   <div class="block-head">
     <h4>{block.title}</h4>
     <div class="head-actions">
-      <button class="ghost small expand-btn" title="Expand" onclick={() => (expanded = true)}>
+      <button class="ghost small expand-btn" title="Expand" aria-label="Expand figure" onclick={() => (expanded = true)}>
         <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"
           stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M8 3H5a2 2 0 0 0-2 2v3" />
@@ -339,7 +422,7 @@ fig.show()`;
           <path d="M16 21h3a2 2 0 0 0 2-2v-3" />
         </svg>
       </button>
-      <div class="export-wrap">
+      <div class="export-wrap" bind:this={menuWrap}>
         <button class="ghost small" onclick={() => (menuOpen = !menuOpen)}>
           Export ▾
         </button>
@@ -371,10 +454,43 @@ fig.show()`;
       </div>
     </div>
   </div>
-    <div bind:this={el}></div>
+    <div bind:this={el} role="img" aria-label={chartA11yLabel}></div>
+    {#if srTable.rows.length}
+      <div class="sr-only">
+        <table aria-label={`Data for ${block.title ?? "figure"}`}>
+          <thead>
+            <tr>
+              {#each srTable.labels as l, li (l + li)}
+                <th scope="col">{l || "Series"}</th>
+              {/each}
+            </tr>
+          </thead>
+          <tbody>
+            {#each srTable.rows as r, ri (ri)}
+              <tr>
+                {#each r as c, ci (ci)}
+                  <td>{c}</td>
+                {/each}
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      </div>
+    {/if}
   </div>
 
 <style>
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+    border: 0;
+  }
   .block-head {
     display: flex;
     align-items: center;
@@ -511,9 +627,9 @@ fig.show()`;
   }
   .export-row span {
     width: 52px;
-    color: var(--muted);
+    color: #c6cbd8;
     text-transform: uppercase;
-    font-size: 10px;
+    font-size: 11px;
     letter-spacing: 0.06em;
   }
   .tiny {

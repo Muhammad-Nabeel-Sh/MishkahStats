@@ -42,6 +42,7 @@ export interface SpecField {
   numeric?: boolean;
   required?: boolean;
   min?: number;
+  max?: number;
   default?: unknown;
   step?: number;
   options?: { value: string; label: string }[];

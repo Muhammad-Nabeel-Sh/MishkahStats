@@ -148,13 +148,14 @@
 <div class="explorer">
   <div class="rail">
     <h3>Graph Explorer</h3>
-    <div class="cat-tabs">
+    <div class="cat-tabs" role="group" aria-label="Graph categories">
       <button class:active={!activeCategory} onclick={() => selectCategory("")}
         >All ({cats().reduce((n, c) => n + c.graphs.length, 0)})</button
       >
       {#each cats() as c (c.category)}
         <button
           class:active={activeCategory === c.category}
+          aria-pressed={activeCategory === c.category}
           onclick={() => selectCategory(c.category)}
           >{c.category} ({c.graphs.length})</button
         >
@@ -314,7 +315,7 @@
     color: var(--text);
   }
   .gcount {
-    font-size: 10px;
+    font-size: 11px;
     color: var(--muted);
     white-space: nowrap;
   }

@@ -15,6 +15,15 @@ function engineBase(): string {
   return "http://127.0.0.1:8765";
 }
 
+export async function checkEngineHealth(): Promise<boolean> {
+  try {
+    const res = await fetch(`${engineBase()}/health`, { method: "GET" });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
 async function getJSON<T>(path: string): Promise<T> {
   const res = await fetch(`${engineBase()}${path}`);
   if (!res.ok) {

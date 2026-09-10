@@ -11,9 +11,10 @@
     sqlFunctions,
   } from "../api";
   import type { SyntaxEntry, SqlFunctionEntry } from "../api";
-  import { activeDatasetId, pendingTestId } from "../stores";
+  import { activeDatasetId, currentPage, pendingTestId } from "../stores";
   import type { DatasetInfo, TestInfo } from "../types";
   import GenericDialog from "./dialogs/GenericDialog.svelte";
+  import { trapFocus } from "../focus-trap";
 
   let tests = $state<TestInfo[]>([]);
   let groups = $state<{ main: string; sub: string | null; tests: string[] }[]>(
@@ -22,9 +23,11 @@
   let datasets = $state<DatasetInfo[]>([]);
   let selectedTestId = $state<string | null>(null);
   let dialogOpen = $state(false);
+  let noDatasetNotice = $state(false);
   let dialogEl = $state<HTMLDivElement | null>(null);
   let error = $state("");
   let expanded = $state<Record<string, boolean>>({});
+  let searchQuery = $state("");
 
   // Preparation history (syntax log + undo)
   let prepHistory = $state<SyntaxEntry[]>([]);
@@ -48,6 +51,10 @@
     $activeDatasetId;
     loadHistory();
     refreshPreview();
+  });
+
+  $effect(() => {
+    if ($activeDatasetId) noDatasetNotice = false;
   });
 
   async function undoLast() {
@@ -188,7 +195,25 @@
 
   function openDialog(testId: string) {
     selectedTestId = testId;
+    if (!$activeDatasetId) {
+      // No dataset -> tell the user instead of silently ignoring the click.
+      pendingTestId.set(testId);
+      noDatasetNotice = true;
+      return;
+    }
+    pendingTestId.set(null);
+    noDatasetNotice = false;
     dialogOpen = true;
+  }
+
+  function dismissNoDatasetNotice() {
+    noDatasetNotice = false;
+    pendingTestId.set(null);
+  }
+
+  function goToDataPage() {
+    // pendingTestId is reactivated on Analyze mount once a dataset exists.
+    currentPage.set("data");
   }
 
   function closeDialog() {
@@ -326,23 +351,58 @@
 
   /* group the flat groups list by main to detect sub-categories */
   const sections = $derived.by(() => {
+    const q = searchQuery.trim().toLowerCase();
     const map = new Map<
       string,
       { subs: { name: string; tests: string[] }[]; totalCount: number }
     >();
     for (const g of groups) {
+      const tests = q
+        ? g.tests.filter((tid) =>
+            (testById.get(tid)?.name ?? tid).toLowerCase().includes(q),
+          )
+        : g.tests;
+      if (tests.length === 0) continue;
       if (!map.has(g.main)) map.set(g.main, { subs: [], totalCount: 0 });
       const sec = map.get(g.main)!;
-      sec.subs.push({ name: g.sub ?? "", tests: g.tests });
-      sec.totalCount += g.tests.length;
+      sec.subs.push({ name: g.sub ?? "", tests });
+      sec.totalCount += tests.length;
     }
     return map;
   });
+
+  const matchCount = $derived(
+    searchQuery.trim()
+      ? [...sections.values()].reduce((n, s) => n + s.totalCount, 0)
+      : tests.length,
+  );
 </script>
 
 <h2>Statistical Workflow</h2>
 {#if error}
   <div class="sec sec-error">{error}</div>
+{/if}
+
+<div class="analyze-search">
+  <input
+    type="search"
+    placeholder="Search tests — e.g. \“Fisher\”, \“Chi-square\”…"
+    bind:value={searchQuery}
+    aria-label="Search tests"
+  />
+  <span class="analyze-search-count">
+    {matchCount} {matchCount === 1 ? "test" : "tests"}
+  </span>
+</div>
+
+{#if noDatasetNotice}
+  <div class="no-dataset-notice" role="alert">
+    <span>
+      Select a dataset on the Data page first — analyses need a loaded dataset.
+    </span>
+    <button class="btn-sm" onclick={goToDataPage}>Go to Data page</button>
+    <button class="btn-sm ghost" onclick={dismissNoDatasetNotice}>Dismiss</button>
+  </div>
 {/if}
 
 <div class="workflow">
@@ -355,7 +415,8 @@
     }}
     {@const step = STEP_NUM[main] ?? 0}
     {@const isStub = sec.totalCount === 0}
-    {@const isExpanded = expanded[main] ?? true}
+    {@const isExpanded =
+      searchQuery.trim() ? true : (expanded[main] ?? true)}
 
     <div
       class="wf-section"
@@ -552,6 +613,7 @@
         "Test configuration"}
       tabindex="-1"
       onclick={(e) => e.stopPropagation()}
+      use:trapFocus
     >
       <div class="dialog-header">
         <h3>
@@ -591,6 +653,7 @@
       aria-label="Available SQL functions"
       tabindex="-1"
       onclick={(e) => e.stopPropagation()}
+      use:trapFocus
     >
       <div class="dialog-header">
         <h3>Available SQL functions</h3>
@@ -638,6 +701,61 @@
 {/if}
 
 <style>
+  .analyze-search {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+
+  .analyze-search input {
+    flex: 1;
+    max-width: 420px;
+  }
+
+  .analyze-search-count {
+    font-size: 12px;
+    color: var(--muted);
+  }
+
+  .no-dataset-notice {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    padding: 12px 16px;
+    margin-bottom: 14px;
+    border: 1px solid var(--border-c);
+    border-left: 4px solid #f59e0b;
+    background: rgba(245, 158, 11, 0.08);
+    border-radius: var(--radius);
+    font-size: 14px;
+  }
+
+  .no-dataset-notice span {
+    flex: 1;
+    min-width: 220px;
+  }
+
+  .no-dataset-notice .btn-sm {
+    padding: 6px 14px;
+    border-radius: 6px;
+    border: 1px solid var(--border-c);
+    cursor: pointer;
+    font-size: 13px;
+    color: var(--text);
+    background: var(--card);
+    transition: background 0.15s;
+  }
+
+  .no-dataset-notice .btn-sm:hover {
+    background: rgba(255, 255, 255, 0.06);
+  }
+
+  .no-dataset-notice .btn-sm.ghost {
+    background: transparent;
+  }
+
   .workflow {
     display: flex;
     flex-direction: column;
@@ -995,7 +1113,7 @@
     border: 1px dashed var(--border-c);
     border-radius: 8px;
     text-align: center;
-    opacity: 0.7;
+    opacity: 0.85;
   }
 
   .wf-stub-icon {

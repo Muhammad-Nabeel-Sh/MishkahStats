@@ -3,7 +3,7 @@
   import "@finos/perspective-viewer/dist/css/themes.css";
   import { init_client } from "@finos/perspective-viewer";
   import viewerWasmUrl from "@finos/perspective-viewer/dist/wasm/perspective-viewer.wasm?url";
-  import { onMount, tick } from "svelte";
+  import { onDestroy, onMount, tick } from "svelte";
   import {
     deleteDataset,
     getData,
@@ -19,6 +19,7 @@
   import type { DatasetInfo, DatasetMeta, SyntaxEntry } from "../types";
   import VariableView from "./VariableView.svelte";
   import SpreadsheetView from "./SpreadsheetView.svelte";
+  import { trapFocus } from "../focus-trap";
 
   let datasets = $state<DatasetInfo[]>([]);
   let meta = $state<DatasetMeta | null>(null);
@@ -31,6 +32,13 @@
   let importBusy = $state(false);
   let showTransforms = $state(false);
   let viewerEl = $state<HTMLElement | undefined>(undefined);
+
+  // delete confirmation state (typed-name guard)
+  let deleteArmed = $state(false);
+  let deleteConfirm = $state("");
+  let deleteBusy = $state(false);
+  let deleteError = $state("");
+  let deleteEl = $state<HTMLButtonElement | null>(null);
 
   // transform form state
   let filterExpr = $state("");
@@ -148,6 +156,8 @@
   // If a hot-reload re-runs the module while the element is still registered
   // from the previous copy, reuse the existing element instead of throwing.
   let viewerInit: Promise<void> | null = null;
+  let pWorker: any = null;
+  let currentTable: any = null;
   function ensureViewer(): Promise<void> {
     if (!viewerInit) {
       viewerInit = init_client(fetch(viewerWasmUrl)).catch((e) => {
@@ -173,6 +183,19 @@
       if ($activeDatasetId) await selectDataset($activeDatasetId);
     } catch (e) {
       error = String(e);
+    }
+  });
+
+  onDestroy(() => {
+    const worker = pWorker;
+    pWorker = null;
+    currentTable = null;
+    if (worker) {
+      try {
+        void worker.terminate().catch(() => {});
+      } catch {
+        /* already stopped */
+      }
     }
   });
 
@@ -211,18 +234,30 @@
 
       status = "Starting engine worker…";
       const perspective = (await import("@finos/perspective")).default;
-      const worker = await withTimeout(
-        perspective.worker(),
-        15000,
-        "engine worker",
-      );
+      if (!pWorker) {
+        pWorker = await withTimeout(
+          perspective.worker(),
+          15000,
+          "engine worker",
+        );
+      }
+      const worker = pWorker;
 
       status = "Building table…";
+      if (currentTable) {
+        try {
+          await worker.delete_table(currentTable);
+        } catch {
+          /* table already gone */
+        }
+        currentTable = null;
+      }
       const table = await withTimeout(
         worker.table(new Uint8Array(buf) as unknown as ArrayBuffer),
         20000,
         "table init",
       );
+      currentTable = table;
 
       status = "Loading grid…";
       await withTimeout((viewerEl as any).load(table), 20000, "viewer load");
@@ -257,15 +292,44 @@
 
   async function onDelete() {
     if (!$activeDatasetId) return;
+    deleteBusy = true;
+    deleteError = "";
     try {
       await deleteDataset($activeDatasetId);
       $activeDatasetId = null;
       meta = null;
       await refreshDatasets();
+      deleteArmed = false;
+      deleteConfirm = "";
     } catch (err) {
-      error = String(err);
+      deleteError = String(err);
+    } finally {
+      deleteBusy = false;
     }
   }
+
+  function openDeleteConfirm() {
+    deleteConfirm = "";
+    deleteError = "";
+    deleteArmed = true;
+    tick().then(() => deleteEl?.focus());
+  }
+
+  function closeDeleteConfirm() {
+    deleteArmed = false;
+    deleteConfirm = "";
+    deleteError = "";
+  }
+
+  $effect(() => {
+    if (deleteArmed) {
+      const onKey = (e: KeyboardEvent) => {
+        if (e.key === "Escape") closeDeleteConfirm();
+      };
+      window.addEventListener("keydown", onKey, true);
+      return () => window.removeEventListener("keydown", onKey, true);
+    }
+  });
 
   async function onReset() {
     if (!$activeDatasetId) return;
@@ -490,8 +554,8 @@
           >Reset to original</button
         >
         <button
-          class="secondary"
-          onclick={onDelete}
+          class="secondary danger"
+          onclick={openDeleteConfirm}
           disabled={!$activeDatasetId}>Delete</button
         >
       </div>
@@ -508,10 +572,14 @@
     </div>
   </div>
 
-  <div style="display: flex; gap: 8px; margin: 14px 0 0">
+  <div style="display: flex; gap: 8px; margin: 14px 0 0" role="tablist" aria-label="Dataset views">
     <button
       class="secondary"
       class:active-tab={tab === "data"}
+      role="tab"
+      id="data-tab"
+      aria-selected={tab === "data"}
+      aria-controls="data-panel"
       onclick={() => switchTab("data")}
     >
       Data View
@@ -519,6 +587,10 @@
     <button
       class="secondary"
       class:active-tab={tab === "sheet"}
+      role="tab"
+      id="sheet-tab"
+      aria-selected={tab === "sheet"}
+      aria-controls="sheet-panel"
       onclick={() => switchTab("sheet")}
     >
       Spreadsheet
@@ -526,6 +598,10 @@
     <button
       class="secondary"
       class:active-tab={tab === "variables"}
+      role="tab"
+      id="variables-tab"
+      aria-selected={tab === "variables"}
+      aria-controls="variables-panel"
       onclick={() => switchTab("variables")}
     >
       Variable View
@@ -685,10 +761,10 @@
                 {#each mergeRightMeta?.variables ?? [] as v (v.name)}
                   <option value={v.name}>{v.name}</option>
                 {/each}
-              </select>
-            </div>
-          </div>
-        {/if}
+</select>
+</div>
+    </div>
+{/if}
         <label for="tf-mname">New dataset name (optional)</label>
         <input
           id="tf-mname"
@@ -704,7 +780,12 @@
   </div>
 {/if}
 
-<div style="display: {tab === 'data' ? 'block' : 'none'}">
+<div
+  role="tabpanel"
+  id="data-panel"
+  aria-labelledby="data-tab"
+  style="display: {tab === 'data' ? 'block' : 'none'}"
+>
   <perspective-viewer
     bind:this={viewerEl}
     theme="Pro Dark"
@@ -718,12 +799,19 @@
   {/if}
 </div>
 {#if $activeDatasetId && sheetMounted}
-  <div style="display: {tab === 'sheet' ? 'block' : 'none'}">
+  <div
+    role="tabpanel"
+    id="sheet-panel"
+    aria-labelledby="sheet-tab"
+    style="display: {tab === 'sheet' ? 'block' : 'none'}"
+  >
     <SpreadsheetView datasetId={$activeDatasetId} />
   </div>
 {/if}
 {#if tab === "variables" && meta}
-  <VariableView datasetId={meta.id} variables={meta.variables} />
+  <div role="tabpanel" id="variables-panel" aria-labelledby="variables-tab">
+    <VariableView datasetId={meta.id} variables={meta.variables} />
+  </div>
 {/if}
 
 {#if syntax.length > 0}
@@ -733,6 +821,50 @@
   </details>
 {/if}
 
+{#if deleteArmed}
+  <div class="del-root" use:trapFocus>
+    <button
+      class="del-backdrop"
+      aria-label="Cancel delete"
+      onclick={closeDeleteConfirm}
+    ></button>
+    <div
+      class="del-modal"
+      role="alertdialog"
+      aria-modal="true"
+      aria-labelledby="del-title"
+      tabindex="-1"
+    >
+      <h3 id="del-title">Delete dataset</h3>
+      <p>
+        This permanently deletes
+        <strong>{datasets.find((d) => d.id === $activeDatasetId)?.label ?? $activeDatasetId}</strong>.
+        Type the dataset name to confirm:
+      </p>
+      <input
+        type="text"
+        bind:value={deleteConfirm}
+        placeholder={datasets.find((d) => d.id === $activeDatasetId)?.label ?? ""}
+        aria-label="Dataset name to confirm deletion"
+      />
+      {#if deleteError}
+        <div class="sec sec-error">{deleteError}</div>
+      {/if}
+      <div class="del-actions">
+        <button class="secondary" onclick={closeDeleteConfirm}>Cancel</button>
+        <button
+          bind:this={deleteEl}
+          class="danger"
+          disabled={deleteBusy || deleteConfirm !== (datasets.find((d) => d.id === $activeDatasetId)?.label ?? "")}
+          onclick={onDelete}
+        >
+          {deleteBusy ? "Deleting…" : "Delete dataset"}
+        </button>
+      </div>
+    </div>
+  </div>
+{/if}
+
 <style>
   .active-tab {
     border-color: var(--accent);
@@ -740,6 +872,58 @@
     background: rgba(62, 64, 78, 0.6);
     -webkit-backdrop-filter: blur(8px);
     backdrop-filter: blur(8px);
+  }
+
+  .del-root {
+    position: fixed;
+    inset: 0;
+    z-index: 2000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+  }
+
+  .del-backdrop {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(10, 11, 15, 0.72);
+    border: 0;
+    border-radius: 0;
+    padding: 0;
+    box-shadow: none;
+    filter: none;
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+  }
+
+  .del-modal {
+    position: relative;
+    width: min(440px, 100%);
+    background: rgba(24, 27, 36, 0.96);
+    border: 1px solid var(--border-soft);
+    border-radius: 12px;
+    padding: 20px;
+    box-shadow: 0 24px 70px rgba(0, 0, 0, 0.55);
+  }
+
+  .del-modal h3 {
+    margin: 0 0 8px;
+  }
+
+  .del-modal input {
+    width: 100%;
+    box-sizing: border-box;
+    margin-top: 4px;
+  }
+
+  .del-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 8px;
+    margin-top: 14px;
   }
 
   pre {

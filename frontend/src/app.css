@@ -7,8 +7,8 @@
   --border-soft: #33363f;
   --text: #fafafa;
   --muted: #a3a8b8;
-  --accent: #ff4b4bb7;
-  --accent-hover: #ff2b2bcd;
+  --accent: #4da3ff;
+  --accent-hover: #2f8cff;
   --green: #21c354;
   --amber: #ffa421;
   --blue: #4da3ff;
@@ -98,12 +98,6 @@ input[type="file"] {
   border-radius: var(--radius);
   padding: 6px 12px;
   width: 100%;
-}
-
-select option,
-select optgroup {
-  background: var(--panel);
-  color: var(--text);
 }
 
 select option,
@@ -208,6 +202,28 @@ button.ghost {
 button.ghost:hover {
   background: rgba(255, 255, 255, 0.06);
   color: var(--text);
+}
+
+button.danger {
+  background: rgba(255, 75, 75, 0.12);
+  border: 1px solid rgba(255, 75, 75, 0.4);
+  color: #ff7b7b;
+}
+
+button.danger:hover {
+  background: rgba(255, 75, 75, 0.22);
+  color: #ff9a9a;
+}
+
+button.secondary.danger {
+  background: rgba(255, 75, 75, 0.1);
+  border-color: rgba(255, 75, 75, 0.35);
+  color: #ff8d8d;
+}
+
+button.secondary.danger:hover {
+  background: rgba(255, 75, 75, 0.2);
+  color: #ffb0b0;
 }
 
 label {

@@ -468,7 +468,7 @@
               class="secondary test-btn"
               onclick={() => openListItem(item)}
             >
-              {item.kind === "reg" ? "📕" : "📕"}
+              {item.kind === "reg" ? "📕" : "📖"}
               {item.label}
             </button>
           {/each}
@@ -607,7 +607,7 @@
 
   .unported {
     font-style: italic;
-    opacity: 0.6;
+    opacity: 0.75;
   }
 
   .check-item .sub {

@@ -1,6 +1,8 @@
 <script lang="ts">
+  import { onMount } from "svelte";
   import { currentPage } from "./lib/stores";
   import type { Page } from "./lib/stores";
+  import { engineOnline, probeEngine, startHealthPolling } from "./lib/health";
   import DataPage from "./lib/components/DataPage.svelte";
   import AnalyzePage from "./lib/components/AnalyzePage.svelte";
   import OutputPage from "./lib/components/OutputPage.svelte";
@@ -72,6 +74,13 @@
     tabulation:
       '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/><path d="M9 3v18"/>',
   };
+
+  onMount(() => startHealthPolling());
+
+  function retryEngine() {
+    engineOnline.set(null);
+    probeEngine();
+  }
 </script>
 
 <div class="shell">
@@ -116,11 +125,35 @@
     {/each}
 
     <div class="side-footer">
-      <span class="dot"></span>
-      Local models · v0.1
+      <span
+        class="dot {$engineOnline === true
+          ? 'on'
+          : $engineOnline === false
+            ? 'off'
+            : ''}"
+        title={$engineOnline === true
+          ? "Engine online"
+          : $engineOnline === false
+            ? "Engine offline"
+            : "Checking engine…"}
+      ></span>
+      {$engineOnline === false
+        ? "Engine offline"
+        : $engineOnline === true
+          ? "Local models · online"
+          : "Local models · v0.1"}
     </div>
   </aside>
   <main>
+    {#if $engineOnline === false}
+      <div class="engine-banner" role="alert">
+        <span>
+          The local analysis engine is unreachable. Pages may show failed
+          requests until it comes back.
+        </span>
+        <button class="ghost small" onclick={retryEngine}>Retry connection</button>
+      </div>
+    {/if}
     {#if $currentPage === "data"}
       <DataPage />
     {:else if $currentPage === "analyze"}
@@ -181,7 +214,7 @@
     height: 1px;
     background: linear-gradient(
       90deg,
-      rgba(179, 31, 31, 0.685) transparent 60%
+      rgba(77, 163, 255, 0.6) transparent 60%
     );
     pointer-events: none;
   }
@@ -234,11 +267,11 @@
     align-items: center;
     gap: 8px;
     padding: 16px 10px 6px;
-    font-size: 10px;
+    font-size: 11px;
     text-transform: uppercase;
     letter-spacing: 0.14em;
     color: var(--muted);
-    opacity: 0.72;
+    opacity: 0.9;
   }
 
   .nav-heading span {
@@ -347,15 +380,57 @@
     gap: 7px;
     font-size: 11.5px;
     color: var(--muted);
-    opacity: 0.75;
+    opacity: 0.9;
   }
 
   .side-footer .dot {
     width: 8px;
     height: 8px;
     border-radius: 50%;
+    background: #f59e0b;
+    flex-shrink: 0;
+  }
+
+  .side-footer .dot.on {
     background: #21c354;
     box-shadow: 0 0 8px rgba(33, 195, 84, 0.6);
+  }
+
+  .side-footer .dot.off {
+    background: #ff4b4b;
+    box-shadow: 0 0 8px rgba(255, 75, 75, 0.6);
+  }
+
+  .engine-banner {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 18px;
+    padding: 12px 16px;
+    border: 1px solid rgba(255, 75, 75, 0.35);
+    border-left: 4px solid #ff4b4b;
+    background: rgba(255, 75, 75, 0.08);
+    border-radius: var(--radius);
+    font-size: 14px;
+  }
+
+  .engine-banner span {
+    flex: 1;
+    min-width: 240px;
+  }
+
+  .engine-banner button {
+    padding: 5px 14px;
+    font-size: 13px;
+    border-radius: 7px;
+    background: rgba(255, 75, 75, 0.12);
+    border: 1px solid rgba(255, 75, 75, 0.4);
+    color: #ff9a9a;
+  }
+
+  .engine-banner button:hover {
+    background: rgba(255, 75, 75, 0.22);
   }
 
   main {
