@@ -7,8 +7,8 @@
   --border-soft: #33363f;
   --text: #fafafa;
   --muted: #a3a8b8;
-  --accent: #4da3ff;
-  --accent-hover: #2f8cff;
+  --accent: #2f8cff;
+  --accent-hover: #2160ae;
   --green: #21c354;
   --amber: #ffa421;
   --blue: #4da3ff;
@@ -206,7 +206,7 @@ button.ghost:hover {
 
 button.danger {
   background: rgba(255, 75, 75, 0.12);
-  border: 1px solid rgba(255, 75, 75, 0.4);
+  border: 1px solid rgba(200, 32, 32, 0.4);
   color: #ff7b7b;
 }
 

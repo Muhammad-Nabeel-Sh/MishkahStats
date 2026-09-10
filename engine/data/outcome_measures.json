@@ -147,7 +147,7 @@
   "Diagnostic Accuracy Study": {
     "title": "Sensitivity & Specificity",
     "description": "Sensitivity and specificity measure intrinsic test accuracy; PPV and NPV depend on disease prevalence; likelihood ratios combine both dimensions.",
-    "params": "- $TP$: true positives (diseased and test positive)\n- $TN$: true negatives (non-diseased and test negative)\n- $FP$: false positives\n- $FN$: false negatives\n- $\\\text{Se}$: sensitivity, probability of a positive test among the diseased\n- $\\\text{Sp}$: specificity\n- $\\\text{PPV}$: positive predictive value\n- $\\\text{NPV}$: negative predictive value\n- $\\\text{LR+}$, $\\\text{LR-}$: positive and negative likelihood ratios",
+    "params": "- $TP$: true positives (diseased and test positive)\n- $TN$: true negatives (non-diseased and test negative)\n- $FP$: false positives\n- $FN$: false negatives\n- $\\text{Se}$: sensitivity, probability of a positive test among the diseased\n- $\\text{Sp}$: specificity\n- $\\text{PPV}$: positive predictive value\n- $\\text{NPV}$: negative predictive value\n- $\\text{LR+}$, $\\text{LR-}$: positive and negative likelihood ratios",
     "widget": "diagnostic",
     "formulas": [
       "\\text{Se} = \\dfrac{TP}{TP + FN} \\qquad \\text{Sp} = \\dfrac{TN}{TN + FP}",
@@ -164,7 +164,7 @@
   "Non-inferiority / Equivalence Trial": {
     "title": "Non-inferiority Margin & CI",
     "description": "Non-inferiority is declared when the lower bound of the confidence interval for the treatment difference exceeds the pre-specified margin. Equivalence requires the entire confidence interval to lie within $\\pm\\delta$.",
-    "params": "- $p_{\\\text{new}}$: event proportion in the new treatment arm\n- $p_{\\\text{control}}$: event proportion in the control arm\n- $\\Delta$: observed difference between the two arms\n- $\\delta$: the pre-specified non-inferiority margin (the largest difference considered clinically acceptable)\n- $H_0$: null hypothesis (new treatment is worse by more than the margin)\n- $H_1$: alternative hypothesis (new treatment is not worse than the margin)",
+    "params": "- $p_{\\text{new}}$: event proportion in the new treatment arm\n- $p_{\\text{control}}$: event proportion in the control arm\n- $\\Delta$: observed difference between the two arms\n- $\\delta$: the pre-specified non-inferiority margin (the largest difference considered clinically acceptable)\n- $H_0$: null hypothesis (new treatment is worse by more than the margin)\n- $H_1$: alternative hypothesis (new treatment is not worse than the margin)",
     "widget": "non_inferiority",
     "formulas": [
       "\\Delta = p_{\\text{new}} - p_{\\text{control}}",
@@ -195,7 +195,7 @@
   "Cluster Randomized Trial (CRT)": {
     "title": "Intracluster Correlation & Design Effect",
     "description": "The intracluster correlation coefficient (ICC) measures within-cluster similarity; the design effect (DE) inflates the sample size required to account for clustering.",
-    "params": "- $\\sigma_b^2$: between-cluster variance\n- $\\sigma_w^2$: within-cluster variance\n- $\\\text{ICC}$: intracluster correlation coefficient — the ratio of between-cluster to total variance\n- $m$: average cluster size\n- $\\\text{DE}$: design effect, which inflates the required sample size to account for clustering\n- $n$: nominal sample size assuming independence\n- $n_{\\\text{eff}}$: effective sample size after accounting for clustering",
+    "params": "- $\\sigma_b^2$: between-cluster variance\n- $\\sigma_w^2$: within-cluster variance\n- $\\text{ICC}$: intracluster correlation coefficient — the ratio of between-cluster to total variance\n- $m$: average cluster size\n- $\\text{DE}$: design effect, which inflates the required sample size to account for clustering\n- $n$: nominal sample size assuming independence\n- $n_{\\text{eff}}$: effective sample size after accounting for clustering",
     "widget": "icc_calculator",
     "formulas": [
       "\\text{ICC} = \\dfrac{\\sigma_b^2}{\\sigma_b^2 + \\sigma_w^2}",
@@ -211,7 +211,7 @@
   "Stepped Wedge Design": {
     "title": "Time-Adjusted Treatment Effect",
     "description": "In a stepped wedge design, the treatment effect is estimated from a mixed-effects logistic model that adjusts for calendar time and cluster random effects.",
-    "params": "- $p_{ij}$: probability of the outcome for individual $j$ in cluster $i$\n- $X_{ij}$: indicator of whether cluster $i$ has received the intervention by that period\n- $\\beta_1$: the (log-odds) treatment effect\n- $\\beta_0$: the intercept\n- $\\\theta_t$: a fixed effect for calendar period $t$\n- $u_i$: a random intercept capturing between-cluster heterogeneity",
+    "params": "- $p_{ij}$: probability of the outcome for individual $j$ in cluster $i$\n- $X_{ij}$: indicator of whether cluster $i$ has received the intervention by that period\n- $\\beta_1$: the (log-odds) treatment effect\n- $\\beta_0$: the intercept\n- $\\theta_t$: a fixed effect for calendar period $t$\n- $u_i$: a random intercept capturing between-cluster heterogeneity",
     "widget": "binary_2x2",
     "formulas": [
       "\\log\\left(\\dfrac{p_{ij}}{1 - p_{ij}}\\right) = \\beta_0 + \\beta_1 X_{ij} + \\theta_t + u_i"
@@ -225,8 +225,8 @@
   },
   "Systematic Review": {
     "title": "Summary Effect Size",
-    "description": "Individual study effects are weighted by precision. Under a random-effects model, the between-study variance $\\\tau^2$ accounts for heterogeneity.",
-    "params": "- $\\\theta_i$: effect-size estimate (e.g., standardized mean difference, log odds ratio) from study $i$\n- $v_i$: within-study sampling variance of study $i$\n- $w_i$: the study weight\n- $\\\tau^2$: between-study variance (random-effects model; $\\\tau^2 = 0$ under fixed effects)\n- $\\bar{\\\theta}$: the overall pooled summary effect",
+    "description": "Individual study effects are weighted by precision. Under a random-effects model, the between-study variance $\\tau^2$ accounts for heterogeneity.",
+    "params": "- $\\theta_i$: effect-size estimate (e.g., standardized mean difference, log odds ratio) from study $i$\n- $v_i$: within-study sampling variance of study $i$\n- $w_i$: the study weight\n- $\\tau^2$: between-study variance (random-effects model; $\\tau^2 = 0$ under fixed effects)\n- $\\bar{\\theta}$: the overall pooled summary effect",
     "widget": "meta_forest",
     "formulas": [
       "\\bar{\\theta} = \\dfrac{\\sum_i w_i \\, \\theta_i}{\\sum_i w_i}",
@@ -237,7 +237,7 @@
   "Meta-Analysis": {
     "title": "Pooled Effect & Heterogeneity",
     "description": "Fixed-effect (FE) and random-effects (RE) pooled estimates with weights defined by inverse variance; $I^2$ quantifies the proportion of variation due to heterogeneity.",
-    "params": "- $\\\theta_i$: effect estimate from study $i$\n- $v_i$: within-study variance\n- $w_i$: fixed-effect inverse-variance weight\n- $w_i^*$: random-effects inverse-variance weight\n- $\\hat{\\\tau}^2$: estimated between-study variance\n- $Q$: Cochran's heterogeneity statistic\n- $k$: number of studies\n- $I^2$: proportion of total variation due to heterogeneity, ranging from 0% (none) to 100% (all variation due to between-study differences)",
+    "params": "- $\\theta_i$: effect estimate from study $i$\n- $v_i$: within-study variance\n- $w_i$: fixed-effect inverse-variance weight\n- $w_i^*$: random-effects inverse-variance weight\n- $\\hat{\\tau}^2$: estimated between-study variance\n- $Q$: Cochran's heterogeneity statistic\n- $k$: number of studies\n- $I^2$: proportion of total variation due to heterogeneity, ranging from 0% (none) to 100% (all variation due to between-study differences)",
     "widget": "meta_forest",
     "formulas": [
       "\\bar{\\theta}_{\\text{FE}} = \\dfrac{\\sum_i w_i \\, \\theta_i}{\\sum_i w_i}, \\quad w_i = \\dfrac{1}{v_i}",
@@ -281,7 +281,7 @@
   "Ecological Study": {
     "title": "Standardized Mortality/Morbidity Ratio",
     "description": "The standardized mortality (or morbidity) ratio compares observed events (O) to expected events (E) derived from a reference population's rates.",
-    "params": "- $O$: observed number of events in the study population\n- $E$: expected number of events were the reference rates applied to the same person-time\n- $z$: the standard normal critical value (1.96 for 95% confidence)\n- $\\\text{SMR} = O/E$: standardized mortality ratio; a value above 1 indicates more events than expected\n- $CI_{Byar}$: an exact Poisson-based confidence interval for the SMR",
+    "params": "- $O$: observed number of events in the study population\n- $E$: expected number of events were the reference rates applied to the same person-time\n- $z$: the standard normal critical value (1.96 for 95% confidence)\n- $\\text{SMR} = O/E$: standardized mortality ratio; a value above 1 indicates more events than expected\n- $CI_{Byar}$: an exact Poisson-based confidence interval for the SMR",
     "widget": "ecological_smr",
     "formulas": [
       "\\text{SMR} = \\dfrac{O}{E}",
@@ -311,7 +311,7 @@
   "Screening Program Study": {
     "title": "Predictive Values, Detection & False Positives",
     "description": "In a screening context the positive predictive value (PPV) is computed from the test's sensitivity and specificity together with the disease prevalence P. Because prevalence is typically low, even highly specific tests generate many false positives.",
-    "params": "- $\\\text{Se}$: sensitivity, probability a diseased person tests positive\n- $\\\text{Sp}$: specificity, probability a non-diseased person tests negative\n- $P$: prevalence of the condition in the screened population\n- $\\\text{PPV}$: proportion of positive results that are true positives (depends on prevalence)\n- $\\\text{NPV}$: proportion of negative results that are true negatives\n- $1-\\\text{Sp}$: false-positive rate of the test among non-diseased people",
+    "params": "- $\\text{Se}$: sensitivity, probability a diseased person tests positive\n- $\\text{Sp}$: specificity, probability a non-diseased person tests negative\n- $P$: prevalence of the condition in the screened population\n- $\\text{PPV}$: proportion of positive results that are true positives (depends on prevalence)\n- $\\text{NPV}$: proportion of negative results that are true negatives\n- $1-\\text{Sp}$: false-positive rate of the test among non-diseased people",
     "widget": "screening",
     "formulas": [
       "\\text{PPV} = \\dfrac{\\text{Se} \\times P}{(\\text{Se} \\times P) + (1-\\text{Sp})(1-P)}",
@@ -328,7 +328,7 @@
   "Economic Evaluation (Health Economics)": {
     "title": "Incremental Cost-Effectiveness & Net Monetary Benefit",
     "description": "The incremental cost-effectiveness ratio (ICER) compares the additional cost against the additional health gain (QALYs). Net monetary benefit (NMB) translates the gain into monetary terms using the willingness-to-pay threshold lambda.",
-    "params": "- $C_{\\\text{new}}$: total cost of the new intervention (thousands)\n- $C_{\\\text{control}}$: total cost of the comparator (thousands)\n- $Q_{\\\text{new}}$: health gain (e.g., QALYs) of the new intervention\n- $Q_{\\\text{control}}$: health gain of the comparator\n- $\\lambda$: willingness-to-pay threshold per unit of health gain (cost per QALY, thousands)\n- $\\\text{ICER}$: incremental cost per QALY gained; below the threshold the intervention is cost-effective\n- $\\\text{NMB}$: net monetary benefit; positive values favour the new intervention",
+    "params": "- $C_{\\text{new}}$: total cost of the new intervention (thousands)\n- $C_{\\text{control}}$: total cost of the comparator (thousands)\n- $Q_{\\text{new}}$: health gain (e.g., QALYs) of the new intervention\n- $Q_{\\text{control}}$: health gain of the comparator\n- $\\lambda$: willingness-to-pay threshold per unit of health gain (cost per QALY, thousands)\n- $\\text{ICER}$: incremental cost per QALY gained; below the threshold the intervention is cost-effective\n- $\\text{NMB}$: net monetary benefit; positive values favour the new intervention",
     "widget": "economic_evaluation",
     "formulas": [
       "\\text{ICER} = \\dfrac{C_{\\text{new}} - C_{\\text{control}}}{Q_{\\text{new}} - Q_{\\text{control}}}",
@@ -345,7 +345,7 @@
   "N-of-1 Trial": {
     "title": "Within-Patient Mean Difference (Paired)",
     "description": "An N-of-1 trial records repeated crossovers within a single patient. Each pair contributes a within-patient difference, and the paired test evaluates whether the mean benefit of the active treatment exceeds placebo for that individual.",
-    "params": "- $k$: number of paired (crossover) observations for the single patient\n- $X_{j,\\\text{active}}$: outcome under the active treatment in pair $j$\n- $X_{j,\\\text{placebo}}$: outcome under placebo in pair $j$\n- $\\bar{d}$: mean within-patient difference\n- $s_d$: standard deviation of the differences\n- $t$: the paired t-statistic assessing the active treatment in this patient",
+    "params": "- $k$: number of paired (crossover) observations for the single patient\n- $X_{j,\\text{active}}$: outcome under the active treatment in pair $j$\n- $X_{j,\\text{placebo}}$: outcome under placebo in pair $j$\n- $\\bar{d}$: mean within-patient difference\n- $s_d$: standard deviation of the differences\n- $t$: the paired t-statistic assessing the active treatment in this patient",
     "widget": "paired_continuous",
     "formulas": [
       "\\bar{d} = \\dfrac{1}{k}\\sum_{j=1}^{k}(X_{j,\\text{active}} - X_{j,\\text{placebo}})",
@@ -360,7 +360,7 @@
   "Case-Crossover Study": {
     "title": "Conditional Odds Ratio (Discordant Pairs)",
     "description": "In a case-crossover design, each case serves as their own control across time. Exposure is compared between the hazard period (just before the event) and control periods, yielding a matched-pairs (McNemar-type) odds ratio.",
-    "params": "- $b$: number of pairs where the case was exposed only during the hazard period\n- $c$: number of pairs where the case was exposed only during a control period\n- $\\\text{OR} = b/c$: conditional odds ratio; $\\\text{OR} > 1$ indicates the transient exposure raises the odds of the event\n- $\\\text{SE}(\\ln\\\text{OR})$: standard error of the log odds ratio used to build the 95% confidence interval",
+    "params": "- $b$: number of pairs where the case was exposed only during the hazard period\n- $c$: number of pairs where the case was exposed only during a control period\n- $\\text{OR} = b/c$: conditional odds ratio; $\\text{OR} > 1$ indicates the transient exposure raises the odds of the event\n- $\\text{SE}(\\ln\\text{OR})$: standard error of the log odds ratio used to build the 95% confidence interval",
     "widget": "case_crossover",
     "formulas": [
       "\\text{OR} = \\dfrac{b}{c}",
@@ -374,7 +374,7 @@
   "Network Meta-Analysis": {
     "title": "Indirect (Bucher) Comparison",
     "description": "A network meta-analysis pools direct and indirect evidence across multiple treatments. When two treatments A and B each have trials against a common comparator C, the Bucher method derives an indirect comparison with adjusted variance.",
-    "params": "- $\\\text{OR}_{AC}$: effect (odds ratio) of A against the common comparator C\n- $\\\text{OR}_{BC}$: effect (odds ratio) of B against C\n- $SE_{AC}$, $SE_{BC}$: standard errors of the log odds ratios\n- $\\\text{OR}_{AB} = \\\text{OR}_{AC}/\\\text{OR}_{BC}$: derived indirect effect of A relative to B\n- $\\\text{SE}(\\ln \\\text{OR}_{AB})$: adjusted standard error of the indirect comparison",
+    "params": "- $\\text{OR}_{AC}$: effect (odds ratio) of A against the common comparator C\n- $\\text{OR}_{BC}$: effect (odds ratio) of B against C\n- $SE_{AC}$, $SE_{BC}$: standard errors of the log odds ratios\n- $\\text{OR}_{AB} = \\text{OR}_{AC}/\\text{OR}_{BC}$: derived indirect effect of A relative to B\n- $\\text{SE}(\\ln \\text{OR}_{AB})$: adjusted standard error of the indirect comparison",
     "widget": "indirect_comparison",
     "formulas": [
       "\\ln \\text{OR}_{AB} = \\ln \\text{OR}_{AC} - \\ln \\text{OR}_{BC}",
@@ -390,7 +390,7 @@
   "Difference-in-Differences (Natural Experiment)": {
     "title": "Difference-in-Differences Estimator",
     "description": "The difference-in-differences (DiD) estimator compares the change in outcome over time in the exposed/treated group with the concurrent change in an untreated comparison group, removing any parallel time trend shared by both groups.",
-    "params": "- $\\bar{Y}_{T,\\\text{pre}}$, $\\bar{Y}_{T,\\\text{post}}$: treated-group mean outcome before and after the policy\n- $\\bar{Y}_{C,\\\text{pre}}$, $\\bar{Y}_{C,\\\text{post}}$: comparison-group mean outcome before and after\n- $\\hat{\\delta}_{DiD}$: the causal effect estimate of the intervention",
+    "params": "- $\\bar{Y}_{T,\\text{pre}}$, $\\bar{Y}_{T,\\text{post}}$: treated-group mean outcome before and after the policy\n- $\\bar{Y}_{C,\\text{pre}}$, $\\bar{Y}_{C,\\text{post}}$: comparison-group mean outcome before and after\n- $\\hat{\\delta}_{DiD}$: the causal effect estimate of the intervention",
     "widget": "diff_in_diff",
     "formulas": [
       "\\hat{\\delta}_{DiD} = (\\bar{Y}_{T,\\text{post}} - \\bar{Y}_{T,\\text{pre}}) - (\\bar{Y}_{C,\\text{post}} - \\bar{Y}_{C,\\text{pre}})"
@@ -405,7 +405,7 @@
   "Decision-Analytic (Markov) Modeling": {
     "title": "Three-State Cohort Markov Model",
     "description": "A Markov (state-transition) model tracks a hypothetical cohort across mutually exclusive health states over successive cycles, accumulating utilities (QALYs) and costs. It is the standard framework for cost-effectiveness and health-technology assessment.",
-    "params": "- $\\\text{Alive}_t$: proportion of the cohort alive at the start of cycle $t$\n- $p_{Well \\\to Diseased}$: annual transition probability into the diseased state\n- $p_{Well \\\to Dead}$: background annual mortality from the well state\n- $p_{Diseased \\\to Dead}$: annual mortality while diseased\n- utility, cost: per-cycle quality-of-life weight and cost in each state\n- $T$: model time horizon in cycles",
+    "params": "- $\\text{Alive}_t$: proportion of the cohort alive at the start of cycle $t$\n- $p_{Well \\to Diseased}$: annual transition probability into the diseased state\n- $p_{Well \\to Dead}$: background annual mortality from the well state\n- $p_{Diseased \\to Dead}$: annual mortality while diseased\n- utility, cost: per-cycle quality-of-life weight and cost in each state\n- $T$: model time horizon in cycles",
     "widget": "markov_model",
     "formulas": [
       "\\text{QALYs} = \\sum_{t=1}^{T} (\\text{utility}_{t} \\times \\text{alive}_{t})",

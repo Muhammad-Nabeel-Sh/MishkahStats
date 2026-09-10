@@ -386,12 +386,13 @@
 <div class="analyze-search">
   <input
     type="search"
-    placeholder="Search tests — e.g. \“Fisher\”, \“Chi-square\”…"
+    placeholder="Search tests — e.g. Chi-square, ANOVA, Shapiro-Wilk…"
     bind:value={searchQuery}
     aria-label="Search tests"
   />
   <span class="analyze-search-count">
-    {matchCount} {matchCount === 1 ? "test" : "tests"}
+    {matchCount}
+    {matchCount === 1 ? "test" : "tests"}
   </span>
 </div>
 
@@ -401,7 +402,9 @@
       Select a dataset on the Data page first — analyses need a loaded dataset.
     </span>
     <button class="btn-sm" onclick={goToDataPage}>Go to Data page</button>
-    <button class="btn-sm ghost" onclick={dismissNoDatasetNotice}>Dismiss</button>
+    <button class="btn-sm ghost" onclick={dismissNoDatasetNotice}
+      >Dismiss</button
+    >
   </div>
 {/if}
 
@@ -415,8 +418,7 @@
     }}
     {@const step = STEP_NUM[main] ?? 0}
     {@const isStub = sec.totalCount === 0}
-    {@const isExpanded =
-      searchQuery.trim() ? true : (expanded[main] ?? true)}
+    {@const isExpanded = searchQuery.trim() ? true : (expanded[main] ?? true)}
 
     <div
       class="wf-section"
@@ -642,10 +644,7 @@
 
 {#if funcsModalOpen}
   <!-- svelte-ignore a11y_click_events_have_key_events a11y_no_static_element_interactions -->
-  <div
-    class="dialog-backdrop"
-    onclick={closeFuncsModal}
-  >
+  <div class="dialog-backdrop" onclick={closeFuncsModal}>
     <div
       class="dialog-modal"
       role="dialog"
@@ -711,6 +710,11 @@
   .analyze-search input {
     flex: 1;
     max-width: 420px;
+    padding: 6px 10px;
+    border: 1px solid var(--border-c);
+    border-left: 4px solid #ffffff;
+    background: rgba(82, 76, 66, 0.08);
+    border-radius: var(--radius);
   }
 
   .analyze-search-count {
