@@ -4,9 +4,27 @@ import type { AnalysisResult, Block as GeneratedBlock, Column as GeneratedColumn
 
 export type { GeneratedColumn as Column };
 
-export type TableBlock = Extract<GeneratedBlock, { type: "table" }> & {
-  data: (string | number)[][];
-};
+export type TableBlock = Extract<GeneratedBlock, { type: "table" }>;
+
+export type MarkdownInlinePart =
+  | { kind: "text"; text: string }
+  | { kind: "inline"; tex: string }
+  | { kind: "display"; tex: string }
+  | { kind: "code"; text: string }
+  | { kind: "bold"; parts: MarkdownInlinePart[] }
+  | { kind: "italic"; parts: MarkdownInlinePart[] }
+  | { kind: "link"; href: string; parts: MarkdownInlinePart[] }
+  | { kind: "color"; color: string; parts: MarkdownInlinePart[] };
+
+export type MarkdownBlock =
+  | { type: "p"; parts: MarkdownInlinePart[] }
+  | { type: "h1"; parts: MarkdownInlinePart[] }
+  | { type: "h2"; parts: MarkdownInlinePart[] }
+  | { type: "h3"; parts: MarkdownInlinePart[] }
+  | { type: "quote"; parts: MarkdownInlinePart[] }
+  | { type: "li"; ordered: boolean; num: number | null; parts: MarkdownInlinePart[] }
+  | { type: "table"; header: string[]; rows: string[][] }
+  | { type: "code"; lang: string; code: string };
 
 export type FigureBlock = Extract<GeneratedBlock, { type: "figure" }>;
 

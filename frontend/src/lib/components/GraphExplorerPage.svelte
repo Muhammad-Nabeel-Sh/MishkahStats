@@ -23,7 +23,7 @@
   let busy = $state<boolean>(false);
   let abortCtrl = $state<AbortController | null>(null);
 
-  let controlTimer = 0;
+  let controlTimer: ReturnType<typeof setTimeout> | null = null;
 
   function graphById(id: string) {
     for (const c of catalog?.categories ?? []) {
@@ -96,7 +96,7 @@
     value: unknown,
   ) {
     controls[c.name] = value;
-    clearTimeout(controlTimer);
+    if (controlTimer) clearTimeout(controlTimer);
     controlTimer = setTimeout(() => void render(), 400);
   }
 

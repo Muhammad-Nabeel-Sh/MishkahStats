@@ -15,7 +15,7 @@ declare global {
 
 if ("__TAURI_INTERNALS__" in window) {
   const { invoke } = await import("@tauri-apps/api/core");
-  window.__ENGINE__ = (await invoke("engine_config").catch(() => null)) ?? undefined;
+  window.__ENGINE__ = (await invoke<{ baseUrl: string; token?: string }>("engine_config").catch(() => null)) ?? undefined;
 }
 
 mount(App, {

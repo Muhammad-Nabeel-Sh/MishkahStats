@@ -65,23 +65,25 @@
     }
   });
 
-  function formatCell(value: string | number | null | undefined, col: Column | undefined): string {
+  function formatCell(value: unknown, col: Column | undefined): string {
     if (value == null) return "";
     if (typeof value === "string") return value;
     if (typeof value === "boolean") return value ? "true" : "false";
-    if (typeof value !== "number" || !Number.isFinite(value)) return String(value);
-    if (col?.type === "int") return String(Math.round(value));
-    const fmt = col?.format ?? ".3f";
-    const match = fmt.match(/\.(\d+)f/);
-    if (match) {
-      const digits = parseInt(match[1], 10);
-      const isP = /^(p|p-?value|p_?value|sig\.?|asymp\. sig\.?|significance)$/i.test(
-        (col?.name ?? "").trim(),
-      );
-      if (isP && value > 0 && value < 10 ** -digits) {
-        return `< ${(10 ** -digits).toFixed(digits)}`;
+    if (typeof value === "number" && Number.isFinite(value)) {
+      if (col?.type === "int") return String(Math.round(value));
+      const fmt = col?.format ?? ".3f";
+      const match = fmt.match(/\.(\d+)f/);
+      if (match) {
+        const digits = parseInt(match[1], 10);
+        const isP = /^(p|p-?value|p_?value|sig\.?|asymp\. sig\.?|significance)$/i.test(
+          (col?.name ?? "").trim(),
+        );
+        if (isP && value > 0 && value < 10 ** -digits) {
+          return `< ${(10 ** -digits).toFixed(digits)}`;
+        }
+        return value.toFixed(digits);
       }
-      return value.toFixed(digits);
+      return String(value);
     }
     return String(value);
   }
@@ -338,14 +340,14 @@
           {/if}
           </div>
 
-          {#snippet fallback(error, reset)}
+          {#snippet failed(error: unknown, reset: () => void)}
             <div class="run">
               <div class="result-head">
                 <strong>Render error</strong>
                 <span class="spacer"></span>
                 <button class="ghost small" onclick={reset}>Retry render</button>
               </div>
-              <div class="sec sec-error">This result contains a value that failed to render ({error?.message ?? error}). Removing or re-running it clears the error.</div>
+              <div class="sec sec-error">This result contains a value that failed to render ({error instanceof Error ? error.message : String(error)}). Removing or re-running it clears the error.</div>
             </div>
           {/snippet}
         </svelte:boundary>

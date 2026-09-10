@@ -191,7 +191,7 @@
   // heatmap gets the fullscreen button / export menu like every other chart.
   const matrixBlock = $derived.by<FigureBlockType | null>(() => {
     if (!matrixRows.length) return null;
-    const biasKeys = Object.values(meta.bias_labels);
+    const biasKeys = Object.keys(meta.bias_labels) as string[];
     const designLabels = matrixRows.map((r: any) => r.Design);
     const riskValues: Record<string, number> = {
       "Very High": 0,

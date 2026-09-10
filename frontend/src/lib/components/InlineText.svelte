@@ -1,7 +1,8 @@
 <script lang="ts">
   import katex from "katex";
   import { parseInline } from "../markdown.js";
-  import { latexModal } from "../latexModal.svelte.ts";
+  import { latexModal } from "../latexModal.svelte";
+  import type { MarkdownInlinePart } from "../types";
 
   let { text = "" }: { text?: string } = $props();
 
@@ -27,7 +28,7 @@
   }
 </script>
 
-{#snippet part(p)}
+{#snippet part(p: MarkdownInlinePart)}
   {#if p.kind === "text"}
     {p.text}
   {:else if p.kind === "inline"}

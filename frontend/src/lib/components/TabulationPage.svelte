@@ -778,12 +778,16 @@
 
   // ── block rendering ────────────────────────────────────────────────
 
-  function fmtCell(value: string | number, col: Column): string {
+  function fmtCell(value: unknown, col: Column): string {
     if (typeof value === "string") return value;
-    if (col.type === "int") return String(Math.round(value));
-    const fmt = col.format ?? ".3f";
-    const m = fmt.match(/\.(\d+)f/);
-    if (m) return value.toFixed(parseInt(m[1], 10));
+    if (typeof value === "number" && Number.isFinite(value)) {
+      if (col.type === "int") return String(Math.round(value));
+      const fmt = col.format ?? ".3f";
+      const m = fmt.match(/\.(\d+)f/);
+      if (m) return value.toFixed(parseInt(m[1], 10));
+      return String(value);
+    }
+    if (value == null) return "";
     return String(value);
   }
 
@@ -800,7 +804,7 @@
     }
   }
 
-  function isCallout(b: Block): boolean {
+  function isCallout(b: Block): b is Extract<Block, { type: "text" | "info" | "success" | "warning" | "error" }> {
     return ["text", "info", "success", "warning", "error"].includes(b.type);
   }
 

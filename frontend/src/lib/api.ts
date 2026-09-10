@@ -9,6 +9,8 @@ import type {
   VariableInfo,
 } from "./types";
 
+export type { SyntaxEntry } from "./types";
+
 function engineBase(): string {
   const injected = window.__ENGINE__;
   if (injected?.baseUrl) return injected.baseUrl.replace(/\/$/, "");

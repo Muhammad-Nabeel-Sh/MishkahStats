@@ -183,17 +183,18 @@
   // through (legacy test modules otherwise emit an opaque dark background).
   // A shallow clone keeps the source block.plotly.layout untouched.
   function chartLayout() {
-    const layout = { ...(block.plotly.layout ?? {}) };
+    const layout = { ...(block.plotly.layout ?? {}) } as Record<string, unknown>;
     layout.paper_bgcolor = "rgba(0,0,0,0)";
     layout.plot_bgcolor = "rgba(0,0,0,0)";
     // The plotly_dark template leaves hover labels light-on-light, which is
     // unreadable over the app's dark cards. Enforce a dark label with light
     // text so every trace's tooltip stays legible.
+    const prevHl = layout.hoverlabel as Record<string, unknown> | undefined;
     layout.hoverlabel = {
-      ...(layout.hoverlabel ?? {}),
+      ...(prevHl ?? {}),
       bgcolor: "rgba(35,38,58,0.98)",
       bordercolor: "rgba(77,81,106,0.9)",
-      font: { ...(layout.hoverlabel?.font ?? {}), color: "#ffffff", size: 12 },
+      font: { ...((prevHl?.font as Record<string, unknown>) ?? {}), color: "#ffffff", size: 12 },
     };
     return layout;
   }

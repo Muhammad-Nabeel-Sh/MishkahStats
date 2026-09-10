@@ -1,6 +1,6 @@
 <script lang="ts">
   import katex from "katex";
-  import { latexModal } from "../latexModal.svelte.ts";
+  import { latexModal } from "../latexModal.svelte";
   import { trapFocus } from "../focus-trap";
 
   let copied = $state(false);

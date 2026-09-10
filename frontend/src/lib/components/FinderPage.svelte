@@ -63,11 +63,13 @@
     }
   });
 
-  const detail = $derived<FinderDefinition | null>(
-    catalog?.definitions.find((d) => d.name === detailName) ??
-      (detailName ? (catalog?.registry_details?.[detailName] ?? null) : null) ??
-      null,
-  );
+  const detail = $derived.by((): FinderDefinition | null => {
+    const cat = catalog;
+    if (!cat) return null;
+    return cat.definitions.find((d) => d.name === detailName)
+      ?? (detailName ? cat.registry_details[detailName] ?? null : null)
+      ?? null;
+  });
 
   // Registry tests with an authored explanation page open the detail view;
   // the rest jump straight into the Analyze section.
@@ -153,15 +155,17 @@
       });
     }
     if (catalog.registry_categories && catalog.registry_details) {
+      const details = catalog.registry_details;
+      const titles = catalog.registry_titles;
       for (const c of catalog.registry_categories) {
-        const kept = c.tests.filter((tid) => catalog.registry_details?.[tid]);
+        const kept = c.tests.filter((tid) => details[tid]);
         if (!kept.length) continue;
         out.push({
           main: c.main,
           sub: c.sub,
           key: c.main + (c.sub ?? ""),
           tests: kept.map((tid) => ({
-            label: catalog.registry_titles?.[tid] ?? tid,
+            label: titles?.[tid] ?? tid,
             kind: "reg" as const,
             id: tid,
           })),

@@ -21,10 +21,86 @@
   let error = $state<string>("");
   let busy = $state<boolean>(false);
   let abortCtrl = $state<AbortController | null>(null);
-  let refreshTimer = 0;
+  let refreshTimer: ReturnType<typeof setTimeout> | null = null;
 
   const mapping = $state<Record<string, string | string[]>>({});
-  const opts = $state<Record<string, unknown>>({
+
+  interface GraphBuilderOpts {
+    palette: string;
+    colorscale: string;
+    legend_position: string;
+    legend_title: string;
+    title: string;
+    subtitle: string;
+    x_title: string;
+    y_title: string;
+    x_scale: string;
+    y_scale: string;
+    x_tick_format: string;
+    y_tick_format: string;
+    tick_angle: number;
+    tick_dir: string;
+    show_axis_line: boolean;
+    axis_line_width: number;
+    nbins: number;
+    show_values: boolean;
+    data_labels: boolean;
+    dl_position: string;
+    dl_show: string;
+    dl_decimals: number;
+    dl_font_size: number;
+    show_markers: boolean;
+    aggregation: string;
+    marginal: string;
+    barmode: string;
+    dist_overlay: string;
+    notched: boolean;
+    box_points: string;
+    violin_points: string;
+    show_box: boolean;
+    donut_hole: number;
+    hex_bins: number;
+    bubble_max_size: number;
+    line_shape: string;
+    show_grid: boolean;
+    zero_baseline: boolean;
+    regression_line: boolean;
+    trend_line: boolean;
+    trend_type: string;
+    trend_degree: number;
+    trend_ci: boolean;
+    trend_eq: boolean;
+    error_bars: boolean;
+    eb_type: string;
+    eb_direction: string;
+    eb_cap: number;
+    ref_line_x: number | null;
+    ref_line_y: number | null;
+    mean_line: boolean;
+    median_line: boolean;
+    fmt_opacity: number | null;
+    fmt_line_style: string;
+    fmt_marker_symbol: string;
+    fmt_marker_size: number | null;
+    annotation_enable: boolean;
+    annotation_text: string;
+    annotation_x: number;
+    annotation_y: number;
+    annotation_arrow: boolean;
+    annotation_fontsize: number;
+    font_title_family: string;
+    font_title_size: number;
+    font_title_bold: boolean;
+    font_axis_family: string;
+    font_axis_size: number;
+    font_tick_family: string;
+    font_tick_size: number;
+    font_legend_family: string;
+    font_legend_size: number;
+    splom_dims?: string[];
+  }
+
+  const opts = $state<GraphBuilderOpts>({
     palette: "Plotly",
     colorscale: "Viridis",
     legend_position: "top",
@@ -73,14 +149,14 @@
     eb_type: "SE",
     eb_direction: "both",
     eb_cap: 8,
-    ref_line_x: null as unknown,
-    ref_line_y: null as unknown,
+    ref_line_x: null,
+    ref_line_y: null,
     mean_line: false,
     median_line: false,
-    fmt_opacity: null as unknown,
+    fmt_opacity: null,
     fmt_line_style: "solid",
     fmt_marker_symbol: "circle",
-    fmt_marker_size: null as unknown,
+    fmt_marker_size: null,
     annotation_enable: false,
     annotation_text: "",
     annotation_x: 0.5,
@@ -257,7 +333,7 @@
     return Array.isArray(v) ? (v[0] ?? "") : (v ?? "");
   }
   function setRole(role: string, value: string) {
-    mapping[role] = value || undefined;
+    mapping[role] = value;
   }
 
   function requiredRoles(): string[] {
@@ -313,7 +389,7 @@
   }
 
   function refresh() {
-    clearTimeout(refreshTimer);
+    if (refreshTimer) clearTimeout(refreshTimer);
     refreshTimer = setTimeout(() => void render(false), 400);
   }
 
@@ -724,7 +800,7 @@ fig_dict.show()`;
               </div>
             {/if}
             <label class="row"><span>Ref line X</span>
-              <input type="number" value={opts.ref_line_x === null || opts.ref_line_x === "" ? "" : String(opts.ref_line_x)} step="any"
+              <input type="number" value={opts.ref_line_x === null ? "" : String(opts.ref_line_x)} step="any"
                 oninput={(e) => {
                   const v = (e.target as HTMLInputElement).value;
                   opts.ref_line_x = v === "" || v === "-" ? null : Number(v);
@@ -732,7 +808,7 @@ fig_dict.show()`;
                 onchange={refresh} placeholder="—" />
             </label>
             <label class="row"><span>Ref line Y</span>
-              <input type="number" value={opts.ref_line_y === null || opts.ref_line_y === "" ? "" : String(opts.ref_line_y)} step="any"
+              <input type="number" value={opts.ref_line_y === null ? "" : String(opts.ref_line_y)} step="any"
                 oninput={(e) => {
                   const v = (e.target as HTMLInputElement).value;
                   opts.ref_line_y = v === "" || v === "-" ? null : Number(v);
@@ -750,7 +826,7 @@ fig_dict.show()`;
           <details class="opt-group" open>
             <summary class="opt-title">Format</summary>
             <label class="row"><span>Opacity</span>
-              <input type="number" value={opts.fmt_opacity === null || opts.fmt_opacity === "" ? "" : String(opts.fmt_opacity)} step={0.1} min={0} max={1}
+              <input type="number" value={opts.fmt_opacity === null ? "" : String(opts.fmt_opacity)} step={0.1} min={0} max={1}
                 oninput={(e) => {
                   const v = (e.target as HTMLInputElement).value;
                   opts.fmt_opacity = v === "" ? null : Math.min(1, Math.max(0, Number(v)));
@@ -768,7 +844,7 @@ fig_dict.show()`;
               </select>
             </div>
             <label class="row"><span>Marker size</span>
-              <input type="number" value={opts.fmt_marker_size === null || opts.fmt_marker_size === "" ? "" : String(opts.fmt_marker_size)} step={1} min={1}
+              <input type="number" value={opts.fmt_marker_size === null ? "" : String(opts.fmt_marker_size)} step={1} min={1}
                 oninput={(e) => {
                   const v = (e.target as HTMLInputElement).value;
                   opts.fmt_marker_size = v === "" ? null : Number(v);
