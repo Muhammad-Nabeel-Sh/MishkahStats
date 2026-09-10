@@ -6,6 +6,9 @@ target/
 __pycache__/
 *.pyc
 *.duckdb
+*.duckdb.wal
 *.log
 .devdata/
+.devdata*/
 .devbuild.log
+.vs/

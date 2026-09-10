@@ -1,0 +1,145 @@
+"""Pydantic request models for the engine HTTP API (audit S4).
+
+Every POST/PUT body is validated here instead of being a bare ``dict``.
+Fields mirror the shapes the desktop client has always sent, so switching to
+these schemas is behavior-preserving (unknown keys are still ignored).
+"""
+
+from typing import Any
+from pydantic import BaseModel, ConfigDict, Field
+
+
+# ── datasets ────────────────────────────────────────────────────────────────
+
+class AddColumnRequest(BaseModel):
+    name: str = ""
+    dtype: str = "VARCHAR"
+
+
+class UpdateVariablesRequest(BaseModel):
+    variables: list[Any] = Field(default_factory=list)
+
+
+class ReplaceRequest(BaseModel):
+    columns: list[Any] = Field(default_factory=list)
+    rows: list[Any] = Field(default_factory=list)
+
+
+class CellsRequest(BaseModel):
+    edits: list[Any] = Field(default_factory=list)
+    offset: int = 0
+
+
+class TransformRequest(BaseModel):
+    ops: list[Any] = Field(default_factory=list)
+
+
+class SqlRequest(BaseModel):
+    sql: str = ""
+
+
+class MergeRequest(BaseModel):
+    left: str | None = None
+    right: str | None = None
+    how: str = "append"
+    name: str | None = None
+    left_on: str | None = None
+    right_on: str | None = None
+
+
+class PrepPreviewRequest(BaseModel):
+    dataset_id: str | None = None
+    test_id: str = ""
+    params: dict[str, Any] = Field(default_factory=dict)
+
+
+class ImportParserRequest(BaseModel):
+    """Placeholder for future /api/datasets/import JSON bodies (unused today)."""
+
+
+# ── finder ──────────────────────────────────────────────────────────────────
+
+class FinderMatchRequest(BaseModel):
+    objective: str | None = None
+    dependent_var: str | None = None
+    independent_var: str | None = None
+    groups: str | None = None
+    relation: str | None = None
+    distribution: str | None = None
+
+
+# ── calculators ─────────────────────────────────────────────────────────────
+
+class CalculatorRequest(BaseModel):
+    """Free-form params accepted by ``calculate()``."""
+    model_config = ConfigDict(extra="allow")
+
+    def as_dict(self) -> dict[str, Any]:
+        return self.model_dump(exclude_unset=True)
+
+
+class EffectSizeConvertRequest(BaseModel):
+    conversion: str = ""
+    params: dict[str, Any] = Field(default_factory=dict)
+
+
+# ── study designs ───────────────────────────────────────────────────────────
+
+class BiasChecklistRequest(BaseModel):
+    design_id: str = ""
+    design_name: str = ""
+
+
+class StudyDesignComputeRequest(BaseModel):
+    design_id: str = ""
+    design_name: str = ""
+    params: dict[str, Any] = Field(default_factory=dict)
+
+
+class WizardRequest(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+    def as_dict(self) -> dict[str, Any]:
+        return self.model_dump(exclude_unset=True)
+
+
+# ── examples / explorers ────────────────────────────────────────────────────
+
+class SolvedExamplesRequest(BaseModel):
+    test_id: str = ""
+    params: dict[str, Any] = Field(default_factory=dict)
+
+
+class ExplorersRequest(BaseModel):
+    name: str = ""
+    params: dict[str, Any] = Field(default_factory=dict)
+
+
+# ── analysis ────────────────────────────────────────────────────────────────
+
+class AnalyzeSpec(BaseModel):
+    test_id: str | None = None
+    dataset_id: str | None = None
+    params: dict[str, Any] = Field(default_factory=dict)
+    async_: bool | None = Field(default=None, alias="async")
+
+    model_config = ConfigDict(populate_by_name=True)
+
+
+# ── graphs ──────────────────────────────────────────────────────────────────
+
+class GraphRenderRequest(BaseModel):
+    graph_id: str = ""
+    controls: dict[str, Any] = Field(default_factory=dict)
+    dataset_id: str | None = None
+
+
+class GraphBuilderRequest(BaseModel):
+    dataset_id: str | None = None
+    chart_type: str = ""
+    mapping: dict[str, Any] = Field(default_factory=dict)
+    opts: dict[str, Any] = Field(default_factory=dict)
+
+
+class GraphBuilderPreviewRequest(GraphBuilderRequest):
+    max_rows: int | None = None

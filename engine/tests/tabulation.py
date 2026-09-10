@@ -13,7 +13,7 @@ import plotly.graph_objects as go
 from scipy import stats as sps
 from sklearn.metrics import roc_curve, auc as sk_auc
 
-from results import figure, info, result, success, table, warning
+from results import figure, format_p_value, info, result, success, table, warning
 
 # ─── colour palette ──────────────────────────────────────────────────
 _PRIMARY = "#4C78A8"
@@ -45,18 +45,6 @@ def _cat_col(df, col):
     if col not in df.columns:
         raise ValueError(f"Column not found: {col}")
     return df[col]
-
-
-def _fmt_p(p):
-    if p is None or (isinstance(p, float) and np.isnan(p)):
-        return "—"
-    if p < 0.0001:
-        return "< .0001"
-    if p < 0.001:
-        return f"{p:.4f}"
-    if p < 0.01:
-        return f"{p:.3f}"
-    return f"{p:.3f}"
 
 
 # ====================================================================
@@ -451,10 +439,10 @@ def tab_crosstab_2x2(
     stat_rows = [
         ["χ² (Pearson)", f"{chi2:.4f}"],
         ["df", str(int(dof))],
-        ["p-value", _fmt_p(p_chi2)],
+        ["p-value", format_p_value(p_chi2)],
         ["Cramér's V", f"{cramers_v:.4f}"],
         ["Odds Ratio", f"{or_val:.4f}" if or_val != np.inf else "∞"],
-        ["Fisher's Exact p", _fmt_p(fisher_p)],
+        ["Fisher's Exact p", format_p_value(fisher_p)],
         ["N", str(n)],
     ]
     blocks.append(table("Test Statistics", stat_cols, stat_rows))
@@ -481,7 +469,7 @@ def tab_crosstab_2x2(
         blocks.append(figure("Observed vs Expected", fig2))
 
     blocks.append(info(
-        f"2×2 table: χ² = {chi2:.3f}, p = {_fmt_p(p_chi2)}, Cramér's V = {cramers_v:.3f}. "
+        f"2×2 table: χ² = {chi2:.3f}, {format_p_value(p_chi2)}, Cramér's V = {cramers_v:.3f}. "
         f"Odds Ratio = {or_val:.3f}." + (
             " Significant association at α = 0.05." if p_chi2 < 0.05 else
             " No significant association at α = 0.05."
@@ -567,7 +555,7 @@ def tab_crosstab_rxc(
     stat_rows = [
         ["χ² (Pearson)", f"{chi2:.4f}"],
         ["df", str(int(dof))],
-        ["p-value", _fmt_p(p_chi2)],
+        ["p-value", format_p_value(p_chi2)],
         ["Cramér's V", f"{cramers_v:.4f}"],
         ["N", str(n)],
         ["Rows × Columns", f"{r} × {c}"],
@@ -586,7 +574,7 @@ def tab_crosstab_rxc(
         blocks.append(figure("R×C Heatmap", fig))
 
     blocks.append(info(
-        f"R×C table ({r}×{c}): χ² = {chi2:.3f}, p = {_fmt_p(p_chi2)}, Cramér's V = {cramers_v:.3f}."
+        f"R×C table ({r}×{c}): χ² = {chi2:.3f}, {format_p_value(p_chi2)}, Cramér's V = {cramers_v:.3f}."
     ))
     return result("tab_crosstab_rxc", "R×C Contingency Table", blocks, dataset_id=dataset_id)
 
@@ -925,7 +913,7 @@ def tab_regression_coefficients(
     rows = []
     for i, name in enumerate(var_names):
         rows.append([name, round(beta[i], 4), round(se[i], 4), round(t_vals[i], 3),
-                     _fmt_p(p_vals[i]), round(ci_lo[i], 4), round(ci_hi[i], 4)])
+                     format_p_value(p_vals[i]), round(ci_lo[i], 4), round(ci_hi[i], 4)])
     blocks.append(table("Regression Coefficients", cols, rows))
 
     # Model fit
@@ -941,7 +929,7 @@ def tab_regression_coefficients(
         ["R²", f"{r2:.4f}"],
         ["Adjusted R²", f"{adj_r2:.4f}"],
         ["F-statistic", f"{f_stat:.4f}"],
-        ["F p-value", _fmt_p(f_p)],
+        ["F p-value", format_p_value(f_p)],
         ["Residual SE", f"{np.sqrt(mse):.4f}"],
         ["N", str(n)],
         ["Predictors", str(k)],
@@ -950,7 +938,7 @@ def tab_regression_coefficients(
 
     blocks.append(info(
         f"OLS regression: R² = {r2:.3f}, Adj R² = {adj_r2:.3f}, "
-        f"F({k}, {df_resid}) = {f_stat:.2f}, p = {_fmt_p(f_p)}."
+        f"F({k}, {df_resid}) = {f_stat:.2f}, {format_p_value(f_p)}."
     ))
     return result("tab_regression_coefficients", "Regression Coefficients", blocks, dataset_id=dataset_id)
 
@@ -1009,7 +997,7 @@ def tab_anova(
               {"name": "η²", "type": "number", "format": ".4f"}]
     a_rows = [
         ["Between Groups", round(ss_between, 4), int(df_between), round(ms_between, 4),
-         round(f_stat, 3), _fmt_p(p_val), round(eta_sq, 4)],
+         round(f_stat, 3), format_p_value(p_val), round(eta_sq, 4)],
         ["Within Groups", round(ss_within, 4), int(df_within), round(ms_within, 4), "", "", ""],
         ["Total", round(ss_total, 4), int(n_total - 1), "", "", "", ""],
     ]
@@ -1025,7 +1013,7 @@ def tab_anova(
     blocks.append(table("Group Statistics", gs_cols, gs_rows))
 
     blocks.append(info(
-        f"One-way ANOVA: F({df_between}, {df_within}) = {f_stat:.3f}, p = {_fmt_p(p_val)}, η² = {eta_sq:.3f}."
+        f"One-way ANOVA: F({df_between}, {df_within}) = {f_stat:.3f}, {format_p_value(p_val)}, η² = {eta_sq:.3f}."
     ))
     return result("tab_anova", "One-Way ANOVA Table", blocks, dataset_id=dataset_id)
 
@@ -1098,7 +1086,7 @@ def tab_effect_sizes(
             ["Glass's Δ", f"{glass_delta:.4f}"],
             ["CLES", f"{cles:.4f}"],
             ["t-statistic", f"{t_stat:.3f}"],
-            ["p-value", _fmt_p(t_p)],
+            ["p-value", format_p_value(t_p)],
         ]
 
         # Interpretation of d
@@ -1181,13 +1169,13 @@ def tab_odds_ratio(
         ["Attributable Risk", f"{a/(a+b) - c/(c+d):.4f}" if (a+b) > 0 and (c+d) > 0 else "—"],
         ["NNT", f"{1/(a/(a+b) - c/(c+d)):.1f}" if (a+b) > 0 and (c+d) > 0 and a/(a+b) > c/(c+d) else "—"],
         ["χ²", f"{chi2:.3f}"],
-        ["p-value", _fmt_p(p_val)],
+        ["p-value", format_p_value(p_val)],
         ["N", str(n)],
     ]
     blocks.append(table("Odds Ratio & Relative Risk", stat_cols, stat_rows))
 
     blocks.append(info(
-        f"OR = {or_val:.2f}, RR = {rr:.2f}, p = {_fmt_p(p_val)}. "
+        f"OR = {or_val:.2f}, RR = {rr:.2f}, {format_p_value(p_val)}. "
         + ("Significant association." if p_val < 0.05 else "No significant association.")
     ))
     return result("tab_odds_ratio", "Odds Ratio & Relative Risk", blocks, dataset_id=dataset_id)
@@ -1348,7 +1336,7 @@ def tab_posthoc(
             ci_hi = diff + 1.96 * se_diff
 
             comparisons.append([f"{g1} vs {g2}", round(diff, 4), round(se_diff, 4),
-                               round(t_stat, 3), _fmt_p(p_val),
+                               round(t_stat, 3), format_p_value(p_val),
                                round(ci_lo, 4), round(ci_hi, 4), n1, n2])
 
     cols = [{"name": "Comparison", "type": "text"},
@@ -1427,7 +1415,7 @@ def tab_multiple_testing(
 
     # Base results
     base_cols = [{"name": "Variable", "type": "text"}, {"name": "p-value", "type": "text"}]
-    base_rows = [[variables[i], _fmt_p(pvals[i])] for i in range(len(variables))]
+    base_rows = [[variables[i], format_p_value(pvals[i])] for i in range(len(variables))]
     base_rows.append([f"(m = {m} tests)", ""])
     blocks.append(table("Uncorrected p-values", base_cols, base_rows))
 
@@ -1473,8 +1461,8 @@ def tab_multiple_testing(
         corr_rows = []
         for i in range(len(variables)):
             sig_mark = "✓" if not np.isnan(corrected[i]) and corrected[i] < 0.05 else "✗"
-            corr_rows.append([variables[i], _fmt_p(pvals[i]),
-                             _fmt_p(corrected[i]) if not np.isnan(corrected[i]) else "—",
+            corr_rows.append([variables[i], format_p_value(pvals[i]),
+                             format_p_value(corrected[i]) if not np.isnan(corrected[i]) else "—",
                              sig_mark])
         blocks.append(table(f"{label} Correction", corr_cols, corr_rows))
 

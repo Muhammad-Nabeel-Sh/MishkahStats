@@ -10,6 +10,8 @@ import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 from scipy import stats as sps
+from scipy.optimize import brentq, minimize_scalar
+from scipy.special import expit
 
 from results import figure, format_p_value, info, result, success, table, warning
 
@@ -253,6 +255,40 @@ def logistic_regression(df, dataset_id, dv, predictor, alpha: float = 0.05, **_)
                        + (1 - y_bin) * np.log(np.clip(1 - y_prob, 1e-12, 1)))
     pseudo_r2 = 1 - ll_model / ll_null if ll_null > 0 else np.nan
 
+    # Wald test for β₁ from the observed Fisher information (IRLS weights).
+    eta = intercept + coef * X[:, 0]
+    p_fit = np.clip(expit(eta), 1e-12, 1 - 1e-12)
+    W = p_fit * (1 - p_fit)
+    Xd = np.column_stack([np.ones_like(X[:, 0]), X[:, 0]])
+    fisher = Xd.T @ (W[:, None] * Xd)
+    try:
+        se_coef = float(np.sqrt(np.linalg.inv(fisher)[1, 1]))
+    except np.linalg.LinAlgError:
+        se_coef = np.nan
+    z_wald = coef / se_coef if np.isfinite(se_coef) and se_coef > 0 else np.nan
+    p_wald = 2 * (1 - sps.norm.cdf(abs(z_wald))) if np.isfinite(z_wald) else np.nan
+
+    # Profile-likelihood CI for β₁ (hence for exp(β₁)).
+    def _ll(b0, b1):
+        eta_p = b0 + b1 * X[:, 0]
+        pi = np.clip(expit(eta_p), 1e-12, 1 - 1e-12)
+        return float(np.sum(y_bin * np.log(pi) + (1 - y_bin) * np.log(1 - pi)))
+
+    def _profile_ll(b1):
+        res = minimize_scalar(
+            lambda b0: -_ll(b0, b1), bounds=(-50, 50), method="bounded")
+        return -res.fun
+
+    ll_cut = _ll(intercept, coef) - sps.chi2.ppf(1 - alpha, 1) / 2
+    try:
+        lo = brentq(
+            lambda b1: _profile_ll(b1) - ll_cut, coef - 60 * max(1.0, abs(coef)), coef)
+        hi = brentq(
+            lambda b1: _profile_ll(b1) - ll_cut, coef, coef + 60 * max(1.0, abs(coef)))
+        or_lo, or_hi = float(np.exp(lo)), float(np.exp(hi))
+    except (ValueError, RuntimeError):
+        or_lo, or_hi = np.nan, np.nan
+
     blocks = [
         table(
             "Logistic Regression",
@@ -260,17 +296,25 @@ def logistic_regression(df, dataset_id, dv, predictor, alpha: float = 0.05, **_)
             [
                 ["n", f"{len(sub)}"],
                 [f"Coefficient β₁ ({predictor})", f"{coef:.4f}"],
+                ["SE (β₁)", f"{se_coef:.4f}" if np.isfinite(se_coef) else "—"],
+                ["Wald z", f"{z_wald:.4f}" if np.isfinite(z_wald) else "—"],
+                ["p-value (β₁)", format_p_value(p_wald) if np.isfinite(p_wald) else "—"],
                 ["Intercept β₀", f"{intercept:.4f}"],
-                ["Odds ratio exp(β₁)", f"{np.exp(coef):.4f}"],
-                ["McFadden R²", f"{pseudo_r2:.4f}"],
+                ["Odds ratio exp(β₁)",
+                 f"{np.exp(coef):.4f} [{or_lo:.4f}, {or_hi:.4f}]" if np.isfinite(or_lo) else f"{np.exp(coef):.4f}"],
+                ["McFadden R²", f"{pseudo_r2:.4f}" if np.isfinite(pseudo_r2) else "—"],
             ],
-            footnote="P(Y=1) = 1/(1 + exp(−(β₀ + β₁x))).",
+            footnote="P(Y=1) = 1/(1 + exp(−(β₀ + β₁x))); OR CI is a profile-likelihood interval for exp(β₁).",
         ),
     ]
-    if pseudo_r2 > 0.1:
-        blocks.append(success(f"Model explains {pseudo_r2:.1%} of the null deviance."))
+    if np.isfinite(p_wald) and p_wald < alpha:
+        direction = "increases" if coef > 0 else "decreases"
+        blocks.append(success(
+            f"{predictor} {direction} the odds of {dv}=1 significantly "
+            f"(OR = {np.exp(coef):.3f} [{or_lo:.3f}, {or_hi:.3f}], p < {alpha})."))
     else:
-        blocks.append(info(f"Weak fit: McFadden R² = {pseudo_r2:.4f}."))
+        blocks.append(info(
+            f"No significant effect of {predictor} on the odds of {dv}=1 (α = {alpha})."))
 
     x_sorted = np.linspace(X.min(), X.max(), 500)
     fig = go.Figure()
@@ -297,7 +341,7 @@ def simple_linear_regression(df, dataset_id, dv, predictor, alpha: float = 0.05,
     y_pred = intercept + slope * x
     residuals = y - y_pred
     rmse = np.sqrt(np.mean(residuals**2))
-    se_intercept = np.std(residuals, ddof=1) * np.sqrt(1 / n + np.mean(x)**2 / np.sum((x - np.mean(x))**2)) if n > 2 else np.nan
+    se_intercept = np.sqrt(np.sum(residuals**2) / (n - 2)) * np.sqrt(1 / n + np.mean(x)**2 / np.sum((x - np.mean(x))**2)) if n > 2 else np.nan
     t_intercept = intercept / se_intercept if se_intercept and se_intercept > 0 else np.nan
     p_intercept = 2 * (1 - sps.t.cdf(abs(t_intercept), n - 2)) if np.isfinite(t_intercept) else np.nan
 

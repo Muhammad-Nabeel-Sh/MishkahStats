@@ -1,0 +1,130 @@
+"""API-level smoke tests for the refactored FastAPI app (audit S4/S6).
+
+Boots ``create_app`` via the ASGI transport and exercises representative
+endpoints from every router, including the dataset lifecycle and an async job.
+"""
+
+import json
+
+import pytest
+from fastapi.testclient import TestClient
+
+from main import create_app
+
+
+@pytest.fixture(scope="module")
+def client(tmp_path_factory):
+    data_dir = tmp_path_factory.mktemp("api_data")
+    app = create_app(data_dir=str(data_dir))
+    with TestClient(app) as c:
+        yield c
+
+
+def test_health(client):
+    r = client.get("/health")
+    assert r.status_code == 200
+    assert r.json()["status"] == "ok"
+
+
+def test_dataset_roundtrip(client):
+    csv = "species,score\na,1\na,2\nb,10\nb,11\nc,20\n"
+    r = client.post(
+        "/api/datasets/import",
+        files={"file": ("sample.csv", csv, "text/csv")},
+    )
+    assert r.status_code == 200, r.text
+    dataset_id = r.json()["id"]
+
+    meta = client.get(f"/api/datasets/{dataset_id}/meta")
+    assert meta.status_code == 200
+    assert "species" in json.dumps(meta.json())
+
+    # add a column, update variables, window, data, transform preview
+    assert client.post(f"/api/datasets/{dataset_id}/add_column", json={"name": "flag", "dtype": "INTEGER"}).status_code == 200
+    assert client.put(f"/api/datasets/{dataset_id}/variables", json={"variables": []}).status_code == 200
+    win = client.get(f"/api/datasets/{dataset_id}/window")
+    assert win.status_code == 200 and win.json()["total"] == 5
+    preview = client.post(
+        f"/api/datasets/{dataset_id}/transform/preview",
+        json={"ops": [{"op": "filter", "column": "score", "operator": ">", "value": 1}]},
+    )
+    assert preview.status_code == 200
+
+    # variable levels + cleanup
+    levels = client.get(f"/api/datasets/{dataset_id}/levels", params={"column": "species"})
+    assert levels.status_code == 200 and levels.json()["levels"] == ["a", "b", "c"]
+    assert client.delete(f"/api/datasets/{dataset_id}").status_code == 200
+
+
+def test_unknown_dataset_is_404_via_handler(client):
+    r = client.get("/api/datasets/nope/meta")
+    assert r.status_code == 404
+
+
+def test_registry_endpoints(client):
+    assert client.get("/api/tests").status_code == 200
+    grouped = client.get("/api/tests/grouped")
+    assert grouped.status_code == 200
+    assert client.get("/api/finder/catalog").status_code == 200
+    m = client.post(
+        "/api/finder/match",
+        json={"objective": "compare means of two independent groups", "groups": "2"},
+    )
+    assert m.status_code == 200 and "matches" in m.json()
+
+
+def test_calculators_externality_convert(client):
+    r = client.post(
+        "/api/calculators/effect-size-convert",
+        json={"conversion": "d_to_r", "params": {"d": 0.5}},
+    )
+    assert r.status_code == 200
+    assert r.json()["label"] == "r"
+
+
+def test_solved_examples_and_explorers(client):
+    r = client.post(
+        "/api/solved-examples/compute",
+        json={"test_id": "one_sample_ttest", "params": {"xbar": 3.5, "mu0": 3.0, "s": 1.0, "n": 6}},
+    )
+    assert r.status_code == 200
+    assert "error" not in r.json()
+
+
+def test_graph_catalogs(client):
+    assert client.get("/api/graph/explorer/catalog").status_code == 200
+    assert client.get("/api/graph/builder/catalog").status_code == 200
+
+
+def test_job_lifecycle(client):
+    csv = "y\n1\n2\n3\n4\n5\n6\n"
+    r = client.post(
+        "/api/datasets/import",
+        files={"file": ("tiny.csv", csv, "text/csv")},
+    )
+    dataset_id = r.json()["id"]
+    try:
+        jr = client.post(
+            "/api/jobs",
+            json={"test_id": "one_sample_ttest", "dataset_id": dataset_id, "params": {"mu": 3}},
+        )
+        assert jr.status_code == 200
+        job_id = jr.json()["job_id"]
+        status = client.get(f"/api/jobs/{job_id}")
+        assert status.status_code == 200
+        assert status.json()["status"] in ("running", "done", "error")
+    finally:
+        client.delete(f"/api/datasets/{dataset_id}")
+
+
+def test_analyze_requires_ids(client):
+    r = client.post("/api/analyze", json={"test_id": "", "dataset_id": ""})
+    assert r.status_code == 400
+
+
+def test_schema_rejects_wrong_types(client):
+    r = client.post(
+        "/api/datasets/merge",
+        json={"left": 123, "right": "foo"},
+    )
+    assert r.status_code == 422

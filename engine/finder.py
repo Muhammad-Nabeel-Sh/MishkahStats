@@ -30,6 +30,9 @@ _LEGACY_ALIASES = {
     "Permutation MANOVA or Non-Parametric MANOVA": "permutation_manova",
     "One-sample Proportion Test (Binomial Test)": "one_sample_proportion",
     "Chi-Square Test": "chi_square_2x2",
+    "PCA": "pca",
+    "Factor Analysis": "factor_analysis",
+    "Cluster Analysis": "cluster_analysis",
 }
 
 # Map the diagnostic display names used in recommended_checks.json to the

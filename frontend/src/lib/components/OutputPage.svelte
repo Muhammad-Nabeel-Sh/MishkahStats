@@ -266,7 +266,7 @@
 
             {#if entry.result.syntax}
               <details class="card">
-                <summary>Syntax</summary>
+                <summary>Syntax (illustrative — not guaranteed to run in SPSS)</summary>
                 <pre>{entry.result.syntax}</pre>
               </details>
             {/if}

@@ -40,7 +40,7 @@ def _groups(df, dv, group):
 def _qq_plot(data):
     data = data[np.isfinite(data)]
     n = len(data)
-    theoretical = np.sort(sps.norm.ppf(np.linspace(0.005, 0.995, n)))
+    theoretical = np.sort(sps.norm.ppf((np.arange(1, n + 1) - 0.5) / n))
     sample = np.sort(data)
     fig = go.Figure()
     fig.add_trace(go.Scatter(x=theoretical, y=sample, mode="markers",

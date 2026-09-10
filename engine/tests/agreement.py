@@ -44,7 +44,8 @@ def gwets_ac1(df, dataset_id, col1, col2, alpha: float = 0.05, **_):
     po = np.trace(t) / n
     pk = t.sum(axis=1) / n
     qk = t.sum(axis=0) / n
-    pe = np.sum(pk * qk) / (1 - 1 / k) if k > 1 else 0.0
+    pi_k = (pk + qk) / 2
+    pe = np.sum(pi_k * (1 - pi_k)) / (k - 1) if k > 1 else 0.0
     ac1 = (po - pe) / (1 - pe) if pe < 1 else 0.0
 
     blocks = [
@@ -104,6 +105,8 @@ def krippendorff_alpha(df, dataset_id, variables, level: str = "Nominal",
                 n_pairs += 1
                 if level == "Nominal":
                     d = 0.0 if vals[i] == vals[j] else 1.0
+                elif level == "Ordinal":
+                    d = float(abs(vals[i] - vals[j]))
                 else:
                     d = float((vals[i] - vals[j]) ** 2)
                 total_distance += d
@@ -113,7 +116,7 @@ def krippendorff_alpha(df, dataset_id, variables, level: str = "Nominal",
         counts = counts / counts.sum()
         de = n_pairs * (1 - np.sum(counts**2))
     elif level == "Ordinal":
-        de = n_pairs * (n_cat**2 - 1) / (6 * n_cat)
+        de = n_pairs * (n_cat**2 - 1) / (3 * n_cat)
     else:
         de = n_pairs * np.var(data.ravel(), ddof=0) * 2
 

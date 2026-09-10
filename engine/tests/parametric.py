@@ -188,8 +188,17 @@ def independent_ttest(
         ),
     ])
 
+    d = s["cohens_d"]
+    es_label = _cohens_d_label(d)
+    diff_1v2 = s["m1"] - s["m2"]
+    higher, lower = (g1_name, g2_name) if diff_1v2 > 0 else (g2_name, g1_name)
+    how_much = abs(diff_1v2)
+    direction_txt = (f"{higher} is on average {how_much:.3f} higher than {lower}"
+                     if np.isfinite(how_much) else "A difference is present")
     if s["p_student"] < alpha and s["p_welch"] < alpha:
-        blocks.append(success(f"Both tests agree: significant difference between groups (p < {alpha})."))
+        blocks.append(success(
+            f"Both tests agree: significant difference between groups "
+            f"(p < {alpha}). {direction_txt} — d = {d:.2f} ({es_label})."))
     elif s["p_student"] < alpha or s["p_welch"] < alpha:
         blocks.append(
             warning(
@@ -539,8 +548,8 @@ def welch_ttest(
     else:
         crit = sps.t.ppf(1 - alpha / 2, df_w)
         ci = (diff - crit * se_w, diff + crit * se_w)
-    pooled_avg_sd = np.sqrt((sd1**2 + sd2**2) / 2)
-    d = diff / pooled_avg_sd if pooled_avg_sd > 0 else np.nan
+    pooled_sd = np.sqrt(((n1 - 1) * sd1**2 + (n2 - 1) * sd2**2) / (n1 + n2 - 2))
+    d = diff / pooled_sd if pooled_sd > 0 else np.nan
     d_lo, d_hi = _cohens_d_ci(d, n1, n2, conf_level=1 - alpha)
     g = _hedges_g(d, n1, n2)
 
@@ -571,7 +580,12 @@ def welch_ttest(
         ),
     ]
     if p < alpha:
-        blocks.append(success(f"Means differ significantly (p < {alpha})."))
+        diff_1v2 = m1 - m2
+        higher, lower = (g1_name, g2_name) if diff_1v2 > 0 else (g2_name, g1_name)
+        es_label = _cohens_d_label(d)
+        blocks.append(success(
+            f"Means differ significantly (p < {alpha}). {higher} is on average "
+            f"{abs(diff_1v2):.3f} higher than {lower} — d = {d:.2f} ({es_label})."))
     else:
         blocks.append(info(f"No significant difference between means (α = {alpha})."))
 

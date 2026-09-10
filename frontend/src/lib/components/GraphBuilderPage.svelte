@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import type { FigureBlock as FigureBlockType } from "../types";
   import {
+    getBuilderCatalog,
     getDatasets,
     getVariables,
     renderBuilderChart,
@@ -405,8 +406,8 @@ fig_dict.show()`;
       if (live?.categories?.length) {
         catalog = live;
       }
-    } catch {
-      /* keep fallback */
+    } catch (e) {
+      console.warn("[builder] live catalog unavailable, using embedded fallback:", e);
     }
   });
 </script>

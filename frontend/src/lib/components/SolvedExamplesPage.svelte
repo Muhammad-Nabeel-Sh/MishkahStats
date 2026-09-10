@@ -1,142 +1,15 @@
 <script lang="ts">
   import RichText from "./RichText.svelte";
 
-  const TEST_GROUPS = [
-    {
-      label: "--- One-sample tests ---",
-      disabled: true,
-      tests: [] as string[],
-    },
-    {
-      label: "One-sample tests",
-      tests: [
-        "One-sample t-test",
-        "One-sample z-test",
-        "One-sample Proportion Test (Binomial Test)",
-        "Binomial Test (Exact)",
-        "One-sample Wilcoxon Signed-Rank Test",
-        "Chi-Square Goodness-of-Fit Test",
-        "Multinomial Test",
-        "Runs Test for Randomness",
-        "Sign Test (One-sample)",
-        "Poisson Goodness-of-Fit Test",
-      ],
-    },
-    {
-      label: "--- Two-sample (independent) ---",
-      disabled: true,
-      tests: [] as string[],
-    },
-    {
-      label: "Two-sample (independent)",
-      tests: [
-        "Student's t-test (Independent)",
-        "Welch's t-test (Independent, Unequal Variances)",
-        "Yuen's Trimmed t-test",
-        "F-Test for Two Variances",
-        "Mann-Whitney U Test",
-        "Brunner-Munzel Test",
-        "Two-Sample Kolmogorov-Smirnov Test",
-        "Equivalence Test (TOST)",
-        "Permutation Test (Independent)",
-        "Mood's Median Test",
-        "Barnard's Exact Test",
-        "Boschloo's Exact Test",
-      ],
-    },
-    {
-      label: "--- Two-sample (paired/dependent) ---",
-      disabled: true,
-      tests: [] as string[],
-    },
-    {
-      label: "Two-sample (paired/dependent)",
-      tests: ["Paired t-test", "Sign Test (Paired)", "Wilcoxon Signed-Rank Test"],
-    },
-    {
-      label: "--- Multi-sample ---",
-      disabled: true,
-      tests: [] as string[],
-    },
-    {
-      label: "Multi-sample",
-      tests: ["One-way ANOVA", "Kruskal-Wallis Test", "Friedman Test", "One-way Welch ANOVA", "Two-way ANOVA", "Repeated Measures ANOVA", "Jonckheere-Terpstra Test", "ANCOVA", "MANOVA", "Hotelling's T-Squared", "Permutation MANOVA", "Page Test"],
-    },
-    {
-      label: "--- Categorical ---",
-      disabled: true,
-      tests: [] as string[],
-    },
-    {
-      label: "Categorical",
-      tests: ["Chi-Square Test of Independence", "Fisher's Exact Test", "Two-sample Proportion Test", "Goodness-of-Fit G-Test", "Chi-Square Test", "Cochran-Mantel-Haenszel Test", "Stuart-Maxwell Test"],
-    },
-    {
-      label: "--- Correlation & Regression ---",
-      disabled: true,
-      tests: [] as string[],
-    },
-    {
-      label: "Correlation & Regression",
-      tests: ["Pearson Correlation", "Spearman Rank Correlation", "Simple Linear Regression", "Kendall's Tau-b", "Point-Biserial Correlation", "Multiple Linear Regression", "Logistic Regression", "Poisson Regression", "Negative Binomial Regression", "Ordinal Logistic Regression", "Multinomial Logistic Regression"],
-    },
-    {
-      label: "--- Paired (additional) ---",
-      disabled: true,
-      tests: [] as string[],
-    },
-    {
-      label: "Paired (additional)",
-      tests: ["McNemar's Test", "Cochran's Q Test"],
-    },
-    {
-      label: "--- Trend ---",
-      disabled: true,
-      tests: [] as string[],
-    },
-    {
-      label: "Trend",
-      tests: ["Mann-Kendall Trend Test", "Log-Rank Test", "Kaplan-Meier Survival Analysis", "Cox Proportional Hazards Regression"],
-    },
-    {
-      label: "--- Agreement ---",
-      disabled: true,
-      tests: [] as string[],
-    },
-    {
-      label: "Agreement",
-      tests: ["Cohen's Kappa", "Gwet's AC1", "Krippendorff's Alpha", "Weighted Kappa", "Fleiss' Kappa", "Bland-Altman Analysis", "Intraclass Correlation Coefficient (ICC)"],
-    },
-    {
-      label: "--- Diagnostic ---",
-      disabled: true,
-      tests: [] as string[],
-    },
-    {
-      label: "Diagnostic",
-      tests: ["Sensitivity & Specificity Analysis", "ROC Curve Analysis", "Likelihood Ratio Analysis"],
-    },
-    {
-      label: "--- Model Diagnostics ---",
-      disabled: true,
-      tests: [] as string[],
-    },
-    {
-      label: "Model Diagnostics",
-      tests: ["Hosmer-Lemeshow Test"],
-    },
-    {
-      label: "--- Structure Discovery ---",
-      disabled: true,
-      tests: [] as string[],
-    },
-    {
-      label: "Structure Discovery",
-      tests: ["PCA", "Factor Analysis", "Cluster Analysis"],
-    },
-  ];
+  import { ALL_TESTS, TEST_GROUPS } from "../solvedExamples/catalog";
+  import { TEST_COMPUTE } from "../solvedExamples/registry";
+  import { DEFAULT_INPUTS, DEFAULT_MODES } from "../solvedExamples/defaults";
+  import {
+    binomCDF, chi2CDF, chi2PPF, comb, downloadCsv, effectSizeLabel, f, fCDF, fmt, fmt6,
+    fPPF, gammaln, normalCDF, normalInvCDF, parseNums, rankdata, regIncBeta, regIncGamma,
+    tCDF, toCsv, tPPF,
+  } from "../solvedExamples/math";
 
-  const ALL_TESTS = TEST_GROUPS.flatMap((g) => g.tests);
 
   let testChoice = $state(ALL_TESTS[0]);
   let loading = $state(false);
@@ -147,601 +20,420 @@
   let summaryCsvFilename = $state("results.csv");
 
   // --- Input state for all tests ---
-  let ttestInputMode = $state<"summary" | "raw">("summary");
-  let ttestXbar = $state(52);
-  let ttestMu0 = $state(50);
-  let ttestS = $state(8);
-  let ttestN = $state(25);
-  let ttestRaw = $state("45, 52, 48, 55, 50, 53, 49, 51, 54, 47, 56, 46, 50, 52, 48, 53, 51, 49, 55, 50");
-  let ttestMu0Raw = $state(50);
+  let ttestInputMode = $state(DEFAULT_MODES.ttestInputMode);
+  let ttestXbar = $state(DEFAULT_INPUTS.ttestXbar as number);
+  let ttestMu0 = $state(DEFAULT_INPUTS.ttestMu0 as number);
+  let ttestS = $state(DEFAULT_INPUTS.ttestS as number);
+  let ttestN = $state(DEFAULT_INPUTS.ttestN as number);
+  let ttestRaw = $state(DEFAULT_INPUTS.ttestRaw as string);
+  let ttestMu0Raw = $state(DEFAULT_INPUTS.ttestMu0Raw as number);
 
-  let ztestXbar = $state(52);
-  let ztestMu0 = $state(50);
-  let ztestSigma = $state(10);
-  let ztestN = $state(30);
+  let ztestXbar = $state(DEFAULT_INPUTS.ztestXbar as number);
+  let ztestMu0 = $state(DEFAULT_INPUTS.ztestMu0 as number);
+  let ztestSigma = $state(DEFAULT_INPUTS.ztestSigma as number);
+  let ztestN = $state(DEFAULT_INPUTS.ztestN as number);
 
-  let propN = $state(30);
-  let propK = $state(18);
-  let propP0 = $state(0.5);
+  let propN = $state(DEFAULT_INPUTS.propN as number);
+  let propK = $state(DEFAULT_INPUTS.propK as number);
+  let propP0 = $state(DEFAULT_INPUTS.propP0 as number);
 
-  let binomN = $state(20);
-  let binomK = $state(15);
-  let binomP0 = $state(0.5);
+  let binomN = $state(DEFAULT_INPUTS.binomN as number);
+  let binomK = $state(DEFAULT_INPUTS.binomK as number);
+  let binomP0 = $state(DEFAULT_INPUTS.binomP0 as number);
 
-  let wilcoxRaw = $state("23, 19, 25, 21, 28, 18, 22, 20, 27, 24");
-  let wilcoxTheta0 = $state(20);
+  let wilcoxRaw = $state(DEFAULT_INPUTS.wilcoxRaw as string);
+  let wilcoxTheta0 = $state(DEFAULT_INPUTS.wilcoxTheta0 as number);
 
-  let gofNCats = $state(4);
-  let gofLabels = $state("Type A, Type B, Type C, Type D");
-  let gofObs = $state("25, 30, 20, 25");
-  let gofExp = $state("0.25, 0.25, 0.25, 0.25");
+  let gofNCats = $state(DEFAULT_INPUTS.gofNCats as number);
+  let gofLabels = $state(DEFAULT_INPUTS.gofLabels as string);
+  let gofObs = $state(DEFAULT_INPUTS.gofObs as string);
+  let gofExp = $state(DEFAULT_INPUTS.gofExp as string);
 
-  let multiNCats = $state(3);
-  let multiLabels = $state("AA, Aa, aa");
-  let multiObs = $state("8, 10, 2");
-  let multiExp = $state("0.25, 0.50, 0.25");
+  let multiNCats = $state(DEFAULT_INPUTS.multiNCats as number);
+  let multiLabels = $state(DEFAULT_INPUTS.multiLabels as string);
+  let multiObs = $state(DEFAULT_INPUTS.multiObs as string);
+  let multiExp = $state(DEFAULT_INPUTS.multiExp as string);
 
-  let sttInputMode = $state<"summary" | "raw">("summary");
-  let sttN1 = $state(12);
-  let sttM1 = $state(85);
-  let sttS1 = $state(8);
-  let sttN2 = $state(12);
-  let sttM2 = $state(75);
-  let sttS2 = $state(9);
-  let sttRaw1 = $state("78, 92, 83, 76, 88, 84, 90, 79, 85, 81, 87, 82");
-  let sttRaw2 = $state("65, 72, 68, 78, 80, 71, 74, 69, 77, 73, 70, 66");
+  let sttInputMode = $state(DEFAULT_MODES.sttInputMode);
+  let sttN1 = $state(DEFAULT_INPUTS.sttN1 as number);
+  let sttM1 = $state(DEFAULT_INPUTS.sttM1 as number);
+  let sttS1 = $state(DEFAULT_INPUTS.sttS1 as number);
+  let sttN2 = $state(DEFAULT_INPUTS.sttN2 as number);
+  let sttM2 = $state(DEFAULT_INPUTS.sttM2 as number);
+  let sttS2 = $state(DEFAULT_INPUTS.sttS2 as number);
+  let sttRaw1 = $state(DEFAULT_INPUTS.sttRaw1 as string);
+  let sttRaw2 = $state(DEFAULT_INPUTS.sttRaw2 as string);
 
-  let welchInputMode = $state<"summary" | "raw">("summary");
-  let welchN1 = $state(10);
-  let welchM1 = $state(88);
-  let welchS1 = $state(5);
-  let welchN2 = $state(15);
-  let welchM2 = $state(78);
-  let welchS2 = $state(12);
-  let welchRaw1 = $state("85, 92, 88, 90, 84, 91, 86, 89, 83, 87");
-  let welchRaw2 = $state("65, 82, 72, 78, 95, 70, 74, 68, 80, 85, 79, 76, 71, 77, 69");
+  let welchInputMode = $state(DEFAULT_MODES.welchInputMode);
+  let welchN1 = $state(DEFAULT_INPUTS.welchN1 as number);
+  let welchM1 = $state(DEFAULT_INPUTS.welchM1 as number);
+  let welchS1 = $state(DEFAULT_INPUTS.welchS1 as number);
+  let welchN2 = $state(DEFAULT_INPUTS.welchN2 as number);
+  let welchM2 = $state(DEFAULT_INPUTS.welchM2 as number);
+  let welchS2 = $state(DEFAULT_INPUTS.welchS2 as number);
+  let welchRaw1 = $state(DEFAULT_INPUTS.welchRaw1 as string);
+  let welchRaw2 = $state(DEFAULT_INPUTS.welchRaw2 as string);
 
-  let yuenGamma = $state(0.1);
-  let yuenRaw1 = $state("23, 45, 38, 42, 36, 41, 155, 39, 44, 37, 40, 43");
-  let yuenRaw2 = $state("30, 28, 25, 35, 22, 32, 27, 29, 31, 26, 33, 160");
+  let yuenGamma = $state(DEFAULT_INPUTS.yuenGamma as number);
+  let yuenRaw1 = $state(DEFAULT_INPUTS.yuenRaw1 as string);
+  let yuenRaw2 = $state(DEFAULT_INPUTS.yuenRaw2 as string);
 
-  let pttInputMode = $state<"summary" | "raw">("summary");
-  let pttDbar = $state(4.5);
-  let pttSd = $state(6);
-  let pttN = $state(15);
-  let pttBefore = $state("78, 82, 75, 80, 77, 85, 79, 74, 81, 76, 83, 73, 84, 72, 78");
-  let pttAfter = $state("85, 88, 80, 86, 82, 90, 84, 78, 87, 81, 89, 79, 91, 77, 83");
+  let pttInputMode = $state(DEFAULT_MODES.pttInputMode);
+  let pttDbar = $state(DEFAULT_INPUTS.pttDbar as number);
+  let pttSd = $state(DEFAULT_INPUTS.pttSd as number);
+  let pttN = $state(DEFAULT_INPUTS.pttN as number);
+  let pttBefore = $state(DEFAULT_INPUTS.pttBefore as string);
+  let pttAfter = $state(DEFAULT_INPUTS.pttAfter as string);
 
-  let psignBefore = $state("23, 19, 25, 21, 28, 18, 22, 20, 27, 24, 29, 26");
-  let psignAfter = $state("30, 22, 28, 25, 31, 20, 24, 19, 29, 27, 33, 30");
+  let psignBefore = $state(DEFAULT_INPUTS.psignBefore as string);
+  let psignAfter = $state(DEFAULT_INPUTS.psignAfter as string);
 
-  let wilsignBefore = $state("23, 19, 25, 21, 28, 18, 22, 20, 27, 24");
-  let wilsignAfter = $state("30, 22, 28, 25, 31, 20, 24, 19, 29, 27");
+  let wilsignBefore = $state(DEFAULT_INPUTS.wilsignBefore as string);
+  let wilsignAfter = $state(DEFAULT_INPUTS.wilsignAfter as string);
 
   // --- Input state: F-Test ---
-  let ftestN1 = $state(12);
-  let ftestS1 = $state(8);
-  let ftestN2 = $state(12);
-  let ftestS2 = $state(5);
+  let ftestN1 = $state(DEFAULT_INPUTS.ftestN1 as number);
+  let ftestS1 = $state(DEFAULT_INPUTS.ftestS1 as number);
+  let ftestN2 = $state(DEFAULT_INPUTS.ftestN2 as number);
+  let ftestS2 = $state(DEFAULT_INPUTS.ftestS2 as number);
 
   // --- Input state: Mann-Whitney U ---
-  let mwRaw1 = $state("78, 92, 83, 76, 88, 84, 90, 79, 85, 81");
-  let mwRaw2 = $state("65, 72, 68, 78, 80, 71, 74, 69, 77, 73");
+  let mwRaw1 = $state(DEFAULT_INPUTS.mwRaw1 as string);
+  let mwRaw2 = $state(DEFAULT_INPUTS.mwRaw2 as string);
 
   // --- Input state: One-way ANOVA ---
-  let anovaGroups = $state(3);
-  let anovaRaw = $state("23, 25, 28, 30, 27, 32, 35, 30, 28, 26, 40, 42, 38, 36, 41, 44, 39, 37");
+  let anovaGroups = $state(DEFAULT_INPUTS.anovaGroups as number);
+  let anovaRaw = $state(DEFAULT_INPUTS.anovaRaw as string);
 
   // --- Input state: Kruskal-Wallis ---
-  let kwGroups = $state(3);
-  let kwRaw = $state("23, 25, 28, 30, 27, 32, 35, 30, 28, 26, 40, 42, 38, 36, 41, 44, 39, 37");
+  let kwGroups = $state(DEFAULT_INPUTS.kwGroups as number);
+  let kwRaw = $state(DEFAULT_INPUTS.kwRaw as string);
 
   // --- Input state: Chi-Square Independence ---
-  let chiIndRows = $state(3);
-  let chiIndCols = $state(3);
-  let chiIndData = $state("20, 10, 5, 15, 20, 10, 10, 15, 25");
+  let chiIndRows = $state(DEFAULT_INPUTS.chiIndRows as number);
+  let chiIndCols = $state(DEFAULT_INPUTS.chiIndCols as number);
+  let chiIndData = $state(DEFAULT_INPUTS.chiIndData as string);
 
   // --- Input state: Fisher's Exact ---
-  let fisherA = $state(10);
-  let fisherB = $state(5);
-  let fisherC = $state(3);
-  let fisherD = $state(12);
+  let fisherA = $state(DEFAULT_INPUTS.fisherA as number);
+  let fisherB = $state(DEFAULT_INPUTS.fisherB as number);
+  let fisherC = $state(DEFAULT_INPUTS.fisherC as number);
+  let fisherD = $state(DEFAULT_INPUTS.fisherD as number);
 
   // --- Input state: Pearson Correlation ---
-  let corrRaw = $state("1,2, 2,4, 3,5, 4,4, 5,6, 6,8, 7,7, 8,9, 9,10, 10,12");
+  let corrRaw = $state(DEFAULT_INPUTS.corrRaw as string);
 
   // --- Input state: Spearman Correlation ---
-  let spearRaw = $state("1,2, 2,4, 3,5, 4,4, 5,6, 6,8, 7,7, 8,9, 9,10, 10,12");
+  let spearRaw = $state(DEFAULT_INPUTS.spearRaw as string);
 
   // --- Input state: Simple Linear Regression ---
-  let slrRaw = $state("1,2, 2,4, 3,5, 4,4, 5,6, 6,8, 7,7, 8,9, 9,10, 10,12");
+  let slrRaw = $state(DEFAULT_INPUTS.slrRaw as string);
 
   // --- Input state: McNemar's Test ---
-  let mcnBefore = $state("1,1,0,1,0,0,1,1,0,1,0,1,1,0,0,1");
-  let mcnAfter = $state("1,1,1,1,0,1,1,0,1,1,0,0,1,0,1,1");
+  let mcnBefore = $state(DEFAULT_INPUTS.mcnBefore as string);
+  let mcnAfter = $state(DEFAULT_INPUTS.mcnAfter as string);
 
   // --- Input state: Brunner-Munzel ---
-  let bmRaw1 = $state("78, 92, 83, 76, 88, 84, 90, 79, 85, 81");
-  let bmRaw2 = $state("65, 72, 68, 78, 80, 71, 74, 69, 77, 73");
+  let bmRaw1 = $state(DEFAULT_INPUTS.bmRaw1 as string);
+  let bmRaw2 = $state(DEFAULT_INPUTS.bmRaw2 as string);
 
   // --- Input state: Cochran's Q ---
-  let cochranData = $state("1,1,0; 1,0,0; 0,1,0; 1,1,1; 0,0,1");
+  let cochranData = $state(DEFAULT_INPUTS.cochranData as string);
 
   // --- Input state: Friedman ---
-  let friedmanGroups = $state(3);
-  let friedmanRaw = $state("23, 25, 28, 30, 27, 32, 35, 30, 28, 26, 40, 42, 38, 36, 41, 44, 39, 37");
+  let friedmanGroups = $state(DEFAULT_INPUTS.friedmanGroups as number);
+  let friedmanRaw = $state(DEFAULT_INPUTS.friedmanRaw as string);
 
   // --- Input state: Two-sample Proportion ---
-  let twoPropK1 = $state(18);
-  let twoPropN1 = $state(30);
-  let twoPropK2 = $state(10);
-  let twoPropN2 = $state(35);
+  let twoPropK1 = $state(DEFAULT_INPUTS.twoPropK1 as number);
+  let twoPropN1 = $state(DEFAULT_INPUTS.twoPropN1 as number);
+  let twoPropK2 = $state(DEFAULT_INPUTS.twoPropK2 as number);
+  let twoPropN2 = $state(DEFAULT_INPUTS.twoPropN2 as number);
 
   // --- Input state: G-Test ---
-  let gtestNCats = $state(4);
-  let gtestLabels = $state("Type A, Type B, Type C, Type D");
-  let gtestObs = $state("25, 30, 20, 25");
-  let gtestExp = $state("0.25, 0.25, 0.25, 0.25");
+  let gtestNCats = $state(DEFAULT_INPUTS.gtestNCats as number);
+  let gtestLabels = $state(DEFAULT_INPUTS.gtestLabels as string);
+  let gtestObs = $state(DEFAULT_INPUTS.gtestObs as string);
+  let gtestExp = $state(DEFAULT_INPUTS.gtestExp as string);
 
   // --- Input state: Kendall's Tau-b ---
-  let kendallRaw = $state("1,2, 2,4, 3,5, 4,4, 5,6, 6,8, 7,7, 8,9, 9,10, 10,12");
+  let kendallRaw = $state(DEFAULT_INPUTS.kendallRaw as string);
 
   // --- Input state: Point-Biserial ---
-  let pbRaw = $state("1,85, 0,78, 1,92, 0,70, 1,88, 0,75, 1,90, 0,72, 1,82, 0,68");
+  let pbRaw = $state(DEFAULT_INPUTS.pbRaw as string);
 
   // --- Input state: Multiple Linear Regression ---
-  let mlrRaw = $state("1,3,12, 2,5,20, 3,4,18, 4,6,25, 5,8,30, 6,7,28, 7,9,35, 8,10,40");
+  let mlrRaw = $state(DEFAULT_INPUTS.mlrRaw as string);
 
   // --- Input state: Logistic Regression ---
-  let logRaw = $state("1,12, 1,15, 0,8, 0,5, 1,18, 0,3, 1,14, 0,7, 1,16, 0,6, 1,20, 0,4, 1,13, 0,9");
+  let logRaw = $state(DEFAULT_INPUTS.logRaw as string);
 
   // --- Input state: Mann-Kendall ---
-  let mkRaw = $state("12, 15, 18, 22, 19, 25, 28, 30, 27, 35, 32, 38");
+  let mkRaw = $state(DEFAULT_INPUTS.mkRaw as string);
 
   // --- Input state: Two-Sample KS ---
-  let ksRaw1 = $state("78, 92, 83, 76, 88, 84, 90, 79, 85, 81");
-  let ksRaw2 = $state("65, 72, 68, 78, 80, 71, 74, 69, 77, 73");
+  let ksRaw1 = $state(DEFAULT_INPUTS.ksRaw1 as string);
+  let ksRaw2 = $state(DEFAULT_INPUTS.ksRaw2 as string);
 
   // --- Input state: TOST ---
-  let tostInputMode = $state<"summary" | "raw">("summary");
-  let tostN1 = $state(12);
-  let tostM1 = $state(85);
-  let tostS1 = $state(8);
-  let tostN2 = $state(12);
-  let tostM2 = $state(83);
-  let tostS2 = $state(9);
-  let tostRaw1 = $state("78, 92, 83, 76, 88, 84, 90, 79, 85, 81, 87, 82");
-  let tostRaw2 = $state("75, 80, 78, 82, 79, 85, 83, 77, 81, 84, 80, 76");
-  let tostDelta = $state(5);
+  let tostInputMode = $state(DEFAULT_MODES.tostInputMode);
+  let tostN1 = $state(DEFAULT_INPUTS.tostN1 as number);
+  let tostM1 = $state(DEFAULT_INPUTS.tostM1 as number);
+  let tostS1 = $state(DEFAULT_INPUTS.tostS1 as number);
+  let tostN2 = $state(DEFAULT_INPUTS.tostN2 as number);
+  let tostM2 = $state(DEFAULT_INPUTS.tostM2 as number);
+  let tostS2 = $state(DEFAULT_INPUTS.tostS2 as number);
+  let tostRaw1 = $state(DEFAULT_INPUTS.tostRaw1 as string);
+  let tostRaw2 = $state(DEFAULT_INPUTS.tostRaw2 as string);
+  let tostDelta = $state(DEFAULT_INPUTS.tostDelta as number);
 
   // --- Input state: Runs Test ---
-  let runsRaw = $state("1,0,1,1,0,0,1,0,1,1,1,0,0,0,1,0,1,1,0,0");
+  let runsRaw = $state(DEFAULT_INPUTS.runsRaw as string);
 
   // --- Input state: Chi-Square Test ---
-  let chiTestRows = $state(3);
-  let chiTestCols = $state(3);
-  let chiTestData = $state("20, 10, 5, 15, 20, 10, 10, 15, 25");
+  let chiTestRows = $state(DEFAULT_INPUTS.chiTestRows as number);
+  let chiTestCols = $state(DEFAULT_INPUTS.chiTestCols as number);
+  let chiTestData = $state(DEFAULT_INPUTS.chiTestData as string);
 
   // --- Input state: Cohen's Kappa ---
-  let kappaData = $state("1,1, 1,1, 0,0, 1,0, 0,1, 1,1, 0,0, 1,1, 0,0, 1,0");
+  let kappaData = $state(DEFAULT_INPUTS.kappaData as string);
 
   // --- Input state: Gwet's AC1 ---
-  let ac1Data = $state("1,1, 1,1, 0,0, 1,0, 0,1, 1,1, 0,0, 1,1, 0,0, 1,0");
+  let ac1Data = $state(DEFAULT_INPUTS.ac1Data as string);
 
   // --- Input state: Krippendorff's Alpha ---
-  let krippData = $state("1,2,3; 1,2,3; 2,1,3; 2,2,1");
+  let krippData = $state(DEFAULT_INPUTS.krippData as string);
 
   // --- Input state: Sensitivity ---
-  let sensTP = $state(80);
-  let sensFP = $state(10);
-  let sensFN = $state(20);
-  let sensTN = $state(90);
+  let sensTP = $state(DEFAULT_INPUTS.sensTP as number);
+  let sensFP = $state(DEFAULT_INPUTS.sensFP as number);
+  let sensFN = $state(DEFAULT_INPUTS.sensFN as number);
+  let sensTN = $state(DEFAULT_INPUTS.sensTN as number);
 
   // --- Input state: Poisson Regression ---
-  let poissonRaw = $state("5,1, 8,2, 3,1, 12,3, 6,2, 15,4, 4,1, 10,3, 7,2, 9,3, 2,1, 14,4");
+  let poissonRaw = $state(DEFAULT_INPUTS.poissonRaw as string);
 
   // --- Input state: Mood's Median ---
-  let moodGroups = $state(3);
-  let moodRaw = $state("23, 25, 28, 30, 27, 32, 35, 30, 28, 26, 40, 42, 38, 36, 41, 44, 39, 37");
+  let moodGroups = $state(DEFAULT_INPUTS.moodGroups as number);
+  let moodRaw = $state(DEFAULT_INPUTS.moodRaw as string);
 
   // --- Input state: Permutation Test ---
-  let permRaw1 = $state("78, 92, 83, 76, 88, 84, 90, 79, 85, 81");
-  let permRaw2 = $state("65, 72, 68, 78, 80, 71, 74, 69, 77, 73");
-  let permIter = $state(1000);
+  let permRaw1 = $state(DEFAULT_INPUTS.permRaw1 as string);
+  let permRaw2 = $state(DEFAULT_INPUTS.permRaw2 as string);
+  let permIter = $state(DEFAULT_INPUTS.permIter as number);
 
   // --- Input state: Welch ANOVA ---
-  let welchAnovaGroups = $state(3);
-  let welchAnovaRaw = $state("23, 25, 28, 30, 27, 32, 35, 30, 28, 26, 40, 42, 38, 36, 41, 44, 39, 37");
+  let welchAnovaGroups = $state(DEFAULT_INPUTS.welchAnovaGroups as number);
+  let welchAnovaRaw = $state(DEFAULT_INPUTS.welchAnovaRaw as string);
 
   // --- Input state: Two-way ANOVA ---
-  let twAnovaData = $state("5,7,8, 6,8,9, 4,6,7, 7,9,10, 3,5,6, 4,6,8");
-  let twAnovaRows = $state(2);
-  let twAnovaCols = $state(3);
-  let twAnovaReps = $state(3);
+  let twAnovaData = $state(DEFAULT_INPUTS.twAnovaData as string);
+  let twAnovaRows = $state(DEFAULT_INPUTS.twAnovaRows as number);
+  let twAnovaCols = $state(DEFAULT_INPUTS.twAnovaCols as number);
+  let twAnovaReps = $state(DEFAULT_INPUTS.twAnovaReps as number);
 
   // --- Input state: Repeated Measures ANOVA ---
-  let rmAnovaGroups = $state(3);
-  let rmAnovaRaw = $state("23, 25, 28, 30, 27, 32, 35, 30, 28, 26, 40, 42, 38, 36, 41, 44, 39, 37");
+  let rmAnovaGroups = $state(DEFAULT_INPUTS.rmAnovaGroups as number);
+  let rmAnovaRaw = $state(DEFAULT_INPUTS.rmAnovaRaw as string);
 
   // --- Input state: Jonckheere-Terpstra ---
-  let jtGroups = $state(3);
-  let jtRaw = $state("23, 25, 28, 30, 27, 32, 35, 30, 28, 26, 40, 42, 38, 36, 41, 44, 39, 37");
+  let jtGroups = $state(DEFAULT_INPUTS.jtGroups as number);
+  let jtRaw = $state(DEFAULT_INPUTS.jtRaw as string);
 
   // --- Input state: CMH ---
-  let cmhStrata = $state(2);
-  let cmhData = $state("10,5,3,12; 8,7,4,10");
+  let cmhStrata = $state(DEFAULT_INPUTS.cmhStrata as number);
+  let cmhData = $state(DEFAULT_INPUTS.cmhData as string);
 
   // --- Input state: Stuart-Maxwell ---
-  let smData = $state("20, 5, 2, 3, 15, 8, 4, 1, 10");
+  let smData = $state(DEFAULT_INPUTS.smData as string);
 
   // --- Input state: Weighted Kappa ---
-  let wkappaData = $state("1,1, 1,2, 2,2, 3,3, 2,1, 1,1, 3,2, 2,3, 1,2, 0,0");
-  let wkappaWeights = $state<"linear" | "quadratic">("linear");
+  let wkappaData = $state(DEFAULT_INPUTS.wkappaData as string);
+  let wkappaWeights = $state(DEFAULT_MODES.wkappaWeights);
 
   // --- Input state: Fleiss' Kappa ---
-  let fleissData = $state("1,0,0; 1,0,0; 0,1,0; 1,0,0; 0,1,0; 0,0,1");
+  let fleissData = $state(DEFAULT_INPUTS.fleissData as string);
 
   // --- Input state: Bland-Altman ---
-  let blandRaw1 = $state("4.2, 3.8, 5.1, 4.5, 3.9, 4.8, 5.3, 4.1, 3.7, 5.0");
-  let blandRaw2 = $state("4.0, 3.9, 4.8, 4.6, 4.1, 4.7, 5.0, 4.3, 3.8, 4.9");
+  let blandRaw1 = $state(DEFAULT_INPUTS.blandRaw1 as string);
+  let blandRaw2 = $state(DEFAULT_INPUTS.blandRaw2 as string);
 
   // --- Input state: Log-Rank ---
-  let lrTimes = $state("5, 8, 12, 15, 20, 25, 30");
-  let lrEvents1 = $state("1, 0, 1, 1, 0, 1, 0");
-  let lrRisk1 = $state("20, 19, 18, 17, 15, 14, 13");
-  let lrEvents2 = $state("0, 1, 0, 1, 1, 0, 1");
-  let lrRisk2 = $state("20, 20, 19, 18, 16, 15, 14");
+  let lrTimes = $state(DEFAULT_INPUTS.lrTimes as string);
+  let lrEvents1 = $state(DEFAULT_INPUTS.lrEvents1 as string);
+  let lrRisk1 = $state(DEFAULT_INPUTS.lrRisk1 as string);
+  let lrEvents2 = $state(DEFAULT_INPUTS.lrEvents2 as string);
+  let lrRisk2 = $state(DEFAULT_INPUTS.lrRisk2 as string);
 
   // --- Input state: Negative Binomial ---
-  let nbRaw = $state("5,1, 8,2, 3,1, 12,3, 6,2, 15,4, 4,1, 10,3, 7,2, 9,3, 2,1, 14,4");
+  let nbRaw = $state(DEFAULT_INPUTS.nbRaw as string);
 
   // --- Input state: Ordinal Logistic ---
-  let ologRaw = $state("1,5, 2,8, 1,3, 3,10, 2,7, 1,4, 3,12, 2,6, 1,2, 3,11");
+  let ologRaw = $state(DEFAULT_INPUTS.ologRaw as string);
 
   // --- Input state: Multinomial Logistic ---
-  let mlogRaw = $state("0,5, 1,8, 2,3, 0,10, 1,7, 2,12, 0,4, 1,9, 2,6, 0,2");
+  let mlogRaw = $state(DEFAULT_INPUTS.mlogRaw as string);
 
   // --- Input state: Sign Test (One-sample) ---
-  let osignRaw = $state("23, 19, 25, 21, 28, 18, 22, 20, 27, 24, 29, 26");
-  let osignTheta = $state(22);
+  let osignRaw = $state(DEFAULT_INPUTS.osignRaw as string);
+  let osignTheta = $state(DEFAULT_INPUTS.osignTheta as number);
 
   // --- Input state: Poisson GOF ---
-  let poissonGofK = $state(6);
-  let poissonGofObs = $state("5, 12, 18, 15, 10, 5");
-  let poissonGofLambda = $state(3.5);
+  let poissonGofK = $state(DEFAULT_INPUTS.poissonGofK as number);
+  let poissonGofObs = $state(DEFAULT_INPUTS.poissonGofObs as string);
+  let poissonGofLambda = $state(DEFAULT_INPUTS.poissonGofLambda as number);
 
   // --- Input state: Barnard's Exact ---
-  let barnardA = $state(10);
-  let barnardB = $state(5);
-  let barnardC = $state(3);
-  let barnardD = $state(12);
+  let barnardA = $state(DEFAULT_INPUTS.barnardA as number);
+  let barnardB = $state(DEFAULT_INPUTS.barnardB as number);
+  let barnardC = $state(DEFAULT_INPUTS.barnardC as number);
+  let barnardD = $state(DEFAULT_INPUTS.barnardD as number);
 
   // --- Input state: Boschloo's Exact ---
-  let boschlooA = $state(10);
-  let boschlooB = $state(5);
-  let boschlooC = $state(3);
-  let boschlooD = $state(12);
+  let boschlooA = $state(DEFAULT_INPUTS.boschlooA as number);
+  let boschlooB = $state(DEFAULT_INPUTS.boschlooB as number);
+  let boschlooC = $state(DEFAULT_INPUTS.boschlooC as number);
+  let boschlooD = $state(DEFAULT_INPUTS.boschlooD as number);
 
   // --- Input state: ANCOVA ---
-  let ancovaGroup = $state("1,1,1,2,2,2,3,3,3");
-  let ancovaY = $state("23, 25, 28, 30, 27, 32, 35, 30, 28");
-  let ancovaCov = $state("5, 6, 7, 8, 7, 9, 10, 8, 7");
+  let ancovaGroup = $state(DEFAULT_INPUTS.ancovaGroup as string);
+  let ancovaY = $state(DEFAULT_INPUTS.ancovaY as string);
+  let ancovaCov = $state(DEFAULT_INPUTS.ancovaCov as string);
 
   // --- Input state: MANOVA ---
-  let manovaGroups = $state("1,1,2,2,3,3");
-  let manovaY1 = $state("23, 25, 30, 27, 35, 38");
-  let manovaY2 = $state("45, 50, 55, 48, 60, 65");
+  let manovaGroups = $state(DEFAULT_INPUTS.manovaGroups as string);
+  let manovaY1 = $state(DEFAULT_INPUTS.manovaY1 as string);
+  let manovaY2 = $state(DEFAULT_INPUTS.manovaY2 as string);
 
   // --- Input state: Hotelling's T-Squared ---
-  let hotX1 = $state("23, 25, 28, 30, 27");
-  let hotX2 = $state("45, 50, 55, 48, 52");
+  let hotX1 = $state(DEFAULT_INPUTS.hotX1 as string);
+  let hotX2 = $state(DEFAULT_INPUTS.hotX2 as string);
 
   // --- Input state: Permutation MANOVA ---
-  let pmanovaGroups = $state("1,1,2,2,3,3");
-  let pmanovaY1 = $state("23, 25, 30, 27, 35, 38");
-  let pmanovaY2 = $state("45, 50, 55, 48, 60, 65");
-  let pmanovaIter = $state(1000);
+  let pmanovaGroups = $state(DEFAULT_INPUTS.pmanovaGroups as string);
+  let pmanovaY1 = $state(DEFAULT_INPUTS.pmanovaY1 as string);
+  let pmanovaY2 = $state(DEFAULT_INPUTS.pmanovaY2 as string);
+  let pmanovaIter = $state(DEFAULT_INPUTS.pmanovaIter as number);
 
   // --- Input state: Page Test ---
-  let pageGroups = $state(3);
-  let pageRaw = $state("23, 25, 28, 30, 27, 32, 35, 30, 28, 26, 40, 42, 38, 36, 41, 44, 39, 37");
+  let pageGroups = $state(DEFAULT_INPUTS.pageGroups as number);
+  let pageRaw = $state(DEFAULT_INPUTS.pageRaw as string);
 
   // --- Input state: KM ---
-  let kmTimes = $state("1,2,3,4,5,6,7,8");
-  let kmEvents = $state("1,0,1,1,0,1,0,1");
-  let kmCensored = $state("0,0,0,0,0,0,0,0");
+  let kmTimes = $state(DEFAULT_INPUTS.kmTimes as string);
+  let kmEvents = $state(DEFAULT_INPUTS.kmEvents as string);
+  let kmCensored = $state(DEFAULT_INPUTS.kmCensored as string);
 
   // --- Input state: Cox PH ---
-  let coxTimes = $state("5, 8, 12, 15, 20, 25, 30");
-  let coxEvents = $state("1, 0, 1, 1, 0, 1, 0");
-  let coxCov = $state("1, 0, 1, 1, 0, 1, 0");
+  let coxTimes = $state(DEFAULT_INPUTS.coxTimes as string);
+  let coxEvents = $state(DEFAULT_INPUTS.coxEvents as string);
+  let coxCov = $state(DEFAULT_INPUTS.coxCov as string);
 
   // --- Input state: ROC ---
-  let rocTPR = $state("0.0, 0.2, 0.4, 0.6, 0.8, 1.0");
-  let rocFPR = $state("0.0, 0.1, 0.2, 0.4, 0.7, 1.0");
+  let rocTPR = $state(DEFAULT_INPUTS.rocTPR as string);
+  let rocFPR = $state(DEFAULT_INPUTS.rocFPR as string);
 
   // --- Input state: LR Analysis ---
-  let lrSens = $state(0.85);
-  let lrSpec = $state(0.90);
-  let lrPrev = $state(0.10);
+  let lrSens = $state(DEFAULT_INPUTS.lrSens as number);
+  let lrSpec = $state(DEFAULT_INPUTS.lrSpec as number);
+  let lrPrev = $state(DEFAULT_INPUTS.lrPrev as number);
 
   // --- Input state: ICC ---
-  let iccData = $state("5,6,7; 4,5,6; 6,7,8; 5,5,6; 7,8,9");
+  let iccData = $state(DEFAULT_INPUTS.iccData as string);
 
   // --- Input state: Hosmer-Lemeshow ---
-  let hlData = $state("0,8, 1,12, 2,15, 3,18, 4,20, 5,22, 6,18, 7,15, 8,10, 9,5");
+  let hlData = $state(DEFAULT_INPUTS.hlData as string);
 
   // --- Input state: PCA ---
-  let pcaData = $state("1,3,5, 2,4,6, 3,5,7, 4,6,8, 5,7,9, 6,8,10");
+  let pcaData = $state(DEFAULT_INPUTS.pcaData as string);
 
   // --- Input state: Factor Analysis ---
-  let faData = $state("1,3,5, 2,4,6, 3,5,7, 4,6,8, 5,7,9, 6,8,10");
+  let faData = $state(DEFAULT_INPUTS.faData as string);
 
   // --- Input state: Cluster Analysis ---
-  let clustData = $state("1,2, 2,3, 3,4, 8,9, 9,10, 10,11");
-  let clustK = $state(2);
+  let clustData = $state(DEFAULT_INPUTS.clustData as string);
+  let clustK = $state(DEFAULT_INPUTS.clustK as number);
 
-  // --- Helpers ---
-  function parseNums(s: string): number[] {
-    return s
-      .split(",")
-      .map((x) => parseFloat(x.trim()))
-      .filter((x) => !isNaN(x));
-  }
 
-  function fmt(v: number, d = 4): string {
-    return v.toFixed(d);
-  }
-
-  function fmt6(v: number): string {
-    return v.toFixed(6);
-  }
-
-  function f(v: number, d = 3): string {
-    return v.toFixed(d);
-  }
-
-  function toCsv(columns: string[], data: (string | number)[][]): string {
-    const escape = (c: string | number) => {
-      const s = String(c);
-      return s.includes(",") || s.includes('"') || s.includes("\n")
-        ? `"${s.replace(/"/g, '""')}"`
-        : s;
-    };
-    return [columns.join(","), ...data.map((r) => r.map(escape).join(","))].join("\n");
-  }
-
-  function downloadCsv(csv: string, filename: string) {
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = filename;
-    a.click();
-    URL.revokeObjectURL(url);
-  }
-
-  function effectSizeLabel(d: number): string {
-    const a = Math.abs(d);
-    if (a < 0.2) return "negligible";
-    if (a < 0.5) return "small";
-    if (a < 0.8) return "medium";
-    return "large";
-  }
-
-  function rankdata(arr: number[]): number[] {
-    const indexed = arr.map((v, i) => ({ v, i }));
-    indexed.sort((a, b) => a.v - b.v);
-    const ranks = new Array(arr.length);
-    let i = 0;
-    while (i < indexed.length) {
-      let j = i;
-      while (j < indexed.length && indexed[j].v === indexed[i].v) j++;
-      const avgRank = (i + j + 1) / 2;
-      for (let k = i; k < j; k++) ranks[indexed[k].i] = avgRank;
-      i = j;
-    }
-    return ranks;
-  }
-
-  function comb(n: number, k: number): number {
-    if (k < 0 || k > n) return 0;
-    if (k === 0 || k === n) return 1;
-    let result = 1;
-    for (let i = 0; i < Math.min(k, n - k); i++) {
-      result = (result * (n - i)) / (i + 1);
-    }
-    return result;
-  }
-
-  // Normal CDF using error function approximation
-  function normalCDF(x: number): number {
-    const a1 = 0.254829592;
-    const a2 = -0.284496736;
-    const a3 = 1.421413741;
-    const a4 = -1.453152027;
-    const a5 = 1.061405429;
-    const p = 0.3275911;
-    const sign = x < 0 ? -1 : 1;
-    x = Math.abs(x) / Math.SQRT2;
-    const t = 1 / (1 + p * x);
-    const y = 1 - ((((a5 * t + a4) * t + a3) * t + a2) * t + a1) * t * Math.exp(-x * x);
-    return 0.5 * (1 + sign * y);
-  }
-
-  function normalInvCDF(p: number): number {
-    // Rational approximation for inverse normal
-    if (p <= 0) return -Infinity;
-    if (p >= 1) return Infinity;
-    if (p < 0.5) return -normalInvCDF(1 - p);
-    const a = [
-      -3.969683028665376e1, 2.209460984245205e2, -2.759285104469687e2,
-      1.38357751867269e2, -3.066479806614716e1, 2.506628277459239e0,
-    ];
-    const b = [
-      -5.447609879822406e1, 1.615858368580409e2, -1.556989798598866e2,
-      6.680131188771972e1, -1.328068155288572e1,
-    ];
-    const c = [
-      -7.784894002430293e-3, -3.223964580411365e-1, -2.400758277161838e0,
-      -2.549732539343734e0, 4.374664141464968e0, 2.938163982698783e0,
-    ];
-    const d = [
-      7.784695709041462e-3, 3.224671290700398e-1, 2.445134137142996e0,
-      3.754408661907416e0,
-    ];
-    const pLow = 0.02425;
-    const pHigh = 1 - pLow;
-    let q: number;
-    let r: number;
-    if (p < pLow) {
-      q = Math.sqrt(-2 * Math.log(p));
-      return (((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) /
-        ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1);
-    } else if (p <= pHigh) {
-      q = p - 0.5;
-      r = q * q;
-      return (((((a[0] * r + a[1]) * r + a[2]) * r + a[3]) * r + a[4]) * r + a[5]) * q /
-        (((((b[0] * r + b[1]) * r + b[2]) * r + b[3]) * r + b[4]) * r + 1);
-    } else {
-      q = Math.sqrt(-2 * Math.log(1 - p));
-      return -(((((c[0] * q + c[1]) * q + c[2]) * q + c[3]) * q + c[4]) * q + c[5]) /
-        ((((d[0] * q + d[1]) * q + d[2]) * q + d[3]) * q + 1);
-    }
-  }
-
-  // Regularized incomplete beta function (for t, F, chi2, binomial CDFs)
-  function regIncBeta(a: number, b: number, x: number): number {
-    if (x <= 0) return 0;
-    if (x >= 1) return 1;
-    const lnBeta = gammaln(a) + gammaln(b) - gammaln(a + b);
-    const front = Math.exp(Math.log(x) * a + Math.log(1 - x) * b - lnBeta) / a;
-    // Continued fraction (Lentz's method)
-    let f = 1, c = 1, d = 0;
-    for (let i = 0; i <= 200; i++) {
-      let m = Math.floor(i / 2);
-      let num: number;
-      if (i === 0) {
-        num = 1;
-      } else if (i % 2 === 0) {
-        num = (m * (b - m) * x) / ((a + 2 * m - 1) * (a + 2 * m));
-      } else {
-        num = -((a + m) * (a + b + m) * x) / ((a + 2 * m) * (a + 2 * m + 1));
-      }
-      d = 1 + num * d;
-      if (Math.abs(d) < 1e-30) d = 1e-30;
-      d = 1 / d;
-      c = 1 + num / c;
-      if (Math.abs(c) < 1e-30) c = 1e-30;
-      f *= c * d;
-      if (Math.abs(c * d - 1) < 1e-10) break;
-    }
-    return front * (f - 1);
-  }
-
-  function regIncGamma(a: number, x: number): number {
-    if (x <= 0) return 0;
-    if (x < a + 1) {
-      // Series representation
-      let sum = 1 / a;
-      let term = 1 / a;
-      for (let n = 1; n < 200; n++) {
-        term *= x / (a + n);
-        sum += term;
-        if (Math.abs(term) < 1e-12) break;
-      }
-      return sum * Math.exp(-x + a * Math.log(x) - gammaln(a));
-    } else {
-      // Continued fraction
-      let f = 1, b = x + 1 - a, c = 1e30, d = 1 / b;
-      f = d;
-      for (let i = 1; i < 200; i++) {
-        const an = -i * (i - a);
-        b += 2;
-        d = an * d + b;
-        if (Math.abs(d) < 1e-30) d = 1e-30;
-        c = b + an / c;
-        if (Math.abs(c) < 1e-30) c = 1e-30;
-        d = 1 / d;
-        const delta = d * c;
-        f *= delta;
-        if (Math.abs(delta - 1) < 1e-10) break;
-      }
-      return 1 - f * Math.exp(-x + a * Math.log(x) - gammaln(a));
-    }
-  }
-
-  function chi2CDF(x: number, df: number): number {
-    if (x <= 0) return 0;
-    return regIncGamma(df / 2, x / 2);
-  }
-
-  function chi2PPF(p: number, df: number): number {
-    // Bisection method
-    let lo = 0;
-    let hi = df * 5 + 20;
-    while (hi - lo > 1e-8) {
-      const mid = (lo + hi) / 2;
-      if (chi2CDF(mid, df) < p) lo = mid;
-      else hi = mid;
-    }
-    return (lo + hi) / 2;
-  }
-
-  function fCDF(x: number, d1: number, d2: number): number {
-    if (x <= 0) return 0;
-    const z = d1 * x / (d1 * x + d2);
-    return regIncBeta(d1 / 2, d2 / 2, z);
-  }
-
-  function fPPF(p: number, d1: number, d2: number): number {
-    let lo = 0, hi = 100;
-    while (hi - lo > 1e-8) {
-      const mid = (lo + hi) / 2;
-      if (fCDF(mid, d1, d2) < p) lo = mid; else hi = mid;
-    }
-    return (lo + hi) / 2;
-  }
-
-  function tCDF(t: number, df: number): number {
-    const x = df / (df + t * t);
-    const p = 0.5 * regIncBeta(df / 2, 0.5, x);
-    return t >= 0 ? 1 - p : p;
-  }
-
-  function tPPF(p: number, df: number): number {
-    // Bisection
-    let lo = -15;
-    let hi = 15;
-    while (hi - lo > 1e-8) {
-      const mid = (lo + hi) / 2;
-      if (tCDF(mid, df) < p) lo = mid;
-      else hi = mid;
-    }
-    return (lo + hi) / 2;
-  }
-
-  function binomCDF(k: number, n: number, p: number): number {
-    if (k < 0) return 0;
-    if (k >= n) return 1;
-    // Regularized incomplete beta
-    return k >= n * p
-      ? 1 - regIncBeta(k + 1, n - k, p)
-      : regIncBeta(n - k, k + 1, 1 - p);
-  }
-
-  function gammaln(x: number): number {
-    const cof = [
-      76.18009172947146, -86.50532032941677, 24.01409824083091,
-      -1.231739572450155, 0.1208650973866179e-2, -0.5395239384953e-5,
-    ];
-    let y = x;
-    let tmp = x + 5.5;
-    tmp -= (x + 0.5) * Math.log(tmp);
-    let ser = 1.000000000190015;
-    for (let j = 0; j < 6; j++) ser += cof[j] / ++y;
-    return -tmp + Math.log((2.5066282746310005 * ser) / x);
-  }
+  // Registry name -> function table. TEST_COMPUTE (registry.ts) maps catalog
+  // test names to these ids, so adding a new example test is data-only.
+  const COMPUTERS: Record<string, () => void> = {
+        computeAC1,
+        computeANCOVA,
+        computeBarnard,
+        computeBinomialExact,
+        computeBlandAltman,
+        computeBoschloo,
+        computeBrunnerMunzel,
+        computeCMH,
+        computeChiIndep,
+        computeChiSquareGOF,
+        computeChiSquareTest,
+        computeCluster,
+        computeCochranQ,
+        computeCoxPH,
+        computeFA,
+        computeFisherExact,
+        computeFleiss,
+        computeFriedman,
+        computeFtest,
+        computeGTest,
+        computeHL,
+        computeHotelling,
+        computeICC,
+        computeJT,
+        computeKM,
+        computeKS,
+        computeKappa,
+        computeKendall,
+        computeKrippAlpha,
+        computeKruskalWallis,
+        computeLRA,
+        computeLogRank,
+        computeLogistic,
+        computeMANOVA,
+        computeMLR,
+        computeMLogistic,
+        computeMannKendall,
+        computeMannWhitney,
+        computeMcNemar,
+        computeMoodMedian,
+        computeMultinomial,
+        computeNegBinomial,
+        computeOLogistic,
+        computeOneSampleSign,
+        computeOneWayAnova,
+        computePCA,
+        computePageTest,
+        computePairedTtest,
+        computePearson,
+        computePermMANOVA,
+        computePermutation,
+        computePointBiserial,
+        computePoisson,
+        computePoissonGOF,
+        computeProportion,
+        computeRMAnova,
+        computeROC,
+        computeRuns,
+        computeSLR,
+        computeSensSpec,
+        computeSignTest,
+        computeSpearman,
+        computeStuartMaxwell,
+        computeStudentsTtest,
+        computeTOST,
+        computeTtest,
+        computeTwoProp,
+        computeTwoWayAnova,
+        computeWeightedKappa,
+        computeWelchAnova,
+        computeWelchTtest,
+        computeWilcoxon,
+        computeWilcoxonPaired,
+        computeYuenTtest,
+        computeZtest,
+  };
 
   // --- Computation for each test ---
   async function compute() {
@@ -754,81 +446,13 @@
     try {
       await new Promise((r) => setTimeout(r, 30));
 
-      if (testChoice === "One-sample t-test") computeTtest();
-      else if (testChoice === "One-sample z-test") computeZtest();
-      else if (testChoice === "One-sample Proportion Test (Binomial Test)") computeProportion();
-      else if (testChoice === "Binomial Test (Exact)") computeBinomialExact();
-      else if (testChoice === "One-sample Wilcoxon Signed-Rank Test") computeWilcoxon();
-      else if (testChoice === "Chi-Square Goodness-of-Fit Test") computeChiSquareGOF();
-      else if (testChoice === "Multinomial Test") computeMultinomial();
-      else if (testChoice === "Student's t-test (Independent)") computeStudentsTtest();
-      else if (testChoice === "Welch's t-test (Independent, Unequal Variances)") computeWelchTtest();
-      else if (testChoice === "Yuen's Trimmed t-test") computeYuenTtest();
-      else if (testChoice === "Paired t-test") computePairedTtest();
-      else if (testChoice === "Sign Test (Paired)") computeSignTest();
-      else if (testChoice === "Wilcoxon Signed-Rank Test") computeWilcoxonPaired();
-      else if (testChoice === "F-Test for Two Variances") computeFtest();
-      else if (testChoice === "Mann-Whitney U Test") computeMannWhitney();
-      else if (testChoice === "One-way ANOVA") computeOneWayAnova();
-      else if (testChoice === "Kruskal-Wallis Test") computeKruskalWallis();
-      else if (testChoice === "Chi-Square Test of Independence") computeChiIndep();
-      else if (testChoice === "Fisher's Exact Test") computeFisherExact();
-      else if (testChoice === "Pearson Correlation") computePearson();
-      else if (testChoice === "Spearman Rank Correlation") computeSpearman();
-      else if (testChoice === "Simple Linear Regression") computeSLR();
-      else if (testChoice === "McNemar's Test") computeMcNemar();
-      else if (testChoice === "Brunner-Munzel Test") computeBrunnerMunzel();
-      else if (testChoice === "Cochran's Q Test") computeCochranQ();
-      else if (testChoice === "Friedman Test") computeFriedman();
-      else if (testChoice === "Two-sample Proportion Test") computeTwoProp();
-      else if (testChoice === "Goodness-of-Fit G-Test") computeGTest();
-      else if (testChoice === "Kendall's Tau-b") computeKendall();
-      else if (testChoice === "Point-Biserial Correlation") computePointBiserial();
-      else if (testChoice === "Multiple Linear Regression") computeMLR();
-      else if (testChoice === "Logistic Regression") computeLogistic();
-      else if (testChoice === "Mann-Kendall Trend Test") computeMannKendall();
-      else if (testChoice === "Two-Sample Kolmogorov-Smirnov Test") computeKS();
-      else if (testChoice === "Equivalence Test (TOST)") computeTOST();
-      else if (testChoice === "Runs Test for Randomness") computeRuns();
-      else if (testChoice === "Chi-Square Test") computeChiSquareTest();
-      else if (testChoice === "Cohen's Kappa") computeKappa();
-      else if (testChoice === "Gwet's AC1") computeAC1();
-      else if (testChoice === "Krippendorff's Alpha") computeKrippAlpha();
-      else if (testChoice === "Sensitivity & Specificity Analysis") computeSensSpec();
-      else if (testChoice === "Poisson Regression") computePoisson();
-      else if (testChoice === "Mood's Median Test") computeMoodMedian();
-      else if (testChoice === "Permutation Test (Independent)") computePermutation();
-      else if (testChoice === "One-way Welch ANOVA") computeWelchAnova();
-      else if (testChoice === "Two-way ANOVA") computeTwoWayAnova();
-      else if (testChoice === "Repeated Measures ANOVA") computeRMAnova();
-      else if (testChoice === "Jonckheere-Terpstra Test") computeJT();
-      else if (testChoice === "Cochran-Mantel-Haenszel Test") computeCMH();
-      else if (testChoice === "Stuart-Maxwell Test") computeStuartMaxwell();
-      else if (testChoice === "Weighted Kappa") computeWeightedKappa();
-      else if (testChoice === "Fleiss' Kappa") computeFleiss();
-      else if (testChoice === "Bland-Altman Analysis") computeBlandAltman();
-      else if (testChoice === "Log-Rank Test") computeLogRank();
-      else if (testChoice === "Negative Binomial Regression") computeNegBinomial();
-      else if (testChoice === "Ordinal Logistic Regression") computeOLogistic();
-      else if (testChoice === "Multinomial Logistic Regression") computeMLogistic();
-      else if (testChoice === "Sign Test (One-sample)") computeOneSampleSign();
-      else if (testChoice === "Poisson Goodness-of-Fit Test") computePoissonGOF();
-      else if (testChoice === "Barnard's Exact Test") computeBarnard();
-      else if (testChoice === "Boschloo's Exact Test") computeBoschloo();
-      else if (testChoice === "ANCOVA") computeANCOVA();
-      else if (testChoice === "MANOVA") computeMANOVA();
-      else if (testChoice === "Hotelling's T-Squared") computeHotelling();
-      else if (testChoice === "Permutation MANOVA") computePermMANOVA();
-      else if (testChoice === "Page Test") computePageTest();
-      else if (testChoice === "Kaplan-Meier Survival Analysis") computeKM();
-      else if (testChoice === "Cox Proportional Hazards Regression") computeCoxPH();
-      else if (testChoice === "ROC Curve Analysis") computeROC();
-      else if (testChoice === "Likelihood Ratio Analysis") computeLRA();
-      else if (testChoice === "Intraclass Correlation Coefficient (ICC)") computeICC();
-      else if (testChoice === "Hosmer-Lemeshow Test") computeHL();
-      else if (testChoice === "PCA") computePCA();
-      else if (testChoice === "Factor Analysis") computeFA();
-      else if (testChoice === "Cluster Analysis") computeCluster();
+      const fnId = TEST_COMPUTE[testChoice];
+      const fn = fnId ? COMPUTERS[fnId] : undefined;
+      if (!fn) {
+        error = `No computation registered for "${testChoice}".`;
+      } else {
+        fn();
+      }
     } catch (e) {
       error = String(e);
     } finally {

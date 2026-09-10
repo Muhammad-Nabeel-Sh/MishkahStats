@@ -120,6 +120,13 @@ def error_result(test_id: str, message: str) -> dict[str, Any]:
 
 
 def format_p_value(p: float) -> str:
+    """Single shared p-value formatter (APA-style, thresholds suppress 0.000)."""
+    import numpy as _np
+
+    if p is None or (isinstance(p, float) and _np.isnan(p)):
+        return "—"
+    if p < 0.0001:
+        return "p < .0001"
     if p < 0.001:
-        return "p < .001"
+        return f"p = {p:.4f}"
     return f"p = {p:.3f}"

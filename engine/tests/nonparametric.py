@@ -124,7 +124,7 @@ def kruskal_wallis(df, dataset_id, dv, group, alpha: float = 0.05, **_):
                 ["H", f"{h_stat:.4f}"],
                 ["df", f"{len(groups) - 1}"],
                 ["p-value", format_p_value(p)],
-                ["Eta squared (η²)", f"{eta2:.3f}"],
+                ["Epsilon-squared (ε²)", f"{eta2:.3f}"],
             ],
         ),
     ]
@@ -140,8 +140,10 @@ def kruskal_wallis(df, dataset_id, dv, group, alpha: float = 0.05, **_):
             if len(groups[i]) == 0 or len(groups[j]) == 0:
                 continue
             u, p2 = sps.mannwhitneyu(groups[i], groups[j])
-            pairs.append([f"{levels[i]} vs {levels[j]}", u,
-                          format_p_value(min(1.0, p2 * len(pairs) + 1))])
+            pairs.append([f"{levels[i]} vs {levels[j]}", u, p2])
+    n_pairs = len(pairs)
+    for row in pairs:
+        row[2] = format_p_value(min(1.0, row[2] * n_pairs))
     if pairs:
         blocks.append(table(
             "Post-hoc pairwise comparisons (Bonferroni)",
@@ -228,7 +230,7 @@ def sign_test_one_sample(df, dataset_id, dv, theta: float = 0.0,
     n_neg = int(np.sum(signs < 0))
     n_total = n_pos + n_neg
     if n_total > 0:
-        p_sig = 2 * sps.binomtest(max(n_pos, n_neg), n_total, 0.5).pvalue
+        p_sig = sps.binomtest(max(n_pos, n_neg), n_total, 0.5).pvalue
     else:
         p_sig = 1.0
 
@@ -350,7 +352,7 @@ def sign_test_paired(df, dataset_id, dv1, dv2, alpha: float = 0.05, **_):
     n_neg = int(np.sum(signs < 0))
     n_total = n_pos + n_neg
     if n_total > 0:
-        p_sig = 2 * sps.binomtest(max(n_pos, n_neg), n_total, 0.5).pvalue
+        p_sig = sps.binomtest(max(n_pos, n_neg), n_total, 0.5).pvalue
     else:
         p_sig = 1.0
 

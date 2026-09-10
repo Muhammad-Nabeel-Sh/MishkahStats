@@ -1,0 +1,6 @@
+-r requirements.txt
+
+# Test/CI tooling (audit S7)
+pytest>=8.0
+httpx>=0.28
+jsonschema>=4.26

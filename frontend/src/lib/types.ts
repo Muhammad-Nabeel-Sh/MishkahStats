@@ -1,40 +1,20 @@
-export interface Column {
-  name: string;
-  type: "str" | "int" | "float";
-  format?: string;
-}
+// Wire-contract types are generated from shared/result.schema.json (S2).
+// Regenerate with: npm run schema:types
+import type { AnalysisResult, Block as GeneratedBlock, Column as GeneratedColumn } from "./result-contract";
 
-export interface TableBlock {
-  type: "table";
-  title: string;
-  columns: Column[];
+export type { GeneratedColumn as Column };
+
+export type TableBlock = Extract<GeneratedBlock, { type: "table" }> & {
   data: (string | number)[][];
-  footnote?: string | null;
-  style?: string | null;
-}
+};
 
-export interface FigureBlock {
-  type: "figure";
-  title: string;
-  plotly: { data: unknown[]; layout: Record<string, unknown> };
-}
+export type FigureBlock = Extract<GeneratedBlock, { type: "figure" }>;
 
-export interface CalloutBlock {
-  type: "text" | "info" | "success" | "warning" | "error";
-  content: string;
-}
+export type CalloutBlock = Extract<GeneratedBlock, { type: "text" | "info" | "success" | "warning" | "error" }>;
 
-export type Block = TableBlock | FigureBlock | CalloutBlock;
+export type Block = CalloutBlock | TableBlock | FigureBlock;
 
-export interface Result {
-  test_id: string;
-  title: string;
-  dataset_id: string | null;
-  blocks: Block[];
-  syntax: string;
-  citations: string[];
-  cached?: boolean;
-}
+export type Result = AnalysisResult & { cached?: boolean };
 
 export interface RunEntry {
   id: string;
