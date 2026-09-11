@@ -1,7 +1,7 @@
 <script lang="ts">
   import { addColumn, removeColumns, updateVariables } from "../api";
   import type { VariableInfo } from "../types";
-  import { spreadsheetReload, variablesUpdated } from "../stores";
+  import { datasetEdited, spreadsheetReload, variablesUpdated } from "../stores";
 
   let {
     datasetId,
@@ -83,6 +83,7 @@
       newVarName = "";
       variablesUpdated.update((n) => n + 1);
       spreadsheetReload.update((n) => n + 1);
+      datasetEdited.update((n) => n + 1);
     } catch (e) {
       error = String(e);
     } finally {
@@ -97,6 +98,7 @@
       await removeColumns(datasetId, [name]);
       variablesUpdated.update((n) => n + 1);
       spreadsheetReload.update((n) => n + 1);
+      datasetEdited.update((n) => n + 1);
     } catch (e) {
       error = String(e);
     } finally {

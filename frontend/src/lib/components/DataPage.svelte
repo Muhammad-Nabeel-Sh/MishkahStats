@@ -32,6 +32,7 @@
   let importBusy = $state(false);
   let showTransforms = $state(false);
   let viewerEl = $state<HTMLElement | undefined>(undefined);
+  let loadGeneration = 0;
 
   // delete confirmation state (typed-name guard)
   let deleteArmed = $state(false);
@@ -187,6 +188,7 @@
   });
 
   onDestroy(() => {
+    loadGeneration++;
     const worker = pWorker;
     pWorker = null;
     currentTable = null;
@@ -223,14 +225,17 @@
   }
 
   async function loadTable(id: string) {
+    const gen = ++loadGeneration;
     loading = true;
     error = "";
     try {
       status = "Fetching data…";
       const buf = await withTimeout(getData(id, {}), 15000, "data fetch");
+      if (gen !== loadGeneration) return;
 
       status = "Initializing viewer…";
       await withTimeout(ensureViewer(), 20000, "viewer init");
+      if (gen !== loadGeneration) return;
 
       status = "Starting engine worker…";
       const perspective = (await import("@finos/perspective")).default;
@@ -242,6 +247,7 @@
         );
       }
       const worker = pWorker;
+      if (gen !== loadGeneration) return;
 
       status = "Building table…";
       if (currentTable) {
@@ -257,18 +263,24 @@
         20000,
         "table init",
       );
+      if (gen !== loadGeneration) {
+        try { await worker.delete_table(table); } catch { /* gone */ }
+        return;
+      }
       currentTable = table;
 
       status = "Loading grid…";
       await withTimeout((viewerEl as any).load(table), 20000, "viewer load");
+      if (gen !== loadGeneration) return;
       await (viewerEl as any).restore({ plugin: "Datagrid" });
 
       injectViewerStyles();
       status = "";
     } catch (e) {
+      if (gen !== loadGeneration) return;
       error = `[${status}] ${e}`;
     } finally {
-      loading = false;
+      if (gen === loadGeneration) loading = false;
     }
   }
 

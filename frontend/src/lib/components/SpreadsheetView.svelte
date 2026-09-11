@@ -5,7 +5,7 @@
   import UniverPresetSheetsCoreEnUS from "@univerjs/preset-sheets-core/locales/en-US";
   import "@univerjs/preset-sheets-core/lib/index.css";
   import { getWindow, replaceDataset, updateCells } from "../api";
-  import { datasetEdited, spreadsheetReload } from "../stores";
+  import { datasetEdited, spreadsheetReload, variablesUpdated } from "../stores";
 
   let { datasetId }: { datasetId: string } = $props();
 
@@ -248,6 +248,8 @@
       dbg = `synced at ${new Date().toLocaleTimeString()}`;
       notice = `Structure synced to dataset (${meta.n} rows × ${meta.variables.length} columns).`;
       datasetEdited.update((n) => n + 1);
+      variablesUpdated.update((n) => n + 1);
+      await loadDataset();
     } catch (e) {
       console.error("[sheet] fullSync failed", e);
       error = String(e);
@@ -266,7 +268,8 @@
         error = `Some edits failed:\n${res.errors.slice(0, 8).join("\n")}`;
       } else {
         notice = `${res.updated} cell(s) saved to dataset.`;
-        datasetEdited.update((n) => n + 1);
+      datasetEdited.update((n) => n + 1);
+      variablesUpdated.update((n) => n + 1);
       }
     } catch (e) {
       error = String(e);
