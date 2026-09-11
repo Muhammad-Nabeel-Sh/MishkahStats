@@ -434,7 +434,7 @@
 
   main {
     flex: 1;
-    overflow-y: auto;
+    /* overflow-y: auto; */
     padding: 26px 32px;
   }
 </style>

@@ -588,7 +588,9 @@
                   </tbody>
                 </table>
                 {#if block.footnote}
-                  <p class="table-footnote"><InlineText text={block.footnote} /></p>
+                  <p class="table-footnote">
+                    <InlineText text={block.footnote} />
+                  </p>
                 {/if}
               </div>
             {:else if block.type === "info"}
@@ -708,8 +710,8 @@
   }
 
   .form-panel {
-    max-height: 70vh;
-    overflow-y: auto;
+    max-height: none;
+    overflow: visible;
   }
 
   .form-panel label {

@@ -541,6 +541,33 @@ _FORMULAS: dict[str, dict[str, str]] = {
         "A Priori": r"\hat{\text{Power}} = \frac{1}{N_{\text{sim}}} \sum_{i=1}^{N_{\text{sim}}} \mathbf{1}(p_i < \alpha)",
         "Post Hoc": r"\hat{\text{Power}} = \frac{\text{rejects}}{N_{\text{sim}}}, \quad 95\%\,\text{CI}: \hat{p} \pm 1.96\sqrt{\hat{p}(1-\hat{p})/N_{\text{sim}}}",
     },
+    "non_inferiority": {
+        "A Priori": r"n = \frac{2\left(z_{1-\alpha} + z_{1-\beta}\right)^2 \sigma^2}{\delta^2}",
+        "Post Hoc": r"1-\beta = \Phi\!\left(\frac{\delta}{\sigma\sqrt{2/n}} - z_{1-\alpha}\right)",
+        "Sensitivity": r"\delta = \left(z_{1-\alpha} + z_{1-\beta}\right)\sigma\sqrt{\frac{2}{n}}",
+        "Criterion": r"\alpha = 1 - \Phi\!\left(\frac{\delta\sqrt{n}}{\sigma\sqrt{2}} - z_{1-\beta}\right)",
+    },
+    "mixed_anova": {
+        "A Priori": r"N = \min\{N : 1 - F_{\text{NC}}(F_{\text{crit}};\, df_1,\, df_2,\, f^2 N) \ge 1-\beta\}, \quad df_1 = (G-1)(T-1), \quad df_2 = G(n-1)(T-1)",
+        "Post Hoc": r"1-\beta = 1 - F_{\text{NC}}\left(F_{\text{crit}};\, (G-1)(T-1),\, G(n-1)(T-1),\, f^2 N\right)",
+        "Sensitivity": r"f = \sqrt{\frac{\lambda}{N}}, \quad \lambda = F^{-1}_{NC}(1-\beta;\, df_1,\, df_2)",
+    },
+    "polynomial_regression": {
+        "A Priori": r"N = \min\left\{N : 1 - F_{\text{NC}}\left(F_{\text{crit}};\, 1,\, N-k-1,\, f^2 N\right) \ge 1-\beta\right\}",
+        "Post Hoc": r"1-\beta = 1 - F_{\text{NC}}\left(F_{\text{crit}};\, 1,\, N-k-1,\, f^2 N\right)",
+        "Sensitivity": r"f = \sqrt{\frac{\lambda}{N}}, \quad \lambda = F^{-1}_{NC}(1-\beta;\, 1,\, N-k-1)",
+    },
+    "parametric_survival": {
+        "A Priori": r"n_{\text{events}} = \frac{4\left(z_{1-\alpha/2} + z_{1-\beta}\right)^2}{\left(\ln HR\right)^2}, \quad N = \frac{n_{\text{events}}}{p_{\text{event}}}",
+        "Post Hoc": r"1-\beta = \Phi\!\left(\frac{|\ln HR|\sqrt{n_{\text{events}}}}{2} - z_{1-\alpha/2}\right)",
+        "Sensitivity": r"HR = \exp\!\left(\frac{2\left(z_{1-\alpha/2} + z_{1-\beta}\right)}{\sqrt{n_{\text{events}}}}\right)",
+    },
+    "permutation_test": {
+        "A Priori": r"n = \frac{2\left(z_{1-\alpha/2} + z_{1-\beta}\right)^2}{d^2}",
+        "Post Hoc": r"1-\beta = \Phi\!\left(d\sqrt{n/2} - z_{1-\alpha/2}\right)",
+        "Sensitivity": r"d = \frac{\sqrt{2}\left(z_{1-\alpha/2} + z_{1-\beta}\right)}{\sqrt{n}}",
+        "Criterion": r"\alpha = 2\,\Phi\!\left(-\frac{d\sqrt{n}}{\sqrt{2}} + z_{1-\beta}\right)",
+    },
 }
 
 # Compromise mode formula is generic across all tests
@@ -2812,80 +2839,126 @@ _t("binomial", label="Binomial Exact Test",
 
 def _simulate(mode, p):
     import numpy as np
-    rng = np.random.default_rng(42)
+    from scipy.stats import ttest_ind, mannwhitneyu
 
     sim_test = p.get("sim_test", "Independent t-test (pooled)")
-    n_sim = int(p.get("n_sim", 1000))
+    alpha = float(p.get("alpha", 0.05))
+    n_sim = max(10, min(int(p.get("n_sim", 1000)), 10000))
+    n_per = max(2, int(p.get("n_per", 50)))
+    dist_type = p.get("dist_type", "Normal")
     mu1 = float(p.get("mu1", 0))
     mu2 = float(p.get("mu2", 0.5))
     sd = float(p.get("sd", 1))
-    n_per = int(p.get("n_per", 50))
-    dist_type = p.get("dist_type", "Normal")
-    n_sim = max(10, min(n_sim, 10000))
-    n_per = max(2, int(n_per))
+
+    def run_power(n_per, n_sim, rng):
+        rejects = 0
+        if sim_test == "Two-proportion z-test":
+            p1 = float(p.get("p1_s", 0.3))
+            p2 = float(p.get("p2_s", 0.5))
+            from scipy.stats import chi2_contingency
+            for _ in range(n_sim):
+                x1 = rng.binomial(n_per, p1)
+                x2 = rng.binomial(n_per, p2)
+                obs = np.array([[x1, n_per - x1], [x2, n_per - x2]])
+                try:
+                    _, pval, _, _ = chi2_contingency(obs, correction=False)
+                except Exception:
+                    pval = 1.0
+                if pval < alpha:
+                    rejects += 1
+        else:
+            if dist_type == "Skewed (Exponential)":
+                def rvs(mu, sd, size):
+                    return rng.exponential(sd, size=size) + mu
+            elif dist_type == "Heavy-tailed (Uniform)":
+                def rvs(mu, sd, size):
+                    a = mu - 1.73205 * sd
+                    b = mu + 1.73205 * sd
+                    return rng.uniform(a, b, size=size)
+            else:
+                def rvs(mu, sd, size):
+                    return rng.normal(mu, sd, size=size)
+            for _ in range(n_sim):
+                if sim_test == "Mann-Whitney U test":
+                    g1 = rvs(mu1, sd, n_per)
+                    g2 = rvs(mu2, sd, n_per)
+                    pval = mannwhitneyu(g1, g2, alternative="two-sided").pvalue
+                elif sim_test == "Welch's t-test":
+                    g1 = rvs(mu1, sd, n_per)
+                    g2 = rvs(mu2, sd, n_per)
+                    pval = ttest_ind(g1, g2, equal_var=False).pvalue
+                else:
+                    g1 = rvs(mu1, sd, n_per)
+                    g2 = rvs(mu2, sd, n_per)
+                    pval = ttest_ind(g1, g2, equal_var=True).pvalue
+                if pval < alpha:
+                    rejects += 1
+        return rejects / n_sim
 
     if sim_test == "Two-proportion z-test":
         p1 = float(p.get("p1_s", 0.3))
         p2 = float(p.get("p2_s", 0.5))
-        from scipy.stats import chi2_contingency
-        rejects = 0
-        for _ in range(n_sim):
-            x1 = rng.binomial(n_per, p1)
-            x2 = rng.binomial(n_per, p2)
-            obs = np.array([[x1, n_per - x1], [x2, n_per - x2]])
-            try:
-                _, pval, _, _ = chi2_contingency(obs, correction=False)
-            except Exception:
-                pval = 1.0
-            if pval < p["alpha"]:
-                rejects += 1
         dist_desc = f"P(X)=y successes in {n_per} per group (p\u2081={p1}, p\u2082={p2})"
         es_desc = f"Proportions p\u2081 = {p1:.2f} vs p\u2082 = {p2:.2f}"
     else:
-        if dist_type == "Skewed (Exponential)":
-            def rvs(mu, sd, size):
-                return rng.exponential(sd, size=size) + mu
-            dist_desc = f"{dist_type} (shifted Exponential) per group"
-        elif dist_type == "Heavy-tailed (Uniform)":
-            def rvs(mu, sd, size):
-                a = mu - 1.73205 * sd
-                b = mu + 1.73205 * sd
-                return rng.uniform(a, b, size=size)
-            dist_desc = f"{dist_type} (Uniform) per group"
-        else:
-            def rvs(mu, sd, size):
-                return rng.normal(mu, sd, size=size)
-            dist_desc = f"{dist_type} per group"
-
-        from scipy.stats import ttest_ind, mannwhitneyu
-        rejects = 0
-        for _ in range(n_sim):
-            g1 = rvs(mu1, sd, n_per)
-            g2 = rvs(mu2, sd, n_per)
-            if sim_test == "Mann-Whitney U test":
-                pval = mannwhitneyu(g1, g2, alternative="two-sided").pvalue
-            elif sim_test == "Welch's t-test":
-                pval = ttest_ind(g1, g2, equal_var=False).pvalue
-            else:
-                pval = ttest_ind(g1, g2, equal_var=True).pvalue
-            if pval < p["alpha"]:
-                rejects += 1
+        dist_desc = f"{dist_type} per group"
         es_desc = f"Cohen's d = {abs(mu1 - mu2) / sd:.3f} (means {mu1:.2f} vs {mu2:.2f}, SD {sd:.2f})"
 
-    empirical = rejects / n_sim
-    se = math.sqrt(empirical * (1 - empirical) / n_sim) if n_sim > 0 else 0
-    ci_lo = max(0.0, empirical - 1.96 * se)
-    ci_hi = min(1.0, empirical + 1.96 * se)
+    def ci(power_est, n_sim):
+        se = math.sqrt(power_est * (1 - power_est) / n_sim) if n_sim > 0 else 0
+        return (max(0.0, power_est - 1.96 * se), min(1.0, power_est + 1.96 * se))
 
-    expl = (f"Monte Carlo simulation complete \u2014 **{rejects}/{n_sim}** simulations rejected "
-            f"the null at \u03b1 = {p['alpha']}. Empirical power = **{empirical:.1%}** "
-            f"(95% CI {ci_lo:.1%}\u2013{ci_hi:.1%}).\n\n"
-            f"Config: {sim_test}, {dist_desc}, n={n_per}/group, {es_desc}.")
+    if mode == "A Priori":
+        # Solve for the smallest N per group whose empirical power >= target.
+        rng = np.random.default_rng(42)
+        target = float(p.get("power", 0.80))
+        n_sim_search = max(50, min(n_sim, 400))  # fast coarse sweep
+        lo, hi = 2, max(2, n_per)
+        p_hi = run_power(hi, n_sim_search, rng)
+        guard = 0
+        while p_hi < target and hi < 200000 and guard < 60:
+            lo, hi = hi, hi * 2
+            p_hi = run_power(hi, n_sim_search, rng)
+            guard += 1
+        while hi - lo > 1:
+            mid = (lo + hi) // 2
+            p_mid = run_power(mid, n_sim_search, rng)
+            if p_mid >= target:
+                hi = mid
+            else:
+                lo = mid
+            guard += 1
+            if guard > 60:
+                break
+        found = hi
+        # Confirm the found N with the full simulation count.
+        empirical = run_power(found, n_sim, rng)
+        ci_lo, ci_hi = ci(empirical, n_sim)
+        expl = (f"A priori Monte Carlo solved the smallest **N per group** whose empirical "
+                f"power reaches the target **{target:.1%}** at \u03b1 = {alpha}.\n\n"
+                f"Required N per group = **{found}** (total N \u2248 {found * 2}) "
+                f"with simulated power = **{empirical:.1%}** "
+                f"(95% CI {ci_lo:.1%}\u2013{ci_hi:.1%}).\n\n"
+                f"Config: {sim_test}, {dist_desc}, {es_desc}.")
+        return _pack(mode, expl, None, {
+            "Test": sim_test, "Target Power": f"{target:.0%}",
+            "Required N per group": found,
+            "Simulated Power": f"{empirical:.1%}",
+            "95% CI": f"{ci_lo:.1%} \u2013 {ci_hi:.1%}",
+            "Simulations (n_sim)": n_sim, "\u03b1": alpha,
+        })
+
+    rng = np.random.default_rng(42)
+    empirical = run_power(n_per, n_sim, rng)
+    ci_lo, ci_hi = ci(empirical, n_sim)
+    expl = (f"Monte Carlo simulation complete \u2014 **empirical power = {empirical:.1%}** "
+            f"(95% CI {ci_lo:.1%}\u2013{ci_hi:.1%}) at n = {n_per}/group, \u03b1 = {alpha}.\n\n"
+            f"Config: {sim_test}, {dist_desc}, {es_desc}.")
     return _pack(mode, expl, None, {
-        "Test": sim_test, "Simulations (n_sim)": n_sim,
-        "N per group": n_per, "Empirical Power": f"{empirical:.1%}",
+        "Test": sim_test, "N per group": n_per,
+        "Empirical Power": f"{empirical:.1%}",
         "95% CI": f"{ci_lo:.1%} \u2013 {ci_hi:.1%}",
-        "Rejections": f"{rejects}/{n_sim}", "\u03b1": p["alpha"],
+        "Simulations (n_sim)": n_sim, "\u03b1": alpha,
     })
 
 
@@ -2928,7 +3001,7 @@ _t("simulation", label="Simulation-based Power (Monte Carlo)",
        {"name": "p2_s", "label": "Proportion in Group 2", "kind": "number",
         "default": 0.5, "min": 0.001, "max": 0.999, "step": 0.01,
         "when": {"sim_test": ["Two-proportion z-test"]}},
-       _ALPHA,
+       _POWER, _ALPHA,
    ], compute=_simulate)
 
 
@@ -2980,10 +3053,7 @@ def _non_inferiority(mode, p):
                ["Significance level (α)", f"{alpha}"],
                ["Power (1−β)", f"{power}"]]),
     ]
-    if formula:
-        blocks.append(text(f"**Formula**\n\n{formula}"))
-    return result("non_inferiority", "Non-Inferiority Power", blocks,
-                  test_id="non_inferiority")
+    return result("non_inferiority", "Non-Inferiority Power", blocks)
 
 
 _t("non_inferiority", label="Non-Inferiority Test",
@@ -3052,10 +3122,7 @@ def _mixed_anova(mode, p):
                ["Significance level (α)", f"{alpha}"],
                ["Power (1−β)", f"{power_val:.4f}"]]),
     ]
-    if formula:
-        blocks.append(text(f"**Formula**\n\n{formula}"))
-    return result("mixed_anova", "Mixed ANOVA Power", blocks,
-                  test_id="mixed_anova")
+    return result("mixed_anova", "Mixed ANOVA Power", blocks)
 
 
 _t("mixed_anova", label="Mixed ANOVA (Between × Within)",
@@ -3116,8 +3183,7 @@ def _polynomial_regression(mode, p):
                ["Significance level (α)", f"{alpha}"],
                ["Power (1−β)", f"{power_val:.4f}"]]),
     ]
-    return result("polynomial_regression", "Polynomial Regression Power", blocks,
-                  test_id="polynomial_regression")
+    return result("polynomial_regression", "Polynomial Regression Power", blocks)
 
 
 _t("polynomial_regression", label="Polynomial Regression",
@@ -3147,10 +3213,12 @@ def _parametric_survival(mode, p):
         ln_hr = np.log(hr) if hr > 0 else 0.001
         n_events_req = int(np.ceil(4 * (z_alpha + z_beta)**2 / ln_hr**2))
         n_req = int(np.ceil(n_events_req / event_rate))
+        n_total = n_req
+        n_events = n_events_req
+        power_val = power
         expl = (f"Required N for survival analysis with HR = {hr:.3f}, "
                 f"event rate = {event_rate:.2f}, α = {alpha}, power = {power}. "
                 f"Need ~{n_events_req} events, so ~{n_req} total subjects.")
-        formula = rf"n_{{events}} = \frac{{4(z_{{1-\alpha/2}} + z_{{1-\beta}})^2}}{{(\ln HR)^2}}"
     elif mode == "Post Hoc":
         from scipy.stats import norm as _norm
         z_alpha = _norm.ppf(1 - alpha / 2)
@@ -3176,10 +3244,7 @@ def _parametric_survival(mode, p):
                ["Significance level (α)", f"{alpha}"],
                ["Power (1−β)", f"{power_val:.4f}"]]),
     ]
-    if formula:
-        blocks.append(text(f"**Formula**\n\n{formula}"))
-    return result("parametric_survival", "Parametric Survival Power", blocks,
-                  test_id="parametric_survival")
+    return result("parametric_survival", "Parametric Survival Power", blocks)
 
 
 _t("parametric_survival", label="Parametric Survival Model",
@@ -3207,9 +3272,10 @@ def _permutation_test_power(mode, p):
         z_alpha = _norm.ppf(1 - alpha / 2)
         z_beta = _norm.ppf(power)
         n = int(np.ceil(2 * ((z_alpha + z_beta) / d) ** 2))
+        n_per = n
+        power_val = power
         expl = (f"Required N per group for permutation test with d = {d:.3f}, "
                 f"α = {alpha}, power = {power} (approximated by t-test formula).")
-        formula = rf"n = \frac{{2(z_{{1-\alpha/2}} + z_{{1-\beta}})^2}}{{d^2}}"
     elif mode == "Post Hoc":
         n = p.get("n_total", 0) // 2
         se = np.sqrt(2 / n) if n > 0 else 1
@@ -3231,10 +3297,7 @@ def _permutation_test_power(mode, p):
                ["Significance level (α)", f"{alpha}"],
                ["Power (1−β)", f"{power_val:.4f}"]]),
     ]
-    if formula:
-        blocks.append(text(f"**Formula**\n\n{formula}"))
-    return result("permutation_test", "Permutation Test Power", blocks,
-                  test_id="permutation_test")
+    return result("permutation_test", "Permutation Test Power", blocks)
 
 
 _t("permutation_test", label="General Permutation Test",
