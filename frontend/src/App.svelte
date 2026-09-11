@@ -193,9 +193,7 @@
 
   aside {
     width: 232px;
-    background: rgba(30, 32, 42, 0.15);
-    -webkit-backdrop-filter: blur(18px) saturate(140%);
-    backdrop-filter: blur(18px) saturate(140%);
+    background: rgba(30, 32, 42, 0.94);
     border-right: 1px solid rgba(255, 255, 255, 0.08);
     padding: 18px 12px 14px;
     display: flex;

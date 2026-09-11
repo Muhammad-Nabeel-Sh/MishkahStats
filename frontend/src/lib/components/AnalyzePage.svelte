@@ -772,6 +772,8 @@
     border-radius: var(--radius);
     overflow: hidden;
     border-left: 4px solid var(--accent);
+    content-visibility: auto;
+    contain-intrinsic-size: auto 240px;
   }
 
   .wf-header {
@@ -1094,8 +1096,6 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    -webkit-backdrop-filter: blur(8px);
-    backdrop-filter: blur(8px);
   }
 
   .wf-test-btn:hover {
