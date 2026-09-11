@@ -1254,3 +1254,212 @@ def transformation_explorer(df, dataset_id, dv, alpha: float = 0.05, **_):
     syntax = f"EXAMINE VARIABLES={dv} /TRANSFORM={method}."
     return result("transformation_explorer", "Data Transformation Explorer", blocks,
                   dataset_id=dataset_id, syntax=syntax)
+
+
+# =========================
+# TOLERANCE (standalone)
+# =========================
+
+def tolerance(df, dataset_id, predictors, alpha: float = 0.05, **_):
+    from statsmodels.stats.outliers_influence import variance_inflation_factor
+
+    if not predictors or len(predictors) < 2:
+        raise ValueError("Tolerance needs at least 2 predictors.")
+    sub = df[predictors].apply(pd.to_numeric, errors="coerce").dropna()
+    if len(sub) < len(predictors) + 5:
+        raise ValueError("Need at least (predictors + 5) complete observations.")
+    X = sub.to_numpy(dtype=float)
+    n_pred = len(predictors)
+    rows = []
+    n_low = 0
+    for j in range(n_pred):
+        vif_val = float(variance_inflation_factor(X, j))
+        tol = 1.0 / vif_val if vif_val > 0 else float("inf")
+        status = "Low" if tol < 0.2 else "Acceptable"
+        n_low += 1 if tol < 0.2 else 0
+        rows.append([predictors[j], tol, vif_val, status])
+    blocks = [
+        table("Tolerance Values",
+              [{"name": "Predictor", "type": "str"},
+               {"name": "Tolerance", "type": "float", "format": ".4f"},
+               {"name": "VIF", "type": "float", "format": ".3f"},
+               {"name": "Status", "type": "str"}],
+              rows,
+              footnote="Tolerance = 1/VIF. Tolerance < 0.2 indicates potential multicollinearity."),
+    ]
+    if n_low:
+        blocks.append(warning(
+            f"{n_low} predictor(s) have tolerance < 0.2 (VIF > 5), indicating multicollinearity."))
+    else:
+        blocks.append(success("All predictors have acceptable tolerance values (≥ 0.2)."))
+    syntax = f"REGRESSION /DEPENDENT={' '.join(predictors)} /DIAG=TOLERANCE."
+    return result("tolerance", "Tolerance (Multicollinearity)", blocks,
+                  dataset_id=dataset_id, syntax=syntax)
+
+
+# =========================
+# DFBETAS
+# =========================
+
+def dfbetas(df, dataset_id, dv, predictors, alpha: float = 0.05, **_):
+    model, sub = _ols(df, dv, predictors)
+    infl = model.get_influence()
+    dfb = infl.dfbetas  # shape (n, k+1)
+    n = len(sub)
+    k = dfb.shape[1]
+    predictor_names = ["(Intercept)", *predictors]
+    threshold = 2.0 / np.sqrt(n)
+
+    rows = []
+    for j in range(k):
+        col = dfb[:, j]
+        top_idx = int(np.argmax(np.abs(col)))
+        rows.append([
+            predictor_names[j],
+            f"{col[top_idx]:.4f}",
+            f"row {top_idx + 1}",
+        ])
+
+    n_flagged = int(np.sum(np.abs(dfb) > threshold))
+    blocks = [
+        table("DFBETAs (most influential per predictor)",
+              [{"name": "Predictor", "type": "str"},
+               {"name": "Max |DFBETA|", "type": "str"},
+               {"name": "At row", "type": "str"}],
+              rows),
+        table("Summary",
+              [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+              [["Threshold (2/√n)", f"{threshold:.4f}"],
+               ["Flagged observations", f"{n_flagged} / {n * k}"]],
+              footnote="DFBETA measures the standardized change in each coefficient when an observation is removed."),
+    ]
+    if n_flagged:
+        blocks.append(warning(f"{n_flagged} DFBETA value(s) exceed the threshold — check these observations."))
+    else:
+        blocks.append(success("No influential observations detected by DFBETA."))
+
+    fig = go.Figure()
+    for j in range(k):
+        fig.add_trace(go.Scatter(
+            x=np.arange(n), y=dfb[:, j], mode="markers",
+            name=predictor_names[j], marker=dict(size=5, opacity=0.7)))
+    fig.add_hline(y=threshold, line_dash="dash", line_color="#E45756")
+    fig.add_hline(y=-threshold, line_dash="dash", line_color="#E45756")
+    fig.update_layout(template="plotly_dark", height=400, xaxis_title="Row",
+                      yaxis_title="DFBETA")
+    blocks.append(figure("DFBETAs", fig))
+    syntax = f"REGRESSION /VARIABLES={dv} /DEPENDENT={' '.join(predictors)} /DIAG=DFBETAS."
+    return result("dfbetas", "DFBETAs (Influential Points)", blocks,
+                  dataset_id=dataset_id, syntax=syntax)
+
+
+# =========================
+# MAUCHLY'S TEST OF SPHERICITY
+# =========================
+
+def mauchly_sphericity(df, dataset_id, variables, alpha: float = 0.05, **_):
+    if not variables or len(variables) < 3:
+        raise ValueError("Mauchly's test requires at least 3 repeated-measures columns.")
+    sub = df[variables].apply(pd.to_numeric, errors="coerce").dropna()
+    data = sub.to_numpy(dtype=float)
+    n, p = data.shape
+    if n < 2:
+        raise ValueError("Need at least 2 subjects.")
+
+    means = data.mean(axis=1, keepdims=True)
+    centered = data - means
+    S = np.cov(centered, rowvar=False, ddof=1)
+
+    W = np.linalg.det(S) / (np.trace(S) / p) ** p
+    chi2 = -(n - 1) * (p * np.log(np.trace(S) / p) - np.log(max(np.linalg.det(S), 1e-300)))
+    df_m = p * (p - 1) * (p + 1) / 6 - 1
+    p_m = 1 - sps.chi2.cdf(chi2, df_m) if df_m > 0 else 1.0
+
+    eps_lower = 0.5 * (np.sqrt((p - 1) ** 2 + 4) - (p - 1))
+    eps_greenhouse = max(eps_lower, (np.trace(S) ** 2) / (p * np.trace(S @ S))) if np.trace(S @ S) > 0 else 1.0
+    eps_greenhouse = min(1.0, max(eps_lower, eps_greenhouse))
+
+    blocks = [
+        table("Mauchly's Test of Sphericity",
+              [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+              [
+                  ["W (sphericity)", f"{W:.6f}"],
+                  ["χ²", f"{chi2:.4f}"],
+                  ["df", f"{df_m:.0f}"],
+                  ["p-value", format_p_value(p_m)],
+                  ["Greenhouse-Geisser ε", f"{eps_greenhouse:.4f}"],
+              ]),
+    ]
+    if p_m < alpha:
+        blocks.append(warning(
+            f"Sphericity violated (p = {format_p_value(p_m)}). "
+            "Use Greenhouse-Geisser or Huynh-Feldt corrected degrees of freedom."))
+    else:
+        blocks.append(success(
+            f"Sphericity assumed (p = {format_p_value(p_m)}). No correction needed."))
+
+    syntax = f"GLM {' '.join(variables)} /METHOD=SSTYPE(3) /PRINT=SPHERICITY."
+    return result("mauchly_sphericity", "Mauchly's Test of Sphericity", blocks,
+                  dataset_id=dataset_id, syntax=syntax)
+
+
+# =========================
+# ROBUST OUTLIER DETECTION (MCD)
+# =========================
+
+def robust_outliers_mcd(df, dataset_id, variables, alpha: float = 0.05, **_):
+    from sklearn.covariance import MinCovDet
+
+    if not variables or len(variables) < 2:
+        raise ValueError("MCD outlier detection needs at least 2 numeric variables.")
+    sub = df[variables].apply(pd.to_numeric, errors="coerce").dropna()
+    if len(sub) < len(variables) + 1:
+        raise ValueError("Need more observations than variables.")
+    data = sub.to_numpy(dtype=float)
+    n, p = data.shape
+
+    mcd = MinCovDet(support_fraction=0.75, random_state=42)
+    mcd.fit(data)
+    mahal_raw = mcd.mahalanobis(data)
+    threshold = sps.chi2.ppf(1 - alpha, df=p)
+    flags = mahal_raw > threshold
+    n_outliers = int(np.sum(flags))
+
+    rows = []
+    outlier_idx = np.where(flags)[0]
+    if len(outlier_idx) > 0:
+        top = outlier_idx[np.argsort(mahal_raw[outlier_idx])[::-1][:15]]
+        for i in top:
+            rows.append([int(i) + 1, f"{mahal_raw[i]:.3f}", "Yes"])
+
+    blocks = [
+        table("Robust Mahalanobis Distances (MCD)",
+              [{"name": "Row", "type": "int"},
+               {"name": "Robust Mahalanobis", "type": "float", "format": ".3f"},
+               {"name": "Outlier", "type": "str"}],
+              rows[:15] if rows else [["—", "—", "No outliers detected"]],
+              footnote=f"Threshold: χ²({p}, {1-alpha:.0%}) = {threshold:.3f}"),
+        table("Summary",
+              [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+              [["Variables", f"{p}"],
+               ["Observations", f"{n}"],
+               ["Outliers detected", f"{n_outliers}"],
+               ["Proportion", f"{n_outliers/n:.1%}"]]),
+    ]
+    if n_outliers:
+        blocks.append(warning(f"{n_outliers} multivariate outlier(s) detected (α = {alpha})."))
+    else:
+        blocks.append(success("No multivariate outliers detected."))
+
+    fig = go.Figure()
+    colors = ["#E45756" if flags[i] else "#4C78A8" for i in range(n)]
+    fig.add_trace(go.Scatter(x=np.arange(n), y=mahal_raw, mode="markers",
+                             marker=dict(color=colors, size=5)))
+    fig.add_hline(y=threshold, line_dash="dash", line_color="#E45756",
+                  annotation_text=f"χ²({p}) = {threshold:.2f}")
+    fig.update_layout(template="plotly_dark", height=380, xaxis_title="Row",
+                      yaxis_title="Robust Mahalanobis distance")
+    blocks.append(figure("Robust Mahalanobis distances", fig))
+    syntax = f"ROBUST /VARIABLES={' '.join(variables)} /OUTLIER=MCD."
+    return result("robust_outliers_mcd", "Robust Outlier Detection (MCD)", blocks,
+                  dataset_id=dataset_id, syntax=syntax)

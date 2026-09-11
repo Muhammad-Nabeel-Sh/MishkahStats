@@ -813,3 +813,175 @@ def hosmer_lemeshow(df, dataset_id, dv, predictors, alpha: float = 0.05, **_):
               f"/GOF=HOSMER.")
     return result("hosmer_lemeshow", "Hosmer-Lemeshow Test", blocks,
                   dataset_id=dataset_id, syntax=syntax)
+
+
+# =========================
+# POLYNOMIAL REGRESSION
+# =========================
+
+def polynomial_regression(df, dataset_id, dv, predictor, degree: int = 2,
+                          alpha: float = 0.05, **_):
+    import statsmodels.api as sm
+
+    for col in (dv, predictor):
+        if col not in df.columns:
+            raise ValueError(f"Column not found: {col}")
+    sub = df[[dv, predictor]].dropna()
+    if len(sub) < degree + 2:
+        raise ValueError(f"Need at least {degree + 2} observations for degree-{degree} polynomial.")
+
+    x = sub[predictor].to_numpy(dtype=float)
+    y = sub[dv].to_numpy(dtype=float)
+    n = len(x)
+
+    # Fit polynomial
+    coeffs = np.polyfit(x, y, degree)
+    y_pred_poly = np.polyval(coeffs, x)
+
+    # Fit via OLS for inference
+    X_poly = np.column_stack([x ** d for d in range(degree, 0, -1)] + [np.ones(n)])
+    model = sm.OLS(y, X_poly).fit()
+
+    ss_res = np.sum((y - y_pred_poly) ** 2)
+    ss_tot = np.sum((y - np.mean(y)) ** 2)
+    r2 = 1 - ss_res / ss_tot if ss_tot > 0 else 0.0
+    adj_r2 = 1 - (1 - r2) * (n - 1) / (n - degree - 1) if n > degree + 1 else r2
+    rmse = np.sqrt(ss_res / (n - degree - 1)) if n > degree + 1 else np.sqrt(ss_res / n)
+
+    # F-test for polynomial significance
+    f_stat = ((ss_tot - ss_res) / degree) / (ss_res / (n - degree - 1)) if n > degree + 1 else np.nan
+    p_f = 1 - sps.f.cdf(f_stat, degree, n - degree - 1) if np.isfinite(f_stat) else np.nan
+
+    rows = []
+    term_names = [f"{predictor}^{degree - i}" for i in range(degree)] + ["(Intercept)"]
+    for i, name in enumerate(term_names):
+        coef = model.params[i]
+        se = model.bse[i]
+        t = coef / se if se > 0 else np.nan
+        p = 2 * (1 - sps.t.cdf(abs(t), model.df_resid)) if np.isfinite(t) else np.nan
+        rows.append([name, f"{coef:.6f}", f"{se:.4f}", f"{t:.3f}", format_p_value(p)])
+
+    blocks = [
+        table("Polynomial Regression (degree {})".format(degree),
+              [{"name": "Term", "type": "str"}, {"name": "Coefficient", "type": "str"},
+               {"name": "SE", "type": "str"}, {"name": "t", "type": "str"},
+               {"name": "p-value", "type": "str"}],
+              rows),
+        table("Model Summary",
+              [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+              [["n", f"{n}"],
+               ["R²", f"{r2:.4f}"],
+               ["Adjusted R²", f"{adj_r2:.4f}"],
+               ["RMSE", f"{rmse:.4f}"],
+               ["F-statistic", f"{f_stat:.3f}" if np.isfinite(f_stat) else "—"],
+               ["F p-value", format_p_value(p_f) if np.isfinite(p_f) else "—"]]),
+    ]
+    if np.isfinite(p_f) and p_f < alpha:
+        blocks.append(success(f"Polynomial model is significant (F p = {format_p_value(p_f)})."))
+    else:
+        blocks.append(info("Polynomial model is not statistically significant."))
+
+    x_sorted = np.sort(x)
+    X_sorted = np.column_stack([x_sorted ** d for d in range(degree, 0, -1)] + [np.ones(len(x_sorted))])
+    y_fit = model.predict(X_sorted)
+
+    fig = go.Figure()
+    fig.add_trace(go.Scatter(x=x, y=y, mode="markers", name="Observed",
+                             marker=dict(color="rgba(100,150,255,0.7)", size=7)))
+    fig.add_trace(go.Scatter(x=x_sorted, y=y_fit, mode="lines", name=f"Degree-{degree} fit",
+                             line=dict(color="#E45756", width=2.5)))
+    fig.update_layout(template="plotly_dark", height=400,
+                      xaxis_title=predictor, yaxis_title=dv,
+                      title=f"Polynomial Regression (degree {degree})")
+    blocks.append(figure("Polynomial fit", fig))
+    syntax = (f"REGRESSION /VARIABLES={dv} /DEPENDENT={predictor} "
+              f"/POLYNOMIAL={degree}.")
+    return result("polynomial_regression", f"Polynomial Regression (Degree {degree})", blocks,
+                  dataset_id=dataset_id, syntax=syntax)
+
+
+# =========================
+# CALIBRATION ASSESSMENT
+# =========================
+
+def calibration(df, dataset_id, dv, predictor, alpha: float = 0.05, **_):
+    from sklearn.linear_model import LogisticRegression as LR
+
+    x = pd.to_numeric(df[predictor], errors="coerce")
+    sub = pd.DataFrame({"x": x, "y": df[dv]}).dropna()
+    if len(sub) < 20:
+        raise ValueError("Need at least 20 observations for calibration assessment.")
+    y_bin = _require_binary(sub["y"].to_numpy(), dv)
+    X = sub["x"].to_numpy(dtype=float).reshape(-1, 1)
+
+    model = LR(C=1e6, solver="lbfgs", max_iter=1000).fit(X, y_bin)
+    y_prob = model.predict_proba(X)[:, 1]
+
+    n_bins = min(10, max(3, len(sub) // 10))
+    bin_edges = np.linspace(0, 1, n_bins + 1)
+    bin_centers = []
+    obs_proportions = []
+    bin_counts = []
+    for i in range(n_bins):
+        mask = (y_prob >= bin_edges[i]) & (y_prob < bin_edges[i + 1])
+        if i == n_bins - 1:
+            mask = (y_prob >= bin_edges[i]) & (y_prob <= bin_edges[i + 1])
+        if mask.sum() > 0:
+            bin_centers.append(float(np.mean(y_prob[mask])))
+            obs_proportions.append(float(np.mean(y_bin[mask])))
+            bin_counts.append(int(mask.sum()))
+
+    # Hosmer-Lemeshow-like chi-square
+    expected = np.array(bin_centers) * np.array(bin_counts)
+    observed = np.array(obs_proportions) * np.array(bin_counts)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        chi2 = np.sum(
+            (observed - expected) ** 2 / np.clip(expected, 1, None) +
+            (np.array(bin_counts) - observed - (np.array(bin_counts) - expected)) ** 2 /
+            np.clip(np.array(bin_counts) - expected, 1, None)
+        )
+    df_hl = len(bin_centers) - 2
+    p_hl = 1 - sps.chi2.cdf(chi2, df_hl) if df_hl > 0 else 1.0
+
+    # Calibration slope (ideal = 1)
+    from scipy.special import logit
+    import statsmodels.api as sm
+
+    logit_probs = logit(np.clip(y_prob, 1e-12, 1 - 1e-12))
+    cal_model = sm.OLS(y_bin, np.column_stack([logit_probs, np.ones(len(y_bin))])).fit()
+    cal_slope = cal_model.params[0]
+    cal_intercept = cal_model.params[1]
+
+    blocks = [
+        table("Calibration Assessment",
+              [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+              [
+                  ["Calibration slope", f"{cal_slope:.4f}"],
+                  ["Calibration intercept", f"{cal_intercept:.4f}"],
+                  ["Hosmer-Lemeshow χ²", f"{chi2:.4f}"],
+                  ["Hosmer-Lemeshow p", format_p_value(p_hl)],
+                  ["n bins", f"{n_bins}"],
+                  ["Interpretation", "Well-calibrated" if 0.8 <= cal_slope <= 1.2 else "Miscalibrated"],
+              ],
+              footnote="Calibration slope = 1 indicates perfect calibration. Slope < 1 suggests overconfidence; slope > 1 suggests underconfidence."),
+    ]
+    if 0.8 <= cal_slope <= 1.2 and p_hl > 0.05:
+        blocks.append(success("Model appears well-calibrated."))
+    else:
+        blocks.append(warning("Model may be miscalibrated — probabilities may not reflect true risk."))
+
+    fig = go.Figure()
+    fig.add_trace(go.Scatter(x=bin_centers, y=obs_proportions, mode="markers+lines",
+                             name="Calibration curve",
+                             marker=dict(color="#4C78A8", size=10),
+                             line=dict(color="#4C78A8")))
+    fig.add_trace(go.Scatter(x=[0, 1], y=[0, 1], mode="lines", name="Perfect",
+                             line=dict(color="#E45756", dash="dash")))
+    fig.update_layout(template="plotly_dark", height=380,
+                      xaxis_title="Mean predicted probability",
+                      yaxis_title="Observed proportion",
+                      xaxis_range=[0, 1], yaxis_range=[0, 1])
+    blocks.append(figure("Calibration plot", fig))
+    syntax = f"LOGISTIC REGRESSION {dv} WITH {predictor} /CALIBRATION."
+    return result("calibration", "Calibration Assessment", blocks,
+                  dataset_id=dataset_id, syntax=syntax)

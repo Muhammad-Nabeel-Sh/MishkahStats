@@ -17,7 +17,9 @@ from tests.agreement import (
     fleiss_kappa,
     gwets_ac1,
     icc,
+    intra_rater_reliability,
     krippendorff_alpha,
+    sem_mdc,
     weighted_kappa,
 )
 from tests.categorical import (
@@ -49,6 +51,7 @@ from tests.nonparametric import (
     one_sample_wilcoxon,
     page_test,
     permutation_manova,
+    permutation_test,
     sign_test_one_sample,
     sign_test_paired,
     two_sample_ks,
@@ -60,10 +63,13 @@ from tests.parametric import (
     hotelling_t2,
     independent_ttest,
     manova,
+    mixed_anova,
+    non_inferiority,
     one_sample_ttest,
     one_sample_z_test,
     one_way_anova,
     paired_ttest,
+    prediction_interval,
     repeated_measures_anova,
     tost_equivalence,
     two_way_anova,
@@ -86,6 +92,7 @@ from tests.diagnostics import (
     condition_index,
     cooks_distance,
     dagostino,
+    dfbetas,
     dffits,
     durbin_watson,
     fligner_killeen,
@@ -98,26 +105,33 @@ from tests.diagnostics import (
     leverage,
     ljung_box,
     mahalanobis,
+    mauchly_sphericity,
     mardia,
     pettitt,
     rainbow_test,
     reset_test,
+    robust_outliers_mcd,
     rosner,
     shapiro_wilk,
+    tolerance,
     transformation_explorer,
     vif,
     von_neumann,
     white_test,
 )
 from tests.misc import (
+    bootstrap_ci,
+    discriminant_analysis,
+    hierarchical_clustering,
     kaplan_meier,
     likelihood_ratio,
     log_rank,
+    parametric_survival,
+    pca_analysis,
+    cluster_analysis,
     roc_curve,
     runs_test,
     sensitivity_specificity,
-    pca_analysis,
-    cluster_analysis,
 )
 from tests.factor import factor_analysis
 from tests.preparation import (
@@ -145,6 +159,7 @@ from tests.preparation import (
     prep_weight,
 )
 from tests.regression import (
+    calibration,
     cox_regression,
     hosmer_lemeshow,
     kendall_tau_b,
@@ -155,6 +170,7 @@ from tests.regression import (
     ordinal_logistic,
     pearson_correlation,
     point_biserial,
+    polynomial_regression,
     poisson_regression,
     simple_linear_regression,
     spearman_correlation,
@@ -1251,6 +1267,50 @@ TEST_REGISTRY = {
         },
         "run": hotelling_t2,
     },
+    "prediction_interval": {
+        "name": "Prediction Interval",
+        "category": "Estimation",
+        "group": "Compare Groups",
+        "kind": "dataset",
+        "spec": {
+            "roles": [DV_ROLE, NUM_X_ROLE],
+            "levels": [],
+            "options": [dict(ALPHA_OPT)],
+        },
+        "run": prediction_interval,
+    },
+    "non_inferiority": {
+        "name": "Non-Inferiority Test",
+        "category": "Compare Means",
+        "group": "Compare Groups",
+        "kind": "dataset",
+        "spec": {
+            "roles": [DV_ROLE, GROUP_ROLE],
+            "levels": [dict(f) for f in GROUP_LEVELS],
+            "options": [
+                {"name": "margin", "label": "Non-inferiority margin (δ)",
+                 "kind": "number", "default": 1.0, "min": 0.0001, "step": "any"},
+                dict(ALPHA_OPT),
+            ],
+        },
+        "run": non_inferiority,
+    },
+    "mixed_anova": {
+        "name": "Mixed ANOVA (Between × Within)",
+        "category": "Compare Means",
+        "group": "Compare Groups",
+        "kind": "dataset",
+        "spec": {
+            "roles": [
+                DV_ROLE, GROUP_ROLE,
+                {"name": "within_vars", "label": "Within-subjects columns (2+)",
+                 "kind": "variables", "numeric": True, "required": True, "min": 2},
+            ],
+            "levels": [],
+            "options": [dict(ALPHA_OPT)],
+        },
+        "run": mixed_anova,
+    },
     "moods_median": {
         "name": "Mood's Median Test",
         "category": "Compare Groups",
@@ -1711,6 +1771,49 @@ TEST_REGISTRY = {
         },
         "run": negative_binomial_regression,
     },
+    "polynomial_regression": {
+        "name": "Polynomial Regression",
+        "category": "Regression",
+        "group": "Association & Regression",
+        "kind": "dataset",
+        "spec": {
+            "roles": [
+                {"name": "dv", "label": "Outcome (Y)", "kind": "variable",
+                 "numeric": True, "required": True},
+                {"name": "predictor", "label": "Predictor (X)", "kind": "variable",
+                 "numeric": True, "required": True},
+            ],
+            "levels": [],
+            "options": [
+                {"name": "degree", "label": "Polynomial degree",
+                 "kind": "select", "default": "2",
+                 "options": [
+                     {"value": "2", "label": "Quadratic (2)"},
+                     {"value": "3", "label": "Cubic (3)"},
+                     {"value": "4", "label": "Quartic (4)"},
+                 ]},
+                dict(ALPHA_OPT),
+            ],
+        },
+        "run": polynomial_regression,
+    },
+    "calibration": {
+        "name": "Calibration Assessment",
+        "category": "Regression",
+        "group": "Association & Regression",
+        "kind": "dataset",
+        "spec": {
+            "roles": [
+                {"name": "dv", "label": "Binary outcome (0/1)", "kind": "variable",
+                 "required": True},
+                {"name": "predictor", "label": "Predictor (continuous)",
+                 "kind": "variable", "numeric": True, "required": True},
+            ],
+            "levels": [],
+            "options": [dict(ALPHA_OPT)],
+        },
+        "run": calibration,
+    },
     "cox_regression": {
         "name": "Cox Proportional Hazards Regression",
         "category": "Survival",
@@ -1937,6 +2040,35 @@ TEST_REGISTRY = {
         },
         "run": bland_altman,
     },
+    "sem_mdc": {
+        "name": "SEM & MDC (Measurement Error)",
+        "category": "Agreement",
+        "group": "Reliability & Agreement",
+        "kind": "dataset",
+        "spec": {
+            "roles": [RATER_COLS_ROLE],
+            "levels": [],
+            "options": [dict(ALPHA_OPT)],
+        },
+        "run": sem_mdc,
+    },
+    "intra_rater_reliability": {
+        "name": "Intra-Rater Reliability (Test-Retest)",
+        "category": "Agreement",
+        "group": "Reliability & Agreement",
+        "kind": "dataset",
+        "spec": {
+            "roles": [
+                {"name": "col1", "label": "Test measurement", "kind": "variable",
+                 "numeric": True, "required": True},
+                {"name": "col2", "label": "Retest measurement", "kind": "variable",
+                 "numeric": True, "required": True},
+            ],
+            "levels": [],
+            "options": [dict(ALPHA_OPT)],
+        },
+        "run": intra_rater_reliability,
+    },
     "runs_test": {
         "name": "Runs Test for Randomness",
         "category": "Other",
@@ -2115,6 +2247,139 @@ TEST_REGISTRY = {
         },
         "run": cluster_analysis,
     },
+    "hierarchical_clustering": {
+        "name": "Hierarchical Clustering",
+        "category": "Cluster Analysis",
+        "group": "Dimension Reduction",
+        "kind": "dataset",
+        "spec": {
+            "roles": [
+                {
+                    "name": "variables",
+                    "label": "Clustering variables (2+)",
+                    "kind": "variables",
+                    "numeric": True,
+                    "required": True,
+                    "min": 2,
+                },
+            ],
+            "levels": [],
+            "options": [
+                {
+                    "name": "n_clusters",
+                    "label": "Number of clusters",
+                    "kind": "select",
+                    "default": 3,
+                    "options": [
+                        {"value": 2, "label": "2"},
+                        {"value": 3, "label": "3"},
+                        {"value": 4, "label": "4"},
+                        {"value": 5, "label": "5"},
+                    ],
+                },
+                dict(ALPHA_OPT),
+            ],
+        },
+        "run": hierarchical_clustering,
+    },
+    "discriminant_analysis": {
+        "name": "Linear Discriminant Analysis",
+        "category": "Multivariate",
+        "group": "Dimension Reduction",
+        "kind": "dataset",
+        "spec": {
+            "roles": [
+                {"name": "dv", "label": "Group variable", "kind": "variable",
+                 "required": True},
+                dict(PREDICTORS_ROLE),
+            ],
+            "levels": [],
+            "options": [dict(ALPHA_OPT)],
+        },
+        "run": discriminant_analysis,
+    },
+    "bootstrap_ci": {
+        "name": "Bootstrap Confidence Intervals",
+        "category": "Estimation",
+        "group": "Other",
+        "kind": "dataset",
+        "spec": {
+            "roles": [
+                {"name": "variables", "label": "Numeric variables (1+)",
+                 "kind": "variables", "numeric": True, "required": True, "min": 1},
+            ],
+            "levels": [],
+            "options": [
+                {"name": "estimator", "label": "Estimator",
+                 "kind": "select", "default": "mean",
+                 "options": [
+                     {"value": "mean", "label": "Mean"},
+                     {"value": "median", "label": "Median"},
+                     {"value": "std", "label": "Standard Deviation"},
+                     {"value": "iqr", "label": "IQR"},
+                 ]},
+                {"name": "n_boot", "label": "Number of bootstrap samples",
+                 "kind": "number", "default": 1000, "min": 100, "max": 10000,
+                 "step": 100},
+                dict(ALPHA_OPT),
+            ],
+        },
+        "run": bootstrap_ci,
+    },
+    "parametric_survival": {
+        "name": "Parametric Survival Model",
+        "category": "Survival",
+        "group": "Advanced / Specialized",
+        "kind": "dataset",
+        "spec": {
+            "roles": [
+                {"name": "time_col", "label": "Time variable", "kind": "variable",
+                 "numeric": True, "required": True},
+                {"name": "event_col", "label": "Event variable (0/1)", "kind": "variable",
+                 "numeric": True, "required": True},
+                {"name": "group", "label": "Group variable (optional)",
+                 "kind": "variable", "required": False},
+            ],
+            "levels": [],
+            "options": [
+                {"name": "model_type", "label": "Distribution",
+                 "kind": "select", "default": "weibull",
+                 "options": [
+                     {"value": "weibull", "label": "Weibull"},
+                     {"value": "exponential", "label": "Exponential"},
+                     {"value": "log-normal", "label": "Log-Normal"},
+                     {"value": "log-logistic", "label": "Log-Logistic"},
+                 ]},
+                dict(ALPHA_OPT),
+            ],
+        },
+        "run": parametric_survival,
+    },
+    "permutation_test": {
+        "name": "Permutation Test",
+        "category": "Compare Groups",
+        "group": "Other",
+        "kind": "dataset",
+        "spec": {
+            "roles": [DV_ROLE, GROUP_ROLE],
+            "levels": [dict(f) for f in GROUP_LEVELS],
+            "options": [
+                {"name": "stat", "label": "Test statistic",
+                 "kind": "select", "default": "mean_diff",
+                 "options": [
+                     {"value": "mean_diff", "label": "Mean difference"},
+                     {"value": "median_diff", "label": "Median difference"},
+                     {"value": "cohens_d", "label": "Cohen's d"},
+                     {"value": "t_stat", "label": "t-statistic"},
+                 ]},
+                {"name": "n_perm", "label": "Number of permutations",
+                 "kind": "number", "default": 5000, "min": 100, "max": 50000,
+                 "step": 100},
+                dict(ALPHA_OPT),
+            ],
+        },
+        "run": permutation_test,
+    },
 
     # ── Diagnostics: Normality ──────────────────────────────────────────
     "shapiro_wilk": _diag_entry(
@@ -2223,6 +2488,29 @@ TEST_REGISTRY = {
     "leverage": _diag_entry(
         "leverage", "Leverage (Influential Points)",
         [dict(DIAG_DV), dict(PREDICTORS_ROLE)],
+    ),
+    "dfbetas": _diag_entry(
+        "dfbetas", "DFBETAs (Influential Points)",
+        [dict(DIAG_DV), dict(PREDICTORS_ROLE)],
+    ),
+
+    # ── Diagnostics: Multicollinearity (new) ───────────────────────────
+    "tolerance": _diag_entry(
+        "tolerance", "Tolerance (Multicollinearity)",
+        [dict(DIAG_PREDS2)],
+    ),
+
+    # ── Diagnostics: Sphericity ────────────────────────────────────────
+    "mauchly_sphericity": _diag_entry(
+        "mauchly_sphericity", "Mauchly's Test of Sphericity",
+        [dict(VARIABLES_ROLE)],
+    ),
+
+    # ── Diagnostics: Robust Outliers ───────────────────────────────────
+    "robust_outliers_mcd": _diag_entry(
+        "robust_outliers_mcd", "Robust Outlier Detection (MCD)",
+        [dict(DIAG_MULTI2)],
+        options=[dict(ALPHA_OPT)],
     ),
 
     # ── Diagnostics: New Additions ──────────────────────────────────────

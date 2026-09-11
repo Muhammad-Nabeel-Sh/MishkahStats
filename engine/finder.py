@@ -54,6 +54,12 @@ _CHECK_TO_TEST_ID = {
     "Shapiro-Wilk Test": "shapiro_wilk",
     "Variance Inflation Factor (VIF)": "vif",
     "White's Test": "white_test",
+    # New diagnostic tests (Tiers 1–3)
+    "Tolerance (Multicollinearity)": "tolerance",
+    "DFBETAs (Influential Points)": "dfbetas",
+    "Mauchly's Test of Sphericity": "mauchly_sphericity",
+    "Robust Outlier Detection (MCD)": "robust_outliers_mcd",
+    "SEM & MDC (Measurement Error)": "sem_mdc",
 }
 
 _cache: dict = {}
@@ -776,6 +782,23 @@ def categorize_registry(registry: dict) -> list[dict]:
         "adf": "Other Diagnostics",
         "pettitt": "Other Diagnostics",
         "transformation_explorer": "Other Diagnostics",
+        # ── New tests (Tiers 1–3) ──
+        "tolerance": "Multicollinearity",
+        "dfbetas": "Influence",
+        "mauchly_sphericity": "Other Diagnostics",
+        "robust_outliers_mcd": "Outliers",
+        "sem_mdc": "Reliability",
+        "prediction_interval": "Linear Regression",
+        "non_inferiority": "Parametric",
+        "mixed_anova": "Parametric",
+        "polynomial_regression": "Linear Regression",
+        "calibration": "Logistic Regression",
+        "hierarchical_clustering": "Factor Analysis",
+        "discriminant_analysis": "Factor Analysis",
+        "bootstrap_ci": "Non-parametric",
+        "permutation_test": "Non-parametric",
+        "parametric_survival": "Survival Analysis",
+        "intra_rater_reliability": "Reliability",
     }
 
     # Workflow order + sub-category order within each group.

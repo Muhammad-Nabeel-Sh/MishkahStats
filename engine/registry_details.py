@@ -150,6 +150,7 @@ REGISTRY_DETAILS: dict[str, dict] = {
         "example": "A biostatistician screens baseline lab values across 10 biomarkers before fitting a MANOVA.",
         "realworld_apps": "Multivariate study pre-screening and educational assessment-score validation.",
     },
+
     # ───────────────────────── Homogeneity of Variance ─────────────────────────
     "levene_test": {
         "name": "Levene's Test (Variance Homogeneity)",
@@ -334,6 +335,7 @@ REGISTRY_DETAILS: dict[str, dict] = {
         "example": "A policy analyst checks heteroscedasticity in a cross-country growth regression with many covariates.",
         "realworld_apps": "Cross-sectional econometrics, finance asset-pricing models, any OLS with observational data.",
     },
+
     # ───────────────────────── Independence / Autocorrelation ─────────────────────────
     "durbin_watson": {
         "name": "Durbin-Watson Test (Autocorrelation)",
@@ -436,6 +438,7 @@ REGISTRY_DETAILS: dict[str, dict] = {
         "example": "A clinical lab tests whether daily QC values fluctuate randomly around target rather than drifting.",
         "realworld_apps": "Quality-control charts, randomization checks, audit sequences.",
     },
+
     # ───────────────────────── Linearity ─────────────────────────
     "rainbow_test": {
         "name": "Rainbow Test (Linearity)",
@@ -511,6 +514,7 @@ REGISTRY_DETAILS: dict[str, dict] = {
         "example": "Testing whether a marketing campaign changed the price–demand relationship at month 24.",
         "realworld_apps": "Policy evaluation, structural-change analysis in macro time series.",
     },
+
     # ───────────────────────── Multicollinearity ─────────────────────────
     "vif": {
         "name": "Variance Inflation Factor (Multicollinearity)",
@@ -564,6 +568,7 @@ REGISTRY_DETAILS: dict[str, dict] = {
         "example": "Three demographic predictors are individually weakly correlated but jointly drive condition number to 140.",
         "realworld_apps": "Regression diagnostics in econometrics and any model where the intercept matters.",
     },
+
     # ───────────────────────── Outliers / Data Screening ─────────────────────────
     "grubbs": {
         "name": "Grubbs' Test (Outlier Detection)",
@@ -670,6 +675,7 @@ REGISTRY_DETAILS: dict[str, dict] = {
         "example": "Income data are right-skewed; IQR flags the few top-0.1% salaries as extreme outliers.",
         "realworld_apps": "Everyday data cleaning in analytics dashboards, finance, and exploratory screening.",
     },
+
     # ───────────────────────── Influence ─────────────────────────
     "cooks_distance": {
         "name": "Cook's Distance (Influential Points)",
@@ -736,6 +742,7 @@ REGISTRY_DETAILS: dict[str, dict] = {
         "example": "An otherwise well-fitting wage model has one CEO with leverage 10× the 2k/n cutoff.",
         "realworld_apps": "Regression safety checks in compensation studies and survey analysis.",
     },
+
     # ───────────────────────── Other Diagnostics ─────────────────────────
     "chi2_variance": {
         "name": "χ² Test for Population Variance",
@@ -908,7 +915,9 @@ REGISTRY_DETAILS: dict[str, dict] = {
         "example": "A heavily right-skewed income variable improves from skew 4.1 → 0.2 with a Box-Cox λ ≈ 0.2.",
         "realworld_apps": "Data preparation for parametric methods, skew correction in biomedical and economic variables.",
     },
+
     # ───────────────────────── New tests (Tiers 1–3) ─────────────────────────
+
     "tolerance": {
         "name": "Tolerance (Multicollinearity)",
         "test_id": "tolerance",
@@ -937,6 +946,7 @@ REGISTRY_DETAILS: dict[str, dict] = {
         "example": "A house price model with square footage and bedrooms (r = 0.85) yields tolerance = 0.15 for bedrooms.",
         "realworld_apps": "Econometrics, medical research, marketing models — anywhere multicollinearity threatens coefficient interpretability.",
     },
+
     "dfbetas": {
         "name": "DFBETAs (Influential Points)",
         "test_id": "dfbetas",
@@ -960,6 +970,7 @@ REGISTRY_DETAILS: dict[str, dict] = {
         "example": "In a 50-patient study, one patient has |DFBETA| = 2.1 for the treatment coefficient (threshold ≈ 0.28).",
         "realworld_apps": "Clinical trials, econometrics, quality control, social science — detecting influential observations in regression.",
     },
+
     "sem_mdc": {
         "name": "SEM & MDC (Measurement Error)",
         "test_id": "sem_mdc",
@@ -985,6 +996,7 @@ REGISTRY_DETAILS: dict[str, dict] = {
         "example": "Cognitive test: SD = 15, ICC = 0.85 → SEM = 5.81, MDC₉₅ = 16.13 points.",
         "realworld_apps": "Physical therapy, neuropsychology, education, quality control — interpreting individual change scores.",
     },
+
     "prediction_interval": {
         "name": "Prediction Interval",
         "test_id": "prediction_interval",
@@ -1009,6 +1021,7 @@ REGISTRY_DETAILS: dict[str, dict] = {
         "example": "Weight prediction: ŷ = 90 kg, 95% PI = [79.8, 100.2] kg for a new person.",
         "realworld_apps": "Clinical prediction, manufacturing, finance, environmental science — forecasting individual outcomes.",
     },
+
     "non_inferiority": {
         "name": "Non-Inferiority Test",
         "test_id": "non_inferiority",
@@ -1033,6 +1046,7 @@ REGISTRY_DETAILS: dict[str, dict] = {
         "example": "Generic drug vs. branded: 95% CI for difference is [−3.2, 4.1] mmHg, margin δ = 5 → non-inferior.",
         "realworld_apps": "Generic drug approval, vaccine trials, surgical techniques, antibiotic trials.",
     },
+
     "mixed_anova": {
         "name": "Mixed ANOVA (Between × Within)",
         "test_id": "mixed_anova",
@@ -1060,6 +1074,7 @@ REGISTRY_DETAILS: dict[str, dict] = {
         "example": "Clinical trial: 3 drug groups × 3 time points. Drug × Time interaction p = 0.003 → drugs differ in trajectory.",
         "realworld_apps": "Clinical trials, psychology, education, sports science — any mixed design with groups and repeated measures.",
     },
+
     "polynomial_regression": {
         "name": "Polynomial Regression",
         "test_id": "polynomial_regression",
@@ -1084,6 +1099,7 @@ REGISTRY_DETAILS: dict[str, dict] = {
         "example": "Enzyme activity vs. temperature: quadratic (β₂ < 0) captures the inverted-U shape.",
         "realworld_apps": "Dose-response modeling, growth curves, economics, environmental science, engineering calibration.",
     },
+
     "mauchly_sphericity": {
         "name": "Mauchly's Test of Sphericity",
         "test_id": "mauchly_sphericity",
@@ -1109,6 +1125,7 @@ REGISTRY_DETAILS: dict[str, dict] = {
         "example": "4 time points: Mauchly's W = 0.62, p < .001, ε = 0.71 → use GG correction.",
         "realworld_apps": "Any repeated-measures ANOVA — clinical trials, neuroscience, psychology.",
     },
+
     "calibration": {
         "name": "Calibration Assessment",
         "test_id": "calibration",
@@ -1136,6 +1153,7 @@ REGISTRY_DETAILS: dict[str, dict] = {
         "example": "Cardiovascular risk model: calibration slope = 0.95, HL p = 0.34 → good calibration.",
         "realworld_apps": "Clinical risk models, diagnostic tests, machine learning, finance — evaluating probabilistic predictions.",
     },
+
     "hierarchical_clustering": {
         "name": "Hierarchical Clustering",
         "test_id": "hierarchical_clustering",
@@ -1161,6 +1179,7 @@ REGISTRY_DETAILS: dict[str, dict] = {
         "example": "Customer segmentation: Ward's clustering with dendrogram cut at 4 clusters identifies distinct buyer personas.",
         "realworld_apps": "Biology (phylogenetics), marketing, document clustering, image segmentation, crime analysis.",
     },
+
     "discriminant_analysis": {
         "name": "Linear Discriminant Analysis",
         "test_id": "discriminant_analysis",
@@ -1186,6 +1205,7 @@ REGISTRY_DETAILS: dict[str, dict] = {
         "example": "Bank classifies loan applicants: 85% training accuracy, 80% cross-validated accuracy.",
         "realworld_apps": "Medical diagnosis, finance (credit scoring), ecology, marketing, forensics.",
     },
+
     "robust_outliers_mcd": {
         "name": "Robust Outlier Detection (MCD)",
         "test_id": "robust_outliers_mcd",
@@ -1210,6 +1230,7 @@ REGISTRY_DETAILS: dict[str, dict] = {
         "example": "Quality control: MCD detects 8 outliers in 100 parts that standard Mahalanobis misses.",
         "realworld_apps": "Quality control, finance, chemometrics, anomaly detection.",
     },
+
     "bootstrap_ci": {
         "name": "Bootstrap Confidence Intervals",
         "test_id": "bootstrap_ci",
@@ -1235,6 +1256,7 @@ REGISTRY_DETAILS: dict[str, dict] = {
         "example": "Median income: bootstrap 95% CI = [$47,500, $56,800] from 200 households.",
         "realworld_apps": "Any statistic, small samples, skewed data, model comparison, medicine.",
     },
+
     "permutation_test": {
         "name": "General Permutation Test",
         "test_id": "permutation_test",
@@ -1259,6 +1281,7 @@ REGISTRY_DETAILS: dict[str, dict] = {
         "example": "Two groups (n=8 each): observed mean diff = 12 ms, p = 0.0266 from 128,700 permutations.",
         "realworld_apps": "Small-sample studies, clinical trials, A/B testing, genomics, ecology.",
     },
+
     "parametric_survival": {
         "name": "Parametric Survival Model",
         "test_id": "parametric_survival",
@@ -1287,6 +1310,7 @@ REGISTRY_DETAILS: dict[str, dict] = {
         "example": "Cancer trial: Weibull HR = 0.65, shape = 1.3 (increasing hazard), treatment reduces risk by 35%.",
         "realworld_apps": "Clinical trials, reliability engineering, customer churn, health economics, epidemiology.",
     },
+
     "intra_rater_reliability": {
         "name": "Intra-Rater Reliability (Test-Retest)",
         "test_id": "intra_rater_reliability",
