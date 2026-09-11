@@ -1,5 +1,11 @@
 <script lang="ts">
-  import { getJob, getLevels, getMeta, previewPrep, submitJob } from "../../api";
+  import {
+    getJob,
+    getLevels,
+    getMeta,
+    previewPrep,
+    submitJob,
+  } from "../../api";
   import type { PrepPreview } from "../../api";
   import { currentPage, runs } from "../../stores";
   import type {
@@ -9,7 +15,11 @@
     VariableInfo,
   } from "../../types";
 
-  let { test, datasetId, onPrepApplied }: {
+  let {
+    test,
+    datasetId,
+    onPrepApplied,
+  }: {
     test: TestInfo;
     datasetId: string;
     onPrepApplied?: () => void;
@@ -194,7 +204,9 @@
   }
 
   function selectAll(f: SpecField) {
-    params[f.name] = varsFor(f).filter((v) => filterVariable(f, v.name)).map((v) => v.name);
+    params[f.name] = varsFor(f)
+      .filter((v) => filterVariable(f, v.name))
+      .map((v) => v.name);
   }
 
   function selectNone(f: SpecField) {
@@ -353,7 +365,7 @@
                 <button class="tiny" onclick={() => selectNone(f)}>None</button>
               </div>
             {/if}
-            {#each varsFor(f).filter((v) => filterVariable(f, v.name)) as v (v.name)}
+            {#each varsFor(f).filter( (v) => filterVariable(f, v.name) ) as v (v.name)}
               <label class="var-check">
                 <input
                   type="checkbox"
@@ -495,7 +507,9 @@
     {#if isPrep && previewable !== false}
       {#if preview && preview.ok}
         <button onclick={run} disabled={running}>Apply changes</button>
-        <button class="secondary" onclick={cancelPreview} disabled={running}>Cancel</button>
+        <button class="secondary" onclick={cancelPreview} disabled={running}
+          >Cancel</button
+        >
       {:else}
         <button onclick={doPreview} disabled={previewing || !canRun()}>
           {previewing ? "Previewing…" : "Preview changes…"}

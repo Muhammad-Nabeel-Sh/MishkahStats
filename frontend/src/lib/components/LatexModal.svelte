@@ -48,8 +48,11 @@
   }
 
   function onPointerDown(e: PointerEvent) {
-    // only drag from the header grip
-    if (!(e.target as HTMLElement).closest(".latex-modal-header")) return;
+    // Only drag from the header grip — never from interactive controls
+    // (capturing the pointer onto the dialog swallows the close button's click).
+    const t = e.target as HTMLElement;
+    if (!t.closest(".latex-modal-header")) return;
+    if (t.closest("button, a, input, textarea, select")) return;
     const el = dialogEl;
     const cx = posX || window.innerWidth / 2;
     const cy = posY || window.innerHeight / 2;

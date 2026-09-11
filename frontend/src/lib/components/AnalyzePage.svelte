@@ -251,10 +251,12 @@
       if ($activeDatasetId == null && datasets.length > 0) {
         $activeDatasetId = datasets[0].id;
       }
-      // Expand all sections by default
+      // All sections collapsed by default for minimal DOM cost.
       const m = new Set(groups.map((g) => g.main));
       const init: Record<string, boolean> = {};
-      m.forEach((k) => (init[k] = true));
+      m.forEach((k) => {
+        init[k] = false;
+      });
       expanded = init;
       const pending = $pendingTestId;
       if (pending && tests.some((t) => t.id === pending)) {
@@ -418,7 +420,7 @@
     }}
     {@const step = STEP_NUM[main] ?? 0}
     {@const isStub = sec.totalCount === 0}
-    {@const isExpanded = searchQuery.trim() ? true : (expanded[main] ?? true)}
+    {@const isExpanded = searchQuery.trim() ? true : (expanded[main] ?? false)}
 
     <div
       class="wf-section"
@@ -783,7 +785,6 @@
     padding: 14px 18px;
     cursor: pointer;
     user-select: none;
-    transition: background 0.15s;
   }
 
   .wf-header:hover {
@@ -1083,16 +1084,13 @@
   .wf-test-btn {
     text-align: left;
     padding: 8px 12px;
-    background: rgba(38, 39, 48, 0.5);
-    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid var(--border-c);
     color: var(--text);
     border-radius: 6px;
     font-size: 13px;
     font-weight: 500;
     cursor: pointer;
-    transition:
-      border-color 0.15s,
-      background 0.15s;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;

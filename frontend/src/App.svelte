@@ -48,9 +48,7 @@
       },
       {
         heading: "Tables",
-        items: [
-          { id: "tabulation", label: "Tabulation" },
-        ],
+        items: [{ id: "tabulation", label: "Tabulation" }],
       },
     ];
 
@@ -62,7 +60,8 @@
     calculator:
       '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8"/><path d="M8 11h.01M12 11h.01M16 11h.01M8 15h.01M12 15h.01M16 15h.01M8 19h.01M12 19h.01M16 19h.01"/>',
     finder: '<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>',
-    solved: '<path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>',
+    solved:
+      '<path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>',
     glossary:
       '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>',
     study_designs:
@@ -151,7 +150,9 @@
           The local analysis engine is unreachable. Pages may show failed
           requests until it comes back.
         </span>
-        <button class="ghost small" onclick={retryEngine}>Retry connection</button>
+        <button class="ghost small" onclick={retryEngine}
+          >Retry connection</button
+        >
       </div>
     {/if}
     {#if $currentPage === "data"}
@@ -193,7 +194,7 @@
 
   aside {
     width: 232px;
-    background: rgba(30, 32, 42, 0.94);
+    background: rgba(30, 32, 42, 0.3);
     border-right: 1px solid rgba(255, 255, 255, 0.08);
     padding: 18px 12px 14px;
     display: flex;
@@ -212,7 +213,7 @@
     height: 1px;
     background: linear-gradient(
       90deg,
-      rgba(77, 163, 255, 0.6) transparent 60%
+      rgba(77, 163, 255, 0.16) transparent 60%
     );
     pointer-events: none;
   }
