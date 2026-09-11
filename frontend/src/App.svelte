@@ -190,6 +190,7 @@
     display: flex;
     width: 100%;
     height: 100%;
+    overflow: hidden;
   }
 
   aside {
@@ -208,7 +209,7 @@
 
   aside::after {
     content: "";
-    position: absolute;
+    position: relative;
     inset: 0 0 auto 0;
     height: 1px;
     background: linear-gradient(
@@ -434,7 +435,7 @@
 
   main {
     flex: 1;
-    /* overflow-y: auto; */
+    overflow-y: auto;
     padding: 26px 32px;
   }
 </style>
