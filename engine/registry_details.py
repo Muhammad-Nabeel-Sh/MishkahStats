@@ -150,7 +150,6 @@ REGISTRY_DETAILS: dict[str, dict] = {
         "example": "A biostatistician screens baseline lab values across 10 biomarkers before fitting a MANOVA.",
         "realworld_apps": "Multivariate study pre-screening and educational assessment-score validation.",
     },
-
     # ───────────────────────── Homogeneity of Variance ─────────────────────────
     "levene_test": {
         "name": "Levene's Test (Variance Homogeneity)",
@@ -335,7 +334,6 @@ REGISTRY_DETAILS: dict[str, dict] = {
         "example": "A policy analyst checks heteroscedasticity in a cross-country growth regression with many covariates.",
         "realworld_apps": "Cross-sectional econometrics, finance asset-pricing models, any OLS with observational data.",
     },
-
     # ───────────────────────── Independence / Autocorrelation ─────────────────────────
     "durbin_watson": {
         "name": "Durbin-Watson Test (Autocorrelation)",
@@ -438,7 +436,6 @@ REGISTRY_DETAILS: dict[str, dict] = {
         "example": "A clinical lab tests whether daily QC values fluctuate randomly around target rather than drifting.",
         "realworld_apps": "Quality-control charts, randomization checks, audit sequences.",
     },
-
     # ───────────────────────── Linearity ─────────────────────────
     "rainbow_test": {
         "name": "Rainbow Test (Linearity)",
@@ -514,7 +511,6 @@ REGISTRY_DETAILS: dict[str, dict] = {
         "example": "Testing whether a marketing campaign changed the price–demand relationship at month 24.",
         "realworld_apps": "Policy evaluation, structural-change analysis in macro time series.",
     },
-
     # ───────────────────────── Multicollinearity ─────────────────────────
     "vif": {
         "name": "Variance Inflation Factor (Multicollinearity)",
@@ -568,7 +564,6 @@ REGISTRY_DETAILS: dict[str, dict] = {
         "example": "Three demographic predictors are individually weakly correlated but jointly drive condition number to 140.",
         "realworld_apps": "Regression diagnostics in econometrics and any model where the intercept matters.",
     },
-
     # ───────────────────────── Outliers / Data Screening ─────────────────────────
     "grubbs": {
         "name": "Grubbs' Test (Outlier Detection)",
@@ -675,7 +670,6 @@ REGISTRY_DETAILS: dict[str, dict] = {
         "example": "Income data are right-skewed; IQR flags the few top-0.1% salaries as extreme outliers.",
         "realworld_apps": "Everyday data cleaning in analytics dashboards, finance, and exploratory screening.",
     },
-
     # ───────────────────────── Influence ─────────────────────────
     "cooks_distance": {
         "name": "Cook's Distance (Influential Points)",
@@ -742,7 +736,6 @@ REGISTRY_DETAILS: dict[str, dict] = {
         "example": "An otherwise well-fitting wage model has one CEO with leverage 10× the 2k/n cutoff.",
         "realworld_apps": "Regression safety checks in compensation studies and survey analysis.",
     },
-
     # ───────────────────────── Other Diagnostics ─────────────────────────
     "chi2_variance": {
         "name": "χ² Test for Population Variance",
@@ -914,5 +907,410 @@ REGISTRY_DETAILS: dict[str, dict] = {
         ),
         "example": "A heavily right-skewed income variable improves from skew 4.1 → 0.2 with a Box-Cox λ ≈ 0.2.",
         "realworld_apps": "Data preparation for parametric methods, skew correction in biomedical and economic variables.",
+    },
+    # ───────────────────────── New tests (Tiers 1–3) ─────────────────────────
+    "tolerance": {
+        "name": "Tolerance (Multicollinearity)",
+        "test_id": "tolerance",
+        "explanation": (
+            "Tolerance quantifies how much of the variability in a predictor is NOT explained "
+            "by the other predictors in a regression model. It is computed as 1 − R²ⱼ, where "
+            "R²ⱼ is the R-squared from regressing predictor j on all other predictors. A tolerance "
+            "near 0 indicates severe multicollinearity, inflating standard errors and making "
+            "coefficient estimates unstable."
+        ),
+        "formula": (
+            "$$ \\text{Tolerance}_j = 1 - R_j^2 $$\n\n"
+            "where :orange[$R_j^2$] is the R² from regressing predictor :orange[$j$] on all other predictors. "
+            "VIF = 1/Tolerance."
+        ),
+        "decision_rules": (
+            "- Tolerance < 0.10: **severe multicollinearity** — consider removing or combining predictors.\n"
+            "- Tolerance < 0.20: **moderate concern** — examine correlations.\n"
+            "- Tolerance > 0.20: generally acceptable."
+        ),
+        "core_assumptions": "Multiple regression with ≥ 2 predictors; linear relationships among predictors.",
+        "interpretation": (
+            "Low tolerance indicates redundancy — the predictor's information is already captured "
+            "by others. This does not affect model prediction but destabilizes individual coefficient interpretation."
+        ),
+        "example": "A house price model with square footage and bedrooms (r = 0.85) yields tolerance = 0.15 for bedrooms.",
+        "realworld_apps": "Econometrics, medical research, marketing models — anywhere multicollinearity threatens coefficient interpretability.",
+    },
+    "dfbetas": {
+        "name": "DFBETAs (Influential Points)",
+        "test_id": "dfbetas",
+        "explanation": (
+            "DFBETAs measure how much each coefficient changes when a specific observation is removed. "
+            "For observation i and coefficient j: DFBETAᵢⱼ = (β̂ⱼ − β̂ⱼ₍₋ᵢ₎) / SE(β̂ⱼ₍₋ᵢ₎). "
+            "Large absolute DFBETAs indicate influential points that disproportionately affect specific coefficients."
+        ),
+        "formula": (
+            "$$ \\text{DFBETA}_{ij} = \\frac{\\hat{\\beta}_j - \\hat{\\beta}_{j(-i)}}{\\text{SE}(\\hat{\\beta}_{j(-i)})} $$"
+        ),
+        "decision_rules": (
+            "- |DFBETAᵢⱼ| > 2/√n: observation i is influential on coefficient j.\n"
+            "- Plot DFBETAs vs. observation index to identify patterns."
+        ),
+        "core_assumptions": "Regression model; adequate sample size for the 2/√n threshold.",
+        "interpretation": (
+            "Each DFBETA tells you how many standard errors the coefficient shifts when a case is removed. "
+            "Values exceeding the threshold warrant investigation — the point may be a data entry error or genuinely unusual."
+        ),
+        "example": "In a 50-patient study, one patient has |DFBETA| = 2.1 for the treatment coefficient (threshold ≈ 0.28).",
+        "realworld_apps": "Clinical trials, econometrics, quality control, social science — detecting influential observations in regression.",
+    },
+    "sem_mdc": {
+        "name": "SEM & MDC (Measurement Error)",
+        "test_id": "sem_mdc",
+        "explanation": (
+            "The Standard Error of Measurement (SEM) quantifies individual test score precision. "
+            "The Minimal Detectable Change (MDC) is the smallest change score that can be considered "
+            "real (not due to measurement error) at a given confidence level."
+        ),
+        "formula": (
+            "$$ \\text{SEM} = SD \\times \\sqrt{1 - \\text{ICC}} $$\n"
+            "$$ \\text{MDC}_{95\\%} = 1.96 \\times \\sqrt{2} \\times \\text{SEM} $$"
+        ),
+        "decision_rules": (
+            "- MDC₉₅ defines the threshold for clinically meaningful change.\n"
+            "- If change score > MDC₉₅, the change is likely real.\n"
+            "- Compare MDC to MCID to assess clinical utility."
+        ),
+        "core_assumptions": "Continuous measurement; test-retest design to estimate ICC; normally distributed scores.",
+        "interpretation": (
+            "SEM expresses typical error in a single measurement. MDC translates this into a decision rule: "
+            "changes smaller than MDC are indistinguishable from noise."
+        ),
+        "example": "Cognitive test: SD = 15, ICC = 0.85 → SEM = 5.81, MDC₉₅ = 16.13 points.",
+        "realworld_apps": "Physical therapy, neuropsychology, education, quality control — interpreting individual change scores.",
+    },
+    "prediction_interval": {
+        "name": "Prediction Interval",
+        "test_id": "prediction_interval",
+        "explanation": (
+            "A prediction interval gives the range within which a new, individual observation is expected "
+            "to fall with a specified probability. Unlike a CI (mean response), a PI accounts for both "
+            "model parameter uncertainty AND residual variance of individual observations."
+        ),
+        "formula": (
+            "$$ \\hat{y}_0 \\pm t_{\\alpha/2, n-2} \\cdot s_e \\cdot \\sqrt{1 + \\frac{1}{n} + \\frac{(x_0 - \\bar{x})^2}{S_{xx}}} $$"
+        ),
+        "decision_rules": (
+            "- PI is always wider than a CI — this reflects individual variability.\n"
+            "- Compare PI width to the practical importance of the outcome.\n"
+            "- Narrow PI = good predictive accuracy."
+        ),
+        "core_assumptions": "Simple linear regression; linearity, independence, homoscedasticity, normal residuals.",
+        "interpretation": (
+            "A 95% PI means 95% of future individual observations will fall within this range. "
+            "It is the appropriate interval for forecasting a single new case."
+        ),
+        "example": "Weight prediction: ŷ = 90 kg, 95% PI = [79.8, 100.2] kg for a new person.",
+        "realworld_apps": "Clinical prediction, manufacturing, finance, environmental science — forecasting individual outcomes.",
+    },
+    "non_inferiority": {
+        "name": "Non-Inferiority Test",
+        "test_id": "non_inferiority",
+        "explanation": (
+            "A non-inferiority test determines whether a new treatment is not worse than an existing "
+            "treatment by more than a pre-specified margin (δ). Commonly used when the new treatment "
+            "has other advantages (lower cost, fewer side effects)."
+        ),
+        "formula": (
+            "$$ H_0: \\mu_T - \\mu_R \\leq -\\delta \\quad H_a: \\mu_T - \\mu_R > -\\delta $$\n"
+            "$$ z = \\frac{(\\bar{x}_T - \\bar{x}_R) + \\delta}{\\text{SE}} $$"
+        ),
+        "decision_rules": (
+            "- Reject H₀ (non-inferiority) if the lower bound of the CI > −δ.\n"
+            "- The margin δ must be pre-specified and clinically justified."
+        ),
+        "core_assumptions": "Two independent groups; continuous outcome; pre-specified non-inferiority margin; assay sensitivity.",
+        "interpretation": (
+            "Non-inferiority means the new treatment is not unacceptably worse — it may be slightly worse, "
+            "slightly better, or equivalent, as long as the degradation is within δ."
+        ),
+        "example": "Generic drug vs. branded: 95% CI for difference is [−3.2, 4.1] mmHg, margin δ = 5 → non-inferior.",
+        "realworld_apps": "Generic drug approval, vaccine trials, surgical techniques, antibiotic trials.",
+    },
+    "mixed_anova": {
+        "name": "Mixed ANOVA (Between × Within)",
+        "test_id": "mixed_anova",
+        "explanation": (
+            "Mixed ANOVA tests the effects of both a between-subjects factor and a within-subjects "
+            "(repeated measures) factor, plus their interaction. The interaction tests whether the "
+            "within-subjects change pattern differs across groups."
+        ),
+        "formula": (
+            "**Model**: $Y_{ijk} = \\mu + \\alpha_i + \\pi_{k(i)} + \\beta_j + (\\alpha\\beta)_{ij} + \\epsilon_{ijk}$\n\n"
+            "where :orange[$\\alpha_i$] is the between factor, :orange[$\\beta_j$] is the within factor, "
+            "and :orange[$(\\alpha\\beta)_{ij}$] is the interaction."
+        ),
+        "decision_rules": (
+            "- **Interaction (Group × Time)**: If p < α, examine simple effects.\n"
+            "- **Main effect of Group**: Groups differ averaged over time.\n"
+            "- **Main effect of Time**: Scores change over time averaged across groups.\n"
+            "- Use Greenhouse-Geisser correction if sphericity is violated."
+        ),
+        "core_assumptions": "Normality; sphericity (test with Mauchly's); homogeneity of covariance matrices.",
+        "interpretation": (
+            "The interaction is the most important effect — it tells you whether treatment groups "
+            "differ in how they change over time. If significant, main effects alone are misleading."
+        ),
+        "example": "Clinical trial: 3 drug groups × 3 time points. Drug × Time interaction p = 0.003 → drugs differ in trajectory.",
+        "realworld_apps": "Clinical trials, psychology, education, sports science — any mixed design with groups and repeated measures.",
+    },
+    "polynomial_regression": {
+        "name": "Polynomial Regression",
+        "test_id": "polynomial_regression",
+        "explanation": (
+            "Polynomial regression adds higher-order terms (x², x³) to model nonlinear relationships "
+            "between a continuous predictor and outcome. It remains a linear model in the parameters — "
+            "only the predictors are transformed."
+        ),
+        "formula": (
+            "$$ \\hat{y} = \\beta_0 + \\beta_1 x + \\beta_2 x^2 + \\cdots + \\beta_p x^p $$"
+        ),
+        "decision_rules": (
+            "- Test each polynomial term's significance (t-test for β₂, β₃, etc.).\n"
+            "- Use the highest significant degree, preferring parsimony.\n"
+            "- Compare models with ANOVA F-test or AIC/BIC."
+        ),
+        "core_assumptions": "Continuous predictor and outcome; linearity in parameters; independent, homoscedastic, normal residuals.",
+        "interpretation": (
+            "A significant β₂ indicates curvature. The turning point of a quadratic is at x* = −β₁/(2β₂). "
+            "Higher degrees allow more inflection points but risk overfitting."
+        ),
+        "example": "Enzyme activity vs. temperature: quadratic (β₂ < 0) captures the inverted-U shape.",
+        "realworld_apps": "Dose-response modeling, growth curves, economics, environmental science, engineering calibration.",
+    },
+    "mauchly_sphericity": {
+        "name": "Mauchly's Test of Sphericity",
+        "test_id": "mauchly_sphericity",
+        "explanation": (
+            "Mauchly's test checks the sphericity assumption for repeated-measures ANOVA. Sphericity "
+            "means the variances of all pairwise differences between within-subjects levels are equal. "
+            "Violation inflates Type I error for the within-subjects F-test."
+        ),
+        "formula": (
+            "$$ W = \\frac{\\det(\\mathbf{S})}{\\left(\\frac{\\text{tr}(\\mathbf{S})}{p}\\right)^p} $$\n\n"
+            "**Greenhouse-Geisser epsilon**: $\\hat{\\varepsilon} = \\frac{\\text{tr}(\\mathbf{S})^2}{p \\cdot \\text{tr}(\\mathbf{S}^2)}$"
+        ),
+        "decision_rules": (
+            "- If p < 0.05, reject sphericity — apply GG or HF correction.\n"
+            "- If ε < 0.75, use GG correction; if ε ≥ 0.75, use uncorrected F.\n"
+            "- Report which correction was used."
+        ),
+        "core_assumptions": "Repeated-measures design with ≥ 3 within-subjects levels; multivariate normality.",
+        "interpretation": (
+            "Sphericity is the repeated-measures equivalent of homogeneity of variance. When violated, "
+            "the F-test becomes too liberal. The GG correction adjusts degrees of freedom."
+        ),
+        "example": "4 time points: Mauchly's W = 0.62, p < .001, ε = 0.71 → use GG correction.",
+        "realworld_apps": "Any repeated-measures ANOVA — clinical trials, neuroscience, psychology.",
+    },
+    "calibration": {
+        "name": "Calibration Assessment",
+        "test_id": "calibration",
+        "explanation": (
+            "Calibration assessment evaluates whether a prediction model's predicted probabilities "
+            "match the observed event rates. A well-calibrated model produces predicted probabilities "
+            "that are reliable — e.g., among patients with predicted 30% risk, ~30% experience the event."
+        ),
+        "formula": (
+            "**Calibration slope** from logistic regression: $\\text{logit}(P) = a + b \\cdot \\text{LP}$\n"
+            "Ideal: :orange[$a = 0, b = 1$].\n\n"
+            "**Hosmer-Lemeshow**: $\\chi^2_{HL} = \\sum_{g=1}^{G} \\frac{(O_g - E_g)^2}{E_g(1 - E_g/n_g)}$"
+        ),
+        "decision_rules": (
+            "- Calibration slope = 1: perfect calibration.\n"
+            "- Slope < 1: model is overfitted.\n"
+            "- Slope > 1: model is underfitted.\n"
+            "- HL p > 0.05: fail to reject perfect calibration."
+        ),
+        "core_assumptions": "Binary outcome; predicted probabilities from a model; adequate sample size (≥200 events).",
+        "interpretation": (
+            "Calibration is distinct from discrimination (AUC). A model can have excellent AUC but poor calibration. "
+            "For clinical decision-making, calibration is often more important."
+        ),
+        "example": "Cardiovascular risk model: calibration slope = 0.95, HL p = 0.34 → good calibration.",
+        "realworld_apps": "Clinical risk models, diagnostic tests, machine learning, finance — evaluating probabilistic predictions.",
+    },
+    "hierarchical_clustering": {
+        "name": "Hierarchical Clustering",
+        "test_id": "hierarchical_clustering",
+        "explanation": (
+            "Hierarchical clustering builds a tree (dendrogram) of nested clusters. Agglomerative "
+            "(bottom-up) starts with each observation as its own cluster and iteratively merges the "
+            "two closest. Ward's method minimizes within-cluster variance at each merge."
+        ),
+        "formula": (
+            "**Ward's linkage**: $\\Delta(A, B) = \\frac{|A| \\cdot |B|}{|A| + |B|} \\cdot \\| \\boldsymbol{\\mu}_A - \\boldsymbol{\\mu}_B \\|^2$\n\n"
+            "**Euclidean distance**: $d(\\mathbf{x}_i, \\mathbf{x}_j) = \\sqrt{\\sum_{k=1}^{p} (x_{ik} - x_{jk})^2}$"
+        ),
+        "decision_rules": (
+            "- Large jumps in dendrogram height indicate natural cluster boundaries.\n"
+            "- Cophenetic correlation > 0.75: good representation.\n"
+            "- Silhouette width average > 0.5: reasonable clustering."
+        ),
+        "core_assumptions": "Continuous variables; standardized when scales differ; no severe outliers; independent observations.",
+        "interpretation": (
+            "The dendrogram reveals nested structure. Short vertical lines = similar observations; "
+            "long lines = distinct clusters. Cut at different heights for different numbers of clusters."
+        ),
+        "example": "Customer segmentation: Ward's clustering with dendrogram cut at 4 clusters identifies distinct buyer personas.",
+        "realworld_apps": "Biology (phylogenetics), marketing, document clustering, image segmentation, crime analysis.",
+    },
+    "discriminant_analysis": {
+        "name": "Linear Discriminant Analysis",
+        "test_id": "discriminant_analysis",
+        "explanation": (
+            "LDA finds linear combinations of predictors that best separate predefined groups. "
+            "It maximizes between-group variance relative to within-group variance, producing "
+            "discriminant functions for classification."
+        ),
+        "formula": (
+            "**Discriminant function**: $\\mathbf{w} = \\mathbf{S}_W^{-1} (\\boldsymbol{\\mu}_1 - \\boldsymbol{\\mu}_2)$\n\n"
+            "**Classification**: assign $\\mathbf{x}$ to the group with the largest discriminant score."
+        ),
+        "decision_rules": (
+            "- Cross-validated accuracy is the most honest performance metric.\n"
+            "- Examine confusion matrix for false positives vs. false negatives.\n"
+            "- If group covariances differ, use QDA instead."
+        ),
+        "core_assumptions": "Multivariate normality within groups; equal covariance matrices; continuous predictors; independent observations.",
+        "interpretation": (
+            "The discriminant functions reveal which variables separate groups most effectively. "
+            "Group centroids on the discriminant axes show where each group center lies."
+        ),
+        "example": "Bank classifies loan applicants: 85% training accuracy, 80% cross-validated accuracy.",
+        "realworld_apps": "Medical diagnosis, finance (credit scoring), ecology, marketing, forensics.",
+    },
+    "robust_outliers_mcd": {
+        "name": "Robust Outlier Detection (MCD)",
+        "test_id": "robust_outliers_mcd",
+        "explanation": (
+            "The Minimum Covariance Determinant (MCD) finds the subset of h observations whose "
+            "covariance matrix has the smallest determinant, providing a robust estimate of location "
+            "and scatter resistant to up to 50% outliers."
+        ),
+        "formula": (
+            "**MCD estimator**: $\\hat{\\boldsymbol{\\mu}}_{MCD} = \\frac{1}{h} \\sum_{i \\in H} \\mathbf{x}_i$\n\n"
+            "**Outlier flag**: $(\\mathbf{x}_i - \\hat{\\boldsymbol{\\mu}}_{MCD})^T \\hat{\\boldsymbol{\\Sigma}}_{MCD}^{-1} (\\mathbf{x}_i - \\hat{\\boldsymbol{\\mu}}_{MCD}) > \\chi^2_{p, 1-\\alpha}$"
+        ),
+        "decision_rules": (
+            "- Observations exceeding the chi-squared threshold are flagged as multivariate outliers.\n"
+            "- Compare MCD to standard Mahalanobis — discrepancies indicate masking."
+        ),
+        "core_assumptions": "Continuous variables; at least 50% clean data; p < n; no perfect multicollinearity.",
+        "interpretation": (
+            "MCD provides a robust summary不受 outliers. Outliers flagged by MCD but not by standard "
+            "Mahalanobis are particularly concerning — they mask other outliers."
+        ),
+        "example": "Quality control: MCD detects 8 outliers in 100 parts that standard Mahalanobis misses.",
+        "realworld_apps": "Quality control, finance, chemometrics, anomaly detection.",
+    },
+    "bootstrap_ci": {
+        "name": "Bootstrap Confidence Intervals",
+        "test_id": "bootstrap_ci",
+        "explanation": (
+            "Bootstrap CIs estimate the sampling distribution of a statistic by resampling with "
+            "replacement. The percentile method takes the α/2 and 1−α/2 quantiles of the bootstrap "
+            "distribution as CI bounds — no distributional assumptions required."
+        ),
+        "formula": (
+            "**Percentile CI**: $[\\hat{\\theta}^{*}_{(\\alpha/2)}, \\hat{\\theta}^{*}_{(1-\\alpha)}]$\n\n"
+            "**Procedure**: draw B bootstrap samples, compute statistic on each, take quantiles."
+        ),
+        "decision_rules": (
+            "- B ≥ 1000 for stable percentiles; B ≥ 2000 for BCa.\n"
+            "- Check bootstrap distribution for skewness — use BCa if skewed.\n"
+            "- Compare to parametric CI if available."
+        ),
+        "core_assumptions": "Representative sample; independent observations; sufficient sample size (n ≥ 20).",
+        "interpretation": (
+            "Distribution-free: no assumptions about the population shape. Especially valuable for "
+            "statistics (medians, quantiles, ratios) whose sampling distributions are unknown."
+        ),
+        "example": "Median income: bootstrap 95% CI = [$47,500, $56,800] from 200 households.",
+        "realworld_apps": "Any statistic, small samples, skewed data, model comparison, medicine.",
+    },
+    "permutation_test": {
+        "name": "General Permutation Test",
+        "test_id": "permutation_test",
+        "explanation": (
+            "A permutation test computes the exact distribution of a test statistic under H₀ by "
+            "enumerating all possible rearrangements of the data labels. The p-value is the proportion "
+            "of permuted statistics as extreme as the observed value."
+        ),
+        "formula": (
+            "$$ p = \\frac{\\text{\\# permutations with } |T^{*}| \\geq |T_{obs}|}{B} $$"
+        ),
+        "decision_rules": (
+            "- p < α: reject H₀.\n"
+            "- Choice of statistic (mean, median, t, d) determines sensitivity.\n"
+            "- For large n, use Monte Carlo approximation (B = 10,000–100,000)."
+        ),
+        "core_assumptions": "Exchangeability under H₀; independent observations; no distributional assumptions.",
+        "interpretation": (
+            "Answers: 'If group labels truly didn't matter, how often would we see a difference this large?' "
+            "A direct probability statement about the data at hand."
+        ),
+        "example": "Two groups (n=8 each): observed mean diff = 12 ms, p = 0.0266 from 128,700 permutations.",
+        "realworld_apps": "Small-sample studies, clinical trials, A/B testing, genomics, ecology.",
+    },
+    "parametric_survival": {
+        "name": "Parametric Survival Model",
+        "test_id": "parametric_survival",
+        "explanation": (
+            "Parametric survival models assume a specific distribution (Weibull, exponential, "
+            "log-normal, log-logistic) for survival times. Unlike Cox (semi-parametric), they "
+            "provide a fully specified hazard function for prediction at any time point."
+        ),
+        "formula": (
+            "**Weibull hazard**: $h(t) = \\lambda p t^{p-1}$\n"
+            "- p = 1: exponential (constant hazard)\n"
+            "- p > 1: increasing hazard\n"
+            "- p < 1: decreasing hazard\n\n"
+            "**Survival**: $S(t) = \\exp(-\\lambda t^p)$"
+        ),
+        "decision_rules": (
+            "- Compare parametric to Cox model; large discrepancies suggest misspecification.\n"
+            "- Use AIC/BIC to compare Weibull, exponential, log-normal, log-logistic.\n"
+            "- Shape parameter reveals hazard trend direction."
+        ),
+        "core_assumptions": "Correct distributional form; independent, right-censored observations; non-informative censoring.",
+        "interpretation": (
+            "More efficient than Cox when the distribution is correct. The shape parameter reveals "
+            "whether the hazard is increasing, decreasing, or constant — critical for disease dynamics."
+        ),
+        "example": "Cancer trial: Weibull HR = 0.65, shape = 1.3 (increasing hazard), treatment reduces risk by 35%.",
+        "realworld_apps": "Clinical trials, reliability engineering, customer churn, health economics, epidemiology.",
+    },
+    "intra_rater_reliability": {
+        "name": "Intra-Rater Reliability (Test-Retest)",
+        "test_id": "intra_rater_reliability",
+        "explanation": (
+            "Test-retest reliability assesses consistency of measurements by the same rater/instrument "
+            "at two time points. Combines: (1) systematic bias (mean difference), (2) random error "
+            "(limits of agreement), and (3) correlation (Pearson r or ICC)."
+        ),
+        "formula": (
+            "**Mean difference**: $\\bar{d} = \\frac{1}{n}\\sum(x_{i1} - x_{i2})$\n"
+            "**Limits of agreement**: $\\bar{d} \\pm 1.96 \\cdot s_d$"
+        ),
+        "decision_rules": (
+            "- Mean difference close to 0: no systematic bias.\n"
+            "- 95% LoA narrow enough for clinical use.\n"
+            "- Pearson r > 0.90: excellent reliability.\n"
+            "- Always examine Bland-Altman plot for patterns."
+        ),
+        "core_assumptions": "Continuous measurement; two measurements on same subjects; adequate time interval; normally distributed differences.",
+        "interpretation": (
+            "Correlation alone is insufficient — a measure can have high correlation but poor agreement "
+            "(systematic bias). Always report mean difference, LoA, and correlation together."
+        ),
+        "example": "Gait speed: mean diff = 0.02 m/s, 95% LoA = [−0.15, 0.19], r = 0.94 → excellent reliability.",
+        "realworld_apps": "Clinical measurement, imaging, psychology, laboratory medicine, manufacturing (MSA).",
     },
 }
