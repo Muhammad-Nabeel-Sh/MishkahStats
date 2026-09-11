@@ -451,3 +451,134 @@ def bland_altman(df, dataset_id, col1, col2, alpha: float = 0.05, **_):
     syntax = f"RELIABILITY /VARIABLES={col1} {col2} /SCALE=BA."
     return result("bland_altman", "Bland-Altman Analysis", blocks,
                   dataset_id=dataset_id, syntax=syntax)
+
+
+# =========================
+# SEM & MDC
+# =========================
+
+def sem_mdc(df, dataset_id, variables, alpha: float = 0.05, **_):
+    for col in variables:
+        if col not in df.columns:
+            raise ValueError(f"Column not found: {col}")
+    sub = df[variables].apply(pd.to_numeric, errors="coerce").dropna()
+    data = sub.to_numpy()
+    n_subj, n_obs = data.shape
+
+    if n_obs < 2:
+        raise ValueError("SEM/MDC requires at least 2 measurements (test-retest design).")
+
+    grand = data.mean()
+    ss_subj = n_obs * np.sum((data.mean(axis=1) - grand) ** 2)
+    ss_total = np.sum((data - grand) ** 2)
+    ss_within = ss_total - ss_subj
+    ms_within = ss_within / (n_subj * (n_obs - 1)) if n_subj > 1 and n_obs > 1 else 0.0
+    sd_pooled = np.sqrt(np.mean(np.var(data, axis=0, ddof=1)))
+
+    icc_val = (ss_subj / (n_subj - 1) - ms_within) / (ss_subj / (n_subj - 1) + (n_obs - 1) * ms_within) if ms_within > 0 else 0.0
+    icc_val = float(np.clip(icc_val, -1, 1))
+
+    sem_abs = sd_pooled * np.sqrt(1 - icc_val) if icc_val < 1 else 0.0
+    cv_pooled = sd_pooled / abs(grand) * 100 if abs(grand) > 1e-12 else float("inf")
+    sem_rel = (sem_abs / abs(grand) * 100) if abs(grand) > 1e-12 else float("inf")
+
+    z_crit = sps.norm.ppf(1 - alpha / 2)
+    mdc_abs = z_crit * np.sqrt(2) * sem_abs
+    mdc_rel = (mdc_abs / abs(grand) * 100) if abs(grand) > 1e-12 else float("inf")
+    mdc_pct = (mdc_abs / sd_pooled * 100) if sd_pooled > 1e-12 else float("inf")
+
+    blocks = [
+        table("Measurement Error",
+              [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+              [
+                  ["ICC", f"{icc_val:.4f}"],
+                  ["Pooled SD", f"{sd_pooled:.4f}"],
+                  ["SEM (absolute)", f"{sem_abs:.4f}"],
+                  ["SEM (relative %)", f"{sem_rel:.2f}%"],
+                  ["MDC (absolute)", f"{mdc_abs:.4f}"],
+                  ["MDC (relative %)", f"{mdc_rel:.2f}%"],
+                  ["MDC (% of SD)", f"{mdc_pct:.2f}%"],
+                  ["Confidence level", f"{(1 - alpha):.0%}"],
+              ],
+              footnote="SEM = SD × √(1 − ICC). MDC = z × √2 × SEM. MDC represents the minimum change needed to be considered real (not measurement error)."),
+    ]
+    if mdc_abs > 0:
+        blocks.append(info(
+            f"A change exceeding {mdc_abs:.3f} ({mdc_rel:.1f}%) is needed to be confident it reflects true change, not measurement error."))
+
+    syntax = f"RELIABILITY /VARIABLES={' '.join(variables)} /SCALE=SEM."
+    return result("sem_mdc", "SEM & MDC (Measurement Error)", blocks,
+                  dataset_id=dataset_id, syntax=syntax)
+
+
+# =========================
+# INTRA-RATER RELIABILITY
+# =========================
+
+def intra_rater_reliability(df, dataset_id, col1, col2, alpha: float = 0.05, **_):
+    for col in (col1, col2):
+        if col not in df.columns:
+            raise ValueError(f"Column not found: {col}")
+    sub = df[[col1, col2]].dropna()
+    if len(sub) < 5:
+        raise ValueError("Need at least 5 paired observations for test-retest reliability.")
+
+    x = sub[col1].to_numpy(dtype=float)
+    y = sub[col2].to_numpy(dtype=float)
+    n = len(sub)
+
+    diff = x - y
+    mean_diff = np.mean(diff)
+    sd_diff = np.std(diff, ddof=1)
+    se_diff = sd_diff / np.sqrt(n)
+    mean_abs = np.mean(np.abs(diff))
+
+    pearson_r, p_r = sps.pearsonr(x, y)
+    icc_val = pearson_r  # For two-way random, ICC(2,1) = Pearson r when no systematic bias
+
+    loa_upper = mean_diff + 1.96 * sd_diff
+    loa_lower = mean_diff - 1.96 * sd_diff
+    n_outside = int(np.sum((diff > loa_upper) | (diff < loa_lower)))
+
+    t_stat, p_t = sps.ttest_rel(x, y)
+
+    blocks = [
+        table("Test-Retest Reliability",
+              [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+              [
+                  ["n", f"{n}"],
+                  ["Pearson r", f"{pearson_r:.4f}"],
+                  ["p-value (r ≠ 0)", format_p_value(p_r)],
+                  ["Mean difference (bias)", f"{mean_diff:.4f}"],
+                  ["SD of differences", f"{sd_diff:.4f}"],
+                  ["Mean absolute difference", f"{mean_abs:.4f}"],
+                  ["Paired t-test p-value", format_p_value(p_t)],
+                  ["Upper LoA", f"{loa_upper:.4f}"],
+                  ["Lower LoA", f"{loa_lower:.4f}"],
+                  ["Points outside LoA", f"{n_outside} / {n}"],
+              ]),
+    ]
+    if abs(mean_diff) > 0 and p_t < alpha:
+        blocks.append(warning(
+            f"Systematic bias detected (p = {format_p_value(p_t)}). "
+            "The rater may show a consistent shift between test and retest."))
+    elif pearson_r > 0.75:
+        blocks.append(success(
+            f"Good test-retest reliability (r = {pearson_r:.3f}, no significant bias)."))
+    else:
+        blocks.append(info(
+            f"Moderate test-retest reliability (r = {pearson_r:.3f}). Consider investigation."))
+
+    fig = go.Figure()
+    fig.add_trace(go.Scatter(x=x, y=y, mode="markers", name="Observations",
+                             marker=dict(color="rgba(100,150,255,0.7)", size=8)))
+    lims = [min(x.min(), y.min()), max(x.max(), y.max())]
+    fig.add_trace(go.Scatter(x=lims, y=lims, mode="lines", name="Identity",
+                             line=dict(color="#E45756", dash="dash")))
+    fig.update_layout(template="plotly_dark", height=400,
+                      xaxis_title=f"{col1} (test)", yaxis_title=f"{col2} (retest)",
+                      title="Test-Retest Scatter")
+    blocks.append(figure("Test-retest scatter", fig))
+    syntax = f"RELIABILITY /VARIABLES={col1} {col2} /SCALE=INTRARATER."
+    return result("intra_rater_reliability", "Intra-Rater Reliability (Test-Retest)", blocks,
+                  dataset_id=dataset_id, syntax=syntax)

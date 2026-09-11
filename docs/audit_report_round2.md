@@ -1,6 +1,7 @@
 # StatisticsDesktop — Audit Report (Round 2: Text, Formulae, Structure, UI/UX)
 
 > **Audited**: September 9, 2026
+> **Last updated**: September 11, 2026
 > **Scope**: User-facing text explanations, mathematical formulae (LaTeX + computed), application structure, and UI/UX. Focused on areas *not* covered by the Round 1 audit (`docs/audit_report.md`, whose items are largely fixed).
 > **Methodology**: Direct reads of ~20 engine/frontend files + two parallel deep-dive passes (structure, UI/UX), with key claims re-verified against source.
 
@@ -12,7 +13,8 @@
 2. [Formulae](#2-formulae)
 3. [App Structure](#3-app-structure)
 4. [UI/UX](#4-uiux)
-5. [Potential Improvements — Priority Order](#5-potential-improvements--priority-order)
+5. [Progress Since Round 2 Audit](#5-progress-since-round-2-audit)
+6. [Potential Improvements — Priority Order](#6-potential-improvements--priority-order)
 
 ---
 
@@ -277,7 +279,115 @@ Global `_ANALYZE_LOCK` (analyzer.py:197) serializes **all** analyses, yet `main.
 
 ---
 
-## 5. Potential Improvements — Priority Order
+## 5. Progress Since Round 2 Audit
+
+> Last updated: September 11, 2026
+
+### 5A. Statistical Tests Added (17 new tests, Tiers 1–3)
+
+All 17 new tests were implemented across `engine/tests/` modules and registered in `analyzer.py` TEST_REGISTRY. Total registry: **179 tests** (was 162).
+
+#### Tier 1 — Trivial (6 items)
+| Test | File | Description | Status |
+|------|------|-------------|--------|
+| `tolerance` | `diagnostics.py` | Tolerance = 1/VIF, standalone output | Done |
+| `dfbetas` | `diagnostics.py` | DFBETAs influence diagnostic with plot | Done |
+| `sem_mdc` | `agreement.py` | SEM & MDC measurement error (from ICC/SD) | Done |
+| `prediction_interval` | `parametric.py` | PI for OLS regression with plot | Done |
+| `non_inferiority` | `parametric.py` | One-sided non-inferiority test | Done |
+| `mixed_anova` | `parametric.py` | Between x Within interaction ANOVA | Done |
+
+#### Tier 2 — Easy (6 items)
+| Test | File | Description | Status |
+|------|------|-------------|--------|
+| `polynomial_regression` | `regression.py` | Degree 2/3/4 polynomial with OLS inference | Done |
+| `mauchly_sphericity` | `diagnostics.py` | Mauchly's test + Greenhouse-Geisser epsilon | Done |
+| `calibration` | `regression.py` | Calibration slope/intercept + HL chi-sq + plot | Done |
+| `hierarchical_clustering` | `misc.py` | Ward's method, dendrogram, PCA scatter | Done |
+| `discriminant_analysis` | `misc.py` | LDA with confusion matrix, CV accuracy, scatter | Done |
+| `robust_outliers_mcd` | `diagnostics.py` | MCD-based robust Mahalanobis distances | Done |
+
+#### Tier 3 — Moderate (5 items)
+| Test | File | Description | Status |
+|------|------|-------------|--------|
+| `bootstrap_ci` | `misc.py` | Non-parametric bootstrap for mean/median/std/IQR | Done |
+| `permutation_test` | `nonparametric.py` | General permutation for mean_diff/median_diff/d/t | Done |
+| `parametric_survival` | `misc.py` | Weibull/exponential/log-normal/log-logistic via lifelines | Done |
+| `intra_rater_reliability` | `agreement.py` | Test-retest with Pearson r, bias, LoA | Done |
+
+#### Bugs Fixed During Implementation
+- `sklearn.covariance.MinimalCovarianceDeterminant` changed to `MinCovDet` (correct import name)
+- `discriminant_analysis`: undefined `n` variable fixed to `len(sub)`
+- `parametric_survival`: `lifelines` not installed handled with graceful error message
+- `mauchly_sphericity`: removed unused log computations
+- `lifelines` package installed successfully
+
+### 5B. Frontend Fixes (Data Section Sync + Type Safety)
+
+#### Data Section Sync Fixes
+- **VariableView.svelte**: Add/remove now fires `datasetEdited++` to notify SpreadsheetView
+- **SpreadsheetView.svelte**: `fullSync` now fires `variablesUpdated++` and calls `loadDataset()` to reload data
+- **DataPage.svelte**: Added `loadGeneration` counter to prevent Perspective race conditions; `onDestroy` increments generation
+
+#### Type Safety / Compilation Fixes
+- **types.ts**: Removed `TableBlock.data` override; added `MarkdownInlinePart`/`MarkdownBlock` types
+- **markdown.d.ts**: Created typed declarations for `parseInline`, `parseMarkdown`, `assertClean`
+- **api.ts**: Added `SyntaxEntry` re-export
+- **InlineText.svelte**: Import path fixed; snippet param typed `p: MarkdownInlinePart`
+- **RichText.svelte**: Import path fixed; snippet param typed `p: MarkdownInlinePart`
+- **LatexModal.svelte**: Import path fixed
+- **FigureBlock.svelte**: `chartLayout()` rewritten with `Record<string, unknown>` cast
+- **main.ts**: `invoke<{ baseUrl: string; token?: string }>("engine_config")`
+- **OutputPage.svelte**: `formatCell` widened; `{#snippet failed(error: unknown, reset: () => void)}`; `isCallout` type guard
+- **FinderPage.svelte**: TS2871 nullish fix via `const cat = catalog`
+- **StudyDesignsPage.svelte**: Duplicate `biasKeys` removed
+- **GraphBuilderPage.svelte**: `GraphBuilderOpts` interface (~70 fields); timer/comparison fixes
+- **GraphExplorerPage.svelte**: Timer typed `ReturnType<typeof setTimeout> | null`
+- **TabulationPage.svelte**: `fmtCell` widened; `isCallout` type guard
+
+### 5C. Verification Results
+
+| Check | Result |
+|-------|--------|
+| `npx svelte-check --threshold error` | 0 errors, 97 warnings |
+| `npm test` (frontend) | 32/32 pass |
+| `npm run build` | Success |
+| Backend smoke tests (16 new tests) | 16/16 pass |
+
+### 5D. Remaining Items from Original Audit
+
+The following items from the Round 2 audit remain open:
+
+| ID | Severity | Status | Notes |
+|----|----------|--------|-------|
+| T1 | Medium | Open | Conclusion callouts still boilerplate |
+| T2 | Medium | Open | Uneven test_definitions.json coverage |
+| T3 | Medium | Open | Two p-value formats still disagree |
+| T4 | Low | Open | Eta-squared label on KW still wrong |
+| T5 | Low | Open | SPSS syntax strings still cosmetic |
+| F1 | High | Open | Gwet's AC1 chance agreement still wrong |
+| F2 | High | Open | KW post-hoc Bonferroni still broken |
+| F3 | Medium | Open | Sign-test p-values still doubled |
+| F4 | Medium | Open | Cohen's d definitions still differ |
+| F5 | Medium | Open | Logistic regression output still incomplete |
+| F6 | Low | Open | Intercept SE still uses ddof=1 |
+| F7 | Low | Open | Q-Q quantile truncation persists |
+| F8 | Low | Open | Krippendorff ordinal mismatch |
+| S1 | High | Open | Committed binary/data drift |
+| S2 | High | Open | shared/result.schema.json still dead code |
+| S3 | High | Open | SolvedExamplesPage still 7K lines |
+| S4 | Med-High | Open | main.py still one 50-endpoint closure |
+| S5 | Medium | Open | Registry sync still manual |
+| S6 | Medium | Open | Concurrency still contradicts itself |
+| S7 | Medium | Open | Test infrastructure still tiny |
+| S8 | Medium | Open | Second source of truth in frontend |
+| UI-High | High | 3 items | Analyze no-dataset, destructive undo, stale figures |
+| UI-Med | Medium | 8 items | Search/filter, health banner, job lifecycle, etc. |
+| UI-Low | Low | 6 items | Emoji ternary, focus traps, accessibility, etc. |
+
+---
+
+## 6. Potential Improvements — Priority Order
 
 ### Quick wins (same-day)
 

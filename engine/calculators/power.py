@@ -2932,6 +2932,319 @@ _t("simulation", label="Simulation-based Power (Monte Carlo)",
    ], compute=_simulate)
 
 
+# ── 31. Non-Inferiority Test ──────────────────────────────────────────────
+
+def _non_inferiority(mode, p):
+    from scipy.stats import norm as _norm
+    d = p["effect_size"]  # non-inferiority margin δ
+    alpha, power = p["alpha"], p["power"]
+    n_per = p.get("n_total", 0) // 2 if p.get("n_total") else None
+    se = p.get("sd", 1) * np.sqrt(2 / (n_per or 1)) if n_per else None
+
+    if mode == "A Priori":
+        z_alpha = _norm.ppf(1 - alpha)
+        z_beta = _norm.ppf(power)
+        sd = p.get("sd", 1)
+        n = int(np.ceil(2 * ((z_alpha + z_beta) * sd / d) ** 2))
+        expl = (f"Required n per group for non-inferiority with margin δ = {d:.3f}, "
+                f"SD = {sd:.3f}, α = {alpha}, power = {power}.")
+        formula = rf"n = \frac{{2(z_{{1-\alpha}} + z_{{1-\beta}})^2 \sigma^2}}{{\delta^2}}"
+    elif mode == "Post Hoc":
+        n = p.get("n_total", 0) // 2
+        sd = p.get("sd", 1)
+        se = sd * np.sqrt(2 / n) if n > 0 else 1
+        z_alpha = _norm.ppf(1 - alpha)
+        power_val = float(_norm.cdf((d / se) - z_alpha))
+        expl = (f"Post-hoc power for non-inferiority with n = {n} per group, "
+                f"δ = {d:.3f}, SD = {sd:.3f}, α = {alpha}.")
+        formula = None
+    elif mode == "Sensitivity":
+        n = p.get("n_total", 0) // 2
+        sd = p.get("sd", 1)
+        z_alpha = _norm.ppf(1 - alpha)
+        z_beta = _norm.ppf(power)
+        d_min = (z_alpha + z_beta) * sd * np.sqrt(2 / n) if n > 0 else 0
+        expl = (f"Min detectable margin for non-inferiority with n = {n} per group, "
+                f"SD = {sd:.3f}, α = {alpha}, power = {power}.")
+        formula = None
+    else:
+        n = p.get("n_total", 0) // 2
+        expl = f"Criterion mode for non-inferiority (n = {n} per group)."
+        formula = None
+
+    blocks = [
+        text(expl),
+        table("Parameters", [{"name": "Parameter", "type": "str"}, {"name": "Value", "type": "str"}],
+              [["Non-inferiority margin (δ)", f"{d:.4f}"],
+               ["Sample size per group", f"{n_per if n_per else 'solving'}"],
+               ["Significance level (α)", f"{alpha}"],
+               ["Power (1−β)", f"{power}"]]),
+    ]
+    if formula:
+        blocks.append(text(f"**Formula**\n\n{formula}"))
+    return result("non_inferiority", "Non-Inferiority Power", blocks,
+                  test_id="non_inferiority")
+
+
+_t("non_inferiority", label="Non-Inferiority Test",
+   params=[
+       {"name": "effect_size", "label": "Non-inferiority margin (δ)", "kind": "number",
+        "default": 0.5, "min": 0.001, "max": 5, "step": 0.01,
+        "help": "The largest acceptable degradation of the new treatment vs. the reference."},
+       {"name": "sd", "label": "Standard deviation", "kind": "number",
+        "default": 1, "min": 0.1, "max": 100, "step": 0.1},
+       _ALPHA, _POWER, _N, _DROPOUT,
+   ], compute=_non_inferiority)
+
+
+# ── 32. Mixed ANOVA (Between × Within) ────────────────────────────────────
+
+def _mixed_anova(mode, p):
+    from scipy.stats import f as _f_dist
+    f2 = p["effect_size"]  # Cohen's f for interaction
+    alpha, power = p["alpha"], p["power"]
+    n_total = p.get("n_total", 50)
+    n_groups = p.get("n_groups", 2)
+    n_time = p.get("n_time", 3)
+    n_per = n_total // n_groups
+
+    if mode == "A Priori":
+        df1 = (n_groups - 1) * (n_time - 1)
+        df2 = (n_groups * (n_per - 1)) * (n_time - 1)
+        ncp = f2**2 * n_total
+        crit = _f_dist.isf(alpha, df1, df2) if df1 > 0 and df2 > 0 else 0
+        from scipy.stats import ncf
+        power_val = float(ncf.sf(crit, df1, df2, ncp)) if ncp > 0 else 0
+        # Iterative solve
+        target_n = n_total
+        while power_val < power and target_n < 100000:
+            target_n += n_groups
+            n_per_t = target_n // n_groups
+            df2_t = (n_groups * (n_per_t - 1)) * (n_time - 1)
+            ncp_t = f2**2 * target_n
+            crit_t = _f_dist.isf(alpha, df1, df2_t)
+            power_val = float(ncf.sf(crit_t, df1, df2_t, ncp_t))
+        expl = (f"Required N for mixed ANOVA interaction with f = {f2:.3f}, "
+                f"{n_groups} groups × {n_time} time points, α = {alpha}, power = {power}.")
+        formula = None
+    elif mode == "Post Hoc":
+        df1 = (n_groups - 1) * (n_time - 1)
+        df2 = (n_groups * (n_per - 1)) * (n_time - 1)
+        ncp = f2**2 * n_total
+        from scipy.stats import ncf
+        crit = _f_dist.isf(alpha, df1, df2) if df1 > 0 and df2 > 0 else 0
+        power_val = float(ncf.sf(crit, df1, df2, ncp)) if ncp > 0 else 0
+        expl = (f"Post-hoc power for mixed ANOVA interaction with N = {n_total}, "
+                f"{n_groups} groups × {n_time} time points, f = {f2:.3f}, α = {alpha}.")
+        formula = None
+    else:
+        power_val = power
+        expl = f"Mixed ANOVA power analysis (mode: {mode})."
+        formula = None
+
+    blocks = [
+        text(expl),
+        table("Parameters", [{"name": "Parameter", "type": "str"}, {"name": "Value", "type": "str"}],
+              [["Effect size (Cohen's f)", f"{f2:.4f}"],
+               ["Total N", f"{n_total}"],
+               ["Number of groups", f"{n_groups}"],
+               ["Number of time points", f"{n_time}"],
+               ["Significance level (α)", f"{alpha}"],
+               ["Power (1−β)", f"{power_val:.4f}"]]),
+    ]
+    if formula:
+        blocks.append(text(f"**Formula**\n\n{formula}"))
+    return result("mixed_anova", "Mixed ANOVA Power", blocks,
+                  test_id="mixed_anova")
+
+
+_t("mixed_anova", label="Mixed ANOVA (Between × Within)",
+   params=[
+       {"name": "effect_size", "label": "Cohen's f (interaction)", "kind": "number",
+        "default": 0.25, "min": 0.001, "max": 2, "step": 0.01,
+        "help": "Cohen's f for the Group × Time interaction. Benchmarks: 0.10 = small, 0.25 = medium, 0.40 = large."},
+       {"name": "n_groups", "label": "Number of groups", "kind": "number",
+        "default": 2, "min": 2, "max": 10, "step": 1},
+       {"name": "n_time", "label": "Number of time points", "kind": "number",
+        "default": 3, "min": 2, "max": 20, "step": 1},
+       _ALPHA, _POWER, _N, _DROPOUT,
+   ], compute=_mixed_anova)
+
+
+# ── 33. Polynomial Regression ─────────────────────────────────────────────
+
+def _polynomial_regression(mode, p):
+    from scipy.stats import f as _f_dist, ncf
+    f2 = p["effect_size"]  # Cohen's f
+    alpha, power = p["alpha"], p["power"]
+    n_total = p.get("n_total", 50)
+    degree = p.get("degree", 2)
+
+    # Power for detecting the highest-order term
+    df1 = 1  # one additional parameter for the highest degree
+    df2 = n_total - degree - 1
+
+    if mode == "A Priori":
+        ncp = f2**2 * n_total
+        crit = _f_dist.isf(alpha, df1, df2) if df2 > 0 else 0
+        power_val = float(ncf.sf(crit, df1, df2, ncp)) if ncp > 0 and df2 > 0 else 0
+        target_n = n_total
+        while power_val < power and target_n < 100000:
+            target_n += 1
+            df2_t = target_n - degree - 1
+            ncp_t = f2**2 * target_n
+            crit_t = _f_dist.isf(alpha, df1, df2_t)
+            power_val = float(ncf.sf(crit_t, df1, df2_t, ncp_t))
+        expl = (f"Required N for detecting the degree-{degree} polynomial term with "
+                f"f = {f2:.3f}, α = {alpha}, power = {power}.")
+    elif mode == "Post Hoc":
+        ncp = f2**2 * n_total
+        crit = _f_dist.isf(alpha, df1, df2) if df2 > 0 else 0
+        power_val = float(ncf.sf(crit, df1, df2, ncp)) if ncp > 0 and df2 > 0 else 0
+        expl = (f"Post-hoc power for degree-{degree} polynomial with N = {n_total}, "
+                f"f = {f2:.3f}, α = {alpha}.")
+    else:
+        power_val = power
+        expl = f"Polynomial regression power analysis (mode: {mode})."
+
+    blocks = [
+        text(expl),
+        table("Parameters", [{"name": "Parameter", "type": "str"}, {"name": "Value", "type": "str"}],
+              [["Effect size (Cohen's f)", f"{f2:.4f}"],
+               ["Polynomial degree", f"{degree}"],
+               ["Total N", f"{n_total}"],
+               ["Significance level (α)", f"{alpha}"],
+               ["Power (1−β)", f"{power_val:.4f}"]]),
+    ]
+    return result("polynomial_regression", "Polynomial Regression Power", blocks,
+                  test_id="polynomial_regression")
+
+
+_t("polynomial_regression", label="Polynomial Regression",
+   params=[
+       {"name": "effect_size", "label": "Cohen's f", "kind": "number",
+        "default": 0.25, "min": 0.001, "max": 2, "step": 0.01},
+       {"name": "degree", "label": "Polynomial degree", "kind": "number",
+        "default": 2, "min": 2, "max": 5, "step": 1},
+       _ALPHA, _POWER, _N, _DROPOUT,
+   ], compute=_polynomial_regression)
+
+
+# ── 34. Parametric Survival ───────────────────────────────────────────────
+
+def _parametric_survival(mode, p):
+    hr = p.get("hazard_ratio", 0.7)
+    alpha, power = p["alpha"], p["power"]
+    n_total = p.get("n_total", 100)
+    event_rate = p.get("event_rate", 0.5)
+    n_events = int(n_total * event_rate)
+
+    if mode == "A Priori":
+        # Schoenfeld formula: n_events = (z_alpha + z_beta)^2 / (ln(HR))^2 * 4
+        from scipy.stats import norm as _norm
+        z_alpha = _norm.ppf(1 - alpha / 2)
+        z_beta = _norm.ppf(power)
+        ln_hr = np.log(hr) if hr > 0 else 0.001
+        n_events_req = int(np.ceil(4 * (z_alpha + z_beta)**2 / ln_hr**2))
+        n_req = int(np.ceil(n_events_req / event_rate))
+        expl = (f"Required N for survival analysis with HR = {hr:.3f}, "
+                f"event rate = {event_rate:.2f}, α = {alpha}, power = {power}. "
+                f"Need ~{n_events_req} events, so ~{n_req} total subjects.")
+        formula = rf"n_{{events}} = \frac{{4(z_{{1-\alpha/2}} + z_{{1-\beta}})^2}}{{(\ln HR)^2}}"
+    elif mode == "Post Hoc":
+        from scipy.stats import norm as _norm
+        z_alpha = _norm.ppf(1 - alpha / 2)
+        ln_hr = np.log(hr) if hr > 0 else 0.001
+        se = 2 / np.sqrt(n_events) if n_events > 0 else 1
+        z_score = abs(ln_hr) / se
+        power_val = float(_norm.cdf(z_score - z_alpha))
+        expl = (f"Post-hoc power for survival with N = {n_total}, "
+                f"events = {n_events}, HR = {hr:.3f}, α = {alpha}.")
+        formula = None
+    else:
+        power_val = power
+        expl = f"Parametric survival power analysis (mode: {mode})."
+        formula = None
+
+    blocks = [
+        text(expl),
+        table("Parameters", [{"name": "Parameter", "type": "str"}, {"name": "Value", "type": "str"}],
+              [["Hazard ratio (HR)", f"{hr:.4f}"],
+               ["Total N", f"{n_total}"],
+               ["Event rate", f"{event_rate:.2f}"],
+               ["Expected events", f"{n_events}"],
+               ["Significance level (α)", f"{alpha}"],
+               ["Power (1−β)", f"{power_val:.4f}"]]),
+    ]
+    if formula:
+        blocks.append(text(f"**Formula**\n\n{formula}"))
+    return result("parametric_survival", "Parametric Survival Power", blocks,
+                  test_id="parametric_survival")
+
+
+_t("parametric_survival", label="Parametric Survival Model",
+   params=[
+       {"name": "hazard_ratio", "label": "Hazard ratio (HR)", "kind": "number",
+        "default": 0.7, "min": 0.01, "max": 10, "step": 0.01,
+        "help": "HR < 1 means treatment reduces hazard. HR = 0.7 means 30% reduction."},
+       {"name": "event_rate", "label": "Expected event rate", "kind": "number",
+        "default": 0.5, "min": 0.01, "max": 0.99, "step": 0.01,
+        "help": "Fraction of subjects expected to have the event."},
+       _ALPHA, _POWER, _N, _DROPOUT,
+   ], compute=_parametric_survival)
+
+
+# ── 35. Permutation Test ──────────────────────────────────────────────────
+
+def _permutation_test_power(mode, p):
+    from scipy.stats import norm as _norm
+    d = p["effect_size"]  # Cohen's d
+    alpha, power = p["alpha"], p["power"]
+    n_per = p.get("n_total", 0) // 2 if p.get("n_total") else None
+
+    if mode == "A Priori":
+        # Permutation test has similar power to t-test for location shifts
+        z_alpha = _norm.ppf(1 - alpha / 2)
+        z_beta = _norm.ppf(power)
+        n = int(np.ceil(2 * ((z_alpha + z_beta) / d) ** 2))
+        expl = (f"Required N per group for permutation test with d = {d:.3f}, "
+                f"α = {alpha}, power = {power} (approximated by t-test formula).")
+        formula = rf"n = \frac{{2(z_{{1-\alpha/2}} + z_{{1-\beta}})^2}}{{d^2}}"
+    elif mode == "Post Hoc":
+        n = p.get("n_total", 0) // 2
+        se = np.sqrt(2 / n) if n > 0 else 1
+        z_alpha = _norm.ppf(1 - alpha / 2)
+        power_val = float(_norm.cdf(d / se - z_alpha))
+        expl = (f"Post-hoc power for permutation test with n = {n} per group, "
+                f"d = {d:.3f}, α = {alpha}.")
+        formula = None
+    else:
+        power_val = power
+        expl = f"Permutation test power analysis (mode: {mode})."
+        formula = None
+
+    blocks = [
+        text(expl),
+        table("Parameters", [{"name": "Parameter", "type": "str"}, {"name": "Value", "type": "str"}],
+              [["Effect size (Cohen's d)", f"{d:.4f}"],
+               ["Sample size per group", f"{n_per if n_per else 'solving'}"],
+               ["Significance level (α)", f"{alpha}"],
+               ["Power (1−β)", f"{power_val:.4f}"]]),
+    ]
+    if formula:
+        blocks.append(text(f"**Formula**\n\n{formula}"))
+    return result("permutation_test", "Permutation Test Power", blocks,
+                  test_id="permutation_test")
+
+
+_t("permutation_test", label="General Permutation Test",
+   params=[
+       {"name": "effect_size", "label": "Cohen's d", "kind": "number",
+        "default": 0.5, "min": 0.001, "max": 5, "step": 0.01},
+       _ALPHA, _POWER, _N, _DROPOUT,
+   ], compute=_permutation_test_power)
+
+
 # ── Spec ──────────────────────────────────────────────────────────────────
 
 def _build_spec():
@@ -2946,7 +3259,7 @@ def _build_spec():
     return {
         "meta": {
             "label": "Power & Sample Size Calculator",
-            "description": "A priori, post-hoc, sensitivity, criterion, and compromise power analysis for 29 statistical tests.",
+            "description": "A priori, post-hoc, sensitivity, criterion, and compromise power analysis for 34 statistical tests.",
         },
         "types": types,
         "modes": {

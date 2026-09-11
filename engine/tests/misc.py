@@ -582,3 +582,314 @@ def cluster_analysis(df, dataset_id=None, variables=None, k=3, **_):
     blocks.append(success(f"Clustering complete. {k} clusters identified."))
 
     return result("cluster", "Cluster Analysis", blocks, dataset_id=dataset_id)
+
+
+# =========================
+# HIERARCHICAL CLUSTERING
+# =========================
+
+def hierarchical_clustering(df, dataset_id, variables, n_clusters: int = 3,
+                            alpha: float = 0.05, **_):
+    from scipy.cluster.hierarchy import dendrogram, linkage, fcluster
+    from sklearn.preprocessing import StandardScaler
+
+    if not variables or len(variables) < 2:
+        raise ValueError("Need at least 2 numeric variables.")
+    sub = df[variables].apply(pd.to_numeric, errors="coerce").dropna()
+    if len(sub) < n_clusters + 1:
+        raise ValueError("Need more observations than clusters.")
+    data = sub.to_numpy(dtype=float)
+    n = len(data)
+
+    scaler = StandardScaler()
+    data_scaled = scaler.fit_transform(data)
+
+    Z = linkage(data_scaled, method="ward")
+
+    labels = fcluster(Z, t=n_clusters, criterion="maxclust")
+
+    from sklearn.decomposition import PCA
+    pca = PCA(n_components=2)
+    coords = pca.fit_transform(data_scaled)
+    var_explained = pca.explained_variance_ratio_
+
+    silhouette_vals = []
+    from sklearn.metrics import silhouette_score
+    if n > n_clusters and len(set(labels)) > 1:
+        silhouette_vals.append(float(silhouette_score(data_scaled, labels)))
+
+    blocks = [
+        table("Hierarchical Clustering",
+              [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+              [["Algorithm", "Ward's method"],
+               ["Distance metric", "Euclidean"],
+               ["Number of clusters", f"{n_clusters}"],
+               ["Observations", f"{n}"],
+               ["Variables", f"{len(variables)}"],
+               ["Silhouette score", f"{silhouette_vals[0]:.4f}" if silhouette_vals else "—"],
+               ["PC1 variance explained", f"{var_explained[0]:.1%}"],
+               ["PC2 variance explained", f"{var_explained[1]:.1%}"]]),
+    ]
+
+    fig_dend = go.Figure()
+    fig_dend.add_trace(go.Scatter(
+        x=list(range(len(Z))), y=Z[:, 2], mode="lines",
+        line=dict(color="#4C78A8", width=2)))
+    fig_dend.update_layout(template="plotly_dark", height=350,
+                           xaxis_title="Observation index",
+                           yaxis_title="Ward distance",
+                           title="Dendrogram (last merges)")
+    blocks.append(figure("Dendrogram", fig_dend))
+
+    fig = go.Figure()
+    colors = px.colors.qualitative.Plotly
+    for c in range(1, n_clusters + 1):
+        mask = labels == c
+        fig.add_trace(go.Scatter(
+            x=coords[mask, 0], y=coords[mask, 1], mode="markers",
+            name=f"Cluster {c}",
+            marker=dict(color=colors[(c - 1) % len(colors)], size=7)))
+    fig.update_layout(template="plotly_dark", height=420,
+                      xaxis_title=f"PC1 ({var_explained[0]:.1%})",
+                      yaxis_title=f"PC2 ({var_explained[1]:.1%})",
+                      title=f"Hierarchical Clustering (k = {n_clusters})")
+    blocks.append(figure("Cluster plot", fig))
+
+    syntax = f"CLUSTER /VARIABLES={' '.join(variables)} /METHOD=WAVE /CLUSTERS={n_clusters}."
+    return result("hierarchical_clustering", "Hierarchical Clustering", blocks,
+                  dataset_id=dataset_id, syntax=syntax)
+
+
+# =========================
+# DISCRIMINANT ANALYSIS
+# =========================
+
+def discriminant_analysis(df, dataset_id, dv, predictors, alpha: float = 0.05, **_):
+    from sklearn.discriminant_analysis import LinearDiscriminantAnalysis as LDA
+    from sklearn.model_selection import cross_val_score
+
+    if not predictors:
+        raise ValueError("Need at least 1 predictor variable.")
+    cols = [dv, *predictors]
+    sub = df[cols].dropna()
+    if len(sub) < len(predictors) + 5:
+        raise ValueError("Need at least (predictors + 5) complete observations.")
+    y = sub[dv].to_numpy()
+    X = sub[predictors].to_numpy(dtype=float)
+    classes = np.unique(y)
+    n_classes = len(classes)
+
+    if n_classes < 2:
+        raise ValueError("Need at least 2 groups.")
+    if n_classes > len(predictors) + 1:
+        raise ValueError(f"Number of groups ({n_classes}) cannot exceed predictors + 1 ({len(predictors) + 1}).")
+
+    lda = LDA()
+    lda.fit(X, y)
+    y_pred = lda.predict(X)
+    acc_train = float(np.mean(y_pred == y))
+
+    cv_scores = cross_val_score(lda, X, y, cv=min(5, min(np.bincount(np.searchsorted(classes, y))))) if len(sub) > 10 else [acc_train]
+
+    from sklearn.metrics import confusion_matrix
+    cm = confusion_matrix(y, y_pred)
+
+    blocks = [
+        table("LDA Model",
+              [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+              [["Groups", f"{n_classes}"],
+               ["Predictors", f"{len(predictors)}"],
+               ["Observations", f"{len(sub)}"],
+               ["Training accuracy", f"{acc_train:.4f}"],
+               ["CV accuracy (mean)", f"{np.mean(cv_scores):.4f}"],
+               ["CV accuracy (SD)", f"{np.std(cv_scores):.4f}"],
+               ["Explained variance ratio", f"{sum(lda.explained_variance_ratio_):.4f}"]]),
+    ]
+    cm_headers = [str(c) for c in classes]
+    cm_rows = [[cm_headers[i]] + list(cm[i]) for i in range(n_classes)]
+    blocks.append(table(
+        "Confusion Matrix (training)",
+        [{"name": "Actual \\ Predicted", "type": "str"}] +
+        [{"name": h, "type": "int"} for h in cm_headers],
+        cm_rows))
+
+    if acc_train > 0.8:
+        blocks.append(success(f"Good classification accuracy ({acc_train:.1%})."))
+    else:
+        blocks.append(info(f"Moderate classification accuracy ({acc_train:.1%})."))
+
+    from sklearn.decomposition import PCA
+    pca = PCA(n_components=2)
+    X_2d = pca.fit_transform(X)
+    X_lda = lda.transform(X)
+    fig = go.Figure()
+    colors_map = px.colors.qualitative.Plotly
+    for i, cls in enumerate(classes):
+        mask = y == cls
+        fig.add_trace(go.Scatter(
+            x=X_lda[mask, 0], y=X_lda[mask, 1] if X_lda.shape[1] > 1 else np.zeros(mask.sum()),
+            mode="markers", name=str(cls),
+            marker=dict(color=colors_map[i % len(colors_map)], size=7)))
+    fig.update_layout(template="plotly_dark", height=400,
+                      xaxis_title="LD1", yaxis_title="LD2" if X_lda.shape[1] > 1 else "",
+                      title="LDA Discriminant Scores")
+    blocks.append(figure("LDA scatter", fig))
+    syntax = f"DISC /VARIABLES={' '.join(predictors)} /GROUP={dv}."
+    return result("discriminant_analysis", "Linear Discriminant Analysis", blocks,
+                  dataset_id=dataset_id, syntax=syntax)
+
+
+# =========================
+# BOOTSTRAP CONFIDENCE INTERVALS
+# =========================
+
+def bootstrap_ci(df, dataset_id, variables, estimator: str = "mean",
+                 n_boot: int = 1000, alpha: float = 0.05, **_):
+    if not variables:
+        raise ValueError("Need at least 1 numeric variable.")
+    sub = df[variables].apply(pd.to_numeric, errors="coerce").dropna()
+    if len(sub) < 5:
+        raise ValueError("Need at least 5 observations.")
+
+    estimators = {
+        "mean": np.mean,
+        "median": np.median,
+        "std": lambda x: np.std(x, ddof=1),
+        "iqr": lambda x: np.percentile(x, 75) - np.percentile(x, 25),
+    }
+    if estimator not in estimators:
+        raise ValueError(f"Unknown estimator: {estimator}. Choose from {list(estimators.keys())}.")
+    est_fn = estimators[estimator]
+
+    rng = np.random.RandomState(42)
+    results = {}
+    for col in variables:
+        x = sub[col].to_numpy(dtype=float)
+        boot_stats = np.array([est_fn(rng.choice(x, size=len(x), replace=True))
+                               for _ in range(n_boot)])
+        point_est = est_fn(x)
+        ci_low = float(np.percentile(boot_stats, 100 * alpha / 2))
+        ci_high = float(np.percentile(boot_stats, 100 * (1 - alpha / 2)))
+        se_boot = float(np.std(boot_stats))
+        bias = float(np.mean(boot_stats) - point_est)
+        results[col] = [point_est, se_boot, ci_low, ci_high, bias]
+
+    blocks = [
+        table(f"Bootstrap {estimator.title()} CIs (n_boot = {n_boot})",
+              [{"name": "Variable", "type": "str"},
+               {"name": f"{estimator.title()}", "type": "float", "format": ".4f"},
+               {"name": "SE (bootstrap)", "type": "float", "format": ".4f"},
+               {"name": f"{(1-alpha):.0%} CI Lower", "type": "float", "format": ".4f"},
+               {"name": f"{(1-alpha):.0%} CI Upper", "type": "float", "format": ".4f"},
+               {"name": "Bias", "type": "float", "format": ".4f"}],
+              [[col] + vals for col, vals in results.items()],
+              footnote=f"Non-parametric bootstrap with {n_boot} resamples. Bias = mean(boot) − point estimate."),
+    ]
+    blocks.append(success(
+        f"Bootstrap CIs computed for {len(variables)} variable(s) using {n_boot} resamples."))
+
+    if len(variables) <= 4:
+        fig = go.Figure()
+        for i, col in enumerate(variables):
+            x = sub[col].to_numpy(dtype=float)
+            rng2 = np.random.RandomState(42)
+            boot_stats = np.array([est_fn(rng2.choice(x, size=len(x), replace=True))
+                                   for _ in range(n_boot)])
+            fig.add_trace(go.Box(y=boot_stats, name=col, boxpoints=False))
+        fig.update_layout(template="plotly_dark", height=350,
+                          title=f"Bootstrap distributions ({estimator})")
+        blocks.append(figure("Bootstrap distributions", fig))
+
+    syntax = f"BOOTSTRAP /VARIABLES={' '.join(variables)} /EST={estimator} /NBOOT={n_boot}."
+    return result("bootstrap_ci", f"Bootstrap Confidence Intervals ({estimator.title()})", blocks,
+                  dataset_id=dataset_id, syntax=syntax)
+
+
+# =========================
+# PARAMETRIC SURVIVAL MODELS
+# =========================
+
+def parametric_survival(df, dataset_id, time_col, event_col, group=None,
+                        model_type: str = "weibull", alpha: float = 0.05, **_):
+    try:
+        from lifelines import WeibullFitter, ExponentialFitter, LogNormalFitter, LogLogisticFitter
+    except ImportError:
+        raise ValueError("The 'lifelines' package is required for parametric survival models. "
+                         "Install it with: pip install lifelines")
+
+    for col in (time_col, event_col):
+        if col not in df.columns:
+            raise ValueError(f"Column not found: {col}")
+    sub = df[[time_col, event_col]].dropna()
+    sub = sub[sub[time_col] > 0]
+    if len(sub) < 10:
+        raise ValueError("Need at least 10 observations for parametric survival.")
+
+    T = sub[time_col].to_numpy(dtype=float)
+    E = sub[event_col].to_numpy(dtype=float).astype(bool)
+
+    fitter_map = {
+        "weibull": WeibullFitter,
+        "exponential": ExponentialFitter,
+        "log-normal": LogNormalFitter,
+        "log-logistic": LogLogisticFitter,
+    }
+    if model_type not in fitter_map:
+        raise ValueError(f"Unknown model type: {model_type}. Choose from {list(fitter_map.keys())}.")
+
+    fitter_cls = fitter_map[model_type]
+    fitter = fitter_cls()
+    fitter.fit(T, E, label=model_type.title())
+
+    med = fitter.median_survival_time_
+    mean = fitter.mean_survival_time_ if hasattr(fitter, "mean_survival_time_") else None
+
+    blocks = [
+        table(f"Parametric Survival ({model_type.title()})",
+              [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+              [["Model", model_type.title()],
+               ["n", f"{len(sub)}"],
+               ["Events", f"{int(E.sum())}"],
+               ["Median survival", f"{med:.4f}" if np.isfinite(med) else "Not reached"],
+               ["Mean survival", f"{mean:.4f}" if mean and np.isfinite(mean) else "—"],
+               ["AIC", f"{fitter.AIC_:.2f}"],
+               ["Log-likelihood", f"{fitter.log_likelihood_:.2f}"]]),
+    ]
+
+    if group and group in df.columns:
+        sub_g = df[[time_col, event_col, group]].dropna()
+        sub_g = sub_g[sub_g[time_col] > 0]
+        levels = sub_g[group].unique()
+        if len(levels) == 2:
+            fig = go.Figure()
+            colors = {str(levels[0]): "#4C78A8", str(levels[1]): "#E45756"}
+            for lev in levels:
+                mask = sub_g[group] == lev
+                T_g = sub_g.loc[mask, time_col].to_numpy(dtype=float)
+                E_g = sub_g.loc[mask, event_col].to_numpy(dtype=bool)
+                f_g = fitter_cls()
+                f_g.fit(T_g, E_g, label=str(lev))
+                sf = f_g.survival_function_
+                fig.add_trace(go.Scatter(
+                    x=sf.index, y=sf.iloc[:, 0].values, mode="lines",
+                    name=str(lev), line=dict(color=colors.get(str(lev), "#4C78A8"), width=2.5)))
+            fig.update_layout(template="plotly_dark", height=400,
+                              xaxis_title="Time", yaxis_title="Survival probability",
+                              title=f"{model_type.title()} Survival Curves by {group}")
+            blocks.append(figure("Survival curves", fig))
+    else:
+        sf = fitter.survival_function_
+        fig = go.Figure()
+        fig.add_trace(go.Scatter(
+            x=sf.index, y=sf.iloc[:, 0].values, mode="lines",
+            line=dict(color="#4C78A8", width=2.5), name=model_type.title()))
+        fig.update_layout(template="plotly_dark", height=380,
+                          xaxis_title="Time", yaxis_title="Survival probability",
+                          title=f"{model_type.title()} Survival Function")
+        blocks.append(figure("Survival function", fig))
+
+    syntax = (f"SURVIVAL TIME={time_col} /STATUS={event_col}(1) "
+              f"/MODEL={model_type.upper()}" +
+              (f" /STRATA={group}" if group else "") + ".")
+    return result("parametric_survival", f"Parametric Survival ({model_type.title()})", blocks,
+                  dataset_id=dataset_id, syntax=syntax)

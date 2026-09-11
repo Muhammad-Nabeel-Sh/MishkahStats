@@ -993,3 +993,91 @@ def mann_kendall(df, dataset_id, dv, alpha: float = 0.05, **_):
     syntax = f"NONPAR CORR /TREND=KENDALL VARIABLES={dv}."
     return result("mann_kendall", "Mann-Kendall Trend Test", blocks,
                   dataset_id=dataset_id, syntax=syntax)
+
+
+# =========================
+# GENERAL PERMUTATION TEST
+# =========================
+
+def permutation_test(df, dataset_id, dv, group, group1=None, group2=None,
+                     stat: str = "mean_diff", n_perm: int = 5000,
+                     alpha: float = 0.05, **_):
+    if dv not in df.columns or group not in df.columns:
+        raise ValueError("Column not found.")
+    sub = df[[dv, group]].dropna()
+    levels = sub[group].unique().tolist()
+    g1_val = group1 if group1 in levels else (levels[0] if levels else None)
+    g2_val = group2 if (group2 in levels and group2 != g1_val) else next(
+        (l for l in levels if l != g1_val), None)
+    if g1_val is None or g2_val is None:
+        raise ValueError(f"Grouping variable '{group}' has fewer than 2 distinct levels.")
+    g1 = sub[sub[group] == g1_val][dv].to_numpy(dtype=float)
+    g2 = sub[sub[group] == g2_val][dv].to_numpy(dtype=float)
+    if len(g1) < 2 or len(g2) < 2:
+        raise ValueError("Each group needs at least 2 observations.")
+
+    g1_name, g2_name = str(g1_val), str(g2_val)
+    combined = np.concatenate([g1, g2])
+    n1, n2 = len(g1), len(g2)
+
+    stat_fns = {
+        "mean_diff": lambda a, b: np.mean(a) - np.mean(b),
+        "median_diff": lambda a, b: np.median(a) - np.median(b),
+        "cohens_d": lambda a, b: (np.mean(a) - np.mean(b)) / np.sqrt(
+            ((len(a) - 1) * np.var(a, ddof=1) + (len(b) - 1) * np.var(b, ddof=1)) /
+            (len(a) + len(b) - 2)) if len(a) + len(b) > 2 else 0,
+        "t_stat": lambda a, b: float(sps.ttest_ind(a, b).statistic),
+    }
+    if stat not in stat_fns:
+        raise ValueError(f"Unknown statistic: {stat}. Choose from {list(stat_fns.keys())}.")
+    obs_stat = stat_fns[stat](g1, g2)
+
+    rng = np.random.RandomState(42)
+    perm_stats = np.zeros(n_perm)
+    for i in range(n_perm):
+        perm = rng.permutation(combined)
+        perm_stats[i] = stat_fns[stat](perm[:n1], perm[n1:])
+
+    p_two = np.mean(np.abs(perm_stats) >= np.abs(obs_stat))
+    p_greater = np.mean(perm_stats >= obs_stat)
+    p_less = np.mean(perm_stats <= obs_stat)
+
+    blocks = [
+        table("Group Statistics",
+              [{"name": "Group", "type": "str"}, {"name": "n", "type": "int"},
+               {"name": "Mean", "type": "float", "format": ".3f"},
+               {"name": "SD", "type": "float", "format": ".3f"}],
+              [[g1_name, n1, np.mean(g1), np.std(g1, ddof=1)],
+               [g2_name, n2, np.mean(g2), np.std(g2, ddof=1)]]),
+        table("Permutation Test Results",
+              [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+              [["Statistic", stat],
+               ["Observed value", f"{obs_stat:.4f}"],
+               ["Permutations", f"{n_perm}"],
+               ["p-value (two-sided)", format_p_value(p_two)],
+               ["p-value (greater)", format_p_value(p_greater)],
+               ["p-value (less)", format_p_value(p_less)]],
+              footnote=f"Permutation test with {n_perm} random label shuffles. No distributional assumptions required."),
+    ]
+    if p_two < alpha:
+        blocks.append(success(
+            f"Significant difference (p = {format_p_value(p_two)}). Reject H₀ at α = {alpha}."))
+    else:
+        blocks.append(info(f"No significant difference (p = {format_p_value(p_two)})."))
+
+    fig = go.Figure()
+    fig.add_trace(go.Histogram(x=perm_stats, nbinsx=min(50, n_perm // 20),
+                               marker_color="#4C78A8", opacity=0.6,
+                               histnorm="probability density", name="Permutation"))
+    fig.add_vline(x=obs_stat, line_dash="dash", line_color="#E45756",
+                  annotation_text=f"Observed = {obs_stat:.3f}")
+    fig.add_vline(x=-obs_stat, line_dash="dash", line_color="#E45756", opacity=0.5)
+    fig.update_layout(template="plotly_dark", height=380,
+                      xaxis_title=stat, yaxis_title="Density",
+                      title=f"Permutation distribution ({n_perm} permutations)")
+    blocks.append(figure("Permutation distribution", fig))
+
+    syntax = (f"NPTEST /VARIABLES={dv} /GROUP={group} "
+              f"/TEST=PERMUTATION /STAT={stat} /NPERM={n_perm}.")
+    return result("permutation_test", "Permutation Test", blocks,
+                  dataset_id=dataset_id, syntax=syntax)

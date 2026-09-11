@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
+import plotly.express as px
 import plotly.graph_objects as go
 from scipy import stats as sps
 
@@ -1083,6 +1084,125 @@ def repeated_measures_anova(df, dataset_id, variables, alpha: float = 0.05, **_)
                   dataset_id=dataset_id, syntax=syntax)
 
 
+# =========================
+# MIXED ANOVA (Between × Within)
+# =========================
+
+def mixed_anova(df, dataset_id, dv, between, within_vars, alpha: float = 0.05, **_):
+    if not within_vars or len(within_vars) < 2:
+        raise ValueError("Mixed ANOVA needs at least 2 within-subject columns.")
+    for col in [dv, between, *within_vars]:
+        if col not in df.columns:
+            raise ValueError(f"Column not found: {col}")
+
+    sub = df[[dv, between, *within_vars]].dropna()
+    levels = sub[between].unique().tolist()
+    if len(levels) < 2:
+        raise ValueError("Between factor needs at least 2 levels.")
+    n_groups = len(levels)
+    k = len(within_vars)
+
+    # Compute ANOVA table using classical decomposition
+    # Between-subjects factor
+    group_means = {}
+    for lev in levels:
+        mask = sub[between] == lev
+        group_means[lev] = sub.loc[mask, within_vars].to_numpy(dtype=float)
+
+    grand = sub[dv].mean()
+    all_data = sub[within_vars].to_numpy(dtype=float)
+    n_total = len(sub)
+    n_per_group = {lev: int((sub[between] == lev).sum()) for lev in levels}
+
+    # Within-subjects means
+    within_means = all_data.mean(axis=0)
+    ss_within_factor = n_total * np.sum((within_means - grand) ** 2)
+
+    # Between-subjects means
+    between_means = []
+    for lev in levels:
+        between_means.append(group_means[lev].mean())
+    between_means = np.array(between_means)
+    ss_between_factor = sum(n_per_group[lev] * (between_means[i] - grand) ** 2
+                           for i, lev in enumerate(levels))
+
+    # Subject nesting within groups
+    ss_subjects = sum(
+        k * np.sum((group_means[lev].mean(axis=1) - between_means[i]) ** 2)
+        for i, lev in enumerate(levels))
+    df_subjects = n_total - n_groups
+
+    # Interaction
+    ss_total = np.sum((all_data - grand) ** 2)
+    ss_error_within = ss_total - ss_between_factor - ss_within_factor - ss_subjects
+    df_error_within = (n_total - n_groups) * (k - 1)
+
+    ms_between = ss_between_factor / (n_groups - 1)
+    ms_within = ss_within_factor / (k - 1)
+    ms_interaction = ss_error_within / df_error_within if df_error_within > 0 else np.inf
+    ms_subjects = ss_subjects / df_subjects if df_subjects > 0 else np.inf
+
+    f_between = ms_between / ms_subjects if ms_subjects > 0 else np.inf
+    f_within = ms_within / ms_interaction if ms_interaction > 0 else np.inf
+    f_interaction = ms_interaction / ms_subjects if ms_subjects > 0 else np.inf
+
+    p_between = 1 - sps.f.cdf(f_between, n_groups - 1, df_subjects) if np.isfinite(f_between) else 0.0
+    p_within = 1 - sps.f.cdf(f_within, k - 1, df_error_within) if np.isfinite(f_within) else 0.0
+    p_interaction = 1 - sps.f.cdf(f_interaction, (n_groups - 1) * (k - 1), df_subjects) if np.isfinite(f_interaction) else 0.0
+
+    eta2_between = ss_between_factor / (ss_between_factor + ss_subjects) if (ss_between_factor + ss_subjects) > 0 else np.nan
+    eta2_within = ss_within_factor / (ss_within_factor + ss_error_within) if (ss_within_factor + ss_error_within) > 0 else np.nan
+
+    # Group × time means for profile plot
+    profile_data = {}
+    for lev in levels:
+        mask = sub[between] == lev
+        profile_data[lev] = sub.loc[mask, within_vars].mean(axis=0).to_numpy()
+
+    blocks = [
+        table("Mixed ANOVA",
+              [{"name": "Source", "type": "str"}, {"name": "SS", "type": "float", "format": ".4f"},
+               {"name": "df", "type": "float", "format": ".0f"},
+               {"name": "MS", "type": "float", "format": ".4f"},
+               {"name": "F", "type": "float", "format": ".3f"},
+               {"name": "p-value", "type": "str"},
+               {"name": "η²", "type": "float", "format": ".4f"}],
+              [
+                  [f"{between} (between)", ss_between_factor, n_groups - 1, ms_between, f_between, format_p_value(p_between), eta2_between],
+                  [f"{', '.join(within_vars)} (within)", ss_within_factor, k - 1, ms_within, f_within, format_p_value(p_within), eta2_within],
+                  [f"Interaction", ss_error_within, (n_groups - 1) * (k - 1), ms_interaction, f_interaction, format_p_value(p_interaction), np.nan],
+                  ["Subjects (nested)", ss_subjects, df_subjects, ms_subjects, np.nan, "—", np.nan],
+              ],
+              footnote=f"n = {n_total} total, {n_groups} groups, {k} within-subjects levels."),
+    ]
+
+    if p_between < alpha:
+        blocks.append(success(f"Significant between-subjects effect of '{between}' (p = {format_p_value(p_between)})."))
+    if p_within < alpha:
+        blocks.append(success(f"Significant within-subjects effect (p = {format_p_value(p_within)})."))
+    if p_interaction < alpha:
+        blocks.append(warning(f"Significant interaction effect (p = {format_p_value(p_interaction)}). "
+                              "The effect of the within factor depends on the between factor."))
+
+    fig = go.Figure()
+    colors = px.colors.qualitative.Plotly
+    for i, lev in enumerate(levels):
+        fig.add_trace(go.Scatter(
+            x=within_vars, y=profile_data[lev], mode="lines+markers",
+            name=str(lev), line=dict(color=colors[i % len(colors)], width=2.5),
+            marker=dict(size=8)))
+    fig.update_layout(template="plotly_dark", height=420,
+                      xaxis_title="Within-subjects factor",
+                      yaxis_title="Mean",
+                      title=f"Interaction Plot ({between} × within)")
+    blocks.append(figure("Profile plot", fig))
+
+    syntax = (f"GLM {dv} BY {between} /WSFACTOR=within {k} Repeated "
+              f"/METHOD=SSTYPE(3) /CRITERIA=ALPHA({alpha}).")
+    return result("mixed_anova", "Mixed ANOVA (Between × Within)", blocks,
+                  dataset_id=dataset_id, syntax=syntax)
+
+
 def manova(df, dataset_id, variables, group, alpha: float = 0.05, **_):
     if not variables or len(variables) < 2:
         raise ValueError("MANOVA needs at least 2 dependent variables.")
@@ -1414,4 +1534,176 @@ def hotelling_t2(df, dataset_id, variables, group, group1=None, group2=None,
     syntax = (f"GLM {' '.join(variables)} BY {group} "
               f"/METHOD=HOTELLING /CRITERIA=ALPHA({alpha}).")
     return result("hotelling_t2", "Hotelling's T-Squared", blocks,
+                  dataset_id=dataset_id, syntax=syntax)
+
+
+# =========================
+# PREDICTION INTERVALS
+# =========================
+
+def prediction_interval(df, dataset_id, dv, predictor, alpha: float = 0.05, **_):
+    import statsmodels.api as sm
+
+    for col in (dv, predictor):
+        if col not in df.columns:
+            raise ValueError(f"Column not found: {col}")
+    sub = df[[dv, predictor]].dropna()
+    if len(sub) < 4:
+        raise ValueError("Need at least 4 complete observations.")
+
+    x = sub[predictor].to_numpy(dtype=float)
+    y = sub[dv].to_numpy(dtype=float)
+    X = sm.add_constant(x)
+    model = sm.OLS(y, X).fit()
+    n = len(x)
+    k = 2
+    mse = model.mse_resid
+    x_mean = np.mean(x)
+    ss_x = np.sum((x - x_mean) ** 2)
+    t_crit = sps.t.ppf(1 - alpha / 2, model.df_resid)
+
+    # At observed data points
+    y_pred = model.predict(X)
+    se_pred = np.sqrt(mse * (1 + 1 / n + (x - x_mean) ** 2 / ss_x)) if ss_x > 0 else np.full(n, np.sqrt(mse * (1 + 1 / n)))
+    pi_low = y_pred - t_crit * se_pred
+    pi_high = y_pred + t_crit * se_pred
+
+    # Summary table
+    ss_res = np.sum((y - y_pred) ** 2)
+    ss_tot = np.sum((y - np.mean(y)) ** 2)
+    r2 = 1 - ss_res / ss_tot if ss_tot > 0 else 0.0
+
+    blocks = [
+        table("Regression Summary",
+              [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+              [
+                  ["n", f"{n}"],
+                  ["R²", f"{r2:.4f}"],
+                  ["RMSE", f"{np.sqrt(mse):.4f}"],
+                  ["Mean PI width", f"{np.mean(pi_high - pi_low):.4f}"],
+                  ["Confidence level", f"{(1 - alpha):.0%}"],
+              ]),
+        table("Prediction Intervals (first 20 rows)",
+              [{"name": "Row", "type": "int"},
+               {"name": predictor, "type": "float", "format": ".3f"},
+               {"name": "Predicted", "type": "float", "format": ".3f"},
+               {"name": "PI Lower", "type": "float", "format": ".3f"},
+               {"name": "PI Upper", "type": "float", "format": ".3f"}],
+              [[int(i) + 1, x[i], y_pred[i], pi_low[i], pi_high[i]]
+               for i in range(min(20, n))]),
+    ]
+
+    fig = go.Figure()
+    x_sorted = np.argsort(x)
+    fig.add_trace(go.Scatter(x=x, y=y, mode="markers", name="Observed",
+                             marker=dict(color="rgba(100,150,255,0.7)", size=7)))
+    fig.add_trace(go.Scatter(x=x[x_sorted], y=y_pred[x_sorted], mode="lines",
+                             name="Fitted", line=dict(color="#21c354", width=2)))
+    fig.add_trace(go.Scatter(
+        x=np.concatenate([x[x_sorted], x[x_sorted][::-1]]),
+        y=np.concatenate([pi_high[x_sorted], pi_low[x_sorted][::-1]]),
+        fill="toself", fillcolor="rgba(33,195,84,0.12)", line=dict(width=0),
+        name=f"{(1-alpha):.0%} Prediction Interval"))
+    fig.update_layout(template="plotly_dark", height=420,
+                      xaxis_title=predictor, yaxis_title=dv,
+                      title=f"Prediction Interval ({(1-alpha):.0%})")
+    blocks.append(figure("Prediction intervals", fig))
+    syntax = (f"REGRESSION /VARIABLES={dv} /DEPENDENT={predictor} "
+              f"/PREDICTION /CRITERIA=CI({(1-alpha)*100:.0f}).")
+    return result("prediction_interval", "Prediction Interval", blocks,
+                  dataset_id=dataset_id, syntax=syntax)
+
+
+# =========================
+# NON-INFERIORITY TEST
+# =========================
+
+def non_inferiority(df, dataset_id, dv, group, group1=None, group2=None,
+                    margin: float = 1.0, alpha: float = 0.05, **_):
+    if dv not in df.columns or group not in df.columns:
+        raise ValueError("Column not found.")
+    sub = df[[dv, group]].dropna()
+    levels = sub[group].unique().tolist()
+    g1_val = group1 if group1 in levels else (levels[0] if levels else None)
+    g2_val = group2 if (group2 in levels and group2 != g1_val) else next(
+        (l for l in levels if l != g1_val), None)
+    if g1_val is None or g2_val is None:
+        raise ValueError(f"Grouping variable '{group}' has fewer than 2 distinct levels.")
+    g1 = sub[sub[group] == g1_val][dv].to_numpy(dtype=float)
+    g2 = sub[sub[group] == g2_val][dv].to_numpy(dtype=float)
+    if len(g1) < 2 or len(g2) < 2:
+        raise ValueError("Each group needs at least 2 observations.")
+    if margin <= 0:
+        raise ValueError("Non-inferiority margin must be positive.")
+
+    g1_name, g2_name = str(g1_val), str(g2_val)
+    n1, n2 = len(g1), len(g2)
+    m1, m2 = np.mean(g1), np.mean(g2)
+    s1, s2 = np.std(g1, ddof=1), np.std(g2, ddof=1)
+    sp = np.sqrt(((n1 - 1) * s1**2 + (n2 - 1) * s2**2) / (n1 + n2 - 2))
+    se = sp * np.sqrt(1 / n1 + 1 / n2)
+    diff = m1 - m2
+    df_t = n1 + n2 - 2
+
+    # Non-inferiority: H0: diff ≤ -margin, Ha: diff > -margin
+    t_stat = (diff + margin) / se
+    p_ni = 1 - sps.t.cdf(t_stat, df_t)
+
+    ci_low = diff - sps.t.ppf(1 - alpha, df_t) * se
+    ci_high = diff + sps.t.ppf(1 - alpha, df_t) * se
+    is_ni = ci_low > -margin
+
+    t_ref, p_ref = sps.ttest_ind(g1, g2)
+
+    blocks = [
+        table(
+            "Group Statistics",
+            [{"name": "Group", "type": "str"}, {"name": "n", "type": "int"},
+             {"name": "Mean", "type": "float", "format": ".3f"},
+             {"name": "SD", "type": "float", "format": ".3f"}],
+            [[g1_name, n1, m1, s1], [g2_name, n2, m2, s2]],
+        ),
+        table(
+            "Non-Inferiority Test",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [
+                ["Mean difference", f"{diff:.4f}"],
+                ["SE of difference", f"{se:.4f}"],
+                ["Non-inferiority margin (−δ)", f"{-margin:g}"],
+                ["t-statistic", f"{t_stat:.4f}"],
+                ["p-value", format_p_value(p_ni)],
+                ["One-sided (1−α) CI", f"[{ci_low:.4f}, {ci_high:.4f}]"],
+                ["Conclude non-inferiority?", "Yes" if is_ni else "No"],
+                ["Reference t-test p", format_p_value(p_ref)],
+            ],
+            footnote=(
+                f"Non-inferiority: new treatment is not worse than control by more than {margin:g}. "
+                "Concluded when the lower bound of the CI exceeds −δ."
+            ),
+        ),
+    ]
+    if is_ni:
+        blocks.append(success(
+            f"The lower bound of the 90% CI ({ci_low:.3f}) exceeds −δ = {-margin:g}. "
+            "Non-inferiority is concluded."))
+    else:
+        blocks.append(warning(
+            f"The lower bound of the 90% CI ({ci_low:.3f}) does not exceed −δ = {-margin:g}. "
+            "Cannot conclude non-inferiority."))
+
+    fig = go.Figure()
+    fig.add_trace(go.Scatter(x=[diff], y=[0], mode="markers",
+                             marker=dict(size=12, color="#4C78A8"), name="Mean difference"))
+    fig.add_vline(x=-margin, line_dash="dash", line_color="#E45756",
+                  annotation_text=f"−δ = {-margin:g}")
+    fig.add_vrect(x0=ci_low, x1=ci_high, fillcolor="rgba(0,100,255,0.1)", line_width=0,
+                  annotation_text=f"{(1-alpha):.0%} CI")
+    fig.add_vline(x=0, line_color="gray", opacity=0.4)
+    fig.update_layout(template="plotly_dark", height=320, xaxis_title="Mean difference",
+                      title="Non-inferiority bounds and CI", margin=dict(t=40, b=10))
+    blocks.append(figure("Non-inferiority plot", fig))
+
+    syntax = (f"T-TEST GROUPS={group}({g1_val} {g2_val}) /VARIABLES={dv} "
+              f"/NONINFERIORITY=MARGIN({margin}).")
+    return result("non_inferiority", "Non-Inferiority Test", blocks,
                   dataset_id=dataset_id, syntax=syntax)
