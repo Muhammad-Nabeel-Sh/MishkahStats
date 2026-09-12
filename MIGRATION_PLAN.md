@@ -368,7 +368,7 @@ Non-test modules; each is either a full port or (temporarily) the proxied Stream
 | Factor Analysis (`features/factor_analysis.py`) | 844 | Port: PCA/FA, rotation, KMO, scree, Cronbach's alpha — UI is one dialog + result blocks | 1-2 w |
 | Control Charts (`features/control_charts.py`) | 1480 | Port: X̄-R charts, Cp/Cpk, Shewhart rules | 1-2 w |
 | Power Calculator (`features/power_calculator.py`) | 4058 | Port as calculator page (statsmodels power classes, no dataset needed) | 2 w |
-| Distributions (`features/distributions.py`) | 2054 | Port as interactive Plotly page (sliders → reactive figure) | 1-2 w |
+| Distributions (`features/distributions.py`) | 2054 | Port as interactive Plotly page (sliders → reactive figure) — **DONE**: `engine/distributions.py` + `engine/routers/distributions.py` (20 distributions + CLT simulator, overlay, sampling simulator, random-data generator), `frontend/src/lib/components/DistributionsPage.svelte` | 1-2 w |
 | Graph Explorer (`features/graph_explorer/`) | ~8000 | Phase A: port top charts (histogram, box, scatter, bar, line) via generic chart dialog; Phase B: long tail or keep proxied | 2-4 w |
 | Tabulation (`features/tabulation.py`) | 3788 | Port core crosstab engine; long tail deferred | 1-2 w |
 | Diagnostics suite (`features/diagnostics.py`) | 3255 | Port to Output-Viewer blocks | 1-2 w |

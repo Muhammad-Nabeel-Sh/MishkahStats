@@ -542,3 +542,154 @@ export async function convertEffectSize(
   if (!res.ok) throw new Error(`convert failed (${res.status}): ${await errDetail(res)}`);
   return res.json();
 }
+
+// ----------------------------------------------------------------------
+// distributions
+// ----------------------------------------------------------------------
+
+export interface DistributionParam {
+  name: string;
+  label: string;
+  min?: number;
+  max?: number;
+  step?: number;
+  default?: unknown;
+  int?: boolean;
+  kind?: string;
+  options?: string[];
+}
+
+export interface DistributionMeta {
+  id: string;
+  name: string;
+  type: "Discrete" | "Continuous";
+  params: DistributionParam[];
+  formula: string;
+}
+
+export interface DistributionsCatalog {
+  distributions: DistributionMeta[];
+  clt: {
+    sources: { name: string; params: DistributionParam[] }[];
+    defaults: { n: number; reps: number; bins: number };
+  };
+  overlay: { dists: { name: string; params: DistributionParam[] }[] };
+  sampling: { dists: string[]; defaults: { n: number; bins: number } };
+  rdg: {
+    dists: { name: string; discrete: boolean; params: DistributionParam[] }[];
+    defaults: { rows: number; cols: number; seed: number };
+  };
+}
+
+export async function getDistributionsCatalog(): Promise<DistributionsCatalog> {
+  return getJSON("/api/distributions/catalog");
+}
+
+export interface DistributionPlotResult {
+  figure: { data: unknown[]; layout: Record<string, unknown> };
+  moments: {
+    mean: number | null;
+    variance: number | null;
+    skewness: number | null;
+    kurtosis: number | null;
+  } | null;
+  moments_note?: string;
+  metrics?: { label: string; value: string }[];
+  interpretation: string;
+  applications: string[];
+  associated_tests: string[];
+}
+
+async function postJSON<T>(path: string, body: unknown): Promise<T> {
+  const res = await fetch(`${engineBase()}${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(`POST ${path} failed (${res.status}): ${await errDetail(res)}`);
+  return res.json();
+}
+
+export function plotDistribution(
+  distId: string,
+  params: Record<string, unknown>,
+): Promise<DistributionPlotResult> {
+  return postJSON("/api/distributions/plot", { dist_id: distId, params });
+}
+
+export interface CltResult {
+  figures: { title: string; figure: { data: unknown[]; layout: Record<string, unknown> } }[];
+  qq: { data: unknown[]; layout: Record<string, unknown> } | null;
+  metrics: { label: string; value: string; delta?: string | null }[];
+  normality: string;
+  explanation: string;
+}
+
+export function runClt(body: {
+  source: string;
+  params: Record<string, unknown>;
+  n: number;
+  reps: number;
+  bins: number;
+  show_normal: boolean;
+  show_qq: boolean;
+}): Promise<CltResult> {
+  return postJSON("/api/distributions/clt", body);
+}
+
+export interface OverlayResult {
+  figure: { data: unknown[]; layout: Record<string, unknown> };
+  interpretation: string;
+}
+
+export function runOverlay(
+  dist1: string,
+  params1: Record<string, unknown>,
+  dist2: string,
+  params2: Record<string, unknown>,
+): Promise<OverlayResult> {
+  return postJSON("/api/distributions/overlay", { dist1, params1, dist2, params2 });
+}
+
+export interface SamplingResult {
+  figure: { data: unknown[]; layout: Record<string, unknown> };
+  metrics: { label: string; value: string }[];
+  interpretation: string;
+}
+
+export function runSampling(
+  dist: string,
+  n: number,
+  bins: number,
+): Promise<SamplingResult> {
+  return postJSON("/api/distributions/sampling", { dist, n, bins });
+}
+
+export interface GenerateResult {
+  preview: { columns: string[]; rows: (number | string)[][] };
+  describe: {
+    column: string;
+    count: number;
+    mean: number;
+    std: number | null;
+    min: number;
+    max: number;
+  }[];
+  csv: string;
+  summary: { shape: [number, number]; distribution: string; parameters: unknown[] };
+}
+
+export function generateData(body: {
+  dist: string;
+  params: Record<string, unknown>;
+  rows: number;
+  cols: number;
+  fixed_seed: boolean;
+  seed: number | null;
+  clamp_min: number | null;
+  clamp_max: number | null;
+  round_decimals: number | null;
+  force_int: boolean;
+}): Promise<GenerateResult> {
+  return postJSON("/api/distributions/generate", body);
+}

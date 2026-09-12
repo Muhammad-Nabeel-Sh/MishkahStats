@@ -23,6 +23,7 @@ from routers.deps import install_exception_handlers
 from routers import (
     calculators,
     datasets,
+    distributions,
     examples,
     graphs,
     health,
@@ -53,6 +54,7 @@ def create_app(data_dir=None, legacy_dir=None) -> FastAPI:
     app.include_router(jobs.router)
     app.include_router(tests.router)
     app.include_router(calculators.router)
+    app.include_router(distributions.router)
     app.include_router(study_designs.router)
     app.include_router(examples.router)
     app.include_router(graphs.router)

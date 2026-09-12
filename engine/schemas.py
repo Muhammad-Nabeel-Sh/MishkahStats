@@ -143,3 +143,46 @@ class GraphBuilderRequest(BaseModel):
 
 class GraphBuilderPreviewRequest(GraphBuilderRequest):
     max_rows: int | None = None
+
+
+# ── distributions ────────────────────────────────────────────────────────────
+
+class DistributionPlotRequest(BaseModel):
+    dist_id: str = ""
+    params: dict[str, Any] = Field(default_factory=dict)
+
+
+class CltRequest(BaseModel):
+    source: str = "Uniform"
+    params: dict[str, Any] = Field(default_factory=dict)
+    n: int = 5
+    reps: int = 1000
+    bins: int = 40
+    show_normal: bool = True
+    show_qq: bool = True
+
+
+class OverlayRequest(BaseModel):
+    dist1: str = "Normal"
+    params1: dict[str, Any] = Field(default_factory=dict)
+    dist2: str = "t"
+    params2: dict[str, Any] = Field(default_factory=dict)
+
+
+class SamplingRequest(BaseModel):
+    dist: str = "Normal"
+    n: int = 500
+    bins: int = 40
+
+
+class GenerateRequest(BaseModel):
+    dist: str = "Normal"
+    params: dict[str, Any] = Field(default_factory=dict)
+    rows: int = 100
+    cols: int = 1
+    fixed_seed: bool = True
+    seed: int | None = 42
+    clamp_min: float | None = None
+    clamp_max: float | None = None
+    round_decimals: int | None = None
+    force_int: bool = False

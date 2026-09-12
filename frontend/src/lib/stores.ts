@@ -7,6 +7,7 @@ export type Page =
   | "output"
   | "finder"
   | "test_catalog"
+  | "distributions"
   | "calculator"
   | "solved"
   | "glossary"
