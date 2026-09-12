@@ -9,7 +9,11 @@
     runSampling,
     generateData,
     generateCsv,
+    generatePatterned,
+    fitDistributions,
     importFile,
+    getDatasets,
+    getMeta,
   } from "../api";
   import type {
     DistributionMeta,
@@ -20,25 +24,38 @@
     OverlayResult,
     SamplingResult,
     GenerateResult,
+    PatternedResult,
+    FitResultEntry,
+    DatasetInfo,
   } from "../api";
   import type { FigureBlock as FigureBlockType } from "../types";
-  import { currentPage, catalogSearch } from "../stores";
+  import { currentPage, catalogSearch, activeDatasetId } from "../stores";
   import FigureBlock from "./FigureBlock.svelte";
   import RichText from "./RichText.svelte";
 
   let catalog = $state<DistributionsCatalog | null>(null);
   let error = $state("");
 
-  type Section = "discrete" | "continuous" | "rdg" | "clt" | "overlay" | "sampling";
+  type Section =
+    | "discrete"
+    | "continuous"
+    | "rdg"
+    | "clt"
+    | "overlay"
+    | "sampling"
+    | "patterned"
+    | "fit";
   let section = $state<Section>("discrete");
 
   const SECTIONS: { id: Section; label: string }[] = [
     { id: "discrete", label: "Discrete Distributions" },
     { id: "continuous", label: "Continuous Distributions" },
     { id: "rdg", label: "Random Data Generator" },
+    { id: "patterned", label: "Patterned Data" },
     { id: "clt", label: "CLT Simulator" },
     { id: "overlay", label: "Distribution Overlay" },
     { id: "sampling", label: "Sampling Simulator" },
+    { id: "fit", label: "Distribution Fitting" },
   ];
 
   function goTo(s: Section) {
@@ -411,6 +428,142 @@
     }, 120);
   }
 
+  // ── Patterned Data ──────────────────────────────────────────────────────
+  let patKind = $state<"simple" | "arbitrary" | "text">("simple");
+  let patValues = $state("1, 2, 3");
+  let patStart = $state(1);
+  let patEnd = $state(10);
+  let patStep = $state(1);
+  let patEach = $state(1);
+  let patSeq = $state(1);
+  let patResult = $state<PatternedResult | null>(null);
+  let patLoading = $state(false);
+  let patError = $state("");
+
+  async function doPatterned() {
+    patLoading = true;
+    patError = "";
+    try {
+      patResult = await generatePatterned({
+        kind: patKind,
+        values: patValues,
+        start: patStart,
+        end: patEnd,
+        step: patStep,
+        repeat_each: patEach,
+        repeat_sequence: patSeq,
+      });
+    } catch (e) {
+      patError = String(e);
+    } finally {
+      patLoading = false;
+    }
+  }
+
+  function downloadPatCsv() {
+    if (!patResult) return;
+    const blob = new Blob([patResult.csv], { type: "text/csv" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "patterned_data.csv";
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  let patSavedId = $state<string | null>(null);
+
+  async function savePatAsDataset() {
+    if (!patResult) return;
+    patError = "";
+    try {
+      const file = new File([patResult.csv], "patterned_data.csv", {
+        type: "text/csv",
+      });
+      const meta = await importFile(file);
+      patSavedId = meta.id ?? null;
+    } catch (e) {
+      patError = String(e);
+    }
+  }
+
+  // ── Distribution Fitting ────────────────────────────────────────────────
+  let fitDatasets = $state<DatasetInfo[]>([]);
+  let fitDataset = $state<string>("");
+  let fitColumns = $state<{ name: string }[]>([]);
+  let fitColumn = $state("");
+  let fitCandidates = $state<Record<string, boolean>>({});
+  let fitResult = $state<{ results: FitResultEntry[]; n: number } | null>(null);
+  let fitLoading = $state(false);
+  let fitError = $state("");
+
+  async function loadFitDatasets() {
+    try {
+      fitDatasets = await getDatasets();
+      if (fitDatasets.length > 0) {
+        fitDataset = $activeDatasetId && fitDatasets.some((d) => d.id === $activeDatasetId)
+          ? $activeDatasetId
+          : fitDatasets[0].id;
+        await loadFitColumns();
+      }
+    } catch (e) {
+      fitError = String(e);
+    }
+  }
+
+  async function loadFitColumns() {
+    if (!fitDataset) return;
+    fitError = "";
+    try {
+      const meta = await getMeta(fitDataset);
+      const numericTypes = [
+        "DOUBLE", "FLOAT", "REAL", "DECIMAL", "BIGINT", "INTEGER", "INT",
+        "SMALLINT", "TINYINT", "HUGEINT", "UTINYINT", "UINTEGER", "UBIGINT",
+        "USMALLINT",
+      ];
+      fitColumns = (meta.variables ?? [])
+        .filter((v: { type?: string }) =>
+          numericTypes.includes((v.type ?? "").toUpperCase()))
+        .map((v: { name: string }) => ({ name: v.name }));
+      fitColumn = fitColumns.length > 0 ? fitColumns[0].name : "";
+    } catch (e) {
+      fitError = String(e);
+    }
+  }
+
+  function selectFitDataset(e: Event) {
+    fitDataset = (e.currentTarget as HTMLSelectElement).value;
+    loadFitColumns();
+  }
+
+  function toggleCandidate(id: string) {
+    fitCandidates[id] = !fitCandidates[id];
+  }
+
+  const selectedCandidates = $derived(
+    Object.keys(fitCandidates).filter((k) => fitCandidates[k]),
+  );
+
+  async function doFit() {
+    if (!fitDataset || !fitColumn) {
+      fitError = "Select a dataset and a numeric column first.";
+      return;
+    }
+    fitLoading = true;
+    fitError = "";
+    try {
+      fitResult = await fitDistributions({
+        dataset_id: fitDataset,
+        column: fitColumn,
+        candidates: selectedCandidates,
+      });
+    } catch (e) {
+      fitError = String(e);
+    } finally {
+      fitLoading = false;
+    }
+  }
+
   onMount(async () => {
     try {
       catalog = await getDistributionsCatalog();
@@ -430,9 +583,13 @@
         ssParams = defaultsFor(
           catalog.sampling.dists.find((d) => d.name === ssDist)?.params,
         );
+        const fitIds = catalog.fit.dists.map((d) => d.id);
+        fitCandidates = {};
+        for (const id of fitIds) fitCandidates[id] = false;
         requestClt();
         requestOverlay();
         requestSampling();
+        loadFitDatasets();
       }
     } catch (e) {
       error = String(e);
@@ -684,19 +841,29 @@
           <h4 class="sec-title" style="margin-top: 16px">Distribution Parameters</h4>
           {#each rdgDistMeta.params as p (p.name)}
             <label for="rdgp-{p.name}">{p.label}</label>
-            <div class="slider-row">
+            {#if p.kind === "text"}
               <input
                 id="rdgp-{p.name}"
-                type="range"
-                min={p.min}
-                max={p.max}
-                step={p.step}
-                value={Number(rdgParams[p.name] ?? p.default ?? 0)}
+                type="text"
+                value={String(rdgParams[p.name] ?? p.default ?? "")}
                 oninput={(e) =>
-                  (rdgParams[p.name] = Number((e.currentTarget as HTMLInputElement).value))}
+                  (rdgParams[p.name] = (e.currentTarget as HTMLInputElement).value)}
               />
-              <span class="slider-val">{fmt(rdgParams[p.name] ?? p.default)}</span>
-            </div>
+            {:else}
+              <div class="slider-row">
+                <input
+                  id="rdgp-{p.name}"
+                  type="range"
+                  min={p.min}
+                  max={p.max}
+                  step={p.step}
+                  value={Number(rdgParams[p.name] ?? p.default ?? 0)}
+                  oninput={(e) =>
+                    (rdgParams[p.name] = Number((e.currentTarget as HTMLInputElement).value))}
+                />
+                <span class="slider-val">{fmt(rdgParams[p.name] ?? p.default)}</span>
+              </div>
+            {/if}
           {/each}
         {/if}
 
@@ -1035,6 +1202,194 @@
         <div class="sec sec-blue">
           <h4 class="sec-title">Interpretation</h4>
           <RichText text={ovResult.interpretation} />
+        </div>
+      {/if}
+    </div>
+  </div>
+
+{:else if section === "patterned"}
+  <p class="hint">
+    Build patterned data like <b>Minitab's Calc → Make Patterned Data</b>: a
+    simple numeric sequence, an arbitrary list of numbers, or text values —
+    with per-value and whole-sequence repetition.
+  </p>
+  <div class="tool-layout">
+    <div class="col-controls">
+      <div class="card">
+        <h4 class="sec-title">Controls</h4>
+        <label for="pat-kind">Pattern type</label>
+        <select id="pat-kind" bind:value={patKind}>
+          <option value="simple">Simple set of numbers</option>
+          <option value="arbitrary">Arbitrary set of numbers</option>
+          <option value="text">Text values</option>
+        </select>
+
+        {#if patKind === "simple"}
+          <label for="pat-start">From</label>
+          <input id="pat-start" type="number" step="any" bind:value={patStart} />
+          <label for="pat-end">To</label>
+          <input id="pat-end" type="number" step="any" bind:value={patEnd} />
+          <label for="pat-step">In steps of</label>
+          <input id="pat-step" type="number" step="any" bind:value={patStep} />
+        {:else}
+          <label for="pat-values">
+            {patKind === "arbitrary" ? "Values (comma-separated)" : "Text values (comma-separated)"}
+          </label>
+          <input id="pat-values" type="text" bind:value={patValues} />
+        {/if}
+
+        <label for="pat-each">Repeat each value</label>
+        <div class="slider-row">
+          <input id="pat-each" type="range" min="1" max="20" step="1" bind:value={patEach} />
+          <span class="slider-val">{patEach}</span>
+        </div>
+
+        <label for="pat-seq">Repeat whole sequence</label>
+        <div class="slider-row">
+          <input id="pat-seq" type="range" min="1" max="100" step="1" bind:value={patSeq} />
+          <span class="slider-val">{patSeq}</span>
+        </div>
+
+        <button class="calc-btn" onclick={doPatterned} disabled={patLoading}>
+          {patLoading ? "Generating…" : "Generate Pattern"}
+        </button>
+        {#if patError}
+          <div class="sec sec-error">{patError}</div>
+        {/if}
+      </div>
+    </div>
+
+    <div class="col-plot">
+      {#if patResult}
+        <div class="sec sec-blue">
+          <h4 class="sec-title">Summary</h4>
+          <RichText
+            text={`**Length:** ${patResult.summary.length} values · **Type:** ${patResult.summary.kind}\n\n**Syntax:** \`${patResult.syntax}\``}
+          />
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>C1</th></tr>
+            </thead>
+            <tbody>
+              {#each patResult.preview.rows as row, i (i)}
+                <tr><td>{row[0]}</td></tr>
+              {/each}
+            </tbody>
+          </table>
+        </div>
+        <div class="rdg-actions">
+          <button onclick={downloadPatCsv}>Download as CSV</button>
+          <button class="secondary" onclick={savePatAsDataset}>
+            Save as dataset
+          </button>
+        </div>
+        {#if patSavedId}
+          <div class="sec sec-teal" style="margin-top: 10px">
+            Saved as dataset <b>{patSavedId}</b>.
+            <button class="ghost small" onclick={() => currentPage.set("data")}>
+              Open Data page
+            </button>
+          </div>
+        {/if}
+      {:else}
+        <div class="sec sec-blue">
+          Configure the pattern and click "Generate Pattern".
+        </div>
+      {/if}
+    </div>
+  </div>
+
+{:else if section === "fit"}
+  <p class="hint">
+    <b>Distribution fitting</b> (like Minitab's Individual Distribution
+    Identification): fit candidate distributions to a dataset column, rank
+    them by the Anderson-Darling statistic, and inspect probability plots.
+    KS p-values are also reported.
+  </p>
+  <div class="tool-layout">
+    <div class="col-controls">
+      <div class="card">
+        <h4 class="sec-title">Data</h4>
+        <label for="fit-ds">Dataset</label>
+        <select id="fit-ds" value={fitDataset} onchange={selectFitDataset}>
+          {#each fitDatasets as d (d.id)}
+            <option value={d.id}>{d.name ?? d.id}</option>
+          {/each}
+        </select>
+        <label for="fit-col">Numeric column</label>
+        <select id="fit-col" bind:value={fitColumn}>
+          {#each fitColumns as c (c.name)}
+            <option value={c.name}>{c.name}</option>
+          {/each}
+        </select>
+
+        <h4 class="sec-title" style="margin-top: 16px">Candidate distributions</h4>
+        {#each catalog.fit.dists as d (d.id)}
+          <label class="check-row">
+            <input
+              type="checkbox"
+              checked={fitCandidates[d.id] ?? false}
+              onchange={() => toggleCandidate(d.id)}
+            />
+            <span>{d.name}</span>
+          </label>
+        {/each}
+
+        <button class="calc-btn" onclick={doFit} disabled={fitLoading}>
+          {fitLoading ? "Fitting…" : "Fit Distributions"}
+        </button>
+        {#if fitError}
+          <div class="sec sec-error">{fitError}</div>
+        {/if}
+      </div>
+    </div>
+
+    <div class="col-plot">
+      {#if fitResult}
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Rank</th>
+                <th>Distribution</th>
+                <th>Anderson-Darling</th>
+                <th>KS statistic</th>
+                <th>KS p-value</th>
+                <th>Fitted parameters</th>
+              </tr>
+            </thead>
+            <tbody>
+              {#each fitResult.results as r, i (r.id)}
+                <tr>
+                  <td>{i + 1}</td>
+                  <td><b>{r.name}</b></td>
+                  <td>{r.ad}</td>
+                  <td>{r.ks}</td>
+                  <td>{r.ks_p}</td>
+                  <td class="fit-params">
+                    {Object.entries(r.params).map(([k, v]) => `${k}=${v}`).join(", ")}
+                  </td>
+                </tr>
+              {/each}
+            </tbody>
+          </table>
+        </div>
+        <p class="hint">
+          Ranked by the Anderson-Darling statistic (smaller = better fit);
+          n = {fitResult.n}.
+        </p>
+        {#each fitResult.results.filter((r) => r.figure) as r (r.id)}
+          <FigureBlock
+            block={{ type: "figure", title: `${r.name} — Probability Plot`, plotly: r.figure! }}
+            cacheKey={"fit-" + r.id + fitDataset + fitColumn}
+          />
+        {/each}
+      {:else}
+        <div class="sec sec-blue">
+          Pick a dataset, a numeric column and at least one candidate, then
+          click "Fit Distributions".
         </div>
       {/if}
     </div>

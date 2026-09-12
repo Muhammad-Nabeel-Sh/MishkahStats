@@ -92,6 +92,99 @@ def test_probability_and_quantile():
         quantile("normal", {}, 0.0)
 
 
+def test_new_distributions_plot():
+    for dist_id in ["laplace", "loglogistic", "gumbel_min", "gumbel_max",
+                    "pareto", "triang"]:
+        res = plot_distribution(dist_id, {})
+        json.dumps(res)
+        assert res["figure"]["data"], dist_id
+        assert "table" in res and "figure_cdf" in res, dist_id
+
+
+def test_laplace_moments_match_scipy():
+    res = plot_distribution("laplace", {"mu": 1.0, "b": 2.0})
+    assert _metric(res, "Mean") == pytest.approx(1.0)
+    assert _metric(res, "Variance") == pytest.approx(8.0)
+
+
+def test_threshold_parameters():
+    res = plot_distribution("exponential", {"lam": 2.0, "theta": 1.5})
+    assert _metric(res, "Mean") == pytest.approx(2.0, abs=1e-3)
+    res = plot_distribution("weibull", {"k": 1.0, "lam": 2.0, "theta": 1.0})
+    # k=1 weibull ≈ exponential: mean = theta + lam
+    assert _metric(res, "Mean") == pytest.approx(3.0, abs=1e-3)
+    res = plot_distribution("lognormal", {"mu": 0.0, "sigma": 0.5, "theta": 2.0})
+    assert _metric(res, "Mean") == pytest.approx(2.0 + np.exp(0.25 / 2), abs=1e-3)
+    res = plot_distribution("gamma", {"k": 2.0, "scale": 2.0, "theta": 1.0})
+    assert _metric(res, "Mean") == pytest.approx(5.0, abs=1e-3)
+
+
+def test_rdg_new_generators():
+    for dist in ["Cauchy", "Logistic", "Discrete Uniform", "Laplace",
+                 "Loglogistic", "Smallest Extreme Value", "Largest Extreme Value",
+                 "Pareto", "Triangular"]:
+        res = generate(dist, {}, rows=30, cols=1, seed=42)
+        assert res["preview"]["rows"], dist
+
+
+def test_rdg_discrete_arbitrary():
+    res = generate("Discrete", {"values": "1, 2, 3", "probs": "0.2, 0.3, 0.5"},
+                   rows=50, cols=1, seed=42)
+    vals = [row[0] for row in res["preview"]["rows"]]
+    assert set(vals) <= {1.0, 2.0, 3.0}
+    with pytest.raises(ValueError):
+        generate("Discrete", {"values": "1, 2, 3", "probs": "0.2, 0.3"},
+                 rows=10, cols=1, seed=42)
+
+
+def test_rdg_threshold_generators():
+    res = generate("Exponential", {"lam": 10.0, "theta": 5.0},
+                   rows=200, cols=1, seed=42)
+    vals = [row[0] for row in res["preview"]["rows"]]
+    assert all(v >= 5.0 for v in vals)
+
+
+def test_patterned_generator():
+    from distributions import patterned
+
+    res = patterned("simple", start=1, end=5, step=1, repeat_each=2,
+                    repeat_sequence=2)
+    assert res["summary"]["length"] == 20
+    lines = res["csv"].splitlines()
+    assert lines[0] == "C1"
+    assert len(lines) == 21
+
+    res = patterned("arbitrary", values="10, 20, 30", repeat_sequence=2)
+    assert res["summary"]["length"] == 6
+
+    res = patterned("text", values="a, b", repeat_sequence=3)
+    assert res["summary"]["numeric"] is False
+    assert res["summary"]["length"] == 6
+
+    with pytest.raises(ValueError):
+        patterned("simple", start=5, end=1, step=1)
+    with pytest.raises(ValueError):
+        patterned("arbitrary", values="a, b")
+
+
+def test_fit_distributions():
+    from distributions import fit_distributions
+
+    rng = np.random.default_rng(42)
+    data = rng.normal(10.0, 2.0, 500).tolist()
+    res = fit_distributions(data)
+    assert res["n"] == 500
+    ranked = res["results"]
+    assert ranked[0]["id"] in ("normal", "laplace", "logistic")
+    assert "ad" in ranked[0] and "ks" in ranked[0] and "ks_p" in ranked[0]
+    assert "figure" in ranked[0]
+    assert "params" in ranked[0]
+    # exponential data should rank exponential highly
+    exp_data = rng.exponential(1.0, 500).tolist()
+    res2 = fit_distributions(exp_data, candidates=["exponential", "normal"])
+    assert res2["results"][0]["id"] == "exponential"
+
+
 def test_clt_simulator_runs_and_matches_theory():
     res = clt_sim("Bernoulli", {"p": 0.5}, n=30, reps=2000, bins=30,
                   show_normal=True, show_qq=True, seed=42)

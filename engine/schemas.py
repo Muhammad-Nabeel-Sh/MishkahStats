@@ -196,3 +196,20 @@ class GenerateRequest(BaseModel):
     clamp_max: float | None = None
     round_decimals: int | None = None
     force_int: bool = False
+
+
+class PatternedRequest(BaseModel):
+    kind: str = "simple"
+    values: str = ""
+    start: float = 1.0
+    end: float = 10.0
+    step: float = 1.0
+    repeat_each: int = 1
+    repeat_sequence: int = 1
+
+
+class FitRequest(BaseModel):
+    dataset_id: str = ""
+    column: str = ""
+    candidates: list[str] = Field(default_factory=list)
+    max_rows: int = 5000

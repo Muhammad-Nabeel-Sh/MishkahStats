@@ -1,23 +1,28 @@
 """Distribution explorer endpoints — port of the legacy Distributions mini-app."""
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 
 from distributions import (
     catalog,
     clt_sim,
+    fit_distributions,
     generate,
     generate_csv,
     overlay,
+    patterned,
     plot_distribution,
     probability,
     quantile,
     sampling,
 )
+from routers.deps import get_datasets
 from schemas import (
     CltRequest,
     DistributionPlotRequest,
+    FitRequest,
     GenerateRequest,
     OverlayRequest,
+    PatternedRequest,
     ProbabilityRequest,
     SamplingRequest,
 )
@@ -123,3 +128,33 @@ def distributions_generate_csv(body: GenerateRequest):
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     return {"csv": csv_text}
+
+
+@router.post("/api/distributions/patterned")
+def distributions_patterned(body: PatternedRequest):
+    try:
+        return patterned(
+            kind=body.kind,
+            values=body.values,
+            start=body.start,
+            end=body.end,
+            step=body.step,
+            repeat_each=body.repeat_each,
+            repeat_sequence=body.repeat_sequence,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@router.post("/api/distributions/fit")
+def distributions_fit(body: FitRequest, datasets=Depends(get_datasets)):
+    try:
+        df = datasets.get_df(body.dataset_id, columns=[body.column],
+                             max_rows=body.max_rows)
+        data = df[body.column].tolist()
+    except (KeyError, ValueError) as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    try:
+        return fit_distributions(data, body.candidates or None)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))

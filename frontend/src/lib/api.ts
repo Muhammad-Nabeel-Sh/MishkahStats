@@ -582,6 +582,7 @@ export interface DistributionsCatalog {
     dists: { name: string; discrete: boolean; params: DistributionParam[] }[];
     defaults: { rows: number; cols: number; seed: number };
   };
+  fit: { dists: { id: string; name: string }[] };
 }
 
 export async function getDistributionsCatalog(): Promise<DistributionsCatalog> {
@@ -727,4 +728,42 @@ export function generateCsv(body: {
   force_int: boolean;
 }): Promise<{ csv: string }> {
   return postJSON("/api/distributions/generate-csv", body);
+}
+
+export interface PatternedResult {
+  preview: { columns: string[]; rows: string[][] };
+  csv: string;
+  summary: { kind: string; length: number; numeric: boolean };
+  syntax: string;
+}
+
+export function generatePatterned(body: {
+  kind: string;
+  values: string;
+  start: number;
+  end: number;
+  step: number;
+  repeat_each: number;
+  repeat_sequence: number;
+}): Promise<PatternedResult> {
+  return postJSON("/api/distributions/patterned", body);
+}
+
+export interface FitResultEntry {
+  id: string;
+  name: string;
+  params: Record<string, number>;
+  ad: number;
+  ks: number;
+  ks_p: number;
+  figure?: { data: unknown[]; layout: Record<string, unknown> };
+}
+
+export function fitDistributions(body: {
+  dataset_id: string;
+  column: string;
+  candidates: string[];
+  max_rows?: number;
+}): Promise<{ results: FitResultEntry[]; n: number }> {
+  return postJSON("/api/distributions/fit", body);
 }
