@@ -7,6 +7,8 @@ calls, no I/O. The HTTP layer lives in ``routers/distributions.py``.
 
 from __future__ import annotations
 
+import re
+
 import numpy as np
 import plotly.graph_objects as go
 from scipy import stats as sp_stats
@@ -3174,7 +3176,103 @@ def generate_csv(
 # PATTERNED DATA GENERATOR (Minitab Calc → Make Patterned Data)
 # =====================================================================
 
-_PATTERN_MAX = 100_000
+_PATTERN_MAX = 500_000
+
+
+def _split_tokens(alphabet: str) -> list[str]:
+    parts = [p for p in re.split(r"[,;，]\s*|\s+", alphabet.strip()) if p]
+    if len(parts) == 1 and len(parts[0]) > 1:
+        return list(parts[0])
+    return parts
+
+
+def _parse_probs(probs: str, n_tokens: int) -> np.ndarray | None:
+    if not probs or not probs.strip():
+        return None
+    vals = [float(v) for v in re.split(r"[,;，]\s*|\s+", probs.strip()) if v]
+    if len(vals) != n_tokens:
+        raise ValueError("probabilities must match the number of tokens")
+    p = np.asarray(vals, dtype=float)
+    if p.sum() <= 0 or np.any(p < 0):
+        raise ValueError("probabilities must be non-negative and positive in sum")
+    return p / p.sum()
+
+
+def _format_sequence(core: str, case: str, separator: int,
+                     prefix: str, suffix: str) -> str:
+    if separator and separator > 0:
+        core = " ".join(core[i:i + separator]
+                        for i in range(0, len(core), separator))
+    if case == "upper":
+        core = core.upper()
+    elif case == "lower":
+        core = core.lower()
+    return prefix + core + suffix
+
+
+def _draw_tokens(rng, tokens, probs, length, gc_target, no_repeat):
+    """Draw `length` tokens honoring weights, optional GC target and the
+    no-consecutive-repeats constraint."""
+    if gc_target is not None:
+        gc_idx = [i for i, t in enumerate(tokens) if t.upper() in ("G", "C")]
+        at_idx = [i for i in range(len(tokens)) if i not in gc_idx]
+        if not gc_idx or not at_idx:
+            raise ValueError("GC target requires an alphabet with G/C and non-G/C tokens")
+        gc_p = np.asarray([probs[i] for i in gc_idx])
+        at_p = np.asarray([probs[i] for i in at_idx])
+        gc_p = gc_p / gc_p.sum()
+        at_p = at_p / at_p.sum()
+        chars = []
+        prev = None
+        for _ in range(length):
+            use_gc = rng.random() < gc_target
+            pool = gc_idx if use_gc else at_idx
+            weights = gc_p if use_gc else at_p
+            for _ in range(100):
+                tok = tokens[int(rng.choice(pool, p=weights))]
+                if not (no_repeat and tok == prev):
+                    break
+            else:
+                raise ValueError("no_repeat is impossible with this alphabet/length")
+            chars.append(tok)
+            prev = tok
+        return "".join(chars)
+    chars = []
+    prev = None
+    for _ in range(length):
+        for _ in range(100):
+            tok = str(rng.choice(tokens, p=probs))
+            if not (no_repeat and tok == prev):
+                break
+        else:
+            raise ValueError("no_repeat requires an alphabet with ≥ 2 tokens")
+        chars.append(tok)
+        prev = tok
+    return "".join(chars)
+
+
+def _random_text_matrix(rng, tokens, probs, lengths, count, cols,
+                        gc_target, no_repeat, unique):
+    out = np.empty((count, cols), dtype=object)
+    for c in range(cols):
+        seen = set()
+        attempts = 0
+        for i in range(count):
+            core = _draw_tokens(rng, tokens, probs, int(lengths[i]),
+                                gc_target, no_repeat)
+            while unique and core in seen:
+                core = _draw_tokens(rng, tokens, probs, int(lengths[i]),
+                                    gc_target, no_repeat)
+                attempts += 1
+                if attempts > 200_000:
+                    raise ValueError(
+                        "cannot generate unique values — increase length or "
+                        "the alphabet size")
+            if unique:
+                attempts = 0
+                seen.add(core)
+            out[i, c] = core
+    return out
 
 
 def patterned(
@@ -3185,11 +3283,35 @@ def patterned(
     step: float = 1.0,
     repeat_each: int = 1,
     repeat_sequence: int = 1,
+    groups: int = 1,
+    shuffle: bool = False,
+    seed: int | None = None,
+    alphabet: str = "ATCG",
+    length_min: int = 10,
+    length_max: int = 10,
+    count: int = 20,
+    cols: int = 1,
+    probs: str = "",
+    gc_target: float | None = None,
+    no_repeat: bool = False,
+    unique: bool = False,
+    case: str = "as-is",
+    separator: int = 0,
+    prefix: str = "",
+    suffix: str = "",
 ) -> dict:
-    """Generate a patterned column: simple numeric sequence, arbitrary
-    numeric set, or text values."""
+    """Generate patterned data: simple numeric sequences, arbitrary numeric
+    sets, text values, or random text sequences (e.g. DNA) with token
+    weights, GC targeting, variable length, multiple columns, uniqueness and
+    formatting — optionally shuffled and repeated per group."""
     if repeat_each < 1 or repeat_sequence < 1:
         raise ValueError("repeat values must be ≥ 1")
+    if groups < 1:
+        raise ValueError("groups must be ≥ 1")
+
+    composition = None
+    composition_figure = None
+
     if kind == "simple":
         if step == 0:
             raise ValueError("step must be non-zero")
@@ -3197,55 +3319,174 @@ def patterned(
         if len(seq) == 0:
             raise ValueError("empty sequence — check start/end/step")
         seq = np.repeat(seq, repeat_each)
-        data = np.tile(seq, repeat_sequence)
+        base = np.tile(seq, repeat_sequence)
         numeric = True
+        columns = {"C1": base}
+        data_len = len(base)
+    elif kind == "random_text":
+        if count < 1:
+            raise ValueError("count must be ≥ 1")
+        if cols < 1 or cols > 10:
+            raise ValueError("columns must be between 1 and 10")
+        if length_min < 1 or length_max < length_min or length_max > 1000:
+            raise ValueError("invalid length range (1 ≤ min ≤ max ≤ 1000)")
+        if gc_target is not None and not 0 <= gc_target <= 1:
+            raise ValueError("gc_target must be between 0 and 1")
+        if separator < 0 or separator > 10:
+            raise ValueError("separator must be between 0 and 10")
+        if case not in ("as-is", "upper", "lower"):
+            raise ValueError("case must be as-is, upper or lower")
+        tokens = _split_tokens(alphabet)
+        if not tokens:
+            raise ValueError("provide at least one token in the alphabet")
+        p = _parse_probs(probs, len(tokens))
+        weights = p if p is not None else np.full(len(tokens), 1 / len(tokens))
+        rng = np.random.default_rng(seed)
+        lengths = rng.integers(length_min, length_max + 1, size=count)
+        matrix = _random_text_matrix(rng, tokens, weights, lengths, count, cols,
+                                     gc_target, no_repeat, unique)
+        # composition stats from the raw (pre-tiling) draws; only defined for
+        # single-character tokens.
+        if all(len(t) == 1 for t in tokens):
+            counts: dict[str, int] = {}
+            for c in range(cols):
+                for i in range(count):
+                    for ch in str(matrix[i, c]):
+                        counts[ch] = counts.get(ch, 0) + 1
+            total_draws = int(lengths.sum()) * cols
+            observed = [int(counts.get(t, 0)) for t in tokens]
+            expected = [round(float(weights[i]) * total_draws, 2)
+                        for i in range(len(tokens))]
+            composition = {
+                "tokens": list(tokens),
+                "observed": observed,
+                "expected": expected,
+                "draws": total_draws,
+            }
+            fig = go.Figure()
+            fig.add_trace(go.Bar(x=list(tokens), y=observed, name="Observed",
+                                 marker_color=BLUE))
+            fig.add_trace(go.Bar(x=list(tokens), y=expected, name="Expected",
+                                 marker_color=RED, opacity=0.7))
+            fig.update_layout(
+                template="plotly_dark",
+                height=280,
+                margin=dict(l=10, r=10, t=10, b=10),
+                barmode="group",
+                xaxis_title="Token",
+                yaxis_title="Count",
+            )
+            composition_figure = _fig(fig)
+        matrix = np.repeat(matrix, repeat_each, axis=0)
+        matrix = np.tile(matrix, (repeat_sequence, 1))
+        if shuffle:
+            rng.shuffle(matrix)
+        if groups > 1:
+            per_group = matrix.shape[0]
+            matrix = np.tile(matrix, (groups, 1))
+            group_col = np.repeat(np.arange(1, groups + 1), per_group)
+            columns = {f"C{i + 1}": matrix[:, i] for i in range(cols)}
+            columns["Group"] = group_col
+        else:
+            columns = {f"C{i + 1}": matrix[:, i] for i in range(cols)}
+        data_len = matrix.shape[0]
+        numeric = False
+        # formatting per cell
+        for key, col in columns.items():
+            if key == "Group":
+                continue
+            columns[key] = np.array(
+                [_format_sequence(str(v), case, separator, prefix, suffix)
+                 for v in col],
+                dtype=object,
+            )
     else:
         parts = [v.strip() for v in values.split(",") if v.strip()]
         if not parts:
             raise ValueError("provide at least one value")
         if kind == "arbitrary":
             try:
-                base = np.array([float(v) for v in parts])
+                arr = np.array([float(v) for v in parts])
                 numeric = True
             except ValueError:
                 raise ValueError("arbitrary values must be numeric")
         else:  # text
-            base = np.array(parts)
+            arr = np.array(parts)
             numeric = False
-        base = np.repeat(base, repeat_each)
-        data = np.tile(base, repeat_sequence)
-    if len(data) > _PATTERN_MAX:
-        raise ValueError(f"pattern length {len(data)} exceeds {_PATTERN_MAX}")
+        arr = np.repeat(arr, repeat_each)
+        base = np.tile(arr, repeat_sequence)
+        if shuffle:
+            rng = np.random.default_rng(seed)
+            base = base.copy()
+            rng.shuffle(base)
+        if groups > 1:
+            data = np.tile(base, groups)
+            group_col = np.repeat(np.arange(1, groups + 1), len(base))
+            columns = {"C1": data, "Group": group_col}
+            data_len = len(data)
+        else:
+            columns = {"C1": base}
+            data_len = len(base)
 
-    preview_rows = min(100, len(data))
+    if data_len > _PATTERN_MAX:
+        raise ValueError(f"pattern length {data_len} exceeds {_PATTERN_MAX}")
+
+    preview_rows = min(100, data_len)
     import csv as _csv
     import io
 
     buf = io.StringIO()
     writer = _csv.writer(buf)
-    writer.writerow(["C1"])
-    for v in data:
-        writer.writerow([str(v)])
+    writer.writerow(list(columns.keys()))
+    for i in range(data_len):
+        writer.writerow([str(columns[c][i]) for c in columns])
     csv_text = buf.getvalue()
+
+    if kind == "simple":
+        syntax = (
+            f"SET C1 = {start} : {end} / {step} (each {repeat_each}, "
+            f"sequence {repeat_sequence})."
+        )
+    elif kind == "random_text":
+        opts = [f"alphabet='{alphabet}'", f"length={length_min}:{length_max}",
+                f"n={count}", f"cols={cols}", f"seed={seed}"]
+        if p is not None:
+            opts.append(f"probs='{probs}'")
+        if gc_target is not None:
+            opts.append(f"gc={gc_target}")
+        if no_repeat:
+            opts.append("no_repeat")
+        if unique:
+            opts.append("unique")
+        syntax = f"SET C1..C{cols} = RANDOM_TEXT({', '.join(opts)})."
+    else:
+        syntax = (
+            f"SET C1 = ({', '.join(parts)})(each {repeat_each}, "
+            f"sequence {repeat_sequence})."
+        )
+    if shuffle:
+        syntax += f" SHUFFLED(seed={seed})."
+    if groups > 1:
+        syntax += f" GROUP(1:{groups})."
 
     return {
         "preview": {
-            "columns": ["C1"],
-            "rows": [[str(v)] for v in data[:preview_rows]],
+            "columns": list(columns.keys()),
+            "rows": [[str(columns[c][i]) for c in columns]
+                     for i in range(preview_rows)],
         },
         "csv": csv_text,
         "summary": {
             "kind": kind,
-            "length": len(data),
+            "length": data_len,
             "numeric": bool(numeric),
+            "groups": groups,
+            "shuffled": bool(shuffle),
+            "cols": cols if kind == "random_text" else 1,
         },
-        "syntax": (
-            f"SET C1 = {start} : {end} / {step} (each {repeat_each}, "
-            f"sequence {repeat_sequence})."
-            if kind == "simple"
-            else f"SET C1 = ({', '.join(parts)})(each {repeat_each}, "
-            f"sequence {repeat_sequence})."
-        ),
+        "composition": composition,
+        "composition_figure": composition_figure,
+        "syntax": syntax,
     }
 
 

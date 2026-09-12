@@ -141,6 +141,22 @@ def distributions_patterned(body: PatternedRequest):
             step=body.step,
             repeat_each=body.repeat_each,
             repeat_sequence=body.repeat_sequence,
+            groups=body.groups,
+            shuffle=body.shuffle,
+            seed=body.seed,
+            alphabet=body.alphabet,
+            length_min=body.length_min,
+            length_max=body.length_max,
+            count=body.count,
+            cols=body.cols,
+            probs=body.probs,
+            gc_target=body.gc_target,
+            no_repeat=body.no_repeat,
+            unique=body.unique,
+            case=body.case,
+            separator=body.separator,
+            prefix=body.prefix,
+            suffix=body.suffix,
         )
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))

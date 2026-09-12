@@ -429,13 +429,30 @@
   }
 
   // ── Patterned Data ──────────────────────────────────────────────────────
-  let patKind = $state<"simple" | "arbitrary" | "text">("simple");
+  let patKind = $state<"simple" | "arbitrary" | "text" | "random_text">("simple");
   let patValues = $state("1, 2, 3");
   let patStart = $state(1);
   let patEnd = $state(10);
   let patStep = $state(1);
   let patEach = $state(1);
   let patSeq = $state(1);
+  let patGroups = $state(1);
+  let patShuffle = $state(false);
+  let patSeed = $state(42);
+  let patAlphabet = $state("ATCG");
+  let patProbs = $state("");
+  let patLenMin = $state(10);
+  let patLenMax = $state(10);
+  let patCount = $state(20);
+  let patCols = $state(1);
+  let patGc = $state(false);
+  let patGcVal = $state(0.5);
+  let patNoRepeat = $state(false);
+  let patUnique = $state(false);
+  let patCase = $state<"as-is" | "upper" | "lower">("as-is");
+  let patSeparator = $state(0);
+  let patPrefix = $state("");
+  let patSuffix = $state("");
   let patResult = $state<PatternedResult | null>(null);
   let patLoading = $state(false);
   let patError = $state("");
@@ -452,6 +469,22 @@
         step: patStep,
         repeat_each: patEach,
         repeat_sequence: patSeq,
+        groups: patGroups,
+        shuffle: patShuffle,
+        seed: patShuffle ? patSeed : patKind === "random_text" ? patSeed : null,
+        alphabet: patAlphabet,
+        length_min: patLenMin,
+        length_max: patLenMax,
+        count: patCount,
+        cols: patCols,
+        probs: patProbs,
+        gc_target: patGc ? patGcVal : null,
+        no_repeat: patNoRepeat,
+        unique: patUnique,
+        case: patCase,
+        separator: patSeparator,
+        prefix: patPrefix,
+        suffix: patSuffix,
       });
     } catch (e) {
       patError = String(e);
@@ -1210,8 +1243,9 @@
 {:else if section === "patterned"}
   <p class="hint">
     Build patterned data like <b>Minitab's Calc → Make Patterned Data</b>: a
-    simple numeric sequence, an arbitrary list of numbers, or text values —
-    with per-value and whole-sequence repetition.
+    simple numeric sequence, an arbitrary list of numbers, text values, or
+    random text sequences (e.g. DNA) — with per-value and whole-sequence
+    repetition, optional shuffling, and a group column for repeated designs.
   </p>
   <div class="tool-layout">
     <div class="col-controls">
@@ -1222,6 +1256,7 @@
           <option value="simple">Simple set of numbers</option>
           <option value="arbitrary">Arbitrary set of numbers</option>
           <option value="text">Text values</option>
+          <option value="random_text">Random text sequences (e.g. DNA)</option>
         </select>
 
         {#if patKind === "simple"}
@@ -1231,6 +1266,62 @@
           <input id="pat-end" type="number" step="any" bind:value={patEnd} />
           <label for="pat-step">In steps of</label>
           <input id="pat-step" type="number" step="any" bind:value={patStep} />
+        {:else if patKind === "random_text"}
+          <label for="pat-alphabet">
+            Alphabet (tokens separated by commas/spaces, or plain characters)
+          </label>
+          <input id="pat-alphabet" type="text" bind:value={patAlphabet} />
+          <label for="pat-probs">
+            Token probabilities (optional, comma-separated — must match tokens)
+          </label>
+          <input id="pat-probs" type="text" bind:value={patProbs} />
+
+          <h4 class="sec-title" style="margin-top: 14px">Sequences</h4>
+          <label for="pat-lenmin">Minimum characters per sequence</label>
+          <input id="pat-lenmin" type="number" min="1" max="1000" step="1" bind:value={patLenMin} />
+          <label for="pat-lenmax">Maximum characters per sequence</label>
+          <input id="pat-lenmax" type="number" min="1" max="1000" step="1" bind:value={patLenMax} />
+          <label for="pat-count">Number of sequences</label>
+          <input id="pat-count" type="number" min="1" max="100000" step="1" bind:value={patCount} />
+          <label for="pat-cols">Number of columns</label>
+          <input id="pat-cols" type="number" min="1" max="10" step="1" bind:value={patCols} />
+
+          <h4 class="sec-title" style="margin-top: 14px">Constraints</h4>
+          <label class="check-row">
+            <input type="checkbox" bind:checked={patGc} />
+            <span>Target GC content</span>
+          </label>
+          {#if patGc}
+            <label for="pat-gc">GC proportion (0–1)</label>
+            <div class="slider-row">
+              <input id="pat-gc" type="range" min="0" max="1" step="0.01" bind:value={patGcVal} />
+              <span class="slider-val">{patGcVal}</span>
+            </div>
+          {/if}
+          <label class="check-row">
+            <input type="checkbox" bind:checked={patNoRepeat} />
+            <span>No consecutive repeats</span>
+          </label>
+          <label class="check-row">
+            <input type="checkbox" bind:checked={patUnique} />
+            <span>Unique sequences only</span>
+          </label>
+
+          <h4 class="sec-title" style="margin-top: 14px">Formatting</h4>
+          <label for="pat-case">Case</label>
+          <select id="pat-case" bind:value={patCase}>
+            <option value="as-is">As typed</option>
+            <option value="upper">UPPERCASE</option>
+            <option value="lower">lowercase</option>
+          </select>
+          <label for="pat-sep">Separator every N characters (0 = none)</label>
+          <input id="pat-sep" type="number" min="0" max="10" step="1" bind:value={patSeparator} />
+          <label for="pat-prefix">Prefix</label>
+          <input id="pat-prefix" type="text" bind:value={patPrefix} />
+          <label for="pat-suffix">Suffix</label>
+          <input id="pat-suffix" type="text" bind:value={patSuffix} />
+          <label for="pat-seed">Seed Value</label>
+          <input id="pat-seed" type="number" min="0" max="999999" step="1" bind:value={patSeed} />
         {:else}
           <label for="pat-values">
             {patKind === "arbitrary" ? "Values (comma-separated)" : "Text values (comma-separated)"}
@@ -1239,16 +1330,43 @@
         {/if}
 
         <label for="pat-each">Repeat each value</label>
-        <div class="slider-row">
-          <input id="pat-each" type="range" min="1" max="20" step="1" bind:value={patEach} />
-          <span class="slider-val">{patEach}</span>
-        </div>
+        <input
+          id="pat-each"
+          type="number"
+          min="1"
+          max="10000"
+          step="1"
+          bind:value={patEach}
+        />
 
         <label for="pat-seq">Repeat whole sequence</label>
-        <div class="slider-row">
-          <input id="pat-seq" type="range" min="1" max="100" step="1" bind:value={patSeq} />
-          <span class="slider-val">{patSeq}</span>
-        </div>
+        <input
+          id="pat-seq"
+          type="number"
+          min="1"
+          max="10000"
+          step="1"
+          bind:value={patSeq}
+        />
+
+        <label for="pat-groups">Number of groups</label>
+        <input
+          id="pat-groups"
+          type="number"
+          min="1"
+          max="100"
+          step="1"
+          bind:value={patGroups}
+        />
+
+        <label class="check-row">
+          <input type="checkbox" bind:checked={patShuffle} />
+          <span>Shuffle values randomly</span>
+        </label>
+        {#if patShuffle && patKind !== "random_text"}
+          <label for="pat-shuffle-seed">Seed Value</label>
+          <input id="pat-shuffle-seed" type="number" min="0" max="999999" step="1" bind:value={patSeed} />
+        {/if}
 
         <button class="calc-btn" onclick={doPatterned} disabled={patLoading}>
           {patLoading ? "Generating…" : "Generate Pattern"}
@@ -1264,21 +1382,62 @@
         <div class="sec sec-blue">
           <h4 class="sec-title">Summary</h4>
           <RichText
-            text={`**Length:** ${patResult.summary.length} values · **Type:** ${patResult.summary.kind}\n\n**Syntax:** \`${patResult.syntax}\``}
+            text={`**Length:** ${patResult.summary.length} values · **Type:** ${patResult.summary.kind}${patResult.summary.groups > 1 ? ` · **Groups:** ${patResult.summary.groups}` : ""}${patResult.summary.shuffled ? " · **Shuffled**" : ""}\n\n**Syntax:** \`${patResult.syntax}\``}
           />
         </div>
         <div class="table-wrap">
           <table>
             <thead>
-              <tr><th>C1</th></tr>
+              <tr>
+                {#each patResult.preview.columns as c (c)}
+                  <th>{c}</th>
+                {/each}
+              </tr>
             </thead>
             <tbody>
               {#each patResult.preview.rows as row, i (i)}
-                <tr><td>{row[0]}</td></tr>
+                <tr>
+                  {#each row as cell, j (j)}
+                    <td>{cell}</td>
+                  {/each}
+                </tr>
               {/each}
             </tbody>
           </table>
         </div>
+        {#if patResult.composition}
+          <h4 class="sec-title" style="margin-top: 14px">Composition summary</h4>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Token</th>
+                  <th>Observed</th>
+                  <th>Expected</th>
+                </tr>
+              </thead>
+              <tbody>
+                {#each patResult.composition.tokens as t, i (t)}
+                  <tr>
+                    <td><b>{t}</b></td>
+                    <td>{patResult.composition.observed[i]}</td>
+                    <td>{patResult.composition.expected[i]}</td>
+                  </tr>
+                {/each}
+              </tbody>
+            </table>
+          </div>
+          {#if patResult.composition_figure}
+            <FigureBlock
+              block={{
+                type: "figure",
+                title: `Observed vs Expected (${patResult.composition.draws} draws)`,
+                plotly: patResult.composition_figure,
+              }}
+              cacheKey={"pat-comp-" + patResult.summary.length + patSeed}
+            />
+          {/if}
+        {/if}
         <div class="rdg-actions">
           <button onclick={downloadPatCsv}>Download as CSV</button>
           <button class="secondary" onclick={savePatAsDataset}>

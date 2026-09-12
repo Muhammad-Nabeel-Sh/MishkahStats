@@ -167,6 +167,123 @@ def test_patterned_generator():
         patterned("arbitrary", values="a, b")
 
 
+def test_patterned_shuffle_and_groups():
+    from distributions import patterned
+
+    res = patterned("simple", start=1, end=10, step=1, shuffle=True, seed=42)
+    assert res["summary"]["shuffled"] is True
+    vals = [r[0] for r in res["preview"]["rows"]]
+    assert vals != [str(v) for v in range(1, 11)]
+    assert sorted(map(float, vals)) == [float(v) for v in range(1, 11)]
+    # same seed → same order
+    res2 = patterned("simple", start=1, end=10, step=1, shuffle=True, seed=42)
+    assert res2["preview"]["rows"] == res["preview"]["rows"]
+
+    res = patterned("arbitrary", values="1, 2, 3", groups=3, repeat_sequence=2)
+    assert res["summary"]["groups"] == 3
+    assert res["summary"]["length"] == 18
+    assert res["preview"]["columns"] == ["C1", "Group"]
+    lines = res["csv"].splitlines()
+    assert lines[0] == "C1,Group"
+    groups_col = [line.split(",")[1] for line in lines[1:]]
+    assert set(groups_col) == {"1", "2", "3"}
+    assert groups_col == sorted(groups_col)  # contiguous blocks
+
+
+def test_patterned_random_text():
+    from distributions import patterned
+
+    res = patterned("random_text", alphabet="ATCG", length_min=50, length_max=50,
+                    count=10, seed=42)
+    assert res["summary"]["kind"] == "random_text"
+    assert res["summary"]["numeric"] is False
+    assert res["summary"]["length"] == 10
+    seqs = [r[0] for r in res["preview"]["rows"]]
+    assert all(len(s) == 50 for s in seqs)
+    assert all(set(s) <= {"A", "T", "C", "G"} for s in seqs)
+    # reproducibility with fixed seed
+    res2 = patterned("random_text", alphabet="ATCG", length_min=50, length_max=50,
+                     count=10, seed=42)
+    assert res2["preview"]["rows"] == res["preview"]["rows"]
+    # comma-separated multi-char tokens work too
+    res3 = patterned("random_text", alphabet="AA, BB, CC", length_min=3,
+                     length_max=3, count=5, seed=1)
+    for s in (r[0] for r in res3["preview"]["rows"]):
+        assert all(tok in {"AA", "BB", "CC"} for tok in [s[i:i+2] for i in range(0, len(s), 2)])
+    # groups work on top of random text
+    res4 = patterned("random_text", alphabet="ATCG", length_min=5, length_max=5,
+                     count=3, groups=2, seed=7)
+    assert res4["summary"]["groups"] == 2
+    assert res4["summary"]["length"] == 6
+
+
+def test_random_text_token_probabilities():
+    from distributions import patterned
+
+    res = patterned("random_text", alphabet="A, C", probs="1, 0",
+                    length_min=20, length_max=20, count=5, seed=42)
+    for s in (r[0] for r in res["preview"]["rows"]):
+        assert set(s) == {"A"}
+    with pytest.raises(ValueError):
+        patterned("random_text", alphabet="A, C", probs="0.5",
+                  length_min=5, length_max=5, count=2)
+
+
+def test_random_text_variable_length_and_no_repeat():
+    from distributions import patterned
+
+    res = patterned("random_text", alphabet="A, C", length_min=5, length_max=9,
+                    count=50, seed=42)
+    lengths = {len(r[0]) for r in res["preview"]["rows"]}
+    assert 5 <= min(lengths) and max(lengths) <= 9
+
+    res = patterned("random_text", alphabet="A, C", length_min=40, length_max=40,
+                    count=10, no_repeat=True, seed=42)
+    for s in (r[0] for r in res["preview"]["rows"]):
+        assert "AA" not in s and "CC" not in s
+
+
+def test_random_text_columns_and_unique():
+    from distributions import patterned
+
+    res = patterned("random_text", alphabet="A, C", length_min=8, length_max=8,
+                    count=6, cols=2, seed=42)
+    assert res["summary"]["cols"] == 2
+    assert res["preview"]["columns"] == ["C1", "C2"]
+    assert res["csv"].splitlines()[0] == "C1,C2"
+
+    res = patterned("random_text", alphabet="A, C", length_min=3, length_max=3,
+                    count=6, unique=True, seed=42)
+    seqs = [r[0] for r in res["preview"]["rows"]]
+    assert len(set(seqs)) == 6
+
+
+def test_random_text_gc_and_formatting():
+    from distributions import patterned
+
+    res = patterned("random_text", alphabet="ATCG", length_min=60, length_max=60,
+                    count=5, gc_target=1.0, seed=42)
+    for s in (r[0] for r in res["preview"]["rows"]):
+        assert set(s) <= {"G", "C"}
+
+    res = patterned("random_text", alphabet="atcg", length_min=4, length_max=4,
+                    count=2, case="upper", separator=2, prefix="ID-",
+                    suffix="-X", seed=42)
+    s = res["preview"]["rows"][0][0]
+    assert s.startswith("ID-") and s.endswith("-X")
+    core = s[3:-2]
+    assert core == core.upper()
+    assert " " in core and len(core.replace(" ", "")) == 4
+
+    res = patterned("random_text", alphabet="ATCG", length_min=8, length_max=8,
+                    count=4, seed=42)
+    comp = res["composition"]
+    assert comp["tokens"] == ["A", "T", "C", "G"]
+    assert sum(comp["observed"]) == 32
+    assert sum(comp["expected"]) == pytest.approx(32, abs=0.01)
+    assert res["composition_figure"]["data"]
+
+
 def test_fit_distributions():
     from distributions import fit_distributions
 

@@ -733,7 +733,21 @@ export function generateCsv(body: {
 export interface PatternedResult {
   preview: { columns: string[]; rows: string[][] };
   csv: string;
-  summary: { kind: string; length: number; numeric: boolean };
+  summary: {
+    kind: string;
+    length: number;
+    numeric: boolean;
+    groups: number;
+    shuffled: boolean;
+    cols: number;
+  };
+  composition: {
+    tokens: string[];
+    observed: number[];
+    expected: number[];
+    draws: number;
+  } | null;
+  composition_figure: { data: unknown[]; layout: Record<string, unknown> } | null;
   syntax: string;
 }
 
@@ -745,6 +759,22 @@ export function generatePatterned(body: {
   step: number;
   repeat_each: number;
   repeat_sequence: number;
+  groups: number;
+  shuffle: boolean;
+  seed: number | null;
+  alphabet: string;
+  length_min: number;
+  length_max: number;
+  count: number;
+  cols: number;
+  probs: string;
+  gc_target: number | null;
+  no_repeat: boolean;
+  unique: boolean;
+  case: string;
+  separator: number;
+  prefix: string;
+  suffix: string;
 }): Promise<PatternedResult> {
   return postJSON("/api/distributions/patterned", body);
 }

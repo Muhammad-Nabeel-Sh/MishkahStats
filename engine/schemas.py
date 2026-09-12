@@ -206,6 +206,22 @@ class PatternedRequest(BaseModel):
     step: float = 1.0
     repeat_each: int = 1
     repeat_sequence: int = 1
+    groups: int = 1
+    shuffle: bool = False
+    seed: int | None = None
+    alphabet: str = "ATCG"
+    length_min: int = 10
+    length_max: int = 10
+    count: int = 20
+    cols: int = 1
+    probs: str = ""
+    gc_target: float | None = None
+    no_repeat: bool = False
+    unique: bool = False
+    case: str = "as-is"
+    separator: int = 0
+    prefix: str = ""
+    suffix: str = ""
 
 
 class FitRequest(BaseModel):
