@@ -96,6 +96,47 @@ def test_registry_details_ids_exist_in_registry():
         + ", ".join(sorted(set(REGISTRY_DETAILS) - set(titles))))
 
 
+def test_every_definition_has_recommended_checks():
+    checks = json.loads(
+        (DATA_DIR / "recommended_checks.json").read_text(encoding="utf-8"))
+    missing = [
+        d["name"] for d in _load_definitions()
+        if not checks.get(d["name"])
+    ]
+    assert not missing, (
+        "definitions without recommended assumption checks: "
+        + ", ".join(missing))
+
+
+def test_recommended_checks_have_valid_shape():
+    checks = json.loads(
+        (DATA_DIR / "recommended_checks.json").read_text(encoding="utf-8"))
+    assert checks, "recommended_checks.json is empty"
+    for name, entries in checks.items():
+        assert isinstance(entries, list) and entries, f"'{name}' has no checks"
+        for entry in entries:
+            assert isinstance(entry, list) and len(entry) == 3, (
+                f"'{name}' check entry must be [diag, cat, desc]: {entry!r}")
+            assert all(str(x).strip() for x in entry), (
+                f"'{name}' has a blank check field: {entry!r}")
+
+
+def test_check_display_names_resolve_to_live_tests():
+    from analyzer import TEST_REGISTRY
+    from finder import _CHECK_TO_TEST_ID
+
+    checks = json.loads(
+        (DATA_DIR / "recommended_checks.json").read_text(encoding="utf-8"))
+    unknown = {
+        _CHECK_TO_TEST_ID[diag]
+        for entries in checks.values()
+        for diag, _cat, _desc in entries
+        if diag in _CHECK_TO_TEST_ID and _CHECK_TO_TEST_ID[diag] not in TEST_REGISTRY
+    }
+    assert not unknown, (
+        "check ids not in TEST_REGISTRY: " + ", ".join(sorted(unknown)))
+
+
 def test_registry_entries_are_structurally_valid():
     from analyzer import TEST_REGISTRY
 

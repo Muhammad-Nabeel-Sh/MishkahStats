@@ -641,5 +641,472 @@
       "Influence Diagnostics",
       "Identifies influential observations affecting model fit"
     ]
+  ],
+  "One-sample Proportion Test (Binomial Test)": [
+    [
+      "Random Sampling",
+      "Design Checks",
+      "Observations are independent and randomly sampled"
+    ],
+    [
+      "Sample Size Adequacy",
+      "Sample Size Checks",
+      "Ensure np ≥ 5 and n(1 − p) ≥ 5 for the normal approximation"
+    ]
+  ],
+  "Binomial Test": [
+    [
+      "Random Sampling",
+      "Design Checks",
+      "Trials are independent with a constant success probability"
+    ],
+    [
+      "Sample Size Adequacy",
+      "Sample Size Checks",
+      "Enough trials to detect the effect size of interest"
+    ]
+  ],
+  "Chi-Square Goodness-of-Fit Test": [
+    [
+      "Expected Frequencies",
+      "Sample Size Checks",
+      "Expected count ≥ 5 in most cells (≥ 1 in all) for a valid chi-square approximation"
+    ],
+    [
+      "Random Sampling",
+      "Design Checks",
+      "Observations are independent and randomly sampled"
+    ]
+  ],
+  "Multinomial Test": [
+    [
+      "Expected Frequencies",
+      "Sample Size Checks",
+      "Expected counts large enough (≥ 5) in each category"
+    ],
+    [
+      "Random Sampling",
+      "Design Checks",
+      "Categories are mutually exclusive and observations independent"
+    ]
+  ],
+  "Runs Test for Randomness": [
+    [
+      "von Neumann Ratio Test",
+      "Autocorrelation Tests",
+      "Checks sequence randomness via successive differences"
+    ],
+    [
+      "Ljung-Box Test",
+      "Autocorrelation Tests",
+      "Detects serial autocorrelation at several lags"
+    ]
+  ],
+  "Poisson Goodness-of-Fit Test": [
+    [
+      "Dispersion Check",
+      "Goodness-of-Fit Checks",
+      "Verify variance ≈ mean (no overdispersion) before fitting a Poisson model"
+    ],
+    [
+      "IQR-Based Outlier Detection",
+      "Outlier Detection Tests",
+      "Large counts can distort the fitted rate"
+    ]
+  ],
+  "Mann-Whitney U Test": [
+    [
+      "Two-Sample Kolmogorov-Smirnov Test",
+      "Distribution Shape Checks",
+      "Verifies the two samples have similar distribution shapes"
+    ],
+    [
+      "Levene's Test",
+      "Homogeneity of Variance Tests",
+      "Checks dispersion similarity, since U tests a location shift"
+    ]
+  ],
+  "Permutation MANOVA or Non-Parametric MANOVA": [
+    [
+      "Mahalanobis Distance",
+      "Outlier Detection Tests",
+      "Detects multivariate outliers that distort permutations"
+    ],
+    [
+      "Dispersion Homogeneity",
+      "Homogeneity of Variance Tests",
+      "Groups need similar multivariate dispersion (PERMDISP)"
+    ]
+  ],
+  "Spearman Rank Correlation": [
+    [
+      "Monotonicity Check",
+      "Monotonicity Checks",
+      "Inspect the scatter plot for a monotonic (not necessarily linear) trend"
+    ],
+    [
+      "IQR-Based Outlier Detection",
+      "Outlier Detection Tests",
+      "Extreme values can distort the ranks"
+    ]
+  ],
+  "Kendall's Tau-b": [
+    [
+      "Monotonicity Check",
+      "Monotonicity Checks",
+      "Inspect the scatter plot for a monotonic trend"
+    ],
+    [
+      "IQR-Based Outlier Detection",
+      "Outlier Detection Tests",
+      "Outliers can affect rank agreement"
+    ]
+  ],
+  "Sensitivity & Specificity Analysis": [
+    [
+      "Gold Standard Verification",
+      "Design Checks",
+      "The reference (gold) standard must be independent of the index test"
+    ],
+    [
+      "Sample Size Adequacy",
+      "Sample Size Checks",
+      "Enough diseased and non-diseased subjects for stable estimates"
+    ]
+  ],
+  "ROC Curve Analysis": [
+    [
+      "Sample Size Adequacy",
+      "Sample Size Checks",
+      "Sufficient cases and controls for a stable curve"
+    ],
+    [
+      "IQR-Based Outlier Detection",
+      "Outlier Detection Tests",
+      "Extreme scores can distort the curve"
+    ]
+  ],
+  "Likelihood Ratio Analysis": [
+    [
+      "Independence",
+      "Design Checks",
+      "Test results and disease status must be sampled independently"
+    ],
+    [
+      "Sample Size Adequacy",
+      "Sample Size Checks",
+      "Adequate cases in each cell to avoid unstable ratios"
+    ]
+  ],
+  "Kaplan-Meier Survival Analysis": [
+    [
+      "Non-informative Censoring",
+      "Survival Assumption Checks",
+      "Censoring must be unrelated to prognosis"
+    ],
+    [
+      "IQR-Based Outlier Detection",
+      "Outlier Detection Tests",
+      "Extreme survival times can bias the tail of the curve"
+    ]
+  ],
+  "Log-Rank Test": [
+    [
+      "Proportional Hazards",
+      "Survival Assumption Checks",
+      "Verify hazards are roughly proportional (log-log survival plots)"
+    ],
+    [
+      "Non-informative Censoring",
+      "Survival Assumption Checks",
+      "Censoring must be unrelated to group membership"
+    ]
+  ],
+  "Cochran-Mantel-Haenszel Test": [
+    [
+      "Homogeneity of Odds Ratios",
+      "Design Checks",
+      "Odds ratios should be consistent across strata (Breslow-Day)"
+    ],
+    [
+      "Expected Frequencies",
+      "Sample Size Checks",
+      "Adequate counts in each stratum for stable estimates"
+    ]
+  ],
+  "Brunner-Munzel Test": [
+    [
+      "Independence",
+      "Design Checks",
+      "Observations are independent within and between groups"
+    ],
+    [
+      "Overlap Check",
+      "Distribution Shape Checks",
+      "Distributions should overlap enough for meaningful p-values"
+    ]
+  ],
+  "PCA": [
+    [
+      "Bartlett's Test of Sphericity",
+      "Structure Checks",
+      "Confirms the correlation matrix is not an identity matrix"
+    ],
+    [
+      "Sampling Adequacy",
+      "Structure Checks",
+      "KMO ≥ 0.6 suggests the data suit component extraction"
+    ],
+    [
+      "Mahalanobis Distance",
+      "Outlier Detection Tests",
+      "Detects multivariate outliers that distort components"
+    ]
+  ],
+  "Factor Analysis": [
+    [
+      "Bartlett's Test of Sphericity",
+      "Structure Checks",
+      "Confirms correlations are strong enough to extract factors"
+    ],
+    [
+      "Sampling Adequacy",
+      "Structure Checks",
+      "KMO ≥ 0.6 indicates adequate common variance"
+    ],
+    [
+      "IQR-Based Outlier Detection",
+      "Outlier Detection Tests",
+      "Outliers can create spurious factors"
+    ]
+  ],
+  "Cluster Analysis": [
+    [
+      "Standardization",
+      "Structure Checks",
+      "Variables on different scales must be standardized first"
+    ],
+    [
+      "Robust Outlier Detection (MCD)",
+      "Outlier Detection Tests",
+      "Outliers can form spurious clusters"
+    ]
+  ],
+  "Tolerance (Multicollinearity)": [
+    [
+      "Variance Inflation Factor (VIF)",
+      "Multicollinearity Diagnostics",
+      "VIF ≥ 10 signals problematic multicollinearity"
+    ],
+    [
+      "Rainbow Test",
+      "Linearity Checks",
+      "Checks the fitted regression is adequately specified"
+    ]
+  ],
+  "DFBETAs (Influential Points)": [
+    [
+      "Breusch-Pagan Test",
+      "Heteroscedasticity Tests",
+      "Non-constant variance can inflate influence statistics"
+    ],
+    [
+      "Mahalanobis Distance",
+      "Outlier Detection Tests",
+      "High-leverage points affect DFBETAS values"
+    ]
+  ],
+  "SEM & MDC (Measurement Error)": [
+    [
+      "Shapiro-Wilk Test",
+      "Normality Tests",
+      "Normality of measurements supports SEM estimation"
+    ],
+    [
+      "IQR-Based Outlier Detection",
+      "Outlier Detection Tests",
+      "Extreme values inflate the measurement-error estimate"
+    ]
+  ],
+  "Prediction Interval": [
+    [
+      "Shapiro-Wilk Test",
+      "Normality Tests",
+      "Residuals should be approximately normal"
+    ],
+    [
+      "Breusch-Pagan Test",
+      "Heteroscedasticity Tests",
+      "Variance should be constant across fitted values"
+    ],
+    [
+      "Rainbow Test",
+      "Linearity Checks",
+      "Verifies the regression is correctly specified"
+    ]
+  ],
+  "Non-Inferiority Test": [
+    [
+      "Shapiro-Wilk Test",
+      "Normality Tests",
+      "Outcome is approximately normal in each group"
+    ],
+    [
+      "Levene's Test",
+      "Homogeneity of Variance Tests",
+      "Groups have comparable variances"
+    ]
+  ],
+  "Mixed ANOVA (Between × Within)": [
+    [
+      "Mauchly's Test of Sphericity",
+      "Sphericity Tests",
+      "Verifies sphericity for the within-subjects factor"
+    ],
+    [
+      "Shapiro-Wilk Test",
+      "Normality Tests",
+      "Normality of residuals in each cell"
+    ],
+    [
+      "Levene's Test",
+      "Homogeneity of Variance Tests",
+      "Homogeneity of variance across groups"
+    ]
+  ],
+  "Polynomial Regression": [
+    [
+      "Ramsey RESET Test",
+      "Model Adequacy Checks",
+      "Detects missing polynomial terms or misspecification"
+    ],
+    [
+      "Shapiro-Wilk Test",
+      "Normality Tests",
+      "Normality of residuals"
+    ],
+    [
+      "Breusch-Pagan Test",
+      "Heteroscedasticity Tests",
+      "Constant residual variance across fitted values"
+    ]
+  ],
+  "Mauchly's Test of Sphericity": [
+    [
+      "Shapiro-Wilk Test",
+      "Normality Tests",
+      "Normality supports the sphericity assessment"
+    ],
+    [
+      "IQR-Based Outlier Detection",
+      "Outlier Detection Tests",
+      "Outliers distort the covariance structure"
+    ]
+  ],
+  "Calibration Assessment": [
+    [
+      "Hosmer-Lemeshow Test",
+      "Model Adequacy Checks",
+      "Tests calibration across deciles of predicted risk"
+    ],
+    [
+      "IQR-Based Outlier Detection",
+      "Outlier Detection Tests",
+      "Extreme predicted probabilities distort calibration"
+    ]
+  ],
+  "Hierarchical Clustering": [
+    [
+      "Standardization",
+      "Structure Checks",
+      "Standardize variables so distances are not scale-dominated"
+    ],
+    [
+      "Robust Outlier Detection (MCD)",
+      "Outlier Detection Tests",
+      "Outliers can merge or split clusters incorrectly"
+    ]
+  ],
+  "Linear Discriminant Analysis": [
+    [
+      "Mardia's Test",
+      "Normality Tests",
+      "Multivariate normality of predictors within each group"
+    ],
+    [
+      "Variance Inflation Factor (VIF)",
+      "Multicollinearity Diagnostics",
+      "Predictors should not be highly collinear"
+    ],
+    [
+      "Homogeneity of Covariance",
+      "Homogeneity of Variance Tests",
+      "Covariance matrices should be equal across groups (Box's M)"
+    ]
+  ],
+  "Robust Outlier Detection (MCD)": [
+    [
+      "Mahalanobis Distance",
+      "Outlier Detection Tests",
+      "Classical distances help contrast robust results"
+    ],
+    [
+      "Dimensionality Check",
+      "Sample Size Checks",
+      "Sample size must exceed the number of variables"
+    ]
+  ],
+  "Bootstrap Confidence Intervals": [
+    [
+      "Random Sampling",
+      "Design Checks",
+      "The original sample must represent the population"
+    ],
+    [
+      "IQR-Based Outlier Detection",
+      "Outlier Detection Tests",
+      "Extreme values can destabilize resampled intervals"
+    ]
+  ],
+  "General Permutation Test": [
+    [
+      "Exchangeability",
+      "Design Checks",
+      "Observations must be exchangeable under the null hypothesis"
+    ],
+    [
+      "Independence",
+      "Design Checks",
+      "Units are independent with no hidden clustering"
+    ]
+  ],
+  "Parametric Survival Model": [
+    [
+      "Distributional Fit",
+      "Survival Assumption Checks",
+      "Check the assumed survival distribution (e.g. Weibull) via plots or AIC"
+    ],
+    [
+      "IQR-Based Outlier Detection",
+      "Outlier Detection Tests",
+      "Extreme event times distort parameter estimates"
+    ]
+  ],
+  "Intra-Rater Reliability (Test-Retest)": [
+    [
+      "Paired t-test",
+      "Design Checks",
+      "Detects systematic bias between the two occasions"
+    ],
+    [
+      "Shapiro-Wilk Test",
+      "Normality Tests",
+      "Normality of the difference scores for parametric agreement"
+    ],
+    [
+      "IQR-Based Outlier Detection",
+      "Outlier Detection Tests",
+      "Extreme differences inflate the error estimate"
+    ]
   ]
 }

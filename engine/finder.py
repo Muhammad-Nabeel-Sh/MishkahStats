@@ -33,6 +33,7 @@ _LEGACY_ALIASES = {
     "PCA": "pca",
     "Factor Analysis": "factor_analysis",
     "Cluster Analysis": "cluster_analysis",
+    "General Permutation Test": "permutation_test",
 }
 
 # Map the diagnostic display names used in recommended_checks.json to the
@@ -60,6 +61,27 @@ _CHECK_TO_TEST_ID = {
     "Mauchly's Test of Sphericity": "mauchly_sphericity",
     "Robust Outlier Detection (MCD)": "robust_outliers_mcd",
     "SEM & MDC (Measurement Error)": "sem_mdc",
+    # Additional ported diagnostics referenced by recommended checks
+    "Anderson-Darling Test": "anderson_darling",
+    "ADF Test": "adf",
+    "Bartlett's Test": "bartlett_test",
+    "Bartlett's Test of Sphericity": "bartlett_sphericity",
+    "Breusch-Godfrey Test": "breusch_godfrey",
+    "Brown-Forsythe Test": "brown_forsythe",
+    "Chow Test": "chow_test",
+    "D'Agostino-Pearson Test": "dagostino",
+    "Fligner-Killeen Test": "fligner_killeen",
+    "Hosmer-Lemeshow Test": "hosmer_lemeshow",
+    "Jarque-Bera Test": "jarque_bera",
+    "KPSS Test": "kpss",
+    "Ljung-Box Test": "ljung_box",
+    "Mardia's Test": "mardia",
+    "Paired t-test": "paired_ttest",
+    "Pettitt Test": "pettitt",
+    "Rainbow Test": "rainbow_test",
+    "Ramsey RESET Test": "reset_test",
+    "Two-Sample Kolmogorov-Smirnov Test": "two_sample_ks",
+    "von Neumann Ratio Test": "von_neumann",
 }
 
 _cache: dict = {}
