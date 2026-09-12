@@ -574,7 +574,10 @@ export interface DistributionsCatalog {
     defaults: { n: number; reps: number; bins: number };
   };
   overlay: { dists: { name: string; params: DistributionParam[] }[] };
-  sampling: { dists: string[]; defaults: { n: number; bins: number } };
+  sampling: {
+    dists: { name: string; params: DistributionParam[] }[];
+    defaults: { n: number; bins: number };
+  };
   rdg: {
     dists: { name: string; discrete: boolean; params: DistributionParam[] }[];
     defaults: { rows: number; cols: number; seed: number };
@@ -587,14 +590,10 @@ export async function getDistributionsCatalog(): Promise<DistributionsCatalog> {
 
 export interface DistributionPlotResult {
   figure: { data: unknown[]; layout: Record<string, unknown> };
-  moments: {
-    mean: number | null;
-    variance: number | null;
-    skewness: number | null;
-    kurtosis: number | null;
-  } | null;
-  moments_note?: string;
-  metrics?: { label: string; value: string }[];
+  figure_cdf?: { data: unknown[]; layout: Record<string, unknown> };
+  table?: { columns: string[]; rows: number[][] };
+  metrics: { label: string; value: string; delta?: string | null }[];
+  moments_note?: string | null;
   interpretation: string;
   applications: string[];
   associated_tests: string[];
@@ -617,6 +616,20 @@ export function plotDistribution(
   return postJSON("/api/distributions/plot", { dist_id: distId, params });
 }
 
+export function distributionProbability(
+  distId: string,
+  params: Record<string, unknown>,
+  mode: "prob" | "quantile",
+  value: number,
+): Promise<{ value: number; text: string }> {
+  return postJSON("/api/distributions/probability", {
+    dist_id: distId,
+    params,
+    mode,
+    value,
+  });
+}
+
 export interface CltResult {
   figures: { title: string; figure: { data: unknown[]; layout: Record<string, unknown> } }[];
   qq: { data: unknown[]; layout: Record<string, unknown> } | null;
@@ -633,6 +646,7 @@ export function runClt(body: {
   bins: number;
   show_normal: boolean;
   show_qq: boolean;
+  seed: number | null;
 }): Promise<CltResult> {
   return postJSON("/api/distributions/clt", body);
 }
@@ -661,8 +675,10 @@ export function runSampling(
   dist: string,
   n: number,
   bins: number,
+  params: Record<string, unknown>,
+  seed: number | null,
 ): Promise<SamplingResult> {
-  return postJSON("/api/distributions/sampling", { dist, n, bins });
+  return postJSON("/api/distributions/sampling", { dist, n, bins, params, seed });
 }
 
 export interface GenerateResult {
@@ -673,10 +689,14 @@ export interface GenerateResult {
     mean: number;
     std: number | null;
     min: number;
+    p25: number;
+    p50: number;
+    p75: number;
     max: number;
   }[];
-  csv: string;
+  figure: { data: unknown[]; layout: Record<string, unknown> };
   summary: { shape: [number, number]; distribution: string; parameters: unknown[] };
+  syntax: string;
 }
 
 export function generateData(body: {
@@ -692,4 +712,19 @@ export function generateData(body: {
   force_int: boolean;
 }): Promise<GenerateResult> {
   return postJSON("/api/distributions/generate", body);
+}
+
+export function generateCsv(body: {
+  dist: string;
+  params: Record<string, unknown>;
+  rows: number;
+  cols: number;
+  fixed_seed: boolean;
+  seed: number | null;
+  clamp_min: number | null;
+  clamp_max: number | null;
+  round_decimals: number | null;
+  force_int: boolean;
+}): Promise<{ csv: string }> {
+  return postJSON("/api/distributions/generate-csv", body);
 }

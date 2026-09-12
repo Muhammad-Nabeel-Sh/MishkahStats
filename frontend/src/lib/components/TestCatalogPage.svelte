@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { getFinderCatalog } from "../api";
-  import { currentPage, pendingTestId } from "../stores";
+  import { currentPage, pendingTestId, catalogSearch } from "../stores";
   import type { FinderCatalog, FinderDefinition } from "../types";
   import RichText from "./RichText.svelte";
 
@@ -282,9 +282,15 @@
   );
 
   onMount(async () => {
+    const prefill = $catalogSearch;
+    if (prefill) {
+      searchQuery = prefill;
+      catalogSearch.set("");
+    }
     try {
       catalog = await getFinderCatalog();
-      // All sections collapsed by default.
+      // All sections collapsed by default (search prefill keeps them open
+      // via the derived sections logic).
       const m = new Set<string>();
       for (const c of catalog.categories ?? []) m.add(c.main);
       for (const c of catalog.registry_categories ?? []) m.add(c.main);

@@ -31,33 +31,38 @@ def test_every_distribution_plots_at_defaults():
     for dist_id, entry in DISTRIBUTIONS.items():
         defaults = {p["name"]: p.get("default") for p in entry["params"]
                     if "default" in p}
-        result = entry["plot"](defaults)
+        result = plot_distribution(dist_id, defaults)
         assert "figure" in result, dist_id
         assert "interpretation" in result, dist_id
-        json.dumps(result)  # JSON-safe (np types sanitized)
+        assert "table" in result, dist_id
+        assert "figure_cdf" in result, dist_id
+        json.dumps(result)  # JSON-safe
         fig = result["figure"]
         assert fig["data"], dist_id
         assert "template" in fig["layout"], dist_id
 
 
+def _metric(res, label):
+    return float(next(m["value"] for m in res["metrics"] if m["label"] == label))
+
+
 def test_normal_moments_match_scipy():
     res = plot_distribution("normal", {"mu": 1.0, "sigma": 2.0})
-    m = res["moments"]
-    assert m["mean"] == pytest.approx(1.0)
-    assert m["variance"] == pytest.approx(4.0)
-    assert m["skewness"] == pytest.approx(0.0)
+    assert _metric(res, "Mean") == pytest.approx(1.0)
+    assert _metric(res, "Variance") == pytest.approx(4.0)
+    assert _metric(res, "Skewness") == pytest.approx(0.0)
 
 
 def test_cauchy_moments_undefined():
     res = plot_distribution("cauchy", {})
-    assert res["moments"] is None
+    assert res["metrics"] == []
     assert "undefined" in res["moments_note"].lower()
 
 
 def test_binomial_moments_match_scipy():
     res = plot_distribution("binomial", {"n": 20, "p": 0.3})
-    assert res["moments"]["mean"] == pytest.approx(6.0)
-    assert res["moments"]["variance"] == pytest.approx(4.2)
+    assert _metric(res, "Mean") == pytest.approx(6.0)
+    assert _metric(res, "Variance") == pytest.approx(4.2)
 
 
 def test_std_normal_tail_probabilities():
@@ -70,6 +75,21 @@ def test_std_normal_tail_probabilities():
 def test_unknown_distribution_raises():
     with pytest.raises(KeyError):
         plot_distribution("nope", {})
+
+
+def test_probability_and_quantile():
+    from distributions import probability, quantile
+    from math import comb
+
+    assert probability("std_normal", {}, 0.0) == pytest.approx(0.5)
+    expected = sum(comb(10, k) * 0.5 ** 10 for k in range(6))
+    assert probability("binomial", {"n": 10, "p": 0.5}, 5) == pytest.approx(expected)
+    assert quantile("std_normal", {}, 0.975) == pytest.approx(1.96, abs=0.001)
+    assert quantile("discrete_uniform", {"a": 1, "b": 6}, 0.5) in (3.0, 4.0)
+    with pytest.raises(ValueError):
+        quantile("normal", {}, 1.5)
+    with pytest.raises(ValueError):
+        quantile("normal", {}, 0.0)
 
 
 def test_clt_simulator_runs_and_matches_theory():
@@ -87,7 +107,10 @@ def test_clt_simulator_runs_and_matches_theory():
 def test_clt_reproduces_with_fixed_seed():
     a = clt_sim("Exponential", {}, n=10, reps=500, bins=20, seed=7)
     b = clt_sim("Exponential", {}, n=10, reps=500, bins=20, seed=7)
+    c = clt_sim("Exponential", {}, n=10, reps=500, bins=20, seed=None)
     assert a["metrics"] == b["metrics"]
+    assert c["metrics"]
+    assert a["metrics"] != c["metrics"]  # None seed resamples
 
 
 def test_overlay_runs_for_all_pairs():
@@ -100,8 +123,11 @@ def test_overlay_runs_for_all_pairs():
 
 
 def test_sampling_simulator_runs():
-    for dist in catalog()["sampling"]["dists"]:
-        res = sampling(dist, n=200, bins=20, seed=42)
+    for entry in catalog()["sampling"]["dists"]:
+        res = sampling(
+            entry["name"], n=200, bins=20, seed=42,
+            params={p["name"]: p["default"] for p in entry["params"]},
+        )
         assert "figure" in res
         assert len(res["metrics"]) == 3
 
@@ -111,13 +137,14 @@ def test_random_data_generator():
     assert len(res["preview"]["rows"]) == 100
     assert len(res["describe"]) == 2
     assert res["describe"][0]["count"] == 100
-    csv = res["csv"]
-    assert csv.splitlines()[0] == "C1,C2"
-    assert len(csv.splitlines()) == 101
+    assert "p25" in res["describe"][0] and "p75" in res["describe"][0]
+    assert "figure" in res
+    assert "csv" not in res, "CSV must not be part of the plot payload"
+    assert res["syntax"].startswith("RV.NORMAL")
 
 
 def test_random_data_generator_integers_and_clamp():
-    res = generate("Poisson", {"lam": 3.0}, rows=50, cols=1, seed=42,
+    res = generate("Normal", {"mu": 3.0, "sigma": 0.3}, rows=50, cols=1, seed=42,
                    force_int=True, clamp_min=0, clamp_max=2)
     values = [row[0] for row in res["preview"]["rows"]]
     assert all(isinstance(v, int) for v in values)
@@ -129,3 +156,46 @@ def test_rdg_seed_control():
     b = generate("Gamma", {}, rows=50, cols=1, seed=123)
     c = generate("Gamma", {}, rows=50, cols=1, seed=None)
     assert a["preview"]["rows"] == b["preview"]["rows"]
+    assert c["preview"]["rows"]
+
+
+def test_generate_csv_matches_preview_shape():
+    from distributions import generate_csv
+
+    csv_text = generate_csv("Binomial", {"n": 10, "p": 0.5}, rows=25, cols=2, seed=42)
+    lines = csv_text.splitlines()
+    assert lines[0] == "C1,C2"
+    assert len(lines) == 26
+
+
+def test_generate_validation():
+    with pytest.raises(ValueError):
+        generate("Normal", {}, rows=10, cols=10, clamp_min=5, clamp_max=0)
+    with pytest.raises(ValueError):
+        generate("Normal", {}, rows=10, cols=10, round_decimals=2, force_int=True)
+    with pytest.raises(ValueError):
+        generate("Poisson", {}, rows=10, cols=1, force_int=True)
+    with pytest.raises(ValueError):
+        generate("Normal", {}, rows=1000, cols=1000)
+
+
+def test_param_edge_cases_do_not_crash():
+    """Sliders allow invalid (a, b) pairs — the engine must clamp, not 500."""
+    import json
+
+    res = plot_distribution("discrete_uniform", {"a": 20, "b": 1})
+    json.dumps(res)
+    assert res["figure"]["data"]
+
+    res = plot_distribution("uniform_cont", {"a": 10.0, "b": -9.5})
+    json.dumps(res)
+
+    res = overlay("Uniform", {"a": 5.0, "b": -4.0}, "Normal", {})
+    json.dumps(res)
+
+    res = clt_sim("Uniform", {"a": 10.0, "b": -9.0}, n=5, reps=100, bins=10)
+    json.dumps(res)
+
+    res = generate("Hypergeometric", {"N": 10, "K": 5000, "n": 1000},
+                   rows=20, cols=1, seed=42)
+    assert res["preview"]["rows"]

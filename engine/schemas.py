@@ -160,6 +160,7 @@ class CltRequest(BaseModel):
     bins: int = 40
     show_normal: bool = True
     show_qq: bool = True
+    seed: int | None = 42
 
 
 class OverlayRequest(BaseModel):
@@ -173,6 +174,15 @@ class SamplingRequest(BaseModel):
     dist: str = "Normal"
     n: int = 500
     bins: int = 40
+    params: dict[str, Any] = Field(default_factory=dict)
+    seed: int | None = 42
+
+
+class ProbabilityRequest(BaseModel):
+    dist_id: str = ""
+    params: dict[str, Any] = Field(default_factory=dict)
+    mode: str = "prob"
+    value: float = 0.0
 
 
 class GenerateRequest(BaseModel):

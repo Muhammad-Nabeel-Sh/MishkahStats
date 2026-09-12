@@ -16,30 +16,34 @@ BLUE = "#4C78A8"
 RED = "#E45756"
 GREEN = "#54A24B"
 
-_LAYOUT = dict(template="plotly_dark", margin=dict(l=10, r=10, t=30, b=10))
-
 
 def _fig(fig: go.Figure) -> dict:
     """JSON-safe plotly dict (numpy types converted)."""
     return fig.to_plotly_json()
 
 
-def _fmt(value) -> float | None:
-    """Format a moment value for JSON (NaN/inf become None)."""
+def _mv(value) -> str:
+    """Format a moment value for display ('—' when undefined)."""
     if value is None:
-        return None
+        return "—"
     v = float(value)
     if not np.isfinite(v):
-        return None
-    return round(v, 4)
+        return "—"
+    return f"{v:.4f}"
 
 
-def _num(value) -> float:
-    return float(value) if np.isfinite(value) else 0.0
+def _metrics(mean=None, variance=None, skewness=None, kurtosis=None) -> list:
+    return [
+        {"label": "Mean", "value": _mv(mean)},
+        {"label": "Variance", "value": _mv(variance)},
+        {"label": "Skewness", "value": _mv(skewness)},
+        {"label": "Kurtosis", "value": _mv(kurtosis)},
+    ]
 
 
-def _pmf_bars(x, y, x_title="k", y_title="P(X = k)", height=350, dtick=None):
-    fig = go.Figure(go.Bar(x=x, y=y, marker_color=BLUE, width=0.7))
+def _pmf_bars(x, y, x_title="k", y_title="P(X = k)", height=350, dtick=None,
+              width=0.7):
+    fig = go.Figure(go.Bar(x=x, y=y, marker_color=BLUE, width=width))
     fig.update_xaxes(tickformat=".0f", dtick=dtick or 1)
     fig.update_yaxes(tickformat=".2f")
     fig.update_layout(
@@ -95,13 +99,8 @@ def _bernoulli(params):
         yaxis_title="P(X = x)",
     )
     return {
-        "figure": _fig(fig),
-        "moments": {
-            "mean": _fmt(p),
-            "variance": _fmt(p * (1 - p)),
-            "skewness": _fmt((1 - 2 * p) / np.sqrt(p * (1 - p))),
-            "kurtosis": _fmt((1 - 6 * p * (1 - p)) / (p * (1 - p))),
-        },
+        "figure": fig,
+        "metrics": _metrics(mean=p, variance=p * (1 - p), skewness=(1 - 2 * p) / np.sqrt(p * (1 - p)), kurtosis=(1 - 6 * p * (1 - p)) / (p * (1 - p))),
         "interpretation": (
             f"A single trial with success probability **p = {p:.2f}**. "
             "Models binary outcomes like coin flips, treatment success/failure."
@@ -142,13 +141,8 @@ def _binomial(params):
     else:
         shape_note = "Symmetric when p ≈ 0.5."
     return {
-        "figure": _fig(fig),
-        "moments": {
-            "mean": _fmt(mu),
-            "variance": _fmt(var),
-            "skewness": _fmt(skew),
-            "kurtosis": _fmt(kurt),
-        },
+        "figure": fig,
+        "metrics": _metrics(mean=mu, variance=var, skewness=skew, kurtosis=kurt),
         "interpretation": (
             f"Sum of **n = {n}** independent Bernoulli trials with success "
             f"probability **p = {p:.2f}**. Mean = {mu:.2f}, Variance = {var:.2f}. "
@@ -186,13 +180,8 @@ def _poisson(params):
             "Central Limit Theorem."
         )
     return {
-        "figure": _fig(fig),
-        "moments": {
-            "mean": _fmt(lam),
-            "variance": _fmt(lam),
-            "skewness": _fmt(1 / np.sqrt(lam)),
-            "kurtosis": _fmt(1 / lam if lam > 0 else 0),
-        },
+        "figure": fig,
+        "metrics": _metrics(mean=lam, variance=lam, skewness=1 / np.sqrt(lam), kurtosis=1 / lam if lam > 0 else 0),
         "interpretation": (
             f"Models the count of rare events over a fixed interval with rate "
             f"**λ = {lam:.1f}**. Mean = Variance = {lam:.1f}.{normal_note}"
@@ -224,13 +213,8 @@ def _geometric(params):
     mu = 1 / p
     var = (1 - p) / (p**2)
     return {
-        "figure": _fig(fig),
-        "moments": {
-            "mean": _fmt(mu),
-            "variance": _fmt(var),
-            "skewness": _fmt((2 - p) / np.sqrt(1 - p)),
-            "kurtosis": _fmt(6 + (p**2) / (1 - p)),
-        },
+        "figure": fig,
+        "metrics": _metrics(mean=mu, variance=var, skewness=(2 - p) / np.sqrt(1 - p), kurtosis=6 + (p**2) / (1 - p)),
         "interpretation": (
             f"Models the number of trials needed for the **first success** with "
             f"success probability **p = {p:.2f}**. Mean = {mu:.1f} trials. The "
@@ -264,13 +248,8 @@ def _negbinom(params):
     mu = r * (1 - p) / p
     var = r * (1 - p) / (p**2)
     return {
-        "figure": _fig(fig),
-        "moments": {
-            "mean": _fmt(mu),
-            "variance": _fmt(var),
-            "skewness": _fmt((2 - p) / np.sqrt(r * (1 - p))),
-            "kurtosis": _fmt(6 / r + (p**2) / (r * (1 - p))),
-        },
+        "figure": fig,
+        "metrics": _metrics(mean=mu, variance=var, skewness=(2 - p) / np.sqrt(r * (1 - p)), kurtosis=6 / r + (p**2) / (r * (1 - p))),
         "interpretation": (
             f"Models the number of **failures** before **r = {r}** successes "
             f"with success probability **p = {p:.2f}**. Mean = {mu:.1f} "
@@ -321,13 +300,8 @@ def _hypergeom(params):
         else 0
     )
     return {
-        "figure": _fig(fig),
-        "moments": {
-            "mean": _fmt(mu),
-            "variance": _fmt(var),
-            "skewness": _fmt(skew),
-            "kurtosis": _fmt(kurt),
-        },
+        "figure": fig,
+        "metrics": _metrics(mean=mu, variance=var, skewness=skew, kurtosis=kurt),
         "interpretation": (
             f"Sampling **n = {n}** items from a population of **N = {N}** "
             f"containing **K = {K}** successes, **without replacement**. Unlike "
@@ -353,6 +327,8 @@ def _hypergeom(params):
 def _discrete_uniform(params):
     a = int(params.get("a", 1))
     b = int(params.get("b", 6))
+    if b <= a:
+        b = a + 1
     x = np.arange(a, b + 1)
     pmf = np.full_like(x, 1 / len(x), dtype=float)
     fig = go.Figure(go.Bar(x=x, y=pmf, marker_color=BLUE, width=0.7))
@@ -369,13 +345,8 @@ def _discrete_uniform(params):
     mu = (a + b) / 2
     var = ((b - a + 1) ** 2 - 1) / 12
     return {
-        "figure": _fig(fig),
-        "moments": {
-            "mean": _fmt(mu),
-            "variance": _fmt(var),
-            "skewness": _fmt(0),
-            "kurtosis": _fmt(-6 * (n_vals**2 + 1) / (5 * (n_vals**2 - 1))),
-        },
+        "figure": fig,
+        "metrics": _metrics(mean=mu, variance=var, skewness=0, kurtosis=-6 * (n_vals**2 + 1) / (5 * (n_vals**2 - 1))),
         "interpretation": (
             f"All **{n_vals}** outcomes between {a} and {b} are equally likely. "
             f"Each has probability **{1/n_vals:.3f}**. This is the simplest "
@@ -406,13 +377,8 @@ def _normal(params):
     pdf = sp_stats.norm.pdf(x, mu, sigma)
     fig = _pdf_line(x, pdf)
     return {
-        "figure": _fig(fig),
-        "moments": {
-            "mean": _fmt(mu),
-            "variance": _fmt(sigma**2),
-            "skewness": _fmt(0),
-            "kurtosis": _fmt(0),
-        },
+        "figure": fig,
+        "metrics": _metrics(mean=mu, variance=sigma**2, skewness=0, kurtosis=0),
         "interpretation": (
             f"The bell curve with mean **μ = {mu:.2f}** and standard deviation "
             f"**σ = {sigma:.2f}**. Symmetric about μ. ~68% of data within μ±σ, "
@@ -480,12 +446,11 @@ def _std_normal(params):
         yaxis_title="f(z)",
     )
     return {
-        "figure": _fig(fig),
+        "figure": fig,
         "metrics": [
             {"label": "Cumulative Probability", "value": f"{sp_stats.norm.cdf(z_val):.4f}"},
             {"label": "P-value (two-tailed)", "value": f"{prob:.4f}"},
         ],
-        "moments": None,
         "interpretation": (
             f"At **z = {z_val:.2f}**, P(Z ≤ z) = {sp_stats.norm.cdf(z_val):.4f}. "
             f"The shaded area represents the {tail.lower()} probability = "
@@ -543,13 +508,13 @@ def _t(params):
     else:
         note = " Heavy tails at low df inflate the variance."
     return {
-        "figure": _fig(fig),
-        "moments": {
-            "mean": _fmt(mu_t if mu_t is not None else 0),
-            "variance": _fmt(var_t if var_t is not None else 0),
-            "skewness": _fmt(0),
-            "kurtosis": _fmt(kurt_t if kurt_t is not None else 0),
-        },
+        "figure": fig,
+        "metrics": _metrics(mean=mu_t, variance=var_t, skewness=0, kurtosis=kurt_t),
+        "moments_note": (
+            "Variance is undefined for df ≤ 2; kurtosis for df ≤ 4."
+            if var_t is None or kurt_t is None
+            else None
+        ),
         "interpretation": (
             f"Heavier tails than normal, especially at low **df = {df}**. "
             f"Variance = {df / (df - 2) if df > 2 else 'undefined (df ≤ 2)'}.{note}"
@@ -599,13 +564,8 @@ def _chi2(params):
         yaxis_title="f(x)",
     )
     return {
-        "figure": _fig(fig),
-        "moments": {
-            "mean": _fmt(df),
-            "variance": _fmt(2 * df),
-            "skewness": _fmt(np.sqrt(8 / df)),
-            "kurtosis": _fmt(12 / df + 3),
-        },
+        "figure": fig,
+        "metrics": _metrics(mean=df, variance=2 * df, skewness=np.sqrt(8 / df), kurtosis=12 / df + 3),
         "interpretation": (
             f"Sum of **k = {df}** squared independent standard normals. "
             f"Mean = **{df}**, Variance = **{2 * df}**. Right-skewed "
@@ -639,17 +599,29 @@ def _f_dist(params):
         if d2 > 4
         else None
     )
+    skew_f = (
+        (2 * d1 + d2 - 2) * np.sqrt(8 * (d2 - 4))
+        / ((d2 - 6) * np.sqrt(d1 * (d1 + d2 - 2)))
+        if d2 > 6
+        else None
+    )
+    kurt_f = (
+        12
+        * (d1 * (5 * d2 - 22) * (d1 + d2 - 2) + (d2 - 4) * (d2 - 2) ** 2)
+        / (d1 * (d2 - 6) * (d2 - 8) * (d1 + d2 - 2))
+        if d2 > 8
+        else None
+    )
+    note = ""
+    if mu_f is None:
+        note = "Mean is undefined for d₂ ≤ 2; variance for d₂ ≤ 4; skewness for d₂ ≤ 6; kurtosis for d₂ ≤ 8."
     return {
-        "figure": _fig(fig),
-        "moments": {
-            "mean": _fmt(mu_f if mu_f is not None else 0),
-            "variance": _fmt(var_f if var_f is not None else 0),
-            "skewness": _fmt(0),
-            "kurtosis": _fmt(0),
-        },
+        "figure": fig,
+        "metrics": _metrics(mean=mu_f, variance=var_f, skewness=skew_f, kurtosis=kurt_f),
+        "moments_note": note or None,
         "interpretation": (
             "Ratio of two independent chi-square variables divided by their "
-            f"dfs. Mean ≈ **{_num(mu_f):.3f}** (approaches 1 as d₂ → ∞). "
+            f"dfs. Mean ≈ **{_mv(mu_f)}** (approaches 1 as d₂ → ∞). "
             "Right-skewed. Used to compare variances across groups."
         ),
         "applications": [
@@ -675,13 +647,8 @@ def _exponential(params):
     mu = 1 / lam
     var = 1 / (lam**2)
     return {
-        "figure": _fig(fig),
-        "moments": {
-            "mean": _fmt(mu),
-            "variance": _fmt(var),
-            "skewness": _fmt(2),
-            "kurtosis": _fmt(6),
-        },
+        "figure": fig,
+        "metrics": _metrics(mean=mu, variance=var, skewness=2, kurtosis=6),
         "interpretation": (
             f"Models waiting times between Poisson events with rate "
             f"**λ = {lam:.2f}**. Mean = **{mu:.2f}**, Variance = **{var:.2f}**. "
@@ -720,13 +687,8 @@ def _gamma(params):
     if shape > 5:
         special = " For large k, the Gamma distribution approaches a Normal distribution."
     return {
-        "figure": _fig(fig),
-        "moments": {
-            "mean": _fmt(mu),
-            "variance": _fmt(var),
-            "skewness": _fmt(sk),
-            "kurtosis": _fmt(kurt),
-        },
+        "figure": fig,
+        "metrics": _metrics(mean=mu, variance=var, skewness=sk, kurtosis=kurt),
         "interpretation": (
             f"A flexible two-parameter family with shape **k = {shape:.1f}** "
             f"and scale **θ = {scale:.1f}**. Mean = **{mu:.1f}**, Variance = "
@@ -778,13 +740,8 @@ def _beta(params):
         else ""
     )
     return {
-        "figure": _fig(fig),
-        "moments": {
-            "mean": _fmt(mu),
-            "variance": _fmt(var),
-            "skewness": _fmt(sk),
-            "kurtosis": _fmt(kurt),
-        },
+        "figure": fig,
+        "metrics": _metrics(mean=mu, variance=var, skewness=sk, kurtosis=kurt),
         "interpretation": (
             f"Distribution on **[0, 1]** with shape parameters α = **{alpha:.1f}**, "
             f"β = **{beta:.1f}**. The distribution is {shape_desc}. Mean = "
@@ -809,6 +766,8 @@ def _beta(params):
 def _uniform_cont(params):
     a = float(params.get("a", 0.0))
     b = float(params.get("b", 5.0))
+    if b <= a:
+        b = a + 0.5
     x = np.linspace(a - (b - a) * 0.2, b + (b - a) * 0.2, 500)
     pdf = sp_stats.uniform.pdf(x, a, b - a)
     fig = _pdf_line(x, pdf)
@@ -816,13 +775,8 @@ def _uniform_cont(params):
     mu = (a + b) / 2
     var = (b - a) ** 2 / 12
     return {
-        "figure": _fig(fig),
-        "moments": {
-            "mean": _fmt(mu),
-            "variance": _fmt(var),
-            "skewness": _fmt(0),
-            "kurtosis": _fmt(-6 / 5),
-        },
+        "figure": fig,
+        "metrics": _metrics(mean=mu, variance=var, skewness=0, kurtosis=-6 / 5),
         "interpretation": (
             f"All values between **{a:.1f}** and **{b:.1f}** are equally "
             f"likely. The PDF is constant at **{1/(b-a):.4f}**. This "
@@ -860,13 +814,8 @@ def _lognormal(params):
         - 3
     )
     return {
-        "figure": _fig(fig),
-        "moments": {
-            "mean": _fmt(mu_x),
-            "variance": _fmt(var_x),
-            "skewness": _fmt(sk_ln),
-            "kurtosis": _fmt(kurt_ln),
-        },
+        "figure": fig,
+        "metrics": _metrics(mean=mu_x, variance=var_x, skewness=sk_ln, kurtosis=kurt_ln),
         "interpretation": (
             "If **ln(X) ~ N(μ, σ²)**, then **X** is log-normal. Positive-only, "
             f"right-skewed. As **σ = {sigma_ln:.2f}** increases, the "
@@ -898,6 +847,18 @@ def _weibull(params):
     var_w = lam_w**2 * (
         np.exp(gammaln(1 + 2 / k_w)) - np.exp(gammaln(1 + 1 / k_w)) ** 2
     )
+    g3 = np.exp(gammaln(1 + 3 / k_w))
+    g4 = np.exp(gammaln(1 + 4 / k_w))
+    sd_w = np.sqrt(var_w)
+    m3 = lam_w**3 * g3 - 3 * mu_w * var_w - mu_w**3
+    skew_w = m3 / sd_w**3
+    m4 = (
+        lam_w**4 * g4
+        - 4 * mu_w * lam_w**3 * g3
+        + 6 * mu_w**2 * lam_w**2 * np.exp(gammaln(1 + 2 / k_w))
+        - 3 * mu_w**4
+    )
+    kurt_w = m4 / var_w**2 - 3
     if k_w < 1:
         shape_desc = "**decreasing** hazard (infant mortality / early failures)"
     elif abs(k_w - 1) < 0.05:
@@ -905,13 +866,8 @@ def _weibull(params):
     else:
         shape_desc = "**increasing** hazard (wear-out / aging effects)"
     return {
-        "figure": _fig(fig),
-        "moments": {
-            "mean": _fmt(mu_w),
-            "variance": _fmt(var_w),
-            "skewness": _fmt(0),
-            "kurtosis": _fmt(0),
-        },
+        "figure": fig,
+        "metrics": _metrics(mean=mu_w, variance=var_w, skewness=skew_w, kurtosis=kurt_w),
         "interpretation": (
             f"Shape parameter **k = {k_w:.2f}** produces a {shape_desc}. The "
             "Weibull is the only distribution that can model all three hazard "
@@ -963,8 +919,8 @@ def _cauchy(params):
         yaxis_title="f(x)",
     )
     return {
-        "figure": _fig(fig),
-        "moments": None,
+        "figure": fig,
+        "metrics": [],
         "moments_note": (
             "Mean, Variance, Skewness, and Kurtosis are **undefined** for the "
             "Cauchy distribution."
@@ -997,13 +953,8 @@ def _logistic(params):
     fig = _pdf_line(x, pdf)
     var_l = (s_l**2) * (np.pi**2) / 3
     return {
-        "figure": _fig(fig),
-        "moments": {
-            "mean": _fmt(mu_l),
-            "variance": _fmt(var_l),
-            "skewness": _fmt(0),
-            "kurtosis": _fmt(6 / 5),
-        },
+        "figure": fig,
+        "metrics": _metrics(mean=mu_l, variance=var_l, skewness=0, kurtosis=6 / 5),
         "interpretation": (
             "Similar to the Normal distribution but with **heavier tails** "
             f"(kurtosis = 1.2 vs 0 for Normal). Mean = **{mu_l:.2f}**, "
@@ -1259,11 +1210,227 @@ def catalog() -> dict:
     }
 
 
+def _scipy_dist(dist_id: str, params: dict):
+    """Frozen scipy distribution for a browser distribution id."""
+    p = params or {}
+    if dist_id == "bernoulli":
+        return sp_stats.bernoulli(float(p.get("p", 0.5)))
+    if dist_id == "binomial":
+        return sp_stats.binom(int(p.get("n", 20)), float(p.get("p", 0.3)))
+    if dist_id == "poisson":
+        return sp_stats.poisson(float(p.get("lam", 3.0)))
+    if dist_id == "geometric":
+        return sp_stats.geom(float(p.get("p", 0.2)))
+    if dist_id == "negbinom":
+        return sp_stats.nbinom(int(p.get("r", 5)), float(p.get("p", 0.3)))
+    if dist_id == "hypergeom":
+        N = int(p.get("N", 50))
+        K = min(int(p.get("K", 20)), N)
+        n = min(int(p.get("n", 10)), N)
+        return sp_stats.hypergeom(N, K, n)
+    if dist_id == "discrete_uniform":
+        a = int(p.get("a", 1))
+        b = max(int(p.get("b", 6)), a + 1)
+        return sp_stats.randint(a, b + 1)
+    if dist_id == "normal":
+        return sp_stats.norm(float(p.get("mu", 0.0)), float(p.get("sigma", 1.0)))
+    if dist_id == "std_normal":
+        return sp_stats.norm(0, 1)
+    if dist_id == "t":
+        return sp_stats.t(int(p.get("df", 5)))
+    if dist_id == "chi2":
+        return sp_stats.chi2(int(p.get("df", 5)))
+    if dist_id == "f":
+        return sp_stats.f(int(p.get("d1", 5)), int(p.get("d2", 20)))
+    if dist_id == "exponential":
+        return sp_stats.expon(scale=1 / float(p.get("lam", 1.0)))
+    if dist_id == "gamma":
+        return sp_stats.gamma(a=float(p.get("k", 2.0)), scale=float(p.get("theta", 2.0)))
+    if dist_id == "beta":
+        return sp_stats.beta(float(p.get("alpha", 2.0)), float(p.get("beta", 2.0)))
+    if dist_id == "uniform_cont":
+        a = float(p.get("a", 0.0))
+        b = max(float(p.get("b", 5.0)), a + 0.5)
+        return sp_stats.uniform(a, b - a)
+    if dist_id == "lognormal":
+        return sp_stats.lognorm(s=float(p.get("sigma", 0.5)),
+                                scale=np.exp(float(p.get("mu", 0.0))))
+    if dist_id == "weibull":
+        return sp_stats.weibull_min(c=float(p.get("k", 1.5)),
+                                    scale=float(p.get("lam", 1.0)))
+    if dist_id == "cauchy":
+        return sp_stats.cauchy(loc=float(p.get("x0", 0.0)),
+                               scale=float(p.get("gamma", 1.0)))
+    if dist_id == "logistic":
+        return sp_stats.logistic(loc=float(p.get("mu", 0.0)),
+                                 scale=float(p.get("s", 1.0)))
+    raise KeyError(dist_id)
+
+
+def probability(dist_id: str, params: dict, x: float) -> float:
+    """P(X ≤ x) for the configured distribution."""
+    return float(_scipy_dist(dist_id, params).cdf(x))
+
+
+def quantile(dist_id: str, params: dict, p: float) -> float:
+    """Smallest x with P(X ≤ x) ≥ p."""
+    if not 0 < p < 1:
+        raise ValueError("p must be between 0 and 1 (exclusive)")
+    return float(_scipy_dist(dist_id, params).ppf(p))
+
+
 def plot_distribution(dist_id: str, params: dict) -> dict:
     entry = DISTRIBUTIONS.get(dist_id)
     if not entry:
         raise KeyError(f"unknown distribution: {dist_id}")
-    return entry["plot"](params)
+    result = entry["plot"](params)
+
+    # Enrich every plot with a numeric table + CDF curve derived from the
+    # primary trace, so all detail pages expose the same sections.
+    fig = result["figure"]  # raw go.Figure (serialized at the end)
+    trace = next(
+        (t for t in fig.data
+         if t.y is not None and t.type in ("scatter", "bar")),
+        None,
+    )
+    if trace is not None:
+        xs = np.asarray(trace.x, dtype=float)
+        ys = np.asarray(trace.y, dtype=float)
+        n_pts = min(12, len(xs))
+        idx = np.unique(np.linspace(0, len(xs) - 1, n_pts).round().astype(int))
+        col_label = "P(X = x)" if entry["type"] == "Discrete" else "f(x)"
+        result["table"] = {
+            "columns": ["x", col_label],
+            "rows": [[round(float(xs[i]), 4), round(float(ys[i]), 4)] for i in idx],
+        }
+        try:
+            dist = _scipy_dist(dist_id, params)
+            cdf = dist.cdf(xs)
+            cdf_fig = go.Figure(
+                go.Scatter(
+                    x=xs, y=cdf, mode="lines",
+                    line=dict(color=RED, width=2.5, shape="hv")
+                    if entry["type"] == "Discrete"
+                    else dict(color=RED, width=2.5),
+                    name="CDF",
+                )
+            )
+            cdf_fig.update_xaxes(tickformat=".2f")
+            cdf_fig.update_yaxes(tickformat=".2f")
+            cdf_fig.update_layout(
+                template="plotly_dark",
+                height=350,
+                margin=dict(l=10, r=10, t=10, b=10),
+                xaxis_title="x",
+                yaxis_title="F(x)",
+            )
+            result["figure_cdf"] = _fig(cdf_fig)
+        except (KeyError, ValueError):
+            pass
+    result["figure"] = _fig(fig)
+    return result
+
+
+def _P(name, label, lo, hi, step, default, int_=False):
+    out = {"name": name, "label": label, "min": lo, "max": hi, "step": step,
+           "default": default}
+    if int_:
+        out["int"] = True
+    return out
+
+
+# Single source for tool-context parameter specs: family -> context -> params.
+# The browser (DISTRIBUTIONS) specs are bespoke, but overlay/clt/rdg reuse
+# these definitions instead of redeclaring them per tool.
+_TOOL_PARAMS: dict[str, dict[str, list]] = {
+    "Normal": {
+        "overlay": [_P("mu", "Mean (μ)", -5.0, 5.0, 1.0, 0.0),
+                    _P("sigma", "SD (σ)", 0.1, 5.0, 0.1, 1.0)],
+        "rdg": [_P("mu", "Mean (μ)", -10.0, 10.0, 0.5, 0.0),
+                _P("sigma", "Std Dev (σ)", 0.1, 10.0, 0.1, 1.0)],
+    },
+    "Uniform": {
+        "overlay": [_P("a", "Min", -5.0, 5.0, 1.0, 0.0),
+                    _P("b", "Max", -4.0, 10.0, 1.0, 5.0)],
+        "clt": [_P("a", "Min (a)", -10.0, 10.0, 1.0, 0.0),
+                _P("b", "Max (b)", -9.0, 20.0, 1.0, 1.0)],
+        "rdg": [_P("a", "Min (a)", -100.0, 0.0, 1.0, 0.0),
+                _P("b", "Max (b)", 0.5, 1000.0, 1.0, 100.0)],
+    },
+    "Exponential": {
+        "overlay": [_P("lam", "Rate (λ)", 0.1, 5.0, 0.1, 1.0)],
+        "clt": [_P("lam", "Rate (λ)", 0.1, 10.0, 0.1, 1.0)],
+        "rdg": [_P("lam", "Rate (λ)", 0.01, 10.0, 0.01, 1.0)],
+    },
+    "Bernoulli": {
+        "clt": [_P("p", "p", 0.05, 0.95, 0.05, 0.3)],
+        "rdg": [_P("p", "Prob (p)", 0.01, 0.99, 0.01, 0.5)],
+    },
+    "Chi-Square": {
+        "overlay": [_P("df", "DF", 1, 30, 1, 5, True)],
+        "clt": [_P("k", "DF (k)", 1, 20, 1, 2, True)],
+        "rdg": [_P("df", "DF (k)", 1, 200, 1, 10, True)],
+    },
+    "Lognormal": {
+        "clt": [_P("mu", "μ", -3.0, 3.0, 0.1, 0.0),
+                _P("sigma", "σ", 0.1, 3.0, 0.1, 1.0)],
+        "rdg": [_P("mu", "Mean-log (μ)", -5.0, 5.0, 0.1, 0.0),
+                _P("sigma", "Sigma-log (σ)", 0.01, 5.0, 0.01, 1.0)],
+    },
+    "t": {
+        "overlay": [_P("df", "DF", 1, 50, 1, 5, True)],
+    },
+    "Student's t": {
+        "rdg": [_P("df", "DF (ν)", 1, 200, 1, 10, True)],
+    },
+    "F": {
+        "overlay": [_P("d1", "d₁", 1, 30, 1, 5, True),
+                    _P("d2", "d₂", 1, 50, 1, 20, True)],
+        "rdg": [_P("d1", "DF1", 1, 100, 1, 10, True),
+                _P("d2", "DF2", 1, 200, 1, 20, True)],
+    },
+    "Gamma": {
+        "overlay": [_P("k", "Shape (k)", 0.5, 10.0, 0.1, 2.0),
+                    _P("theta", "Scale (θ)", 0.5, 5.0, 0.1, 2.0)],
+        "rdg": [_P("k", "Shape (k)", 0.1, 20.0, 0.1, 2.0),
+                _P("theta", "Scale (θ)", 0.1, 10.0, 0.1, 2.0)],
+    },
+    "Beta": {
+        "overlay": [_P("alpha", "α", 0.1, 10.0, 0.1, 2.0),
+                    _P("beta", "β", 0.1, 10.0, 0.1, 2.0)],
+        "rdg": [_P("alpha", "Alpha (α)", 0.1, 20.0, 0.1, 2.0),
+                _P("beta", "Beta (β)", 0.1, 20.0, 0.1, 5.0)],
+    },
+    "Logistic": {
+        "overlay": [_P("mu", "μ", -5.0, 5.0, 1.0, 0.0),
+                    _P("s", "s", 0.2, 5.0, 0.1, 1.0)],
+    },
+    "Cauchy": {
+        "overlay": [_P("x0", "x₀", -5.0, 5.0, 1.0, 0.0),
+                    _P("gamma", "γ", 0.1, 5.0, 0.1, 1.0)],
+    },
+    "Binomial": {
+        "rdg": [_P("n", "Trials (n)", 1, 1000, 1, 10, True),
+                _P("p", "Prob (p)", 0.01, 0.99, 0.01, 0.5)],
+    },
+    "Poisson": {
+        "rdg": [_P("lam", "Lambda (λ)", 0.1, 100.0, 0.1, 5.0)],
+    },
+    "Weibull": {
+        "rdg": [_P("k", "Shape (k)", 0.1, 10.0, 0.1, 1.5),
+                _P("lam", "Scale (λ)", 0.1, 100.0, 0.1, 10.0)],
+    },
+    "Geometric": {
+        "rdg": [_P("p", "Prob (p)", 0.01, 0.99, 0.01, 0.2)],
+    },
+    "Hypergeometric": {
+        "rdg": [_P("N", "Population (N)", 10, 10000, 10, 100, True),
+                _P("K", "Successes (K)", 5, 5000, 5, 30, True),
+                _P("n", "Sample (n)", 5, 1000, 5, 20, True)],
+    },
+}
+
+_RDG_DISCRETE = {"Binomial", "Poisson", "Bernoulli", "Geometric", "Hypergeometric"}
 
 
 # =====================================================================
@@ -1271,38 +1438,8 @@ def plot_distribution(dist_id: str, params: dict) -> dict:
 # =====================================================================
 
 CLT_SOURCES = [
-    {
-        "name": "Uniform",
-        "params": [
-            {"name": "a", "label": "Min (a)", "min": -10.0, "max": 10.0, "step": 1.0, "default": 0.0},
-            {"name": "b", "label": "Max (b)", "min": -9.0, "max": 20.0, "step": 1.0, "default": 1.0},
-        ],
-    },
-    {
-        "name": "Exponential",
-        "params": [
-            {"name": "lam", "label": "Rate (λ)", "min": 0.1, "max": 10.0, "step": 0.1, "default": 1.0},
-        ],
-    },
-    {
-        "name": "Bernoulli",
-        "params": [
-            {"name": "p", "label": "p", "min": 0.05, "max": 0.95, "step": 0.05, "default": 0.3},
-        ],
-    },
-    {
-        "name": "Chi-Square",
-        "params": [
-            {"name": "k", "label": "DF (k)", "min": 1, "max": 20, "step": 1, "default": 2, "int": True},
-        ],
-    },
-    {
-        "name": "Lognormal",
-        "params": [
-            {"name": "mu", "label": "μ", "min": -3.0, "max": 3.0, "step": 0.1, "default": 0.0},
-            {"name": "sigma", "label": "σ", "min": 0.1, "max": 3.0, "step": 0.1, "default": 1.0},
-        ],
-    },
+    {"name": name, "params": _TOOL_PARAMS[name]["clt"]}
+    for name in ["Uniform", "Exponential", "Bernoulli", "Chi-Square", "Lognormal"]
 ]
 
 _CLT_DEFAULTS = {
@@ -1319,23 +1456,26 @@ def clt_sim(source: str, params: dict, n: int, reps: int, bins: int,
             seed: int | None = 42) -> dict:
     rng = np.random.default_rng(seed)
     merged = {**_CLT_DEFAULTS[source], **params}
+    # Vectorized: draw a (reps, n) matrix and reduce, instead of looping.
     if source == "Uniform":
         a, b = merged["a"], merged["b"]
-        dist_map = lambda s: rng.uniform(a, b, s)  # noqa: E731
+        if b <= a:
+            b = a + 1.0
+        samples = rng.uniform(a, b, (reps, n))
     elif source == "Exponential":
         lam = merged["lam"]
-        dist_map = lambda s: rng.exponential(1 / lam, s)  # noqa: E731
+        samples = rng.exponential(1 / lam, (reps, n))
     elif source == "Bernoulli":
         p = merged["p"]
-        dist_map = lambda s: rng.binomial(1, p, s)  # noqa: E731
+        samples = rng.binomial(1, p, (reps, n))
     elif source == "Chi-Square":
         k = merged["k"]
-        dist_map = lambda s: rng.chisquare(k, s)  # noqa: E731
+        samples = rng.chisquare(k, (reps, n))
     else:
         lmu, ls = merged["mu"], merged["sigma"]
-        dist_map = lambda s: rng.lognormal(lmu, ls, s)  # noqa: E731
+        samples = rng.lognormal(lmu, ls, (reps, n))
 
-    means = np.array([dist_map(n).mean() for _ in range(reps)])
+    means = samples.mean(axis=1)
     x_fit = np.linspace(means.min(), means.max(), 200)
     mu_sim = float(means.mean())
     sigma_sim = float(means.std(ddof=0))
@@ -1521,73 +1661,9 @@ def clt_sim(source: str, params: dict, n: int, reps: int, bins: int,
 # =====================================================================
 
 OVERLAY_DISTS = [
-    {
-        "name": "Normal",
-        "params": [
-            {"name": "mu", "label": "Mean (μ)", "min": -5.0, "max": 5.0, "step": 1.0, "default": 0.0},
-            {"name": "sigma", "label": "SD (σ)", "min": 0.1, "max": 5.0, "step": 0.1, "default": 1.0},
-        ],
-    },
-    {
-        "name": "t",
-        "params": [
-            {"name": "df", "label": "DF", "min": 1, "max": 50, "step": 1, "default": 5, "int": True},
-        ],
-    },
-    {
-        "name": "Chi-Square",
-        "params": [
-            {"name": "df", "label": "DF", "min": 1, "max": 30, "step": 1, "default": 5, "int": True},
-        ],
-    },
-    {
-        "name": "F",
-        "params": [
-            {"name": "d1", "label": "d₁", "min": 1, "max": 30, "step": 1, "default": 5, "int": True},
-            {"name": "d2", "label": "d₂", "min": 1, "max": 50, "step": 1, "default": 20, "int": True},
-        ],
-    },
-    {
-        "name": "Exponential",
-        "params": [
-            {"name": "lam", "label": "Rate (λ)", "min": 0.1, "max": 5.0, "step": 0.1, "default": 1.0},
-        ],
-    },
-    {
-        "name": "Gamma",
-        "params": [
-            {"name": "k", "label": "Shape (k)", "min": 0.5, "max": 10.0, "step": 0.1, "default": 2.0},
-            {"name": "theta", "label": "Scale (θ)", "min": 0.5, "max": 5.0, "step": 0.1, "default": 2.0},
-        ],
-    },
-    {
-        "name": "Beta",
-        "params": [
-            {"name": "alpha", "label": "α", "min": 0.1, "max": 10.0, "step": 0.1, "default": 2.0},
-            {"name": "beta", "label": "β", "min": 0.1, "max": 10.0, "step": 0.1, "default": 2.0},
-        ],
-    },
-    {
-        "name": "Uniform",
-        "params": [
-            {"name": "a", "label": "Min", "min": -5.0, "max": 5.0, "step": 1.0, "default": 0.0},
-            {"name": "b", "label": "Max", "min": -4.0, "max": 10.0, "step": 1.0, "default": 5.0},
-        ],
-    },
-    {
-        "name": "Logistic",
-        "params": [
-            {"name": "mu", "label": "μ", "min": -5.0, "max": 5.0, "step": 1.0, "default": 0.0},
-            {"name": "s", "label": "s", "min": 0.2, "max": 5.0, "step": 0.1, "default": 1.0},
-        ],
-    },
-    {
-        "name": "Cauchy",
-        "params": [
-            {"name": "x0", "label": "x₀", "min": -5.0, "max": 5.0, "step": 1.0, "default": 0.0},
-            {"name": "gamma", "label": "γ", "min": 0.1, "max": 5.0, "step": 0.1, "default": 1.0},
-        ],
-    },
+    {"name": name, "params": _TOOL_PARAMS[name]["overlay"]}
+    for name in ["Normal", "t", "Chi-Square", "F", "Exponential", "Gamma",
+                 "Beta", "Uniform", "Logistic", "Cauchy"]
 ]
 
 _OVERLAY_DEFAULTS = {
@@ -1621,7 +1697,10 @@ def _overlay_pdf(name: str, params: dict, x):
     if name == "Beta":
         return sp_stats.beta.pdf(x, p["alpha"], p["beta"])
     if name == "Uniform":
-        return sp_stats.uniform.pdf(x, p["a"], p["b"] - p["a"])
+        a, b = p["a"], p["b"]
+        if b <= a:
+            b = a + 1.0
+        return sp_stats.uniform.pdf(x, a, b - a)
     if name == "Logistic":
         return sp_stats.logistic.pdf(x, loc=p["mu"], scale=p["s"])
     if name == "Cauchy":
@@ -1629,8 +1708,31 @@ def _overlay_pdf(name: str, params: dict, x):
     raise KeyError(name)
 
 
+def _overlay_bounds(name: str, params: dict) -> tuple[float, float]:
+    """Adaptive x-range: positive-support dists are not squeezed onto [-8, 8]."""
+    p = {**_OVERLAY_DEFAULTS[name], **params}
+    if name == "Uniform":
+        a, b = p["a"], max(p["b"], p["a"] + 1.0)
+        return (a - 0.5 * (b - a), b + 0.5 * (b - a))
+    if name == "Chi-Square":
+        return (0.001, max(float(sp_stats.chi2.ppf(0.999, p["df"])), 4.0))
+    if name == "F":
+        return (0.001, max(float(sp_stats.f.ppf(0.999, p["d1"], p["d2"])), 4.0))
+    if name == "Exponential":
+        return (0.001, max(float(sp_stats.expon.ppf(0.999, scale=1 / p["lam"])), 4.0))
+    if name == "Gamma":
+        return (0.001, max(float(sp_stats.gamma.ppf(0.999, a=p["k"], scale=p["theta"])), 4.0))
+    if name == "Beta":
+        return (0.001, 0.999)
+    return (-8.0, 8.0)
+
+
 def overlay(dist1: str, params1: dict, dist2: str, params2: dict) -> dict:
-    x = np.linspace(-8, 8, 1000)
+    lo1, hi1 = _overlay_bounds(dist1, params1)
+    lo2, hi2 = _overlay_bounds(dist2, params2)
+    lo = min(lo1, lo2)
+    hi = max(hi1, hi2)
+    x = np.linspace(lo, hi, 1000)
     pdf1 = _overlay_pdf(dist1, params1, x)
     pdf2 = _overlay_pdf(dist2, params2, x)
     fig = go.Figure()
@@ -1669,28 +1771,71 @@ def overlay(dist1: str, params1: dict, dist2: str, params2: dict) -> dict:
 # SAMPLING SIMULATOR
 # =====================================================================
 
-SAMPLING_DISTS = ["Normal", "Exponential", "Gamma", "Beta", "Uniform", "Lognormal"]
+SAMPLING_DISTS = [
+    {"name": "Normal",
+     "params": [_P("mu", "Mean (μ)", -5.0, 5.0, 0.5, 0.0),
+                _P("sigma", "SD (σ)", 0.1, 5.0, 0.1, 1.0)]},
+    {"name": "Exponential",
+     "params": [_P("lam", "Rate (λ)", 0.1, 5.0, 0.1, 1.0)]},
+    {"name": "Gamma",
+     "params": [_P("k", "Shape (k)", 0.5, 10.0, 0.1, 2.0),
+                _P("theta", "Scale (θ)", 0.5, 5.0, 0.1, 2.0)]},
+    {"name": "Beta",
+     "params": [_P("alpha", "α", 0.5, 10.0, 0.1, 2.0),
+                _P("beta", "β", 0.5, 10.0, 0.1, 5.0)]},
+    {"name": "Uniform",
+     "params": [_P("a", "Min (a)", -5.0, 0.0, 0.5, 0.0),
+                _P("b", "Max (b)", 0.5, 10.0, 0.5, 1.0)]},
+    {"name": "Lognormal",
+     "params": [_P("mu", "μ", -2.0, 2.0, 0.1, 0.0),
+                _P("sigma", "σ", 0.1, 2.0, 0.1, 0.5)]},
+]
 
-_SAMPLING_SPECS = {
-    "Normal": {"rvs": lambda rng, n: rng.normal(0, 1, n),
-               "pdf": lambda x: sp_stats.norm.pdf(x, 0, 1)},
-    "Exponential": {"rvs": lambda rng, n: rng.exponential(1, n),
-                    "pdf": lambda x: sp_stats.expon.pdf(x)},
-    "Gamma": {"rvs": lambda rng, n: rng.gamma(2, 2, n),
-              "pdf": lambda x: sp_stats.gamma.pdf(x, a=2, scale=2)},
-    "Beta": {"rvs": lambda rng, n: rng.beta(2, 5, n),
-             "pdf": lambda x: sp_stats.beta.pdf(x, 2, 5)},
-    "Uniform": {"rvs": lambda rng, n: rng.uniform(0, 1, n),
-                "pdf": lambda x: sp_stats.uniform.pdf(x, 0, 1)},
-    "Lognormal": {"rvs": lambda rng, n: rng.lognormal(0, 0.5, n),
-                  "pdf": lambda x: sp_stats.lognorm.pdf(x, s=0.5)},
+_SAMPLING_DEFAULTS = {
+    d["name"]: {p["name"]: p["default"] for p in d["params"]}
+    for d in SAMPLING_DISTS
 }
 
 
-def sampling(dist: str, n: int, bins: int, seed: int | None = 42) -> dict:
+def _sampling_rvs(name: str, p: dict, n: int, rng):
+    if name == "Normal":
+        return rng.normal(p["mu"], p["sigma"], n)
+    if name == "Exponential":
+        return rng.exponential(1 / p["lam"], n)
+    if name == "Gamma":
+        return rng.gamma(p["k"], p["theta"], n)
+    if name == "Beta":
+        return rng.beta(p["alpha"], p["beta"], n)
+    if name == "Uniform":
+        b = max(p["b"], p["a"] + 0.5)
+        return rng.uniform(p["a"], b, n)
+    if name == "Lognormal":
+        return rng.lognormal(p["mu"], p["sigma"], n)
+    raise KeyError(name)
+
+
+def _sampling_pdf(name: str, p: dict, x):
+    if name == "Normal":
+        return sp_stats.norm.pdf(x, p["mu"], p["sigma"])
+    if name == "Exponential":
+        return sp_stats.expon.pdf(x, scale=1 / p["lam"])
+    if name == "Gamma":
+        return sp_stats.gamma.pdf(x, a=p["k"], scale=p["theta"])
+    if name == "Beta":
+        return sp_stats.beta.pdf(x, p["alpha"], p["beta"])
+    if name == "Uniform":
+        b = max(p["b"], p["a"] + 0.5)
+        return sp_stats.uniform.pdf(x, p["a"], b - p["a"])
+    if name == "Lognormal":
+        return sp_stats.lognorm.pdf(x, s=p["sigma"], scale=np.exp(p["mu"]))
+    raise KeyError(name)
+
+
+def sampling(dist: str, n: int, bins: int, params: dict | None = None,
+             seed: int | None = 42) -> dict:
+    p = {**_SAMPLING_DEFAULTS[dist], **(params or {})}
     rng = np.random.default_rng(seed)
-    spec = _SAMPLING_SPECS[dist]
-    sample = spec["rvs"](rng, n)
+    sample = _sampling_rvs(dist, p, n, rng)
     x = np.linspace(max(0.001, sample.min()), sample.max(), 500)
     fig = go.Figure()
     fig.add_trace(
@@ -1701,8 +1846,8 @@ def sampling(dist: str, n: int, bins: int, seed: int | None = 42) -> dict:
     )
     fig.add_trace(
         go.Scatter(
-            x=x, y=spec["pdf"](x), mode="lines", line=dict(color=RED, width=2.5),
-            name="Theoretical PDF",
+            x=x, y=_sampling_pdf(dist, p, x), mode="lines",
+            line=dict(color=RED, width=2.5), name="Theoretical PDF",
         )
     )
     fig.update_xaxes(tickformat=".2f")
@@ -1734,121 +1879,11 @@ def sampling(dist: str, n: int, bins: int, seed: int | None = 42) -> dict:
 # =====================================================================
 
 RDG_DISTS = [
-    {
-        "name": "Normal",
-        "discrete": False,
-        "params": [
-            {"name": "mu", "label": "Mean (μ)", "min": -10.0, "max": 10.0, "step": 0.5, "default": 0.0},
-            {"name": "sigma", "label": "Std Dev (σ)", "min": 0.1, "max": 10.0, "step": 0.1, "default": 1.0},
-        ],
-    },
-    {
-        "name": "Uniform",
-        "discrete": False,
-        "params": [
-            {"name": "a", "label": "Min (a)", "min": -100.0, "max": 0.0, "step": 1.0, "default": 0.0},
-            {"name": "b", "label": "Max (b)", "min": 0.5, "max": 1000.0, "step": 1.0, "default": 100.0},
-        ],
-    },
-    {
-        "name": "Binomial",
-        "discrete": True,
-        "params": [
-            {"name": "n", "label": "Trials (n)", "min": 1, "max": 1000, "step": 1, "default": 10, "int": True},
-            {"name": "p", "label": "Prob (p)", "min": 0.01, "max": 0.99, "step": 0.01, "default": 0.5},
-        ],
-    },
-    {
-        "name": "Poisson",
-        "discrete": True,
-        "params": [
-            {"name": "lam", "label": "Lambda (λ)", "min": 0.1, "max": 100.0, "step": 0.1, "default": 5.0},
-        ],
-    },
-    {
-        "name": "Exponential",
-        "discrete": False,
-        "params": [
-            {"name": "lam", "label": "Rate (λ)", "min": 0.01, "max": 10.0, "step": 0.01, "default": 1.0},
-        ],
-    },
-    {
-        "name": "Gamma",
-        "discrete": False,
-        "params": [
-            {"name": "k", "label": "Shape (k)", "min": 0.1, "max": 20.0, "step": 0.1, "default": 2.0},
-            {"name": "theta", "label": "Scale (θ)", "min": 0.1, "max": 10.0, "step": 0.1, "default": 2.0},
-        ],
-    },
-    {
-        "name": "Beta",
-        "discrete": False,
-        "params": [
-            {"name": "alpha", "label": "Alpha (α)", "min": 0.1, "max": 20.0, "step": 0.1, "default": 2.0},
-            {"name": "beta", "label": "Beta (β)", "min": 0.1, "max": 20.0, "step": 0.1, "default": 5.0},
-        ],
-    },
-    {
-        "name": "Lognormal",
-        "discrete": False,
-        "params": [
-            {"name": "mu", "label": "Mean-log (μ)", "min": -5.0, "max": 5.0, "step": 0.1, "default": 0.0},
-            {"name": "sigma", "label": "Sigma-log (σ)", "min": 0.01, "max": 5.0, "step": 0.01, "default": 1.0},
-        ],
-    },
-    {
-        "name": "Bernoulli",
-        "discrete": True,
-        "params": [
-            {"name": "p", "label": "Prob (p)", "min": 0.01, "max": 0.99, "step": 0.01, "default": 0.5},
-        ],
-    },
-    {
-        "name": "Student's t",
-        "discrete": False,
-        "params": [
-            {"name": "df", "label": "DF (ν)", "min": 1, "max": 200, "step": 1, "default": 10, "int": True},
-        ],
-    },
-    {
-        "name": "Chi-Square",
-        "discrete": False,
-        "params": [
-            {"name": "df", "label": "DF (k)", "min": 1, "max": 200, "step": 1, "default": 10, "int": True},
-        ],
-    },
-    {
-        "name": "F",
-        "discrete": False,
-        "params": [
-            {"name": "d1", "label": "DF1", "min": 1, "max": 100, "step": 1, "default": 10, "int": True},
-            {"name": "d2", "label": "DF2", "min": 1, "max": 200, "step": 1, "default": 20, "int": True},
-        ],
-    },
-    {
-        "name": "Weibull",
-        "discrete": False,
-        "params": [
-            {"name": "k", "label": "Shape (k)", "min": 0.1, "max": 10.0, "step": 0.1, "default": 1.5},
-            {"name": "lam", "label": "Scale (λ)", "min": 0.1, "max": 100.0, "step": 0.1, "default": 10.0},
-        ],
-    },
-    {
-        "name": "Geometric",
-        "discrete": True,
-        "params": [
-            {"name": "p", "label": "Prob (p)", "min": 0.01, "max": 0.99, "step": 0.01, "default": 0.2},
-        ],
-    },
-    {
-        "name": "Hypergeometric",
-        "discrete": True,
-        "params": [
-            {"name": "N", "label": "Population (N)", "min": 10, "max": 10000, "step": 10, "default": 100, "int": True},
-            {"name": "K", "label": "Successes (K)", "min": 5, "max": 5000, "step": 5, "default": 30, "int": True},
-            {"name": "n", "label": "Sample (n)", "min": 5, "max": 1000, "step": 5, "default": 20, "int": True},
-        ],
-    },
+    {"name": name, "discrete": name in _RDG_DISCRETE,
+     "params": _TOOL_PARAMS[name]["rdg"]}
+    for name in ["Normal", "Uniform", "Binomial", "Poisson", "Exponential",
+                 "Gamma", "Beta", "Lognormal", "Bernoulli", "Student's t",
+                 "Chi-Square", "F", "Weibull", "Geometric", "Hypergeometric"]
 ]
 
 
@@ -1882,17 +1917,72 @@ def _rdg_rvs(name: str, p: dict, n: int, rng):
     if name == "Geometric":
         return rng.geometric(p["p"], n)
     if name == "Hypergeometric":
-        return rng.hypergeometric(p["K"], p["N"] - p["K"], p["n"], n)
+        N, K, ns = p["N"], min(int(p["K"]), int(p["N"])), min(int(p["n"]), int(p["N"]))
+        return rng.hypergeometric(K, N - K, ns, n)
     raise KeyError(name)
 
 
 _RDG_DEFAULTS = {d["name"]: {prm["name"]: prm["default"] for prm in d["params"]}
                  for d in RDG_DISTS}
 
+_RDG_MAX_CELLS = 500_000
+
+_RDG_SYNTAX = {
+    "Normal": "RV.NORMAL(mean={mu}, stddev={sigma})",
+    "Uniform": "RV.UNIFORM(min={a}, max={b})",
+    "Binomial": "RV.BINOM(n={n}, prob={p})",
+    "Poisson": "RV.POISSON(mean={lam})",
+    "Exponential": "RV.EXP(scale={lam})",
+    "Gamma": "RV.GAMMA(shape={k}, scale={theta})",
+    "Beta": "RV.BETA(shape1={alpha}, shape2={beta})",
+    "Lognormal": "RV.LNORMAL(meanlog={mu}, sdlog={sigma})",
+    "Bernoulli": "RV.BERNOULLI(prob={p})",
+    "Student's t": "RV.T(df={df})",
+    "Chi-Square": "RV.CHISQ(df={df})",
+    "F": "RV.F(df1={d1}, df2={d2})",
+    "Weibull": "RV.WEIBULL(shape={k}, scale={lam})",
+    "Geometric": "RV.GEOM(prob={p})",
+    "Hypergeometric": "RV.HYPER(pop={N}, success={K}, sample={n})",
+}
+
+
+def _validate_generate(dist, params, rows, cols, clamp_min, clamp_max,
+                       round_decimals, force_int):
+    if rows < 1 or cols < 1:
+        raise ValueError("rows and cols must be ≥ 1")
+    if rows * cols > _RDG_MAX_CELLS:
+        raise ValueError(
+            f"Requested {rows * cols} cells exceeds the {_RDG_MAX_CELLS} cell limit")
+    if clamp_min is not None and clamp_max is not None and clamp_min > clamp_max:
+        raise ValueError("Min Value must be ≤ Max Value")
+    if round_decimals is not None and force_int:
+        raise ValueError("Force Integers and Round to Decimals cannot be combined")
+    if force_int:
+        entry = next((d for d in RDG_DISTS if d["name"] == dist), None)
+        if entry and entry["discrete"]:
+            raise ValueError(f"{dist} already generates integers")
+
+
+def _describe_col(name, v, rows):
+    qs = np.percentile(v, [25, 50, 75]) if rows > 0 else [None, None, None]
+    return {
+        "column": name,
+        "count": rows,
+        "mean": round(float(np.mean(v)), 4),
+        "std": round(float(np.std(v, ddof=1)), 4) if rows > 1 else None,
+        "min": round(float(np.min(v)), 4),
+        "p25": round(float(qs[0]), 4),
+        "p50": round(float(qs[1]), 4),
+        "p75": round(float(qs[2]), 4),
+        "max": round(float(np.max(v)), 4),
+    }
+
 
 def generate(dist: str, params: dict, rows: int, cols: int,
              seed: int | None = 42, clamp_min=None, clamp_max=None,
              round_decimals=None, force_int: bool = False) -> dict:
+    _validate_generate(dist, params, rows, cols, clamp_min, clamp_max,
+                       round_decimals, force_int)
     merged = {**_RDG_DEFAULTS[dist], **params}
     rng = np.random.default_rng(seed)
     columns = {}
@@ -1916,35 +2006,66 @@ def generate(dist: str, params: dict, rows: int, cols: int,
         ],
     }
 
-    describe = []
-    for c in columns:
-        v = columns[c]
-        describe.append({
-            "column": c,
-            "count": rows,
-            "mean": round(float(np.mean(v)), 4),
-            "std": round(float(np.std(v, ddof=1)), 4) if rows > 1 else None,
-            "min": round(float(np.min(v)), 4),
-            "max": round(float(np.max(v)), 4),
-        })
+    describe = [_describe_col(c, columns[c], rows) for c in columns]
 
-    import io
-    import csv as _csv
-    buf = io.StringIO()
-    writer = _csv.writer(buf)
-    writer.writerow(list(columns.keys()))
-    for i in range(rows):
-        writer.writerow([float(columns[c][i]) if not force_int else int(columns[c][i])
-                         for c in columns])
-    csv_text = buf.getvalue()
+    fig = go.Figure(
+        go.Histogram(
+            x=columns["C1"], marker_color=BLUE, opacity=0.7,
+            name="C1",
+        )
+    )
+    fig.update_layout(
+        template="plotly_dark",
+        height=300,
+        margin=dict(l=10, r=10, t=10, b=10),
+        xaxis_title="C1",
+        yaxis_title="Count",
+    )
+
+    syntax = _RDG_SYNTAX.get(dist, f"RV.{dist.upper()}()").format(**merged)
+    if force_int:
+        syntax += " (truncated to integers)"
 
     return {
         "preview": preview,
         "describe": describe,
-        "csv": csv_text,
+        "figure": _fig(fig),
         "summary": {
             "shape": [rows, cols],
             "distribution": dist,
             "parameters": list(merged.values()),
         },
+        "syntax": syntax,
     }
+
+
+def generate_csv(dist: str, params: dict, rows: int, cols: int,
+                 seed: int | None = 42, clamp_min=None, clamp_max=None,
+                 round_decimals=None, force_int: bool = False) -> str:
+    """Generate the full CSV text on demand (kept out of the plot payload)."""
+    _validate_generate(dist, params, rows, cols, clamp_min, clamp_max,
+                       round_decimals, force_int)
+    merged = {**_RDG_DEFAULTS[dist], **params}
+    rng = np.random.default_rng(seed)
+    columns = {}
+    for col_idx in range(cols):
+        col_data = _rdg_rvs(dist, merged, rows, rng)
+        if clamp_min is not None and clamp_max is not None:
+            col_data = np.clip(col_data, clamp_min, clamp_max)
+        if round_decimals is not None:
+            col_data = np.round(col_data, round_decimals)
+        if force_int:
+            col_data = np.round(col_data).astype(int)
+        columns[f"C{col_idx + 1}"] = col_data
+
+    import csv as _csv
+    import io
+    buf = io.StringIO()
+    writer = _csv.writer(buf)
+    writer.writerow(list(columns.keys()))
+    for i in range(rows):
+        writer.writerow(
+            [float(columns[c][i]) if not force_int else int(columns[c][i])
+             for c in columns]
+        )
+    return buf.getvalue()

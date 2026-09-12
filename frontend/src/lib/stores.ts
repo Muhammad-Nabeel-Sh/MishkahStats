@@ -20,6 +20,7 @@ export const currentPage = writable<Page>("data");
 export const activeDatasetId = writable<string | null>(null);
 export const runs = writable<RunEntry[]>([]);
 export const pendingTestId = writable<string | null>(null);
+export const catalogSearch = writable<string>("");
 
 /**
  * Dataset-change signals. These replace the old window-CustomEvent bus

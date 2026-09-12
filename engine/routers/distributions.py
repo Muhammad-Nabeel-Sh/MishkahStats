@@ -6,8 +6,11 @@ from distributions import (
     catalog,
     clt_sim,
     generate,
+    generate_csv,
     overlay,
     plot_distribution,
+    probability,
+    quantile,
     sampling,
 )
 from schemas import (
@@ -15,6 +18,7 @@ from schemas import (
     DistributionPlotRequest,
     GenerateRequest,
     OverlayRequest,
+    ProbabilityRequest,
     SamplingRequest,
 )
 
@@ -34,6 +38,22 @@ def distributions_plot(body: DistributionPlotRequest):
         raise HTTPException(status_code=404, detail=str(e))
 
 
+@router.post("/api/distributions/probability")
+def distributions_probability(body: ProbabilityRequest):
+    try:
+        if body.mode == "prob":
+            v = probability(body.dist_id, body.params, body.value)
+            return {"value": v,
+                    "text": f"P(X ≤ {body.value:g}) = {v:.4f}"}
+        v = quantile(body.dist_id, body.params, body.value)
+        return {"value": v,
+                "text": f"x for P(X ≤ x) = {body.value:g}: {v:.4f}"}
+    except KeyError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
 @router.post("/api/distributions/clt")
 def distributions_clt(body: CltRequest):
     return clt_sim(
@@ -44,6 +64,7 @@ def distributions_clt(body: CltRequest):
         bins=body.bins,
         show_normal=body.show_normal,
         show_qq=body.show_qq,
+        seed=body.seed,
     )
 
 
@@ -58,7 +79,7 @@ def distributions_overlay(body: OverlayRequest):
 @router.post("/api/distributions/sampling")
 def distributions_sampling(body: SamplingRequest):
     try:
-        return sampling(body.dist, body.n, body.bins)
+        return sampling(body.dist, body.n, body.bins, body.params, body.seed)
     except KeyError as e:
         raise HTTPException(status_code=404, detail=str(e))
 
@@ -79,3 +100,26 @@ def distributions_generate(body: GenerateRequest):
         )
     except KeyError as e:
         raise HTTPException(status_code=404, detail=str(e))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@router.post("/api/distributions/generate-csv")
+def distributions_generate_csv(body: GenerateRequest):
+    try:
+        csv_text = generate_csv(
+            dist=body.dist,
+            params=body.params,
+            rows=body.rows,
+            cols=body.cols,
+            seed=body.seed if body.fixed_seed else None,
+            clamp_min=body.clamp_min,
+            clamp_max=body.clamp_max,
+            round_decimals=body.round_decimals,
+            force_int=body.force_int,
+        )
+    except KeyError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return {"csv": csv_text}

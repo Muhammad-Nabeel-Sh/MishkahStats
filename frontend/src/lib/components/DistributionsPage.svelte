@@ -3,10 +3,13 @@
   import {
     getDistributionsCatalog,
     plotDistribution,
+    distributionProbability,
     runClt,
     runOverlay,
     runSampling,
     generateData,
+    generateCsv,
+    importFile,
   } from "../api";
   import type {
     DistributionMeta,
@@ -19,6 +22,7 @@
     GenerateResult,
   } from "../api";
   import type { FigureBlock as FigureBlockType } from "../types";
+  import { currentPage, catalogSearch } from "../stores";
   import FigureBlock from "./FigureBlock.svelte";
   import RichText from "./RichText.svelte";
 
@@ -90,6 +94,7 @@
   function setParam(p: DistributionParam, value: unknown) {
     params[p.name] = value;
     requestPlot();
+    requestProb();
   }
 
   function fmt(v: unknown): string {
@@ -97,11 +102,49 @@
     return String(v ?? "");
   }
 
+  let plotMode = $state<"pdf" | "cdf">("pdf");
   const plotBlock = $derived<FigureBlockType | null>(
     plot
-      ? { type: "figure", title: selectedMeta?.name ?? "", plotly: plot.figure }
+      ? {
+          type: "figure",
+          title: `${selectedMeta?.name ?? ""} ${plotMode === "cdf" ? "(CDF)" : ""}`,
+          plotly: plotMode === "cdf" && plot.figure_cdf ? plot.figure_cdf : plot.figure,
+        }
       : null,
   );
+  const plotCacheKey = $derived(
+    `${selectedId ?? ""}-${plotMode}-${JSON.stringify(params)}`,
+  );
+
+  // ── Probability calculator ───────────────────────────────────────────────
+  let probMode = $state<"prob" | "quantile">("prob");
+  let probValue = $state(0);
+  let probResult = $state<{ value: number; text: string } | null>(null);
+  let probError = $state("");
+
+  let probTimer: ReturnType<typeof setTimeout> | undefined;
+  function requestProb() {
+    clearTimeout(probTimer);
+    probTimer = setTimeout(async () => {
+      if (!selectedId) return;
+      probError = "";
+      try {
+        probResult = await distributionProbability(
+          selectedId,
+          params,
+          probMode,
+          probValue,
+        );
+      } catch (e) {
+        probError = String(e);
+      }
+    }, 120);
+  }
+
+  function openCatalogTest(name: string) {
+    catalogSearch.set(name);
+    currentPage.set("test_catalog");
+  }
 
   // ── Random Data Generator ───────────────────────────────────────────────
   let rdgDist = $state("Normal");
@@ -161,15 +204,57 @@
     }
   }
 
-  function downloadCsv() {
+  function rdgBody() {
+    return {
+      dist: rdgDist,
+      params: rdgParams,
+      rows: rdgRows,
+      cols: rdgCols,
+      fixed_seed: rdgFixedSeed,
+      seed: rdgFixedSeed ? rdgSeed : null,
+      clamp_min: rdgClamp ? rdgClampMin : null,
+      clamp_max: rdgClamp ? rdgClampMax : null,
+      round_decimals: rdgRound ? rdgRoundPlaces : null,
+      force_int: rdgForceInt,
+    };
+  }
+
+  async function downloadCsv() {
+    try {
+      const { csv } = await generateCsv(rdgBody());
+      const blob = new Blob([csv], { type: "text/csv" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `random_data_${rdgDist.toLowerCase().replace(/[^a-z0-9]+/g, "_")}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      rdgError = String(e);
+    }
+  }
+
+  let rdgSavedId = $state<string | null>(null);
+  let rdgSaving = $state(false);
+
+  async function saveAsDataset() {
     if (!rdgResult) return;
-    const blob = new Blob([rdgResult.csv], { type: "text/csv" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `random_data_${rdgDist.toLowerCase().replace(/[^a-z0-9]+/g, "_")}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    rdgSaving = true;
+    rdgError = "";
+    try {
+      const { csv } = await generateCsv(rdgBody());
+      const file = new File(
+        [csv],
+        `random_data_${rdgDist.toLowerCase().replace(/[^a-z0-9]+/g, "_")}.csv`,
+        { type: "text/csv" },
+      );
+      const meta = await importFile(file);
+      rdgSavedId = meta.id ?? null;
+    } catch (e) {
+      rdgError = String(e);
+    } finally {
+      rdgSaving = false;
+    }
   }
 
   // ── CLT Simulator ───────────────────────────────────────────────────────
@@ -180,6 +265,8 @@
   let cltBins = $state(40);
   let cltNormal = $state(true);
   let cltQq = $state(true);
+  let cltFixedSeed = $state(true);
+  let cltSeed = $state(42);
   let cltResult = $state<CltResult | null>(null);
   let cltLoading = $state(false);
   let cltError = $state("");
@@ -193,6 +280,11 @@
     cltParams = defaultsFor(
       catalog?.clt.sources.find((s) => s.name === cltSource)?.params,
     );
+    requestClt();
+  }
+
+  function resampleClt() {
+    cltSeed = Math.floor(Math.random() * 1_000_000);
     requestClt();
   }
 
@@ -211,6 +303,7 @@
           bins: cltBins,
           show_normal: cltNormal,
           show_qq: cltQq,
+          seed: cltFixedSeed ? cltSeed : null,
         });
       } catch (e) {
         cltError = String(e);
@@ -270,11 +363,31 @@
 
   // ── Sampling Simulator ──────────────────────────────────────────────────
   let ssDist = $state("Normal");
+  let ssParams = $state<Record<string, unknown>>({});
   let ssN = $state(500);
   let ssBins = $state(40);
+  let ssFixedSeed = $state(true);
+  let ssSeed = $state(42);
   let ssResult = $state<SamplingResult | null>(null);
   let ssLoading = $state(false);
   let ssError = $state("");
+
+  const ssDistMeta = $derived(
+    catalog?.sampling.dists.find((d) => d.name === ssDist) ?? null,
+  );
+
+  function selectSsDist(e: Event) {
+    ssDist = (e.currentTarget as HTMLSelectElement).value;
+    ssParams = defaultsFor(
+      catalog?.sampling.dists.find((d) => d.name === ssDist)?.params,
+    );
+    requestSampling();
+  }
+
+  function resampleSs() {
+    ssSeed = Math.floor(Math.random() * 1_000_000);
+    requestSampling();
+  }
 
   let ssTimer: ReturnType<typeof setTimeout> | undefined;
   function requestSampling() {
@@ -283,7 +396,13 @@
       ssLoading = true;
       ssError = "";
       try {
-        ssResult = await runSampling(ssDist, ssN, ssBins);
+        ssResult = await runSampling(
+          ssDist,
+          ssN,
+          ssBins,
+          ssParams,
+          ssFixedSeed ? ssSeed : null,
+        );
       } catch (e) {
         ssError = String(e);
       } finally {
@@ -307,6 +426,9 @@
         );
         ovParams2 = defaultsFor(
           catalog.overlay.dists.find((d) => d.name === ovDist2)?.params,
+        );
+        ssParams = defaultsFor(
+          catalog.sampling.dists.find((d) => d.name === ssDist)?.params,
         );
         requestClt();
         requestOverlay();
@@ -341,11 +463,13 @@
 
 {:else if section === "discrete" || section === "continuous"}
   {#if selectedId === null}
-    <p class="hint">
-      {section === "discrete"
-        ? "These distributions model **counts** and **event frequencies** — the probability of each specific outcome is non-zero."
-        : "These distributions model **measurements** and **continuous quantities** — probability is defined over intervals."}
-    </p>
+    <div class="hint">
+      <RichText
+        text={section === "discrete"
+          ? "These distributions model **counts** and **event frequencies** — the probability of each specific outcome is non-zero."
+          : "These distributions model **measurements** and **continuous quantities** — probability is defined over intervals."}
+      />
+    </div>
     <div class="dist-grid">
       {#each sectionDists as d (d.id)}
         <button class="dist-btn" onclick={() => openDist(d.id)}>{d.name}</button>
@@ -393,6 +517,41 @@
               </div>
             {/if}
           {/each}
+
+          <h4 class="sec-title" style="margin-top: 16px">Probability Calculator</h4>
+          <select
+            id="prob-mode"
+            value={probMode}
+            onchange={(e) => {
+              probMode = (e.currentTarget as HTMLSelectElement).value as
+                | "prob"
+                | "quantile";
+              requestProb();
+            }}
+          >
+            <option value="prob">P(X ≤ x)</option>
+            <option value="quantile">Find x (quantile)</option>
+          </select>
+          <label for="prob-value">
+            {probMode === "prob" ? "x value" : "Probability p (0–1)"}
+          </label>
+          <div class="slider-row">
+            <input
+              id="prob-value"
+              type="number"
+              step="any"
+              bind:value={probValue}
+              onchange={requestProb}
+              oninput={requestProb}
+            />
+          </div>
+          {#if probError}
+            <div class="sec sec-error">{probError}</div>
+          {:else if probResult}
+            <div class="sec sec-blue" style="margin-top: 10px">
+              <RichText text={`**${probResult.text}**`} />
+            </div>
+          {/if}
         </div>
       </div>
 
@@ -403,34 +562,50 @@
         {#if plotLoading}
           <div class="sec sec-blue">Computing…</div>
         {:else if plot}
-          {#if plotBlock}
-            <FigureBlock block={plotBlock} cacheKey={selectedMeta.id + JSON.stringify(params)} />
-          {/if}
-
-          {#if plot.moments}
-            <div class="metrics-row">
-              <div class="metric">
-                <span class="metric-label">Mean</span>
-                <span class="metric-value">{plot.moments.mean?.toFixed(4) ?? "—"}</span>
-              </div>
-              <div class="metric">
-                <span class="metric-label">Variance</span>
-                <span class="metric-value">{plot.moments.variance?.toFixed(4) ?? "—"}</span>
-              </div>
-              <div class="metric">
-                <span class="metric-label">Skewness</span>
-                <span class="metric-value">{plot.moments.skewness?.toFixed(4) ?? "—"}</span>
-              </div>
-              <div class="metric">
-                <span class="metric-label">Kurtosis</span>
-                <span class="metric-value">{plot.moments.kurtosis?.toFixed(4) ?? "—"}</span>
-              </div>
+          {#if plot.figure_cdf}
+            <div class="mode-toggle">
+              <button
+                class:active={plotMode === "pdf"}
+                onclick={() => (plotMode = "pdf")}
+              >
+                {selectedMeta.type === "Discrete" ? "PMF" : "PDF"}
+              </button>
+              <button
+                class:active={plotMode === "cdf"}
+                onclick={() => (plotMode = "cdf")}
+              >
+                CDF
+              </button>
             </div>
           {/if}
-          {#if plot.moments_note}
-            <p class="hint">{plot.moments_note}</p>
+          {#if plotBlock}
+            <FigureBlock block={plotBlock} cacheKey={plotCacheKey} />
           {/if}
-          {#if plot.metrics}
+
+          {#if plot.table}
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    {#each plot.table.columns as c (c)}
+                      <th>{c}</th>
+                    {/each}
+                  </tr>
+                </thead>
+                <tbody>
+                  {#each plot.table.rows as row, i (i)}
+                    <tr>
+                      {#each row as cell, j (j)}
+                        <td>{cell}</td>
+                      {/each}
+                    </tr>
+                  {/each}
+                </tbody>
+              </table>
+            </div>
+          {/if}
+
+          {#if plot.metrics.length > 0}
             <div class="metrics-row">
               {#each plot.metrics as m (m.label)}
                 <div class="metric">
@@ -439,6 +614,9 @@
                 </div>
               {/each}
             </div>
+          {/if}
+          {#if plot.moments_note}
+            <div class="hint"><RichText text={plot.moments_note} /></div>
           {/if}
 
           <div class="sec sec-blue">
@@ -451,7 +629,13 @@
           </div>
           <div class="sec sec-amber">
             <h4 class="sec-title">Associated Tests</h4>
-            <RichText text={plot.associated_tests.map((a) => `- ${a}`).join("\n")} />
+            <div class="test-chips">
+              {#each plot.associated_tests as t (t)}
+                <button class="chip" onclick={() => openCatalogTest(t)}>
+                  {t}
+                </button>
+              {/each}
+            </div>
           </div>
         {/if}
       </div>
@@ -560,9 +744,14 @@
         <div class="sec sec-blue">
           <h4 class="sec-title">Summary</h4>
           <RichText
-            text={`**Summary:** ${rdgResult.summary.shape[0]} rows × ${rdgResult.summary.shape[1]} columns\n\n**Distribution:** ${rdgResult.summary.distribution}\n\n**Parameters:** ${JSON.stringify(rdgResult.summary.parameters)}`}
+            text={`**Summary:** ${rdgResult.summary.shape[0]} rows × ${rdgResult.summary.shape[1]} columns\n\n**Distribution:** ${rdgResult.summary.distribution}\n\n**Parameters:** ${JSON.stringify(rdgResult.summary.parameters)}\n\n**Syntax:** \`${rdgResult.syntax}\``}
           />
         </div>
+
+        <FigureBlock
+          block={{ type: "figure", title: "Distribution of C1", plotly: rdgResult.figure }}
+          cacheKey={"rdg-hist-" + rdgResult.summary.distribution + rdgRows + rdgSeed}
+        />
 
         <div class="table-wrap">
           <table>
@@ -597,6 +786,9 @@
                 <th>Mean</th>
                 <th>Std</th>
                 <th>Min</th>
+                <th>25%</th>
+                <th>50%</th>
+                <th>75%</th>
                 <th>Max</th>
               </tr>
             </thead>
@@ -608,6 +800,9 @@
                   <td>{d.mean.toFixed(4)}</td>
                   <td>{d.std?.toFixed(4) ?? "—"}</td>
                   <td>{d.min.toFixed(4)}</td>
+                  <td>{d.p25.toFixed(4)}</td>
+                  <td>{d.p50.toFixed(4)}</td>
+                  <td>{d.p75.toFixed(4)}</td>
                   <td>{d.max.toFixed(4)}</td>
                 </tr>
               {/each}
@@ -615,7 +810,20 @@
           </table>
         </div>
 
-        <button onclick={downloadCsv}>Download as CSV</button>
+        <div class="rdg-actions">
+          <button onclick={downloadCsv}>Download as CSV</button>
+          <button class="secondary" onclick={saveAsDataset} disabled={rdgSaving}>
+            {rdgSaving ? "Saving…" : "Save as dataset"}
+          </button>
+        </div>
+        {#if rdgSavedId}
+          <div class="sec sec-teal" style="margin-top: 10px">
+            Saved as dataset <b>{rdgSavedId}</b>.
+            <button class="ghost small" onclick={() => currentPage.set("data")}>
+              Open Data page
+            </button>
+          </div>
+        {/if}
       {:else}
         <div class="sec sec-blue">
           Configure the generator and click "Generate Data".
@@ -686,6 +894,26 @@
           <input type="checkbox" bind:checked={cltQq} onchange={requestClt} />
           <span>Show Q-Q Plot</span>
         </label>
+
+        <label class="check-row">
+          <input type="checkbox" bind:checked={cltFixedSeed} onchange={requestClt} />
+          <span>Fixed Seed</span>
+        </label>
+        {#if cltFixedSeed}
+          <label for="clt-seed">Seed Value</label>
+          <input
+            id="clt-seed"
+            type="number"
+            min="0"
+            max="999999"
+            step="1"
+            bind:value={cltSeed}
+            onchange={requestClt}
+          />
+        {/if}
+        <button class="secondary" style="margin-top: 12px" onclick={resampleClt}>
+          Resample
+        </button>
       </div>
     </div>
 
@@ -699,13 +927,13 @@
         {#each cltResult.figures as f (f.title)}
           <FigureBlock
             block={{ type: "figure", title: f.title, plotly: f.figure }}
-            cacheKey={"clt-" + f.title + cltN + cltReps + cltBins + cltSource + JSON.stringify(cltParams)}
+            cacheKey={"clt-" + f.title + cltN + cltReps + cltBins + cltSource + JSON.stringify(cltParams) + cltSeed + cltFixedSeed}
           />
         {/each}
         {#if cltResult.qq}
           <FigureBlock
             block={{ type: "figure", title: "Q-Q Plot", plotly: cltResult.qq }}
-            cacheKey={"cltqq" + cltN + cltReps + cltSource}
+            cacheKey={"cltqq" + cltN + cltReps + cltSource + cltSeed}
           />
         {/if}
 
@@ -822,11 +1050,30 @@
       <div class="card">
         <h4 class="sec-title">Controls</h4>
         <label for="ss-dist">Distribution</label>
-        <select id="ss-dist" bind:value={ssDist} onchange={requestSampling}>
-          {#each catalog.sampling.dists as d (d)}
-            <option value={d}>{d}</option>
+        <select id="ss-dist" value={ssDist} onchange={selectSsDist}>
+          {#each catalog.sampling.dists as d (d.name)}
+            <option value={d.name}>{d.name}</option>
           {/each}
         </select>
+
+        {#each ssDistMeta?.params ?? [] as p (p.name)}
+          <label for="ssp-{p.name}">{p.label}</label>
+          <div class="slider-row">
+            <input
+              id="ssp-{p.name}"
+              type="range"
+              min={p.min}
+              max={p.max}
+              step={p.step}
+              value={Number(ssParams[p.name] ?? p.default ?? 0)}
+              oninput={(e) => {
+                ssParams[p.name] = Number((e.currentTarget as HTMLInputElement).value);
+                requestSampling();
+              }}
+            />
+            <span class="slider-val">{fmt(ssParams[p.name] ?? p.default)}</span>
+          </div>
+        {/each}
 
         <label for="ss-n">Number of Samples</label>
         <div class="slider-row">
@@ -839,6 +1086,26 @@
           <input id="ss-bins" type="range" min="10" max="100" step="5" bind:value={ssBins} oninput={requestSampling} />
           <span class="slider-val">{ssBins}</span>
         </div>
+
+        <label class="check-row">
+          <input type="checkbox" bind:checked={ssFixedSeed} onchange={requestSampling} />
+          <span>Fixed Seed</span>
+        </label>
+        {#if ssFixedSeed}
+          <label for="ss-seed">Seed Value</label>
+          <input
+            id="ss-seed"
+            type="number"
+            min="0"
+            max="999999"
+            step="1"
+            bind:value={ssSeed}
+            onchange={requestSampling}
+          />
+        {/if}
+        <button class="secondary" style="margin-top: 12px" onclick={resampleSs}>
+          Resample
+        </button>
       </div>
     </div>
 
@@ -851,7 +1118,7 @@
       {:else if ssResult}
         <FigureBlock
           block={{ type: "figure", title: ssDist, plotly: ssResult.figure }}
-          cacheKey={"ss" + ssDist + ssN + ssBins}
+          cacheKey={"ss" + ssDist + ssN + ssBins + JSON.stringify(ssParams) + ssSeed + ssFixedSeed}
         />
         <div class="metrics-row">
           {#each ssResult.metrics as m (m.label)}
@@ -1012,6 +1279,56 @@
     color: var(--text);
     font-size: 13px;
     cursor: pointer;
+  }
+
+  .mode-toggle {
+    display: inline-flex;
+    gap: 4px;
+    margin-bottom: 8px;
+    border: 1px solid var(--border-soft);
+    border-radius: 999px;
+    padding: 3px;
+  }
+
+  .mode-toggle button {
+    padding: 4px 14px;
+    border: none;
+    border-radius: 999px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 12px;
+    cursor: pointer;
+  }
+
+  .mode-toggle button.active {
+    background: var(--accent);
+    color: #fff;
+  }
+
+  .test-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .chip {
+    padding: 5px 12px;
+    border: 1px solid var(--border-soft);
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--text);
+    font-size: 12px;
+    cursor: pointer;
+  }
+
+  .chip:hover {
+    border-color: var(--accent);
+  }
+
+  .rdg-actions {
+    display: flex;
+    gap: 10px;
+    margin-top: 12px;
   }
 
   .calc-btn {
