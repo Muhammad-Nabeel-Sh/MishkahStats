@@ -97,7 +97,7 @@
     },
   };
 
-  /* legacy finder mains get the closest analogous workflow color */
+  /* legacy compare-group cards share the Compare Groups color */
   const LEGACY_COLORS: Record<
     string,
     { accent: string; bg: string; border: string }
@@ -107,16 +107,6 @@
     "Two-sample (Dependent/Paired)": SECTION_COLORS["Compare Groups"],
     "Multi-sample (Independent)": SECTION_COLORS["Compare Groups"],
     "Multi-sample (Dependent/Paired)": SECTION_COLORS["Compare Groups"],
-    "Post-hoc Tests": SECTION_COLORS["Compare Groups"],
-    "Equivalence / Non-inferiority": SECTION_COLORS["Compare Groups"],
-    "Correlation & Association": SECTION_COLORS["Association & Regression"],
-    "Regression & Prediction": SECTION_COLORS["Association & Regression"],
-    "Survival Analysis": SECTION_COLORS["Advanced / Specialized"],
-    "Trend / Time Series": SECTION_COLORS["Advanced / Specialized"],
-    "Diagnostic Accuracy": SECTION_COLORS["Prediction & Accuracy"],
-    "Agreement / Reliability": SECTION_COLORS["Reliability & Agreement"],
-    "Structure Discovery": SECTION_COLORS["Dimension Reduction"],
-    Diagnostics: SECTION_COLORS["Assumptions & Diagnostics"],
     "Other Tests": {
       accent: "#888",
       bg: "rgba(136,136,136,0.06)",
@@ -126,17 +116,20 @@
 
   const COLORS = { ...SECTION_COLORS, ...LEGACY_COLORS };
 
-  /* workflow step numbers (badge) */
-  const STEP_NUM: Record<string, number> = {
-    "Data Preparation": 1,
-    "Explore & Describe": 2,
+  /* Card display order (workflow stage). */
+  const CARD_ORDER: Record<string, number> = {
     "Assumptions & Diagnostics": 3,
-    "Compare Groups": 4,
+    "One-sample": 41,
+    "Two-sample (Independent)": 42,
+    "Two-sample (Dependent/Paired)": 43,
+    "Multi-sample (Independent)": 44,
+    "Multi-sample (Dependent/Paired)": 45,
     "Association & Regression": 5,
     "Reliability & Agreement": 6,
     "Prediction & Accuracy": 7,
     "Advanced / Specialized": 8,
     "Dimension Reduction": 9,
+    "Other Tests": 90,
   };
 
   interface TestItem {
@@ -144,10 +137,72 @@
     key: string;
   }
 
-  /* Same hierarchy as the finder's "All Statistical Tests":
-     legacy categories (definition names — all have detail pages) followed by
-     registry categories (test ids — only those with an authored page),
-     aggregated by main so subs become subheadings. */
+  /* ── Rearrangement rules (finder data is partially miscategorized) ── */
+
+  /* Legacy cards folded into their workflow counterpart. */
+  const MAIN_MERGE: Record<string, string> = {
+    "Correlation & Association": "Association & Regression",
+    "Regression & Prediction": "Association & Regression",
+    "Survival Analysis": "Advanced / Specialized",
+    "Trend / Time Series": "Advanced / Specialized",
+    "Agreement / Reliability": "Reliability & Agreement",
+    "Diagnostic Accuracy": "Prediction & Accuracy",
+    "Structure Discovery": "Dimension Reduction",
+    Diagnostics: "Assumptions & Diagnostics",
+  };
+
+  /* Legacy definitions moved to their correct (card, sub-heading). */
+  const DEF_REDIRECT: Record<string, [string, string]> = {
+    "Tolerance (Multicollinearity)": [
+      "Assumptions & Diagnostics",
+      "Multicollinearity",
+    ],
+    "DFBETAs (Influential Points)": ["Assumptions & Diagnostics", "Influence"],
+    "Mauchly's Test of Sphericity": [
+      "Assumptions & Diagnostics",
+      "Other Diagnostics",
+    ],
+    "Robust Outlier Detection (MCD)": ["Assumptions & Diagnostics", "Outliers"],
+    "Hosmer-Lemeshow Test": ["Association & Regression", "Model Diagnostics"],
+    "Calibration Assessment": ["Association & Regression", "Model Diagnostics"],
+  };
+
+  /* Sub-heading for legacy tests inside a merged card. */
+  const NAME_SUB: Record<string, string> = {
+    "Cohen's Kappa (Agreement Analysis)": "Agreement",
+    "Weighted Kappa": "Agreement",
+    "Fleiss' Kappa": "Agreement",
+    "Gwet's AC1": "Agreement",
+    "Krippendorff's Alpha": "Agreement",
+    "Bland-Altman Analysis": "Reliability",
+    "Intraclass Correlation Coefficient (ICC)": "Reliability",
+    "SEM & MDC (Measurement Error)": "Reliability",
+    "Intra-Rater Reliability (Test-Retest)": "Reliability",
+    "Sensitivity & Specificity Analysis": "Classification Metrics",
+    "Likelihood Ratio Analysis": "Classification Metrics",
+    "ROC Curve Analysis": "ROC Analysis",
+  };
+
+  /* Registry tests already covered by a legacy definition (skip the copy). */
+  const REG_SKIP = new Set([
+    "tolerance",
+    "dfbetas",
+    "mauchly_sphericity",
+    "robust_outliers_mcd",
+    "calibration",
+    "non_inferiority",
+    "mixed_anova",
+    "permutation_test",
+    "bootstrap_ci",
+    "prediction_interval",
+    "polynomial_regression",
+    "sem_mdc",
+    "intra_rater_reliability",
+    "parametric_survival",
+    "hierarchical_clustering",
+    "discriminant_analysis",
+  ]);
+
   const sections = $derived.by(() => {
     const map = new Map<
       string,
@@ -155,36 +210,71 @@
     >();
     if (!catalog) return map;
     const q = searchQuery.trim().toLowerCase();
+    const firstSeen = new Map<string, number>();
 
     const push = (main: string, sub: string | null, items: TestItem[]) => {
-      const kept = q ? items.filter((i) => i.label.toLowerCase().includes(q)) : items;
+      const kept = q
+        ? items.filter((i) => i.label.toLowerCase().includes(q))
+        : items;
       if (kept.length === 0) return;
-      if (!map.has(main)) map.set(main, { subs: [], totalCount: 0 });
-      const sec = map.get(main)!;
-      sec.subs.push({ name: sub ?? "", tests: kept });
+      let sec = map.get(main);
+      if (!sec) {
+        sec = { subs: [], totalCount: 0 };
+        map.set(main, sec);
+        firstSeen.set(main, firstSeen.size);
+      }
+      const name = sub ?? "";
+      let group = sec.subs.find((s) => s.name === name);
+      if (!group) {
+        group = { name, tests: [] };
+        sec.subs.push(group);
+      }
+      group.tests.push(...kept);
+      group.tests.sort((a, b) => a.label.localeCompare(b.label));
       sec.totalCount += kept.length;
     };
 
-    for (const c of catalog.categories ?? []) {
-      push(
-        c.main,
-        c.sub,
-        c.tests.map((name) => ({ label: name, key: name })),
-      );
-    }
+    /* 1. Registry tests (workflow structure), minus copies of legacy defs. */
     for (const c of catalog.registry_categories ?? []) {
       push(
         c.main,
         c.sub,
         c.tests
-          .filter((tid) => catalog.registry_details?.[tid])
+          .filter((tid) => catalog.registry_details?.[tid] && !REG_SKIP.has(tid))
           .map((tid) => ({
             label: catalog.registry_titles?.[tid] ?? tid,
             key: tid,
           })),
       );
     }
-    return map;
+
+    /* 2. Legacy definitions, merged/redirected into sensible cards. */
+    for (const c of catalog.categories ?? []) {
+      const merged = MAIN_MERGE[c.main];
+      const targetMain = merged ?? c.main;
+      for (const name of c.tests) {
+        const redirect = DEF_REDIRECT[name];
+        if (redirect) {
+          push(redirect[0], redirect[1], [{ label: name, key: name }]);
+        } else {
+          const sub = NAME_SUB[name] ?? c.sub ?? (merged ? c.main : "");
+          push(targetMain, sub, [{ label: name, key: name }]);
+        }
+      }
+    }
+
+    /* Order cards by workflow stage, then first appearance. */
+    const ordered = new Map<
+      string,
+      { subs: { name: string; tests: TestItem[] }[]; totalCount: number }
+    >();
+    const mains = [...map.keys()].sort((a, b) => {
+      const oa = CARD_ORDER[a] ?? 95;
+      const ob = CARD_ORDER[b] ?? 95;
+      return oa - ob || firstSeen.get(a)! - firstSeen.get(b)!;
+    });
+    for (const m of mains) ordered.set(m, map.get(m)!);
+    return ordered;
   });
 
   const matchCount = $derived(
@@ -343,7 +433,6 @@
         bg: "rgba(136,136,136,0.06)",
         border: "rgba(136,136,136,0.25)",
       }}
-      {@const step = STEP_NUM[main] ?? 0}
       {@const isExpanded = searchQuery.trim() ? true : (expanded[main] ?? false)}
 
       <div
@@ -363,9 +452,7 @@
             }
           }}
         >
-          <div class="wf-badge" style="background: {colors.accent};">
-            {step || ""}
-          </div>
+          <div class="wf-badge" style="background: {colors.accent};"></div>
           <div class="wf-title-area">
             <span class="wf-title">{main}</span>
             <span class="wf-count"
@@ -460,15 +547,9 @@
   }
 
   .wf-badge {
-    width: 30px;
-    height: 30px;
-    border-radius: 8px;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-weight: 700;
-    font-size: 14px;
-    color: #fff;
+    width: 12px;
+    height: 12px;
+    border-radius: 4px;
     flex-shrink: 0;
   }
 
