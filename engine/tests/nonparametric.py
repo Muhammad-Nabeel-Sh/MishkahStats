@@ -588,8 +588,8 @@ def permutation_manova(df, dataset_id, variables, group, alpha: float = 0.05,
         c = colors[i % len(colors)]
         fig.add_trace(go.Scatter(x=g[:, 0], y=g[:, 1], mode="markers",
                                  name=str(l), marker=dict(color=c, size=6, opacity=0.5)))
-        mean_pos = np.mean(g, axis=0)
-        cov_pos = np.cov(g, rowvar=False)
+        mean_pos = np.mean(g[:, :2], axis=0)
+        cov_pos = np.cov(g[:, :2], rowvar=False)
         theta = np.linspace(0, 2 * np.pi, 100)
         try:
             eigvals, eigvecs = np.linalg.eigh(cov_pos)

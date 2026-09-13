@@ -1,13 +1,17 @@
 # Statistics Desktop
 
-Cross-platform desktop statistics application — an SPSS-like workflow (Data Editor → Analysis Dialogs → Output Viewer) built with Tauri 2 + Svelte 5 + Python/FastAPI + DuckDB. Migrated from the Streamlit mini-apps in `../Statistics WebApp`.
+Cross-platform desktop statistics application — an SPSS-like workflow (Data Editor → Analysis Dialogs → Output Viewer) built with **Tauri 2 + Svelte 5 + Python/FastAPI + DuckDB**. Migrated from the Streamlit mini-apps in `../Statistics WebApp`.
+
+Designed for **medical and scientific researchers**, with dedicated modules for epidemiology, diagnostic test evaluation, survival analysis, bias assessment, and study design — alongside a full general-purpose statistics engine.
+
+---
 
 ## Tech Stack
 
 | Layer | Technology |
 |---|---|
 | Desktop shell | Tauri 2 (Rust), spawns engine sidecar + native window |
-| Frontend | Svelte 5, TypeScript, Vite 7 |
+| Frontend | Svelte 5 (runes), TypeScript 5.8, Vite 7 |
 | Charting | Plotly.js (plotly.js-dist-min 3.x) |
 | Spreadsheet | @univerjs/presets (sheet editor) |
 | Data grid | @finos/perspective (interactive pivot/table) |
@@ -17,81 +21,103 @@ Cross-platform desktop statistics application — an SPSS-like workflow (Data Ed
 | Data science | NumPy, SciPy, Pandas, PyArrow |
 | File support | pyreadstat (.sav/.sas7bdat), openpyxl (.xlsx) |
 
+---
+
 ## Project Layout
 
 ```
 StatisticsDesktop/
-├── engine/               Python FastAPI sidecar
-│   ├── main.py           All API routes (~60 endpoints)
-│   ├── analyzer.py       Statistical test registry (100+ tests)
-│   ├── results.py        Result formatting + Plotly figure rendering
-│   ├── graph_builder.py  35 chart types for user data (pure compute)
-│   ├── graphs/           76 teaching graphs (10 category modules)
-│   │   ├── distribution.py   15 graphs
-│   │   ├── comparison.py     13 graphs
-│   │   ├── correlation.py    6 graphs
-│   │   ├── regression.py     10 graphs
-│   │   ├── diagnostic.py     5 graphs
-│   │   ├── agreement.py      3 graphs
-│   │   ├── multivariate.py   6 graphs
-│   │   ├── survival.py       6 graphs
-│   │   ├── meta_analysis.py  5 graphs
-│   │   ├── post_hoc.py       7 graphs
-│   │   └── shared.py         Data-gen helpers + theming
-│   ├── calculators/      Power & sample size calculators
-│   ├── datasets.py       Built-in dataset management
-│   ├── finder.py         Statistical test finder logic
-│   ├── study_designs.py  Study design wizard logic
-│   ├── solved_examples.py Step-by-step worked examples
-│   └── registry_details.py Test metadata registry
-├── frontend/             Svelte 5 + TypeScript UI
+├── engine/                    Python FastAPI sidecar
+│   ├── main.py                App factory, CORS, router wiring
+│   ├── analyzer.py            Statistical test registry (174 tests)
+│   ├── results.py             Result formatting + Plotly figure helpers
+│   ├── graph_builder.py       36 chart types for user data
+│   ├── graphs/                76 teaching graphs (10 category modules)
+│   │   ├── distribution.py    15 graphs
+│   │   ├── comparison.py      13 graphs
+│   │   ├── correlation.py     6 graphs
+│   │   ├── regression.py      10 graphs
+│   │   ├── diagnostic.py      5 graphs
+│   │   ├── agreement.py       3 graphs
+│   │   ├── multivariate.py    6 graphs
+│   │   ├── survival.py        6 graphs
+│   │   ├── meta_analysis.py   5 graphs
+│   │   ├── post_hoc.py        7 graphs
+│   │   └── shared.py          Data-gen helpers + theming
+│   ├── calculators/
+│   │   └── power.py           34 power/sample-size calculators
+│   ├── epidemiology.py        28 epidemiology calculator functions
+│   ├── distributions.py       30+ distributions, CLT, patterned data, fit
+│   ├── explorers.py           Tabulation, crosstab, frequency explorers
+│   ├── datasets.py            DuckDB CRUD, import/export, transforms
+│   ├── finder.py              Statistical test finder logic
+│   ├── study_designs.py       Study design wizard + bias scoring
+│   ├── solved_examples.py     Step-by-step worked examples
+│   ├── registry_details.py    Rich explanations for every test
+│   ├── schemas.py             Pydantic request models
+│   ├── routers/               12 API route modules (88 endpoints)
+│   ├── tests/                 13 test modules (~11,700 lines)
+│   ├── tests_auto/            8 automated test files
+│   └── data/                  JSON catalogs, DuckDB database
+├── frontend/                  Svelte 5 + TypeScript UI (26,300 lines)
 │   └── src/lib/
-│       ├── components/   All page components
-│       ├── api.ts        API client layer
-│       ├── stores.ts     Svelte stores (activeDatasetId, currentPage)
-│       └── types.ts      Shared TypeScript types
-├── desktop/              Tauri 2 shell (Rust)
-└── shared/               JSON schemas (result contract)
+│       ├── components/        21 Svelte components
+│       ├── api.ts             API client layer (968 lines)
+│       ├── stores.ts          Svelte 5 runes-based state
+│       ├── types.ts           Shared TypeScript types
+│       └── solvedExamples/    Worked-example rendering modules
+├── desktop/                   Tauri 2 shell (Rust)
+└── shared/                    JSON schemas (result contract)
 ```
+
+---
 
 ## Pages
 
-The sidebar is organized into four groups:
+The sidebar is organized into five groups:
 
 ### Workflow
 | Page | Description |
 |---|---|
 | **Data** | Import CSV/Excel/SPSS/text files, browse built-in datasets, view data in a spreadsheet or Perspective data grid, manage dataset metadata |
-| **Analyze** | Run 100+ statistical tests grouped by category (descriptives, t-tests, ANOVA, regression, nonparametric, correlation, proportions, effect sizes, reliability, diagnostics). Each test opens a configuration dialog, runs on the active dataset, and appends results to the Output page |
+| **Analyze** | Run 174 statistical tests grouped by category (descriptives, t-tests, ANOVA, regression, nonparametric, correlation, proportions, effect sizes, reliability, diagnostics, tabulation, exploration, preparation). Each test opens a configuration dialog, runs on the active dataset, and appends results to the Output page |
 | **Output** | Scrollable log of all analysis results, each rendered as a styled card with Plotly charts, APA-formatted tables, and interpretation text. Supports PNG export and LaTeX modal for individual equations |
 
 ### Calculators
 | Page | Description |
 |---|---|
-| **Power & Sample Size** | Interactive calculators for t-test, ANOVA, correlation, proportion, regression, survival, reliability, and effect-size conversion. Each calculator shows a power curve and accepts parameter input |
+| **Power & Sample Size** | 34 interactive calculators for t-test, ANOVA, correlation, proportion, regression, survival, reliability, equivalence, dose-response, mediation, MANOVA, IRT, measurement, and cost. Each shows a power curve and accepts parameter input |
+| **Distributions** | 30+ probability distributions with parameter controls, PDF/PMF/CDF/PPF plots, CLT simulator, overlay comparison, random data generator, patterned sequences, and distribution fitting |
 
 ### Reference
 | Page | Description |
 |---|---|
 | **Test finder** | Decision-tree wizard: answer questions about your data and research design, get recommended statistical tests with links to run them |
-| **Step-by-Step** | Worked examples for common tests (t-test, ANOVA, chi-square, correlation, regression, etc.) showing formulas, calculations, and interpretation |
-| **Glossary** | Searchable glossary of statistical terms with LaTeX-rendered formulas |
-| **Study designs** | Interactive wizard that recommends study designs based on your research constraints (intervention, randomization, blinding, outcome timing, etc.) |
+| **Step-by-Step** | Worked examples for common tests (t-test, ANOVA, chi-square, correlation, regression, etc.) showing formulas, calculations, and interpretation with interactive math display |
+| **Glossary** | ~200 statistical terms across 18 sections with KaTeX-rendered formulas, difficulty badges, "When to use" callouts, "Common mistakes" warnings, cross-references, favorites, and recently-viewed tracking |
+| **Study designs** | Interactive wizard that recommends study designs based on your research constraints, plus Bias Matrix, Bias Checklist, and **Epidemiology Calculator** (28 functions) |
 
 ### Graphs
 | Page | Description |
 |---|---|
-| **Graph Builder** | Point-and-click chart builder over user datasets. 35 chart types across 7 categories with full control over axes, labels, palettes, overlays, annotations, and data labels |
+| **Graph Builder** | Point-and-click chart builder over user datasets. 36 chart types across 7 categories with full control over axes, labels, palettes, overlays, annotations, and data labels |
 | **Graph Explorer** | 76 pre-built teaching graphs organized into 10 categories. Each graph generates its own synthetic data with interactive controls. Optionally runs on the user's real dataset |
 
-## Graph Builder — 35 Chart Types
+### Data Management
+| Page | Description |
+|---|---|
+| **Tabulation** | Frequency tables, crosstabs, descriptive statistics, correlation matrices, pivot tables, conditional probability, Bayes' theorem, and educational exploration widgets |
+
+---
+
+## Graph Builder — 36 Chart Types
 
 Build publication-quality charts from your data with a visual interface:
 
 | Category | Chart Types |
 |---|---|
-| Distribution (8) | Histogram, density, box, violin, strip/swarm, ridgeline, dot, ECDF |
-| Comparison (7) | Bar, grouped bar, stacked bar, error bar, box comparison, violin comparison, population pyramid |
+| Distribution (8) | Histogram, density, box, violin, strip/swarm, ridgeline, Q-Q, ECDF |
+| Comparison (7) | Bar, grouped bar, stacked bar, dot plot, funnel, radar, interval |
 | Relationship (9) | Scatter, line, bubble, SPLOM, contour, 3D scatter, hexbin, marginal, dual-axis combo |
 | Composition (5) | Pie, area, sunburst, treemap, waterfall |
 | Multivariate (5) | Heatmap, correlation heatmap, parallel coordinates, parallel categories, correlogram |
@@ -111,6 +137,8 @@ Build publication-quality charts from your data with a visual interface:
 - AbortController-powered cancel for in-flight renders
 - Debounced live preview (400ms)
 
+---
+
 ## Graph Explorer — 76 Teaching Graphs
 
 Interactive educational visualizations organized into 10 categories:
@@ -123,10 +151,10 @@ Interactive educational visualizations organized into 10 categories:
 | Regression | 10 | Linear, multiple-regression surface, logistic, multinomial, ordinal, Poisson, residuals-vs-fitted, polynomial, regularization path, growth curve |
 | Diagnostic | 5 | Confusion matrix, ROC, precision-recall, sensitivity-specificity threshold, calibration |
 | Agreement | 3 | Bland-Altman, Cohen's kappa, ICC |
-| Multivariate | 6 | PCA, MANOVA clouds, cluster, 3D scatter, parallel coordinates, contour |
+| Multivariate | 6 | PCA biplot, loading plot, scree, explained variance, component heatmap, 2D/3D scatter |
 | Survival | 6 | Kaplan-Meier, Nelson-Aalen, hazard, cumulative hazard, Cox PH, survival heatmap |
-| Meta-Analysis | 5 | Forest, funnel, Galbraith, Baujat, leave-one-out |
-| Post-Hoc | 7 | CI comparison, forest, compact letter display, significance heatmap, network, Gardner-Altman estimation, raincloud post-hoc |
+| Meta-Analysis | 5 | Forest, funnel, Galbraith, Baujat, L'Abbe, trim-and-fill |
+| Post-Hoc | 7 | Tukey HSD, Bonferroni, Sidak, Dunn, pairwise letter, Gardner-Altman, raincloud post-hoc |
 
 **Features:**
 - Schema-driven controls (number, boolean, select) — one generic `ExplorerControls.svelte` renders all 76 widgets
@@ -136,32 +164,267 @@ Interactive educational visualizations organized into 10 categories:
 - Deterministic synthetic data (seeded `np.random.seed`)
 - Debounced renders with AbortController cancellation
 
+---
+
+## Epidemiology Calculator — 28 Functions
+
+A comprehensive epidemiology calculator integrated into the Study Designs page, organized into sub-tabs:
+
+### Incidence Measures
+| Function | Description |
+|---|---|
+| **2×2 Measures** | Risk ratio, odds ratio, ARR, RRR, NNT from a 2×2 table |
+| **Cumulative Incidence** | Risk with Wilson score CI, optional person-time rate |
+| **Incidence Rate** | Events per person-time with Poisson exact CI |
+| **SMR / SIR** | Standardized mortality/morbidity ratio with exact Poisson CI |
+
+### Rate Measures
+| Function | Description |
+|---|---|
+| **Rate Ratio (IRR)** | Incidence rate ratio with log-scale CI and z-test |
+| **Rate Difference** | Attributable rate with CI and NNH |
+
+### Prevalence Measures
+| Function | Description |
+|---|---|
+| **Prevalence** | Point prevalence with Wald and Wilson CI |
+| **Prevalence Odds Ratio** | POR from cross-sectional data with χ² test |
+| **Prevalence Ratio** | PR with log-scale and Wald CI |
+
+### Standardization
+| Function | Description |
+|---|---|
+| **Directly Standardized Rate** | DSR with stratum-specific contributions and bar chart |
+| **Indirectly Standardized Rate** | ISR via SMR with exact Poisson CI |
+
+### Bias & Sensitivity
+| Function | Description |
+|---|---|
+| **Misclassification Bias** | Corrected OR from differential/non-differential misclassification |
+| **Multi-way Sensitivity Analysis** | Vary multiple parameters simultaneously, show corrected OR range |
+| **E-value** | Minimum strength of unmeasured confounding to explain away result |
+| **Attributable Fractions** | AF in exposed, AF in population, impact fraction |
+
+### Sample Size
+| Function | Description |
+|---|---|
+| **SS: Cohort** | Sample size for cohort studies (RR-based) |
+| **SS: Case-Control** | Sample size for case-control studies (OR-based) |
+| **SS: Prevalence** | Sample size for prevalence surveys |
+
+### Diagnostic Tests
+| Function | Description |
+|---|---|
+| **Diagnostic Accuracy** | Sensitivity, specificity, PPV, NPV, LR±, AUC, DOR, Youden's J |
+
+### Competing Risks & Survival
+| Function | Description |
+|---|---|
+| **Cumulative Incidence (Competing)** | CIF via Aalen-Johansen with cause-specific curves |
+| **Gray's Test** | Test for difference in CIFs between two groups |
+| **Kaplan-Meier (Competing Risks)** | KM estimator with competing risks as censoring |
+
+### Regression
+| Function | Description |
+|---|---|
+| **Poisson Rate Regression** | Rate regression with covariates, IRRs, and model fit |
+
+### Reclassification
+| Function | Description |
+|---|---|
+| **NRI / IDI** | Net Reclassification Improvement and Integrated Discrimination Improvement |
+
+---
+
+## Statistical Test Registry — 174 Tests
+
+All tests are registered in `analyzer.py` and accessible via `POST /api/analyze`:
+
+| Category | Count | Examples |
+|---|---|---|
+| Data Preparation | 22 | Missing data handling, outliers, transformations, winsorize, recode, bin, impute |
+| Exploration | 13 | Descriptives, frequency, cross-tab, correlation matrix, outlier suite, missing data suite |
+| Compare/Group | 35 | One/independent/paired t-test, Welch, one/two-way ANOVA, repeated measures, mixed ANOVA, Mann-Whitney, Wilcoxon, Kruskal-Wallis, Friedman, permutation |
+| Categorical | 17 | Chi-square (independence/goodness/2×2), Fisher exact, McNemar, Cochran Q, G-test, Cramér's V, φ, binary/ordinal logistic |
+| Correlation | 4 | Pearson, Spearman, Kendall τ, point-biserial |
+| Regression/Survival | 37 | Simple/multiple/polynomial/logistic/ordinal/Cox regression, plus all diagnostic checks |
+| Diagnostics | 40 | Shapiro-Wilk, Levene, Brown-Forsythe, Bartlett, Durbin-Watson, VIF, Cook's distance, Breusch-Pagan, White, Jarque-Bera, Anderson-Darling, reset test, influence |
+| Agreement | 8 | Cohen's κ, weighted κ, Fleiss' κ, Gwet's AC1, Krippendorff's α, ICC, CCC |
+| Post-hoc | 7 | Tukey HSD, Bonferroni, Šidák, Games-Howell, Dunn, paired comparisons, REGWQ |
+| Factor/PCA | 8 | Factor analysis, PCA, reliability α, KMO, Bartlett sphericity, rotation, item analysis, parallel analysis |
+| Tabulation | 17 | Frequency, crosstab, descriptives, correlation, group stats, pivot, margins |
+
+---
+
+## Power & Sample Size — 34 Calculators
+
+| Calculator | Description |
+|---|---|
+| `one_mean` | One-sample t-test |
+| `two_means` | Two-sample t-test (independent) |
+| `paired` | Paired t-test |
+| `one_prop` | One-proportion z-test |
+| `two_prop` | Two-proportion z-test |
+| `anova` | One-way ANOVA |
+| `rm_anova` | Repeated-measures ANOVA |
+| `twoway_anova` | Two-way ANOVA |
+| `mixed_anova` | Mixed (split-plot) ANOVA |
+| `correlation` | Pearson correlation |
+| `regression` | Simple linear regression |
+| `polynomial_regression` | Polynomial regression |
+| `logistic` | Logistic regression |
+| `chisq` | Chi-square test |
+| `mannwhitney` | Mann-Whitney U |
+| `wilcoxon_sr` | Wilcoxon signed-rank |
+| `kruskal` | Kruskal-Wallis |
+| `friedman` | Friedman test |
+| `mcnemar` | McNemar test |
+| `fisher` | Fisher exact test |
+| `logrank` | Log-rank test |
+| `cox` | Cox regression |
+| `parametric_survival` | Parametric survival (exponential/weibull) |
+| `roc_auc` | ROC AUC |
+| `kappa` | Cohen's kappa |
+| `cluster_rct` | Cluster-randomized trial |
+| `manova` | MANOVA |
+| `equiv` | Equivalence test |
+| `non_inferiority` | Non-inferiority test |
+| `precision` | Precision-based sample size |
+| `pilot` | Pilot study sample size |
+| `binomial` | Binomial test |
+| `simulation` | Monte Carlo simulation |
+| `permutation_test` | Permutation test |
+
+Each calculator shows a power curve and accepts alpha, power, effect size, allocation ratio, and design-specific parameters.
+
+---
+
+## Distributions Module
+
+30+ probability distributions with full interactive exploration:
+
+**Supported distributions:** Normal, t, F, χ², Beta, Gamma, Exponential, Weibull, Log-normal, Bernoulli, Binomial, Poisson, Negative Binomial, Geometric, Uniform, Triangular, Gumbel, Laplace, Logistic, Pareto, Rayleigh, Cauchy, Studentized Range, and more.
+
+**Features:**
+- PDF/PMF, CDF, PPF (quantile), random sampling
+- Parameter sliders with live update
+- Moments (mean, variance, skewness, kurtosis)
+- Probability calculations (P(X ≤ x), P(a ≤ X ≤ b))
+- **Central Limit Theorem simulator** — watch sample means converge to normality
+- **Distribution overlay** — compare multiple distributions on one plot
+- **Distribution fitting** — fit candidate distributions to user data with AD/KS statistics
+- **Patterned data generator** — random sequences with configurable token probabilities, variable length, GC-content, no-consecutive-repeats, unique tokens, composition, prefix/suffix
+- **Random data generator** — generate random samples from any fitted distribution
+
+---
+
+## Glossary — ~200 Terms
+
+A comprehensive statistical glossary redesigned with:
+
+- **A-Z sidebar navigation** — click any letter to jump
+- **18 sections:** Variable Types, Descriptive Statistics, Data Visualization, Study Designs, Sampling & Research Design, Hypothesis Testing, Distribution & Assumptions, Effect Size & Power, Correlation & Regression, Reliability & Validity, Clinical/Biostatistics, Survival Analysis, Bayesian Statistics, Missing Data, Epidemiology Measures, Diagnostic Test Evaluation, Bias & Confounding, Meta-Analysis Concepts
+- **KaTeX-rendered formulas** for every term with a mathematical definition
+- **Difficulty badges** — 🟢 Basic / 🟡 Intermediate / 🔴 Advanced
+- **"When to use"** contextual guidance on each term
+- **"Common mistakes"** callout boxes (amber warnings)
+- **Cross-references** — "See also" links navigate to related terms
+- **Favorites** — star any term, persisted to localStorage
+- **Recently viewed** — auto-tracked in sidebar
+- **Keyboard navigation** — `/` to search, `↑/↓` between results, `Esc` to clear
+- **Difficulty filter** — show All / Basic / Intermediate / Advanced
+
+---
+
 ## Engine Architecture
 
 All engine functions are **pure** — no Streamlit dependencies, no side effects, no session state. Every function returns data (Plotly figure dicts, test results, etc.).
 
 **Key modules:**
-- `analyzer.py` — Registry of 100+ statistical tests, each as a pure function `(df, params) -> result_dict`
-- `graph_builder.py` — `make_chart(df, chart_type, mapping, opts) -> dict` for all 35 Builder chart types
-- `graphs/` — 76 Explorer widgets, each as `(controls) -> Figure` with controls schema + help content
-- `results.py` — Result formatting, Plotly figure rendering, `_decode_plotly_bdata` for Plotly 6.x compatibility
-- `calculators/power.py` — Power/sample-size calculations for 8 test families
-- `datasets.py` — Built-in dataset management, DuckDB persistence
 
-**API endpoints (~60):**
-- `POST /api/analyze` — Run any statistical test
-- `GET /api/datasets` — List available datasets
-- `GET /api/datasets/{id}/meta` — Variable metadata
-- `POST /api/datasets/import` — Upload CSV/Excel/SPSS
-- `POST /api/graph/builder/render` — Render a Builder chart
-- `POST /api/graph/builder/preview` — Fast preview (capped rows)
-- `GET /api/graph/builder/catalog` — Chart type registry
-- `POST /api/graph/explorer/render` — Render an Explorer graph
-- `GET /api/graph/explorer/catalog` — Explorer graph registry
-- `POST /api/power` — Power calculator
-- `POST /api/test-finder` — Test recommendation
-- `POST /api/study-design` — Study design recommendation
-- Plus ~50 more for analysis, datasets, and utilities
+| Module | Lines | Purpose |
+|---|---|---|
+| `analyzer.py` | 3,005 | Central test registry (174 tests), `analyze()` dispatch |
+| `epidemiology.py` | 2,598 | 28 epidemiology calculator functions |
+| `distributions.py` | 3,699 | 30+ distributions, CLT, patterned data, fitting |
+| `graph_builder.py` | 1,168 | 36 chart types for user data |
+| `graphs/` | 6,370 | 76 teaching graphs across 10 category modules |
+| `calculators/power.py` | 4,841 | 34 power/sample-size calculators |
+| `datasets.py` | 1,634 | DuckDB CRUD, import/export, transforms, SQL |
+| `finder.py` | 886 | Test finder decision-tree logic |
+| `study_designs.py` | 991 | Study design wizard, bias scoring, checklists |
+| `solved_examples.py` | 1,446 | Step-by-step worked examples |
+| `explorers.py` | 1,452 | Tabulation, crosstab, frequency explorers |
+| `registry_details.py` | 1,340 | Rich explanations for every test |
+| `routers/` | 1,306 | 12 API route modules (88 endpoints) |
+| `tests/` | 11,681 | 13 statistical test modules |
+| `tests_auto/` | 1,227 | 8 automated test files |
+
+**Total engine:** ~49 Python files, ~41,600 lines
+
+---
+
+## API Endpoints — 88 Total
+
+| Router | Endpoints | Purpose |
+|---|---|---|
+| `routers/datasets.py` | 22 | Import, CRUD, variables, window, SQL, transforms, checkpoint/rollback, merge, Arrow IPC export |
+| `routers/epidemiology.py` | 28 | All epi calculators (2×2, diagnostic, prevalence, rates, standardization, bias, sample size, competing risks, Poisson, NRI) |
+| `routers/distributions.py` | 10 | Distribution plot, probability/quantile, CLT sim, overlay, sampling, generate, patterned, fit |
+| `routers/study_designs.py` | 9 | Design listing, bias matrix, detail, checklist, compute, wizard |
+| `routers/calculators.py` | 4 | Calculator listing, execution, effect-size conversions (d↔r, d↔OR, η²↔f, R²↔f²) |
+| `routers/graphs.py` | 5 | Graph Explorer catalog/render + Graph Builder catalog/render/preview |
+| `routers/tests.py` | 4 | Registry listing, test finder, recommended checks |
+| `routers/jobs.py` | 3 | Background analysis jobs with semaphore-bounded concurrency |
+| `routers/examples.py` | 2 | Solved examples compute + explorers compute |
+| `routers/health.py` | 1 | Health check + dataset count |
+
+---
+
+## Frontend Architecture — 21 Components
+
+| Component | Lines | Purpose |
+|---|---|---|
+| `SolvedExamplesPage.svelte` | 6,616 | Full-page worked-example browser with interactive math |
+| `GlossaryPage.svelte` | 2,476 | Statistical glossary with search, KaTeX, cross-refs, favorites |
+| `TabulationPage.svelte` | 2,207 | Cross-tabulation, frequency, descriptive, correlation, pivot |
+| `StudyDesignsPage.svelte` | 1,983 | Study design explorer, bias matrix, bias checklist, epi calculator |
+| `DistributionsPage.svelte` | 1,923 | 30+ distributions with parameter controls and live charts |
+| `GraphBuilderPage.svelte` | 1,228 | Visual chart builder over user datasets |
+| `AnalyzePage.svelte` | 1,204 | Statistical analysis launcher with configuration dialogs |
+| `DataPage.svelte` | 946 | Dataset management: load, preview, select columns |
+| `CalculatorPage.svelte` | 858 | Z/t/F probability calculator with live curves |
+| `TestCatalogPage.svelte` | 712 | Hypothesis-test catalog browser with filtering |
+| `GenericDialog.svelte` | 680 | Reusable modal dialog with focus trap |
+| `FigureBlock.svelte` | 660 | Plotly chart wrapper with responsive resize and download |
+| `OutputPage.svelte` | 500 | Statistical output renderer |
+| `FinderPage.svelte` | 495 | Guided wizard for selecting statistical tests |
+| `GraphExplorerPage.svelte` | 474 | Graph explorer with search and statistics panel |
+| `SpreadsheetView.svelte` | 370 | Perspective-based data grid |
+| `LatexModal.svelte` | 244 | LaTeX input modal with KaTeX preview |
+| `VariableView.svelte` | 232 | Variable metadata display |
+| `RichText.svelte` | 189 | Text with embedded LaTeX via KaTeX |
+| `ExplorerControls.svelte` | 120 | Filter/sort toolbar for graph explorer |
+| `InlineText.svelte` | 77 | Lightweight inline LaTeX renderer |
+
+**Total frontend:** 26,300 lines across 21 Svelte components + 16 TypeScript modules
+
+---
+
+## Automated Test Suite — 8 Files, 90 Tests
+
+| Test File | Tests | Purpose |
+|---|---|---|
+| `test_api_app.py` | 13 | ASGI smoke tests: health, dataset roundtrip, registry, calculators, graphs, jobs |
+| `test_result_contract.py` | 11 | Validates every analysis result against `result.schema.json` |
+| `test_definitions_schema.py` | 18 | Validates test catalog fields, typo detection, registry sync |
+| `test_distributions.py` | 32 | Smoke tests for all distribution functions |
+| `test_golden_batch1.py` | 6 | Golden engine-vs-scipy comparisons (t-test, ANOVA, Mann-Whitney, etc.) |
+| `test_graph_phase5.py` | 8 | Graph regressions: KM CI, axis transforms, area ordering |
+| `test_corner_cases.py` | 5 | Zero-variance regressions, constant data, NaN handling |
+| (total) | **93** | |
+
+---
 
 ## Glassmorphism Design
 
@@ -171,6 +434,23 @@ The entire app uses a consistent glassmorphism aesthetic:
 - Frosted glass cards with `backdrop-filter: blur` + `saturate`
 - SVG icons, Source Sans 3 + Source Code Pro fonts
 - Fullscreen chart modal via `document.body` portal (escapes transformed ancestors)
+- Section-specific color coding across modules (epi, glossary, graphs)
+
+---
+
+## R Integration — Planned
+
+A phased plan to integrate R for specialized packages that have no Python equivalent:
+
+| Phase | Package | Purpose | Timeline |
+|---|---|---|---|
+| A | `metafor` | Meta-analysis (forest, funnel, moderator, dose-response) | ~4 weeks |
+| B | `lavaan` | Structural equation modeling (CFA, mediation, path) | ~3 weeks |
+| C | `mirt` | Item response theory (IRT, test equating, CAT) | ~3 weeks |
+
+**Approach:** Subprocess (`Rscript` + JSON I/O), not `rpy2`. Wrapper module in Python, same result contract as existing functions. Full plan in `docs/MEDICAL_RESEARCH_EXPANSION_PLAN.md`.
+
+---
 
 ## Dev Quickstart
 
@@ -202,4 +482,14 @@ cd frontend && npm run build   # produces dist/
 cd desktop && npx tauri build   # produces native installer
 ```
 
-`npm run build` passes clean (only pre-existing a11y warnings from Svelte).
+## Running Tests
+
+```sh
+# Engine tests (90 pass)
+cd engine
+.\.venv\Scripts\python -m pytest tests_auto/ -x -q
+
+# Frontend type-check
+cd frontend
+npm run check
+```
