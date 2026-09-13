@@ -24,6 +24,7 @@ from routers import (
     calculators,
     datasets,
     distributions,
+    epidemiology,
     examples,
     graphs,
     health,
@@ -58,6 +59,7 @@ def create_app(data_dir=None, legacy_dir=None) -> FastAPI:
     app.include_router(study_designs.router)
     app.include_router(examples.router)
     app.include_router(graphs.router)
+    app.include_router(epidemiology.router)
 
     return app
 

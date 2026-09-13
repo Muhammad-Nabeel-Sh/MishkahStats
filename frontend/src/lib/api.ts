@@ -797,3 +797,172 @@ export function fitDistributions(body: {
 }): Promise<{ results: FitResultEntry[]; n: number }> {
   return postJSON("/api/distributions/fit", body);
 }
+
+// ─── EPI CALCULATOR ──────────────────────────────────────────────────
+
+export function epiCumulativeIncidence(body: {
+  cases: number;
+  population_at_risk: number;
+  follow_up_time?: number;
+  alpha?: number;
+}): Promise<EpiResult> {
+  return postJSON("/api/epi/cumulative-incidence", body);
+}
+
+export function epiIncidenceRate(body: {
+  cases: number;
+  person_time: number;
+  multiplier?: number;
+  alpha?: number;
+}): Promise<EpiResult> {
+  return postJSON("/api/epi/incidence-rate", body);
+}
+
+export function epiNNH(body: {
+  risk_exposed: number;
+  risk_unexposed: number;
+}): Promise<EpiResult> {
+  return postJSON("/api/epi/nnh", body);
+}
+
+export function epiSMR(body: {
+  observed: number;
+  expected: number;
+  alpha?: number;
+}): Promise<EpiResult> {
+  return postJSON("/api/epi/smr", body);
+}
+
+export function epiDSR(body: {
+  observed_counts: number[];
+  standard_rates: number[];
+  standard_pop: number[];
+  multiplier?: number;
+}): Promise<EpiResult> {
+  return postJSON("/api/epi/dsr", body);
+}
+
+export function epiISR(body: {
+  observed_counts: number[];
+  reference_rates: number[];
+  study_pop: number[];
+  multiplier?: number;
+}): Promise<EpiResult> {
+  return postJSON("/api/epi/isr", body);
+}
+
+export function epiRateRatio(body: {
+  cases_e: number;
+  pt_e: number;
+  cases_u: number;
+  pt_u: number;
+  alpha?: number;
+}): Promise<EpiResult> {
+  return postJSON("/api/epi/rate-ratio", body);
+}
+
+export function epiRateDifference(body: {
+  cases_e: number;
+  pt_e: number;
+  cases_u: number;
+  pt_u: number;
+  multiplier?: number;
+  alpha?: number;
+}): Promise<EpiResult> {
+  return postJSON("/api/epi/rate-difference", body);
+}
+
+export function epiPrevalence(body: {
+  cases: number;
+  population: number;
+  alpha?: number;
+}): Promise<EpiResult> {
+  return postJSON("/api/epi/prevalence", body);
+}
+
+export function epiPOR(body: {
+  cases_exp: number;
+  non_cases_exp: number;
+  cases_unexp: number;
+  non_cases_unexp: number;
+  alpha?: number;
+}): Promise<EpiResult> {
+  return postJSON("/api/epi/prevalence-odds-ratio", body);
+}
+
+export function epiPrevalenceRatio(body: {
+  cases_exp: number;
+  n_exp: number;
+  cases_unexp: number;
+  n_unexp: number;
+  alpha?: number;
+}): Promise<EpiResult> {
+  return postJSON("/api/epi/prevalence-ratio", body);
+}
+
+export function epiAttributableFractions(body: {
+  a: number;
+  b: number;
+  c: number;
+  d: number;
+}): Promise<EpiResult> {
+  return postJSON("/api/epi/attributable-fractions", body);
+}
+
+export function epiImpactFraction(body: {
+  cases_observed: number;
+  risk_exposed: number;
+  risk_unexposed: number;
+  prevalence_exposure: number;
+}): Promise<EpiResult> {
+  return postJSON("/api/epi/impact-fraction", body);
+}
+
+export function epiMultiWaySensitivity(body: {
+  base_or: number;
+  params: Array<{ name: string; values: number[]; bias_factor_func?: (v: number) => number }>;
+}): Promise<EpiResult> {
+  return postJSON("/api/epi/multi-way-sensitivity", body);
+}
+
+export function epiReclassification(body: {
+  events: Array<{ old: number; new: number }>;
+  non_events: Array<{ old: number; new: number }>;
+  cutoffs_old: number[];
+  cutoffs_new: number[];
+}): Promise<EpiResult> {
+  return postJSON("/api/epi/reclassification", body);
+}
+
+export function epiCIF(body: {
+  events: Array<{ cause: string; events_at_time: number[] }>;
+  times: number[];
+}): Promise<EpiResult> {
+  return postJSON("/api/epi/cif", body);
+}
+
+export function epiGraysTest(body: {
+  cif_group1: number[];
+  cif_group2: number[];
+  weights?: number[];
+}): Promise<EpiResult> {
+  return postJSON("/api/epi/grays-test", body);
+}
+
+export function epiPoissonRegression(body: {
+  events: number[];
+  person_time: number[];
+  covariates: Record<string, number[]>;
+  alpha?: number;
+}): Promise<EpiResult> {
+  return postJSON("/api/epi/poisson-regression", body);
+}
+
+export function epiKMCompeting(body: {
+  times: number[];
+  events: number[];
+  censoring: number[];
+  group_label?: string;
+}): Promise<EpiResult> {
+  return postJSON("/api/epi/km-competing", body);
+}

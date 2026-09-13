@@ -32,7 +32,7 @@
   };
 
   // ── State ──────────────────────────────────────────────────────────
-  let section = $state<"wizard" | "matrix" | "checklist" | "detail">("wizard");
+  let section = $state<"wizard" | "matrix" | "checklist" | "epi" | "detail">("wizard");
   let designs = $state<any[]>([]);
   let selectedDesign = $state<any | null>(null);
   let error = $state("");
@@ -49,6 +49,111 @@
 
   // Bias matrix
   let matrixRows = $state<any[]>([]);
+
+  // Epi calculator
+  let epiSub = $state<string>("2x2");
+  let epiResult = $state<any>(null);
+  let epiBusy = $state(false);
+  let epiA = $state(40);
+  let epiB = $state(20);
+  let epiC = $state(10);
+  let epiD = $state(30);
+  let epiAlpha = $state(0.05);
+  // Diagnostic
+  let diagTp = $state(85);
+  let diagFp = $state(10);
+  let diagFn = $state(15);
+  let diagTn = $state(90);
+  let diagPrev = $state(0.10);
+  // Prevalence-adjusted
+  let paSens = $state(0.85);
+  let paSpec = $state(0.90);
+  let paPrev = $state(0.02);
+  let paPop = $state(10000);
+  // Misclassification
+  let mcOR = $state(2.0);
+  let mcSensExp = $state(0.80);
+  let mcSpecExp = $state(0.90);
+  let mcSensOut = $state(0.85);
+  let mcSpecOut = $state(0.95);
+  // E-value
+  let evEst = $state(2.5);
+  let evIsRR = $state(true);
+  // Sample size - cohort
+  let ssRR = $state(2.0);
+  let ssRiskU = $state(0.20);
+  let ssAlpha = $state(0.05);
+  let ssPower = $state(0.80);
+  let ssRatio = $state(1.0);
+  // Sample size - case-control
+  let ssccOR = $state(2.0);
+  let ssccP0 = $state(0.30);
+  // Sample size - prevalence
+  let sspPrev = $state(0.30);
+  let sspMargin = $state(0.05);
+  let sspDeff = $state(1.0);
+
+  // ── New Epi Functions ──────────────────────────────────────────────
+  // Cumulative Incidence
+  let ciCases = $state(15);
+  let ciPop = $state(500);
+  let ciFU = $state(5);
+  // Incidence Rate
+  let irCases = $state(25);
+  let irPT = $state(1000);
+  let irMult = $state(1000);
+  // NNH
+  let nnhRE = $state(0.35);
+  let nnhRU = $state(0.15);
+  // SMR
+  let smrObs = $state(45);
+  let smrExp = $state(30);
+  // DSR
+  let dsrObs = $state("10,25,40");
+  let dsrRates = $state("0.001,0.002,0.003");
+  let dsrPop = $state("10000,8000,6000");
+  // ISR
+  let isrObs = $state("10,25,40");
+  let isrRef = $state("0.001,0.002,0.003");
+  let isrStudyPop = $state("10000,8000,6000");
+  // Rate Ratio
+  let rrCaseE = $state(20);
+  let rrPTE = $state(800);
+  let rrCaseU = $state(10);
+  let rrPTU = $state(900);
+  // Rate Difference
+  let rdCaseE = $state(20);
+  let rdPTE = $state(800);
+  let rdCaseU = $state(10);
+  let rdPTU = $state(900);
+  let rdMult = $state(1000);
+  // Prevalence
+  let prevCases = $state(50);
+  let prevPop = $state(200);
+  // POR
+  let porCasesE = $state(30);
+  let porNonE = $state(70);
+  let porCasesU = $state(15);
+  let porNonU = $state(85);
+  // Prevalence Ratio
+  let prCasesE = $state(30);
+  let prNE = $state(100);
+  let prCasesU = $state(15);
+  let prNU = $state(100);
+  // Attributable Fractions
+  let afA = $state(40);
+  let afB = $state(20);
+  let afC = $state(10);
+  let afD = $state(30);
+  // Impact Fraction
+  let ifCases = $state(100);
+  let ifRE = $state(0.3);
+  let ifRU = $state(0.1);
+  let ifPE = $state(0.4);
+  // Poisson Regression
+  let poisEvents = $state("10,20,15,25");
+  let poisPT = $state("100,150,120,200");
+  let poisCov = $state("1,2,1,3");
 
   // Bias checklist
   let checklistDesign = $state<string>("");
@@ -191,7 +296,7 @@
   // heatmap gets the fullscreen button / export menu like every other chart.
   const matrixBlock = $derived.by<FigureBlockType | null>(() => {
     if (!matrixRows.length) return null;
-    const biasKeys = Object.keys(meta.bias_labels) as string[];
+    const biasKeys = Object.values(meta.bias_labels) as string[];
     const designLabels = matrixRows.map((r: any) => r.Design);
     const riskValues: Record<string, number> = {
       "Very High": 0,
@@ -269,7 +374,66 @@
     return String(v);
   }
 
-  function setSection(s: "wizard" | "matrix" | "checklist" | "detail") {
+  // ── Epi calculator ───────────────────────────────────────────────
+  async function epiCompute() {
+    epiBusy = true;
+    epiResult = null;
+    try {
+      let res: any;
+      if (epiSub === "2x2") {
+        res = await apiPost<any>("/api/epi/2x2", { a: epiA, b: epiB, c: epiC, d: epiD, alpha: epiAlpha });
+      } else if (epiSub === "diag") {
+        res = await apiPost<any>("/api/epi/diagnostic", { tp: diagTp, fp: diagFp, fn: diagFn, tn: diagTn, prevalence: diagPrev || null });
+      } else if (epiSub === "prevAdj") {
+        res = await apiPost<any>("/api/epi/prevalence-adjusted", { sensitivity: paSens, specificity: paSpec, prevalence: paPrev, population: paPop });
+      } else if (epiSub === "misclass") {
+        res = await apiPost<any>("/api/epi/misclassification", { observed_or: mcOR, sens_exposure: mcSensExp, spec_exposure: mcSpecExp, sens_outcome: mcSensOut, spec_outcome: mcSpecOut });
+      } else if (epiSub === "evalue") {
+        res = await apiPost<any>("/api/epi/e-value", { estimate: evEst, is_rr: evIsRR });
+      } else if (epiSub === "ssCohort") {
+        res = await apiPost<any>("/api/epi/sample-size/cohort", { rr: ssRR, risk_unexposed: ssRiskU, alpha: ssAlpha, power: ssPower, ratio: ssRatio });
+      } else if (epiSub === "ssCC") {
+        res = await apiPost<any>("/api/epi/sample-size/case-control", { or_val: ssccOR, prob_exposed_control: ssccP0, alpha: ssAlpha, power: ssPower });
+      } else if (epiSub === "ssPrev") {
+        res = await apiPost<any>("/api/epi/sample-size/prevalence", { prevalence: sspPrev, margin: sspMargin, alpha: ssAlpha, design_effect: sspDeff });
+      } else if (epiSub === "cumInc") {
+        res = await apiPost<any>("/api/epi/cumulative-incidence", { cases: ciCases, population_at_risk: ciPop, follow_up_time: ciFU || null, alpha: epiAlpha });
+      } else if (epiSub === "incRate") {
+        res = await apiPost<any>("/api/epi/incidence-rate", { cases: irCases, person_time: irPT, multiplier: irMult, alpha: epiAlpha });
+      } else if (epiSub === "nnh") {
+        res = await apiPost<any>("/api/epi/nnh", { risk_exposed: nnhRE, risk_unexposed: nnhRU });
+      } else if (epiSub === "smr") {
+        res = await apiPost<any>("/api/epi/smr", { observed: smrObs, expected: smrExp, alpha: epiAlpha });
+      } else if (epiSub === "dsr") {
+        res = await apiPost<any>("/api/epi/dsr", { observed_counts: dsrObs.split(",").map(Number), standard_rates: dsrRates.split(",").map(Number), standard_pop: dsrPop.split(",").map(Number) });
+      } else if (epiSub === "isr") {
+        res = await apiPost<any>("/api/epi/isr", { observed_counts: isrObs.split(",").map(Number), reference_rates: isrRef.split(",").map(Number), study_pop: isrStudyPop.split(",").map(Number) });
+      } else if (epiSub === "rateRatio") {
+        res = await apiPost<any>("/api/epi/rate-ratio", { cases_e: rrCaseE, pt_e: rrPTE, cases_u: rrCaseU, pt_u: rrPTU, alpha: epiAlpha });
+      } else if (epiSub === "rateDiff") {
+        res = await apiPost<any>("/api/epi/rate-difference", { cases_e: rdCaseE, pt_e: rdPTE, cases_u: rdCaseU, pt_u: rdPTU, multiplier: rdMult, alpha: epiAlpha });
+      } else if (epiSub === "prev") {
+        res = await apiPost<any>("/api/epi/prevalence", { cases: prevCases, population: prevPop, alpha: epiAlpha });
+      } else if (epiSub === "por") {
+        res = await apiPost<any>("/api/epi/prevalence-odds-ratio", { cases_exp: porCasesE, non_cases_exp: porNonE, cases_unexp: porCasesU, non_cases_unexp: porNonU, alpha: epiAlpha });
+      } else if (epiSub === "prevRatio") {
+        res = await apiPost<any>("/api/epi/prevalence-ratio", { cases_exp: prCasesE, n_exp: prNE, cases_unexp: prCasesU, n_unexp: prNU, alpha: epiAlpha });
+      } else if (epiSub === "af") {
+        res = await apiPost<any>("/api/epi/attributable-fractions", { a: afA, b: afB, c: afC, d: afD });
+      } else if (epiSub === "impact") {
+        res = await apiPost<any>("/api/epi/impact-fraction", { cases_observed: ifCases, risk_exposed: ifRE, risk_unexposed: ifRU, prevalence_exposure: ifPE });
+      } else if (epiSub === "poisson") {
+        res = await apiPost<any>("/api/epi/poisson-regression", { events: poisEvents.split(",").map(Number), person_time: poisPT.split(",").map(Number), covariates: { x: poisCov.split(",").map(Number) }, alpha: epiAlpha });
+      }
+      epiResult = res;
+    } catch (e) {
+      epiResult = { blocks: [{ type: "error", content: String(e) }] };
+    } finally {
+      epiBusy = false;
+    }
+  }
+
+  function setSection(s: "wizard" | "matrix" | "checklist" | "epi" | "detail") {
     section = s;
     if (s !== "detail") selectedDesign = null;
   }
@@ -297,6 +461,12 @@
         onclick={() => setSection("checklist")}
       >
         Bias Checklist
+      </button>
+      <button
+        class={section === "epi" ? "" : "secondary"}
+        onclick={() => setSection("epi")}
+      >
+        Epi Calculator
       </button>
     </div>
 
@@ -646,6 +816,263 @@
             the suggestions above.
           </div>
         {/if}
+      {/if}
+    {:else if section === "epi"}
+      <!-- ── EPIDEMIOLOGY CALCULATOR ───────────────────────────────── -->
+      <h2>Epidemiology Calculator</h2>
+      <div class="sec sec-blue">
+        Standalone calculators for common epidemiological measures. Enter your
+        data below and click Compute.
+      </div>
+
+      <div class="epi-sub-tabs">
+        {#each [
+          ["2x2", "2×2 Measures"],
+          ["diag", "Diagnostic Tests"],
+          ["prevAdj", "Prevalence-Adjusted"],
+          ["misclass", "Misclassification Bias"],
+          ["evalue", "E-value"],
+          ["ssCohort", "SS: Cohort"],
+          ["ssCC", "SS: Case-Control"],
+          ["ssPrev", "SS: Prevalence"],
+          ["cumInc", "Cumulative Incidence"],
+          ["incRate", "Incidence Rate"],
+          ["nnh", "NNH"],
+          ["smr", "SMR / SIR"],
+          ["dsr", "Direct Std Rate"],
+          ["isr", "Indirect Std Rate"],
+          ["rateRatio", "Rate Ratio (IRR)"],
+          ["rateDiff", "Rate Difference"],
+          ["prev", "Prevalence"],
+          ["por", "Prev Odds Ratio"],
+          ["prevRatio", "Prev Ratio"],
+          ["af", "Attr. Fractions"],
+          ["impact", "Impact Fraction"],
+          ["poisson", "Poisson Regression"],
+        ] as [id, label]}
+          <button class={epiSub === id ? "" : "secondary"} onclick={() => { epiSub = id; epiResult = null; }}>
+            {label}
+          </button>
+        {/each}
+      </div>
+
+      {#if epiSub === "2x2"}
+        <div class="epi-2x2">
+          <div class="epi-2x2-header">
+            <div></div>
+            <div class="epi-2x2-col-hdr">Outcome +</div>
+            <div class="epi-2x2-col-hdr">Outcome −</div>
+          </div>
+          <div class="epi-2x2-row">
+            <div class="epi-2x2-row-hdr">Exposed</div>
+            <input type="number" bind:value={epiA} min="0" placeholder="a" />
+            <input type="number" bind:value={epiB} min="0" placeholder="b" />
+          </div>
+          <div class="epi-2x2-row">
+            <div class="epi-2x2-row-hdr">Unexposed</div>
+            <input type="number" bind:value={epiC} min="0" placeholder="c" />
+            <input type="number" bind:value={epiD} min="0" placeholder="d" />
+          </div>
+          <div class="epi-2x2-alpha">
+            <label>α</label>
+            <input type="number" bind:value={epiAlpha} min="0.001" max="0.5" step="0.01" />
+          </div>
+        </div>
+      {:else if epiSub === "diag"}
+        <div class="epi-grid">
+          <div><label>True Positives (TP)</label><input type="number" bind:value={diagTp} min="0" /></div>
+          <div><label>False Positives (FP)</label><input type="number" bind:value={diagFp} min="0" /></div>
+          <div><label>False Negatives (FN)</label><input type="number" bind:value={diagFn} min="0" /></div>
+          <div><label>True Negatives (TN)</label><input type="number" bind:value={diagTn} min="0" /></div>
+          <div><label>Prevalence (optional)</label><input type="number" bind:value={diagPrev} min="0" max="1" step="0.01" /></div>
+        </div>
+      {:else if epiSub === "prevAdj"}
+        <div class="epi-grid">
+          <div><label>Sensitivity</label><input type="number" bind:value={paSens} min="0" max="1" step="0.01" /></div>
+          <div><label>Specificity</label><input type="number" bind:value={paSpec} min="0" max="1" step="0.01" /></div>
+          <div><label>Prevalence</label><input type="number" bind:value={paPrev} min="0" max="1" step="0.01" /></div>
+          <div><label>Population</label><input type="number" bind:value={paPop} min="1" /></div>
+        </div>
+      {:else if epiSub === "misclass"}
+        <div class="epi-grid">
+          <div><label>Observed OR</label><input type="number" bind:value={mcOR} min="0" step="0.1" /></div>
+          <div><label>Sensitivity (exposure)</label><input type="number" bind:value={mcSensExp} min="0" max="1" step="0.01" /></div>
+          <div><label>Specificity (exposure)</label><input type="number" bind:value={mcSpecExp} min="0" max="1" step="0.01" /></div>
+          <div><label>Sensitivity (outcome)</label><input type="number" bind:value={mcSensOut} min="0" max="1" step="0.01" /></div>
+          <div><label>Specificity (outcome)</label><input type="number" bind:value={mcSpecOut} min="0" max="1" step="0.01" /></div>
+        </div>
+      {:else if epiSub === "evalue"}
+        <div class="epi-grid">
+          <div><label>Estimate (RR or OR)</label><input type="number" bind:value={evEst} min="0" step="0.1" /></div>
+          <div>
+            <label>Estimate type</label>
+            <select bind:value={evIsRR}>
+              <option value={true}>Relative Risk (RR)</option>
+              <option value={false}>Odds Ratio (OR)</option>
+            </select>
+          </div>
+        </div>
+      {:else if epiSub === "ssCohort"}
+        <div class="epi-grid">
+          <div><label>Expected RR</label><input type="number" bind:value={ssRR} min="0" step="0.1" /></div>
+          <div><label>Risk (unexposed)</label><input type="number" bind:value={ssRiskU} min="0" max="1" step="0.01" /></div>
+          <div><label>α</label><input type="number" bind:value={ssAlpha} min="0.001" max="0.5" step="0.01" /></div>
+          <div><label>Power</label><input type="number" bind:value={ssPower} min="0.5" max="1" step="0.01" /></div>
+          <div><label>Allocation ratio</label><input type="number" bind:value={ssRatio} min="0.1" step="0.1" /></div>
+        </div>
+      {:else if epiSub === "ssCC"}
+        <div class="epi-grid">
+          <div><label>Expected OR</label><input type="number" bind:value={ssccOR} min="0" step="0.1" /></div>
+          <div><label>P(exposed | controls)</label><input type="number" bind:value={ssccP0} min="0" max="1" step="0.01" /></div>
+          <div><label>α</label><input type="number" bind:value={ssAlpha} min="0.001" max="0.5" step="0.01" /></div>
+          <div><label>Power</label><input type="number" bind:value={ssPower} min="0.5" max="1" step="0.01" /></div>
+        </div>
+      {:else if epiSub === "ssPrev"}
+        <div class="epi-grid">
+          <div><label>Expected Prevalence</label><input type="number" bind:value={sspPrev} min="0" max="1" step="0.01" /></div>
+          <div><label>Margin (±)</label><input type="number" bind:value={sspMargin} min="0.001" max="0.5" step="0.01" /></div>
+          <div><label>α</label><input type="number" bind:value={ssAlpha} min="0.001" max="0.5" step="0.01" /></div>
+          <div><label>Design Effect</label><input type="number" bind:value={sspDeff} min="1" step="0.1" /></div>
+        </div>
+      {:else if epiSub === "cumInc"}
+        <div class="epi-grid">
+          <div><label>New Cases</label><input type="number" bind:value={ciCases} min="0" /></div>
+          <div><label>Population at Risk</label><input type="number" bind:value={ciPop} min="1" /></div>
+          <div><label>Follow-up Time (optional)</label><input type="number" bind:value={ciFU} min="0" step="0.1" /></div>
+          <div><label>α</label><input type="number" bind:value={epiAlpha} min="0.001" max="0.5" step="0.01" /></div>
+        </div>
+      {:else if epiSub === "incRate"}
+        <div class="epi-grid">
+          <div><label>Events</label><input type="number" bind:value={irCases} min="0" /></div>
+          <div><label>Person-Time</label><input type="number" bind:value={irPT} min="0.01" step="10" /></div>
+          <div><label>Multiplier (1000, 100000)</label><input type="number" bind:value={irMult} min="1" step="1000" /></div>
+          <div><label>α</label><input type="number" bind:value={epiAlpha} min="0.001" max="0.5" step="0.01" /></div>
+        </div>
+      {:else if epiSub === "nnh"}
+        <div class="epi-grid">
+          <div><label>Risk (exposed)</label><input type="number" bind:value={nnhRE} min="0" max="1" step="0.01" /></div>
+          <div><label>Risk (unexposed)</label><input type="number" bind:value={nnhRU} min="0" max="1" step="0.01" /></div>
+        </div>
+      {:else if epiSub === "smr"}
+        <div class="epi-grid">
+          <div><label>Observed Events</label><input type="number" bind:value={smrObs} min="0" /></div>
+          <div><label>Expected Events</label><input type="number" bind:value={smrExp} min="0.01" step="0.1" /></div>
+          <div><label>α</label><input type="number" bind:value={epiAlpha} min="0.001" max="0.5" step="0.01" /></div>
+        </div>
+      {:else if epiSub === "dsr"}
+        <div class="epi-grid">
+          <div><label>Observed Counts (comma-sep)</label><input type="text" bind:value={dsrObs} /></div>
+          <div><label>Standard Rates (comma-sep)</label><input type="text" bind:value={dsrRates} /></div>
+          <div><label>Standard Pop (comma-sep)</label><input type="text" bind:value={dsrPop} /></div>
+        </div>
+      {:else if epiSub === "isr"}
+        <div class="epi-grid">
+          <div><label>Observed Counts (comma-sep)</label><input type="text" bind:value={isrObs} /></div>
+          <div><label>Reference Rates (comma-sep)</label><input type="text" bind:value={isrRef} /></div>
+          <div><label>Study Pop (comma-sep)</label><input type="text" bind:value={isrStudyPop} /></div>
+        </div>
+      {:else if epiSub === "rateRatio"}
+        <div class="epi-grid">
+          <div><label>Events (exposed)</label><input type="number" bind:value={rrCaseE} min="0" /></div>
+          <div><label>Person-Time (exposed)</label><input type="number" bind:value={rrPTE} min="0.01" /></div>
+          <div><label>Events (unexposed)</label><input type="number" bind:value={rrCaseU} min="0" /></div>
+          <div><label>Person-Time (unexposed)</label><input type="number" bind:value={rrPTU} min="0.01" /></div>
+          <div><label>α</label><input type="number" bind:value={epiAlpha} min="0.001" max="0.5" step="0.01" /></div>
+        </div>
+      {:else if epiSub === "rateDiff"}
+        <div class="epi-grid">
+          <div><label>Events (exposed)</label><input type="number" bind:value={rdCaseE} min="0" /></div>
+          <div><label>Person-Time (exposed)</label><input type="number" bind:value={rdPTE} min="0.01" /></div>
+          <div><label>Events (unexposed)</label><input type="number" bind:value={rdCaseU} min="0" /></div>
+          <div><label>Person-Time (unexposed)</label><input type="number" bind:value={rdPTU} min="0.01" /></div>
+          <div><label>Multiplier</label><input type="number" bind:value={rdMult} min="1" step="1000" /></div>
+          <div><label>α</label><input type="number" bind:value={epiAlpha} min="0.001" max="0.5" step="0.01" /></div>
+        </div>
+      {:else if epiSub === "prev"}
+        <div class="epi-grid">
+          <div><label>Cases</label><input type="number" bind:value={prevCases} min="0" /></div>
+          <div><label>Population</label><input type="number" bind:value={prevPop} min="1" /></div>
+          <div><label>α</label><input type="number" bind:value={epiAlpha} min="0.001" max="0.5" step="0.01" /></div>
+        </div>
+      {:else if epiSub === "por"}
+        <div class="epi-grid">
+          <div><label>Cases (exposed)</label><input type="number" bind:value={porCasesE} min="0" /></div>
+          <div><label>Non-cases (exposed)</label><input type="number" bind:value={porNonE} min="0" /></div>
+          <div><label>Cases (unexposed)</label><input type="number" bind:value={porCasesU} min="0" /></div>
+          <div><label>Non-cases (unexposed)</label><input type="number" bind:value={porNonU} min="0" /></div>
+          <div><label>α</label><input type="number" bind:value={epiAlpha} min="0.001" max="0.5" step="0.01" /></div>
+        </div>
+      {:else if epiSub === "prevRatio"}
+        <div class="epi-grid">
+          <div><label>Cases (exposed)</label><input type="number" bind:value={prCasesE} min="0" /></div>
+          <div><label>N (exposed)</label><input type="number" bind:value={prNE} min="1" /></div>
+          <div><label>Cases (unexposed)</label><input type="number" bind:value={prCasesU} min="0" /></div>
+          <div><label>N (unexposed)</label><input type="number" bind:value={prNU} min="1" /></div>
+          <div><label>α</label><input type="number" bind:value={epiAlpha} min="0.001" max="0.5" step="0.01" /></div>
+        </div>
+      {:else if epiSub === "af"}
+        <div class="epi-grid">
+          <div><label>a (exposed+, outcome+)</label><input type="number" bind:value={afA} min="0" /></div>
+          <div><label>b (exposed+, outcome−)</label><input type="number" bind:value={afB} min="0" /></div>
+          <div><label>c (exposed−, outcome+)</label><input type="number" bind:value={afC} min="0" /></div>
+          <div><label>d (exposed−, outcome−)</label><input type="number" bind:value={afD} min="0" /></div>
+        </div>
+      {:else if epiSub === "impact"}
+        <div class="epi-grid">
+          <div><label>Total Cases</label><input type="number" bind:value={ifCases} min="0" /></div>
+          <div><label>Risk (exposed)</label><input type="number" bind:value={ifRE} min="0" max="1" step="0.01" /></div>
+          <div><label>Risk (unexposed)</label><input type="number" bind:value={ifRU} min="0" max="1" step="0.01" /></div>
+          <div><label>Prevalence of Exposure</label><input type="number" bind:value={ifPE} min="0" max="1" step="0.01" /></div>
+        </div>
+      {:else if epiSub === "poisson"}
+        <div class="epi-grid">
+          <div><label>Events (comma-sep)</label><input type="text" bind:value={poisEvents} /></div>
+          <div><label>Person-Time (comma-sep)</label><input type="text" bind:value={poisPT} /></div>
+          <div><label>Covariate x (comma-sep)</label><input type="text" bind:value={poisCov} /></div>
+          <div><label>α</label><input type="number" bind:value={epiAlpha} min="0.001" max="0.5" step="0.01" /></div>
+        </div>
+      {/if}
+
+      <button class="epi-compute-btn" onclick={epiCompute} disabled={epiBusy}>
+        {epiBusy ? "Computing..." : "Compute"}
+      </button>
+
+      {#if epiResult}
+        {#each epiResult.blocks ?? [] as block}
+          {#if block.type === "text"}
+            <div class="sec"><RichText text={block.content} /></div>
+          {:else if block.type === "info"}
+            <div class="sec sec-blue"><RichText text={block.content} /></div>
+          {:else if block.type === "success"}
+            <div class="sec sec-teal"><RichText text={block.content} /></div>
+          {:else if block.type === "warning"}
+            <div class="sec sec-amber"><RichText text={block.content} /></div>
+          {:else if block.type === "error"}
+            <div class="sec sec-error"><RichText text={block.content} /></div>
+          {:else if block.type === "table"}
+            <h4>{block.title}</h4>
+            <table class="block-table">
+              <thead>
+                <tr>
+                  {#each block.columns as col}
+                    <th>{col.name}</th>
+                  {/each}
+                </tr>
+              </thead>
+              <tbody>
+                {#each block.data as row}
+                  <tr>
+                    {#each row as cell}
+                      <td>{cell}</td>
+                    {/each}
+                  </tr>
+                {/each}
+              </tbody>
+            </table>
+          {:else if block.type === "figure"}
+            <FigureBlock block={block} cacheKey="epi-{epiSub}" />
+          {/if}
+        {/each}
       {/if}
     {:else if section === "detail" && selectedDesign}
       <!-- ── DESIGN DETAIL ───────────────────────────────────────── -->
@@ -1418,5 +1845,139 @@
 
   details summary {
     font-weight: 600;
+  }
+
+  /* ── Epi Calculator ──────────────────────────────────────────── */
+  .epi-sub-tabs {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin: 14px 0;
+  }
+
+  .epi-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+    gap: 12px;
+    margin: 14px 0;
+  }
+
+  .epi-grid label {
+    display: block;
+    font-size: 13px;
+    color: var(--muted);
+    margin-bottom: 4px;
+  }
+
+  .epi-grid input,
+  .epi-grid select {
+    width: 100%;
+    padding: 8px 10px;
+    border-radius: var(--radius);
+    border: 1px solid var(--border-soft);
+    background: rgba(38, 39, 48, 0.5);
+    color: var(--text);
+    font-size: 14px;
+  }
+
+  .epi-label {
+    display: block;
+    font-size: 12px;
+    color: var(--muted);
+    margin-bottom: 2px;
+  }
+
+  .epi-compute-btn {
+    margin: 10px 0 20px;
+    padding: 8px 24px;
+    font-weight: 600;
+  }
+
+  .epi-2x2 {
+    display: inline-block;
+    margin: 14px 0;
+  }
+
+  .epi-2x2-header,
+  .epi-2x2-row {
+    display: grid;
+    grid-template-columns: 120px 120px 120px;
+    gap: 8px;
+    align-items: center;
+  }
+
+  .epi-2x2-header {
+    margin-bottom: 4px;
+  }
+
+  .epi-2x2-col-hdr {
+    text-align: center;
+    font-weight: 600;
+    font-size: 13px;
+    color: var(--muted);
+  }
+
+  .epi-2x2-row-hdr {
+    font-weight: 600;
+    font-size: 14px;
+    color: var(--text);
+  }
+
+  .epi-2x2-row input {
+    width: 100%;
+    padding: 8px 10px;
+    border-radius: var(--radius);
+    border: 1px solid var(--border-soft);
+    background: rgba(38, 39, 48, 0.5);
+    color: var(--text);
+    font-size: 14px;
+    text-align: center;
+  }
+
+  .epi-2x2-alpha {
+    margin-top: 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .epi-2x2-alpha label {
+    font-size: 14px;
+    color: var(--text);
+  }
+
+  .epi-2x2-alpha input {
+    width: 80px;
+    padding: 6px 10px;
+    border-radius: var(--radius);
+    border: 1px solid var(--border-soft);
+    background: rgba(38, 39, 48, 0.5);
+    color: var(--text);
+    font-size: 14px;
+  }
+
+  .block-table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 10px 0;
+    font-size: 14px;
+  }
+
+  .block-table th,
+  .block-table td {
+    padding: 8px 12px;
+    border: 1px solid var(--border-soft);
+    text-align: left;
+  }
+
+  .block-table th {
+    background: rgba(38, 39, 48, 0.4);
+    font-weight: 600;
+    color: var(--muted);
+    font-size: 13px;
+  }
+
+  .block-table tr:nth-child(even) {
+    background: rgba(38, 39, 48, 0.15);
   }
 </style>

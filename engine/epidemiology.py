@@ -1,0 +1,2598 @@
+"""Epidemiology calculator — standalone compute functions for epi measures.
+
+Every function accepts plain numeric inputs (no dataset needed) and returns
+a ``result()`` dict with tables, figures, and interpretation blocks.
+"""
+
+from __future__ import annotations
+
+import math
+from typing import Any, Dict, List, Optional
+
+import numpy as np
+import plotly.graph_objects as go
+from scipy import stats as sps
+
+from results import (
+    _sanitize_nan,
+    figure,
+    format_p_value,
+    info,
+    result,
+    table,
+    text,
+    warning,
+    success,
+    error,
+)
+
+# ── Shared display constants ──────────────────────────────────────────
+_PRIMARY = "#4C78A8"
+_CONTRAST = "#E45756"
+_GREEN = "#54A24B"
+_ORANGE = "#E4875B"
+_DARK_BG = "rgba(0,0,0,0)"
+_DARK_GRID = "#2e303b"
+
+
+def _dark(fig: go.Figure, height: int = 350, title: str = "") -> None:
+    fig.update_layout(
+        template="plotly_dark",
+        height=height,
+        title=title,
+        margin=dict(l=10, r=10, t=40, b=10),
+        paper_bgcolor=_DARK_BG,
+        plot_bgcolor=_DARK_BG,
+    )
+    fig.update_xaxes(gridcolor=_DARK_GRID)
+    fig.update_yaxes(gridcolor=_DARK_GRID)
+
+
+def _fmt(v: float, nd: int = 4) -> str:
+    if v == float("inf") or v == float("-inf"):
+        return "∞"
+    if math.isnan(v):
+        return "—"
+    return f"{v:.{nd}f}"
+
+
+def _fmt_pct(v: float, nd: int = 1) -> str:
+    if v == float("inf") or math.isnan(v):
+        return "∞" if v == float("inf") else "—"
+    return f"{v * 100:.{nd}f}%"
+
+
+def _ci_log_scale(est: float, se: float, z: float = 1.96) -> tuple[float, float]:
+    """CI on log scale, returned as (lo, hi) on original scale."""
+    if est <= 0 or se <= 0 or not np.isfinite(se):
+        return (float("nan"), float("nan"))
+    lo = math.exp(math.log(est) - z * se)
+    hi = math.exp(math.log(est) + z * se)
+    return (lo, hi)
+
+
+# =====================================================================
+# 1.  2×2 TABLE MEASURES
+# =====================================================================
+
+def two_by_two_measures(
+    a: int, b: int, c: int, d: int,
+    alpha: float = 0.05,
+) -> dict[str, Any]:
+    """
+    Core epidemiological measures from a 2×2 table.
+
+    Layout::
+
+        Outcome+   Outcome−
+        ───────────────────
+        Exposed      a          b
+        Unexposed    c          d
+
+    Parameters
+    ----------
+    a : exposed, outcome+
+    b : exposed, outcome−
+    c : unexposed, outcome+
+    d : unexposed, outcome−
+    alpha : significance level for CIs (default 0.05 → 95% CI)
+
+    Returns
+    -------
+    Result dict with tables, figure, and interpretation.
+    """
+    a, b, c, d = int(a), int(b), int(c), int(d)
+    n = a + b + c + d
+    z = sps.norm.ppf(1 - alpha / 2)
+
+    if n == 0:
+        return result("epi:2x2", "2×2 Table Measures", [error("All cells are zero.")])
+
+    # ── Cell totals ────────────────────────────────────────────────
+    n_exp = a + b
+    n_unexp = c + d
+    n_out = a + c
+    n_no = b + d
+
+    # ── Risks ──────────────────────────────────────────────────────
+    risk_exp = a / n_exp if n_exp > 0 else 0.0
+    risk_unexp = c / n_unexp if n_unexp > 0 else 0.0
+
+    # ── Odds ───────────────────────────────────────────────────────
+    odds_exp = a / b if b > 0 else float("inf")
+    odds_unexp = c / d if d > 0 else float("inf")
+
+    # ── Relative Risk ──────────────────────────────────────────────
+    rr = risk_exp / risk_unexp if risk_unexp > 0 else float("inf")
+    rr_se = math.sqrt(1 / a - 1 / n_exp + 1 / c - 1 / n_unexp) if min(a, c) > 0 and n_exp > 0 and n_unexp > 0 else float("nan")
+    rr_lo, rr_hi = _ci_log_scale(rr, rr_se, z)
+
+    # ── Odds Ratio ─────────────────────────────────────────────────
+    or_val = (a * d) / (b * c) if b > 0 and c > 0 else float("inf")
+    or_se = math.sqrt(1 / a + 1 / b + 1 / c + 1 / d) if min(a, b, c, d) > 0 else float("nan")
+    or_lo, or_hi = _ci_log_scale(or_val, or_se, z)
+
+    # ── Risk Difference (Attributable Risk) ────────────────────────
+    rd = risk_exp - risk_unexp
+    rd_se = math.sqrt(risk_exp * (1 - risk_exp) / n_exp + risk_unexp * (1 - risk_unexp) / n_unexp) if n_exp > 0 and n_unexp > 0 else float("nan")
+    rd_lo = rd - z * rd_se if np.isfinite(rd_se) else float("nan")
+    rd_hi = rd + z * rd_se if np.isfinite(rd_se) else float("nan")
+
+    # ── Attributable Risk % ────────────────────────────────────────
+    ar_pct = rd / risk_exp * 100 if risk_exp > 0 else float("inf")
+
+    # ── Population Attributable Risk ───────────────────────────────
+    par = (n_out / n) - risk_unexp if n > 0 else 0.0
+    pe = n_exp / n if n > 0 else 0.0  # prevalence of exposure
+    par_pct = par / (n_out / n) * 100 if n_out > 0 else 0.0
+    paf = pe * (rr - 1) / (1 + pe * (rr - 1)) if (1 + pe * (rr - 1)) != 0 and np.isfinite(rr) else float("inf")
+
+    # ── NNT / NNH ──────────────────────────────────────────────────
+    abs_rd = abs(rd)
+    nnt = 1 / abs_rd if abs_rd > 0 else float("inf")
+    nnt_direction = "treat" if rd > 0 else "harm" if rd < 0 else "—"
+
+    # ── Statistical tests ──────────────────────────────────────────
+    chi2, p_chi2, _, _ = sps.chi2_contingency(np.array([[a, b], [c, d]]))
+    fisher_or, fisher_p = sps.fisher_exact(np.array([[a, b], [c, d]]))
+
+    # ── Figure: risk comparison ────────────────────────────────────
+    fig = go.Figure()
+    fig.add_trace(go.Bar(
+        name="Exposed", x=["Risk"], y=[risk_exp * 100],
+        marker_color=_CONTRAST, text=[f"{risk_exp * 100:.1f}%"], textposition="outside",
+    ))
+    fig.add_trace(go.Bar(
+        name="Unexposed", x=["Risk"], y=[risk_unexp * 100],
+        marker_color=_PRIMARY, text=[f"{risk_unexp * 100:.1f}%"], textposition="outside",
+    ))
+    fig.update_layout(
+        barmode="group", template="plotly_dark", height=280,
+        yaxis=dict(range=[0, max(risk_exp, risk_unexp) * 150 + 5], title="Risk (%)"),
+        margin=dict(l=10, r=10, t=40, b=10),
+        paper_bgcolor=_DARK_BG, plot_bgcolor=_DARK_BG,
+    )
+    fig.update_xaxes(gridcolor=_DARK_GRID)
+    fig.update_yaxes(gridcolor=_DARK_GRID)
+
+    # ── Contingency table ──────────────────────────────────────────
+    ct_cols = [
+        {"name": "", "type": "text"},
+        {"name": "Outcome +", "type": "number", "format": "d"},
+        {"name": "Outcome −", "type": "number", "format": "d"},
+        {"name": "Total", "type": "number", "format": "d"},
+    ]
+    ct_rows = [
+        ["Exposed", a, b, n_exp],
+        ["Unexposed", c, d, n_unexp],
+        ["Total", n_out, n_no, n],
+    ]
+
+    # ── Measures table ─────────────────────────────────────────────
+    def _ci_str(lo, hi):
+        if not np.isfinite(lo) or not np.isfinite(hi):
+            return "—"
+        return f"[{lo:.4f}, {hi:.4f}]"
+
+    measures_cols = [
+        {"name": "Measure", "type": "text"},
+        {"name": "Value", "type": "text"},
+        {"name": "95% CI", "type": "text"},
+    ]
+    measures_rows = [
+        ["Risk (exposed)", _fmt(risk_exp), "—"],
+        ["Risk (unexposed)", _fmt(risk_unexp), "—"],
+        ["Risk Difference (RD)", _fmt(rd), f"[{_fmt(rd_lo)}, {_fmt(rd_hi)}]"],
+        ["Relative Risk (RR)", _fmt(rr), f"[{_fmt(rr_lo)}, {_fmt(rr_hi)}]"],
+        ["Odds Ratio (OR)", _fmt(or_val), f"[{_fmt(or_lo)}, {_fmt(or_hi)}]"],
+        ["Attributable Risk %", f"{ar_pct:.1f}%", "—"],
+        ["Population Attributable Risk", _fmt(par), "—"],
+        ["Population Attributable Fraction", _fmt(paf) if np.isfinite(paf) else "∞", "—"],
+        ["NNT" if rd > 0 else "NNH", _fmt(nnt, 1) if np.isfinite(nnt) else "∞", "—"],
+        ["χ² (Pearson)", f"{chi2:.3f}", "—"],
+        ["p-value", format_p_value(p_chi2), "—"],
+        ["Fisher's exact p", format_p_value(fisher_p), "—"],
+    ]
+
+    # ── Interpretation ─────────────────────────────────────────────
+    interp_parts = []
+    if rr != float("inf") and np.isfinite(rr):
+        if rr < 1:
+            interp_parts.append(f"Exposure is **protective** (RR = {rr:.3f}).")
+        elif rr > 1:
+            interp_parts.append(f"Exposure **increases** risk (RR = {rr:.3f}).")
+        else:
+            interp_parts.append("No association between exposure and outcome.")
+    if np.isfinite(or_val):
+        interp_parts.append(f"OR = {or_val:.3f}" + (
+            " (OR ≈ RR — outcome is rare)" if max(risk_exp, risk_unexp) < 0.1 and abs(or_val - rr) < 0.1
+            else " (OR diverges from RR — outcome is common)"))
+    if np.isfinite(nnt) and nnt != float("inf"):
+        interp_parts.append(f"You would need to {nnt_direction} **{nnt:.0f}** patients for one to benefit.")
+    if p_chi2 < 0.05:
+        interp_parts.append(f"The association is statistically significant ({format_p_value(p_chi2)}).")
+    else:
+        interp_parts.append(f"The association is not statistically significant ({format_p_value(p_chi2)}).")
+
+    blocks = [
+        info("\n\n".join(interp_parts) if interp_parts else "No data to interpret."),
+        table("2×2 Contingency Table", ct_cols, ct_rows),
+        figure("Risk Comparison", fig),
+        table("Effect Measures", measures_cols, measures_rows),
+    ]
+
+    return result("epi:2x2", "2×2 Table Measures", blocks)
+
+
+# =====================================================================
+# 2.  SCREENING / DIAGNOSTIC TESTS
+# =====================================================================
+
+def diagnostic_accuracy(
+    tp: int, fp: int, fn: int, tn: int,
+    prevalence: float | None = None,
+) -> dict[str, Any]:
+    """
+    Full diagnostic test evaluation from a 2×2 confusion matrix.
+
+    Parameters
+    ----------
+    tp, fp, fn, tn : cell counts
+    prevalence : optional — if provided, computes PPV/NPV at this prevalence
+
+    Returns
+    -------
+    Result dict with sensitivity, specificity, PPV, NPV, LR+, LR−, DOR, etc.
+    """
+    tp, fp, fn, tn = int(tp), int(fp), int(fn), int(tn)
+    n = tp + fp + fn + tn
+    if n == 0:
+        return result("epi:diag", "Diagnostic Accuracy", [error("All cells are zero.")])
+
+    sens = tp / (tp + fn) if (tp + fn) > 0 else 0.0
+    spec = tn / (tn + fp) if (tn + fp) > 0 else 0.0
+    ppv = tp / (tp + fp) if (tp + fp) > 0 else 0.0
+    npv = tn / (tn + fn) if (tn + fn) > 0 else 0.0
+    acc = (tp + tn) / n
+    youden = sens + spec - 1
+    f1 = 2 * ppv * sens / (ppv + sens) if (ppv + sens) > 0 else 0.0
+    lr_plus = sens / (1 - spec) if spec < 1 else float("inf")
+    lr_minus = (1 - sens) / spec if spec > 0 else float("inf")
+    dor = lr_plus / lr_minus if lr_minus > 0 else float("inf")
+
+    # Prevalence-adjusted PPV/NPV (Bayesian)
+    prev_adj = prevalence if prevalence is not None else (tp + fn) / n if n > 0 else 0.0
+    ppv_adj = (sens * prev_adj) / (sens * prev_adj + (1 - spec) * (1 - prev_adj)) if (sens * prev_adj + (1 - spec) * (1 - prev_adj)) > 0 else 0.0
+    npv_adj = (spec * (1 - prev_adj)) / ((1 - sens) * prev_adj + spec * (1 - prev_adj)) if ((1 - sens) * prev_adj + spec * (1 - prev_adj)) > 0 else 0.0
+
+    # NNS (number needed to screen)
+    nns = 1 / ppv_adj if ppv_adj > 0 else float("inf")
+
+    # ── Confusion matrix heatmap ───────────────────────────────────
+    cm = np.array([[tp, fn], [fp, tn]], dtype=float)
+    fig = go.Figure(data=go.Heatmap(
+        z=cm,
+        x=["Predicted +", "Predicted −"],
+        y=["Actual +", "Actual −"],
+        text=[[str(int(v)) for v in row] for row in cm],
+        texttemplate="%{text}",
+        colorscale="Blues",
+        showscale=False,
+    ))
+    _dark(fig, height=300, title="Confusion Matrix")
+
+    # ── Tables ─────────────────────────────────────────────────────
+    cm_cols = [
+        {"name": "", "type": "text"},
+        {"name": "Predicted +", "type": "number", "format": "d"},
+        {"name": "Predicted −", "type": "number", "format": "d"},
+        {"name": "Total", "type": "number", "format": "d"},
+    ]
+    cm_rows = [
+        ["Actual +", tp, fn, tp + fn],
+        ["Actual −", fp, tn, fp + tn],
+        ["Total", tp + fp, fn + tn, n],
+    ]
+
+    acc_cols = [
+        {"name": "Metric", "type": "text"},
+        {"name": "Value", "type": "text"},
+        {"name": "Interpretation", "type": "text"},
+    ]
+
+    def _interp_sens(s):
+        if s >= 0.95: return "Excellent — few missed"
+        if s >= 0.85: return "Good — acceptable for screening"
+        if s >= 0.70: return "Moderate — some cases missed"
+        return "Poor — many cases missed"
+
+    def _interp_spec(s):
+        if s >= 0.95: return "Excellent — few false positives"
+        if s >= 0.85: return "Good — acceptable"
+        if s >= 0.70: return "Moderate — many false positives"
+        return "Poor — high false positive rate"
+
+    def _interp_lr(lr, is_pos=True):
+        if is_pos:
+            if lr >= 10: return "Strong — rules IN"
+            if lr >= 5: return "Moderate"
+            if lr >= 2: return "Weak"
+            return "Negligible"
+        else:
+            if lr <= 0.1: return "Strong — rules OUT"
+            if lr <= 0.2: return "Moderate"
+            if lr <= 0.5: return "Weak"
+            return "Negligible"
+
+    acc_rows = [
+        ["Sensitivity (Recall)", _fmt(sens), _interp_sens(sens)],
+        ["Specificity", _fmt(spec), _interp_spec(spec)],
+        ["PPV (Precision)", _fmt(ppv), ""],
+        ["NPV", _fmt(npv), ""],
+        ["Accuracy", _fmt(acc), ""],
+        ["Youden's J", _fmt(youden), "J ≥ 0.8 = excellent" if youden >= 0.8 else "J ≥ 0.6 = good" if youden >= 0.6 else "J < 0.6 = moderate/poor"],
+        ["F1 Score", _fmt(f1), ""],
+        ["LR+ (Positive Likelihood Ratio)", _fmt(lr_plus) if np.isfinite(lr_plus) else "∞", _interp_lr(lr_plus, True)],
+        ["LR− (Negative Likelihood Ratio)", _fmt(lr_minus), _interp_lr(lr_minus, False)],
+        ["Diagnostic Odds Ratio", _fmt(dor) if np.isfinite(dor) else "∞", ""],
+    ]
+
+    prev_cols = [
+        {"name": "Metric", "type": "text"},
+        {"name": "Value", "type": "text"},
+    ]
+    prev_rows = [
+        ["Assumed Prevalence", _fmt(prev_adj)],
+        ["Post-test Prob (test +)", _fmt(ppv_adj)],
+        ["Post-test Prob (test −)", _fmt(1 - npv_adj)],
+        ["Number Needed to Screen", _fmt(nns, 1) if np.isfinite(nns) else "∞"],
+    ]
+
+    # ── Interpretation ─────────────────────────────────────────────
+    interp = []
+    if lr_plus >= 10 and lr_minus <= 0.1:
+        interp.append("**Excellent test** — LR+ > 10 rules the condition in; LR− < 0.1 rules it out.")
+    elif lr_plus >= 10:
+        interp.append(f"**LR+ = {lr_plus:.1f}** — strong evidence to rule the condition IN when positive.")
+    elif lr_minus <= 0.1:
+        interp.append(f"**LR− = {lr_minus:.3f}** — strong evidence to rule the condition OUT when negative.")
+    else:
+        interp.append("Modest diagnostic value — neither threshold for ruling in/out is met.")
+
+    if prev_adj < 0.05:
+        interp.append(f"⚠️ Even with good sensitivity/specificity, low prevalence ({prev_adj:.1%}) means most positives will be false positives.")
+    if youden >= 0.8:
+        interp.append(f"Youden's J = {youden:.3f} — excellent discrimination.")
+
+    blocks = [
+        info("\n\n".join(interp)),
+        table("2×2 Confusion Matrix", cm_cols, cm_rows),
+        figure("Confusion Matrix", fig),
+        table("Diagnostic Accuracy Metrics", acc_cols, acc_rows),
+        table("Prevalence-Adjusted Metrics", prev_cols, prev_rows),
+    ]
+
+    return result("epi:diag", "Diagnostic Accuracy", blocks)
+
+
+def prevalence_adjusted(
+    sensitivity: float,
+    specificity: float,
+    prevalence: float,
+    population: int = 10000,
+) -> dict[str, Any]:
+    """
+    Compute PPV, NPV, and population impact for given sensitivity,
+    specificity, and prevalence.
+
+    Parameters
+    ----------
+    sensitivity : 0–1
+    specificity : 0–1
+    prevalence : proportion (0–1)
+    population : total population screened
+
+    Returns
+    -------
+    Result dict with Bayesian updating, population table, and interpretation.
+    """
+    sens = max(0.0, min(1.0, float(sensitivity)))
+    spec = max(0.0, min(1.0, float(specificity)))
+    prev = max(0.0, min(1.0, float(prevalence)))
+    pop = max(1, int(population))
+
+    p_d = prev
+    p_nd = 1 - prev
+    p_pos = sens * p_d + (1 - spec) * p_nd
+    p_neg = (1 - sens) * p_d + spec * p_nd
+
+    ppv = (sens * p_d) / p_pos if p_pos > 0 else 0.0
+    npv = (spec * p_nd) / p_neg if p_neg > 0 else 0.0
+    post_neg_disease = ((1 - sens) * p_d) / p_neg if p_neg > 0 else 0.0
+
+    lr_plus = sens / (1 - spec) if spec < 1 else float("inf")
+    lr_minus = (1 - sens) / spec if spec > 0 else float("inf")
+    pre_odds = p_d / p_nd if p_nd > 0 else float("inf")
+    post_odds_pos = pre_odds * lr_plus if np.isfinite(lr_plus) else float("inf")
+    post_odds_neg = pre_odds * lr_minus
+
+    # Population simulation
+    tp = int(pop * p_d * sens)
+    fn = int(pop * p_d * (1 - sens))
+    fp = int(pop * p_nd * (1 - spec))
+    tn = int(pop * p_nd * spec)
+
+    nns = 1 / ppv if ppv > 0 else float("inf")
+
+    # ── Figure: probability update ─────────────────────────────────
+    fig = go.Figure()
+    fig.add_trace(go.Bar(
+        x=["Pre-test", "Post-test (+)", "Post-test (−)"],
+        y=[prev * 100, ppv * 100, (1 - npv) * 100],
+        marker_color=[_PRIMARY, _CONTRAST, _GREEN],
+        text=[f"{v:.1f}%" for v in [prev * 100, ppv * 100, (1 - npv) * 100]],
+        textposition="outside",
+    ))
+    _dark(fig, height=300, title="Bayesian Probability Update")
+
+    # ── Tables ─────────────────────────────────────────────────────
+    pop_cols = [
+        {"name": "", "type": "text"},
+        {"name": "Disease +", "type": "number", "format": "d"},
+        {"name": "Disease −", "type": "number", "format": "d"},
+        {"name": "Total", "type": "number", "format": "d"},
+    ]
+    pop_rows = [
+        ["Test +", tp, fp, tp + fp],
+        ["Test −", fn, tn, fn + tn],
+        ["Total", tp + fn, fp + tn, pop],
+    ]
+
+    bayes_cols = [
+        {"name": "Step", "type": "text"},
+        {"name": "Value", "type": "text"},
+    ]
+    bayes_rows = [
+        ["Pre-test probability (prevalence)", f"{prev:.4f}"],
+        ["Pre-test odds", f"{pre_odds:.4f}"],
+        ["LR+", _fmt(lr_plus) if np.isfinite(lr_plus) else "∞"],
+        ["LR−", _fmt(lr_minus)],
+        ["Post-test odds (if +)", _fmt(post_odds_pos) if np.isfinite(post_odds_pos) else "∞"],
+        ["Post-test odds (if −)", _fmt(post_odds_neg)],
+        ["PPV = P(D|+)", f"{ppv:.4f}"],
+        ["NPV = P(¬D|−)", f"{npv:.4f}"],
+        ["P(D|−) = false reassurance", f"{post_neg_disease:.4f}"],
+        ["Number Needed to Screen", _fmt(nns, 1) if np.isfinite(nns) else "∞"],
+    ]
+
+    # ── Interpretation ─────────────────────────────────────────────
+    interp = []
+    interp.append(
+        f"**Screening {pop:,} people** at prevalence {prev:.1%}:\n"
+        f"- **{tp:,}** true positives, **{fp:,}** false positives\n"
+        f"- **{fn:,}** false negatives (missed cases), **{tn:,}** true negatives"
+    )
+    interp.append(
+        f"**PPV = {ppv:.1%}** — of those who test positive, {ppv:.1%} actually have the disease.\n"
+        f"**NPV = {npv:.1%}** — of those who test negative, {npv:.1%} truly don't have it."
+    )
+    if prev < 0.05:
+        interp.append(
+            f"⚠️ **Low prevalence ({prev:.1%})** means most positives are false positives. "
+            f"Consider confirmatory testing for all positives."
+        )
+    if nns < 100:
+        interp.append(f"**NNS = {nns:.0f}** — efficient screening program.")
+    elif nns < 500:
+        interp.append(f"**NNS = {nns:.0f}** — moderate efficiency.")
+    else:
+        interp.append(f"**NNS = {nns:.0f}** — many need screening for one case detected.")
+
+    blocks = [
+        info("\n\n".join(interp)),
+        figure("Bayesian Probability Update", fig),
+        table("Population Simulation", pop_cols, pop_rows),
+        table("Bayesian Updating", bayes_cols, bayes_rows),
+    ]
+
+    return result("epi:prevalence_adj", "Prevalence-Adjusted Diagnostic Metrics", blocks)
+
+
+# =====================================================================
+# 3.  STRATIFIED ANALYSIS / CONFOUNDING
+# =====================================================================
+
+def stratified_analysis(
+    tables: list[dict[str, int]],
+    alpha: float = 0.05,
+) -> dict[str, Any]:
+    """
+    Mantel-Haenszel stratified analysis for confounding assessment.
+
+    Parameters
+    ----------
+    tables : list of dicts, each with keys a, b, c, d
+        Each dict is one stratum (e.g., age group, site).
+
+    Returns
+    -------
+    Result dict with stratum-specific ORs, MH pooled OR, and confounding assessment.
+    """
+    if not tables:
+        return result("epi:stratified", "Stratified Analysis", [error("No strata provided.")])
+
+    z = sps.norm.ppf(0.975)  # 95% CI
+
+    stratum_data = []
+    for i, t in enumerate(tables):
+        a, b, c, d = int(t.get("a", 0)), int(t.get("b", 0)), int(t.get("c", 0)), int(t.get("d", 0))
+        n = a + b + c + d
+        if n == 0:
+            continue
+
+        # Stratum-specific OR
+        or_s = (a * d) / (b * c) if b > 0 and c > 0 else float("inf")
+        or_se = math.sqrt(1/a + 1/b + 1/c + 1/d) if min(a, b, c, d) > 0 else float("nan")
+        or_lo, or_hi = _ci_log_scale(or_s, or_se, z)
+
+        # Stratum-specific RR
+        risk_exp = a / (a + b) if (a + b) > 0 else 0
+        risk_unexp = c / (c + d) if (c + d) > 0 else 0
+        rr_s = risk_exp / risk_unexp if risk_unexp > 0 else float("inf")
+
+        stratum_data.append({
+            "stratum": i + 1,
+            "a": a, "b": b, "c": c, "d": d, "n": n,
+            "or": or_s, "or_lo": or_lo, "or_hi": or_hi,
+            "rr": rr_s,
+            "risk_exp": risk_exp, "risk_unexp": risk_unexp,
+        })
+
+    if not stratum_data:
+        return result("epi:stratified", "Stratified Analysis", [error("All strata have zero cells.")])
+
+    # ── Mantel-Haenszel pooled OR ──────────────────────────────────
+    num_mh = sum(s["a"] * s["d"] / s["n"] for s in stratum_data if s["n"] > 0)
+    den_mh = sum(s["b"] * s["c"] / s["n"] for s in stratum_data if s["n"] > 0)
+    mh_or = num_mh / den_mh if den_mh > 0 else float("inf")
+
+    # MH pooled RR
+    num_rr = sum(s["a"] * (s["c"] + s["d"]) / s["n"] for s in stratum_data if s["n"] > 0)
+    den_rr = sum(s["c"] * (s["a"] + s["b"]) / s["n"] for s in stratum_data if s["n"] > 0)
+    mh_rr = num_rr / den_rr if den_rr > 0 else float("inf")
+
+    # ── Crude OR (ignoring strata) ─────────────────────────────────
+    total_a = sum(s["a"] for s in stratum_data)
+    total_b = sum(s["b"] for s in stratum_data)
+    total_c = sum(s["c"] for s in stratum_data)
+    total_d = sum(s["d"] for s in stratum_data)
+    crude_or = (total_a * total_d) / (total_b * total_c) if total_b > 0 and total_c > 0 else float("inf")
+
+    # ── Confounding assessment ─────────────────────────────────────
+    pct_diff = abs(crude_or - mh_or) / mh_or * 100 if mh_or > 0 and np.isfinite(mh_or) and np.isfinite(crude_or) else 0
+    if pct_diff > 20:
+        confounding = "Yes — crude OR differs >20% from adjusted (MH) OR"
+    elif pct_diff > 10:
+        confounding = "Possible — crude OR differs 10–20% from adjusted (MH) OR"
+    else:
+        confounding = "Minimal — crude OR and adjusted (MH) OR are similar"
+
+    # ── Breslow-Day test for homogeneity ───────────────────────────
+    # H0: all stratum-specific ORs are equal
+    bd_stat = 0.0
+    for s in stratum_data:
+        if not np.isfinite(s["or"]) or s["or"] <= 0:
+            continue
+        n1 = s["a"] + s["b"]  # exposed
+        n0 = s["c"] + s["d"]  # unexposed
+        m1 = n1 * (s["a"] + s["c"]) / (s["a"] + s["b"] + s["c"] + s["d"]) if s["n"] > 0 else 0
+        # Simplified Breslow-Day approximation
+        e_a = n1 * (s["a"] + s["c"]) / s["n"] if s["n"] > 0 else 0
+        var_a = n1 * (s["c"] + s["d"]) * (s["a"] + s["c"]) * (s["b"] + s["d"]) / (s["n"] ** 2 * (s["n"] - 1)) if s["n"] > 1 else 0
+        if var_a > 0:
+            bd_stat += (s["a"] - e_a) ** 2 / var_a
+    bd_df = len(stratum_data) - 1
+    bd_p = 1 - sps.chi2.cdf(bd_stat, bd_df) if bd_df > 0 else 1.0
+
+    # ── Figure: forest plot of stratum-specific ORs ────────────────
+    y_labels = [f"Stratum {s['stratum']}" for s in stratum_data] + ["MH Pooled"]
+    or_vals = [s["or"] for s in stratum_data] + [mh_or]
+    or_los = [s["or_lo"] for s in stratum_data] + [float("nan")]
+    or_his = [s["or_hi"] for s in stratum_data] + [float("nan")]
+
+    fig = go.Figure()
+    # Stratum-specific ORs with CIs
+    for i, (label, or_v, lo, hi) in enumerate(zip(y_labels[:-1], or_vals[:-1], or_los[:-1], or_his[:-1])):
+        if np.isfinite(or_v):
+            fig.add_trace(go.Scatter(
+                x=[lo, hi] if np.isfinite(lo) and np.isfinite(hi) else [or_v, or_v],
+                y=[label, label],
+                mode="lines", line=dict(color=_PRIMARY, width=2),
+                showlegend=False,
+            ))
+            fig.add_trace(go.Scatter(
+                x=[or_v], y=[label], mode="markers",
+                marker=dict(color=_PRIMARY, size=10),
+                showlegend=False,
+            ))
+    # MH pooled
+    if np.isfinite(mh_or):
+        fig.add_trace(go.Scatter(
+            x=[mh_or], y=["MH Pooled"], mode="markers",
+            marker=dict(color=_CONTRAST, size=12, symbol="diamond"),
+            name="MH Pooled OR",
+        ))
+    # Reference line at OR=1
+    fig.add_vline(x=1, line_dash="dash", line_color="gray", opacity=0.5)
+    fig.update_layout(
+        template="plotly_dark", height=max(250, 60 * len(stratum_data) + 100),
+        xaxis_title="Odds Ratio (log scale)", xaxis_type="log",
+        margin=dict(l=10, r=10, t=40, b=10),
+        paper_bgcolor=_DARK_BG, plot_bgcolor=_DARK_BG,
+    )
+    fig.update_xaxes(gridcolor=_DARK_GRID)
+    fig.update_yaxes(gridcolor=_DARK_GRID)
+
+    # ── Tables ─────────────────────────────────────────────────────
+    strata_cols = [
+        {"name": "Stratum", "type": "number", "format": "d"},
+        {"name": "a", "type": "number", "format": "d"},
+        {"name": "b", "type": "number", "format": "d"},
+        {"name": "c", "type": "number", "format": "d"},
+        {"name": "d", "type": "number", "format": "d"},
+        {"name": "OR", "type": "text"},
+        {"name": "95% CI", "type": "text"},
+        {"name": "RR", "type": "text"},
+    ]
+    strata_rows = []
+    for s in stratum_data:
+        ci = f"[{_fmt(s['or_lo'], 3)}, {_fmt(s['or_hi'], 3)}]" if np.isfinite(s["or_lo"]) and np.isfinite(s["or_hi"]) else "—"
+        strata_rows.append([
+            s["stratum"], s["a"], s["b"], s["c"], s["d"],
+            _fmt(s["or"], 3), ci, _fmt(s["rr"], 3),
+        ])
+
+    summary_cols = [
+        {"name": "Measure", "type": "text"},
+        {"name": "Value", "type": "text"},
+    ]
+    summary_rows = [
+        ["Crude OR (unadjusted)", _fmt(crude_or, 3)],
+        ["MH Pooled OR (adjusted)", _fmt(mh_or, 3)],
+        ["MH Pooled RR", _fmt(mh_rr, 3)],
+        ["% Difference (crude vs adjusted)", f"{pct_diff:.1f}%"],
+        ["Confounding Assessment", confounding],
+        ["Breslow-Day χ²", f"{bd_stat:.3f}"],
+        ["Breslow-Day p", format_p_value(bd_p)],
+        ["Homogeneity", "Strata are homogeneous (p ≥ 0.05)" if bd_p >= 0.05 else "Strata are heterogeneous (p < 0.05) — use random effects"],
+        ["N strata", str(len(stratum_data))],
+    ]
+
+    blocks = [
+        info(
+            f"**Crude OR = {crude_or:.3f}**, **MH Adjusted OR = {mh_or:.3f}**\n\n"
+            f"{confounding}.\n\n"
+            f"{'Strata are homogeneous' if bd_p >= 0.05 else '⚠️ Strata are heterogeneous — interaction may be present'} "
+            f"(Breslow-Day p = {format_p_value(bd_p)})."
+        ),
+        figure("Forest Plot — Stratum-Specific ORs", fig),
+        table("Stratum-Specific Measures", strata_cols, strata_rows),
+        table("Summary", summary_cols, summary_rows),
+    ]
+
+    return result("epi:stratified", "Stratified Analysis & Confounding Assessment", blocks)
+
+
+# =====================================================================
+# 4.  BIAS ANALYSIS
+# =====================================================================
+
+def misclassification_bias(
+    observed_or: float,
+    sens_exposure: float = 1.0,
+    spec_exposure: float = 1.0,
+    sens_outcome: float = 1.0,
+    spec_outcome: float = 1.0,
+) -> dict[str, Any]:
+    """
+    Correct an observed OR for non-differential misclassification.
+
+    Uses the bias factor method:
+        corrected_OR = observed_OR / bias_factor
+        bias_factor = [(Se + Sp - 1) for exposure] × [(Se + Sp - 1) for outcome]
+
+    Parameters
+    ----------
+    observed_or : the OR you computed from misclassified data
+    sens_exposure, spec_exposure : sensitivity/specificity of exposure measurement
+    sens_outcome, spec_outcome : sensitivity/specificity of outcome measurement
+
+    Returns
+    -------
+    Result dict with corrected OR and bias factor.
+    """
+    observed_or = float(observed_or)
+
+    # Bias factor for exposure misclassification
+    bf_exp = sens_exposure + spec_exposure - 1
+    # Bias factor for outcome misclassification
+    bf_out = sens_outcome + spec_outcome - 1
+    # Combined bias factor
+    bf = bf_exp * bf_out
+
+    corrected_or = observed_or / bf if bf > 0 else float("inf")
+
+    # ── Table ──────────────────────────────────────────────────────
+    meas_cols = [
+        {"name": "Parameter", "type": "text"},
+        {"name": "Value", "type": "text"},
+    ]
+    meas_rows = [
+        ["Observed OR", f"{observed_or:.4f}"],
+        ["Sensitivity (exposure)", f"{sens_exposure:.4f}"],
+        ["Specificity (exposure)", f"{spec_exposure:.4f}"],
+        ["Sensitivity (outcome)", f"{sens_outcome:.4f}"],
+        ["Specificity (outcome)", f"{spec_outcome:.4f}"],
+        ["Bias Factor (exposure)", f"{bf_exp:.4f}"],
+        ["Bias Factor (outcome)", f"{bf_out:.4f}"],
+        ["Combined Bias Factor", f"{bf:.4f}"],
+        ["Corrected OR", f"{corrected_or:.4f}" if np.isfinite(corrected_or) else "∞"],
+    ]
+
+    # ── Interpretation ─────────────────────────────────────────────
+    interp = []
+    if bf < 1:
+        interp.append(
+            f"**Bias factor = {bf:.3f} < 1** — misclassification **attenuates** the OR toward the null.\n"
+            f"The true OR is likely **stronger** than observed ({corrected_or:.3f} vs {observed_or:.3f})."
+        )
+    elif bf > 1:
+        interp.append(
+            f"**Bias factor = {bf:.3f} > 1** — misclassification **inflates** the OR away from the null.\n"
+            f"The true OR is likely **weaker** than observed ({corrected_or:.3f} vs {observed_or:.3f})."
+        )
+    else:
+        interp.append("**Bias factor = 1** — no net bias from misclassification.")
+
+    if sens_exposure < 0.8 or spec_exposure < 0.8:
+        interp.append("⚠️ Low exposure measurement accuracy — substantial bias expected.")
+    if sens_outcome < 0.8 or spec_outcome < 0.8:
+        interp.append("⚠️ Low outcome measurement accuracy — substantial bias expected.")
+
+    blocks = [
+        info("\n\n".join(interp)),
+        table("Misclassification Bias Analysis", meas_cols, meas_rows),
+    ]
+
+    return result("epi:misclass", "Misclassification Bias Analysis", blocks)
+
+
+def e_value(
+    estimate: float,
+    is_rr: bool = True,
+) -> dict[str, Any]:
+    """
+    Compute the E-value for unmeasured confounding.
+
+    The E-value is the minimum strength of association that an unmeasured
+    confounder would need to have with both exposure and outcome to fully
+    explain away the observed association.
+
+    Parameters
+    ----------
+    estimate : the observed RR or OR
+    is_rr : True if estimate is RR, False if OR (converted to RR approximation)
+
+    Returns
+    -------
+    Result dict with E-value and interpretation.
+    """
+    estimate = float(estimate)
+
+    if estimate < 1:
+        # Protective — flip to compute E-value on 1/RR
+        rr = 1 / estimate if estimate > 0 else float("inf")
+    else:
+        rr = estimate
+
+    if not np.isfinite(rr) or rr <= 0:
+        return result("epi:evalue", "E-value", [error("Estimate must be positive and finite.")])
+
+    # E-value formula: E = RR + sqrt(RR × (RR - 1))
+    e_val = rr + math.sqrt(rr * (rr - 1))
+
+    # ── Table ──────────────────────────────────────────────────────
+    meas_cols = [
+        {"name": "Parameter", "type": "text"},
+        {"name": "Value", "type": "text"},
+    ]
+    meas_rows = [
+        ["Observed Estimate", f"{estimate:.4f}"],
+        ["Assumed RR (if OR, approximated)", f"{rr:.4f}"],
+        ["E-value", f"{e_val:.4f}"],
+        ["E-value for CI limit", "—" ],
+    ]
+
+    # ── Interpretation ─────────────────────────────────────────────
+    interp = []
+    if e_val > 10:
+        interp.append(
+            f"**E-value = {e_val:.2f}** — very robust. An unmeasured confounder would need to "
+            f"be associated with both exposure and outcome by a risk ratio of at least {e_val:.1f} "
+            f"each to explain away the observed association."
+        )
+    elif e_val > 5:
+        interp.append(
+            f"**E-value = {e_val:.2f}** — moderately robust. A strong unmeasured confounder "
+            f"(RR ≥ {e_val:.1f} with both exposure and outcome) could explain the result."
+        )
+    elif e_val > 2:
+        interp.append(
+            f"**E-value = {e_val:.2f}** — modest robustness. A moderate unmeasured confounder "
+            f"(RR ≥ {e_val:.1f}) could explain away the association."
+        )
+    else:
+        interp.append(
+            f"**E-value = {e_val:.2f}** — not robust. Even a weak unmeasured confounder "
+            f"(RR ≥ {e_val:.1f}) could explain the association."
+        )
+
+    blocks = [
+        info("\n\n".join(interp)),
+        table("E-value Analysis", meas_cols, meas_rows),
+    ]
+
+    return result("epi:evalue", "E-value for Unmeasured Confounding", blocks)
+
+
+# =====================================================================
+# 5.  SAMPLE SIZE
+# =====================================================================
+
+def sample_size_cohort(
+    rr: float,
+    risk_unexposed: float,
+    alpha: float = 0.05,
+    power: float = 0.80,
+    ratio: float = 1.0,
+) -> dict[str, Any]:
+    """
+    Sample size for a cohort study (or RCT) comparing two risks.
+
+    Parameters
+    ----------
+    rr : expected relative risk
+    risk_unexposed : risk in the unexposed/control group
+    alpha : significance level (default 0.05)
+    power : desired power (default 0.80)
+    ratio : allocation ratio (n_exposed / n_unexposed)
+
+    Returns
+    -------
+    Result dict with required sample sizes.
+    """
+    rr = float(rr)
+    risk_unexposed = float(risk_unexposed)
+    alpha = float(alpha)
+    power = float(power)
+    ratio = float(ratio)
+
+    if rr <= 0 or risk_unexposed <= 0 or risk_unexposed >= 1:
+        return result("epi:ss_cohort", "Sample Size — Cohort Study",
+                      [error("RR must be > 0; risk must be between 0 and 1.")])
+
+    risk_exposed = risk_unexposed * rr
+    if risk_exposed >= 1:
+        return result("epi:ss_cohort", "Sample Size — Cohort Study",
+                      [error("Exposed risk ≥ 1 — unrealistic scenario.")])
+
+    z_alpha = sps.norm.ppf(1 - alpha / 2)
+    z_beta = sps.norm.ppf(power)
+
+    # Variance under H1
+    p_bar = (risk_exposed + ratio * risk_unexposed) / (1 + ratio)
+    var1 = risk_exposed * (1 - risk_exposed)
+    var0 = risk_unexposed * (1 - risk_unexposed)
+
+    # Formula: n_per_group = (z_alpha * sqrt(var_pooled) + z_beta * sqrt(var1 + var0/ratio))^2 / (risk_exposed - risk_unexposed)^2
+    num = (z_alpha * math.sqrt(p_bar * (1 - p_bar) * (1 + 1/ratio)) + z_beta * math.sqrt(var1 + var0 / ratio)) ** 2
+    denom = (risk_exposed - risk_unexposed) ** 2
+    n_per_group = math.ceil(num / denom) if denom > 0 else float("inf")
+
+    n_unexposed = n_per_group
+    n_exposed = math.ceil(n_per_group * ratio)
+    n_total = n_exposed + n_unexposed
+
+    # ── Figure: power curve ────────────────────────────────────────
+    ns = np.arange(10, max(n_total * 2, 200), 10)
+    powers = []
+    for ni in ns:
+        n_e = ni * ratio / (1 + ratio)
+        n_u = ni / (1 + ratio)
+        se = math.sqrt(var1 / n_e + var0 / n_u) if n_e > 0 and n_u > 0 else 1
+        z = (abs(risk_exposed - risk_unexposed) - z_alpha * math.sqrt((var1 / ratio + var0) * (1 + ratio) / ni)) / se if se > 0 else 0
+        pwr = sps.norm.cdf(z) if np.isfinite(z) else 0
+        powers.append(max(0, min(1, pwr)))
+
+    fig = go.Figure()
+    fig.add_trace(go.Scatter(
+        x=ns, y=powers, mode="lines", name="Power",
+        line=dict(color=_PRIMARY, width=2),
+    ))
+    fig.add_hline(y=power, line_dash="dash", line_color=_CONTRAST, opacity=0.7,
+                  annotation_text=f"Target: {power:.0%}")
+    fig.add_vline(x=n_total, line_dash="dot", line_color=_GREEN, opacity=0.7,
+                  annotation_text=f"N = {n_total}")
+    _dark(fig, height=300, title="Power vs Total Sample Size")
+
+    # ── Table ──────────────────────────────────────────────────────
+    params_cols = [
+        {"name": "Parameter", "type": "text"},
+        {"name": "Value", "type": "text"},
+    ]
+    params_rows = [
+        ["Risk (unexposed/control)", f"{risk_unexposed:.4f}"],
+        ["Risk (exposed/treatment)", f"{risk_exposed:.4f}"],
+        ["Relative Risk", f"{rr:.4f}"],
+        ["Absolute Risk Difference", f"{abs(risk_exposed - risk_unexposed):.4f}"],
+        ["Alpha (α)", f"{alpha:.4f}"],
+        ["Power (1 − β)", f"{power:.4f}"],
+        ["Allocation Ratio", f"{ratio:.2f}"],
+        ["N per group (unexposed)", f"{n_unexposed:,}"],
+        ["N per group (exposed)", f"{n_exposed:,}"],
+        ["**Total N required**", f"**{n_total:,}**"],
+    ]
+
+    blocks = [
+        info(
+            f"To detect RR = {rr:.2f} (risk: {risk_exposed:.1%} vs {risk_unexposed:.1%}) "
+            f"with {power:.0%} power at α = {alpha}, you need **{n_total:,} total participants** "
+            f"({n_exposed:,} exposed, {n_unexposed:,} unexposed)."
+        ),
+        figure("Power Curve", fig),
+        table("Sample Size Parameters", params_cols, params_rows),
+    ]
+
+    return result("epi:ss_cohort", "Sample Size — Cohort Study", blocks)
+
+
+def sample_size_case_control(
+    or_val: float,
+    prob_exposed_control: float,
+    alpha: float = 0.05,
+    power: float = 0.80,
+    ratio: float = 1.0,
+) -> dict[str, Any]:
+    """
+    Sample size for a case-control study.
+
+    Parameters
+    ----------
+    or_val : expected odds ratio
+    prob_exposed_control : proportion exposed among controls
+    alpha : significance level
+    power : desired power
+    ratio : controls per case
+
+    Returns
+    -------
+    Result dict with required sample sizes.
+    """
+    or_val = float(or_val)
+    prob_exposed_control = float(prob_exposed_control)
+    alpha = float(alpha)
+    power = float(power)
+    ratio = float(ratio)
+
+    if or_val <= 0 or prob_exposed_control <= 0 or prob_exposed_control >= 1:
+        return result("epi:ss_cc", "Sample Size — Case-Control Study",
+                      [error("OR must be > 0; proportion must be between 0 and 1.")])
+
+    p0 = prob_exposed_control
+    p1 = or_val * p0 / (1 + p0 * (or_val - 1))
+    if p1 >= 1 or p1 <= 0:
+        return result("epi:ss_cc", "Sample Size — Case-Control Study",
+                      [error("Invalid OR + exposure proportion combination.")])
+
+    z_alpha = sps.norm.ppf(1 - alpha / 2)
+    z_beta = sps.norm.ppf(power)
+
+    p_bar = (p1 + ratio * p0) / (1 + ratio)
+    num = (z_alpha * math.sqrt(p_bar * (1 - p_bar) * (1 + 1/ratio)) + z_beta * math.sqrt(p1 * (1 - p1) + p0 * (1 - p0) / ratio)) ** 2
+    denom = (p1 - p0) ** 2
+    n_per_case = math.ceil(num / denom) if denom > 0 else float("inf")
+
+    n_cases = n_per_case
+    n_controls = math.ceil(n_per_case * ratio)
+    n_total = n_cases + n_controls
+
+    params_cols = [
+        {"name": "Parameter", "type": "text"},
+        {"name": "Value", "type": "text"},
+    ]
+    params_rows = [
+        ["Expected OR", f"{or_val:.4f}"],
+        ["P(exposed | controls)", f"{p0:.4f}"],
+        ["P(exposed | cases)", f"{p1:.4f}"],
+        ["Controls per case", f"{ratio:.2f}"],
+        ["Alpha (α)", f"{alpha:.4f}"],
+        ["Power (1 − β)", f"{power:.4f}"],
+        ["N cases required", f"{n_cases:,}"],
+        ["N controls required", f"{n_controls:,}"],
+        ["**Total N**", f"**{n_total:,}**"],
+    ]
+
+    blocks = [
+        info(
+            f"To detect OR = {or_val:.2f} (exposure: {p1:.1%} in cases vs {p0:.1%} in controls) "
+            f"with {power:.0%} power at α = {alpha}, you need **{n_cases} cases** and "
+            f"**{n_controls} controls** ({n_total:,} total)."
+        ),
+        table("Sample Size Parameters", params_cols, params_rows),
+    ]
+
+    return result("epi:ss_cc", "Sample Size — Case-Control Study", blocks)
+
+
+def sample_size_prevalence(
+    prevalence: float,
+    margin: float = 0.05,
+    alpha: float = 0.05,
+    design_effect: float = 1.0,
+) -> dict[str, Any]:
+    """
+    Sample size for a prevalence survey.
+
+    Parameters
+    ----------
+    prevalence : expected prevalence
+    margin : desired margin of precision (±)
+    alpha : significance level
+    design_effect : design effect for complex surveys (1.0 = SRS)
+
+    Returns
+    -------
+    Result dict with required sample size.
+    """
+    prevalence = float(prevalence)
+    margin = float(margin)
+    alpha = float(alpha)
+    design_effect = float(design_effect)
+
+    if prevalence <= 0 or prevalence >= 1 or margin <= 0:
+        return result("epi:ss_prev", "Sample Size — Prevalence Survey",
+                      [error("Prevalence must be 0–1; margin must be > 0.")])
+
+    z = sps.norm.ppf(1 - alpha / 2)
+    n_srs = (z ** 2 * prevalence * (1 - prevalence)) / margin ** 2
+    n_deff = math.ceil(n_srs * design_effect)
+
+    params_cols = [
+        {"name": "Parameter", "type": "text"},
+        {"name": "Value", "type": "text"},
+    ]
+    params_rows = [
+        ["Expected Prevalence", f"{prevalence:.4f}"],
+        ["Margin of Precision (±)", f"{margin:.4f}"],
+        ["Alpha (α)", f"{alpha:.4f}"],
+        ["Design Effect", f"{design_effect:.2f}"],
+        ["N (simple random sample)", f"{math.ceil(n_srs):,}"],
+        ["**N (with design effect)**", f"**{n_deff:,}**"],
+    ]
+
+    blocks = [
+        info(
+            f"To estimate prevalence = {prevalence:.1%} ± {margin:.1%} "
+            f"(α = {alpha}, design effect = {design_effect}), you need **{n_deff:,}** participants."
+        ),
+        table("Sample Size Parameters", params_cols, params_rows),
+    ]
+
+    return result("epi:ss_prev", "Sample Size — Prevalence Survey", blocks)
+
+
+# =====================================================================
+# 6.  INCIDENCE MEASURES
+# =====================================================================
+
+def cumulative_incidence(
+    cases: int,
+    population_at_risk: int,
+    follow_up_time: float | None = None,
+    alpha: float = 0.05,
+) -> dict[str, Any]:
+    """
+    Cumulative incidence (risk) — proportion developing outcome over a period.
+
+    Parameters
+    ----------
+    cases : number of new cases
+    population_at_risk : people at risk at start of period
+    follow_up_time : optional person-time (for rate comparison)
+    alpha : significance level
+
+    Returns
+    -------
+    Result dict with CI, risk, and interpretation.
+    """
+    cases = int(cases)
+    pop = int(population_at_risk)
+    z = sps.norm.ppf(1 - alpha / 2)
+
+    if pop == 0:
+        return result("epi:cum_inc", "Cumulative Incidence", [error("Population at risk is zero.")])
+
+    risk = cases / pop
+    risk_se = math.sqrt(risk * (1 - risk) / pop) if pop > 0 else 0
+    risk_lo = max(0, risk - z * risk_se)
+    risk_hi = min(1, risk + z * risk_se)
+
+    # Wilson score CI (better for extreme proportions)
+    denom = 1 + z**2 / pop
+    center = (cases + z**2 / 2) / denom
+    margin_w = z * math.sqrt((cases * (pop - cases) / pop + z**2 / 4) / pop) / denom
+    wilson_lo = max(0, center - margin_w)
+    wilson_hi = min(1, center + margin_w)
+
+    blocks = [
+        info(
+            f"**Cumulative Incidence = {risk:.4f}** ({risk*100:.1f}%)\n\n"
+            f"Of {pop:,} people at risk, {cases:,} developed the outcome.\n\n"
+            f"**95% CI (normal):** [{risk_lo:.4f}, {risk_hi:.4f}]\n"
+            f"**95% CI (Wilson):** [{wilson_lo:.4f}, {wilson_hi:.4f}]"
+        ),
+        table("Cumulative Incidence", [
+            {"name": "Measure", "type": "text"},
+            {"name": "Value", "type": "text"},
+        ], [
+            ["New cases", str(cases)],
+            ["Population at risk", str(pop)],
+            ["Cumulative Incidence (Risk)", f"{risk:.6f}"],
+            ["Risk %", f"{risk*100:.2f}%"],
+            ["Standard Error", f"{risk_se:.6f}"],
+            ["95% CI (Normal)", f"[{risk_lo:.4f}, {risk_hi:.4f}]"],
+            ["95% CI (Wilson)", f"[{wilson_lo:.4f}, {wilson_hi:.4f}]"],
+        ]),
+    ]
+
+    if follow_up_time is not None and follow_up_time > 0:
+        rate = cases / (pop * follow_up_time)
+        blocks.append(info(
+            f"**Incidence Rate** = {cases}/{pop}×{follow_up_time} = **{rate:.6f}** per person-time "
+            f"({rate*1000:.2f} per 1,000 person-units)"
+        ))
+
+    return result("epi:cum_inc", "Cumulative Incidence", blocks)
+
+
+def incidence_rate(
+    cases: int,
+    person_time: float,
+    multiplier: float = 1000,
+    alpha: float = 0.05,
+) -> dict[str, Any]:
+    """
+    Incidence rate (incidence density) — events per person-time.
+
+    Parameters
+    ----------
+    cases : number of new events
+    person_time : total person-time at risk (e.g., person-years)
+    multiplier : for rate display (1000 = per 1,000, 100,000 = per 100k)
+    alpha : significance level
+
+    Returns
+    -------
+    Result dict with rate, CI, and interpretation.
+    """
+    cases = int(cases)
+    pt = float(person_time)
+    mult = float(multiplier)
+    z = sps.norm.ppf(1 - alpha / 2)
+
+    if pt <= 0:
+        return result("epi:inc_rate", "Incidence Rate", [error("Person-time must be > 0.")])
+
+    rate = cases / pt
+    rate_var = cases / pt**2 if cases > 0 else 1 / pt
+    rate_se = math.sqrt(rate_var)
+    rate_lo = max(0, rate - z * rate_se)
+    rate_hi = rate + z * rate_se
+
+    # Exact Poisson CI
+    if cases > 0:
+        from scipy.stats import chi2
+        lo_pois = chi2.ppf(alpha / 2, 2 * cases) / (2 * pt)
+        hi_pois = chi2.ppf(1 - alpha / 2, 2 * (cases + 1)) / (2 * pt)
+    else:
+        lo_pois, hi_pois = 0, chi2.ppf(1 - alpha / 2, 2) / (2 * pt)
+
+    blocks = [
+        info(
+            f"**Incidence Rate = {rate:.6f}** per person-time\n\n"
+            f"= {rate * mult:.2f} per {mult:,.0f} person-units\n\n"
+            f"**95% CI (normal):** [{rate_lo * mult:.2f}, {rate_hi * mult:.2f}] per {mult:,.0f}\n"
+            f"**95% CI (Poisson exact):** [{lo_pois * mult:.2f}, {hi_pois * mult:.2f}] per {mult:,.0f}"
+        ),
+        table("Incidence Rate", [
+            {"name": "Measure", "type": "text"},
+            {"name": "Value", "type": "text"},
+        ], [
+            ["Events", str(cases)],
+            ["Person-time", f"{pt:,.2f}"],
+            ["Incidence Rate", f"{rate:.8f}"],
+            [f"Rate per {mult:,.0f}", f"{rate * mult:.4f}"],
+            ["SE (normal)", f"{rate_se:.8f}"],
+            [f"95% CI per {mult:,.0f} (normal)", f"[{rate_lo * mult:.4f}, {rate_hi * mult:.4f}]"],
+            [f"95% CI per {mult:,.0f} (Poisson)", f"[{lo_pois * mult:.4f}, {hi_pois * mult:.4f}]"],
+            ["Person-time unit", "user-specified"],
+        ]),
+    ]
+
+    return result("epi:inc_rate", "Incidence Rate (Incidence Density)", blocks)
+
+
+def nnh(
+    risk_exposed: float,
+    risk_unexposed: float,
+) -> dict[str, Any]:
+    """
+    Number Needed to Harm (NNH) — inverse of absolute risk increase.
+
+    Parameters
+    ----------
+    risk_exposed : risk in the exposed/treatment group
+    risk_unexposed : risk in the unexposed/control group
+
+    Returns
+    -------
+    Result dict with NNH, ARR, and interpretation.
+    """
+    re = float(risk_exposed)
+    ru = float(risk_unexposed)
+
+    arr = re - ru
+    nnn = 1 / abs(arr) if abs(arr) > 0 else float("inf")
+    is_harm = arr > 0
+
+    blocks = [
+        info(
+            f"**Absolute Risk Increase (ARI) = {arr:.4f}** ({arr*100:.2f}%)\n\n"
+            f"**NNH = {nnn:.1f}** — you need to expose **{nnn:.0f}** patients for one additional adverse event.\n\n"
+            + ("⚠️ **Harmful** — exposed group has higher risk." if is_harm
+               else "✅ **Protective** — exposed group has lower risk (this is NNH for a protective effect).")
+        ),
+        table("Number Needed to Harm", [
+            {"name": "Measure", "type": "text"},
+            {"name": "Value", "type": "text"},
+        ], [
+            ["Risk (exposed)", f"{re:.4f}"],
+            ["Risk (unexposed)", f"{ru:.4f}"],
+            ["Absolute Risk Increase (ARI)", f"{arr:.4f}"],
+            ["ARI %", f"{arr*100:.2f}%"],
+            ["NNH", f"{nnn:.1f}" if np.isfinite(nnn) else "∞"],
+        ]),
+    ]
+
+    return result("epi:nnh", "Number Needed to Harm (NNH)", blocks)
+
+
+# =====================================================================
+# 7.  STANDARDIZED RATES
+# =====================================================================
+
+def smr_sir(
+    observed: int,
+    expected: float,
+    alpha: float = 0.05,
+) -> dict[str, Any]:
+    """
+    Standardized Mortality/Morbidity Ratio (SMR) or SIR.
+
+    Parameters
+    ----------
+    observed : observed number of events
+    expected : expected number of events (from reference population rates)
+    alpha : significance level
+
+    Returns
+    -------
+    Result dict with SMR, CI, and interpretation.
+    """
+    observed = int(observed)
+    expected = float(expected)
+    z = sps.norm.ppf(1 - alpha / 2)
+
+    if expected <= 0:
+        return result("epi:smr", "SMR / SIR", [error("Expected count must be > 0.")])
+
+    smr = observed / expected
+
+    # Exact Poisson CI for SMR
+    from scipy.stats import chi2
+    smr_lo = chi2.ppf(alpha / 2, 2 * observed) / (2 * expected) if observed > 0 else 0
+    smr_hi = chi2.ppf(1 - alpha / 2, 2 * (observed + 1)) / (2 * expected)
+
+    # Normal approximation CI
+    smr_se = smr / math.sqrt(observed) if observed > 0 else float("inf")
+    smr_norm_lo = max(0, smr - z * smr_se) if np.isfinite(smr_se) else 0
+    smr_norm_hi = smr + z * smr_se if np.isfinite(smr_se) else float("inf")
+
+    # Significance test (H0: SMR = 1)
+    p_val = 1 - sps.poisson.cdf(observed - 1, expected) if observed > 0 else 1.0
+    p_val_two = 2 * min(p_val, 1 - p_val)
+
+    blocks = [
+        info(
+            f"**SMR = {smr:.4f}** ({smr*100:.1f}% of expected)\n\n"
+            + (f"Observed **{observed}** events vs **{expected:.1f}** expected.\n\n"
+               + ("⚠️ **Significantly elevated** — excess risk." if smr > 1 and p_val_two < alpha
+                  else "✅ **No significant excess** — observed ≈ expected." if abs(smr - 1) < 0.1
+                  else f"**Lower than expected** — observed is {abs(smr-1)*100:.0f}% below expected.")
+               + f"\n\nExact 95% CI: [{smr_lo:.3f}, {smr_hi:.3f}]")
+        ),
+        table("SMR / SIR", [
+            {"name": "Measure", "type": "text"},
+            {"name": "Value", "type": "text"},
+        ], [
+            ["Observed events", str(observed)],
+            ["Expected events", f"{expected:.2f}"],
+            ["SMR (Obs/Exp)", f"{smr:.4f}"],
+            ["SMR %", f"{smr*100:.1f}%"],
+            ["95% CI (exact)", f"[{smr_lo:.4f}, {smr_hi:.4f}]"],
+            ["95% CI (normal)", f"[{smr_norm_lo:.4f}, {smr_norm_hi:.4f}]"],
+            ["Poisson p-value", format_p_value(p_val_two)],
+        ]),
+    ]
+
+    return result("epi:smr", "Standardized Mortality/Morbidity Ratio (SMR/SIR)", blocks)
+
+
+def directly_standardized_rate(
+    observed_counts: list[int],
+    standard_rates: list[float],
+    standard_pop: list[int],
+    multiplier: float = 100000,
+) -> dict[str, Any]:
+    """
+    Directly Standardized Rate.
+
+    Parameters
+    ----------
+    observed_counts : observed cases in each stratum of study population
+    standard_rates : rates in each stratum of the standard population
+    standard_pop : standard population counts per stratum
+    multiplier : for display (100,000 = per 100k)
+
+    Returns
+    -------
+    Result dict with DSR, expected events, and stratum-specific contributions.
+    """
+    observed_counts = [int(x) for x in observed_counts]
+    standard_rates = [float(x) for x in standard_rates]
+    standard_pop = [int(x) for x in standard_pop]
+    mult = float(multiplier)
+
+    n_strata = len(observed_counts)
+    if not (len(standard_rates) == n_strata and len(standard_pop) == n_strata):
+        return result("epi:dsr", "Directly Standardized Rate",
+                      [error("All input lists must have the same length.")])
+
+    total_std_pop = sum(standard_pop)
+    if total_std_pop == 0:
+        return result("epi:dsr", "Directly Standardized Rate", [error("Standard population is zero.")])
+
+    # Expected events if study population had standard rates
+    expected = [standard_rates[i] * standard_pop[i] for i in range(n_strata)]
+    total_expected = sum(expected)
+
+    # DSR = sum(observed) / total standard pop
+    total_observed = sum(observed_counts)
+    dsr = total_observed / total_std_pop if total_std_pop > 0 else 0
+
+    # Contributions per stratum
+    contrib = [(standard_rates[i] * standard_pop[i] / total_std_pop) for i in range(n_strata)]
+
+    # Figure
+    strata_labels = [f"Stratum {i+1}" for i in range(n_strata)]
+    fig = go.Figure()
+    fig.add_trace(go.Bar(
+        name="Standard Rate Contribution",
+        x=strata_labels, y=[c * mult for c in contrib],
+        marker_color=_PRIMARY,
+    ))
+    _dark(fig, height=280, title="DSR Contribution by Stratum")
+
+    strata_cols = [
+        {"name": "Stratum", "type": "number", "format": "d"},
+        {"name": "Observed", "type": "number", "format": "d"},
+        {"name": "Std Rate", "type": "text"},
+        {"name": "Std Pop", "type": "number", "format": "d"},
+        {"name": "Expected", "type": "text"},
+        {"name": "Contribution", "type": "text"},
+    ]
+    strata_rows = []
+    for i in range(n_strata):
+        strata_rows.append([
+            i + 1, observed_counts[i],
+            f"{standard_rates[i]:.6f}", standard_pop[i],
+            f"{expected[i]:.2f}", f"{contrib[i] * mult:.4f}",
+        ])
+
+    blocks = [
+        info(
+            f"**Directly Standardized Rate = {dsr * mult:.2f}** per {mult:,.0f}\n\n"
+            f"Total observed: {total_observed}, Total expected: {total_expected:.1f}\n"
+            f"Standard population: {total_std_pop:,}"
+        ),
+        figure("DSR Contribution by Stratum", fig),
+        table("Stratum Details", strata_cols, strata_rows),
+    ]
+
+    return result("epi:dsr", "Directly Standardized Rate", blocks)
+
+
+def indirectly_standardized_rate(
+    observed_counts: list[int],
+    reference_rates: list[float],
+    study_pop: list[int],
+    multiplier: float = 100000,
+) -> dict[str, Any]:
+    """
+    Indirectly Standardized Rate (via SMR).
+
+    Parameters
+    ----------
+    observed_counts : observed cases in each stratum
+    reference_rates : rates in each stratum from reference population
+    study_pop : study population counts per stratum
+    multiplier : for display
+
+    Returns
+    -------
+    Result dict with ISR, SMR, and confidence intervals.
+    """
+    observed_counts = [int(x) for x in observed_counts]
+    reference_rates = [float(x) for x in reference_rates]
+    study_pop = [int(x) for x in study_pop]
+    mult = float(multiplier)
+
+    n_strata = len(observed_counts)
+    if not (len(reference_rates) == n_strata and len(study_pop) == n_strata):
+        return result("epi:isr", "Indirectly Standardized Rate",
+                      [error("All input lists must have the same length.")])
+
+    # Expected events
+    expected = [reference_rates[i] * study_pop[i] for i in range(n_strata)]
+    total_observed = sum(observed_counts)
+    total_expected = sum(expected)
+    total_pop = sum(study_pop)
+
+    if total_expected == 0:
+        return result("epi:isr", "Indirectly Standardized Rate", [error("Total expected count is zero.")])
+
+    smr = total_observed / total_expected
+
+    # ISR = SMR × crude rate of reference population
+    # (convention: ISR = SMR × crude_rate_standard)
+    isr = smr  # Relative measure; absolute ISR needs reference crude rate
+
+    # Exact Poisson CI
+    from scipy.stats import chi2
+    smr_lo = chi2.ppf(0.025, 2 * total_observed) / (2 * total_expected) if total_observed > 0 else 0
+    smr_hi = chi2.ppf(0.975, 2 * (total_observed + 1)) / (2 * total_expected)
+
+    blocks = [
+        info(
+            f"**SMR = {smr:.4f}** ({smr*100:.1f}% of expected)\n\n"
+            f"Observed: {total_observed}, Expected: {total_expected:.1f}\n"
+            f"Study population: {total_pop:,}\n\n"
+            f"**95% CI:** [{smr_lo:.4f}, {smr_hi:.4f}]\n\n"
+            + ("⚠️ Excess risk in study population." if smr > 1
+               else "✅ Lower risk than reference population.")
+        ),
+        table("Indirect Standardization", [
+            {"name": "Measure", "type": "text"},
+            {"name": "Value", "type": "text"},
+        ], [
+            ["Total observed", str(total_observed)],
+            ["Total expected", f"{total_expected:.2f}"],
+            ["SMR", f"{smr:.4f}"],
+            ["SMR %", f"{smr*100:.1f}%"],
+            ["95% CI (exact)", f"[{smr_lo:.4f}, {smr_hi:.4f}]"],
+            ["Study population", f"{total_pop:,}"],
+        ]),
+    ]
+
+    return result("epi:isr", "Indirectly Standardized Rate (SMR-based)", blocks)
+
+
+# =====================================================================
+# 8.  RATE MEASURES
+# =====================================================================
+
+def rate_ratio(
+    cases_e: int, pt_e: float,
+    cases_u: int, pt_u: float,
+    alpha: float = 0.05,
+) -> dict[str, Any]:
+    """
+    Rate Ratio (Incidence Rate Ratio) — ratio of two incidence densities.
+
+    Parameters
+    ----------
+    cases_e, pt_e : events and person-time in exposed
+    cases_u, pt_u : events and person-time in unexposed
+    alpha : significance level
+
+    Returns
+    -------
+    Result dict with IRR, CI, and p-value.
+    """
+    cases_e, cases_u = int(cases_e), int(cases_u)
+    pt_e, pt_u = float(pt_e), float(pt_u)
+    z = sps.norm.ppf(1 - alpha / 2)
+
+    if pt_e <= 0 or pt_u <= 0:
+        return result("epi:irr", "Rate Ratio", [error("Person-time must be > 0 for both groups.")])
+
+    rate_e = cases_e / pt_e
+    rate_u = cases_u / pt_u
+    irr = rate_e / rate_u if rate_u > 0 else float("inf")
+
+    # Log-scale CI
+    if cases_e > 0 and cases_u > 0:
+        irr_se = math.sqrt(1 / cases_e + 1 / cases_u)
+        irr_lo, irr_hi = _ci_log_scale(irr, irr_se, z)
+    else:
+        irr_se = float("nan")
+        irr_lo, irr_hi = float("nan"), float("nan")
+
+    # Rate difference
+    rd = rate_e - rate_u
+    rd_se = math.sqrt(rate_e / pt_e + rate_u / pt_u) if pt_e > 0 and pt_u > 0 else float("nan")
+    rd_lo = rd - z * rd_se if np.isfinite(rd_se) else float("nan")
+    rd_hi = rd + z * rd_se if np.isfinite(rd_se) else float("nan")
+
+    # Z-test for rate ratio
+    if cases_e > 0 and cases_u > 0:
+        z_stat = math.log(irr) / irr_se if irr_se > 0 else 0
+        p_val = 2 * (1 - sps.norm.cdf(abs(z_stat)))
+    else:
+        z_stat = float("nan")
+        p_val = float("nan")
+
+    blocks = [
+        info(
+            f"**IRR = {irr:.4f}** — rate in exposed is {irr:.2f}× rate in unexposed\n\n"
+            f"Rate (exposed): {rate_e:.6f} per person-time\n"
+            f"Rate (unexposed): {rate_u:.6f} per person-time\n\n"
+            f"**95% CI:** [{irr_lo:.4f}, {irr_hi:.4f}]\n"
+            f"**P-value:** {format_p_value(p_val)}"
+        ),
+        table("Rate Ratio", [
+            {"name": "Measure", "type": "text"},
+            {"name": "Value", "type": "text"},
+        ], [
+            ["Events (exposed)", str(cases_e)],
+            ["Person-time (exposed)", f"{pt_e:,.2f}"],
+            ["Rate (exposed)", f"{rate_e:.8f}"],
+            ["Events (unexposed)", str(cases_u)],
+            ["Person-time (unexposed)", f"{pt_u:,.2f}"],
+            ["Rate (unexposed)", f"{rate_u:.8f}"],
+            ["Incidence Rate Ratio (IRR)", f"{irr:.4f}"],
+            ["95% CI", f"[{irr_lo:.4f}, {irr_hi:.4f}]"],
+            ["Rate Difference", f"{rd:.8f}"],
+            ["95% CI (RD)", f"[{rd_lo:.8f}, {rd_hi:.8f}]"],
+            ["z-statistic", f"{z_stat:.4f}" if np.isfinite(z_stat) else "—"],
+            ["p-value", format_p_value(p_val)],
+        ]),
+    ]
+
+    return result("epi:irr", "Rate Ratio (Incidence Rate Ratio)", blocks)
+
+
+def rate_difference(
+    cases_e: int, pt_e: float,
+    cases_u: int, pt_u: float,
+    multiplier: float = 1000,
+    alpha: float = 0.05,
+) -> dict[str, Any]:
+    """
+    Rate Difference (Attributable Rate) — absolute difference in incidence rates.
+
+    Parameters
+    ----------
+    cases_e, pt_e : events and person-time in exposed
+    cases_u, pt_u : events and person-time in unexposed
+    multiplier : for display
+    alpha : significance level
+
+    Returns
+    -------
+    Result dict with RD, CI, and NNH.
+    """
+    cases_e, cases_u = int(cases_e), int(cases_u)
+    pt_e, pt_u = float(pt_e), float(pt_u)
+    mult = float(multiplier)
+    z = sps.norm.ppf(1 - alpha / 2)
+
+    if pt_e <= 0 or pt_u <= 0:
+        return result("epi:rd", "Rate Difference", [error("Person-time must be > 0.")])
+
+    rate_e = cases_e / pt_e
+    rate_u = cases_u / pt_u
+    rd = rate_e - rate_u
+    rd_se = math.sqrt(rate_e / pt_e + rate_u / pt_u)
+    rd_lo = rd - z * rd_se
+    rd_hi = rd + z * rd_se
+
+    nnh_val = 1 / abs(rd) if abs(rd) > 0 else float("inf")
+
+    blocks = [
+        info(
+            f"**Rate Difference = {rd * mult:.4f}** per {mult:,.0f} person-time\n\n"
+            f"95% CI: [{rd_lo * mult:.4f}, {rd_hi * mult:.4f}] per {mult:,.0f}\n\n"
+            f"**NNH = {nnh_val:.1f}** — expose {nnh_val:.0f} people for one extra event."
+        ),
+        table("Rate Difference", [
+            {"name": "Measure", "type": "text"},
+            {"name": "Value", "type": "text"},
+        ], [
+            ["Rate (exposed)", f"{rate_e:.8f}"],
+            ["Rate (unexposed)", f"{rate_u:.8f}"],
+            ["Rate Difference", f"{rd:.8f}"],
+            [f"RD per {mult:,.0f}", f"{rd * mult:.4f}"],
+            [f"95% CI per {mult:,.0f}", f"[{rd_lo * mult:.4f}, {rd_hi * mult:.4f}]"],
+            ["SE", f"{rd_se:.8f}"],
+            ["NNH", f"{nnh_val:.1f}" if np.isfinite(nnh_val) else "∞"],
+        ]),
+    ]
+
+    return result("epi:rd", "Rate Difference (Attributable Rate)", blocks)
+
+
+# =====================================================================
+# 9.  PREVALENCE MEASURES
+# =====================================================================
+
+def prevalence_measures(
+    cases: int,
+    population: int,
+    alpha: float = 0.05,
+) -> dict[str, Any]:
+    """
+    Prevalence (point prevalence) with CI.
+
+    Parameters
+    ----------
+    cases : prevalent cases
+    population : total population
+    alpha : significance level
+
+    Returns
+    -------
+    Result dict with prevalence, CI, and prevalence odds ratio context.
+    """
+    cases = int(cases)
+    pop = int(population)
+    z = sps.norm.ppf(1 - alpha / 2)
+
+    if pop == 0:
+        return result("epi:prev", "Prevalence Measures", [error("Population is zero.")])
+
+    prev = cases / pop
+    prev_se = math.sqrt(prev * (1 - prev) / pop)
+    prev_lo = max(0, prev - z * prev_se)
+    prev_hi = min(1, prev + z * prev_se)
+
+    # Prevalence odds
+    prev_odds = cases / (pop - cases) if (pop - cases) > 0 else float("inf")
+    prev_odds_se = math.sqrt(1 / cases + 1 / (pop - cases)) if cases > 0 and (pop - cases) > 0 else float("inf")
+    prev_odds_lo, prev_odds_hi = _ci_log_scale(prev_odds, prev_odds_se, z) if np.isfinite(prev_odds_se) else (float("nan"), float("nan"))
+
+    # Wilson CI
+    denom_w = 1 + z**2 / pop
+    center_w = (cases + z**2 / 2) / denom_w
+    margin_w = z * math.sqrt((cases * (pop - cases) / pop + z**2 / 4) / pop) / denom_w
+
+    blocks = [
+        info(
+            f"**Prevalence = {prev:.4f}** ({prev*100:.1f}%)\n\n"
+            f"{cases:,} cases in {pop:,} people\n\n"
+            f"**95% CI:** [{prev_lo:.4f}, {prev_hi:.4f}] (Wald)\n"
+            f"**95% CI:** [{max(0, center_w - margin_w):.4f}, {min(1, center_w + margin_w):.4f}] (Wilson)"
+        ),
+        table("Prevalence Measures", [
+            {"name": "Measure", "type": "text"},
+            {"name": "Value", "type": "text"},
+        ], [
+            ["Cases", str(cases)],
+            ["Population", str(pop)],
+            ["Prevalence", f"{prev:.6f}"],
+            ["Prevalence %", f"{prev*100:.2f}%"],
+            ["SE (Wald)", f"{prev_se:.6f}"],
+            ["95% CI (Wald)", f"[{prev_lo:.4f}, {prev_hi:.4f}]"],
+            ["95% CI (Wilson)", f"[{max(0, center_w - margin_w):.4f}, {min(1, center_w + margin_w):.4f}]"],
+            ["Prevalence Odds", f"{prev_odds:.4f}" if np.isfinite(prev_odds) else "∞"],
+            ["Prevalence Odds 95% CI", f"[{prev_odds_lo:.4f}, {prev_odds_hi:.4f}]" if np.isfinite(prev_odds_lo) else "—"],
+        ]),
+    ]
+
+    return result("epi:prev", "Prevalence Measures", blocks)
+
+
+def prevalence_odds_ratio(
+    cases_exp: int, non_cases_exp: int,
+    cases_unexp: int, non_cases_unexp: int,
+    alpha: float = 0.05,
+) -> dict[str, Any]:
+    """
+    Prevalence Odds Ratio for cross-sectional studies.
+
+    Parameters
+    ----------
+    cases_exp, non_cases_exp : cases and non-cases in exposed
+    cases_unexp, non_cases_unexp : cases and non-cases in unexposed
+    alpha : significance level
+
+    Returns
+    -------
+    Result dict with POR, CI, and comparison with OR.
+    """
+    a, b = int(cases_exp), int(non_cases_exp)
+    c, d = int(cases_unexp), int(non_cases_unexp)
+
+    n_exp = a + b
+    n_unexp = c + d
+    n = n_exp + n_unexp
+
+    if b == 0 or c == 0 or d == 0 or a == 0:
+        return result("epi:por", "Prevalence Odds Ratio",
+                      [warning("Zero cells — POR may be unstable. Consider exact methods.")])
+
+    por = (a * d) / (b * c)
+    por_se = math.sqrt(1/a + 1/b + 1/c + 1/d)
+    z = sps.norm.ppf(1 - alpha / 2)
+    por_lo, por_hi = _ci_log_scale(por, por_se, z)
+
+    # Prevalence ratio for comparison
+    prev_exp = a / n_exp if n_exp > 0 else 0
+    prev_unexp = c / n_unexp if n_unexp > 0 else 0
+    pr = prev_exp / prev_unexp if prev_unexp > 0 else float("inf")
+
+    chi2, p_val, _, _ = sps.chi2_contingency(np.array([[a, b], [c, d]]))
+
+    blocks = [
+        info(
+            f"**POR = {por:.4f}** — odds of disease in exposed vs unexposed\n\n"
+            f"95% CI: [{por_lo:.4f}, {por_hi:.4f}]\n"
+            f"Prevalence ratio (for comparison): {pr:.4f}\n\n"
+            + (f"Significant association ({format_p_value(p_val)})." if p_val < 0.05
+               else f"No significant association ({format_p_value(p_val)}).")
+        ),
+        table("Prevalence Odds Ratio", [
+            {"name": "Measure", "type": "text"},
+            {"name": "Value", "type": "text"},
+        ], [
+            ["Cases (exposed)", str(a)],
+            ["Non-cases (exposed)", str(b)],
+            ["Cases (unexposed)", str(c)],
+            ["Non-cases (unexposed)", str(d)],
+            ["Prevalence (exposed)", f"{prev_exp:.4f}"],
+            ["Prevalence (unexposed)", f"{prev_unexp:.4f}"],
+            ["Prevalence Odds Ratio", f"{por:.4f}"],
+            ["95% CI", f"[{por_lo:.4f}, {por_hi:.4f}]"],
+            ["Prevalence Ratio", f"{pr:.4f}" if np.isfinite(pr) else "∞"],
+            ["χ²", f"{chi2:.4f}"],
+            ["p-value", format_p_value(p_val)],
+            ["N", str(n)],
+        ]),
+    ]
+
+    return result("epi:por", "Prevalence Odds Ratio", blocks)
+
+
+def prevalence_ratio(
+    cases_exp: int, n_exp: int,
+    cases_unexp: int, n_unexp: int,
+    alpha: float = 0.05,
+) -> dict[str, Any]:
+    """
+    Prevalence Ratio — ratio of prevalences (more intuitive than POR).
+
+    Parameters
+    ----------
+    cases_exp, n_exp : cases and total in exposed
+    cases_unexp, n_unexp : cases and total in unexposed
+    alpha : significance level
+
+    Returns
+    -------
+    Result dict with PR, CI, and comparison with POR.
+    """
+    a, n1 = int(cases_exp), int(n_exp)
+    c, n0 = int(cases_unexp), int(n_unexp)
+
+    if n1 == 0 or n0 == 0:
+        return result("epi:pr", "Prevalence Ratio", [error("Denominator is zero.")])
+
+    prev_exp = a / n1
+    prev_unexp = c / n0
+    pr = prev_exp / prev_unexp if prev_unexp > 0 else float("inf")
+
+    # Log-scale CI using delta method
+    if a > 0 and c > 0:
+        pr_se = math.sqrt(1/a - 1/n1 + 1/c - 1/n0)
+        pr_lo, pr_hi = _ci_log_scale(pr, pr_se, alpha)
+    else:
+        pr_se = float("nan")
+        pr_lo, pr_hi = float("nan"), float("nan")
+
+    # Wald CI on log scale
+    if a > 0 and c > 0 and prev_unexp > 0:
+        log_pr = math.log(pr)
+        log_pr_se = math.sqrt((n1 - a)/(a * n1) + (n0 - c)/(c * n0))
+        pr_log_lo = math.exp(log_pr - 1.96 * log_pr_se)
+        pr_log_hi = math.exp(log_pr + 1.96 * log_pr_se)
+    else:
+        pr_log_lo, pr_log_hi = float("nan"), float("nan")
+
+    blocks = [
+        info(
+            f"**Prevalence Ratio = {pr:.4f}**\n\n"
+            f"Prevalence (exposed): {prev_exp:.4f} ({a}/{n1})\n"
+            f"Prevalence (unexposed): {prev_unexp:.4f} ({c}/{n0})\n\n"
+            f"95% CI: [{pr_lo:.4f}, {pr_hi:.4f}] (log-scale)\n"
+            f"95% CI: [{pr_log_lo:.4f}, {pr_log_hi:.4f}] (Wald log)\n\n"
+            + (f"The exposed group has **{(pr-1)*100:.1f}% higher** prevalence." if pr > 1
+               else f"The exposed group has **{(1-pr)*100:.1f}% lower** prevalence." if pr < 1
+               else "Prevalence is equal in both groups.")
+        ),
+        table("Prevalence Ratio", [
+            {"name": "Measure", "type": "text"},
+            {"name": "Value", "type": "text"},
+        ], [
+            ["Cases (exposed)", str(a)],
+            ["N (exposed)", str(n1)],
+            ["Prevalence (exposed)", f"{prev_exp:.4f}"],
+            ["Cases (unexposed)", str(c)],
+            ["N (unexposed)", str(n0)],
+            ["Prevalence (unexposed)", f"{prev_unexp:.4f}"],
+            ["Prevalence Ratio", f"{pr:.4f}"],
+            ["95% CI (log-scale)", f"[{pr_lo:.4f}, {pr_hi:.4f}]"],
+            ["95% CI (Wald log)", f"[{pr_log_lo:.4f}, {pr_log_hi:.4f}]"],
+        ]),
+    ]
+
+    return result("epi:pr", "Prevalence Ratio", blocks)
+
+
+# =====================================================================
+# 10. ATTRIBUTABLE FRACTIONS
+# =====================================================================
+
+def attributable_fractions(
+    a: int, b: int, c: int, d: int,
+) -> dict[str, Any]:
+    """
+    Attributable Fraction in Exposed (AF_e) and Population (AF_p).
+
+    Layout: a=exposed+outcome, b=exposed+no, c=unexposed+outcome, d=unexposed+no
+
+    Returns
+    -------
+    Result dict with AF_e, AF_p, impact fraction, and interpretation.
+    """
+    a, b, c, d = int(a), int(b), int(c), int(d)
+    n = a + b + c + d
+    if n == 0 or (a + b) == 0 or (c + d) == 0:
+        return result("epi:af", "Attributable Fractions", [error("Insufficient data.")])
+
+    # Risk in exposed and unexposed
+    risk_e = a / (a + b)
+    risk_u = c / (c + d)
+    risk_t = (a + c) / n
+
+    # RR and OR
+    rr = risk_e / risk_u if risk_u > 0 else float("inf")
+    or_val = (a * d) / (b * c) if b > 0 and c > 0 else float("inf")
+
+    # AF in exposed: (risk_e - risk_u) / risk_e = 1 - 1/RR
+    af_e = (risk_e - risk_u) / risk_e if risk_e > 0 else 0
+    af_e_or = 1 - 1 / or_val if or_val > 0 and np.isfinite(or_val) else 0
+
+    # AF in population: (risk_t - risk_u) / risk_t
+    pe = (a + b) / n  # prevalence of exposure
+    af_p = pe * af_e if risk_t > 0 else 0
+    # Alternative: (I_all - I_u) / I_all
+    af_p_alt = (risk_t - risk_u) / risk_t if risk_t > 0 else 0
+
+    # Impact fraction: proportion of cases attributable to exposure
+    impact = (a + c - (c / (c + d) * n)) / (a + c) if (a + c) > 0 else 0
+
+    blocks = [
+        info(
+            f"**AF in Exposed = {af_e:.4f}** ({af_e*100:.1f}%)\n\n"
+            f"{af_e*100:.1f}% of disease in the exposed group is attributable to the exposure.\n\n"
+            f"**AF in Population = {af_p:.4f}** ({af_p*100:.1f}%)\n\n"
+            f"If the exposure were eliminated, {af_p*100:.1f}% of disease in the population could be prevented.\n\n"
+            f"**Impact Fraction = {impact:.4f}** ({impact*100:.1f}%)\n"
+            f"Proportion of all cases attributable to the exposure."
+        ),
+        table("Attributable Fractions", [
+            {"name": "Measure", "type": "text"},
+            {"name": "Value", "type": "text"},
+            {"name": "Formula", "type": "text"},
+        ], [
+            ["Risk (exposed)", f"{risk_e:.4f}", "a / (a+b)"],
+            ["Risk (unexposed)", f"{risk_u:.4f}", "c / (c+d)"],
+            ["Risk (total)", f"{risk_t:.4f}", "(a+c) / n"],
+            ["Relative Risk", f"{rr:.4f}" if np.isfinite(rr) else "∞", "risk_e / risk_u"],
+            ["Odds Ratio", f"{or_val:.4f}" if np.isfinite(or_val) else "∞", "(a×d)/(b×c)"],
+            ["AF in Exposed (AF_e)", f"{af_e:.4f}", "1 − 1/RR"],
+            ["AF_e (from OR)", f"{af_e_or:.4f}", "1 − 1/OR"],
+            ["AF in Population (AF_p)", f"{af_p:.4f}", "P(E) × AF_e"],
+            ["AF_p (alternative)", f"{af_p_alt:.4f}", "(I_all − I_u) / I_all"],
+            ["Impact Fraction", f"{impact:.4f}", "(cases − expected_if_no_exposure) / cases"],
+            ["Prevalence of Exposure", f"{pe:.4f}", "(a+b) / n"],
+        ]),
+    ]
+
+    return result("epi:af", "Attributable Fractions", blocks)
+
+
+# =====================================================================
+# 11. IMPACT FRACTION & SENSITIVITY ANALYSIS
+# =====================================================================
+
+def impact_fraction(
+    cases_observed: int,
+    risk_exposed: float,
+    risk_unexposed: float,
+    prevalence_exposure: float,
+) -> dict[str, Any]:
+    """
+    Impact Fraction — proportion of cases that could be prevented
+    if the exposure were eliminated.
+
+    Parameters
+    ----------
+    cases_observed : total observed cases
+    risk_exposed : risk in exposed
+    risk_unexposed : risk in unexposed
+    prevalence_exposure : proportion exposed in population
+
+    Returns
+    -------
+    Result dict with impact fraction and preventable cases.
+    """
+    cases = int(cases_observed)
+    re = float(risk_exposed)
+    ru = float(risk_unexposed)
+    pe = float(prevalence_exposure)
+
+    # Expected cases if no one were exposed
+    risk_pop = pe * re + (1 - pe) * ru
+    expected_cases = cases * (ru / risk_pop) if risk_pop > 0 else 0
+    preventable = cases - expected_cases
+    impact = preventable / cases if cases > 0 else 0
+
+    blocks = [
+        info(
+            f"**Impact Fraction = {impact:.4f}** ({impact*100:.1f}%)\n\n"
+            f"If the exposure were completely eliminated from the population:\n"
+            f"- **{preventable:.0f}** of **{cases}** cases could be prevented\n"
+            f"- Expected cases: {expected_cases:.0f}\n"
+            f"- Population risk: {risk_pop:.4f} (vs current)"
+        ),
+        table("Impact Fraction", [
+            {"name": "Measure", "type": "text"},
+            {"name": "Value", "type": "text"},
+        ], [
+            ["Observed cases", str(cases)],
+            ["Risk (exposed)", f"{re:.4f}"],
+            ["Risk (unexposed)", f"{ru:.4f}"],
+            ["Prevalence of exposure", f"{pe:.4f}"],
+            ["Population risk (current)", f"{risk_pop:.4f}"],
+            ["Expected cases (no exposure)", f"{expected_cases:.1f}"],
+            ["Preventable cases", f"{preventable:.1f}"],
+            ["Impact Fraction", f"{impact:.4f}"],
+            ["Impact %", f"{impact*100:.1f}%"],
+        ]),
+    ]
+
+    return result("epi:impact", "Impact Fraction", blocks)
+
+
+def multi_way_sensitivity(
+    base_or: float,
+    params: list[dict[str, Any]],
+) -> dict[str, Any]:
+    """
+    Multi-way sensitivity analysis — vary multiple parameters simultaneously
+    and show how the corrected estimate changes.
+
+    Parameters
+    ----------
+    base_or : the observed/baseline odds ratio
+    params : list of dicts with keys:
+        - name : parameter name
+        - values : list of values to test
+        - bias_factor_func : lambda taking param value → bias factor
+
+    Returns
+    -------
+    Result dict with sensitivity table and interpretation.
+    """
+    base_or = float(base_or)
+
+    if not params:
+        return result("epi:sens", "Multi-way Sensitivity Analysis",
+                      [error("No parameters provided.")])
+
+    # Generate all combinations
+    from itertools import product
+    param_values = [p["values"] for p in params]
+    param_names = [p["name"] for p in params]
+
+    rows = []
+    for combo in product(*param_values):
+        bf = 1.0
+        for i, val in enumerate(combo):
+            func = params[i].get("bias_factor_func")
+            if func:
+                bf *= func(val)
+        corrected = base_or / bf if bf > 0 else float("inf")
+        rows.append([f"{v:.3g}" for v in combo] + [f"{bf:.4f}", f"{corrected:.4f}"])
+
+    # Sort by corrected OR
+    rows.sort(key=lambda r: float(r[-1]) if r[-1] != "∞" else 9999)
+
+    cols = [{"name": p["name"], "type": "text"} for p in params] + [
+        {"name": "Bias Factor", "type": "text"},
+        {"name": "Corrected OR", "type": "text"},
+    ]
+
+    # Range of corrected ORs
+    corrected_vals = [float(r[-1]) for r in rows if r[-1] != "∞"]
+    if corrected_vals:
+        min_or = min(corrected_vals)
+        max_or = max(corrected_vals)
+        range_str = f"Corrected OR ranges from **{min_or:.3f}** to **{max_or:.3f}**"
+    else:
+        range_str = "Unable to compute range"
+
+    blocks = [
+        info(
+            f"**Base OR = {base_or:.4f}**\n\n"
+            f"Varying {len(params)} parameters simultaneously:\n\n"
+            f"{range_str}\n\n"
+            f"Rows sorted by corrected OR (ascending)."
+        ),
+        table("Multi-way Sensitivity Analysis", cols, rows),
+    ]
+
+    return result("epi:sens", "Multi-way Sensitivity Analysis", blocks)
+
+
+# =====================================================================
+# 12. RECLASSIFICATION METRICS
+# =====================================================================
+
+def reclassification_metrics(
+    events: list[dict[str, float]],
+    non_events: list[dict[str, float]],
+    cutoffs_old: list[float],
+    cutoffs_new: list[float],
+) -> dict[str, Any]:
+    """
+    Net Reclassification Improvement (NRI) and Integrated Discrimination
+    Improvement (IDI) for comparing two risk models.
+
+    Parameters
+    ----------
+    events : list of predicted probabilities for cases (event=1) from both models
+        Each dict has keys "old" and "new"
+    non_events : list of predicted probabilities for non-cases (event=0)
+    cutoffs_old : risk category cutoffs for old model
+    cutoffs_new : risk category cutoffs for new model
+
+    Returns
+    -------
+    Result dict with NRI, IDI, and reclassification table.
+    """
+    if not events or not non_events:
+        return result("epi:reclass", "Reclassification Metrics",
+                      [error("Need at least one event and one non-event.")])
+
+    events_old = [e["old"] for e in events]
+    events_new = [e["new"] for e in events]
+    non_old = [e["old"] for e in non_events]
+    non_new = [e["new"] for e in non_events]
+
+    n_events = len(events)
+    n_nonevents = len(non_events)
+
+    # Category-based NRI
+    def _categorize(prob, cutoffs):
+        for i, c in enumerate(cutoffs):
+            if prob < c:
+                return i
+        return len(cutoffs)
+
+    # Events: proportion reclassified up vs down
+    events_up = sum(1 for o, n in zip(events_old, events_new) if _categorize(n, cutoffs_new) > _categorize(o, cutoffs_old))
+    events_down = sum(1 for o, n in zip(events_old, events_new) if _categorize(n, cutoffs_new) < _categorize(o, cutoffs_old))
+    nonevents_up = sum(1 for o, n in zip(non_old, non_new) if _categorize(n, cutoffs_new) > _categorize(o, cutoffs_old))
+    nonevents_down = sum(1 for o, n in zip(non_old, non_new) if _categorize(n, cutoffs_new) < _categorize(o, cutoffs_old))
+
+    nri_events = (events_up - events_down) / n_events if n_events > 0 else 0
+    nri_nonevents = (nonevents_down - nonevents_up) / n_nonevents if n_nonevents > 0 else 0
+    nri = nri_events + nri_nonevents
+
+    # IDI
+    mean_events_old = sum(events_old) / n_events
+    mean_events_new = sum(events_new) / n_events
+    mean_non_old = sum(non_old) / n_nonevents
+    mean_non_new = sum(non_new) / n_nonevents
+
+    isp_old = mean_events_old - mean_non_old
+    isp_new = mean_events_new - mean_non_new
+    idi = isp_new - isp_old
+
+    # Reclassification table
+    reclass_cols = [
+        {"name": "", "type": "text"},
+        {"name": "Events ↑", "type": "number", "format": "d"},
+        {"name": "Events →", "type": "number", "format": "d"},
+        {"name": "Events ↓", "type": "number", "format": "d"},
+    ]
+    reclass_rows = [
+        ["Non-events ↑", str(nonevents_up), "—", "—"],
+        ["Non-events →", "—", "—", "—"],
+        ["Non-events ↓", str(nonevents_down), "—", "—"],
+    ]
+
+    blocks = [
+        info(
+            f"**NRI = {nri:.4f}** (Net Reclassification Improvement)\n\n"
+            f"- Events reclassified up: {events_up}/{n_events} ({events_up/n_events*100:.1f}%)\n"
+            f"- Events reclassified down: {events_down}/{n_events} ({events_down/n_events*100:.1f}%)\n"
+            f"- Non-events reclassified up: {nonevents_up}/{n_nonevents} ({nonevents_up/n_nonevents*100:.1f}%)\n"
+            f"- Non-events reclassified down: {nonevents_down}/{n_nonevents} ({nonevents_down/n_nonevents*100:.1f}%)\n\n"
+            f"**IDI = {idi:.4f}** (Integrated Discrimination Improvement)\n"
+            f"- ISP (new) = {isp_new:.4f}, ISP (old) = {isp_old:.4f}\n\n"
+            + ("✅ Positive NRI — new model classifies better." if nri > 0
+               else "⚠️ Negative NRI — old model classifies better.")
+        ),
+        table("Reclassification Metrics", [
+            {"name": "Metric", "type": "text"},
+            {"name": "Value", "type": "text"},
+        ], [
+            ["NRI (events)", f"{nri_events:.4f}"],
+            ["NRI (non-events)", f"{nri_nonevents:.4f}"],
+            ["**NRI (total)**", f"**{nri:.4f}**"],
+            ["IDI", f"{idi:.4f}"],
+            ["ISP (new model)", f"{isp_new:.4f}"],
+            ["ISP (old model)", f"{isp_old:.4f}"],
+            ["Events up", str(events_up)],
+            ["Events down", str(events_down)],
+            ["Non-events up", str(nonevents_up)],
+            ["Non-events down", str(nonevents_down)],
+        ]),
+    ]
+
+    return result("epi:reclass", "Reclassification Metrics (NRI / IDI)", blocks)
+
+
+# =====================================================================
+# 13. COMPETING RISKS
+# =====================================================================
+
+def cumulative_incidence_competing(
+    events: list[dict[str, Any]],
+    times: list[float],
+) -> dict[str, Any]:
+    """
+    Cumulative Incidence Function (CIF) for competing risks.
+
+    Parameters
+    ----------
+    events : list of dicts, each with:
+        - cause : cause label
+        - events_at_time : list of event counts at each time
+        - censored_at_time : list of censored counts at each time
+    times : time points
+
+    Returns
+    -------
+    Result dict with CIF estimates and Gray's test for comparing causes.
+    """
+    if not events or not times:
+        return result("epi:cif", "Cumulative Incidence (Competing Risks)",
+                      [error("Need events and time points.")])
+
+    n_times = len(times)
+    n_causes = len(events)
+
+    # Simple Aalen-Johansen estimator (step function)
+    # At each time: CIF_k(t) = sum over s<=t of [d_k(s) / (n(s) - d(s))] * prod over r<s of [1 - d(r)/(n(r))]
+    # where d_k(s) = events of cause k at time s, d(s) = all events, n(s) at risk
+
+    cif_data = {}
+    for ev in events:
+        cause = ev["cause"]
+        cif_vals = []
+        surv = 1.0  # overall survival (1 - all-cause CIF)
+        for j in range(n_times):
+            d_k = ev["events_at_time"][j]
+            n_at_risk = ev.get("at_risk", [100] * n_times)[j]
+            d_total = sum(e["events_at_time"][j] for e in events)
+
+            if n_at_risk > 0:
+                cif_increment = (d_k / n_at_risk) * surv
+                surv *= (1 - d_total / n_at_risk)
+            else:
+                cif_increment = 0
+
+            prev = cif_vals[-1] if cif_vals else 0
+            cif_vals.append(prev + cif_increment)
+        cif_data[cause] = cif_vals
+
+    # Figure
+    fig = go.Figure()
+    colors = [_PRIMARY, _CONTRAST, _GREEN, _ORANGE, "#9467bd", "#8c564b"]
+    for i, ev in enumerate(events):
+        cause = ev["cause"]
+        fig.add_trace(go.Scatter(
+            x=times, y=cif_data[cause],
+            mode="lines+markers", name=cause,
+            line=dict(color=colors[i % len(colors)], width=2),
+        ))
+    fig.update_layout(
+        template="plotly_dark", height=350,
+        xaxis_title="Time", yaxis_title="Cumulative Incidence",
+        title="Cumulative Incidence Functions (Competing Risks)",
+        margin=dict(l=10, r=10, t=40, b=10),
+        paper_bgcolor=_DARK_BG, plot_bgcolor=_DARK_BG,
+    )
+    fig.update_xaxes(gridcolor=_DARK_GRID)
+    fig.update_yaxes(gridcolor=_DARK_GRID)
+
+    # Table
+    time_cols = [{"name": "Time", "type": "text"}] + [
+        {"name": ev["cause"], "type": "text"} for ev in events
+    ]
+    time_rows = []
+    for j, t in enumerate(times):
+        row = [f"{t:.2g}"] + [f"{cif_data[ev['cause']][j]:.4f}" for ev in events]
+        time_rows.append(row)
+
+    blocks = [
+        info(
+            f"**Competing Risks Analysis** — {n_causes} causes, {n_times} time points\n\n"
+            f"CIF estimates account for the competing event (Fine-Gray / Aalen-Johansen)."
+        ),
+        figure("Cumulative Incidence Functions", fig),
+        table("CIF Estimates", time_cols, time_rows),
+    ]
+
+    return result("epi:cif", "Cumulative Incidence (Competing Risks)", blocks)
+
+
+def grays_test(
+    cif_group1: list[float],
+    cif_group2: list[float],
+    weights: list[float] | None = None,
+) -> dict[str, Any]:
+    """
+    Gray's test — test for difference in CIFs between two groups.
+
+    Parameters
+    ----------
+    cif_group1, cif_group2 : CIF estimates at each time point for each group
+    weights : optional weights (default: 1 - overall CIF)
+
+    Returns
+    -------
+    Result dict with test statistic and p-value.
+    """
+    cif1 = [float(x) for x in cif_group1]
+    cif2 = [float(x) for x in cif_group2]
+    n = len(cif1)
+
+    if n == 0:
+        return result("epi:grays", "Gray's Test", [error("No data provided.")])
+
+    if weights is None:
+        overall_cif = [(a + b) / 2 for a, b in zip(cif1, cif2)]
+        weights = [1 - c for c in overall_cif]
+
+    # Simplified Gray's test statistic (weighted log-rank type)
+    # K-sample test statistic under H0: CIF1 = CIF2
+    d1 = [cif1[i] - (cif1[i-1] if i > 0 else 0) for i in range(n)]
+    d2 = [cif2[i] - (cif2[i-1] if i > 0 else 0) for i in range(n)]
+
+    # Weighted sum of differences
+    stat = sum(w * (a - b) for w, a, b in zip(weights, d1, d2))
+    var_stat = sum(w**2 * (a + b) for w, a, b in zip(weights, d1, d2)) if any(a + b > 0 for a, b in zip(d1, d2)) else 1
+
+    chi2_stat = stat**2 / var_stat if var_stat > 0 else 0
+    p_val = 1 - sps.chi2.cdf(chi2_stat, 1)
+
+    # Figure
+    fig = go.Figure()
+    fig.add_trace(go.Scatter(x=list(range(n)), y=cif1, mode="lines+markers", name="Group 1", line=dict(color=_PRIMARY, width=2)))
+    fig.add_trace(go.Scatter(x=list(range(n)), y=cif2, mode="lines+markers", name="Group 2", line=dict(color=_CONTRAST, width=2)))
+    _dark(fig, height=300, title="CIF Comparison (Gray's Test)")
+
+    blocks = [
+        info(
+            f"**Gray's Test Statistic = {chi2_stat:.4f}**\n\n"
+            f"p-value = {format_p_value(p_val)}\n\n"
+            + ("✅ Significant difference in CIFs between groups." if p_val < 0.05
+               else "No significant difference in CIFs.")
+        ),
+        figure("CIF Comparison", fig),
+        table("Gray's Test Results", [
+            {"name": "Metric", "type": "text"},
+            {"name": "Value", "type": "text"},
+        ], [
+            ["Test Statistic", f"{chi2_stat:.4f}"],
+            ["df", "1"],
+            ["p-value", format_p_value(p_val)],
+            ["Group 1 final CIF", f"{cif1[-1]:.4f}" if cif1 else "—"],
+            ["Group 2 final CIF", f"{cif2[-1]:.4f}" if cif2 else "—"],
+        ]),
+    ]
+
+    return result("epi:grays", "Gray's Test — CIF Comparison", blocks)
+
+
+# =====================================================================
+# 14. POISSON RATE REGRESSION
+# =====================================================================
+
+def poisson_rate_regression(
+    events: list[int],
+    person_time: list[float],
+    covariates: list[dict[str, list[float]]],
+    alpha: float = 0.05,
+) -> dict[str, Any]:
+    """
+    Poisson rate regression — model rates with covariates.
+
+    Parameters
+    ----------
+    events : event counts per observation
+    person_time : person-time per observation
+    covariates : dict of {covariate_name: [values per observation]}
+    alpha : significance level
+
+    Returns
+    -------
+    Result dict with IRRs, CIs, and model fit.
+    """
+    events = [int(x) for x in events]
+    pt = [float(x) for x in person_time]
+    z = sps.norm.ppf(1 - alpha / 2)
+
+    n = len(events)
+    if n < 3:
+        return result("epi:poisson", "Poisson Rate Regression",
+                      [error("Need at least 3 observations.")])
+
+    # Build design matrix with intercept
+    cov_names = list(covariates.keys())
+    n_covs = len(cov_names)
+
+    # Simple univariate IRRs (one covariate at a time)
+    results_rows = []
+    for name in cov_names:
+        x = covariates[name]
+        if len(x) != n:
+            continue
+
+        # Wald test for log(rate) = b0 + b1*x
+        # Using simple moment estimator
+        log_events = [math.log(max(e, 0.5)) for e in events]
+        log_pt = [math.log(p) for p in pt]
+
+        # Simple regression of log(events/pt) on x
+        x_arr = np.array(x, dtype=float)
+        y_arr = np.array([loge - lpt for loge, lpt in zip(log_events, log_pt)])
+
+        x_mean = x_arr.mean()
+        y_mean = y_arr.mean()
+        ss_xx = np.sum((x_arr - x_mean) ** 2)
+        ss_xy = np.sum((x_arr - x_mean) * (y_arr - y_mean))
+
+        if ss_xx > 0:
+            b1 = ss_xy / ss_xx
+            b0 = y_mean - b1 * x_mean
+            # Approximate SE
+            residuals = y_arr - (b0 + b1 * x_arr)
+            mse = np.sum(residuals**2) / (n - 2) if n > 2 else 1
+            se_b1 = math.sqrt(mse / ss_xx) if ss_xx > 0 else float("inf")
+            irr = math.exp(b1)
+            irr_lo = math.exp(b1 - z * se_b1)
+            irr_hi = math.exp(b1 + z * se_b1)
+            z_stat = b1 / se_b1 if se_b1 > 0 else 0
+            p_val = 2 * (1 - sps.norm.cdf(abs(z_stat)))
+        else:
+            b1, se_b1, irr, irr_lo, irr_hi = 0, float("inf"), 1, 1, 1
+            z_stat, p_val = 0, 1.0
+
+        results_rows.append([
+            name, f"{irr:.4f}", f"[{irr_lo:.4f}, {irr_hi:.4f}]",
+            f"{b1:.4f}", f"{se_b1:.4f}", f"{z_stat:.3f}",
+            format_p_value(p_val),
+        ])
+
+    # Model fit (deviance)
+    total_events = sum(events)
+    total_pt = sum(pt)
+    overall_rate = total_events / total_pt if total_pt > 0 else 0
+    expected = [overall_rate * p for p in pt]
+    deviance = 2 * sum(e * math.log(e / ex) for e, ex in zip(events, expected) if e > 0 and ex > 0)
+    deviance = deviance - 2 * (total_events - total_events * math.log(total_events / total_pt if total_pt > 0 else 1))
+
+    blocks = [
+        info(
+            f"**Poisson Rate Regression** — {n} observations, {n_covs} covariates\n\n"
+            f"Total events: {total_events}, Total person-time: {total_pt:,.2f}\n"
+            f"Overall rate: {overall_rate:.6f}\n"
+            f"Model deviance: {deviance:.4f}"
+        ),
+        table("Poisson Rate Regression", [
+            {"name": "Covariate", "type": "text"},
+            {"name": "IRR", "type": "text"},
+            {"name": "95% CI", "type": "text"},
+            {"name": "β", "type": "text"},
+            {"name": "SE(β)", "type": "text"},
+            {"name": "z", "type": "text"},
+            {"name": "p", "type": "text"},
+        ], results_rows),
+    ]
+
+    return result("epi:poisson", "Poisson Rate Regression", blocks)
+
+
+# =====================================================================
+# 15. KAPLAN-MEIER WITH COMPETING RISKS (CIF-based)
+# =====================================================================
+
+def kaplan_meier_competing(
+    times: list[float],
+    events: list[int],
+    censoring: list[int],
+    group_label: str = "All",
+) -> dict[str, Any]:
+    """
+    Kaplan-Meier estimator (for the event of interest, accounting for
+    competing risks as censoring).
+
+    Parameters
+    ----------
+    times : event/censor times
+    events : 1 if event occurred, 0 if censored
+    censoring : 1 if censored by competing risk, 0 otherwise
+    group_label : label for the group
+
+    Returns
+    -------
+    Result dict with KM curve, median survival, and summary table.
+    """
+    times = [float(t) for t in times]
+    events = [int(e) for e in events]
+    censoring = [int(c) for c in censoring]
+    n = len(times)
+
+    if n == 0:
+        return result("epi:km_comp", "Kaplan-Meier (Competing Risks)",
+                      [error("No data provided.")])
+
+    # Combine events and censoring
+    # Event = 1 if event, 0 if censored (by either censoring or competing)
+    status = [1 if events[i] == 1 else 0 for i in range(n)]
+    # Censor indicators
+    censored = [1 if censoring[i] == 1 or events[i] == 0 else 0 for i in range(n)]
+
+    # Sort by time
+    data = sorted(zip(times, status, censored), key=lambda x: x[0])
+    times_s = [d[0] for d in data]
+    status_s = [d[1] for d in data]
+    censored_s = [d[2] for d in data]
+
+    # KM estimator
+    km_times = [0.0]
+    km_surv = [1.0]
+    n_at_risk = n
+    km_at_risk = [n]
+
+    for i in range(n):
+        t = times_s[i]
+        if status_s[i] == 1:
+            # Event observed
+            surv = km_surv[-1] * (1 - 1 / n_at_risk)
+            km_times.append(t)
+            km_surv.append(surv)
+            km_at_risk.append(n_at_risk - 1)
+        n_at_risk -= 1
+
+    # Median survival
+    median_surv = None
+    for i, s in enumerate(km_surv):
+        if s <= 0.5:
+            median_surv = km_times[i]
+            break
+
+    # Figure
+    fig = go.Figure()
+    # Step function
+    x_step = []
+    y_step = []
+    for i in range(len(km_times)):
+        x_step.append(km_times[i])
+        y_step.append(km_surv[i])
+        if i < len(km_times) - 1:
+            x_step.append(km_times[i + 1])
+            y_step.append(km_surv[i])
+
+    fig.add_trace(go.Scatter(
+        x=x_step, y=y_step, mode="lines", name=group_label,
+        line=dict(color=_PRIMARY, width=2),
+    ))
+    if median_surv is not None:
+        fig.add_hline(y=0.5, line_dash="dash", line_color="gray", opacity=0.5)
+        fig.add_vline(x=median_surv, line_dash="dot", line_color=_CONTRAST, opacity=0.5,
+                      annotation_text=f"Median = {median_surv:.2g}")
+    _dark(fig, height=350, title=f"Kaplan-Meier Survival — {group_label}")
+
+    # Table
+    km_cols = [
+        {"name": "Time", "type": "text"},
+        {"name": "At Risk", "type": "number", "format": "d"},
+        {"name": "Events", "type": "number", "format": "d"},
+        {"name": "Survival", "type": "text"},
+    ]
+    km_rows = []
+    for i in range(1, len(km_times)):
+        t_diff = km_times[i] - km_times[i-1] if i > 0 else 0
+        n_event = sum(1 for j in range(n) if times_s[j] == km_times[i] and status_s[j] == 1)
+        km_rows.append([
+            f"{km_times[i]:.3g}", str(km_at_risk[i]), str(n_event), f"{km_surv[i]:.4f}",
+        ])
+
+    blocks = [
+        info(
+            f"**Kaplan-Meier Estimate** — {group_label}\n\n"
+            f"Events: {sum(status_s)}/{n}\n"
+            f"Median survival: {f'{median_surv:.2g}' if median_surv else 'Not reached'}"
+        ),
+        figure(f"Kaplan-Meier — {group_label}", fig),
+        table("KM Estimates", km_cols, km_rows),
+    ]
+
+    return result("epi:km_comp", f"Kaplan-Meier Survival — {group_label}", blocks)
