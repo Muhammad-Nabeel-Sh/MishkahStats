@@ -32,6 +32,7 @@
   import { currentPage, catalogSearch, activeDatasetId } from "../stores";
   import FigureBlock from "./FigureBlock.svelte";
   import RichText from "./RichText.svelte";
+  import InlineText from "./InlineText.svelte";
 
   let catalog = $state<DistributionsCatalog | null>(null);
   let error = $state("");
@@ -778,7 +779,7 @@
                 <thead>
                   <tr>
                     {#each plot.table.columns as c (c)}
-                      <th>{c}</th>
+                      <th><InlineText text={c} /></th>
                     {/each}
                   </tr>
                 </thead>
@@ -786,7 +787,7 @@
                   {#each plot.table.rows as row, i (i)}
                     <tr>
                       {#each row as cell, j (j)}
-                        <td>{cell}</td>
+                        <td><InlineText text={cell} /></td>
                       {/each}
                     </tr>
                   {/each}
@@ -799,8 +800,8 @@
             <div class="metrics-row">
               {#each plot.metrics as m (m.label)}
                 <div class="metric">
-                  <span class="metric-label">{m.label}</span>
-                  <span class="metric-value">{m.value}</span>
+                  <span class="metric-label"><InlineText text={m.label} /></span>
+                  <span class="metric-value"><InlineText text={String(m.value)} /></span>
                 </div>
               {/each}
             </div>

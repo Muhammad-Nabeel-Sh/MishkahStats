@@ -455,7 +455,7 @@
               />
             {/if}
             {#if p.help}
-              <p class="param-help">{p.help}</p>
+              <p class="param-help"><RichText text={p.help} /></p>
             {/if}
           {/each}
 
@@ -503,7 +503,7 @@
             />
           {/if}
           {#if p.help}
-            <p class="param-help">{p.help}</p>
+            <p class="param-help"><RichText text={p.help} /></p>
           {/if}
         {/each}
 

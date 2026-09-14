@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { ExplorerCatalog } from "../api";
+  import RichText from "./RichText.svelte";
 
   type Control =
     ExplorerCatalog["categories"][number]["graphs"][number]["controls"][number];
@@ -34,7 +35,7 @@
           oninput={(e) =>
             onchange(c, Number((e.target as HTMLInputElement).value))}
         />
-        {#if c.help}<small>{c.help}</small>{/if}
+        {#if c.help}<small><RichText text={c.help} /></small>{/if}
       </label>
     {:else if c.kind === "boolean"}
       <label class="ctl row">
@@ -59,7 +60,7 @@
             <option value={String(o)}>{String(o)}</option>
           {/each}
         </select>
-        {#if c.help}<small>{c.help}</small>{/if}
+        {#if c.help}<small><RichText text={c.help} /></small>{/if}
       </label>
     {/if}
   {/each}

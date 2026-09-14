@@ -8,6 +8,7 @@
   } from "../api";
   import FigureBlock from "./FigureBlock.svelte";
   import ExplorerControls from "./ExplorerControls.svelte";
+  import RichText from "./RichText.svelte";
 
   let catalog = $state<ExplorerCatalog | null>(null);
   let activeCategory = $state<string>("");
@@ -221,7 +222,7 @@
                   <div class="guide-label">{b.label}</div>
                   <ul>
                     {#each helpItems(b.key) as item (item)}
-                      <li>{item}</li>
+                      <li><RichText text={item} /></li>
                     {/each}
                   </ul>
                 </div>

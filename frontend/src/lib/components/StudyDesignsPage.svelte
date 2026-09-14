@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import RichText from "./RichText.svelte";
+  import InlineText from "./InlineText.svelte";
   import FigureBlock from "./FigureBlock.svelte";
   import type { FigureBlock as FigureBlockType } from "../types";
 
@@ -751,7 +752,7 @@
                 <div>
                   <strong>{bias.label}</strong>
                   {#if bias.detail}
-                    <span class="checklist-detail">{bias.detail}</span>
+                    <span class="checklist-detail"><RichText text={bias.detail} /></span>
                   {/if}
                 </div>
                 <span
@@ -1133,7 +1134,7 @@
             <div class="sec sec-teal">
               <h4 class="sec-title">Outcome Measures</h4>
               <div class="om-header">
-                <strong>{om.title}</strong>
+                <strong><InlineText text={om.title} /></strong>
               </div>
               {#if om.formulas.length}
                 <div class="om-formulas">
@@ -1142,7 +1143,7 @@
                   {/each}
                 </div>
               {/if}
-              <p class="om-desc">{om.description}</p>
+              <p class="om-desc"><RichText text={om.description} /></p>
               {#if om.params}
                 <div class="om-params">
                   <div class="om-params-label">Where the symbols represent:</div>
@@ -1265,7 +1266,7 @@
                             <td><code>{v.name}</code></td>
                             <td>{v.type}</td>
                             <td>{v.role}</td>
-                            <td>{v.description}</td>
+                            <td><RichText text={v.description} /></td>
                           </tr>
                         {/each}
                       </tbody>
@@ -1280,7 +1281,7 @@
                       <div class="sn-tool">
                         <strong>{t.platform}</strong>
                         {#if t.packages?.length}: {t.packages.join(", ")}{/if}
-                        {#if t.note}<span class="hint"> ({t.note})</span>{/if}
+                        {#if t.note}<span class="hint"> (<RichText text={t.note} />)</span>{/if}
                       </div>
                     {/each}
                   </div>

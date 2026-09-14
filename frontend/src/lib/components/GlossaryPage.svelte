@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import katex from "katex";
+  import { latexModal } from "../latexModal.svelte";
+  import RichText from "./RichText.svelte";
 
   // ── Types ───────────────────────────────────────────────────────────
   interface GlossaryEntry {
@@ -1839,15 +1841,22 @@
                     </div>
               {#if expandedTerms.has(entry.term)}
                 <div class="term-card-body">
-                  <p class="term-def">{entry.definition}</p>
+                  <p class="term-def"><RichText text={entry.definition} /></p>
                   {#if entry.formula}
-                    <div class="term-formula">
+                    <div
+                      class="term-formula"
+                      role="button"
+                      tabindex="0"
+                      title="Click to enlarge"
+                      onclick={() => latexModal.open(entry.formula!)}
+                      onkeydown={(e) => e.key === "Enter" && latexModal.open(entry.formula!)}
+                    >
                       {@html renderKatex(entry.formula)}
                     </div>
                   {/if}
                   {#if entry.whenToUse}
                     <div class="callout callout-blue">
-                      <strong>When to use:</strong> {entry.whenToUse}
+                      <strong>When to use:</strong> <RichText text={entry.whenToUse} />
                     </div>
                   {/if}
                   {#if entry.commonMistakes?.length}
@@ -1855,7 +1864,7 @@
                       <strong>Common mistakes:</strong>
                       <ul>
                         {#each entry.commonMistakes as m}
-                          <li>{m}</li>
+                          <li><RichText text={m} /></li>
                         {/each}
                       </ul>
                     </div>
@@ -1924,15 +1933,22 @@
                     </div>
                     {#if expandedTerms.has(entry.term)}
                       <div class="term-card-body">
-                        <p class="term-def">{entry.definition}</p>
+                        <p class="term-def"><RichText text={entry.definition} /></p>
                         {#if entry.formula}
-                          <div class="term-formula">
+                          <div
+                            class="term-formula"
+                            role="button"
+                            tabindex="0"
+                            title="Click to enlarge"
+                            onclick={() => latexModal.open(entry.formula!)}
+                            onkeydown={(e) => e.key === "Enter" && latexModal.open(entry.formula!)}
+                          >
                             {@html renderKatex(entry.formula)}
                           </div>
                         {/if}
                         {#if entry.whenToUse}
                           <div class="callout callout-blue">
-                            <strong>When to use:</strong> {entry.whenToUse}
+                            <strong>When to use:</strong> <RichText text={entry.whenToUse} />
                           </div>
                         {/if}
                         {#if entry.commonMistakes?.length}
@@ -1940,7 +1956,7 @@
                             <strong>Common mistakes:</strong>
                             <ul>
                               {#each entry.commonMistakes as m}
-                                <li>{m}</li>
+                                <li><RichText text={m} /></li>
                               {/each}
                             </ul>
                           </div>
@@ -2371,6 +2387,16 @@
     font-size: 15px;
     overflow-x: auto;
     text-align: center;
+    cursor: zoom-in;
+    transition: background 0.12s ease;
+  }
+
+  .term-formula:hover {
+    background: rgba(77, 163, 255, 0.07);
+  }
+
+  .term-formula:focus-visible {
+    outline: 1px solid var(--blue);
   }
 
   :global(.term-formula .katex) {

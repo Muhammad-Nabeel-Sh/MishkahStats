@@ -3,6 +3,7 @@
   import type { FigureBlock } from "../types";
   import { cachePng, plotlyPngCache } from "../plotlyCache";
   import { createFocusTrap } from "../focus-trap";
+  import InlineText from "./InlineText.svelte";
 
   let {
     block,
@@ -412,7 +413,7 @@ fig.show()`;
 
 <div class="figure {bare ? 'bare' : 'card'}">
   <div class="block-head">
-    <h4>{block.title}</h4>
+    <h4><InlineText text={block.title} /></h4>
     <div class="head-actions">
       <button class="ghost small expand-btn" title="Expand" aria-label="Expand figure" onclick={() => (expanded = true)}>
         <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"

@@ -243,7 +243,7 @@
           onclick={() => scrollToRun(entry.id)}
           onfocus={() => scrollToRun(entry.id)}
         >
-          <span class="tree-title">{entry.result.title}</span>
+          <span class="tree-title"><InlineText text={entry.result.title} /></span>
           <span class="muted">
             {entry.datasetId} · {new Date(entry.ts).toLocaleTimeString()}
             {entry.result.cached ? " · cached" : ""}
@@ -257,7 +257,7 @@
         <svelte:boundary>
           <div id={`run-${entry.id}`} class="run">
           <div class="result-head">
-            <strong>{entry.result.title}</strong>
+            <strong><InlineText text={entry.result.title} /></strong>
             {#if entry.result.cached}
               <span class="badge">cached</span>
             {/if}

@@ -14,6 +14,7 @@
     TestInfo,
     VariableInfo,
   } from "../../types";
+  import InlineText from "../InlineText.svelte";
 
   let {
     test,
@@ -330,7 +331,7 @@
     {#each allFields as f (f.name)}
       {#if f.kind === "number"}
         <div>
-          <label for={`f-${f.name}`}>{labelFor(f)}</label>
+          <label for={`f-${f.name}`}><InlineText text={labelFor(f)} /></label>
           <input
             id={`f-${f.name}`}
             type="number"
@@ -342,7 +343,7 @@
         </div>
       {:else if f.kind === "select"}
         <div>
-          <label for={`f-${f.name}`}>{labelFor(f)}</label>
+          <label for={`f-${f.name}`}><InlineText text={labelFor(f)} /></label>
           <select id={`f-${f.name}`} bind:value={params[f.name]}>
             {#each f.options ?? [] as o (o.value)}
               <option value={o.value}>{o.label}</option>
@@ -351,7 +352,7 @@
         </div>
       {:else if f.kind === "variables" || f.kind === "variables_multi"}
         <div>
-          <label>{labelFor(f)}</label>
+          <label><InlineText text={labelFor(f)} /></label>
           <div class="var-checks">
             {#if varsFor(f).length > 8}
               <div class="var-tools">
@@ -386,7 +387,7 @@
         </div>
       {:else if f.kind === "text"}
         <div>
-          <label for={`f-${f.name}`}>{labelFor(f)}</label>
+          <label for={`f-${f.name}`}><InlineText text={labelFor(f)} /></label>
           {#if f.multiline}
             <textarea
               id={`f-${f.name}`}
@@ -411,12 +412,12 @@
               type="checkbox"
               bind:checked={params[f.name] as boolean}
             />
-            <span>{labelFor(f)}</span>
+            <span><InlineText text={labelFor(f)} /></span>
           </label>
         </div>
       {:else if f.kind === "radio"}
         <div>
-          <label>{labelFor(f)}</label>
+          <label><InlineText text={labelFor(f)} /></label>
           <div class="radio-group">
             {#each f.options ?? [] as o (o.value)}
               <label class="var-check">
@@ -434,7 +435,7 @@
         </div>
       {:else if f.kind === "levels"}
         <div>
-          <label for={`f-${f.name}`}>{labelFor(f)}</label>
+          <label for={`f-${f.name}`}><InlineText text={labelFor(f)} /></label>
           <select id={`f-${f.name}`} bind:value={params[f.name]}>
             <option value={null}>Select…</option>
             {#each levelOptions[f.name] ?? [] as l (String(l))}
@@ -444,7 +445,7 @@
         </div>
       {:else}
         <div>
-          <label for={`f-${f.name}`}>{labelFor(f)}</label>
+          <label for={`f-${f.name}`}><InlineText text={labelFor(f)} /></label>
           <select
             id={`f-${f.name}`}
             value={String(params[f.name] ?? "")}

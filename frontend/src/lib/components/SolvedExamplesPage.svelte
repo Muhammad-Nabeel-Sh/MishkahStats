@@ -1,5 +1,6 @@
 <script lang="ts">
   import RichText from "./RichText.svelte";
+  import InlineText from "./InlineText.svelte";
 
   import { ALL_TESTS, TEST_GROUPS } from "../solvedExamples/catalog";
   import { TEST_COMPUTE } from "../solvedExamples/registry";
@@ -4820,19 +4821,19 @@
     {#if ttestInputMode === "summary"}
       <div class="input-grid cols-4">
         <div>
-          <label for="ttest-xbar">Sample mean ({"$\\bar{x}$"})</label>
+          <label for="ttest-xbar"><InlineText text={"Sample mean ($\\bar{x}$)"} /></label>
           <input id="ttest-xbar" type="number" step="0.1" bind:value={ttestXbar} />
         </div>
         <div>
-          <label for="ttest-mu0">Hypothesized mean ({"$\\mu_0$"})</label>
+          <label for="ttest-mu0"><InlineText text={"Hypothesized mean ($\\mu_0$)"} /></label>
           <input id="ttest-mu0" type="number" step="0.1" bind:value={ttestMu0} />
         </div>
         <div>
-          <label for="ttest-s">Sample SD ($s$)</label>
+          <label for="ttest-s"><InlineText text={"Sample SD ($s$)"} /></label>
           <input id="ttest-s" type="number" step="0.1" min="0.01" bind:value={ttestS} />
         </div>
         <div>
-          <label for="ttest-n">Sample size ($n$)</label>
+          <label for="ttest-n"><InlineText text={"Sample size ($n$)"} /></label>
           <input id="ttest-n" type="number" step="1" min="2" bind:value={ttestN} />
         </div>
       </div>
@@ -4841,7 +4842,7 @@
       <textarea id="ttest-raw" rows="3" bind:value={ttestRaw}></textarea>
       <div class="input-grid cols-1" style="margin-top: 8px;">
         <div>
-          <label for="ttest-mu0-raw">Hypothesized mean ({"$\\mu_0$"})</label>
+          <label for="ttest-mu0-raw"><InlineText text={"Hypothesized mean ($\\mu_0$)"} /></label>
           <input id="ttest-mu0-raw" type="number" step="0.1" bind:value={ttestMu0Raw} />
         </div>
       </div>
@@ -4859,19 +4860,19 @@
     <h3>One-Sample z-Test — Step-by-Step</h3>
     <div class="input-grid cols-4">
       <div>
-        <label for="ztest-xbar">Sample mean ({"$\\bar{x}$"})</label>
+        <label for="ztest-xbar"><InlineText text={"Sample mean ($\\bar{x}$)"} /></label>
         <input id="ztest-xbar" type="number" step="0.1" bind:value={ztestXbar} />
       </div>
       <div>
-        <label for="ztest-mu0">Population mean ({"$\\mu_0$"})</label>
+        <label for="ztest-mu0"><InlineText text={"Population mean ($\\mu_0$)"} /></label>
         <input id="ztest-mu0" type="number" step="0.1" bind:value={ztestMu0} />
       </div>
       <div>
-        <label for="ztest-sigma">Population SD ({"$\\sigma$"})</label>
+        <label for="ztest-sigma"><InlineText text={"Population SD ($\\sigma$)"} /></label>
         <input id="ztest-sigma" type="number" step="0.1" min="0.01" bind:value={ztestSigma} />
       </div>
       <div>
-        <label for="ztest-n">Sample size ($n$)</label>
+        <label for="ztest-n"><InlineText text={"Sample size ($n$)"} /></label>
         <input id="ztest-n" type="number" step="1" min="1" bind:value={ztestN} />
       </div>
     </div>
@@ -4887,15 +4888,15 @@
     <h3>One-Sample Proportion Test (Binomial Test — Normal Approximation) — Step-by-Step</h3>
     <div class="input-grid cols-3">
       <div>
-        <label for="prop-n">Total trials ($n$)</label>
+        <label for="prop-n"><InlineText text={"Total trials ($n$)"} /></label>
         <input id="prop-n" type="number" step="1" min="1" bind:value={propN} />
       </div>
       <div>
-        <label for="prop-k">Number of successes ($k$)</label>
+        <label for="prop-k"><InlineText text={"Number of successes ($k$)"} /></label>
         <input id="prop-k" type="number" step="1" min="0" bind:value={propK} />
       </div>
       <div>
-        <label for="prop-p0">Hypothesized proportion ($p_0$)</label>
+        <label for="prop-p0"><InlineText text={"Hypothesized proportion ($p_0$)"} /></label>
         <input id="prop-p0" type="number" step="0.01" min="0.001" max="0.999" bind:value={propP0} />
       </div>
     </div>
@@ -4911,15 +4912,15 @@
     <h3>Binomial Test (Exact) — Step-by-Step</h3>
     <div class="input-grid cols-3">
       <div>
-        <label for="binom-n">Total trials ($n$)</label>
+        <label for="binom-n"><InlineText text={"Total trials ($n$)"} /></label>
         <input id="binom-n" type="number" step="1" min="1" bind:value={binomN} />
       </div>
       <div>
-        <label for="binom-k">Number of successes ($k$)</label>
+        <label for="binom-k"><InlineText text={"Number of successes ($k$)"} /></label>
         <input id="binom-k" type="number" step="1" min="0" bind:value={binomK} />
       </div>
       <div>
-        <label for="binom-p0">Hypothesized probability ($p_0$)</label>
+        <label for="binom-p0"><InlineText text={"Hypothesized probability ($p_0$)"} /></label>
         <input id="binom-p0" type="number" step="0.01" min="0.001" max="0.999" bind:value={binomP0} />
       </div>
     </div>
@@ -4937,7 +4938,7 @@
     <textarea id="wilcox-raw" rows="3" bind:value={wilcoxRaw}></textarea>
     <div class="input-grid cols-1" style="margin-top: 8px;">
       <div>
-        <label for="wilcox-theta">Hypothesized median ({"$\\theta_0$"})</label>
+          <label for="wilcox-theta"><InlineText text={"Hypothesized median ($\\theta_0$)"} /></label>
         <input id="wilcox-theta" type="number" step="0.5" bind:value={wilcoxTheta0} />
       </div>
     </div>
@@ -5581,7 +5582,7 @@
       </div>
       <div class="input-grid cols-1" style="margin-top: 8px;">
         <div>
-          <label for="tost-delta">Equivalence margin ({"$\\delta$"})</label>
+          <label for="tost-delta"><InlineText text={"Equivalence margin ($\\delta$)"} /></label>
           <input id="tost-delta" type="number" step="0.1" min="0.01" bind:value={tostDelta} />
         </div>
       </div>
@@ -5592,7 +5593,7 @@
       <textarea id="tost-raw2" rows="3" bind:value={tostRaw2}></textarea>
       <div class="input-grid cols-1" style="margin-top: 8px;">
         <div>
-          <label for="tost-delta-raw">Equivalence margin ({"$\\delta$"})</label>
+          <label for="tost-delta-raw"><InlineText text={"Equivalence margin ($\\delta$)"} /></label>
           <input id="tost-delta-raw" type="number" step="0.1" min="0.01" bind:value={tostDelta} />
         </div>
       </div>
@@ -6285,7 +6286,7 @@
       <div class="step">
         <div class="step-header">
           <span class="step-num">Step {step.num}:</span>
-          <span class="step-title">{step.title}</span>
+          <span class="step-title"><InlineText text={step.title} /></span>
         </div>
         {#if step.formula}
           <div class="step-formula">
