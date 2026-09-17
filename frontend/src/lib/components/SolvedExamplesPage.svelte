@@ -5,6 +5,7 @@
   import { ALL_TESTS, TEST_GROUPS } from "../solvedExamples/catalog";
   import { TEST_COMPUTE } from "../solvedExamples/registry";
   import { DEFAULT_INPUTS, DEFAULT_MODES } from "../solvedExamples/defaults";
+  import { TEST_COMPUTE as DIAG_COMPUTE, TEST_INFO as DIAG_INFO } from "../solvedExamples/diagnostics";
   import {
     binomCDF, chi2CDF, chi2PPF, comb, downloadCsv, effectSizeLabel, f, fCDF, fmt, fmt6,
     fPPF, gammaln, normalCDF, normalInvCDF, parseNums, rankdata, regIncBeta, regIncGamma,
@@ -19,6 +20,15 @@
   let summary = $state<{ columns: string[]; data: (string | number)[][] } | null>(null);
   let summaryCsv = $state("");
   let summaryCsvFilename = $state("results.csv");
+  let diagInputs = $state<Record<string, string>>({});
+
+  function resetDiagInputs(name: string) {
+    const info = DIAG_INFO[name];
+    if (!info) return;
+    const next: Record<string, string> = {};
+    for (const spec of info.inputs) next[spec.name] = String(spec.default ?? "");
+    diagInputs = next;
+  }
 
   // --- Input state for all tests ---
   let ttestInputMode = $state(DEFAULT_MODES.ttestInputMode);
@@ -446,6 +456,16 @@
 
     try {
       await new Promise((r) => setTimeout(r, 30));
+
+      if (DIAG_INFO[testChoice]) {
+        if (!diagInputs[DIAG_INFO[testChoice].inputs[0]?.name]) resetDiagInputs(testChoice);
+        const result = DIAG_COMPUTE[testChoice](diagInputs);
+        steps = result.steps;
+        summary = result.summary;
+        summaryCsv = result.summaryCsv;
+        summaryCsvFilename = result.summaryCsvFilename;
+        return;
+      }
 
       const fnId = TEST_COMPUTE[testChoice];
       const fn = fnId ? COMPUTERS[fnId] : undefined;
@@ -4789,7 +4809,14 @@
 <div class="card">
   <h3>Select a test</h3>
   <label for="test-select">Choose from the list below</label>
-  <select id="test-select" bind:value={testChoice}>
+  <select
+    id="test-select"
+    bind:value={testChoice}
+    onchange={(e) => {
+      const name = e.currentTarget.value;
+      if (DIAG_INFO[name]) resetDiagInputs(name);
+    }}
+  >
     {#each TEST_GROUPS as group}
       {#if group.disabled}
         <option disabled>{group.label}</option>
@@ -4801,6 +4828,39 @@
     {/each}
   </select>
 </div>
+
+<!-- ==================== ASSUMPTION DIAGNOSTICS (modular) ==================== -->
+{#if DIAG_INFO[testChoice]}
+  <div class="card">
+    <h3>{testChoice} — Step-by-Step</h3>
+    <p class="hint"><RichText text={DIAG_INFO[testChoice].description} /></p>
+    {#each DIAG_INFO[testChoice].inputs as spec (spec.name)}
+      <label for={"diag-" + spec.name}><InlineText text={spec.label} /></label>
+      {#if spec.kind === "number"}
+        <input
+          id={"diag-" + spec.name}
+          type="number"
+          step={spec.step ?? 1}
+          min={spec.min}
+          max={spec.max}
+          bind:value={diagInputs[spec.name]}
+        />
+      {:else}
+        <textarea
+          id={"diag-" + spec.name}
+          rows={spec.rows ?? 4}
+          bind:value={diagInputs[spec.name]}
+        ></textarea>
+      {/if}
+      {#if spec.help}
+        <p class="hint"><RichText text={spec.help} /></p>
+      {/if}
+    {/each}
+    <button class="calc-btn" onclick={compute} disabled={loading}>
+      {loading ? "Computing…" : "Compute step-by-step"}
+    </button>
+  </div>
+{/if}
 
 <!-- ==================== ONE-SAMPLE T-TEST ==================== -->
 {#if testChoice === "One-sample t-test"}

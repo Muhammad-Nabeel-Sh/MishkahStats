@@ -138,6 +138,93 @@ export const TEST_GROUPS: TestGroup[] = [
     label: "Structure Discovery",
     tests: ["PCA", "Factor Analysis", "Cluster Analysis"],
   },
+  { label: "--- Assumptions & Diagnostics ---", disabled: true, tests: [] },
+  {
+    label: "Assumptions & Diagnostics: Normality",
+    tests: [
+      "Shapiro-Wilk Test",
+      "Kolmogorov-Smirnov Normality Test",
+      "Anderson-Darling Test",
+      "Jarque-Bera Test",
+      "D'Agostino-Pearson Test",
+    ],
+  },
+  {
+    label: "Assumptions & Diagnostics: Homogeneity",
+    tests: [
+      "Levene's Test",
+      "Bartlett's Test",
+      "Fligner-Killeen Test",
+      "Brown-Forsythe Test",
+      "Cochran's C Test",
+    ],
+  },
+  {
+    label: "Assumptions & Diagnostics: Linearity & Heteroscedasticity",
+    tests: [
+      "Rainbow Test (Linearity)",
+      "Ramsey RESET Test",
+      "Breusch-Pagan Test",
+      "White's Test",
+    ],
+  },
+  {
+    label: "Assumptions & Diagnostics: Independence & Structural Break",
+    tests: [
+      "Durbin-Watson Test",
+      "Ljung-Box Test",
+      "Breusch-Godfrey Test",
+      "von Neumann Ratio Test",
+      "Chow Test (Structural Break)",
+    ],
+  },
+  {
+    label: "Assumptions & Diagnostics: Outliers",
+    tests: [
+      "Grubbs' Test (Outlier Detection)",
+      "Rosner's Test (Multiple Outlier Detection)",
+      "IQR Method (Outlier Detection)",
+      "Mahalanobis Distance (Multivariate Outliers)",
+    ],
+  },
+  {
+    label: "Assumptions & Diagnostics: Multicollinearity",
+    tests: [
+      "Variance Inflation Factor (Multicollinearity)",
+      "Condition Index (Multicollinearity)",
+      "Tolerance (Multicollinearity)",
+    ],
+  },
+  {
+    label: "Assumptions & Diagnostics: Influence",
+    tests: [
+      "Cook's Distance (Influential Points)",
+      "DFFITS (Influential Points)",
+      "Leverage (Influential Points)",
+      "DFBETAs (Influential Points)",
+    ],
+  },
+  {
+    label: "Assumptions & Diagnostics: Variance & Sphericity",
+    tests: [
+      "\u03C7\u00B2 Test for a Population Variance",
+      "Mardia's Test (Multivariate Normality)",
+      "Bartlett's Test of Sphericity",
+      "Mauchly's Test of Sphericity",
+    ],
+  },
+  {
+    label: "Assumptions & Diagnostics: Time Series",
+    tests: [
+      "KPSS Test (Stationarity)",
+      "Augmented Dickey-Fuller Test (Unit Root)",
+      "Pettitt Test (Change Point)",
+    ],
+  },
+  {
+    label: "Assumptions & Diagnostics: Transformation",
+    tests: ["Data Transformation Explorer"],
+  },
 ];
 
 export const ALL_TESTS: string[] = TEST_GROUPS.flatMap((g) => g.tests);
