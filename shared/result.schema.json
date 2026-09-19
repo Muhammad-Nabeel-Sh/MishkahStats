@@ -3,7 +3,7 @@
   "title": "AnalysisResult",
   "description": "Contract between the Python engine and the frontend. Every analysis returns this.",
   "type": "object",
-  "required": ["test_id", "title", "blocks", "syntax", "citations"],
+  "required": ["test_id", "title", "blocks", "citations"],
   "properties": {
     "test_id": { "type": "string" },
     "title": { "type": "string" },
@@ -12,7 +12,6 @@
       "type": "array",
       "items": { "$ref": "#/definitions/Block" }
     },
-    "syntax": { "type": "string" },
     "citations": { "type": "array", "items": { "type": "string" } },
     "steps": {
       "type": "array",

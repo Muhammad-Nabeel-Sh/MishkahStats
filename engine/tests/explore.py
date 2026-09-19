@@ -60,7 +60,7 @@ def _dark(fig, height=420, title=""):
 
 
 def _describe_numeric(s: pd.Series) -> dict:
-    """Single-variable descriptive statistics row (SPSS-style)."""
+    """Single-variable descriptive statistics row."""
     x = s.dropna()
     n = len(x)
     if n == 0:
@@ -240,7 +240,7 @@ def explore_summary(
     group_by: str | None = None,
     **_,
 ) -> dict:
-    """Summary statistics for one or more numeric variables (SPSS-style)."""
+    """Summary statistics for one or more numeric variables."""
     if variables is None:
         raise ValueError("Select at least one numeric variable.")
     if isinstance(variables, str):
@@ -415,19 +415,12 @@ def explore_summary(
             st["num"] = num
             steps.append(st)
 
-    syntax_parts = " ".join(variables)
-    syntax = f"DESCRIPTIVES VARIABLES={syntax_parts}"
-    if skew_kurtosis:
-        syntax += " /STATISTICS=MEAN STDDEV SEMEAN MIN MAX SKEW KURT"
-    if normality_test:
-        syntax += " /NORMALITY=SHAPIRO KS AD"
-
     return result(
         "explore_summary",
         "Summary Statistics",
         blocks,
         dataset_id=dataset_id,
-        syntax=syntax,
+        
         steps=steps,
     )
 
@@ -457,24 +450,48 @@ def explore_summary_by_group(
     blocks = []
     groups = sorted(df[group].dropna().unique(), key=str)
 
-    # Build a combined table with Group column
-    all_rows = []
-    cols = None
+    # Two tables: central tendency/dispersion, then position/spread/shape.
+    central_cols = [{"name": "Group", "type": "str"}, {"name": "Variable", "type": "str"},
+                    {"name": "N", "type": "float", "format": "d"},
+                    {"name": "Missing", "type": "float", "format": "d"},
+                    {"name": "Mean", "type": "float", "format": ".4f"},
+                    {"name": "Std Dev", "type": "float", "format": ".4f"},
+                    {"name": "Variance", "type": "float", "format": ".4f"},
+                    {"name": "Std Error", "type": "float", "format": ".4f"},
+                    {"name": "Sum", "type": "float", "format": ".4f"},
+                    {"name": "95% CI Low", "type": "float", "format": ".4f"},
+                    {"name": "95% CI High", "type": "float", "format": ".4f"}]
+    spread_cols = [{"name": "Group", "type": "str"}, {"name": "Variable", "type": "str"},
+                   {"name": "Minimum", "type": "float", "format": ".4f"},
+                   {"name": "Maximum", "type": "float", "format": ".4f"},
+                   {"name": "Range", "type": "float", "format": ".4f"},
+                   {"name": "Q1 (25%)", "type": "float", "format": ".4f"},
+                   {"name": "Median (50%)", "type": "float", "format": ".4f"},
+                   {"name": "Q3 (75%)", "type": "float", "format": ".4f"},
+                   {"name": "IQR", "type": "float", "format": ".4f"},
+                   {"name": "MAD", "type": "float", "format": ".4f"},
+                   {"name": "Trimmed Mean (5%)", "type": "float", "format": ".4f"},
+                   {"name": "Geometric Mean", "type": "float", "format": ".4f"},
+                   {"name": "Skewness", "type": "float", "format": ".4f"},
+                   {"name": "Kurtosis", "type": "float", "format": ".4f"},
+                   {"name": "CV (%)", "type": "float", "format": ".2f"}]
+    central_rows = []
+    spread_rows = []
     for g in groups:
         sub = df[df[group] == g]
         for v in variables:
-            s = _num_col(sub, v)
-            row = _describe_numeric(s)
-            vals = [str(g), v] + list(row.values())
-            all_rows.append(vals)
-            if cols is None:
-                cols = [{"name": "Group", "type": "str"}, {"name": "Variable", "type": "str"}]
-                for k in row.keys():
-                    fmt = "d" if k in ("N", "Missing") else ".3f"
-                    cols.append({"name": k, "type": "float", "format": fmt})
+            row = _describe_numeric(_num_col(sub, v))
+            central_rows.append(
+                [str(g), v, row["N"], row["Missing"], row["Mean"], row["SD"],
+                 row["Variance"], row["SE"], row["Sum"], row["CI95 Low"], row["CI95 High"]])
+            spread_rows.append(
+                [str(g), v, row["Min"], row["Max"], row["Range"], row["Q1"], row["Median"],
+                 row["Q3"], row["IQR"], row["MAD"], row["Trimmed Mean"], row["Geometric Mean"],
+                 row["Skew"], row["Kurtosis"], row["CV"]])
 
-    if cols:
-        blocks.append(table("Descriptives by Group", cols, all_rows))
+    if central_rows:
+        blocks.append(table("Descriptives by Group", central_cols, central_rows))
+        blocks.append(table("Spread & Shape by Group", spread_cols, spread_rows))
 
     n_groups = len(groups)
     blocks.append(info(
@@ -521,13 +538,12 @@ def explore_summary_by_group(
                               f"{g}: range={_fmt(r['Range'])}, IQR={_fmt(r['IQR'])}, CV={_fmt(r['CV'], 2)}%"
                               for g, r in rows)))
 
-    syntax = f"DESCRIPTIVES VARIABLES={' '.join(variables)} /GROUP={group}"
     return result(
         "explore_summary_by_group",
         "Descriptives by Group",
         blocks,
         dataset_id=dataset_id,
-        syntax=syntax,
+        
         steps=steps,
     )
 
@@ -602,13 +618,12 @@ def explore_frequencies(
         "Valid % excludes missing values from the denominator."
     ))
 
-    syntax = f"FREQUENCIES VARIABLES={' '.join(variables)} /ORDER=ANALYSIS"
     return result(
         "explore_frequencies",
         "Frequencies",
         blocks,
         dataset_id=dataset_id,
-        syntax=syntax,
+        
     )
 
 
@@ -757,7 +772,7 @@ def explore_histogram(
         f"Histogram — {variable}",
         blocks,
         dataset_id=dataset_id,
-        syntax=f"GRAPH /HISTOGRAM(NORMAL)= {variable}",
+        
     )
 
 
@@ -1084,13 +1099,12 @@ def explore_corr_matrix(
             "Preferred for small samples with many ties."
         ))
 
-    syntax = f"CORRELATIONS VARIABLES={' '.join(variables)} /METHOD={method.upper()}"
     return result(
         "explore_corr_matrix",
         f"Correlation Matrix ({method.title()})",
         blocks,
         dataset_id=dataset_id,
-        syntax=syntax,
+        
     )
 
 
@@ -1173,21 +1187,13 @@ def explore_crosstab(
         "Consider running Chi-Square Test of Independence for significance."
     ))
 
-    syntax = (
-        f"CROSSTABS /TABLES={row} BY {column} /CELLS=COUNT"
-        + (" EXPECTED" if expected else "")
-        + (" ROW" if row_pct else "")
-        + (" COLUMN" if col_pct else "")
-        + (" TOTAL" if total_pct else "")
-        + "."
-    )
 
     return result(
         "explore_crosstab",
         f"Crosstabulation — {row} × {column}",
         blocks,
         dataset_id=dataset_id,
-        syntax=syntax,
+        
     )
 
 

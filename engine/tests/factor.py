@@ -725,12 +725,7 @@ def factor_analysis(
     )
 
     var_list = " ".join(col_names)
-    syntax = (
-        f"FACTOR /VARIABLES={var_list} /MISSING LISTWISE "
-        f"/CRITERIA=factors({n_fac}) /EXTRACTION={method_label.upper()} "
-        f"/ROTATION={rot_label.split('-')[0].upper()}."
-    )
     return result(
         "factor_analysis", "Factor Analysis", blocks,
-        dataset_id=dataset_id, syntax=syntax,
+        dataset_id=dataset_id,
     )

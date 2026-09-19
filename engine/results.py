@@ -119,7 +119,6 @@ def result(
     title: str,
     blocks: list[dict[str, Any]],
     dataset_id: str | None = None,
-    syntax: str = "",
     citations: list[str] | None = None,
     steps: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
@@ -128,7 +127,6 @@ def result(
         "title": title,
         "dataset_id": dataset_id,
         "blocks": blocks,
-        "syntax": syntax,
         "citations": citations or [],
         "steps": steps or [],
     }
@@ -139,7 +137,6 @@ def error_result(test_id: str, message: str) -> dict[str, Any]:
         test_id,
         "Error",
         [error(message)],
-        syntax="",
     )
 
 

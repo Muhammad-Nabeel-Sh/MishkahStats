@@ -322,9 +322,9 @@ The desktop rewrite is a chance to go beyond parity. Ranked by value/effort:
    WebView wrapper may lose). Build PNG/SVG/JPEG/HTML export + **CSV of the underlying
    data** and **copy the reproducible Python/R code** into the GUI — desktop-native.
    *(PNG/SVG/JPEG/HTML + Python code copy + **CSV data export** done)*
-4. 🔶 **Script/syntax output.** The rest of the app emits SPSS-style `syntax`; give the
-   Builder an optional script log showing the reproducible code, and let users save a
-   "chart recipe" (spec JSON) to a library for reuse — new, not in legacy.
+4. 🔶 **Script output.** The analyze Result no longer emits a `syntax` string (removed
+   2026); give the Builder an optional script log showing the reproducible code, and let
+   users save a "chart recipe" (spec JSON) to a library for reuse — new, not in legacy.
    *(`makePythonCode()` + copy button done; **no script log persistence or chart recipe save**)*
 5. ❌ **Saved chart library.** Persist Builder specs + rendered figures so users can
    revisit/duplicate/adjust past charts (leveraging the existing Output-page run store &

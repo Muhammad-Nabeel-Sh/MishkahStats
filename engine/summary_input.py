@@ -424,8 +424,6 @@ def compute_summary(test_id: str, params: dict) -> dict:
 
     df, run_params = build(test_id, params)
     res = TEST_REGISTRY[test_id]["run"](df=df, dataset_id=None, **run_params)
-    # The syntax string would name the synthetic columns (x/g1/…), so drop it.
-    res["syntax"] = ""
     with _CACHE_LOCK:
         if len(_CACHE) >= _CACHE_MAX:
             _CACHE.pop(next(iter(_CACHE)))

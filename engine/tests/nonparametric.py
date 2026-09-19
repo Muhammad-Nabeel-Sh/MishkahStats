@@ -77,8 +77,6 @@ def mann_whitney(df, dataset_id, dv, group, group1=None, group2=None,
                       title=f"Boxplots: {g1_name} vs {g2_name}")
     blocks.append(figure("Boxplots", fig))
 
-    syntax = (f"NPAR TESTS /M-W= {dv} BY {group}({g1_name} {g2_name}) "
-              f"/MISSING ANALYSIS.")
     steps = [
         step(1, "State the hypotheses",
              r"H_0: \text{the two distributions are identical} \quad \text{vs} \quad H_1: \text{they differ}"),
@@ -99,7 +97,7 @@ def mann_whitney(df, dataset_id, dv, group, group1=None, group2=None,
     steps.append(step(6, "Effect size (rank-biserial correlation)",
                       rf"r_{{rb}} = 1 - \frac{{2U}}{{n_1 n_2}} = {rb:.4f}"))
     return result("mann_whitney", "Mann-Whitney U Test", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 def kruskal_wallis(df, dataset_id, dv, group, alpha: float = 0.05, **_):
@@ -180,7 +178,6 @@ def kruskal_wallis(df, dataset_id, dv, group, alpha: float = 0.05, **_):
                       title=f"Boxplots by {group}")
     blocks.append(figure("Boxplots", fig))
 
-    syntax = (f"NPAR TESTS /K-W= {dv} BY {group}(1 {len(groups)}) /MISSING ANALYSIS.")
     steps = [
         step(1, "State the hypotheses",
              r"H_0: \text{the group distributions are identical} \quad \text{vs} \quad H_1: \text{at least one differs}"),
@@ -201,7 +198,7 @@ def kruskal_wallis(df, dataset_id, dv, group, alpha: float = 0.05, **_):
     steps.append(step(7, "Effect size (epsilon squared)",
                       rf"\varepsilon^2 = \frac{{H - k + 1}}{{N - k}} = {eta2:.4f}"))
     return result("kruskal_wallis", "Kruskal-Wallis Test", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 def one_sample_wilcoxon(df, dataset_id, dv, mu: float = 0.0,
@@ -252,7 +249,6 @@ def one_sample_wilcoxon(df, dataset_id, dv, mu: float = 0.0,
                       title=f"Distribution of {dv}")
     blocks.append(figure("Histogram", fig))
 
-    syntax = f"NPAR TESTS /WILCOXON={dv} WITH {mu:g} (PAIRED) /MISSING ANALYSIS."
     steps = [
         step(1, "State the hypotheses",
              rf"H_0: \text{{median}} = {mu:g} \quad \text{{vs}} \quad H_1: \text{{median}} \neq {mu:g}"),
@@ -274,7 +270,7 @@ def one_sample_wilcoxon(df, dataset_id, dv, mu: float = 0.0,
     steps.append(step(7, "Effect size (r)",
                       rf"r = \frac{{|z|}}{{\sqrt{{n}}}} = {r_eff:.4f}"))
     return result("one_sample_wilcoxon", "One-sample Wilcoxon Signed-Rank Test",
-                  blocks, dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  blocks, dataset_id=dataset_id, steps=steps)
 
 
 def sign_test_one_sample(df, dataset_id, dv, theta: float = 0.0,
@@ -327,7 +323,6 @@ def sign_test_one_sample(df, dataset_id, dv, theta: float = 0.0,
                       title=f"Distribution of {dv}")
     blocks.append(figure("Boxplot", fig))
 
-    syntax = f"NPAR TESTS /SIGN={dv} WITH {theta:g} /MISSING ANALYSIS."
     steps = [
         step(1, "State the hypotheses",
              rf"H_0: \text{{median}} = {theta:g} \quad \text{{vs}} \quad H_1: \text{{median}} \neq {theta:g}"),
@@ -345,7 +340,7 @@ def sign_test_one_sample(df, dataset_id, dv, theta: float = 0.0,
         steps.append(step(5, "Decision",
                           rf"p = {p_sig:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0."))
     return result("sign_test_one_sample", "Sign Test (One-sample)", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 def wilcoxon_paired(df, dataset_id, dv1, dv2, alpha: float = 0.05,
@@ -408,7 +403,6 @@ def wilcoxon_paired(df, dataset_id, dv1, dv2, alpha: float = 0.05,
     fig.update_layout(template="plotly_dark", height=440, title=title)
     blocks.append(figure("Profile plot", fig))
 
-    syntax = (f"NPAR TESTS /WILCOXON={dv1} WITH {dv2} (PAIRED) /MISSING ANALYSIS.")
     steps = [
         step(1, "State the hypotheses",
              r"H_0: \text{the median pair difference is } 0 \quad \text{vs} \quad H_1: \text{it is not } 0"),
@@ -431,7 +425,7 @@ def wilcoxon_paired(df, dataset_id, dv1, dv2, alpha: float = 0.05,
     steps.append(step(7, "Effect size (r)",
                       rf"r = \frac{{|z|}}{{\sqrt{{n}}}} = {r_ws:.4f}"))
     return result("wilcoxon_paired", "Wilcoxon Signed-Rank Test (paired)", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 def sign_test_paired(df, dataset_id, dv1, dv2, alpha: float = 0.05, **_):
@@ -479,7 +473,6 @@ def sign_test_paired(df, dataset_id, dv1, dv2, alpha: float = 0.05, **_):
                       title=f"Paired differences ({dv2} − {dv1})")
     blocks.append(figure("Boxplot", fig))
 
-    syntax = f"NPAR TESTS /SIGN={dv1} WITH {dv2} (PAIRED) /MISSING ANALYSIS."
     steps = [
         step(1, "State the hypotheses",
              r"H_0: \text{the median pair difference is } 0 \quad \text{vs} \quad H_1: \text{it is not } 0"),
@@ -498,7 +491,7 @@ def sign_test_paired(df, dataset_id, dv1, dv2, alpha: float = 0.05, **_):
         steps.append(step(5, "Decision",
                           rf"p = {p_sig:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0."))
     return result("sign_test_paired", "Sign Test (Paired)", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 def friedman(df, dataset_id, variables, alpha: float = 0.05, **_):
@@ -566,7 +559,6 @@ def friedman(df, dataset_id, variables, alpha: float = 0.05, **_):
     fig.update_layout(template="plotly_dark", height=440, title=title)
     blocks.append(figure("Profile plot", fig))
 
-    syntax = ("FRIEDMAN=" + " ".join(variables) + " /MISSING ANALYSIS.")
     steps = [
         step(1, "State the hypotheses",
              r"H_0: \text{the condition distributions are identical} \quad \text{vs} \quad H_1: \text{at least one differs}"),
@@ -587,7 +579,7 @@ def friedman(df, dataset_id, variables, alpha: float = 0.05, **_):
     steps.append(step(7, "Effect size (Kendall's W)",
                       rf"W = \frac{{\chi_F^2}}{{n(k-1)}} = {kendall_w:.4f}"))
     return result("friedman", "Friedman Test", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 def moods_median(df, dataset_id, dv, group, alpha: float = 0.05, **_):
@@ -644,7 +636,6 @@ def moods_median(df, dataset_id, dv, group, alpha: float = 0.05, **_):
                       title="Boxplots with grand median")
     blocks.append(figure("Boxplots", fig))
 
-    syntax = f"NPAR TESTS /MEDIAN={dv} BY {group}({grand_median:.4f})."
     steps = [
         step(1, "State the hypotheses",
              r"H_0: \text{the group medians are equal} \quad \text{vs} \quad H_1: \text{at least one median differs}"),
@@ -668,7 +659,7 @@ def moods_median(df, dataset_id, dv, group, alpha: float = 0.05, **_):
     steps.append(step(8, "Effect size (phi)",
                       rf"\phi = \sqrt{{\frac{{\chi^2}}{{N}}}} = {phi:.4f}"))
     return result("moods_median", "Mood's Median Test", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 def permutation_manova(df, dataset_id, variables, group, alpha: float = 0.05,
@@ -760,8 +751,6 @@ def permutation_manova(df, dataset_id, variables, group, alpha: float = 0.05,
                       title="Groups with 2-SD ellipses")
     blocks.append(figure("Group scatter", fig))
 
-    syntax = (f"PERMANOVA {' '.join(variables)} BY {group} "
-              f"/PERMUTATIONS={n_perms}.")
     steps = [
         step(1, "State the hypotheses",
              r"H_0: \text{group centroids coincide} \quad \text{vs} \quad "
@@ -784,7 +773,7 @@ def permutation_manova(df, dataset_id, variables, group, alpha: float = 0.05,
         steps.append(step(6, "Decision",
                           rf"p = {p_perm:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0."))
     return result("permutation_manova", "Permutation MANOVA", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 def brunner_munzel(df, dataset_id, dv, group, group1=None, group2=None,
@@ -856,7 +845,6 @@ def brunner_munzel(df, dataset_id, dv, group, group1=None, group2=None,
                       title="Group distributions (Brunner-Munzel)")
     blocks.append(figure("Violin plots", fig))
 
-    syntax = f"NPAR TESTS /BM= {dv} BY {group}({g1_val} {g2_val})."
     steps = [
         step(1, "State the hypotheses",
              r"H_0: \text{the two distributions are identical} \quad \text{vs} \quad H_1: \text{they differ}"),
@@ -878,7 +866,7 @@ def brunner_munzel(df, dataset_id, dv, group, group1=None, group2=None,
         steps.append(step(7, "Decision",
                           rf"p = {p_bm:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0."))
     return result("brunner_munzel", "Brunner-Munzel Test", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 def two_sample_ks(df, dataset_id, dv, group, group1=None, group2=None,
@@ -935,7 +923,6 @@ def two_sample_ks(df, dataset_id, dv, group, group1=None, group2=None,
                       title="Histograms with empirical CDF overlay")
     blocks.append(figure("Distribution comparison", fig))
 
-    syntax = f"NPAR TESTS /K-S= {dv} BY {group}({g1_val} {g2_val})."
     steps = [
         step(1, "State the hypotheses",
              r"H_0: F_1(x) = F_2(x) \ \text{for all } x \quad \text{vs} \quad H_1: F_1 \neq F_2"),
@@ -953,7 +940,7 @@ def two_sample_ks(df, dataset_id, dv, group, group1=None, group2=None,
         steps.append(step(5, "Decision",
                           rf"p = {p_ks:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0."))
     return result("two_sample_ks", "Two-Sample Kolmogorov-Smirnov Test", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 def jonckheere_terpstra(df, dataset_id, dv, group, alpha: float = 0.05, **_):
@@ -1015,7 +1002,6 @@ def jonckheere_terpstra(df, dataset_id, dv, group, alpha: float = 0.05, **_):
                       title="Boxplots by group (ordered)")
     blocks.append(figure("Boxplots", fig))
 
-    syntax = f"NPAR TESTS /J-T= {dv} BY {group}(1 {k})."
     steps = [
         step(1, "State the hypotheses",
              r"H_0: \text{no ordered trend across groups} \quad \text{vs} \quad H_1: \text{increasing trend}"),
@@ -1035,7 +1021,7 @@ def jonckheere_terpstra(df, dataset_id, dv, group, alpha: float = 0.05, **_):
         steps.append(step(6, "Decision",
                           rf"p = {p_jt:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0."))
     return result("jonckheere_terpstra", "Jonckheere-Terpstra Test", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 def page_test(df, dataset_id, variables, alpha: float = 0.05, **_):
@@ -1099,7 +1085,6 @@ def page_test(df, dataset_id, variables, alpha: float = 0.05, **_):
                       title=f"Subject trajectories (n={n})")
     blocks.append(figure("Profile plot", fig))
 
-    syntax = f"NPAR TESTS /PAGE= {' '.join(variables)} /ORDERED."
     steps = [
         step(1, "State the hypotheses",
              r"H_0: \text{no ordered trend across conditions} \quad \text{vs} \quad H_1: \text{increasing trend}"),
@@ -1117,7 +1102,7 @@ def page_test(df, dataset_id, variables, alpha: float = 0.05, **_):
         steps.append(step(5, "Decision",
                           rf"p = {p_page:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0."))
     return result("page_test", "Page Test", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 def _count_inversions(a: np.ndarray) -> int:
@@ -1234,7 +1219,6 @@ def mann_kendall(df, dataset_id, dv, alpha: float = 0.05, **_):
                       yaxis_title=dv, title="Time series with Sen's slope trend")
     blocks.append(figure("Time series", fig))
 
-    syntax = f"NONPAR CORR /TREND=KENDALL VARIABLES={dv}."
     steps = [
         step(1, "State the hypotheses",
              r"H_0: \text{no monotonic trend} \quad \text{vs} \quad H_1: \text{a monotonic trend is present}"),
@@ -1254,7 +1238,7 @@ def mann_kendall(df, dataset_id, dv, alpha: float = 0.05, **_):
     steps.append(step(6, "Effect size (Sen's slope)",
                       rf"\beta = {sens_slope:.4f}"))
     return result("mann_kendall", "Mann-Kendall Trend Test", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 # =========================
@@ -1339,8 +1323,6 @@ def permutation_test(df, dataset_id, dv, group, group1=None, group2=None,
                       title=f"Permutation distribution ({n_perm} permutations)")
     blocks.append(figure("Permutation distribution", fig))
 
-    syntax = (f"NPTEST /VARIABLES={dv} /GROUP={group} "
-              f"/TEST=PERMUTATION /STAT={stat} /NPERM={n_perm}.")
     steps = [
         step(1, "State the hypotheses",
              r"H_0: \text{the two groups are exchangeable} \quad \text{vs} \quad H_1: \text{they are not}"),
@@ -1358,4 +1340,4 @@ def permutation_test(df, dataset_id, dv, group, group1=None, group2=None,
         steps.append(step(5, "Decision",
                           rf"p = {p_two:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0."))
     return result("permutation_test", "Permutation Test", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)

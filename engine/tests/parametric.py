@@ -223,10 +223,6 @@ def independent_ttest(
     blocks.append(figure("Boxplots", fig))
 
     ci_pct = (1 - alpha) * 100
-    syntax = (
-        f"T-TEST GROUPS={group}({g1_val} {g2_val}) "
-        f"/VARIABLES={dv} /CRITERIA=CI({ci_pct:.0f})."
-    )
 
     sp = np.sqrt(
         ((s["n1"] - 1) * s["sd1"] ** 2 + (s["n2"] - 1) * s["sd2"] ** 2)
@@ -261,7 +257,7 @@ def independent_ttest(
         "Student's t-test (Independent)",
         blocks,
         dataset_id=dataset_id,
-        syntax=syntax,
+        
         steps=steps,
     )
 
@@ -334,7 +330,6 @@ def one_sample_ttest(
                       title=f"Distribution of {dv}")
     blocks.append(figure("Histogram", fig))
 
-    syntax = f"T-TEST /TESTVAL={mu:g} /VARIABLES={dv} /CRITERIA=CI({(1 - alpha) * 100:.0f})."
     one_sided = tails in ("greater", "less")
     steps = [
         step(1, "State the hypotheses",
@@ -357,7 +352,7 @@ def one_sample_ttest(
     steps.append(step(7, "Effect size (Cohen's d)",
                       rf"d = \frac{{\bar{{x}} - \mu_0}}{{s}} = \frac{{{m:.4f} - ({mu:g})}}{{{sd:.4f}}} = {d:.4f}"))
     return result("one_sample_ttest", "One-sample t-test", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 def paired_ttest(df, dataset_id, dv1, dv2, alpha: float = 0.05, tails: str = "two", **_):
@@ -423,8 +418,6 @@ def paired_ttest(df, dataset_id, dv1, dv2, alpha: float = 0.05, tails: str = "tw
                       title=f"Boxplots: {dv1} vs {dv2}")
     blocks.append(figure("Boxplots", fig))
 
-    syntax = (f"T-TEST PAIRS={dv1} WITH {dv2} (PAIRED) "
-              f"/CRITERIA=CI({(1 - alpha) * 100:.0f}).")
     one_sided = tails in ("greater", "less")
     steps = [
         step(1, "State the hypotheses",
@@ -450,7 +443,7 @@ def paired_ttest(df, dataset_id, dv1, dv2, alpha: float = 0.05, tails: str = "tw
     steps.append(step(8, "Effect size (Cohen's d_z)",
                       rf"d_z = \frac{{\bar{{d}}}}{{s_d}} = \frac{{{md:.4f}}}{{{sd_d:.4f}}} = {d:.4f}"))
     return result("paired_ttest", "Paired t-test", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 def one_way_anova(df, dataset_id, dv, group, alpha: float = 0.05, **_):
@@ -532,7 +525,6 @@ def one_way_anova(df, dataset_id, dv, group, alpha: float = 0.05, **_):
                       title=f"Boxplots by {group}")
     blocks.append(figure("Boxplots", fig))
 
-    syntax = (f"ONEWAY {dv} BY {group} /STATISTICS DESCRIPTIVES /CRITERIA=ALPHA({alpha}).")
     ss_within = ss_total - ss_between
     ms_between = ss_between / df_between if df_between > 0 else np.nan
     ms_within = ss_within / df_within if df_within > 0 else np.nan
@@ -562,7 +554,7 @@ def one_way_anova(df, dataset_id, dv, group, alpha: float = 0.05, **_):
     steps.append(step(8, "Effect size (eta squared)",
                       rf"\eta^2 = \frac{{SS_B}}{{SS_T}} = {eta2:.4f}"))
     return result("one_way_anova", "One-way ANOVA", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 def _cohens_d_ci(d: float, n1: int, n2: int, conf_level: float = 0.95):
@@ -701,8 +693,6 @@ def welch_ttest(
                       title=f"Violin plots: {g1_name} vs {g2_name}")
     blocks.append(figure("Violin plots", fig))
 
-    syntax = (f"T-TEST GROUPS={group}({g1_val} {g2_val}) /VARIABLES={dv} "
-              f"/CRITERIA=CI({(1 - alpha) * 100:.0f}) /EQUALVAR=NO.")
     one_sided = tails in ("greater", "less")
     steps = [
         step(1, "State the hypotheses",
@@ -728,7 +718,7 @@ def welch_ttest(
     steps.append(step(7, "Effect size (Cohen's d, pooled SD for reference)",
                       rf"s_p = {pooled_sd:.4f}, \quad d = \frac{{\bar{{x}}_1 - \bar{{x}}_2}}{{s_p}} = \frac{{{diff:.4f}}}{{{pooled_sd:.4f}}} = {d:.4f}"))
     return result("welch_ttest", "Welch's t-test (Unequal Variances)", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 def f_test_variances(
@@ -799,8 +789,6 @@ def f_test_variances(
                       title=f"Group comparison (variance): {g1_name} vs {g2_name}")
     blocks.append(figure("Boxplots", fig))
 
-    syntax = (f"T-TEST GROUPS={group}({g1_val} {g2_val}) /VARIABLES={dv} "
-              f"/CRITERIA=CI({(1 - alpha) * 100:.0f}) /EQUALVAR=YES.")
     steps = [
         step(1, "State the hypotheses",
              r"H_0: \sigma_1^2 = \sigma_2^2 \quad \text{vs} \quad H_1: \sigma_1^2 \neq \sigma_2^2"),
@@ -820,7 +808,7 @@ def f_test_variances(
         steps.append(step(6, "Decision",
                           rf"p = {p_f:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0."))
     return result("f_test_variances", "F-Test for Two Variances", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 def welch_anova(df: pd.DataFrame, dataset_id: str, dv: str, group: str,
@@ -891,7 +879,6 @@ def welch_anova(df: pd.DataFrame, dataset_id: str, dv: str, group: str,
                       title=f"Boxplots by {group}")
     blocks.append(figure("Boxplots", fig))
 
-    syntax = f"ONEWAY {dv} BY {group} /STATISTICS WELCH /CRITERIA=ALPHA({alpha})."
     steps = [
         step(1, "State the hypotheses",
              r"H_0: \mu_1 = \cdots = \mu_k \quad \text{vs} \quad H_1: \text{at least one mean differs}"),
@@ -916,7 +903,7 @@ def welch_anova(df: pd.DataFrame, dataset_id: str, dv: str, group: str,
         steps.append(step(7, "Decision",
                           rf"p = {p_w:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0."))
     return result("welch_anova", "One-way Welch ANOVA", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 def _eta_sq_label(eta2: float) -> str:
@@ -1001,9 +988,6 @@ def two_way_anova(df: pd.DataFrame, dataset_id: str, dv: str, factor_a: str,
                       title=f"{factor_a} × {factor_b}")
     blocks.append(figure("Boxplots by cell", fig))
 
-    syntax = (f"UNIANOVA {dv} BY {factor_a} {factor_b} "
-              f"/DESIGN={factor_a} {factor_b} {factor_a}*{factor_b} "
-              f"/CRITERIA=ALPHA({alpha}).")
     steps = [
         step(1, "State the hypotheses",
              r"H_0: \text{no main effect of either factor and no interaction}"),
@@ -1025,7 +1009,7 @@ def two_way_anova(df: pd.DataFrame, dataset_id: str, dv: str, factor_a: str,
         steps.append(step(4, "Decision",
                           rf"\text{{No significant main effects or interaction }} (\alpha = {alpha})."))
     return result("two_way_anova", "Two-way ANOVA", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 def one_sample_z_test(df, dataset_id, dv, mu: float = 0.0, sigma: float = 1.0,
@@ -1100,7 +1084,6 @@ def one_sample_z_test(df, dataset_id, dv, mu: float = 0.0, sigma: float = 1.0,
                       title=f"Distribution of {dv}")
     blocks.append(figure("Histogram", fig))
 
-    syntax = f"Z-TEST /TESTVAL={mu:g} /SIGMA={sigma:g} /VARIABLES={dv}."
     one_sided = tails in ("greater", "less")
     steps = [
         step(1, "State the hypotheses",
@@ -1120,7 +1103,7 @@ def one_sample_z_test(df, dataset_id, dv, mu: float = 0.0, sigma: float = 1.0,
         steps.append(step(5, "Decision",
                           rf"p = {p:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0."))
     return result("one_sample_z_test", "One-sample z-test", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 def ancova(df, dataset_id, dv, group, covariate, alpha: float = 0.05, **_):
@@ -1204,8 +1187,6 @@ def ancova(df, dataset_id, dv, group, covariate, alpha: float = 0.05, **_):
                       title=f"{dv} vs {covariate} by {group}")
     blocks.append(figure("Scatter with fitted lines", fig))
 
-    syntax = (f"UNIANOVA {dv} BY {group} WITH {covariate} "
-              f"/METHOD=SSTYPE(2) /CRITERIA=ALPHA({alpha}).")
     steps = [
         step(1, "State the hypotheses",
              rf"H_0: \text{{no }} {group} \text{{ effect after adjustment}} \quad \text{{vs}} \quad "
@@ -1231,7 +1212,7 @@ def ancova(df, dataset_id, dv, group, covariate, alpha: float = 0.05, **_):
     else:
         steps.append(step(8, "Decision",
                           rf"p = {p_group:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0."))
-    return result("ancova", "ANCOVA", blocks, dataset_id=dataset_id, syntax=syntax, steps=steps)
+    return result("ancova", "ANCOVA", blocks, dataset_id=dataset_id, steps=steps)
 
 
 def repeated_measures_anova(df, dataset_id, variables, alpha: float = 0.05, **_):
@@ -1308,8 +1289,6 @@ def repeated_measures_anova(df, dataset_id, variables, alpha: float = 0.05, **_)
     fig.update_layout(template="plotly_dark", height=440, title=title)
     blocks.append(figure("Profile plot", fig))
 
-    syntax = (f"GLM {' '.join(variables)} /WSFACTOR=time {k} Repeated "
-              f"/CRITERIA=ALPHA({alpha}).")
     steps = [
         step(1, "State the hypotheses",
              r"H_0: \mu_1 = \cdots = \mu_k \quad \text{vs} \quad H_1: \text{at least one condition mean differs}"),
@@ -1333,7 +1312,7 @@ def repeated_measures_anova(df, dataset_id, variables, alpha: float = 0.05, **_)
     steps.append(step(7, "Effect size (partial eta squared)",
                       rf"\eta_p^2 = \frac{{SS_{{time}}}}{{SS_{{time}} + SS_{{error}}}} = {partial_eta:.4f}"))
     return result("repeated_measures_anova", "Repeated Measures ANOVA", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 # =========================
@@ -1449,8 +1428,6 @@ def mixed_anova(df, dataset_id, dv, between, within_vars, alpha: float = 0.05, *
                       title=f"Interaction Plot ({between} × within)")
     blocks.append(figure("Profile plot", fig))
 
-    syntax = (f"GLM {dv} BY {between} /WSFACTOR=within {k} Repeated "
-              f"/METHOD=SSTYPE(3) /CRITERIA=ALPHA({alpha}).")
     steps = [
         step(1, "State the hypotheses",
              r"H_0: \text{no between effect, no within effect, and no interaction} "
@@ -1498,7 +1475,7 @@ def mixed_anova(df, dataset_id, dv, between, within_vars, alpha: float = 0.05, *
     steps.append(step(8, "Effect sizes (eta squared)",
                       rf"\eta^2_B = {eta2_between:.4f}, \quad \eta^2_W = {eta2_within:.4f}"))
     return result("mixed_anova", "Mixed ANOVA (Between × Within)", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 def manova(df, dataset_id, variables, group, alpha: float = 0.05, **_):
@@ -1574,8 +1551,6 @@ def manova(df, dataset_id, variables, group, alpha: float = 0.05, **_):
                       title=f"First two dependent variables by {group}")
     blocks.append(figure("Scatter of first two DVs", fig))
 
-    syntax = (f"GLM {' '.join(variables)} BY {group} "
-              f"/METHOD=SSTYPE(3) /CRITERIA=ALPHA({alpha}).")
     steps = [
         step(1, "State the hypotheses",
              r"H_0: \boldsymbol{\mu}_1 = \cdots = \boldsymbol{\mu}_k \quad \text{vs} \quad "
@@ -1598,7 +1573,7 @@ def manova(df, dataset_id, variables, group, alpha: float = 0.05, **_):
     else:
         steps.append(step(7, "Decision",
                           rf"p = {p_val:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0."))
-    return result("manova", "MANOVA", blocks, dataset_id=dataset_id, syntax=syntax, steps=steps)
+    return result("manova", "MANOVA", blocks, dataset_id=dataset_id, steps=steps)
 
 
 def tost_equivalence(df, dataset_id, dv, group, group1=None, group2=None,
@@ -1689,8 +1664,6 @@ def tost_equivalence(df, dataset_id, dv, group, group1=None, group2=None,
                       title="Equivalence bounds and 90% CI", margin=dict(t=40, b=10))
     blocks.append(figure("Equivalence plot", fig))
 
-    syntax = (f"T-TEST GROUPS={group}({g1_val} {g2_val}) /VARIABLES={dv} "
-              f"/CRITERIA=CI(90) /TOST=({-delta:g},{delta:g}).")
     steps = [
         step(1, "State the hypotheses",
              r"H_0: |\mu_1 - \mu_2| \geq \Delta \quad \text{vs} \quad H_1: |\mu_1 - \mu_2| < \Delta"),
@@ -1715,7 +1688,7 @@ def tost_equivalence(df, dataset_id, dv, group, group1=None, group2=None,
         steps.append(step(7, "Decision",
                           rf"CI_{{90}} \not\subset [-\Delta, \Delta] \rightarrow \text{{cannot conclude equivalence}}."))
     return result("tost_equivalence", "Equivalence Test (TOST)", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 def yuen_ttest(df, dataset_id, dv, group, group1=None, group2=None,
@@ -1798,7 +1771,6 @@ def yuen_ttest(df, dataset_id, dv, group, group1=None, group2=None,
                       title="Group distributions with trimmed means")
     blocks.append(figure("Boxplots", fig))
 
-    syntax = f"T-TEST GROUPS={group}({g1_val} {g2_val}) /VARIABLES={dv} /TRIM={trim:g}."
     steps = [
         step(1, "State the hypotheses",
              r"H_0: \mu_t = \mu_t' \quad \text{vs} \quad H_1: \mu_t \neq \mu_t'",
@@ -1826,7 +1798,7 @@ def yuen_ttest(df, dataset_id, dv, group, group1=None, group2=None,
         steps.append(step(8, "Decision",
                           rf"p = {p_y:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0."))
     return result("yuen_ttest", "Yuen's Trimmed t-test", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 def hotelling_t2(df, dataset_id, variables, group, group1=None, group2=None,
@@ -1900,8 +1872,6 @@ def hotelling_t2(df, dataset_id, variables, group, group1=None, group2=None,
                       title="First two variables with group means")
     blocks.append(figure("Scatter", fig))
 
-    syntax = (f"GLM {' '.join(variables)} BY {group} "
-              f"/METHOD=HOTELLING /CRITERIA=ALPHA({alpha}).")
     steps = [
         step(1, "State the hypotheses",
              r"H_0: \boldsymbol{\mu}_1 = \boldsymbol{\mu}_2 \quad \text{vs} \quad "
@@ -1927,7 +1897,7 @@ def hotelling_t2(df, dataset_id, variables, group, group1=None, group2=None,
         steps.append(step(7, "Decision",
                           rf"p = {p_val:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0."))
     return result("hotelling_t2", "Hotelling's T-Squared", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 # =========================
@@ -2001,8 +1971,6 @@ def prediction_interval(df, dataset_id, dv, predictor, alpha: float = 0.05, **_)
                       xaxis_title=predictor, yaxis_title=dv,
                       title=f"Prediction Interval ({(1-alpha):.0%})")
     blocks.append(figure("Prediction intervals", fig))
-    syntax = (f"REGRESSION /VARIABLES={dv} /DEPENDENT={predictor} "
-              f"/PREDICTION /CRITERIA=CI({(1-alpha)*100:.0f}).")
     steps = [
         step(1, "Fit the linear regression model",
              r"y_i = \beta_0 + \beta_1 x_i + \varepsilon_i"),
@@ -2021,7 +1989,7 @@ def prediction_interval(df, dataset_id, dv, predictor, alpha: float = 0.05, **_)
              rf"R^2 = 1 - \frac{{SS_{{res}}}}{{SS_{{tot}}}} = {r2:.4f}"),
     ]
     return result("prediction_interval", "Prediction Interval", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 # =========================
@@ -2113,8 +2081,6 @@ def non_inferiority(df, dataset_id, dv, group, group1=None, group2=None,
                       title="Non-inferiority bounds and CI", margin=dict(t=40, b=10))
     blocks.append(figure("Non-inferiority plot", fig))
 
-    syntax = (f"T-TEST GROUPS={group}({g1_val} {g2_val}) /VARIABLES={dv} "
-              f"/NONINFERIORITY=MARGIN({margin}).")
     steps = [
         step(1, "State the hypotheses",
              r"H_0: \mu_1 - \mu_2 \leq -\delta \quad \text{vs} \quad H_1: \mu_1 - \mu_2 > -\delta"),
@@ -2140,4 +2106,4 @@ def non_inferiority(df, dataset_id, dv, group, group1=None, group2=None,
         steps.append(step(8, "Decision",
                           rf"CI_{{lower}} = {ci_low:.4f} \leq -\delta = {-margin:g} \rightarrow \text{{non-inferiority not concluded}}."))
     return result("non_inferiority", "Non-Inferiority Test", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)

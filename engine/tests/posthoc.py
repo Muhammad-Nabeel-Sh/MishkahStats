@@ -536,7 +536,7 @@ def run_posthoc(method: str, groups: list[np.ndarray], labels: list[str],
     else:
         blocks.append(info("No pairwise comparison is significant after adjustment (α = 0.05)."))
 
-    return result(test_id, title, blocks, dataset_id=dataset_id, syntax=syntax)
+    return result(test_id, title, blocks, dataset_id=dataset_id)
 
 
 def posthoc_between(df, dataset_id, dv, group, method: str = "tukey_hsd",
@@ -556,10 +556,9 @@ def posthoc_between(df, dataset_id, dv, group, method: str = "tukey_hsd",
         raise ValueError(
             f"Method '{method}' ({entry['context']}) is not for between-group data; "
             "use the repeated-measures post-hoc test instead.")
-    syntax = f"POSTHOC {method.upper()} /VARIABLES={dv} BY {group} /ALPHA={alpha}."
     return run_posthoc(method, groups, [str(l) for l in levels],
                        alpha=alpha, dataset_id=dataset_id, test_id="posthoc",
-                       title="Post-hoc Tests (Between Groups)", syntax=syntax)
+                       title="Post-hoc Tests (Between Groups)")
 
 
 def posthoc_repeated(df, dataset_id, variables, method: str = "pairwise_paired",
@@ -580,7 +579,6 @@ def posthoc_repeated(df, dataset_id, variables, method: str = "pairwise_paired",
         raise ValueError(
             f"Method '{method}' ({entry['context']}) is not for repeated-measures data; "
             "use the between-group post-hoc test instead.")
-    syntax = f"POSTHOC {method.upper()} /VARIABLES={' '.join(variables)} /ALPHA={alpha}."
     return run_posthoc(method, groups, [str(c) for c in variables],
                        alpha=alpha, dataset_id=dataset_id, test_id="posthoc_repeated",
-                       title="Post-hoc Tests (Repeated Measures)", syntax=syntax)
+                       title="Post-hoc Tests (Repeated Measures)")

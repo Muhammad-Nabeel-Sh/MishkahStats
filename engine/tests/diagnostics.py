@@ -108,7 +108,6 @@ def shapiro_wilk(df, dataset_id, dv, alpha: float = 0.05, **_):
                     f"Fail to reject H₀ — no evidence against normality (α = {alpha})."))
     blocks.append(figure("Histogram", _hist_with_normal(x)))
     blocks.append(figure("Q-Q plot", _qq_plot(x)))
-    syntax = f"EXAMINE VARIABLES={dv} /PLOT NPPLOT /STATISTICS NORMALITY."
     steps = [
         step(1, "State the hypotheses",
              r"H_0: \text{the data are normally distributed} \quad \text{vs} \quad H_1: \text{they are not}"),
@@ -123,7 +122,7 @@ def shapiro_wilk(df, dataset_id, dv, alpha: float = 0.05, **_):
               else rf"p = {p:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0.")),
     ]
     return result("shapiro_wilk", "Shapiro-Wilk Test", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 def ks_normality(df, dataset_id, dv, alpha: float = 0.05, **_):
@@ -158,7 +157,6 @@ def ks_normality(df, dataset_id, dv, alpha: float = 0.05, **_):
                       xaxis_title="Value", yaxis_title="Cumulative probability",
                       title="ECDF vs normal CDF")
     blocks.append(figure("ECDF comparison", fig))
-    syntax = f"EXAMINE VARIABLES={dv} /PLOT NPPLOT /STATISTICS KS."
     steps = [
         step(1, "State the hypotheses",
              r"H_0: \text{the data follow a normal distribution} \quad \text{vs} \quad H_1: \text{they do not}"),
@@ -175,7 +173,7 @@ def ks_normality(df, dataset_id, dv, alpha: float = 0.05, **_):
               else rf"p = {p:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0.")),
     ]
     return result("ks_normality", "Kolmogorov-Smirnov Normality Test", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 def anderson_darling(df, dataset_id, dv, alpha: float = 0.05, **_):
@@ -203,7 +201,6 @@ def anderson_darling(df, dataset_id, dv, alpha: float = 0.05, **_):
             f"A² = {res.statistic:.4f} — no departure from normality detected (α = 1%)."))
     blocks.append(figure("Histogram", _hist_with_normal(x)))
     blocks.append(figure("Q-Q plot", _qq_plot(x)))
-    syntax = f"EXAMINE VARIABLES={dv} /PLOT NPPLOT /STATISTICS AD."
     steps = [
         step(1, "State the hypotheses",
              r"H_0: \text{the data are normally distributed} \quad \text{vs} \quad H_1: \text{they are not}"),
@@ -220,7 +217,7 @@ def anderson_darling(df, dataset_id, dv, alpha: float = 0.05, **_):
               rf"A^2 = {res.statistic:.5f} \text{{ lies within all critical values }} \rightarrow \text{{fail to reject }} H_0.")),
     ]
     return result("anderson_darling", "Anderson-Darling Normality Test", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 def jarque_bera(df, dataset_id, dv, alpha: float = 0.05, **_):
@@ -240,7 +237,6 @@ def jarque_bera(df, dataset_id, dv, alpha: float = 0.05, **_):
                     f"Reject H₀ — skewness/kurtosis depart from normal (p < {alpha}).",
                     f"Fail to reject H₀ — skewness and kurtosis match a normal distribution (α = {alpha})."))
     blocks.append(figure("Histogram", _hist_with_normal(x)))
-    syntax = f"EXAMINE VARIABLES={dv} /STATISTICS JB."
     steps = [
         step(1, "State the hypotheses",
              r"H_0: g_1 = 0 \text{ and } g_2 = 0 \quad \text{vs} \quad H_1: \text{the distribution is not normal}"),
@@ -256,7 +252,7 @@ def jarque_bera(df, dataset_id, dv, alpha: float = 0.05, **_):
               else rf"p = {p:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0.")),
     ]
     return result("jarque_bera", "Jarque-Bera Normality Test", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 def dagostino(df, dataset_id, dv, alpha: float = 0.05, **_):
@@ -272,7 +268,6 @@ def dagostino(df, dataset_id, dv, alpha: float = 0.05, **_):
                     f"Reject H₀ — data are not normal (p < {alpha}).",
                     f"Fail to reject H₀ — no evidence against normality (α = {alpha})."))
     blocks.append(figure("Histogram", _hist_with_normal(x)))
-    syntax = f"EXAMINE VARIABLES={dv} /STATISTICS DAGOSTINO."
     steps = [
         step(1, "State the hypotheses",
              r"H_0: \text{skewness} = 0 \text{ and kurtosis} = 3 \quad \text{vs} \quad H_1: \text{the distribution is not normal}"),
@@ -288,7 +283,7 @@ def dagostino(df, dataset_id, dv, alpha: float = 0.05, **_):
               else rf"p = {p:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0.")),
     ]
     return result("dagostino", "D'Agostino-Pearson Normality Test", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 # =========================
@@ -317,7 +312,6 @@ def levene_test(df, dataset_id, dv, group, alpha: float = 0.05, **_):
     fig.update_layout(template="plotly_dark", height=400, yaxis_title=dv,
                       title="Group boxplots")
     blocks.append(figure("Boxplots", fig))
-    syntax = f"EXAMINE VARIABLES={dv} BY {group} /STATISTICS LEVENE."
     steps = [
         step(1, "State the hypotheses",
              r"H_0: \sigma_1^2 = \sigma_2^2 = \dots = \sigma_k^2 \quad \text{vs} \quad H_1: \text{not all variances are equal}"),
@@ -337,7 +331,7 @@ def levene_test(df, dataset_id, dv, group, alpha: float = 0.05, **_):
               else rf"p = {p:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0.")),
     ]
     return result("levene_test", "Levene's Test (Homogeneity of Variance)", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 def bartlett_test(df, dataset_id, dv, group, alpha: float = 0.05, **_):
@@ -354,7 +348,6 @@ def bartlett_test(df, dataset_id, dv, group, alpha: float = 0.05, **_):
                     f"Reject H₀ — variances differ (p < {alpha}).",
                     f"Fail to reject H₀ — variances are homogeneous (α = {alpha})."))
     blocks.append(info("Bartlett's test is sensitive to non-normality; prefer Levene's."))
-    syntax = f"EXAMINE VARIABLES={dv} BY {group} /STATISTICS BARTLETT."
     steps = [
         step(1, "State the hypotheses",
              r"H_0: \sigma_1^2 = \sigma_2^2 = \dots = \sigma_k^2 \quad \text{vs} \quad H_1: \text{not all variances are equal}"),
@@ -376,7 +369,7 @@ def bartlett_test(df, dataset_id, dv, group, alpha: float = 0.05, **_):
              subresult="Bartlett's test is sensitive to non-normality; prefer Levene's."),
     ]
     return result("bartlett_test", "Bartlett's Test (Homogeneity of Variance)", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 def fligner_killeen(df, dataset_id, dv, group, alpha: float = 0.05, **_):
@@ -392,7 +385,6 @@ def fligner_killeen(df, dataset_id, dv, group, alpha: float = 0.05, **_):
                     f"Reject H₀ — variances differ (p < {alpha}).",
                     f"Fail to reject H₀ — variances are homogeneous (α = {alpha})."))
     blocks.append(info("Rank-based test; robust to non-normal distributions."))
-    syntax = f"EXAMINE VARIABLES={dv} BY {group} /STATISTICS FLIGNER."
     steps = [
         step(1, "State the hypotheses",
              r"H_0: \sigma_1^2 = \sigma_2^2 = \dots = \sigma_k^2 \quad \text{vs} \quad H_1: \text{not all variances are equal}"),
@@ -408,7 +400,7 @@ def fligner_killeen(df, dataset_id, dv, group, alpha: float = 0.05, **_):
              subresult="Rank-based test; robust to non-normal distributions."),
     ]
     return result("fligner_killeen", "Fligner-Killeen Test (Homogeneity of Variance)",
-                  blocks, dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  blocks, dataset_id=dataset_id, steps=steps)
 
 
 def brown_forsythe(df, dataset_id, dv, group, alpha: float = 0.05, **_):
@@ -424,7 +416,6 @@ def brown_forsythe(df, dataset_id, dv, group, alpha: float = 0.05, **_):
                     f"Reject H₀ — variances differ (p < {alpha}).",
                     f"Fail to reject H₀ — variances are homogeneous (α = {alpha})."))
     blocks.append(info("Levene's test using the median — robust to skew and outliers."))
-    syntax = f"EXAMINE VARIABLES={dv} BY {group} /STATISTICS BF."
     steps = [
         step(1, "State the hypotheses",
              r"H_0: \sigma_1^2 = \sigma_2^2 = \dots = \sigma_k^2 \quad \text{vs} \quad H_1: \text{not all variances are equal}"),
@@ -441,7 +432,7 @@ def brown_forsythe(df, dataset_id, dv, group, alpha: float = 0.05, **_):
              subresult="Robust to skew and outliers."),
     ]
     return result("brown_forsythe", "Brown-Forsythe Test (Homogeneity of Variance)",
-                  blocks, dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  blocks, dataset_id=dataset_id, steps=steps)
 
 
 def cochran_c(df, dataset_id, dv, group, alpha: float = 0.05, **_):
@@ -468,7 +459,6 @@ def cochran_c(df, dataset_id, dv, group, alpha: float = 0.05, **_):
     fig.update_layout(template="plotly_dark", height=400, yaxis_title=dv,
                       title="Group boxplots")
     blocks.append(figure("Boxplots", fig))
-    syntax = f"EXAMINE VARIABLES={dv} BY {group} /STATISTICS COCHRAN."
     steps = [
         step(1, "State the hypotheses",
              r"H_0: \sigma_1^2 = \sigma_2^2 = \dots = \sigma_k^2 \quad \text{vs} \quad H_1: \text{one variance is larger than the rest}"),
@@ -484,7 +474,7 @@ def cochran_c(df, dataset_id, dv, group, alpha: float = 0.05, **_):
              rf"C = {c_stat:.5f}. \text{{ Values above }} 1/k = {1.0 / len(groups):.4f} \text{{ indicate one group dominates the variance structure.}}"),
     ]
     return result("cochran_c", "Cochran's C Test (Outlier Variance)", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 # =========================
@@ -550,7 +540,6 @@ def rainbow_test(df, dataset_id, dv, predictor, alpha: float = 0.05, **_):
     fig.update_layout(template="plotly_dark", height=400, xaxis_title=predictor,
                       yaxis_title=dv, title="Rainbow test — linear fit")
     blocks.append(figure("Rainbow plot", fig))
-    syntax = f"REGRESSION /VARIABLES={dv} /DEPENDENT={predictor} /DIAG=RAINBOW."
     steps = [
         step(1, "State the hypotheses",
              r"H_0: \text{the relationship is linear} \quad \text{vs} \quad H_1: \text{the relationship is non-linear}"),
@@ -573,7 +562,7 @@ def rainbow_test(df, dataset_id, dv, predictor, alpha: float = 0.05, **_):
               else r"\text{Insufficient central observations to reach a conclusion.}")),
     ]
     return result("rainbow_test", "Rainbow Test (Linearity)", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 def durbin_watson(df, dataset_id, dv, predictor, alpha: float = 0.05, **_):
@@ -602,7 +591,6 @@ def durbin_watson(df, dataset_id, dv, predictor, alpha: float = 0.05, **_):
                                               line=dict(color="#E45756")))
                          .update_layout(template="plotly_dark", height=380,
                                         xaxis_title="Order", yaxis_title="Residual")))
-    syntax = f"REGRESSION /VARIABLES={dv} /DEPENDENT={predictor} /DIAG=DW."
     steps = [
         step(1, "State the hypotheses",
              r"H_0: \text{the residuals are uncorrelated} \quad \text{vs} \quad H_1: \text{they are autocorrelated}"),
@@ -616,7 +604,7 @@ def durbin_watson(df, dataset_id, dv, predictor, alpha: float = 0.05, **_):
              subresult="d < 1.5 suggests positive autocorrelation; d > 2.5 suggests negative autocorrelation."),
     ]
     return result("durbin_watson", "Durbin-Watson Test (Autocorrelation)", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 def breusch_pagan(df, dataset_id, dv, predictors, alpha: float = 0.05, **_):
@@ -636,7 +624,6 @@ def breusch_pagan(df, dataset_id, dv, predictors, alpha: float = 0.05, **_):
                     f"Fail to reject H₀ — residuals are homoscedastic (α = {alpha})."))
     blocks.append(figure("Residuals vs fitted",
                          _resid_plot(model.fittedvalues, model.resid)))
-    syntax = f"REGRESSION /VARIABLES={dv} /DEPENDENT={' '.join(predictors)} /DIAG=BP."
     steps = [
         step(1, "State the hypotheses",
              r"H_0: \text{the residuals are homoscedastic} \quad \text{vs} \quad H_1: \text{heteroscedasticity is present}"),
@@ -654,7 +641,7 @@ def breusch_pagan(df, dataset_id, dv, predictors, alpha: float = 0.05, **_):
               else rf"p = {lm_p:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0.")),
     ]
     return result("breusch_pagan", "Breusch-Pagan Test (Heteroscedasticity)", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 def white_test(df, dataset_id, dv, predictors, alpha: float = 0.05, **_):
@@ -676,7 +663,6 @@ def white_test(df, dataset_id, dv, predictors, alpha: float = 0.05, **_):
         "Includes squares and cross-products of predictors — also sensitive to misspecification."))
     blocks.append(figure("Residuals vs fitted",
                          _resid_plot(model.fittedvalues, model.resid)))
-    syntax = f"REGRESSION /VARIABLES={dv} /DEPENDENT={' '.join(predictors)} /DIAG=WHITE."
     df_white = (len(predictors) + 1) * (len(predictors) + 2) // 2 - 1
     steps = [
         step(1, "State the hypotheses",
@@ -696,7 +682,7 @@ def white_test(df, dataset_id, dv, predictors, alpha: float = 0.05, **_):
              subresult="Also sensitive to misspecification."),
     ]
     return result("white_test", "White's Test (Heteroscedasticity)", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 # =========================
@@ -742,7 +728,6 @@ def grubbs(df, dataset_id, dv, alpha: float = 0.05, **_):
     fig.update_layout(template="plotly_dark", height=380, xaxis_title="Index",
                       yaxis_title=dv, title="Data with outlier candidate highlighted")
     blocks.append(figure("Outlier plot", fig))
-    syntax = f"EXAMINE VARIABLES={dv} /STATISTICS GRUBBS."
     steps = [
         step(1, "State the hypotheses",
              r"H_0: \text{there are no outliers} \quad \text{vs} \quad H_1: \text{there is exactly one outlier}"),
@@ -761,7 +746,7 @@ def grubbs(df, dataset_id, dv, alpha: float = 0.05, **_):
               rf"G = {g_stat:.5f} \leq G_{{crit}} = {g_crit:.5f} \rightarrow \text{{no outlier detected.}}")),
     ]
     return result("grubbs", "Grubbs' Test (Outlier Detection)", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 def rosner(df, dataset_id, dv, max_outliers: int = 3, alpha: float = 0.05, **_):
@@ -799,7 +784,6 @@ def rosner(df, dataset_id, dv, max_outliers: int = 3, alpha: float = 0.05, **_):
         warning(f"{n_sig} outlier(s) detected out of {len(rows)} iterations.")
         if n_sig > 0 else
         success(f"No outliers detected in {len(rows)} iterations."))
-    syntax = f"EXAMINE VARIABLES={dv} /STATISTICS ROSNER({max_outliers})."
     steps = [
         step(1, "State the hypotheses",
              r"H_0: \text{there are no outliers} \quad \text{vs} \quad H_1: \text{there are up to } k \text{ outliers}"),
@@ -817,7 +801,7 @@ def rosner(df, dataset_id, dv, max_outliers: int = 3, alpha: float = 0.05, **_):
               rf"\text{{No outliers detected in }} {len(rows)} \text{{ iterations.}}")),
     ]
     return result("rosner", "Rosner's Test (Multiple Outlier Detection)", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 def mahalanobis(df, dataset_id, variables, alpha: float = 0.05, **_):
@@ -876,7 +860,6 @@ def mahalanobis(df, dataset_id, variables, alpha: float = 0.05, **_):
                        xaxis_title=variables[0], yaxis_title=variables[1],
                        title="First two variables with outliers highlighted")
     blocks.append(figure("Scatter", fig2))
-    syntax = f"EXAMINE VARIABLES={' '.join(variables)} /STATISTICS MAHALANOBIS."
     steps = [
         step(1, "State the hypotheses",
              r"H_0: \text{the observation is not a multivariate outlier} \quad \text{vs} \quad H_1: \text{it is}",
@@ -894,7 +877,7 @@ def mahalanobis(df, dataset_id, variables, alpha: float = 0.05, **_):
               rf"\text{{No multivariate outliers detected out of }} {n}.")),
     ]
     return result("mahalanobis", "Mahalanobis Distance (Multivariate Outliers)", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 def iqr_outliers(df, dataset_id, dv, alpha: float = 0.05, **_):
@@ -938,7 +921,6 @@ def iqr_outliers(df, dataset_id, dv, alpha: float = 0.05, **_):
     fig.update_layout(template="plotly_dark", height=400, xaxis_title="Row",
                       yaxis_title=dv, title="IQR fences")
     blocks.append(figure("Outlier plot", fig))
-    syntax = f"EXAMINE VARIABLES={dv} /STATISTICS IQR."
     steps = [
         step(1, "Compute the quartiles and the interquartile range",
              r"Q_1 = P_{25}, \qquad Q_3 = P_{75}, \qquad IQR = Q_3 - Q_1",
@@ -956,7 +938,7 @@ def iqr_outliers(df, dataset_id, dv, alpha: float = 0.05, **_):
               if n_out else r"\text{No outliers detected by the IQR rule.}")),
     ]
     return result("iqr_outliers", "IQR Method (Outlier Detection)", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 # =========================
@@ -1002,7 +984,6 @@ def vif(df, dataset_id, predictors, alpha: float = 0.05, **_):
     fig.update_layout(template="plotly_dark", height=420,
                       title="Predictor correlation matrix")
     blocks.append(figure("Correlation matrix", fig))
-    syntax = f"REGRESSION /DEPENDENT={' '.join(predictors)} /DIAG=VIF."
     steps = [
         step(1, "State the hypotheses",
              r"H_0: \text{the predictors are not collinear} \quad \text{vs} \quad H_1: \text{collinearity is present}"),
@@ -1019,7 +1000,7 @@ def vif(df, dataset_id, predictors, alpha: float = 0.05, **_):
                r"\text{No concerning multicollinearity detected.}"))),
     ]
     return result("vif", "Variance Inflation Factor (Multicollinearity)", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 def condition_index(df, dataset_id, predictors, alpha: float = 0.05, **_):
@@ -1049,7 +1030,6 @@ def condition_index(df, dataset_id, predictors, alpha: float = 0.05, **_):
         blocks.append(info("Moderate multicollinearity (condition number > 30)."))
     else:
         blocks.append(success("No concerning multicollinearity (condition number ≤ 30)."))
-    syntax = f"REGRESSION /DEPENDENT={' '.join(predictors)} /DIAG=CI."
     steps = [
         step(1, "State the hypotheses",
              r"H_0: \text{the predictors are not collinear} \quad \text{vs} \quad H_1: \text{collinearity is present}"),
@@ -1070,7 +1050,7 @@ def condition_index(df, dataset_id, predictors, alpha: float = 0.05, **_):
                r"\kappa \leq 30 \rightarrow \text{no concerning multicollinearity.}"))),
     ]
     return result("condition_index", "Condition Index (Multicollinearity)", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 # =========================
@@ -1108,7 +1088,6 @@ def cooks_distance(df, dataset_id, dv, predictors, alpha: float = 0.05, **_):
     fig.update_layout(template="plotly_dark", height=380, xaxis_title="Row",
                       yaxis_title="Cook's distance")
     blocks.append(figure("Cook's distance", fig))
-    syntax = f"REGRESSION /VARIABLES={dv} /DEPENDENT={' '.join(predictors)} /DIAG=COOK."
     steps = [
         step(1, "State the hypotheses",
              r"H_0: \text{no observation is influential} \quad \text{vs} \quad H_1: \text{at least one is}"),
@@ -1127,7 +1106,7 @@ def cooks_distance(df, dataset_id, dv, predictors, alpha: float = 0.05, **_):
               r"\text{No observation exceeds } 4/n \rightarrow \text{no influential points.}")),
     ]
     return result("cooks_distance", "Cook's Distance (Influential Points)", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 def dffits(df, dataset_id, dv, predictors, alpha: float = 0.05, **_):
@@ -1161,7 +1140,6 @@ def dffits(df, dataset_id, dv, predictors, alpha: float = 0.05, **_):
     fig.update_layout(template="plotly_dark", height=380, xaxis_title="Row",
                       yaxis_title="DFFITS")
     blocks.append(figure("DFFITS", fig))
-    syntax = f"REGRESSION /VARIABLES={dv} /DEPENDENT={' '.join(predictors)} /DIAG=DFFITS."
     steps = [
         step(1, "State the hypotheses",
              r"H_0: \text{no observation is influential} \quad \text{vs} \quad H_1: \text{at least one is}"),
@@ -1180,7 +1158,7 @@ def dffits(df, dataset_id, dv, predictors, alpha: float = 0.05, **_):
               r"\text{No observation exceeds the threshold } \rightarrow \text{no influential points.}")),
     ]
     return result("dffits", "DFFITS (Influential Points)", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 def leverage(df, dataset_id, dv, predictors, alpha: float = 0.05, **_):
@@ -1214,7 +1192,6 @@ def leverage(df, dataset_id, dv, predictors, alpha: float = 0.05, **_):
     fig.update_layout(template="plotly_dark", height=380, xaxis_title="Row",
                       yaxis_title="Leverage (hat value)")
     blocks.append(figure("Leverage", fig))
-    syntax = f"REGRESSION /VARIABLES={dv} /DEPENDENT={' '.join(predictors)} /DIAG=LEVERAGE."
     steps = [
         step(1, "State the hypotheses",
              r"H_0: \text{no observation has high leverage} \quad \text{vs} \quad H_1: \text{at least one does}"),
@@ -1233,7 +1210,7 @@ def leverage(df, dataset_id, dv, predictors, alpha: float = 0.05, **_):
               r"\text{No observation exceeds } 2k/n \rightarrow \text{no high-leverage points.}")),
     ]
     return result("leverage", "Leverage (Influential Points)", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 # =========================
@@ -1262,7 +1239,6 @@ def chi2_variance(df, dataset_id, dv, sigma0: float = 1.0, alpha: float = 0.05, 
                     f"Reject H₀ — population variance differs from {sigma0**2:.4f} (p < {alpha}).",
                     f"Fail to reject H₀ — variance consistent with {sigma0**2:.4f} (α = {alpha})."))
     blocks.append(figure("Histogram", _hist_with_normal(x)))
-    syntax = f"EXAMINE VARIABLES={dv} /STATISTICS CHISQ({sigma0})."
     steps = [
         step(1, "State the hypotheses",
              rf"H_0: \sigma^2 = \sigma_0^2 = {sigma0**2:.4f} \quad \text{{vs}} \quad H_1: \sigma^2 \neq \sigma_0^2"),
@@ -1280,7 +1256,7 @@ def chi2_variance(df, dataset_id, dv, sigma0: float = 1.0, alpha: float = 0.05, 
               else rf"p = {p:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0.")),
     ]
     return result("chi2_variance", "χ² Test for a Population Variance", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 def reset_test(df, dataset_id, dv, predictors, alpha: float = 0.05, **_):
@@ -1300,7 +1276,6 @@ def reset_test(df, dataset_id, dv, predictors, alpha: float = 0.05, **_):
                     f"Fail to reject H₀ — linear specification is adequate (α = {alpha})."))
     blocks.append(figure("Residuals vs fitted",
                          _resid_plot(model.fittedvalues, model.resid)))
-    syntax = f"REGRESSION /VARIABLES={dv} /DEPENDENT={' '.join(predictors)} /DIAG=RESET."
     steps = [
         step(1, "State the hypotheses",
              r"H_0: \text{the model is correctly specified (linear)} \quad \text{vs} \quad H_1: \text{it is misspecified}"),
@@ -1314,7 +1289,7 @@ def reset_test(df, dataset_id, dv, predictors, alpha: float = 0.05, **_):
               else rf"p = {res.pvalue:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0 \text{{ (linear model adequate).}}")),
     ]
     return result("reset_test", "Ramsey RESET Test", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 def breusch_godfrey(df, dataset_id, dv, predictors, lags: int = 2,
@@ -1334,7 +1309,6 @@ def breusch_godfrey(df, dataset_id, dv, predictors, lags: int = 2,
         _conclusion(lm_p, alpha,
                     f"Reject H₀ — serial correlation present up to lag {lags} (p < {alpha}).",
                     f"Fail to reject H₀ — no serial correlation up to lag {lags} (α = {alpha})."))
-    syntax = f"REGRESSION /VARIABLES={dv} /DEPENDENT={' '.join(predictors)} /DIAG=BG({lags})."
     steps = [
         step(1, "State the hypotheses",
              rf"H_0: \text{{no serial correlation}} \quad \text{{vs}} \quad H_1: \text{{serial correlation up to lag }} {lags}"),
@@ -1350,7 +1324,7 @@ def breusch_godfrey(df, dataset_id, dv, predictors, lags: int = 2,
               else rf"p = {lm_p:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0.")),
     ]
     return result("breusch_godfrey", "Breusch-Godfrey Test (Serial Correlation)", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 def chow_test(df, dataset_id, dv, predictor, break_frac: float = 0.5,
@@ -1395,7 +1369,6 @@ def chow_test(df, dataset_id, dv, predictor, break_frac: float = 0.5,
     fig.update_layout(template="plotly_dark", height=380, xaxis_title="Row",
                       yaxis_title=dv, title="Chow test — break point")
     blocks.append(figure("Break point", fig))
-    syntax = f"REGRESSION /VARIABLES={dv} /DEPENDENT={predictor} /DIAG=CHOW({break_frac})."
     steps = [
         step(1, "State the hypotheses",
              rf"H_0: \text{{no structural break at row }} {brk} \quad \text{{vs}} \quad H_1: \text{{a break occurs there}}"),
@@ -1414,7 +1387,7 @@ def chow_test(df, dataset_id, dv, predictor, break_frac: float = 0.5,
               else rf"p = {p:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0 \text{{ (no break).}}")),
     ]
     return result("chow_test", "Chow Test (Structural Break)", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 def mardia(df, dataset_id, variables, alpha: float = 0.05, **_):
@@ -1452,7 +1425,6 @@ def mardia(df, dataset_id, variables, alpha: float = 0.05, **_):
         blocks.append(warning("Evidence against multivariate normality."))
     else:
         blocks.append(success("No departure from multivariate normality detected."))
-    syntax = f"EXAMINE VARIABLES={' '.join(variables)} /STATISTICS MARDIA."
     steps = [
         step(1, "State the hypotheses",
              r"H_0: \text{the data follow a multivariate normal distribution} \quad \text{vs} \quad H_1: \text{they do not}"),
@@ -1471,7 +1443,7 @@ def mardia(df, dataset_id, variables, alpha: float = 0.05, **_):
               r"\text{Neither component rejects normality} \rightarrow \text{no departure from multivariate normality.}")),
     ]
     return result("mardia", "Mardia's Test (Multivariate Normality)", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 def bartlett_sphericity(df, dataset_id, variables, alpha: float = 0.05, **_):
@@ -1502,7 +1474,6 @@ def bartlett_sphericity(df, dataset_id, variables, alpha: float = 0.05, **_):
                                     text=np.round(R, 2), texttemplate="%{text}"))
     fig.update_layout(template="plotly_dark", height=420, title="Correlation matrix")
     blocks.append(figure("Correlation matrix", fig))
-    syntax = f"FACTOR /VARIABLES={' '.join(variables)} /DIAG=SPHERICITY."
     steps = [
         step(1, "State the hypotheses",
              r"H_0: R = I \text{ (the variables are uncorrelated)} \quad \text{vs} \quad H_1: R \neq I"),
@@ -1518,7 +1489,7 @@ def bartlett_sphericity(df, dataset_id, variables, alpha: float = 0.05, **_):
               else rf"p = {p_val:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0.")),
     ]
     return result("bartlett_sphericity", "Bartlett's Test of Sphericity", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 def ljung_box(df, dataset_id, dv, lags: int = 10, alpha: float = 0.05, **_):
@@ -1543,7 +1514,6 @@ def ljung_box(df, dataset_id, dv, lags: int = 10, alpha: float = 0.05, **_):
     fig.update_layout(template="plotly_dark", height=380, xaxis_title="Order",
                       yaxis_title=dv, title="Series")
     blocks.append(figure("Series plot", fig))
-    syntax = f"TIMESERIES /VARIABLES={dv} /DIAG=LJUNGBOX({lags})."
     steps = [
         step(1, "State the hypotheses",
              rf"H_0: \rho_1 = \dots = \rho_{{{lags}}} = 0 \quad \text{{vs}} \quad H_1: \text{{some autocorrelation is non-zero}}"),
@@ -1559,7 +1529,7 @@ def ljung_box(df, dataset_id, dv, lags: int = 10, alpha: float = 0.05, **_):
               else rf"p = {float(lb['lb_pvalue'].iloc[0]):.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0.")),
     ]
     return result("ljung_box", "Ljung-Box Test (Autocorrelation)", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 def von_neumann(df, dataset_id, dv, alpha: float = 0.05, **_):
@@ -1587,7 +1557,6 @@ def von_neumann(df, dataset_id, dv, alpha: float = 0.05, **_):
     fig.update_layout(template="plotly_dark", height=380, xaxis_title="Order",
                       yaxis_title=dv, title="Sequence")
     blocks.append(figure("Sequence plot", fig))
-    syntax = f"TIMESERIES /VARIABLES={dv} /DIAG=VONNEUMANN."
     steps = [
         step(1, "State the hypotheses",
              r"H_0: \text{the sequence is random} \quad \text{vs} \quad H_1: \text{it is not}"),
@@ -1605,7 +1574,7 @@ def von_neumann(df, dataset_id, dv, alpha: float = 0.05, **_):
               else rf"p = {p:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0.")),
     ]
     return result("von_neumann", "von Neumann Ratio Test", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 def kpss(df, dataset_id, dv, alpha: float = 0.05, **_):
@@ -1631,7 +1600,6 @@ def kpss(df, dataset_id, dv, alpha: float = 0.05, **_):
     fig.update_layout(template="plotly_dark", height=380, xaxis_title="Order",
                       yaxis_title=dv, title="Series")
     blocks.append(figure("Series plot", fig))
-    syntax = f"TIMESERIES /VARIABLES={dv} /DIAG=KPSS."
     steps = [
         step(1, "State the hypotheses",
              r"H_0: \text{the series is stationary (level or trend)} \quad \text{vs} \quad H_1: \text{it has a unit root}"),
@@ -1649,7 +1617,7 @@ def kpss(df, dataset_id, dv, alpha: float = 0.05, **_):
               else rf"p = {p:.4f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0 \text{{ (stationary).}}")),
     ]
     return result("kpss", "KPSS Test (Stationarity)", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 def adf(df, dataset_id, dv, alpha: float = 0.05, **_):
@@ -1675,7 +1643,6 @@ def adf(df, dataset_id, dv, alpha: float = 0.05, **_):
     fig.update_layout(template="plotly_dark", height=380, xaxis_title="Order",
                       yaxis_title=dv, title="Series")
     blocks.append(figure("Series plot", fig))
-    syntax = f"TIMESERIES /VARIABLES={dv} /DIAG=ADF."
     steps = [
         step(1, "State the hypotheses",
              r"H_0: \text{the series has a unit root (non-stationary)} \quad \text{vs} \quad H_1: \text{it is stationary}"),
@@ -1694,7 +1661,7 @@ def adf(df, dataset_id, dv, alpha: float = 0.05, **_):
               else rf"p = {res[1]:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0 \text{{ (unit root).}}")),
     ]
     return result("adf", "Augmented Dickey-Fuller Test (Unit Root)", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 def pettitt(df, dataset_id, dv, alpha: float = 0.05, **_):
@@ -1726,7 +1693,6 @@ def pettitt(df, dataset_id, dv, alpha: float = 0.05, **_):
     fig.update_layout(template="plotly_dark", height=380, xaxis_title="Order",
                       yaxis_title=dv, title="Series with detected change point")
     blocks.append(figure("Change point", fig))
-    syntax = f"TIMESERIES /VARIABLES={dv} /DIAG=PETTITT."
     steps = [
         step(1, "State the hypotheses",
              r"H_0: \text{the series is homogeneous (no change point)} \quad \text{vs} \quad H_1: \text{a change point exists}"),
@@ -1741,7 +1707,7 @@ def pettitt(df, dataset_id, dv, alpha: float = 0.05, **_):
               else rf"p = {p_val:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0.")),
     ]
     return result("pettitt", "Pettitt Test (Change Point)", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 def transformation_explorer(df, dataset_id, dv, alpha: float = 0.05, **_):
@@ -1786,7 +1752,6 @@ def transformation_explorer(df, dataset_id, dv, alpha: float = 0.05, **_):
     fig.update_layout(template="plotly_dark", height=380,
                       title=f"{method} transform (λ = {lmbda:.3f})")
     blocks.append(figure("Transformed distribution", fig))
-    syntax = f"EXAMINE VARIABLES={dv} /TRANSFORM={method}."
     steps = [
         step(1, "Select the transformation family",
              (r"\text{All values positive} \rightarrow \text{Box-Cox}" if positive
@@ -1808,7 +1773,7 @@ def transformation_explorer(df, dataset_id, dv, alpha: float = 0.05, **_):
               r"|\text{skew}| \text{ does not improve } \rightarrow \text{ keep the original scale.}")),
     ]
     return result("transformation_explorer", "Data Transformation Explorer", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 # =========================
@@ -1847,7 +1812,6 @@ def tolerance(df, dataset_id, predictors, alpha: float = 0.05, **_):
             f"{n_low} predictor(s) have tolerance < 0.2 (VIF > 5), indicating multicollinearity."))
     else:
         blocks.append(success("All predictors have acceptable tolerance values (≥ 0.2)."))
-    syntax = f"REGRESSION /DEPENDENT={' '.join(predictors)} /DIAG=TOLERANCE."
     steps = [
         step(1, "State the hypotheses",
              r"H_0: \text{the predictors are not collinear} \quad \text{vs} \quad H_1: \text{collinearity is present}"),
@@ -1865,7 +1829,7 @@ def tolerance(df, dataset_id, predictors, alpha: float = 0.05, **_):
               r"\text{All } T_j \geq 0.2 \rightarrow \text{no concerning multicollinearity.}")),
     ]
     return result("tolerance", "Tolerance (Multicollinearity)", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 # =========================
@@ -1919,7 +1883,6 @@ def dfbetas(df, dataset_id, dv, predictors, alpha: float = 0.05, **_):
     fig.update_layout(template="plotly_dark", height=400, xaxis_title="Row",
                       yaxis_title="DFBETA")
     blocks.append(figure("DFBETAs", fig))
-    syntax = f"REGRESSION /VARIABLES={dv} /DEPENDENT={' '.join(predictors)} /DIAG=DFBETAS."
     steps = [
         step(1, "State the hypotheses",
              r"H_0: \text{no observation is influential on the coefficients} \quad \text{vs} \quad H_1: \text{at least one is}"),
@@ -1938,7 +1901,7 @@ def dfbetas(df, dataset_id, dv, predictors, alpha: float = 0.05, **_):
               r"\text{No value exceeds } 2/\sqrt{n} \rightarrow \text{no influential observations.}")),
     ]
     return result("dfbetas", "DFBETAs (Influential Points)", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 # =========================
@@ -1986,7 +1949,6 @@ def mauchly_sphericity(df, dataset_id, variables, alpha: float = 0.05, **_):
         blocks.append(success(
             f"Sphericity assumed (p = {format_p_value(p_m)}). No correction needed."))
 
-    syntax = f"GLM {' '.join(variables)} /METHOD=SSTYPE(3) /PRINT=SPHERICITY."
     steps = [
         step(1, "State the hypotheses",
              r"H_0: \text{the repeated-measures covariance is spherical} \quad \text{vs} \quad H_1: \text{sphericity is violated}"),
@@ -2004,7 +1966,7 @@ def mauchly_sphericity(df, dataset_id, variables, alpha: float = 0.05, **_):
               else rf"p = {p_m:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0 \text{{ (sphericity assumed).}}")),
     ]
     return result("mauchly_sphericity", "Mauchly's Test of Sphericity", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 # =========================
@@ -2064,7 +2026,6 @@ def robust_outliers_mcd(df, dataset_id, variables, alpha: float = 0.05, **_):
     fig.update_layout(template="plotly_dark", height=380, xaxis_title="Row",
                       yaxis_title="Robust Mahalanobis distance")
     blocks.append(figure("Robust Mahalanobis distances", fig))
-    syntax = f"ROBUST /VARIABLES={' '.join(variables)} /OUTLIER=MCD."
     steps = [
         step(1, "State the hypotheses",
              r"H_0: \text{there are no multivariate outliers} \quad \text{vs} \quad H_1: \text{at least one exists}"),
@@ -2086,4 +2047,4 @@ def robust_outliers_mcd(df, dataset_id, variables, alpha: float = 0.05, **_):
               r"\text{No observation exceeds the threshold } \rightarrow \text{no multivariate outliers.}")),
     ]
     return result("robust_outliers_mcd", "Robust Outlier Detection (MCD)", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)

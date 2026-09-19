@@ -62,6 +62,10 @@ Examples that would error if copied into SPSS:
 
 **Fix**: Either validate strings against real SPSS dialects, or label them "illustrative syntax" in the UI.
 
+> **Resolved (2026).** The analyze Result no longer carries a `syntax` string (field
+> removed from `results.py` and `shared/result.schema.json`); the Output UI block was
+> deleted. The separate data-preparation ops log is unchanged.
+
 ### Strong positives
 
 `registry_details.py` entries (explanation + formula + decision rules + assumptions + example + real-world apps), `solved_examples.py` step-by-step worked examples, and Graph Explorer's 4-box help (Interpretation / When to Use / Associated Tests / Common Mistake) are high-quality educational content.

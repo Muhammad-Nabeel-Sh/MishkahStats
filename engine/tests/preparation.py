@@ -50,7 +50,7 @@ def _apply_prep(
     head = manager.window(dataset_id, limit=8, offset=0)
     if head["total"] and head["rows"]:
         blocks.append(_head_table(head))
-    return result(test_id, title, blocks, dataset_id=dataset_id, syntax=syntax)
+    return result(test_id, title, blocks, dataset_id=dataset_id)
 
 
 def _head_table(head: dict) -> dict:
@@ -407,7 +407,7 @@ def prep_type_convert(manager, dataset_id, **params):
         blocks.append(warning(warn))
     blocks.append(info(f"Dataset now has {meta['n']:,} rows and {len(meta['variables'])} variables."))
     return result("prep_type_convert", "Change Variable Type", blocks,
-                  dataset_id=dataset_id, syntax=syntax)
+                  dataset_id=dataset_id)
 
 
 def prep_compute(manager, dataset_id, **params):
@@ -466,10 +466,6 @@ def prep_aggregate(manager, dataset_id, **params):
     return result(
         "prep_aggregate", "Aggregate (Group Summary)", blocks,
         dataset_id=dataset_id,
-        syntax=f"AGGREGATE {params.get('column')} "
-               f"({params.get('statistic') or 'mean'}) BY "
-               f"{' '.join(params.get('group_by') or [])} "
-               f"INTO {meta['id']}.",
     )
 
 
@@ -505,7 +501,6 @@ def prep_missing_profile(df, dataset_id, columns=None, **_):
             ),
         ],
         dataset_id=dataset_id,
-        syntax=f"MISSING VALUES REPORT {' '.join(cols)}.",
     )
 
 
@@ -549,8 +544,6 @@ def prep_merge(manager, dataset_id, **params):
             info("Switch to the Data page to inspect the merged dataset."),
         ],
         dataset_id=dataset_id,
-        syntax=f"MERGE {dataset_id} WITH {right} (MODE={(params.get('how') or 'append').upper()}) "
-               f"INTO {meta['id']}.",
     )
 
 
@@ -566,7 +559,7 @@ def prep_split_file(manager, dataset_id, **params):
         syntax = "SPLIT FILE OFF."
     blocks.append(info("Explore & Describe reports honor this setting."))
     return result("prep_split_file", "Split File", blocks,
-                  dataset_id=dataset_id, syntax=syntax)
+                  dataset_id=dataset_id)
 
 
 def prep_weight(manager, dataset_id, **params):
@@ -581,7 +574,7 @@ def prep_weight(manager, dataset_id, **params):
         syntax = "WEIGHT OFF."
     blocks.append(info("Explore & Describe reports honor this setting."))
     return result("prep_weight", "Weight Cases", blocks,
-                  dataset_id=dataset_id, syntax=syntax)
+                  dataset_id=dataset_id)
 
 
 # ---------------------------------------------------------------------------

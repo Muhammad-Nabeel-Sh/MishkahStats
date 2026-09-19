@@ -75,7 +75,6 @@ def pearson_correlation(df, dataset_id, x_col, y_col, alpha: float = 0.05, **_):
     blocks.append(figure("Scatter with regression line",
                          _scatter_with_line(x, y, (x_col, y_col),
                                             f"r = {r:.3f}, n = {n}")))
-    syntax = f"CORRELATIONS /VARIABLES={x_col} {y_col} /PRINT=TWOTAIL NOSIG."
     steps = [
         step(1, "State the hypotheses",
              r"H_0: \rho = 0 \quad \text{vs} \quad H_1: \rho \neq 0"),
@@ -94,7 +93,7 @@ def pearson_correlation(df, dataset_id, x_col, y_col, alpha: float = 0.05, **_):
         steps.append(step(5, "Decision",
                           rf"p = {p:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0."))
     return result("pearson_correlation", "Pearson Correlation", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 def spearman_correlation(df, dataset_id, x_col, y_col, alpha: float = 0.05, **_):
@@ -128,7 +127,6 @@ def spearman_correlation(df, dataset_id, x_col, y_col, alpha: float = 0.05, **_)
                       title=f"Spearman ρ = {rho:.3f}")
     blocks.append(figure("Scatter", fig))
 
-    syntax = f"NONPAR CORR /VARIABLES={x_col} {y_col} /PRINT=SPEARMAN TWOTAIL."
     steps = [
         step(1, "State the hypotheses",
              r"H_0: \rho_s = 0 \quad \text{vs} \quad H_1: \rho_s \neq 0"),
@@ -148,7 +146,7 @@ def spearman_correlation(df, dataset_id, x_col, y_col, alpha: float = 0.05, **_)
         steps.append(step(6, "Decision",
                           rf"p = {p:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0."))
     return result("spearman_correlation", "Spearman Rank Correlation", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 def kendall_tau_b(df, dataset_id, x_col, y_col, alpha: float = 0.05, **_):
@@ -191,7 +189,6 @@ def kendall_tau_b(df, dataset_id, x_col, y_col, alpha: float = 0.05, **_):
                       title=f"Kendall's τ-b = {tau:.3f}")
     blocks.append(figure("Scatter", fig))
 
-    syntax = f"NONPAR CORR /VARIABLES={x_col} {y_col} /PRINT=KENDALL TWOTAIL."
     steps = [
         step(1, "State the hypotheses",
              r"H_0: \tau = 0 \quad \text{vs} \quad H_1: \tau \neq 0"),
@@ -211,7 +208,7 @@ def kendall_tau_b(df, dataset_id, x_col, y_col, alpha: float = 0.05, **_):
         steps.append(step(6, "Decision",
                           rf"p = {p:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0."))
     return result("kendall_tau_b", "Kendall's Tau-b", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 def point_biserial(df, dataset_id, dv, group, alpha: float = 0.05, **_):
@@ -276,7 +273,6 @@ def point_biserial(df, dataset_id, dv, group, alpha: float = 0.05, **_):
                       title=f"Point-biserial r = {r_pb:.3f}")
     blocks.append(figure("Boxplots", fig))
 
-    syntax = f"CORRELATIONS /VARIABLES={dv} WITH {group} /PRINT=TWOTAIL."
     steps = [
         step(1, "State the hypotheses",
              r"H_0: r_{pb} = 0 \quad \text{vs} \quad H_1: r_{pb} \neq 0"),
@@ -298,7 +294,7 @@ def point_biserial(df, dataset_id, dv, group, alpha: float = 0.05, **_):
         steps.append(step(7, "Decision",
                           rf"p = {p:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0."))
     return result("point_biserial", "Point-Biserial Correlation", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 def _require_binary(y, name):
@@ -401,7 +397,6 @@ def logistic_regression(df, dataset_id, dv, predictor, alpha: float = 0.05, **_)
                       yaxis_title="Probability", yaxis=dict(range=[-0.05, 1.05]))
     blocks.append(figure("Sigmoid fit", fig))
 
-    syntax = f"LOGISTIC REGRESSION VARIABLES {dv} WITH {predictor}."
     steps = [
         step(1, "State the hypotheses",
              r"H_0: \beta_1 = 0 \quad \text{vs} \quad H_1: \beta_1 \neq 0"),
@@ -425,7 +420,7 @@ def logistic_regression(df, dataset_id, dv, predictor, alpha: float = 0.05, **_)
         steps.append(step(7, "Decision",
                           rf"p = {p_wald:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0."))
     return result("logistic_regression", "Logistic Regression", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 def simple_linear_regression(df, dataset_id, dv, predictor, alpha: float = 0.05, **_):
@@ -494,7 +489,6 @@ def simple_linear_regression(df, dataset_id, dv, predictor, alpha: float = 0.05,
                        title="Residuals vs fitted")
     blocks.append(figure("Residual plot", fig2))
 
-    syntax = f"REGRESSION /VARIABLES={dv} /DEPENDENT={predictor} /STATISTICS COEFF R ANOVA."
     t_slope = slope / se_slope if se_slope > 0 else np.nan
     steps = [
         step(1, "State the hypotheses",
@@ -519,7 +513,7 @@ def simple_linear_regression(df, dataset_id, dv, predictor, alpha: float = 0.05,
     steps.append(step(8, "Coefficient of determination",
                       rf"R^2 = {r2:.4f}"))
     return result("simple_linear_regression", "Simple Linear Regression", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 def multiple_linear_regression(df, dataset_id, dv, predictors, alpha: float = 0.05, **_):
@@ -575,8 +569,6 @@ def multiple_linear_regression(df, dataset_id, dv, predictors, alpha: float = 0.
                       title="Residuals vs fitted")
     blocks.append(figure("Residual plot", fig))
 
-    syntax = (f"REGRESSION /VARIABLES={dv} /DEPENDENT={' '.join(predictors)} "
-              f"/STATISTICS COEFF R ANOVA.")
     eq_terms = " + ".join(
         f"({model.params[i + 1]:.4f}){p}" for i, p in enumerate(predictors))
     steps = [
@@ -609,7 +601,7 @@ def multiple_linear_regression(df, dataset_id, dv, predictors, alpha: float = 0.
                           rf"F\ p = {model.f_pvalue:.6f} \geq \alpha = {alpha} "
                           rf"\rightarrow \text{{fail to reject }} H_0."))
     return result("multiple_linear_regression", "Multiple Linear Regression", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 def multinomial_logistic(df, dataset_id, dv, predictor, alpha: float = 0.05, **_):
@@ -654,7 +646,6 @@ def multinomial_logistic(df, dataset_id, dv, predictor, alpha: float = 0.05, **_
                       yaxis_title="Class probability", yaxis=dict(range=[0, 1]))
     blocks.append(figure("Predicted class probabilities", fig))
 
-    syntax = f"NOMREG {dv} WITH {predictor}."
     steps = [
         step(1, "State the hypotheses",
              r"H_0: \beta_j = 0 \text{ for all categories} \quad \text{vs} \quad "
@@ -676,7 +667,7 @@ def multinomial_logistic(df, dataset_id, dv, predictor, alpha: float = 0.05, **_
                        "the predictor."),
     ]
     return result("multinomial_logistic", "Multinomial Logistic Regression", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 def ordinal_logistic(df, dataset_id, dv, predictor, alpha: float = 0.05, **_):
@@ -718,7 +709,6 @@ def ordinal_logistic(df, dataset_id, dv, predictor, alpha: float = 0.05, **_):
                       yaxis_title="Cumulative probability", yaxis=dict(range=[0, 1]))
     blocks.append(figure("Cumulative probability curves", fig))
 
-    syntax = f"PLUM {dv} WITH {predictor} /LINK=LOGIT."
     p_beta = res.pvalues.get("x", np.nan)
     se_beta = res.bse.get("x", np.nan)
     steps = [
@@ -742,7 +732,7 @@ def ordinal_logistic(df, dataset_id, dv, predictor, alpha: float = 0.05, **_):
         steps.append(step(7, "Decision",
                           rf"p = {p_beta:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0."))
     return result("ordinal_logistic", "Ordinal Logistic Regression", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 def poisson_regression(df, dataset_id, dv, predictor, alpha: float = 0.05, **_):
@@ -791,7 +781,6 @@ def poisson_regression(df, dataset_id, dv, predictor, alpha: float = 0.05, **_):
                       yaxis_title=dv)
     blocks.append(figure("Observed vs fitted counts", fig))
 
-    syntax = f"GENLIN {dv} WITH {predictor} /DISTRIBUTION=POISSON LINK=LOG."
     steps = [
         step(1, "State the hypotheses",
              r"H_0: \beta_1 = 0 \quad \text{vs} \quad H_1: \beta_1 \neq 0"),
@@ -816,7 +805,7 @@ def poisson_regression(df, dataset_id, dv, predictor, alpha: float = 0.05, **_):
                           rf"p = {model.pvalues[1]:.6f} \geq \alpha = {alpha} "
                           rf"\rightarrow \text{{fail to reject }} H_0."))
     return result("poisson_regression", "Poisson Regression", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 def negative_binomial_regression(df, dataset_id, dv, predictor,
@@ -868,8 +857,6 @@ def negative_binomial_regression(df, dataset_id, dv, predictor,
                       yaxis_title=dv)
     blocks.append(figure("Observed vs fitted counts", fig))
 
-    syntax = (f"GENLIN {dv} WITH {predictor} "
-              f"/DISTRIBUTION=NEGBIN LINK=LOG.")
     steps = [
         step(1, "State the hypotheses",
              r"H_0: \beta_1 = 0 \quad \text{vs} \quad H_1: \beta_1 \neq 0"),
@@ -896,7 +883,7 @@ def negative_binomial_regression(df, dataset_id, dv, predictor,
                           rf"p = {model.pvalues[1]:.6f} \geq \alpha = {alpha} "
                           rf"\rightarrow \text{{fail to reject }} H_0."))
     return result("negative_binomial_regression", "Negative Binomial Regression", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 def cox_regression(df, dataset_id, time_col, event_col, predictor,
@@ -960,7 +947,6 @@ def cox_regression(df, dataset_id, time_col, event_col, predictor,
                       title="Predicted survival by predictor level")
     blocks.append(figure("Survival curves", fig))
 
-    syntax = f"COXREG {time_col} /STATUS={event_col}(1) /METHOD=ENTER {predictor}."
     steps = [
         step(1, "State the hypotheses",
              r"H_0: \beta = 0 \quad \text{vs} \quad H_1: \beta \neq 0"),
@@ -980,7 +966,7 @@ def cox_regression(df, dataset_id, time_col, event_col, predictor,
         steps.append(step(6, "Decision",
                           rf"p = {p:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0."))
     return result("cox_regression", "Cox Proportional Hazards Regression", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 def hosmer_lemeshow(df, dataset_id, dv, predictors, alpha: float = 0.05, **_):
@@ -1066,8 +1052,6 @@ def hosmer_lemeshow(df, dataset_id, dv, predictors, alpha: float = 0.05, **_):
                        xaxis_range=[0, 1], yaxis_range=[0, 1])
     blocks.append(figure("Calibration plot", fig2))
 
-    syntax = (f"LOGISTIC REGRESSION VARIABLES {dv} WITH {' '.join(predictors)} "
-              f"/GOF=HOSMER.")
     steps = [
         step(1, "State the hypotheses",
              r"H_0: \text{the model fits well} \quad \text{vs} \quad "
@@ -1097,7 +1081,7 @@ def hosmer_lemeshow(df, dataset_id, dv, predictors, alpha: float = 0.05, **_):
                           rf"p = {p_hl:.6f} \geq \alpha = {alpha} \rightarrow "
                           rf"\text{{fail to reject }} H_0 \text{{ (adequate fit)}}."))
     return result("hosmer_lemeshow", "Hosmer-Lemeshow Test", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 # =========================
@@ -1179,8 +1163,6 @@ def polynomial_regression(df, dataset_id, dv, predictor, degree: int = 2,
                       xaxis_title=predictor, yaxis_title=dv,
                       title=f"Polynomial Regression (degree {degree})")
     blocks.append(figure("Polynomial fit", fig))
-    syntax = (f"REGRESSION /VARIABLES={dv} /DEPENDENT={predictor} "
-              f"/POLYNOMIAL={degree}.")
     steps = [
         step(1, "State the hypotheses",
              rf"H_0: \beta_1 = \cdots = \beta_{{{degree}}} = 0 \quad \text{{vs}} \quad "
@@ -1211,7 +1193,7 @@ def polynomial_regression(df, dataset_id, dv, predictor, degree: int = 2,
         steps.append(step(7, "Decision",
                           rf"p = {p_f:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0."))
     return result("polynomial_regression", f"Polynomial Regression (Degree {degree})", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 # =========================
@@ -1296,7 +1278,6 @@ def calibration(df, dataset_id, dv, predictor, alpha: float = 0.05, **_):
                       yaxis_title="Observed proportion",
                       xaxis_range=[0, 1], yaxis_range=[0, 1])
     blocks.append(figure("Calibration plot", fig))
-    syntax = f"LOGISTIC REGRESSION {dv} WITH {predictor} /CALIBRATION."
     steps = [
         step(1, "State the hypotheses",
              r"H_0: \text{the model is well calibrated} \quad \text{vs} \quad "
@@ -1333,4 +1314,4 @@ def calibration(df, dataset_id, dv, predictor, alpha: float = 0.05, **_):
                           rf"\text{{Miscalibration indicated}}: \text{{slope}} = "
                           rf"{cal_slope:.4f}, \; p = {p_hl:.6f}."))
     return result("calibration", "Calibration Assessment", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)

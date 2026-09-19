@@ -332,13 +332,6 @@
               {/if}
             {/each}
 
-            {#if entry.result.syntax}
-              <details class="card">
-                <summary>Syntax (illustrative — not guaranteed to run in SPSS)</summary>
-                <pre>{entry.result.syntax}</pre>
-              </details>
-            {/if}
-
             {#if entry.result.steps?.length}
               <StepByStepPanel steps={entry.result.steps ?? null} />
             {/if}

@@ -98,8 +98,8 @@ workflow, and (d) direct hand-off to Explore/Describe and the assumption checks.
 2. **Non-destructive by default.** Preparation ops show a **preview (dry-run)** before
    applying, and the user can **roll back** to a checkpoint. Explore/Describe ops never
    mutate the dataset.
-3. **Reproducible.** Every run emits SPSS-style `syntax` (existing pattern) and appears in
-   the ops log.
+3. **Reproducible.** Every data-preparation run appears in the ops log; the analyze
+   Result no longer carries a `syntax` string (removed 2026).
 4. **Guardrailed.** Ops validate inputs server-side and return actionable `warning`/`error`
    callouts (existing `results` conventions), never 500s.
 5. **Dark-themed plots.** All figures use the house style: `template="plotly_dark"`,
@@ -315,8 +315,8 @@ All tests are **read-only** (never mutate the dataset) and support an optional
   `height≈420`, axis titles from variable names, `showlegend` where meaningful.
 - Every result ends with `info(...)` — one-paragraph plain-language reading of the numbers
   ("On average … with 50% of observations between …; the distribution is right-skewed.").
-- `syntax` strings mirror SPSS (`DESCRIPTIVES`, `FREQUENCIES`, `CROSSTABS`, `GRAPH
-  /HISTOGRAM…`).
+- The analyze Result no longer emits a `syntax` string (removed 2026); data
+  preparation keeps its own command log.
 - Group-by / split-file: tests emit per-group tables and figures (or faceted figures).
 
 ### 4.3 Cross-links to the workflow

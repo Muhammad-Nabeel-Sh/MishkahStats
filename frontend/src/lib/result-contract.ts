@@ -43,7 +43,6 @@ export interface AnalysisResult {
   title: string;
   dataset_id?: string | null;
   blocks: Block[];
-  syntax: string;
   citations: string[];
   /**
    * Optional step-by-step derivation of the analysis

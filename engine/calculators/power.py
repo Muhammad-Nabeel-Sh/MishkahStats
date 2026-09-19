@@ -3374,7 +3374,7 @@ def _pack(mode, explanation, formula, summary_dict, *,
     if alpha_raw is not None and alpha_raw != summary_dict.get("\u03b1"):
         blocks.append(info(
             f"Multiple-testing adjusted \u03b1: {alpha_raw:.4f} \u2192 **{summary_dict.get('\u03b1', '?')}**"))
-    return result("power", "Power Analysis", blocks, syntax="")
+    return result("power", "Power Analysis", blocks)
 
 
 # ── Power at arbitrary N ─────────────────────────────────────────────────
@@ -4100,7 +4100,7 @@ def power_calculate(params: dict) -> dict:
     mode = params.get("mode", "A Priori")
     if type_id not in _TYPES:
         return result("power", "Power Analysis",
-                      [warning(f"Unknown test type: {type_id!r}")], syntax="")
+                      [warning(f"Unknown test type: {type_id!r}")])
 
     # ── Global adjustments ──────────────────────────────────────────────
     alpha = params.get("alpha", 0.05)
@@ -4274,8 +4274,7 @@ def power_calculate(params: dict) -> dict:
                     pass
 
             return result("power", "Power Analysis",
-                          [warning("Compromise analysis could not converge. Try adjusting N or cost ratio.")],
-                          syntax="")
+                          [warning("Compromise analysis could not converge. Try adjusting N or cost ratio.")])
 
     # ── Normal computation ──────────────────────────────────────────────
     try:
@@ -4284,7 +4283,7 @@ def power_calculate(params: dict) -> dict:
         import traceback as _tb
         _tb.print_exc()
         return result("power", "Power Analysis",
-                      [warning(f"Computation failed: {exc}")], syntax="")
+                      [warning(f"Computation failed: {exc}")])
 
     # Simulation type: skip the analytic power-curve/distribution/sensitivity
     # sections (they rely on parametric solvers not applicable to Monte Carlo).

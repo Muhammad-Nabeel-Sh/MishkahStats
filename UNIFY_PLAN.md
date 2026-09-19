@@ -31,7 +31,7 @@ GenericDialog ─► analyze/submitJob ─► engine test fn ─► Result{block
 `engine/results.py`:
 ```python
 def step(num, title, formula=None, subresult=None, table=None) -> dict
-def result(test_id, title, blocks, dataset_id=None, syntax="", citations=None, steps=None) -> dict
+def result(test_id, title, blocks, dataset_id=None, citations=None, steps=None) -> dict
 ```
 - `formula` is **raw LaTeX** (no `$`); the frontend wraps it.
 - `step.table` is `{"columns": [str], "data": [[...]]}`.
@@ -151,8 +151,7 @@ Notes:
 - `paired_ttest` takes only the summary of the differences; the pairing is synthetic,
   so the incidental correlation/boxplot are not meaningful.
 
-Summary results have `dataset_id: null` (correct — no dataset) and `syntax: ""`
-(blanked because the synthesized columns have no user-facing names).
+Summary results have `dataset_id: null` (correct — no dataset).
 
 ## 7. History (short)
 

@@ -165,8 +165,6 @@ def kaplan_meier(df, dataset_id, time_col, event_col, group, group1=None,
                       yaxis_title="Survival probability", hovermode="x unified")
     blocks.append(figure("Kaplan-Meier curves", fig))
 
-    syntax = (f"SURVIVAL TABLE={time_col} /STATUS={event_col}(1) "
-              f"/STRATA={group}({g1_name} {g2_name}) /PLOT=SURVIVAL.")
     med1_txt = f"{med1:.2f}" if med1 is not None else "not reached"
     med2_txt = f"{med2:.2f}" if med2 is not None else "not reached"
     steps = [
@@ -188,7 +186,7 @@ def kaplan_meier(df, dataset_id, time_col, event_col, group, group1=None,
                           rf"p = {p:.6f} \geq \alpha = {alpha} \rightarrow "
                           rf"\text{{no significant difference}}."))
     return result("kaplan_meier", "Kaplan-Meier Survival Analysis", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 def log_rank(df, dataset_id, time_col, event_col, group, group1=None,
@@ -225,8 +223,6 @@ def log_rank(df, dataset_id, time_col, event_col, group, group1=None,
                       title=f"Log-rank χ² = {chi2:.3f}")
     blocks.append(figure("Survival curves", fig))
 
-    syntax = (f"SURVIVAL TABLE={time_col} /STATUS={event_col}(1) "
-              f"/STRATA={group}({g1_name} {g2_name}) /TEST=LOGRANK.")
     steps = [
         step(1, "State the hypotheses",
              r"H_0: \text{survival is the same in both groups} \quad \text{vs} \quad "
@@ -247,7 +243,7 @@ def log_rank(df, dataset_id, time_col, event_col, group, group1=None,
                           rf"p = {p:.6f} \geq \alpha = {alpha} \rightarrow "
                           rf"\text{{fail to reject }} H_0."))
     return result("log_rank", "Log-Rank Test", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 # =========================
@@ -318,7 +314,6 @@ def sensitivity_specificity(df, dataset_id, col1, col2, alpha: float = 0.05, **_
     fig.update_layout(template="plotly_dark", height=340, title="Confusion matrix")
     blocks.append(figure("Confusion matrix", fig))
 
-    syntax = f"CROSSTABS /TABLES={col1} BY {col2} /STATISTICS=SENS SPEC."
     steps = [
         step(1, "Confusion matrix cells",
              subresult=f"Positive = '{l2[1]}'; TP={int(tp)}, FP={int(fp)}, "
@@ -340,7 +335,7 @@ def sensitivity_specificity(df, dataset_id, col1, col2, alpha: float = 0.05, **_
              rf"LR^- = \frac{{1 - \text{{Sens}}}}{{\text{{Spec}}}} = {lr_neg:.4f}"),
     ]
     return result("sensitivity_specificity", "Sensitivity & Specificity Analysis", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 def roc_curve(df, dataset_id, dv, score, alpha: float = 0.05, **_):
@@ -388,7 +383,6 @@ def roc_curve(df, dataset_id, dv, score, alpha: float = 0.05, **_):
                       title=f"ROC — {score} predicting {dv}")
     blocks.append(figure("ROC curve", fig))
 
-    syntax = f"ROC {dv} BY {score} /PLOT=CURVE."
     steps = [
         step(1, "Define the ROC axes",
              r"\text{TPR} = \frac{TP}{TP + FN}, \quad "
@@ -406,7 +400,7 @@ def roc_curve(df, dataset_id, dv, score, alpha: float = 0.05, **_):
                         f"Poor discrimination (AUC = {roc_auc:.3f}).")),
     ]
     return result("roc_curve", "ROC Curve Analysis", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 def likelihood_ratio(df, dataset_id, col1, col2, alpha: float = 0.05, **_):
@@ -437,7 +431,6 @@ def likelihood_ratio(df, dataset_id, col1, col2, alpha: float = 0.05, **_):
     else:
         blocks.append(info("Modest diagnostic value; neither LR threshold met."))
 
-    syntax = f"CROSSTABS /TABLES={col1} BY {col2} /STATISTICS=LR."
     steps = [
         step(1, "Define the diagnostic accuracy measures",
              subresult=f"Sens = TP/(TP+FN), Spec = TN/(TN+FP); positive = '{l2[1]}'."),
@@ -453,7 +446,7 @@ def likelihood_ratio(df, dataset_id, col1, col2, alpha: float = 0.05, **_):
              r"LR^+ > 10 \text{ and } LR^- < 0.1 \text{ together indicate a strong test.}"),
     ]
     return result("likelihood_ratio", "Likelihood Ratio Analysis", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 # =========================
@@ -511,7 +504,6 @@ def runs_test(df, dataset_id, dv, alpha: float = 0.05, **_):
                       title=f"{runs} runs observed vs {expected:.1f} expected")
     blocks.append(figure("Sequence plot", fig))
 
-    syntax = f"NPAR TESTS /RUNS (MEDIAN)={dv}."
     steps = [
         step(1, "State the hypotheses",
              r"H_0: \text{the sequence is random} \quad \text{vs} \quad H_1: \text{the sequence is not random}"),
@@ -534,7 +526,7 @@ def runs_test(df, dataset_id, dv, alpha: float = 0.05, **_):
         steps.append(step(7, "Decision",
                           rf"p = {p:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0."))
     return result("runs_test", "Runs Test for Randomness", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 # =========================
@@ -797,7 +789,6 @@ def hierarchical_clustering(df, dataset_id, variables, n_clusters: int = 3,
                       title=f"Hierarchical Clustering (k = {n_clusters})")
     blocks.append(figure("Cluster plot", fig))
 
-    syntax = f"CLUSTER /VARIABLES={' '.join(variables)} /METHOD=WAVE /CLUSTERS={n_clusters}."
     cluster_sizes = [int(np.sum(labels == c)) for c in range(1, n_clusters + 1)]
     steps = [
         step(1, "Standardize the clustering variables",
@@ -821,7 +812,7 @@ def hierarchical_clustering(df, dataset_id, variables, n_clusters: int = 3,
              rf"\text{{PC1}} = {var_explained[0]:.1%}, \quad \text{{PC2}} = {var_explained[1]:.1%}"),
     ]
     return result("hierarchical_clustering", "Hierarchical Clustering", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 # =========================
@@ -898,7 +889,6 @@ def discriminant_analysis(df, dataset_id, dv, predictors, alpha: float = 0.05, *
                       xaxis_title="LD1", yaxis_title="LD2" if X_lda.shape[1] > 1 else "",
                       title="LDA Discriminant Scores")
     blocks.append(figure("LDA scatter", fig))
-    syntax = f"DISC /VARIABLES={' '.join(predictors)} /GROUP={dv}."
     class_counts = [int(np.sum(y == c)) for c in classes]
     steps = [
         step(1, "Objective",
@@ -922,7 +912,7 @@ def discriminant_analysis(df, dataset_id, dv, predictors, alpha: float = 0.05, *
                        f"accuracy ({acc_train:.1%})."),
     ]
     return result("discriminant_analysis", "Linear Discriminant Analysis", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 # =========================
@@ -986,7 +976,6 @@ def bootstrap_ci(df, dataset_id, variables, estimator: str = "mean",
                           title=f"Bootstrap distributions ({estimator})")
         blocks.append(figure("Bootstrap distributions", fig))
 
-    syntax = f"BOOTSTRAP /VARIABLES={' '.join(variables)} /EST={estimator} /NBOOT={n_boot}."
     steps = [
         step(1, "Objective",
              subresult=f"Estimate a {(1 - alpha):.0%} confidence interval for the "
@@ -1010,7 +999,7 @@ def bootstrap_ci(df, dataset_id, variables, estimator: str = "mean",
                        f"{len(variables)} variable(s)."),
     ]
     return result("bootstrap_ci", f"Bootstrap Confidence Intervals ({estimator.title()})", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
 
 
 # =========================
@@ -1096,9 +1085,6 @@ def parametric_survival(df, dataset_id, time_col, event_col, group=None,
                           title=f"{model_type.title()} Survival Function")
         blocks.append(figure("Survival function", fig))
 
-    syntax = (f"SURVIVAL TIME={time_col} /STATUS={event_col}(1) "
-              f"/MODEL={model_type.upper()}" +
-              (f" /STRATA={group}" if group else "") + ".")
     try:
         param_items = [[str(k), f"{float(v):.4f}"] for k, v in fitter.params_.items()]
     except Exception:
@@ -1124,4 +1110,4 @@ def parametric_survival(df, dataset_id, time_col, event_col, group=None,
                        + (f"{med:.4f}." if np.isfinite(med) else "not reached.")),
     ]
     return result("parametric_survival", f"Parametric Survival ({model_type.title()})", blocks,
-                  dataset_id=dataset_id, syntax=syntax, steps=steps)
+                  dataset_id=dataset_id, steps=steps)
