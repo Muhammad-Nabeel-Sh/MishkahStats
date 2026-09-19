@@ -339,13 +339,8 @@
               </details>
             {/if}
 
-            {#if entry.result.dataset_id}
-              <StepByStepPanel
-                datasetId={entry.datasetId}
-                testId={entry.testId}
-                params={entry.params}
-                steps={entry.result.steps ?? null}
-              />
+            {#if entry.result.steps?.length}
+              <StepByStepPanel steps={entry.result.steps ?? null} />
             {/if}
           {/if}
           </div>

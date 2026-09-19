@@ -1,10 +1,6 @@
 <script lang="ts">
-  import { getWindow } from "../api";
   import RichText from "./RichText.svelte";
   import InlineText from "./InlineText.svelte";
-  import { downloadCsv } from "../solvedExamples/math";
-  import { stepsTestFor, buildStepsInputs } from "../solvedExamples/comp/registry";
-  import type { ProduceResult } from "../solvedExamples/comp/types";
 
   type SbsStep = {
     num: number;
@@ -12,66 +8,14 @@
     formula?: string;
     subresult?: string;
     table?: { columns: string[]; data: unknown[][] };
-    csv_data?: string;
-    csv_filename?: string;
   };
 
-  let {
-    datasetId,
-    testId,
-    params,
-    hideWhenUnavailable = false,
-    steps = null,
-  }: {
-    datasetId: string;
-    testId: string;
-    params: Record<string, unknown>;
-    hideWhenUnavailable?: boolean;
-    /** Engine-provided steps (from `result.steps`); when present no local compute runs. */
-    steps?: SbsStep[] | null;
-  } = $props();
+  let { steps = null }: { steps?: SbsStep[] | null } = $props();
 
   const engineSteps = $derived(steps && steps.length > 0 ? steps : null);
-  const def = $derived(stepsTestFor(testId));
-  const available = $derived(!!engineSteps || !!def);
-  const paramSig = $derived(JSON.stringify(params));
-
   let open = $state(false);
-  let loading = $state(false);
-  let error = $state("");
-  let result = $state<ProduceResult | null>(null);
-  let lastSig = $state("");
 
-  async function compute() {
-    if (!def || engineSteps) return;
-    loading = true;
-    error = "";
-    try {
-      const w = await getWindow(datasetId, 1_000_000, 0);
-      const inputs = buildStepsInputs(
-        def,
-        { columns: w.columns, rows: w.rows },
-        params,
-      );
-      result = def.compute(inputs);
-    } catch (e) {
-      error = e instanceof Error ? e.message : String(e);
-      result = null;
-    } finally {
-      loading = false;
-    }
-  }
-
-  // Lazily compute on first expand, and recompute when the selection changes.
-  $effect(() => {
-    const sig = paramSig;
-    if (!open || engineSteps) return;
-    if (sig === lastSig && result) return;
-    lastSig = sig;
-    compute();
-  });
-
-  // Engine steps carry raw LaTeX; local solver steps already include delimiters.
+  // Engine steps carry raw LaTeX; wrap it in math delimiters for the renderer.
   function formulaText(f?: string): string {
     if (!f) return "";
     return f.includes("$") ? f : `$$${f}$$`;
@@ -104,24 +48,12 @@
             {/each}
           </tbody>
         </table>
-        {#if step.csv_data}
-          <button
-            class="csv-btn"
-            onclick={() =>
-              downloadCsv(
-                step.csv_data ?? "",
-                step.csv_filename ?? "table.csv",
-              )}
-          >
-            Download as CSV
-          </button>
-        {/if}
       </div>
     {/if}
   </div>
 {/snippet}
 
-{#if available}
+{#if engineSteps}
   <div class="sbs">
     <button
       class="sbs-toggle"
@@ -134,42 +66,12 @@
 
     {#if open}
       <div class="sbs-body">
-        <p class="sbs-note">
-          {engineSteps
-            ? "Computed by the engine as part of this analysis."
-            : "Derived from the variables selected above — the same data as the analysis."}
-        </p>
-        {#if engineSteps}
-          {#each engineSteps as step}{@render stepCard(step)}{/each}
-        {:else if loading}
-          <p class="sbs-note">Computing…</p>
-        {:else if error}
-          <div class="sec sec-error">{error}</div>
-        {:else if result}
-          {#each result.steps as step}{@render stepCard(step)}{/each}
-
-          {#if result.summary}
-            <h4 class="sbs-summary-title">Summary of Results</h4>
-            <div class="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    {#each result.summary.columns as col}<th>{col}</th>{/each}
-                  </tr>
-                </thead>
-                <tbody>
-                  {#each result.summary.data as row}
-                    <tr>{#each row as cell}<td>{cell}</td>{/each}</tr>
-                  {/each}
-                </tbody>
-              </table>
-            </div>
-          {/if}
-        {/if}
+        <p class="sbs-note">Computed by the engine as part of this analysis.</p>
+        {#each engineSteps as step}{@render stepCard(step)}{/each}
       </div>
     {/if}
   </div>
-{:else if !hideWhenUnavailable}
+{:else}
   <p class="sbs-unavailable">
     Step-by-step is not yet available for this test.
   </p>
@@ -221,14 +123,6 @@
     color: var(--muted);
     font-size: 12.5px;
     font-style: italic;
-  }
-
-  .sbs-summary-title {
-    margin: 18px 0 8px;
-    font-size: 13px;
-    text-transform: uppercase;
-    letter-spacing: 0.4px;
-    color: var(--accent);
   }
 
   .step {
@@ -289,20 +183,5 @@
   td {
     padding: 5px 10px;
     border-bottom: 1px solid rgba(255, 255, 255, 0.05);
-  }
-
-  .csv-btn {
-    margin-top: 6px;
-    font-size: 12px;
-    padding: 4px 10px;
-    border-radius: 6px;
-    background: rgba(255, 255, 255, 0.06);
-    border: 1px solid var(--border-soft);
-    color: var(--text);
-    cursor: pointer;
-  }
-
-  .csv-btn:hover {
-    background: rgba(255, 255, 255, 0.12);
   }
 </style>

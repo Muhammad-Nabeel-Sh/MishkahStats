@@ -515,15 +515,16 @@ Goal: the engine owns step generation, the frontend only renders it.
 - All batches are guarded by
   `tests_auto/test_result_contract.py::test_results_carry_engine_steps` and
   `tests_auto/test_steps_families.py` (65 + 38 cases).
-- **Frontend**: `OutputPage` passes `entry.result.steps` to `StepByStepPanel`, which
-  renders engine steps when present (raw LaTeX wrapped in `$$…$$`).
-- **Done — frontend solver retirement**: deleted the nine `comp/steps/*.ts` modules
-  and `comp/util.ts`; `comp/registry.ts` is now the diagnostics-only fallback table
-  (the assumptions diagnostics still compute their derivation in the browser via
-  `solvedExamples/diagnostics`, since the engine does not emit steps for them yet).
-  Removed the obsolete solver tests (`comp.test.ts`, `stepRegistry.test.ts`,
-  `solvers16.test.ts`) and added `diagRegistry.test.ts`.
-- **Remaining**: the assumptions-diagnostics family is the last frontend-computed
-  step-by-step; port `engine/tests/diagnostics.py` steps to finish the removal of
-  `comp/registry.ts`, `comp/inputs/`, `comp/types.ts` and
-  `solvedExamples/diagnostics/`.
+- **Done — assumptions diagnostics**: every `tests/diagnostics.py` function now emits
+  steps; guarded by `tests_auto/test_diagnostics_steps.py` (29 cases). Also fixed the
+  column `type` drift there where present.
+- **Done — frontend solver retirement (complete)**: deleted the nine
+  `comp/steps/*.ts` modules, `comp/util.ts`, then `comp/registry.ts`,
+  `comp/inputs/`, `comp/types.ts`, `solvedExamples/types.ts`, `solvedExamples/math.ts`
+  and the whole `solvedExamples/diagnostics/` module. `StepByStepPanel.svelte` now
+  renders `entry.result.steps` only (raw LaTeX wrapped in `$$…$$`); `OutputPage`
+  renders it whenever the run carries steps. The `solvedExamples/` tree is down to
+  `comp/summarySpecs.ts` (the summary-input mapper). Frontend tests:
+  `summarySpecs.test.ts` + `StepByStepPanel.test.ts`.
+- **Status**: the engine owns step generation for **every** Analyze test; the
+  frontend no longer computes any statistical derivation.
