@@ -249,6 +249,7 @@ STEPS_CASES.update({
     "one_sample_proportion": (_BIN1, {"dv": "y", "success": "1", "p0": 0.5}),
     "binomial_test": (_BIN1, {"dv": "y", "success": "1", "p0": 0.5}),
     "chi_square_gof": (_GOF, {"dv": "g"}),
+    "multinomial_test": (_GOF, {"dv": "g"}),
     "poisson_gof": (_POIS, {"dv": "k"}),
     "chi_square_2x2": (_CAT2, {"col1": "a", "col2": "b"}),
     "chi_square_independence": (_CAT3, {"col1": "r", "col2": "c"}),

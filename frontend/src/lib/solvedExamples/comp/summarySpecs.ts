@@ -1,118 +1,226 @@
 // Summary-statistics variants for the Analyze dialog (MedCalc-style): a test can
-// be run from summary inputs (mean/SD/n) instead of dataset columns. The run is
-// delegated to the engine (`POST /api/solved-examples/compute`), which returns the
-// step-by-step derivation; this module maps the dialog's fields to the engine's
-// parameters and converts the engine response into an Output-page result.
-import type { AnalysisResult, Block } from "../../result-contract";
-import type { SolvedExampleResult, SolvedExampleStep } from "../../api";
+// be run from summary inputs (mean/SD/n, successes/trials, or observed counts)
+// instead of dataset columns. The engine computes the result (including its steps)
+// via `/api/solved-examples/compute`; this module only declares the dialog's fields
+// and maps them to the engine's summary parameters.
 
 export interface SummaryField {
   key: string;
   label: string;
-  default: number;
+  /** "number" (default), or a text input: "counts"/"groups"/"table"/"text". */
+  kind?: "number" | "counts" | "groups" | "table" | "text";
+  default: number | string;
   min?: number;
   step?: number;
 }
 
 export interface SummaryTestDef {
   testId: string;
-  /** `test_id` understood by the engine's solved-examples endpoint. */
-  engineTestId: string;
   fields: SummaryField[];
-  /** Map the dialog's field values to the engine's parameter names. */
-  toEngineParams: (values: Record<string, number>) => Record<string, number>;
+  /** Map the dialog's field values to the engine's summary parameter names. */
+  toEngineParams: (values: Record<string, number | string>) => Record<string, unknown>;
 }
 
 const n = (key: string, label: string, def = 30): SummaryField => ({ key, label, default: def, min: 2, step: 1 });
+const cnt = (key: string, label: string, def = 0): SummaryField => ({ key, label, default: def, min: 0, step: 1 });
 const dec = (key: string, label: string, def = 0, min?: number): SummaryField => ({ key, label, default: def, min, step: 0.1 });
+const counts = (key: string, label: string, def: string): SummaryField => ({ key, label, kind: "counts", default: def });
+const groups = (key: string, label: string, def: string): SummaryField => ({ key, label, kind: "groups", default: def });
+const table = (key: string, label: string, def: string): SummaryField => ({ key, label, kind: "table", default: def });
+const text = (key: string, label: string, def: string): SummaryField => ({ key, label, kind: "text", default: def });
+
+const TABLE_DEFAULT = "20, 10; 15, 25";
+const tableTest = (testId: string): SummaryTestDef => ({
+  testId,
+  fields: [table("table", "Contingency table (rows ';', cells ',')", TABLE_DEFAULT)],
+  toEngineParams: (v) => ({ table: v.table }),
+});
+const TABLE_TESTS = [
+  "chi_square_2x2",
+  "chi_square_independence",
+  "fisher_exact_test",
+  "barnard_exact_test",
+  "boschloo_exact_test",
+  "likelihood_ratio",
+  "mcnemar_test",
+  "cohens_kappa",
+  "weighted_kappa",
+  "gwets_ac1",
+  "sensitivity_specificity",
+  "tab_crosstab_2x2",
+  "tab_crosstab_rxc",
+  "tab_odds_ratio",
+  "tab_agreement",
+];
+
+const TWO_GROUP_FIELDS = (): SummaryField[] => [
+  n("n1", "Group 1 n"),
+  dec("m1", "Group 1 mean"),
+  dec("s1", "Group 1 SD", 1, 0.01),
+  n("n2", "Group 2 n"),
+  dec("m2", "Group 2 mean"),
+  dec("s2", "Group 2 SD", 1, 0.01),
+];
 
 export const SUMMARY_TESTS: Record<string, SummaryTestDef> = {
   one_sample_ttest: {
     testId: "one_sample_ttest",
-    engineTestId: "one_sample_ttest",
     fields: [dec("xbar", "Sample mean (x̄)"), dec("s", "Sample SD (s)", 1, 0.01), n("n", "Sample size (n)"), dec("mu", "Hypothesized mean (μ₀)")],
     toEngineParams: (v) => ({ xbar: v.xbar, s: v.s, n: v.n, mu0: v.mu }),
   },
   one_sample_z_test: {
     testId: "one_sample_z_test",
-    engineTestId: "one_sample_ztest",
-    fields: [dec("xbar", "Sample mean (x̄)"), n("n", "Sample size (n)"), dec("mu", "Population mean (μ₀)"), dec("sigma", "Known σ", 1, 0.0001)],
-    toEngineParams: (v) => ({ xbar: v.xbar, n: v.n, mu0: v.mu, sigma: v.sigma }),
+    fields: [dec("xbar", "Sample mean (x̄)"), dec("s", "Sample SD (s)", 1, 0.01), n("n", "Sample size (n)"), dec("mu", "Population mean (μ₀)"), dec("sigma", "Known σ", 1, 0.0001)],
+    toEngineParams: (v) => ({ xbar: v.xbar, s: v.s, n: v.n, mu0: v.mu, sigma: v.sigma }),
   },
   independent_ttest: {
     testId: "independent_ttest",
-    engineTestId: "students_ttest",
-    fields: [n("n1", "Group 1 n"), dec("m1", "Group 1 mean"), dec("s1", "Group 1 SD", 1, 0.01), n("n2", "Group 2 n"), dec("m2", "Group 2 mean"), dec("s2", "Group 2 SD", 1, 0.01)],
+    fields: TWO_GROUP_FIELDS(),
     toEngineParams: (v) => ({ n1: v.n1, mean1: v.m1, s1: v.s1, n2: v.n2, mean2: v.m2, s2: v.s2 }),
   },
   welch_ttest: {
     testId: "welch_ttest",
-    engineTestId: "welch_ttest",
-    fields: [n("n1", "Group 1 n"), dec("m1", "Group 1 mean"), dec("s1", "Group 1 SD", 1, 0.01), n("n2", "Group 2 n"), dec("m2", "Group 2 mean"), dec("s2", "Group 2 SD", 1, 0.01)],
+    fields: TWO_GROUP_FIELDS(),
     toEngineParams: (v) => ({ n1: v.n1, mean1: v.m1, s1: v.s1, n2: v.n2, mean2: v.m2, s2: v.s2 }),
   },
   paired_ttest: {
     testId: "paired_ttest",
-    engineTestId: "paired_ttest",
     fields: [dec("dbar", "Mean difference (d̄)"), dec("sd", "SD of differences (s_d)", 1, 0.01), n("n", "Number of pairs (n)")],
     toEngineParams: (v) => ({ mean_diff: v.dbar, sd_diff: v.sd, n: v.n }),
   },
+  one_sample_proportion: {
+    testId: "one_sample_proportion",
+    fields: [n("n", "Trials (n)"), cnt("k", "Successes (k)", 0), dec("p0", "Hypothesized p₀", 0.5, 0.0001)],
+    toEngineParams: (v) => ({ n: v.n, k: v.k, p0: v.p0 }),
+  },
+  binomial_test: {
+    testId: "binomial_test",
+    fields: [n("n", "Trials (n)"), cnt("k", "Successes (k)", 0), dec("p0", "Hypothesized p₀", 0.5, 0.0001)],
+    toEngineParams: (v) => ({ n: v.n, k: v.k, p0: v.p0 }),
+  },
+  chi_square_gof: {
+    testId: "chi_square_gof",
+    fields: [counts("counts", "Observed counts (comma-separated)", "10, 12, 8")],
+    toEngineParams: (v) => ({ counts: v.counts }),
+  },
+  multinomial_test: {
+    testId: "multinomial_test",
+    fields: [counts("counts", "Observed counts (comma-separated)", "10, 12, 8")],
+    toEngineParams: (v) => ({ counts: v.counts }),
+  },
+  f_test_variances: {
+    testId: "f_test_variances",
+    fields: [n("n1", "Group 1 n"), dec("s1", "Group 1 SD", 1, 0.01), n("n2", "Group 2 n"), dec("s2", "Group 2 SD", 1, 0.01)],
+    toEngineParams: (v) => ({ n1: v.n1, s1: v.s1, n2: v.n2, s2: v.s2 }),
+  },
+  tost_equivalence: {
+    testId: "tost_equivalence",
+    fields: [...TWO_GROUP_FIELDS(), dec("delta", "Equivalence margin (Δ)", 1, 0.0001)],
+    toEngineParams: (v) => ({ n1: v.n1, mean1: v.m1, s1: v.s1, n2: v.n2, mean2: v.m2, s2: v.s2, delta: v.delta }),
+  },
+  non_inferiority: {
+    testId: "non_inferiority",
+    fields: [...TWO_GROUP_FIELDS(), dec("margin", "Non-inferiority margin", 1, 0.0001)],
+    toEngineParams: (v) => ({ n1: v.n1, mean1: v.m1, s1: v.s1, n2: v.n2, mean2: v.m2, s2: v.s2, margin: v.margin }),
+  },
+  one_way_anova: {
+    testId: "one_way_anova",
+    fields: [groups("groups", "Groups (n, mean, SD; …)", "20, 5, 1; 22, 6, 1.8; 21, 5.5, 1.2")],
+    toEngineParams: (v) => ({ groups: v.groups }),
+  },
+  welch_anova: {
+    testId: "welch_anova",
+    fields: [groups("groups", "Groups (n, mean, SD; …)", "20, 5, 1; 22, 6, 1.8; 21, 5.5, 1.2")],
+    toEngineParams: (v) => ({ groups: v.groups }),
+  },
+  pearson_correlation: {
+    testId: "pearson_correlation",
+    fields: [dec("r", "Correlation (r)", 0.5, -0.999), n("n", "Sample size (n)")],
+    toEngineParams: (v) => ({ r: v.r, n: v.n }),
+  },
+  two_sample_proportion: {
+    testId: "two_sample_proportion",
+    fields: [n("n1", "Group 1 n"), cnt("k1", "Group 1 successes", 0), n("n2", "Group 2 n"), cnt("k2", "Group 2 successes", 0)],
+    toEngineParams: (v) => ({ n1: v.n1, k1: v.k1, n2: v.n2, k2: v.k2 }),
+  },
+  sign_test_one_sample: {
+    testId: "sign_test_one_sample",
+    fields: [cnt("n_pos", "Positive signs", 20), cnt("n_neg", "Negative signs", 12)],
+    toEngineParams: (v) => ({ n_pos: v.n_pos, n_neg: v.n_neg }),
+  },
+  sign_test_paired: {
+    testId: "sign_test_paired",
+    fields: [cnt("n_pos", "Positive differences", 20), cnt("n_neg", "Negative differences", 12)],
+    toEngineParams: (v) => ({ n_pos: v.n_pos, n_neg: v.n_neg }),
+  },
+  chi2_variance: {
+    testId: "chi2_variance",
+    fields: [n("n", "Sample size (n)"), dec("s", "Sample SD (s)", 1, 0.01), dec("sigma0", "Hypothesized σ₀", 1, 0.0001)],
+    toEngineParams: (v) => ({ n: v.n, s: v.s, sigma0: v.sigma0 }),
+  },
+  bartlett_test: {
+    testId: "bartlett_test",
+    fields: [groups("groups", "Groups (n, mean, SD; …)", "20, 5, 1; 22, 6, 1.8; 21, 5.5, 1.2")],
+    toEngineParams: (v) => ({ groups: v.groups }),
+  },
+  cochran_c: {
+    testId: "cochran_c",
+    fields: [groups("groups", "Groups (equal n → n, mean, SD; …)", "20, 5, 1; 20, 6, 1.8; 20, 5.5, 1.2")],
+    toEngineParams: (v) => ({ groups: v.groups }),
+  },
+  point_biserial: {
+    testId: "point_biserial",
+    fields: TWO_GROUP_FIELDS(),
+    toEngineParams: (v) => ({ n1: v.n1, mean1: v.m1, s1: v.s1, n2: v.n2, mean2: v.m2, s2: v.s2 }),
+  },
+  bland_altman: {
+    testId: "bland_altman",
+    fields: [dec("dbar", "Mean difference (d̄)"), dec("sd", "SD of differences", 1, 0.01), n("n", "Number of pairs")],
+    toEngineParams: (v) => ({ mean_diff: v.dbar, sd_diff: v.sd, n: v.n }),
+  },
+  g_test_gof: {
+    testId: "g_test_gof",
+    fields: [counts("counts", "Observed counts (comma-separated)", "10, 12, 8")],
+    toEngineParams: (v) => ({ counts: v.counts }),
+  },
+  stuart_maxwell: {
+    testId: "stuart_maxwell",
+    fields: [table("table", "Paired square table (rows ';', cells ',')", "20, 5, 3; 6, 18, 4; 2, 7, 21")],
+    toEngineParams: (v) => ({ table: v.table }),
+  },
+  tab_diagnostic_accuracy: {
+    testId: "tab_diagnostic_accuracy",
+    fields: [table("table", "2×2: rows = test 0/1, cols = reference 0/1", "20, 10; 15, 25")],
+    toEngineParams: (v) => ({ table: v.table }),
+  },
+  cmh_test: {
+    testId: "cmh_test",
+    fields: [text("strata", "Strata 2×2 tables separated by '|'", "20, 10; 15, 25 | 18, 12; 10, 20")],
+    toEngineParams: (v) => ({ strata: v.strata }),
+  },
+  cochrans_q: {
+    testId: "cochrans_q",
+    fields: [text("matrix", "Subjects × conditions (0/1 rows)", "0, 1, 0; 1, 1, 1; 0, 0, 1; 1, 1, 0; 1, 0, 1")],
+    toEngineParams: (v) => ({ matrix: v.matrix }),
+  },
+  poisson_gof: {
+    testId: "poisson_gof",
+    fields: [counts("counts", "Frequencies of 0, 1, 2, …", "12, 20, 15, 8, 3")],
+    toEngineParams: (v) => ({ counts: v.counts }),
+  },
+  tab_anova: {
+    testId: "tab_anova",
+    fields: [groups("groups", "Groups (n, mean, SD; …)", "20, 5, 1; 22, 6, 1.8; 21, 5.5, 1.2")],
+    toEngineParams: (v) => ({ groups: v.groups }),
+  },
+  tab_effect_sizes: {
+    testId: "tab_effect_sizes",
+    fields: TWO_GROUP_FIELDS(),
+    toEngineParams: (v) => ({ n1: v.n1, mean1: v.m1, s1: v.s1, n2: v.n2, mean2: v.m2, s2: v.s2 }),
+  },
+  ...Object.fromEntries(TABLE_TESTS.map((id) => [id, tableTest(id)])),
 };
 
 export function summarySpecFor(testId: string): SummaryTestDef | undefined {
   return SUMMARY_TESTS[testId];
-}
-
-function engineStepMarkdown(step: SolvedExampleStep): string {
-  const parts: string[] = [];
-  if (step.header) parts.push(`**${step.header}**`);
-  if (step.subresult) parts.push(step.subresult);
-  if (step.formula) parts.push(`$$${step.formula}$$`);
-  return parts.join("\n\n");
-}
-
-/** Build an engine-shaped Output result from the engine's summary response. */
-export function engineExampleToResult(
-  testName: string,
-  def: SummaryTestDef,
-  values: Record<string, number>,
-  engine: SolvedExampleResult,
-): AnalysisResult {
-  const inputs = def.fields.map((f) => `${f.label}: ${values[f.key]}`).join(" · ");
-  const blocks: Block[] = [
-    { type: "info", content: `Computed by the engine from summary statistics — ${inputs}.` },
-  ];
-  const metrics = engine.summary?.metrics ?? [];
-  const vals = engine.summary?.values ?? [];
-  if (metrics.length) {
-    blocks.push({
-      type: "table",
-      title: "Results",
-      columns: [
-        { name: "Metric", type: "str" as const },
-        { name: "Value", type: "str" as const },
-      ],
-      data: metrics.map((m, i) => [m, vals[i]]),
-    });
-  }
-  for (let i = 0; i < (engine.tables ?? []).length; i++) {
-    const t = engine.tables[i];
-    blocks.push({
-      type: "table",
-      title: engine.tables.length === 1 ? "Details" : `Details ${i + 1}`,
-      columns: t.columns.map((c) => ({ name: c, type: "str" as const })),
-      data: t.data,
-    });
-  }
-  for (const step of engine.steps ?? []) {
-    blocks.push({ type: "text", content: engineStepMarkdown(step) });
-  }
-  return {
-    test_id: def.testId,
-    title: `${testName} — summary input`,
-    dataset_id: null,
-    blocks,
-    syntax: "",
-    citations: [],
-  };
 }

@@ -52,7 +52,7 @@ StatisticsDesktop/
 │   ├── datasets.py            DuckDB CRUD, import/export, transforms
 │   ├── finder.py              Statistical test finder logic
 │   ├── study_designs.py       Study design wizard + bias scoring
-│   ├── solved_examples.py     Step-by-step worked examples
+│   ├── summary_input.py       Summary-input runs via synthetic datasets
 │   ├── registry_details.py    Rich explanations for every test
 │   ├── schemas.py             Pydantic request models
 │   ├── routers/               12 API route modules (88 endpoints)
@@ -353,7 +353,7 @@ All engine functions are **pure** — no Streamlit dependencies, no side effects
 | `datasets.py` | 1,634 | DuckDB CRUD, import/export, transforms, SQL |
 | `finder.py` | 886 | Test finder decision-tree logic |
 | `study_designs.py` | 991 | Study design wizard, bias scoring, checklists |
-| `solved_examples.py` | 1,446 | Step-by-step worked examples |
+| `summary_input.py` | ~130 | Summary-statistics runs via synthetic datasets |
 | `explorers.py` | 1,452 | Tabulation, crosstab, frequency explorers |
 | `registry_details.py` | 1,340 | Rich explanations for every test |
 | `routers/` | 1,306 | 12 API route modules (88 endpoints) |

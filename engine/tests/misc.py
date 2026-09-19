@@ -798,8 +798,30 @@ def hierarchical_clustering(df, dataset_id, variables, n_clusters: int = 3,
     blocks.append(figure("Cluster plot", fig))
 
     syntax = f"CLUSTER /VARIABLES={' '.join(variables)} /METHOD=WAVE /CLUSTERS={n_clusters}."
+    cluster_sizes = [int(np.sum(labels == c)) for c in range(1, n_clusters + 1)]
+    steps = [
+        step(1, "Standardize the clustering variables",
+             r"z_{ij} = \frac{x_{ij} - \bar{x}_j}{s_j}",
+             subresult=f"{n} observations standardized across {len(variables)} variables."),
+        step(2, "Choose the linkage method and distance metric",
+             subresult="Ward's minimum-variance linkage with Euclidean distance."),
+        step(3, "Agglomerative merging",
+             r"\text{Merge the pair of clusters that minimizes the increase in } SS_{within}.",
+             subresult=f"First merge height = {Z[0, 2]:.4f}, final merge height = {Z[-1, 2]:.4f}."),
+        step(4, "Cut the dendrogram",
+             subresult=f"Cut into k = {n_clusters} clusters."),
+        step(5, "Cluster sizes", table={
+            "columns": ["Cluster", "n"],
+            "data": [[f"Cluster {c + 1}", f"{s}"] for c, s in enumerate(cluster_sizes)],
+        }),
+        step(6, "Evaluate cluster separation",
+             subresult=(f"Silhouette score = {silhouette_vals[0]:.4f}."
+                        if silhouette_vals else "Silhouette score not available.")),
+        step(7, "Variance explained by the first two principal components",
+             rf"\text{{PC1}} = {var_explained[0]:.1%}, \quad \text{{PC2}} = {var_explained[1]:.1%}"),
+    ]
     return result("hierarchical_clustering", "Hierarchical Clustering", blocks,
-                  dataset_id=dataset_id, syntax=syntax)
+                  dataset_id=dataset_id, syntax=syntax, steps=steps)
 
 
 # =========================
@@ -877,8 +899,30 @@ def discriminant_analysis(df, dataset_id, dv, predictors, alpha: float = 0.05, *
                       title="LDA Discriminant Scores")
     blocks.append(figure("LDA scatter", fig))
     syntax = f"DISC /VARIABLES={' '.join(predictors)} /GROUP={dv}."
+    class_counts = [int(np.sum(y == c)) for c in classes]
+    steps = [
+        step(1, "Objective",
+             subresult=f"Classify {len(sub)} observations into {n_classes} groups "
+                       f"using {len(predictors)} predictor(s)."),
+        step(2, "Fit the linear discriminant function",
+             r"\delta_k(x) = x^\top \Sigma^{-1}\mu_k - \frac{1}{2}\mu_k^\top \Sigma^{-1}\mu_k + \log \pi_k",
+             subresult="The pooled within-class covariance matrix is shared across groups."),
+        step(3, "Class distribution", table={
+            "columns": ["Group", "n"],
+            "data": [[str(c), f"{n_c}"] for c, n_c in zip(classes, class_counts)],
+        }),
+        step(4, "Variance explained by discriminant functions",
+             rf"\text{{Total explained variance ratio}} = {sum(lda.explained_variance_ratio_):.4f}"),
+        step(5, "Training classification accuracy",
+             rf"\text{{Accuracy}} = \frac{{\text{{correct}}}}{{\text{{total}}}} = {acc_train:.4f}"),
+        step(6, "Cross-validated accuracy",
+             rf"\overline{{Acc}}_{{CV}} = {np.mean(cv_scores):.4f} \pm {np.std(cv_scores):.4f}"),
+        step(7, "Conclusion",
+             subresult=f"{'Good' if acc_train > 0.8 else 'Moderate'} training "
+                       f"accuracy ({acc_train:.1%})."),
+    ]
     return result("discriminant_analysis", "Linear Discriminant Analysis", blocks,
-                  dataset_id=dataset_id, syntax=syntax)
+                  dataset_id=dataset_id, syntax=syntax, steps=steps)
 
 
 # =========================
@@ -943,8 +987,30 @@ def bootstrap_ci(df, dataset_id, variables, estimator: str = "mean",
         blocks.append(figure("Bootstrap distributions", fig))
 
     syntax = f"BOOTSTRAP /VARIABLES={' '.join(variables)} /EST={estimator} /NBOOT={n_boot}."
+    steps = [
+        step(1, "Objective",
+             subresult=f"Estimate a {(1 - alpha):.0%} confidence interval for the "
+                       f"{estimator} using {n_boot} bootstrap resamples."),
+        step(2, "Resampling procedure",
+             r"\hat{\theta}^{*}_{b} = \hat{\theta}(x^{*}_{b}), \quad x^{*}_{b} \sim \text{resample}(x,\, n)",
+             subresult="Each resample draws n observations with replacement from the original sample."),
+        step(3, "Point estimates and bootstrap standard errors", table={
+            "columns": ["Variable", estimator.title(), "SE (bootstrap)"],
+            "data": [[col, f"{v[0]:.4f}", f"{v[1]:.4f}"] for col, v in results.items()],
+        }),
+        step(4, "Percentile confidence interval",
+             rf"\left[\hat{{\theta}}^{{*}}_{{(\alpha/2)}}, \hat{{\theta}}^{{*}}_{{(1-\alpha/2)}}\right]"
+             rf" = \left[\hat{{\theta}}^{{*}}_{{({alpha / 2:.3f})}}, \hat{{\theta}}^{{*}}_{{({1 - alpha / 2:.3f})}}\right]"),
+        step(5, "Bootstrap intervals", table={
+            "columns": ["Variable", "CI lower", "CI upper", "Bias"],
+            "data": [[col, f"{v[2]:.4f}", f"{v[3]:.4f}", f"{v[4]:.4f}"] for col, v in results.items()],
+        }),
+        step(6, "Conclusion",
+             subresult=f"Computed {(1 - alpha):.0%} bootstrap intervals for "
+                       f"{len(variables)} variable(s)."),
+    ]
     return result("bootstrap_ci", f"Bootstrap Confidence Intervals ({estimator.title()})", blocks,
-                  dataset_id=dataset_id, syntax=syntax)
+                  dataset_id=dataset_id, syntax=syntax, steps=steps)
 
 
 # =========================
@@ -1033,5 +1099,29 @@ def parametric_survival(df, dataset_id, time_col, event_col, group=None,
     syntax = (f"SURVIVAL TIME={time_col} /STATUS={event_col}(1) "
               f"/MODEL={model_type.upper()}" +
               (f" /STRATA={group}" if group else "") + ".")
+    try:
+        param_items = [[str(k), f"{float(v):.4f}"] for k, v in fitter.params_.items()]
+    except Exception:
+        param_items = [["-", "-"]]
+    steps = [
+        step(1, "Objective",
+             subresult=f"Fit a {model_type.title()} parametric survival model to "
+                       f"{len(sub)} observations ({int(E.sum())} events)."),
+        step(2, "Maximize the likelihood",
+             r"L = \prod_{i=1}^{n} f(t_i)^{\delta_i} \, S(t_i)^{1-\delta_i}",
+             subresult="delta_i = 1 for observed events, 0 for censored observations."),
+        step(3, "Fitted distribution parameters", table={
+            "columns": ["Parameter", "Estimate"],
+            "data": param_items,
+        }),
+        step(4, "Median survival time",
+             subresult=(f"Median = {med:.4f}" if np.isfinite(med) else "Median not reached.")),
+        step(5, "Goodness of fit",
+             rf"\text{{AIC}} = {fitter.AIC_:.2f}, \quad "
+             rf"\text{{Log-likelihood}} = {fitter.log_likelihood_:.2f}"),
+        step(6, "Conclusion",
+             subresult=f"{model_type.title()} model fitted; median survival "
+                       + (f"{med:.4f}." if np.isfinite(med) else "not reached.")),
+    ]
     return result("parametric_survival", f"Parametric Survival ({model_type.title()})", blocks,
-                  dataset_id=dataset_id, syntax=syntax)
+                  dataset_id=dataset_id, syntax=syntax, steps=steps)

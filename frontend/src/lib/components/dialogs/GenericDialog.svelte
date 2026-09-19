@@ -16,7 +16,7 @@
     VariableInfo,
   } from "../../types";
   import InlineText from "../InlineText.svelte";
-  import { summarySpecFor, engineExampleToResult } from "../../solvedExamples/comp/summarySpecs";
+  import { summarySpecFor } from "../../solvedExamples/comp/summarySpecs";
 
   let {
     test,
@@ -42,7 +42,7 @@
   // MedCalc-style: tests that support summary input get a Data / Summary tab pair.
   const summaryDef = $derived(summarySpecFor(test.id));
   let tab = $state<"data" | "summary">("data");
-  let summaryValues = $state<Record<string, number>>({});
+  let summaryValues = $state<Record<string, number | string>>({});
 
   // Preparation preview flow
   const isPrep = $derived(test.kind === "prep");
@@ -65,7 +65,7 @@
       summaryValues = {};
       return;
     }
-    const next: Record<string, number> = {};
+    const next: Record<string, number | string> = {};
     for (const f of def.fields) next[f.key] = f.default;
     summaryValues = next;
   });
@@ -348,14 +348,22 @@
     error = "";
     summaryRunning = true;
     try {
-      const values: Record<string, number> = {};
+      const values: Record<string, number | string> = {};
       for (const f of def.fields) {
         const v = summaryValues[f.key];
-        values[f.key] = typeof v === "number" && Number.isFinite(v) ? v : Number(v);
+        values[f.key] =
+          f.kind && f.kind !== "number"
+            ? String(v ?? "")
+            : typeof v === "number" && Number.isFinite(v)
+              ? v
+              : Number(v);
       }
-      const engine = await solvedExamplesCompute(def.engineTestId, def.toEngineParams(values));
-      if (engine.error) throw new Error(engine.error);
-      const result = engineExampleToResult(test.name, def, values, engine);
+      const { error: engineError, ...engineResult } = await solvedExamplesCompute(
+        def.testId,
+        def.toEngineParams(values),
+      );
+      if (engineError) throw new Error(engineError);
+      const result = { ...engineResult, title: `${test.name} — summary input` };
       runs.update((r) => [
         ...r,
         {
@@ -534,13 +542,17 @@
     {#each summaryDef?.fields ?? [] as f (f.key)}
       <div>
         <label for={`s-${f.key}`}>{f.label}</label>
-        <input
-          id={`s-${f.key}`}
-          type="number"
-          min={f.min}
-          step={f.step ?? "any"}
-          bind:value={summaryValues[f.key]}
-        />
+        {#if f.kind && f.kind !== "number"}
+          <input id={`s-${f.key}`} type="text" bind:value={summaryValues[f.key]} />
+        {:else}
+          <input
+            id={`s-${f.key}`}
+            type="number"
+            min={f.min}
+            step={f.step ?? "any"}
+            bind:value={summaryValues[f.key]}
+          />
+        {/if}
       </div>
     {/each}
   </div>

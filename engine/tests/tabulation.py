@@ -850,7 +850,47 @@ def tab_diagnostic_accuracy(
         f"ROC analysis: AUC = {roc_auc:.3f}. "
         f"Optimal cutoff = {opt_cutoff:.2f} (Sens = {opt_sens:.3f}, Spec = {opt_spec:.3f})."
     ))
-    return result("tab_diagnostic_accuracy", "Diagnostic Accuracy", blocks, dataset_id=dataset_id)
+    if cutoff is not None:
+        steps = [
+            step(1, "State the diagnostic task",
+                 subresult=f"Reference: {reference} (positive = {pos_label}); test: {test}; N = {len(y_true)}."),
+            step(2, "Classify each case at the cutoff",
+                 rf"\hat{{y}} = 1 \iff {test} \geq {cutoff}",
+                 table={"columns": ["", "Predicted +", "Predicted −"],
+                        "data": [["Actual +", str(tp), str(fn)],
+                                 ["Actual −", str(fp), str(tn)]]}),
+            step(3, "Sensitivity and specificity",
+                 rf"Sens = \frac{{TP}}{{TP+FN}} = \frac{{{tp}}}{{{tp+fn}}} = {sens:.4f}, \quad "
+                 rf"Spec = \frac{{TN}}{{TN+FP}} = \frac{{{tn}}}{{{tn+fp}}} = {spec:.4f}"),
+            step(4, "Predictive values and overall accuracy",
+                 rf"PPV = \frac{{TP}}{{TP+FP}} = {ppv:.4f}, \quad NPV = \frac{{TN}}{{TN+FN}} = {npv:.4f}, \quad "
+                 rf"Acc = \frac{{TP+TN}}{{tp+tn+fp+fn}} = {acc:.4f}"),
+            step(5, "Youden's J and prevalence",
+                 rf"J = Sens + Spec - 1 = {youden:.4f}, \quad "
+                 rf"\text{{prevalence}} = \frac{{TP+FN}}{{N}} = {prev:.4f}"),
+            step(6, "ROC curve and AUC",
+                 rf"AUC = \int_0^1 TPR(FPR)\, d(FPR) = {roc_auc:.4f}"),
+            step(7, "Optimal cutoff by Youden's J",
+                 rf"t^* = \arg\max_t (TPR_t - FPR_t) = {opt_cutoff:.4f}, \quad "
+                 rf"Sens = {opt_sens:.4f}, \quad Spec = {opt_spec:.4f}"),
+        ]
+    else:
+        steps = [
+            step(1, "State the diagnostic task",
+                 subresult=f"Reference: {reference} (positive = {pos_label}); test: {test}; N = {len(y_true)}."),
+            step(2, "No fixed cutoff supplied",
+                 subresult="The confusion matrix needs a cutoff; the ROC analysis evaluates every threshold."),
+            step(3, "ROC curve and AUC",
+                 rf"AUC = \int_0^1 TPR(FPR)\, d(FPR) = {roc_auc:.4f}"),
+            step(4, "Optimal cutoff by Youden's J",
+                 rf"t^* = \arg\max_t (TPR_t - FPR_t) = {opt_cutoff:.4f}, \quad "
+                 rf"Sens = {opt_sens:.4f}, \quad Spec = {opt_spec:.4f}"),
+            step(5, "Interpretation",
+                 subresult=(f"AUC = {roc_auc:.3f}: "
+                            + ("good discrimination" if roc_auc >= 0.7 else "limited discrimination")
+                            + " (0.5 = chance).")),
+        ]
+    return result("tab_diagnostic_accuracy", "Diagnostic Accuracy", blocks, dataset_id=dataset_id, steps=steps)
 
 
 # ====================================================================
@@ -958,7 +998,26 @@ def tab_agreement(
         f"95% CI: [{ci_lo:.3f}, {ci_hi:.3f}]. "
         f"Observed agreement = {po:.1%}."
     ))
-    return result("tab_agreement", "Inter-Rater Agreement", blocks, dataset_id=dataset_id)
+    steps = [
+        step(1, "Cross-tabulate the ratings",
+             subresult=f"{n} paired ratings across {n_cats} categories.",
+             table={"columns": ["", *[str(c) for c in cats]],
+                    "data": [[str(cats[i])] + [str(int(matrix[i, j])) for j in range(n_cats)]
+                             for i in range(n_cats)]}),
+        step(2, "Observed agreement",
+             rf"P_o = \frac{{1}}{{N}}\sum_i n_{{ii}} = \frac{{{int(np.trace(matrix))}}}{{{n}}} = {po:.4f}"),
+        step(3, "Expected agreement by chance",
+             rf"P_e = \frac{{1}}{{N^2}}\sum_i R_i C_i = {pe:.4f}"),
+        step(4, "Compute Cohen's kappa",
+             rf"\kappa = \frac{{P_o - P_e}}{{1 - P_e}} = "
+             rf"\frac{{{po:.4f} - {pe:.4f}}}{{1 - {pe:.4f}}} = {kappa:.4f}"),
+        step(5, "Standard error and confidence interval",
+             rf"SE(\kappa) = \sqrt{{\frac{{P_o(1 - P_o)}}{{(1 - P_e)^2 N}}}} = {se_kappa:.4f}, \quad "
+             rf"\kappa \pm 1.96\,SE(\kappa) = [{ci_lo:.4f},\ {ci_hi:.4f}]"),
+        step(6, "Interpretation",
+             subresult=f"κ = {kappa:.4f} indicates {interp} agreement (Landis & Koch benchmarks)."),
+    ]
+    return result("tab_agreement", "Inter-Rater Agreement", blocks, dataset_id=dataset_id, steps=steps)
 
 
 # ====================================================================
@@ -1548,7 +1607,42 @@ def tab_posthoc(
         f"Dependent: {dependent}, Factor: {factor}. "
         "Mean Diff = Group 1 Mean − Group 2 Mean."
     ))
-    return result("tab_posthoc", f"Post-Hoc Comparisons ({method.title()})", blocks, dataset_id=dataset_id)
+    if method == "tukey":
+        p_formula = r"p_{ij} = 2 \cdot \frac{k(k-1)}{2} \cdot P(T > |t_{ij}|)"
+        p_note = "Tukey HSD: family-wise correction over all pairs."
+    elif method == "bonferroni":
+        p_formula = r"p_{ij}^{adj} = \min\!\left(2\,P(T > |t_{ij}|) \cdot \frac{k(k-1)}{2},\ 1\right)"
+        p_note = "Bonferroni correction."
+    elif method == "scheffe":
+        p_formula = r"p_{ij} = P\!\left(F > \frac{t_{ij}^2}{k-1}\right)"
+        p_note = "Scheffé correction."
+    else:
+        p_formula = r"p_{ij} = 2\,P(T > |t_{ij}|)"
+        p_note = "Uncorrected pairwise t-tests."
+
+    n_sig = sum(1 for r in comparisons if r[5] > 0 or r[6] < 0)
+
+    steps = [
+        step(1, "Set up the post-hoc comparison",
+             subresult=f"{k} groups, N = {n_total}, df_within = {df_within}, MSE = {mse:.4f}."),
+        step(2, "Within-group mean square",
+             rf"MS_W = \frac{{\sum_i \sum_j (y_{{ij}} - \bar{{y}}_i)^2}}{{N - k}} = {mse:.4f}"),
+        step(3, "Standard error of each mean difference",
+             rf"SE(\bar{{y}}_i - \bar{{y}}_j) = \sqrt{{MS_W \left(\frac{{1}}{{n_i}} + \frac{{1}}{{n_j}}\right)}}, \quad "
+             rf"t_{{ij}} = \frac{{\bar{{y}}_i - \bar{{y}}_j}}{{SE}}"),
+        step(4, "Pairwise comparisons",
+             table={"columns": ["Comparison", "Mean Diff", "SE", "t", "p"],
+                    "data": [[r[0], f"{r[1]:.4f}", f"{r[2]:.4f}", f"{r[3]:.3f}", r[4]]
+                             for r in comparisons]}),
+        step(5, "Correct the p-values",
+             p_formula,
+             subresult=p_note),
+        step(6, "Decision",
+             subresult=(f"{n_sig} of {len(comparisons)} pairwise differences are significant at α = 0.05 "
+                        f"using {method.title()}.")),
+    ]
+    return result("tab_posthoc", f"Post-Hoc Comparisons ({method.title()})", blocks,
+                  dataset_id=dataset_id, steps=steps)
 
 
 # ====================================================================

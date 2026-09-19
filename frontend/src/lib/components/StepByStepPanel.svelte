@@ -29,7 +29,9 @@
       <span class="step-title"><InlineText text={step.title} /></span>
     </div>
     {#if step.formula}
-      <div class="step-formula"><RichText text={formulaText(step.formula)} /></div>
+      <div class="step-formula">
+        <RichText text={formulaText(step.formula)} />
+      </div>
     {/if}
     {#if step.subresult}
       <div class="step-subresult"><RichText text={step.subresult} /></div>
@@ -44,7 +46,9 @@
           </thead>
           <tbody>
             {#each step.table.data as row}
-              <tr>{#each row as cell}<td>{cell}</td>{/each}</tr>
+              <tr
+                >{#each row as cell}<td>{cell}</td>{/each}</tr
+              >
             {/each}
           </tbody>
         </table>
@@ -88,19 +92,21 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    background: rgba(255, 255, 255, 0.04);
+    width: 100%;
+    /* background: rgba(255, 255, 255, 0.04); */
+    background: linear-gradient(90deg, #14349f 0%, #630e82 70%);
     border: 1px solid var(--border-c);
     color: var(--text);
     border-radius: 8px;
     padding: 8px 14px;
-    font-size: 13px;
+    font-size: 15pt;
     font-weight: 600;
     cursor: pointer;
   }
 
   .sbs-toggle:hover {
     border-color: var(--accent);
-    background: rgba(255, 255, 255, 0.08);
+    /* background: rgba(255, 255, 255, 0.08); */
   }
 
   .sbs-chevron {

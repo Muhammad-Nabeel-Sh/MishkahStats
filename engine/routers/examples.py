@@ -9,9 +9,10 @@ router = APIRouter()
 
 @router.post("/api/solved-examples/compute")
 def solved_examples_compute(body: SolvedExamplesRequest):
-    from solved_examples import compute_example
     try:
-        return compute_example(body.test_id, body.params)
+        from summary_input import compute_summary
+
+        return compute_summary(body.test_id, body.params)
     except Exception as e:
         return {"error": str(e)}
 

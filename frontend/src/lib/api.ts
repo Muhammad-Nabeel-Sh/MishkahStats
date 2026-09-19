@@ -8,6 +8,7 @@ import type {
   TestInfo,
   VariableInfo,
 } from "./types";
+import type { AnalysisResult } from "./result-contract";
 
 export type { SyntaxEntry } from "./types";
 
@@ -423,19 +424,7 @@ export async function calculate(
   return res.json();
 }
 
-export interface SolvedExampleStep {
-  header: string;
-  formula?: string;
-  subresult?: string;
-}
-
-export interface SolvedExampleResult {
-  steps: SolvedExampleStep[];
-  summary: { metrics: string[]; values: (string | number)[] };
-  tables: { columns: string[]; data: (string | number)[][] }[];
-  csv_data?: { content: string; filename: string };
-  error?: string;
-}
+export type SolvedExampleResult = AnalysisResult & { error?: string };
 
 export async function solvedExamplesCompute(
   testId: string,

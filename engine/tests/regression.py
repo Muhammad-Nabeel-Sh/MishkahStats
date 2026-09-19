@@ -1068,8 +1068,36 @@ def hosmer_lemeshow(df, dataset_id, dv, predictors, alpha: float = 0.05, **_):
 
     syntax = (f"LOGISTIC REGRESSION VARIABLES {dv} WITH {' '.join(predictors)} "
               f"/GOF=HOSMER.")
+    steps = [
+        step(1, "State the hypotheses",
+             r"H_0: \text{the model fits well} \quad \text{vs} \quad "
+             r"H_1: \text{the model does not fit well}"),
+        step(2, "Fit the logistic regression model",
+             subresult=f"Estimated P(Y=1) from {len(predictors)} predictor(s) "
+                       f"on {n_hl} complete observations."),
+        step(3, "Rank and group predicted probabilities into deciles",
+             subresult=f"G = {G} groups of about {n_per} observations each."),
+        step(4, "Observed vs expected events per decile", table={
+            "columns": ["Decile", "Observed", "Expected"],
+            "data": [[f"D{g + 1}", f"{obs_counts[g]}", f"{exp_counts[g]:.4f}"]
+                     for g in range(G)],
+        }),
+        step(5, "Hosmer-Lemeshow chi-square statistic",
+             rf"\chi^2_{{HL}} = \sum_{{g=1}}^{{{G}}} "
+             rf"\frac{{(O_g - E_g)^2}}{{E_g\,(1 - E_g/n_g)}} = {chi2_hl:.4f}"),
+        step(6, "Degrees of freedom and p-value",
+             rf"df = G - 2 = {df_hl}, \quad p = {p_hl:.6f}"),
+    ]
+    if p_hl < alpha:
+        steps.append(step(7, "Decision",
+                          rf"p = {p_hl:.6f} < \alpha = {alpha} \rightarrow "
+                          rf"\text{{reject }} H_0 \text{{ (poor calibration)}}."))
+    else:
+        steps.append(step(7, "Decision",
+                          rf"p = {p_hl:.6f} \geq \alpha = {alpha} \rightarrow "
+                          rf"\text{{fail to reject }} H_0 \text{{ (adequate fit)}}."))
     return result("hosmer_lemeshow", "Hosmer-Lemeshow Test", blocks,
-                  dataset_id=dataset_id, syntax=syntax)
+                  dataset_id=dataset_id, syntax=syntax, steps=steps)
 
 
 # =========================
@@ -1153,8 +1181,37 @@ def polynomial_regression(df, dataset_id, dv, predictor, degree: int = 2,
     blocks.append(figure("Polynomial fit", fig))
     syntax = (f"REGRESSION /VARIABLES={dv} /DEPENDENT={predictor} "
               f"/POLYNOMIAL={degree}.")
+    steps = [
+        step(1, "State the hypotheses",
+             rf"H_0: \beta_1 = \cdots = \beta_{{{degree}}} = 0 \quad \text{{vs}} \quad "
+             rf"H_1: \text{{at least one polynomial coefficient }} \neq 0"),
+        step(2, f"Fit the degree-{degree} polynomial model",
+             subresult="\u0177 = " + " + ".join(
+                 f"({coeffs[i]:.6f}){predictor}^{degree - i}"
+                 for i in range(degree)) + f" + ({coeffs[degree]:.6f})"),
+        step(3, "Coefficient estimates", table={
+            "columns": ["Term", "Coefficient", "SE", "t", "p-value"],
+            "data": rows,
+        }),
+        step(4, "Partition the sums of squares",
+             rf"SS_{{reg}} = {ss_tot - ss_res:.4f}, \quad SS_{{res}} = {ss_res:.4f}, \quad "
+             rf"SS_{{tot}} = {ss_tot:.4f}"),
+        step(5, "Degrees of freedom and F-statistic",
+             rf"df_1 = {degree}, \quad df_2 = n - {degree} - 1 = {n - degree - 1}, \quad "
+             rf"F = \frac{{(SS_{{tot}} - SS_{{res}})/{degree}}}"
+             rf"{{SS_{{res}}/{n - degree - 1}}} = {f_stat:.4f}"),
+        step(6, "Coefficient of determination",
+             rf"R^2 = 1 - \frac{{SS_{{res}}}}{{SS_{{tot}}}} = {r2:.4f}, \quad "
+             rf"R^2_{{adj}} = {adj_r2:.4f}"),
+    ]
+    if np.isfinite(p_f) and p_f < alpha:
+        steps.append(step(7, "Decision",
+                          rf"p = {p_f:.6f} < \alpha = {alpha} \rightarrow \text{{reject }} H_0."))
+    else:
+        steps.append(step(7, "Decision",
+                          rf"p = {p_f:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0."))
     return result("polynomial_regression", f"Polynomial Regression (Degree {degree})", blocks,
-                  dataset_id=dataset_id, syntax=syntax)
+                  dataset_id=dataset_id, syntax=syntax, steps=steps)
 
 
 # =========================
@@ -1240,5 +1297,40 @@ def calibration(df, dataset_id, dv, predictor, alpha: float = 0.05, **_):
                       xaxis_range=[0, 1], yaxis_range=[0, 1])
     blocks.append(figure("Calibration plot", fig))
     syntax = f"LOGISTIC REGRESSION {dv} WITH {predictor} /CALIBRATION."
+    steps = [
+        step(1, "State the hypotheses",
+             r"H_0: \text{the model is well calibrated} \quad \text{vs} \quad "
+             r"H_1: \text{the model is miscalibrated}"),
+        step(2, "Fit the logistic regression model",
+             rf"\ln\!\left(\frac{{p}}{{1-p}}\right) = "
+             rf"{model.intercept_[0]:.4f} + ({model.coef_[0][0]:.4f})x"),
+        step(3, "Bin the predicted probabilities",
+             subresult=f"{n_bins} bins over [0, 1]; "
+                       f"{len(bin_centers)} non-empty bins retained."),
+        step(4, "Observed vs expected per bin", table={
+            "columns": ["Bin", "Mean predicted", "Observed", "Expected", "n"],
+            "data": [
+                [f"B{i + 1}", f"{bin_centers[i]:.4f}", f"{obs_proportions[i]:.4f}",
+                 f"{expected[i]:.4f}", f"{bin_counts[i]}"]
+                for i in range(len(bin_centers))
+            ],
+        }),
+        step(5, "Hosmer-Lemeshow chi-square statistic",
+             rf"\chi^2 = \sum \frac{{(O_g - E_g)^2}}{{E_g}} "
+             rf"+ \frac{{(n_g - O_g - (n_g - E_g))^2}}{{n_g - E_g}} = {chi2:.4f}, \quad "
+             rf"df = {df_hl}, \quad p = {p_hl:.6f}"),
+        step(6, "Calibration slope and intercept",
+             rf"\text{{logit}}(p) = {cal_intercept:.4f} + {cal_slope:.4f}\,"
+             rf"\text{{logit}}(\hat{{p}}), \quad \text{{slope}} = {cal_slope:.4f}"),
+    ]
+    if 0.8 <= cal_slope <= 1.2 and p_hl > 0.05:
+        steps.append(step(7, "Decision",
+                          rf"\text{{Slope}} = {cal_slope:.4f} \in [0.8, 1.2] "
+                          rf"\text{{ and }} p = {p_hl:.6f} > 0.05 \rightarrow "
+                          rf"\text{{well calibrated}}."))
+    else:
+        steps.append(step(7, "Decision",
+                          rf"\text{{Miscalibration indicated}}: \text{{slope}} = "
+                          rf"{cal_slope:.4f}, \; p = {p_hl:.6f}."))
     return result("calibration", "Calibration Assessment", blocks,
-                  dataset_id=dataset_id, syntax=syntax)
+                  dataset_id=dataset_id, syntax=syntax, steps=steps)

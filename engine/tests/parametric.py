@@ -1451,8 +1451,54 @@ def mixed_anova(df, dataset_id, dv, between, within_vars, alpha: float = 0.05, *
 
     syntax = (f"GLM {dv} BY {between} /WSFACTOR=within {k} Repeated "
               f"/METHOD=SSTYPE(3) /CRITERIA=ALPHA({alpha}).")
+    steps = [
+        step(1, "State the hypotheses",
+             r"H_0: \text{no between effect, no within effect, and no interaction} "
+             r"\quad \text{vs} \quad H_1: \text{at least one effect exists}"),
+        step(2, "Group and within-factor means",
+             subresult="; ".join(f"{str(lev)}: {between_means[i]:.3f}"
+                                 for i, lev in enumerate(levels))
+             + " | within: " + ", ".join(f"{v}={within_means[j]:.3f}"
+                                         for j, v in enumerate(within_vars))),
+        step(3, "Partition the sums of squares",
+             rf"SS_B = {ss_between_factor:.4f}, \quad SS_W = {ss_within_factor:.4f}, \quad "
+             rf"SS_{{subj}} = {ss_subjects:.4f}, \quad SS_I = {ss_error_within:.4f}"),
+        step(4, "Degrees of freedom",
+             rf"df_B = {n_groups - 1}, \quad df_W = {k - 1}, \quad "
+             rf"df_{{subj}} = {df_subjects}, \quad df_I = {df_error_within}"),
+        step(5, "Mean squares and F-statistics",
+             rf"MS_B = {ms_between:.4f}, \; MS_W = {ms_within:.4f}, \; "
+             rf"MS_{{subj}} = {ms_subjects:.4f}, \; MS_I = {ms_interaction:.4f}"),
+        step(6, "Effect tests", table={
+            "columns": ["Source", "F", "df", "p-value"],
+            "data": [
+                [f"{between} (between)", f"{f_between:.4f}", f"{n_groups - 1}",
+                 f"{p_between:.6f}"],
+                [f"{', '.join(within_vars)} (within)", f"{f_within:.4f}", f"{k - 1}",
+                 f"{p_within:.6f}"],
+                ["Interaction", f"{f_interaction:.4f}",
+                 f"{(n_groups - 1) * (k - 1)}", f"{p_interaction:.6f}"],
+            ],
+        }),
+    ]
+    sig = []
+    if p_between < alpha:
+        sig.append(f"{between} (between)")
+    if p_within < alpha:
+        sig.append("within factor")
+    if p_interaction < alpha:
+        sig.append("interaction")
+    if sig:
+        steps.append(step(7, "Decision",
+                          rf"\text{{Significant effects }} (p < {alpha}): "
+                          rf"\text{{{', '.join(sig)}}}."))
+    else:
+        steps.append(step(7, "Decision",
+                          rf"\text{{No significant effects }} (\alpha = {alpha})."))
+    steps.append(step(8, "Effect sizes (eta squared)",
+                      rf"\eta^2_B = {eta2_between:.4f}, \quad \eta^2_W = {eta2_within:.4f}"))
     return result("mixed_anova", "Mixed ANOVA (Between × Within)", blocks,
-                  dataset_id=dataset_id, syntax=syntax)
+                  dataset_id=dataset_id, syntax=syntax, steps=steps)
 
 
 def manova(df, dataset_id, variables, group, alpha: float = 0.05, **_):

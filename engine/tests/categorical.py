@@ -266,8 +266,25 @@ def multinomial_test(df, dataset_id, dv, alpha: float = 0.05, **_):
     blocks.append(figure("Observed vs expected", fig))
 
     syntax = f"NPAR TESTS /CHISQUARE={dv} /EXPECTED=EQUAL."
+    steps = [
+        step(1, "State the hypotheses",
+             r"H_0: \text{all categories are equally likely} \quad \text{vs} \quad H_1: \text{they are not}"),
+        step(2, "Expected frequency per category",
+             rf"E = \frac{{N}}{{k}} = \frac{{{n_m}}}{{{len(observed)}}} = {expected[0]:.4f}"),
+        step(3, "Compute the chi-square statistic",
+             rf"\chi^2 = \sum \frac{{(O-E)^2}}{{E}} = {chi2:.4f}"),
+        step(4, "Degrees of freedom", rf"df = k - 1 = {len(observed)} - 1 = {df_m}"),
+        step(5, "Find the p-value",
+             rf"p = P(\chi^2_{{{df_m}}} > {chi2:.4f}) = {p:.6f}"),
+    ]
+    if p < alpha:
+        steps.append(step(6, "Decision",
+                          rf"p = {p:.6f} < \alpha = {alpha} \rightarrow \text{{reject }} H_0."))
+    else:
+        steps.append(step(6, "Decision",
+                          rf"p = {p:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0."))
     return result("multinomial_test", "Multinomial Test", blocks,
-                  dataset_id=dataset_id, syntax=syntax)
+                  dataset_id=dataset_id, syntax=syntax, steps=steps)
 
 
 def chi_square_gof(df, dataset_id, dv, alpha: float = 0.05, **_):

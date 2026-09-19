@@ -1,74 +1,106 @@
 import { describe, it, expect } from "vitest";
-import { SUMMARY_TESTS, summarySpecFor, engineExampleToResult } from "../comp/summarySpecs";
-import type { SolvedExampleResult } from "../../api";
+import { SUMMARY_TESTS, summarySpecFor } from "../comp/summarySpecs";
 
-const ENGINE: SolvedExampleResult = {
-  steps: [
-    { header: "Step 1: State the hypotheses", formula: "H_0: \\mu = 9" },
-    { header: "Step 2: Compute the standard error", formula: "SE = 0.4", subresult: "n = 25" },
-  ],
-  summary: { metrics: ["t", "p-value"], values: ["2.5000", "0.019654"] },
-  tables: [{ columns: ["a", "b"], data: [[1, 2]] }],
-  csv_data: { content: "Metric,Value\nt,2.5", filename: "ttest_results.csv" },
-};
+const ALL_IDS = [
+  "one_sample_ttest",
+  "one_sample_z_test",
+  "independent_ttest",
+  "welch_ttest",
+  "paired_ttest",
+  "f_test_variances",
+  "tost_equivalence",
+  "non_inferiority",
+  "one_way_anova",
+  "welch_anova",
+  "pearson_correlation",
+  "one_sample_proportion",
+  "binomial_test",
+  "two_sample_proportion",
+  "chi_square_gof",
+  "multinomial_test",
+  "sign_test_one_sample",
+  "sign_test_paired",
+  "chi2_variance",
+  "chi_square_2x2",
+  "chi_square_independence",
+  "fisher_exact_test",
+  "barnard_exact_test",
+  "boschloo_exact_test",
+  "likelihood_ratio",
+  "mcnemar_test",
+  "cohens_kappa",
+  "weighted_kappa",
+  "gwets_ac1",
+  "sensitivity_specificity",
+  "tab_crosstab_2x2",
+  "tab_crosstab_rxc",
+  "tab_odds_ratio",
+  "tab_agreement",
+  "bartlett_test",
+  "cochran_c",
+  "point_biserial",
+  "bland_altman",
+  "g_test_gof",
+  "stuart_maxwell",
+  "tab_diagnostic_accuracy",
+  "cmh_test",
+  "cochrans_q",
+  "poisson_gof",
+  "tab_anova",
+  "tab_effect_sizes",
+];
 
 describe("summarySpecs", () => {
-  it("exposes summary variants only for the summary-capable tests", () => {
-    for (const id of ["one_sample_ttest", "one_sample_z_test", "independent_ttest", "welch_ttest", "paired_ttest"]) {
-      expect(summarySpecFor(id), id).toBeDefined();
+  it("exposes exactly the summary-capable tests", () => {
+    expect(Object.keys(SUMMARY_TESTS).sort()).toEqual(ALL_IDS.slice().sort());
+    for (const id of ALL_IDS) expect(summarySpecFor(id), id).toBeDefined();
+    for (const id of ["kruskal_wallis", "wilcoxon_paired", "one_sample_wilcoxon", "mann_whitney"]) {
+      expect(summarySpecFor(id), id).toBeUndefined();
     }
-    expect(summarySpecFor("kruskal_wallis")).toBeUndefined();
-    expect(summarySpecFor("permutation_test")).toBeUndefined();
   });
 
   it("maps dialog fields to the engine's parameter names", () => {
-    const t = summarySpecFor("one_sample_ttest")!;
-    expect(t.toEngineParams({ xbar: 10, s: 2, n: 25, mu: 9 })).toEqual({ xbar: 10, s: 2, n: 25, mu0: 9 });
-
-    const ind = summarySpecFor("independent_ttest")!;
-    expect(ind.toEngineParams({ n1: 20, m1: 5, s1: 1.5, n2: 22, m2: 6, s2: 1.8 })).toEqual({
-      n1: 20,
-      mean1: 5,
-      s1: 1.5,
-      n2: 22,
-      mean2: 6,
-      s2: 1.8,
+    expect(summarySpecFor("one_sample_ttest")!.toEngineParams({ xbar: 10, s: 2, n: 25, mu: 9 })).toEqual({
+      xbar: 10, s: 2, n: 25, mu0: 9,
+    });
+    expect(summarySpecFor("independent_ttest")!.toEngineParams({ n1: 20, m1: 5, s1: 1.5, n2: 22, m2: 6, s2: 1.8 })).toEqual({
+      n1: 20, mean1: 5, s1: 1.5, n2: 22, mean2: 6, s2: 1.8,
+    });
+    expect(summarySpecFor("paired_ttest")!.toEngineParams({ dbar: 1, sd: 2, n: 25 })).toEqual({
+      mean_diff: 1, sd_diff: 2, n: 25,
+    });
+    expect(summarySpecFor("one_sample_proportion")!.toEngineParams({ n: 40, k: 12, p0: 0.5 })).toEqual({
+      n: 40, k: 12, p0: 0.5,
     });
 
-    const paired = summarySpecFor("paired_ttest")!;
-    expect(paired.toEngineParams({ dbar: 1, sd: 2, n: 25 })).toEqual({ mean_diff: 1, sd_diff: 2, n: 25 });
+    const gof = summarySpecFor("chi_square_gof")!;
+    expect(gof.fields[0].kind).toBe("counts");
+    expect(gof.toEngineParams({ counts: "10, 12, 8" })).toEqual({ counts: "10, 12, 8" });
+
+    const table = summarySpecFor("fisher_exact_test")!;
+    expect(table.fields[0].kind).toBe("table");
+    expect(table.toEngineParams({ table: "20, 10; 15, 25" })).toEqual({ table: "20, 10; 15, 25" });
+
+    const anova = summarySpecFor("one_way_anova")!;
+    expect(anova.fields[0].kind).toBe("groups");
+    expect(anova.toEngineParams({ groups: "20, 5, 1; 22, 6, 1.8" })).toEqual({ groups: "20, 5, 1; 22, 6, 1.8" });
+
+    expect(summarySpecFor("pearson_correlation")!.toEngineParams({ r: 0.5, n: 40 })).toEqual({ r: 0.5, n: 40 });
+    expect(summarySpecFor("sign_test_paired")!.toEngineParams({ n_pos: 20, n_neg: 12 })).toEqual({
+      n_pos: 20, n_neg: 12,
+    });
   });
 
-  it("builds an Output-shaped result from the engine response", () => {
-    const def = summarySpecFor("one_sample_ttest")!;
-    const values: Record<string, number> = { xbar: 10, s: 2, n: 25, mu: 9 };
-    const result = engineExampleToResult("One-sample t-test", def, values, ENGINE);
-    expect(result.test_id).toBe("one_sample_ttest");
-    expect(result.dataset_id).toBeNull();
-    expect(result.blocks.some((b) => b.type === "info")).toBe(true);
-    expect(result.blocks.some((b) => b.type === "table" && b.title === "Results")).toBe(true);
-    expect(result.blocks.some((b) => b.type === "table" && b.title === "Details")).toBe(true);
-    const texts = result.blocks.filter((b) => b.type === "text") as { type: "text"; content: string }[];
-    expect(texts.length).toBe(2);
-    expect(texts[0].content).toContain("**Step 1: State the hypotheses**");
-    expect(texts[0].content).toContain("$$H_0: \\mu = 9$$");
-    expect(texts[1].content).toContain("n = 25");
-  });
-
-  it("every summary variant maps its defaults to a non-empty engine payload", () => {
-    const expectedKeys: Record<string, string[]> = {
-      one_sample_ttest: ["xbar", "s", "n", "mu0"],
-      one_sample_z_test: ["xbar", "n", "mu0", "sigma"],
-      independent_ttest: ["n1", "mean1", "s1", "n2", "mean2", "s2"],
-      welch_ttest: ["n1", "mean1", "s1", "n2", "mean2", "s2"],
-      paired_ttest: ["mean_diff", "sd_diff", "n"],
-    };
+  it("every summary variant maps its defaults to a valid engine payload", () => {
     for (const [id, def] of Object.entries(SUMMARY_TESTS)) {
-      const values: Record<string, number> = {};
+      const values: Record<string, number | string> = {};
       for (const f of def.fields) values[f.key] = f.default;
       const payload = def.toEngineParams(values);
-      expect(Object.keys(payload).sort(), id).toEqual(expectedKeys[id].sort());
-      for (const v of Object.values(payload)) expect(Number.isFinite(v), id).toBe(true);
+      expect(Object.keys(payload).length, id).toBeGreaterThan(0);
+      for (const v of Object.values(payload)) {
+        if (typeof v === "number") expect(Number.isFinite(v), id).toBe(true);
+        else expect(typeof v, id).toBe("string");
+      }
     }
   });
 });
