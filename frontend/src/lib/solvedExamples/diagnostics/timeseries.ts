@@ -38,7 +38,7 @@ function invertMatrix(M: number[][], n: number): number[][] {
 function ols(
   y: number[],
   X: number[][]
-): { beta: number[]; resid: number[]; sse: number; k: number } {
+): { beta: number[]; resid: number[]; sse: number; k: number; invXtX: number[][] } {
   const n = y.length;
   const k = X[0].length;
   // X'X

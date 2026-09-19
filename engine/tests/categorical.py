@@ -11,7 +11,8 @@ import pandas as pd
 import plotly.graph_objects as go
 from scipy import stats as sps
 
-from results import figure, format_p_value, info, result, success, table, warning
+from results import figure, format_p_value, info, result, table, warning
+from results import success as success_block
 
 _TAILS_MAP = {"two": "two-sided", "greater": "greater", "less": "less"}
 
@@ -110,7 +111,7 @@ def one_sample_proportion(df, dataset_id, dv, success=None, p0: float = 0.5,
         ),
     ]
     if res.pvalue < alpha:
-        blocks.append(success(f"Proportion differs significantly from {p0:g} (p < {alpha})."))
+        blocks.append(success_block(f"Proportion differs significantly from {p0:g} (p < {alpha})."))
     else:
         blocks.append(info(f"No significant difference from {p0:g} (α = {alpha})."))
 
@@ -165,7 +166,7 @@ def binomial_test(df, dataset_id, dv, success=None, p0: float = 0.5,
         ),
     ]
     if res.pvalue < alpha:
-        blocks.append(success(f"Proportion differs significantly from {p0:g} (p < {alpha})."))
+        blocks.append(success_block(f"Proportion differs significantly from {p0:g} (p < {alpha})."))
     else:
         blocks.append(info(f"No significant difference from {p0:g} (α = {alpha})."))
 
@@ -215,7 +216,7 @@ def multinomial_test(df, dataset_id, dv, alpha: float = 0.05, **_):
         ),
     ]
     if p < alpha:
-        blocks.append(success(f"Observed proportions differ from uniform (p < {alpha})."))
+        blocks.append(success_block(f"Observed proportions differ from uniform (p < {alpha})."))
     else:
         blocks.append(info(f"No significant deviation from uniform (α = {alpha})."))
 
@@ -270,7 +271,7 @@ def chi_square_gof(df, dataset_id, dv, alpha: float = 0.05, **_):
         ),
     ]
     if p < alpha:
-        blocks.append(success(f"Observed frequencies differ from expected (p < {alpha})."))
+        blocks.append(success_block(f"Observed frequencies differ from expected (p < {alpha})."))
     else:
         blocks.append(info(f"No significant deviation from expected (α = {alpha})."))
 
@@ -342,7 +343,7 @@ def poisson_gof(df, dataset_id, dv, alpha: float = 0.05, **_):
             blocks.append(info(
                 "Variance > mean indicates over-dispersion; consider Negative Binomial regression."))
     else:
-        blocks.append(success(
+        blocks.append(success_block(
             f"The data is consistent with a Poisson distribution (p = {p:.4f})."))
 
     fig = go.Figure()
@@ -390,7 +391,7 @@ def chi_square_2x2(df, dataset_id, col1, col2, alpha: float = 0.05, **_):
         ),
     ]
     if p < alpha:
-        blocks.append(success(f"Association is significant (p < {alpha})."))
+        blocks.append(success_block(f"Association is significant (p < {alpha})."))
     else:
         blocks.append(info(f"No significant association (α = {alpha})."))
 
@@ -433,7 +434,7 @@ def chi_square_independence(df, dataset_id, col1, col2, alpha: float = 0.05, **_
         ),
     ]
     if p < alpha:
-        blocks.append(success(f"Variables are associated (p < {alpha})."))
+        blocks.append(success_block(f"Variables are associated (p < {alpha})."))
     else:
         blocks.append(info(f"No significant association (α = {alpha})."))
 
@@ -478,7 +479,7 @@ def mcnemar_test(df, dataset_id, col1, col2, alpha: float = 0.05, **_):
         ),
     ]
     if res.pvalue < alpha:
-        blocks.append(success(f"Marginal change is significant (p < {alpha})."))
+        blocks.append(success_block(f"Marginal change is significant (p < {alpha})."))
     else:
         blocks.append(info(f"No significant marginal change (α = {alpha})."))
 
@@ -536,7 +537,7 @@ def cochrans_q(df, dataset_id, variables, alpha: float = 0.05, **_):
         ),
     ]
     if res.pvalue < alpha:
-        blocks.append(success(f"Proportions differ significantly across conditions (p < {alpha})."))
+        blocks.append(success_block(f"Proportions differ significantly across conditions (p < {alpha})."))
     else:
         blocks.append(info(f"No significant difference among conditions (α = {alpha})."))
 
@@ -580,7 +581,7 @@ def fisher_exact_test(df, dataset_id, col1, col2, alpha: float = 0.05,
         ),
     ]
     if p_f < alpha:
-        blocks.append(success(f"Association is significant (p < {alpha})."))
+        blocks.append(success_block(f"Association is significant (p < {alpha})."))
     else:
         blocks.append(info(f"No significant association (α = {alpha})."))
 
@@ -649,7 +650,7 @@ def cmh_test(df, dataset_id, outcome, exposure, strata, alpha: float = 0.05, **_
         ),
     ]
     if res.pvalue < alpha:
-        blocks.append(success(
+        blocks.append(success_block(
             f"Association remains significant after adjusting for {strata} (p < {alpha})."))
     else:
         blocks.append(info(
@@ -721,7 +722,7 @@ def two_sample_proportion(df, dataset_id, dv, group, success=None, group1=None,
         ),
     ]
     if res.pvalue < alpha:
-        blocks.append(success(f"Proportions differ significantly (p < {alpha})."))
+        blocks.append(success_block(f"Proportions differ significantly (p < {alpha})."))
     else:
         blocks.append(info(f"No significant difference between proportions (α = {alpha})."))
 
@@ -773,7 +774,7 @@ def g_test_gof(df, dataset_id, dv, alpha: float = 0.05, **_):
         ),
     ]
     if p_g < alpha:
-        blocks.append(success(f"Observed frequencies differ from uniform (p < {alpha})."))
+        blocks.append(success_block(f"Observed frequencies differ from uniform (p < {alpha})."))
     else:
         blocks.append(info(f"No significant deviation from uniform (α = {alpha})."))
 
@@ -808,7 +809,7 @@ def barnard_exact_test(df, dataset_id, col1, col2, alpha: float = 0.05,
         ),
     ]
     if res.pvalue < alpha:
-        blocks.append(success(f"Proportions differ significantly (p < {alpha})."))
+        blocks.append(success_block(f"Proportions differ significantly (p < {alpha})."))
     else:
         blocks.append(info(f"No significant difference (α = {alpha})."))
 
@@ -847,7 +848,7 @@ def boschloo_exact_test(df, dataset_id, col1, col2, alpha: float = 0.05,
         ),
     ]
     if res.pvalue < alpha:
-        blocks.append(success(f"Proportions differ significantly (p < {alpha})."))
+        blocks.append(success_block(f"Proportions differ significantly (p < {alpha})."))
     else:
         blocks.append(info(f"No significant difference (α = {alpha})."))
 
@@ -913,7 +914,7 @@ def stuart_maxwell(df, dataset_id, col1, col2, alpha: float = 0.05, **_):
         ),
     ]
     if p_sm < alpha:
-        blocks.append(success(f"Marginal distributions differ significantly (p < {alpha})."))
+        blocks.append(success_block(f"Marginal distributions differ significantly (p < {alpha})."))
     else:
         blocks.append(info(f"No significant marginal change (α = {alpha})."))
 

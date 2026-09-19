@@ -1,6 +1,7 @@
 <script lang="ts">
   import RichText from "./RichText.svelte";
   import InlineText from "./InlineText.svelte";
+  import SearchableCombobox from "./SearchableCombobox.svelte";
 
   import { ALL_TESTS, TEST_GROUPS } from "../solvedExamples/catalog";
   import { TEST_COMPUTE } from "../solvedExamples/registry";
@@ -29,6 +30,11 @@
     for (const spec of info.inputs) next[spec.name] = String(spec.default ?? "");
     diagInputs = next;
   }
+
+  // Reset diagnostic inputs whenever the selected test changes
+  $effect(() => {
+    if (DIAG_INFO[testChoice]) resetDiagInputs(testChoice);
+  });
 
   // --- Input state for all tests ---
   let ttestInputMode = $state(DEFAULT_MODES.ttestInputMode);
@@ -4808,25 +4814,11 @@
 
 <div class="card">
   <h3>Select a test</h3>
-  <label for="test-select">Choose from the list below</label>
-  <select
-    id="test-select"
+  <SearchableCombobox
     bind:value={testChoice}
-    onchange={(e) => {
-      const name = e.currentTarget.value;
-      if (DIAG_INFO[name]) resetDiagInputs(name);
-    }}
-  >
-    {#each TEST_GROUPS as group}
-      {#if group.disabled}
-        <option disabled>{group.label}</option>
-      {:else}
-        {#each group.tests as t (t)}
-          <option value={t}>{t}</option>
-        {/each}
-      {/if}
-    {/each}
-  </select>
+    options={TEST_GROUPS}
+    placeholder="Type to search tests..."
+  />
 </div>
 
 <!-- ==================== ASSUMPTION DIAGNOSTICS (modular) ==================== -->
@@ -5385,7 +5377,7 @@
     <h3>Pearson Correlation — Step-by-Step</h3>
     <p class="hint">Enter paired data as "x1,y1, x2,y2, ..." (comma-separated):</p>
     <label for="corr-raw">Data pairs</label>
-    <textarea id="corr-raw" rows="3" bind:value={corrRaw}></textarea>
+      <textarea id="corr-raw" rows="3" bind:value={corrRaw}></textarea>
     <button class="calc-btn" onclick={compute} disabled={loading}>
       {loading ? "Computing..." : "Calculate Step-by-Step"}
     </button>

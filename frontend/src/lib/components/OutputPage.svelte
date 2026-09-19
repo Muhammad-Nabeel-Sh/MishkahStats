@@ -6,6 +6,7 @@
   import FigureBlock from "./FigureBlock.svelte";
   import InlineText from "./InlineText.svelte";
   import RichText from "./RichText.svelte";
+  import StepByStepPanel from "./StepByStepPanel.svelte";
 
   let collapsed = $state<Record<string, boolean>>({});
   let copyOpen = $state<Record<string, boolean>>({});
@@ -337,6 +338,12 @@
                 <pre>{entry.result.syntax}</pre>
               </details>
             {/if}
+
+            <StepByStepPanel
+              datasetId={entry.datasetId}
+              testId={entry.testId}
+              params={entry.params}
+            />
           {/if}
           </div>
 
