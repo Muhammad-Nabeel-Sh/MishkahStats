@@ -16,7 +16,7 @@ import pandas as pd
 import plotly.graph_objects as go
 from scipy import stats as sps
 
-from results import figure, info, result, success, table, warning
+from results import figure, info, result, step, success, table, warning
 
 # ─── colour palette ──────────────────────────────────────────────────
 _PRIMARY = "#4C78A8"
@@ -71,7 +71,9 @@ def _describe_numeric(s: pd.Series) -> dict:
             "Q1": np.nan, "Median": np.nan, "Q3": np.nan, "IQR": np.nan,
             "Skew": np.nan, "SE Skew": np.nan,
             "Kurtosis": np.nan, "SE Kurt": np.nan,
-            "CV": np.nan,
+            "CV": np.nan, "Sum": np.nan, "MAD": np.nan,
+            "Trimmed Mean": np.nan, "Geometric Mean": np.nan,
+            "CI95 Low": np.nan, "CI95 High": np.nan,
         }
     mean = float(x.mean())
     sd = float(x.std(ddof=1)) if n > 1 else 0.0
@@ -85,6 +87,15 @@ def _describe_numeric(s: pd.Series) -> dict:
     # SE of kurtosis (Anscombe & Glynn, 1983)
     se_kurt = np.sqrt(24 * n * (n - 1) ** 2 / ((n - 3) * (n - 2) * (n + 3) * (n + 5))) if n > 4 else np.nan
     cv = (sd / abs(mean) * 100) if mean != 0 and n > 1 else np.nan
+    # 95% CI for the mean using the t distribution (falls back to z for n<=1)
+    if n > 1:
+        tcrit = float(sps.t.ppf(0.975, n - 1))
+        ci_low, ci_high = mean - tcrit * se, mean + tcrit * se
+    else:
+        ci_low = ci_high = mean
+    mad = float((x - mean).abs().mean())
+    trimmed = float(sps.trim_mean(x, 0.05)) if n >= 3 else mean
+    geom = float(np.exp(np.log(x).mean())) if (x > 0).all() else np.nan
     return {
         "N": n,
         "Missing": int(s.isna().sum()),
@@ -104,6 +115,12 @@ def _describe_numeric(s: pd.Series) -> dict:
         "Kurtosis": kurt,
         "SE Kurt": se_kurt,
         "CV": cv,
+        "Sum": float(x.sum()),
+        "MAD": mad,
+        "Trimmed Mean": trimmed,
+        "Geometric Mean": geom,
+        "CI95 Low": float(ci_low),
+        "CI95 High": float(ci_high),
     }
 
 
@@ -144,19 +161,71 @@ def _freq_table(s: pd.Series, cum_pct: bool = True) -> tuple[list[list], list[di
             row.append(round(cum, 1))
         rows.append(row)
     cols = [
-        {"name": "Value", "type": "text"},
+        {"name": "Value", "type": "str"},
         {"name": "N", "type": "integer", "format": "d"},
-        {"name": "%", "type": "number", "format": ".1f"},
-        {"name": "Valid %", "type": "number", "format": ".1f"},
+        {"name": "%", "type": "float", "format": ".1f"},
+        {"name": "Valid %", "type": "float", "format": ".1f"},
     ]
     if cum_pct:
-        cols.append({"name": "Cum %", "type": "number", "format": ".1f"})
+        cols.append({"name": "Cum %", "type": "float", "format": ".1f"})
     return rows, cols
 
 
 # =====================================================================
 # 4.1.1 Sub: Descriptives
 # =====================================================================
+
+def _fmt(x, nd: int = 4) -> str:
+    if x is None or (isinstance(x, float) and not np.isfinite(x)):
+        return "—"
+    return f"{float(x):.{nd}f}"
+
+
+def _summary_steps(var: str, row: dict) -> list[dict]:
+    """Step-by-step derivation of the descriptive statistics for one variable."""
+    n = int(row["N"])
+    if n == 0:
+        return [step(0, f"Descriptive statistics — {var}", subresult="No non-missing values.")]
+    steps: list[dict] = []
+    steps.append(step(0, f"Observations — {var}",
+                      subresult=f"n = {n} (missing excluded: {int(row['Missing'])})"))
+    steps.append(step(0, f"Mean — {var}",
+                      formula=rf"\bar{{x}} = \frac{{1}}{{n}}\sum_{{i=1}}^{{n}} x_i "
+                              rf"= \frac{{{_fmt(row['Sum'])}}}{{{n}}} = {_fmt(row['Mean'])}"))
+    steps.append(step(0, f"Median — {var}",
+                      formula=rf"\tilde{{x}} = {_fmt(row['Median'])}",
+                      subresult="Middle value of the sorted sample (average of the two middle values when n is even)."))
+    steps.append(step(0, f"Standard deviation & variance — {var}",
+                      formula=rf"s = \sqrt{{\frac{{\sum (x_i - \bar{{x}})^2}}{{n-1}}}} = {_fmt(row['SD'])}, "
+                              rf"\quad s^2 = {_fmt(row['Variance'])}"))
+    steps.append(step(0, f"Standard error — {var}",
+                      formula=rf"SE = \frac{{s}}{{\sqrt{{n}}}} = \frac{{{_fmt(row['SD'])}}}{{\sqrt{{{n}}}}} = {_fmt(row['SE'])}"))
+    if n > 1:
+        tcrit = float(sps.t.ppf(0.975, n - 1))
+        steps.append(step(0, f"95% confidence interval for the mean — {var}",
+                          formula=rf"\bar{{x}} \pm t_{{{n - 1},\,0.975}}\,SE "
+                                  rf"= {_fmt(row['Mean'])} \pm {tcrit:.4f} \times {_fmt(row['SE'])} "
+                                  rf"= [{_fmt(row['CI95 Low'])}, {_fmt(row['CI95 High'])}]"))
+    steps.append(step(0, f"Quartiles & IQR — {var}",
+                      formula=rf"Q_1 = {_fmt(row['Q1'])},\quad Q_2 = {_fmt(row['Median'])},\quad "
+                              rf"Q_3 = {_fmt(row['Q3'])},\quad IQR = {_fmt(row['IQR'])}"))
+    steps.append(step(0, f"Range — {var}",
+                      formula=rf"\text{{range}} = \max - \min = {_fmt(row['Max'])} - {_fmt(row['Min'])} = {_fmt(row['Range'])}"))
+    steps.append(step(0, f"Robust measures — {var}",
+                      formula=rf"\text{{MAD}} = \frac{{1}}{{n}}\sum |x_i - \bar{{x}}| = {_fmt(row['MAD'])}, "
+                              rf"\quad \text{{trimmed mean (5\%)}} = {_fmt(row['Trimmed Mean'])}"))
+    if np.isfinite(row["Skew"]):
+        steps.append(step(0, f"Shape — {var}",
+                          formula=rf"\text{{skewness}} = {_fmt(row['Skew'])},\quad "
+                                  rf"\text{{excess kurtosis}} = {_fmt(row['Kurtosis'])}"))
+    if np.isfinite(row["CV"]):
+        steps.append(step(0, f"Coefficient of variation — {var}",
+                          formula=rf"CV = \frac{{s}}{{|\bar{{x}}|}} \times 100 = {_fmt(row['CV'], 2)}\%"))
+    if np.isfinite(row["Geometric Mean"]):
+        steps.append(step(0, f"Geometric mean — {var}",
+                          formula=rf"GM = \exp\!\left(\frac{{1}}{{n}}\sum \ln x_i\right) = {_fmt(row['Geometric Mean'])}"))
+    return steps
+
 
 def explore_summary(
     df: pd.DataFrame,
@@ -183,7 +252,8 @@ def explore_summary(
             raise ValueError(f"Column not found: {v}")
 
     blocks = []
-    stats_rows = []
+    central_rows = []
+    spread_rows = []
     shape_rows = []
     pct_rows = []
     norm_rows = []
@@ -194,14 +264,17 @@ def explore_summary(
         x = s.dropna()
         n = row["N"]
 
-        # ── Main descriptives ──
-        main = [v, n, row["Missing"], row["Mean"], row["SD"], row["Variance"],
-                row["SE"], row["Min"], row["Max"], row["Range"],
-                row["Q1"], row["Median"], row["Q3"], row["IQR"]]
-        if ci_mean and n > 1:
-            se = row["SE"]
-            main += [row["Mean"] - 1.96 * se, row["Mean"] + 1.96 * se]
-        stats_rows.append(main)
+        # ── Central tendency & dispersion ──
+        central = [v, n, row["Missing"], row["Mean"], row["SD"],
+                   row["Variance"], row["SE"], row["Sum"]]
+        if ci_mean:
+            central += [row["CI95 Low"], row["CI95 High"]]
+        central_rows.append(central)
+
+        # ── Position & spread ──
+        spread_rows.append([v, row["Min"], row["Max"], row["Range"],
+                            row["Q1"], row["Median"], row["Q3"], row["IQR"],
+                            row["MAD"], row["Trimmed Mean"], row["Geometric Mean"]])
 
         # ── Shape (skew / kurtosis) ──
         if skew_kurtosis:
@@ -225,54 +298,62 @@ def explore_summary(
                               ks_stat, ks_p,
                               ad_stat, ad_crit])
 
-    # ── Build Table 1: Descriptives ──
-    cols1 = [{"name": "Variable", "type": "text"},
-             {"name": "N", "type": "number", "format": "d"},
-             {"name": "Missing", "type": "number", "format": "d"},
-             {"name": "Mean", "type": "number", "format": ".4f"},
-             {"name": "Std Dev", "type": "number", "format": ".4f"},
-             {"name": "Variance", "type": "number", "format": ".4f"},
-             {"name": "Std Error", "type": "number", "format": ".4f"},
-             {"name": "Minimum", "type": "number", "format": ".4f"},
-             {"name": "Maximum", "type": "number", "format": ".4f"},
-             {"name": "Range", "type": "number", "format": ".4f"},
-             {"name": "Q1 (25%)", "type": "number", "format": ".4f"},
-             {"name": "Median (50%)", "type": "number", "format": ".4f"},
-             {"name": "Q3 (75%)", "type": "number", "format": ".4f"},
-             {"name": "IQR", "type": "number", "format": ".4f"}]
+    # ── Build Table 1: Central tendency & dispersion ──
+    cols1 = [{"name": "Variable", "type": "str"},
+             {"name": "N", "type": "float", "format": "d"},
+             {"name": "Missing", "type": "float", "format": "d"},
+             {"name": "Mean", "type": "float", "format": ".4f"},
+             {"name": "Std Dev", "type": "float", "format": ".4f"},
+             {"name": "Variance", "type": "float", "format": ".4f"},
+             {"name": "Std Error", "type": "float", "format": ".4f"},
+             {"name": "Sum", "type": "float", "format": ".4f"}]
     if ci_mean:
-        cols1 += [{"name": "95% CI Low", "type": "number", "format": ".4f"},
-                  {"name": "95% CI High", "type": "number", "format": ".4f"}]
-    blocks.append(table("Descriptive Statistics", cols1, stats_rows))
+        cols1 += [{"name": "95% CI Low", "type": "float", "format": ".4f"},
+                  {"name": "95% CI High", "type": "float", "format": ".4f"}]
+    blocks.append(table("Descriptive Statistics", cols1, central_rows))
+
+    # ── Build Table 1b: Position & spread ──
+    cols1b = [{"name": "Variable", "type": "str"},
+              {"name": "Minimum", "type": "float", "format": ".4f"},
+              {"name": "Maximum", "type": "float", "format": ".4f"},
+              {"name": "Range", "type": "float", "format": ".4f"},
+              {"name": "Q1 (25%)", "type": "float", "format": ".4f"},
+              {"name": "Median (50%)", "type": "float", "format": ".4f"},
+              {"name": "Q3 (75%)", "type": "float", "format": ".4f"},
+              {"name": "IQR", "type": "float", "format": ".4f"},
+              {"name": "MAD", "type": "float", "format": ".4f"},
+              {"name": "Trimmed Mean (5%)", "type": "float", "format": ".4f"},
+              {"name": "Geometric Mean", "type": "float", "format": ".4f"}]
+    blocks.append(table("Position & Spread", cols1b, spread_rows))
 
     # ── Build Table 2: Shape ──
     if skew_kurtosis and shape_rows:
-        cols2 = [{"name": "Variable", "type": "text"},
-                 {"name": "Skewness", "type": "number", "format": ".4f"},
-                 {"name": "SE Skewness", "type": "number", "format": ".4f"},
-                 {"name": "Kurtosis", "type": "number", "format": ".4f"},
-                 {"name": "SE Kurtosis", "type": "number", "format": ".4f"},
-                 {"name": "CV (%)", "type": "number", "format": ".2f"}]
+        cols2 = [{"name": "Variable", "type": "str"},
+                 {"name": "Skewness", "type": "float", "format": ".4f"},
+                 {"name": "SE Skewness", "type": "float", "format": ".4f"},
+                 {"name": "Kurtosis", "type": "float", "format": ".4f"},
+                 {"name": "SE Kurtosis", "type": "float", "format": ".4f"},
+                 {"name": "CV (%)", "type": "float", "format": ".2f"}]
         blocks.append(table("Distribution Shape", cols2, shape_rows))
 
     # ── Build Table 3: Percentiles ──
     if percentiles and pct_rows:
         pct_keys = ["P1", "P5", "P10", "P25", "P50", "P75", "P90", "P95", "P99"]
-        cols3 = [{"name": "Variable", "type": "text"}]
+        cols3 = [{"name": "Variable", "type": "str"}]
         for k in pct_keys:
-            cols3.append({"name": k, "type": "number", "format": ".4f"})
+            cols3.append({"name": k, "type": "float", "format": ".4f"})
         blocks.append(table("Percentiles", cols3, pct_rows))
 
     # ── Build Table 4: Normality Tests ──
     if normality_test and norm_rows:
-        cols4 = [{"name": "Variable", "type": "text"},
-                 {"name": "N", "type": "number", "format": "d"},
-                 {"name": "Shapiro-Wilk W", "type": "number", "format": ".4f"},
-                 {"name": "Shapiro p", "type": "number", "format": ".4f"},
-                 {"name": "K-S Statistic", "type": "number", "format": ".4f"},
-                 {"name": "K-S p", "type": "number", "format": ".4f"},
-                 {"name": "A-D Statistic", "type": "number", "format": ".4f"},
-                 {"name": "A-D Critical (5%)", "type": "number", "format": ".4f"}]
+        cols4 = [{"name": "Variable", "type": "str"},
+                 {"name": "N", "type": "float", "format": "d"},
+                 {"name": "Shapiro-Wilk W", "type": "float", "format": ".4f"},
+                 {"name": "Shapiro p", "type": "float", "format": ".4f"},
+                 {"name": "K-S Statistic", "type": "float", "format": ".4f"},
+                 {"name": "K-S p", "type": "float", "format": ".4f"},
+                 {"name": "A-D Statistic", "type": "float", "format": ".4f"},
+                 {"name": "A-D Critical (5%)", "type": "float", "format": ".4f"}]
         blocks.append(table("Normality Tests", cols4, norm_rows))
         blocks.append(info(
             "Shapiro-Wilk: p > 0.05 suggests normality (best for N < 2000). "
@@ -321,8 +402,18 @@ def explore_summary(
     blocks.append(info(
         f"Descriptive statistics for {n_vars} variable(s) across {n_obs} observations. "
         "Missing values are excluded from calculations but reported separately. "
-        "95% CI = Mean ± 1.96 × SE."
+        "The 95% CI for the mean uses the t distribution."
     ))
+
+    # ── Step-by-step derivations (one block of steps per variable) ──
+    steps: list[dict] = []
+    num = 0
+    for v in variables:
+        row = _describe_numeric(_num_col(df, v))
+        for st in _summary_steps(v, row):
+            num += 1
+            st["num"] = num
+            steps.append(st)
 
     syntax_parts = " ".join(variables)
     syntax = f"DESCRIPTIVES VARIABLES={syntax_parts}"
@@ -337,6 +428,7 @@ def explore_summary(
         blocks,
         dataset_id=dataset_id,
         syntax=syntax,
+        steps=steps,
     )
 
 
@@ -376,10 +468,10 @@ def explore_summary_by_group(
             vals = [str(g), v] + list(row.values())
             all_rows.append(vals)
             if cols is None:
-                cols = [{"name": "Group", "type": "text"}, {"name": "Variable", "type": "text"}]
+                cols = [{"name": "Group", "type": "str"}, {"name": "Variable", "type": "str"}]
                 for k in row.keys():
                     fmt = "d" if k in ("N", "Missing") else ".3f"
-                    cols.append({"name": k, "type": "number", "format": fmt})
+                    cols.append({"name": k, "type": "float", "format": fmt})
 
     if cols:
         blocks.append(table("Descriptives by Group", cols, all_rows))
@@ -387,8 +479,47 @@ def explore_summary_by_group(
     n_groups = len(groups)
     blocks.append(info(
         f"Descriptive statistics split by {group} ({n_groups} groups). "
-        "Compare central tendency and spread across groups."
+        "Compare central tendency and spread across groups. "
+        "The 95% CI for each group mean uses the t distribution."
     ))
+
+    # ── Step-by-step derivations (one set of steps per variable) ──
+    steps: list[dict] = []
+    num = 0
+    for v in variables:
+        rows = [(str(g), _describe_numeric(_num_col(df[df[group] == g], v))) for g in groups]
+        num += 1
+        steps.append(step(num, f"Group means — {v}",
+                          subresult="; ".join(f"{g}: n={r['N']}, mean={_fmt(r['Mean'])}" for g, r in rows)))
+        num += 1
+        steps.append(step(num, f"Group medians — {v}",
+                          subresult="; ".join(f"{g}: median={_fmt(r['Median'])}" for g, r in rows)))
+        num += 1
+        steps.append(step(num, f"Group standard deviations — {v}",
+                          formula=rf"s_g = \sqrt{{\frac{{\sum_i (x_{{gi}} - \bar{{x}}_g)^2}}{{n_g - 1}}}}",
+                          subresult="; ".join(
+                              f"{g}: s={_fmt(r['SD'])}, s²={_fmt(r['Variance'])}" for g, r in rows)))
+        num += 1
+        steps.append(step(num, f"Group standard errors & 95% CIs — {v}",
+                          formula=rf"SE_g = \frac{{s_g}}{{\sqrt{{n_g}}}},\quad "
+                                  rf"\bar{{x}}_g \pm t_{{(n_g-1),\,0.975}}\,SE_g",
+                          subresult="; ".join(
+                              f"{g}: SE={_fmt(r['SE'])}, CI=[{_fmt(r['CI95 Low'])}, {_fmt(r['CI95 High'])}]"
+                              for g, r in rows)))
+        ns = np.array([r["N"] for _, r in rows], dtype=float)
+        sds = np.array([r["SD"] for _, r in rows], dtype=float)
+        valid = ns > 1
+        denom = float(np.sum(ns[valid] - 1)) if valid.any() else 0.0
+        if valid.sum() >= 2 and denom > 0:
+            pooled = float(np.sqrt(np.sum((ns[valid] - 1) * sds[valid] ** 2) / denom))
+            num += 1
+            steps.append(step(num, f"Pooled standard deviation — {v}",
+                              formula=rf"s_p = \sqrt{{\frac{{\sum (n_g - 1) s_g^2}}{{\sum (n_g - 1)}}}} = {pooled:.4f}"))
+        num += 1
+        steps.append(step(num, f"Spread & shape by group — {v}",
+                          subresult="; ".join(
+                              f"{g}: range={_fmt(r['Range'])}, IQR={_fmt(r['IQR'])}, CV={_fmt(r['CV'], 2)}%"
+                              for g, r in rows)))
 
     syntax = f"DESCRIPTIVES VARIABLES={' '.join(variables)} /GROUP={group}"
     return result(
@@ -397,6 +528,7 @@ def explore_summary_by_group(
         blocks,
         dataset_id=dataset_id,
         syntax=syntax,
+        steps=steps,
     )
 
 
@@ -513,10 +645,10 @@ def explore_numeric_bins(
         rows.append([label, cnt, round(pct, 1), round(cum, 1)])
 
     cols = [
-        {"name": "Interval", "type": "text"},
+        {"name": "Interval", "type": "str"},
         {"name": "N", "type": "integer", "format": "d"},
-        {"name": "%", "type": "number", "format": ".1f"},
-        {"name": "Cum %", "type": "number", "format": ".1f"},
+        {"name": "%", "type": "float", "format": ".1f"},
+        {"name": "Cum %", "type": "float", "format": ".1f"},
     ]
 
     blocks = [table(f"Frequencies — {variable} (binned)", cols, rows)]
@@ -917,8 +1049,8 @@ def explore_corr_matrix(
     for i, v in enumerate(variables):
         rows.append([v] + [round(corr.iloc[i, j], 4) for j in range(n_vars)])
 
-    cols = [{"name": "Variable", "type": "text"}] + [
-        {"name": v, "type": "number", "format": ".3f"} for v in variables
+    cols = [{"name": "Variable", "type": "str"}] + [
+        {"name": v, "type": "float", "format": ".3f"} for v in variables
     ]
 
     blocks = [table(f"Correlation Matrix ({method.title()})", cols, rows)]
@@ -1015,9 +1147,9 @@ def explore_crosstab(
 
     # Table
     cols = [
-        {"name": row, "type": "text"},
-        {"name": column, "type": "text"},
-        {"name": "Cell", "type": "text"},
+        {"name": row, "type": "str"},
+        {"name": column, "type": "str"},
+        {"name": "Cell", "type": "str"},
     ]
 
     blocks = [table("Crosstabulation", cols, cell_rows)]
@@ -1092,11 +1224,11 @@ def explore_missing(
         rows.append([v, dtype, valid, missing, round(pct, 1)])
 
     cols = [
-        {"name": "Variable", "type": "text"},
-        {"name": "Type", "type": "text"},
+        {"name": "Variable", "type": "str"},
+        {"name": "Type", "type": "str"},
         {"name": "N Valid", "type": "integer", "format": "d"},
         {"name": "N Missing", "type": "integer", "format": "d"},
-        {"name": "% Missing", "type": "number", "format": ".1f"},
+        {"name": "% Missing", "type": "float", "format": ".1f"},
     ]
 
     blocks = [table("Missing Values Profile", cols, rows)]
@@ -1119,9 +1251,9 @@ def explore_missing(
         blocks.append(table(
             "Top Missing Patterns",
             [
-                {"name": "Pattern", "type": "text"},
+                {"name": "Pattern", "type": "str"},
                 {"name": "N", "type": "integer", "format": "d"},
-                {"name": "%", "type": "number", "format": ".1f"},
+                {"name": "%", "type": "float", "format": ".1f"},
             ],
             pattern_rows,
         ))
@@ -1194,13 +1326,13 @@ def explore_variable_overview(
         rows.append([col, level, dtype, valid, missing, n_unique, ex_str])
 
     cols = [
-        {"name": "Variable", "type": "text"},
-        {"name": "Level", "type": "text"},
-        {"name": "Dtype", "type": "text"},
+        {"name": "Variable", "type": "str"},
+        {"name": "Level", "type": "str"},
+        {"name": "Dtype", "type": "str"},
         {"name": "N Valid", "type": "integer", "format": "d"},
         {"name": "N Missing", "type": "integer", "format": "d"},
         {"name": "Unique", "type": "integer", "format": "d"},
-        {"name": "Example", "type": "text"},
+        {"name": "Example", "type": "str"},
     ]
 
     blocks = [table("Variable Overview", cols, rows)]

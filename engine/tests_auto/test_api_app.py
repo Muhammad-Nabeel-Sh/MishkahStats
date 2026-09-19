@@ -82,16 +82,16 @@ def test_calculators_externality_convert(client):
     assert r.json()["label"] == "r"
 
 
-def test_solved_examples_and_explorers(client):
+def test_summary_compute_endpoint(client):
     r = client.post(
-        "/api/solved-examples/compute",
+        "/api/summary/compute",
         json={"test_id": "one_sample_ttest", "params": {"xbar": 3.5, "mu0": 3.0, "s": 1.0, "n": 6}},
     )
     assert r.status_code == 200
     assert "error" not in r.json()
 
 
-def test_solved_examples_summary_shapes(client):
+def test_summary_run_shapes(client):
     # The Analyze dialog's Summary tab drives these five engine test ids, which
     # now run through the ordinary engine test functions (synthetic dataset).
     cases = {
@@ -103,7 +103,7 @@ def test_solved_examples_summary_shapes(client):
     }
     for test_id, params in cases.items():
         r = client.post(
-            "/api/solved-examples/compute",
+            "/api/summary/compute",
             json={"test_id": test_id, "params": params},
         )
         assert r.status_code == 200, test_id

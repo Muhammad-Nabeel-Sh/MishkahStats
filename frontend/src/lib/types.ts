@@ -112,6 +112,8 @@ export interface TestInfo {
   kind: string;
   params: Record<string, string>;
   previewable?: boolean;
+  /** Engine capability: this test can be run from summary statistics. */
+  summary?: boolean;
   spec?: TestSpec;
 }
 

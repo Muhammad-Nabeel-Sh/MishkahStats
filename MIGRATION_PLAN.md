@@ -375,6 +375,10 @@ Non-test modules; each is either a full port or (temporarily) the proxied Stream
 | Study Designs (`features/study_designs.py`), Solved Examples (`features/solved_examples.py`), Glossary (`features/glossary.py`), Test Finder (`features/finder_ui.py`) | 1064+1750+252+1100 | Content pages — port as static/markdown routes (cheap) | 1 w |
 | **Legacy "Calculators" fallback** | — | Streamlit server proxied same-origin at `/calc` (X-Frame-Options SAMEORIGIN works with `baseUrlPath=/calc`); fade out as ports land | — |
 
+> **Update (2026).** Solved Examples was not ported as a page; it was retired. Its
+> step-by-step logic now lives in the engine (`Result.steps`) and summary-statistics
+> input is handled by `engine/summary_input.py`.
+
 ---
 
 ## 8. Phase 6 — Packaging & Release (≈ 3-4 weeks)

@@ -14,75 +14,25 @@ the test statistic equals the summary-statistics formula.
 
 from __future__ import annotations
 
+import copy
+import json
 import re
+import threading
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
 
-# Engine test ids that accept a summary-input run.
-SUPPORTED = {
-    # mean / SD / n (one or two groups)
-    "one_sample_ttest",
-    "one_sample_z_test",
-    "independent_ttest",
-    "welch_ttest",
-    "paired_ttest",
-    "f_test_variances",
-    "tost_equivalence",
-    "non_inferiority",
-    # k groups (ANOVA)
-    "one_way_anova",
-    "welch_anova",
-    # correlation from r, n
-    "pearson_correlation",
-    # successes / trials
-    "one_sample_proportion",
-    "binomial_test",
-    "two_sample_proportion",
-    # observed frequency counts
-    "chi_square_gof",
-    "multinomial_test",
-    # sign counts
-    "sign_test_one_sample",
-    "sign_test_paired",
-    # variance vs hypothesized value
-    "chi2_variance",
-    # contingency tables (col1/col2)
-    "chi_square_2x2",
-    "chi_square_independence",
-    "fisher_exact_test",
-    "barnard_exact_test",
-    "boschloo_exact_test",
-    "likelihood_ratio",
-    "mcnemar_test",
-    "cohens_kappa",
-    "weighted_kappa",
-    "gwets_ac1",
-    "sensitivity_specificity",
-    # contingency tables (row/column or role-specific)
-    "tab_crosstab_2x2",
-    "tab_crosstab_rxc",
-    "tab_odds_ratio",
-    "tab_agreement",
-    # variance homogeneity from group SDs (Bartlett uses variances; Cochran's C
-    # uses the variance ratio)
-    "bartlett_test",
-    "cochran_c",
-    # correlation from two-group moments
-    "point_biserial",
-    # Bland-Altman from difference moments
-    "bland_altman",
-    # additional counts / tables / matrices
-    "g_test_gof",
-    "stuart_maxwell",
-    "tab_diagnostic_accuracy",
-    "cmh_test",
-    "cochrans_q",
-    # descriptive tables derivable from summary inputs
-    "poisson_gof",
-    "tab_anova",
-    "tab_effect_sizes",
-}
+# Single source of truth for which tests accept summary input, shared with the
+# frontend (`shared/summary_tests.json`).
+_MANIFEST = Path(__file__).resolve().parents[1] / "shared" / "summary_tests.json"
+SUPPORTED = set(json.loads(_MANIFEST.read_text(encoding="utf-8")))
+
+# Summary runs are deterministic in (test_id, params); cache them so repeated
+# runs are cheap (parity with the /api/analyze result cache).
+_CACHE: dict[str, dict] = {}
+_CACHE_LOCK = threading.Lock()
+_CACHE_MAX = 256
 
 # Contingency-table tests, grouped by the engine parameter names they expect.
 _TABLE_COL12 = {
@@ -100,10 +50,6 @@ _TABLE_COL12 = {
     "stuart_maxwell",
 }
 _TABLE_ROWCOL = {"tab_crosstab_2x2", "tab_crosstab_rxc"}
-
-
-def is_summary_supported(test_id: str) -> bool:
-    return test_id in SUPPORTED
 
 
 def _parse_counts(raw) -> list[int]:
@@ -219,6 +165,38 @@ def _two_groups(p: dict) -> tuple[np.ndarray, np.ndarray]:
     a = _moments(p["mean1"], p["s1"], p["n1"])
     b = _moments(p["mean2"], p["s2"], p["n2"])
     return a, b
+
+
+def _standard_pair(n: int) -> tuple[np.ndarray, np.ndarray]:
+    """Two columns with sample mean 0, sample SD 1, and sample correlation 0."""
+    n = int(n)
+    if n < 3:
+        raise ValueError("Need at least 3 observations.")
+    t = np.arange(1, n + 1, dtype=float)
+    z1 = t - t.mean()
+    z1 /= np.sqrt(np.sum(z1 * z1) / (n - 1))
+    w = (t - t.mean()) ** 2
+    w -= w.mean()
+    w = w - (np.sum(w * z1) / np.sum(z1 * z1)) * z1
+    w -= w.mean()
+    z2 = w / np.sqrt(np.sum(w * w) / (n - 1))
+    return z1, z2
+
+
+def _parse_cells(raw: str) -> list[tuple[str, str, int, float, float]]:
+    """Parse `"A, B, n, mean, SD; …"` cell summaries for two-way ANOVA."""
+    cells: list[tuple[str, str, int, float, float]] = []
+    for chunk in raw.split(";"):
+        chunk = chunk.strip()
+        if not chunk:
+            continue
+        parts = [x for x in re.split(r"[,\s]+", chunk) if x]
+        if len(parts) != 5:
+            raise ValueError("Each cell needs 'A, B, n, mean, SD'.")
+        cells.append((parts[0], parts[1], int(float(parts[2])), float(parts[3]), float(parts[4])))
+    if len(cells) < 2:
+        raise ValueError("Two-way ANOVA needs at least 2 cells.")
+    return cells
 
 
 def build(test_id: str, params: dict) -> tuple[pd.DataFrame, dict]:
@@ -404,6 +382,26 @@ def build(test_id: str, params: dict) -> tuple[pd.DataFrame, dict]:
             "group": ["g1"] * len(a) + ["g2"] * len(b),
         })
         return df, {"group": "group", "variables": ["dv"]}
+    if test_id == "simple_linear_regression":
+        r = float(p["r"])
+        if not -1.0 < r < 1.0:
+            raise ValueError("Correlation r must be strictly between -1 and 1.")
+        z1, z2 = _standard_pair(int(p["n"]))
+        x = float(p["mx"]) + float(p["sx"]) * z1
+        y = float(p["my"]) + float(p["sy"]) * (r * z1 + np.sqrt(1.0 - r * r) * z2)
+        return pd.DataFrame({"x": x, "y": y}), {"dv": "y", "predictor": "x"}
+    if test_id == "two_way_anova":
+        cells = _parse_cells(p["cells"])
+        cols: list[np.ndarray] = []
+        fa: list[str] = []
+        fb: list[str] = []
+        for a_label, b_label, ni, mi, si in cells:
+            col = _moments(mi, si, ni)
+            cols.append(col)
+            fa += [a_label] * len(col)
+            fb += [b_label] * len(col)
+        df = pd.DataFrame({"dv": np.concatenate(cols), "fa": fa, "fb": fb})
+        return df, {"dv": "dv", "factor_a": "fa", "factor_b": "fb"}
     raise ValueError(f"No summary-input route for '{test_id}'.")
 
 
@@ -414,8 +412,22 @@ def compute_summary(test_id: str, params: dict) -> dict:
 
     if test_id not in SUPPORTED:
         raise ValueError(f"No summary-input route for '{test_id}'.")
+
+    try:
+        key = test_id + "|" + json.dumps(params, sort_keys=True, default=str)
+    except TypeError:
+        key = test_id + "|" + str(params)
+    with _CACHE_LOCK:
+        cached = _CACHE.get(key)
+        if cached is not None:
+            return copy.deepcopy(cached)
+
     df, run_params = build(test_id, params)
     res = TEST_REGISTRY[test_id]["run"](df=df, dataset_id=None, **run_params)
     # The syntax string would name the synthetic columns (x/g1/…), so drop it.
     res["syntax"] = ""
+    with _CACHE_LOCK:
+        if len(_CACHE) >= _CACHE_MAX:
+            _CACHE.pop(next(iter(_CACHE)))
+        _CACHE[key] = copy.deepcopy(res)
     return res

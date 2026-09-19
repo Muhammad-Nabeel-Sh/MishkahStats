@@ -61,8 +61,9 @@ the full numeric families. The engine's problem-specific tests live in
 `hierarchical_clustering`, `discriminant_analysis`, `bootstrap_ci`,
 `parametric_survival`, `tab_diagnostic_accuracy`, `tab_agreement`, `tab_posthoc`).
 
-**Out of scope** (not derivations): `explore_*` (Explore page), `prep_*` /
-`_apply_prep` (preparation operations), `factor_analysis` (retired stub),
+**Out of scope** (not derivations): most `explore_*` (Explore page; note
+`explore_summary` and `explore_summary_by_group` now emit step-by-step too), `prep_*`
+/ `_apply_prep` (preparation operations), `factor_analysis` (retired stub),
 `run_posthoc` (helper; the clickable `tab_posthoc` test does emit steps). This is
 enforced by `tests_auto/test_steps_source.py`, which AST-checks that every other
 `result(...)`-returning function passes `steps=`.
@@ -105,25 +106,33 @@ statistics** tab pair:
 | `one_way_anova`, `welch_anova` | `n, mean, SD; …` per group |
 | `bartlett_test`, `cochran_c` | `n, mean, SD; …` per group (Cochran's C requires equal n) |
 | `pearson_correlation` | correlation r, n |
+| `simple_linear_regression` | x̄, sₓ, ȳ, s_y, r, n |
+| `two_way_anova` | cells: `A, B, n, mean, SD; …` |
 | `one_sample_proportion`, `binomial_test` | n, successes k, p₀ |
 | `two_sample_proportion` | n and successes per group |
-| `chi_square_gof`, `multinomial_test` | observed counts (comma-separated) |
+| `chi_square_gof`, `g_test_gof`, `multinomial_test`, `poisson_gof` | observed counts/frequencies (comma-separated) |
 | `sign_test_one_sample`, `sign_test_paired` | positive/negative sign counts |
 | `chi2_variance` | n, sample SD, hypothesized σ₀ |
-| `chi_square_2x2`, `chi_square_independence`, `fisher_exact_test`, `barnard_exact_test`, `boschloo_exact_test`, `likelihood_ratio`, `mcnemar_test`, `cohens_kappa`, `weighted_kappa`, `gwets_ac1`, `sensitivity_specificity`, `tab_crosstab_2x2`, `tab_crosstab_rxc`, `tab_odds_ratio`, `tab_agreement` | contingency table: rows split by `;`, cells by `,` |
+| `chi_square_2x2`, `chi_square_independence`, `fisher_exact_test`, `barnard_exact_test`, `boschloo_exact_test`, `likelihood_ratio`, `mcnemar_test`, `cohens_kappa`, `weighted_kappa`, `gwets_ac1`, `sensitivity_specificity`, `stuart_maxwell`, `tab_crosstab_2x2`, `tab_crosstab_rxc`, `tab_odds_ratio`, `tab_agreement`, `tab_diagnostic_accuracy` | contingency table: rows split by `;`, cells by `,` |
+| `cmh_test` | strata: 2×2 tables separated by `\|` |
+| `cochrans_q` | subjects × conditions (0/1 rows) |
+| `tab_anova`, `tab_effect_sizes` | group summaries / two-group moments |
 
 Implementation:
-- `solvedExamples/comp/summarySpecs.ts` declares the fields and maps them to summary
-  parameters; the summary id is the Analyze test id.
-- `POST /api/solved-examples/compute` (legacy path name) calls
+- The capability list is a **single source of truth**: `shared/summary_tests.json`,
+  loaded by `engine/summary_input.py` (`SUPPORTED`) and asserted against the frontend
+  `SUMMARY_TESTS` by tests on both sides. The engine also exposes `summary: true/false`
+  per test via `/api/tests`; the dialog shows the Summary tab only then.
+- `solvedExamples/comp/summarySpecs.ts` declares the fields, `toEngineParams`,
+  `validate`, and `note` (caution for synthesized inputs).
+- `POST /api/summary/compute` (`SummaryRequest`) calls
   `engine/summary_input.py::compute_summary`, which **synthesizes a dataset whose
   sample moments / category counts match the requested statistics exactly** and runs
   the ordinary engine test function (`TEST_REGISTRY`). The numbers, tables, and
-  `steps` therefore come from the same code as a dataset run.
+  `steps` therefore come from the same code as a dataset run. Results are cached in
+  memory (keyed by test id + params), matching `/api/analyze` caching.
 - The result is a normal `Result` (`dataset_id: null`, `steps` populated), so summary
   runs render through the same `StepByStepPanel` path as everything else.
-- The legacy `engine/solved_examples.py` has been **deleted**; the endpoint is the
-  only summary path.
 
 Notes:
 - `n >= 2`; the synthesized column is `mean + sd·z` (`z` = standardized `1..n`),
@@ -142,10 +151,8 @@ Notes:
 - `paired_ttest` takes only the summary of the differences; the pairing is synthetic,
   so the incidental correlation/boxplot are not meaningful.
 
-Open: summary results have `dataset_id: null` (correct — no dataset), `syntax: ""`
-(blanked because the synthesized columns have no user-facing names), and are not
-cached; the supported-test list is declared in the frontend rather than via an
-engine capability field.
+Summary results have `dataset_id: null` (correct — no dataset) and `syntax: ""`
+(blanked because the synthesized columns have no user-facing names).
 
 ## 7. History (short)
 
@@ -157,7 +164,7 @@ result contract gained `steps`, and finally the frontend solvers were deleted.
 
 ## 8. Follow-ups
 
-- Summary unification (§6).
-- Step-enable the remaining Analyze tests (§3) if desired.
-- Refresh any stale references in `MIGRATION_PLAN.md` / docs that describe the
-  old frontend solver layout.
+- Stale references to the old frontend solver layout — *done*. `README.md`,
+  `MISSING_TESTS.md`, `MIGRATION_PLAN.md`, and the audit reports now point at the
+  engine-authored `steps` / `summary_input.py`; the retired `solved_examples.py`
+  and `SolvedExamplesPage` references carry resolution notes.

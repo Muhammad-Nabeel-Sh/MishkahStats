@@ -4,7 +4,7 @@
     getLevels,
     getMeta,
     previewPrep,
-    solvedExamplesCompute,
+    summaryCompute,
     submitJob,
   } from "../../api";
   import type { PrepPreview } from "../../api";
@@ -39,8 +39,9 @@
   let summaryRunning = $state(false);
   let varSearch = $state<Record<string, string>>({});
 
-  // MedCalc-style: tests that support summary input get a Data / Summary tab pair.
-  const summaryDef = $derived(summarySpecFor(test.id));
+  // MedCalc-style: tests the engine reports as summary-capable get a Data /
+  // Summary tab pair (the engine capability is authoritative).
+  const summaryDef = $derived(test.summary === false ? undefined : summarySpecFor(test.id));
   let tab = $state<"data" | "summary">("data");
   let summaryValues = $state<Record<string, number | string>>({});
 
@@ -358,7 +359,9 @@
               ? v
               : Number(v);
       }
-      const { error: engineError, ...engineResult } = await solvedExamplesCompute(
+      const invalid = def.validate?.(values);
+      if (invalid) throw new Error(invalid);
+      const { error: engineError, ...engineResult } = await summaryCompute(
         def.testId,
         def.toEngineParams(values),
       );
@@ -538,6 +541,9 @@
     {/each}
   </div>
   {:else}
+  {#if summaryDef?.note}
+    <p class="hint" style="margin: 0 0 10px">⚠ {summaryDef.note}</p>
+  {/if}
   <div class="dialog-grid">
     {#each summaryDef?.fields ?? [] as f (f.key)}
       <div>

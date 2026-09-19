@@ -113,6 +113,9 @@ CASES = {
     "tab_odds_ratio": (_CAT2, {"exposure": "a", "outcome": "b"}),
     "tab_outliers": (_NUM, {"variables": ["x"], "method": "iqr", "threshold": 1.5}),
     "tab_multiple_testing": (_MT, {"variables": ["v1", "v2"], "group": "g"}),
+    # descriptive (Explore) tests now carry step-by-step too
+    "explore_summary": (_NUM, {"variables": ["x", "y"]}),
+    "explore_summary_by_group": (_TWG, {"variables": ["dv"], "group": "group"}),
 }
 
 

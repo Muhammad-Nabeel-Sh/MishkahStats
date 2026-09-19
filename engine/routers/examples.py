@@ -2,13 +2,13 @@
 
 from fastapi import APIRouter
 
-from schemas import ExplorersRequest, SolvedExamplesRequest
+from schemas import ExplorersRequest, SummaryRequest
 
 router = APIRouter()
 
 
-@router.post("/api/solved-examples/compute")
-def solved_examples_compute(body: SolvedExamplesRequest):
+@router.post("/api/summary/compute")
+def summary_compute(body: SummaryRequest):
     try:
         from summary_input import compute_summary
 

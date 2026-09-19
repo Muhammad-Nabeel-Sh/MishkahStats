@@ -385,6 +385,15 @@ The following items from the Round 2 audit remain open:
 | UI-Med | Medium | 8 items | Search/filter, health banner, job lifecycle, etc. |
 | UI-Low | Low | 6 items | Emoji ternary, focus traps, accessibility, etc. |
 
+**Resolution notes (2026).** The step-by-step unification is complete: the
+`SolvedExamplesPage` monolith and the frontend solver modules were deleted, the
+engine now emits `steps` for every test, and summary-statistics input is supported
+for 48 tests via `engine/summary_input.py` + `shared/summary_tests.json`. Findings
+tied to that work — **S3** (7K-line page), **S8** (second source of truth in the
+frontend), and the `result.schema.json` `steps` field in **S2** — are resolved.
+The `solved_examples.py` references elsewhere in this document describe the
+pre-migration state.
+
 ---
 
 ## 6. Potential Improvements — Priority Order

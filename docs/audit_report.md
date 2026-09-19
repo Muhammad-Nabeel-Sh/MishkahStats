@@ -291,6 +291,11 @@ Several engine files are excessively large:
 
 These monoliths are difficult to navigate, test, and maintain. Consider splitting by domain (e.g., `power/` directory with one module per test family).
 
+> **Update (2026).** `solved_examples.py` has been removed. Step-by-step
+> derivations are now emitted by the engine test functions themselves
+> (`Result.steps`) and rendered by the frontend; summary-statistics input lives in
+> `engine/summary_input.py`.
+
 ---
 
 ### 5.3 No Automated Test Suite

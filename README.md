@@ -65,7 +65,7 @@ StatisticsDesktop/
 │       ├── api.ts             API client layer (968 lines)
 │       ├── stores.ts          Svelte 5 runes-based state
 │       ├── types.ts           Shared TypeScript types
-│       └── solvedExamples/    Worked-example rendering modules
+│       └── solvedExamples/    Summary-statistics field specs (summarySpecs.ts)
 ├── desktop/                   Tauri 2 shell (Rust)
 └── shared/                    JSON schemas (result contract)
 ```
@@ -385,7 +385,7 @@ All engine functions are **pure** — no Streamlit dependencies, no side effects
 
 | Component | Lines | Purpose |
 |---|---|---|
-| `SolvedExamplesPage.svelte` | 6,616 | Full-page worked-example browser with interactive math |
+| `StepByStepPanel.svelte` | 193 | Collapsible engine-authored step-by-step derivations in Output |
 | `GlossaryPage.svelte` | 2,476 | Statistical glossary with search, KaTeX, cross-refs, favorites |
 | `TabulationPage.svelte` | 2,207 | Cross-tabulation, frequency, descriptive, correlation, pivot |
 | `StudyDesignsPage.svelte` | 1,983 | Study design explorer, bias matrix, bias checklist, epi calculator |

@@ -105,7 +105,7 @@ class WizardRequest(BaseModel):
 
 # ── examples / explorers ────────────────────────────────────────────────────
 
-class SolvedExamplesRequest(BaseModel):
+class SummaryRequest(BaseModel):
     test_id: str = ""
     params: dict[str, Any] = Field(default_factory=dict)
 

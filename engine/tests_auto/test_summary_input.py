@@ -53,11 +53,20 @@ CASES = {
     "poisson_gof": {"counts": "12, 20, 15, 8, 3"},
     "tab_anova": {"groups": "20, 5, 1; 22, 6, 1.8; 21, 5.5, 1.2"},
     "tab_effect_sizes": {"n1": 20, "mean1": 5, "s1": 1.5, "n2": 22, "mean2": 6, "s2": 1.8},
+    "simple_linear_regression": {"mx": 10, "sx": 2, "my": 5, "sy": 1.5, "r": 0.6, "n": 40},
+    "two_way_anova": {"cells": "a1, b1, 15, 10, 1.0; a1, b2, 15, 12, 1.2; a2, b1, 15, 11, 1.1; a2, b2, 15, 15, 1.3"},
 }
 
 
 def test_supported_set():
     assert SUPPORTED == set(CASES)
+
+
+def test_list_tests_exposes_summary_capability():
+    from analyzer import list_tests
+
+    flagged = {t["id"] for t in list_tests() if t.get("summary")}
+    assert flagged == SUPPORTED
 
 
 @pytest.mark.parametrize("mean,sd,n", [(10, 2, 25), (0, 1, 2), (3.5, 0.7, 7), (-2, 3, 40)])
@@ -90,3 +99,13 @@ def test_one_sample_t_statistic_matches_closed_form():
 def test_pearson_synthesis_reproduces_requested_r():
     df, _ = build("pearson_correlation", {"r": 0.5, "n": 40})
     assert np.isclose(np.corrcoef(df["x"], df["y"])[0, 1], 0.5)
+
+
+def test_slr_synthesis_reproduces_requested_slope():
+    mx, sx, my, sy, r, n = 10.0, 2.0, 5.0, 1.5, 0.6, 40
+    df, _ = build("simple_linear_regression", {"mx": mx, "sx": sx, "my": my, "sy": sy, "r": r, "n": n})
+    slope = np.polyfit(df["x"], df["y"], 1)[0]
+    assert np.isclose(slope, r * sy / sx)
+    assert np.isclose(df["x"].mean(), mx)
+    assert np.isclose(df["x"].std(ddof=1), sx)
+    assert np.isclose(df["y"].std(ddof=1), sy)

@@ -59,7 +59,7 @@ becomes a registry entry with a numeric-variable role.
 ### A6. Educational content
 
 - Study Designs wizard + bias matrix + bias checklist (`study_designs.py`)
-- Solved examples step-by-step walkthroughs (`solved_examples.py`)
+- Step-by-step derivations — now engine-authored (`Result.steps`), rendered in Output; summary-statistics input supported for 48 tests
 - Statistical glossary (`glossary.py`) — currently missing from the finder sidebar
 
 ---

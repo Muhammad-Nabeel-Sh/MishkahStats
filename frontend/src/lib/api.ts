@@ -424,18 +424,18 @@ export async function calculate(
   return res.json();
 }
 
-export type SolvedExampleResult = AnalysisResult & { error?: string };
+export type SummaryResult = AnalysisResult & { error?: string };
 
-export async function solvedExamplesCompute(
+export async function summaryCompute(
   testId: string,
   params: Record<string, unknown>,
-): Promise<SolvedExampleResult> {
-  const res = await fetch(`${engineBase()}/api/solved-examples/compute`, {
+): Promise<SummaryResult> {
+  const res = await fetch(`${engineBase()}/api/summary/compute`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ test_id: testId, params }),
   });
-  if (!res.ok) throw new Error(`solvedExamplesCompute failed (${res.status}): ${await errDetail(res)}`);
+  if (!res.ok) throw new Error(`summaryCompute failed (${res.status}): ${await errDetail(res)}`);
   return res.json();
 }
 

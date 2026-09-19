@@ -2927,6 +2927,8 @@ _CACHE_MAX = 200
 
 
 def list_tests() -> list[dict]:
+    from summary_input import SUPPORTED as _SUMMARY_SUPPORTED
+
     return [
         {
             "id": test_id,
@@ -2936,6 +2938,7 @@ def list_tests() -> list[dict]:
             "kind": entry["kind"],
             "spec": entry.get("spec"),
             "previewable": entry.get("previewable", True),
+            "summary": test_id in _SUMMARY_SUPPORTED,
         }
         for test_id, entry in TEST_REGISTRY.items()
     ]

@@ -1,14 +1,14 @@
 // Summary-statistics variants for the Analyze dialog (MedCalc-style): a test can
 // be run from summary inputs (mean/SD/n, successes/trials, or observed counts)
 // instead of dataset columns. The engine computes the result (including its steps)
-// via `/api/solved-examples/compute`; this module only declares the dialog's fields
+// via `/api/summary/compute`; this module only declares the dialog's fields
 // and maps them to the engine's summary parameters.
 
 export interface SummaryField {
   key: string;
   label: string;
-  /** "number" (default), or a text input: "counts"/"groups"/"table"/"text". */
-  kind?: "number" | "counts" | "groups" | "table" | "text";
+  /** "number" (default), or a text input: "counts"/"groups"/"table"/"text"/"cells". */
+  kind?: "number" | "counts" | "groups" | "table" | "text" | "cells";
   default: number | string;
   min?: number;
   step?: number;
@@ -19,6 +19,28 @@ export interface SummaryTestDef {
   fields: SummaryField[];
   /** Map the dialog's field values to the engine's summary parameter names. */
   toEngineParams: (values: Record<string, number | string>) => Record<string, unknown>;
+  /** Optional caution shown above the fields in the dialog. */
+  note?: string;
+  /** Optional client-side validation; returns an error message or null. */
+  validate?: (values: Record<string, number | string>) => string | null;
+}
+
+// Helpers for client-side validation (the engine still validates server-side).
+function needNum(v: unknown, name: string, min?: number, max?: number): string | null {
+  const n = typeof v === "number" ? v : Number(v);
+  if (!Number.isFinite(n)) return `${name} must be a number.`;
+  if (min !== undefined && n < min) return `${name} must be at least ${min}.`;
+  if (max !== undefined && n > max) return `${name} must be at most ${max}.`;
+  return null;
+}
+function firstError(...results: (string | null)[]): string | null {
+  return results.find((r) => r !== null) ?? null;
+}
+function parseList(v: unknown): string[] {
+  return String(v ?? "").split(/[,\s]+/).filter((s) => s.length > 0);
+}
+function parseGroupCount(v: unknown): number {
+  return String(v ?? "").split(";").filter((c) => c.trim().length > 0).length;
 }
 
 const n = (key: string, label: string, def = 30): SummaryField => ({ key, label, default: def, min: 2, step: 1 });
@@ -28,6 +50,7 @@ const counts = (key: string, label: string, def: string): SummaryField => ({ key
 const groups = (key: string, label: string, def: string): SummaryField => ({ key, label, kind: "groups", default: def });
 const table = (key: string, label: string, def: string): SummaryField => ({ key, label, kind: "table", default: def });
 const text = (key: string, label: string, def: string): SummaryField => ({ key, label, kind: "text", default: def });
+const cells = (key: string, label: string, def: string): SummaryField => ({ key, label, kind: "cells", default: def });
 
 const TABLE_DEFAULT = "20, 10; 15, 25";
 const tableTest = (testId: string): SummaryTestDef => ({
@@ -218,8 +241,85 @@ export const SUMMARY_TESTS: Record<string, SummaryTestDef> = {
     fields: TWO_GROUP_FIELDS(),
     toEngineParams: (v) => ({ n1: v.n1, mean1: v.m1, s1: v.s1, n2: v.n2, mean2: v.m2, s2: v.s2 }),
   },
+  simple_linear_regression: {
+    testId: "simple_linear_regression",
+    fields: [
+      dec("mx", "Mean of x (x̄)"),
+      dec("sx", "SD of x (sₓ)", 1, 0.01),
+      dec("my", "Mean of y (ȳ)"),
+      dec("sy", "SD of y (s_y)", 1, 0.01),
+      dec("r", "Correlation r", 0.5, -0.999),
+      n("n", "Sample size (n)"),
+    ],
+    toEngineParams: (v) => ({ mx: v.mx, sx: v.sx, my: v.my, sy: v.sy, r: v.r, n: v.n }),
+  },
+  two_way_anova: {
+    testId: "two_way_anova",
+    fields: [cells("cells", "Cells: A, B, n, mean, SD; …", "a1, b1, 15, 10, 1.0; a1, b2, 15, 12, 1.2; a2, b1, 15, 11, 1.1; a2, b2, 15, 15, 1.3")],
+    toEngineParams: (v) => ({ cells: v.cells }),
+  },
   ...Object.fromEntries(TABLE_TESTS.map((id) => [id, tableTest(id)])),
 };
+
+// Client-side validation (the engine validates server-side too, but this gives
+// immediate feedback and matches the engine's own minima).
+const VALIDATORS: Record<string, (v: Record<string, number | string>) => string | null> = {
+  one_sample_proportion: (v) =>
+    firstError(needNum(v.n, "Trials n", 5), needNum(v.k, "Successes k", 0)) ??
+    (Number(v.k) > Number(v.n) ? "Successes k cannot exceed n." : null),
+  binomial_test: (v) =>
+    firstError(needNum(v.n, "Trials n", 1), needNum(v.k, "Successes k", 0)) ??
+    (Number(v.k) > Number(v.n) ? "Successes k cannot exceed n." : null),
+  two_sample_proportion: (v) =>
+    firstError(
+      needNum(v.n1, "Group 1 n", 5),
+      needNum(v.k1, "Group 1 successes", 0),
+      needNum(v.n2, "Group 2 n", 5),
+      needNum(v.k2, "Group 2 successes", 0),
+    ) ?? (Number(v.k1) > Number(v.n1) || Number(v.k2) > Number(v.n2) ? "Successes cannot exceed n." : null),
+  f_test_variances: (v) => firstError(needNum(v.n1, "Group 1 n", 3), needNum(v.n2, "Group 2 n", 3)),
+  chi_square_gof: (v) => (parseList(v.counts).length < 2 ? "Provide at least 2 counts." : null),
+  g_test_gof: (v) => (parseList(v.counts).length < 2 ? "Provide at least 2 counts." : null),
+  multinomial_test: (v) => (parseList(v.counts).length < 3 ? "Provide at least 3 counts." : null),
+  poisson_gof: (v) => (parseList(v.counts).length < 2 ? "Provide at least 2 frequencies." : null),
+  one_way_anova: (v) => (parseGroupCount(v.groups) < 2 ? "Provide at least 2 groups." : null),
+  welch_anova: (v) => (parseGroupCount(v.groups) < 2 ? "Provide at least 2 groups." : null),
+  tab_anova: (v) => (parseGroupCount(v.groups) < 2 ? "Provide at least 2 groups." : null),
+  bartlett_test: (v) => (parseGroupCount(v.groups) < 2 ? "Provide at least 2 groups." : null),
+  cochran_c: (v) => (parseGroupCount(v.groups) < 2 ? "Provide at least 2 groups." : null),
+  pearson_correlation: (v) =>
+    firstError(needNum(v.r, "Correlation r", -0.999, 0.999), needNum(v.n, "Sample size n", 3)),
+  simple_linear_regression: (v) =>
+    firstError(
+      needNum(v.r, "Correlation r", -0.999, 0.999),
+      needNum(v.n, "Sample size n", 3),
+      needNum(v.sx, "SD of x", 0.0001),
+      needNum(v.sy, "SD of y", 0.0001),
+    ),
+  sign_test_one_sample: (v) => (Number(v.n_pos) + Number(v.n_neg) >= 1 ? null : "Provide at least one sign."),
+  sign_test_paired: (v) => (Number(v.n_pos) + Number(v.n_neg) >= 1 ? null : "Provide at least one sign."),
+  chi2_variance: (v) => firstError(needNum(v.n, "Sample size n", 2), needNum(v.s, "Sample SD", 0.0001)),
+  two_way_anova: (v) =>
+    String(v.cells ?? "").split(";").filter((c) => c.trim().length > 0).length < 2 ? "Provide at least 2 cells." : null,
+};
+for (const [id, fn] of Object.entries(VALIDATORS)) {
+  const def = SUMMARY_TESTS[id];
+  if (def) def.validate = fn;
+}
+
+// Caution notes: these summary runs synthesize inputs, so some reported outputs
+// are not meaningful.
+const NOTES: Record<string, string> = {
+  paired_ttest: "Summary input has no raw pairs; the correlation and boxplot shown are not meaningful.",
+  sign_test_one_sample: "The sign counts drive the test; the displayed median is synthesized.",
+  sign_test_paired: "The sign counts drive the test; the displayed pairing is synthesized.",
+  bland_altman: "Only the limits of agreement are meaningful from summary input.",
+  simple_linear_regression: "A joint sample is synthesized from the means, SDs and r.",
+};
+for (const [id, note] of Object.entries(NOTES)) {
+  const def = SUMMARY_TESTS[id];
+  if (def) def.note = note;
+}
 
 export function summarySpecFor(testId: string): SummaryTestDef | undefined {
   return SUMMARY_TESTS[testId];

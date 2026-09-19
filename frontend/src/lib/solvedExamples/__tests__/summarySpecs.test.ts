@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { readFileSync } from "node:fs";
 import { SUMMARY_TESTS, summarySpecFor } from "../comp/summarySpecs";
 
 const ALL_IDS = [
@@ -48,9 +49,18 @@ const ALL_IDS = [
   "poisson_gof",
   "tab_anova",
   "tab_effect_sizes",
+  "simple_linear_regression",
+  "two_way_anova",
 ];
 
 describe("summarySpecs", () => {
+  it("matches the shared summary-tests manifest (engine capability)", () => {
+    const manifest = JSON.parse(
+      readFileSync(new URL("../../../../../shared/summary_tests.json", import.meta.url), "utf-8"),
+    ) as string[];
+    expect(Object.keys(SUMMARY_TESTS).sort()).toEqual(manifest.slice().sort());
+  });
+
   it("exposes exactly the summary-capable tests", () => {
     expect(Object.keys(SUMMARY_TESTS).sort()).toEqual(ALL_IDS.slice().sort());
     for (const id of ALL_IDS) expect(summarySpecFor(id), id).toBeDefined();
@@ -89,6 +99,17 @@ describe("summarySpecs", () => {
     expect(summarySpecFor("sign_test_paired")!.toEngineParams({ n_pos: 20, n_neg: 12 })).toEqual({
       n_pos: 20, n_neg: 12,
     });
+  });
+
+  it("validates obvious bad inputs and flags synthetic notes", () => {
+    const gof = summarySpecFor("chi_square_gof")!;
+    expect(gof.validate?.({ counts: "10, 12, 8" })).toBeNull();
+    expect(gof.validate?.({ counts: "10" })).toMatch(/at least 2/);
+    expect(summarySpecFor("multinomial_test")!.validate?.({ counts: "1, 2" })).toMatch(/at least 3/);
+    const prop = summarySpecFor("one_sample_proportion")!;
+    expect(prop.validate?.({ n: 40, k: 12, p0: 0.5 })).toBeNull();
+    expect(prop.validate?.({ n: 3, k: 1, p0: 0.5 })).toMatch(/at least 5/);
+    expect(summarySpecFor("paired_ttest")!.note).toBeTruthy();
   });
 
   it("every summary variant maps its defaults to a valid engine payload", () => {
