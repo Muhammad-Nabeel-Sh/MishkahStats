@@ -11,7 +11,7 @@ import pandas as pd
 import plotly.graph_objects as go
 from scipy import stats as sps
 
-from results import figure, format_p_value, info, result, table, warning
+from results import figure, format_p_value, info, result, step, table, warning
 from results import success as success_block
 
 _TAILS_MAP = {"two": "two-sided", "greater": "greater", "less": "less"}
@@ -128,8 +128,27 @@ def one_sample_proportion(df, dataset_id, dv, success=None, p0: float = 0.5,
     blocks.append(figure("Proportion comparison", fig))
 
     syntax = f"NPAR TESTS /BINOMIAL({p0:g})={dv}({success_val} 1) /EXACT."
+    steps = [
+        step(1, "State the hypotheses",
+             rf"H_0: p = {p0:g} \quad \text{{vs}} \quad H_1: p \neq {p0:g}"),
+        step(2, "Compute the observed proportion",
+             rf"\hat{{p}} = \frac{{k}}{{n}} = \frac{{{k}}}{{{n}}} = {p_hat:.4f}"),
+        step(3, "Standard error under H0 and z-approximation",
+             rf"SE = \sqrt{{\frac{{p_0(1-p_0)}}{{n}}}} = \sqrt{{\frac{{{p0:g}(1-{p0:g})}}{{{n}}}}} = {se:.4f}, \quad "
+             rf"z = \frac{{\hat{{p}} - p_0}}{{SE}} = {z:.4f}"),
+        step(4, "Find the exact binomial p-value",
+             rf"p = {res.pvalue:.6f}"),
+    ]
+    if res.pvalue < alpha:
+        steps.append(step(5, "Decision",
+                          rf"p = {res.pvalue:.6f} < \alpha = {alpha} \rightarrow \text{{reject }} H_0."))
+    else:
+        steps.append(step(5, "Decision",
+                          rf"p = {res.pvalue:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0."))
+    steps.append(step(6, f"{int((1 - alpha) * 100)}% confidence interval",
+                      rf"\hat{{p}} \pm z_{{1-\alpha/2}} \sqrt{{\frac{{\hat{{p}}(1-\hat{{p}})}}{{n}}}} = [{ci[0]:.4f}, {ci[1]:.4f}]"))
     return result("one_sample_proportion", "One-sample Proportion Test", blocks,
-                  dataset_id=dataset_id, syntax=syntax)
+                  dataset_id=dataset_id, syntax=syntax, steps=steps)
 
 
 def binomial_test(df, dataset_id, dv, success=None, p0: float = 0.5,
@@ -179,8 +198,24 @@ def binomial_test(df, dataset_id, dv, success=None, p0: float = 0.5,
     blocks.append(figure("Proportion comparison", fig))
 
     syntax = f"NPAR TESTS /BINOMIAL({p0:g})={dv}({success_val} 1) /EXACT."
+    steps = [
+        step(1, "State the hypotheses",
+             rf"H_0: p = {p0:g} \quad \text{{vs}} \quad H_1: p \neq {p0:g}"),
+        step(2, "Observed successes and proportion",
+             rf"k = {k}, \quad n = {n}, \quad \hat{{p}} = \frac{{k}}{{n}} = {k / n:.4f}"),
+        step(3, "Exact binomial probability under H0",
+             rf"p = {res.pvalue:.6f} \quad (\text{{alternative: {alt}}})"),
+    ]
+    if res.pvalue < alpha:
+        steps.append(step(4, "Decision",
+                          rf"p = {res.pvalue:.6f} < \alpha = {alpha} \rightarrow \text{{reject }} H_0."))
+    else:
+        steps.append(step(4, "Decision",
+                          rf"p = {res.pvalue:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0."))
+    steps.append(step(5, f"{int((1 - alpha) * 100)}% Clopper-Pearson interval",
+                      rf"[{ci.low:.4f}, {ci.high:.4f}]"))
     return result("binomial_test", "Binomial Test", blocks,
-                  dataset_id=dataset_id, syntax=syntax)
+                  dataset_id=dataset_id, syntax=syntax, steps=steps)
 
 
 def multinomial_test(df, dataset_id, dv, alpha: float = 0.05, **_):
@@ -278,8 +313,27 @@ def chi_square_gof(df, dataset_id, dv, alpha: float = 0.05, **_):
     blocks.append(figure("Observed vs expected",
                          _obs_exp_bars(categories, observed, expected, "Observed vs expected")))
     syntax = f"NPAR TESTS /CHISQUARE={dv} /EXPECTED=EQUAL."
+    steps = [
+        step(1, "State the hypotheses",
+             r"H_0: \text{observed frequencies match the uniform distribution} \quad \text{vs} \quad H_1: \text{they differ}"),
+        step(2, "Expected frequency per category",
+             rf"E = \frac{{N}}{{k}} = \frac{{{n_gof:.0f}}}{{{k_gof}}} = {observed.mean():.4f}"),
+        step(3, "Compute the chi-square statistic",
+             rf"\chi^2 = \sum \frac{{(O-E)^2}}{{E}} = {chi2:.4f}"),
+        step(4, "Degrees of freedom", rf"df = k - 1 = {k_gof} - 1 = {df_gof}"),
+        step(5, "Find the p-value",
+             rf"p = P(\chi^2_{{{df_gof}}} > {chi2:.4f}) = {p:.6f}"),
+    ]
+    if p < alpha:
+        steps.append(step(6, "Decision",
+                          rf"p = {p:.6f} < \alpha = {alpha} \rightarrow \text{{reject }} H_0."))
+    else:
+        steps.append(step(6, "Decision",
+                          rf"p = {p:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0."))
+    steps.append(step(7, "Effect size (Cramer's V)",
+                      rf"V = \sqrt{{\frac{{\chi^2}}{{n(k-1)}}}} = {cramer_v:.4f}"))
     return result("chi_square_gof", "Chi-Square Goodness-of-Fit Test", blocks,
-                  dataset_id=dataset_id, syntax=syntax)
+                  dataset_id=dataset_id, syntax=syntax, steps=steps)
 
 
 def poisson_gof(df, dataset_id, dv, alpha: float = 0.05, **_):
@@ -357,8 +411,31 @@ def poisson_gof(df, dataset_id, dv, alpha: float = 0.05, **_):
     blocks.append(figure("Observed vs Poisson expected", fig))
 
     syntax = f"NPAR TESTS /CHISQUARE={dv} /EXPECTED=POISSON."
+    steps = [
+        step(1, "State the hypotheses",
+             r"H_0: \text{the data follow a Poisson distribution} \quad \text{vs} \quad H_1: \text{they do not}"),
+        step(2, "Estimate the Poisson mean",
+             rf"\hat{{\lambda}} = \bar{{x}} = {lam:.4f}"),
+        step(3, "Expected frequencies from the Poisson pmf",
+             subresult="; ".join(
+                 f"{cat_labels[i]}: {expected[i]:.2f}" for i in range(len(observed)))),
+        step(4, "Compute the chi-square statistic",
+             rf"\chi^2 = \sum \frac{{(O-E)^2}}{{E}} = {chi2:.4f}"),
+        step(5, "Degrees of freedom (lambda estimated)",
+             rf"df = k - 2 = {len(observed)} - 2 = {df_pois}"),
+        step(6, "Find the p-value",
+             rf"p = P(\chi^2_{{{df_pois}}} > {chi2:.4f}) = {p:.6f}"),
+    ]
+    if p < alpha:
+        steps.append(step(7, "Decision",
+                          rf"p = {p:.6f} < \alpha = {alpha} \rightarrow \text{{reject }} H_0."))
+    else:
+        steps.append(step(7, "Decision",
+                          rf"p = {p:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0."))
+    steps.append(step(8, "Dispersion check (variance/mean)",
+                      rf"\frac{{s^2}}{{\hat{{\lambda}}}} = {vmr:.4f}"))
     return result("poisson_gof", "Poisson Goodness-of-Fit Test", blocks,
-                  dataset_id=dataset_id, syntax=syntax)
+                  dataset_id=dataset_id, syntax=syntax, steps=steps)
 
 
 # =========================
@@ -402,8 +479,28 @@ def chi_square_2x2(df, dataset_id, col1, col2, alpha: float = 0.05, **_):
                                        "Observed vs expected counts")))
     syntax = (f"CROSSTABS /TABLES={col1} BY {col2} "
               f"/STATISTICS=CHISQ PHI /CELLS=COUNT EXPECTED.")
+    steps = [
+        step(1, "State the hypotheses",
+             r"H_0: \text{the two variables are independent} \quad \text{vs} \quad H_1: \text{they are associated}"),
+        step(2, "Expected count for each cell",
+             rf"E_{{ij}} = \frac{{R_i C_j}}{{N}} = \frac{{R_i C_j}}{{{n_cs:.0f}}}"),
+        step(3, "Compute the chi-square statistic (Yates' correction)",
+             rf"\chi^2 = \sum \frac{{(|O-E|-0.5)^2}}{{E}} = {chi2:.4f}"),
+        step(4, "Degrees of freedom",
+             rf"df = (r-1)(c-1) = (2-1)(2-1) = {dof}"),
+        step(5, "Find the p-value",
+             rf"p = P(\chi^2_{{{dof}}} > {chi2:.4f}) = {p:.6f}"),
+    ]
+    if p < alpha:
+        steps.append(step(6, "Decision",
+                          rf"p = {p:.6f} < \alpha = {alpha} \rightarrow \text{{reject }} H_0."))
+    else:
+        steps.append(step(6, "Decision",
+                          rf"p = {p:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0."))
+    steps.append(step(7, "Effect size (phi)",
+                      rf"\phi = \sqrt{{\frac{{\chi^2}}{{N}}}} = {cramer_v:.4f}"))
     return result("chi_square_2x2", "Chi-Square Test (2×2)", blocks,
-                  dataset_id=dataset_id, syntax=syntax)
+                  dataset_id=dataset_id, syntax=syntax, steps=steps)
 
 
 def chi_square_independence(df, dataset_id, col1, col2, alpha: float = 0.05, **_):
@@ -445,8 +542,28 @@ def chi_square_independence(df, dataset_id, col1, col2, alpha: float = 0.05, **_
                                        "Observed vs expected counts")))
     syntax = (f"CROSSTABS /TABLES={col1} BY {col2} "
               f"/STATISTICS=CHISQ PHI /CELLS=COUNT EXPECTED.")
+    steps = [
+        step(1, "State the hypotheses",
+             r"H_0: \text{the two variables are independent} \quad \text{vs} \quad H_1: \text{they are associated}"),
+        step(2, "Expected count for each cell",
+             rf"E_{{ij}} = \frac{{R_i C_j}}{{N}} = \frac{{R_i C_j}}{{{n_cs:.0f}}}"),
+        step(3, "Compute the chi-square statistic",
+             rf"\chi^2 = \sum \frac{{(O-E)^2}}{{E}} = {chi2:.4f}"),
+        step(4, "Degrees of freedom",
+             rf"df = (r-1)(c-1) = {dof}"),
+        step(5, "Find the p-value",
+             rf"p = P(\chi^2_{{{dof}}} > {chi2:.4f}) = {p:.6f}"),
+    ]
+    if p < alpha:
+        steps.append(step(6, "Decision",
+                          rf"p = {p:.6f} < \alpha = {alpha} \rightarrow \text{{reject }} H_0."))
+    else:
+        steps.append(step(6, "Decision",
+                          rf"p = {p:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0."))
+    steps.append(step(7, "Effect size (Cramer's V)",
+                      rf"V = \sqrt{{\frac{{\chi^2}}{{N \cdot \min(r-1, c-1)}}}} = {cramer_v:.4f}"))
     return result("chi_square_independence", "Chi-Square Test of Independence", blocks,
-                  dataset_id=dataset_id, syntax=syntax)
+                  dataset_id=dataset_id, syntax=syntax, steps=steps)
 
 
 def mcnemar_test(df, dataset_id, col1, col2, alpha: float = 0.05, **_):
@@ -493,8 +610,27 @@ def mcnemar_test(df, dataset_id, col1, col2, alpha: float = 0.05, **_):
     blocks.append(figure("Discordant pairs", fig))
 
     syntax = f"NPAR TESTS /MCNEMAR={col1} WITH {col2} (PAIRED)."
+    steps = [
+        step(1, "State the hypotheses",
+             r"H_0: \text{the paired marginal probabilities are equal} \quad \text{vs} \quad H_1: \text{they differ}"),
+        step(2, "Identify the discordant pairs",
+             subresult=f"b = {int(b_mc)} ({rows[0]}\u2192{cols[1]}); c = {int(c_mc)} ({rows[1]}\u2192{cols[0]})"),
+        step(3, "Chi-square statistic with continuity correction",
+             rf"\chi^2 = \frac{{(|b - c| - 1)^2}}{{b + c}} = {res.statistic:.4f}"),
+        step(4, "Find the p-value",
+             rf"p = P(\chi^2_1 > {res.statistic:.4f}) = {res.pvalue:.6f}"),
+    ]
+    if res.pvalue < alpha:
+        steps.append(step(5, "Decision",
+                          rf"p = {res.pvalue:.6f} < \alpha = {alpha} \rightarrow \text{{reject }} H_0."))
+    else:
+        steps.append(step(5, "Decision",
+                          rf"p = {res.pvalue:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0."))
+    steps.append(step(6, "Effect size (odds ratio)",
+                      rf"OR = \frac{{b}}{{c}} = {odds_ratio:.4f}" if np.isfinite(odds_ratio)
+                      else r"OR = \frac{b}{c} = \infty"))
     return result("mcnemar_test", "McNemar's Test", blocks,
-                  dataset_id=dataset_id, syntax=syntax)
+                  dataset_id=dataset_id, syntax=syntax, steps=steps)
 
 
 def cochrans_q(df, dataset_id, variables, alpha: float = 0.05, **_):
@@ -549,8 +685,25 @@ def cochrans_q(df, dataset_id, variables, alpha: float = 0.05, **_):
     blocks.append(figure("Condition proportions", fig))
 
     syntax = f"NPAR TESTS /COCHRAN= {' '.join(variables)}."
+    steps = [
+        step(1, "State the hypotheses",
+             r"H_0: \text{all conditions have the same proportion} \quad \text{vs} \quad H_1: \text{at least one differs}"),
+        step(2, "Compute the condition proportions",
+             subresult="; ".join(f"{c}: {means[i]:.3f}" for i, c in enumerate(variables))),
+        step(3, "Cochran's Q statistic",
+             rf"Q = \frac{{(k-1)\left[k \sum_j T_j^2 - T^2\right]}}{{k T - \sum_i c_i^2}} = {res.statistic:.4f}"),
+        step(4, "Degrees of freedom", rf"df = k - 1 = {k - 1}"),
+        step(5, "Find the p-value",
+             rf"p = P(\chi^2_{{{k - 1}}} > {res.statistic:.4f}) = {res.pvalue:.6f}"),
+    ]
+    if res.pvalue < alpha:
+        steps.append(step(6, "Decision",
+                          rf"p = {res.pvalue:.6f} < \alpha = {alpha} \rightarrow \text{{reject }} H_0."))
+    else:
+        steps.append(step(6, "Decision",
+                          rf"p = {res.pvalue:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0."))
     return result("cochrans_q", "Cochran's Q Test", blocks,
-                  dataset_id=dataset_id, syntax=syntax)
+                  dataset_id=dataset_id, syntax=syntax, steps=steps)
 
 
 def fisher_exact_test(df, dataset_id, col1, col2, alpha: float = 0.05,
@@ -592,8 +745,24 @@ def fisher_exact_test(df, dataset_id, col1, col2, alpha: float = 0.05,
     blocks.append(figure("Contingency heatmap", fig))
 
     syntax = f"CROSSTABS /TABLES={col1} BY {col2} /STATISTICS=FISHER."
+    steps = [
+        step(1, "State the hypotheses",
+             r"H_0: \text{the odds ratio equals } 1 \quad \text{vs} \quad H_1: \text{the odds ratio differs from } 1"),
+        step(2, "Observed odds ratio",
+             rf"OR = \frac{{a d}}{{b c}} = {or_f:.4f}"),
+        step(3, "Exact hypergeometric p-value",
+             rf"p = {p_f:.6f} \quad (\text{{alternative: {_TAILS_MAP.get(tails, 'two-sided')}}})"),
+    ]
+    if p_f < alpha:
+        steps.append(step(4, "Decision",
+                          rf"p = {p_f:.6f} < \alpha = {alpha} \rightarrow \text{{reject }} H_0."))
+    else:
+        steps.append(step(4, "Decision",
+                          rf"p = {p_f:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0."))
+    steps.append(step(5, "95% confidence interval for the odds ratio",
+                      rf"\exp\!\left(\ln(OR) \pm 1.96\, SE\right) = [{ci_low:.4f}, {ci_high:.4f}]"))
     return result("fisher_exact_test", "Fisher's Exact Test", blocks,
-                  dataset_id=dataset_id, syntax=syntax)
+                  dataset_id=dataset_id, syntax=syntax, steps=steps)
 
 
 def cmh_test(df, dataset_id, outcome, exposure, strata, alpha: float = 0.05, **_):
@@ -623,7 +792,7 @@ def cmh_test(df, dataset_id, outcome, exposure, strata, alpha: float = 0.05, **_
                              int(t[1, 1]),
                              f"{or_s:.3f}" if np.isfinite(or_s) else "∞"])
 
-    st_cmh = StratifiedTable(np.array(tables))
+    st_cmh = StratifiedTable(np.transpose(np.array(tables), (1, 2, 0)))
     res = st_cmh.test_null_odds()
     common_or = float(st_cmh.oddsratio_pooled)
     ci = st_cmh.oddsratio_pooled_confint()
@@ -668,8 +837,27 @@ def cmh_test(df, dataset_id, outcome, exposure, strata, alpha: float = 0.05, **_
 
     syntax = (f"CROSSTABS /TABLES={exposure} BY {outcome} BY {strata} "
               f"/STATISTICS=CMH(1).")
+    steps = [
+        step(1, "State the hypotheses",
+             rf"H_0: \text{{no association between {exposure} and {outcome}}} \quad "
+             rf"\text{{vs}} \quad H_1: \text{{an association is present}}"),
+        step(2, "Estimate the stratum-specific odds ratios",
+             subresult="; ".join(f"{r[0]}: OR = {r[5]}" for r in stratum_rows)),
+        step(3, "Cochran-Mantel-Haenszel statistic",
+             rf"\chi^2_{{MH}} = {res.statistic:.4f}"),
+        step(4, "Find the p-value",
+             rf"p = P(\chi^2_1 > {res.statistic:.4f}) = {res.pvalue:.6f}"),
+    ]
+    if res.pvalue < alpha:
+        steps.append(step(5, "Decision",
+                          rf"p = {res.pvalue:.6f} < \alpha = {alpha} \rightarrow \text{{reject }} H_0."))
+    else:
+        steps.append(step(5, "Decision",
+                          rf"p = {res.pvalue:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0."))
+    steps.append(step(6, "Common odds ratio (Mantel-Haenszel)",
+                      rf"OR_{{MH}} = {common_or:.4f} \quad 95\%\ \text{{CI}} = [{ci[0]:.4f}, {ci[1]:.4f}]"))
     return result("cmh_test", "Cochran-Mantel-Haenszel Test", blocks,
-                  dataset_id=dataset_id, syntax=syntax)
+                  dataset_id=dataset_id, syntax=syntax, steps=steps)
 
 
 def two_sample_proportion(df, dataset_id, dv, group, success=None, group1=None,
@@ -736,8 +924,29 @@ def two_sample_proportion(df, dataset_id, dv, group, success=None, group1=None,
 
     syntax = (f"T-TEST GROUPS={group}({g1_val} {g2_val}) /VARIABLES={dv} "
               f"/SUCCESS={success_val} /CRITERIA=CI(95).")
+    steps = [
+        step(1, "State the hypotheses",
+             r"H_0: p_1 = p_2 \quad \text{vs} \quad H_1: p_1 \neq p_2"),
+        step(2, "Group proportions",
+             rf"\hat{{p}}_1 = \frac{{{s1}}}{{{n1}}} = {p1:.4f}, \quad "
+             rf"\hat{{p}}_2 = \frac{{{s2}}}{{{n2}}} = {p2:.4f}"),
+        step(3, "Difference in proportions",
+             rf"\hat{{p}}_1 - \hat{{p}}_2 = {p1 - p2:+.4f}"),
+        step(4, "Test statistic (z)",
+             rf"z = {res.statistic:.4f}"),
+        step(5, "Find the p-value",
+             rf"p = 2\,(1 - \Phi(|{res.statistic:.4f}|)) = {res.pvalue:.6f}"),
+    ]
+    if res.pvalue < alpha:
+        steps.append(step(6, "Decision",
+                          rf"p = {res.pvalue:.6f} < \alpha = {alpha} \rightarrow \text{{reject }} H_0."))
+    else:
+        steps.append(step(6, "Decision",
+                          rf"p = {res.pvalue:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0."))
+    steps.append(step(7, "95% confidence interval for the difference",
+                      rf"[{ci[0]:.4f}, {ci[1]:.4f}]"))
     return result("two_sample_proportion", "Two-sample Proportion Test", blocks,
-                  dataset_id=dataset_id, syntax=syntax)
+                  dataset_id=dataset_id, syntax=syntax, steps=steps)
 
 
 def g_test_gof(df, dataset_id, dv, alpha: float = 0.05, **_):
@@ -781,8 +990,25 @@ def g_test_gof(df, dataset_id, dv, alpha: float = 0.05, **_):
     blocks.append(figure("Observed vs expected",
                          _obs_exp_bars(categories, observed, expected, "Observed vs expected")))
     syntax = f"NPAR TESTS /G-TEST={dv} /EXPECTED=EQUAL."
+    steps = [
+        step(1, "State the hypotheses",
+             r"H_0: \text{observed frequencies match a uniform distribution} \quad \text{vs} \quad H_1: \text{they differ}"),
+        step(2, "Expected frequency per category",
+             rf"E = \frac{{N}}{{k}} = \frac{{{observed.sum():.0f}}}{{{len(observed)}}} = {expected.mean():.4f}"),
+        step(3, "Compute the likelihood-ratio statistic",
+             rf"G = 2 \sum O \ln\!\left(\frac{{O}}{{E}}\right) = {g_stat:.4f}"),
+        step(4, "Degrees of freedom", rf"df = k - 1 = {len(observed)} - 1 = {df_g}"),
+        step(5, "Find the p-value",
+             rf"p = P(\chi^2_{{{df_g}}} > {g_stat:.4f}) = {p_g:.6f}"),
+    ]
+    if p_g < alpha:
+        steps.append(step(6, "Decision",
+                          rf"p = {p_g:.6f} < \alpha = {alpha} \rightarrow \text{{reject }} H_0."))
+    else:
+        steps.append(step(6, "Decision",
+                          rf"p = {p_g:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0."))
     return result("g_test_gof", "Goodness-of-Fit G-Test", blocks,
-                  dataset_id=dataset_id, syntax=syntax)
+                  dataset_id=dataset_id, syntax=syntax, steps=steps)
 
 
 def barnard_exact_test(df, dataset_id, col1, col2, alpha: float = 0.05,
@@ -821,8 +1047,26 @@ def barnard_exact_test(df, dataset_id, col1, col2, alpha: float = 0.05,
     blocks.append(figure("Group proportions", fig))
 
     syntax = f"CROSSTABS /TABLES={col1} BY {col2} /STATISTICS=BARNARD."
+    steps = [
+        step(1, "State the hypotheses",
+             r"H_0: p_1 = p_2 \quad \text{vs} \quad H_1: p_1 \neq p_2"),
+        step(2, "Group proportions",
+             rf"\hat{{p}}_1 = {p1:.4f}, \quad \hat{{p}}_2 = {p2:.4f}"),
+        step(3, "Observed difference",
+             rf"\hat{{p}}_1 - \hat{{p}}_2 = {p1 - p2:+.4f}"),
+        step(4, "Wald statistic",
+             rf"W = {res.statistic:.4f}"),
+        step(5, "Unconditional exact p-value",
+             rf"p = {res.pvalue:.6f}"),
+    ]
+    if res.pvalue < alpha:
+        steps.append(step(6, "Decision",
+                          rf"p = {res.pvalue:.6f} < \alpha = {alpha} \rightarrow \text{{reject }} H_0."))
+    else:
+        steps.append(step(6, "Decision",
+                          rf"p = {res.pvalue:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0."))
     return result("barnard_exact_test", "Barnard's Exact Test", blocks,
-                  dataset_id=dataset_id, syntax=syntax)
+                  dataset_id=dataset_id, syntax=syntax, steps=steps)
 
 
 def boschloo_exact_test(df, dataset_id, col1, col2, alpha: float = 0.05,
@@ -860,8 +1104,24 @@ def boschloo_exact_test(df, dataset_id, col1, col2, alpha: float = 0.05,
     blocks.append(figure("Group proportions", fig))
 
     syntax = f"CROSSTABS /TABLES={col1} BY {col2} /STATISTICS=BOSCHLOO."
+    steps = [
+        step(1, "State the hypotheses",
+             r"H_0: p_1 = p_2 \quad \text{vs} \quad H_1: p_1 \neq p_2"),
+        step(2, "Group proportions",
+             rf"\hat{{p}}_1 = {p1:.4f}, \quad \hat{{p}}_2 = {p2:.4f}"),
+        step(3, "Observed difference",
+             rf"\hat{{p}}_1 - \hat{{p}}_2 = {p1 - p2:+.4f}"),
+        step(4, "Boschloo exact p-value (Fisher p-value as the statistic)",
+             rf"p = {res.pvalue:.6f}"),
+    ]
+    if res.pvalue < alpha:
+        steps.append(step(5, "Decision",
+                          rf"p = {res.pvalue:.6f} < \alpha = {alpha} \rightarrow \text{{reject }} H_0."))
+    else:
+        steps.append(step(5, "Decision",
+                          rf"p = {res.pvalue:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0."))
     return result("boschloo_exact_test", "Boschloo's Exact Test", blocks,
-                  dataset_id=dataset_id, syntax=syntax)
+                  dataset_id=dataset_id, syntax=syntax, steps=steps)
 
 
 def stuart_maxwell(df, dataset_id, col1, col2, alpha: float = 0.05, **_):
@@ -931,5 +1191,26 @@ def stuart_maxwell(df, dataset_id, col1, col2, alpha: float = 0.05, **_):
     blocks.append(figure("Marginal distributions", fig))
 
     syntax = f"CROSSTABS /TABLES={col1} BY {col2} /STATISTICS=MARGINAL."
+    steps = [
+        step(1, "State the hypotheses",
+             r"H_0: \text{the marginal distributions are homogeneous} \quad \text{vs} \quad H_1: \text{they differ}"),
+        step(2, "Row and column marginal totals",
+             subresult="; ".join(
+                 f"{labels[i]}: row={int(row_marg[i])}, col={int(col_marg[i])}"
+                 for i in range(k))),
+        step(3, "Marginal differences",
+             subresult="; ".join(f"{labels[i]}: {int(d[i]):+d}" for i in range(k))),
+        step(4, "Stuart-Maxwell statistic",
+             rf"\chi^2 = \mathbf{{d}}^\top V^{{-1}} \mathbf{{d}} = {chi2_sm:.4f}"),
+        step(5, "Degrees of freedom", rf"df = k - 1 = {k} - 1 = {df_sm}"),
+        step(6, "Find the p-value",
+             rf"p = P(\chi^2_{{{df_sm}}} > {chi2_sm:.4f}) = {p_sm:.6f}"),
+    ]
+    if p_sm < alpha:
+        steps.append(step(7, "Decision",
+                          rf"p = {p_sm:.6f} < \alpha = {alpha} \rightarrow \text{{reject }} H_0."))
+    else:
+        steps.append(step(7, "Decision",
+                          rf"p = {p_sm:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0."))
     return result("stuart_maxwell", "Stuart-Maxwell Test", blocks,
-                  dataset_id=dataset_id, syntax=syntax)
+                  dataset_id=dataset_id, syntax=syntax, steps=steps)

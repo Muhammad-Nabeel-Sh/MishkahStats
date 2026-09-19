@@ -4,6 +4,7 @@
     getLevels,
     getMeta,
     previewPrep,
+    solvedExamplesCompute,
     submitJob,
   } from "../../api";
   import type { PrepPreview } from "../../api";
@@ -15,7 +16,7 @@
     VariableInfo,
   } from "../../types";
   import InlineText from "../InlineText.svelte";
-  import { summarySpecFor, summaryToResult } from "../../solvedExamples/comp/summarySpecs";
+  import { summarySpecFor, engineExampleToResult } from "../../solvedExamples/comp/summarySpecs";
 
   let {
     test,
@@ -35,6 +36,7 @@
   let elapsed = $state(0);
   let elapsedTimer: ReturnType<typeof setInterval> | null = null;
   let cancelled = $state(false);
+  let summaryRunning = $state(false);
   let varSearch = $state<Record<string, string>>({});
 
   // MedCalc-style: tests that support summary input get a Data / Summary tab pair.
@@ -338,20 +340,22 @@
     cancelled = true;
   }
 
-  // MedCalc-style summary run: computes locally with the shared step solvers and
-  // appends a result entry to the Output page (no engine/dataset involved).
-  function runSummary() {
+  // MedCalc-style summary run: the engine computes the step-by-step derivation
+  // from summary statistics and we append the result entry to the Output page.
+  async function runSummary() {
     const def = summaryDef;
-    if (!def) return;
+    if (!def || summaryRunning) return;
     error = "";
+    summaryRunning = true;
     try {
       const values: Record<string, number> = {};
       for (const f of def.fields) {
         const v = summaryValues[f.key];
         values[f.key] = typeof v === "number" && Number.isFinite(v) ? v : Number(v);
       }
-      const solved = def.compute(def.build(values));
-      const result = summaryToResult(test.name, def, values, solved);
+      const engine = await solvedExamplesCompute(def.engineTestId, def.toEngineParams(values));
+      if (engine.error) throw new Error(engine.error);
+      const result = engineExampleToResult(test.name, def, values, engine);
       runs.update((r) => [
         ...r,
         {
@@ -367,6 +371,8 @@
       currentPage.set("output");
     } catch (e) {
       error = String(e);
+    } finally {
+      summaryRunning = false;
     }
   }
 </script>
@@ -607,7 +613,9 @@
       </button>
     {:else}
       {#if summaryDef && tab === "summary"}
-        <button onclick={runSummary}>Run analysis (summary statistics)</button>
+        <button onclick={runSummary} disabled={summaryRunning}>
+          {summaryRunning ? "Running…" : "Run analysis (summary statistics)"}
+        </button>
       {:else}
         <button onclick={run} disabled={running || !canRun()}>
           {running

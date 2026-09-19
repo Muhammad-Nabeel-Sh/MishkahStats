@@ -13,9 +13,32 @@
       "items": { "$ref": "#/definitions/Block" }
     },
     "syntax": { "type": "string" },
-    "citations": { "type": "array", "items": { "type": "string" } }
+    "citations": { "type": "array", "items": { "type": "string" } },
+    "steps": {
+      "type": "array",
+      "items": { "$ref": "#/definitions/Step" },
+      "description": "Optional step-by-step derivation of the analysis"
+    }
   },
   "definitions": {
+    "Step": {
+      "type": "object",
+      "required": ["num", "title"],
+      "properties": {
+        "num": { "type": "integer" },
+        "title": { "type": "string" },
+        "formula": { "type": "string", "description": "raw LaTeX, wrapped by the frontend" },
+        "subresult": { "type": "string" },
+        "table": {
+          "type": "object",
+          "required": ["columns", "data"],
+          "properties": {
+            "columns": { "type": "array", "items": { "type": "string" } },
+            "data": { "type": "array", "items": { "type": "array" } }
+          }
+        }
+      }
+    },
     "Column": {
       "type": "object",
       "required": ["name", "type"],

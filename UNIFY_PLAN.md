@@ -59,11 +59,14 @@ The panel is keyed by the engine **test id** (stable), not the display name
 
 - `solvedExamples/comp/types.ts` — `ProduceResult` (reuses `Step`/`SummaryTable`).
 - `solvedExamples/comp/util.ts` — shared helpers (`mean`, `sd`, `parseGroups`…).
-- `solvedExamples/comp/solvers.ts`, `solvers2.ts`, `solvers3.ts` — pure
-  `computeX(inputs)` ported verbatim from the SolvedExamplesPage closures, taking
-  `Record<string,string>` CSV inputs.
-- `solvedExamples/comp/registry.ts` — `STEPS_TESTS` keyed by engine test id +
-  `StepsInputMode` + `buildStepsInputs` (the long→wide splitter + diagnostics map).
+- `solvedExamples/comp/steps/*.ts` — pure `computeX(inputs)` ported verbatim from
+  the SolvedExamplesPage closures, grouped by domain (parametric, anova,
+  nonparametric, regression, categorical, agreement, survival, multivariate,
+  tabulation), taking `Record<string,string>` CSV inputs.
+- `solvedExamples/comp/registry.ts` — `STEPS_TESTS` keyed by engine test id (a thin
+  id→compute table + the diagnostics map); re-exports the input types/builder.
+- `solvedExamples/comp/inputs/modes.ts` — `StepsInputMode`, `StepsTestDef`,
+  `WindowData`, `DiagSpec` and `buildStepsInputs` (the long→wide splitter).
 - `components/StepByStepPanel.svelte` — collapsed toggle + lazy compute + render.
 
 The **diagnostics** entries are not re-ported: `registry.ts` reuses the existing
@@ -370,16 +373,32 @@ the same selection. That holds because both consume the same source columns.
 
 - **`SolvedExamplesPage` retired** — *done* (§8). Its summary-input playground is
   replaced by the Analyze dialog's Summary tab; its solvers are the shared
-  `comp/solvers*.ts`. The 5 monolith-only solvers were ported; the two
+  `comp/steps/*.ts`. The 5 monolith-only solvers were ported; the two
   non-portable ones (`hosmer_lemeshow` decile input, `factor_analysis` stub) were
   dropped. `catalog.ts`, `registry.ts`, `defaults.ts`, `catalogBridge.ts` and the
   page/tests are deleted; the `"solved"` nav entry is removed.
-- **Engine-side summary stats** (optional): make the 5 summary runs engine-backed
-  so their block formatting matches data runs.
+- **Engine-side summary stats** — *done*. The 5 summary runs now POST to the
+  engine's `solved-examples` endpoint (`/api/solved-examples/compute`) and convert
+  its response to Output blocks, so their numbers come from Python rather than the
+  frontend solvers. See §7.
 - **Multi-predictor diagnostics**: extend the frontend `diagnostics` compute fns
   to k predictors to unlock the 10 blocked tests.
-- **Grouped/renamed solvers**: regroup `comp/solvers.ts`…`solvers16.ts` by domain
-  (t-tests, anova, categorical, regression, survival, tabulation).
+- **Grouped/renamed solvers** — *done*. The flat `comp/solvers.ts`…`solvers16.ts`
+  files were regrouped by domain into `comp/steps/` and deleted:
+  `parametric.ts` (t/z/Welch/paired/Yuen/F/TOST/ANCOVA/PI/non-inferiority),
+  `nonparametric.ts` (Mann-Whitney/Wilcoxon/KS/Brunner-Munzel/sign/χ²-related
+  paired/McNemar/Cochran-Q/runs/permutation/CMH), `anova.ts` (one-way/Kruskal/
+  Welch/Mood/Jonckheere/Friedman/RM/Page/two-way), `regression.ts` (correlations/
+  SLR/MLR/logistic/Poisson/NB/ordinal/multinomial), `categorical.ts` (χ²/G²/
+  Fisher/Barnard/Boschloo/proportion/GOF/LR/2×2/Stuart-Maxwell/two-prop),
+  `agreement.ts` (κ/AC1/ICC/weighted-κ/sens-spec/ROC/Krippendorff/Fleiss/
+  intra-rater/SEM-MDC/Bland-Altman), `survival.ts` (log-rank/KM/Cox),
+  `multivariate.ts` (MANOVA/Hotelling/PCA/permutation-MANOVA/k-means), and
+  `tabulation.ts`. `registry.ts` and the tests now import from `steps/*`.
+- **Registry split** — *done*. `buildStepsInputs`/`WindowData`/`DiagSpec`/
+  `StepsTestDef`/`StepsInputMode` moved to `comp/inputs/modes.ts`; `registry.ts` is
+  now the thin id→compute table (plus the diagnostics map) and re-exports the
+  input types/builder so existing import sites are unchanged.
 - **Paired long-form**: `paired_ttest` in Analyze is already wide (two selected
   columns), so no id/time mapping is required.
 
@@ -391,24 +410,28 @@ input** (mean/SD/n), for the tests that support it. This is exposed as a
 
 - **Scope**: `one_sample_ttest`, `one_sample_z_test`, `independent_ttest`,
   `welch_ttest`, `paired_ttest`. Other tests keep the single dataset form.
-- **Execution**: frontend-only. The Summary tab's *Run analysis* computes with
-  the shared step solvers (`solvedExamples/comp/summarySpecs.ts`) and appends a
-  synthesized `RunEntry` to the `runs` store, so the result appears on the
-  **Output** page like any engine run (blocks = info callout + results table +
-  one text block per step). No Python/engine change.
-- **Step-by-step**: remains in Output only — the dialog never renders
-  `StepByStepPanel`.
-- **Follow-up**: the summary run is not engine-backed, so its block formatting is
-  frontend-defined; migrating these five tests to engine-side summary support is
-  a later, optional step (would make formatting uniform with data runs).
+- **Execution**: engine-backed. The Summary tab's *Run analysis* maps the dialog
+  fields to the engine's parameter names (`summarySpecs.ts` `toEngineParams`), calls
+  `POST /api/solved-examples/compute` (`engine/solved_examples.py`), and converts the
+  response into a synthesized `RunEntry` via `engineExampleToResult`, so the result
+  appears on the **Output** page like any engine run (blocks = info callout +
+  results table + engine tables + one text block per step). No frontend math.
+- **Step-by-step**: the run already carries the engine steps as blocks, so
+  `OutputPage` only renders `StepByStepPanel` when `result.dataset_id` is set
+  (dataset runs); summary runs don't get the duplicate/broken toggle.
+- **Remaining migration**: dataset-run step-by-step still computes in the frontend
+  (`StepByStepPanel` → `comp/steps/*`). Moving those families to the engine means
+  porting each `comp/steps/*.ts` module to Python and returning steps from
+  `/api/analyze` (or extending the solved-examples endpoint to accept raw columns),
+  then deleting the frontend solver as each family lands.
 
 ## 8. Retiring SolvedExamplesPage (Phase 1p)
 
 The standalone Step-by-Step page is retired in favour of the shared engine and the
 Analyze dialog.
 
-Before deleting, the monolith-only solvers (no shared twin) were ported into
-`comp/solvers16.ts` and registered, so nothing is lost:
+Before deleting, the monolith-only solvers (no shared twin) were ported and
+registered, so nothing is lost (now folded into `comp/steps/*.ts`):
 
 | engine id                | solver                | inputs                          |
 |--------------------------|-----------------------|---------------------------------|
@@ -433,3 +456,74 @@ hardcoded stub with fake eigenvalues).
 **Caveat**: the five ported solvers are best-effort — stochastic (fixed seed) or a
 different algorithm than the engine — so their step-by-step numbers are not
 guaranteed to equal the engine's. They are a deliberate exception to §5.
+
+## 9. Backend migration
+
+Goal: the engine owns step generation, the frontend only renders it.
+
+- **Done — summary runs**: the 5 summary tests call
+  `POST /api/solved-examples/compute` (`engine/solved_examples.py`) and the frontend
+  converts the response to Output blocks (`summarySpecs.ts`). The endpoint already
+  accepted summary statistics for these tests, so no Python change was needed; the
+  engine test `tests_auto/test_api_app.py::test_solved_examples_summary_shapes`
+  guards the five param shapes.
+- **Contract** — *done*. The engine `Result` now carries an optional
+  `steps: Step[]` (`num`/`title`/`formula?`/`subresult?`/`table?`, raw LaTeX),
+  added to `engine/results.py` (`step()` helper + `result(steps=...)`),
+  `shared/result.schema.json`, and regenerated into `frontend/src/lib/result-contract.ts`
+  via `npm run schema:types`. `/api/analyze` runs therefore carry their derivation
+  directly, with no dataset re-fetch.
+- **Done — parametric batch (t-tests)**: the engine emits steps for
+  `one_sample_ttest`, `one_sample_z_test`, `independent_ttest`, `welch_ttest`,
+  `f_test_variances`, `paired_ttest`, built from each test's own computed stats
+  (so the derivation matches the reported numbers).
+- **Done — anova family**: the engine emits steps for `one_way_anova`,
+  `welch_anova`, `two_way_anova`, `repeated_measures_anova`, `kruskal_wallis`,
+  `friedman`, `moods_median`, `jonckheere_terpstra`, `page_test` (spanning
+  `tests/parametric.py` and `tests/nonparametric.py`). Guarded by
+  `tests_auto/test_result_contract.py::test_results_carry_engine_steps`.
+- **Done — nonparametric family**: `mann_whitney`, `one_sample_wilcoxon`,
+  `sign_test_one_sample`, `wilcoxon_paired`, `sign_test_paired`, `brunner_munzel`,
+  `two_sample_ks`, `mann_kendall`, `permutation_test`, `runs_test`, `mcnemar_test`,
+  `cochrans_q`, `cmh_test` (`tests/nonparametric.py`, `tests/misc.py`,
+  `tests/categorical.py`). Also fixed a latent CMH bug — `StratifiedTable` now gets
+  the required `(2, 2, k)` layout (verified against a hand-computed statistic).
+- **Done — regression family**: `pearson_correlation`, `spearman_correlation`,
+  `kendall_tau_b`, `point_biserial`, `logistic_regression`,
+  `simple_linear_regression`, `multiple_linear_regression`, `multinomial_logistic`,
+  `ordinal_logistic`, `poisson_regression`, `negative_binomial_regression`
+  (`tests/regression.py`).
+- **Done — categorical family**: `one_sample_proportion`, `binomial_test`,
+  `chi_square_gof`, `poisson_gof`, `chi_square_2x2`, `chi_square_independence`,
+  `fisher_exact_test`, `barnard_exact_test`, `boschloo_exact_test`,
+  `two_sample_proportion`, `g_test_gof`, `stuart_maxwell`,
+  `likelihood_ratio` (`tests/categorical.py`, `tests/misc.py`).
+- **Done — agreement family**: `cohens_kappa`, `gwets_ac1`, `icc`, `weighted_kappa`,
+  `bland_altman`, `krippendorff_alpha`, `fleiss_kappa`, `sem_mdc`,
+  `intra_rater_reliability`, plus `sensitivity_specificity` / `roc_curve`
+  (`tests/agreement.py`, `tests/misc.py`).
+- **Done — survival family**: `kaplan_meier`, `log_rank`, `cox_regression`
+  (`tests/misc.py`, `tests/regression.py`).
+- **Done — multivariate family**: `pca`, `hotelling_t2`, `manova`,
+  `permutation_manova`, `cluster_analysis` (`tests/misc.py`,
+  `tests/parametric.py`, `tests/nonparametric.py`).
+- **Done — parametric extras**: `yuen_ttest`, `tost_equivalence`, `ancova`,
+  `prediction_interval`, `non_inferiority` (`tests/parametric.py`).
+- **Done — tabulation family**: all `tab_*` tests (`tests/tabulation.py`). Also
+  fixed the column `type` drift (`"text"`/`"number"` → `"str"`/`"float"`) so
+  tabulation results validate against `shared/result.schema.json`.
+- All batches are guarded by
+  `tests_auto/test_result_contract.py::test_results_carry_engine_steps` and
+  `tests_auto/test_steps_families.py` (65 + 38 cases).
+- **Frontend**: `OutputPage` passes `entry.result.steps` to `StepByStepPanel`, which
+  renders engine steps when present (raw LaTeX wrapped in `$$…$$`).
+- **Done — frontend solver retirement**: deleted the nine `comp/steps/*.ts` modules
+  and `comp/util.ts`; `comp/registry.ts` is now the diagnostics-only fallback table
+  (the assumptions diagnostics still compute their derivation in the browser via
+  `solvedExamples/diagnostics`, since the engine does not emit steps for them yet).
+  Removed the obsolete solver tests (`comp.test.ts`, `stepRegistry.test.ts`,
+  `solvers16.test.ts`) and added `diagRegistry.test.ts`.
+- **Remaining**: the assumptions-diagnostics family is the last frontend-computed
+  step-by-step; port `engine/tests/diagnostics.py` steps to finish the removal of
+  `comp/registry.ts`, `comp/inputs/`, `comp/types.ts` and
+  `solvedExamples/diagnostics/`.

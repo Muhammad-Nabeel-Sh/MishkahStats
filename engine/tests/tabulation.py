@@ -13,7 +13,7 @@ import plotly.graph_objects as go
 from scipy import stats as sps
 from sklearn.metrics import roc_curve, auc as sk_auc
 
-from results import figure, format_p_value, info, result, success, table, warning
+from results import figure, format_p_value, info, result, step, success, table, warning
 
 # ─── colour palette ──────────────────────────────────────────────────
 _PRIMARY = "#4C78A8"
@@ -84,12 +84,12 @@ def tab_frequency(
         rel = counts / n
         cum_pct = cum / n * 100
 
-        cols = [{"name": "Class Interval", "type": "text"},
-                {"name": "Frequency", "type": "number", "format": "d"},
-                {"name": "Relative Freq", "type": "number", "format": ".4f"},
-                {"name": "Percentage", "type": "number", "format": ".1f"}]
+        cols = [{"name": "Class Interval", "type": "str"},
+                {"name": "Frequency", "type": "float", "format": "d"},
+                {"name": "Relative Freq", "type": "float", "format": ".4f"},
+                {"name": "Percentage", "type": "float", "format": ".1f"}]
         if show_cumulative:
-            cols.append({"name": "Cumulative %", "type": "number", "format": ".1f"})
+            cols.append({"name": "Cumulative %", "type": "float", "format": ".1f"})
 
         rows = []
         for i in range(len(counts)):
@@ -120,7 +120,21 @@ def tab_frequency(
         f"Frequency tables for {len(variables)} variable(s). "
         f"Each class interval shows count, relative frequency, and percentage."
     ))
-    return result("tab_frequency", "Frequency Tables", blocks, dataset_id=dataset_id)
+    steps = [
+        step(1, "Choose the number of class intervals",
+             rf"\text{{bins}} = {nbins}"),
+        step(2, "Count observations per interval",
+             subresult=f"Variable: {v}, N = {n}",
+             table={"columns": ["Class Interval", "Frequency"],
+                    "data": [[labels[i], str(int(counts[i]))] for i in range(len(counts))]}),
+        step(3, "Relative frequency",
+             rf"f_i^{{rel}} = \frac{{f_i}}{{N}} = \frac{{f_i}}{{{n}}}"),
+        step(4, "Cumulative percentage",
+             rf"F_i^{{\%}} = \frac{{\sum_{{j \leq i}} f_j}}{{N}} \times 100"),
+        step(5, "Check the totals",
+             subresult=f"Total frequency = {int(counts.sum())}, final cumulative % = {cum_pct[-1]:.1f}%"),
+    ]
+    return result("tab_frequency", "Frequency Tables", blocks, dataset_id=dataset_id, steps=steps)
 
 
 def tab_relative_frequency(
@@ -151,10 +165,10 @@ def tab_relative_frequency(
         labels = [f"{edges[i]:.2g} – {edges[i+1]:.2g}" for i in range(len(edges) - 1)]
         rel = counts / n
 
-        cols = [{"name": "Class Interval", "type": "text"},
-                {"name": "Frequency", "type": "number", "format": "d"},
-                {"name": "Relative Freq", "type": "number", "format": ".4f"},
-                {"name": "Percentage (%)", "type": "number", "format": ".2f"}]
+        cols = [{"name": "Class Interval", "type": "str"},
+                {"name": "Frequency", "type": "float", "format": "d"},
+                {"name": "Relative Freq", "type": "float", "format": ".4f"},
+                {"name": "Percentage (%)", "type": "float", "format": ".2f"}]
         rows = [[labels[i], int(counts[i]), round(rel[i], 4), round(rel[i] * 100, 2)]
                 for i in range(len(counts))]
         rows.append(["Total", int(n), 1.0, 100.0])
@@ -174,7 +188,21 @@ def tab_relative_frequency(
         "Relative frequency = frequency / total N. "
         "Sum of all relative frequencies = 1.0 (100%)."
     ))
-    return result("tab_relative_frequency", "Relative Frequency Tables", blocks, dataset_id=dataset_id)
+    steps = [
+        step(1, "Choose the number of class intervals",
+             rf"\text{{bins}} = {nbins}"),
+        step(2, "Count observations per interval",
+             subresult=f"Variable: {v}, N = {n}",
+             table={"columns": ["Class Interval", "Frequency"],
+                    "data": [[labels[i], str(int(counts[i]))] for i in range(len(counts))]}),
+        step(3, "Divide each frequency by N",
+             rf"\text{{rel}}_i = \frac{{f_i}}{{N}} = \frac{{f_i}}{{{n}}}"),
+        step(4, "Convert to a percentage",
+             rf"\%_i = \text{{rel}}_i \times 100"),
+        step(5, "Check the totals",
+             subresult=f"Sum of relative frequencies = {rel.sum():.4f} (100%)"),
+    ]
+    return result("tab_relative_frequency", "Relative Frequency Tables", blocks, dataset_id=dataset_id, steps=steps)
 
 
 def tab_cumulative_frequency(
@@ -206,10 +234,10 @@ def tab_cumulative_frequency(
         cum = np.cumsum(counts)
         cum_pct = cum / n * 100
 
-        cols = [{"name": "Upper Bound", "type": "text"},
-                {"name": "Frequency", "type": "number", "format": "d"},
-                {"name": "Cumulative Freq", "type": "number", "format": "d"},
-                {"name": "Cumulative %", "type": "number", "format": ".1f"}]
+        cols = [{"name": "Upper Bound", "type": "str"},
+                {"name": "Frequency", "type": "float", "format": "d"},
+                {"name": "Cumulative Freq", "type": "float", "format": "d"},
+                {"name": "Cumulative %", "type": "float", "format": ".1f"}]
         rows = [[labels[i], int(counts[i]), int(cum[i]), round(cum_pct[i], 1)]
                 for i in range(len(counts))]
 
@@ -228,7 +256,19 @@ def tab_cumulative_frequency(
     blocks.append(info(
         "Cumulative frequency shows how many observations fall at or below each value."
     ))
-    return result("tab_cumulative_frequency", "Cumulative Frequency Tables", blocks, dataset_id=dataset_id)
+    steps = [
+        step(1, "Order the class intervals",
+             subresult=f"Variable: {v}, N = {n}"),
+        step(2, "Accumulate frequencies",
+             rf"F_i = \sum_{{j=1}}^{{i}} f_j",
+             table={"columns": ["Upper Bound", "Cum Freq", "Cum %"],
+                    "data": [[labels[i], str(int(cum[i])), f"{cum_pct[i]:.1f}"] for i in range(len(counts))]}),
+        step(3, "Express as a percentage",
+             rf"F_i^{{\%}} = \frac{{F_i}}{{N}} \times 100"),
+        step(4, "Final cumulative value",
+             subresult=f"Total = {int(cum[-1])} of {n} observations ({cum_pct[-1]:.1f}%)"),
+    ]
+    return result("tab_cumulative_frequency", "Cumulative Frequency Tables", blocks, dataset_id=dataset_id, steps=steps)
 
 
 def tab_pivot(
@@ -263,9 +303,9 @@ def tab_pivot(
     pivot = pivot.reset_index()
     pivot.columns = [str(c) if not isinstance(c, str) else c for c in pivot.columns]
 
-    cols = [{"name": str(pivot.columns[0]), "type": "text"}]
+    cols = [{"name": str(pivot.columns[0]), "type": "str"}]
     for c in pivot.columns[1:]:
-        cols.append({"name": str(c), "type": "number", "format": ".3f"})
+        cols.append({"name": str(c), "type": "float", "format": ".3f"})
     rows = pivot.fillna("").values.tolist()
 
     blocks = [table(f"Pivot Table: {values} by {row} × {column} ({aggfunc})", cols, rows)]
@@ -285,7 +325,19 @@ def tab_pivot(
     blocks.append(info(
         f"Pivot table aggregating '{values}' by {row} × {column} using {aggfunc}."
     ))
-    return result("tab_pivot", "Pivot Table", blocks, dataset_id=dataset_id)
+    steps = [
+        step(1, "Select the aggregation",
+             subresult=f"Aggregate '{values}' by {row} × {column} using {aggfunc}."),
+        step(2, "Group and aggregate",
+             rf"\hat{{x}}_{{rc}} = \mathrm{{{agg}}}\left( {values} \mid {row}=r,\ {column}=c \right)"),
+        step(3, "Pivot grid",
+             subresult=f"Grid = {len(rows)} row(s) × {max(len(rows[0]) - 1, 0) if rows else 0} value column(s).",
+             table={"columns": [str(c) for c in pivot.columns],
+                    "data": [[str(c) for c in rw] for rw in rows]}),
+        step(4, "Interpretation",
+             subresult=f"Each cell is the {aggfunc} of '{values}' within one {row} × {column} combination."),
+    ]
+    return result("tab_pivot", "Pivot Table", blocks, dataset_id=dataset_id, steps=steps)
 
 
 def tab_distribution_summary(
@@ -317,11 +369,11 @@ def tab_distribution_summary(
         cum = np.cumsum(counts)
         rel = counts / n
 
-        cols = [{"name": "Interval", "type": "text"},
-                {"name": "Freq", "type": "number", "format": "d"},
-                {"name": "Rel Freq", "type": "number", "format": ".4f"},
-                {"name": "Cum Freq", "type": "number", "format": "d"},
-                {"name": "Cum %", "type": "number", "format": ".1f"}]
+        cols = [{"name": "Interval", "type": "str"},
+                {"name": "Freq", "type": "float", "format": "d"},
+                {"name": "Rel Freq", "type": "float", "format": ".4f"},
+                {"name": "Cum Freq", "type": "float", "format": "d"},
+                {"name": "Cum %", "type": "float", "format": ".1f"}]
         rows = [[labels[i], int(counts[i]), round(rel[i], 4),
                  int(cum[i]), round(cum[i] / n * 100, 1)]
                 for i in range(len(counts))]
@@ -336,7 +388,7 @@ def tab_distribution_summary(
         se_skew = np.sqrt(6 * n * (n - 1) / ((n - 2) * (n + 1) * (n + 3))) if n > 2 else np.nan
         se_kurt = np.sqrt(24 * n * (n - 1) ** 2 / ((n - 3) * (n - 2) * (n + 3) * (n + 5))) if n > 4 else np.nan
 
-        shape_cols = [{"name": "Statistic", "type": "text"}, {"name": "Value", "type": "number", "format": ".4f"}]
+        shape_cols = [{"name": "Statistic", "type": "str"}, {"name": "Value", "type": "float", "format": ".4f"}]
         shape_rows = [
             ["N", n], ["Mean", round(mean, 4)], ["Std Dev", round(sd, 4)],
             ["Skewness", round(skew, 4) if not np.isnan(skew) else "—"],
@@ -349,7 +401,20 @@ def tab_distribution_summary(
     blocks.append(info(
         f"Distribution summary for {len(variables)} variable(s) with shape statistics."
     ))
-    return result("tab_distribution_summary", "Distribution Summary", blocks, dataset_id=dataset_id)
+    steps = [
+        step(1, "Summarize the distribution",
+             subresult=f"{v}: N = {n}, Mean = {mean:.4f}, SD = {sd:.4f}"),
+        step(2, "Standard deviation",
+             rf"s = \sqrt{{\frac{{1}}{{N-1}} \sum_{{i=1}}^{{N}} (x_i - \bar{{x}})^2}} = {sd:.4f}"),
+        step(3, "Skewness",
+             rf"g_1 = {skew:.4f}" if not np.isnan(skew) else r"g_1 = \text{{—}}"),
+        step(4, "Kurtosis",
+             rf"g_2 = {kurt:.4f}" if not np.isnan(kurt) else r"g_2 = \text{{—}}"),
+        step(5, "Frequency distribution",
+             table={"columns": ["Interval", "Freq", "Rel Freq", "Cum Freq"],
+                    "data": [[labels[i], str(int(counts[i])), f"{rel[i]:.4f}", str(int(cum[i]))] for i in range(len(counts))]}),
+    ]
+    return result("tab_distribution_summary", "Distribution Summary", blocks, dataset_id=dataset_id, steps=steps)
 
 
 # ====================================================================
@@ -397,8 +462,8 @@ def tab_crosstab_2x2(
     blocks = []
 
     # Main table with totals
-    main_cols = [{"name": "", "type": "text"}] + [{"name": cl, "type": "number", "format": "d"} for cl in col_labels]
-    main_cols.append({"name": "Total", "type": "number", "format": "d"})
+    main_cols = [{"name": "", "type": "str"}] + [{"name": cl, "type": "float", "format": "d"} for cl in col_labels]
+    main_cols.append({"name": "Total", "type": "float", "format": "d"})
     main_rows = []
     for i, rl in enumerate(row_labels):
         main_rows.append([rl] + [int(table_arr[i, j]) for j in range(2)] + [int(row_totals[i])])
@@ -408,7 +473,7 @@ def tab_crosstab_2x2(
     # Expected frequencies
     if show_expected:
         _, _, _, expected = sps.chi2_contingency(table_arr)
-        exp_cols = [{"name": "", "type": "text"}] + [{"name": cl, "type": "number", "format": ".2f"} for cl in col_labels]
+        exp_cols = [{"name": "", "type": "str"}] + [{"name": cl, "type": "float", "format": ".2f"} for cl in col_labels]
         exp_rows = [[row_labels[i]] + [round(expected[i, j], 2) for j in range(2)] for i in range(2)]
         blocks.append(table("Expected Frequencies", exp_cols, exp_rows))
 
@@ -416,11 +481,11 @@ def tab_crosstab_2x2(
     if show_deviations:
         deviations = table_arr - expected
         contrib = deviations ** 2 / expected
-        dev_cols = [{"name": "Cell", "type": "text"},
-                    {"name": "Observed", "type": "number", "format": "d"},
-                    {"name": "Expected", "type": "number", "format": ".2f"},
-                    {"name": "Deviation", "type": "number", "format": ".2f"},
-                    {"name": "χ² Contrib", "type": "number", "format": ".3f"}]
+        dev_cols = [{"name": "Cell", "type": "str"},
+                    {"name": "Observed", "type": "float", "format": "d"},
+                    {"name": "Expected", "type": "float", "format": ".2f"},
+                    {"name": "Deviation", "type": "float", "format": ".2f"},
+                    {"name": "χ² Contrib", "type": "float", "format": ".3f"}]
         dev_rows = []
         for i, rl in enumerate(row_labels):
             for j, cl in enumerate(col_labels):
@@ -435,7 +500,7 @@ def tab_crosstab_2x2(
     or_val = (a * d) / (b * c) if b > 0 and c > 0 else np.inf
     fisher_p = sps.fisher_exact(table_arr)[1] if n > 0 else np.nan
 
-    stat_cols = [{"name": "Statistic", "type": "text"}, {"name": "Value", "type": "text"}]
+    stat_cols = [{"name": "Statistic", "type": "str"}, {"name": "Value", "type": "str"}]
     stat_rows = [
         ["χ² (Pearson)", f"{chi2:.4f}"],
         ["df", str(int(dof))],
@@ -475,7 +540,26 @@ def tab_crosstab_2x2(
             " No significant association at α = 0.05."
         )
     ))
-    return result("tab_crosstab_2x2", "2×2 Contingency Table", blocks, dataset_id=dataset_id)
+    steps = [
+        step(1, "State the hypotheses",
+             r"H_0: \text{the two variables are independent} \quad \text{vs} \quad H_1: \text{they are associated}"),
+        step(2, "Tabulate the observed counts",
+             subresult=f"a = {int(a)}, b = {int(b)}, c = {int(c)}, d = {int(d)}; N = {n}",
+             table={"columns": ["", *col_labels, "Total"],
+                    "data": [[row_labels[i], str(int(table_arr[i, 0])), str(int(table_arr[i, 1])), str(int(row_totals[i]))] for i in range(2)]
+                             + [["Total", str(int(col_totals[0])), str(int(col_totals[1])), str(n)]]}),
+        step(3, "Compute the expected counts",
+             rf"E_{{ij}} = \frac{{R_i \, C_j}}{{N}}",
+             table={"columns": ["", *col_labels],
+                    "data": [[row_labels[i], f"{expected[i, 0]:.2f}", f"{expected[i, 1]:.2f}"] for i in range(2)]}),
+        step(4, "Calculate the chi-square statistic",
+             rf"\chi^2 = \sum \frac{{(O_{{ij}} - E_{{ij}})^2}}{{E_{{ij}}}} = {chi2:.4f}"),
+        step(5, "Degrees of freedom and p-value",
+             rf"df = (r - 1)(c - 1) = {int(dof)}, \quad {format_p_value(p_chi2)}"),
+        step(6, "Effect size and odds ratio",
+             rf"V = \sqrt{{\frac{{\chi^2}}{{N \min(r-1, c-1)}}}} = {cramers_v:.4f}, \quad OR = \frac{{ad}}{{bc}} = {or_val:.4f}"),
+    ]
+    return result("tab_crosstab_2x2", "2×2 Contingency Table", blocks, dataset_id=dataset_id, steps=steps)
 
 
 def tab_crosstab_rxc(
@@ -515,8 +599,8 @@ def tab_crosstab_rxc(
     blocks = []
 
     # Main table with row/col totals
-    main_cols = [{"name": "", "type": "text"}] + [{"name": cl, "type": "number", "format": "d"} for cl in col_labels]
-    main_cols.append({"name": "Total", "type": "number", "format": "d"})
+    main_cols = [{"name": "", "type": "str"}] + [{"name": cl, "type": "float", "format": "d"} for cl in col_labels]
+    main_cols.append({"name": "Total", "type": "float", "format": "d"})
     row_totals = table_arr.sum(axis=1)
     col_totals = table_arr.sum(axis=0)
     main_rows = []
@@ -528,21 +612,21 @@ def tab_crosstab_rxc(
     # Row percentages
     if show_row_pct:
         rpct = table_arr / row_totals[:, None] * 100
-        rpct_cols = [{"name": "", "type": "text"}] + [{"name": f"{cl} %", "type": "number", "format": ".1f"} for cl in col_labels]
+        rpct_cols = [{"name": "", "type": "str"}] + [{"name": f"{cl} %", "type": "float", "format": ".1f"} for cl in col_labels]
         rpct_rows = [[row_labels[i]] + [round(rpct[i, j], 1) for j in range(c)] for i in range(r)]
         blocks.append(table("Row Percentages", rpct_cols, rpct_rows))
 
     # Column percentages
     if show_col_pct:
         cpct = table_arr / col_totals[None, :] * 100
-        cpct_cols = [{"name": "", "type": "text"}] + [{"name": f"{cl} %", "type": "number", "format": ".1f"} for cl in col_labels]
+        cpct_cols = [{"name": "", "type": "str"}] + [{"name": f"{cl} %", "type": "float", "format": ".1f"} for cl in col_labels]
         cpct_rows = [[row_labels[i]] + [round(cpct[i, j], 1) for j in range(c)] for i in range(r)]
         blocks.append(table("Column Percentages", cpct_cols, cpct_rows))
 
     # Expected frequencies
     if show_expected:
         _, _, _, expected = sps.chi2_contingency(table_arr)
-        exp_cols = [{"name": "", "type": "text"}] + [{"name": cl, "type": "number", "format": ".2f"} for cl in col_labels]
+        exp_cols = [{"name": "", "type": "str"}] + [{"name": cl, "type": "float", "format": ".2f"} for cl in col_labels]
         exp_rows = [[row_labels[i]] + [round(expected[i, j], 2) for j in range(c)] for i in range(r)]
         blocks.append(table("Expected Frequencies", exp_cols, exp_rows))
 
@@ -551,7 +635,7 @@ def tab_crosstab_rxc(
     min_dim = min(r, c)
     cramers_v = np.sqrt(chi2 / (n * (min_dim - 1))) if n > 0 and min_dim > 1 else 0
 
-    stat_cols = [{"name": "Statistic", "type": "text"}, {"name": "Value", "type": "text"}]
+    stat_cols = [{"name": "Statistic", "type": "str"}, {"name": "Value", "type": "str"}]
     stat_rows = [
         ["χ² (Pearson)", f"{chi2:.4f}"],
         ["df", str(int(dof))],
@@ -576,7 +660,24 @@ def tab_crosstab_rxc(
     blocks.append(info(
         f"R×C table ({r}×{c}): χ² = {chi2:.3f}, {format_p_value(p_chi2)}, Cramér's V = {cramers_v:.3f}."
     ))
-    return result("tab_crosstab_rxc", "R×C Contingency Table", blocks, dataset_id=dataset_id)
+    steps = [
+        step(1, "State the hypotheses",
+             r"H_0: \text{the row and column variables are independent} \quad \text{vs} \quad H_1: \text{they are associated}"),
+        step(2, "Tabulate the observed counts",
+             subresult=f"{r} × {c} table with N = {n}",
+             table={"columns": ["", *col_labels, "Total"],
+                    "data": [[row_labels[i]] + [str(int(table_arr[i, j])) for j in range(c)] + [str(int(row_totals[i]))] for i in range(r)]
+                             + [["Total"] + [str(int(col_totals[j])) for j in range(c)] + [str(n)]]}),
+        step(3, "Compute the expected counts",
+             rf"E_{{ij}} = \frac{{R_i \, C_j}}{{N}}"),
+        step(4, "Calculate the chi-square statistic",
+             rf"\chi^2 = \sum_{{i,j}} \frac{{(O_{{ij}} - E_{{ij}})^2}}{{E_{{ij}}}} = {chi2:.4f}"),
+        step(5, "Degrees of freedom and p-value",
+             rf"df = (r - 1)(c - 1) = {int(dof)}, \quad {format_p_value(p_chi2)}"),
+        step(6, "Effect size (Cramér's V)",
+             rf"V = \sqrt{{\frac{{\chi^2}}{{N \min(r-1, c-1)}}}} = {cramers_v:.4f}"),
+    ]
+    return result("tab_crosstab_rxc", "R×C Contingency Table", blocks, dataset_id=dataset_id, steps=steps)
 
 
 def tab_proportion(
@@ -601,11 +702,11 @@ def tab_proportion(
         n = len(s)
         total = vc.sum()
 
-        cols = [{"name": "Category", "type": "text"},
-                {"name": "Count", "type": "number", "format": "d"},
-                {"name": "Proportion", "type": "number", "format": ".4f"},
-                {"name": "Percentage", "type": "number", "format": ".1f"},
-                {"name": "Cumulative %", "type": "number", "format": ".1f"}]
+        cols = [{"name": "Category", "type": "str"},
+                {"name": "Count", "type": "float", "format": "d"},
+                {"name": "Proportion", "type": "float", "format": ".4f"},
+                {"name": "Percentage", "type": "float", "format": ".1f"},
+                {"name": "Cumulative %", "type": "float", "format": ".1f"}]
         cum = 0.0
         rows = []
         for val, count in vc.items():
@@ -617,7 +718,19 @@ def tab_proportion(
         blocks.append(table(f"Proportion Table — {v}", cols, rows))
 
     blocks.append(info(f"Proportion tables for {len(variables)} variable(s)."))
-    return result("tab_proportion", "Proportion Tables", blocks, dataset_id=dataset_id)
+    steps = [
+        step(1, "Count each category",
+             subresult=f"Variable: {v}, total N = {int(total)}",
+             table={"columns": ["Category", "Count", "Proportion"],
+                    "data": [[str(val), str(int(cnt)), f"{cnt / total:.4f}"] for val, cnt in vc.items()]}),
+        step(2, "Compute the proportion",
+             rf"p_i = \frac{{n_i}}{{N}} = \frac{{n_i}}{{{int(total)}}}"),
+        step(3, "Convert to a percentage",
+             rf"\%_i = p_i \times 100"),
+        step(4, "Check the totals",
+             subresult=f"Sum of proportions = {sum(vc) / total:.4f} (100%); N = {int(total)}"),
+    ]
+    return result("tab_proportion", "Proportion Tables", blocks, dataset_id=dataset_id, steps=steps)
 
 
 # ====================================================================
@@ -678,8 +791,8 @@ def tab_diagnostic_accuracy(
         prev = (tp + fn) / (tp + tn + fp + fn)
 
         # Confusion matrix
-        cm_cols = [{"name": "", "type": "text"}, {"name": "Predicted +", "type": "number", "format": "d"},
-                   {"name": "Predicted −", "type": "number", "format": "d"}]
+        cm_cols = [{"name": "", "type": "str"}, {"name": "Predicted +", "type": "float", "format": "d"},
+                   {"name": "Predicted −", "type": "float", "format": "d"}]
         cm_rows = [
             ["Actual +", tp, fn],
             ["Actual −", fp, tn],
@@ -687,7 +800,7 @@ def tab_diagnostic_accuracy(
         blocks.append(table("Confusion Matrix", cm_cols, cm_rows))
 
         # Accuracy metrics
-        acc_cols = [{"name": "Metric", "type": "text"}, {"name": "Value", "type": "text"}]
+        acc_cols = [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}]
         acc_rows = [
             ["Sensitivity (Recall)", f"{sens:.4f}"],
             ["Specificity", f"{spec:.4f}"],
@@ -724,7 +837,7 @@ def tab_diagnostic_accuracy(
     opt_sens = tpr[opt_idx]
     opt_spec = 1 - fpr[opt_idx]
 
-    opt_cols = [{"name": "Metric", "type": "text"}, {"name": "Value", "type": "text"}]
+    opt_cols = [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}]
     opt_rows = [
         ["AUC", f"{roc_auc:.4f}"],
         ["Optimal Cutoff (Youden's J)", f"{opt_cutoff:.4f}"],
@@ -781,7 +894,7 @@ def tab_agreement(
     blocks = []
 
     # Agreement matrix
-    mat_cols = [{"name": "", "type": "text"}] + [{"name": str(c), "type": "number", "format": "d"} for c in cats]
+    mat_cols = [{"name": "", "type": "str"}] + [{"name": str(c), "type": "float", "format": "d"} for c in cats]
     mat_rows = [[str(cats[i])] + [int(matrix[i, j]) for j in range(n_cats)] for i in range(n_cats)]
     blocks.append(table(f"Agreement Matrix: {rater1} vs {rater2}", mat_cols, mat_rows))
 
@@ -801,7 +914,7 @@ def tab_agreement(
     ci_lo = max(-1, kappa - 1.96 * se_kappa)
     ci_hi = min(1, kappa + 1.96 * se_kappa)
 
-    stat_cols = [{"name": "Statistic", "type": "text"}, {"name": "Value", "type": "text"}]
+    stat_cols = [{"name": "Statistic", "type": "str"}, {"name": "Value", "type": "str"}]
     stat_rows = [
         ["Observed Agreement (Po)", f"{po:.4f}"],
         ["Expected Agreement (Pe)", f"{pe:.4f}"],
@@ -903,13 +1016,13 @@ def tab_regression_coefficients(
     blocks = []
 
     # Coefficients table
-    cols = [{"name": "Predictor", "type": "text"},
-            {"name": "β", "type": "number", "format": ".4f"},
-            {"name": "SE", "type": "number", "format": ".4f"},
-            {"name": "t", "type": "number", "format": ".3f"},
-            {"name": "p", "type": "text"},
-            {"name": "95% CI Low", "type": "number", "format": ".4f"},
-            {"name": "95% CI High", "type": "number", "format": ".4f"}]
+    cols = [{"name": "Predictor", "type": "str"},
+            {"name": "β", "type": "float", "format": ".4f"},
+            {"name": "SE", "type": "float", "format": ".4f"},
+            {"name": "t", "type": "float", "format": ".3f"},
+            {"name": "p", "type": "str"},
+            {"name": "95% CI Low", "type": "float", "format": ".4f"},
+            {"name": "95% CI High", "type": "float", "format": ".4f"}]
     rows = []
     for i, name in enumerate(var_names):
         rows.append([name, round(beta[i], 4), round(se[i], 4), round(t_vals[i], 3),
@@ -924,7 +1037,7 @@ def tab_regression_coefficients(
     f_stat = ((ss_tot - ss_res) / k) / (ss_res / df_resid) if df_resid > 0 and k > 0 else 0
     f_p = 1 - sps.f.cdf(f_stat, k, df_resid) if df_resid > 0 else np.nan
 
-    fit_cols = [{"name": "Metric", "type": "text"}, {"name": "Value", "type": "text"}]
+    fit_cols = [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}]
     fit_rows = [
         ["R²", f"{r2:.4f}"],
         ["Adjusted R²", f"{adj_r2:.4f}"],
@@ -940,7 +1053,22 @@ def tab_regression_coefficients(
         f"OLS regression: R² = {r2:.3f}, Adj R² = {adj_r2:.3f}, "
         f"F({k}, {df_resid}) = {f_stat:.2f}, {format_p_value(f_p)}."
     ))
-    return result("tab_regression_coefficients", "Regression Coefficients", blocks, dataset_id=dataset_id)
+    steps = [
+        step(1, "Specify the model",
+             subresult=f"Predict {dependent} from {', '.join(predictors)} (N = {n}, predictors = {k})."),
+        step(2, "Fit by ordinary least squares",
+             rf"\hat{{\beta}} = (X^\top X)^{{-1}} X^\top y"),
+        step(3, "Estimated coefficients",
+             table={"columns": ["Predictor", "β", "SE", "t", "p"],
+                    "data": [[var_names[i], f"{beta[i]:.4f}", f"{se[i]:.4f}", f"{t_vals[i]:.3f}", format_p_value(p_vals[i])]
+                             for i in range(len(var_names))]}),
+        step(4, "Test each coefficient",
+             rf"t_j = \frac{{\hat{{\beta}}_j}}{{SE(\hat{{\beta}}_j)}}, \quad df = n - p = {df_resid}"),
+        step(5, "Assess model fit",
+             rf"R^2 = 1 - \frac{{SS_{{res}}}}{{SS_{{tot}}}} = {r2:.4f}, \quad "
+             rf"F = {f_stat:.4f}, \quad {format_p_value(f_p)}"),
+    ]
+    return result("tab_regression_coefficients", "Regression Coefficients", blocks, dataset_id=dataset_id, steps=steps)
 
 
 def tab_anova(
@@ -988,13 +1116,13 @@ def tab_anova(
     blocks = []
 
     # ANOVA table
-    a_cols = [{"name": "Source", "type": "text"},
-              {"name": "SS", "type": "number", "format": ".4f"},
-              {"name": "df", "type": "number", "format": "d"},
-              {"name": "MS", "type": "number", "format": ".4f"},
-              {"name": "F", "type": "number", "format": ".3f"},
-              {"name": "p", "type": "text"},
-              {"name": "η²", "type": "number", "format": ".4f"}]
+    a_cols = [{"name": "Source", "type": "str"},
+              {"name": "SS", "type": "float", "format": ".4f"},
+              {"name": "df", "type": "float", "format": "d"},
+              {"name": "MS", "type": "float", "format": ".4f"},
+              {"name": "F", "type": "float", "format": ".3f"},
+              {"name": "p", "type": "str"},
+              {"name": "η²", "type": "float", "format": ".4f"}]
     a_rows = [
         ["Between Groups", round(ss_between, 4), int(df_between), round(ms_between, 4),
          round(f_stat, 3), format_p_value(p_val), round(eta_sq, 4)],
@@ -1004,10 +1132,10 @@ def tab_anova(
     blocks.append(table("One-Way ANOVA", a_cols, a_rows))
 
     # Group statistics
-    gs_cols = [{"name": "Group", "type": "text"},
-               {"name": "N", "type": "number", "format": "d"},
-               {"name": "Mean", "type": "number", "format": ".4f"},
-               {"name": "SD", "type": "number", "format": ".4f"}]
+    gs_cols = [{"name": "Group", "type": "str"},
+               {"name": "N", "type": "float", "format": "d"},
+               {"name": "Mean", "type": "float", "format": ".4f"},
+               {"name": "SD", "type": "float", "format": ".4f"}]
     gs_rows = [[gl, len(g), round(g.mean(), 4), round(g.std(ddof=1), 4)]
                for gl, g in zip(group_labels, groups)]
     blocks.append(table("Group Statistics", gs_cols, gs_rows))
@@ -1015,7 +1143,22 @@ def tab_anova(
     blocks.append(info(
         f"One-way ANOVA: F({df_between}, {df_within}) = {f_stat:.3f}, {format_p_value(p_val)}, η² = {eta_sq:.3f}."
     ))
-    return result("tab_anova", "One-Way ANOVA Table", blocks, dataset_id=dataset_id)
+    steps = [
+        step(1, "State the hypotheses",
+             r"H_0: \mu_1 = \mu_2 = \cdots = \mu_k \quad \text{vs} \quad H_1: \text{at least one mean differs}"),
+        step(2, "Group means",
+             subresult="; ".join(f"{gl}: {g.mean():.4f}" for gl, g in zip(group_labels, groups))),
+        step(3, "Partition the sums of squares",
+             rf"SS_B = {ss_between:.4f}, \quad SS_W = {ss_within:.4f}, \quad SS_T = {ss_total:.4f}"),
+        step(4, "Degrees of freedom",
+             rf"df_B = k - 1 = {df_between}, \quad df_W = N - k = {df_within}"),
+        step(5, "Mean squares and F-statistic",
+             rf"MS_B = \frac{{SS_B}}{{df_B}} = {ms_between:.4f}, \quad "
+             rf"MS_W = \frac{{SS_W}}{{df_W}} = {ms_within:.4f}, \quad F = {f_stat:.4f}"),
+        step(6, "p-value and effect size",
+             rf"{format_p_value(p_val)}, \quad \eta^2 = \frac{{SS_B}}{{SS_T}} = {eta_sq:.4f}"),
+    ]
+    return result("tab_anova", "One-Way ANOVA Table", blocks, dataset_id=dataset_id, steps=steps)
 
 
 # ====================================================================
@@ -1075,7 +1218,7 @@ def tab_effect_sizes(
         # Common language effect size
         cles = sps.norm.cdf(cohens_d / np.sqrt(2)) if pooled_sd > 0 else 0.5
 
-        es_cols = [{"name": "Metric", "type": "text"}, {"name": "Value", "type": "text"}]
+        es_cols = [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}]
         es_rows = [
             ["Group 1", str(g1)], ["Group 2", str(g2)],
             ["N₁", str(n1)], ["N₂", str(n2)],
@@ -1107,7 +1250,21 @@ def tab_effect_sizes(
         f"Effect sizes comparing {g1} vs {g2} across {len(variables)} variable(s). "
         "Cohen's d: < 0.2 negligible, 0.2–0.5 small, 0.5–0.8 medium, > 0.8 large."
     ))
-    return result("tab_effect_sizes", "Effect Size Table", blocks, dataset_id=dataset_id)
+    steps = [
+        step(1, "Compare the group means",
+             subresult=f"{g1}: M = {m1:.4f} (N = {n1}); {g2}: M = {m2:.4f} (N = {n2})."),
+        step(2, "Pooled standard deviation",
+             rf"s_p = \sqrt{{\frac{{(n_1 - 1)s_1^2 + (n_2 - 1)s_2^2}}{{n_1 + n_2 - 2}}}} = {pooled_sd:.4f}"),
+        step(3, "Cohen's d",
+             rf"d = \frac{{\bar{{x}}_1 - \bar{{x}}_2}}{{s_p}} = \frac{{{m1:.4f} - {m2:.4f}}}{{{pooled_sd:.4f}}} = {cohens_d:.4f}"),
+        step(4, "Hedges' g correction",
+             rf"g = d \left(1 - \frac{{3}}{{4(n_1 + n_2) - 9}}\right) = {hedges_g:.4f}"),
+        step(5, "Significance test",
+             rf"t = {t_stat:.3f}, \quad {format_p_value(t_p)}"),
+        step(6, "Interpretation",
+             subresult=f"|d| = {abs(cohens_d):.4f} → {interp} effect."),
+    ]
+    return result("tab_effect_sizes", "Effect Size Table", blocks, dataset_id=dataset_id, steps=steps)
 
 
 def tab_odds_ratio(
@@ -1141,7 +1298,7 @@ def tab_odds_ratio(
     # Contingency table
     exp_labels = [str(x) for x in ct.index]
     out_labels = [str(x) for x in ct.columns]
-    ct_cols = [{"name": "", "type": "text"}] + [{"name": ol, "type": "number", "format": "d"} for ol in out_labels]
+    ct_cols = [{"name": "", "type": "str"}] + [{"name": ol, "type": "float", "format": "d"} for ol in out_labels]
     ct_rows = [[exp_labels[i]] + [int(ct.iloc[i, j]) for j in range(2)] for i in range(2)]
     blocks.append(table(f"2×2 Table: {exposure} × {outcome}", ct_cols, ct_rows))
 
@@ -1160,7 +1317,7 @@ def tab_odds_ratio(
     # Chi-square
     chi2, p_val, _, _ = sps.chi2_contingency(np.array([[a, b], [c, d]]))
 
-    stat_cols = [{"name": "Measure", "type": "text"}, {"name": "Value", "type": "text"}]
+    stat_cols = [{"name": "Measure", "type": "str"}, {"name": "Value", "type": "str"}]
     stat_rows = [
         ["Odds Ratio (OR)", f"{or_val:.4f}" if or_val != np.inf else "∞"],
         ["95% CI for OR", f"[{or_lo:.4f}, {or_hi:.4f}]"],
@@ -1178,7 +1335,19 @@ def tab_odds_ratio(
         f"OR = {or_val:.2f}, RR = {rr:.2f}, {format_p_value(p_val)}. "
         + ("Significant association." if p_val < 0.05 else "No significant association.")
     ))
-    return result("tab_odds_ratio", "Odds Ratio & Relative Risk", blocks, dataset_id=dataset_id)
+    steps = [
+        step(1, "Tabulate the 2×2 counts",
+             subresult=f"a = {a}, b = {b}, c = {c}, d = {d}; N = {n}"),
+        step(2, "Odds ratio",
+             rf"OR = \frac{{a \, d}}{{b \, c}} = \frac{{{a} \times {d}}}{{{b} \times {c}}} = {or_val:.4f}"),
+        step(3, "Relative risk",
+             rf"RR = \frac{{{a}/{a + b}}}{{{c}/{c + d}}} = {rr:.4f}"),
+        step(4, "Confidence intervals",
+             rf"95\%\ CI_{{OR}} = [{or_lo:.4f}, {or_hi:.4f}], \quad 95\%\ CI_{{RR}} = [{rr_lo:.4f}, {rr_hi:.4f}]"),
+        step(5, "Test for association",
+             rf"\chi^2 = {chi2:.3f}, \quad {format_p_value(p_val)}"),
+    ]
+    return result("tab_odds_ratio", "Odds Ratio & Relative Risk", blocks, dataset_id=dataset_id, steps=steps)
 
 
 # ====================================================================
@@ -1228,7 +1397,7 @@ def tab_outliers(
         outlier_vals = x[outlier_mask].sort_values()
 
         # Summary
-        sum_cols = [{"name": "Metric", "type": "text"}, {"name": "Value", "type": "text"}]
+        sum_cols = [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}]
         sum_rows = [
             ["Variable", v],
             ["Method", method_label],
@@ -1250,8 +1419,8 @@ def tab_outliers(
 
         # Outlier values table
         if n_outliers > 0 and n_outliers <= 100:
-            ov_cols = [{"name": "Index", "type": "number", "format": "d"},
-                       {"name": "Value", "type": "number", "format": ".4f"}]
+            ov_cols = [{"name": "Index", "type": "float", "format": "d"},
+                       {"name": "Value", "type": "float", "format": ".4f"}]
             ov_rows = [[int(idx), round(float(val), 4)] for idx, val in outlier_vals.items()]
             blocks.append(table(f"Outlier Values — {v}", ov_cols, ov_rows))
 
@@ -1266,7 +1435,31 @@ def tab_outliers(
     blocks.append(info(
         f"Outlier detection for {len(variables)} variable(s) using {method} method."
     ))
-    return result("tab_outliers", "Outlier Detection", blocks, dataset_id=dataset_id)
+    steps = [
+        step(1, "Select a detection rule",
+             subresult=f"Method: {method_label}; variable: {v}; N = {n}."),
+    ]
+    if method == "iqr":
+        steps += [
+            step(2, "Quartiles and IQR",
+                 rf"Q_1 = {q1:.4f}, \quad Q_3 = {q3:.4f}, \quad IQR = Q_3 - Q_1 = {iqr:.4f}"),
+            step(3, "Compute the fences",
+                 rf"L = Q_1 - {threshold} \times IQR = {lo:.4f}, \quad U = Q_3 + {threshold} \times IQR = {hi:.4f}"),
+            step(4, "Flag the outliers",
+                 rf"\text{{outlier if }} x < L \quad \text{{or}} \quad x > U",
+                 subresult=f"{n_outliers} outlier(s) of {n} ({n_outliers / n * 100:.1f}%)."),
+        ]
+    else:
+        steps += [
+            step(2, "Standardize each value",
+                 rf"z_i = \frac{{x_i - \bar{{x}}}}{{s}}"),
+            step(3, "Flag the outliers",
+                 rf"\text{{outlier if }} |z_i| > {threshold}",
+                 subresult=f"{n_outliers} outlier(s) of {n} ({n_outliers / n * 100:.1f}%)."),
+        ]
+    steps.append(step(len(steps) + 1, "Summary",
+                      subresult=f"{n_outliers} outlier(s) detected using {method_label}."))
+    return result("tab_outliers", "Outlier Detection", blocks, dataset_id=dataset_id, steps=steps)
 
 
 # ====================================================================
@@ -1339,15 +1532,15 @@ def tab_posthoc(
                                round(t_stat, 3), format_p_value(p_val),
                                round(ci_lo, 4), round(ci_hi, 4), n1, n2])
 
-    cols = [{"name": "Comparison", "type": "text"},
-            {"name": "Mean Diff", "type": "number", "format": ".4f"},
-            {"name": "SE", "type": "number", "format": ".4f"},
-            {"name": "t", "type": "number", "format": ".3f"},
-            {"name": "p", "type": "text"},
-            {"name": "95% CI Low", "type": "number", "format": ".4f"},
-            {"name": "95% CI High", "type": "number", "format": ".4f"},
-            {"name": "N₁", "type": "number", "format": "d"},
-            {"name": "N₂", "type": "number", "format": "d"}]
+    cols = [{"name": "Comparison", "type": "str"},
+            {"name": "Mean Diff", "type": "float", "format": ".4f"},
+            {"name": "SE", "type": "float", "format": ".4f"},
+            {"name": "t", "type": "float", "format": ".3f"},
+            {"name": "p", "type": "str"},
+            {"name": "95% CI Low", "type": "float", "format": ".4f"},
+            {"name": "95% CI High", "type": "float", "format": ".4f"},
+            {"name": "N₁", "type": "float", "format": "d"},
+            {"name": "N₂", "type": "float", "format": "d"}]
     blocks.append(table(f"Post-Hoc Comparisons ({method.title()})", cols, comparisons))
 
     blocks.append(info(
@@ -1414,7 +1607,7 @@ def tab_multiple_testing(
     blocks = []
 
     # Base results
-    base_cols = [{"name": "Variable", "type": "text"}, {"name": "p-value", "type": "text"}]
+    base_cols = [{"name": "Variable", "type": "str"}, {"name": "p-value", "type": "str"}]
     base_rows = [[variables[i], format_p_value(pvals[i])] for i in range(len(variables))]
     base_rows.append([f"(m = {m} tests)", ""])
     blocks.append(table("Uncorrected p-values", base_cols, base_rows))
@@ -1454,10 +1647,10 @@ def tab_multiple_testing(
             continue
 
         sig = np.sum(corrected < 0.05)
-        corr_cols = [{"name": "Variable", "type": "text"},
-                     {"name": "p-value", "type": "text"},
-                     {"name": f"{label} adj.", "type": "text"},
-                     {"name": "Sig (α=.05)", "type": "text"}]
+        corr_cols = [{"name": "Variable", "type": "str"},
+                     {"name": "p-value", "type": "str"},
+                     {"name": f"{label} adj.", "type": "str"},
+                     {"name": "Sig (α=.05)", "type": "str"}]
         corr_rows = []
         for i in range(len(variables)):
             sig_mark = "✓" if not np.isnan(corrected[i]) and corrected[i] < 0.05 else "✗"
@@ -1470,4 +1663,18 @@ def tab_multiple_testing(
         f"Multiple testing correction across {m} tests. "
         f"Bonferroni: most conservative; BH: controls FDR; Holm: uniformly better than Bonferroni."
     ))
-    return result("tab_multiple_testing", "Multiple Testing Correction", blocks, dataset_id=dataset_id)
+    steps = [
+        step(1, "Collect the raw p-values",
+             subresult=f"m = {m} test(s): {', '.join(variables)}.",
+             table={"columns": ["Variable", "p-value"],
+                    "data": [[variables[i], format_p_value(pvals[i])] for i in range(len(variables))]}),
+        step(2, "Bonferroni correction",
+             rf"p_i^{{adj}} = \min(m \, p_i,\ 1) = \min({m} \times p_i,\ 1)"),
+        step(3, "Holm step-down correction",
+             r"p_{(i)}^{adj} = \min\!\left( \max_{j \leq i} (m - j + 1)\, p_{(j)},\ 1 \right)"),
+        step(4, "Benjamini-Hochberg correction",
+             r"p_{(i)}^{adj} = \min\!\left( \min_{j \geq i} \frac{m}{j}\, p_{(j)},\ 1 \right)"),
+        step(5, "Interpretation",
+             subresult=f"Applied {len(corrections)} correction(s) across m = {m} tests at α = 0.05."),
+    ]
+    return result("tab_multiple_testing", "Multiple Testing Correction", blocks, dataset_id=dataset_id, steps=steps)

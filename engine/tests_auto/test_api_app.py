@@ -91,6 +91,27 @@ def test_solved_examples_and_explorers(client):
     assert "error" not in r.json()
 
 
+def test_solved_examples_summary_shapes(client):
+    # The Analyze dialog's Summary tab drives these five engine test ids.
+    cases = {
+        "one_sample_ttest": {"xbar": 10, "mu0": 9, "s": 2, "n": 25},
+        "one_sample_ztest": {"xbar": 10, "mu0": 9, "sigma": 2, "n": 25},
+        "students_ttest": {"n1": 20, "mean1": 5, "s1": 1.5, "n2": 22, "mean2": 6, "s2": 1.8},
+        "welch_ttest": {"n1": 20, "mean1": 5, "s1": 1.5, "n2": 22, "mean2": 6, "s2": 1.8},
+        "paired_ttest": {"mean_diff": 1, "sd_diff": 2, "n": 25},
+    }
+    for test_id, params in cases.items():
+        r = client.post(
+            "/api/solved-examples/compute",
+            json={"test_id": test_id, "params": params},
+        )
+        assert r.status_code == 200, test_id
+        body = r.json()
+        assert "error" not in body, (test_id, body)
+        assert len(body["steps"]) > 0, test_id
+        assert body["summary"]["metrics"], test_id
+
+
 def test_graph_catalogs(client):
     assert client.get("/api/graph/explorer/catalog").status_code == 200
     assert client.get("/api/graph/builder/catalog").status_code == 200

@@ -92,6 +92,28 @@ def error(content: str) -> dict[str, Any]:
     return callout("error", content)
 
 
+def step(
+    num: int,
+    title: str,
+    formula: str | None = None,
+    subresult: str | None = None,
+    table: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """One entry of a step-by-step derivation (rendered by the frontend).
+
+    `formula` is raw LaTeX (the frontend wraps it in math delimiters); `table`
+    is a light `{columns: [str], data: [[...]]}` payload.
+    """
+    out: dict[str, Any] = {"num": num, "title": title}
+    if formula is not None:
+        out["formula"] = formula
+    if subresult is not None:
+        out["subresult"] = subresult
+    if table is not None:
+        out["table"] = table
+    return out
+
+
 def result(
     test_id: str,
     title: str,
@@ -99,6 +121,7 @@ def result(
     dataset_id: str | None = None,
     syntax: str = "",
     citations: list[str] | None = None,
+    steps: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     return {
         "test_id": test_id,
@@ -107,6 +130,7 @@ def result(
         "blocks": blocks,
         "syntax": syntax,
         "citations": citations or [],
+        "steps": steps or [],
     }
 
 

@@ -13,7 +13,7 @@ import plotly.express as px
 import plotly.graph_objects as go
 from scipy import stats as sps
 
-from results import figure, format_p_value, info, result, success, table, warning
+from results import figure, format_p_value, info, result, step, success, table, warning
 
 
 def _ttest_stats(g1: np.ndarray, g2: np.ndarray, alpha: float, tails: str) -> dict:
@@ -228,12 +228,41 @@ def independent_ttest(
         f"/VARIABLES={dv} /CRITERIA=CI({ci_pct:.0f})."
     )
 
+    sp = np.sqrt(
+        ((s["n1"] - 1) * s["sd1"] ** 2 + (s["n2"] - 1) * s["sd2"] ** 2)
+        / (s["n1"] + s["n2"] - 2)
+    )
+    steps = [
+        step(1, "State the hypotheses",
+             r"H_0: \mu_1 = \mu_2 \quad \text{vs} \quad H_1: \mu_1 \neq \mu_2"),
+        step(2, "Compute the pooled standard deviation",
+             rf"s_p = \sqrt{{\frac{{(n_1-1)s_1^2 + (n_2-1)s_2^2}}{{n_1+n_2-2}}}}"
+             rf" = \sqrt{{\frac{{({s['n1']}-1)({s['sd1']:.4f})^2 + ({s['n2']}-1)({s['sd2']:.4f})^2}}{{{s['n1']}+{s['n2']}-2}}}} = {sp:.4f}"),
+        step(3, "Compute the standard error of the difference",
+             rf"SE = s_p \sqrt{{\frac{{1}}{{n_1}} + \frac{{1}}{{n_2}}}} = {sp:.4f} \times "
+             rf"\sqrt{{\frac{{1}}{{{s['n1']}}} + \frac{{1}}{{{s['n2']}}}}} = {s['se_student']:.4f}"),
+        step(4, "Calculate the t-statistic",
+             rf"t = \frac{{\bar{{x}}_1 - \bar{{x}}_2}}{{SE}} = \frac{{{s['m1']:.4f} - {s['m2']:.4f}}}{{{s['se_student']:.4f}}} = {s['t_student']:.4f}"),
+        step(5, "Degrees of freedom",
+             rf"df = n_1 + n_2 - 2 = {s['n1']} + {s['n2']} - 2 = {s['df_student']}"),
+        step(6, "Find the p-value",
+             rf"p = 2 \times P(T_{{{s['df_student']}}} > |{s['t_student']:.4f}|) = {s['p_student']:.6f}"),
+    ]
+    if s["p_student"] < alpha:
+        steps.append(step(7, "Decision",
+                          rf"p = {s['p_student']:.6f} < \alpha = {alpha} \rightarrow \text{{reject }} H_0."))
+    else:
+        steps.append(step(7, "Decision",
+                          rf"p = {s['p_student']:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0."))
+    steps.append(step(8, "Effect size (Cohen's d)",
+                      rf"d = \frac{{\bar{{x}}_1 - \bar{{x}}_2}}{{s_p}} = \frac{{{s['m1']:.4f} - {s['m2']:.4f}}}{{{sp:.4f}}} = {s['cohens_d']:.4f}"))
     return result(
         "independent_ttest",
         "Student's t-test (Independent)",
         blocks,
         dataset_id=dataset_id,
         syntax=syntax,
+        steps=steps,
     )
 
 
@@ -306,8 +335,29 @@ def one_sample_ttest(
     blocks.append(figure("Histogram", fig))
 
     syntax = f"T-TEST /TESTVAL={mu:g} /VARIABLES={dv} /CRITERIA=CI({(1 - alpha) * 100:.0f})."
+    one_sided = tails in ("greater", "less")
+    steps = [
+        step(1, "State the hypotheses",
+             rf"H_0: \mu = {mu:g} \quad \text{{vs}} \quad H_1: \mu \neq {mu:g}"),
+        step(2, "Compute the standard error",
+             rf"SE = \frac{{s}}{{\sqrt{{n}}}} = \frac{{{sd:.4f}}}{{\sqrt{{{n}}}}} = {se:.4f}"),
+        step(3, "Calculate the t-statistic",
+             rf"t = \frac{{\bar{{x}} - \mu_0}}{{SE}} = \frac{{{m:.4f} - ({mu:g})}}{{{se:.4f}}} = {t:.4f}"),
+        step(4, "Degrees of freedom", rf"df = n - 1 = {n} - 1 = {n - 1}"),
+        step(5, "Find the p-value",
+             (rf"p = {p:.6f}" if one_sided
+              else rf"p = 2 \times P(T_{{{n - 1}}} > |{t:.4f}|) = {p:.6f}")),
+    ]
+    if p < alpha:
+        steps.append(step(6, "Decision",
+                          rf"p = {p:.6f} < \alpha = {alpha} \rightarrow \text{{reject }} H_0."))
+    else:
+        steps.append(step(6, "Decision",
+                          rf"p = {p:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0."))
+    steps.append(step(7, "Effect size (Cohen's d)",
+                      rf"d = \frac{{\bar{{x}} - \mu_0}}{{s}} = \frac{{{m:.4f} - ({mu:g})}}{{{sd:.4f}}} = {d:.4f}"))
     return result("one_sample_ttest", "One-sample t-test", blocks,
-                  dataset_id=dataset_id, syntax=syntax)
+                  dataset_id=dataset_id, syntax=syntax, steps=steps)
 
 
 def paired_ttest(df, dataset_id, dv1, dv2, alpha: float = 0.05, tails: str = "two", **_):
@@ -375,8 +425,32 @@ def paired_ttest(df, dataset_id, dv1, dv2, alpha: float = 0.05, tails: str = "tw
 
     syntax = (f"T-TEST PAIRS={dv1} WITH {dv2} (PAIRED) "
               f"/CRITERIA=CI({(1 - alpha) * 100:.0f}).")
+    one_sided = tails in ("greater", "less")
+    steps = [
+        step(1, "State the hypotheses",
+             r"H_0: \mu_d = 0 \quad \text{vs} \quad H_1: \mu_d \neq 0",
+             subresult=f"Where \u03bc_d is the mean of the paired differences ({dv1} \u2212 {dv2})."),
+        step(2, "Mean and SD of the differences",
+             rf"\bar{{d}} = {md:.4f}, \quad s_d = {sd_d:.4f}"),
+        step(3, "Compute the standard error",
+             rf"SE = \frac{{s_d}}{{\sqrt{{n}}}} = \frac{{{sd_d:.4f}}}{{\sqrt{{{n}}}}} = {se_d:.4f}"),
+        step(4, "Calculate the t-statistic",
+             rf"t = \frac{{\bar{{d}}}}{{SE}} = \frac{{{md:.4f}}}{{{se_d:.4f}}} = {t:.4f}"),
+        step(5, "Degrees of freedom", rf"df = n - 1 = {n} - 1 = {n - 1}"),
+        step(6, "Find the p-value",
+             (rf"p = {p:.6f}" if one_sided
+              else rf"p = 2 \times P(T_{{{n - 1}}} > |{t:.4f}|) = {p:.6f}")),
+    ]
+    if p < alpha:
+        steps.append(step(7, "Decision",
+                          rf"p = {p:.6f} < \alpha = {alpha} \rightarrow \text{{reject }} H_0."))
+    else:
+        steps.append(step(7, "Decision",
+                          rf"p = {p:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0."))
+    steps.append(step(8, "Effect size (Cohen's d_z)",
+                      rf"d_z = \frac{{\bar{{d}}}}{{s_d}} = \frac{{{md:.4f}}}{{{sd_d:.4f}}} = {d:.4f}"))
     return result("paired_ttest", "Paired t-test", blocks,
-                  dataset_id=dataset_id, syntax=syntax)
+                  dataset_id=dataset_id, syntax=syntax, steps=steps)
 
 
 def one_way_anova(df, dataset_id, dv, group, alpha: float = 0.05, **_):
@@ -459,8 +533,36 @@ def one_way_anova(df, dataset_id, dv, group, alpha: float = 0.05, **_):
     blocks.append(figure("Boxplots", fig))
 
     syntax = (f"ONEWAY {dv} BY {group} /STATISTICS DESCRIPTIVES /CRITERIA=ALPHA({alpha}).")
+    ss_within = ss_total - ss_between
+    ms_between = ss_between / df_between if df_between > 0 else np.nan
+    ms_within = ss_within / df_within if df_within > 0 else np.nan
+    pairs = [(str(l), g) for l, g in zip(levels, groups) if len(g) > 0]
+    steps = [
+        step(1, "State the hypotheses",
+             r"H_0: \mu_1 = \mu_2 = \cdots = \mu_k \quad \text{vs} \quad H_1: \text{at least one mean differs}"),
+        step(2, "Group means",
+             subresult="; ".join(f"{l}: {np.mean(g):.3f}" for l, g in pairs)),
+        step(3, "Partition the sums of squares",
+             rf"SS_B = {ss_between:.4f}, \quad SS_W = {ss_within:.4f}, \quad SS_T = {ss_total:.4f}"),
+        step(4, "Degrees of freedom",
+             rf"df_B = k - 1 = {df_between}, \quad df_W = N - k = {df_within}"),
+        step(5, "Mean squares and F-statistic",
+             rf"MS_B = \frac{{SS_B}}{{df_B}} = {ms_between:.4f}, \quad "
+             rf"MS_W = \frac{{SS_W}}{{df_W}} = {ms_within:.4f}, \quad "
+             rf"F = \frac{{MS_B}}{{MS_W}} = {f_stat:.4f}"),
+        step(6, "Find the p-value",
+             rf"p = P(F_{{{df_between},{df_within}}} > {f_stat:.4f}) = {p:.6f}"),
+    ]
+    if p < alpha:
+        steps.append(step(7, "Decision",
+                          rf"p = {p:.6f} < \alpha = {alpha} \rightarrow \text{{reject }} H_0."))
+    else:
+        steps.append(step(7, "Decision",
+                          rf"p = {p:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0."))
+    steps.append(step(8, "Effect size (eta squared)",
+                      rf"\eta^2 = \frac{{SS_B}}{{SS_T}} = {eta2:.4f}"))
     return result("one_way_anova", "One-way ANOVA", blocks,
-                  dataset_id=dataset_id, syntax=syntax)
+                  dataset_id=dataset_id, syntax=syntax, steps=steps)
 
 
 def _cohens_d_ci(d: float, n1: int, n2: int, conf_level: float = 0.95):
@@ -601,8 +703,32 @@ def welch_ttest(
 
     syntax = (f"T-TEST GROUPS={group}({g1_val} {g2_val}) /VARIABLES={dv} "
               f"/CRITERIA=CI({(1 - alpha) * 100:.0f}) /EQUALVAR=NO.")
+    one_sided = tails in ("greater", "less")
+    steps = [
+        step(1, "State the hypotheses",
+             r"H_0: \mu_1 = \mu_2 \quad \text{vs} \quad H_1: \mu_1 \neq \mu_2"),
+        step(2, "Compute the standard error (unequal variances)",
+             rf"SE = \sqrt{{\frac{{s_1^2}}{{n_1}} + \frac{{s_2^2}}{{n_2}}}}"
+             rf" = \sqrt{{\frac{{{sd1:.4f}^2}}{{{n1}}} + \frac{{{sd2:.4f}^2}}{{{n2}}}}} = {se_w:.4f}"),
+        step(3, "Calculate the t-statistic",
+             rf"t = \frac{{\bar{{x}}_1 - \bar{{x}}_2}}{{SE}} = \frac{{{m1:.4f} - {m2:.4f}}}{{{se_w:.4f}}} = {t:.4f}"),
+        step(4, "Welch-Satterthwaite degrees of freedom",
+             rf"\nu = \frac{{\left(\frac{{s_1^2}}{{n_1}} + \frac{{s_2^2}}{{n_2}}\right)^2}}"
+             rf"{{\frac{{(s_1^2/n_1)^2}}{{n_1-1}} + \frac{{(s_2^2/n_2)^2}}{{n_2-1}}}} = {df_w:.2f}"),
+        step(5, "Find the p-value",
+             (rf"p = {p:.6f}" if one_sided
+              else rf"p = 2 \times P(T_{{{df_w:.2f}}} > |{t:.4f}|) = {p:.6f}")),
+    ]
+    if p < alpha:
+        steps.append(step(6, "Decision",
+                          rf"p = {p:.6f} < \alpha = {alpha} \rightarrow \text{{reject }} H_0."))
+    else:
+        steps.append(step(6, "Decision",
+                          rf"p = {p:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0."))
+    steps.append(step(7, "Effect size (Cohen's d, pooled SD for reference)",
+                      rf"s_p = {pooled_sd:.4f}, \quad d = \frac{{\bar{{x}}_1 - \bar{{x}}_2}}{{s_p}} = \frac{{{diff:.4f}}}{{{pooled_sd:.4f}}} = {d:.4f}"))
     return result("welch_ttest", "Welch's t-test (Unequal Variances)", blocks,
-                  dataset_id=dataset_id, syntax=syntax)
+                  dataset_id=dataset_id, syntax=syntax, steps=steps)
 
 
 def f_test_variances(
@@ -675,8 +801,26 @@ def f_test_variances(
 
     syntax = (f"T-TEST GROUPS={group}({g1_val} {g2_val}) /VARIABLES={dv} "
               f"/CRITERIA=CI({(1 - alpha) * 100:.0f}) /EQUALVAR=YES.")
+    steps = [
+        step(1, "State the hypotheses",
+             r"H_0: \sigma_1^2 = \sigma_2^2 \quad \text{vs} \quad H_1: \sigma_1^2 \neq \sigma_2^2"),
+        step(2, "Sample variances",
+             rf"s_1^2 = {s1_sq:.4f}, \quad s_2^2 = {s2_sq:.4f}"),
+        step(3, "Compute the F-statistic (larger / smaller variance)",
+             rf"F = \frac{{s_{{(1)}}^2}}{{s_{{(2)}}^2}} = {f_stat:.4f}"),
+        step(4, "Degrees of freedom",
+             rf"df_1 = {df1}, \quad df_2 = {df2}"),
+        step(5, "Find the p-value",
+             rf"p = 2 \times P(F_{{{df1},{df2}}} > {f_stat:.4f}) = {p_f:.6f}"),
+    ]
+    if p_f < alpha:
+        steps.append(step(6, "Decision",
+                          rf"p = {p_f:.6f} < \alpha = {alpha} \rightarrow \text{{reject }} H_0."))
+    else:
+        steps.append(step(6, "Decision",
+                          rf"p = {p_f:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0."))
     return result("f_test_variances", "F-Test for Two Variances", blocks,
-                  dataset_id=dataset_id, syntax=syntax)
+                  dataset_id=dataset_id, syntax=syntax, steps=steps)
 
 
 def welch_anova(df: pd.DataFrame, dataset_id: str, dv: str, group: str,
@@ -748,8 +892,31 @@ def welch_anova(df: pd.DataFrame, dataset_id: str, dv: str, group: str,
     blocks.append(figure("Boxplots", fig))
 
     syntax = f"ONEWAY {dv} BY {group} /STATISTICS WELCH /CRITERIA=ALPHA({alpha})."
+    steps = [
+        step(1, "State the hypotheses",
+             r"H_0: \mu_1 = \cdots = \mu_k \quad \text{vs} \quad H_1: \text{at least one mean differs}"),
+        step(2, "Group statistics",
+             subresult="; ".join(
+                 f"{str(l)}: n={int(ni)}, mean={mi:.3f}, SD={si:.3f}"
+                 for l, ni, mi, si in zip(levels, n, means, sds))),
+        step(3, "Weighted grand mean",
+             rf"\tilde{{x}} = \frac{{\sum w_i \bar{{x}}_i}}{{\sum w_i}} = {x_tilde:.4f}, \quad w_i = \frac{{n_i}}{{s_i^2}}"),
+        step(4, "Welch F-statistic",
+             rf"F = \frac{{\sum w_i (\bar{{x}}_i - \tilde{{x}})^2 / (k-1)}}"
+             rf"{{1 + \frac{{2(k-2)}}{{k^2-1}} \sum \frac{{(1 - w_i/\sum w)^2}}{{n_i-1}}}} = {f_welch:.4f}"),
+        step(5, "Degrees of freedom",
+             rf"df_1 = k - 1 = {df1}, \quad df_2 = {df2:.2f}"),
+        step(6, "Find the p-value",
+             rf"p = P(F_{{{df1},{df2:.2f}}} > {f_welch:.4f}) = {p_w:.6f}"),
+    ]
+    if p_w < alpha:
+        steps.append(step(7, "Decision",
+                          rf"p = {p_w:.6f} < \alpha = {alpha} \rightarrow \text{{reject }} H_0."))
+    else:
+        steps.append(step(7, "Decision",
+                          rf"p = {p_w:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0."))
     return result("welch_anova", "One-way Welch ANOVA", blocks,
-                  dataset_id=dataset_id, syntax=syntax)
+                  dataset_id=dataset_id, syntax=syntax, steps=steps)
 
 
 def _eta_sq_label(eta2: float) -> str:
@@ -837,8 +1004,28 @@ def two_way_anova(df: pd.DataFrame, dataset_id: str, dv: str, factor_a: str,
     syntax = (f"UNIANOVA {dv} BY {factor_a} {factor_b} "
               f"/DESIGN={factor_a} {factor_b} {factor_a}*{factor_b} "
               f"/CRITERIA=ALPHA({alpha}).")
+    steps = [
+        step(1, "State the hypotheses",
+             r"H_0: \text{no main effect of either factor and no interaction}"),
+        step(2, "Fit the Type II ANOVA model",
+             r"y_{ijk} = \mu + \alpha_i + \beta_j + (\alpha\beta)_{ij} + \varepsilon_{ijk}"),
+        step(3, "Effect tests", table={
+            "columns": ["Effect", "F", "df", "p-value"],
+            "data": [
+                [factor_a, f"{ra[0]:.4f}", f"{ra[1]:.0f}", f"{ra[2]:.6f}"],
+                [factor_b, f"{rb[0]:.4f}", f"{rb[1]:.0f}", f"{rb[2]:.6f}"],
+                [f"{factor_a} × {factor_b}", f"{rab[0]:.4f}", f"{rab[1]:.0f}", f"{rab[2]:.6f}"],
+            ],
+        }),
+    ]
+    if sig:
+        steps.append(step(4, "Decision",
+                          rf"\text{{Significant effects }} (p < {alpha}): \text{{{', '.join(sig)}}}."))
+    else:
+        steps.append(step(4, "Decision",
+                          rf"\text{{No significant main effects or interaction }} (\alpha = {alpha})."))
     return result("two_way_anova", "Two-way ANOVA", blocks,
-                  dataset_id=dataset_id, syntax=syntax)
+                  dataset_id=dataset_id, syntax=syntax, steps=steps)
 
 
 def one_sample_z_test(df, dataset_id, dv, mu: float = 0.0, sigma: float = 1.0,
@@ -914,8 +1101,26 @@ def one_sample_z_test(df, dataset_id, dv, mu: float = 0.0, sigma: float = 1.0,
     blocks.append(figure("Histogram", fig))
 
     syntax = f"Z-TEST /TESTVAL={mu:g} /SIGMA={sigma:g} /VARIABLES={dv}."
+    one_sided = tails in ("greater", "less")
+    steps = [
+        step(1, "State the hypotheses",
+             rf"H_0: \mu = {mu:g} \quad \text{{vs}} \quad H_1: \mu \neq {mu:g}"),
+        step(2, "Compute the standard error",
+             rf"SE = \frac{{\sigma}}{{\sqrt{{n}}}} = \frac{{{sigma:.4f}}}{{\sqrt{{{n}}}}} = {se:.4f}"),
+        step(3, "Calculate the z-statistic",
+             rf"z = \frac{{\bar{{x}} - \mu_0}}{{SE}} = \frac{{{m:.4f} - ({mu:g})}}{{{se:.4f}}} = {z:.4f}"),
+        step(4, "Find the p-value",
+             (rf"p = {p:.6f}" if one_sided
+              else rf"p = 2 \times P(Z > |{z:.4f}|) = {p:.6f}")),
+    ]
+    if p < alpha:
+        steps.append(step(5, "Decision",
+                          rf"p = {p:.6f} < \alpha = {alpha} \rightarrow \text{{reject }} H_0."))
+    else:
+        steps.append(step(5, "Decision",
+                          rf"p = {p:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0."))
     return result("one_sample_z_test", "One-sample z-test", blocks,
-                  dataset_id=dataset_id, syntax=syntax)
+                  dataset_id=dataset_id, syntax=syntax, steps=steps)
 
 
 def ancova(df, dataset_id, dv, group, covariate, alpha: float = 0.05, **_):
@@ -1001,7 +1206,32 @@ def ancova(df, dataset_id, dv, group, covariate, alpha: float = 0.05, **_):
 
     syntax = (f"UNIANOVA {dv} BY {group} WITH {covariate} "
               f"/METHOD=SSTYPE(2) /CRITERIA=ALPHA({alpha}).")
-    return result("ancova", "ANCOVA", blocks, dataset_id=dataset_id, syntax=syntax)
+    steps = [
+        step(1, "State the hypotheses",
+             rf"H_0: \text{{no }} {group} \text{{ effect after adjustment}} \quad \text{{vs}} \quad "
+             rf"H_1: \text{{adjusted }} {group} \text{{ means differ}}"),
+        step(2, "Fit the ANCOVA model",
+             r"y_{ij} = \mu + \alpha_i + \beta\,(x_{ij} - \bar{x}) + \varepsilon_{ij}"),
+        step(3, "Estimated covariate slope and grand mean",
+             rf"\hat{{\beta}}_{{{covariate}}} = {beta_cov:.4f}, \quad "
+             rf"\bar{{x}}_{{{covariate}}} = {grand_cov:.4f}"),
+        step(4, "Sums of squares and F-statistic",
+             rf"SS_{{{group}}} = {ss_group:.4f}, \quad SS_{{residual}} = {ss_resid:.4f}, \quad "
+             rf"F = {f_group:.4f}"),
+        step(5, "Degrees of freedom",
+             rf"df_{{{group}}} = {df_group}, \quad df_{{residual}} = {int(resid['df'])}"),
+        step(6, "Find the p-value",
+             rf"p = P(F_{{{df_group},{int(resid['df'])}}} > {f_group:.4f}) = {p_group:.6f}"),
+        step(7, "Effect size (partial eta squared)",
+             rf"\eta_p^2 = \frac{{SS_{{{group}}}}}{{SS_{{{group}}}+SS_{{residual}}}} = {partial_eta:.4f}"),
+    ]
+    if p_group < alpha:
+        steps.append(step(8, "Decision",
+                          rf"p = {p_group:.6f} < \alpha = {alpha} \rightarrow \text{{reject }} H_0."))
+    else:
+        steps.append(step(8, "Decision",
+                          rf"p = {p_group:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0."))
+    return result("ancova", "ANCOVA", blocks, dataset_id=dataset_id, syntax=syntax, steps=steps)
 
 
 def repeated_measures_anova(df, dataset_id, variables, alpha: float = 0.05, **_):
@@ -1080,8 +1310,30 @@ def repeated_measures_anova(df, dataset_id, variables, alpha: float = 0.05, **_)
 
     syntax = (f"GLM {' '.join(variables)} /WSFACTOR=time {k} Repeated "
               f"/CRITERIA=ALPHA({alpha}).")
+    steps = [
+        step(1, "State the hypotheses",
+             r"H_0: \mu_1 = \cdots = \mu_k \quad \text{vs} \quad H_1: \text{at least one condition mean differs}"),
+        step(2, "Partition the sums of squares",
+             rf"SS_{{time}} = {ss_time:.4f}, \quad SS_{{subject}} = {ss_subject:.4f}, "
+             rf"\quad SS_{{error}} = {ss_error:.4f}"),
+        step(3, "Degrees of freedom",
+             rf"df_{{time}} = k - 1 = {df_num}, \quad df_{{error}} = (n-1)(k-1) = {df_den}"),
+        step(4, "Mean squares and F-statistic",
+             rf"MS_{{time}} = {ms_time:.4f}, \quad MS_{{error}} = {ms_error:.4f}, "
+             rf"\quad F = \frac{{MS_{{time}}}}{{MS_{{error}}}} = {f_rm:.4f}"),
+        step(5, "Find the p-value",
+             rf"p = P(F_{{{df_num},{df_den}}} > {f_rm:.4f}) = {p_rm:.6f}"),
+    ]
+    if p_rm < alpha:
+        steps.append(step(6, "Decision",
+                          rf"p = {p_rm:.6f} < \alpha = {alpha} \rightarrow \text{{reject }} H_0."))
+    else:
+        steps.append(step(6, "Decision",
+                          rf"p = {p_rm:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0."))
+    steps.append(step(7, "Effect size (partial eta squared)",
+                      rf"\eta_p^2 = \frac{{SS_{{time}}}}{{SS_{{time}} + SS_{{error}}}} = {partial_eta:.4f}"))
     return result("repeated_measures_anova", "Repeated Measures ANOVA", blocks,
-                  dataset_id=dataset_id, syntax=syntax)
+                  dataset_id=dataset_id, syntax=syntax, steps=steps)
 
 
 # =========================
@@ -1278,7 +1530,29 @@ def manova(df, dataset_id, variables, group, alpha: float = 0.05, **_):
 
     syntax = (f"GLM {' '.join(variables)} BY {group} "
               f"/METHOD=SSTYPE(3) /CRITERIA=ALPHA({alpha}).")
-    return result("manova", "MANOVA", blocks, dataset_id=dataset_id, syntax=syntax)
+    steps = [
+        step(1, "State the hypotheses",
+             r"H_0: \boldsymbol{\mu}_1 = \cdots = \boldsymbol{\mu}_k \quad \text{vs} \quad "
+             r"H_1: \text{at least one mean vector differs}"),
+        step(2, "Between- and within-group matrices",
+             rf"\mathbf{{H}} \text{{ (hypothesis)}}, \quad \mathbf{{E}} \text{{ (error)}} "
+             rf"\quad p = {p}, \; k = {len(groups)}, \; N = {n_total}"),
+        step(3, "Wilks' Lambda",
+             rf"\Lambda = \frac{{|\mathbf{{E}}|}}{{|\mathbf{{E}}+\mathbf{{H}}|}} = {wilks:.4f}"),
+        step(4, "Rao's F approximation",
+             rf"F = \frac{{1-\Lambda}}{{\Lambda}} \cdot \frac{{df_2}}{{df_1}} = {f_approx:.4f}"),
+        step(5, "Degrees of freedom",
+             rf"df_1 = p = {df1}, \quad df_2 = N-p-1 = {df2}"),
+        step(6, "Find the p-value",
+             rf"p = P(F_{{{df1},{df2}}} > {f_approx:.4f}) = {p_val:.6f}"),
+    ]
+    if p_val < alpha:
+        steps.append(step(7, "Decision",
+                          rf"p = {p_val:.6f} < \alpha = {alpha} \rightarrow \text{{reject }} H_0."))
+    else:
+        steps.append(step(7, "Decision",
+                          rf"p = {p_val:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0."))
+    return result("manova", "MANOVA", blocks, dataset_id=dataset_id, syntax=syntax, steps=steps)
 
 
 def tost_equivalence(df, dataset_id, dv, group, group1=None, group2=None,
@@ -1371,8 +1645,31 @@ def tost_equivalence(df, dataset_id, dv, group, group1=None, group2=None,
 
     syntax = (f"T-TEST GROUPS={group}({g1_val} {g2_val}) /VARIABLES={dv} "
               f"/CRITERIA=CI(90) /TOST=({-delta:g},{delta:g}).")
+    steps = [
+        step(1, "State the hypotheses",
+             r"H_0: |\mu_1 - \mu_2| \geq \Delta \quad \text{vs} \quad H_1: |\mu_1 - \mu_2| < \Delta"),
+        step(2, "Pooled SD and standard error",
+             rf"s_p = \sqrt{{\frac{{(n_1-1)s_1^2+(n_2-1)s_2^2}}{{n_1+n_2-2}}}} = {sp:.4f}, \quad "
+             rf"SE = s_p\sqrt{{\frac{{1}}{{n_1}}+\frac{{1}}{{n_2}}}} = {se:.4f}"),
+        step(3, "Observed difference and bound",
+             rf"\bar{{x}}_1 - \bar{{x}}_2 = {diff:.4f}, \quad \Delta = {delta:g}"),
+        step(4, "Compute the two one-sided t-statistics",
+             rf"t_L = \frac{{(\bar{{x}}_1-\bar{{x}}_2)+\Delta}}{{SE}} = {t_lower:.4f}, \quad "
+             rf"t_U = \frac{{(\bar{{x}}_1-\bar{{x}}_2)-\Delta}}{{SE}} = {t_upper:.4f}"),
+        step(5, "One-sided p-values and TOST p-value",
+             rf"p_L = {p_lower:.6f}, \quad p_U = {p_upper:.6f}, \quad "
+             rf"p_{{TOST}} = \max(p_L, p_U) = {p_tost:.6f}"),
+        step(6, "90% confidence interval",
+             rf"CI_{{90}} = (\bar{{x}}_1-\bar{{x}}_2) \pm t_{{0.95,{df_t}}}\,SE = [{ci_low:.4f}, {ci_high:.4f}]"),
+    ]
+    if within_bounds:
+        steps.append(step(7, "Decision",
+                          rf"CI_{{90}} \subset [-\Delta, \Delta] \rightarrow \text{{conclude equivalence}}."))
+    else:
+        steps.append(step(7, "Decision",
+                          rf"CI_{{90}} \not\subset [-\Delta, \Delta] \rightarrow \text{{cannot conclude equivalence}}."))
     return result("tost_equivalence", "Equivalence Test (TOST)", blocks,
-                  dataset_id=dataset_id, syntax=syntax)
+                  dataset_id=dataset_id, syntax=syntax, steps=steps)
 
 
 def yuen_ttest(df, dataset_id, dv, group, group1=None, group2=None,
@@ -1456,8 +1753,34 @@ def yuen_ttest(df, dataset_id, dv, group, group1=None, group2=None,
     blocks.append(figure("Boxplots", fig))
 
     syntax = f"T-TEST GROUPS={group}({g1_val} {g2_val}) /VARIABLES={dv} /TRIM={trim:g}."
+    steps = [
+        step(1, "State the hypotheses",
+             r"H_0: \mu_t = \mu_t' \quad \text{vs} \quad H_1: \mu_t \neq \mu_t'",
+             subresult=f"Where \u03bc_t is the population trimmed mean (trim = {trim:.0%} per tail)."),
+        step(2, "Trimmed means",
+             rf"\bar{{x}}_t = {tx:.4f}, \quad \bar{{y}}_t = {ty:.4f} \quad "
+             rf"(\text{{retained }} h_1 = {h1}, \; h_2 = {h2})"),
+        step(3, "Winsorized variances",
+             rf"s_{{w1}}^2 = {sw1_sq:.4f}, \quad s_{{w2}}^2 = {sw2_sq:.4f}"),
+        step(4, "Yuen standard error",
+             rf"d_1 = \frac{{(n_1-1)s_{{w1}}^2}}{{h_1(h_1-1)}} = {d1:.4f}, \quad "
+             rf"d_2 = \frac{{(n_2-1)s_{{w2}}^2}}{{h_2(h_2-1)}} = {d2:.4f}, \quad "
+             rf"SE = \sqrt{{d_1+d_2}} = {se:.4f}"),
+        step(5, "Calculate the t-statistic",
+             rf"t = \frac{{\bar{{x}}_t - \bar{{y}}_t}}{{SE}} = \frac{{{tx:.4f} - {ty:.4f}}}{{{se:.4f}}} = {t_yuen:.4f}"),
+        step(6, "Degrees of freedom",
+             rf"df = \frac{{(d_1+d_2)^2}}{{\frac{{d_1^2}}{{h_1-1}} + \frac{{d_2^2}}{{h_2-1}}}} = {df_y:.2f}"),
+        step(7, "Find the p-value",
+             rf"p = 2 \times P(T_{{{df_y:.2f}}} > |{t_yuen:.4f}|) = {p_y:.6f}"),
+    ]
+    if p_y < alpha:
+        steps.append(step(8, "Decision",
+                          rf"p = {p_y:.6f} < \alpha = {alpha} \rightarrow \text{{reject }} H_0."))
+    else:
+        steps.append(step(8, "Decision",
+                          rf"p = {p_y:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0."))
     return result("yuen_ttest", "Yuen's Trimmed t-test", blocks,
-                  dataset_id=dataset_id, syntax=syntax)
+                  dataset_id=dataset_id, syntax=syntax, steps=steps)
 
 
 def hotelling_t2(df, dataset_id, variables, group, group1=None, group2=None,
@@ -1533,8 +1856,32 @@ def hotelling_t2(df, dataset_id, variables, group, group1=None, group2=None,
 
     syntax = (f"GLM {' '.join(variables)} BY {group} "
               f"/METHOD=HOTELLING /CRITERIA=ALPHA({alpha}).")
+    steps = [
+        step(1, "State the hypotheses",
+             r"H_0: \boldsymbol{\mu}_1 = \boldsymbol{\mu}_2 \quad \text{vs} \quad "
+             r"H_1: \boldsymbol{\mu}_1 \neq \boldsymbol{\mu}_2"),
+        step(2, "Mean difference vector",
+             subresult="; ".join(f"{v}: {mean1[i] - mean2[i]:.4f}"
+                                 for i, v in enumerate(variables))),
+        step(3, "Hotelling's T-squared statistic",
+             rf"T^2 = \frac{{n_1 n_2}}{{n_1+n_2}}"
+             rf"(\bar{{\mathbf{{x}}}}_1-\bar{{\mathbf{{x}}}}_2)^\top S_p^{{-1}}"
+             rf"(\bar{{\mathbf{{x}}}}_1-\bar{{\mathbf{{x}}}}_2) = {T2:.4f}"),
+        step(4, "Transform to the F-statistic",
+             rf"F = \frac{{n_1+n_2-p-1}}{{p\,(n_1+n_2-2)}}\,T^2 = {f_stat:.4f}"),
+        step(5, "Degrees of freedom",
+             rf"df_1 = p = {p}, \quad df_2 = n_1+n_2-p-1 = {n1+n2-p-1}"),
+        step(6, "Find the p-value",
+             rf"p = P(F_{{{p},{n1+n2-p-1}}} > {f_stat:.4f}) = {p_val:.6f}"),
+    ]
+    if p_val < alpha:
+        steps.append(step(7, "Decision",
+                          rf"p = {p_val:.6f} < \alpha = {alpha} \rightarrow \text{{reject }} H_0."))
+    else:
+        steps.append(step(7, "Decision",
+                          rf"p = {p_val:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0."))
     return result("hotelling_t2", "Hotelling's T-Squared", blocks,
-                  dataset_id=dataset_id, syntax=syntax)
+                  dataset_id=dataset_id, syntax=syntax, steps=steps)
 
 
 # =========================
@@ -1610,8 +1957,25 @@ def prediction_interval(df, dataset_id, dv, predictor, alpha: float = 0.05, **_)
     blocks.append(figure("Prediction intervals", fig))
     syntax = (f"REGRESSION /VARIABLES={dv} /DEPENDENT={predictor} "
               f"/PREDICTION /CRITERIA=CI({(1-alpha)*100:.0f}).")
+    steps = [
+        step(1, "Fit the linear regression model",
+             r"y_i = \beta_0 + \beta_1 x_i + \varepsilon_i"),
+        step(2, "Estimated regression equation",
+             rf"\hat{{y}} = {model.params[0]:.4f} + {model.params[1]:.4f}\,x"),
+        step(3, "Residual standard error",
+             rf"\hat{{\sigma}} = \sqrt{{MSE}} = \sqrt{{{mse:.4f}}} = {np.sqrt(mse):.4f}"),
+        step(4, "Critical t value",
+             rf"t_{{1-\alpha/2,\,df={int(model.df_resid)}}} = {t_crit:.4f}"),
+        step(5, "Prediction interval formula",
+             r"PI = \hat{y} \pm t\,\hat{\sigma}\sqrt{1 + \frac{1}{n} + \frac{(x-\bar{x})^2}{SS_x}}"),
+        step(6, "Example (first observation)",
+             rf"x_1 = {x[0]:.3f}: \; \hat{{y}} = {y_pred[0]:.3f}, \quad "
+             rf"PI = [{pi_low[0]:.3f}, {pi_high[0]:.3f}]"),
+        step(7, "Coefficient of determination",
+             rf"R^2 = 1 - \frac{{SS_{{res}}}}{{SS_{{tot}}}} = {r2:.4f}"),
+    ]
     return result("prediction_interval", "Prediction Interval", blocks,
-                  dataset_id=dataset_id, syntax=syntax)
+                  dataset_id=dataset_id, syntax=syntax, steps=steps)
 
 
 # =========================
@@ -1705,5 +2069,29 @@ def non_inferiority(df, dataset_id, dv, group, group1=None, group2=None,
 
     syntax = (f"T-TEST GROUPS={group}({g1_val} {g2_val}) /VARIABLES={dv} "
               f"/NONINFERIORITY=MARGIN({margin}).")
+    steps = [
+        step(1, "State the hypotheses",
+             r"H_0: \mu_1 - \mu_2 \leq -\delta \quad \text{vs} \quad H_1: \mu_1 - \mu_2 > -\delta"),
+        step(2, "Pooled SD and standard error",
+             rf"s_p = \sqrt{{\frac{{(n_1-1)s_1^2+(n_2-1)s_2^2}}{{n_1+n_2-2}}}} = {sp:.4f}, \quad "
+             rf"SE = s_p\sqrt{{\frac{{1}}{{n_1}}+\frac{{1}}{{n_2}}}} = {se:.4f}"),
+        step(3, "Observed difference and margin",
+             rf"\bar{{x}}_1 - \bar{{x}}_2 = {diff:.4f}, \quad \delta = {margin:g}"),
+        step(4, "Calculate the t-statistic",
+             rf"t = \frac{{(\bar{{x}}_1-\bar{{x}}_2)+\delta}}{{SE}} = "
+             rf"\frac{{{diff:.4f}+{margin:g}}}{{{se:.4f}}} = {t_stat:.4f}"),
+        step(5, "Degrees of freedom",
+             rf"df = n_1+n_2-2 = {n1}+{n2}-2 = {df_t}"),
+        step(6, "Find the p-value",
+             rf"p = P(T_{{{df_t}}} > {t_stat:.4f}) = {p_ni:.6f}"),
+        step(7, "One-sided confidence interval",
+             rf"CI = (\bar{{x}}_1-\bar{{x}}_2) \pm t_{{1-\alpha,{df_t}}}\,SE = [{ci_low:.4f}, {ci_high:.4f}]"),
+    ]
+    if is_ni:
+        steps.append(step(8, "Decision",
+                          rf"CI_{{lower}} = {ci_low:.4f} > -\delta = {-margin:g} \rightarrow \text{{non-inferiority concluded}}."))
+    else:
+        steps.append(step(8, "Decision",
+                          rf"CI_{{lower}} = {ci_low:.4f} \leq -\delta = {-margin:g} \rightarrow \text{{non-inferiority not concluded}}."))
     return result("non_inferiority", "Non-Inferiority Test", blocks,
-                  dataset_id=dataset_id, syntax=syntax)
+                  dataset_id=dataset_id, syntax=syntax, steps=steps)

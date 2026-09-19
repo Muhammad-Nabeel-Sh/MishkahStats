@@ -11,7 +11,7 @@ import pandas as pd
 import plotly.graph_objects as go
 from scipy import stats as sps
 
-from results import figure, format_p_value, info, result, success, table
+from results import figure, format_p_value, info, result, step, success, table
 from tests.categorical import _contingency_figure
 
 
@@ -74,8 +74,23 @@ def gwets_ac1(df, dataset_id, col1, col2, alpha: float = 0.05, **_):
                          _contingency_figure(t, labels, labels,
                                              title=f"{col1} × {col2}")))
     syntax = f"RELIABILITY /VARIABLES={col1} {col2} /SCALE=AC1."
+    steps = [
+        step(1, "State the hypotheses",
+             r"H_0: AC_1 = 0 \quad \text{vs} \quad H_1: AC_1 > 0"),
+        step(2, "Observed agreement",
+             rf"p_o = \frac{{\text{{diagonal sum}}}}{{n}} = "
+             rf"\frac{{{po * n:.0f}}}{{{int(n)}}} = {po:.4f}"),
+        step(3, "Chance agreement",
+             rf"p_e = \frac{{1}}{{K - 1}} \sum_{{k=1}}^{{K}} \pi_k (1 - \pi_k) "
+             rf"= {pe:.4f}, \quad K = {k}"),
+        step(4, "Compute Gwet's AC1",
+             rf"AC_1 = \frac{{p_o - p_e}}{{1 - p_e}} = "
+             rf"\frac{{{po:.4f} - {pe:.4f}}}{{1 - {pe:.4f}}} = {ac1:.4f}"),
+        step(5, "Interpretation",
+             subresult=f"{_kappa_interpretation(ac1)} (Landis & Koch scale)."),
+    ]
     return result("gwets_ac1", "Gwet's AC1", blocks,
-                  dataset_id=dataset_id, syntax=syntax)
+                  dataset_id=dataset_id, syntax=syntax, steps=steps)
 
 
 def _rater_matrix(df, variables):
@@ -152,8 +167,23 @@ def krippendorff_alpha(df, dataset_id, variables, level: str = "Nominal",
     blocks.append(figure("Agreement matrix", fig))
 
     syntax = f"RELIABILITY /VARIABLES={' '.join(variables)} /SCALE=ALPHA."
+    do = total_distance / n_pairs if n_pairs > 0 else 0.0
+    steps = [
+        step(1, "Compute the observed disagreement",
+             rf"D_o = \frac{{1}}{{n}} \sum \delta_{{ij}}^2 = "
+             rf"\frac{{{total_distance:.1f}}}{{{n_pairs}}} = {do:.4f}"),
+        step(2, "Expected disagreement",
+             rf"D_e = {de:.1f}"),
+        step(3, "Compute Krippendorff's alpha",
+             rf"\alpha = 1 - \frac{{D_o}}{{D_e}} = "
+             rf"1 - \frac{{{total_distance:.1f}}}{{{de:.1f}}} = {alpha_k:.4f}"),
+        step(4, "Design",
+             subresult=f"{n_subj} subjects x {n_rat} raters; measurement level = {level}."),
+        step(5, "Interpretation",
+             subresult=f"{interp} reliability."),
+    ]
     return result("krippendorff_alpha", "Krippendorff's Alpha", blocks,
-                  dataset_id=dataset_id, syntax=syntax)
+                  dataset_id=dataset_id, syntax=syntax, steps=steps)
 
 
 def icc(df, dataset_id, variables, icc_type: str = "ICC(1,1)",
@@ -237,8 +267,29 @@ def icc(df, dataset_id, variables, icc_type: str = "ICC(1,1)",
     blocks.append(figure("Rater agreement", fig))
 
     syntax = f"RELIABILITY /VARIABLES={' '.join(variables)} /SCALE={icc_type}."
+    steps = [
+        step(1, "State the hypotheses",
+             r"H_0: ICC = 0 \quad \text{vs} \quad H_1: ICC > 0"),
+        step(2, "ANOVA mean squares",
+             rf"MS_B = {ms_subj:.4f}, \quad MS_R = {ms_rater:.4f}, \quad "
+             rf"MS_E = {ms_res:.4f}"),
+        step(3, f"Compute {icc_type}",
+             rf"\text{{{icc_type}}} = {icc_val:.4f}"),
+        step(4, "F-statistic and degrees of freedom",
+             rf"F = {f_icc:.4f}, \quad df = ({df1},\, {df2})"),
+        step(5, "Find the p-value",
+             rf"p = {p_icc:.6f}"),
+    ]
+    if p_icc < alpha:
+        steps.append(step(6, "Decision",
+                          rf"p = {p_icc:.6f} < \alpha = {alpha} \rightarrow \text{{reject }} H_0."))
+    else:
+        steps.append(step(6, "Decision",
+                          rf"p = {p_icc:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0."))
+    steps.append(step(7, "95% confidence interval",
+                      rf"ICC \in [{ci_low:.4f},\, {ci_high:.4f}]"))
     return result("icc", "Intraclass Correlation Coefficient (ICC)", blocks,
-                  dataset_id=dataset_id, syntax=syntax)
+                  dataset_id=dataset_id, syntax=syntax, steps=steps)
 
 
 def cohens_kappa(df, dataset_id, col1, col2, alpha: float = 0.05, **_):
@@ -271,8 +322,23 @@ def cohens_kappa(df, dataset_id, col1, col2, alpha: float = 0.05, **_):
                          _contingency_figure(t, labels, labels,
                                              title=f"{col1} × {col2}")))
     syntax = f"CROSSTABS /TABLES={col1} BY {col2} /STATISTICS=KAPPA."
+    steps = [
+        step(1, "State the hypotheses",
+             r"H_0: \text{agreement is no better than chance} \quad \text{vs} \quad "
+             r"H_1: \text{agreement exceeds chance}"),
+        step(2, "Observed agreement",
+             rf"p_o = \frac{{\text{{diagonal sum}}}}{{n}} = "
+             rf"\frac{{{po * n:.0f}}}{{{int(n)}}} = {po:.4f}"),
+        step(3, "Expected agreement by chance",
+             rf"p_e = \frac{{\sum_i n_{{i\cdot}} n_{{\cdot i}}}}{{n^2}} = {pe:.4f}"),
+        step(4, "Compute Cohen's kappa",
+             rf"\kappa = \frac{{p_o - p_e}}{{1 - p_e}} = "
+             rf"\frac{{{po:.4f} - {pe:.4f}}}{{1 - {pe:.4f}}} = {kappa:.4f}"),
+        step(5, "Interpretation",
+             subresult=f"{_kappa_interpretation(kappa)} (Landis & Koch scale)."),
+    ]
     return result("cohens_kappa", "Cohen's Kappa (Agreement Analysis)", blocks,
-                  dataset_id=dataset_id, syntax=syntax)
+                  dataset_id=dataset_id, syntax=syntax, steps=steps)
 
 
 def fleiss_kappa(df, dataset_id, variables, alpha: float = 0.05, **_):
@@ -334,8 +400,29 @@ def fleiss_kappa(df, dataset_id, variables, alpha: float = 0.05, **_):
     blocks.append(figure("Ratings matrix", fig))
 
     syntax = f"RELIABILITY /VARIABLES={' '.join(variables)} /SCALE=FLEISS."
+    steps = [
+        step(1, "State the hypotheses",
+             r"H_0: \kappa = 0 \quad \text{vs} \quad H_1: \kappa \neq 0"),
+        step(2, "Mean proportion of agreement",
+             rf"\bar{{P}} = \frac{{1}}{{N}} \sum_i P_i = {P_bar:.4f}"),
+        step(3, "Expected agreement by chance",
+             rf"P_e = \sum_j p_j^2 = {P_e:.4f}"),
+        step(4, "Compute Fleiss' kappa",
+             rf"\kappa = \frac{{\bar{{P}} - P_e}}{{1 - P_e}} = "
+             rf"\frac{{{P_bar:.4f} - {P_e:.4f}}}{{1 - {P_e:.4f}}} = {kappa:.4f}"),
+        step(5, "Standard error and z-statistic",
+             rf"SE(\kappa) = {se:.4f}, \quad z = \frac{{\kappa}}{{SE}} = {z:.4f}"),
+        step(6, "Find the p-value",
+             rf"p = 2\,(1 - \Phi(|{z:.4f}|)) = {p:.6f}"),
+    ]
+    if p < alpha:
+        steps.append(step(7, "Decision",
+                          rf"p = {p:.6f} < \alpha = {alpha} \rightarrow \text{{reject }} H_0."))
+    else:
+        steps.append(step(7, "Decision",
+                          rf"p = {p:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0."))
     return result("fleiss_kappa", "Fleiss' Kappa", blocks,
-                  dataset_id=dataset_id, syntax=syntax)
+                  dataset_id=dataset_id, syntax=syntax, steps=steps)
 
 
 def weighted_kappa(df, dataset_id, col1, col2, alpha: float = 0.05, **_):
@@ -391,8 +478,30 @@ def weighted_kappa(df, dataset_id, col1, col2, alpha: float = 0.05, **_):
     blocks.append(figure("Weight matrix", fig))
 
     syntax = f"CROSSTABS /TABLES={col1} BY {col2} /STATISTICS=WKAPPA."
+    steps = [
+        step(1, "State the hypotheses",
+             r"H_0: \kappa_w = 0 \quad \text{vs} \quad H_1: \kappa_w \neq 0"),
+        step(2, "Weighted observed agreement",
+             rf"p_o = \sum_{{i,j}} w_{{ij}} p_{{ij}} = {po:.4f}"),
+        step(3, "Weighted expected agreement",
+             rf"p_e = \sum_{{i,j}} w_{{ij}} r_{{i}} c_{{j}} = {pe:.4f}"),
+        step(4, "Compute the weighted kappa",
+             rf"\kappa_w = \frac{{p_o - p_e}}{{1 - p_e}} = "
+             rf"\frac{{{po:.4f} - {pe:.4f}}}{{1 - {pe:.4f}}} = {wk:.4f}"),
+        step(5, "Standard error and z-statistic",
+             rf"SE(\kappa_w) = {se:.4f}, \quad z = \frac{{\kappa_w}}{{SE}} = {z:.4f}"),
+        step(6, "Find the p-value",
+             rf"p = 2\,(1 - \Phi(|{z:.4f}|)) = {p:.6f}"),
+    ]
+    if p < alpha:
+        steps.append(step(7, "Decision",
+                          rf"p = {p:.6f} < \alpha = {alpha} \rightarrow \text{{reject }} H_0."))
+    else:
+        steps.append(step(7, "Decision",
+                          rf"p = {p:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0."))
+    steps.append(step(8, "Unweighted comparison", rf"\kappa = {unw:.4f}"))
     return result("weighted_kappa", "Weighted Kappa", blocks,
-                  dataset_id=dataset_id, syntax=syntax)
+                  dataset_id=dataset_id, syntax=syntax, steps=steps)
 
 
 def bland_altman(df, dataset_id, col1, col2, alpha: float = 0.05, **_):
@@ -449,8 +558,26 @@ def bland_altman(df, dataset_id, col1, col2, alpha: float = 0.05, **_):
     blocks.append(figure("Bland-Altman plot", fig))
 
     syntax = f"RELIABILITY /VARIABLES={col1} {col2} /SCALE=BA."
+    steps = [
+        step(1, "Compute the paired differences",
+             subresult=f"d_i = {col1} - {col2} for n = {len(sub)} subjects."),
+        step(2, "Mean difference (bias)",
+             rf"\bar{{d}} = \frac{{1}}{{n}} \sum_i d_i = {mean_diff:.4f}"),
+        step(3, "Standard deviation of the differences",
+             rf"s_d = {sd_diff:.4f}"),
+        step(4, "Limits of agreement",
+             rf"\bar{{d}} \pm 1.96\, s_d = {mean_diff:.4f} \pm {1.96 * sd_diff:.4f} "
+             rf"= [{lower_loa:.4f},\, {upper_loa:.4f}]"),
+        step(5, "Points outside the limits",
+             subresult=f"{n_outside} of {len(sub)} points "
+                       f"({n_outside / len(sub):.1%}) lie outside the LoA."),
+        step(6, "Interpretation",
+             subresult=("At most 5% outside the LoA - methods agree acceptably."
+                        if n_outside / len(sub) <= 0.05 else
+                        "More than 5% outside the LoA - agreement may be inadequate.")),
+    ]
     return result("bland_altman", "Bland-Altman Analysis", blocks,
-                  dataset_id=dataset_id, syntax=syntax)
+                  dataset_id=dataset_id, syntax=syntax, steps=steps)
 
 
 # =========================
@@ -507,8 +634,22 @@ def sem_mdc(df, dataset_id, variables, alpha: float = 0.05, **_):
             f"A change exceeding {mdc_abs:.3f} ({mdc_rel:.1f}%) is needed to be confident it reflects true change, not measurement error."))
 
     syntax = f"RELIABILITY /VARIABLES={' '.join(variables)} /SCALE=SEM."
+    steps = [
+        step(1, "Variance components",
+             rf"ICC = {icc_val:.4f}, \quad s_{{pooled}} = {sd_pooled:.4f}"),
+        step(2, "Standard error of measurement",
+             rf"SEM = s_{{pooled}} \sqrt{{1 - ICC}} = "
+             rf"{sd_pooled:.4f} \times \sqrt{{1 - {icc_val:.4f}}} = {sem_abs:.4f}"),
+        step(3, "Minimal detectable change",
+             rf"MDC = z_{{1-\alpha/2}} \sqrt{{2}}\, SEM = "
+             rf"{z_crit:.4f} \times \sqrt{{2}} \times {sem_abs:.4f} = {mdc_abs:.4f}"),
+        step(4, "Relative measures",
+             rf"SEM\% = {sem_rel:.2f}\%, \quad MDC\% = {mdc_rel:.2f}\%"),
+        step(5, "Interpretation",
+             subresult=f"A change exceeding {mdc_abs:.3f} ({mdc_rel:.1f}%) is likely real."),
+    ]
     return result("sem_mdc", "SEM & MDC (Measurement Error)", blocks,
-                  dataset_id=dataset_id, syntax=syntax)
+                  dataset_id=dataset_id, syntax=syntax, steps=steps)
 
 
 # =========================
@@ -580,5 +721,25 @@ def intra_rater_reliability(df, dataset_id, col1, col2, alpha: float = 0.05, **_
                       title="Test-Retest Scatter")
     blocks.append(figure("Test-retest scatter", fig))
     syntax = f"RELIABILITY /VARIABLES={col1} {col2} /SCALE=INTRARATER."
+    steps = [
+        step(1, "State the hypotheses",
+             r"H_0: \rho = 0 \quad \text{vs} \quad H_1: \rho \neq 0"),
+        step(2, "Paired differences",
+             rf"\bar{{d}} = {mean_diff:.4f}, \quad s_d = {sd_diff:.4f}"),
+        step(3, "Pearson correlation between test and retest",
+             rf"r = {pearson_r:.4f}, \quad p = {p_r:.6f}"),
+        step(4, "Paired t-test for systematic bias",
+             rf"t = {t_stat:.4f}, \quad df = n - 1 = {n - 1}, \quad p = {p_t:.6f}"),
+        step(5, "Limits of agreement",
+             rf"\bar{{d}} \pm 1.96\, s_d = [{loa_lower:.4f},\, {loa_upper:.4f}]"),
+    ]
+    if p_t < alpha:
+        steps.append(step(6, "Decision",
+                          rf"p = {p_t:.6f} < \alpha = {alpha} \rightarrow "
+                          rf"\text{{systematic bias present}}."))
+    else:
+        steps.append(step(6, "Decision",
+                          rf"p = {p_t:.6f} \geq \alpha = {alpha} \rightarrow "
+                          rf"\text{{no evidence of systematic bias}}."))
     return result("intra_rater_reliability", "Intra-Rater Reliability (Test-Retest)", blocks,
-                  dataset_id=dataset_id, syntax=syntax)
+                  dataset_id=dataset_id, syntax=syntax, steps=steps)

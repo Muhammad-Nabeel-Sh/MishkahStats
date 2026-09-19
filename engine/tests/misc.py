@@ -12,7 +12,7 @@ import plotly.express as px
 import plotly.graph_objects as go
 from scipy import stats as sps
 
-from results import figure, format_p_value, info, result, success, table, warning
+from results import figure, format_p_value, info, result, step, success, table, warning
 
 
 # =========================
@@ -167,8 +167,28 @@ def kaplan_meier(df, dataset_id, time_col, event_col, group, group1=None,
 
     syntax = (f"SURVIVAL TABLE={time_col} /STATUS={event_col}(1) "
               f"/STRATA={group}({g1_name} {g2_name}) /PLOT=SURVIVAL.")
+    med1_txt = f"{med1:.2f}" if med1 is not None else "not reached"
+    med2_txt = f"{med2:.2f}" if med2 is not None else "not reached"
+    steps = [
+        step(1, "Kaplan-Meier estimate at each event time",
+             r"S(t) = \prod_{t_i \leq t} \left(1 - \frac{d_i}{n_i}\right)"),
+        step(2, "Median survival",
+             subresult=f"{g1_name}: {med1_txt}; {g2_name}: {med2_txt}."),
+        step(3, "Log-rank statistic",
+             rf"\chi^2 = {chi2:.4f}, \quad df = 1"),
+        step(4, "Find the p-value",
+             rf"p = {p:.6f}"),
+    ]
+    if p < alpha:
+        steps.append(step(5, "Decision",
+                          rf"p = {p:.6f} < \alpha = {alpha} \rightarrow "
+                          rf"\text{{curves differ significantly}}."))
+    else:
+        steps.append(step(5, "Decision",
+                          rf"p = {p:.6f} \geq \alpha = {alpha} \rightarrow "
+                          rf"\text{{no significant difference}}."))
     return result("kaplan_meier", "Kaplan-Meier Survival Analysis", blocks,
-                  dataset_id=dataset_id, syntax=syntax)
+                  dataset_id=dataset_id, syntax=syntax, steps=steps)
 
 
 def log_rank(df, dataset_id, time_col, event_col, group, group1=None,
@@ -207,8 +227,27 @@ def log_rank(df, dataset_id, time_col, event_col, group, group1=None,
 
     syntax = (f"SURVIVAL TABLE={time_col} /STATUS={event_col}(1) "
               f"/STRATA={group}({g1_name} {g2_name}) /TEST=LOGRANK.")
+    steps = [
+        step(1, "State the hypotheses",
+             r"H_0: \text{survival is the same in both groups} \quad \text{vs} \quad "
+             r"H_1: \text{survival differs}"),
+        step(2, "Compare observed and expected events over time",
+             r"\chi^2 = \frac{(O_1 - E_1)^2}{V_1}, \quad df = 1"),
+        step(3, "Compute the log-rank statistic",
+             rf"\chi^2 = {chi2:.4f}"),
+        step(4, "Find the p-value",
+             rf"p = {p:.6f}"),
+    ]
+    if p < alpha:
+        steps.append(step(5, "Decision",
+                          rf"p = {p:.6f} < \alpha = {alpha} \rightarrow "
+                          rf"\text{{reject }} H_0."))
+    else:
+        steps.append(step(5, "Decision",
+                          rf"p = {p:.6f} \geq \alpha = {alpha} \rightarrow "
+                          rf"\text{{fail to reject }} H_0."))
     return result("log_rank", "Log-Rank Test", blocks,
-                  dataset_id=dataset_id, syntax=syntax)
+                  dataset_id=dataset_id, syntax=syntax, steps=steps)
 
 
 # =========================
@@ -280,8 +319,28 @@ def sensitivity_specificity(df, dataset_id, col1, col2, alpha: float = 0.05, **_
     blocks.append(figure("Confusion matrix", fig))
 
     syntax = f"CROSSTABS /TABLES={col1} BY {col2} /STATISTICS=SENS SPEC."
+    steps = [
+        step(1, "Confusion matrix cells",
+             subresult=f"Positive = '{l2[1]}'; TP={int(tp)}, FP={int(fp)}, "
+                       f"FN={int(fn)}, TN={int(tn)}."),
+        step(2, "Sensitivity (true positive rate)",
+             rf"\text{{Sens}} = \frac{{TP}}{{TP + FN}} = "
+             rf"\frac{{{int(tp)}}}{{{int(tp + fn)}}} = {sensitivity:.4f}"),
+        step(3, "Specificity (true negative rate)",
+             rf"\text{{Spec}} = \frac{{TN}}{{TN + FP}} = "
+             rf"\frac{{{int(tn)}}}{{{int(tn + fp)}}} = {specificity:.4f}"),
+        step(4, "Predictive values",
+             rf"PPV = \frac{{TP}}{{TP + FP}} = {ppv:.4f}, \quad "
+             rf"NPV = \frac{{TN}}{{TN + FN}} = {npv:.4f}"),
+        step(5, "Overall accuracy and F1",
+             rf"\text{{Acc}} = \frac{{TP + TN}}{{n}} = {accuracy:.4f}, \quad "
+             rf"F_1 = {f1:.4f}"),
+        step(6, "Likelihood ratios",
+             rf"LR^+ = \frac{{\text{{Sens}}}}{{1 - \text{{Spec}}}} = {lr_pos:.4f}, \quad "
+             rf"LR^- = \frac{{1 - \text{{Sens}}}}{{\text{{Spec}}}} = {lr_neg:.4f}"),
+    ]
     return result("sensitivity_specificity", "Sensitivity & Specificity Analysis", blocks,
-                  dataset_id=dataset_id, syntax=syntax)
+                  dataset_id=dataset_id, syntax=syntax, steps=steps)
 
 
 def roc_curve(df, dataset_id, dv, score, alpha: float = 0.05, **_):
@@ -330,8 +389,24 @@ def roc_curve(df, dataset_id, dv, score, alpha: float = 0.05, **_):
     blocks.append(figure("ROC curve", fig))
 
     syntax = f"ROC {dv} BY {score} /PLOT=CURVE."
+    steps = [
+        step(1, "Define the ROC axes",
+             r"\text{TPR} = \frac{TP}{TP + FN}, \quad "
+             r"\text{FPR} = \frac{FP}{FP + TN}"),
+        step(2, "Sweep classification thresholds",
+             subresult=f"Outcome '{dv}' predicted by score '{score}'; "
+                       f"n = {len(sub)}, events = {int(y_true.sum())}."),
+        step(3, "Area under the curve",
+             rf"AUC = \int_0^1 \text{{TPR}}(\text{{FPR}})\, d(\text{{FPR}}) = {roc_auc:.4f}"),
+        step(4, "Interpretation",
+             subresult=(f"Excellent discrimination (AUC = {roc_auc:.3f})."
+                        if roc_auc > 0.8 else
+                        f"Acceptable discrimination (AUC = {roc_auc:.3f})."
+                        if roc_auc > 0.7 else
+                        f"Poor discrimination (AUC = {roc_auc:.3f}).")),
+    ]
     return result("roc_curve", "ROC Curve Analysis", blocks,
-                  dataset_id=dataset_id, syntax=syntax)
+                  dataset_id=dataset_id, syntax=syntax, steps=steps)
 
 
 def likelihood_ratio(df, dataset_id, col1, col2, alpha: float = 0.05, **_):
@@ -363,8 +438,22 @@ def likelihood_ratio(df, dataset_id, col1, col2, alpha: float = 0.05, **_):
         blocks.append(info("Modest diagnostic value; neither LR threshold met."))
 
     syntax = f"CROSSTABS /TABLES={col1} BY {col2} /STATISTICS=LR."
+    steps = [
+        step(1, "Define the diagnostic accuracy measures",
+             subresult=f"Sens = TP/(TP+FN), Spec = TN/(TN+FP); positive = '{l2[1]}'."),
+        step(2, "Sensitivity",
+             rf"\text{{Sens}} = \frac{{TP}}{{TP+FN}} = \frac{{{int(tp)}}}{{{int(tp + fn)}}} = {sens:.4f}"),
+        step(3, "Specificity",
+             rf"\text{{Spec}} = \frac{{TN}}{{TN+FP}} = \frac{{{int(tn)}}}{{{int(tn + fp)}}} = {spec:.4f}"),
+        step(4, "Positive likelihood ratio",
+             rf"LR^+ = \frac{{\text{{Sens}}}}{{1-\text{{Spec}}}} = {lr_pos:.4f}"),
+        step(5, "Negative likelihood ratio",
+             rf"LR^- = \frac{{1-\text{{Sens}}}}{{\text{{Spec}}}} = {lr_neg:.4f}"),
+        step(6, "Interpretation",
+             r"LR^+ > 10 \text{ and } LR^- < 0.1 \text{ together indicate a strong test.}"),
+    ]
     return result("likelihood_ratio", "Likelihood Ratio Analysis", blocks,
-                  dataset_id=dataset_id, syntax=syntax)
+                  dataset_id=dataset_id, syntax=syntax, steps=steps)
 
 
 # =========================
@@ -423,8 +512,29 @@ def runs_test(df, dataset_id, dv, alpha: float = 0.05, **_):
     blocks.append(figure("Sequence plot", fig))
 
     syntax = f"NPAR TESTS /RUNS (MEDIAN)={dv}."
+    steps = [
+        step(1, "State the hypotheses",
+             r"H_0: \text{the sequence is random} \quad \text{vs} \quad H_1: \text{the sequence is not random}"),
+        step(2, "Split the sequence at the median",
+             subresult=f"above median: {n1}; below/equal median: {n2}; median = {median:.4f}"),
+        step(3, "Count the observed runs",
+             rf"R = {runs}"),
+        step(4, "Expected number of runs and its variance",
+             rf"E[R] = 1 + \frac{{2 n_1 n_2}}{{n}} = {expected:.4f}, \quad "
+             rf"\mathrm{{Var}}(R) = \frac{{2 n_1 n_2 (2 n_1 n_2 - n)}}{{n^2 (n - 1)}} = {var:.4f}"),
+        step(5, "Compute the z-statistic",
+             rf"z = \frac{{R - E[R]}}{{\sqrt{{\mathrm{{Var}}(R)}}}} = {z:.4f}"),
+        step(6, "Find the p-value",
+             rf"p = 2\,(1 - \Phi(|{z:.4f}|)) = {p:.6f}"),
+    ]
+    if p < alpha:
+        steps.append(step(7, "Decision",
+                          rf"p = {p:.6f} < \alpha = {alpha} \rightarrow \text{{reject }} H_0."))
+    else:
+        steps.append(step(7, "Decision",
+                          rf"p = {p:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0."))
     return result("runs_test", "Runs Test for Randomness", blocks,
-                  dataset_id=dataset_id, syntax=syntax)
+                  dataset_id=dataset_id, syntax=syntax, steps=steps)
 
 
 # =========================
@@ -495,7 +605,23 @@ def pca_analysis(df, dataset_id=None, variables=None, n_components=5, **_):
         f"(eigenvalue > 1). Total variance explained: {cum_var[-1]*100:.1f}%."
     ))
 
-    return result("pca", "PCA", blocks, dataset_id=dataset_id)
+    steps = [
+        step(1, "Standardize the variables",
+             r"z_{ij} = \frac{x_{ij} - \bar{x}_j}{s_j}"),
+        step(2, "Retain principal components",
+             subresult=f"{n_comp} component(s) extracted from {p} variables ({n} observations)."),
+        step(3, "Eigenvalues and variance explained",
+             rf"\lambda_1 = {eigvals[0]:.4f}, \quad \text{{PC1 explains }} {var_ratio[0]*100:.1f}\%"),
+        step(4, "Cumulative variance explained",
+             rf"\text{{Cumulative}} = {cum_var[-1]*100:.1f}\%"),
+        step(5, "Kaiser criterion",
+             rf"\lambda > 1 \Rightarrow {n_keep} \text{{ component(s) retained}}"),
+    ]
+    if n_keep >= 1:
+        steps.append(step(6, "Conclusion",
+                          rf"\text{{{n_keep} component(s); cumulative variance explained }} "
+                          rf"{cum_var[-1]*100:.1f}\%."))
+    return result("pca", "PCA", blocks, dataset_id=dataset_id, steps=steps)
 
 
 # =========================
@@ -581,7 +707,23 @@ def cluster_analysis(df, dataset_id=None, variables=None, k=3, **_):
 
     blocks.append(success(f"Clustering complete. {k} clusters identified."))
 
-    return result("cluster", "Cluster Analysis", blocks, dataset_id=dataset_id)
+    steps = [
+        step(1, "Standardize the variables",
+             r"z_{ij} = \frac{x_{ij} - \bar{x}_j}{s_j}"),
+        step(2, "Choose the number of clusters",
+             subresult=f"k = {k} clusters, {n} observations, {X.shape[1]} variables."),
+        step(3, "Minimize the within-cluster sum of squares",
+             rf"SS_{{within}} = \sum_{{i=1}}^{{k}} \sum_{{x \in C_i}} "
+             rf"\|x - \mu_i\|^2 = {inertia:.2f}"),
+        step(4, "Cluster sizes and within SS", table={
+            "columns": ["Cluster", "Size", "Within SS"],
+            "data": [[f"Cluster {i+1}", f"{s}", f"{w:.2f}"]
+                     for i, (s, w) in enumerate(zip(sizes, within_ss))],
+        }),
+        step(5, "Conclusion",
+             rf"k = {k} \text{{ clusters identified with total within SS }} {inertia:.2f}."),
+    ]
+    return result("cluster", "Cluster Analysis", blocks, dataset_id=dataset_id, steps=steps)
 
 
 # =========================

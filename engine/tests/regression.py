@@ -13,7 +13,7 @@ from scipy import stats as sps
 from scipy.optimize import brentq, minimize_scalar
 from scipy.special import expit
 
-from results import figure, format_p_value, info, result, success, table, warning
+from results import figure, format_p_value, info, result, step, success, table, warning
 
 
 def _two_numeric(df, x_col, y_col):
@@ -76,8 +76,25 @@ def pearson_correlation(df, dataset_id, x_col, y_col, alpha: float = 0.05, **_):
                          _scatter_with_line(x, y, (x_col, y_col),
                                             f"r = {r:.3f}, n = {n}")))
     syntax = f"CORRELATIONS /VARIABLES={x_col} {y_col} /PRINT=TWOTAIL NOSIG."
+    steps = [
+        step(1, "State the hypotheses",
+             r"H_0: \rho = 0 \quad \text{vs} \quad H_1: \rho \neq 0"),
+        step(2, "Compute the Pearson correlation coefficient",
+             rf"r = \frac{{\sum (x_i - \bar{{x}})(y_i - \bar{{y}})}}"
+             rf"{{\sqrt{{\sum (x_i - \bar{{x}})^2 \sum (y_i - \bar{{y}})^2}}}} = {r:.4f}"),
+        step(3, "Coefficient of determination",
+             rf"R^2 = r^2 = ({r:.4f})^2 = {r**2:.4f}"),
+        step(4, "Find the p-value",
+             rf"p = {p:.6f}"),
+    ]
+    if p < alpha:
+        steps.append(step(5, "Decision",
+                          rf"p = {p:.6f} < \alpha = {alpha} \rightarrow \text{{reject }} H_0."))
+    else:
+        steps.append(step(5, "Decision",
+                          rf"p = {p:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0."))
     return result("pearson_correlation", "Pearson Correlation", blocks,
-                  dataset_id=dataset_id, syntax=syntax)
+                  dataset_id=dataset_id, syntax=syntax, steps=steps)
 
 
 def spearman_correlation(df, dataset_id, x_col, y_col, alpha: float = 0.05, **_):
@@ -112,8 +129,26 @@ def spearman_correlation(df, dataset_id, x_col, y_col, alpha: float = 0.05, **_)
     blocks.append(figure("Scatter", fig))
 
     syntax = f"NONPAR CORR /VARIABLES={x_col} {y_col} /PRINT=SPEARMAN TWOTAIL."
+    steps = [
+        step(1, "State the hypotheses",
+             r"H_0: \rho_s = 0 \quad \text{vs} \quad H_1: \rho_s \neq 0"),
+        step(2, "Convert both variables to ranks",
+             subresult=f"n = {len(x)} observations ranked independently."),
+        step(3, "Compute Spearman's rank correlation",
+             rf"\rho_s = 1 - \frac{{6 \sum d_i^2}}{{n(n^2 - 1)}} = {rho:.4f}"),
+        step(4, "Comparison with Pearson's r",
+             rf"r = {r_pearson:.4f}, \quad \rho_s = {rho:.4f}"),
+        step(5, "Find the p-value",
+             rf"p = {p:.6f}"),
+    ]
+    if p < alpha:
+        steps.append(step(6, "Decision",
+                          rf"p = {p:.6f} < \alpha = {alpha} \rightarrow \text{{reject }} H_0."))
+    else:
+        steps.append(step(6, "Decision",
+                          rf"p = {p:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0."))
     return result("spearman_correlation", "Spearman Rank Correlation", blocks,
-                  dataset_id=dataset_id, syntax=syntax)
+                  dataset_id=dataset_id, syntax=syntax, steps=steps)
 
 
 def kendall_tau_b(df, dataset_id, x_col, y_col, alpha: float = 0.05, **_):
@@ -157,8 +192,26 @@ def kendall_tau_b(df, dataset_id, x_col, y_col, alpha: float = 0.05, **_):
     blocks.append(figure("Scatter", fig))
 
     syntax = f"NONPAR CORR /VARIABLES={x_col} {y_col} /PRINT=KENDALL TWOTAIL."
+    steps = [
+        step(1, "State the hypotheses",
+             r"H_0: \tau = 0 \quad \text{vs} \quad H_1: \tau \neq 0"),
+        step(2, "Count concordant and discordant pairs",
+             subresult=f"n = {len(x)} observations."),
+        step(3, "Compute Kendall's tau-b",
+             rf"\tau_b = \frac{{C - D}}{{\sqrt{{(n_0 - n_1)(n_0 - n_2)}}}} = {tau:.4f}"),
+        step(4, "Comparison with other measures",
+             rf"r = {r_pearson:.4f}, \quad \rho = {rho:.4f}, \quad \tau_b = {tau:.4f}"),
+        step(5, "Find the p-value",
+             rf"p = {p:.6f}"),
+    ]
+    if p < alpha:
+        steps.append(step(6, "Decision",
+                          rf"p = {p:.6f} < \alpha = {alpha} \rightarrow \text{{reject }} H_0."))
+    else:
+        steps.append(step(6, "Decision",
+                          rf"p = {p:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0."))
     return result("kendall_tau_b", "Kendall's Tau-b", blocks,
-                  dataset_id=dataset_id, syntax=syntax)
+                  dataset_id=dataset_id, syntax=syntax, steps=steps)
 
 
 def point_biserial(df, dataset_id, dv, group, alpha: float = 0.05, **_):
@@ -224,8 +277,28 @@ def point_biserial(df, dataset_id, dv, group, alpha: float = 0.05, **_):
     blocks.append(figure("Boxplots", fig))
 
     syntax = f"CORRELATIONS /VARIABLES={dv} WITH {group} /PRINT=TWOTAIL."
+    steps = [
+        step(1, "State the hypotheses",
+             r"H_0: r_{pb} = 0 \quad \text{vs} \quad H_1: r_{pb} \neq 0"),
+        step(2, "Group means",
+             subresult=f"{levels[0]}: {np.mean(g0):.4f}; {levels[1]}: {np.mean(g1):.4f}"),
+        step(3, "Compute the point-biserial correlation",
+             rf"r_{{pb}} = \frac{{\bar{{x}}_1 - \bar{{x}}_0}}{{s_y}} \sqrt{{p(1-p)}} = {r_pb:.4f}"),
+        step(4, "Variance explained",
+             rf"R^2 = r_{{pb}}^2 = {r_pb**2:.4f}"),
+        step(5, "Equivalence to the independent t-test",
+             rf"t = {t_ind:.4f}, \quad p = {p_ind:.6f}"),
+        step(6, "Find the p-value",
+             rf"p = {p:.6f}"),
+    ]
+    if p < alpha:
+        steps.append(step(7, "Decision",
+                          rf"p = {p:.6f} < \alpha = {alpha} \rightarrow \text{{reject }} H_0."))
+    else:
+        steps.append(step(7, "Decision",
+                          rf"p = {p:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0."))
     return result("point_biserial", "Point-Biserial Correlation", blocks,
-                  dataset_id=dataset_id, syntax=syntax)
+                  dataset_id=dataset_id, syntax=syntax, steps=steps)
 
 
 def _require_binary(y, name):
@@ -329,8 +402,30 @@ def logistic_regression(df, dataset_id, dv, predictor, alpha: float = 0.05, **_)
     blocks.append(figure("Sigmoid fit", fig))
 
     syntax = f"LOGISTIC REGRESSION VARIABLES {dv} WITH {predictor}."
+    steps = [
+        step(1, "State the hypotheses",
+             r"H_0: \beta_1 = 0 \quad \text{vs} \quad H_1: \beta_1 \neq 0"),
+        step(2, "Model the log-odds",
+             rf"\ln\!\left(\frac{{p}}{{1-p}}\right) = \beta_0 + \beta_1 x"
+             rf" = {intercept:.4f} + ({coef:.4f})x"),
+        step(3, "Wald standard error and z-statistic",
+             rf"SE(\beta_1) = {se_coef:.4f}, \quad "
+             rf"z = \frac{{{coef:.4f}}}{{{se_coef:.4f}}} = {z_wald:.4f}"),
+        step(4, "Odds ratio",
+             rf"OR = e^{{\beta_1}} = e^{{{coef:.4f}}} = {np.exp(coef):.4f}"),
+        step(5, "Find the p-value",
+             rf"p = {p_wald:.6f}"),
+        step(6, "McFadden pseudo-R\u00b2",
+             rf"R^2_{{McFadden}} = 1 - \frac{{LL_{{model}}}}{{LL_{{null}}}} = {pseudo_r2:.4f}"),
+    ]
+    if np.isfinite(p_wald) and p_wald < alpha:
+        steps.append(step(7, "Decision",
+                          rf"p = {p_wald:.6f} < \alpha = {alpha} \rightarrow \text{{reject }} H_0."))
+    else:
+        steps.append(step(7, "Decision",
+                          rf"p = {p_wald:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0."))
     return result("logistic_regression", "Logistic Regression", blocks,
-                  dataset_id=dataset_id, syntax=syntax)
+                  dataset_id=dataset_id, syntax=syntax, steps=steps)
 
 
 def simple_linear_regression(df, dataset_id, dv, predictor, alpha: float = 0.05, **_):
@@ -400,8 +495,31 @@ def simple_linear_regression(df, dataset_id, dv, predictor, alpha: float = 0.05,
     blocks.append(figure("Residual plot", fig2))
 
     syntax = f"REGRESSION /VARIABLES={dv} /DEPENDENT={predictor} /STATISTICS COEFF R ANOVA."
+    t_slope = slope / se_slope if se_slope > 0 else np.nan
+    steps = [
+        step(1, "State the hypotheses",
+             r"H_0: \beta_1 = 0 \quad \text{vs} \quad H_1: \beta_1 \neq 0"),
+        step(2, "Estimated regression equation",
+             rf"\hat{{y}} = {intercept:.4f} + ({slope:.4f})x"),
+        step(3, "Standard error of the slope",
+             rf"SE(\beta_1) = {se_slope:.4f}"),
+        step(4, "t-statistic for the slope",
+             rf"t = \frac{{\beta_1}}{{SE(\beta_1)}} = \frac{{{slope:.4f}}}{{{se_slope:.4f}}} = {t_slope:.4f}"),
+        step(5, "Degrees of freedom",
+             rf"df = n - 2 = {n} - 2 = {n - 2}"),
+        step(6, "Find the p-value",
+             rf"p = {p:.6f}"),
+    ]
+    if p < alpha:
+        steps.append(step(7, "Decision",
+                          rf"p = {p:.6f} < \alpha = {alpha} \rightarrow \text{{reject }} H_0."))
+    else:
+        steps.append(step(7, "Decision",
+                          rf"p = {p:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0."))
+    steps.append(step(8, "Coefficient of determination",
+                      rf"R^2 = {r2:.4f}"))
     return result("simple_linear_regression", "Simple Linear Regression", blocks,
-                  dataset_id=dataset_id, syntax=syntax)
+                  dataset_id=dataset_id, syntax=syntax, steps=steps)
 
 
 def multiple_linear_regression(df, dataset_id, dv, predictors, alpha: float = 0.05, **_):
@@ -459,8 +577,39 @@ def multiple_linear_regression(df, dataset_id, dv, predictors, alpha: float = 0.
 
     syntax = (f"REGRESSION /VARIABLES={dv} /DEPENDENT={' '.join(predictors)} "
               f"/STATISTICS COEFF R ANOVA.")
+    eq_terms = " + ".join(
+        f"({model.params[i + 1]:.4f}){p}" for i, p in enumerate(predictors))
+    steps = [
+        step(1, "State the hypotheses",
+             r"H_0: \beta_1 = \cdots = \beta_k = 0 \quad \text{vs} \quad "
+             r"H_1: \text{at least one } \beta_j \neq 0"),
+        step(2, "Estimated regression equation",
+             subresult=f"\u0177 = {model.params[0]:.4f} + {eq_terms}"),
+        step(3, "Coefficient tests", table={
+            "columns": ["Term", "Estimate", "SE", "t", "p"],
+            "data": [
+                [("Intercept (\u03b2\u2080)" if name == "const" else name),
+                 f"{model.params[i]:.4f}", f"{model.bse[i]:.4f}",
+                 f"{model.tvalues[i]:.4f}", f"{model.pvalues[i]:.6f}"]
+                for i, name in enumerate(["const", *predictors])
+            ],
+        }),
+        step(4, "Overall F-statistic",
+             rf"F = \frac{{MS_{{reg}}}}{{MS_{{res}}}} = {model.fvalue:.4f}, \quad "
+             rf"p = {model.f_pvalue:.6f}"),
+        step(5, "Coefficient of determination",
+             rf"R^2 = {model.rsquared:.4f}, \quad R^2_{{adj}} = {model.rsquared_adj:.4f}"),
+    ]
+    if model.f_pvalue < alpha:
+        steps.append(step(6, "Decision",
+                          rf"F\ p = {model.f_pvalue:.6f} < \alpha = {alpha} "
+                          rf"\rightarrow \text{{reject }} H_0."))
+    else:
+        steps.append(step(6, "Decision",
+                          rf"F\ p = {model.f_pvalue:.6f} \geq \alpha = {alpha} "
+                          rf"\rightarrow \text{{fail to reject }} H_0."))
     return result("multiple_linear_regression", "Multiple Linear Regression", blocks,
-                  dataset_id=dataset_id, syntax=syntax)
+                  dataset_id=dataset_id, syntax=syntax, steps=steps)
 
 
 def multinomial_logistic(df, dataset_id, dv, predictor, alpha: float = 0.05, **_):
@@ -506,8 +655,28 @@ def multinomial_logistic(df, dataset_id, dv, predictor, alpha: float = 0.05, **_
     blocks.append(figure("Predicted class probabilities", fig))
 
     syntax = f"NOMREG {dv} WITH {predictor}."
+    steps = [
+        step(1, "State the hypotheses",
+             r"H_0: \beta_j = 0 \text{ for all categories} \quad \text{vs} \quad "
+             r"H_1: \text{at least one } \beta_j \neq 0"),
+        step(2, "Softmax model",
+             r"P(Y = c \mid x) = \frac{e^{\beta_{0c} + \beta_{1c} x}}"
+             r"{\sum_{k} e^{\beta_{0k} + \beta_{1k} x}}"),
+        step(3, "Estimated coefficients", table={
+            "columns": ["Category", f"\u03b2\u2081 ({predictor})", "Intercept", "exp(\u03b2\u2081)"],
+            "data": [
+                [str(cat), f"{model.coef_[i][0]:.4f}", f"{model.intercept_[i]:.4f}",
+                 f"{np.exp(model.coef_[i][0]):.4f}"]
+                for i, cat in enumerate(model.classes_)
+            ],
+        }),
+        step(4, "Interpretation",
+             subresult="exp(\u03b2\u2081) is the multiplicative change in the odds of "
+                       "each category versus the reference class per unit increase in "
+                       "the predictor."),
+    ]
     return result("multinomial_logistic", "Multinomial Logistic Regression", blocks,
-                  dataset_id=dataset_id, syntax=syntax)
+                  dataset_id=dataset_id, syntax=syntax, steps=steps)
 
 
 def ordinal_logistic(df, dataset_id, dv, predictor, alpha: float = 0.05, **_):
@@ -550,8 +719,30 @@ def ordinal_logistic(df, dataset_id, dv, predictor, alpha: float = 0.05, **_):
     blocks.append(figure("Cumulative probability curves", fig))
 
     syntax = f"PLUM {dv} WITH {predictor} /LINK=LOGIT."
+    p_beta = res.pvalues.get("x", np.nan)
+    se_beta = res.bse.get("x", np.nan)
+    steps = [
+        step(1, "State the hypotheses",
+             r"H_0: \beta = 0 \quad \text{vs} \quad H_1: \beta \neq 0"),
+        step(2, "Proportional-odds (cumulative logit) model",
+             r"\text{logit}\,P(Y \leq j) = \theta_j - \beta x"),
+        step(3, "Coefficient and standard error",
+             rf"\beta = {beta:.4f}, \quad SE(\beta) = {se_beta:.4f}"),
+        step(4, "Odds ratio",
+             rf"OR = e^{{\beta}} = e^{{{beta:.4f}}} = {np.exp(beta):.4f}"),
+        step(5, "Find the p-value",
+             rf"p = {p_beta:.6f}"),
+        step(6, "Log-likelihood",
+             rf"LL = {res.llf:.4f}"),
+    ]
+    if np.isfinite(p_beta) and p_beta < alpha:
+        steps.append(step(7, "Decision",
+                          rf"p = {p_beta:.6f} < \alpha = {alpha} \rightarrow \text{{reject }} H_0."))
+    else:
+        steps.append(step(7, "Decision",
+                          rf"p = {p_beta:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0."))
     return result("ordinal_logistic", "Ordinal Logistic Regression", blocks,
-                  dataset_id=dataset_id, syntax=syntax)
+                  dataset_id=dataset_id, syntax=syntax, steps=steps)
 
 
 def poisson_regression(df, dataset_id, dv, predictor, alpha: float = 0.05, **_):
@@ -601,8 +792,31 @@ def poisson_regression(df, dataset_id, dv, predictor, alpha: float = 0.05, **_):
     blocks.append(figure("Observed vs fitted counts", fig))
 
     syntax = f"GENLIN {dv} WITH {predictor} /DISTRIBUTION=POISSON LINK=LOG."
+    steps = [
+        step(1, "State the hypotheses",
+             r"H_0: \beta_1 = 0 \quad \text{vs} \quad H_1: \beta_1 \neq 0"),
+        step(2, "Log-linear model",
+             rf"\ln(\lambda) = \beta_0 + \beta_1 x = {beta0:.4f} + ({beta1:.4f})x"),
+        step(3, "Coefficient and standard error",
+             rf"\beta_1 = {beta1:.4f}, \quad SE(\beta_1) = {model.bse[1]:.4f}"),
+        step(4, "Rate ratio",
+             rf"RR = e^{{\beta_1}} = e^{{{beta1:.4f}}} = {np.exp(beta1):.4f}"),
+        step(5, "Wald z-statistic",
+             rf"z = \frac{{\beta_1}}{{SE(\beta_1)}} = "
+             rf"\frac{{{beta1:.4f}}}{{{model.bse[1]:.4f}}} = {model.tvalues[1]:.4f}"),
+        step(6, "Find the p-value",
+             rf"p = {model.pvalues[1]:.6f}"),
+    ]
+    if model.pvalues[1] < alpha:
+        steps.append(step(7, "Decision",
+                          rf"p = {model.pvalues[1]:.6f} < \alpha = {alpha} "
+                          rf"\rightarrow \text{{reject }} H_0."))
+    else:
+        steps.append(step(7, "Decision",
+                          rf"p = {model.pvalues[1]:.6f} \geq \alpha = {alpha} "
+                          rf"\rightarrow \text{{fail to reject }} H_0."))
     return result("poisson_regression", "Poisson Regression", blocks,
-                  dataset_id=dataset_id, syntax=syntax)
+                  dataset_id=dataset_id, syntax=syntax, steps=steps)
 
 
 def negative_binomial_regression(df, dataset_id, dv, predictor,
@@ -656,8 +870,33 @@ def negative_binomial_regression(df, dataset_id, dv, predictor,
 
     syntax = (f"GENLIN {dv} WITH {predictor} "
               f"/DISTRIBUTION=NEGBIN LINK=LOG.")
+    steps = [
+        step(1, "State the hypotheses",
+             r"H_0: \beta_1 = 0 \quad \text{vs} \quad H_1: \beta_1 \neq 0"),
+        step(2, "Log-linear model",
+             rf"\ln(\mu) = \beta_0 + \beta_1 x = {beta0:.4f} + ({beta1:.4f})x"),
+        step(3, "Coefficient and standard error",
+             rf"\beta_1 = {beta1:.4f}, \quad SE(\beta_1) = {model.bse[1]:.4f}"),
+        step(4, "Rate ratio",
+             rf"RR = e^{{\beta_1}} = e^{{{beta1:.4f}}} = {np.exp(beta1):.4f}"),
+        step(5, "Wald z-statistic",
+             rf"z = \frac{{\beta_1}}{{SE(\beta_1)}} = "
+             rf"\frac{{{beta1:.4f}}}{{{model.bse[1]:.4f}}} = {model.tvalues[1]:.4f}"),
+        step(6, "Find the p-value",
+             rf"p = {model.pvalues[1]:.6f}"),
+        step(7, "Dispersion parameter",
+             rf"\alpha = {alpha_disp:.4f}, \quad Var(Y) = \mu + \alpha \mu^2"),
+    ]
+    if model.pvalues[1] < alpha:
+        steps.append(step(8, "Decision",
+                          rf"p = {model.pvalues[1]:.6f} < \alpha = {alpha} "
+                          rf"\rightarrow \text{{reject }} H_0."))
+    else:
+        steps.append(step(8, "Decision",
+                          rf"p = {model.pvalues[1]:.6f} \geq \alpha = {alpha} "
+                          rf"\rightarrow \text{{fail to reject }} H_0."))
     return result("negative_binomial_regression", "Negative Binomial Regression", blocks,
-                  dataset_id=dataset_id, syntax=syntax)
+                  dataset_id=dataset_id, syntax=syntax, steps=steps)
 
 
 def cox_regression(df, dataset_id, time_col, event_col, predictor,
@@ -722,8 +961,26 @@ def cox_regression(df, dataset_id, time_col, event_col, predictor,
     blocks.append(figure("Survival curves", fig))
 
     syntax = f"COXREG {time_col} /STATUS={event_col}(1) /METHOD=ENTER {predictor}."
+    steps = [
+        step(1, "State the hypotheses",
+             r"H_0: \beta = 0 \quad \text{vs} \quad H_1: \beta \neq 0"),
+        step(2, "Partial-likelihood estimate of the coefficient",
+             rf"\hat{{\beta}} = {beta:.4f}"),
+        step(3, "Hazard ratio",
+             rf"HR = e^{{\hat{{\beta}}}} = e^{{{beta:.4f}}} = {hr:.4f}"),
+        step(4, "Likelihood-ratio statistic",
+             rf"LR\ \chi^2 = 2\,(\ell(0) - \ell(\hat{{\beta}})) = {lr_stat:.4f}, \quad df = 1"),
+        step(5, "Find the p-value",
+             rf"p = {p:.6f}"),
+    ]
+    if p < alpha:
+        steps.append(step(6, "Decision",
+                          rf"p = {p:.6f} < \alpha = {alpha} \rightarrow \text{{reject }} H_0."))
+    else:
+        steps.append(step(6, "Decision",
+                          rf"p = {p:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0."))
     return result("cox_regression", "Cox Proportional Hazards Regression", blocks,
-                  dataset_id=dataset_id, syntax=syntax)
+                  dataset_id=dataset_id, syntax=syntax, steps=steps)
 
 
 def hosmer_lemeshow(df, dataset_id, dv, predictors, alpha: float = 0.05, **_):

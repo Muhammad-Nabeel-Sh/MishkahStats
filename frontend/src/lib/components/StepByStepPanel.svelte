@@ -6,19 +6,34 @@
   import { stepsTestFor, buildStepsInputs } from "../solvedExamples/comp/registry";
   import type { ProduceResult } from "../solvedExamples/comp/types";
 
+  type SbsStep = {
+    num: number;
+    title: string;
+    formula?: string;
+    subresult?: string;
+    table?: { columns: string[]; data: unknown[][] };
+    csv_data?: string;
+    csv_filename?: string;
+  };
+
   let {
     datasetId,
     testId,
     params,
     hideWhenUnavailable = false,
+    steps = null,
   }: {
     datasetId: string;
     testId: string;
     params: Record<string, unknown>;
     hideWhenUnavailable?: boolean;
+    /** Engine-provided steps (from `result.steps`); when present no local compute runs. */
+    steps?: SbsStep[] | null;
   } = $props();
 
+  const engineSteps = $derived(steps && steps.length > 0 ? steps : null);
   const def = $derived(stepsTestFor(testId));
+  const available = $derived(!!engineSteps || !!def);
   const paramSig = $derived(JSON.stringify(params));
 
   let open = $state(false);
@@ -28,7 +43,7 @@
   let lastSig = $state("");
 
   async function compute() {
-    if (!def) return;
+    if (!def || engineSteps) return;
     loading = true;
     error = "";
     try {
@@ -50,14 +65,63 @@
   // Lazily compute on first expand, and recompute when the selection changes.
   $effect(() => {
     const sig = paramSig;
-    if (!open) return;
+    if (!open || engineSteps) return;
     if (sig === lastSig && result) return;
     lastSig = sig;
     compute();
   });
+
+  // Engine steps carry raw LaTeX; local solver steps already include delimiters.
+  function formulaText(f?: string): string {
+    if (!f) return "";
+    return f.includes("$") ? f : `$$${f}$$`;
+  }
 </script>
 
-{#if def}
+{#snippet stepCard(step: SbsStep)}
+  <div class="step">
+    <div class="step-header">
+      <span class="step-num">Step {step.num}:</span>
+      <span class="step-title"><InlineText text={step.title} /></span>
+    </div>
+    {#if step.formula}
+      <div class="step-formula"><RichText text={formulaText(step.formula)} /></div>
+    {/if}
+    {#if step.subresult}
+      <div class="step-subresult"><RichText text={step.subresult} /></div>
+    {/if}
+    {#if step.table}
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              {#each step.table.columns as col}<th>{col}</th>{/each}
+            </tr>
+          </thead>
+          <tbody>
+            {#each step.table.data as row}
+              <tr>{#each row as cell}<td>{cell}</td>{/each}</tr>
+            {/each}
+          </tbody>
+        </table>
+        {#if step.csv_data}
+          <button
+            class="csv-btn"
+            onclick={() =>
+              downloadCsv(
+                step.csv_data ?? "",
+                step.csv_filename ?? "table.csv",
+              )}
+          >
+            Download as CSV
+          </button>
+        {/if}
+      </div>
+    {/if}
+  </div>
+{/snippet}
+
+{#if available}
   <div class="sbs">
     <button
       class="sbs-toggle"
@@ -71,56 +135,18 @@
     {#if open}
       <div class="sbs-body">
         <p class="sbs-note">
-          Derived from the variables selected above — the same data as the
-          analysis.
+          {engineSteps
+            ? "Computed by the engine as part of this analysis."
+            : "Derived from the variables selected above — the same data as the analysis."}
         </p>
-        {#if loading}
+        {#if engineSteps}
+          {#each engineSteps as step}{@render stepCard(step)}{/each}
+        {:else if loading}
           <p class="sbs-note">Computing…</p>
         {:else if error}
           <div class="sec sec-error">{error}</div>
         {:else if result}
-          {#each result.steps as step}
-            <div class="step">
-              <div class="step-header">
-                <span class="step-num">Step {step.num}:</span>
-                <span class="step-title"><InlineText text={step.title} /></span>
-              </div>
-              {#if step.formula}
-                <div class="step-formula"><RichText text={step.formula} /></div>
-              {/if}
-              {#if step.subresult}
-                <div class="step-subresult"><RichText text={step.subresult} /></div>
-              {/if}
-              {#if step.table}
-                <div class="table-wrap">
-                  <table>
-                    <thead>
-                      <tr>
-                        {#each step.table.columns as col}<th>{col}</th>{/each}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {#each step.table.data as row}
-                        <tr>{#each row as cell}<td>{cell}</td>{/each}</tr>
-                      {/each}
-                    </tbody>
-                  </table>
-                  {#if step.csv_data}
-                    <button
-                      class="csv-btn"
-                      onclick={() =>
-                        downloadCsv(
-                          step.csv_data ?? "",
-                          step.csv_filename ?? "table.csv",
-                        )}
-                    >
-                      Download as CSV
-                    </button>
-                  {/if}
-                </div>
-              {/if}
-            </div>
-          {/each}
+          {#each result.steps as step}{@render stepCard(step)}{/each}
 
           {#if result.summary}
             <h4 class="sbs-summary-title">Summary of Results</h4>

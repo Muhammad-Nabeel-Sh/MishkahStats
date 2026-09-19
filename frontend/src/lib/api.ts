@@ -423,20 +423,17 @@ export async function calculate(
   return res.json();
 }
 
+export interface SolvedExampleStep {
+  header: string;
+  formula?: string;
+  subresult?: string;
+}
+
 export interface SolvedExampleResult {
-  steps: {
-    num: number;
-    title: string;
-    formula: string;
-    result?: string;
-    subresult?: string;
-    table?: { columns: string[]; data: (string | number)[][] };
-    csv_data?: string;
-    csv_filename?: string;
-  }[];
-  summary: { columns: string[]; data: (string | number)[][] };
-  csv_data?: string;
-  csv_filename?: string;
+  steps: SolvedExampleStep[];
+  summary: { metrics: string[]; values: (string | number)[] };
+  tables: { columns: string[]; data: (string | number)[][] }[];
+  csv_data?: { content: string; filename: string };
   error?: string;
 }
 

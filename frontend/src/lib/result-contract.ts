@@ -45,6 +45,10 @@ export interface AnalysisResult {
   blocks: Block[];
   syntax: string;
   citations: string[];
+  /**
+   * Optional step-by-step derivation of the analysis
+   */
+  steps?: Step[];
   [k: string]: unknown;
 }
 export interface Column {
@@ -54,5 +58,20 @@ export interface Column {
    * printf-style, e.g. '.3f'
    */
   format?: string;
+  [k: string]: unknown;
+}
+export interface Step {
+  num: number;
+  title: string;
+  /**
+   * raw LaTeX, wrapped by the frontend
+   */
+  formula?: string;
+  subresult?: string;
+  table?: {
+    columns: string[];
+    data: unknown[][];
+    [k: string]: unknown;
+  };
   [k: string]: unknown;
 }
