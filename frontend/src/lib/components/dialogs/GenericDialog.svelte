@@ -15,6 +15,7 @@
     VariableInfo,
   } from "../../types";
   import InlineText from "../InlineText.svelte";
+  import { summarySpecFor, summaryToResult } from "../../solvedExamples/comp/summarySpecs";
 
   let {
     test,
@@ -36,6 +37,11 @@
   let cancelled = $state(false);
   let varSearch = $state<Record<string, string>>({});
 
+  // MedCalc-style: tests that support summary input get a Data / Summary tab pair.
+  const summaryDef = $derived(summarySpecFor(test.id));
+  let tab = $state<"data" | "summary">("data");
+  let summaryValues = $state<Record<string, number>>({});
+
   // Preparation preview flow
   const isPrep = $derived(test.kind === "prep");
   const previewable = $derived(test.previewable ?? true);
@@ -49,6 +55,18 @@
     ...spec.levels,
     ...spec.options,
   ]);
+
+  $effect(() => {
+    const def = summaryDef;
+    tab = "data";
+    if (!def) {
+      summaryValues = {};
+      return;
+    }
+    const next: Record<string, number> = {};
+    for (const f of def.fields) next[f.key] = f.default;
+    summaryValues = next;
+  });
 
   $effect(() => {
     const id = datasetId;
@@ -319,6 +337,38 @@
   function cancelRun() {
     cancelled = true;
   }
+
+  // MedCalc-style summary run: computes locally with the shared step solvers and
+  // appends a result entry to the Output page (no engine/dataset involved).
+  function runSummary() {
+    const def = summaryDef;
+    if (!def) return;
+    error = "";
+    try {
+      const values: Record<string, number> = {};
+      for (const f of def.fields) {
+        const v = summaryValues[f.key];
+        values[f.key] = typeof v === "number" && Number.isFinite(v) ? v : Number(v);
+      }
+      const solved = def.compute(def.build(values));
+      const result = summaryToResult(test.name, def, values, solved);
+      runs.update((r) => [
+        ...r,
+        {
+          id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          ts: Date.now(),
+          title: result.title,
+          datasetId: "(summary statistics)",
+          testId: test.id,
+          params: values,
+          result,
+        },
+      ]);
+      currentPage.set("output");
+    } catch (e) {
+      error = String(e);
+    }
+  }
 </script>
 
 <div class="card">
@@ -327,6 +377,18 @@
     <div class="sec sec-error">{error}</div>
   {/if}
 
+  {#if summaryDef && !isPrep}
+    <div class="tabs">
+      <button class:active={tab === "data"} onclick={() => (tab = "data")}
+        >Dataset</button
+      >
+      <button class:active={tab === "summary"} onclick={() => (tab = "summary")}
+        >Summary statistics</button
+      >
+    </div>
+  {/if}
+
+  {#if !summaryDef || tab === "data"}
   <div class="dialog-grid">
     {#each allFields as f (f.name)}
       {#if f.kind === "number"}
@@ -461,8 +523,24 @@
       {/if}
     {/each}
   </div>
+  {:else}
+  <div class="dialog-grid">
+    {#each summaryDef?.fields ?? [] as f (f.key)}
+      <div>
+        <label for={`s-${f.key}`}>{f.label}</label>
+        <input
+          id={`s-${f.key}`}
+          type="number"
+          min={f.min}
+          step={f.step ?? "any"}
+          bind:value={summaryValues[f.key]}
+        />
+      </div>
+    {/each}
+  </div>
+  {/if}
 
-  {#if runHint && !running}
+  {#if runHint && !running && (!summaryDef || tab === "data")}
     <p class="hint run-hint">⚠ {runHint}</p>
   {/if}
 
@@ -528,21 +606,48 @@
           : "Apply to dataset"}
       </button>
     {:else}
-      <button onclick={run} disabled={running || !canRun()}>
-        {running
-          ? elapsed < 2
-            ? "Running…"
-            : `Running… ${elapsed}s`
-          : "Run analysis"}
-      </button>
-      {#if running}
-        <button class="secondary" onclick={cancelRun}>Cancel</button>
+      {#if summaryDef && tab === "summary"}
+        <button onclick={runSummary}>Run analysis (summary statistics)</button>
+      {:else}
+        <button onclick={run} disabled={running || !canRun()}>
+          {running
+            ? elapsed < 2
+              ? "Running…"
+              : `Running… ${elapsed}s`
+            : "Run analysis"}
+        </button>
+        {#if running}
+          <button class="secondary" onclick={cancelRun}>Cancel</button>
+        {/if}
       {/if}
     {/if}
   </div>
 </div>
 
 <style>
+  .tabs {
+    display: flex;
+    gap: 6px;
+    margin: 4px 0 14px;
+    border-bottom: 1px solid var(--border-soft);
+  }
+
+  .tabs button {
+    background: transparent;
+    border: none;
+    border-bottom: 2px solid transparent;
+    color: var(--muted);
+    padding: 6px 12px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .tabs button.active {
+    color: var(--text);
+    border-bottom-color: var(--accent);
+  }
+
   .dialog-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));

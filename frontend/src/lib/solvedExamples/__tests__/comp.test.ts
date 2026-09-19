@@ -63,6 +63,25 @@ import {
   computePredictionIntervalC,
   computeNonInferiorityC,
 } from "../comp/solvers10";
+import { computeCox, computeHotellingC, computePCAC } from "../comp/solvers11";
+import { computeMANOVAC } from "../comp/solvers12";
+import { computeSignTestOneSample, computeChiSquare2x2C, computeStuartMaxwellC } from "../comp/solvers15";
+import {
+  computeTabFrequency,
+  computeTabRelativeFrequency,
+  computeTabCumulativeFrequency,
+  computeTabProportion,
+  computeTabDistributionSummary,
+  computeTabCrosstab2x2,
+  computeTabCrosstabRxc,
+  computeTabOddsRatio,
+  computeTabEffectSizes,
+  computeTabOutliers,
+  computeTabRegressionCoefficients,
+  computeTabPivot,
+  computeTabMultipleTesting,
+  computeTabAnova,
+} from "../comp/steps/tabulation";
 import {
   computeFriedman,
   computeRMAnova,
@@ -632,5 +651,132 @@ describe("reliability / prediction (batch 10)", () => {
     });
     expect(r.steps.length).toBeGreaterThan(0);
     expect(r.summary).not.toBeNull();
+  });
+});
+
+describe("survival / multivariate (batch 11)", () => {
+  it("Cox regression runs on time/event/predictor", () => {
+    const t = Array.from({ length: 20 }, (_, i) => i + 1).join(",");
+    const e = Array.from({ length: 20 }, () => "1").join(",");
+    const x = Array.from({ length: 20 }, (_, i) => i + 1).join(",");
+    const r = computeCox({ time: t, event: e, x });
+    expect(r.steps.length).toBeGreaterThan(0);
+    expect(r.summary).not.toBeNull();
+  });
+
+  it("Hotelling's T² runs on a two-group matrix", () => {
+    const r = computeHotellingC({
+      rows: "1,2; 2,1; 3,4; 5,3; 6,5; 7,6",
+      group: "a,a,a,b,b,b",
+    });
+    expect(r.steps.length).toBeGreaterThan(0);
+  });
+
+  it("PCA runs on a variable matrix", () => {
+    const r = computePCAC({
+      rows: "1,2,3; 2,1,4; 3,4,2; 4,5,3; 5,3,6; 6,7,5",
+    });
+    expect(r.steps.length).toBeGreaterThan(0);
+    expect(r.summary).not.toBeNull();
+  });
+});
+
+describe("MANOVA / tabulation (batch 12)", () => {
+  it("MANOVA runs on a multi-group matrix", () => {
+    const r = computeMANOVAC({
+      rows: "1,2; 2,1; 5,6; 6,5; 9,9; 10,8",
+      group: "a,a,b,b,c,c",
+    });
+    expect(r.steps.length).toBeGreaterThan(0);
+    expect(r.summary).not.toBeNull();
+  });
+
+  it("frequency tables build histograms", () => {
+    const groups = "1,2,3,4,5,6,7,8,9,10";
+    expect(computeTabFrequency({ groups, nbins: "5" }).steps.length).toBeGreaterThan(0);
+    expect(computeTabRelativeFrequency({ groups, nbins: "5" }).steps.length).toBeGreaterThan(0);
+    expect(computeTabCumulativeFrequency({ groups, nbins: "5" }).steps.length).toBeGreaterThan(0);
+  });
+
+  it("proportion table counts categories", () => {
+    const r = computeTabProportion({ groups: "a,b,a,c,b,a" });
+    const first = r.steps[0].table?.data[0];
+    expect(first?.[0]).toBe("a");
+    expect(first?.[1]).toBe(3);
+  });
+});
+
+describe("tabulation (batch 13)", () => {
+  it("distribution summary runs", () => {
+    const r = computeTabDistributionSummary({ groups: "1,2,3,4,5,6,7,8,9,10", nbins: "5" });
+    expect(r.steps.length).toBeGreaterThan(0);
+  });
+
+  it("2×2 and R×C crosstabs run", () => {
+    expect(computeTabCrosstab2x2({ r1: "a,a,b,b", r2: "x,y,x,y" }).steps.length).toBeGreaterThan(0);
+    expect(computeTabCrosstabRxc({ r1: "a,a,b,b,c,c", r2: "x,y,x,y,x,y" }).steps.length).toBeGreaterThan(0);
+  });
+
+  it("odds ratio runs on a 2×2", () => {
+    const r = computeTabOddsRatio({
+      r1: "e,e,e,e,u,u,u,u",
+      r2: "d,n,d,n,d,n,d,n",
+    });
+    const or = r.summary!.data.find((d) => d[0] === "OR");
+    expect(or?.[1]).toBe("1.0000");
+  });
+});
+
+describe("tabulation (batch 14)", () => {
+  it("effect sizes run for two groups", () => {
+    const r = computeTabEffectSizes({
+      rows: "1,5; 2,6; 3,7; 5,9; 6,10; 7,11",
+      group: "a,a,a,b,b,b",
+    });
+    expect(r.steps.length).toBeGreaterThan(0);
+  });
+
+  it("outlier detection finds the extreme value", () => {
+    const r = computeTabOutliers({ groups: "1,2,3,4,5,100", method: "iqr", threshold: "1.5" });
+    const out = r.summary!.data.find((d) => d[0] === "Variable 1");
+    expect(out?.[3]).toBe(1);
+  });
+
+  it("regression coefficients run on y + predictors", () => {
+    const r = computeTabRegressionCoefficients({
+      y: "2,4,5,4,5,7,8,9",
+      rows: "1,0; 2,1; 3,0; 4,1; 5,0; 6,1; 7,0; 8,1",
+    });
+    expect(r.steps.length).toBeGreaterThan(0);
+    expect(r.summary).not.toBeNull();
+  });
+});
+
+describe("categorical / tabulation (batch 15)", () => {
+  it("one-sample sign test runs", () => {
+    const r = computeSignTestOneSample({ x: "1,2,3,4,5", theta: "3" });
+    const p = r.summary!.data.find((d) => d[0] === "p-value");
+    expect(p?.[1]).toBe("1.000000");
+  });
+
+  it("2×2 chi-square and Stuart-Maxwell run", () => {
+    expect(computeChiSquare2x2C({ r1: "a,a,b,b", r2: "x,y,x,y" }).steps.length).toBeGreaterThan(0);
+    expect(computeStuartMaxwellC({ r1: "a,a,b,b,c,c", r2: "a,b,b,c,c,a" }).steps.length).toBeGreaterThan(0);
+  });
+
+  it("pivot table aggregates", () => {
+    const r = computeTabPivot({ r1: "a,a,b,b", r2: "x,y,x,y", v: "1,2,3,4", aggfunc: "mean" });
+    expect(r.steps.length).toBeGreaterThan(0);
+  });
+
+  it("multiple-testing corrections and one-way ANOVA run", () => {
+    expect(
+      computeTabMultipleTesting({
+        rows: "1,5; 2,6; 3,7; 5,9; 6,10; 7,11",
+        group: "a,a,a,b,b,b",
+        corrections: "all",
+      }).steps.length,
+    ).toBeGreaterThan(0);
+    expect(computeTabAnova({ y: "1,2,3,5,6,7", group: "a,a,a,b,b,b" }).steps.length).toBeGreaterThan(0);
   });
 });

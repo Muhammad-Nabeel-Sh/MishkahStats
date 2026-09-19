@@ -10,7 +10,6 @@
   import TestCatalogPage from "./lib/components/TestCatalogPage.svelte";
   import DistributionsPage from "./lib/components/DistributionsPage.svelte";
   import CalculatorPage from "./lib/components/CalculatorPage.svelte";
-  import SolvedExamplesPage from "./lib/components/SolvedExamplesPage.svelte";
   import GlossaryPage from "./lib/components/GlossaryPage.svelte";
   import StudyDesignsPage from "./lib/components/StudyDesignsPage.svelte";
   import GraphBuilderPage from "./lib/components/GraphBuilderPage.svelte";
@@ -40,7 +39,6 @@
         items: [
           { id: "finder", label: "Test finder" },
           { id: "test_catalog", label: "Test Catalog" },
-          { id: "solved", label: "Step-by-Step" },
           { id: "glossary", label: "Glossary" },
           { id: "study_designs", label: "Study designs" },
         ],
@@ -70,8 +68,6 @@
       '<path d="M3 18c2 0 2-2 4-2s2 2 4 2 2-2 4-2 2 2 4 2"/><path d="M3 18v-4c2 0 2-2 4-2s2 2 4 2 2-2 4-2 2 2 4 2v4"/>',
     test_catalog:
       '<path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/>',
-    solved:
-      '<path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>',
     glossary:
       '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>',
     study_designs:
@@ -177,8 +173,6 @@
       <CalculatorPage />
     {:else if $currentPage === "distributions"}
       <DistributionsPage />
-    {:else if $currentPage === "solved"}
-      <SolvedExamplesPage />
     {:else if $currentPage === "glossary"}
       <GlossaryPage />
     {:else if $currentPage === "study_designs"}

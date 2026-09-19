@@ -49,12 +49,25 @@ function requireSample(x: number[], min: number, label: string): void {
 /* One-sample t-test                                                   */
 /* ------------------------------------------------------------------ */
 export function computeTtest(i: Record<string, string>): ProduceResult {
-  const vals = parseNums(i.x ?? "");
-  requireSample(vals, 2, "Sample");
-  const n = vals.length;
-  const xbar = mean(vals);
-  const s = sd(vals);
+  let n: number;
+  let xbar: number;
+  let s: number;
   const mu0 = Number(i.mu ?? 0);
+  const raw = (i.x ?? "").trim();
+  if (raw !== "") {
+    const vals = parseNums(raw);
+    requireSample(vals, 2, "Sample");
+    n = vals.length;
+    xbar = mean(vals);
+    s = sd(vals);
+  } else {
+    n = Number(i.n);
+    xbar = Number(i.xbar);
+    s = Number(i.s);
+    if (!(n >= 2) || !Number.isFinite(xbar) || !Number.isFinite(s)) {
+      throw new Error("Provide raw data or summary statistics (mean, SD, n).");
+    }
+  }
   const df = n - 1;
   const se = s / Math.sqrt(n);
   const t_stat = (xbar - mu0) / se;
@@ -97,10 +110,21 @@ export function computeTtest(i: Record<string, string>): ProduceResult {
 /* One-sample z-test                                                   */
 /* ------------------------------------------------------------------ */
 export function computeZtest(i: Record<string, string>): ProduceResult {
-  const vals = parseNums(i.x ?? "");
-  requireSample(vals, 2, "Sample");
-  const n = vals.length;
-  const xbar = mean(vals);
+  let n: number;
+  let xbar: number;
+  const raw = (i.x ?? "").trim();
+  if (raw !== "") {
+    const vals = parseNums(raw);
+    requireSample(vals, 2, "Sample");
+    n = vals.length;
+    xbar = mean(vals);
+  } else {
+    n = Number(i.n);
+    xbar = Number(i.xbar);
+    if (!(n >= 2) || !Number.isFinite(xbar)) {
+      throw new Error("Provide raw data or summary statistics (mean, n).");
+    }
+  }
   const mu0 = Number(i.mu ?? 0);
   const sigma = Number(i.sigma ?? 0);
   if (!(sigma > 0)) throw new Error("Known population SD (sigma) must be > 0.");
@@ -141,16 +165,25 @@ export function computeZtest(i: Record<string, string>): ProduceResult {
 /* Student's t-test (independent, pooled variance)                     */
 /* ------------------------------------------------------------------ */
 export function computeStudentsT(i: Record<string, string>): ProduceResult {
-  const v1 = parseNums(i.x1 ?? "");
-  const v2 = parseNums(i.x2 ?? "");
-  requireSample(v1, 3, "Group 1");
-  requireSample(v2, 3, "Group 2");
-  const n1 = v1.length;
-  const n2 = v2.length;
-  const mean1 = mean(v1);
-  const mean2 = mean(v2);
-  const s1 = sd(v1);
-  const s2 = sd(v2);
+  let n1: number, n2: number, mean1: number, mean2: number, s1: number, s2: number;
+  const raw1 = (i.x1 ?? "").trim();
+  const raw2 = (i.x2 ?? "").trim();
+  if (raw1 !== "" && raw2 !== "") {
+    const v1 = parseNums(raw1);
+    const v2 = parseNums(raw2);
+    requireSample(v1, 3, "Group 1");
+    requireSample(v2, 3, "Group 2");
+    n1 = v1.length; n2 = v2.length;
+    mean1 = mean(v1); mean2 = mean(v2);
+    s1 = sd(v1); s2 = sd(v2);
+  } else {
+    n1 = Number(i.n1); n2 = Number(i.n2);
+    mean1 = Number(i.m1); mean2 = Number(i.m2);
+    s1 = Number(i.s1); s2 = Number(i.s2);
+    if (!(n1 >= 2 && n2 >= 2) || [mean1, mean2, s1, s2].some((v) => !Number.isFinite(v))) {
+      throw new Error("Provide raw data or summary statistics (n, mean, SD per group).");
+    }
+  }
 
   const df = n1 + n2 - 2;
   const sp2 = ((n1 - 1) * s1 ** 2 + (n2 - 1) * s2 ** 2) / df;
@@ -195,16 +228,25 @@ export function computeStudentsT(i: Record<string, string>): ProduceResult {
 /* Welch's t-test                                                      */
 /* ------------------------------------------------------------------ */
 export function computeWelchT(i: Record<string, string>): ProduceResult {
-  const v1 = parseNums(i.x1 ?? "");
-  const v2 = parseNums(i.x2 ?? "");
-  requireSample(v1, 3, "Group 1");
-  requireSample(v2, 3, "Group 2");
-  const n1 = v1.length;
-  const n2 = v2.length;
-  const mean1 = mean(v1);
-  const mean2 = mean(v2);
-  const s1 = sd(v1);
-  const s2 = sd(v2);
+  let n1: number, n2: number, mean1: number, mean2: number, s1: number, s2: number;
+  const raw1 = (i.x1 ?? "").trim();
+  const raw2 = (i.x2 ?? "").trim();
+  if (raw1 !== "" && raw2 !== "") {
+    const v1 = parseNums(raw1);
+    const v2 = parseNums(raw2);
+    requireSample(v1, 3, "Group 1");
+    requireSample(v2, 3, "Group 2");
+    n1 = v1.length; n2 = v2.length;
+    mean1 = mean(v1); mean2 = mean(v2);
+    s1 = sd(v1); s2 = sd(v2);
+  } else {
+    n1 = Number(i.n1); n2 = Number(i.n2);
+    mean1 = Number(i.m1); mean2 = Number(i.m2);
+    s1 = Number(i.s1); s2 = Number(i.s2);
+    if (!(n1 >= 2 && n2 >= 2) || [mean1, mean2, s1, s2].some((v) => !Number.isFinite(v))) {
+      throw new Error("Provide raw data or summary statistics (n, mean, SD per group).");
+    }
+  }
 
   const se = Math.sqrt(s1 ** 2 / n1 + s2 ** 2 / n2);
   const t_stat = (mean1 - mean2) / se;
@@ -251,17 +293,34 @@ export function computeWelchT(i: Record<string, string>): ProduceResult {
 /* Paired t-test                                                       */
 /* ------------------------------------------------------------------ */
 export function computePairedT(i: Record<string, string>): ProduceResult {
-  const before = parseNums(i.x1 ?? "");
-  const after = parseNums(i.x2 ?? "");
-  requireSample(before, 2, "First variable");
-  requireSample(after, 2, "Second variable");
-  if (before.length !== after.length) {
-    throw new Error("Both variables must have the same number of observations.");
+  let n: number;
+  let d_bar: number;
+  let s_d: number;
+  let before: number[] = [];
+  let after: number[] = [];
+  let diffs: number[] = [];
+  const raw1 = (i.x1 ?? "").trim();
+  const raw2 = (i.x2 ?? "").trim();
+  if (raw1 !== "" && raw2 !== "") {
+    before = parseNums(raw1);
+    after = parseNums(raw2);
+    requireSample(before, 2, "First variable");
+    requireSample(after, 2, "Second variable");
+    if (before.length !== after.length) {
+      throw new Error("Both variables must have the same number of observations.");
+    }
+    diffs = after.map((a, k) => a - before[k]);
+    n = diffs.length;
+    d_bar = mean(diffs);
+    s_d = sd(diffs);
+  } else {
+    n = Number(i.n);
+    d_bar = Number(i.dbar);
+    s_d = Number(i.sd);
+    if (!(n >= 2) || !Number.isFinite(d_bar) || !Number.isFinite(s_d)) {
+      throw new Error("Provide raw data or summary statistics (mean difference, SD, n).");
+    }
   }
-  const diffs = after.map((a, k) => a - before[k]);
-  const n = diffs.length;
-  const d_bar = mean(diffs);
-  const s_d = sd(diffs);
 
   const se = s_d / Math.sqrt(n);
   const t_stat = d_bar / se;
@@ -270,9 +329,12 @@ export function computePairedT(i: Record<string, string>): ProduceResult {
   const d_z = d_bar / s_d;
   const alpha = 0.05;
 
-  const steps = [
+  const steps: ProduceResult["steps"] = [
     { num: 1, title: "State the hypotheses", formula: `$$H_0: \\mu_d = 0 \\quad \\text{vs} \\quad H_1: \\mu_d \\neq 0$$` },
-    {
+  ];
+
+  if (before.length > 0) {
+    steps.push({
       num: 2, title: "Compute differences",
       table: {
         columns: ["Pair", "Before", "After", "d = After − Before"],
@@ -280,7 +342,10 @@ export function computePairedT(i: Record<string, string>): ProduceResult {
       },
       csv_data: toCsv(["Pair", "Before", "After", "d"], before.map((b, k) => [k + 1, f(b, 2), f(after[k], 2), f(diffs[k], 2)])),
       csv_filename: "paired_diffs.csv",
-    },
+    });
+  }
+
+  steps.push(
     { num: 3, title: "Mean of differences", formula: `$$\\bar{d} = \\frac{\\sum d_i}{n} = ${fmt(d_bar)}$$` },
     { num: 3, title: "SD of differences", formula: `$$s_d = ${fmt(s_d)}$$` },
     { num: 4, title: "Compute the standard error", formula: `$$SE = \\frac{s_d}{\\sqrt{n}} = \\frac{${fmt(s_d)}}{\\sqrt{${n}}} = ${fmt(se)}$$` },
@@ -294,7 +359,7 @@ export function computePairedT(i: Record<string, string>): ProduceResult {
         : `$p = ${fmt6(p_value)} \\geq \\alpha = ${alpha} \\rightarrow \\text{fail to reject } H_0$. The mean difference is not significantly different from zero.`,
     },
     { num: 9, title: "Effect size (Cohen's d_z)", formula: `$$d_z = \\frac{\\bar{d}}{s_d} = \\frac{${fmt(d_bar)}}{${fmt(s_d)}} = ${fmt(d_z)}$$` },
-  ];
+  );
 
   const columns = ["Metric", "Value"];
   const data: (string | number)[][] = [

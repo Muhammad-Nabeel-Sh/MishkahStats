@@ -10,10 +10,12 @@
     datasetId,
     testId,
     params,
+    hideWhenUnavailable = false,
   }: {
     datasetId: string;
     testId: string;
     params: Record<string, unknown>;
+    hideWhenUnavailable?: boolean;
   } = $props();
 
   const def = $derived(stepsTestFor(testId));
@@ -141,7 +143,7 @@
       </div>
     {/if}
   </div>
-{:else}
+{:else if !hideWhenUnavailable}
   <p class="sbs-unavailable">
     Step-by-step is not yet available for this test.
   </p>

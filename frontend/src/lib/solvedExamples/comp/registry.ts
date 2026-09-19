@@ -52,6 +52,32 @@ import {
   computePredictionIntervalC,
   computeNonInferiorityC,
 } from "./solvers10";
+import { computeCox, computeHotellingC, computePCAC } from "./solvers11";
+import { computeMANOVAC } from "./solvers12";
+import { computeSignTestOneSample, computeChiSquare2x2C, computeStuartMaxwellC } from "./solvers15";
+import {
+  computeTabFrequency,
+  computeTabRelativeFrequency,
+  computeTabCumulativeFrequency,
+  computeTabProportion,
+  computeTabDistributionSummary,
+  computeTabCrosstab2x2,
+  computeTabCrosstabRxc,
+  computeTabOddsRatio,
+  computeTabEffectSizes,
+  computeTabOutliers,
+  computeTabRegressionCoefficients,
+  computeTabPivot,
+  computeTabMultipleTesting,
+  computeTabAnova,
+} from "./steps/tabulation";
+import {
+  computeTwoPropC,
+  computePermutationC,
+  computeCMHC,
+  computePermMANOVAC,
+  computeClusterC,
+} from "./solvers16";
 import {
   computeChiIndepC,
   computeFisherC,
@@ -93,6 +119,10 @@ export type StepsInputMode =
   | "wide-groups"
   | "matrix"
   | "matrix-labels"
+  | "matrix-group"
+  | "y-predictors"
+  | "per-column"
+  | "per-column-labels"
   | "mapped"
   | "diag";
 
@@ -244,6 +274,40 @@ export const STEPS_TESTS: Record<string, StepsTestDef> = {
   sem_mdc: { mode: "matrix", compute: computeSemMdc },
   prediction_interval: { mode: "mapped", cols: { y: "dv", x: "x_col" }, compute: computePredictionIntervalC },
   non_inferiority: { mode: "mapped", labelCols: { y: "dv", group: "group" }, opts: { margin: "margin", group1: "group1", group2: "group2" }, compute: computeNonInferiorityC },
+
+  // ── survival / multivariate / dimension reduction ───────────────────
+  cox_regression: { mode: "mapped", cols: { time: "time_col", event: "event_col", x: "predictor" }, compute: computeCox },
+  hotelling_t2: { mode: "matrix-group", opts: { group1: "group1", group2: "group2" }, compute: computeHotellingC },
+  pca: { mode: "matrix", compute: computePCAC },
+  manova: { mode: "matrix-group", compute: computeMANOVAC },
+
+  // ── tabulation ──────────────────────────────────────────────────────
+  tab_frequency: { mode: "per-column", opts: { nbins: "nbins" }, compute: computeTabFrequency },
+  tab_relative_frequency: { mode: "per-column", opts: { nbins: "nbins" }, compute: computeTabRelativeFrequency },
+  tab_cumulative_frequency: { mode: "per-column", opts: { nbins: "nbins" }, compute: computeTabCumulativeFrequency },
+  tab_proportion: { mode: "per-column-labels", compute: computeTabProportion },
+  tab_distribution_summary: { mode: "per-column", opts: { nbins: "nbins" }, compute: computeTabDistributionSummary },
+  tab_crosstab_2x2: { mode: "mapped", labelCols: { r1: "row", r2: "column" }, compute: computeTabCrosstab2x2 },
+  tab_crosstab_rxc: { mode: "mapped", labelCols: { r1: "row", r2: "column" }, compute: computeTabCrosstabRxc },
+  tab_odds_ratio: { mode: "mapped", labelCols: { r1: "exposure", r2: "outcome" }, compute: computeTabOddsRatio },
+  tab_effect_sizes: { mode: "matrix-group", compute: computeTabEffectSizes },
+  tab_outliers: { mode: "per-column", opts: { method: "method", threshold: "threshold" }, compute: computeTabOutliers },
+  tab_regression_coefficients: { mode: "y-predictors", opts: { include_intercept: "include_intercept" }, compute: computeTabRegressionCoefficients },
+  tab_pivot: { mode: "mapped", labelCols: { r1: "row", r2: "column", v: "values" }, opts: { aggfunc: "aggfunc" }, compute: computeTabPivot },
+  tab_multiple_testing: { mode: "matrix-group", opts: { corrections: "corrections" }, compute: computeTabMultipleTesting },
+  tab_anova: { mode: "mapped", labelCols: { y: "dependent", group: "factor" }, compute: computeTabAnova },
+
+  // ── remaining categorical ───────────────────────────────────────────
+  sign_test_one_sample: { mode: "univ", compute: computeSignTestOneSample },
+  chi_square_2x2: { mode: "mapped", labelCols: { r1: "col1", r2: "col2" }, compute: computeChiSquare2x2C },
+  stuart_maxwell: { mode: "mapped", labelCols: { r1: "col1", r2: "col2" }, compute: computeStuartMaxwellC },
+
+  // ── monolith-only solvers preserved from SolvedExamplesPage ─────────
+  two_sample_proportion: { mode: "mapped", labelCols: { x: "dv", g: "group" }, opts: { success: "success", group1: "group1", group2: "group2" }, compute: computeTwoPropC },
+  cmh_test: { mode: "mapped", labelCols: { o: "outcome", e: "exposure", s: "strata" }, compute: computeCMHC },
+  permutation_test: { mode: "two-group", compute: computePermutationC },
+  permutation_manova: { mode: "matrix-group", compute: computePermMANOVAC },
+  cluster_analysis: { mode: "matrix", opts: { k: "k" }, compute: computeClusterC },
 
   // ── Diagnostics: Normality (reuse the modular diagnostics module) ────
   shapiro_wilk: diag("Shapiro-Wilk Test", { cols: { x: "dv" } }),
@@ -397,6 +461,91 @@ export function buildStepsInputs(
   const groupRole = def.groupRole ?? "group";
   const out: Record<string, string> = {};
 
+  // ── Multivariate matrix + grouping column (Hotelling's T²) ──────────
+  if (def.mode === "matrix-group") {
+    const arr = params.variables;
+    const names = Array.isArray(arr) ? arr.map(String) : [];
+    if (names.length < 1) throw new Error("Select at least 1 variable.");
+    const gIdx = colIndex(params.group);
+    if (gIdx < 0) throw new Error("Select the grouping variable first.");
+    const idxs = names.map((n) => colIndex(n));
+    if (idxs.some((i) => i < 0)) throw new Error("Selected variables were not found.");
+    const rowStrings: string[] = [];
+    const groupVals: string[] = [];
+    for (const row of data.rows) {
+      const vals = idxs.map((i) => numeric(row[i]));
+      const gv = row[gIdx];
+      if (gv == null || String(gv).trim() === "" || vals.some((v) => v == null)) continue;
+      rowStrings.push((vals as number[]).join(","));
+      groupVals.push(String(gv));
+    }
+    const rec: Record<string, string> = { rows: rowStrings.join("; "), group: groupVals.join(", ") };
+    for (const [key, param] of Object.entries(def.opts ?? {})) {
+      const v = params[param];
+      if (v != null && v !== "") rec[key] = String(v);
+    }
+    return rec;
+  }
+
+  // ── Dependent column + predictor matrix (regression) ────────────────
+  if (def.mode === "y-predictors") {
+    const yIdx = colIndex(params.dependent);
+    if (yIdx < 0) throw new Error("Select the dependent variable first.");
+    const arr = params.predictors;
+    const names = Array.isArray(arr) ? arr.map(String) : [];
+    if (names.length < 1) throw new Error("Select at least one predictor.");
+    const idxs = names.map((n) => colIndex(n));
+    if (idxs.some((i) => i < 0)) throw new Error("Selected predictors were not found.");
+    const yVals: number[] = [];
+    const rowStrings: string[] = [];
+    for (const row of data.rows) {
+      const yv = numeric(row[yIdx]);
+      const preds = idxs.map((i) => numeric(row[i]));
+      if (yv == null || preds.some((v) => v == null)) continue;
+      yVals.push(yv);
+      rowStrings.push((preds as number[]).join(","));
+    }
+    const rec: Record<string, string> = { y: yVals.join(", "), rows: rowStrings.join("; ") };
+    for (const [key, param] of Object.entries(def.opts ?? {})) {
+      const v = params[param];
+      if (v != null && v !== "") rec[key] = String(v);
+    }
+    return rec;
+  }
+
+  // ── Per-column values, independently dropped (tabulation tables) ────
+  if (def.mode === "per-column" || def.mode === "per-column-labels") {
+    const arr = params.variables;
+    const names = Array.isArray(arr) ? arr.map(String) : [];
+    if (names.length < 1) throw new Error("Select at least one variable.");
+    const idxs = names.map((n) => colIndex(n));
+    if (idxs.some((i) => i < 0)) throw new Error("Selected variables were not found.");
+    const groups: string[] = [];
+    for (const idx of idxs) {
+      if (def.mode === "per-column-labels") {
+        const vals: string[] = [];
+        for (const row of data.rows) {
+          const v = row[idx];
+          if (v != null && String(v).trim() !== "") vals.push(String(v));
+        }
+        groups.push(vals.join(", "));
+      } else {
+        const vals: number[] = [];
+        for (const row of data.rows) {
+          const v = numeric(row[idx]);
+          if (v != null) vals.push(v);
+        }
+        groups.push(vals.join(", "));
+      }
+    }
+    const rec: Record<string, string> = { groups: groups.join("; ") };
+    for (const [key, param] of Object.entries(def.opts ?? {})) {
+      const v = params[param];
+      if (v != null && v !== "") rec[key] = String(v);
+    }
+    return rec;
+  }
+
   // ── Generic mapped inputs (diagnostics, regression, agreement) ──────
   if (def.cols || def.pairs || def.opts) {
     const refs: { key: string; idx: number }[] = [];
@@ -454,6 +603,11 @@ export function buildStepsInputs(
         rowStrings.push(cols.map((c) => c[r]).join(","));
       }
       out.rows = rowStrings.join("; ");
+      const opts: Record<string, string> = def.opts ?? {};
+      for (const [key, param] of Object.entries(opts)) {
+        const v = params[param];
+        if (v != null && v !== "") out[key] = String(v);
+      }
       return out;
     }
     out.groups = cols.map((c) => c.join(", ")).join("; ");
@@ -527,6 +681,7 @@ export function buildStepsInputs(
     if (params.mu != null && params.mu !== "") out.mu = String(params.mu);
     if (params.sigma != null && params.sigma !== "") out.sigma = String(params.sigma);
     if (params.trim != null && params.trim !== "") out.trim = String(params.trim);
+    if (params.theta != null && params.theta !== "") out.theta = String(params.theta);
     return out;
   }
 
@@ -553,6 +708,7 @@ export function buildStepsInputs(
     out.x2 = (l2 != null ? byLevel.get(l2) ?? [] : []).join(", ");
     if (params.delta != null && params.delta !== "") out.delta = String(params.delta);
     if (params.trim != null && params.trim !== "") out.trim = String(params.trim);
+    if (params.n_perm != null && params.n_perm !== "") out.iter = String(params.n_perm);
     return out;
   }
 

@@ -9,7 +9,6 @@ export type Page =
   | "test_catalog"
   | "distributions"
   | "calculator"
-  | "solved"
   | "glossary"
   | "study_designs"
   | "graph_builder"
