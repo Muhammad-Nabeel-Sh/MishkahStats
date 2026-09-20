@@ -13,7 +13,7 @@ import plotly.graph_objects as go
 from scipy import stats as sps
 from sklearn.metrics import roc_curve, auc as sk_auc
 
-from results import figure, format_p_value, info, result, step, success, table, warning
+from results import figure, format_p_value, group_colors, info, result, step, success, table, warning
 
 # ─── colour palette ──────────────────────────────────────────────────
 _PRIMARY = "#4C78A8"
@@ -108,7 +108,7 @@ def tab_frequency(
 
         # Bar chart
         fig = go.Figure()
-        fig.add_trace(go.Bar(x=labels, y=counts, marker_color=_PRIMARY, name="Frequency"))
+        fig.add_trace(go.Bar(x=labels, y=counts, marker_color=group_colors(len(labels)), name="Frequency"))
         fig.update_layout(template="plotly_dark", height=320,
                           title=f"Frequency Distribution — {v}",
                           xaxis_title="Class Interval", yaxis_title="Frequency",
@@ -176,7 +176,7 @@ def tab_relative_frequency(
         blocks.append(table(f"Relative Frequency — {v}", cols, rows))
 
         fig = go.Figure()
-        fig.add_trace(go.Bar(x=labels, y=rel * 100, marker_color=_CONTRAST, name="Percentage"))
+        fig.add_trace(go.Bar(x=labels, y=rel * 100, marker_color=group_colors(len(labels)), name="Percentage"))
         fig.update_layout(template="plotly_dark", height=320,
                           title=f"Relative Frequency — {v}",
                           xaxis_title="Class Interval", yaxis_title="Percentage (%)",

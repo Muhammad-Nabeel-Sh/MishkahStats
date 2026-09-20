@@ -11,7 +11,7 @@ import pandas as pd
 import plotly.graph_objects as go
 from scipy import stats as sps
 
-from results import figure, format_p_value, info, result, step, table, warning
+from results import figure, format_p_value, group_colors, info, result, step, table, warning
 from results import success as success_block
 
 _TAILS_MAP = {"two": "two-sided", "greater": "greater", "less": "less"}
@@ -255,7 +255,7 @@ def multinomial_test(df, dataset_id, dv, alpha: float = 0.05, **_):
 
     fig = go.Figure()
     fig.add_trace(go.Bar(x=categories, y=observed, name="Observed",
-                         marker_color="rgba(54,162,235,0.7)"))
+                         marker_color=group_colors(len(categories))))
     fig.add_trace(go.Scatter(x=categories, y=expected, mode="lines+markers",
                              name="Expected (uniform)",
                              line=dict(color="#E45756", width=3, dash="dash")))
@@ -415,7 +415,7 @@ def poisson_gof(df, dataset_id, dv, alpha: float = 0.05, **_):
 
     fig = go.Figure()
     fig.add_trace(go.Bar(x=cat_labels, y=observed, name="Observed",
-                         marker_color="rgba(54,162,235,0.7)"))
+                         marker_color=group_colors(len(cat_labels))))
     fig.add_trace(go.Scatter(x=cat_labels, y=expected, mode="lines+markers",
                              name="Poisson expected",
                              line=dict(color="#E45756", width=3)))
@@ -686,7 +686,7 @@ def cochrans_q(df, dataset_id, variables, alpha: float = 0.05, **_):
 
     fig = go.Figure()
     fig.add_trace(go.Bar(x=variables, y=means, name="Proportion",
-                         marker_color="rgba(54,162,235,0.7)"))
+                         marker_color=group_colors(len(variables))))
     fig.update_layout(template="plotly_dark", height=360, yaxis=dict(range=[0, 1]),
                       yaxis_title="Proportion", xaxis_title="Condition")
     blocks.append(figure("Condition proportions", fig))

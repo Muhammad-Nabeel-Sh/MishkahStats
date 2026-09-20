@@ -12,7 +12,7 @@ import plotly.express as px
 import plotly.graph_objects as go
 from scipy import stats as sps
 
-from results import figure, format_p_value, info, result, step, success, table, warning
+from results import figure, format_p_value, group_colors, info, result, step, success, table, warning
 
 
 # =========================
@@ -584,7 +584,8 @@ def pca_analysis(df, dataset_id=None, variables=None, n_components=5, **_):
 
     fig = go.Figure()
     fig.add_trace(go.Bar(x=[f"PC{i+1}" for i in range(n_comp)],
-                         y=var_ratio, name="Individual"))
+                         y=var_ratio, name="Individual",
+                         marker_color=group_colors(n_comp)))
     fig.add_trace(go.Scatter(x=[f"PC{i+1}" for i in range(n_comp)],
                              y=cum_var, mode="lines+markers", name="Cumulative"))
     fig.update_layout(template="plotly_dark", height=380,

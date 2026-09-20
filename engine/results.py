@@ -21,6 +21,30 @@ from typing import Any
 import plotly.graph_objects as go
 
 
+# Shared qualitative palette used for every chart, so grouped traces (boxes,
+# violins, bars, …) are consistently "colored by group" across the app.
+CHART_PALETTE = [
+    "#4C78A8",  # blue
+    "#F58518",  # orange
+    "#54A24B",  # green
+    "#E45756",  # red
+    "#72B7B2",  # teal
+    "#B279A2",  # purple
+    "#EECA3B",  # yellow
+    "#9D755D",  # brown
+    "#FF9DA6",  # pink
+    "#BAB0AC",  # gray
+]
+
+
+def group_color(i: int) -> str:
+    return CHART_PALETTE[i % len(CHART_PALETTE)]
+
+
+def group_colors(n: int) -> list[str]:
+    return [group_color(i) for i in range(n)]
+
+
 def text(content: str) -> dict[str, Any]:
     return {"type": "text", "content": content}
 
@@ -69,6 +93,10 @@ def _sanitize_nan(obj):
 
 
 def figure(title: str, fig: go.Figure) -> dict[str, Any]:
+    # Default qualitative colorway so traces without an explicit color are
+    # colored by group.
+    if not fig.layout.colorway:
+        fig.update_layout(colorway=list(CHART_PALETTE))
     return {"type": "figure", "title": title, "plotly": _sanitize_nan(fig.to_dict())}
 
 

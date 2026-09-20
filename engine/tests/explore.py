@@ -16,15 +16,12 @@ import pandas as pd
 import plotly.graph_objects as go
 from scipy import stats as sps
 
-from results import figure, info, result, step, success, table, warning
+from results import CHART_PALETTE, figure, group_color, group_colors, info, result, step, success, table, warning
 
 # ─── colour palette ──────────────────────────────────────────────────
 _PRIMARY = "#4C78A8"
 _CONTRAST = "#E45756"
-_PALETTE = [
-    "#4C78A8", "#E45756", "#54A24B", "#F58518",
-    "#9D755D", "#72B7B2", "#E45756", "#4C78A8",
-]
+_PALETTE = list(CHART_PALETTE)
 _DARK_BG = "rgba(0,0,0,0)"
 _DARK_GRID = "#2e303b"
 
@@ -386,11 +383,12 @@ def explore_summary(
 
     if boxplot and len(variables) >= 1:
         fig = go.Figure()
-        for v in variables:
+        for i, v in enumerate(variables):
             s = _num_col(df, v).dropna()
             if len(s) < 2:
                 continue
-            fig.add_trace(go.Box(y=s, name=v, boxmean=True, marker_color=_PRIMARY))
+            fig.add_trace(go.Box(y=s, name=v, boxmean=True,
+                                 marker_color=group_color(i), line_color=group_color(i)))
         fig.update_layout(template="plotly_dark", height=380,
                           title="Boxplot Comparison", yaxis_title="Value",
                           paper_bgcolor=_DARK_BG, plot_bgcolor=_DARK_BG)
@@ -580,7 +578,7 @@ def explore_frequencies(
             counts = [r[1] for r in rows]
             fig = go.Figure(go.Bar(
                 x=labels, y=counts,
-                marker_color=_PRIMARY, text=counts, textposition="outside",
+                marker_color=group_colors(len(labels)), text=counts, textposition="outside",
             ))
             _dark(fig, height=380, title=f"Bar Chart — {v}")
             fig.update_layout(xaxis_title=v, yaxis_title="Count", showlegend=False)
@@ -596,7 +594,7 @@ def explore_frequencies(
 
                 fig2 = go.Figure()
                 fig2.add_trace(go.Bar(
-                    x=slabels, y=scounts, marker_color=_PRIMARY,
+                    x=slabels, y=scounts, marker_color=group_colors(len(slabels)),
                     name="Count", text=scounts, textposition="outside",
                 ))
                 fig2.add_trace(go.Scatter(
@@ -805,8 +803,8 @@ def explore_boxplot(
         for i, (d, lbl) in enumerate(zip(data, labels)):
             fig.add_trace(go.Box(
                 y=d, name=lbl, boxpoints="outliers",
-                marker_color=_PALETTE[i % len(_PALETTE)],
-                line_color=_PRIMARY,
+                marker_color=group_color(i),
+                line_color=group_color(i),
             ))
         _dark(fig, height=420, title=f"Boxplot — {variable} by {group_by}")
         fig.update_layout(yaxis_title=variable, showlegend=False)
@@ -861,7 +859,7 @@ def explore_violin(
             xg = _num_col(df[df[group_by] == g], variable).dropna().to_numpy(dtype=float)
             fig.add_trace(go.Violin(
                 y=xg, name=str(g), box_visible=True, meanline_visible=True,
-                fillcolor=_PALETTE[i % len(_PALETTE)], opacity=0.7,
+                fillcolor=group_color(i), line_color=group_color(i), opacity=0.7,
             ))
         _dark(fig, height=420, title=f"Violin — {variable} by {group_by}")
         fig.update_layout(yaxis_title=variable, showlegend=False)

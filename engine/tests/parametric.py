@@ -13,7 +13,7 @@ import plotly.express as px
 import plotly.graph_objects as go
 from scipy import stats as sps
 
-from results import figure, format_p_value, info, result, step, success, table, warning
+from results import figure, format_p_value, group_color, info, result, step, success, table, warning
 
 
 def _ttest_stats(g1: np.ndarray, g2: np.ndarray, alpha: float, tails: str) -> dict:
@@ -212,8 +212,8 @@ def independent_ttest(
         blocks.append(info(f"No significant difference detected by either test (α = {alpha})."))
 
     fig = go.Figure()
-    fig.add_trace(go.Box(y=g1, name=g1_name, boxmean="sd", marker_color="#4C78A8"))
-    fig.add_trace(go.Box(y=g2, name=g2_name, boxmean="sd", marker_color="#E45756"))
+    fig.add_trace(go.Box(y=g1, name=g1_name, boxmean="sd", marker_color=group_color(0)))
+    fig.add_trace(go.Box(y=g2, name=g2_name, boxmean="sd", marker_color=group_color(1)))
     fig.update_layout(
         template="plotly_dark",
         height=450,
@@ -783,8 +783,8 @@ def f_test_variances(
         blocks.append(info(f"No significant difference between variances (α = {alpha})."))
 
     fig = go.Figure()
-    fig.add_trace(go.Box(y=g1, name=g1_name, boxmean="sd", marker_color="#4C78A8"))
-    fig.add_trace(go.Box(y=g2, name=g2_name, boxmean="sd", marker_color="#F58518"))
+    fig.add_trace(go.Box(y=g1, name=g1_name, boxmean="sd", marker_color=group_color(0)))
+    fig.add_trace(go.Box(y=g2, name=g2_name, boxmean="sd", marker_color=group_color(1)))
     fig.update_layout(template="plotly_dark", height=420, yaxis_title=dv,
                       title=f"Group comparison (variance): {g1_name} vs {g2_name}")
     blocks.append(figure("Boxplots", fig))
@@ -1761,8 +1761,8 @@ def yuen_ttest(df, dataset_id, dv, group, group1=None, group2=None,
         blocks.append(info(f"No significant difference between trimmed means (α = {alpha})."))
 
     fig = go.Figure()
-    fig.add_trace(go.Box(y=g1, name=g1_name, boxmean=True, marker_color="#4C78A8"))
-    fig.add_trace(go.Box(y=g2, name=g2_name, boxmean=True, marker_color="#F58518"))
+    fig.add_trace(go.Box(y=g1, name=g1_name, boxmean=True, marker_color=group_color(0)))
+    fig.add_trace(go.Box(y=g2, name=g2_name, boxmean=True, marker_color=group_color(1)))
     fig.add_hline(y=tx, line_dash="dash", line_color="#4C78A8",
                   annotation_text=f"Trimmed mean {g1_name} = {tx:.2f}")
     fig.add_hline(y=ty, line_dash="dash", line_color="#F58518",
