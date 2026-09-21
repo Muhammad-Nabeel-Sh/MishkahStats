@@ -1,0 +1,196 @@
+{
+  "schema": 1,
+  "description": "Pinned R runtime + packages bundled with Statistics Desktop. Covers evidence synthesis, survival/clinical prediction, and later-phase domains. Build each platform bundle from this manifest via scripts/build_r_bundle.*. The engine locates Rscript through STATISTICS_R_HOME or this directory.",
+  "r": {
+    "version": "4.6.1",
+    "distribution": "portable",
+    "notes": "R is invoked with --vanilla; R_LIBS_USER points at the bundled library/ which is mounted read-only."
+  },
+  "packages": [
+    {
+      "name": "jsonlite",
+      "version": "1.8.9",
+      "role": "JSON I/O (required by the bridge)"
+    },
+    {
+      "name": "metafor",
+      "version": "4.8-0",
+      "role": "core effect sizes + rma/rma.mv/rma.glmm"
+    },
+    {
+      "name": "meta",
+      "version": "8.0-1",
+      "role": "metabin/metacont/metaprop/metarate/metainc, forest layouts"
+    },
+    {
+      "name": "netmeta",
+      "version": "3.1-0",
+      "role": "frequentist network meta-analysis"
+    },
+    {
+      "name": "mada",
+      "version": "0.5.12",
+      "role": "diagnostic test accuracy (Reitsma bivariate)"
+    },
+    {
+      "name": "dosresmeta",
+      "version": "2.2.0",
+      "role": "dose-response meta-analysis"
+    },
+    {
+      "name": "robvis",
+      "version": "0.3.1",
+      "role": "risk-of-bias traffic-light/summary plots"
+    },
+    {
+      "name": "clubSandwich",
+      "version": "0.6.1",
+      "role": "cluster-robust variance estimation"
+    },
+    {
+      "name": "estmeansd",
+      "version": "1.0.1",
+      "role": "estimate mean/SD from median/IQR/range"
+    },
+    {
+      "name": "metadat",
+      "version": "1.2-0",
+      "role": "example meta-analysis datasets"
+    },
+    {
+      "name": "sessioninfo",
+      "version": "1.2.2",
+      "role": "pinned provenance export"
+    },
+    {
+      "name": "survival",
+      "version": "3.8-6",
+      "role": "Cox PH, parametric survival, cox.zph"
+    },
+    {
+      "name": "survminer",
+      "version": "0.5.2",
+      "role": "publication KM curves with risk tables"
+    },
+    {
+      "name": "cmprsk",
+      "version": "2.2-12",
+      "role": "competing-risks regression (Fine-Gray)"
+    },
+    {
+      "name": "riskRegression",
+      "version": "2026.3.11",
+      "role": "risk prediction, calibration, time-dependent AUC"
+    },
+    {
+      "name": "survRM2",
+      "version": "1.0-4",
+      "role": "restricted mean survival time"
+    },
+    {
+      "name": "timeROC",
+      "version": "0.4.1",
+      "role": "time-dependent ROC / AUC"
+    },
+    {
+      "name": "rms",
+      "version": "8.1-1",
+      "role": "clinical prediction: nomograms, validation, calibration"
+    },
+    {
+      "name": "glmnet",
+      "version": "5.0",
+      "role": "penalized (lasso/ridge) survival and regression"
+    },
+    {
+      "name": "dcurves",
+      "version": "0.5.1",
+      "role": "decision curve analysis"
+    },
+    {
+      "name": "pROC",
+      "version": "1.19.1",
+      "role": "ROC comparison (DeLong), partial AUC"
+    },
+    {
+      "name": "prodlim",
+      "version": "2026.3.11",
+      "role": "product-limit / competing-risks support"
+    },
+    {
+      "name": "gtsummary",
+      "version": "2.0.4",
+      "role": "publication tables (Table 1, regression tables)"
+    },
+    {
+      "name": "tableone",
+      "version": "0.13.2",
+      "role": "baseline characteristics table (extraction)"
+    },
+    {
+      "name": "flextable",
+      "version": "0.9.9",
+      "role": "format tables for Word/PowerPoint export"
+    },
+    {
+      "name": "officer",
+      "version": "0.7.1",
+      "role": "DOCX/PPTX generation"
+    },
+    {
+      "name": "broom",
+      "version": "1.0.7",
+      "role": "tidy model output"
+    },
+    {
+      "name": "broom.helpers",
+      "version": "1.21.0",
+      "role": "tidy model output helpers"
+    },
+    {
+      "name": "gt",
+      "version": "1.0.0",
+      "role": "grammar-of-tables rendering"
+    },
+    {
+      "name": "knitr",
+      "version": "1.50",
+      "role": "report rendering"
+    },
+    {
+      "name": "rmarkdown",
+      "version": "2.30",
+      "role": "report rendering"
+    },
+    {
+      "name": "patchwork",
+      "version": "1.3.0",
+      "role": "figure composition"
+    },
+    {
+      "name": "ggpubr",
+      "version": "0.6.1",
+      "role": "publication-ready plots"
+    }
+  ],
+  "platforms": {
+    "win-x64": {
+      "rscript": "bin/Rscript.exe",
+      "library": "library"
+    },
+    "linux-x64": {
+      "rscript": "bin/Rscript",
+      "library": "library"
+    },
+    "macos-x64": {
+      "rscript": "bin/Rscript",
+      "library": "library"
+    },
+    "macos-arm64": {
+      "rscript": "bin/Rscript",
+      "library": "library"
+    }
+  },
+  "licenses": "licenses/",
+  "built": "2026-09-21T18:39:58.8707069Z"
+}

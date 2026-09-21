@@ -43,6 +43,45 @@ fn engine_dir() -> String {
     }
 }
 
+fn r_platform_key() -> &'static str {
+    match (std::env::consts::OS, std::env::consts::ARCH) {
+        ("windows", _) => "win-x64",
+        ("macos", "aarch64") => "macos-arm64",
+        ("macos", _) => "macos-x64",
+        _ => "linux-x64",
+    }
+}
+
+/// Locate the bundled R runtime.
+///
+/// Resolution order:
+/// 1. ``STATISTICS_R_HOME`` (explicit override / CI dev runs).
+/// 2. ``<resource_dir>/r/<platform>`` (packaged Tauri resource bundle).
+/// 3. ``<engine_dir>/r/<platform>`` (dev tree / portable installs).
+///
+/// Returns ``None`` when no runtime is present, in which case the engine
+/// reports ``r_available: false`` and the UI degrades gracefully.
+fn r_home(resource_dir: Option<&std::path::Path>) -> Option<String> {
+    if let Ok(dir) = std::env::var("STATISTICS_R_HOME") {
+        if !dir.trim().is_empty() {
+            return Some(dir);
+        }
+    }
+    let key = r_platform_key();
+    if let Some(res) = resource_dir {
+        let candidate = res.join("r").join(key);
+        if candidate.is_dir() {
+            return Some(candidate.to_string_lossy().into_owned());
+        }
+    }
+    let candidate = std::path::Path::new(&engine_dir()).join("r").join(key);
+    if candidate.is_dir() {
+        Some(candidate.to_string_lossy().into_owned())
+    } else {
+        None
+    }
+}
+
 fn python_exe() -> String {
     let venv = format!("{}/.venv/Scripts/python.exe", engine_dir());
     if std::path::Path::new(&venv).exists() {
@@ -59,12 +98,15 @@ fn python_exe() -> String {
     }
 }
 
-fn spawn_engine() -> Result<(Child, EngineConfig), String> {
+fn spawn_engine(r_home: Option<String>) -> Result<(Child, EngineConfig), String> {
     let mut cmd = Command::new(python_exe());
     cmd.args(["main.py", "--auto-port"])
         .current_dir(engine_dir())
         .stdout(Stdio::piped())
         .stderr(Stdio::inherit());
+    if let Some(home) = r_home {
+        cmd.env("STATISTICS_R_HOME", home);
+    }
 
     let mut child = cmd.spawn().map_err(|e| format!("failed to spawn engine: {e}"))?;
 
@@ -152,7 +194,9 @@ pub fn run() {
             let handle = app.handle().clone();
             #[cfg(target_os = "windows")]
             disable_browser_accelerators(&handle);
-            match spawn_engine() {
+            let resource_dir = app.path().resource_dir().ok();
+            let r_home = r_home(resource_dir.as_deref());
+            match spawn_engine(r_home) {
                 Ok((child, config)) => {
                     let state: State<'_, EngineState> = handle.state();
                     *state.config.lock().unwrap() = Some(config);

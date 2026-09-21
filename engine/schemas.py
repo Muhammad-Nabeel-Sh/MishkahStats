@@ -229,3 +229,40 @@ class FitRequest(BaseModel):
     column: str = ""
     candidates: list[str] = Field(default_factory=list)
     max_rows: int = 5000
+
+
+# ── meta-analysis (R-backed evidence synthesis) ─────────────────────────────
+
+class MetaConvertRequest(BaseModel):
+    measure: str = "GEN"
+    data: dict[str, list[Any]] = Field(default_factory=dict)
+    level: float = 95
+    add: float = 0.0
+    yi: list[float] | None = None
+    vi: list[float] | None = None
+    se: list[float] | None = None
+
+
+class MetaComputeRequest(MetaConvertRequest):
+    analysis: str = "pool"
+    model: str = "random"
+    method: str = "REML"
+    knha: bool = False
+    title: str | None = None
+    mods: dict[str, list[Any]] | None = None
+    alpha: float = 0.05
+    power: float = 0.8
+    effect: float | None = None
+    n: list[float] | None = None
+
+
+class MetaScriptRequest(MetaComputeRequest):
+    pass
+
+
+# ── generic R bridge ────────────────────────────────────────────────────────
+
+class RComputeRequest(BaseModel):
+    """Run any registered R action (see ``engine/r_scripts/*.R``)."""
+    action: str = ""
+    params: dict[str, Any] = Field(default_factory=dict)

@@ -321,6 +321,12 @@
       border: "rgba(249,115,22,0.25)",
       tag: "orange",
     },
+    "Evidence Synthesis": {
+      accent: "#a855f7",
+      bg: "rgba(168,85,247,0.06)",
+      border: "rgba(168,85,247,0.25)",
+      tag: "purple",
+    },
     "Advanced / Specialized": {
       accent: "#6366f1",
       bg: "rgba(99,102,241,0.06)",

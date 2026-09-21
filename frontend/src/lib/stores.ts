@@ -13,6 +13,7 @@ export type Page =
   | "study_designs"
   | "graph_builder"
   | "graph_explorer"
+  | "meta_analysis"
   | "tabulation";
 
 export const currentPage = writable<Page>("data");

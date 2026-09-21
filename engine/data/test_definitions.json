@@ -1758,9 +1758,21 @@
     "Objective": "Diagnostic Accuracy",
     "Dependent_Variable": "Continuous",
     "Independent_Variable": "Multiple Continuous",
-    "Groups": ["any", "2", "More than 2"],
-    "Relation": ["Independent", "Dependent", "any"],
-    "Distribution": ["Normal", "Non-normal", "any"],
+    "Groups": [
+      "any",
+      "2",
+      "More than 2"
+    ],
+    "Relation": [
+      "Independent",
+      "Dependent",
+      "any"
+    ],
+    "Distribution": [
+      "Normal",
+      "Non-normal",
+      "any"
+    ],
     "Explanation": "Tolerance quantifies how much of the variability in a predictor is NOT explained by the other predictors in a regression model. It is computed as 1 − R²ⱼ, where R²ⱼ is the R-squared from regressing predictor j on all other predictors. A tolerance near 0 indicates severe multicollinearity, meaning the predictor is nearly a linear combination of the others, which inflates standard errors and makes coefficient estimates unstable.",
     "Example": "A researcher builds a multiple regression predicting house price from square footage, number of bedrooms, number of bathrooms, and lot size. Square footage and number of bedrooms are highly correlated (R² = 0.85), yielding tolerance = 0.15 for bedrooms — below the common 0.10–0.20 threshold, flagging multicollinearity.",
     "Formula": "$$ \\text{Tolerance}_j = 1 - R_j^2 $$\n\nwhere :orange[$R_j^2$] is the coefficient of determination from regressing predictor :orange[$j$] on all other predictors.\n\n**Variance Inflation Factor**: $\\text{VIF}_j = 1 / \\text{Tolerance}_j$",
@@ -1774,10 +1786,26 @@
     "name": "DFBETAs (Influential Points)",
     "Objective": "Diagnostic Accuracy",
     "Dependent_Variable": "Continuous",
-    "Independent_Variable": ["Continuous", "Multiple Continuous", "Categorical"],
-    "Groups": ["any", "2", "More than 2"],
-    "Relation": ["Independent", "Dependent", "any"],
-    "Distribution": ["Normal", "Non-normal", "any"],
+    "Independent_Variable": [
+      "Continuous",
+      "Multiple Continuous",
+      "Categorical"
+    ],
+    "Groups": [
+      "any",
+      "2",
+      "More than 2"
+    ],
+    "Relation": [
+      "Independent",
+      "Dependent",
+      "any"
+    ],
+    "Distribution": [
+      "Normal",
+      "Non-normal",
+      "any"
+    ],
     "Explanation": "DFBETAs measure how much each coefficient in a regression model changes when a specific observation is removed. For each observation i and coefficient j, DFBETAᵢⱼ = (β̂ⱼ − β̂ⱼ₍₋ᵢ₎) / SE(β̂ⱼ₍₋ᵢ₎), where β̂ⱼ₍₋ᵢ₎ is the coefficient estimated without observation i. Large absolute DFBETAs indicate influential points that disproportionately affect specific coefficients.",
     "Example": "In a study of 50 patients, one patient with an unusually high blood pressure reading has |DFBETA| = 2.1 for the treatment coefficient — far exceeding the threshold of 2/√50 ≈ 0.28 — indicating this single patient unduly influences the treatment effect estimate.",
     "Formula": "$$ \\text{DFBETA}_{ij} = \\frac{\\hat{\\beta}_j - \\hat{\\beta}_{j(-i)}}{\\text{SE}(\\hat{\\beta}_{j(-i)})} $$\n\nwhere :orange[$\\hat{\\beta}_j$] is the coefficient from the full model and :orange[$\\hat{\\beta}_{j(-i)}$] is the coefficient with observation :orange[$i$] removed.",
@@ -1809,8 +1837,17 @@
     "Objective": "Prediction",
     "Dependent_Variable": "Continuous",
     "Independent_Variable": "Continuous",
-    "Groups": ["any", "1", "2", "More than 2"],
-    "Relation": ["Independent", "Dependent", "any"],
+    "Groups": [
+      "any",
+      "1",
+      "2",
+      "More than 2"
+    ],
+    "Relation": [
+      "Independent",
+      "Dependent",
+      "any"
+    ],
     "Distribution": "Normal",
     "Explanation": "A prediction interval gives the range within which a new, individual observation is expected to fall with a specified probability, given the regression model. Unlike a confidence interval (which estimates the mean response), a prediction interval accounts for both the uncertainty in the model parameters AND the residual variance of individual observations.",
     "Example": "A simple regression of weight on height (n = 100) yields ŷ = −50 + 0.8x, sₑ = 5 kg. For a new person with height 175 cm, the 95% prediction interval is ŷ ± t₀.₀₂₅,₉₈ × sₑ × √(1 + 1/n + (x₀ − x̄)²/Sxx) = 90 ± 10.2 kg, i.e., [79.8, 100.2] kg.",
@@ -1825,7 +1862,10 @@
     "name": "Non-Inferiority Test",
     "Objective": "Comparison",
     "Dependent_Variable": "Continuous",
-    "Independent_Variable": ["Binary/Dichotomous", "Categorical"],
+    "Independent_Variable": [
+      "Binary/Dichotomous",
+      "Categorical"
+    ],
     "Groups": "2",
     "Relation": "Independent",
     "Distribution": "Normal",
@@ -1842,7 +1882,10 @@
     "name": "Mixed ANOVA (Between × Within)",
     "Objective": "Comparison",
     "Dependent_Variable": "Continuous",
-    "Independent_Variable": ["Binary/Dichotomous", "Categorical"],
+    "Independent_Variable": [
+      "Binary/Dichotomous",
+      "Categorical"
+    ],
     "Groups": "More than 2",
     "Relation": "Dependent",
     "Distribution": "Normal",
@@ -1860,9 +1903,22 @@
     "Objective": "Prediction",
     "Dependent_Variable": "Continuous",
     "Independent_Variable": "Continuous",
-    "Groups": ["any", "1", "2", "More than 2"],
-    "Relation": ["Independent", "Dependent", "any"],
-    "Distribution": ["Normal", "Non-normal", "any"],
+    "Groups": [
+      "any",
+      "1",
+      "2",
+      "More than 2"
+    ],
+    "Relation": [
+      "Independent",
+      "Dependent",
+      "any"
+    ],
+    "Distribution": [
+      "Normal",
+      "Non-normal",
+      "any"
+    ],
     "Explanation": "Polynomial regression extends simple linear regression by adding higher-order terms (x², x³, etc.) to model nonlinear relationships between a continuous predictor and a continuous outcome. It remains a linear model in the parameters — only the predictors are transformed. The degree of the polynomial controls the flexibility of the curve: degree 2 fits a parabola, degree 3 fits a cubic, etc.",
     "Example": "A biologist models the relationship between temperature (x) and enzyme activity (y). Activity increases with temperature up to an optimum and then declines. A quadratic model (degree 2) captures this inverted-U shape: ŷ = β₀ + β₁x + β₂x², with β₂ < 0 indicating the concave-down pattern.",
     "Formula": "$$ \\hat{y} = \\beta_0 + \\beta_1 x + \\beta_2 x^2 + \\cdots + \\beta_p x^p $$\n\nwhere :orange[$p$] is the polynomial degree. Each :orange[$\\beta_j$] is interpreted as the partial effect of :orange[$x^j$] holding all other terms constant.",
@@ -1876,7 +1932,10 @@
     "name": "Mauchly's Test of Sphericity",
     "Objective": "Diagnostic Accuracy",
     "Dependent_Variable": "Continuous",
-    "Independent_Variable": ["Binary/Dichotomous", "Categorical"],
+    "Independent_Variable": [
+      "Binary/Dichotomous",
+      "Categorical"
+    ],
     "Groups": "More than 2",
     "Relation": "Dependent",
     "Distribution": "Normal",
@@ -1894,9 +1953,21 @@
     "Objective": "Diagnostic Accuracy",
     "Dependent_Variable": "Binary/Dichotomous",
     "Independent_Variable": "Continuous",
-    "Groups": ["any", "2", "More than 2"],
-    "Relation": ["Independent", "Dependent", "any"],
-    "Distribution": ["any", "Non-normal", "Normal"],
+    "Groups": [
+      "any",
+      "2",
+      "More than 2"
+    ],
+    "Relation": [
+      "Independent",
+      "Dependent",
+      "any"
+    ],
+    "Distribution": [
+      "any",
+      "Non-normal",
+      "Normal"
+    ],
     "Explanation": "Calibration assessment evaluates whether a prediction model's predicted probabilities match the observed event rates. A well-calibrated model produces predicted probabilities that are reliable — e.g., among patients with a predicted 30% risk, approximately 30% actually experience the event. Common methods include the calibration slope (ideal = 1), calibration intercept (ideal = 0), and the Hosmer-Lemeshow goodness-of-fit test.",
     "Example": "A logistic regression model predicts 10-year cardiovascular risk. Calibration assessment groups patients into deciles of predicted risk. In the 20–30% decile, the observed event rate is 25% — close to the predicted range, indicating good calibration. The calibration slope is 0.95 (close to 1).",
     "Formula": "**Calibration slope** from logistic regression of outcome on linear predictor:\n$$ \\text{logit}(P(Y=1)) = a + b \\cdot \\text{LP} $$\n\nwhere :orange[$\\text{LP}$] is the linear predictor. Ideal: :orange[$a = 0, b = 1$].\n\n**Hosmer-Lemeshow**: $\\chi^2_{HL} = \\sum_{g=1}^{G} \\frac{(O_g - E_g)^2}{E_g(1 - E_g/n_g)}$",
@@ -1927,7 +1998,10 @@
     "name": "Linear Discriminant Analysis",
     "Objective": "Structure Discovery",
     "Dependent_Variable": "Categorical",
-    "Independent_Variable": ["Continuous", "Multiple Continuous"],
+    "Independent_Variable": [
+      "Continuous",
+      "Multiple Continuous"
+    ],
     "Groups": "More than 2",
     "Relation": "Independent",
     "Distribution": "Normal",
@@ -1977,8 +2051,14 @@
   {
     "name": "General Permutation Test",
     "Objective": "Comparison",
-    "Dependent_Variable": ["Continuous", "Ordinal"],
-    "Independent_Variable": ["Binary/Dichotomous", "Categorical"],
+    "Dependent_Variable": [
+      "Continuous",
+      "Ordinal"
+    ],
+    "Independent_Variable": [
+      "Binary/Dichotomous",
+      "Categorical"
+    ],
     "Groups": "2",
     "Relation": "Independent",
     "Distribution": "any (distribution-free)",
@@ -1995,10 +2075,26 @@
     "name": "Parametric Survival Model",
     "Objective": "Survival Analysis",
     "Dependent_Variable": "Time-to-event",
-    "Independent_Variable": ["Continuous", "Multiple Continuous", "Categorical"],
-    "Groups": ["any", "2", "More than 2"],
-    "Relation": ["Independent", "Dependent", "any"],
-    "Distribution": ["any", "Non-normal", "Normal"],
+    "Independent_Variable": [
+      "Continuous",
+      "Multiple Continuous",
+      "Categorical"
+    ],
+    "Groups": [
+      "any",
+      "2",
+      "More than 2"
+    ],
+    "Relation": [
+      "Independent",
+      "Dependent",
+      "any"
+    ],
+    "Distribution": [
+      "any",
+      "Non-normal",
+      "Normal"
+    ],
     "Explanation": "Parametric survival models assume a specific distribution for survival times (e.g., Weibull, exponential, log-normal, log-logistic) and estimate parameters that describe the hazard function over time. Unlike the semi-parametric Cox model, parametric models provide a fully specified hazard function, enabling prediction of survival probabilities at any time point and estimation of restricted mean survival time (RMST).",
     "Example": "A clinical trial models time-to-progression for 200 cancer patients using a Weibull model. Treatment reduces the hazard by 35% (HR = 0.65, 95% CI [0.45, 0.94]). The Weibull shape parameter λ = 1.3 > 1 indicates an increasing hazard over time (accelerating risk).",
     "Formula": "**Weibull hazard**:\n$$ h(t) = \\lambda p t^{p-1} $$\n\nwhere :orange[$\\lambda$] is the scale and :orange[$p$] is the shape.\n- :orange[$p = 1$]: exponential (constant hazard).\n- :orange[$p > 1$]: increasing hazard.\n- :orange[$p < 1$]: decreasing hazard.\n\n**Survival function**: $S(t) = \\exp(-\\lambda t^p)$",
@@ -2018,7 +2114,7 @@
     "Distribution": "Normal",
     "Explanation": "Intra-rater reliability (test-retest) assesses the consistency of measurements taken by the same rater/instrument at two different time points. It combines three components: (1) systematic bias (mean difference), (2) random error (limits of agreement), and (3) correlation (Pearson r or ICC). High correlation with low bias and narrow limits of agreement indicates excellent reliability.",
     "Example": "A physical therapist measures gait speed on 30 patients at two sessions 1 week apart. Mean difference = 0.02 m/s (negligiable bias), 95% LoA = [−0.15, 0.19] m/s, Pearson r = 0.94. The measure shows excellent test-retest reliability.",
-    "Formula": "**Mean difference (bias)**: $\\bar{d} = \\frac{1}{n}\\sum_{i=1}^{n} (x_{i1} - x_{i2})$\n\n**Limits of agreement**: $\\bar{d} \\pm 1.96 \\cdot s_d$\n\nwhere :orange[$s_d$] is the standard deviation of the differences.\n\n**Pearson correlation**: $r = \\frac{\\sum(x_{i1} - \\bar{x}_1)(x_{i2} - \\bar{x}_2)}{\\sqrt{\\sum(x_{i1} - \\bar{x}_1)^2 \\sum(x_{i2} - \\bar{x}_2)^2}}$",
+    "Formula": "**Mean difference (bias)**: $$\\bar{d} = \\frac{1}{n}\\sum_{i=1}^{n} (x_{i1} - x_{i2})$$ \n\n**Limits of agreement**: $$\\bar{d} \\pm 1.96 \\cdot s_d$$ \n\nwhere :orange[$s_d$] is the standard deviation of the differences.\n\n**Pearson correlation**: $$r = \\frac{\\sum(x_{i1} - \\bar{x}_1)(x_{i2} - \\bar{x}_2)}{\\sqrt{\\sum(x_{i1} - \\bar{x}_1)^2 \\sum(x_{i2} - \\bar{x}_2)^2}}$$",
     "Decision Rules": "- **Mean difference** close to 0: no systematic bias between sessions.\n- **95% LoA** narrow enough for clinical use (depends on the measure's MCID).\n- **Pearson r** > 0.90: excellent reliability; 0.70–0.90: good; < 0.70: poor.\n- **Bland-Altman plot**: examine for patterns (e.g., bias increasing with magnitude).\n- **ICCs** (absolute agreement) preferred over Pearson r for reliability.",
     "Core_Assumptions": "- **Continuous measurement** (interval or ratio scale).\n- **Two measurements** on the same subjects by the same rater/instrument.\n- **Adequate time interval**: long enough for true scores to be stable, short enough for no real change.\n- **Normally distributed differences** (for LoA interpretation).\n- **No carryover effects** (the first measurement doesn't influence the second).",
     "Interpretation": "Correlation alone is insufficient — a measure can have high correlation but poor agreement (systematic bias). Always report the mean difference (bias), limits of agreement, and correlation together. The Bland-Altman plot visualizes both bias and scatter across the range of measurements.",

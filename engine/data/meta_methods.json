@@ -1,0 +1,91 @@
+{
+  "input_modes": [
+    {
+      "id": "effect_ci",
+      "label": "Effect + 95% CI (HR / OR / RR)",
+      "columns": ["label", "effect", "ci_low", "ci_high"],
+      "measures": ["HR", "OR", "RR"],
+      "default_measure": "HR",
+      "help": "Study ratio effect with its 95% confidence interval; pooled on the log scale."
+    },
+    {
+      "id": "events_total",
+      "label": "Events + total (two groups)",
+      "columns": ["label", "ai", "n1i", "ci", "n2i"],
+      "measures": ["OR", "RR", "RD"],
+      "default_measure": "OR",
+      "help": "Events and group sizes for the intervention (a/n1) and control (c/n2) arms."
+    },
+    {
+      "id": "mean_sd_2",
+      "label": "Mean \u00b1 SD (two groups)",
+      "columns": ["label", "m1i", "sd1i", "n1i", "m2i", "sd2i", "n2i"],
+      "measures": ["SMD", "MD"],
+      "default_measure": "SMD",
+      "help": "Continuous outcome with mean, SD and n per arm; SMD or raw mean difference."
+    },
+    {
+      "id": "mean_sd_1",
+      "label": "Mean \u00b1 SD (one group)",
+      "columns": ["label", "mi", "sdi", "ni"],
+      "measures": ["MN"],
+      "default_measure": "MN",
+      "help": "Single-arm mean, SD and n pooled as a raw mean."
+    },
+    {
+      "id": "proportion",
+      "label": "Proportion (events / total)",
+      "columns": ["label", "xi", "ni"],
+      "measures": ["PROP", "PLO"],
+      "default_measure": "PROP",
+      "help": "Single proportion; PLO applies the logit transform for pooling."
+    },
+    {
+      "id": "rate",
+      "label": "Single-arm incidence rate",
+      "columns": ["label", "xi", "ti"],
+      "measures": ["IR"],
+      "default_measure": "IR",
+      "help": "Events and person-time for a single arm incidence rate."
+    },
+    {
+      "id": "rate_compare",
+      "label": "Comparative incidence rate",
+      "columns": ["label", "x1i", "t1i", "x2i", "t2i"],
+      "measures": ["IRR", "IRD"],
+      "default_measure": "IRR",
+      "help": "Events and person-time for two arms; incidence rate ratio or difference."
+    },
+    {
+      "id": "generic",
+      "label": "Generic (yi + SE)",
+      "columns": ["label", "yi", "se"],
+      "measures": ["GEN"],
+      "default_measure": "GEN",
+      "help": "Pre-computed effect and standard error on the analysis scale."
+    }
+  ],
+  "models": [
+    { "id": "random", "label": "Random effects" },
+    { "id": "fixed", "label": "Fixed effect" }
+  ],
+  "estimators": [
+    { "id": "REML", "label": "Restricted maximum likelihood (REML)" },
+    { "id": "DL", "label": "DerSimonian-Laird" },
+    { "id": "PM", "label": "Paule-Mandel" },
+    { "id": "SJ", "label": "Sidik-Jonkman" },
+    { "id": "ML", "label": "Maximum likelihood" },
+    { "id": "EB", "label": "Empirical Bayes" },
+    { "id": "MH", "label": "Mantel-Haenszel (binary only)" },
+    { "id": "PETO", "label": "Peto (odds ratio only)" }
+  ],
+  "analyses": [
+    { "id": "pool", "label": "Pooled effect + forest plot" },
+    { "id": "heterogeneity", "label": "Heterogeneity" },
+    { "id": "subgroup", "label": "Subgroup analysis" },
+    { "id": "metareg", "label": "Meta-regression" },
+    { "id": "bias", "label": "Publication bias (funnel / Egger / Begg / trim-fill)" },
+    { "id": "sensitivity", "label": "Sensitivity (leave-one-out, cumulative)" },
+    { "id": "tsa", "label": "Trial sequential analysis (Z-score)" }
+  ]
+}

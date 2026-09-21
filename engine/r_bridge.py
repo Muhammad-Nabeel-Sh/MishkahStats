@@ -1,0 +1,298 @@
+"""R subprocess bridge for evidence-synthesis methods.
+
+The engine never imports R in-process (no ``rpy2``). Each call spawns
+``Rscript --vanilla`` running ``r_scripts/dispatch.R``, passes arguments as JSON
+on stdin, and expects a single JSON object on stdout::
+
+    {"ok": true, "action": "pool", "result": {...}, "warnings": [], "session": {...}}
+    {"ok": false, "action": "pool", "errors": ["..."], "warnings": [...]}
+
+R is located, in order:
+
+1. ``STATISTICS_R_HOME`` (set by the Tauri launcher to the bundled runtime).
+2. ``engine/r/<platform>/`` (the bundle produced by ``scripts/build_r_bundle.*``).
+3. ``Rscript`` on ``PATH`` (developer machines only).
+
+Design notes
+------------
+* ``--vanilla`` guarantees no user profile/site file changes behaviour.
+* The bundled ``library/`` is treated as read-only; only the temp dir is writable.
+* JSON flows over stdin/stdout so no argument is ever interpolated into R source.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import platform
+import shutil
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+from typing import Any
+
+ENGINE_DIR = Path(__file__).resolve().parent
+R_DIR = ENGINE_DIR / "r"
+R_SCRIPTS_DIR = ENGINE_DIR / "r_scripts"
+DISPATCH = R_SCRIPTS_DIR / "dispatch.R"
+DEFAULT_TIMEOUT = 60.0
+_HEALTH_TIMEOUT = 20.0
+
+
+class RNotAvailable(RuntimeError):
+    """Raised when no usable Rscript can be found or started."""
+
+
+class RComputationError(RuntimeError):
+    """Raised when an R action runs but fails."""
+
+    def __init__(self, message: str, *, errors: list[str] | None = None):
+        super().__init__(message)
+        self.errors = errors or [message]
+
+
+def _platform_key() -> str:
+    system = platform.system().lower()
+    machine = platform.machine().lower()
+    if system == "windows":
+        return "win-x64"
+    if system == "darwin":
+        return "macos-arm64" if machine in ("arm64", "aarch64") else "macos-x64"
+    return "linux-x64"
+
+
+def _bundle_root() -> Path | None:
+    """Return the root of the bundled R runtime, if present."""
+    env = os.environ.get("STATISTICS_R_HOME")
+    if env and env.strip():
+        p = Path(env)
+        if p.is_dir():
+            return p
+    candidate = R_DIR / _platform_key()
+    if candidate.is_dir():
+        return candidate
+    return None
+
+
+def find_rscript() -> str:
+    """Locate the Rscript executable, raising ``RNotAvailable`` if absent."""
+    root = _bundle_root()
+    if root is not None:
+        for rel in ("bin/Rscript.exe", "bin/Rscript", "Rscript.exe", "Rscript"):
+            exe = root / rel
+            if exe.exists():
+                return str(exe)
+    found = shutil.which("Rscript") or shutil.which("Rscript.exe")
+    if found:
+        return found
+    raise RNotAvailable(
+        "Rscript not found. Statistics Desktop ships a bundled R runtime; "
+        "if it is missing, reinstall the app or place a portable R in "
+        f"{R_DIR / _platform_key()} (see engine/r/manifest.json)."
+    )
+
+
+def _r_env() -> dict[str, str]:
+    """Environment for R subprocesses: bundled library, writable temp."""
+    env = os.environ.copy()
+    root = _bundle_root()
+    if root is not None:
+        env.setdefault("R_HOME", str(root))
+        lib = root / "library"
+        if lib.is_dir():
+            env["R_LIBS_USER"] = str(lib)
+            env["R_LIBS"] = str(lib)
+    # Keep any accidental user library out of the picture for reproducibility.
+    env.setdefault("R_ENVIRON_USER", os.devnull)
+    return env
+
+
+def _run_raw(
+    action: str,
+    params: dict[str, Any],
+    timeout: float = DEFAULT_TIMEOUT,
+) -> dict[str, Any]:
+    rscript = find_rscript()
+    if not DISPATCH.exists():
+        raise RNotAvailable(f"R dispatcher missing: {DISPATCH}")
+
+    payload = json.dumps({"action": action, "params": params or {}})
+    tmp_root = os.environ.get("STATISTICS_TMP") or tempfile.gettempdir()
+    env = _r_env()
+    env.setdefault("TMPDIR", tmp_root)
+
+    try:
+        proc = subprocess.run(
+            [rscript, "--vanilla", str(DISPATCH)],
+            input=payload,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+            env=env,
+            encoding="utf-8",
+            errors="replace",
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise RComputationError(
+            f"R action '{action}' timed out after {timeout:g}s"
+        ) from exc
+    except OSError as exc:
+        raise RNotAvailable(f"failed to start Rscript: {exc}") from exc
+
+    out = (proc.stdout or "").strip()
+    if not out:
+        detail = (proc.stderr or "").strip()[:2000] or f"exit code {proc.returncode}"
+        raise RComputationError(f"R action '{action}' produced no output: {detail}")
+
+    try:
+        envelope = json.loads(out)
+    except json.JSONDecodeError as exc:
+        detail = (proc.stdout or "")[-1000:]
+        raise RComputationError(
+            f"R action '{action}' returned invalid JSON: {detail}"
+        ) from exc
+
+    if not envelope.get("ok", False):
+        errors = envelope.get("errors") or ["unknown R error"]
+        raise RComputationError(
+            f"R action '{action}' failed: {errors[0]}", errors=errors
+        )
+    return envelope
+
+
+def run_r(
+    action: str,
+    params: dict[str, Any] | None = None,
+    timeout: float = DEFAULT_TIMEOUT,
+) -> dict[str, Any]:
+    """Run an R action and return its ``result`` payload.
+
+    Raises
+    ------
+    RNotAvailable
+        No Rscript could be found/started.
+    RComputationError
+        R ran but the action failed.
+    """
+    return _run_raw(action, params or {}, timeout)["result"]
+
+
+def r_available() -> bool:
+    """Cheap availability probe (Rscript runs and prints ok)."""
+    try:
+        envelope = _run_raw("ping", {}, timeout=_HEALTH_TIMEOUT)
+        return bool(envelope.get("result", {}).get("pong"))
+    except (RNotAvailable, RComputationError):
+        return False
+
+
+def r_version() -> str | None:
+    try:
+        return run_r("version", {}, timeout=_HEALTH_TIMEOUT).get("version")
+    except (RNotAvailable, RComputationError):
+        return None
+
+
+def r_session() -> dict[str, Any]:
+    """Return R + loaded package versions (provenance for reproducibility)."""
+    try:
+        return run_r("session", {}, timeout=_HEALTH_TIMEOUT)
+    except (RNotAvailable, RComputationError) as exc:
+        return {"r_available": False, "error": str(exc)}
+
+
+def r_packages_installed() -> dict[str, str]:
+    try:
+        return run_r("packages", {}, timeout=_HEALTH_TIMEOUT).get("packages", {})
+    except (RNotAvailable, RComputationError):
+        return {}
+
+
+def r_health() -> dict[str, Any]:
+    """Aggregate health used by ``GET /api/r/health``."""
+    manifest = _load_manifest()
+    expected = [p["name"] for p in manifest.get("packages", [])]
+    try:
+        rscript = find_rscript()
+    except RNotAvailable as exc:
+        return {
+            "r_available": False,
+            "rscript": None,
+            "r_version": None,
+            "bundled": False,
+            "expected_packages": expected,
+            "installed_packages": {},
+            "missing_packages": expected,
+            "error": str(exc),
+        }
+    installed = r_packages_installed()
+    missing = [p for p in expected if p not in installed]
+    return {
+        "r_available": bool(installed),
+        "rscript": rscript,
+        "r_version": r_version() if installed else None,
+        "bundled": _bundle_root() is not None,
+        "expected_packages": expected,
+        "installed_packages": installed,
+        "missing_packages": missing,
+        "error": None if installed else "R is present but the packages list is empty.",
+    }
+
+
+def _load_manifest() -> dict[str, Any]:
+    path = R_DIR / "manifest.json"
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {"packages": []}
+
+
+def r_source(action: str, params: dict[str, Any] | None = None) -> str:
+    """Return a standalone, reproducible R script for an action.
+
+    The script embeds the parameters as JSON and sources the same dispatcher,
+    so re-running it outside the app yields identical results.
+    """
+    payload = json.dumps({"action": action, "params": params or {}})
+    escaped = payload.replace("\\", "\\\\").replace("'", "\\'")
+    dispatch = str(DISPATCH).replace("\\", "/")
+    return (
+        "# Reproducible meta-analysis script generated by Statistics Desktop.\n"
+        "# Requires: R with the packages pinned in engine/r/manifest.json.\n"
+        "# Run with:  Rscript --vanilla this_script.R\n"
+        'if (!requireNamespace("jsonlite", quietly = TRUE)) {\n'
+        '  stop("Package jsonlite is required.")\n'
+        "}\n\n"
+        f"payload <- jsonlite::fromJSON('{escaped}', simplifyVector = FALSE)\n\n"
+        "# Source the canonical dispatcher (bundled with the app).\n"
+        f'source("{dispatch}")\n\n'
+        "result <- dispatch_action(payload$action, payload$params)\n"
+        "print(result)\n"
+    )
+
+
+def is_bundled() -> bool:
+    return _bundle_root() is not None
+
+
+def platform_key() -> str:
+    return _platform_key()
+
+
+__all__ = [
+    "RNotAvailable",
+    "RComputationError",
+    "find_rscript",
+    "run_r",
+    "r_available",
+    "r_version",
+    "r_session",
+    "r_packages_installed",
+    "r_health",
+    "r_source",
+    "is_bundled",
+    "platform_key",
+    "ENGINE_DIR",
+    "R_DIR",
+]

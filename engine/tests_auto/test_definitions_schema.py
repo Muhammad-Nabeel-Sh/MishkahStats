@@ -145,7 +145,7 @@ def test_registry_entries_are_structurally_valid():
         assert entry.get("name"), f"'{tid}' has no name"
         assert entry.get("category") and entry.get("group"), (
             f"'{tid}' missing category/group")
-        assert entry.get("kind") in ("prep", "dataset"), (
+        assert entry.get("kind") in ("prep", "dataset", "r"), (
             f"'{tid}' unknown kind {entry.get('kind')!r}")
         spec = entry.get("spec") or {}
         for key in ("roles", "options", "levels"):

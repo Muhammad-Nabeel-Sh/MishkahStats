@@ -1,0 +1,148 @@
+"""Adapter that exposes R bridge actions as ordinary engine test functions.
+
+An R-backed test is registered in ``TEST_REGISTRY`` with ``"kind": "r"`` and a
+``run`` produced by :func:`make_r_test`. The returned callable has the same
+signature as a Python test (``run(df, dataset_id, **params)``), so
+``analyzer._analyze_locked`` and the whole result/caching pipeline work
+unchanged.
+
+Column roles named in the test spec are pulled from the dataset and sent to R
+as ``params["data"]`` (keyed by the role name, or by ``data_map``); option
+fields are passed through as top-level params. R failures become an
+``error_result`` block so the UI stays alive and shows the R message.
+"""
+
+from __future__ import annotations
+
+from typing import Any, Callable, Iterable, Mapping
+
+import pandas as pd
+
+import r_bridge
+from r_bridge import RComputationError, RNotAvailable
+from results import error_result
+
+ResultBuilder = Callable[[str, dict, dict], dict]
+
+
+def _jsonable(value: Any) -> Any:
+    """Convert pandas/numpy scalars to JSON-safe Python values (NaN -> None)."""
+    if value is None:
+        return None
+    try:
+        if pd.isna(value):
+            return None
+    except (TypeError, ValueError):
+        pass
+    if hasattr(value, "item"):
+        try:
+            return value.item()
+        except (ValueError, AttributeError):
+            pass
+    if isinstance(value, (str, int, float, bool)):
+        return value
+    return str(value)
+
+
+def _column(df: pd.DataFrame, name: str) -> list[Any]:
+    if name not in df.columns:
+        raise ValueError(f"Column not found in dataset: {name}")
+    return [_jsonable(v) for v in df[name].tolist()]
+
+
+def collect_data(
+    df: pd.DataFrame,
+    params: Mapping[str, Any],
+    roles: Iterable[str],
+    data_map: Mapping[str, str] | None = None,
+) -> dict[str, list[Any]]:
+    """Extract role columns from the dataset into R's ``data`` payload."""
+    mapping = data_map or {}
+    data: dict[str, list[Any]] = {}
+    for role in roles:
+        column = params.get(role)
+        if column is None or column == "":
+            continue
+        data[mapping.get(role, role)] = _column(df, str(column))
+    return data
+
+
+def make_r_test(
+    action: str,
+    *,
+    roles: Iterable[str],
+    options: Iterable[str] = (),
+    data_map: Mapping[str, str] | None = None,
+    multi_roles: Iterable[str] = (),
+    builder: ResultBuilder | None = None,
+    timeout: float = r_bridge.DEFAULT_TIMEOUT,
+) -> Callable[..., dict]:
+    """Build a ``run(df, dataset_id, **params)`` callable for an R action.
+
+    Parameters
+    ----------
+    action
+        Registered R action id (see ``engine/r_scripts/*.R``).
+    roles
+        Param names whose values are single dataset columns to send as ``data``.
+    options
+        Param names to forward verbatim (model/method/level/...).
+    data_map
+        Optional ``role -> R column name`` rename (e.g. ``{"dv": "yi"}``).
+    multi_roles
+        Param names whose values are *lists* of columns (e.g. predictors). The
+        selected columns are flattened into ``data`` under their real names and
+        the role is recorded in ``payload["roles"][role] = [names]``.
+    builder
+        ``builder(action, r_result, params) -> Result``. Defaults to a minimal
+        text block so an un-mapped action is still usable.
+    """
+
+    multi_list = list(multi_roles)
+    role_list = [r for r in roles if r not in set(multi_list)]
+    option_list = list(options)
+
+    def run(df: pd.DataFrame, dataset_id: str | None = None, **params: Any) -> dict:
+        data = collect_data(df, params, role_list, data_map)
+        role_names: dict[str, list[str]] = {}
+        for role in multi_list:
+            selected = params.get(role)
+            if selected is None or selected == "":
+                continue
+            if isinstance(selected, str):
+                selected = [selected]
+            names = [str(c) for c in selected]
+            role_names[role] = names
+            for name in names:
+                data[name] = _column(df, name)
+
+        payload: dict[str, Any] = {"data": data, "roles": role_names}
+        for opt in option_list:
+            if opt in params and params[opt] is not None:
+                payload[opt] = _jsonable(params[opt])
+
+        try:
+            r = r_bridge.run_r(action, payload, timeout=timeout)
+        except RNotAvailable as exc:
+            return error_result(f"r_{action}", f"R runtime unavailable: {exc}")
+        except RComputationError as exc:
+            return error_result(f"r_{action}", "; ".join(exc.errors))
+
+        if builder is not None:
+            return builder(action, r, dict(params))
+        return _default_builder(action, r, params)
+
+    return run
+
+
+def _default_builder(action: str, r: dict[str, Any], params: dict[str, Any]) -> dict:
+    from results import result, text
+
+    return result(
+        f"r_{action}",
+        f"R: {action}",
+        [text(f"R action '{action}' completed. Raw keys: {sorted(r.keys())}")],
+    )
+
+
+__all__ = ["make_r_test", "collect_data"]

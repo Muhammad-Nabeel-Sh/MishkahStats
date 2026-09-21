@@ -2922,6 +2922,186 @@ TEST_REGISTRY = {
     },
 }
 
+
+# ── R-backed analyses (Phase R1) ─────────────────────────────────────────────
+# Registered like any other test: ``kind: "r"`` loads the dataset and calls the
+# adapter's ``run(df, dataset_id, **params)``. The R bridge serializes the
+# selected columns and returns a result built by the domain's assembler.
+
+def _register_r_tests() -> None:
+    from r_runner import make_r_test
+    import meta_methods as _meta_methods
+    import survival_methods as _survival_methods
+
+    def _role(name, label, required=True):
+        return {"name": name, "label": label, "kind": "variable", "required": required}
+
+    def _preds(label="Predictors"):
+        return {"name": "predictors", "label": label, "kind": "variables"}
+
+    def _sel(name, label, options, default):
+        return {
+            "name": name, "label": label, "kind": "select", "default": default,
+            "options": [{"value": v, "label": l} for v, l in options],
+        }
+
+    def _num(name, label, default, lo=None, hi=None, step=None):
+        f = {"name": name, "label": label, "kind": "number", "default": default}
+        if lo is not None:
+            f["min"] = lo
+        if hi is not None:
+            f["max"] = hi
+        if step is not None:
+            f["step"] = step
+        return f
+
+    def _r(name, action, roles, multi=(), options=(), builder=_survival_methods.assemble,
+           group="Advanced / Specialized", category=None):
+        # Roles of kind "variables" are multi-column selectors; everything else
+        # is a single-column role.
+        single = [r["name"] for r in roles if r.get("kind") != "variables"]
+        multi_names = [r["name"] for r in roles if r.get("kind") == "variables"]
+        TEST_REGISTRY[f"r_{action}"] = {
+            "name": name,
+            "category": category or group,
+            "group": group,
+            "kind": "r",
+            "spec": {"roles": list(roles), "levels": [], "options": list(options)},
+            "run": make_r_test(
+                action,
+                roles=single,
+                multi_roles=multi_names,
+                options=[o["name"] for o in options],
+                builder=builder,
+            ),
+        }
+
+    # ── meta-analysis (demonstrator for the R1 adapter) ──
+    TEST_REGISTRY["r_meta_pool"] = {
+        "name": "Meta-Analysis: Pooled Effect (R)",
+        "category": "Evidence Synthesis",
+        "group": "Evidence Synthesis",
+        "kind": "r",
+        "spec": {
+            "roles": [
+                {"name": "label", "label": "Study label", "kind": "variable", "required": False},
+                {"name": "effect", "label": "Effect (ratio)", "kind": "variable"},
+                {"name": "ci_low", "label": "CI lower", "kind": "variable"},
+                {"name": "ci_high", "label": "CI upper", "kind": "variable"},
+            ],
+            "levels": [],
+            "options": [
+                {"name": "measure", "label": "Measure", "kind": "select", "default": "OR",
+                 "options": [
+                     {"value": "OR", "label": "Odds ratio"},
+                     {"value": "RR", "label": "Risk ratio"},
+                     {"value": "HR", "label": "Hazard ratio"},
+                 ]},
+                {"name": "model", "label": "Model", "kind": "select", "default": "random",
+                 "options": [
+                     {"value": "random", "label": "Random effects"},
+                     {"value": "fixed", "label": "Fixed effect"},
+                 ]},
+                {"name": "method", "label": "Estimator", "kind": "select", "default": "REML",
+                 "options": [
+                     {"value": "REML", "label": "Restricted ML"},
+                     {"value": "DL", "label": "DerSimonian-Laird"},
+                     {"value": "PM", "label": "Paule-Mandel"},
+                     {"value": "SJ", "label": "Sidik-Jonkman"},
+                 ]},
+                {"name": "level", "label": "Confidence level", "kind": "number", "default": 95,
+                 "min": 50, "max": 99.9, "step": 0.1},
+            ],
+        },
+        "run": make_r_test(
+            "pool",
+            roles=["label", "effect", "ci_low", "ci_high"],
+            options=["measure", "model", "method", "level"],
+            builder=lambda action, r, params: _meta_methods.assemble(action, r, params),
+        ),
+    }
+
+    # ── survival analysis (Phase R2) ──
+    SURV = "Advanced / Specialized"
+    _r("Cox PH Assumptions (Schoenfeld)", "cox_assumptions",
+       [_role("time", "Time"), _role("status", "Event status"), _preds()],
+       group=SURV, category="Survival Analysis")
+    _r("Cox Model with Time-Varying Covariates", "cox_time_varying",
+       [_role("start", "Start time"), _role("stop", "Stop time"),
+        _role("status", "Event status"), _preds()],
+       group=SURV, category="Survival Analysis")
+    _r("Cox Frailty Model", "cox_frailty",
+       [_role("time", "Time"), _role("status", "Event status"),
+        _role("cluster", "Cluster / group"), _preds()],
+       group=SURV, category="Survival Analysis")
+    _r("Fine-Gray Competing-Risks Regression", "finegray",
+       [_role("time", "Time"), _role("status", "Event type (0/1/2…)"), _preds()],
+       options=[_num("cause", "Cause of interest", 1, 1, 9, 1)],
+       group=SURV, category="Survival Analysis")
+    _r("Cause-Specific Hazard Model", "cause_specific",
+       [_role("time", "Time"), _role("status", "Event type (0/1/2…)"), _preds()],
+       options=[_num("cause", "Cause of interest", 1, 1, 9, 1)],
+       group=SURV, category="Survival Analysis")
+    _r("Restricted Mean Survival Time", "rmst",
+       [_role("time", "Time"), _role("status", "Event status"), _role("arm", "Group (0/1)")],
+       options=[_num("tau", "Truncation time (blank = max)", 0, 0, None, 0.1)],
+       group=SURV, category="Survival Analysis")
+    _r("Accelerated Failure Time Model", "aft",
+       [_role("time", "Time"), _role("status", "Event status"), _preds()],
+       options=[_sel("dist", "Distribution", [
+           ("weibull", "Weibull"), ("exponential", "Exponential"),
+           ("lognormal", "Log-normal"), ("loglogistic", "Log-logistic"),
+           ("gaussian", "Gaussian")], "weibull")],
+       group=SURV, category="Survival Analysis")
+    _r("Time-Dependent ROC / AUC", "tdroc",
+       [_role("time", "Time"), _role("status", "Event status"),
+        _role("marker", "Marker / risk score")],
+       options=[_num("cause", "Cause", 1, 1, 9, 1)],
+       group=SURV, category="Survival Analysis")
+    _r("Kaplan-Meier Curves (R)", "survival_curves",
+       [_role("time", "Time"), _role("status", "Event status"),
+        _role("group", "Group (optional)", required=False)],
+       group=SURV, category="Survival Analysis")
+
+    # ── clinical prediction models (Phase R2) ──
+    PRED = "Prediction & Accuracy"
+    model_type_opt = _sel("model_type", "Model type",
+                          [("logistic", "Logistic"), ("cox", "Cox proportional hazards")],
+                          "logistic")
+    _r("Prediction Model Validation", "prediction_validate",
+       [_role("outcome", "Outcome (logistic)", required=False),
+        _role("time", "Time (Cox)", required=False),
+        _role("status", "Event status (Cox)", required=False),
+        _preds()],
+       options=[model_type_opt, _num("B", "Bootstrap resamples", 200, 20, 2000, 10)],
+       group=PRED, category="Clinical Prediction Models")
+    _r("Calibration Curve", "prediction_calibration",
+       [_role("outcome", "Outcome (binary)"), _preds()],
+       options=[_sel("model_type", "Model type",
+                     [("logistic", "Logistic")], "logistic"),
+                _num("B", "Bootstrap resamples", 200, 20, 2000, 10)],
+       group=PRED, category="Clinical Prediction Models")
+    _r("Decision Curve Analysis", "decision_curve",
+       [_role("outcome", "Outcome (binary)", required=False),
+        _role("time", "Time (survival)", required=False),
+        _role("status", "Event status (survival)", required=False),
+        _preds()],
+       options=[_sel("outcome_type", "Outcome type",
+                     [("binary", "Binary"), ("survival", "Survival")], "binary")],
+       group=PRED, category="Clinical Prediction Models")
+    _r("Penalized Cox (Elastic Net)", "penalized_cox",
+       [_role("time", "Time"), _role("status", "Event status"), _preds()],
+       options=[_num("alpha", "Elastic-net alpha (1 = lasso)", 1, 0, 1, 0.1),
+                _num("nfolds", "CV folds", 10, 3, 20, 1)],
+       group=PRED, category="Clinical Prediction Models")
+    _r("ROC Comparison (DeLong)", "roc_compare",
+       [_role("outcome", "Outcome (binary)"), _role("marker1", "Marker 1"),
+        _role("marker2", "Marker 2")],
+       group=PRED, category="Clinical Prediction Models")
+
+
+_register_r_tests()
+
 _RESULT_CACHE: OrderedDict[str, dict] = OrderedDict()
 _CACHE_MAX = 200
 

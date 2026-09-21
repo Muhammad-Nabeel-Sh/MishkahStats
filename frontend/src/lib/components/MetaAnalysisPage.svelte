@@ -1,0 +1,731 @@
+<script lang="ts">
+  import { onMount } from "svelte";
+  import type { Block, FigureBlock as FigureBlockType, TableBlock } from "../types";
+  import type { Result } from "../types";
+  import {
+    getMetaMethods,
+    getRHealth,
+    metaCompute,
+    metaRScript,
+    type MetaComputeRequest,
+    type MetaInputMode,
+    type MetaMethodsCatalog,
+    type RHealth,
+  } from "../api";
+  import FigureBlock from "./FigureBlock.svelte";
+  import InlineText from "./InlineText.svelte";
+  import RichText from "./RichText.svelte";
+  import StepByStepPanel from "./StepByStepPanel.svelte";
+
+  type Cell = string;
+  type Row = Record<string, Cell>;
+
+  const DEMO: Record<string, Row[]> = {
+    effect_ci: [
+      { label: "Fekete 2021", effect: "1.20", ci_low: "1.05", ci_high: "1.38" },
+      { label: "Gyorffy 2020", effect: "0.85", ci_low: "0.70", ci_high: "1.04" },
+      { label: "Menyhart 2022", effect: "1.45", ci_low: "1.15", ci_high: "1.83" },
+      { label: "Kothalawala 2023", effect: "0.95", ci_low: "0.80", ci_high: "1.13" },
+      { label: "Pongor 2019", effect: "1.10", ci_low: "0.98", ci_high: "1.24" },
+    ],
+    events_total: [
+      { label: "Trial A", ai: "15", n1i: "50", ci: "10", n2i: "50" },
+      { label: "Trial B", ai: "18", n1i: "55", ci: "12", n2i: "55" },
+      { label: "Trial C", ai: "21", n1i: "60", ci: "14", n2i: "60" },
+      { label: "Trial D", ai: "10", n1i: "45", ci: "8", n2i: "45" },
+      { label: "Trial E", ai: "25", n1i: "65", ci: "18", n2i: "65" },
+    ],
+    mean_sd_2: [
+      { label: "Study 1", m1i: "5.2", sd1i: "1.5", n1i: "40", m2i: "6.1", sd2i: "1.8", n2i: "42" },
+      { label: "Study 2", m1i: "10.5", sd1i: "2.0", n1i: "35", m2i: "11.0", sd2i: "2.1", n2i: "33" },
+      { label: "Study 3", m1i: "7.8", sd1i: "1.2", n1i: "50", m2i: "8.4", sd2i: "1.6", n2i: "48" },
+      { label: "Study 4", m1i: "3.4", sd1i: "0.9", n1i: "28", m2i: "4.0", sd2i: "1.1", n2i: "30" },
+    ],
+    mean_sd_1: [
+      { label: "Study 1", mi: "12.4", sdi: "3.1", ni: "60" },
+      { label: "Study 2", mi: "11.9", sdi: "2.8", ni: "55" },
+      { label: "Study 3", mi: "13.2", sdi: "3.4", ni: "70" },
+    ],
+    proportion: [
+      { label: "Study 1", xi: "12", ni: "100" },
+      { label: "Study 2", xi: "18", ni: "120" },
+      { label: "Study 3", xi: "7", ni: "80" },
+      { label: "Study 4", xi: "22", ni: "150" },
+    ],
+    rate: [
+      { label: "Study 1", xi: "8", ti: "500" },
+      { label: "Study 2", xi: "15", ti: "750" },
+      { label: "Study 3", xi: "5", ti: "300" },
+    ],
+    rate_compare: [
+      { label: "Study 1", x1i: "8", t1i: "500", x2i: "14", t2i: "520" },
+      { label: "Study 2", x1i: "15", t1i: "750", x2i: "19", t2i: "760" },
+      { label: "Study 3", x1i: "5", t1i: "300", x2i: "11", t2i: "310" },
+    ],
+    generic: [
+      { label: "Study 1", yi: "0.18", se: "0.08" },
+      { label: "Study 2", yi: "-0.05", se: "0.11" },
+      { label: "Study 3", yi: "0.31", se: "0.14" },
+      { label: "Study 4", yi: "0.09", se: "0.10" },
+    ],
+  };
+
+  const NUMERIC_EXCLUDE = new Set(["label", "study", "group"]);
+
+  let catalog = $state<MetaMethodsCatalog | null>(null);
+  let health = $state<RHealth | null>(null);
+  let healthError = $state("");
+  let modeId = $state("effect_ci");
+  let measure = $state("HR");
+  let analysis = $state("pool");
+  let model = $state("random");
+  let method = $state("REML");
+  let knha = $state(false);
+  let level = $state(95);
+  let addCorrection = $state(0);
+  let extraRaw = $state("");
+  let rows = $state<Row[]>([]);
+
+  let result = $state<Result | null>(null);
+  let rResult = $state<Record<string, unknown> | null>(null);
+  let busy = $state(false);
+  let error = $state("");
+  let scriptCopied = $state(false);
+  let showScript = $state(false);
+  let scriptText = $state("");
+
+  const mode = $derived(
+    catalog?.input_modes.find((m) => m.id === modeId) ?? null,
+  );
+
+  const extraCols = $derived(
+    extraRaw
+      .split(/[,\s]+/)
+      .map((s) => s.trim())
+      .filter((s) => /^[A-Za-z][A-Za-z0-9_]*$/.test(s)),
+  );
+
+  const columns = $derived(
+    mode ? [...mode.columns.filter((c) => c !== "label"), ...extraCols] : [],
+  );
+
+  const rReady = $derived(!!health?.r_available && (health?.missing_packages?.length ?? 1) === 0);
+
+  function isNumeric(col: string): boolean {
+    return !NUMERIC_EXCLUDE.has(col);
+  }
+
+  function emptyRow(): Row {
+    const r: Row = { label: "" };
+    for (const c of columns) r[c] = "";
+    return r;
+  }
+
+  function loadDemo() {
+    const demo = DEMO[modeId] ?? [];
+    rows = demo.map((r) => ({ ...r }));
+    result = null;
+    rResult = null;
+  }
+
+  function addRow() {
+    rows = [...rows, emptyRow()];
+  }
+
+  function removeRow(i: number) {
+    rows = rows.filter((_, idx) => idx !== i);
+  }
+
+  function onModeChange() {
+    const m = catalog?.input_modes.find((x) => x.id === modeId);
+    if (m) measure = m.default_measure;
+    extraRaw = analysis === "subgroup" ? "group" : "";
+    loadDemo();
+  }
+
+  function onAnalysisChange() {
+    if (analysis === "subgroup" && !extraCols.includes("group")) {
+      extraRaw = extraCols.length ? `${extraRaw}, group` : "group";
+    }
+  }
+
+  function coerce(col: string, raw: Cell): string | number | null {
+    if (raw === "" || raw == null) return null;
+    if (!isNumeric(col)) return raw;
+    const n = Number(raw);
+    return Number.isFinite(n) ? n : raw;
+  }
+
+  function buildData(includeGroup: boolean): Record<string, (string | number | null)[]> {
+    const cols = ["label", ...columns];
+    const data: Record<string, (string | number | null)[]> = {};
+    for (const c of cols) {
+      if (!includeGroup && c === "group") continue;
+      data[c] = rows.map((r) => coerce(c, r[c] ?? ""));
+    }
+    return data;
+  }
+
+  function buildRequest(): MetaComputeRequest {
+    const isSub = analysis === "subgroup";
+    const data = buildData(isSub);
+    const req: MetaComputeRequest = {
+      analysis,
+      measure,
+      data,
+      model,
+      method,
+      knha,
+      level,
+      add: addCorrection,
+      title: `${mode?.label ?? "Meta-analysis"} · ${analysis}`,
+    };
+    if (analysis === "tsa") {
+      const n = rows.map((r) => (r["n"] ? Number(r["n"]) : null));
+      req.n = n.every((v) => v == null) ? null : (n as number[]);
+      req.alpha = Number(rResult?.alpha ?? 0.05);
+    }
+    if (analysis === "metareg") {
+      const mods: Record<string, (string | number | null)[]> = {};
+      for (const c of extraCols) {
+        if (c === "group") continue;
+        mods[c] = rows.map((r) => coerce(c, r[c] ?? ""));
+      }
+      req.mods = mods;
+    }
+    return req;
+  }
+
+  function validate(): string {
+    if (!mode) return "No input mode selected.";
+    if (!rows.length) return "Add at least one study.";
+    if (rows.length < 2) return "Meta-analysis requires at least two studies.";
+    if (analysis === "subgroup" && !columns.includes("group")) {
+      return "Subgroup analysis needs a 'group' column (add it under extra columns).";
+    }
+    if (analysis === "metareg" && extraCols.filter((c) => c !== "group").length === 0) {
+      return "Meta-regression needs at least one moderator column (add under extra columns).";
+    }
+    const missing = rows.some((r) =>
+      columns.some((c) => (r[c] ?? "") === ""),
+    );
+    if (missing) return "Every cell must be filled (or remove incomplete rows).";
+    return "";
+  }
+
+  async function run() {
+    error = "";
+    const v = validate();
+    if (v) {
+      error = v;
+      return;
+    }
+    busy = true;
+    try {
+      const res = await metaCompute(buildRequest());
+      result = res.result;
+      rResult = res.r_result ?? null;
+    } catch (e) {
+      error = String(e);
+      result = null;
+      rResult = null;
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function copyScript() {
+    try {
+      const res = await metaRScript(buildRequest());
+      scriptText = res.script;
+      showScript = true;
+      if (navigator.clipboard) {
+        await navigator.clipboard.writeText(res.script);
+        scriptCopied = true;
+        setTimeout(() => (scriptCopied = false), 1600);
+      }
+    } catch (e) {
+      error = String(e);
+    }
+  }
+
+  function formatCell(cell: unknown, col: { type?: string; format?: string }): string {
+    if (cell == null) return "—";
+    if (typeof cell === "number") {
+      if (col?.format) {
+        const m = /^\.(\d)f$/.exec(col.format);
+        if (m) return cell.toFixed(Number(m[1]));
+      }
+      return String(cell);
+    }
+    return String(cell);
+  }
+
+  function isTable(b: Block): b is TableBlock {
+    return b.type === "table";
+  }
+  function isFigure(b: Block): b is FigureBlockType {
+    return b.type === "figure";
+  }
+  function isCallout(b: Block): boolean {
+    return ["text", "info", "success", "warning", "error"].includes(b.type);
+  }
+  function calloutClass(t: string): string {
+    return t === "success" ? "ok" : t === "warning" ? "warn" : t === "error" ? "err" : "info";
+  }
+
+  onMount(async () => {
+    try {
+      catalog = await getMetaMethods();
+      const first = catalog.input_modes[0];
+      if (first) {
+        modeId = first.id;
+        measure = first.default_measure;
+      }
+      loadDemo();
+    } catch (e) {
+      error = `Failed to load method catalog: ${e}`;
+    }
+    try {
+      health = await getRHealth();
+    } catch (e) {
+      healthError = String(e);
+    }
+  });
+</script>
+
+<div class="meta">
+  <header class="head">
+    <div>
+      <h2>Meta-Analysis</h2>
+      <p class="muted">
+        R-backed evidence synthesis powered by <code>metafor</code>. Enter
+        study-level data, choose a model, and export a reproducible R script.
+      </p>
+    </div>
+    <div class="status-chip {rReady ? 'ok' : health ? 'warn' : 'muted'}">
+      {#if health}
+        {rReady ? `R ${health.r_version ?? ""} ready` : "R runtime unavailable"}
+      {:else if healthError}
+        R status unknown
+      {:else}
+        Checking R…
+      {/if}
+    </div>
+  </header>
+
+  {#if health && !rReady}
+    <div class="banner warn">
+      <strong>R runtime not available.</strong>
+      Meta-analysis runs in R. The app ships a bundled runtime
+      (<code>engine/r/&lt;platform&gt;</code>); if it is missing, reinstall or run
+      <code>scripts/build_r_bundle.ps1</code>.
+      {#if health.missing_packages?.length}
+        Missing packages: <code>{health.missing_packages.join(", ")}</code>.
+      {/if}
+      {#if health.error}<span class="muted"> ({health.error})</span>{/if}
+    </div>
+  {:else if healthError}
+    <div class="banner err">Could not read R status: {healthError}</div>
+  {/if}
+
+  <div class="layout">
+    <aside class="panel controls">
+      <label class="field">
+        <span>Input mode</span>
+        <select bind:value={modeId} onchange={onModeChange}>
+          {#each catalog?.input_modes ?? [] as m (m.id)}
+            <option value={m.id}>{m.label}</option>
+          {/each}
+        </select>
+      </label>
+      {#if mode}
+        <p class="hint"><RichText text={mode.help} /></p>
+      {/if}
+
+      <label class="field">
+        <span>Effect measure</span>
+        <select bind:value={measure}>
+          {#each mode?.measures ?? [] as m (m)}
+            <option value={m}>{m}</option>
+          {/each}
+        </select>
+      </label>
+
+      <label class="field">
+        <span>Analysis</span>
+        <select bind:value={analysis} onchange={onAnalysisChange}>
+          {#each catalog?.analyses ?? [] as a (a.id)}
+            <option value={a.id}>{a.label}</option>
+          {/each}
+        </select>
+      </label>
+
+      <div class="two">
+        <label class="field">
+          <span>Model</span>
+          <select bind:value={model}>
+            {#each catalog?.models ?? [] as m (m.id)}
+              <option value={m.id}>{m.label}</option>
+            {/each}
+          </select>
+        </label>
+        <label class="field">
+          <span>Estimator</span>
+          <select bind:value={method}>
+            {#each catalog?.estimators ?? [] as e (e.id)}
+              <option value={e.id}>{e.label}</option>
+            {/each}
+          </select>
+        </label>
+      </div>
+
+      <div class="two">
+        <label class="field">
+          <span>Confidence level</span>
+          <input type="number" min="50" max="99.9" step="0.1" bind:value={level} />
+        </label>
+        <label class="field">
+          <span>Continuity correction</span>
+          <input type="number" min="0" max="1" step="0.1" bind:value={addCorrection} />
+        </label>
+      </div>
+
+      <label class="check">
+        <input type="checkbox" bind:checked={knha} />
+        <span>Knapp–Hartung adjustment</span>
+      </label>
+
+      <label class="field">
+        <span>Extra columns (comma separated)</span>
+        <input
+          type="text"
+          placeholder="e.g. group, year, dose"
+          bind:value={extraRaw}
+        />
+      </label>
+      <p class="hint">
+        Add <code>group</code> for subgroup analysis, or numeric columns for
+        meta-regression.
+      </p>
+    </aside>
+
+    <section class="panel data">
+      <div class="data-head">
+        <strong>Study data</strong>
+        <div class="actions">
+          <button class="ghost small" onclick={loadDemo}>Load demo data</button>
+          <button class="ghost small" onclick={addRow}>Add study</button>
+          <button
+            class="primary small"
+            onclick={run}
+            disabled={busy || !rReady}
+          >{busy ? "Computing…" : "Run analysis"}</button>
+        </div>
+      </div>
+
+      <div class="table-scroll">
+        <table class="study-table">
+          <thead>
+            <tr>
+              <th>#</th>
+              <th>label</th>
+              {#each columns as c (c)}
+                <th>{c}</th>
+              {/each}
+              <th></th>
+            </tr>
+          </thead>
+          <tbody>
+            {#each rows as row, i (i)}
+              <tr>
+                <td class="idx">{i + 1}</td>
+                <td><input class="cell" bind:value={row.label} /></td>
+                {#each columns as c (c)}
+                  <td>
+                    <input
+                      class="cell"
+                      inputmode={isNumeric(c) ? "decimal" : "text"}
+                      bind:value={row[c]}
+                    />
+                  </td>
+                {/each}
+                <td>
+                  <button
+                    class="ghost tiny"
+                    title="Remove study"
+                    onclick={() => removeRow(i)}
+                  >×</button>
+                </td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      </div>
+
+      {#if error}
+        <div class="banner err">{error}</div>
+      {/if}
+    </section>
+  </div>
+
+  {#if result}
+    <section class="results">
+      <div class="results-head">
+        <h3>{result.title}</h3>
+        <div class="actions">
+          <button class="ghost small" onclick={copyScript}>
+            {scriptCopied ? "Copied ✓" : "Copy reproducible R script"}
+          </button>
+        </div>
+      </div>
+
+      {#each result.blocks as b, j (`blk-${j}`)}
+        {#if isCallout(b)}
+          <div class="callout {calloutClass(b.type)}"><RichText text={b.content} /></div>
+        {:else if isTable(b)}
+          <div class="card">
+            <div class="card-head"><h4><InlineText text={b.title} /></h4></div>
+            <div class="table-scroll">
+              <table class="block-table">
+                <thead>
+                  <tr>
+                    {#each b.columns as c (c.name)}
+                      <th scope="col"><InlineText text={c.name} /></th>
+                    {/each}
+                  </tr>
+                </thead>
+                <tbody>
+                  {#each b.data as row}
+                    <tr>
+                      {#each row as cell, ci (ci)}
+                        <td><InlineText text={formatCell(cell, b.columns[ci])} /></td>
+                      {/each}
+                    </tr>
+                  {/each}
+                </tbody>
+              </table>
+            </div>
+            {#if b.footnote}<p class="muted">{b.footnote}</p>{/if}
+          </div>
+        {:else if isFigure(b)}
+          <FigureBlock block={b} cacheKey={`meta-${j}-${b.title}`} />
+        {/if}
+      {/each}
+
+      {#if result.steps?.length}
+        <StepByStepPanel steps={result.steps} />
+      {/if}
+
+      {#if result.citations?.length}
+        <details class="citations">
+          <summary>References</summary>
+          <ul>
+            {#each result.citations as c (c)}
+              <li><RichText text={c} /></li>
+            {/each}
+          </ul>
+        </details>
+      {/if}
+    </section>
+  {/if}
+
+  {#if showScript}
+    <section class="results">
+      <div class="results-head">
+        <h3>Reproducible R script</h3>
+        <button class="ghost small" onclick={() => (showScript = false)}>Close</button>
+      </div>
+      <pre class="script">{scriptText}</pre>
+    </section>
+  {/if}
+</div>
+
+<style>
+  .meta {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    padding: 4px 2px 40px;
+  }
+  .head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  .head h2 {
+    margin: 0 0 4px;
+  }
+  .status-chip {
+    padding: 6px 12px;
+    border-radius: 999px;
+    font-size: 12px;
+    border: 1px solid var(--border-soft);
+    white-space: nowrap;
+  }
+  .status-chip.ok { color: #7bd88f; border-color: rgba(123, 216, 143, 0.4); }
+  .status-chip.warn { color: #f0c04a; border-color: rgba(240, 192, 74, 0.4); }
+  .status-chip.muted { color: var(--muted); }
+
+  .banner {
+    padding: 10px 14px;
+    border-radius: var(--radius);
+    border: 1px solid var(--border-soft);
+    font-size: 13px;
+    line-height: 1.5;
+  }
+  .banner.warn { background: rgba(240, 192, 74, 0.08); border-color: rgba(240, 192, 74, 0.35); }
+  .banner.err { background: rgba(228, 87, 86, 0.1); border-color: rgba(228, 87, 86, 0.4); }
+
+  .layout {
+    display: grid;
+    grid-template-columns: 300px 1fr;
+    gap: 16px;
+    align-items: start;
+  }
+  @media (max-width: 900px) {
+    .layout { grid-template-columns: 1fr; }
+  }
+
+  .panel {
+    background: rgba(38, 39, 48, 0.45);
+    border: 1px solid var(--border-soft);
+    border-radius: var(--radius);
+    padding: 14px;
+  }
+  .controls {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    position: sticky;
+    top: 0;
+  }
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    font-size: 12px;
+  }
+  .field > span { color: var(--muted); }
+  .field select,
+  .field input {
+    background: rgba(20, 21, 28, 0.7);
+    border: 1px solid var(--border-soft);
+    border-radius: 8px;
+    padding: 7px 9px;
+    color: var(--text);
+    font-size: 13px;
+  }
+  .two {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .check {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+  }
+  .hint {
+    margin: 0;
+    font-size: 11.5px;
+    color: var(--muted);
+    line-height: 1.45;
+  }
+
+  .data-head,
+  .results-head,
+  .card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 10px;
+  }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .small { font-size: 12px; padding: 5px 10px; }
+  .tiny { padding: 2px 8px; }
+
+  .table-scroll { overflow-x: auto; }
+  .study-table,
+  .block-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+  }
+  .study-table th,
+  .block-table th {
+    text-align: left;
+    color: var(--muted);
+    font-weight: 600;
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--border-soft);
+    white-space: nowrap;
+  }
+  .block-table td {
+    padding: 6px 8px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  }
+  .study-table td { padding: 3px 4px; }
+  .idx { color: var(--muted); text-align: right; padding-right: 8px; }
+  .cell {
+    width: 100%;
+    min-width: 72px;
+    background: rgba(20, 21, 28, 0.6);
+    border: 1px solid var(--border-soft);
+    border-radius: 6px;
+    padding: 5px 7px;
+    color: var(--text);
+    font-size: 12.5px;
+  }
+
+  .results {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .results-head { border-bottom: 1px solid var(--border-soft); padding-bottom: 8px; }
+  .results-head h3 { margin: 0; }
+
+  .card {
+    background: rgba(38, 39, 48, 0.45);
+    border: 1px solid var(--border-soft);
+    border-radius: var(--radius);
+    padding: 12px 14px;
+  }
+  .card-head h4 { margin: 0; font-size: 14px; }
+
+  .callout {
+    padding: 10px 14px;
+    border-radius: var(--radius);
+    border: 1px solid var(--border-soft);
+    font-size: 13px;
+    line-height: 1.5;
+  }
+  .callout.info { background: rgba(76, 120, 168, 0.1); border-color: rgba(76, 120, 168, 0.35); }
+  .callout.ok { background: rgba(84, 162, 75, 0.1); border-color: rgba(84, 162, 75, 0.35); }
+  .callout.warn { background: rgba(240, 192, 74, 0.08); border-color: rgba(240, 192, 74, 0.35); }
+  .callout.err { background: rgba(228, 87, 86, 0.1); border-color: rgba(228, 87, 86, 0.4); }
+
+  .citations {
+    padding: 10px 14px;
+    border: 1px solid var(--border-soft);
+    border-radius: var(--radius);
+    font-size: 12.5px;
+  }
+  .citations ul { margin: 8px 0 0; padding-left: 18px; }
+
+  .script {
+    margin: 0;
+    padding: 14px;
+    background: rgba(12, 13, 18, 0.8);
+    border: 1px solid var(--border-soft);
+    border-radius: var(--radius);
+    overflow-x: auto;
+    font-size: 12px;
+    line-height: 1.5;
+    white-space: pre;
+  }
+</style>

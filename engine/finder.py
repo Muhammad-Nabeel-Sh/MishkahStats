@@ -821,6 +821,24 @@ def categorize_registry(registry: dict) -> list[dict]:
         "permutation_test": "Non-parametric",
         "parametric_survival": "Survival Analysis",
         "intra_rater_reliability": "Reliability",
+        # ── Evidence Synthesis (R-backed) ──
+        "r_meta_pool": "Meta-Analysis",
+        # ── Survival Analysis (R-backed) ──
+        "r_cox_assumptions": "Survival Analysis",
+        "r_cox_time_varying": "Survival Analysis",
+        "r_cox_frailty": "Survival Analysis",
+        "r_finegray": "Survival Analysis",
+        "r_cause_specific": "Survival Analysis",
+        "r_rmst": "Survival Analysis",
+        "r_aft": "Survival Analysis",
+        "r_tdroc": "Survival Analysis",
+        "r_survival_curves": "Survival Analysis",
+        # ── Clinical Prediction Models (R-backed) ──
+        "r_prediction_validate": "Clinical Prediction Models",
+        "r_prediction_calibration": "Clinical Prediction Models",
+        "r_decision_curve": "Clinical Prediction Models",
+        "r_penalized_cox": "Clinical Prediction Models",
+        "r_roc_compare": "Clinical Prediction Models",
     }
 
     # Workflow order + sub-category order within each group.
@@ -847,7 +865,10 @@ def categorize_registry(registry: dict) -> list[dict]:
             "Agreement", "Reliability",
         ]),
         ("Prediction & Accuracy", [
-            "Classification Metrics", "ROC Analysis",
+            "Classification Metrics", "ROC Analysis", "Clinical Prediction Models",
+        ]),
+        ("Evidence Synthesis", [
+            "Meta-Analysis",
         ]),
         ("Advanced / Specialized", [
             "Survival Analysis", "Post-hoc Tests", "Time Series",

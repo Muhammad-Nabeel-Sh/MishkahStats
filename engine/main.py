@@ -29,6 +29,8 @@ from routers import (
     graphs,
     health,
     jobs,
+    meta,
+    r_compute,
     study_designs,
     tests,
 )
@@ -60,6 +62,8 @@ def create_app(data_dir=None, legacy_dir=None) -> FastAPI:
     app.include_router(examples.router)
     app.include_router(graphs.router)
     app.include_router(epidemiology.router)
+    app.include_router(meta.router)
+    app.include_router(r_compute.router)
 
     return app
 

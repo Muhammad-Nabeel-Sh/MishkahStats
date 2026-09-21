@@ -39,3 +39,29 @@ jobs:
         run: npm test
       - name: Production build
         run: npm run build
+
+  r-meta:
+    # Exercises the R bridge end-to-end. The default `engine` job skips the
+    # R-dependent test (no R installed); this job installs R + the pinned
+    # meta-analysis packages so the dispatcher scripts are actually executed.
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: engine
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: "4.4"
+          use-public-rspm: true
+      - name: Install Python dependencies
+        run: python -m pip install -r requirements.txt -r requirements-dev.txt
+      - name: Install R meta-analysis packages
+        run: |
+          Rscript -e 'install.packages(c("jsonlite", "metafor", "meta", "netmeta", "mada", "robvis", "clubSandwich", "estmeansd", "metadat"))'
+      - name: Run R-backed meta tests
+        run: python -m pytest tests_auto/test_meta_bridge.py -v

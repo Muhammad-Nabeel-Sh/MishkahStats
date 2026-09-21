@@ -952,3 +952,98 @@ export function epiKMCompeting(body: {
 }): Promise<EpiResult> {
   return postJSON("/api/epi/km-competing", body);
 }
+
+// ----------------------------------------------------------------------
+// evidence synthesis (R-backed meta-analysis)
+// ----------------------------------------------------------------------
+
+export interface MetaInputMode {
+  id: string;
+  label: string;
+  columns: string[];
+  measures: string[];
+  default_measure: string;
+  help: string;
+}
+
+export interface MetaMethodsCatalog {
+  input_modes: MetaInputMode[];
+  models: { id: string; label: string }[];
+  estimators: { id: string; label: string }[];
+  analyses: { id: string; label: string }[];
+}
+
+export interface RHealth {
+  r_available: boolean;
+  rscript: string | null;
+  r_version: string | null;
+  bundled: boolean;
+  expected_packages: string[];
+  installed_packages: Record<string, string>;
+  missing_packages: string[];
+  error: string | null;
+}
+
+export interface MetaComputeRequest {
+  analysis: string;
+  measure: string;
+  data: Record<string, (string | number | null)[]>;
+  model?: string;
+  method?: string;
+  knha?: boolean;
+  level?: number;
+  add?: number;
+  title?: string;
+  mods?: Record<string, (string | number | null)[]>;
+  alpha?: number;
+  power?: number;
+  effect?: number | null;
+  n?: number[] | null;
+}
+
+export function getMetaMethods(): Promise<MetaMethodsCatalog> {
+  return getJSON("/api/meta/methods");
+}
+
+export function getRHealth(): Promise<RHealth> {
+  return getJSON("/api/r/health");
+}
+
+export function metaCompute(body: MetaComputeRequest): Promise<{
+  result: Result;
+  r_result: Record<string, unknown>;
+}> {
+  return postJSON("/api/meta/compute", body);
+}
+
+export function metaRScript(body: MetaComputeRequest): Promise<{ script: string }> {
+  return postJSON("/api/meta/r-script", body);
+}
+
+// ----------------------------------------------------------------------
+// generic R bridge (Phase R1)
+// ----------------------------------------------------------------------
+
+export function getRActions(): Promise<{ actions: string[] }> {
+  return getJSON("/api/r/actions");
+}
+
+export function rCompute(
+  action: string,
+  params: Record<string, unknown> = {},
+): Promise<{ result: unknown }> {
+  return postJSON("/api/r/compute", { action, params });
+}
+
+export interface RFileResponse {
+  filename: string;
+  mime: string;
+  base64: string;
+}
+
+export function rFile(
+  action: string,
+  params: Record<string, unknown> = {},
+): Promise<RFileResponse> {
+  return postJSON("/api/r/file", { action, params });
+}

@@ -108,6 +108,11 @@ The sidebar is organized into five groups:
 |---|---|
 | **Tabulation** | Frequency tables, crosstabs, descriptive statistics, correlation matrices, pivot tables, conditional probability, Bayes' theorem, and educational exploration widgets |
 
+### Evidence Synthesis
+| Page | Description |
+|---|---|
+| **Meta-Analysis** | R-backed meta-analysis (`metafor`): 8 input modes, fixed/random models, DL/REML/PM/SJ/MH/Peto estimators, Knapp–Hartung, forest & funnel plots, heterogeneity, subgroup, meta-regression, publication bias (Egger/Begg/trim-fill), sensitivity (leave-one-out/cumulative), trial sequential analysis, and reproducible R script export |
+
 ---
 
 ## Graph Builder — 36 Chart Types
@@ -438,17 +443,44 @@ The entire app uses a consistent glassmorphism aesthetic:
 
 ---
 
-## R Integration — Planned
+## R Integration
 
-A phased plan to integrate R for specialized packages that have no Python equivalent:
+The **Evidence Synthesis** section runs R in a subprocess (`Rscript --vanilla` +
+JSON I/O — not `rpy2`). Each call drives `engine/r_scripts/dispatch.R`, which
+returns a JSON envelope that `engine/r_bridge.py` parses; results are then shaped
+into the shared result contract.
 
-| Phase | Package | Purpose | Timeline |
-|---|---|---|---|
-| A | `metafor` | Meta-analysis (forest, funnel, moderator, dose-response) | ~4 weeks |
-| B | `lavaan` | Structural equation modeling (CFA, mediation, path) | ~3 weeks |
-| C | `mirt` | Item response theory (IRT, test equating, CAT) | ~3 weeks |
+| Piece | Location |
+|---|---|
+| Bridge (locate R, run actions, health, reproducible scripts) | `engine/r_bridge.py` |
+| Multi-domain dispatcher + action registry | `engine/r_scripts/dispatch.R` |
+| R handlers | `engine/r_scripts/*.R` (e.g. `meta_analysis.R`) |
+| Typed wrappers | `engine/r_modules/*.py` |
+| Result assembly + Plotly figures | `engine/meta_methods.py` |
+| R-backed test adapter (`kind: "r"`) | `engine/r_runner.py` |
+| Generic endpoints | `engine/routers/r_compute.py` (`/api/r/actions`, `/compute`, `/file`) |
+| Meta endpoints | `engine/routers/meta.py` (`/api/r/health`, `/api/meta/*`) |
+| Pinned runtime manifest | `engine/r/manifest.json` |
+| Bundle build scripts | `scripts/build_r_bundle.ps1`, `scripts/build_r_bundle.sh` |
 
-**Approach:** Subprocess (`Rscript` + JSON I/O), not `rpy2`. Wrapper module in Python, same result contract as existing functions. Full plan in `docs/MEDICAL_RESEARCH_EXPANSION_PLAN.md`.
+R-backed analyses are registered in `engine/analyzer.py::TEST_REGISTRY` with
+`"kind": "r"` and a `run` from `r_runner.make_r_test(...)`, then mapped in
+`engine/finder.py` so they appear in the Analyze workflow and Finder alongside
+the Python tests. Current R-backed analyses: meta-analysis (`r_meta_pool` under
+**Evidence Synthesis**), survival (`r_cox_assumptions`, `r_cox_time_varying`,
+`r_cox_frailty`, `r_finegray`, `r_cause_specific`, `r_rmst`, `r_aft`, `r_tdroc`,
+`r_survival_curves`), and clinical prediction (`r_prediction_validate`,
+`r_prediction_calibration`, `r_decision_curve`, `r_penalized_cox`,
+`r_roc_compare`). Adding a new domain is: one `engine/r_scripts/<domain>.R`
+file, one wrapper, one registry entry, one `_SUB`/`_WORKFLOW` row.
+
+The bundled runtime lives in `engine/r/<platform>/` and is located via
+`STATISTICS_R_HOME` (set by the Tauri launcher, `desktop/src-tauri/src/lib.rs`).
+When R is unavailable the API returns 503 and the page degrades gracefully.
+The multi-phase expansion plan (survival/clinical prediction, mixed models,
+SEM/IRT, causal inference, adaptive designs, reporting) is in
+`docs/R_INTEGRATION_ROADMAP.md`; the meta-analysis section plan is in
+`docs/META_ANALYSIS_PLAN.md`.
 
 ---
 
