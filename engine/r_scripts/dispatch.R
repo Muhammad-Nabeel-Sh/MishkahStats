@@ -46,15 +46,36 @@ suppressWarnings(suppressMessages({
 }
 
 .numvec <- function(x) {
-  if (is.null(x) || length(x) == 0) return(NULL)
-  suppressWarnings(as.numeric(unlist(x, use.names = FALSE)))
+  x <- .as_column(x)
+  if (is.null(x)) return(NULL)
+  suppressWarnings(as.numeric(x))
+}
+
+# Coerce a JSON column (list of scalars, possibly containing null) into a
+# vector that preserves length (null -> NA). Plain vectors pass through.
+.as_column <- function(v) {
+  if (is.null(v)) return(NULL)
+  if (!is.list(v)) return(v)
+  n <- length(v)
+  if (n == 0) return(v)
+  out <- vector("list", n)
+  for (i in seq_len(n)) {
+    xi <- v[[i]]
+    out[[i]] <- if (is.null(xi) || length(xi) == 0) NA else xi[[1]]
+  }
+  is_na <- vapply(out, function(x) length(x) == 1 && is.na(x), logical(1))
+  non_na <- out[!is_na]
+  if (length(non_na) > 0 && all(vapply(non_na, is.numeric, logical(1)))) {
+    return(vapply(out, function(x) if (length(x) == 1 && is.na(x)) NA_real_ else as.numeric(x), numeric(1)))
+  }
+  vapply(out, function(x) if (length(x) == 1 && is.na(x)) NA_character_ else as.character(x), character(1))
 }
 
 .colvec <- function(data, name, default = NULL) {
   if (is.null(data)) return(default)
-  v <- data[[name]]
+  v <- .as_column(data[[name]])
   if (is.null(v)) return(default)
-  unlist(v, use.names = FALSE)
+  v
 }
 
 .safe <- function(x) {
@@ -78,9 +99,7 @@ suppressWarnings(suppressMessages({
 
 # A dataset column keyed by role (single-role inputs).
 .vec <- function(params, role) {
-  v <- params$data[[role]]
-  if (is.null(v)) return(NULL)
-  unlist(v, use.names = FALSE)
+  .as_column(params$data[[role]])
 }
 
 # A data.frame of the named columns present in params$data.
@@ -88,9 +107,9 @@ suppressWarnings(suppressMessages({
   data <- params$data
   cols <- list()
   for (n in names) {
-    v <- data[[n]]
+    v <- .as_column(data[[n]])
     if (is.null(v)) next
-    cols[[n]] <- unlist(v, use.names = FALSE)
+    cols[[n]] <- v
   }
   if (!length(cols)) return(data.frame())
   as.data.frame(cols, stringsAsFactors = FALSE, check.names = FALSE)
@@ -179,8 +198,10 @@ for (.domain_file in .domain_files()) {
     "mediation", "CMAverse", "dagitty", "ggdag", "estimatr",
     "rpact", "gsDesign", "Superpower", "simr", "pmsampsize",
     "clusterPower", "WebPower", "powerSurvEpi", "samplesizeCMH",
-    "gtsummary", "tableone", "gt", "flextable", "officer",
-    "rmarkdown", "knitr", "patchwork", "ggpubr", "broom"
+    "gtsummary", "gt", "flextable", "officer",
+    "rmarkdown", "knitr", "patchwork", "ggpubr", "broom",
+    "lmerTest", "pbkrtest", "car", "mmrm",
+    "marginaleffects", "effectsize", "interactions"
   )
   ip <- tryCatch(utils::installed.packages()[, "Version", drop = TRUE],
                  error = function(e) character(0))
@@ -226,7 +247,13 @@ for (.domain_file in .domain_files()) {
 
 dispatch_action <- function(action, params) {
   if (!is.null(params) && !is.list(params)) params <- as.list(params)
-  .as_envelope(action, .handler(action, params))
+  # Some packages (performance, lme4, ...) print messages to stdout, which
+  # would corrupt the JSON envelope. Capture and discard stray stdout.
+  envelope <- NULL
+  utils::capture.output(
+    envelope <- .as_envelope(action, .handler(action, params))
+  )
+  envelope
 }
 
 # ── stdout entrypoint ───────────────────────────────────────────────────────

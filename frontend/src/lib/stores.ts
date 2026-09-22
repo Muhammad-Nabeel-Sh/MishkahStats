@@ -14,6 +14,8 @@ export type Page =
   | "graph_builder"
   | "graph_explorer"
   | "meta_analysis"
+  | "mixed_models"
+  | "reporting"
   | "tabulation";
 
 export const currentPage = writable<Page>("data");
@@ -32,3 +34,53 @@ export const catalogSearch = writable<string>("");
 export const spreadsheetReload = writable(0);
 export const variablesUpdated = writable(0);
 export const datasetEdited = writable(0);
+
+/**
+ * Publication-table report workspace. An ordered list of table sections
+ * composed on the Reporting page from R tables, any analysis, Tabulation, or
+ * the Output log. In-memory only (cleared on reload).
+ */
+export interface ReportSection {
+  id: string;
+  title: string;
+  note?: string;
+  columns: { name: string; type?: string; format?: string }[];
+  rows: (string | number | null)[][];
+  source: string;
+}
+
+export const reportSections = writable<ReportSection[]>([]);
+
+export function addReportSection(section: Omit<ReportSection, "id">): string {
+  const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+  reportSections.update((s) => [...s, { ...section, id }]);
+  return id;
+}
+
+export function removeReportSection(id: string): void {
+  reportSections.update((s) => s.filter((x) => x.id !== id));
+}
+
+export function updateReportSection(
+  id: string,
+  patch: Partial<Pick<ReportSection, "title" | "note">>,
+): void {
+  reportSections.update((s) =>
+    s.map((x) => (x.id === id ? { ...x, ...patch } : x)),
+  );
+}
+
+export function moveReportSection(id: string, dir: -1 | 1): void {
+  reportSections.update((s) => {
+    const i = s.findIndex((x) => x.id === id);
+    const j = i + dir;
+    if (i < 0 || j < 0 || j >= s.length) return s;
+    const copy = [...s];
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+    return copy;
+  });
+}
+
+export function clearReport(): void {
+  reportSections.set([]);
+}

@@ -1047,3 +1047,14 @@ export function rFile(
 ): Promise<RFileResponse> {
   return postJSON("/api/r/file", { action, params });
 }
+
+// ----------------------------------------------------------------------
+// reporting (Phase R3)
+// ----------------------------------------------------------------------
+
+export function reportCompute(
+  action: string,
+  params: Record<string, unknown> = {},
+): Promise<{ result: Result; r_result: Record<string, unknown> }> {
+  return postJSON("/api/report/compute", { action, params });
+}

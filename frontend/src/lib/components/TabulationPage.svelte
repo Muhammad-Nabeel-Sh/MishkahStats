@@ -1,7 +1,8 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { activeDatasetId, runs } from "../stores";
+  import { activeDatasetId, currentPage, runs, addReportSection } from "../stores";
   import { analyze, getDatasets, getVariables, runExplorer } from "../api";
+  import { tableToSection } from "../tableUtils";
   import type {
     Block,
     Column,
@@ -834,6 +835,11 @@
   }
 
   const copyOpen = $state<Record<string, boolean>>({});
+
+  function addToReport(b: Extract<Block, { type: "table" }>) {
+    addReportSection(tableToSection(b, `tab:${currentSub?.id ?? "tabulation"}`));
+    currentPage.set("reporting");
+  }
 
   // Explore control groups shown when active
   const isExplorer = () => currentSub?.kind === "explorer";
@@ -1778,12 +1784,18 @@
                         >
                       </div>
                     {/if}
+                    <button
+                      class="ghost small"
+                      title="Add this table to the Publication Tables report"
+                      onclick={() => addToReport(b)}
+                      >Add to report</button
+                    >
                   </div>
                 </div>
                 <table class="block-table">
                   <thead>
                     <tr>
-                      {#each b.columns as c (c.name)}
+                      {#each b.columns as c, ci (ci)}
                         <th><InlineText text={c.name} /></th>
                       {/each}
                     </tr>

@@ -490,7 +490,7 @@
               <table class="block-table">
                 <thead>
                   <tr>
-                    {#each b.columns as c (c.name)}
+                    {#each b.columns as c, ci (ci)}
                       <th scope="col"><InlineText text={c.name} /></th>
                     {/each}
                   </tr>

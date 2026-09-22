@@ -105,6 +105,15 @@ def make_r_test(
     def run(df: pd.DataFrame, dataset_id: str | None = None, **params: Any) -> dict:
         data = collect_data(df, params, role_list, data_map)
         role_names: dict[str, list[str]] = {}
+        # Record the selected column name(s) for every role so R can reference
+        # variables by name (e.g. tbl_cross / mixed-model formulas), not just
+        # values. Single-role columns are also aliased by their real name so
+        # handlers can build a data.frame from actual column names.
+        for role in role_list:
+            column = params.get(role)
+            if column:
+                role_names[role] = [str(column)]
+                data[str(column)] = _column(df, str(column))
         for role in multi_list:
             selected = params.get(role)
             if selected is None or selected == "":

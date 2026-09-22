@@ -291,6 +291,12 @@
       border: "rgba(34,197,94,0.25)",
       tag: "green",
     },
+    "Tabulation": {
+      accent: "#0891b2",
+      bg: "rgba(8,145,178,0.06)",
+      border: "rgba(8,145,178,0.25)",
+      tag: "cyan",
+    },
     "Assumptions & Diagnostics": {
       accent: "#f59e0b",
       bg: "rgba(245,158,11,0.06)",
@@ -326,6 +332,18 @@
       bg: "rgba(168,85,247,0.06)",
       border: "rgba(168,85,247,0.25)",
       tag: "purple",
+    },
+    "Reporting": {
+      accent: "#0d9488",
+      bg: "rgba(13,148,136,0.06)",
+      border: "rgba(13,148,136,0.25)",
+      tag: "teal",
+    },
+    "Mixed Models": {
+      accent: "#7c3aed",
+      bg: "rgba(124,58,237,0.06)",
+      border: "rgba(124,58,237,0.25)",
+      tag: "violet",
     },
     "Advanced / Specialized": {
       accent: "#6366f1",

@@ -839,6 +839,25 @@ def categorize_registry(registry: dict) -> list[dict]:
         "r_decision_curve": "Clinical Prediction Models",
         "r_penalized_cox": "Clinical Prediction Models",
         "r_roc_compare": "Clinical Prediction Models",
+        # ── Reporting (R-backed) ──
+        "r_summary_table": "Descriptive Tables",
+        "r_cross_table": "Descriptive Tables",
+        "r_continuous_table": "Descriptive Tables",
+        "r_univariate_regression": "Model Tables",
+        "r_regression_table": "Model Tables",
+        "r_survival_table": "Survival Tables",
+        # ── Mixed Models + Missing Data (R-backed) ──
+        "r_linear_mixed": "Linear Mixed",
+        "r_glmm": "Generalized Mixed",
+        "r_mmrm": "Repeated Measures",
+        "r_gee": "GEE",
+        "r_ordinal_mixed": "Ordinal",
+        "r_emmeans_compare": "Estimated Marginal Means",
+        "r_mixed_slopes": "Estimated Marginal Means",
+        "r_mixed_influence": "Diagnostics",
+        "r_mixed_diagnostics": "Diagnostics",
+        "r_missing_patterns": "Missing Data",
+        "r_multiple_imputation": "Missing Data",
     }
 
     # Workflow order + sub-category order within each group.
@@ -849,6 +868,14 @@ def categorize_registry(registry: dict) -> list[dict]:
         ("Explore & Describe", [
             "Descriptives", "Frequencies", "Graphs",
             "Cross-tabulation", "Missing Data", "Variable Overview",
+        ]),
+        ("Tabulation", [
+            "Frequency Tables", "Relative Frequency", "Cumulative Frequency",
+            "Pivot Tables", "Distribution Summary", "2×2 Contingency",
+            "R×C Contingency", "Proportion Tables", "Diagnostic Accuracy",
+            "Inter-Rater Agreement", "Regression Coefficients", "ANOVA Tables",
+            "Effect Sizes", "Odds Ratio & Relative Risk", "Outlier Detection",
+            "Post-Hoc Comparisons", "Multiple Testing",
         ]),
         ("Assumptions & Diagnostics", [
             "Normality", "Homogeneity", "Independence", "Linearity",
@@ -869,6 +896,13 @@ def categorize_registry(registry: dict) -> list[dict]:
         ]),
         ("Evidence Synthesis", [
             "Meta-Analysis",
+        ]),
+        ("Reporting", [
+            "Descriptive Tables", "Model Tables", "Survival Tables",
+        ]),
+        ("Mixed Models", [
+            "Linear Mixed", "Generalized Mixed", "Repeated Measures", "GEE",
+            "Ordinal", "Estimated Marginal Means", "Diagnostics", "Missing Data",
         ]),
         ("Advanced / Specialized", [
             "Survival Analysis", "Post-hoc Tests", "Time Series",

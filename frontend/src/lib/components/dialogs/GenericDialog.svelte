@@ -17,15 +17,20 @@
   } from "../../types";
   import InlineText from "../InlineText.svelte";
   import { summarySpecFor } from "../../solvedExamples/comp/summarySpecs";
+  import { addResultTablesToReport } from "../../tableUtils";
 
   let {
     test,
     datasetId,
     onPrepApplied,
+    captureTarget = "output",
   }: {
     test: TestInfo;
     datasetId: string;
     onPrepApplied?: () => void;
+    /** "output" appends the run to the Output log; "report" sends table blocks
+     *  to the Publication Tables workspace instead. */
+    captureTarget?: "output" | "report";
   } = $props();
 
   let meta = $state<DatasetMeta | null>(null);
@@ -313,19 +318,28 @@
           throw new Error(job.error ?? "Analysis failed.");
         }
       }
-      runs.update((r) => [
-        ...r,
-        {
-          id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-          ts: Date.now(),
-          title: result.title,
-          datasetId,
-          testId: test.id,
-          params: clean,
-          result,
-        },
-      ]);
-      currentPage.set("output");
+      if (captureTarget === "report") {
+        const n = addResultTablesToReport(result, `analyze:${test.id}`);
+        if (n === 0) {
+          error = "This analysis produced no tables to add to the report.";
+        } else {
+          currentPage.set("reporting");
+        }
+      } else {
+        runs.update((r) => [
+          ...r,
+          {
+            id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            ts: Date.now(),
+            title: result.title,
+            datasetId,
+            testId: test.id,
+            params: clean,
+            result,
+          },
+        ]);
+        currentPage.set("output");
+      }
       if (isPrep && onPrepApplied) onPrepApplied();
     } catch (e) {
       if (!cancelled) error = String(e);
@@ -367,19 +381,28 @@
       );
       if (engineError) throw new Error(engineError);
       const result = { ...engineResult, title: `${test.name} — summary input` };
-      runs.update((r) => [
-        ...r,
-        {
-          id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-          ts: Date.now(),
-          title: result.title,
-          datasetId: "(summary statistics)",
-          testId: test.id,
-          params: values,
-          result,
-        },
-      ]);
-      currentPage.set("output");
+      if (captureTarget === "report") {
+        const n = addResultTablesToReport(result, `summary:${test.id}`);
+        if (n === 0) {
+          error = "This analysis produced no tables to add to the report.";
+        } else {
+          currentPage.set("reporting");
+        }
+      } else {
+        runs.update((r) => [
+          ...r,
+          {
+            id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+            ts: Date.now(),
+            title: result.title,
+            datasetId: "(summary statistics)",
+            testId: test.id,
+            params: values,
+            result,
+          },
+        ]);
+        currentPage.set("output");
+      }
     } catch (e) {
       error = String(e);
     } finally {

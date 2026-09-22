@@ -266,3 +266,10 @@ class RComputeRequest(BaseModel):
     """Run any registered R action (see ``engine/r_scripts/*.R``)."""
     action: str = ""
     params: dict[str, Any] = Field(default_factory=dict)
+
+
+# ── reporting ───────────────────────────────────────────────────────────────
+
+class ReportComputeRequest(BaseModel):
+    action: str = ""
+    params: dict[str, Any] = Field(default_factory=dict)

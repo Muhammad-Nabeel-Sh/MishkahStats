@@ -3099,6 +3099,160 @@ def _register_r_tests() -> None:
         _role("marker2", "Marker 2")],
        group=PRED, category="Clinical Prediction Models")
 
+    # ── reporting / publication tables (Phase R3) ──
+    import reporting_methods as _reporting_methods
+
+    def _check(name, label, default=False):
+        return {"name": name, "label": label, "kind": "checkbox", "default": default}
+
+    REP = "Reporting"
+    _r("Table 1 — Baseline Characteristics", "summary_table",
+       [{"name": "variables", "label": "Variables", "kind": "variables"},
+        _role("strata", "Group / strata (optional)", required=False)],
+       options=[
+           _sel("test", "Group test", [
+               ("auto", "Automatic"), ("parametric", "Parametric"),
+               ("nonparametric", "Non-parametric")], "auto"),
+           _sel("missing", "Missing values", [
+               ("ifany", "If any"), ("always", "Always"), ("no", "None")], "ifany"),
+           _check("add_p", "p-value"), _check("add_overall", "Overall column"),
+           _check("add_n", "N column"), _check("add_ci", "95% CI"),
+           _check("add_difference", "Difference"),
+           _check("add_q", "FDR-adjusted p"),
+       ],
+       builder=_reporting_methods.assemble, group=REP, category="Descriptive Tables")
+    _r("Cross-tabulation Table", "cross_table",
+       [_role("row", "Row variable"), _role("column", "Column variable")],
+       options=[_sel("percent", "Percentages", [
+           ("column", "Column %"), ("row", "Row %"), ("cell", "Cell %")], "column"),
+           _check("add_p", "p-value")],
+       builder=_reporting_methods.assemble, group=REP, category="Descriptive Tables")
+    _r("Continuous Outcome by Group", "continuous_table",
+       [_role("outcome", "Continuous outcome"), _role("by", "Group variable")],
+       options=[_check("add_p", "p-value")],
+       builder=_reporting_methods.assemble, group=REP, category="Descriptive Tables")
+    _r("Univariate Regression (screening)", "univariate_regression",
+       [_role("outcome", "Outcome", required=False),
+        _role("time", "Time (Cox)", required=False),
+        _role("status", "Event status (Cox)", required=False),
+        _preds()],
+       options=[_sel("model_type", "Model type",
+                     [("linear", "Linear"), ("logistic", "Logistic"), ("cox", "Cox")],
+                     "logistic")],
+       builder=_reporting_methods.assemble, group=REP, category="Model Tables")
+    _r("Regression Table", "regression_table",
+       [_role("outcome", "Outcome", required=False),
+        _role("time", "Time (Cox)", required=False),
+        _role("status", "Event status (Cox)", required=False),
+        _preds()],
+       options=[_sel("model_type", "Model type",
+                     [("linear", "Linear"), ("logistic", "Logistic"), ("cox", "Cox")],
+                     "logistic")],
+       builder=_reporting_methods.assemble, group=REP, category="Model Tables")
+    _r("Survival Summary Table", "survival_table",
+       [_role("time", "Time"), _role("status", "Event status"),
+        _role("group", "Group (optional)", required=False)],
+       builder=_reporting_methods.assemble, group=REP, category="Survival Tables")
+
+    # ── mixed models + missing data (Phase R4 / R4.5) ──
+    import mixed_methods as _mixed_methods
+
+    def _vars(name, label):
+        return {"name": name, "label": label, "kind": "variables"}
+
+    def _text(name, label, default="", placeholder=None, multiline=False):
+        f = {"name": name, "label": label, "kind": "text", "default": default}
+        if placeholder:
+            f["placeholder"] = placeholder
+        if multiline:
+            f["multiline"] = True
+        return f
+
+    MIX = "Mixed Models"
+    mixed_common_roles = [
+        _role("y", "Dependent variable"),
+        _vars("fixed", "Fixed effects"),
+        _vars("random", "Random slopes (optional)"),
+        _vars("group", "Grouping variable(s)"),
+    ]
+    re_opt = _text("re_terms", "Advanced random terms (one per line, e.g. 1 | school/class)",
+                   placeholder="1 | id\n1 | school/class", multiline=True)
+    _r("Linear Mixed Model", "linear_mixed",
+       mixed_common_roles,
+       options=[_check("reml", "REML estimation", True),
+                _sel("p_method", "p-values", [
+                    ("satterthwaite", "Satterthwaite"), ("kenward-roger", "Kenward-Roger"),
+                    ("asymptotic", "Asymptotic (z)")], "satterthwaite"),
+                _check("type3", "Type III tests"), _check("robust", "Cluster-robust SE (CR2)"),
+                re_opt],
+       builder=_mixed_methods.assemble, group=MIX, category="Linear Mixed")
+    _r("Generalized Linear Mixed Model", "glmm",
+       mixed_common_roles,
+       options=[_sel("family", "Family", [
+           ("binomial", "Binomial"), ("poisson", "Poisson"), ("nbinom", "Negative binomial (NB2)"),
+           ("nbinom1", "Negative binomial (NB1)"), ("gamma", "Gamma"), ("beta", "Beta"),
+           ("tweedie", "Tweedie"), ("gaussian", "Gaussian")], "binomial"),
+           _check("zero_inflated", "Zero-inflated"), _check("type3", "Type III tests"),
+           re_opt],
+       builder=_mixed_methods.assemble, group=MIX, category="Generalized Mixed")
+    _r("Mixed Model for Repeated Measures", "mmrm",
+       [_role("outcome", "Outcome"), _role("time", "Time (factor)"),
+        _role("subject", "Subject id"), _vars("group", "Treatment group (optional)"),
+        _vars("covariates", "Covariates (optional)")],
+       options=[_sel("cov_struct", "Covariance structure", [
+           ("us", "Unstructured"), ("ar1", "AR(1)"), ("cs", "Compound symmetry"),
+           ("toep", "Toeplitz"), ("ad", "Ante-dependence")], "us")],
+       builder=_mixed_methods.assemble, group=MIX, category="Repeated Measures")
+    _r("Generalized Estimating Equations", "gee",
+       [_role("y", "Dependent variable"), _vars("fixed", "Fixed effects"),
+        _role("group", "Cluster / subject id")],
+       options=[_sel("family", "Family", [
+           ("gaussian", "Gaussian"), ("binomial", "Binomial"), ("poisson", "Poisson")], "gaussian"),
+           _sel("corstr", "Working correlation", [
+               ("exchangeable", "Exchangeable"), ("independence", "Independence"),
+               ("ar1", "AR(1)"), ("unstructured", "Unstructured")], "exchangeable")],
+       builder=_mixed_methods.assemble, group=MIX, category="GEE")
+    _r("Ordinal Mixed Model", "ordinal_mixed",
+       mixed_common_roles,
+       options=[_sel("link", "Link", [("logit", "Logit"), ("probit", "Probit"),
+                                      ("cloglog", "Complementary log-log")], "logit"), re_opt],
+       builder=_mixed_methods.assemble, group=MIX, category="Ordinal")
+    _r("Estimated Marginal Means", "emmeans_compare",
+       mixed_common_roles,
+       options=[_text("spec", "Factor for EMMs", placeholder="e.g. trt"),
+                _text("by", "Slice by (optional)", placeholder="e.g. time"),
+                _sel("contrast", "Contrast", [
+                    ("pairwise", "Pairwise"), ("trt.vs.ctrl", "Treatment vs control"),
+                    ("eff", "Effect (deviation)"), ("poly", "Polynomial"),
+                    ("consec", "Consecutive")], "pairwise")],
+       builder=_mixed_methods.assemble, group=MIX, category="Estimated Marginal Means")
+    _r("Simple Slopes", "mixed_slopes",
+       mixed_common_roles,
+       options=[_text("trend_var", "Continuous variable (slope)", placeholder="e.g. time"),
+                _text("spec", "Factor to compare slopes across", placeholder="e.g. trt")],
+       builder=_mixed_methods.assemble, group=MIX, category="Estimated Marginal Means")
+    _r("Cluster Influence", "mixed_influence",
+       mixed_common_roles,
+       builder=_mixed_methods.assemble, group=MIX, category="Diagnostics")
+    _r("Mixed-Model Diagnostics", "mixed_diagnostics",
+       mixed_common_roles,
+       options=[_sel("family", "Family", [
+           ("gaussian", "Gaussian"), ("binomial", "Binomial"), ("poisson", "Poisson")], "gaussian")],
+       builder=_mixed_methods.assemble, group=MIX, category="Diagnostics")
+    _r("Missing-Data Patterns", "missing_patterns",
+       [_vars("variables", "Variables")],
+       builder=_mixed_methods.assemble, group=MIX, category="Missing Data")
+    _r("Multiple Imputation (pooled)", "multiple_imputation",
+       [_role("outcome", "Outcome"), _vars("predictors", "Predictors"),
+        _role("time", "Time (Cox)", required=False),
+        _role("status", "Event status (Cox)", required=False)],
+       options=[_sel("model_type", "Analysis model", [
+           ("linear", "Linear"), ("logistic", "Logistic"), ("cox", "Cox")], "linear"),
+           _num("m", "Imputations (m)", 5, 2, 50, 1),
+           _num("maxit", "Iterations", 5, 1, 50, 1),
+           _num("seed", "Seed", 123, 0, None, 1)],
+       builder=_mixed_methods.assemble, group=MIX, category="Missing Data")
+
 
 _register_r_tests()
 

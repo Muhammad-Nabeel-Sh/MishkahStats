@@ -1,8 +1,9 @@
 <script lang="ts">
-  import { runs } from "../stores";
+  import { currentPage, runs, addReportSection } from "../stores";
   import { analyze } from "../api";
   import { plotlyPngCache } from "../plotlyCache";
   import type { Block, Column, RunEntry } from "../types";
+  import { tableToSection } from "../tableUtils";
   import FigureBlock from "./FigureBlock.svelte";
   import InlineText from "./InlineText.svelte";
   import RichText from "./RichText.svelte";
@@ -144,6 +145,22 @@
     document.getElementById(`run-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
+  function addToReport(b: Extract<Block, { type: "table" }>, entry: RunEntry) {
+    addReportSection(tableToSection(b, `output:${entry.testId}`));
+    currentPage.set("reporting");
+  }
+
+  function addRunTablesToReport(entry: RunEntry) {
+    let n = 0;
+    for (const b of entry.result.blocks) {
+      if (isTable(b)) {
+        addReportSection(tableToSection(b, `output:${entry.testId}`));
+        n += 1;
+      }
+    }
+    if (n > 0) currentPage.set("reporting");
+  }
+
   async function rerun(entry: RunEntry) {
     try {
       const result = await analyze({
@@ -266,6 +283,7 @@
               {entry.datasetId} · {new Date(entry.ts).toLocaleString()}
             </span>
             <span class="spacer"></span>
+            <button class="ghost small" onclick={() => addRunTablesToReport(entry)}>Add to report</button>
             <button class="ghost small" onclick={() => rerun(entry)}>Re-run</button>
             <button
               class="ghost small"
@@ -308,7 +326,7 @@
                     <caption class="sr-only">{b.title}</caption>
                     <thead>
                       <tr>
-                        {#each b.columns as c (c.name)}
+                        {#each b.columns as c, ci (ci)}
                           <th scope="col"><InlineText text={c.name} /></th>
                         {/each}
                       </tr>

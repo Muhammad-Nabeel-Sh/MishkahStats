@@ -1,10 +1,198 @@
-# Statistics Desktop — reporting / publication export handlers.
+# Statistics Desktop — reporting / publication table handlers.
 #
-# Packages: tableone, broom, flextable, officer. Shared helpers live in
-# dispatch.R. File-returning actions emit {filename, mime, base64} for the
-# frontend download channel (POST /api/r/file).
+# Publication tables are built with gtsummary and exported with flextable +
+# officer. Shared helpers live in dispatch.R. File-returning actions emit
+# {filename, mime, base64} for the frontend download channel (POST /api/r/file).
 
-# Build a data.frame from a serialized {columns, rows} table payload.
+# ── gtsummary → {columns, rows} grid ────────────────────────────────────────
+
+.clean_label <- function(x) {
+  x <- as.character(x)
+  x <- gsub("\\*\\*", "", x)
+  x <- gsub("[[:space:]]+", " ", gsub("\n", " ", x))
+  trimws(x)
+}
+
+# Flatten a gtsummary/gt table into a plain grid using the underlying
+# table_body + header labels (version-tolerant, no gt HTML dependency).
+.gtsummary_grid <- function(x) {
+  body <- as.data.frame(x$table_body, stringsAsFactors = FALSE)
+  hdr <- as.data.frame(x$table_styling$header, stringsAsFactors = FALSE)
+  hdr <- hdr[hdr$column %in% names(body), , drop = FALSE]
+  if ("hide" %in% names(hdr)) {
+    hide <- hdr$hide
+    hide[is.na(hide)] <- FALSE
+    hdr <- hdr[!hide, , drop = FALSE]
+  }
+  cols <- as.character(hdr$column)
+  labels <- vapply(hdr$label, .clean_label, character(1), USE.NAMES = FALSE)
+  if (length(labels) && !nzchar(labels[[1]])) labels[[1]] <- "Characteristic"
+  rows <- lapply(seq_len(nrow(body)), function(i) {
+    unname(lapply(cols, function(cn) {
+      v <- body[[cn]][i]
+      if (length(v) == 0 || is.na(v)) "" else as.character(v)
+    }))
+  })
+  list(columns = as.list(labels), rows = rows, n = nrow(body))
+}
+
+# ── Table 1 / summary tables ────────────────────────────────────────────────
+
+reporting_summary_table <- function(params) {
+  .need("gtsummary")
+  vars <- .role_names(params, "variables")
+  if (!length(vars)) stop("select at least one variable")
+  by_vals <- .vec(params, "strata")
+  df <- .frame_of(params, vars)
+  by_name <- NULL
+  if (!is.null(by_vals)) {
+    df[["..by"]] <- as.factor(by_vals)
+    by_name <- "..by"
+  }
+  args <- list(data = df, include = vars, missing = params$missing %||% "ifany")
+  if (!is.null(by_name)) args$by <- by_name
+  t <- do.call(gtsummary::tbl_summary, args)
+
+  test <- params$test %||% "auto"
+  if (!is.null(by_name) && !identical(params$add_p, FALSE)) {
+    if (identical(test, "parametric")) {
+      t <- gtsummary::add_p(t, test = list(
+        gtsummary::all_continuous() ~ "t.test",
+        gtsummary::all_categorical() ~ "chisq.test"
+      ))
+    } else if (identical(test, "nonparametric")) {
+      t <- gtsummary::add_p(t, test = list(
+        gtsummary::all_continuous() ~ "wilcox.test",
+        gtsummary::all_categorical() ~ "fisher.test"
+      ))
+    } else {
+      t <- gtsummary::add_p(t)
+    }
+  }
+  if (isTRUE(params$add_overall)) t <- gtsummary::add_overall(t)
+  if (isTRUE(params$add_n)) t <- gtsummary::add_n(t)
+  if (isTRUE(params$add_ci)) t <- gtsummary::add_ci(t)
+  if (isTRUE(params$add_difference) && !is.null(by_name)) t <- gtsummary::add_difference(t)
+  if (isTRUE(params$add_q)) t <- gtsummary::add_q(t)
+
+  g <- .gtsummary_grid(t)
+  g$n <- nrow(df)
+  g$stratified <- !is.null(by_name)
+  g
+}
+
+# ── Cross-tabulation ────────────────────────────────────────────────────────
+
+reporting_cross_table <- function(params) {
+  .need("gtsummary")
+  row <- .vec(params, "row")
+  col <- .vec(params, "column")
+  if (is.null(row) || is.null(col)) stop("row and column are required")
+  df <- data.frame(row = as.factor(row), column = as.factor(col))
+  t <- gtsummary::tbl_cross(df, row = "row", col = "column",
+                            percent = params$percent %||% "column")
+  if (!identical(params$add_p, FALSE)) t <- gtsummary::add_p(t)
+  .gtsummary_grid(t)
+}
+
+# ── Continuous outcome by group ─────────────────────────────────────────────
+
+reporting_continuous_table <- function(params) {
+  .need("gtsummary")
+  y <- .numvec(.vec(params, "outcome"))
+  by <- .vec(params, "by")
+  if (is.null(y) || is.null(by)) stop("outcome and grouping variable are required")
+  df <- data.frame(y = y, by = as.factor(by))
+  t <- gtsummary::tbl_summary(
+    df, by = "by", include = "y",
+    statistic = list(y ~ "{mean} ({sd})")
+  )
+  if (!identical(params$add_p, FALSE)) t <- gtsummary::add_p(t)
+  .gtsummary_grid(t)
+}
+
+# ── Univariate (screening) regression ───────────────────────────────────────
+
+reporting_univariate_regression <- function(params) {
+  .need("gtsummary")
+  .need("survival")
+  preds <- .role_names(params, "predictors")
+  if (!length(preds)) stop("select at least one predictor")
+  model_type <- params$model_type %||% "linear"
+  df <- .frame_of(params, preds)
+  Surv <- survival::Surv
+  if (identical(model_type, "cox")) {
+    df$.time <- .numvec(.vec(params, "time"))
+    df$.status <- .numvec(.vec(params, "status"))
+    t <- gtsummary::tbl_uvregression(df, y = Surv(.time, .status), method = survival::coxph)
+  } else if (identical(model_type, "logistic")) {
+    df$.outcome <- .numvec(.vec(params, "outcome"))
+    t <- gtsummary::tbl_uvregression(df, y = .outcome, method = stats::glm,
+                                     method.args = list(family = stats::binomial()))
+  } else {
+    df$.outcome <- .numvec(.vec(params, "outcome"))
+    t <- gtsummary::tbl_uvregression(df, y = .outcome, method = stats::lm)
+  }
+  .gtsummary_grid(t)
+}
+
+# ── Multivariable regression table ──────────────────────────────────────────
+
+reporting_regression_table <- function(params) {
+  .need("gtsummary")
+  .need("survival")
+  preds <- .role_names(params, "predictors")
+  model_type <- params$model_type %||% "logistic"
+  if (!length(preds)) stop("select at least one predictor")
+  df <- .frame_of(params, preds)
+  Surv <- survival::Surv
+  if (identical(model_type, "cox")) {
+    df$.time <- .numvec(.vec(params, "time"))
+    df$.status <- .numvec(.vec(params, "status"))
+    fit <- survival::coxph(.mk_formula("Surv(.time, .status)", preds), data = df)
+  } else if (identical(model_type, "logistic")) {
+    df$.outcome <- .numvec(.vec(params, "outcome"))
+    fit <- stats::glm(.mk_formula(".outcome", preds), data = df, family = stats::binomial())
+  } else {
+    df$.outcome <- .numvec(.vec(params, "outcome"))
+    fit <- stats::lm(.mk_formula(".outcome", preds), data = df)
+  }
+  t <- gtsummary::tbl_regression(fit, exponentiate = !identical(model_type, "linear"))
+  g <- .gtsummary_grid(t)
+  g$model_type <- model_type
+  g$n <- nrow(df)
+  g
+}
+
+# ── Survival summary (median survival by group) ─────────────────────────────
+
+reporting_survival_table <- function(params) {
+  .need("gtsummary")
+  .need("survival")
+  time <- .numvec(.vec(params, "time"))
+  status <- .numvec(.vec(params, "status"))
+  group <- .vec(params, "group")
+  if (is.null(time) || is.null(status)) stop("time and status are required")
+  df <- data.frame(time = time, status = status)
+  Surv <- survival::Surv
+  if (!is.null(group)) {
+    df$group <- as.factor(group)
+    fit <- survival::survfit(Surv(time, status) ~ group, data = df)
+  } else {
+    fit <- survival::survfit(Surv(time, status) ~ 1, data = df)
+  }
+  times_raw <- params$times
+  times <- if (!is.null(times_raw) && length(times_raw) && !identical(times_raw, "")) {
+    as.numeric(unlist(times_raw, use.names = FALSE))
+  } else {
+    stats::median(time)
+  }
+  t <- gtsummary::tbl_survfit(fit, times = times, label_header = "**{time}**")
+  .gtsummary_grid(t)
+}
+
+# ── Export a single table to DOCX / PPTX / CSV ──────────────────────────────
+
 .table_df <- function(columns, rows) {
   cols <- as.character(unlist(columns, use.names = FALSE))
   mat <- do.call(rbind, lapply(rows, function(r) {
@@ -31,74 +219,6 @@
   )
   list(filename = filename, mime = mime, base64 = b64)
 }
-
-# ── Table 1 (baseline characteristics) ──────────────────────────────────────
-
-reporting_table1 <- function(params) {
-  .need("tableone")
-  vars <- .role_names(params, "variables")
-  if (!length(vars)) stop("select at least one variable")
-  strata_vals <- .vec(params, "strata")
-  df <- .frame_of(params, vars)
-  strata_name <- NULL
-  if (!is.null(strata_vals)) {
-    df$.strata <- as.factor(strata_vals)
-    strata_name <- ".strata"
-  }
-  factor_vars <- names(df)[vapply(df, function(x) {
-    is.character(x) || is.factor(x) || (is.numeric(x) && length(unique(x[!is.na(x)])) <= 5)
-  }, logical(1))]
-
-  tab <- tableone::CreateTableOne(
-    vars = vars, strata = strata_name, data = df,
-    factorVars = intersect(factor_vars, vars), test = !is.null(strata_name)
-  )
-  mat <- print(tab, showAllLevels = TRUE, printToggle = FALSE, noSpaces = TRUE)
-  list(
-    columns = c("Variable", colnames(mat)),
-    rows = lapply(seq_len(nrow(mat)), function(i) {
-      as.list(c(rownames(mat)[i], as.character(mat[i, ])))
-    }),
-    n = nrow(df),
-    stratified = !is.null(strata_name)
-  )
-}
-
-# ── Regression table (linear / logistic / Cox) ──────────────────────────────
-
-reporting_regression_table <- function(params) {
-  .need("broom")
-  .need("survival")
-  preds <- .role_names(params, "predictors")
-  model_type <- params$model_type %||% "linear"
-  if (!length(preds)) stop("select at least one predictor")
-  df <- .frame_of(params, preds)
-  Surv <- survival::Surv
-  if (identical(model_type, "cox")) {
-    df$.time <- .numvec(.vec(params, "time"))
-    df$.status <- .numvec(.vec(params, "status"))
-    fit <- survival::coxph(.mk_formula("Surv(.time, .status)", preds), data = df)
-  } else if (identical(model_type, "logistic")) {
-    df$.outcome <- .numvec(.vec(params, "outcome"))
-    fit <- stats::glm(.mk_formula(".outcome", preds), data = df, family = stats::binomial())
-  } else {
-    df$.outcome <- .numvec(.vec(params, "outcome"))
-    fit <- stats::lm(.mk_formula(".outcome", preds), data = df)
-  }
-  exponentiate <- !identical(model_type, "linear")
-  td <- broom::tidy(fit, conf.int = TRUE, exponentiate = exponentiate)
-  list(
-    columns = names(td),
-    rows = lapply(seq_len(nrow(td)), function(i) {
-      as.list(vapply(td[i, ], function(v) if (is.numeric(v)) as.numeric(v) else as.character(v), character(1)))
-    }),
-    model_type = model_type,
-    exponentiate = exponentiate,
-    n = nrow(df)
-  )
-}
-
-# ── Export a single table to DOCX / PPTX / CSV ──────────────────────────────
 
 reporting_export_table <- function(params) {
   .need("officer")
@@ -133,31 +253,54 @@ reporting_export_report <- function(params) {
   .need("flextable")
   fmt <- params$format %||% "docx"
   sections <- params$sections %||% list()
-  if (!identical(fmt, "docx")) stop("report export currently supports docx")
-  doc <- officer::read_docx()
-  if (!is.null(params$title) && nzchar(params$title)) {
-    doc <- officer::body_add_par(doc, params$title, style = "heading 1")
+  title <- params$title %||% "Report"
+  if (identical(fmt, "docx")) {
+    doc <- officer::read_docx()
+    if (nzchar(title)) doc <- officer::body_add_par(doc, title, style = "heading 1")
+    for (s in sections) {
+      if (!is.null(s$title) && nzchar(s$title)) {
+        doc <- officer::body_add_par(doc, s$title, style = "heading 2")
+      }
+      if (!is.null(s$text) && nzchar(s$text)) {
+        doc <- officer::body_add_par(doc, s$text)
+      }
+      if (!is.null(s$table)) {
+        df <- .table_df(s$table$columns, s$table$rows)
+        doc <- flextable::body_add_flextable(doc, flextable::flextable(df))
+      }
+    }
+    tmp <- tempfile(fileext = ".docx")
+    print(doc, target = tmp)
+  } else if (identical(fmt, "pptx")) {
+    doc <- officer::read_pptx()
+    doc <- officer::add_slide(doc, layout = "Title and Content", master = "Office Theme")
+    doc <- officer::ph_with(doc, title, location = officer::ph_location_type(type = "title"))
+    for (s in sections) {
+      doc <- officer::add_slide(doc, layout = "Title and Content", master = "Office Theme")
+      doc <- officer::ph_with(doc, s$title %||% "", location = officer::ph_location_type(type = "title"))
+      if (!is.null(s$table)) {
+        df <- .table_df(s$table$columns, s$table$rows)
+        doc <- officer::ph_with(doc, flextable::flextable(df),
+                                location = officer::ph_location_type(type = "body"))
+      } else if (!is.null(s$text) && nzchar(s$text)) {
+        doc <- officer::ph_with(doc, s$text, location = officer::ph_location_type(type = "body"))
+      }
+    }
+    tmp <- tempfile(fileext = ".pptx")
+    print(doc, target = tmp)
+  } else {
+    stop(sprintf("unsupported report format: %s", fmt))
   }
-  for (s in sections) {
-    if (!is.null(s$title) && nzchar(s$title)) {
-      doc <- officer::body_add_par(doc, s$title, style = "heading 2")
-    }
-    if (!is.null(s$text) && nzchar(s$text)) {
-      doc <- officer::body_add_par(doc, s$text)
-    }
-    if (!is.null(s$table)) {
-      df <- .table_df(s$table$columns, s$table$rows)
-      doc <- flextable::body_add_flextable(doc, flextable::flextable(df))
-    }
-  }
-  tmp <- tempfile(fileext = ".docx")
-  print(doc, target = tmp)
-  .as_file(tmp, "docx", params$filename %||% "report.docx")
+  .as_file(tmp, fmt, params$filename %||% paste0("report.", fmt))
 }
 
 .register_actions(list(
-  table1 = reporting_table1,
+  summary_table = reporting_summary_table,
+  cross_table = reporting_cross_table,
+  continuous_table = reporting_continuous_table,
+  univariate_regression = reporting_univariate_regression,
   regression_table = reporting_regression_table,
+  survival_table = reporting_survival_table,
   export_table = reporting_export_table,
   export_report = reporting_export_report
 ))

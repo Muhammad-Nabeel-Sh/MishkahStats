@@ -201,8 +201,46 @@ meta Phase 4/5 (NMA/DTA/RoB) running in parallel.
   14 R-backed tests registered (9 survival, 5 clinical prediction). Packages
   installed and pinned in `engine/r/manifest.json`; bundle rebuilt (R 4.6.1).
   Validated end-to-end against the bundled runtime and over live HTTP.
-- [ ] Phase R3 — reporting & export.
+- [x] Phase R3 — reporting & export. Backend actions in
+  `engine/r_scripts/reporting.R` (`summary_table`, `cross_table`,
+  `continuous_table`, `univariate_regression`, `regression_table`,
+  `survival_table`, `export_table`, `export_report`) built on `gtsummary`,
+  assembly in `engine/reporting_methods.py`, endpoints `/api/report/compute`
+  and the generic `/api/r/file`. R-backed tests `r_summary_table`,
+  `r_cross_table`, `r_continuous_table`, `r_univariate_regression`,
+  `r_regression_table`, `r_survival_table` under **Reporting**.
+  - **Report composer** (`ReportingPage.svelte`): assemble sections from curated
+    R tables, any of the 179 analyses (`GenericDialog` capture mode), the
+    Tabulation page, or the Output log; reorder/annotate; export one report to
+    Word/PowerPoint/HTML/CSV; "Save to Output".
+  - Shared `frontend/src/lib/tableUtils.ts` and `reportSections` store.
+  - `Tabulation` added to `finder._WORKFLOW`; `tableone` retired in favour of
+    `gtsummary`. Packages pinned in `engine/r/manifest.json`; bundle rebuilt.
 - [ ] Phase R4 — mixed models + missing data.
+- [x] Phase R4 — mixed models + missing data. Backend actions in
+  `engine/r_scripts/mixed.R` (`linear_mixed`, `glmm`, `gee`, `ordinal_mixed`,
+  `emmeans_compare`, `mixed_diagnostics`, `missing_patterns`,
+  `multiple_imputation`), assembly in `engine/mixed_methods.py`, R-backed tests
+  under **Mixed Models**; dedicated **Mixed Models** page (model builder +
+  missing-data tab). Packages pinned in `engine/r/manifest.json`; bundle
+  rebuilt.
+  - Shared fix: dispatcher now preserves JSON `null` as `NA` (`.as_column`) and
+    suppresses stray package stdout (`capture.output`), and the adapter aliases
+    single-role columns by their real names for formula building.
+- [x] Phase R4.5 — mixed-model completeness. Closed the SPSS/SAS/Stata gaps:
+  - **Multiple / nested / crossed random effects** — multi grouping variables
+    plus a free-text `re_terms` field (e.g. `1 | school/class`).
+  - **Satterthwaite / Kenward–Roger p-values** (`lmerTest`, `pbkrtest`) and
+    **Type III tests** (`car::Anova`).
+  - **Repeated measures (MMRM)** via `mmrm` (unstructured, AR(1), CS, Toeplitz,
+    ante-dependence).
+  - **Broader families & zero-inflation** via `glmmTMB` (NB1/NB2, gamma, beta,
+    Tweedie).
+  - **Contrasts / simple slopes** (`emmeans` with contrast methods and slicing;
+    `emtrends`), **cluster-robust SE** (`clubSandwich` CR2), and **cluster
+    influence** (delete-one Cook's distance).
+  - Tests `r_mmrm`, `r_mixed_slopes`, `r_mixed_influence` added; packages
+    pinned in the manifest; bundle rebuilt.
 - [ ] Phase R5 — psychometrics / SEM / IRT.
 - [ ] Phase R6 — causal inference.
 - [ ] Phase R7 — power & adaptive trial design.
@@ -217,9 +255,28 @@ Clinical prediction (`Prediction & Accuracy → Clinical Prediction Models`):
 `r_prediction_validate`, `r_prediction_calibration`, `r_decision_curve`,
 `r_penalized_cox`, `r_roc_compare`.
 
-### R2 follow-ups
+### R3 test ids
+
+`Reporting → Descriptive Tables`: `r_summary_table`, `r_cross_table`,
+`r_continuous_table`.
+`Reporting → Model Tables`: `r_univariate_regression`, `r_regression_table`.
+`Reporting → Survival Tables`: `r_survival_table`.
+
+### R4 test ids
+
+`Mixed Models → Linear Mixed`: `r_linear_mixed`.
+`Mixed Models → Generalized Mixed`: `r_glmm`.
+`Mixed Models → Repeated Measures`: `r_mmrm`.
+`Mixed Models → GEE`: `r_gee`.
+`Mixed Models → Ordinal`: `r_ordinal_mixed`.
+`Mixed Models → Estimated Marginal Means`: `r_emmeans_compare`, `r_mixed_slopes`.
+`Mixed Models → Diagnostics`: `r_mixed_diagnostics`, `r_mixed_influence`.
+`Mixed Models → Missing Data`: `r_missing_patterns`, `r_multiple_imputation`.
+
+### R2/R3 follow-ups
 
 - Dedicated "Clinical Prediction" page with a model builder and an interactive
   nomogram (`rms::nomogram`); currently these run through the spec-driven
   GenericDialog.
-- Publication KM export (PDF/PNG) through R when the R3 export plumbing lands.
+- Extend the report builder (`export_report`) to assemble a full report from
+  Output runs, and add HTML export.

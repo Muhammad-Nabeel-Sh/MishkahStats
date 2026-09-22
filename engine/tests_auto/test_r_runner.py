@@ -266,3 +266,173 @@ def test_analyze_decision_curve(client):  # pragma: no cover - requires R
         assert any(b["type"] == "figure" for b in r.json()["blocks"])
     finally:
         client.delete(f"/api/datasets/{dataset_id}")
+
+
+# ── Phase R3: reporting / publication tables ────────────────────────────────
+
+REPORTING_IDS = [
+    "r_summary_table", "r_cross_table", "r_continuous_table",
+    "r_univariate_regression", "r_regression_table", "r_survival_table",
+]
+
+
+def test_registry_includes_reporting_tests(client):
+    ids = {t["id"] for t in client.get("/api/tests").json()}
+    assert set(REPORTING_IDS) <= ids
+
+
+def test_grouped_has_reporting(client):
+    grouped = client.get("/api/tests/grouped").json()
+    by_main = {}
+    for g in grouped:
+        by_main.setdefault(g["main"], []).extend(g["tests"] or [])
+    assert "r_summary_table" in by_main.get("Reporting", [])
+    assert "r_regression_table" in by_main.get("Reporting", [])
+
+
+def test_grouped_has_tabulation(client):
+    grouped = client.get("/api/tests/grouped").json()
+    by_main = {}
+    for g in grouped:
+        by_main.setdefault(g["main"], []).extend(g["tests"] or [])
+    assert "Tabulation" in by_main, "Tabulation section missing from the workflow tree"
+    assert "tab_crosstab_2x2" in by_main["Tabulation"]
+    assert "tab_diagnostic_accuracy" in by_main["Tabulation"]
+
+
+@pytest.mark.skipif(not _r_available(), reason="R runtime not available")
+def test_report_compute_endpoint(client):  # pragma: no cover - requires R
+    r = client.post(
+        "/api/report/compute",
+        json={
+            "action": "summary_table",
+            "params": {
+                "data": {
+                    "age": [61, 55, 70, 48, 66, 59, 72, 52],
+                    "sex": ["F", "M", "F", "M", "F", "M", "F", "M"],
+                    "strata": ["A", "B", "A", "B", "A", "B", "A", "B"],
+                },
+                "roles": {"variables": ["age", "sex"]},
+                "add_p": True,
+            },
+        },
+    )
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["result"]["blocks"]
+    assert any(b["type"] == "table" for b in body["result"]["blocks"])
+
+
+@pytest.mark.skipif(not _r_available(), reason="R runtime not available")
+def test_analyze_summary_table(client):  # pragma: no cover - requires R
+    dataset_id = _import_survival_dataset(client)
+    try:
+        r = client.post(
+            "/api/analyze",
+            json={
+                "test_id": "r_summary_table",
+                "dataset_id": dataset_id,
+                "params": {
+                    "variables": ["age", "bio", "group"],
+                    "strata": "group",
+                    "add_p": True,
+                    "add_overall": True,
+                },
+            },
+        )
+        assert r.status_code == 200, r.text
+        body = r.json()
+        assert any(b["type"] == "table" for b in body["blocks"]), body
+    finally:
+        client.delete(f"/api/datasets/{dataset_id}")
+
+
+# ── Phase R4: mixed models + missing data ───────────────────────────────────
+
+MIXED_IDS = [
+    "r_linear_mixed", "r_glmm", "r_mmrm", "r_gee", "r_ordinal_mixed",
+    "r_emmeans_compare", "r_mixed_slopes", "r_mixed_influence",
+    "r_mixed_diagnostics", "r_missing_patterns", "r_multiple_imputation",
+]
+
+
+def test_registry_includes_mixed_tests(client):
+    ids = {t["id"] for t in client.get("/api/tests").json()}
+    assert set(MIXED_IDS) <= ids
+
+
+def test_grouped_has_mixed_models(client):
+    grouped = client.get("/api/tests/grouped").json()
+    by_main = {}
+    for g in grouped:
+        by_main.setdefault(g["main"], []).extend(g["tests"] or [])
+    assert "Mixed Models" in by_main, "Mixed Models section missing"
+    assert "r_linear_mixed" in by_main["Mixed Models"]
+    assert "r_multiple_imputation" in by_main["Mixed Models"]
+
+
+def _import_longitudinal_dataset(client) -> str:
+    import random
+
+    random.seed(21)
+    lines = ["id,time,age,trt,y,ybin,yord,sex"]
+    for i in range(1, 26):
+        age = round(random.gauss(55, 8), 1)
+        sex = random.choice(["F", "M"])
+        trt = random.choice(["A", "B"])
+        base = random.gauss(10, 2)
+        for t in range(4):
+            val = base + 0.8 * t + (1.5 if trt == "B" else 0) + random.gauss(0, 1)
+            y = "" if random.random() < 0.08 else f"{val:.2f}"
+            ybin = 1 if val > 12 else 0
+            yord = min(3, max(1, int(round(val / 5))))
+            lines.append(f"{i},{t},{age},{trt},{y},{ybin},{yord},{sex}")
+    csv = "\n".join(lines) + "\n"
+    imp = client.post("/api/datasets/import", files={"file": ("long.csv", csv, "text/csv")})
+    assert imp.status_code == 200, imp.text
+    return imp.json()["id"]
+
+
+@pytest.mark.skipif(not _r_available(), reason="R runtime not available")
+def test_analyze_linear_mixed(client):  # pragma: no cover - requires R
+    dataset_id = _import_longitudinal_dataset(client)
+    try:
+        r = client.post(
+            "/api/analyze",
+            json={
+                "test_id": "r_linear_mixed",
+                "dataset_id": dataset_id,
+                "params": {
+                    "y": "y", "fixed": ["time", "age"], "random": ["time"],
+                    "group": "id", "reml": True,
+                },
+            },
+        )
+        assert r.status_code == 200, r.text
+        body = r.json()
+        assert any(b["type"] == "figure" for b in body["blocks"]), body
+        assert any(b["type"] == "table" for b in body["blocks"]), body
+    finally:
+        client.delete(f"/api/datasets/{dataset_id}")
+
+
+@pytest.mark.skipif(not _r_available(), reason="R runtime not available")
+def test_analyze_multiple_imputation(client):  # pragma: no cover - requires R
+    dataset_id = _import_longitudinal_dataset(client)
+    try:
+        r = client.post(
+            "/api/analyze",
+            json={
+                "test_id": "r_multiple_imputation",
+                "dataset_id": dataset_id,
+                "params": {
+                    "outcome": "y", "predictors": ["time", "age", "trt"],
+                    "model_type": "linear", "m": 3, "maxit": 3, "seed": 1,
+                },
+            },
+        )
+        assert r.status_code == 200, r.text
+        body = r.json()
+        assert any(b["type"] == "table" for b in body["blocks"]), body
+    finally:
+        client.delete(f"/api/datasets/{dataset_id}")

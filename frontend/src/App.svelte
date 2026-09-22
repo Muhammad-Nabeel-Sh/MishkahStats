@@ -15,6 +15,8 @@
   import GraphBuilderPage from "./lib/components/GraphBuilderPage.svelte";
   import GraphExplorerPage from "./lib/components/GraphExplorerPage.svelte";
   import MetaAnalysisPage from "./lib/components/MetaAnalysisPage.svelte";
+  import MixedModelsPage from "./lib/components/MixedModelsPage.svelte";
+  import ReportingPage from "./lib/components/ReportingPage.svelte";
   import TabulationPage from "./lib/components/TabulationPage.svelte";
   import LatexModal from "./lib/components/LatexModal.svelte";
 
@@ -56,6 +58,14 @@
         items: [{ id: "meta_analysis", label: "Meta-Analysis" }],
       },
       {
+        heading: "Advanced Models",
+        items: [{ id: "mixed_models", label: "Mixed Models" }],
+      },
+      {
+        heading: "Reporting",
+        items: [{ id: "reporting", label: "Publication Tables" }],
+      },
+      {
         heading: "Tables",
         items: [{ id: "tabulation", label: "Tabulation" }],
       },
@@ -83,6 +93,10 @@
       '<path d="M3 3v18h18"/><path d="M7 15l4-5 4 3 5-7"/><circle cx="15" cy="6" r="1"/>',
     meta_analysis:
       '<path d="M12 3v18"/><path d="M6 7h12"/><path d="M9 12h6"/><path d="M10 17h4"/>',
+    mixed_models:
+      '<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M8 7l3 9M16 7l-3 9"/>',
+    reporting:
+      '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8"/><path d="M8 17h5"/>',
     tabulation:
       '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/><path d="M9 3v18"/>',
   };
@@ -190,6 +204,10 @@
       <GraphExplorerPage />
     {:else if $currentPage === "meta_analysis"}
       <MetaAnalysisPage />
+    {:else if $currentPage === "mixed_models"}
+      <MixedModelsPage />
+    {:else if $currentPage === "reporting"}
+      <ReportingPage />
     {:else if $currentPage === "tabulation"}
       <TabulationPage />
     {:else}

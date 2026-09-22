@@ -113,6 +113,16 @@ The sidebar is organized into five groups:
 |---|---|
 | **Meta-Analysis** | R-backed meta-analysis (`metafor`): 8 input modes, fixed/random models, DL/REML/PM/SJ/MH/Peto estimators, Knapp–Hartung, forest & funnel plots, heterogeneity, subgroup, meta-regression, publication bias (Egger/Begg/trim-fill), sensitivity (leave-one-out/cumulative), trial sequential analysis, and reproducible R script export |
 
+### Reporting
+| Page | Description |
+|---|---|
+| **Publication Tables** | Report composer: assemble Table 1 (`gtsummary`), cross-tab, continuous-by-group, univariate/multivariable regression, and survival summary tables from curated R tables, any of the 179 analyses, the Tabulation page, or the Output log; reorder/annotate and export one report to Word/PowerPoint/HTML/CSV (`flextable` + `officer`) |
+
+### Advanced Models
+| Page | Description |
+|---|---|
+| **Mixed Models** | R-backed multilevel models and missing-data analysis (`lme4`, `lmerTest`, `glmmTMB`, `mmrm`, `geepack`, `ordinal`, `emmeans`, `car`, `clubSandwich`, `performance`, `DHARMa`, `mice`): linear/GLMM/ordinal mixed models, multiple/nested/crossed random effects, Satterthwaite/KR p-values and Type III tests, repeated-measures MMRM, GEE, estimated marginal means and simple slopes, cluster-robust SE, influence diagnostics, missing-data patterns, and multiple imputation with Rubin pooling |
+
 ---
 
 ## Graph Builder — 36 Chart Types
@@ -471,8 +481,14 @@ the Python tests. Current R-backed analyses: meta-analysis (`r_meta_pool` under
 `r_cox_frailty`, `r_finegray`, `r_cause_specific`, `r_rmst`, `r_aft`, `r_tdroc`,
 `r_survival_curves`), and clinical prediction (`r_prediction_validate`,
 `r_prediction_calibration`, `r_decision_curve`, `r_penalized_cox`,
-`r_roc_compare`). Adding a new domain is: one `engine/r_scripts/<domain>.R`
-file, one wrapper, one registry entry, one `_SUB`/`_WORKFLOW` row.
+`r_roc_compare`), and reporting (`r_summary_table`, `r_cross_table`,
+`r_continuous_table`, `r_univariate_regression`, `r_regression_table`,
+`r_survival_table`), and mixed/missing-data (`r_linear_mixed`, `r_glmm`,
+`r_mmrm`, `r_gee`, `r_ordinal_mixed`, `r_emmeans_compare`, `r_mixed_slopes`,
+`r_mixed_influence`, `r_mixed_diagnostics`, `r_missing_patterns`,
+`r_multiple_imputation`). Adding a new domain is: one
+`engine/r_scripts/<domain>.R` file, one wrapper, one registry entry, one
+`_SUB`/`_WORKFLOW` row.
 
 The bundled runtime lives in `engine/r/<platform>/` and is located via
 `STATISTICS_R_HOME` (set by the Tauri launcher, `desktop/src-tauri/src/lib.rs`).

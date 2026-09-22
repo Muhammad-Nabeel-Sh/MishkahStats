@@ -120,12 +120,7 @@
     {
       "name": "gtsummary",
       "version": "2.0.4",
-      "role": "publication tables (Table 1, regression tables)"
-    },
-    {
-      "name": "tableone",
-      "version": "0.13.2",
-      "role": "baseline characteristics table (extraction)"
+      "role": "publication tables (Table 1, regression, survival)"
     },
     {
       "name": "flextable",
@@ -171,6 +166,96 @@
       "name": "ggpubr",
       "version": "0.6.1",
       "role": "publication-ready plots"
+    },
+    {
+      "name": "lme4",
+      "version": "1.1-37",
+      "role": "linear and generalized linear mixed models (lmer/glmer)"
+    },
+    {
+      "name": "nlme",
+      "version": "3.1-168",
+      "role": "nonlinear mixed models"
+    },
+    {
+      "name": "glmmTMB",
+      "version": "1.1.11",
+      "role": "GLMM with negative binomial / zero-inflated families"
+    },
+    {
+      "name": "geepack",
+      "version": "1.3-12",
+      "role": "generalized estimating equations (GEE)"
+    },
+    {
+      "name": "ordinal",
+      "version": "2025.4-30",
+      "role": "cumulative link (ordinal) mixed models"
+    },
+    {
+      "name": "emmeans",
+      "version": "1.11.2-1",
+      "role": "estimated marginal means and model-based post-hoc"
+    },
+    {
+      "name": "performance",
+      "version": "0.14.0",
+      "role": "mixed-model diagnostics and fit indices"
+    },
+    {
+      "name": "DHARMa",
+      "version": "0.4.7",
+      "role": "simulated residual diagnostics for GLMMs"
+    },
+    {
+      "name": "mice",
+      "version": "3.18.0",
+      "role": "multiple imputation by chained equations"
+    },
+    {
+      "name": "naniar",
+      "version": "1.1.0",
+      "role": "missing-data patterns and visualisation"
+    },
+    {
+      "name": "broom.mixed",
+      "version": "0.2.9.6",
+      "role": "tidy mixed-model output"
+    },
+    {
+      "name": "lmerTest",
+      "version": "3.1-3",
+      "role": "Satterthwaite / Kenward-Roger p-values for LMM"
+    },
+    {
+      "name": "pbkrtest",
+      "version": "0.5.3",
+      "role": "Kenward-Roger approximation support"
+    },
+    {
+      "name": "car",
+      "version": "3.1-3",
+      "role": "Type II/III tests of fixed effects"
+    },
+    {
+      "name": "mmrm",
+      "version": "0.3.14",
+      "role": "mixed models for repeated measures (unstructured/AR1/CS)"
+    },
+    {
+      "name": "marginaleffects",
+      "version": "0.25.0",
+      "role": "slopes, contrasts, and adjusted predictions"
+    },
+    {
+      "name": "effectsize",
+      "version": "0.8.9",
+      "role": "standardized effect sizes"
+    },
+    {
+      "name": "interactions",
+      "version": "1.2.0",
+      "role": "interaction / simple-slopes utilities"
     }
   ],
   "platforms": {
@@ -192,5 +277,5 @@
     }
   },
   "licenses": "licenses/",
-  "built": "2026-09-21T18:39:58.8707069Z"
+  "built": "2026-09-22T20:38:01.0428084Z"
 }
