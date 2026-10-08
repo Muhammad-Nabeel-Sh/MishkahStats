@@ -15,7 +15,8 @@
     resetDataset,
     transform,
   } from "../api";
-  import { activeDatasetId, datasetEdited, spreadsheetReload, variablesUpdated } from "../stores";
+  import { activeDatasetId, datasetEdited, spreadsheetReload,
+    variablesUpdated, openDatasetPicker } from "../stores";
   import type { DatasetInfo, DatasetMeta, SyntaxEntry } from "../types";
   import VariableView from "./VariableView.svelte";
   import SpreadsheetView from "./SpreadsheetView.svelte";
@@ -210,20 +211,26 @@
   }
 
   async function selectDataset(id: string) {
+    loadingId = id;
     $activeDatasetId = id;
-    meta = await getMeta(id);
-    syntax = await getSyntax(id);
-    await loadTable(id);
-  }
-
-  async function onSelect(e: Event) {
-    const id = (e.target as HTMLSelectElement).value;
     try {
-      await selectDataset(id);
-    } catch (err) {
-      error = String(err);
+      meta = await getMeta(id);
+      syntax = await getSyntax(id);
+      await loadTable(id);
+    } finally {
+      loadingId = null;
     }
   }
+
+  let loadingId = $state<string | null>(null);
+
+  // Reload when the active dataset is changed externally (e.g. the picker modal).
+  $effect(() => {
+    const id = $activeDatasetId;
+    if (id && meta?.id !== id && loadingId !== id) {
+      void selectDataset(id).catch((e) => (error = String(e)));
+    }
+  });
 
   async function loadTable(id: string) {
     const gen = ++loadGeneration;
@@ -544,11 +551,13 @@
   <div style="display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap">
     <div style="flex: 1; min-width: 220px">
       <label for="ds-select">Dataset</label>
-      <select id="ds-select" value={$activeDatasetId ?? ""} onchange={onSelect}>
-        {#each datasets as d (d.id)}
-          <option value={d.id}>{d.label} ({d.n.toLocaleString()} rows)</option>
-        {/each}
-      </select>
+      <button id="ds-select" class="dataset-btn" onclick={() => openDatasetPicker()}>
+        <span class="db-label">{activeInfo?.label ?? "Select a dataset"}</span>
+        <span class="db-meta">
+          {#if activeInfo}{activeInfo.n.toLocaleString()} rows{#if activeInfo.n_vars} · {activeInfo.n_vars} vars{/if}{/if}
+        </span>
+        <span class="db-browse">Browse datasets ▾</span>
+      </button>
     </div>
     <div>
       <label for="import-file">Import CSV / XLSX / SAV</label>
@@ -585,11 +594,14 @@
     </div>
   </div>
 
-  {#if activeInfo && (activeInfo.description || activeInfo.license || activeInfo.source)}
+  {#if activeInfo && (activeInfo.description || activeInfo.license || activeInfo.origin || activeInfo.tags?.length)}
     <div class="ds-provenance">
       {#if activeInfo.description}<span>{activeInfo.description}</span>{/if}
-      {#if activeInfo.source}<span class="muted">Source: {activeInfo.source}</span>{/if}
+      {#if activeInfo.origin}<span class="muted">Source: {activeInfo.origin}</span>{/if}
       {#if activeInfo.license}<span class="ds-license">{activeInfo.license}</span>{/if}
+      {#if activeInfo.tags?.length}
+        {#each activeInfo.tags as tag (tag)}<span class="ds-tag">{tag}</span>{/each}
+      {/if}
     </div>
   {/if}
 
@@ -953,6 +965,24 @@
     white-space: pre-wrap;
   }
 
+  .dataset-btn {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    text-align: left;
+    background: rgba(20, 21, 28, 0.7);
+    border: 1px solid var(--border-soft);
+    border-radius: 10px;
+    padding: 9px 12px;
+    color: var(--text);
+    cursor: pointer;
+  }
+  .dataset-btn:hover { border-color: var(--accent); }
+  .db-label { font-weight: 600; }
+  .db-meta { color: var(--muted); font-size: 12px; }
+  .db-browse { margin-left: auto; color: var(--accent); font-size: 12px; white-space: nowrap; }
+
   .ds-provenance {
     display: flex;
     flex-wrap: wrap;
@@ -964,6 +994,13 @@
     line-height: 1.45;
   }
   .ds-license {
+    border: 1px solid var(--border-soft);
+    border-radius: 999px;
+    padding: 2px 9px;
+    font-size: 11px;
+  }
+  .ds-tag {
+    background: rgba(255, 255, 255, 0.06);
     border: 1px solid var(--border-soft);
     border-radius: 999px;
     padding: 2px 9px;

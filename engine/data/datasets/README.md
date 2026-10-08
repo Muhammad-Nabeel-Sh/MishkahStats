@@ -6,9 +6,12 @@ dependency on the legacy Streamlit repo's folder) and give every analysis a
 worked illustrative example.
 
 - **Registry:** `engine/data/datasets.json` — display metadata, provenance,
-  license, variable labels/measures, and `recommended_for` (the test ids each
-  dataset illustrates). The DatasetManager reads it for labels, provenance and
-  the "Load example" button.
+  license, **tags**, variable labels/measures, and `recommended_for` (the test
+  ids each dataset illustrates). Every dataset that can appear (embedded
+  presets, synthetic sets, and legacy/external datasets) has a registry entry,
+  so the Data page and the dataset picker always show details and tags. The
+  DatasetManager reads it for labels, provenance and the "Choose dataset" modal.
+  Embedded presets carry a `file`; legacy/external entries are metadata-only.
 - **Licenses:** `LICENSES.md` (generated) lists each dataset's source, license
   and citation.
 - **Regenerate:** `python scripts/fetch_datasets.py` re-exports the R-package

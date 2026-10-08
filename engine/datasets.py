@@ -71,6 +71,9 @@ _NUMERIC_DUCK_TYPES = {
     "UBIGINT", "USMALLINT", "DOUBLE", "FLOAT", "REAL", "DECIMAL",
 }
 
+# Internal bookkeeping tables that must never appear as user datasets.
+_META_TABLES = {"dataset_vars", "dataset_ops", "dataset_versions", "dataset_state"}
+
 # Functions DuckDB catalogs as 'aggregate' but that only make sense over a
 # window (OVER clause). Surfaced separately in the console's helper.
 WINDOW_FUNCS = {
@@ -438,8 +441,9 @@ class DatasetManager:
         return {
             "description": entry.get("description"),
             "domain": entry.get("domain"),
+            "tags": entry.get("tags", []),
             "license": entry.get("license"),
-            "source": entry.get("source"),
+            "origin": entry.get("source"),
             "source_url": entry.get("source_url"),
             "citation": entry.get("citation"),
             "recommended_for": entry.get("recommended_for", []),
@@ -529,14 +533,16 @@ class DatasetManager:
     def list_datasets(self) -> list[dict]:
         out = []
         for name in self._table_names():
-            if name.startswith("__"):
+            if name.startswith("__") or name in _META_TABLES:
                 continue
             n = self.conn.execute(f'SELECT COUNT(*) FROM "{name}"').fetchone()[0]
+            n_vars = len(self._describe(name))
             out.append(
                 {
                     "id": name,
                     "label": self._label_for(name),
                     "n": n,
+                    "n_vars": n_vars,
                     "source": "builtin" if name in self.builtin_names else "imported",
                     **self._provenance(name),
                 }

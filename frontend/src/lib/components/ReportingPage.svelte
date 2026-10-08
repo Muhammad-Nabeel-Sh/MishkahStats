@@ -10,11 +10,11 @@
     runs,
     updateReportSection,
     addReportSection,
+    openDatasetPicker,
   } from "../stores";
   import type { DatasetMeta, TestInfo } from "../types";
   import { analyze, getMeta, getTests, rFile } from "../api";
   import { downloadBase64 } from "../download";
-  import { loadExampleDataset } from "../examples";
   import {
     addResultTablesToReport,
     downloadText,
@@ -327,7 +327,7 @@
       <input class="report-title" bind:value={reportTitle} aria-label="Report title" />
     </div>
     <div class="actions">
-      <button class="ghost small" onclick={() => loadExampleDataset("r_summary_table")}>Load example</button>
+      <button class="ghost small" onclick={() => openDatasetPicker("r_summary_table")}>Choose dataset</button>
       <button class="ghost small" onclick={exportAllCsv} disabled={!$reportSections.length}>Export CSVs</button>
       <button class="ghost small" onclick={exportReportHtml} disabled={!$reportSections.length}>Export HTML</button>
       <button class="ghost small" onclick={() => exportReport("pptx")} disabled={busy || !$reportSections.length}>Export PowerPoint</button>

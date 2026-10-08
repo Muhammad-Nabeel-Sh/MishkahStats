@@ -8,7 +8,7 @@
     submitJob,
   } from "../../api";
   import type { PrepPreview } from "../../api";
-  import { currentPage, runs } from "../../stores";
+  import { currentPage, runs, openDatasetPicker } from "../../stores";
   import type {
     DatasetMeta,
     SpecField,
@@ -18,7 +18,6 @@
   import InlineText from "../InlineText.svelte";
   import { summarySpecFor } from "../../solvedExamples/comp/summarySpecs";
   import { addResultTablesToReport } from "../../tableUtils";
-  import { loadExampleDataset } from "../../examples";
 
   let {
     test,
@@ -415,8 +414,8 @@
 <div class="card">
   <div class="dialog-title">
     <h3>{test.name}</h3>
-    <button class="ghost small" onclick={() => loadExampleDataset(test.id)} title="Load the illustrative preset dataset for this analysis">
-      Load example
+    <button class="ghost small" onclick={() => openDatasetPicker(test.id)} title="Choose a dataset (recommended examples shown first)">
+      Choose dataset
     </button>
   </div>
   {#if error}
@@ -488,7 +487,7 @@
                       (e.target as HTMLInputElement).checked,
                     )}
                 />
-                <span>{v.name}</span>
+                <span>{v.label || v.name}</span>
               </label>
             {/each}
           </div>
@@ -499,7 +498,7 @@
           {#if f.multiline}
             <textarea
               id={`f-${f.name}`}
-              rows="3"
+              rows={f.rows ?? 3}
               placeholder={f.placeholder ?? ""}
               bind:value={params[f.name] as string}
             ></textarea>
@@ -562,7 +561,7 @@
           >
             <option value="">Select…</option>
             {#each varsFor(f) as v (v.name)}
-              <option value={v.name}>{v.name}</option>
+              <option value={v.name}>{v.label || v.name}</option>
             {/each}
           </select>
         </div>

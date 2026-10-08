@@ -67,6 +67,7 @@ export interface SpecField {
   from?: string;
   placeholder?: string;
   multiline?: boolean;
+  rows?: number;
 }
 
 export interface TestSpec {
@@ -80,9 +81,12 @@ export interface DatasetInfo {
   label: string;
   n: number;
   source: string;
+  n_vars?: number;
   description?: string | null;
   domain?: string | null;
+  tags?: string[];
   license?: string | null;
+  origin?: string | null;
   source_url?: string | null;
   citation?: string | null;
   recommended_for?: string[];

@@ -23,7 +23,7 @@ def manager(tmp_path_factory):
 
 def test_every_registry_file_exists():
     for entry in REGISTRY:
-        if entry.get("synthetic"):
+        if entry.get("synthetic") or not entry.get("file"):
             continue
         path = EMBEDDED_DATASETS_DIR / entry["file"]
         assert path.exists(), f"missing CSV for {entry['id']}: {entry['file']}"
@@ -32,12 +32,21 @@ def test_every_registry_file_exists():
 def test_every_registry_dataset_loads(manager):
     ids = {d["id"] for d in manager.list_datasets()}
     for entry in REGISTRY:
-        if entry.get("synthetic"):
+        if entry.get("synthetic") or not entry.get("file"):
             continue
         assert entry["id"] in ids, f"{entry['id']} not registered"
         meta = manager.meta(entry["id"])
         assert meta["n"] > 0, f"{entry['id']} is empty"
         assert meta["variables"], f"{entry['id']} has no variables"
+
+
+def test_every_registry_entry_has_details():
+    """Every registry entry must carry a description, domain, tags and license."""
+    for entry in REGISTRY:
+        assert entry.get("description"), f"{entry['id']} missing description"
+        assert entry.get("domain"), f"{entry['id']} missing domain"
+        assert entry.get("tags"), f"{entry['id']} missing tags"
+        assert entry.get("license"), f"{entry['id']} missing license"
 
 
 def test_synthetic_domain_datasets(manager):

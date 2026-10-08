@@ -2937,7 +2937,7 @@ def _register_r_tests() -> None:
         return {"name": name, "label": label, "kind": "variable", "required": required}
 
     def _preds(label="Predictors"):
-        return {"name": "predictors", "label": label, "kind": "variables"}
+        return {"name": "predictors", "label": label, "kind": "variables", "min": 1}
 
     def _sel(name, label, options, default):
         return {
@@ -3107,7 +3107,7 @@ def _register_r_tests() -> None:
 
     REP = "Reporting"
     _r("Table 1 — Baseline Characteristics", "summary_table",
-       [{"name": "variables", "label": "Variables", "kind": "variables"},
+       [{"name": "variables", "label": "Variables", "kind": "variables", "min": 1},
         _role("strata", "Group / strata (optional)", required=False)],
        options=[
            _sel("test", "Group test", [
@@ -3157,22 +3157,24 @@ def _register_r_tests() -> None:
     # ── mixed models + missing data (Phase R4 / R4.5) ──
     import mixed_methods as _mixed_methods
 
-    def _vars(name, label):
-        return {"name": name, "label": label, "kind": "variables"}
+    def _vars(name, label, min_vars=1):
+        return {"name": name, "label": label, "kind": "variables", "min": min_vars}
 
-    def _text(name, label, default="", placeholder=None, multiline=False):
+    def _text(name, label, default="", placeholder=None, multiline=False, rows=None):
         f = {"name": name, "label": label, "kind": "text", "default": default}
         if placeholder:
             f["placeholder"] = placeholder
         if multiline:
             f["multiline"] = True
+        if rows:
+            f["rows"] = rows
         return f
 
     MIX = "Mixed Models"
     mixed_common_roles = [
         _role("y", "Dependent variable"),
         _vars("fixed", "Fixed effects"),
-        _vars("random", "Random slopes (optional)"),
+        _vars("random", "Random slopes (optional)", min_vars=0),
         _vars("group", "Grouping variable(s)"),
     ]
     re_opt = _text("re_terms", "Advanced random terms (one per line, e.g. 1 | school/class)",
@@ -3197,8 +3199,8 @@ def _register_r_tests() -> None:
        builder=_mixed_methods.assemble, group=MIX, category="Generalized Mixed")
     _r("Mixed Model for Repeated Measures", "mmrm",
        [_role("outcome", "Outcome"), _role("time", "Time (factor)"),
-        _role("subject", "Subject id"), _vars("group", "Treatment group (optional)"),
-        _vars("covariates", "Covariates (optional)")],
+        _role("subject", "Subject id"), _vars("group", "Treatment group (optional)", min_vars=0),
+        _vars("covariates", "Covariates (optional)", min_vars=0)],
        options=[_sel("cov_struct", "Covariance structure", [
            ("us", "Unstructured"), ("ar1", "AR(1)"), ("cs", "Compound symmetry"),
            ("toep", "Toeplitz"), ("ad", "Ante-dependence")], "us")],
@@ -3258,7 +3260,8 @@ def _register_r_tests() -> None:
 
     PSY = "Psychometrics"
     sem_model_opt = _text("model", "lavaan model syntax",
-                          placeholder="F1 =~ x1 + x2 + x3", multiline=True)
+                          default="F1 =~ x1 + x2 + x3\nF2 =~ x4 + x5 + x6",
+                          placeholder="F1 =~ x1 + x2 + x3", multiline=True, rows=6)
     _r("Exploratory Factor Analysis", "efa",
        [_vars("variables", "Items / indicators")],
        options=[_num("nfactors", "Factors", 1, 1, 20, 1),
@@ -3352,14 +3355,15 @@ def _register_r_tests() -> None:
        builder=_causal_methods.assemble, group=CIV, category="Mediation")
     _r("Difference-in-Differences", "did",
        [outcome_role, _role("group", "Group (treated/control)"),
-        _role("time", "Time (pre/post)"), cov_role],
+        _role("time", "Time (pre/post)"), _vars("covariates", "Covariates (optional)", min_vars=0)],
        builder=_causal_methods.assemble, group=CIV, category="Difference-in-Differences")
     _r("Causal DAG (adjustment sets)", "dag",
        [],
        options=[_text("dag", "DAG (dagitty syntax)",
-                      placeholder="dag { X -> Y; Z -> X; Z -> Y }", multiline=True),
-                _text("exposure", "Exposure node", placeholder="X"),
-                _text("outcome", "Outcome node", placeholder="Y")],
+                      default="dag { X -> Y; Z -> X; Z -> Y }",
+                      placeholder="dag { X -> Y; Z -> X; Z -> Y }", multiline=True, rows=5),
+                _text("exposure", "Exposure node", default="X", placeholder="X"),
+                _text("outcome", "Outcome node", default="Y", placeholder="Y")],
        builder=_causal_methods.assemble, group=CIV, category="DAG")
 
 

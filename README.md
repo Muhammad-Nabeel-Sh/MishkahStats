@@ -118,12 +118,19 @@ The sidebar is organized into five groups:
 |---|---|
 | **Publication Tables** | Report composer: assemble Table 1 (`gtsummary`), cross-tab, continuous-by-group, univariate/multivariable regression, and survival summary tables from curated R tables, any of the 179 analyses, the Tabulation page, or the Output log; reorder/annotate and export one report to Word/PowerPoint/HTML/CSV (`flextable` + `officer`) |
 
-### Advanced Models
-| Page | Description |
+### Advanced Models (in the Analyze workflow)
+
+R-backed mixed models, psychometrics/SEM/IRT, and causal inference are not
+separate pages — they appear as sections in the **Analyze** workflow (and the
+Test Catalog / Finder). Each opens in the standard analysis dialog, which
+supports multi-select roles, free-text model/DAG syntax, and a "Choose dataset"
+picker.
+
+| Section | Methods (`recommended_for` examples) |
 |---|---|
-| **Mixed Models** | R-backed multilevel models and missing-data analysis (`lme4`, `lmerTest`, `glmmTMB`, `mmrm`, `geepack`, `ordinal`, `emmeans`, `car`, `clubSandwich`, `performance`, `DHARMa`, `mice`): linear/GLMM/ordinal mixed models, multiple/nested/crossed random effects, Satterthwaite/KR p-values and Type III tests, repeated-measures MMRM, GEE, estimated marginal means and simple slopes, cluster-robust SE, influence diagnostics, missing-data patterns, and multiple imputation with Rubin pooling |
-| **Psychometrics** | R-backed psychometrics and SEM (`psych`, `lavaan`, `semTools`, `mirt`, `difR`): exploratory factor analysis (polychoric, parallel analysis), reliability (McDonald's ω, Cronbach's α, item analysis), confirmatory factor analysis, structural equation models, latent growth curves, IRT (Rasch/2PL/3PL/GRM/GPCM), and differential item functioning |
-| **Causal Inference** | R-backed causal methods (`MatchIt`, `WeightIt`, `cobalt`, `mediation`, `causalweight`, `dagitty`, `estimatr`): propensity-score matching & weighting with balance/love plots, doubly-robust AIPW, causal mediation, difference-in-differences, and DAG adjustment sets |
+| **Mixed Models** | `lme4`, `lmerTest`, `glmmTMB`, `mmrm`, `geepack`, `ordinal`, `emmeans`, `car`, `clubSandwich`, `performance`, `DHARMa`, `mice` — linear/GLMM/ordinal mixed models, multiple/nested/crossed random effects, Satterthwaite/KR p-values and Type III tests, MMRM, GEE, EMMs and simple slopes, cluster-robust SE, influence, missing-data patterns, multiple imputation |
+| **Psychometrics** | `psych`, `lavaan`, `semTools`, `mirt`, `difR` — EFA (polychoric, parallel analysis), reliability (ω, α, item analysis), CFA, SEM, latent growth, IRT (Rasch/2PL/3PL/GRM/GPCM), DIF |
+| **Causal Inference** | `MatchIt`, `WeightIt`, `cobalt`, `mediation`, `causalweight`, `dagitty`, `estimatr` — propensity-score matching & weighting with balance/love plots, doubly-robust AIPW, causal mediation, difference-in-differences, DAG adjustment sets |
 
 ---
 

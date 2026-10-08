@@ -221,9 +221,8 @@ meta Phase 4/5 (NMA/DTA/RoB) running in parallel.
   `engine/r_scripts/mixed.R` (`linear_mixed`, `glmm`, `gee`, `ordinal_mixed`,
   `emmeans_compare`, `mixed_diagnostics`, `missing_patterns`,
   `multiple_imputation`), assembly in `engine/mixed_methods.py`, R-backed tests
-  under **Mixed Models**; dedicated **Mixed Models** page (model builder +
-  missing-data tab). Packages pinned in `engine/r/manifest.json`; bundle
-  rebuilt.
+  under **Mixed Models** in the Analyze workflow (the dedicated page was folded
+  into Analyze). Packages pinned in `engine/r/manifest.json`; bundle rebuilt.
   - Shared fix: dispatcher now preserves JSON `null` as `NA` (`.as_column`) and
     suppresses stray package stdout (`capture.output`), and the adapter aliases
     single-role columns by their real names for formula building.
@@ -245,14 +244,14 @@ meta Phase 4/5 (NMA/DTA/RoB) running in parallel.
 - [x] Phase R5 — psychometrics / SEM / IRT. Backend actions in
   `engine/r_scripts/psych.R` (`efa`, `reliability`, `item_analysis`, `cfa`,
   `sem`, `growth`, `irt`, `dif`), assembly in `engine/psych_methods.py`,
-  R-backed tests under **Psychometrics**; dedicated **Psychometrics** page with
-  a lavaan model-syntax editor. Packages pinned in `engine/r/manifest.json`;
-  bundle rebuilt.
+  R-backed tests under **Psychometrics** in the Analyze workflow (folded into
+  Analyze; the modal provides the lavaan syntax editor). Packages pinned in
+  `engine/r/manifest.json`; bundle rebuilt.
 - [x] Phase R6 — causal inference. Backend actions in
   `engine/r_scripts/causal.R` (`ps_match`, `ps_weight`, `aipw`, `mediation`,
   `did`, `dag`), assembly in `engine/causal_methods.py`, R-backed tests under
-  **Causal Inference**; dedicated **Causal Inference** page. `lalonde` preset
-  added. Packages pinned in `engine/r/manifest.json`; bundle rebuilt.
+  **Causal Inference** in the Analyze workflow (folded into Analyze). `lalonde`
+  preset added. Packages pinned in `engine/r/manifest.json`; bundle rebuilt.
 - [ ] Phase R7 — power & adaptive trial design.
 
 ### R2 test ids

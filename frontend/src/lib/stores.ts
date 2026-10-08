@@ -14,9 +14,6 @@ export type Page =
   | "graph_builder"
   | "graph_explorer"
   | "meta_analysis"
-  | "mixed_models"
-  | "psychometrics"
-  | "causal_inference"
   | "reporting"
   | "tabulation";
 
@@ -25,6 +22,19 @@ export const activeDatasetId = writable<string | null>(null);
 export const runs = writable<RunEntry[]>([]);
 export const pendingTestId = writable<string | null>(null);
 export const catalogSearch = writable<string>("");
+
+/** Dataset picker modal: open flag + an optional test id to highlight. */
+export const datasetPickerOpen = writable(false);
+export const datasetPickerFocus = writable<string | null>(null);
+
+export function openDatasetPicker(testId?: string): void {
+  datasetPickerFocus.set(testId ?? null);
+  datasetPickerOpen.set(true);
+}
+
+export function closeDatasetPicker(): void {
+  datasetPickerOpen.set(false);
+}
 
 /**
  * Dataset-change signals. These replace the old window-CustomEvent bus
