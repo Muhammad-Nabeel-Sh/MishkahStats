@@ -121,6 +121,7 @@
 
       <div class="toolbar">
         <input
+          type="search"
           class="search"
           placeholder="Search datasets, domains, or tests…"
           bind:value={query}
@@ -222,11 +223,6 @@
   .search {
     flex: 1;
     min-width: 240px;
-    background: rgba(20, 21, 28, 0.8);
-    border: 1px solid var(--border-soft);
-    border-radius: 10px;
-    padding: 9px 12px;
-    color: var(--text);
     font-size: 14px;
   }
   .domain-tabs { display: flex; gap: 6px; flex-wrap: wrap; }

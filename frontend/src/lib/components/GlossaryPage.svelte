@@ -1775,7 +1775,7 @@
     <!-- Search -->
     <div class="glossary-search">
       <input
-        type="text"
+        type="search"
         placeholder="Search terms, definitions, or concepts..."
         bind:value={searchInput}
         bind:this={searchInputEl}
@@ -2138,11 +2138,8 @@
 
   .search-input {
     width: 100%;
-    padding: 10px 40px 10px 14px !important;
+    padding: 10px 40px 10px 14px;
     font-size: 15px;
-    background: rgba(38, 39, 48, 0.5);
-    border: 1px solid rgba(255, 255, 255, 0.09);
-    border-radius: var(--radius);
     transition: border-color 0.15s;
   }
 

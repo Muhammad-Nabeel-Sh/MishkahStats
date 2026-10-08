@@ -106,6 +106,7 @@ The sidebar is organized into five groups:
 ### Data Management
 | Page | Description |
 |---|---|
+| **Data** | Import CSV/Excel/SPSS/text files, browse built-in datasets, and view a dataset three ways: a read-only **Data View** (paged, searchable, labeled grid with a column-summary modal and CSV export), an editable **Spreadsheet** (type-coerced auto-save, non-destructive structural edits, undo/redo), and a **Variable View** (labels/measures). See [`docs/DATA_VIEW.md`](docs/DATA_VIEW.md) |
 | **Tabulation** | Frequency tables, crosstabs, descriptive statistics, correlation matrices, pivot tables, conditional probability, Bayes' theorem, and educational exploration widgets |
 
 ### Meta-Analysis
@@ -388,11 +389,11 @@ All engine functions are **pure** — no Streamlit dependencies, no side effects
 
 ---
 
-## API Endpoints — 88 Total
+## API Endpoints — 98 Total
 
 | Router | Endpoints | Purpose |
 |---|---|---|
-| `routers/datasets.py` | 22 | Import, CRUD, variables, window, SQL, transforms, checkpoint/rollback, merge, Arrow IPC export |
+| `routers/datasets.py` | 32 | Import, CRUD, variables, window, SQL, transforms (incl. rename/add/drop columns, insert/delete rows), checkpoint/rollback, undo/redo history, merge, Arrow IPC export, per-column summary (DuckDB `SUMMARIZE`), whole-dataset CSV export, grid count/search, persisted per-dataset view state |
 | `routers/epidemiology.py` | 28 | All epi calculators (2×2, diagnostic, prevalence, rates, standardization, bias, sample size, competing risks, Poisson, NRI) |
 | `routers/distributions.py` | 10 | Distribution plot, probability/quantile, CLT sim, overlay, sampling, generate, patterned, fit |
 | `routers/study_designs.py` | 9 | Design listing, bias matrix, detail, checklist, compute, wizard |
@@ -416,7 +417,7 @@ All engine functions are **pure** — no Streamlit dependencies, no side effects
 | `DistributionsPage.svelte` | 1,923 | 30+ distributions with parameter controls and live charts |
 | `GraphBuilderPage.svelte` | 1,228 | Visual chart builder over user datasets |
 | `AnalyzePage.svelte` | 1,204 | Statistical analysis launcher with configuration dialogs |
-| `DataPage.svelte` | 946 | Dataset management: load, preview, select columns |
+| `DataPage.svelte` | 946 | Dataset management: server-side paged read-only grid (page size/nav), cross-column search, column show/hide, persisted view state, CSV export, column-summary modal |
 | `CalculatorPage.svelte` | 858 | Z/t/F probability calculator with live curves |
 | `TestCatalogPage.svelte` | 712 | Hypothesis-test catalog browser with filtering |
 | `GenericDialog.svelte` | 680 | Reusable modal dialog with focus trap |
@@ -424,7 +425,8 @@ All engine functions are **pure** — no Streamlit dependencies, no side effects
 | `OutputPage.svelte` | 500 | Statistical output renderer |
 | `FinderPage.svelte` | 495 | Guided wizard for selecting statistical tests |
 | `GraphExplorerPage.svelte` | 474 | Graph explorer with search and statistics panel |
-| `SpreadsheetView.svelte` | 370 | Perspective-based data grid |
+| `SpreadsheetView.svelte` | 370 | Univer-based editable spreadsheet: type-coerced auto-save, non-destructive structural sync (targeted column/row ops), undo/redo (Ctrl+Z/Y), paged loading, CSV export |
+| `DatasetSummaryPanel.svelte` | 150 | Sortable per-column profile (type, missing %, distinct, min/max/mean/std, quartiles) |
 | `LatexModal.svelte` | 244 | LaTeX input modal with KaTeX preview |
 | `VariableView.svelte` | 232 | Variable metadata display |
 | `RichText.svelte` | 189 | Text with embedded LaTeX via KaTeX |

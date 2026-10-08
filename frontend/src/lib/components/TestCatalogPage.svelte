@@ -432,11 +432,6 @@
   .catalog-search input {
     flex: 1;
     max-width: 420px;
-    padding: 8px 12px;
-    border: 1px solid var(--border-soft);
-    border-radius: var(--radius);
-    background: var(--card-bg);
-    color: var(--text);
   }
 
   .catalog-search-count {

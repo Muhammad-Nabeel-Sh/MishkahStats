@@ -635,11 +635,6 @@
   .analyze-search input {
     flex: 1;
     max-width: 420px;
-    padding: 6px 10px;
-    border: 1px solid var(--border-c);
-    border-left: 4px solid #ffffff;
-    background: rgba(82, 76, 66, 0.08);
-    border-radius: var(--radius);
   }
 
   .analyze-search-count {

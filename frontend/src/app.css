@@ -124,6 +124,28 @@ input[type="file"] {
   padding: 0;
 }
 
+/* Shared search-bar look (matches the Analyze workflow search): a bold white
+   left edge on a translucent, glassy field. Applies app-wide. */
+input[type="search"] {
+  padding: 6px 10px;
+  border: 1px solid var(--border-soft);
+  border-left: 4px solid #ffffff;
+  background: rgba(82, 76, 66, 0.08);
+  border-radius: var(--radius);
+}
+
+input[type="search"]:focus {
+  outline: none;
+  border-color: var(--accent);
+  border-left-color: #ffffff;
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+/* Hide the native clear button so components can supply their own. */
+input[type="search"]::-webkit-search-cancel-button {
+  display: none;
+}
+
 input[type="file"]::file-selector-button {
   font: inherit;
   font-weight: 600;

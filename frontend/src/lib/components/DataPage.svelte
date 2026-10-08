@@ -6,20 +6,26 @@
   import { onDestroy, onMount, tick } from "svelte";
   import {
     deleteDataset,
+    downloadDatasetCsv,
+    getCount,
     getData,
     getDatasets,
+    getGridState,
     getMeta,
+    getSummary,
     getSyntax,
     importFile,
     mergeDatasets,
     resetDataset,
+    setGridState,
     transform,
   } from "../api";
   import { activeDatasetId, datasetEdited, spreadsheetReload,
     variablesUpdated, openDatasetPicker } from "../stores";
-  import type { DatasetInfo, DatasetMeta, SyntaxEntry } from "../types";
+  import type { DatasetInfo, DatasetMeta, DatasetSummary, SyntaxEntry } from "../types";
   import VariableView from "./VariableView.svelte";
   import SpreadsheetView from "./SpreadsheetView.svelte";
+  import DatasetSummaryPanel from "./DatasetSummaryPanel.svelte";
   import { trapFocus } from "../focus-trap";
 
   let datasets = $state<DatasetInfo[]>([]);
@@ -35,6 +41,25 @@
   let showTransforms = $state(false);
   let viewerEl = $state<HTMLElement | undefined>(undefined);
   let loadGeneration = 0;
+
+  // column summary modal
+  let summary = $state<DatasetSummary | null>(null);
+  let summaryLoading = $state(false);
+  let showColumns = $state(false);
+  let toolbarBusy = $state("");
+
+  // grid paging / search / column visibility / persisted view state
+  const PAGE_SIZES = [1000, 5000, 10000, 50000];
+  let pageSize = $state(10000);
+  let pageOffset = $state(0);
+  let totalRows = $state(0);
+  let matchedRows = $state(0);
+  let searchInput = $state("");
+  let searchTerm = $state("");
+  let hiddenCols = $state<Set<string>>(new Set());
+  let viewConfig = $state<Record<string, unknown> | null>(null);
+  let configSaveTimer: ReturnType<typeof setTimeout> | undefined;
+  let searchTimer: ReturnType<typeof setTimeout> | undefined;
 
   // delete confirmation state (typed-name guard)
   let deleteArmed = $state(false);
@@ -82,77 +107,8 @@
     return Promise.race([p, timeout]).finally(() => clearTimeout(timer));
   }
 
-  function injectViewerStyles() {
-    if (!viewerEl?.shadowRoot) return;
-    if (viewerEl.shadowRoot.querySelector("#pv-glass")) return;
-    const s = document.createElement("style");
-    s.id = "pv-glass";
-    s.textContent = `
-      :host {
-        --plugin--background: rgba(38,39,48,0.35) !important;
-        --inactive--color: #a3a8b8 !important;
-        --inactive--border-color: rgba(255,255,255,0.06) !important;
-        --active--color: #4da3ff !important;
-        --group--background: rgba(38,39,48,0.5) !important;
-        --group--border-color: rgba(255,255,255,0.08) !important;
-        --group--color: #fafafa !important;
-        --positional--background: rgba(38,39,48,0.5) !important;
-        --positional--border-color: rgba(255,255,255,0.08) !important;
-        --positional--color: #fafafa !important;
-        --overflow--background: rgba(38,39,48,0.5) !important;
-        --overflow--border-color: rgba(255,255,255,0.08) !important;
-        --overflow--color: #fafafa !important;
-        --sort--background: rgba(38,39,48,0.5) !important;
-        --sort--border-color: rgba(255,255,255,0.08) !important;
-        --sort--color: #fafafa !important;
-        --filter--background: rgba(38,39,48,0.5) !important;
-        --filter--border-color: rgba(255,255,255,0.08) !important;
-        --filter--color: #fafafa !important;
-        --hilite--background: rgba(38,39,48,0.5) !important;
-        --hilite--border-color: rgba(255,255,255,0.08) !important;
-        --hilite--color: #fafafa !important;
-        --select--background: rgba(77,163,255,0.12) !important;
-        --select--border-color: rgba(77,163,255,0.3) !important;
-        --input--background: rgba(38,39,48,0.6) !important;
-        --input--border-color: rgba(255,255,255,0.09) !important;
-        --input--color: #fafafa !important;
-        background: transparent !important;
-      }
-      regular-table {
-        --table-bgcolor: transparent !important;
-        --table-color: #fafafa !important;
-        font-family: "Source Sans 3","Source Sans Pro",-apple-system,"Segoe UI",sans-serif !important;
-        font-size: 14px !important;
-        color: #fafafa !important;
-      }
-      regular-table thead tr {
-        background: rgba(30,32,42,0.85) !important;
-      }
-      regular-table th {
-        font-weight: 600 !important;
-        color: #fafafa !important;
-        border-right: 1px solid rgba(255,255,255,0.06) !important;
-        border-bottom: 1px solid rgba(255,255,255,0.08) !important;
-      }
-      regular-table th:hover {
-        background: rgba(255,255,255,0.04) !important;
-      }
-      regular-table tbody tr {
-        border-bottom: 1px solid rgba(255,255,255,0.04) !important;
-      }
-      regular-table tbody tr:hover {
-        background: rgba(77,163,255,0.06) !important;
-      }
-      regular-table tbody td {
-        border-right: 1px solid rgba(255,255,255,0.04) !important;
-        color: #fafafa !important;
-      }
-      regular-table tbody td:hover {
-        background: rgba(77,163,255,0.10) !important;
-      }
-    `;
-    viewerEl.shadowRoot.appendChild(s);
-  }
+  // Perspective theming lives in the global stylesheet (app.css): CSS custom
+  // properties penetrate the viewer's shadow DOM, so no runtime injection.
 
   // Idempotent viewer bootstrap: loads the raw .wasm explicitly and registers
   // the custom elements (deterministic — no self-extracting wasm machinery).
@@ -213,13 +169,100 @@
   async function selectDataset(id: string) {
     loadingId = id;
     $activeDatasetId = id;
+    searchInput = "";
+    searchTerm = "";
+    pageOffset = 0;
     try {
       meta = await getMeta(id);
       syntax = await getSyntax(id);
-      await loadTable(id);
+      void loadSummary(id);
+      await loadViewState(id);
+      await loadPage();
     } finally {
       loadingId = null;
     }
+  }
+
+  async function loadViewState(id: string) {
+    pageSize = 10000;
+    pageOffset = 0;
+    hiddenCols = new Set();
+    viewConfig = null;
+    try {
+      const raw = await getGridState(id, "grid_view");
+      if (!raw) return;
+      const s = JSON.parse(raw);
+      if (PAGE_SIZES.includes(s.pageSize)) pageSize = s.pageSize;
+      hiddenCols = new Set<string>(Array.isArray(s.hidden) ? s.hidden : []);
+      viewConfig = s.config && typeof s.config === "object" ? s.config : null;
+    } catch {
+      /* ignore malformed persisted state */
+    }
+  }
+
+  function saveViewState() {
+    if (!$activeDatasetId) return;
+    clearTimeout(configSaveTimer);
+    configSaveTimer = setTimeout(() => {
+      const id = $activeDatasetId;
+      if (!id) return;
+      let cfg: unknown = null;
+      try {
+        cfg = (viewerEl as any)?.save?.() ?? null;
+      } catch {
+        cfg = null;
+      }
+      const payload = JSON.stringify({
+        pageSize,
+        hidden: [...hiddenCols],
+        config: cfg,
+      });
+      void setGridState(id, "grid_view", payload).catch(() => {});
+    }, 500);
+  }
+
+  async function loadSummary(id: string) {
+    summaryLoading = true;
+    try {
+      summary = await getSummary(id);
+    } catch {
+      summary = null;
+    } finally {
+      summaryLoading = false;
+    }
+  }
+
+  async function exportCsv() {
+    if (!$activeDatasetId) return;
+    toolbarBusy = "export";
+    error = "";
+    try {
+      await downloadDatasetCsv($activeDatasetId);
+      status = "Dataset exported as CSV.";
+    } catch (e) {
+      error = String(e);
+    } finally {
+      toolbarBusy = "";
+    }
+  }
+
+  function copyView() {
+    try {
+      (viewerEl as any)?.copy?.();
+      status = "Copied selection to clipboard.";
+    } catch {
+      /* copy unsupported in this Perspective build */
+    }
+  }
+
+  function resetView() {
+    viewConfig = null;
+    try {
+      (viewerEl as any)?.restore?.({ plugin: "Datagrid" });
+    } catch {
+      /* ignore */
+    }
+    saveViewState();
   }
 
   let loadingId = $state<string | null>(null);
@@ -232,13 +275,96 @@
     }
   });
 
-  async function loadTable(id: string) {
+  // ── columns / paging helpers ──
+  const columnMeta = $derived(meta?.variables ?? []);
+  const allColumns = $derived(columnMeta.map((v) => v.name));
+  const visibleColumns = $derived(allColumns.filter((c) => !hiddenCols.has(c)));
+
+  const pageStart = $derived(matchedRows === 0 ? 0 : Math.min(pageOffset + 1, matchedRows));
+  const pageEnd = $derived(Math.min(pageOffset + pageSize, matchedRows));
+  const canPrev = $derived(pageOffset > 0);
+  const canNext = $derived(pageOffset + pageSize < matchedRows);
+
+  function firstPage() {
+    if (!canPrev) return;
+    pageOffset = 0;
+    void loadPage();
+  }
+  function prevPage() {
+    if (!canPrev) return;
+    pageOffset = Math.max(0, pageOffset - pageSize);
+    void loadPage();
+  }
+  function nextPage() {
+    if (!canNext) return;
+    pageOffset += pageSize;
+    void loadPage();
+  }
+  function onPageSize(e: Event) {
+    pageSize = Number((e.currentTarget as HTMLSelectElement).value);
+    pageOffset = 0;
+    saveViewState();
+    void loadPage();
+  }
+  function onSearchInput(e: Event) {
+    searchInput = (e.currentTarget as HTMLInputElement).value;
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => {
+      searchTerm = searchInput.trim();
+      pageOffset = 0;
+      void loadPage();
+    }, 350);
+  }
+  function toggleColumn(name: string) {
+    const next = new Set(hiddenCols);
+    if (next.has(name)) next.delete(name);
+    else {
+      if (visibleColumns.length <= 1) return; // never hide every column
+      next.add(name);
+    }
+    hiddenCols = next;
+    saveViewState();
+    void loadPage();
+  }
+  function showAllColumns() {
+    hiddenCols = new Set();
+    saveViewState();
+    void loadPage();
+  }
+
+  async function loadPage() {
+    const id = $activeDatasetId;
+    if (!id) return;
     const gen = ++loadGeneration;
     loading = true;
     error = "";
     try {
+      status = "Counting rows…";
+      const counts = await withTimeout(
+        getCount(id, searchTerm || undefined),
+        15000,
+        "count",
+      );
+      if (gen !== loadGeneration) return;
+      totalRows = counts.total;
+      matchedRows = counts.matched;
+      if (matchedRows > 0 && pageOffset >= matchedRows) {
+        pageOffset =
+          Math.max(0, Math.ceil(matchedRows / pageSize) - 1) * pageSize;
+      }
+
       status = "Fetching data…";
-      const buf = await withTimeout(getData(id, {}), 15000, "data fetch");
+      const buf = await withTimeout(
+        getData(id, {
+          labels: true,
+          offset: pageOffset,
+          limit: pageSize,
+          search: searchTerm || undefined,
+          columns: visibleColumns.length ? visibleColumns : undefined,
+        }),
+        20000,
+        "data fetch",
+      );
       if (gen !== loadGeneration) return;
 
       status = "Initializing viewer…";
@@ -248,11 +374,7 @@
       status = "Starting engine worker…";
       const perspective = (await import("@finos/perspective")).default;
       if (!pWorker) {
-        pWorker = await withTimeout(
-          perspective.worker(),
-          15000,
-          "engine worker",
-        );
+        pWorker = await withTimeout(perspective.worker(), 15000, "engine worker");
       }
       const worker = pWorker;
       if (gen !== loadGeneration) return;
@@ -280,9 +402,12 @@
       status = "Loading grid…";
       await withTimeout((viewerEl as any).load(table), 20000, "viewer load");
       if (gen !== loadGeneration) return;
-      await (viewerEl as any).restore({ plugin: "Datagrid" });
+      const cfg =
+        viewConfig && Object.keys(viewConfig).length
+          ? viewConfig
+          : { plugin: "Datagrid" };
+      await (viewerEl as any).restore(cfg);
 
-      injectViewerStyles();
       status = "";
     } catch (e) {
       if (gen !== loadGeneration) return;
@@ -291,6 +416,15 @@
       if (gen === loadGeneration) loading = false;
     }
   }
+
+  // Persist the grid's grouping/sort/column-order config when it changes.
+  $effect(() => {
+    const el = viewerEl as any;
+    if (!el?.addEventListener) return;
+    const onCfg = () => saveViewState();
+    el.addEventListener("perspective-config-update", onCfg);
+    return () => el.removeEventListener("perspective-config-update", onCfg);
+  });
 
   async function onImport(e: Event) {
     const input = e.target as HTMLInputElement;
@@ -318,6 +452,7 @@
       await deleteDataset($activeDatasetId);
       $activeDatasetId = null;
       meta = null;
+      summary = null;
       await refreshDatasets();
       deleteArmed = false;
       deleteConfirm = "";
@@ -342,13 +477,14 @@
   }
 
   $effect(() => {
-    if (deleteArmed) {
-      const onKey = (e: KeyboardEvent) => {
-        if (e.key === "Escape") closeDeleteConfirm();
-      };
-      window.addEventListener("keydown", onKey, true);
-      return () => window.removeEventListener("keydown", onKey, true);
-    }
+    if (!deleteArmed && !showColumns) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (deleteArmed) closeDeleteConfirm();
+      else if (showColumns) showColumns = false;
+    };
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
   });
 
   async function onReset() {
@@ -495,6 +631,7 @@
       getMeta($activeDatasetId)
         .then((m) => (meta = m))
         .catch((e) => (error = String(e)));
+      void loadSummary($activeDatasetId);
     }
   }
 
@@ -507,7 +644,8 @@
         "[datapage] meta refreshed:",
         meta.variables.map((v) => v.name),
       );
-      await loadTable($activeDatasetId);
+      void loadSummary($activeDatasetId);
+      await loadPage();
       console.log("[datapage] perspective table reloaded");
     } catch (e) {
       console.error("[datapage] refresh failed", e);
@@ -819,18 +957,134 @@
   aria-labelledby="data-tab"
   style="display: {tab === 'data' ? 'block' : 'none'}"
 >
+  <div class="grid-toolbar">
+    <span class="ro-badge" title="The grid is read-only — edit values in the Spreadsheet tab">Read-only</span>
+    <input
+      class="grid-search"
+      type="search"
+      placeholder="Search all columns…"
+      value={searchInput}
+      oninput={onSearchInput}
+      aria-label="Search all columns"
+    />
+    <span class="muted">
+      {#if searchTerm}
+        {matchedRows.toLocaleString()} of {totalRows.toLocaleString()} matched
+      {:else}
+        {totalRows.toLocaleString()} rows
+      {/if}
+      · {visibleColumns.length}/{allColumns.length} cols
+    </span>
+    <span class="grow"></span>
+    <select
+      class="page-size"
+      value={pageSize}
+      onchange={onPageSize}
+      title="Rows per page"
+      aria-label="Rows per page"
+    >
+      {#each PAGE_SIZES as ps (ps)}
+        <option value={ps}>{ps.toLocaleString()}/page</option>
+      {/each}
+    </select>
+    <div class="pager">
+      <button
+        class="secondary small"
+        onclick={firstPage}
+        disabled={!canPrev}
+        title="First page">«</button
+      >
+      <button
+        class="secondary small"
+        onclick={prevPage}
+        disabled={!canPrev}
+        title="Previous page">‹</button
+      >
+      <span class="range"
+        >{pageStart.toLocaleString()}–{pageEnd.toLocaleString()}</span
+      >
+      <button
+        class="secondary small"
+        onclick={nextPage}
+        disabled={!canNext}
+        title="Next page">›</button
+      >
+    </div>
+    <details class="col-picker">
+      <summary class="secondary small">Columns</summary>
+      <div class="col-picker-menu">
+        <button class="ghost small" onclick={showAllColumns}>Show all</button>
+        {#each columnMeta as v (v.name)}
+          <label class="col-opt">
+            <input
+              type="checkbox"
+              checked={!hiddenCols.has(v.name)}
+              onchange={() => toggleColumn(v.name)}
+            />
+            <span>{v.label ?? v.name}</span>
+          </label>
+        {/each}
+      </div>
+    </details>
+    <button class="secondary small" onclick={copyView}>Copy</button>
+    <button class="secondary small" onclick={resetView}>Reset view</button>
+    <button
+      class="secondary small"
+      onclick={exportCsv}
+      disabled={!$activeDatasetId || toolbarBusy === "export"}
+    >
+      {toolbarBusy === "export" ? "Exporting…" : "Export CSV"}
+    </button>
+    <button
+      class="secondary small"
+      class:active-tab={showColumns}
+      aria-expanded={showColumns}
+      onclick={() => (showColumns = !showColumns)}
+    >
+      Summary
+    </button>
+    <button class="secondary small" onclick={() => switchTab("sheet")}>
+      Edit in Spreadsheet
+    </button>
+  </div>
   <perspective-viewer
     bind:this={viewerEl}
     theme="Pro Dark"
     style="height: 60vh; width: 100%"
   ></perspective-viewer>
-  {#if meta && meta.n > 500000}
-    <div class="sec sec-amber">
-      Showing first 500,000 rows. Server-side paging for larger datasets lands
-      in Phase 1 grid spike.
-    </div>
+  {#if loading && tab === "data"}
+    <div class="sec sec-blue">{status || "Loading…"}</div>
   {/if}
 </div>
+
+{#if showColumns}
+  <div class="cols-root" use:trapFocus>
+    <button
+      class="cols-backdrop"
+      aria-label="Close column summary"
+      onclick={() => (showColumns = false)}
+    ></button>
+    <div
+      class="cols-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="cols-title"
+      tabindex="-1"
+    >
+      <div class="cols-head">
+        <h3 id="cols-title" style="margin: 0">Column summary</h3>
+        <button class="ghost small" onclick={() => (showColumns = false)}
+          >Close</button
+        >
+      </div>
+      <DatasetSummaryPanel
+        {summary}
+        variables={meta?.variables ?? []}
+        loading={summaryLoading}
+      />
+    </div>
+  </div>
+{/if}
 {#if $activeDatasetId && sheetMounted}
   <div
     role="tabpanel"
@@ -1005,5 +1259,136 @@
     border-radius: 999px;
     padding: 2px 9px;
     font-size: 11px;
+  }
+
+  .grid-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 10px;
+  }
+  .grid-toolbar .grow {
+    flex: 1;
+  }
+  .grid-toolbar .muted {
+    color: var(--muted);
+    font-size: 12.5px;
+  }
+  .ro-badge {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+    border: 1px solid var(--border-soft);
+    border-radius: 999px;
+    padding: 2px 9px;
+  }
+  .small {
+    padding: 4px 12px;
+    font-size: 13px;
+  }
+  .grid-search {
+    width: 220px;
+    max-width: 100%;
+    font-size: 13px;
+  }
+  .page-size {
+    width: auto;
+    padding: 5px 10px;
+    font-size: 13px;
+  }
+  .pager {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .pager .range {
+    font-size: 12.5px;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+    min-width: 84px;
+    text-align: center;
+  }
+  .col-picker {
+    position: relative;
+  }
+  .col-picker > summary {
+    list-style: none;
+    cursor: pointer;
+    display: inline-block;
+  }
+  .col-picker > summary::-webkit-details-marker {
+    display: none;
+  }
+  .col-picker-menu {
+    position: absolute;
+    right: 0;
+    top: calc(100% + 6px);
+    z-index: 40;
+    width: 240px;
+    max-height: 320px;
+    overflow: auto;
+    background: rgba(24, 27, 36, 0.98);
+    border: 1px solid var(--border-soft);
+    border-radius: 10px;
+    padding: 10px 12px;
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
+  }
+  .col-opt {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: 6px 0 0;
+    font-size: 13px;
+    color: var(--text);
+    text-transform: none;
+    letter-spacing: 0;
+    cursor: pointer;
+  }
+  .col-opt input {
+    width: auto;
+    margin: 0;
+  }
+
+  .cols-root {
+    position: fixed;
+    inset: 0;
+    z-index: 2000;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+  }
+  .cols-backdrop {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    background: rgba(10, 11, 15, 0.72);
+    border: 0;
+    border-radius: 0;
+    padding: 0;
+    box-shadow: none;
+    filter: none;
+    backdrop-filter: blur(20px);
+    -webkit-backdrop-filter: blur(20px);
+  }
+  .cols-modal {
+    position: relative;
+    width: min(960px, 100%);
+    max-height: 86vh;
+    overflow: auto;
+    background: rgba(24, 27, 36, 0.97);
+    border: 1px solid var(--border-soft);
+    border-radius: 12px;
+    padding: 20px 22px;
+    box-shadow: 0 24px 70px rgba(0, 0, 0, 0.55);
+  }
+  .cols-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
   }
 </style>

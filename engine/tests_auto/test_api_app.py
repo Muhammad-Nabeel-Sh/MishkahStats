@@ -56,6 +56,153 @@ def test_dataset_roundtrip(client):
     assert client.delete(f"/api/datasets/{dataset_id}").status_code == 200
 
 
+def test_dataset_summary_labels_export(client):
+    csv = "group,value\na,1\na,2\nb,10\n"
+    imp = client.post(
+        "/api/datasets/import", files={"file": ("summ.csv", csv, "text/csv")}
+    )
+    assert imp.status_code == 200, imp.text
+    dataset_id = imp.json()["id"]
+
+    summ = client.get(f"/api/datasets/{dataset_id}/summary")
+    assert summ.status_code == 200, summ.text
+    variables = summ.json()["variables"]
+    by_name = {v["name"]: v for v in variables}
+    assert {"group", "value"} <= set(by_name)
+    assert by_name["value"]["distinct"] == 3
+    assert by_name["value"]["null_pct"] == 0.0
+
+    # friendly labels flow into the Arrow schema (read-only Data View)
+    client.put(
+        f"/api/datasets/{dataset_id}/variables",
+        json={
+            "variables": [
+                {"name": "value", "label": "Value (units)", "measure": "scale"}
+            ]
+        },
+    )
+    import pyarrow as pa
+
+    arc = client.get(
+        f"/api/datasets/{dataset_id}/data", params={"labels": "true"}
+    ).content
+    schema = pa.ipc.open_stream(arc).schema
+    assert "Value (units)" in schema.names
+    assert "value" not in schema.names
+
+    exp = client.get(f"/api/datasets/{dataset_id}/export")
+    assert exp.status_code == 200
+    assert exp.headers["content-type"].startswith("text/csv")
+    assert "group,value" in exp.text
+
+    assert client.delete(f"/api/datasets/{dataset_id}").status_code == 200
+
+
+def test_dataset_search_count_and_state(client):
+    csv = "g,v\na,1\nb,2\nc,10\na,3\n"
+    imp = client.post(
+        "/api/datasets/import", files={"file": ("sc.csv", csv, "text/csv")}
+    )
+    assert imp.status_code == 200, imp.text
+    did = imp.json()["id"]
+
+    assert client.get(f"/api/datasets/{did}/count").json() == {"total": 4, "matched": 4}
+    assert client.get(
+        f"/api/datasets/{did}/count", params={"search": "1"}
+    ).json()["matched"] == 2
+
+    import pyarrow as pa
+
+    arc = client.get(
+        f"/api/datasets/{did}/data", params={"search": "10"}
+    ).content
+    table = pa.ipc.open_stream(arc).read_all()
+    assert table.num_rows == 1
+
+    # persisted per-dataset view state
+    assert client.get(
+        f"/api/datasets/{did}/state", params={"key": "grid_view"}
+    ).json()["value"] == ""
+    put = client.put(
+        f"/api/datasets/{did}/state",
+        json={"key": "grid_view", "value": '{"pageSize":1000}'},
+    )
+    assert put.status_code == 200
+    assert client.get(
+        f"/api/datasets/{did}/state", params={"key": "grid_view"}
+    ).json()["value"] == '{"pageSize":1000}'
+
+    assert client.delete(f"/api/datasets/{did}").status_code == 200
+
+
+def test_dataset_structural_ops_undo_redo(client):
+    csv = "a,b\n1,x\n2,y\n3,z\n"
+    imp = client.post(
+        "/api/datasets/import", files={"file": ("struct.csv", csv, "text/csv")}
+    )
+    did = imp.json()["id"]
+
+    # rename column
+    r = client.post(
+        f"/api/datasets/{did}/transform",
+        json={"ops": [{"op": "rename_column", "column": "a", "to": "alpha"}]},
+    )
+    assert r.status_code == 200, r.text
+    names = [v["name"] for v in r.json()["variables"]]
+    assert "alpha" in names and "a" not in names
+
+    # mark → insert rows → undo → redo
+    assert client.post(f"/api/datasets/{did}/mark").status_code == 200
+    assert client.post(
+        f"/api/datasets/{did}/transform",
+        json={"ops": [{"op": "insert_rows", "count": 2}]},
+    ).status_code == 200
+    assert client.get(f"/api/datasets/{did}/count").json()["total"] == 5
+    assert client.get(f"/api/datasets/{did}/history").json()["undo"] == 1
+    u = client.post(f"/api/datasets/{did}/undo")
+    assert u.status_code == 200 and u.json()["n"] == 3
+    assert client.get(f"/api/datasets/{did}/history").json()["redo"] == 1
+    rd = client.post(f"/api/datasets/{did}/redo")
+    assert rd.json()["n"] == 5
+
+    # delete rows + add column
+    assert client.post(
+        f"/api/datasets/{did}/transform",
+        json={"ops": [{"op": "delete_rows", "rowids": [0, 1]}]},
+    ).status_code == 200
+    assert client.get(f"/api/datasets/{did}/count").json()["total"] == 3
+    client.post(
+        f"/api/datasets/{did}/transform",
+        json={"ops": [{"op": "add_column", "name": "c", "dtype": "DOUBLE"}]},
+    )
+    assert "c" in [v["name"] for v in client.get(f"/api/datasets/{did}/meta").json()["variables"]]
+
+    assert client.delete(f"/api/datasets/{did}").status_code == 200
+
+
+def test_update_cells_coercion_and_errors(client):
+    csv = "n\n1\n2\n"
+    imp = client.post(
+        "/api/datasets/import", files={"file": ("coerce.csv", csv, "text/csv")}
+    )
+    did = imp.json()["id"]
+    body = client.post(
+        f"/api/datasets/{did}/cells",
+        json={
+            "edits": [
+                {"row": 1, "values": {"0": "10"}},
+                {"row": 2, "values": {"0": "abc"}},
+            ],
+            "offset": 0,
+        },
+    ).json()
+    assert body["updated"] == 1
+    assert len(body["errors"]) == 1
+    assert body["errors"][0]["column"] == "n"
+    assert body["errors"][0]["row"] == 1
+    client.delete(f"/api/datasets/{did}")
+
+
 def test_unknown_dataset_is_404_via_handler(client):
     r = client.get("/api/datasets/nope/meta")
     assert r.status_code == 404

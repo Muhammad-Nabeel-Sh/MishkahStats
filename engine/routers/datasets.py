@@ -11,6 +11,7 @@ from datasets import DatasetManager
 from schemas import (
     AddColumnRequest,
     CellsRequest,
+    DatasetStateRequest,
     MergeRequest,
     PrepPreviewRequest,
     ReplaceRequest,
@@ -116,6 +117,26 @@ def datasets_syntax(dataset_id: str, datasets: DatasetManager = Depends(get_data
     return datasets.syntax_log(dataset_id)
 
 
+@router.get("/api/datasets/{dataset_id}/state")
+def datasets_get_state(
+    dataset_id: str,
+    key: str,
+    datasets: DatasetManager = Depends(get_datasets),
+):
+    """Read a per-dataset string value (e.g. persisted grid view state)."""
+    return {"key": key, "value": datasets.get_state(dataset_id, key)}
+
+
+@router.put("/api/datasets/{dataset_id}/state")
+def datasets_put_state(
+    dataset_id: str,
+    body: DatasetStateRequest,
+    datasets: DatasetManager = Depends(get_datasets),
+):
+    """Persist a per-dataset string value (e.g. persisted grid view state)."""
+    return datasets.set_state(dataset_id, body.key, body.value)
+
+
 @router.post("/api/datasets/{dataset_id}/transform")
 def datasets_transform(
     dataset_id: str,
@@ -191,6 +212,27 @@ def datasets_rollback(dataset_id: str, datasets: DatasetManager = Depends(get_da
     return datasets.rollback(dataset_id)
 
 
+@router.post("/api/datasets/{dataset_id}/mark")
+def datasets_mark(dataset_id: str, datasets: DatasetManager = Depends(get_datasets)):
+    """Snapshot the dataset before a spreadsheet mutation (undo support)."""
+    return datasets.mark(dataset_id)
+
+
+@router.post("/api/datasets/{dataset_id}/undo")
+def datasets_undo(dataset_id: str, datasets: DatasetManager = Depends(get_datasets)):
+    return datasets.undo(dataset_id)
+
+
+@router.post("/api/datasets/{dataset_id}/redo")
+def datasets_redo(dataset_id: str, datasets: DatasetManager = Depends(get_datasets)):
+    return datasets.redo(dataset_id)
+
+
+@router.get("/api/datasets/{dataset_id}/history")
+def datasets_history(dataset_id: str, datasets: DatasetManager = Depends(get_datasets)):
+    return datasets.history(dataset_id)
+
+
 @router.post("/api/datasets/merge")
 def datasets_merge(
     body: MergeRequest,
@@ -220,6 +262,43 @@ def datasets_levels(
     return {"column": column, "levels": datasets.levels(dataset_id, column)}
 
 
+@router.get("/api/datasets/{dataset_id}/summary")
+def datasets_summary(dataset_id: str, datasets: DatasetManager = Depends(get_datasets)):
+    """Per-column profile (type, null %, distinct, min/max/mean/std, quartiles)."""
+    return datasets.summary(dataset_id)
+
+
+@router.get("/api/datasets/{dataset_id}/export")
+def datasets_export(
+    dataset_id: str,
+    format: str = "csv",
+    columns: str | None = None,
+    datasets: DatasetManager = Depends(get_datasets),
+):
+    """Download the whole dataset (or a column subset) as CSV."""
+    if format.lower() != "csv":
+        raise HTTPException(status_code=400, detail="Only CSV export is supported.")
+    cols = [c.strip() for c in columns.split(",")] if columns else None
+    payload = datasets.export_csv(dataset_id, cols)
+    return Response(
+        content=payload,
+        media_type="text/csv",
+        headers={
+            "Content-Disposition": f'attachment; filename="{dataset_id}.csv"'
+        },
+    )
+
+
+@router.get("/api/datasets/{dataset_id}/count")
+def datasets_count(
+    dataset_id: str,
+    search: str | None = None,
+    datasets: DatasetManager = Depends(get_datasets),
+):
+    """Row counts for grid paging (total and post-search)."""
+    return datasets.count(dataset_id, search=search)
+
+
 @router.get("/api/datasets/{dataset_id}/data")
 def datasets_data(
     dataset_id: str,
@@ -227,11 +306,19 @@ def datasets_data(
     offset: int = 0,
     limit: int | None = None,
     sort: str | None = None,
+    labels: bool = False,
+    search: str | None = None,
     datasets: DatasetManager = Depends(get_datasets),
 ):
     cols = [c.strip() for c in columns.split(",")] if columns else None
     payload = datasets.query_arrow(
-        dataset_id, columns=cols, offset=offset, limit=limit, sort=sort
+        dataset_id,
+        columns=cols,
+        offset=offset,
+        limit=limit,
+        sort=sort,
+        labels=labels,
+        search=search,
     )
     return Response(
         content=payload,

@@ -4,20 +4,25 @@
   import { UniverSheetsCorePreset } from "@univerjs/preset-sheets-core";
   import UniverPresetSheetsCoreEnUS from "@univerjs/preset-sheets-core/locales/en-US";
   import "@univerjs/preset-sheets-core/lib/index.css";
-  import { getWindow, replaceDataset, updateCells } from "../api";
+  import { downloadDatasetCsv, getHistory, getMeta, getWindow, markDataset,
+    redoDataset, transform, undoDataset, updateCells } from "../api";
+  import type { CellEditError } from "../api";
   import { datasetEdited, spreadsheetReload, variablesUpdated } from "../stores";
 
   let { datasetId }: { datasetId: string } = $props();
 
   let containerEl = $state<HTMLDivElement | undefined>(undefined);
   let busy = $state(false);
+  let loadingMore = $state(false);
   let error = $state("");
-  let notice = $state("");
+  let editErrors = $state<CellEditError[]>([]);
   let loadedRows = $state(0);
   let totalRows = $state(0);
   let savedCount = $state(0);
-  let dbg = $state("");
   let fullscreen = $state(false);
+  let columns = $state<string[]>([]);
+  let undoDepth = $state(0);
+  let redoDepth = $state(0);
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let univer: any = null;
@@ -78,10 +83,17 @@
   });
 
   function onKeydown(e: KeyboardEvent) {
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") {
+    const mod = e.ctrlKey || e.metaKey;
+    if (mod && e.key.toLowerCase() === "s") {
       e.preventDefault();
-      notice = "Saving & syncing structure…";
-      fullSync();
+      applyStructure();
+    } else if (mod && e.key.toLowerCase() === "z" && !e.shiftKey) {
+      e.preventDefault();
+      doUndo();
+    } else if (mod && (e.key.toLowerCase() === "y" ||
+      (e.key.toLowerCase() === "z" && e.shiftKey))) {
+      e.preventDefault();
+      doRedo();
     } else if (e.key === "Escape" && fullscreen) {
       fullscreen = false;
     }
@@ -111,15 +123,19 @@
       const nRows = win.rows.length;
 
       sheet.setRowCount(nRows + 10);
-      sheet.setColumnCount(nCols + 5);
+      // Like a normal spreadsheet: keep a generous runway of empty columns
+      // beyond the data (A–CV by default) instead of just a few.
+      sheet.setColumnCount(Math.max(nCols + 5, 100));
       sheet.setGridLinesColor("#33363f");
       sheet.setFrozenRows(1);
       sheet.setDefaultStyle({ ht: 2 }); // center-align cells by default
       if (win.columns.length > 0) {
-        sheet.getRange(0, 0, 1, nCols).setValues([win.columns]);
-        sheet.getRange(0, 0, 1, nCols).setFontWeight("bold");
-        sheet.getRange(0, 0, 1, nCols).setFontColor("#ff2b2b");
-        sheet.getRange(0, 0, 1, nCols).setFontSize(13);
+        const head = sheet.getRange(0, 0, 1, nCols);
+        head.setValues([win.columns]);
+        head.setBackgroundColor("#2f3542");
+        head.setFontWeight("bold");
+        head.setFontColor("#ffffff");
+        head.setFontSize(13);
       }
       if (nRows > 0) {
         sheet.getRange(1, 0, nRows, nCols).setValues(win.rows);
@@ -127,10 +143,8 @@
       }
       sheetRows = nRows + 1;
       sheetCols = nCols;
-      notice =
-        totalRows > loadedRows
-          ? `Loaded first ${loadedRows.toLocaleString()} of ${totalRows.toLocaleString()} rows. Edits save to the dataset automatically.`
-          : `Loaded ${loadedRows.toLocaleString()} rows. Edits save to the dataset automatically.`;
+      columns = win.columns;
+      void refreshHistory();
     } catch (e) {
       error = String(e);
     } finally {
@@ -138,8 +152,31 @@
     }
   }
 
+  // Append the next window of rows without discarding what is already loaded
+  // (and without triggering a structural full-replace).
+  async function loadMore() {
+    if (busy || loadingMore || loadedRows >= totalRows) return;
+    loadingMore = true;
+    error = "";
+    try {
+      const win = await getWindow(datasetId, WINDOW_LIMIT, loadedRows);
+      const nRows = win.rows.length;
+      const nCols = win.columns.length;
+      if (nRows === 0) return;
+      const sheet = univerAPI.getActiveWorkbook().getActiveSheet();
+      sheet.setRowCount(sheetRows + nRows + 10);
+      sheet.setColumnCount(Math.max(sheetCols, nCols, 100) + 5);
+      sheet.getRange(sheetRows, 0, nRows, nCols).setValues(win.rows);
+      loadedRows += nRows;
+      sheetRows += nRows;
+    } catch (e) {
+      error = String(e);
+    } finally {
+      loadingMore = false;
+    }
+  }
+
   function subscribeEdits() {
-    dbg = "listeners attached";
     disposers.push(
       univerAPI.addEvent(univerAPI.Event.SheetValueChanged, (params: any) => {
       const { effectedRanges, payload } = params;
@@ -177,7 +214,7 @@
       }
       if (structural) {
         pendingEdits = [];
-        scheduleFullSync();
+        scheduleStructure();
       } else {
         if (saveTimer) clearTimeout(saveTimer);
         saveTimer = setTimeout(saveEdits, 900);
@@ -190,68 +227,131 @@
       univerAPI.onCommandExecuted((cmd: any) => {
       const id: string = cmd?.id ?? "";
       if (/insert-col/.test(id)) {
-        console.log("[sheet] structural:", id);
         sheetCols += 1;
-        notice = "Structure changed — syncing…";
-        scheduleFullSync();
+        scheduleStructure();
       } else if (/delete-col/.test(id)) {
-        console.log("[sheet] structural:", id);
         sheetCols = Math.max(1, sheetCols - 1);
-        notice = "Structure changed — syncing…";
-        scheduleFullSync();
+        scheduleStructure();
       } else if (/insert-row/.test(id)) {
-        console.log("[sheet] structural:", id);
         sheetRows += 1;
-        notice = "Structure changed — syncing…";
-        scheduleFullSync();
+        scheduleStructure();
       } else if (/delete-row/.test(id)) {
-        console.log("[sheet] structural:", id);
         sheetRows = Math.max(2, sheetRows - 1);
-        notice = "Structure changed — syncing…";
-        scheduleFullSync();
+        scheduleStructure();
       }
       }),
     );
   }
 
-  function scheduleFullSync() {
+  function scheduleStructure() {
     if (structTimer) clearTimeout(structTimer);
-    structTimer = setTimeout(fullSync, 900);
+    structTimer = setTimeout(applyStructure, 900);
   }
 
-  async function fullSync() {
-    structTimer = null;
-    console.log("[sheet] fullSync start", { sheetRows, sheetCols });
+  async function refreshHistory() {
+    try {
+      const h = await getHistory(datasetId);
+      undoDepth = h.undo;
+      redoDepth = h.redo;
+    } catch {
+      /* history unavailable */
+    }
+  }
+
+  // Apply structural changes as targeted, non-destructive operations instead
+  // of replacing the whole dataset: column add/drop/rename and row insert/delete.
+  async function applyStructure() {
+    if (structTimer) {
+      clearTimeout(structTimer);
+      structTimer = null;
+    }
+    if (loadedRows < totalRows) {
+      error =
+        "Load the full dataset (Load more) before changing its structure — " +
+        "cell edits in the loaded rows still save normally.";
+      return;
+    }
     try {
       const sheet = univerAPI.getActiveWorkbook().getActiveSheet();
       const maxRow = Math.max(sheetRows, 2);
       const maxCol = Math.max(sheetCols, 1);
       const values = sheet.getRange(0, 0, maxRow, maxCol).getValues();
-      const columns = (values[0] ?? []).map((v: unknown) => String(v ?? "col"));
-      console.log("[sheet] fullSync read", {
-        maxRow,
-        maxCol,
-        headerRow: values[0],
-        columns,
-        dataRows: values.length - 1,
-      });
-      const rows = values.slice(1);
-      const meta = await replaceDataset(datasetId, columns, rows);
-      console.log(
-        "[sheet] fullSync replaced -> dataset columns:",
-        meta.variables.map((v) => v.name),
-      );
-      sheetRows = meta.n + 1;
-      sheetCols = Math.max(meta.variables.length, 1);
-      totalRows = meta.n;
-      loadedRows = meta.n;
-      dbg = `synced at ${new Date().toLocaleTimeString()}`;
-      notice = `Structure synced to dataset (${meta.n} rows × ${meta.variables.length} columns).`;
+      const rawHeader = (values[0] ?? []).map((v: unknown) => String(v ?? "").trim());
+      const header = rawHeader.map((h, i) => h || `col_${i + 1}`);
+      const dataRows = values.slice(1);
+      const current = columns.length
+        ? columns
+        : (await getMeta(datasetId)).variables.map((v) => v.name);
+
+      const ops: unknown[] = [];
+      const headerSet = new Set(header);
+      const currentSet = new Set(current);
+
+      if (header.length === current.length) {
+        // Same width → interpret positional differences as renames.
+        for (let i = 0; i < current.length; i++) {
+          if (header[i] !== current[i] && !currentSet.has(header[i])) {
+            ops.push({ op: "rename_column", column: current[i], to: header[i] });
+          }
+        }
+      } else {
+        const toAdd = header.filter((h) => !currentSet.has(h));
+        const toDrop = current.filter((c) => !headerSet.has(c));
+        if (toDrop.length) ops.push({ op: "drop_columns", columns: toDrop });
+        for (const name of toAdd) ops.push({ op: "add_column", name, dtype: "VARCHAR" });
+      }
+
+      const targetRows = dataRows.length;
+      if (targetRows > totalRows) {
+        ops.push({ op: "insert_rows", count: targetRows - totalRows });
+      } else if (targetRows < totalRows) {
+        const rowids = Array.from(
+          { length: totalRows - targetRows },
+          (_, k) => targetRows + k,
+        );
+        ops.push({ op: "delete_rows", rowids });
+      }
+
+      if (ops.length === 0) {
+        return;
+      }
+
+      busy = true;
+      await markDataset(datasetId);
+      await transform(datasetId, ops);
+      pendingEdits = [];
+      editErrors = [];
       datasetEdited.update((n) => n + 1);
       variablesUpdated.update((n) => n + 1);
       await loadDataset();
     } catch (e) {
-      console.error("[sheet] fullSync failed", e);
+      console.error("[sheet] structure sync failed", e);
+      error = String(e);
+    } finally {
+      busy = false;
+    }
+  }
+
+  async function doUndo() {
+    if (undoDepth <= 0) return;
+    try {
+      await undoDataset(datasetId);
+      datasetEdited.update((n) => n + 1);
+      variablesUpdated.update((n) => n + 1);
+      await loadDataset();
+    } catch (e) {
+      error = String(e);
+    }
+  }
+
+  async function doRedo() {
+    if (redoDepth <= 0) return;
+    try {
+      await redoDataset(datasetId);
+      datasetEdited.update((n) => n + 1);
+      variablesUpdated.update((n) => n + 1);
+      await loadDataset();
+    } catch (e) {
       error = String(e);
     }
   }
@@ -262,17 +362,34 @@
     const edits = pendingEdits;
     pendingEdits = [];
     try {
+      await markDataset(datasetId);
       const res = await updateCells(datasetId, edits, OFFSET);
       savedCount += res.updated;
-      if (res.errors.length > 0) {
-        error = `Some edits failed:\n${res.errors.slice(0, 8).join("\n")}`;
-      } else {
-        notice = `${res.updated} cell(s) saved to dataset.`;
+      editErrors = res.errors ?? [];
+      if (editErrors.length > 0) {
+        highlightErrors(editErrors);
+      }
       datasetEdited.update((n) => n + 1);
       variablesUpdated.update((n) => n + 1);
-      }
+      void refreshHistory();
     } catch (e) {
       error = String(e);
+    }
+  }
+
+  // Tint the cells that failed so the user can see them in the grid.
+  function highlightErrors(errs: CellEditError[]) {
+    try {
+      const sheet = univerAPI.getActiveWorkbook().getActiveSheet();
+      for (const err of errs) {
+        const colIdx = columns.indexOf(err.column);
+        if (colIdx < 0) continue;
+        sheet
+          .getRange(err.row + 1, colIdx, 1, 1)
+          .setBackgroundColor("#5a1f1f");
+      }
+    } catch {
+      /* styling best-effort */
     }
   }
 </script>
@@ -288,14 +405,41 @@
       {totalRows.toLocaleString()} rows · edits auto-save {savedCount > 0
         ? `· ${savedCount} cells saved`
         : ""}
-      {dbg ? ` · ${dbg}` : ""}
     </span>
-    <span class="muted hint">Ctrl+S = save & sync</span>
-    <button class="secondary small" onclick={() => fullSync()}
-      >Sync structure now</button
+    <span class="muted hint">Ctrl+S sync · Ctrl+Z undo · Ctrl+Y redo</span>
+    {#if totalRows > loadedRows}
+      <button
+        class="secondary small"
+        onclick={loadMore}
+        disabled={loadingMore}
+      >
+        {loadingMore
+          ? "Loading…"
+          : `Load more (${loadedRows.toLocaleString()}/${totalRows.toLocaleString()})`}
+      </button>
+    {/if}
+    <button
+      class="secondary small"
+      onclick={doUndo}
+      disabled={undoDepth <= 0}
+      title="Undo (Ctrl+Z)">Undo{undoDepth > 0 ? ` (${undoDepth})` : ""}</button
+    >
+    <button
+      class="secondary small"
+      onclick={doRedo}
+      disabled={redoDepth <= 0}
+      title="Redo (Ctrl+Y)">Redo{redoDepth > 0 ? ` (${redoDepth})` : ""}</button
+    >
+    <button class="secondary small" onclick={() => applyStructure()}
+      >Sync structure</button
     >
     <button class="secondary small" onclick={() => loadDataset()}
       >Reload from dataset</button
+    >
+    <button
+      class="secondary small"
+      onclick={() => downloadDatasetCsv(datasetId).catch((e) => (error = String(e)))}
+      >Export CSV</button
     >
     <button
       class="secondary small"
@@ -307,13 +451,21 @@
   {#if error}
     <div class="sec sec-error" style="margin: 10px">{error}</div>
   {/if}
+  {#if editErrors.length > 0}
+    <div class="sec sec-error" style="margin: 10px">
+      <strong>{editErrors.length} cell edit(s) could not be applied:</strong>
+      <ul>
+        {#each editErrors.slice(0, 12) as err, i (i)}
+          <li>Row {err.row + 1}, {err.column}: {err.message}</li>
+        {/each}
+      </ul>
+      {#if editErrors.length > 12}
+        <span class="muted">… and {editErrors.length - 12} more.</span>
+      {/if}
+    </div>
+  {/if}
   {#if busy}
     <div class="sec sec-blue" style="margin: 10px">Loading spreadsheet…</div>
-  {/if}
-  {#if notice && !busy}
-    <div class="sec sec-blue" style="margin: 10px; font-size: 13px">
-      {notice}
-    </div>
   {/if}
   <div class="univer-container" bind:this={containerEl}></div>
 </div>

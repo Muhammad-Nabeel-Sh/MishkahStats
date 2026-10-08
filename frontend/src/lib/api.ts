@@ -1,6 +1,7 @@
 import type {
   DatasetInfo,
   DatasetMeta,
+  DatasetSummary,
   FinderCatalog,
   FinderMatchResponse,
   Result,
@@ -101,6 +102,61 @@ export async function getVariables(datasetId: string): Promise<VariableInfo[]> {
   return getJSON(`/api/datasets/${encodeURIComponent(datasetId)}/variables`);
 }
 
+export function getSummary(datasetId: string): Promise<DatasetSummary> {
+  return getJSON(`/api/datasets/${encodeURIComponent(datasetId)}/summary`);
+}
+
+export function getCount(
+  datasetId: string,
+  search?: string
+): Promise<{ total: number; matched: number }> {
+  const qs = search ? `?search=${encodeURIComponent(search)}` : "";
+  return getJSON(`/api/datasets/${encodeURIComponent(datasetId)}/count${qs}`);
+}
+
+export function getGridState(datasetId: string, key: string): Promise<string> {
+  return getJSON(
+    `/api/datasets/${encodeURIComponent(datasetId)}/state?key=${encodeURIComponent(key)}`
+  ).then((r: { value: string }) => r.value);
+}
+
+export async function setGridState(
+  datasetId: string,
+  key: string,
+  value: string
+): Promise<void> {
+  const res = await fetch(
+    `${engineBase()}/api/datasets/${encodeURIComponent(datasetId)}/state`,
+    {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ key, value }),
+    }
+  );
+  if (!res.ok) throw new Error(await errDetail(res));
+}
+
+/** Download the whole dataset (or a column subset) as a CSV file. */
+export async function downloadDatasetCsv(
+  datasetId: string,
+  columns?: string[]
+): Promise<void> {
+  const params = new URLSearchParams();
+  if (columns?.length) params.set("columns", columns.join(","));
+  const qs = params.toString();
+  const res = await fetch(
+    `${engineBase()}/api/datasets/${encodeURIComponent(datasetId)}/export${qs ? `?${qs}` : ""}`
+  );
+  if (!res.ok) throw new Error(await errDetail(res));
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `${datasetId}.csv`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
 export async function updateVariables(
   datasetId: string,
   variables: { name: string; label: string; measure: string }[]
@@ -139,11 +195,17 @@ export function getWindow(
   );
 }
 
+export interface CellEditError {
+  row: number;
+  column: string;
+  message: string;
+}
+
 export async function updateCells(
   datasetId: string,
   edits: { row: number; values: Record<number, string | number | boolean | null> }[],
   offset = 0
-): Promise<{ updated: number; errors: string[] }> {
+): Promise<{ updated: number; errors: CellEditError[] }> {
   const res = await fetch(
     `${engineBase()}/api/datasets/${encodeURIComponent(datasetId)}/cells`,
     {
@@ -154,6 +216,38 @@ export async function updateCells(
   );
   if (!res.ok) throw new Error(await errDetail(res));
   return res.json();
+}
+
+export async function markDataset(datasetId: string): Promise<void> {
+  const res = await fetch(
+    `${engineBase()}/api/datasets/${encodeURIComponent(datasetId)}/mark`,
+    { method: "POST" }
+  );
+  if (!res.ok) throw new Error(await errDetail(res));
+}
+
+export async function undoDataset(datasetId: string): Promise<DatasetMeta> {
+  const res = await fetch(
+    `${engineBase()}/api/datasets/${encodeURIComponent(datasetId)}/undo`,
+    { method: "POST" }
+  );
+  if (!res.ok) throw new Error(await errDetail(res));
+  return res.json();
+}
+
+export async function redoDataset(datasetId: string): Promise<DatasetMeta> {
+  const res = await fetch(
+    `${engineBase()}/api/datasets/${encodeURIComponent(datasetId)}/redo`,
+    { method: "POST" }
+  );
+  if (!res.ok) throw new Error(await errDetail(res));
+  return res.json();
+}
+
+export function getHistory(
+  datasetId: string
+): Promise<{ undo: number; redo: number }> {
+  return getJSON(`/api/datasets/${encodeURIComponent(datasetId)}/history`);
 }
 
 export async function replaceDataset(
@@ -358,11 +452,15 @@ export async function getData(datasetId: string, opts?: {
   columns?: string[];
   offset?: number;
   limit?: number;
+  labels?: boolean;
+  search?: string;
 }): Promise<ArrayBuffer> {
   const params = new URLSearchParams();
   if (opts?.columns) params.set("columns", opts.columns.join(","));
   if (opts?.offset != null) params.set("offset", String(opts.offset));
   if (opts?.limit != null) params.set("limit", String(opts.limit));
+  if (opts?.labels) params.set("labels", "true");
+  if (opts?.search) params.set("search", opts.search);
   const qs = params.toString();
   const res = await fetch(
     `${engineBase()}/api/datasets/${encodeURIComponent(datasetId)}/data${qs ? `?${qs}` : ""}`

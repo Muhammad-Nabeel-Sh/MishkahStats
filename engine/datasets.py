@@ -152,6 +152,9 @@ class DatasetManager:
         self.legacy_dir = Path(legacy_dir) if legacy_dir else DEFAULT_LEGACY_DATASETS
         self.builtin_names: set[str] = set()
         self._checkpoints: dict[str, list[str]] = {}
+        self._undo: dict[str, list[str]] = {}
+        self._redo: dict[str, list[str]] = {}
+        self._summary_cache: dict[tuple[str, int], dict] = {}
         self._registry: dict[str, dict] = _load_registry()
         self._init_meta_tables()
         self._register_builtins()
@@ -785,6 +788,63 @@ class DatasetManager:
                     )
                 self._log_op(dataset_id, "drop_columns",
                              f"DELETE VARIABLES {' '.join(sorted(drop))}.")
+            elif kind == "rename_column":
+                column = op.get("column")
+                to = op.get("to") or op.get("new_name")
+                if column not in self._column_set(dataset_id):
+                    raise ValueError(f"Unknown column: {column}")
+                new_name = sanitize_table_name(str(to or ""))
+                if not new_name:
+                    raise ValueError("rename_column requires a non-empty 'to'")
+                if new_name in self._column_set(dataset_id):
+                    raise ValueError(f"Column already exists: {new_name}")
+                self.conn.execute(
+                    f'ALTER TABLE "{dataset_id}" RENAME COLUMN "{column}" TO "{new_name}"'
+                )
+                self.conn.execute(
+                    "UPDATE dataset_vars SET name = ? WHERE dataset_id = ? AND name = ?",
+                    [new_name, dataset_id, column],
+                )
+                self._log_op(dataset_id, "rename_column",
+                             f"RENAME {column} TO {new_name}.")
+            elif kind == "add_column":
+                name = sanitize_table_name(str(op.get("name") or op.get("column") or ""))
+                if not name:
+                    raise ValueError("add_column requires 'name'")
+                if name in self._column_set(dataset_id):
+                    raise ValueError(f"Column already exists: {name}")
+                duck_type = (
+                    op.get("dtype", "VARCHAR").upper()
+                    if str(op.get("dtype", "VARCHAR")).upper()
+                    in ("VARCHAR", "DOUBLE", "BIGINT", "BOOLEAN", "DATE", "INTEGER")
+                    else "VARCHAR"
+                )
+                self.conn.execute(
+                    f'ALTER TABLE "{dataset_id}" ADD COLUMN "{name}" {duck_type}'
+                )
+                self._sync_var_metadata(dataset_id)
+                self._log_op(dataset_id, "add_column", f"ADD VARIABLE {name} ({duck_type}).")
+            elif kind == "insert_rows":
+                count = int(op.get("count") or 1)
+                if count < 1:
+                    raise ValueError("insert_rows requires count >= 1")
+                ncols = len(self._column_set(dataset_id))
+                nulls = ", ".join(["NULL"] * ncols)
+                self.conn.execute(
+                    f'INSERT INTO "{dataset_id}" SELECT {nulls} FROM range(?)',
+                    [count],
+                )
+                self._log_op(dataset_id, "insert_rows", f"INSERT {count} ROW(S).")
+            elif kind == "delete_rows":
+                rowids = [int(r) for r in (op.get("rowids") or [])]
+                if not rowids:
+                    raise ValueError("delete_rows requires 'rowids'")
+                placeholders = ",".join("?" * len(rowids))
+                self.conn.execute(
+                    f'DELETE FROM "{dataset_id}" WHERE rowid IN ({placeholders})',
+                    rowids,
+                )
+                self._log_op(dataset_id, "delete_rows", f"DELETE {len(rowids)} ROW(S).")
             elif kind == "select_columns":
                 cols = op.get("columns") or []
                 missing = [c for c in cols if c not in self._column_set(dataset_id)]
@@ -1470,6 +1530,68 @@ class DatasetManager:
         name = stack.pop()
         self.conn.execute(f'DROP TABLE IF EXISTS "{name}"')
 
+    # ------------------------------------------------------------------
+    # undo / redo (spreadsheet edit history; separate from prep checkpoints)
+    # ------------------------------------------------------------------
+
+    def mark(self, dataset_id: str) -> dict:
+        """Snapshot the dataset before a mutation so it can be undone."""
+        self._validate_id(dataset_id)
+        stack = self._undo.setdefault(dataset_id, [])
+        name = f"__undo_{dataset_id}_{len(stack)}"
+        self.conn.execute(f'DROP TABLE IF EXISTS "{name}"')
+        self.conn.execute(f'CREATE TABLE "{name}" AS SELECT * FROM "{dataset_id}"')
+        stack.append(name)
+        while len(stack) > 10:
+            self.conn.execute(f'DROP TABLE IF EXISTS "{stack.pop(0)}"')
+        for stale in self._redo.pop(dataset_id, []):
+            self.conn.execute(f'DROP TABLE IF EXISTS "{stale}"')
+        self._log_op(dataset_id, "mark", "MARK FOR UNDO.")
+        return {"dataset_id": dataset_id, "undo_depth": len(stack)}
+
+    def undo(self, dataset_id: str) -> dict:
+        self._validate_id(dataset_id)
+        ustack = self._undo.get(dataset_id) or []
+        if not ustack:
+            raise ValueError(f"Nothing to undo for '{dataset_id}'")
+        rstack = self._redo.setdefault(dataset_id, [])
+        name = f"__redo_{dataset_id}_{len(rstack)}"
+        self.conn.execute(f'DROP TABLE IF EXISTS "{name}"')
+        self.conn.execute(f'CREATE TABLE "{name}" AS SELECT * FROM "{dataset_id}"')
+        rstack.append(name)
+        snapshot = ustack.pop()
+        self._rebuild(dataset_id, f'SELECT * FROM "{snapshot}"')
+        self.conn.execute(f'DROP TABLE IF EXISTS "{snapshot}"')
+        self._sync_var_metadata(dataset_id)
+        self._log_op(dataset_id, "undo", "UNDO.")
+        self._bump_version(dataset_id)
+        return self.meta(dataset_id)
+
+    def redo(self, dataset_id: str) -> dict:
+        self._validate_id(dataset_id)
+        rstack = self._redo.get(dataset_id) or []
+        if not rstack:
+            raise ValueError(f"Nothing to redo for '{dataset_id}'")
+        ustack = self._undo.setdefault(dataset_id, [])
+        name = f"__undo_{dataset_id}_{len(ustack)}"
+        self.conn.execute(f'DROP TABLE IF EXISTS "{name}"')
+        self.conn.execute(f'CREATE TABLE "{name}" AS SELECT * FROM "{dataset_id}"')
+        ustack.append(name)
+        snapshot = rstack.pop()
+        self._rebuild(dataset_id, f'SELECT * FROM "{snapshot}"')
+        self.conn.execute(f'DROP TABLE IF EXISTS "{snapshot}"')
+        self._sync_var_metadata(dataset_id)
+        self._log_op(dataset_id, "redo", "REDO.")
+        self._bump_version(dataset_id)
+        return self.meta(dataset_id)
+
+    def history(self, dataset_id: str) -> dict:
+        self._validate_id(dataset_id)
+        return {
+            "undo": len(self._undo.get(dataset_id) or []),
+            "redo": len(self._redo.get(dataset_id) or []),
+        }
+
     def merge(self, left: str, right: str, how: str, name: str | None = None,
               left_on: str | None = None, right_on: str | None = None) -> dict:
         """Merge two datasets: 'append' (union by name) or 'join' (inner)."""
@@ -1606,16 +1728,59 @@ class DatasetManager:
             "rows": [list(r) for r in rows],
         }
 
+    @staticmethod
+    def _coerce_cell(value, dtype: str):
+        """Coerce a spreadsheet value to the target DuckDB column type.
+
+        Raises ValueError when the value cannot represent the type, so the
+        caller can report a per-cell error instead of failing the batch.
+        """
+        if value is None or value == "":
+            return None
+        dt = (dtype or "VARCHAR").upper()
+        base = dt.split("(")[0]
+        if base in _NUMERIC_DUCK_TYPES:
+            if isinstance(value, bool):
+                return int(value)
+            if isinstance(value, (int, float)):
+                return value
+            text = str(value).strip()
+            if base in {"DECIMAL", "DOUBLE", "FLOAT", "REAL"}:
+                try:
+                    return float(text)
+                except ValueError:
+                    raise ValueError(f"'{value}' is not a valid number")
+            try:
+                return int(float(text))
+            except ValueError:
+                raise ValueError(f"'{value}' is not a valid integer")
+        if base == "BOOLEAN":
+            if isinstance(value, bool):
+                return value
+            text = str(value).strip().lower()
+            if text in {"true", "1", "yes", "y"}:
+                return True
+            if text in {"false", "0", "no", "n"}:
+                return False
+            raise ValueError(f"'{value}' is not a valid boolean")
+        return value
+
     def update_cells(self, dataset_id: str, edits: list[dict], offset: int = 0) -> dict:
         """Write spreadsheet edits back to DuckDB by rowid.
 
         Sheet layout: row 0 = header (column names), data rows start at 1.
         Dataset row index = sheet_row - 1; duckdb rowid = offset + row index.
+
+        Values are coerced to the target column type; each failure is reported
+        as ``{"row", "column", "message"}`` (row is the data-row index) so the
+        grid can highlight the offending cell.
         """
         self._validate_id(dataset_id)
-        cols = [row[0] for row in self._describe(dataset_id)]
+        describe = self._describe(dataset_id)
+        cols = [row[0] for row in describe]
+        types = {row[0]: row[1] for row in describe}
         updated = 0
-        errors = []
+        errors: list[dict] = []
         for edit in edits:
             sheet_row = edit.get("row")
             values = edit.get("values") or {}
@@ -1628,17 +1793,23 @@ class DatasetManager:
             for col_idx, val in values.items():
                 col_idx = int(col_idx)
                 if not (0 <= col_idx < len(cols)):
-                    errors.append(f"Column index out of range: {col_idx}")
+                    errors.append(
+                        {"row": data_row, "column": f"#{col_idx}",
+                         "message": f"Column index out of range: {col_idx}"}
+                    )
                     continue
                 col = cols[col_idx]
                 try:
+                    coerced = self._coerce_cell(val, types.get(col, "VARCHAR"))
                     self.conn.execute(
                         f'UPDATE "{dataset_id}" SET "{col}" = ? WHERE rowid = ?',
-                        [val, rowid_val],
+                        [coerced, rowid_val],
                     )
                     updated += 1
                 except Exception as exc:  # type mismatch etc.
-                    errors.append(f"{col}: {exc}")
+                    errors.append(
+                        {"row": data_row, "column": col, "message": str(exc)}
+                    )
         if updated:
             self._log_op(
                 dataset_id, "edit_cells",
@@ -1696,8 +1867,18 @@ class DatasetManager:
         limit: int | None = None,
         sort: str | None = None,
         filters: list[dict] | None = None,
+        labels: bool = False,
+        search: str | None = None,
     ) -> bytes:
-        """Return an Arrow IPC stream (grid data never goes through JSON)."""
+        """Return an Arrow IPC stream (grid data never goes through JSON).
+
+        When ``labels`` is true the Arrow schema fields are the variable
+        *labels* (uniquified) rather than the raw column names — used by the
+        read-only Data View so headers are human-friendly.
+
+        ``search`` applies a case-insensitive substring match across every
+        selected column (cast to text), combined with any ``filters``.
+        """
         with self._conn_lock:
             self._validate_id(dataset_id)
             known = self._column_set(dataset_id)
@@ -1708,10 +1889,30 @@ class DatasetManager:
                     raise ValueError(f"Unknown column: {c}")
             if limit is None or limit > GRID_ROW_CAP:
                 limit = GRID_ROW_CAP
-            sql = f'SELECT {", ".join(f"\"{c}\"" for c in columns)} FROM "{dataset_id}"'
+            if labels:
+                label_map = dict(
+                    self.conn.execute(
+                        "SELECT name, label FROM dataset_vars WHERE dataset_id = ?",
+                        [dataset_id],
+                    ).fetchall()
+                )
+                used: set[str] = set()
+                select_list = []
+                for c in columns:
+                    alias = label_map.get(c) or c
+                    base, i = alias, 2
+                    while alias in used:
+                        alias = f"{base} ({i})"
+                        i += 1
+                    used.add(alias)
+                    select_list.append(f'"{c}" AS "{alias.replace(chr(34), chr(34) * 2)}"')
+                select_sql = ", ".join(select_list)
+            else:
+                select_sql = ", ".join(f'"{c}"' for c in columns)
+            sql = f'SELECT {select_sql} FROM "{dataset_id}"'
             params: list = []
+            where: list[str] = []
             if filters:
-                clauses = []
                 allowed_ops = {"=", "!=", "<", "<=", ">", ">=", "LIKE"}
                 for f in filters:
                     col, op, value = f.get("col"), f.get("op"), f.get("value")
@@ -1719,9 +1920,15 @@ class DatasetManager:
                         raise ValueError(f"Unknown column in filter: {col}")
                     if op not in allowed_ops:
                         raise ValueError(f"Unsupported filter op: {op}")
-                    clauses.append(f'"{col}" {op} ?')
+                    where.append(f'"{col}" {op} ?')
                     params.append(value)
-                sql += " WHERE " + " AND ".join(clauses)
+            if search:
+                term = f"%{search}%"
+                ors = " OR ".join(f'CAST("{c}" AS VARCHAR) ILIKE ?' for c in columns)
+                where.append(f"({ors})")
+                params.extend([term] * len(columns))
+            if where:
+                sql += " WHERE " + " AND ".join(where)
             if sort:
                 try:
                     col, direction = sort.rsplit(":", 1)
@@ -1737,6 +1944,86 @@ class DatasetManager:
             writer.write_table(table)
         return sink.getvalue().to_pybytes()
 
+    def count(self, dataset_id: str, search: str | None = None) -> dict:
+        """Row counts for grid paging: total rows and rows matching ``search``."""
+        self._validate_id(dataset_id)
+        with self._conn_lock:
+            total = self.conn.execute(
+                f'SELECT COUNT(*) FROM "{dataset_id}"'
+            ).fetchone()[0]
+            if not search:
+                return {"total": total, "matched": total}
+            cols = [row[0] for row in self._describe(dataset_id)]
+            term = f"%{search}%"
+            ors = " OR ".join(f'CAST("{c}" AS VARCHAR) ILIKE ?' for c in cols)
+            matched = self.conn.execute(
+                f'SELECT COUNT(*) FROM "{dataset_id}" WHERE {ors}',
+                [term] * len(cols),
+            ).fetchone()[0]
+        return {"total": total, "matched": matched}
+
+    def summary(self, dataset_id: str) -> dict:
+        """Per-column profile via DuckDB ``SUMMARIZE`` (type, null %, distinct,
+        min/max/mean/std, quartiles). Cached per dataset version."""
+        self._validate_id(dataset_id)
+        version = self.version(dataset_id)
+        key = (dataset_id, version)
+        cached = self._summary_cache.get(key)
+        if cached is not None:
+            return cached
+        with self._conn_lock:
+            rows = self.conn.execute(f'SUMMARIZE "{dataset_id}"').fetchall()
+        cols = [
+            "column_name", "column_type", "min", "max", "approx_unique",
+            "avg", "std", "q25", "q50", "q75", "count", "null_percentage",
+        ]
+        variables = []
+        for row in rows:
+            d = dict(zip(cols, row))
+            variables.append(
+                {
+                    "name": d["column_name"],
+                    "type": d["column_type"],
+                    "min": d["min"],
+                    "max": d["max"],
+                    "distinct": int(d["approx_unique"]) if d["approx_unique"] is not None else None,
+                    "mean": d["avg"],
+                    "std": d["std"],
+                    "q25": d["q25"],
+                    "median": d["q50"],
+                    "q75": d["q75"],
+                    "count": int(d["count"]) if d["count"] is not None else None,
+                    "null_pct": float(d["null_percentage"]) if d["null_percentage"] is not None else None,
+                }
+            )
+        out = {
+            "id": dataset_id,
+            "n": self.meta(dataset_id)["n"],
+            "version": version,
+            "variables": variables,
+        }
+        self._summary_cache[key] = out
+        for stale in [k for k in self._summary_cache if k[0] == dataset_id and k != key]:
+            self._summary_cache.pop(stale, None)
+        return out
+
+    def export_csv(self, dataset_id: str, columns: list[str] | None = None) -> str:
+        """Whole-dataset CSV export (optionally a column subset)."""
+        self._validate_id(dataset_id)
+        known = self._column_set(dataset_id)
+        if columns:
+            for c in columns:
+                if c not in known:
+                    raise ValueError(f"Unknown column: {c}")
+            select_sql = ", ".join(f'"{c}"' for c in columns)
+        else:
+            select_sql = "*"
+        with self._conn_lock:
+            df = self.conn.execute(
+                f'SELECT {select_sql} FROM "{dataset_id}"'
+            ).fetchdf()
+        return df.to_csv(index=False)
+
 
 # Methods that are heavy on pure-Python materialization (rows / DataFrames /
 # Arrow payloads) manage their own `_conn_lock` scoped narrowly around the
@@ -1746,7 +2033,7 @@ class DatasetManager:
 # the single shared connection, so an execute + its fetch must be atomic or a
 # second thread's unrelated query corrupts it (intermittent 500s /
 # "TypeError: Failed to fetch").
-_HEAVY_SELF_LOCKED = {"get_df", "window", "query_arrow"}
+_HEAVY_SELF_LOCKED = {"get_df", "window", "query_arrow", "summary", "export_csv", "count"}
 
 
 def _lock_public_methods(cls):

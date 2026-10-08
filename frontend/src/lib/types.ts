@@ -114,6 +114,28 @@ export interface DatasetMeta {
   variables: VariableInfo[];
 }
 
+export interface VariableSummary {
+  name: string;
+  type: string;
+  min: string | null;
+  max: string | null;
+  distinct: number | null;
+  mean: string | null;
+  std: string | null;
+  q25: string | null;
+  median: string | null;
+  q75: string | null;
+  count: number | null;
+  null_pct: number | null;
+}
+
+export interface DatasetSummary {
+  id: string;
+  n: number;
+  version: number;
+  variables: VariableSummary[];
+}
+
 export interface TestInfo {
   id: string;
   name: string;

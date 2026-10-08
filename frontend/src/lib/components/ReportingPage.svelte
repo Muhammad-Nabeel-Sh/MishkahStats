@@ -505,7 +505,7 @@
           <p class="muted">No dataset loaded.</p>
         {/if}
       {:else if sourceTab === "analysis"}
-        <input class="search" placeholder="Search analyses…" bind:value={testQuery} />
+        <input type="search" class="search" placeholder="Search analyses…" bind:value={testQuery} />
         <div class="test-list">
           {#each groupedTests as [group, items] (group)}
             <div class="test-group">
@@ -631,10 +631,11 @@
   .tabs button.active { color: var(--text); border-color: var(--accent); background: rgba(76,120,168,0.15); }
   .field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; }
   .field > span { color: var(--muted); }
-  .field select, .search {
+  .field select {
     background: rgba(20,21,28,0.7); border: 1px solid var(--border-soft);
     border-radius: 8px; padding: 7px 9px; color: var(--text); font-size: 13px;
   }
+  .search { width: 100%; font-size: 13px; }
   .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
   .var-list {
     max-height: 220px; overflow-y: auto; border: 1px solid var(--border-soft);

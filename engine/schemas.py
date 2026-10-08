@@ -34,6 +34,11 @@ class TransformRequest(BaseModel):
     ops: list[Any] = Field(default_factory=list)
 
 
+class DatasetStateRequest(BaseModel):
+    key: str = ""
+    value: str = ""
+
+
 class SqlRequest(BaseModel):
     sql: str = ""
 
