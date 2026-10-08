@@ -25,6 +25,7 @@ const INLINE_RE =
  *   { kind: "color", color, parts }
  */
 export function parseInline(line) {
+  line = String(line ?? "");
   const parts = [];
   let last = 0;
   for (const m of line.matchAll(INLINE_RE)) {

@@ -6,7 +6,7 @@
 
   let { text = "" }: { text?: string } = $props();
 
-  const parts = $derived(parseInline(text ?? ""));
+  const parts = $derived(parseInline(String(text ?? "")));
 
   function latex(tex: string, display: boolean): string {
     try {

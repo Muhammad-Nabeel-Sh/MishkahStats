@@ -35,6 +35,7 @@
         items: [
           { id: "calculator", label: "Power & Sample Size" },
           { id: "distributions", label: "Distributions" },
+          { id: "meta_analysis", label: "Meta-Analysis" },
         ],
       },
       {
@@ -54,16 +55,11 @@
         ],
       },
       {
-        heading: "Meta-Analysis",
-        items: [{ id: "meta_analysis", label: "Meta-Analysis" }],
-      },
-      {
         heading: "Reporting",
-        items: [{ id: "reporting", label: "Publication Tables" }],
-      },
-      {
-        heading: "Tables",
-        items: [{ id: "tabulation", label: "Tabulation" }],
+        items: [
+          { id: "reporting", label: "Publication Tables" },
+          { id: "tabulation", label: "Tabulation" },
+        ],
       },
     ];
 

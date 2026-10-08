@@ -72,11 +72,8 @@
   let plotError = $state("");
 
   const dists = $derived(catalog?.distributions ?? []);
-  const sectionDists = $derived(
-    dists.filter((d) =>
-      section === "discrete" ? d.type === "Discrete" : d.type === "Continuous",
-    ),
-  );
+  const discreteDists = $derived(dists.filter((d) => d.type === "Discrete"));
+  const continuousDists = $derived(dists.filter((d) => d.type === "Continuous"));
   const selectedMeta = $derived<DistributionMeta | null>(
     dists.find((d) => d.id === selectedId) ?? null,
   );
@@ -641,36 +638,45 @@
   <div class="sec sec-error">{error}</div>
 {/if}
 
-<div class="subnav">
-  {#each SECTIONS as s (s.id)}
-    <button class:active={section === s.id} onclick={() => goTo(s.id)}>
-      {s.label}
-    </button>
-  {/each}
-</div>
+<div class="dist-shell">
+  <nav class="dist-nav" aria-label="Distribution sections">
+    {#each SECTIONS as s (s.id)}
+      <button
+        class="nav-l1"
+        class:active={section === s.id}
+        aria-current={section === s.id ? "page" : undefined}
+        onclick={() => goTo(s.id)}
+      >
+        {s.label}
+      </button>
+      {#if (s.id === "discrete" || s.id === "continuous") && section === s.id}
+        <div class="nav-l2">
+          {#each (s.id === "discrete" ? discreteDists : continuousDists) as d (d.id)}
+            <button
+              class="nav-l2-btn"
+              class:active={selectedId === d.id}
+              onclick={() => openDist(d.id)}
+            >
+              {d.name}
+            </button>
+          {/each}
+        </div>
+      {/if}
+    {/each}
+  </nav>
 
+  <div class="dist-body">
 {#if !catalog}
   <div class="sec sec-blue">Loading distribution catalog…</div>
 
 {:else if section === "discrete" || section === "continuous"}
   {#if selectedId === null}
-    <div class="hint">
-      <RichText
-        text={section === "discrete"
-          ? "These distributions model **counts** and **event frequencies** — the probability of each specific outcome is non-zero."
-          : "These distributions model **measurements** and **continuous quantities** — probability is defined over intervals."}
-      />
-    </div>
-    <div class="dist-grid">
-      {#each sectionDists as d (d.id)}
-        <button class="dist-btn" onclick={() => openDist(d.id)}>{d.name}</button>
-      {/each}
+    <div class="sec sec-blue">
+      Pick a distribution from the left to explore its shape, moments and
+      probability calculator.
     </div>
   {:else if selectedMeta}
-    <button class="secondary" onclick={() => (selectedId = null)}>
-      ← Back
-    </button>
-    <h3 style="margin: 10px 0 0">{selectedMeta.name}</h3>
+    <h3 class="dist-title">{selectedMeta.name}</h3>
 
     <div class="dist-layout">
       <div class="col-controls">
@@ -1651,6 +1657,8 @@
     </div>
   </div>
 {/if}
+  </div>
+</div>
 
 <style>
   .hint {
@@ -1659,55 +1667,91 @@
     margin-top: 4px;
   }
 
-  .subnav {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    margin: 14px 0 18px;
-  }
-
-  .subnav button {
-    padding: 7px 14px;
-    border-radius: 999px;
-    border: 1px solid var(--border-soft);
-    background: transparent;
-    color: var(--text);
-    font-size: 13px;
-    cursor: pointer;
-  }
-
-  .subnav button:hover {
-    background: rgba(255, 255, 255, 0.05);
-  }
-
-  .subnav button.active {
-    background: var(--accent);
-    border-color: var(--accent);
-    color: #fff;
-  }
-
-  .dist-grid {
+  .dist-shell {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-    gap: 8px;
-    margin-top: 12px;
+    grid-template-columns: 232px minmax(0, 1fr);
+    gap: 22px;
+    align-items: start;
+    margin-top: 16px;
   }
 
-  .dist-btn {
-    text-align: left;
-    padding: 12px 14px;
+  .dist-nav {
+    position: sticky;
+    top: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    padding: 12px;
     border: 1px solid var(--border-soft);
     border-radius: var(--radius);
     background: var(--card-bg);
+    max-height: calc(100vh - 90px);
+    overflow-y: auto;
+  }
+
+  .nav-l1 {
+    text-align: left;
+    padding: 9px 12px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    background: transparent;
     color: var(--text);
-    font-size: 14px;
-    font-weight: 500;
+    font-size: 13.5px;
+    font-weight: 600;
     cursor: pointer;
   }
 
-  .dist-btn:hover {
+  .nav-l1:hover {
+    background: rgba(255, 255, 255, 0.05);
+  }
+
+  .nav-l1.active {
+    background: var(--accent);
     border-color: var(--accent);
-    background: rgba(255, 255, 255, 0.04);
+    color: #fff;
+    box-shadow: 0 4px 14px rgba(77, 163, 255, 0.25);
+  }
+
+  .nav-l2 {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin: 2px 6px 6px 14px;
+    padding-left: 8px;
+    border-left: 2px solid var(--border-soft);
+  }
+
+  .nav-l2-btn {
+    text-align: left;
+    padding: 6px 10px;
+    border: 1px solid transparent;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 12.5px;
+    cursor: pointer;
+    transition:
+      background 0.14s ease,
+      color 0.14s ease;
+  }
+
+  .nav-l2-btn:hover {
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--text);
+  }
+
+  .nav-l2-btn.active {
+    background: rgba(77, 163, 255, 0.16);
+    color: var(--text);
+    font-weight: 600;
+  }
+
+  .dist-body {
+    min-width: 0;
+  }
+
+  .dist-title {
+    margin: 0 0 4px;
   }
 
   .dist-layout,
