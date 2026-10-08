@@ -55,7 +55,7 @@
       },
       {
         heading: "Meta-Analysis",
-        items: [{ id: "meta_analysis", label: "Overview" }],
+        items: [{ id: "meta_analysis", label: "Meta-Analysis" }],
       },
       {
         heading: "Reporting",
@@ -68,34 +68,97 @@
     ];
 
   const icons: Record<Page, string> = {
-    data: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>',
+    // Database cylinder — manage/import data.
+    data: '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.66 3.58 3 8 3s8-1.34 8-3V5"/><path d="M4 12c0 1.66 3.58 3 8 3s8-1.34 8-3"/>',
+    // Bar chart — run analyses.
     analyze:
-      '<path d="M5 3h6l4 12a4 4 0 0 0 4 0"/><path d="M7 3h2"/><path d="M13 21a4 4 0 0 0 4 0l-2-6"/>',
-    output: '<path d="M3 3v18h18"/><path d="M7 15l4-5 4 3 5-7"/>',
+      '<path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M2 20h20"/>',
+    // Monitor with a prompt line — results/output log.
+    output:
+      '<rect x="2" y="4" width="20" height="14" rx="2"/><path d="M8 21h8"/><path d="M12 18v3"/><path d="M6 9l2.4 2.4L6 13.8"/><path d="M11 14h5"/>',
     calculator:
       '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8"/><path d="M8 11h.01M12 11h.01M16 11h.01M8 15h.01M12 15h.01M16 15h.01M8 19h.01M12 19h.01M16 19h.01"/>',
+    // Bell curve — probability distributions.
     finder: '<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>',
     distributions:
-      '<path d="M3 18c2 0 2-2 4-2s2 2 4 2 2-2 4-2 2 2 4 2"/><path d="M3 18v-4c2 0 2-2 4-2s2 2 4 2 2-2 4-2 2 2 4 2v4"/>',
+      '<path d="M3 20V9.5C3 7 5 5 7 7s2 6 4 6 2-6 4-6 2 2.5 2 5v7.5"/>',
+    // Stacked layers — catalogue of tests.
     test_catalog:
       '<path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/>',
+    // Book with bookmark — glossary.
     glossary:
-      '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/>',
+      '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/><path d="M10 2v7l2-1.5L14 9V2"/>',
+    // Connected nodes — study design flow.
     study_designs:
-      '<path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z"/><path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z"/>',
+      '<rect x="3" y="3" width="6" height="6" rx="1.5"/><rect x="15" y="15" width="6" height="6" rx="1.5"/><path d="M9 6h4a2 2 0 0 1 2 2v7"/><path d="M12 15h3"/>',
+    // Framed bars — build a graph.
     graph_builder:
-      '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><path d="M3 14h7v7H3z"/><path d="M14 14h7v7h-7z"/>',
+      '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M8 17v-5"/><path d="M12 17V8"/><path d="M16 17v-3"/>',
+    // Line chart with points — explore a graph.
     graph_explorer:
-      '<path d="M3 3v18h18"/><path d="M7 15l4-5 4 3 5-7"/><circle cx="15" cy="6" r="1"/>',
+      '<path d="M4 4v16h16"/><path d="M6 15l4-4 3 3 5-6"/><circle cx="10" cy="11" r="1.3"/><circle cx="13" cy="14" r="1.3"/>',
+    // Forest plot — meta-analysis.
     meta_analysis:
-      '<path d="M12 3v18"/><path d="M6 7h12"/><path d="M9 12h6"/><path d="M10 17h4"/>',
+      '<path d="M12 3v18"/><path d="M5 8h14"/><path d="M8 13h8"/><path d="M10 17.5h4"/><circle cx="12" cy="8" r="1.6"/>',
+    // Document with lines — report/tables.
     reporting:
       '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8"/><path d="M8 17h5"/>',
+    // Grid table — tabulation.
     tabulation:
       '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/><path d="M9 3v18"/>',
   };
 
   onMount(() => startHealthPolling());
+
+  // Per-item accent so the sidebar reads as a colourful icon rail.
+  const ACCENTS: Record<Page, string> = {
+    data: "#14b8a6",
+    analyze: "#4da3ff",
+    output: "#22c55e",
+    calculator: "#f59e0b",
+    distributions: "#0ea5e9",
+    finder: "#8b5cf6",
+    test_catalog: "#6366f1",
+    glossary: "#f43f5e",
+    study_designs: "#06b6d4",
+    graph_builder: "#f97316",
+    graph_explorer: "#ec4899",
+    meta_analysis: "#a855f7",
+    reporting: "#eab308",
+    tabulation: "#10b981",
+  };
+
+  function accentVars(id: Page): string {
+    const hex = ACCENTS[id] ?? "#4da3ff";
+    const h = hex.replace("#", "");
+    const r = parseInt(h.slice(0, 2), 16);
+    const g = parseInt(h.slice(2, 4), 16);
+    const b = parseInt(h.slice(4, 6), 16);
+    return `--accent: ${hex}; --accent-soft: rgba(${r},${g},${b},0.16); --accent-glow: rgba(${r},${g},${b},0.4);`;
+  }
+
+  // Floating per-item expansion shown next to the hovered/focused icon.
+  let tip = $state<{
+    label: string;
+    top: number;
+    hex: string;
+    svg: string;
+  } | null>(null);
+
+  function showTip(e: Event, id: Page, label: string) {
+    const el = e.currentTarget as HTMLElement;
+    const r = el.getBoundingClientRect();
+    tip = {
+      label,
+      top: r.top + r.height / 2,
+      hex: ACCENTS[id] ?? "#4da3ff",
+      svg: icons[id],
+    };
+  }
+
+  function hideTip() {
+    tip = null;
+  }
 
   function retryEngine() {
     engineOnline.set(null);
@@ -132,13 +195,25 @@
           <button
             class:active={$currentPage === item.id}
             class="nav-btn"
+            style={accentVars(item.id)}
+            aria-label={item.label}
             aria-current={$currentPage === item.id ? "page" : undefined}
+            onmouseenter={(e) => showTip(e, item.id, item.label)}
+            onmouseleave={hideTip}
+            onfocus={(e) => showTip(e, item.id, item.label)}
+            onblur={hideTip}
             onclick={() => currentPage.set(item.id)}
           >
-            <span class="nav-icon" aria-hidden="true"
-              >{@html icons[item.id]}</span
-            >
-            <span class="nav-label">{item.label}</span>
+            <span class="nav-icon" aria-hidden="true">
+              <svg
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.9"
+                stroke-linecap="round"
+                stroke-linejoin="round">{@html icons[item.id]}</svg
+              >
+            </span>
           </button>
         {/each}
       </div>
@@ -157,13 +232,34 @@
             ? "Engine offline"
             : "Checking engine…"}
       ></span>
-      {$engineOnline === false
-        ? "Engine offline"
-        : $engineOnline === true
-          ? "Local models · online"
-          : "Local models · v0.1"}
+      <span class="footer-text"
+        >{$engineOnline === false
+          ? "Engine offline"
+          : $engineOnline === true
+            ? "Local models · online"
+            : "Local models · v0.1"}</span
+      >
     </div>
   </aside>
+  {#if tip}
+    <div
+      class="nav-tip"
+      role="tooltip"
+      style="top: {tip.top}px; --accent: {tip.hex}; --accent-soft: {tip.hex}29; --accent-glow: {tip.hex}66;"
+    >
+      <span class="nav-icon tip-icon" aria-hidden="true">
+        <svg
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.9"
+          stroke-linecap="round"
+          stroke-linejoin="round">{@html tip.svg}</svg
+        >
+      </span>
+      <span class="tip-label">{tip.label}</span>
+    </div>
+  {/if}
   <main>
     {#if $engineOnline === false}
       <div class="engine-banner" role="alert">
@@ -222,7 +318,7 @@
   }
 
   aside {
-    width: 232px;
+    width: 74px;
     background: rgba(30, 32, 42, 0.3);
     border-right: 1px solid rgba(255, 255, 255, 0.08);
     padding: 18px 12px 14px;
@@ -231,8 +327,33 @@
     flex-shrink: 0;
     position: relative;
     overflow-y: auto;
+    overflow-x: hidden;
     gap: 2px;
     box-shadow: inset -1px 0 0 rgba(255, 255, 255, 0.03);
+    -webkit-backdrop-filter: blur(14px) saturate(140%);
+    backdrop-filter: blur(14px) saturate(140%);
+    z-index: 5;
+  }
+
+  aside::-webkit-scrollbar {
+    width: 0;
+    height: 0;
+  }
+
+  /* Colorful glow along the top edge. */
+  aside::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 120px;
+    background: radial-gradient(
+      120% 100% at 0% 0%,
+      rgba(77, 163, 255, 0.16),
+      transparent 70%
+    );
+    pointer-events: none;
   }
 
   aside::after {
@@ -250,8 +371,8 @@
   .brand {
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 0 8px 18px;
+    justify-content: center;
+    padding: 0 0 14px;
     margin-bottom: 4px;
     position: relative;
   }
@@ -273,74 +394,58 @@
     height: 19px;
   }
 
+  /* Brand name lives in the title tooltip / window chrome, not the rail. */
   .brand-text {
-    font-size: 17px;
-    font-weight: 700;
-    letter-spacing: -0.01em;
-    color: var(--text);
-    line-height: 1.1;
+    display: none;
   }
 
-  .brand-text span {
-    display: block;
-    font-weight: 600;
-    font-size: 12px;
-    letter-spacing: 0.03em;
-    color: var(--muted);
-  }
-
+  /* Section dividers — group names are surfaced as per-item tooltips. */
   .nav-heading {
-    position: relative;
     display: flex;
     align-items: center;
-    gap: 8px;
-    padding: 16px 10px 6px;
-    font-size: 11px;
-    text-transform: uppercase;
-    letter-spacing: 0.14em;
-    color: var(--muted);
-    opacity: 0.9;
+    justify-content: center;
+    padding: 12px 4px 5px;
   }
 
   .nav-heading span {
-    white-space: nowrap;
+    display: none;
   }
 
   .nav-heading::after {
     content: "";
-    flex: 1;
+    width: 24px;
     height: 1px;
-    background: linear-gradient(90deg, var(--border-soft), transparent);
+    background: linear-gradient(
+      90deg,
+      transparent,
+      var(--border-soft),
+      transparent
+    );
   }
 
   .nav-group {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: 4px;
   }
 
   .nav-btn {
     position: relative;
     display: flex;
     align-items: center;
-    gap: 10px;
+    justify-content: center;
     background: transparent;
-    text-align: left;
-    border-radius: 9px;
-    padding: 9px 10px;
-    /* border: 1px solid transparent; */
+    border-radius: 11px;
+    padding: 8px 0;
     color: var(--muted);
-    font-weight: 500;
-    font-size: 14.5px;
     transition:
       background 0.16s ease,
       color 0.16s ease,
-      border-color 0.16s ease;
+      box-shadow 0.16s ease;
   }
 
   .nav-btn:hover {
     background: rgba(255, 255, 255, 0.06);
-    border-color: rgba(255, 255, 255, 0.08);
     -webkit-backdrop-filter: blur(6px);
     backdrop-filter: blur(6px);
     color: var(--text);
@@ -348,67 +453,117 @@
   }
 
   .nav-icon {
-    width: 17px;
-    height: 17px;
+    width: 32px;
+    height: 32px;
     flex-shrink: 0;
     display: grid;
     place-items: center;
-    color: var(--muted);
-    opacity: 0.9;
-    transition: color 0.16s ease;
-  }
-
-  .nav-icon :global(svg) {
-    width: 17px;
-    height: 17px;
-    stroke-width: 1.8;
+    border-radius: 9px;
+    color: var(--accent, var(--muted));
+    background: var(--accent-soft, transparent);
+    transition:
+      color 0.16s ease,
+      background 0.16s ease,
+      box-shadow 0.16s ease,
+      transform 0.16s ease;
   }
 
   .nav-btn:hover .nav-icon {
-    color: #4da3ff;
+    color: #fff;
+    background: var(--accent);
+    box-shadow: 0 0 16px var(--accent-glow);
+    transform: translateX(2px);
+  }
+
+  .nav-icon :global(svg) {
+    width: 18px;
+    height: 18px;
+    stroke-width: 1.9;
   }
 
   .nav-btn.active {
-    background: rgba(77, 163, 255, 0.14);
-    border-color: rgba(77, 163, 255, 0.3);
+    background: var(--accent-soft);
     color: var(--text);
-    -webkit-backdrop-filter: blur(8px);
-    backdrop-filter: blur(8px);
     box-shadow:
       inset 0 1px 0 rgba(255, 255, 255, 0.1),
-      0 4px 14px rgba(77, 163, 255, 0.18);
+      0 4px 16px var(--accent-glow);
   }
 
   .nav-btn.active::before {
     content: "";
     position: absolute;
     left: -1px;
-    top: 20%;
-    bottom: 20%;
+    top: 22%;
+    bottom: 22%;
     width: 3px;
     border-radius: 3px;
-    background: #4da3ff;
+    background: var(--accent);
+    box-shadow: 0 0 10px var(--accent-glow);
   }
 
   .nav-btn.active .nav-icon {
-    color: #7aa8ff;
+    color: var(--accent);
+    background: var(--accent-soft);
+    box-shadow: 0 0 14px var(--accent-glow);
   }
 
-  .nav-label {
+  /* ── Per-item expansion: the hovered/focused icon grows into a glass pill ── */
+  .nav-tip {
+    position: fixed;
+    left: 66px;
+    transform: translateY(-50%) translateX(-8px) scale(0.96);
+    transform-origin: left center;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 6px 16px 6px 7px;
+    border-radius: 12px;
+    background: rgba(30, 32, 42, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    -webkit-backdrop-filter: blur(14px) saturate(150%);
+    backdrop-filter: blur(14px) saturate(150%);
+    box-shadow:
+      0 12px 32px rgba(0, 0, 0, 0.45),
+      inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    color: var(--text);
+    font-weight: 600;
+    font-size: 14px;
+    pointer-events: none;
+    z-index: 60;
+    opacity: 0;
+    animation: tip-in 0.16s ease forwards;
+  }
+
+  .tip-icon {
+    color: #fff;
+    background: var(--accent, #4da3ff);
+    box-shadow: 0 0 14px var(--accent-glow);
+  }
+
+  .tip-label {
     white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+  }
+
+  @keyframes tip-in {
+    to {
+      opacity: 1;
+      transform: translateY(-50%) translateX(0) scale(1);
+    }
   }
 
   .side-footer {
     margin-top: auto;
-    padding: 14px 10px 0;
+    padding: 14px 0 0;
     display: flex;
     align-items: center;
-    gap: 7px;
+    justify-content: center;
     font-size: 11.5px;
     color: var(--muted);
     opacity: 0.9;
+  }
+
+  .footer-text {
+    display: none;
   }
 
   .side-footer .dot {
