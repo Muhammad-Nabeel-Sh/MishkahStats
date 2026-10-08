@@ -80,6 +80,12 @@ export interface DatasetInfo {
   label: string;
   n: number;
   source: string;
+  description?: string | null;
+  domain?: string | null;
+  license?: string | null;
+  source_url?: string | null;
+  citation?: string | null;
+  recommended_for?: string[];
 }
 
 export interface VariableInfo {

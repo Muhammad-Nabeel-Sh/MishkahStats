@@ -436,3 +436,133 @@ def test_analyze_multiple_imputation(client):  # pragma: no cover - requires R
         assert any(b["type"] == "table" for b in body["blocks"]), body
     finally:
         client.delete(f"/api/datasets/{dataset_id}")
+
+
+# ── Phase R5: psychometrics / SEM / IRT ─────────────────────────────────────
+
+PSYCH_IDS = [
+    "r_efa", "r_reliability", "r_item_analysis", "r_cfa", "r_sem",
+    "r_growth", "r_irt", "r_dif",
+]
+
+
+def test_registry_includes_psych_tests(client):
+    ids = {t["id"] for t in client.get("/api/tests").json()}
+    assert set(PSYCH_IDS) <= ids
+
+
+def test_grouped_has_psychometrics(client):
+    grouped = client.get("/api/tests/grouped").json()
+    by_main = {}
+    for g in grouped:
+        by_main.setdefault(g["main"], []).extend(g["tests"] or [])
+    assert "Psychometrics" in by_main, "Psychometrics section missing"
+    assert "r_efa" in by_main["Psychometrics"]
+    assert "r_irt" in by_main["Psychometrics"]
+
+
+def _import_psych_dataset(client) -> str:
+    import random
+
+    random.seed(31)
+    n = 200
+    f1 = [random.gauss(0, 1) for _ in range(n)]
+    lines = ["x1,x2,x3,x4,x5,x6"]
+    for i in range(n):
+        vals = [round(f1[i] + random.gauss(0, 0.5), 3) for _ in range(6)]
+        lines.append(",".join(str(v) for v in vals))
+    csv = "\n".join(lines) + "\n"
+    imp = client.post("/api/datasets/import", files={"file": ("psy.csv", csv, "text/csv")})
+    assert imp.status_code == 200, imp.text
+    return imp.json()["id"]
+
+
+@pytest.mark.skipif(not _r_available(), reason="R runtime not available")
+def test_analyze_efa_and_reliability(client):  # pragma: no cover - requires R
+    dataset_id = _import_psych_dataset(client)
+    try:
+        for test_id, params in [
+            ("r_efa", {"variables": ["x1", "x2", "x3", "x4", "x5", "x6"], "nfactors": 1}),
+            ("r_reliability", {"variables": ["x1", "x2", "x3", "x4", "x5", "x6"], "nfactors": 1}),
+        ]:
+            r = client.post(
+                "/api/analyze",
+                json={"test_id": test_id, "dataset_id": dataset_id, "params": params},
+            )
+            assert r.status_code == 200, r.text
+            body = r.json()
+            assert any(b["type"] in ("table", "figure") for b in body["blocks"]), body
+    finally:
+        client.delete(f"/api/datasets/{dataset_id}")
+
+
+@pytest.mark.skipif(not _r_available(), reason="R runtime not available")
+def test_analyze_cfa(client):  # pragma: no cover - requires R
+    dataset_id = _import_psych_dataset(client)
+    try:
+        model = "F1 =~ x1 + x2 + x3\nF2 =~ x4 + x5 + x6"
+        r = client.post(
+            "/api/analyze",
+            json={
+                "test_id": "r_cfa",
+                "dataset_id": dataset_id,
+                "params": {"variables": ["x1", "x2", "x3", "x4", "x5", "x6"], "model": model},
+            },
+        )
+        assert r.status_code == 200, r.text
+        body = r.json()
+        assert any(b["type"] == "table" for b in body["blocks"]), body
+    finally:
+        client.delete(f"/api/datasets/{dataset_id}")
+
+
+# ── Phase R6: causal inference ──────────────────────────────────────────────
+
+CAUSAL_IDS = ["r_ps_match", "r_ps_weight", "r_aipw", "r_mediation", "r_did", "r_dag"]
+
+
+def test_registry_includes_causal_tests(client):
+    ids = {t["id"] for t in client.get("/api/tests").json()}
+    assert set(CAUSAL_IDS) <= ids
+
+
+def test_grouped_has_causal(client):
+    grouped = client.get("/api/tests/grouped").json()
+    by_main = {}
+    for g in grouped:
+        by_main.setdefault(g["main"], []).extend(g["tests"] or [])
+    assert "Causal Inference" in by_main, "Causal Inference section missing"
+    assert "r_ps_match" in by_main["Causal Inference"]
+    assert "r_aipw" in by_main["Causal Inference"]
+
+
+@pytest.mark.skipif(not _r_available(), reason="R runtime not available")
+def test_analyze_ps_match(client):  # pragma: no cover - requires R
+    import csv
+    import io
+
+    from datasets import EMBEDDED_DATASETS_DIR
+
+    csv_text = (EMBEDDED_DATASETS_DIR / "lalonde.csv").read_text(encoding="utf-8")
+    imp = client.post("/api/datasets/import", files={"file": ("lalonde.csv", csv_text, "text/csv")})
+    assert imp.status_code == 200, imp.text
+    dataset_id = imp.json()["id"]
+    try:
+        r = client.post(
+            "/api/analyze",
+            json={
+                "test_id": "r_ps_match",
+                "dataset_id": dataset_id,
+                "params": {
+                    "treatment": "treat", "outcome": "re78",
+                    "covariates": ["age", "educ", "race", "married", "nodegree", "re74", "re75"],
+                    "method": "nearest", "ratio": 1, "estimand": "ATT",
+                },
+            },
+        )
+        assert r.status_code == 200, r.text
+        body = r.json()
+        assert any(b["type"] == "table" for b in body["blocks"]), body
+        assert any(b["type"] == "figure" for b in body["blocks"]), body
+    finally:
+        client.delete(f"/api/datasets/{dataset_id}")

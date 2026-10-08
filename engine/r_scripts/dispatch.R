@@ -201,7 +201,11 @@ for (.domain_file in .domain_files()) {
     "gtsummary", "gt", "flextable", "officer",
     "rmarkdown", "knitr", "patchwork", "ggpubr", "broom",
     "lmerTest", "pbkrtest", "car", "mmrm",
-    "marginaleffects", "effectsize", "interactions"
+    "marginaleffects", "effectsize", "interactions",
+    "psych", "lavaan", "semTools", "mirt", "ltm", "eRm",
+    "difR", "lordif", "GPArotation", "semPlot",
+    "MatchIt", "WeightIt", "cobalt", "mediation", "causalweight",
+    "dagitty", "ggdag", "estimatr", "survey", "sandwich"
   )
   ip <- tryCatch(utils::installed.packages()[, "Version", drop = TRUE],
                  error = function(e) character(0))

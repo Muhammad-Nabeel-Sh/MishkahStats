@@ -2,6 +2,7 @@
   import { activeDatasetId } from "../stores";
   import type { DatasetMeta, Result, Block, FigureBlock as FigureBlockType, TableBlock } from "../types";
   import { analyze, getMeta } from "../api";
+  import { loadExampleDataset } from "../examples";
   import FigureBlock from "./FigureBlock.svelte";
   import InlineText from "./InlineText.svelte";
   import RichText from "./RichText.svelte";
@@ -172,9 +173,12 @@
         (<code>lme4</code>, <code>glmmTMB</code>, <code>mmrm</code>, <code>geepack</code>, <code>mice</code>).
       </p>
     </div>
-    <div class="tabs">
-      <button class:active={tab === "model"} onclick={() => { tab = "model"; result = null; }}>Model</button>
-      <button class:active={tab === "missing"} onclick={() => { tab = "missing"; result = null; }}>Missing data</button>
+    <div class="head-right">
+      <button class="ghost small" onclick={() => loadExampleDataset(`r_${modelKind}`)}>Load example</button>
+      <div class="tabs">
+        <button class:active={tab === "model"} onclick={() => { tab = "model"; result = null; }}>Model</button>
+        <button class:active={tab === "missing"} onclick={() => { tab = "missing"; result = null; }}>Missing data</button>
+      </div>
     </div>
   </header>
 
@@ -454,6 +458,7 @@
   .mixed { display: flex; flex-direction: column; gap: 16px; padding: 4px 2px 40px; }
   .head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
   .head h2 { margin: 0 0 4px; }
+  .head-right { display: flex; align-items: center; gap: 12px; }
   .tabs { display: flex; gap: 6px; }
   .tabs button {
     font-size: 13px; padding: 7px 14px; border-radius: 8px;

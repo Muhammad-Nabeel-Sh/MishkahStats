@@ -256,6 +256,106 @@
       "name": "interactions",
       "version": "1.2.0",
       "role": "interaction / simple-slopes utilities"
+    },
+    {
+      "name": "psych",
+      "version": "2.6.9",
+      "role": "EFA, reliability (omega/alpha), item analysis"
+    },
+    {
+      "name": "lavaan",
+      "version": "0.7.2",
+      "role": "confirmatory factor analysis and structural equation modeling"
+    },
+    {
+      "name": "semTools",
+      "version": "0.5.9",
+      "role": "SEM reliability, measurement invariance, fit helpers"
+    },
+    {
+      "name": "mirt",
+      "version": "1.47",
+      "role": "item response theory (Rasch/2PL/3PL/GRM)"
+    },
+    {
+      "name": "ltm",
+      "version": "1.2.0",
+      "role": "latent trait models"
+    },
+    {
+      "name": "eRm",
+      "version": "1.0.10",
+      "role": "extended Rasch models"
+    },
+    {
+      "name": "difR",
+      "version": "6.1.0",
+      "role": "differential item functioning (Mantel-Haenszel, logistic)"
+    },
+    {
+      "name": "lordif",
+      "version": "0.4.2",
+      "role": "logistic-regression DIF detection"
+    },
+    {
+      "name": "GPArotation",
+      "version": "2026.8.2",
+      "role": "factor rotation"
+    },
+    {
+      "name": "semPlot",
+      "version": "1.2.0",
+      "role": "SEM path-diagram utilities"
+    },
+    {
+      "name": "MatchIt",
+      "version": "4.8-1",
+      "role": "propensity-score matching"
+    },
+    {
+      "name": "WeightIt",
+      "version": "2.1.0",
+      "role": "propensity-score weighting (IPTW/SMR/overlap)"
+    },
+    {
+      "name": "cobalt",
+      "version": "5.0.0",
+      "role": "covariate balance diagnostics (love plots)"
+    },
+    {
+      "name": "mediation",
+      "version": "4.5.1",
+      "role": "causal mediation analysis"
+    },
+    {
+      "name": "causalweight",
+      "version": "1.1.6",
+      "role": "doubly-robust AIPW and difference-in-differences"
+    },
+    {
+      "name": "dagitty",
+      "version": "0.3-4",
+      "role": "causal graph analysis and adjustment sets"
+    },
+    {
+      "name": "ggdag",
+      "version": "0.2.13",
+      "role": "DAG plotting"
+    },
+    {
+      "name": "estimatr",
+      "version": "2.0.0",
+      "role": "robust/clustered standard errors"
+    },
+    {
+      "name": "survey",
+      "version": "4.5",
+      "role": "weighted regression (survey design)"
+    },
+    {
+      "name": "sandwich",
+      "version": "3.1-3",
+      "role": "robust covariance estimators"
     }
   ],
   "platforms": {
@@ -277,5 +377,5 @@
     }
   },
   "licenses": "licenses/",
-  "built": "2026-09-22T20:38:01.0428084Z"
+  "built": "2026-10-08T08:36:38.5920962Z"
 }

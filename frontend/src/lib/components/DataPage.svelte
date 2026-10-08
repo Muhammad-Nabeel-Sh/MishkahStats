@@ -22,6 +22,7 @@
   import { trapFocus } from "../focus-trap";
 
   let datasets = $state<DatasetInfo[]>([]);
+  const activeInfo = $derived(datasets.find((d) => d.id === $activeDatasetId) ?? null);
   let meta = $state<DatasetMeta | null>(null);
   let syntax = $state<SyntaxEntry[]>([]);
   let tab = $state<"data" | "sheet" | "variables">("data");
@@ -584,6 +585,14 @@
     </div>
   </div>
 
+  {#if activeInfo && (activeInfo.description || activeInfo.license || activeInfo.source)}
+    <div class="ds-provenance">
+      {#if activeInfo.description}<span>{activeInfo.description}</span>{/if}
+      {#if activeInfo.source}<span class="muted">Source: {activeInfo.source}</span>{/if}
+      {#if activeInfo.license}<span class="ds-license">{activeInfo.license}</span>{/if}
+    </div>
+  {/if}
+
   <div style="display: flex; gap: 8px; margin: 14px 0 0" role="tablist" aria-label="Dataset views">
     <button
       class="secondary"
@@ -942,5 +951,22 @@
     font-family: Consolas, monospace;
     font-size: 13px;
     white-space: pre-wrap;
+  }
+
+  .ds-provenance {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 14px;
+    align-items: center;
+    margin-top: 10px;
+    font-size: 12px;
+    color: var(--muted);
+    line-height: 1.45;
+  }
+  .ds-license {
+    border: 1px solid var(--border-soft);
+    border-radius: 999px;
+    padding: 2px 9px;
+    font-size: 11px;
   }
 </style>

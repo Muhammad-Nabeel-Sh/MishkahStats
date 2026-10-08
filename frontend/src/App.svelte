@@ -16,6 +16,8 @@
   import GraphExplorerPage from "./lib/components/GraphExplorerPage.svelte";
   import MetaAnalysisPage from "./lib/components/MetaAnalysisPage.svelte";
   import MixedModelsPage from "./lib/components/MixedModelsPage.svelte";
+  import PsychometricsPage from "./lib/components/PsychometricsPage.svelte";
+  import CausalInferencePage from "./lib/components/CausalInferencePage.svelte";
   import ReportingPage from "./lib/components/ReportingPage.svelte";
   import TabulationPage from "./lib/components/TabulationPage.svelte";
   import LatexModal from "./lib/components/LatexModal.svelte";
@@ -59,7 +61,11 @@
       },
       {
         heading: "Advanced Models",
-        items: [{ id: "mixed_models", label: "Mixed Models" }],
+        items: [
+          { id: "mixed_models", label: "Mixed Models" },
+          { id: "psychometrics", label: "Psychometrics" },
+          { id: "causal_inference", label: "Causal Inference" },
+        ],
       },
       {
         heading: "Reporting",
@@ -95,6 +101,10 @@
       '<path d="M12 3v18"/><path d="M6 7h12"/><path d="M9 12h6"/><path d="M10 17h4"/>',
     mixed_models:
       '<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="6" r="2.5"/><circle cx="12" cy="18" r="2.5"/><path d="M8 7l3 9M16 7l-3 9"/>',
+    psychometrics:
+      '<path d="M12 3a4 4 0 0 0-4 4v2a3 3 0 0 1-3 3 3 3 0 0 1 3 3v2a4 4 0 0 0 4 4"/><path d="M12 3a4 4 0 0 1 4 4v2a3 3 0 0 0 3 3 3 3 0 0 0-3 3v2a4 4 0 0 1-4 4"/>',
+    causal_inference:
+      '<path d="M4 6h6"/><path d="M14 6h6"/><path d="M7 6l5 12"/><path d="M17 6l-5 12"/><circle cx="12" cy="18" r="2"/>',
     reporting:
       '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8"/><path d="M8 17h5"/>',
     tabulation:
@@ -206,6 +216,10 @@
       <MetaAnalysisPage />
     {:else if $currentPage === "mixed_models"}
       <MixedModelsPage />
+    {:else if $currentPage === "psychometrics"}
+      <PsychometricsPage />
+    {:else if $currentPage === "causal_inference"}
+      <CausalInferencePage />
     {:else if $currentPage === "reporting"}
       <ReportingPage />
     {:else if $currentPage === "tabulation"}

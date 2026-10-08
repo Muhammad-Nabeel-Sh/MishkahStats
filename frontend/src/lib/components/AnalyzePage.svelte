@@ -345,6 +345,18 @@
       border: "rgba(124,58,237,0.25)",
       tag: "violet",
     },
+    "Psychometrics": {
+      accent: "#d946ef",
+      bg: "rgba(217,70,239,0.06)",
+      border: "rgba(217,70,239,0.25)",
+      tag: "fuchsia",
+    },
+    "Causal Inference": {
+      accent: "#0ea5e9",
+      bg: "rgba(14,165,233,0.06)",
+      border: "rgba(14,165,233,0.25)",
+      tag: "sky",
+    },
     "Advanced / Specialized": {
       accent: "#6366f1",
       bg: "rgba(99,102,241,0.06)",

@@ -103,6 +103,25 @@ cd ../desktop && npm run tauri build
 
 ---
 
+## Preset datasets
+
+`engine/data/datasets/` contains the bundled illustrative datasets (one per
+analysis domain), described by `engine/data/datasets.json` with provenance,
+license and `recommended_for`. They are auto-registered at engine startup and
+appear on the Data page with their source/license. Analysis pages have a
+**Load example** button that selects the recommended dataset.
+
+Regenerate / refresh them (needs the bundled R runtime for the R-package
+exports and network for the UCI downloads):
+
+```sh
+python scripts/fetch_datasets.py
+```
+
+This rewrites the CSVs and `engine/data/datasets/LICENSES.md`.
+
+---
+
 ## Tests
 
 ```sh

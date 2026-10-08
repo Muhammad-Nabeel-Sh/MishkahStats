@@ -18,6 +18,7 @@
   import InlineText from "../InlineText.svelte";
   import { summarySpecFor } from "../../solvedExamples/comp/summarySpecs";
   import { addResultTablesToReport } from "../../tableUtils";
+  import { loadExampleDataset } from "../../examples";
 
   let {
     test,
@@ -412,7 +413,12 @@
 </script>
 
 <div class="card">
-  <h3>{test.name}</h3>
+  <div class="dialog-title">
+    <h3>{test.name}</h3>
+    <button class="ghost small" onclick={() => loadExampleDataset(test.id)} title="Load the illustrative preset dataset for this analysis">
+      Load example
+    </button>
+  </div>
   {#if error}
     <div class="sec sec-error">{error}</div>
   {/if}
@@ -831,5 +837,12 @@
 
   button.secondary {
     margin-left: 8px;
+  }
+
+  .dialog-title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
   }
 </style>

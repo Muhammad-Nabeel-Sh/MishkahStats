@@ -28,6 +28,15 @@ def datasets_list(datasets: DatasetManager = Depends(get_datasets)):
     return datasets.list_datasets()
 
 
+@router.get("/api/datasets/recommended")
+def datasets_recommended(test_id: str = "", datasets: DatasetManager = Depends(get_datasets)):
+    """Return the preset dataset that best illustrates a given test id."""
+    rec = datasets.recommended_dataset(test_id) if test_id else None
+    if rec is None:
+        raise HTTPException(status_code=404, detail="No recommended dataset for this analysis.")
+    return rec
+
+
 @router.post("/api/datasets/import")
 async def datasets_import(
     file: UploadFile,

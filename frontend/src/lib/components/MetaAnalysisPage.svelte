@@ -3,6 +3,7 @@
   import type { Block, FigureBlock as FigureBlockType, TableBlock } from "../types";
   import type { Result } from "../types";
   import {
+    getDatasetWindow,
     getMetaMethods,
     getRHealth,
     metaCompute,
@@ -130,6 +131,36 @@
 
   function addRow() {
     rows = [...rows, emptyRow()];
+  }
+
+  // Load the bundled BCG meta-analysis example into the study table
+  // (events/totals per arm, OR, random effects).
+  async function loadMetaExample() {
+    error = "";
+    try {
+      const win = await getDatasetWindow("bcg_meta", 100);
+      const ci = (n: string) => win.columns.indexOf(n);
+      modeId = "events_total";
+      measure = "OR";
+      extraRaw = "";
+      rows = win.rows.map((r) => {
+        const ai = Number(r[ci("ai")] ?? 0);
+        const bi = Number(r[ci("bi")] ?? 0);
+        const c = Number(r[ci("ci")] ?? 0);
+        const d = Number(r[ci("di")] ?? 0);
+        return {
+          label: `${r[ci("study")] ?? "Study"} ${r[ci("year")] ?? ""}`.trim(),
+          ai: String(ai),
+          n1i: String(ai + bi),
+          ci: String(c),
+          n2i: String(c + d),
+        };
+      });
+      result = null;
+      rResult = null;
+    } catch (e) {
+      error = `Could not load example: ${e}`;
+    }
   }
 
   function removeRow(i: number) {
@@ -303,7 +334,11 @@
         study-level data, choose a model, and export a reproducible R script.
       </p>
     </div>
-    <div class="status-chip {rReady ? 'ok' : health ? 'warn' : 'muted'}">
+    <div class="head-right">
+      <button class="ghost small" onclick={loadMetaExample}>
+        Load example (BCG)
+      </button>
+      <div class="status-chip {rReady ? 'ok' : health ? 'warn' : 'muted'}">
       {#if health}
         {rReady ? `R ${health.r_version ?? ""} ready` : "R runtime unavailable"}
       {:else if healthError}
@@ -311,6 +346,7 @@
       {:else}
         Checking R…
       {/if}
+      </div>
     </div>
   </header>
 
@@ -556,6 +592,11 @@
   }
   .head h2 {
     margin: 0 0 4px;
+  }
+  .head-right {
+    display: flex;
+    align-items: center;
+    gap: 10px;
   }
   .status-chip {
     padding: 6px 12px;

@@ -3253,6 +3253,115 @@ def _register_r_tests() -> None:
            _num("seed", "Seed", 123, 0, None, 1)],
        builder=_mixed_methods.assemble, group=MIX, category="Missing Data")
 
+    # ── psychometrics / SEM / IRT (Phase R5) ──
+    import psych_methods as _psych_methods
+
+    PSY = "Psychometrics"
+    sem_model_opt = _text("model", "lavaan model syntax",
+                          placeholder="F1 =~ x1 + x2 + x3", multiline=True)
+    _r("Exploratory Factor Analysis", "efa",
+       [_vars("variables", "Items / indicators")],
+       options=[_num("nfactors", "Factors", 1, 1, 20, 1),
+                _sel("rotation", "Rotation", [
+                    ("oblimin", "Oblimin"), ("varimax", "Varimax"),
+                    ("promax", "Promax"), ("none", "None")], "oblimin"),
+                _sel("fm", "Extraction", [
+                    ("minres", "Minres"), ("ml", "Maximum likelihood"),
+                    ("pa", "Principal axis")], "minres"),
+                _check("polychoric", "Polychoric correlations"),
+                _check("parallel", "Parallel analysis")],
+       builder=_psych_methods.assemble, group=PSY, category="Factor Analysis")
+    _r("Reliability (omega / alpha)", "reliability",
+       [_vars("variables", "Items")],
+       options=[_num("nfactors", "Factors", 1, 1, 10, 1)],
+       builder=_psych_methods.assemble, group=PSY, category="Reliability")
+    _r("Item Analysis", "item_analysis",
+       [_vars("variables", "Items")],
+       builder=_psych_methods.assemble, group=PSY, category="Reliability")
+    _r("Confirmatory Factor Analysis", "cfa",
+       [_vars("variables", "Indicators")],
+       options=[sem_model_opt,
+                _sel("estimator", "Estimator", [
+                    ("ML", "ML"), ("MLR", "MLR (robust)"), ("WLSMV", "WLSMV")], "ML"),
+                _sel("missing", "Missing", [
+                    ("listwise", "Listwise"), ("fiml", "FIML")], "listwise")],
+       builder=_psych_methods.assemble, group=PSY, category="SEM / CFA")
+    _r("Structural Equation Model", "sem",
+       [_vars("variables", "Observed variables")],
+       options=[sem_model_opt,
+                _sel("estimator", "Estimator", [
+                    ("ML", "ML"), ("MLR", "MLR (robust)"), ("WLSMV", "WLSMV")], "ML"),
+                _sel("missing", "Missing", [
+                    ("listwise", "Listwise"), ("fiml", "FIML")], "listwise")],
+       builder=_psych_methods.assemble, group=PSY, category="SEM / CFA")
+    _r("Latent Growth Curve", "growth",
+       [_vars("variables", "Indicators (repeated measures)")],
+       options=[sem_model_opt,
+                _sel("estimator", "Estimator", [("ML", "ML"), ("MLR", "MLR (robust)")], "ML"),
+                _sel("missing", "Missing", [
+                    ("listwise", "Listwise"), ("fiml", "FIML")], "listwise")],
+       builder=_psych_methods.assemble, group=PSY, category="SEM / CFA")
+    _r("Item Response Theory", "irt",
+       [_vars("variables", "Items")],
+       options=[_sel("itemtype", "Model", [
+           ("Rasch", "Rasch (1PL)"), ("2PL", "2PL"), ("3PL", "3PL"),
+           ("graded", "Graded response"), ("gpcm", "GPCM"),
+           ("nominal", "Nominal")], "graded"),
+           _num("dim", "Dimensions", 1, 1, 5, 1)],
+       builder=_psych_methods.assemble, group=PSY, category="IRT")
+    _r("Differential Item Functioning", "dif",
+       [_vars("variables", "Dichotomous items"), _role("group", "Group variable")],
+       options=[_sel("method", "Method", [
+           ("MH", "Mantel-Haenszel"), ("logistic", "Logistic regression")], "MH")],
+       builder=_psych_methods.assemble, group=PSY, category="DIF")
+
+    # ── causal inference (Phase R6) ──
+    import causal_methods as _causal_methods
+
+    CIV = "Causal Inference"
+    treat_role = _role("treatment", "Treatment / exposure")
+    outcome_role = _role("outcome", "Outcome")
+    cov_role = _vars("covariates", "Covariates")
+    _r("Propensity-Score Matching", "ps_match",
+       [treat_role, outcome_role, cov_role],
+       options=[_sel("method", "Matching method", [
+           ("nearest", "Nearest neighbour"), ("optimal", "Optimal"),
+           ("full", "Full matching"), ("genetic", "Genetic")], "nearest"),
+           _num("ratio", "Match ratio", 1, 1, 10, 1),
+           _text("caliper", "Caliper (optional, e.g. 0.2)", placeholder="0.2"),
+           _sel("estimand", "Estimand", [
+               ("ATT", "ATT"), ("ATE", "ATE"), ("ATC", "ATC")], "ATT")],
+       builder=_causal_methods.assemble, group=CIV, category="Matching & Weighting")
+    _r("Propensity-Score Weighting", "ps_weight",
+       [treat_role, outcome_role, cov_role],
+       options=[_sel("estimand", "Estimand", [
+           ("ATE", "ATE"), ("ATT", "ATT"), ("ATO", "ATO (overlap)")], "ATE"),
+           _sel("method", "Weights", [
+               ("glm", "GLM"), ("glm2", "GLM (quadratic)"), ("gbm", "GBM")], "glm"),
+           _check("stabilize", "Stabilize weights")],
+       builder=_causal_methods.assemble, group=CIV, category="Matching & Weighting")
+    _r("Doubly-Robust AIPW", "aipw",
+       [treat_role, outcome_role, cov_role],
+       options=[_sel("outcome_type", "Outcome type", [
+           ("continuous", "Continuous"), ("binary", "Binary")], "continuous"),
+           _num("trim", "Propensity trim", 0.01, 0, 0.25, 0.01)],
+       builder=_causal_methods.assemble, group=CIV, category="Doubly-Robust")
+    _r("Causal Mediation", "mediation",
+       [treat_role, _role("mediator", "Mediator"), outcome_role, cov_role],
+       options=[_num("boot", "Bootstrap replications", 500, 0, 5000, 100)],
+       builder=_causal_methods.assemble, group=CIV, category="Mediation")
+    _r("Difference-in-Differences", "did",
+       [outcome_role, _role("group", "Group (treated/control)"),
+        _role("time", "Time (pre/post)"), cov_role],
+       builder=_causal_methods.assemble, group=CIV, category="Difference-in-Differences")
+    _r("Causal DAG (adjustment sets)", "dag",
+       [],
+       options=[_text("dag", "DAG (dagitty syntax)",
+                      placeholder="dag { X -> Y; Z -> X; Z -> Y }", multiline=True),
+                _text("exposure", "Exposure node", placeholder="X"),
+                _text("outcome", "Outcome node", placeholder="Y")],
+       builder=_causal_methods.assemble, group=CIV, category="DAG")
+
 
 _register_r_tests()
 

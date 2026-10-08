@@ -242,7 +242,17 @@ meta Phase 4/5 (NMA/DTA/RoB) running in parallel.
   - Tests `r_mmrm`, `r_mixed_slopes`, `r_mixed_influence` added; packages
     pinned in the manifest; bundle rebuilt.
 - [ ] Phase R5 — psychometrics / SEM / IRT.
-- [ ] Phase R6 — causal inference.
+- [x] Phase R5 — psychometrics / SEM / IRT. Backend actions in
+  `engine/r_scripts/psych.R` (`efa`, `reliability`, `item_analysis`, `cfa`,
+  `sem`, `growth`, `irt`, `dif`), assembly in `engine/psych_methods.py`,
+  R-backed tests under **Psychometrics**; dedicated **Psychometrics** page with
+  a lavaan model-syntax editor. Packages pinned in `engine/r/manifest.json`;
+  bundle rebuilt.
+- [x] Phase R6 — causal inference. Backend actions in
+  `engine/r_scripts/causal.R` (`ps_match`, `ps_weight`, `aipw`, `mediation`,
+  `did`, `dag`), assembly in `engine/causal_methods.py`, R-backed tests under
+  **Causal Inference**; dedicated **Causal Inference** page. `lalonde` preset
+  added. Packages pinned in `engine/r/manifest.json`; bundle rebuilt.
 - [ ] Phase R7 — power & adaptive trial design.
 
 ### R2 test ids
@@ -272,6 +282,22 @@ Clinical prediction (`Prediction & Accuracy → Clinical Prediction Models`):
 `Mixed Models → Estimated Marginal Means`: `r_emmeans_compare`, `r_mixed_slopes`.
 `Mixed Models → Diagnostics`: `r_mixed_diagnostics`, `r_mixed_influence`.
 `Mixed Models → Missing Data`: `r_missing_patterns`, `r_multiple_imputation`.
+
+### R5 test ids
+
+`Psychometrics → Factor Analysis`: `r_efa`.
+`Psychometrics → Reliability`: `r_reliability`, `r_item_analysis`.
+`Psychometrics → SEM / CFA`: `r_cfa`, `r_sem`, `r_growth`.
+`Psychometrics → IRT`: `r_irt`.
+`Psychometrics → DIF`: `r_dif`.
+
+### R6 test ids
+
+`Causal Inference → Matching & Weighting`: `r_ps_match`, `r_ps_weight`.
+`Causal Inference → Doubly-Robust`: `r_aipw`.
+`Causal Inference → Mediation`: `r_mediation`.
+`Causal Inference → Difference-in-Differences`: `r_did`.
+`Causal Inference → DAG`: `r_dag`.
 
 ### R2/R3 follow-ups
 

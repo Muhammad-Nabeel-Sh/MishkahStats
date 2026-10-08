@@ -122,6 +122,8 @@ The sidebar is organized into five groups:
 | Page | Description |
 |---|---|
 | **Mixed Models** | R-backed multilevel models and missing-data analysis (`lme4`, `lmerTest`, `glmmTMB`, `mmrm`, `geepack`, `ordinal`, `emmeans`, `car`, `clubSandwich`, `performance`, `DHARMa`, `mice`): linear/GLMM/ordinal mixed models, multiple/nested/crossed random effects, Satterthwaite/KR p-values and Type III tests, repeated-measures MMRM, GEE, estimated marginal means and simple slopes, cluster-robust SE, influence diagnostics, missing-data patterns, and multiple imputation with Rubin pooling |
+| **Psychometrics** | R-backed psychometrics and SEM (`psych`, `lavaan`, `semTools`, `mirt`, `difR`): exploratory factor analysis (polychoric, parallel analysis), reliability (McDonald's ω, Cronbach's α, item analysis), confirmatory factor analysis, structural equation models, latent growth curves, IRT (Rasch/2PL/3PL/GRM/GPCM), and differential item functioning |
+| **Causal Inference** | R-backed causal methods (`MatchIt`, `WeightIt`, `cobalt`, `mediation`, `causalweight`, `dagitty`, `estimatr`): propensity-score matching & weighting with balance/love plots, doubly-robust AIPW, causal mediation, difference-in-differences, and DAG adjustment sets |
 
 ---
 
@@ -486,9 +488,11 @@ the Python tests. Current R-backed analyses: meta-analysis (`r_meta_pool` under
 `r_survival_table`), and mixed/missing-data (`r_linear_mixed`, `r_glmm`,
 `r_mmrm`, `r_gee`, `r_ordinal_mixed`, `r_emmeans_compare`, `r_mixed_slopes`,
 `r_mixed_influence`, `r_mixed_diagnostics`, `r_missing_patterns`,
-`r_multiple_imputation`). Adding a new domain is: one
-`engine/r_scripts/<domain>.R` file, one wrapper, one registry entry, one
-`_SUB`/`_WORKFLOW` row.
+`r_multiple_imputation`), psychometrics/SEM/IRT (`r_efa`, `r_reliability`,
+`r_item_analysis`, `r_cfa`, `r_sem`, `r_growth`, `r_irt`, `r_dif`), and causal
+inference (`r_ps_match`, `r_ps_weight`, `r_aipw`, `r_mediation`, `r_did`,
+`r_dag`). Adding a new domain is: one `engine/r_scripts/<domain>.R` file, one
+wrapper, one registry entry, one `_SUB`/`_WORKFLOW` row.
 
 The bundled runtime lives in `engine/r/<platform>/` and is located via
 `STATISTICS_R_HOME` (set by the Tauri launcher, `desktop/src-tauri/src/lib.rs`).
@@ -522,6 +526,15 @@ npx tauri dev          # spawns engine + frontend, opens native window
 
 The engine reads built-in datasets from the legacy repo's `datasets/` folder (read-only).
 Override with env var `STATSDESKTOP_LEGACY_DATASETS`.
+
+**Preset datasets** (bundled, `engine/data/datasets/`) give every analysis a
+worked example (BCG meta-analysis, lung/veteran/pbc survival, gbsg/heart-disease
+prediction, sleepstudy/dietox mixed models, Holzinger-Swineford psychometrics,
+LSAT6 IRT, and synthetic MMRM/competing-risks/DIF sets). They are described by
+`engine/data/datasets.json` (provenance, license, `recommended_for`) and can be
+regenerated with `python scripts/fetch_datasets.py`; see
+`engine/data/datasets/README.md` and `LICENSES.md`. Analysis pages expose a
+**Load example** button that selects the recommended dataset.
 
 ## Building
 

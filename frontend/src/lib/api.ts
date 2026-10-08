@@ -52,6 +52,27 @@ export function getDatasets(): Promise<DatasetInfo[]> {
   return getJSON("/api/datasets");
 }
 
+export interface RecommendedDataset {
+  dataset_id: string;
+  label: string;
+}
+
+export function getRecommendedDataset(testId: string): Promise<RecommendedDataset> {
+  return getJSON(`/api/datasets/recommended?test_id=${encodeURIComponent(testId)}`);
+}
+
+export interface DatasetWindow {
+  offset: number;
+  limit: number;
+  total: number;
+  columns: string[];
+  rows: (string | number | null)[][];
+}
+
+export function getDatasetWindow(datasetId: string, limit = 1000): Promise<DatasetWindow> {
+  return getJSON(`/api/datasets/${encodeURIComponent(datasetId)}/window?limit=${limit}`);
+}
+
 export function getMeta(datasetId: string): Promise<DatasetMeta> {
   return getJSON(`/api/datasets/${encodeURIComponent(datasetId)}/meta`);
 }

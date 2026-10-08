@@ -40,6 +40,25 @@ DEFAULT_LEGACY_DATASETS = (
 # legacy repo). Every CSV here is registered as a builtin on startup.
 EMBEDDED_DATASETS_DIR = Path(__file__).resolve().parent / "data" / "datasets"
 
+# Registry describing the embedded presets: display metadata, provenance,
+# license, the analyses each illustrates (recommended_for), and variable
+# labels/measures. Regenerate the CSVs with scripts/fetch_datasets.py.
+DATASETS_REGISTRY = Path(__file__).resolve().parent / "data" / "datasets.json"
+
+
+def _load_registry() -> dict[str, dict]:
+    """Load the preset dataset registry keyed by dataset id (filename stem)."""
+    try:
+        data = json.loads(DATASETS_REGISTRY.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+    out: dict[str, dict] = {}
+    for entry in data.get("datasets", []):
+        did = entry.get("id")
+        if did:
+            out[sanitize_table_name(did)] = entry
+    return out
+
 _MEASURE_BY_TYPE = {
     "BIGINT": "scale", "HUGEINT": "scale", "INTEGER": "scale", "SMALLINT": "scale",
     "TINYINT": "scale", "UTINYINT": "scale", "UINTEGER": "scale", "UBIGINT": "scale",
@@ -130,6 +149,7 @@ class DatasetManager:
         self.legacy_dir = Path(legacy_dir) if legacy_dir else DEFAULT_LEGACY_DATASETS
         self.builtin_names: set[str] = set()
         self._checkpoints: dict[str, list[str]] = {}
+        self._registry: dict[str, dict] = _load_registry()
         self._init_meta_tables()
         self._register_builtins()
 
@@ -199,10 +219,13 @@ class DatasetManager:
                     [str(csv_file)],
                 )
                 self.builtin_names.add(name)
-                self._sync_var_metadata(name)
+                entry = self._registry.get(name, {})
+                self._sync_var_metadata(name, entry.get("variables"))
         # Illustrative synthetic dataset used by the Tabulation page's preset
         # example mode (so every section works without importing data).
         self._register_synthetic_examples()
+        # Synthetic datasets for domains without a clean open dataset.
+        self._register_synthetic_domains()
 
     def _register_synthetic_examples(self):
         """Register a deterministic clinical-style example dataset.
@@ -314,6 +337,85 @@ class DatasetManager:
             },
         )
 
+    def _put_synthetic(self, name: str, df: pd.DataFrame, extra: dict | None = None):
+        if name in self._table_names():
+            self.conn.execute(f'DROP TABLE IF EXISTS "{name}"')
+        self.conn.register("__syn_view", df)
+        self.conn.execute(f'CREATE OR REPLACE TABLE "{name}" AS SELECT * FROM __syn_view')
+        self.conn.unregister("__syn_view")
+        self.builtin_names.add(name)
+        self._sync_var_metadata(name, extra)
+
+    def _register_synthetic_domains(self):
+        """Deterministic synthetic datasets for domains without a clean open
+        real dataset: repeated-measures (MMRM), competing risks, and DIF."""
+        # ── Repeated-measures trial (MMRM) with dropout ──
+        rng = np.random.default_rng(20260910)
+        visits = [0, 4, 8, 12, 16]
+        rows = []
+        for i in range(1, 121):
+            trt = "Drug" if rng.random() < 0.5 else "Placebo"
+            base = rng.normal(50, 8)
+            slope = rng.normal(-1.4 if trt == "Drug" else -0.7, 0.4)
+            drop_visit = int(rng.choice(visits[1:])) if rng.random() < 0.25 else 99
+            for v in visits:
+                outcome = None if v > drop_visit else round(base + slope * v + rng.normal(0, 3), 2)
+                rows.append({"subject": i, "visit": v, "trt": trt,
+                             "baseline": round(base, 2), "outcome": outcome})
+        self._put_synthetic("mmrm_trial", pd.DataFrame(rows), {
+            "subject": {"label": "Subject id", "measure": "nominal"},
+            "visit": {"label": "Visit (weeks)", "measure": "ordinal"},
+            "trt": {"label": "Treatment", "measure": "nominal"},
+            "baseline": {"label": "Baseline score", "measure": "scale"},
+            "outcome": {"label": "Outcome score", "measure": "scale"},
+        })
+
+        # ── Competing risks (death vs transplant vs censoring) ──
+        rng = np.random.default_rng(20260911)
+        n = 400
+        age = rng.integers(40, 85, n).astype(float)
+        sex = rng.choice(["M", "F"], n)
+        trt = rng.choice(["A", "B"], n)
+        t_event = rng.exponential(28, n)
+        t_comp = rng.exponential(45, n)
+        t_cens = rng.exponential(40, n)
+        time = np.minimum.reduce([t_event, t_comp, t_cens])
+        status = np.where(
+            (t_event <= t_comp) & (t_event <= t_cens), 1,
+            np.where((t_comp < t_event) & (t_comp <= t_cens), 2, 0),
+        )
+        self._put_synthetic("competing_risks", pd.DataFrame({
+            "id": np.arange(1, n + 1),
+            "time": np.round(time, 1),
+            "status": status,
+            "age": age,
+            "sex": sex,
+            "trt": trt,
+        }), {
+            "time": {"label": "Follow-up time", "measure": "scale"},
+            "status": {"label": "Status (0=censored, 1=event, 2=competing)", "measure": "nominal"},
+            "age": {"label": "Age (years)", "measure": "scale"},
+            "sex": {"label": "Sex", "measure": "nominal"},
+            "trt": {"label": "Treatment", "measure": "nominal"},
+        })
+
+        # ── DIF: 6 dichotomous items, item3 flagged by group ──
+        rng = np.random.default_rng(20260912)
+        n = 400
+        group = rng.choice(["A", "B"], n)
+        theta = rng.normal(0, 1, n)
+        dif_shift = np.where(group == "B", 0.9, 0.0)
+        data = {"group": group}
+        difficulties = rng.normal(0, 1, 6)
+        for j in range(6):
+            shift = dif_shift if j == 2 else 0.0
+            p = 1 / (1 + np.exp(-(theta - difficulties[j] + shift)))
+            data[f"item{j + 1}"] = (rng.random(n) < p).astype(int)
+        extra = {"group": {"label": "Group", "measure": "nominal"}}
+        for j in range(6):
+            extra[f"item{j + 1}"] = {"label": f"Item {j + 1}", "measure": "ordinal"}
+        self._put_synthetic("dif_items", pd.DataFrame(data), extra)
+
     def _table_names(self) -> list[str]:
         rows = self.conn.execute(
             "SELECT table_name FROM information_schema.tables WHERE table_schema = 'main'"
@@ -325,7 +427,33 @@ class DatasetManager:
             raise KeyError(f"Unknown dataset: {dataset_id}")
 
     def _label_for(self, dataset_id: str) -> str:
+        entry = self._registry.get(dataset_id)
+        if entry and entry.get("label"):
+            return entry["label"]
         return dataset_id.replace("_", " ").title()
+
+    def _provenance(self, dataset_id: str) -> dict:
+        """Registry metadata for a preset (empty for imports/unknown)."""
+        entry = self._registry.get(dataset_id) or {}
+        return {
+            "description": entry.get("description"),
+            "domain": entry.get("domain"),
+            "license": entry.get("license"),
+            "source": entry.get("source"),
+            "source_url": entry.get("source_url"),
+            "citation": entry.get("citation"),
+            "recommended_for": entry.get("recommended_for", []),
+        }
+
+    def recommended_dataset(self, test_id: str) -> dict | None:
+        """Return the preset dataset that best illustrates a given test id."""
+        for did, entry in self._registry.items():
+            if test_id in (entry.get("recommended_for") or []) and did in self.builtin_names:
+                return {"dataset_id": did, "label": self._label_for(did)}
+        for did, entry in self._registry.items():
+            if entry.get("default") and did in self.builtin_names:
+                return {"dataset_id": did, "label": self._label_for(did)}
+        return None
 
     def _describe(self, dataset_id: str) -> list[tuple]:
         return self.conn.execute(f'DESCRIBE "{dataset_id}"').fetchall()
@@ -410,6 +538,7 @@ class DatasetManager:
                     "label": self._label_for(name),
                     "n": n,
                     "source": "builtin" if name in self.builtin_names else "imported",
+                    **self._provenance(name),
                 }
             )
         return sorted(out, key=lambda d: (d["source"] != "builtin", d["label"].lower()))
@@ -445,7 +574,8 @@ class DatasetManager:
                     "missing": missing,
                 }
             )
-        return {"id": dataset_id, "label": self._label_for(dataset_id), "n": n, "variables": variables}
+        return {"id": dataset_id, "label": self._label_for(dataset_id), "n": n,
+                "variables": variables, **self._provenance(dataset_id)}
 
     def sql_functions(self, query: str = "", limit: int = 1500) -> dict:
         """Return a curated, searchable list of scalar / aggregate / window
@@ -486,7 +616,9 @@ class DatasetManager:
         """
         self._validate_id(dataset_id)
         if dataset_id in self.builtin_names:
-            csv_file = self.legacy_dir / f"{dataset_id}.csv"
+            csv_file = EMBEDDED_DATASETS_DIR / f"{dataset_id}.csv"
+            if not csv_file.exists():
+                csv_file = self.legacy_dir / f"{dataset_id}.csv"
             if not csv_file.exists():
                 raise ValueError(f"Original CSV not found for builtin '{dataset_id}'")
             self.conn.execute(
@@ -508,7 +640,7 @@ class DatasetManager:
             self.conn.execute(
                 f'CREATE OR REPLACE TABLE "{dataset_id}" AS SELECT * FROM "{snap}"'
             )
-        self._sync_var_metadata(dataset_id)
+        self._sync_var_metadata(dataset_id, (self._registry.get(dataset_id) or {}).get("variables"))
         self._log_op(dataset_id, "reset", "RESET DATASET TO ORIGINAL STATE.")
         self._bump_version(dataset_id)
         return self.meta(dataset_id)

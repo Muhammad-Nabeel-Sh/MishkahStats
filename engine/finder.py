@@ -858,6 +858,22 @@ def categorize_registry(registry: dict) -> list[dict]:
         "r_mixed_diagnostics": "Diagnostics",
         "r_missing_patterns": "Missing Data",
         "r_multiple_imputation": "Missing Data",
+        # ── Psychometrics / SEM / IRT (R-backed) ──
+        "r_efa": "Factor Analysis",
+        "r_reliability": "Reliability",
+        "r_item_analysis": "Reliability",
+        "r_cfa": "SEM / CFA",
+        "r_sem": "SEM / CFA",
+        "r_growth": "SEM / CFA",
+        "r_irt": "IRT",
+        "r_dif": "DIF",
+        # ── Causal Inference (R-backed) ──
+        "r_ps_match": "Matching & Weighting",
+        "r_ps_weight": "Matching & Weighting",
+        "r_aipw": "Doubly-Robust",
+        "r_mediation": "Mediation",
+        "r_did": "Difference-in-Differences",
+        "r_dag": "DAG",
     }
 
     # Workflow order + sub-category order within each group.
@@ -903,6 +919,13 @@ def categorize_registry(registry: dict) -> list[dict]:
         ("Mixed Models", [
             "Linear Mixed", "Generalized Mixed", "Repeated Measures", "GEE",
             "Ordinal", "Estimated Marginal Means", "Diagnostics", "Missing Data",
+        ]),
+        ("Psychometrics", [
+            "Factor Analysis", "Reliability", "SEM / CFA", "IRT", "DIF",
+        ]),
+        ("Causal Inference", [
+            "Matching & Weighting", "Doubly-Robust", "Mediation",
+            "Difference-in-Differences", "DAG",
         ]),
         ("Advanced / Specialized", [
             "Survival Analysis", "Post-hoc Tests", "Time Series",

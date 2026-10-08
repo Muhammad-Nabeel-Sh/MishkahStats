@@ -15,6 +15,8 @@ export type Page =
   | "graph_explorer"
   | "meta_analysis"
   | "mixed_models"
+  | "psychometrics"
+  | "causal_inference"
   | "reporting"
   | "tabulation";
 
