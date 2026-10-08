@@ -20,6 +20,9 @@
     "Agreement / Reliability",
     "Trend / Time Series",
     "Equivalence / Non-inferiority",
+    "Causal Inference",
+    "Multilevel / Longitudinal",
+    "Missing Data",
   ];
   const DV_OPTIONS = [
     "Binary/Dichotomous",
@@ -81,6 +84,12 @@
 
   function conditional(): ConditionalOption[] | null {
     return matchResult?.conditional?.options ?? null;
+  }
+
+  // Matches may be legacy definition names or registry test ids (R-backed
+  // analyses); resolve the latter to their display titles.
+  function labelFor(idOrName: string): string {
+    return catalog?.registry_titles?.[idOrName] ?? idOrName;
   }
 
   async function find() {
@@ -314,7 +323,7 @@
         <div class="result-list">
           {#each shownTests as t (t)}
             <button class="secondary result-btn" onclick={() => openDetail(t)}>
-              ▶ {t}
+              ▶ {labelFor(t)}
             </button>
           {/each}
         </div>

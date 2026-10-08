@@ -199,7 +199,7 @@ for (.domain_file in .domain_files()) {
     "rpact", "gsDesign", "Superpower", "simr", "pmsampsize",
     "clusterPower", "WebPower", "powerSurvEpi", "samplesizeCMH",
     "gtsummary", "gt", "flextable", "officer",
-    "rmarkdown", "knitr", "patchwork", "ggpubr", "broom",
+    "rmarkdown", "knitr", "patchwork", "ggpubr", "broom", "broom.helpers",
     "lmerTest", "pbkrtest", "car", "mmrm",
     "marginaleffects", "effectsize", "interactions",
     "psych", "lavaan", "semTools", "mirt", "ltm", "eRm",

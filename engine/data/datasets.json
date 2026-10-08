@@ -13,7 +13,7 @@
       "source_url": "https://wviechtb.github.io/metadat/reference/dat.bcg.html",
       "license": "GPL-2/3 (metadat)",
       "citation": "Colditz GA, Brewer TF, Berkey CS, et al. JAMA. 1994;271(9):698-702.",
-      "recommended_for": ["r_meta_pool"],
+      "recommended_for": [],
       "variables": {
         "ai": {"label": "TB positive (vaccinated)", "measure": "scale"},
         "bi": {"label": "TB negative (vaccinated)", "measure": "scale"},
@@ -34,7 +34,7 @@
       "source_url": "https://wviechtb.github.io/metadat/",
       "license": "GPL-2/3 (metadat)",
       "citation": "Yusuf S, Peto R, Lewis J, Collins R, Sleight P. Prog Cardiovasc Dis. 1985;27(5):335-371.",
-      "recommended_for": ["r_meta_pool"]
+      "recommended_for": []
     },
     {
       "id": "lung",

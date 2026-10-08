@@ -54,8 +54,8 @@
         ],
       },
       {
-        heading: "Evidence Synthesis",
-        items: [{ id: "meta_analysis", label: "Meta-Analysis" }],
+        heading: "Meta-Analysis",
+        items: [{ id: "meta_analysis", label: "Overview" }],
       },
       {
         heading: "Reporting",

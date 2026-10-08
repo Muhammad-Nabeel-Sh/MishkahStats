@@ -73,6 +73,23 @@ def test_registry_endpoints(client):
     assert m.status_code == 200 and "matches" in m.json()
 
 
+def test_finder_recommends_r_backed_tests(client):
+    cases = {
+        "Causal Inference": "r_ps_match",
+        "Multilevel / Longitudinal": "r_linear_mixed",
+        "Missing Data": "r_missing_patterns",
+        "Structure Discovery": "r_efa",
+    }
+    for objective, expected in cases.items():
+        body = client.post("/api/finder/match", json={"objective": objective}).json()
+        found = set(body.get("matches", []))
+        cond = body.get("conditional")
+        if cond:
+            for opt in cond.get("options", []):
+                found.update(opt.get("tests", []))
+        assert expected in found, (objective, body)
+
+
 def test_calculators_externality_convert(client):
     r = client.post(
         "/api/calculators/effect-size-convert",

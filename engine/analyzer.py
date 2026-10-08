@@ -2930,7 +2930,6 @@ TEST_REGISTRY = {
 
 def _register_r_tests() -> None:
     from r_runner import make_r_test
-    import meta_methods as _meta_methods
     import survival_methods as _survival_methods
 
     def _role(name, label, required=True):
@@ -2975,51 +2974,6 @@ def _register_r_tests() -> None:
                 builder=builder,
             ),
         }
-
-    # ── meta-analysis (demonstrator for the R1 adapter) ──
-    TEST_REGISTRY["r_meta_pool"] = {
-        "name": "Meta-Analysis: Pooled Effect (R)",
-        "category": "Evidence Synthesis",
-        "group": "Evidence Synthesis",
-        "kind": "r",
-        "spec": {
-            "roles": [
-                {"name": "label", "label": "Study label", "kind": "variable", "required": False},
-                {"name": "effect", "label": "Effect (ratio)", "kind": "variable"},
-                {"name": "ci_low", "label": "CI lower", "kind": "variable"},
-                {"name": "ci_high", "label": "CI upper", "kind": "variable"},
-            ],
-            "levels": [],
-            "options": [
-                {"name": "measure", "label": "Measure", "kind": "select", "default": "OR",
-                 "options": [
-                     {"value": "OR", "label": "Odds ratio"},
-                     {"value": "RR", "label": "Risk ratio"},
-                     {"value": "HR", "label": "Hazard ratio"},
-                 ]},
-                {"name": "model", "label": "Model", "kind": "select", "default": "random",
-                 "options": [
-                     {"value": "random", "label": "Random effects"},
-                     {"value": "fixed", "label": "Fixed effect"},
-                 ]},
-                {"name": "method", "label": "Estimator", "kind": "select", "default": "REML",
-                 "options": [
-                     {"value": "REML", "label": "Restricted ML"},
-                     {"value": "DL", "label": "DerSimonian-Laird"},
-                     {"value": "PM", "label": "Paule-Mandel"},
-                     {"value": "SJ", "label": "Sidik-Jonkman"},
-                 ]},
-                {"name": "level", "label": "Confidence level", "kind": "number", "default": 95,
-                 "min": 50, "max": 99.9, "step": 0.1},
-            ],
-        },
-        "run": make_r_test(
-            "pool",
-            roles=["label", "effect", "ci_low", "ci_high"],
-            options=["measure", "model", "method", "level"],
-            builder=lambda action, r, params: _meta_methods.assemble(action, r, params),
-        ),
-    }
 
     # ── survival analysis (Phase R2) ──
     SURV = "Advanced / Specialized"

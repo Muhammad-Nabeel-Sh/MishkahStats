@@ -3,6 +3,7 @@
   import { getFinderCatalog } from "../api";
   import { currentPage, pendingTestId, catalogSearch } from "../stores";
   import type { FinderCatalog, FinderDefinition } from "../types";
+  import { CATALOG_COLORS as COLORS, CARD_ORDER } from "../sectionColors";
   import RichText from "./RichText.svelte";
 
   let catalog = $state<FinderCatalog | null>(null);
@@ -45,92 +46,7 @@
     expanded[main] = !expanded[main];
   }
 
-  /* ---- section colors: same palette as AnalyzePage ---- */
-  const SECTION_COLORS: Record<
-    string,
-    { accent: string; bg: string; border: string }
-  > = {
-    "Data Preparation": {
-      accent: "#14b8a6",
-      bg: "rgba(20,184,166,0.06)",
-      border: "rgba(20,184,166,0.25)",
-    },
-    "Explore & Describe": {
-      accent: "#22c55e",
-      bg: "rgba(34,197,94,0.06)",
-      border: "rgba(34,197,94,0.25)",
-    },
-    "Assumptions & Diagnostics": {
-      accent: "#f59e0b",
-      bg: "rgba(245,158,11,0.06)",
-      border: "rgba(245,158,11,0.25)",
-    },
-    "Compare Groups": {
-      accent: "#3b82f6",
-      bg: "rgba(59,130,246,0.06)",
-      border: "rgba(59,130,246,0.25)",
-    },
-    "Association & Regression": {
-      accent: "#10b981",
-      bg: "rgba(16,185,129,0.06)",
-      border: "rgba(16,185,129,0.25)",
-    },
-    "Reliability & Agreement": {
-      accent: "#f43f5e",
-      bg: "rgba(244,63,94,0.06)",
-      border: "rgba(244,63,94,0.25)",
-    },
-    "Prediction & Accuracy": {
-      accent: "#f97316",
-      bg: "rgba(249,115,22,0.06)",
-      border: "rgba(249,115,22,0.25)",
-    },
-    "Advanced / Specialized": {
-      accent: "#6366f1",
-      bg: "rgba(99,102,241,0.06)",
-      border: "rgba(99,102,241,0.25)",
-    },
-    "Dimension Reduction": {
-      accent: "#0ea5e9",
-      bg: "rgba(14,165,233,0.06)",
-      border: "rgba(14,165,233,0.25)",
-    },
-  };
-
-  /* legacy compare-group cards share the Compare Groups color */
-  const LEGACY_COLORS: Record<
-    string,
-    { accent: string; bg: string; border: string }
-  > = {
-    "One-sample": SECTION_COLORS["Compare Groups"],
-    "Two-sample (Independent)": SECTION_COLORS["Compare Groups"],
-    "Two-sample (Dependent/Paired)": SECTION_COLORS["Compare Groups"],
-    "Multi-sample (Independent)": SECTION_COLORS["Compare Groups"],
-    "Multi-sample (Dependent/Paired)": SECTION_COLORS["Compare Groups"],
-    "Other Tests": {
-      accent: "#888",
-      bg: "rgba(136,136,136,0.06)",
-      border: "rgba(136,136,136,0.25)",
-    },
-  };
-
-  const COLORS = { ...SECTION_COLORS, ...LEGACY_COLORS };
-
-  /* Card display order (workflow stage). */
-  const CARD_ORDER: Record<string, number> = {
-    "Assumptions & Diagnostics": 3,
-    "One-sample": 41,
-    "Two-sample (Independent)": 42,
-    "Two-sample (Dependent/Paired)": 43,
-    "Multi-sample (Independent)": 44,
-    "Multi-sample (Dependent/Paired)": 45,
-    "Association & Regression": 5,
-    "Reliability & Agreement": 6,
-    "Prediction & Accuracy": 7,
-    "Advanced / Specialized": 8,
-    "Dimension Reduction": 9,
-    "Other Tests": 90,
-  };
+  /* ---- section colors/order come from the shared module (sectionColors.ts) ---- */
 
   interface TestItem {
     label: string;
@@ -203,6 +119,9 @@
     "discriminant_analysis",
   ]);
 
+  /* Whole sections hidden from the catalog (owned by a dedicated tab). */
+  const SECTION_SKIP = new Set(["Reporting"]);
+
   const sections = $derived.by(() => {
     const map = new Map<
       string,
@@ -236,6 +155,7 @@
 
     /* 1. Registry tests (workflow structure), minus copies of legacy defs. */
     for (const c of catalog.registry_categories ?? []) {
+      if (SECTION_SKIP.has(c.main)) continue;
       push(
         c.main,
         c.sub,
@@ -252,6 +172,7 @@
     for (const c of catalog.categories ?? []) {
       const merged = MAIN_MERGE[c.main];
       const targetMain = merged ?? c.main;
+      if (SECTION_SKIP.has(targetMain)) continue;
       for (const name of c.tests) {
         const redirect = DEF_REDIRECT[name];
         if (redirect) {

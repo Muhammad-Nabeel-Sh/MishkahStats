@@ -15,6 +15,7 @@
   import type { DatasetInfo, TestInfo } from "../types";
   import GenericDialog from "./dialogs/GenericDialog.svelte";
   import { trapFocus } from "../focus-trap";
+  import { STEP_NUM, sectionColor } from "../sectionColors";
 
   let tests = $state<TestInfo[]>([]);
   let groups = $state<{ main: string; sub: string | null; tests: string[] }[]>(
@@ -274,116 +275,7 @@
     expanded[main] = !expanded[main];
   }
 
-  /* ---- workflow section colors ---- */
-  const SECTION_COLORS: Record<
-    string,
-    { accent: string; bg: string; border: string; tag: string }
-  > = {
-    "Data Preparation": {
-      accent: "#14b8a6",
-      bg: "rgba(20,184,166,0.06)",
-      border: "rgba(20,184,166,0.25)",
-      tag: "teal",
-    },
-    "Explore & Describe": {
-      accent: "#22c55e",
-      bg: "rgba(34,197,94,0.06)",
-      border: "rgba(34,197,94,0.25)",
-      tag: "green",
-    },
-    "Tabulation": {
-      accent: "#0891b2",
-      bg: "rgba(8,145,178,0.06)",
-      border: "rgba(8,145,178,0.25)",
-      tag: "cyan",
-    },
-    "Assumptions & Diagnostics": {
-      accent: "#f59e0b",
-      bg: "rgba(245,158,11,0.06)",
-      border: "rgba(245,158,11,0.25)",
-      tag: "amber",
-    },
-    "Compare Groups": {
-      accent: "#3b82f6",
-      bg: "rgba(59,130,246,0.06)",
-      border: "rgba(59,130,246,0.25)",
-      tag: "blue",
-    },
-    "Association & Regression": {
-      accent: "#10b981",
-      bg: "rgba(16,185,129,0.06)",
-      border: "rgba(16,185,129,0.25)",
-      tag: "emerald",
-    },
-    "Reliability & Agreement": {
-      accent: "#f43f5e",
-      bg: "rgba(244,63,94,0.06)",
-      border: "rgba(244,63,94,0.25)",
-      tag: "rose",
-    },
-    "Prediction & Accuracy": {
-      accent: "#f97316",
-      bg: "rgba(249,115,22,0.06)",
-      border: "rgba(249,115,22,0.25)",
-      tag: "orange",
-    },
-    "Evidence Synthesis": {
-      accent: "#a855f7",
-      bg: "rgba(168,85,247,0.06)",
-      border: "rgba(168,85,247,0.25)",
-      tag: "purple",
-    },
-    "Reporting": {
-      accent: "#0d9488",
-      bg: "rgba(13,148,136,0.06)",
-      border: "rgba(13,148,136,0.25)",
-      tag: "teal",
-    },
-    "Mixed Models": {
-      accent: "#7c3aed",
-      bg: "rgba(124,58,237,0.06)",
-      border: "rgba(124,58,237,0.25)",
-      tag: "violet",
-    },
-    "Psychometrics": {
-      accent: "#d946ef",
-      bg: "rgba(217,70,239,0.06)",
-      border: "rgba(217,70,239,0.25)",
-      tag: "fuchsia",
-    },
-    "Causal Inference": {
-      accent: "#0ea5e9",
-      bg: "rgba(14,165,233,0.06)",
-      border: "rgba(14,165,233,0.25)",
-      tag: "sky",
-    },
-    "Advanced / Specialized": {
-      accent: "#6366f1",
-      bg: "rgba(99,102,241,0.06)",
-      border: "rgba(99,102,241,0.25)",
-      tag: "indigo",
-    },
-    "Dimension Reduction": {
-      accent: "#0ea5e9",
-      bg: "rgba(14,165,233,0.06)",
-      border: "rgba(14,165,233,0.25)",
-      tag: "sky",
-    },
-  };
-
-  /* step numbers */
-  const STEP_NUM: Record<string, number> = {
-    "Data Preparation": 1,
-    "Explore & Describe": 2,
-    "Assumptions & Diagnostics": 3,
-    "Compare Groups": 4,
-    "Association & Regression": 5,
-    "Reliability & Agreement": 6,
-    "Prediction & Accuracy": 7,
-    "Advanced / Specialized": 8,
-    "Dimension Reduction": 9,
-  };
-
+  /* ---- workflow section colors (shared with the Test Catalog) ---- */
   /* stub descriptions */
   const STUB_DESC: Record<string, string> = {};
 
@@ -448,12 +340,7 @@
 
 <div class="workflow">
   {#each [...sections.entries()] as [main, sec]}
-    {@const colors = SECTION_COLORS[main] ?? {
-      accent: "#888",
-      bg: "rgba(136,136,136,0.06)",
-      border: "rgba(136,136,136,0.25)",
-      tag: "",
-    }}
+    {@const colors = sectionColor(main)}
     {@const step = STEP_NUM[main] ?? 0}
     {@const isStub = sec.totalCount === 0}
     {@const isExpanded = searchQuery.trim() ? true : (expanded[main] ?? false)}

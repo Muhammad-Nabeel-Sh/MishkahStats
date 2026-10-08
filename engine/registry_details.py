@@ -1338,3 +1338,10 @@ REGISTRY_DETAILS: dict[str, dict] = {
         "realworld_apps": "Clinical measurement, imaging, psychology, laboratory medicine, manufacturing (MSA).",
     },
 }
+
+# R-backed analyses (Reporting, Mixed Models, Psychometrics, Causal Inference).
+# Kept in a sibling module for readability and merged here so
+# `REGISTRY_DETAILS` remains the single source of truth for the catalog/finder.
+from registry_details_r import R_REGISTRY_DETAILS  # noqa: E402
+
+REGISTRY_DETAILS.update(R_REGISTRY_DETAILS)

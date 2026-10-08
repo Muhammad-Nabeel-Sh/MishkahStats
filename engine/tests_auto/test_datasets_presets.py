@@ -73,7 +73,6 @@ def test_meta_exposes_provenance(manager):
 
 def test_recommended_dataset_mapping(manager):
     expected = {
-        "r_meta_pool": "bcg_meta",
         "r_linear_mixed": "sleepstudy",
         "r_gee": "dietox",
         "r_mmrm": "mmrm_trial",

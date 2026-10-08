@@ -254,6 +254,22 @@ meta Phase 4/5 (NMA/DTA/RoB) running in parallel.
   preset added. Packages pinned in `engine/r/manifest.json`; bundle rebuilt.
 - [ ] Phase R7 — power & adaptive trial design.
 
+### Catalog & Finder coverage (all phases)
+
+The 31 R-backed analyses now have full detail entries
+(`engine/registry_details_r.py`, merged into `REGISTRY_DETAILS`), so they render
+in the **Test Catalog** with the same layout as the comparative/diagnostic
+tests; the six Reporting tables are catalog-only and their section is hidden.
+Colors/order are centralised in `frontend/src/lib/sectionColors.ts` (distinct
+accent per category; used by both Analyze and the Catalog) and the workflow
+steps are numbered 1–14. The **Finder** gained three objectives — *Causal
+Inference*, *Multilevel / Longitudinal*, *Missing Data* — whose conditional
+options are **tailored to the wizard answers** (e.g. ordinal/MRRM/GLMM offered
+only for the relevant outcome and design; DiD only for pre/post designs), and
+`find_matching_tests` also matches the R analyses' registry-detail criteria.
+Meta-analysis is intentionally absent from the Catalog/Finder — it lives in its
+own **Meta-Analysis** tab.
+
 ### R2 test ids
 
 Survival (`Advanced / Specialized → Survival Analysis`): `r_cox_assumptions`,

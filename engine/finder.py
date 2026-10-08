@@ -139,7 +139,15 @@ def matches_rule(user_input: dict, rule: dict) -> bool:
 
 
 def find_matching_tests(user_input: dict) -> list[str]:
-    return [r["name"] for r in _load_definitions() if matches_rule(user_input, r)]
+    matches = [r["name"] for r in _load_definitions() if matches_rule(user_input, r)]
+    # R-backed analyses carry finder criteria on their registry-detail entry.
+    # Return the test id (the frontend resolves labels via registry_titles).
+    for test_id, detail in REGISTRY_DETAILS.items():
+        if "objective" not in detail:
+            continue
+        if matches_rule(user_input, detail):
+            matches.append(test_id)
+    return matches
 
 
 def get_conditional(user_input: dict):
@@ -150,6 +158,86 @@ def get_conditional(user_input: dict):
     groups = user_input.get("groups")
     relation = user_input.get("relation")
     dist = user_input.get("distribution")
+
+    # ── R-backed domains (Mixed / Psychometrics / Causal / Missing Data) ──
+    # These are tailored to the answer set collected by the wizard (dv / iv /
+    # groups / relation / distribution) rather than listing every R test.
+    if obj == "Multilevel / Longitudinal":
+        options: dict[str, list[str]] = {}
+        repeated = relation == "Dependent" and groups in ("2", "More than 2")
+        if repeated:
+            options["Repeated-measures MMRM (continuous outcome)"] = ["r_mmrm"]
+        if dv in ("Continuous", None):
+            options["Linear mixed model (continuous outcome)"] = ["r_linear_mixed"]
+        if dv == "Binary/Dichotomous":
+            options["Generalized linear mixed model (binary outcome)"] = ["r_glmm"]
+        if dv == "Count":
+            options["Generalized linear mixed model (count/rate outcome)"] = ["r_glmm"]
+        if dv == "Ordinal":
+            options["Ordinal mixed model (cumulative link)"] = ["r_ordinal_mixed"]
+        options["GEE — population-average effects"] = ["r_gee"]
+        if iv == "Categorical":
+            options["Estimated marginal means / pairwise contrasts"] = ["r_emmeans_compare"]
+        if iv in ("Continuous", "Multiple Continuous"):
+            options["Simple slopes (interaction follow-up)"] = ["r_mixed_slopes"]
+        options["Mixed-model diagnostics (residuals, VIF, singularity)"] = [
+            "r_mixed_diagnostics"]
+        return ("Which multilevel model fits your design?", options)
+
+    if obj == "Missing Data":
+        options = {"Describe missing-data patterns (MCAR test, upset plot)": [
+            "r_missing_patterns"]}
+        if relation == "Dependent":
+            options["Multiple imputation + pooled mixed model"] = ["r_multiple_imputation"]
+        else:
+            options["Multiple imputation with pooled estimates"] = ["r_multiple_imputation"]
+        return ("What is your missing-data goal?", options)
+
+    if obj == "Causal Inference":
+        options = {
+            "Propensity-score matching (ATT)": ["r_ps_match"],
+            "Propensity-score weighting / overlap weights": ["r_ps_weight"],
+            "Doubly-robust AIPW": ["r_aipw"],
+        }
+        if relation == "Dependent" and groups in ("2", "More than 2"):
+            options["Difference-in-differences (pre/post design)"] = ["r_did"]
+        if iv in ("Continuous", "Multiple Continuous"):
+            options["Causal mediation (natural indirect effect)"] = ["r_mediation"]
+        options["DAG — minimal sufficient adjustment set"] = ["r_dag"]
+        return ("Which causal-inference method?", options)
+
+    if obj == "Structure Discovery" and dv == "Binary/Dichotomous":
+        return (
+            "What is your goal?",
+            {
+                "IRT (item response theory: difficulty/discrimination)": ["r_irt"],
+                "DIF (differential item functioning across groups)": ["r_dif"],
+            },
+        )
+
+    if obj == "Structure Discovery":
+        return (
+            "What is your goal?",
+            {
+                "Exploratory factor analysis": ["r_efa", "Factor Analysis"],
+                "Confirmatory factor analysis": ["r_cfa"],
+                "Structural equation model (mediation/latent paths)": ["r_sem"],
+                "Latent growth curve": ["r_growth"],
+                "Scale reliability (McDonald's ω / Cronbach's α)": ["r_reliability"],
+                "Item analysis (item-total, α-if-deleted)": ["r_item_analysis"],
+                "Principal component analysis": ["PCA"],
+                "Cluster analysis": ["Cluster Analysis"],
+            },
+        )
+
+    if obj == "Agreement / Reliability" and iv == "Multiple Continuous":
+        return (
+            "What is your goal?",
+            {
+                "Reliability (McDonald's ω / Cronbach's α)": ["r_reliability"],
+                "Item analysis (item-total, α-if-deleted)": ["r_item_analysis"],
+            },
+        )
 
     # 1 — One-sample parametric: σ known → z-test, σ unknown → t-test
     if (obj == "Comparison" and groups == "1" and iv == "None"
@@ -821,8 +909,6 @@ def categorize_registry(registry: dict) -> list[dict]:
         "permutation_test": "Non-parametric",
         "parametric_survival": "Survival Analysis",
         "intra_rater_reliability": "Reliability",
-        # ── Evidence Synthesis (R-backed) ──
-        "r_meta_pool": "Meta-Analysis",
         # ── Survival Analysis (R-backed) ──
         "r_cox_assumptions": "Survival Analysis",
         "r_cox_time_varying": "Survival Analysis",
@@ -910,12 +996,6 @@ def categorize_registry(registry: dict) -> list[dict]:
         ("Prediction & Accuracy", [
             "Classification Metrics", "ROC Analysis", "Clinical Prediction Models",
         ]),
-        ("Evidence Synthesis", [
-            "Meta-Analysis",
-        ]),
-        ("Reporting", [
-            "Descriptive Tables", "Model Tables", "Survival Tables",
-        ]),
         ("Mixed Models", [
             "Linear Mixed", "Generalized Mixed", "Repeated Measures", "GEE",
             "Ordinal", "Estimated Marginal Means", "Diagnostics", "Missing Data",
@@ -927,11 +1007,14 @@ def categorize_registry(registry: dict) -> list[dict]:
             "Matching & Weighting", "Doubly-Robust", "Mediation",
             "Difference-in-Differences", "DAG",
         ]),
-        ("Advanced / Specialized", [
-            "Survival Analysis", "Post-hoc Tests", "Time Series",
+        ("Reporting", [
+            "Descriptive Tables", "Model Tables", "Survival Tables",
         ]),
         ("Dimension Reduction", [
             "Factor Analysis",
+        ]),
+        ("Advanced / Specialized", [
+            "Survival Analysis", "Post-hoc Tests", "Time Series",
         ]),
     ]
 

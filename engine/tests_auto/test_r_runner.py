@@ -64,19 +64,16 @@ def test_make_r_test_reports_runtime_error(monkeypatch):
 
 # ── registry / endpoint wiring ──────────────────────────────────────────────
 
-def test_registry_includes_r_meta_pool(client):
-    tests = client.get("/api/tests").json()
-    ids = {t["id"]: t for t in tests}
-    assert "r_meta_pool" in ids
-    assert ids["r_meta_pool"]["kind"] == "r"
+def test_registry_excludes_r_meta_pool(client):
+    ids = {t["id"] for t in client.get("/api/tests").json()}
+    # Meta-analysis has its own tab and is not a catalog/workflow test.
+    assert "r_meta_pool" not in ids
 
 
-def test_grouped_workflow_has_evidence_synthesis(client):
+def test_grouped_workflow_excludes_evidence_synthesis(client):
     grouped = client.get("/api/tests/grouped").json()
     mains = {g["main"] for g in grouped}
-    assert "Evidence Synthesis" in mains
-    ev = [g for g in grouped if g["main"] == "Evidence Synthesis"]
-    assert any("r_meta_pool" in (g["tests"] or []) for g in ev)
+    assert "Evidence Synthesis" not in mains
 
 
 def test_r_actions_endpoint_ok(client):
@@ -118,41 +115,6 @@ def test_generic_r_compute(client):  # pragma: no cover - requires R
     )
     assert r.status_code == 200, r.text
     assert r.json()["result"]["k"] == 3
-
-
-@pytest.mark.skipif(not _r_available(), reason="R runtime not available")
-def test_analyze_r_backed_test(client):  # pragma: no cover - requires R
-    csv = "label,effect,ci_low,ci_high\nA,1.2,1.0,1.4\nB,0.9,0.7,1.1\nC,1.4,1.1,1.8\nD,1.0,0.85,1.2\n"
-    imp = client.post(
-        "/api/datasets/import",
-        files={"file": ("meta.csv", csv, "text/csv")},
-    )
-    assert imp.status_code == 200, imp.text
-    dataset_id = imp.json()["id"]
-    try:
-        r = client.post(
-            "/api/analyze",
-            json={
-                "test_id": "r_meta_pool",
-                "dataset_id": dataset_id,
-                "params": {
-                    "label": "label",
-                    "effect": "effect",
-                    "ci_low": "ci_low",
-                    "ci_high": "ci_high",
-                    "measure": "OR",
-                    "model": "random",
-                    "method": "REML",
-                    "level": 95,
-                },
-            },
-        )
-        assert r.status_code == 200, r.text
-        body = r.json()
-        assert body["blocks"], body
-        assert any(b["type"] == "figure" for b in body["blocks"])
-    finally:
-        client.delete(f"/api/datasets/{dataset_id}")
 
 
 # ── Phase R2: survival + clinical prediction ────────────────────────────────

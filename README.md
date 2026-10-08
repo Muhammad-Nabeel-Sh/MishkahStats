@@ -108,7 +108,7 @@ The sidebar is organized into five groups:
 |---|---|
 | **Tabulation** | Frequency tables, crosstabs, descriptive statistics, correlation matrices, pivot tables, conditional probability, Bayes' theorem, and educational exploration widgets |
 
-### Evidence Synthesis
+### Meta-Analysis
 | Page | Description |
 |---|---|
 | **Meta-Analysis** | R-backed meta-analysis (`metafor`): 8 input modes, fixed/random models, DL/REML/PM/SJ/MH/Peto estimators, Knapp–Hartung, forest & funnel plots, heterogeneity, subgroup, meta-regression, publication bias (Egger/Begg/trim-fill), sensitivity (leave-one-out/cumulative), trial sequential analysis, and reproducible R script export |
@@ -485,21 +485,29 @@ into the shared result contract.
 R-backed analyses are registered in `engine/analyzer.py::TEST_REGISTRY` with
 `"kind": "r"` and a `run` from `r_runner.make_r_test(...)`, then mapped in
 `engine/finder.py` so they appear in the Analyze workflow and Finder alongside
-the Python tests. Current R-backed analyses: meta-analysis (`r_meta_pool` under
-**Evidence Synthesis**), survival (`r_cox_assumptions`, `r_cox_time_varying`,
-`r_cox_frailty`, `r_finegray`, `r_cause_specific`, `r_rmst`, `r_aft`, `r_tdroc`,
-`r_survival_curves`), and clinical prediction (`r_prediction_validate`,
-`r_prediction_calibration`, `r_decision_curve`, `r_penalized_cox`,
-`r_roc_compare`), and reporting (`r_summary_table`, `r_cross_table`,
-`r_continuous_table`, `r_univariate_regression`, `r_regression_table`,
-`r_survival_table`), and mixed/missing-data (`r_linear_mixed`, `r_glmm`,
-`r_mmrm`, `r_gee`, `r_ordinal_mixed`, `r_emmeans_compare`, `r_mixed_slopes`,
-`r_mixed_influence`, `r_mixed_diagnostics`, `r_missing_patterns`,
-`r_multiple_imputation`), psychometrics/SEM/IRT (`r_efa`, `r_reliability`,
-`r_item_analysis`, `r_cfa`, `r_sem`, `r_growth`, `r_irt`, `r_dif`), and causal
-inference (`r_ps_match`, `r_ps_weight`, `r_aipw`, `r_mediation`, `r_did`,
-`r_dag`). Adding a new domain is: one `engine/r_scripts/<domain>.R` file, one
-wrapper, one registry entry, one `_SUB`/`_WORKFLOW` row.
+the Python tests. Current R-backed analyses: survival (`r_cox_assumptions`,
+`r_cox_time_varying`, `r_cox_frailty`, `r_finegray`, `r_cause_specific`, `r_rmst`,
+`r_aft`, `r_tdroc`, `r_survival_curves`), and clinical prediction
+(`r_prediction_validate`, `r_prediction_calibration`, `r_decision_curve`,
+`r_penalized_cox`, `r_roc_compare`), and reporting (`r_summary_table`,
+`r_cross_table`, `r_continuous_table`, `r_univariate_regression`,
+`r_regression_table`, `r_survival_table`), and mixed/missing-data
+(`r_linear_mixed`, `r_glmm`, `r_mmrm`, `r_gee`, `r_ordinal_mixed`,
+`r_emmeans_compare`, `r_mixed_slopes`, `r_mixed_influence`,
+`r_mixed_diagnostics`, `r_missing_patterns`, `r_multiple_imputation`),
+psychometrics/SEM/IRT (`r_efa`, `r_reliability`, `r_item_analysis`, `r_cfa`,
+`r_sem`, `r_growth`, `r_irt`, `r_dif`), and causal inference (`r_ps_match`,
+`r_ps_weight`, `r_aipw`, `r_mediation`, `r_did`, `r_dag`). Adding a new domain
+is: one `engine/r_scripts/<domain>.R` file, one wrapper, one registry entry, one
+`_SUB`/`_WORKFLOW` row. Meta-analysis is **not** a catalog test — it has its own
+**Meta-Analysis** tab; the six Reporting tables are catalog-only and their
+section is hidden in the Test Catalog.
+
+R-backed tests also appear in the **Test Catalog** with full explanations
+(`engine/registry_details_r.py`) and are reachable from the **Test Finder**
+(objectives: Causal Inference, Multilevel / Longitudinal, Missing Data, plus
+Structure Discovery / Agreement for psychometrics). Category colors are defined
+once in `frontend/src/lib/sectionColors.ts`.
 
 The bundled runtime lives in `engine/r/<platform>/` and is located via
 `STATISTICS_R_HOME` (set by the Tauri launcher, `desktop/src-tauri/src/lib.rs`).
