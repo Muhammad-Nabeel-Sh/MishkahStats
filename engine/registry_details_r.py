@@ -1061,7 +1061,7 @@ R_REGISTRY_DETAILS: dict[str, dict] = {
             "$\\alpha$ that would result if each item were deleted, to identify weak "
             "or redundant items."
         ),
-        "formula": "Item-total correlation $r_{j} = \\text{corr}(x_j, X_{(-j)})$; $\\alpha_{-j}$ if item $j$ is dropped.",
+        "formula": "Item-total correlation:\n\n$$ r_{j} = \\text{corr}(x_j, X_{(-j)}) $$\n\n$\\alpha_{-j}$ is Cronbach's $\\alpha$ with item $j$ removed.",
         "decision_rules": (
             "- Item-total correlation $< 0.30$: candidate for removal.\n"
             "- $\\alpha$ rising on deletion flags a poor item.\n"
@@ -1161,7 +1161,7 @@ R_REGISTRY_DETAILS: dict[str, dict] = {
             "response, GPCM or nominal — estimating item discrimination, difficulty "
             "(and guessing) plus limited-information fit."
         ),
-        "formula": "2PL: $P_i(\\theta) = \\dfrac{1}{1 + \\exp(-a_i(\\theta - b_i))}$.",
+        "formula": "2PL item response function:\n\n$$ P_i(\\theta) = \\dfrac{1}{1 + \\exp(-a_i(\\theta - b_i))} $$",
         "decision_rules": (
             "- $a_i$ = discrimination (higher = better); $b_i$ = difficulty location.\n"
             "- Check item and model fit (M2) and local dependence.\n"
@@ -1186,7 +1186,7 @@ R_REGISTRY_DETAILS: dict[str, dict] = {
             "after matching on ability, using the Mantel-Haenszel or logistic-regression "
             "procedures (`difR`). Flagged items indicate potential test bias."
         ),
-        "formula": "Mantel-Haenszel $\\alpha_{MH} = \\frac{\\sum a_i d_i / n_i}{\\sum b_i c_i / n_i}$.",
+        "formula": "Mantel-Haenszel common odds ratio:\n\n$$ \\alpha_{MH} = \\frac{\\sum_i a_i d_i / n_i}{\\sum_i b_i c_i / n_i} $$",
         "decision_rules": (
             "- $p < .05$ flags statistically significant DIF.\n"
             "- Interpret with an effect-size measure (e.g. MH delta).\n"
@@ -1214,7 +1214,7 @@ R_REGISTRY_DETAILS: dict[str, dict] = {
             "effect on the matched sample, with covariate-balance diagnostics "
             "(`cobalt`)."
         ),
-        "formula": "Propensity score $e(x) = P(T=1 \\mid X=x)$; ATT $= E[Y(1) - Y(0) \\mid T=1]$.",
+        "formula": "Propensity score:\n\n$$ e(x) = P(T=1 \\mid X=x) $$\n\nATT $= E[Y(1) - Y(0) \\mid T=1]$.",
         "decision_rules": (
             "- Aim for standardised mean differences $< 0.1$ after matching.\n"
             "- Define the estimand (ATT/ATE) up front.\n"
@@ -1239,7 +1239,7 @@ R_REGISTRY_DETAILS: dict[str, dict] = {
             "covariates are balanced between groups, then estimates a marginal "
             "treatment effect with robust standard errors."
         ),
-        "formula": "$w_i = \\frac{T_i}{e(x_i)} + \\frac{1 - T_i}{1 - e(x_i)}$ (ATE); stabilised and trimmed variants available.",
+        "formula": "ATE weights:\n\n$$ w_i = \\frac{T_i}{e(x_i)} + \\frac{1 - T_i}{1 - e(x_i)} $$\n\nStabilised and trimmed variants are also available.",
         "decision_rules": (
             "- Check balance (SMD $< 0.1$) and the effective sample size.\n"
             "- Stabilise / trim extreme weights to reduce variance.\n"
@@ -1289,7 +1289,7 @@ R_REGISTRY_DETAILS: dict[str, dict] = {
             "through the mediator) and the average direct effect (ADE), with bootstrap "
             "CIs (`mediation`)."
         ),
-        "formula": "Total = ACME + ADE; proportion mediated $= \\text{ACME}/\\text{Total}$.",
+        "formula": "Total effect $=$ ACME $+$ ADE, with proportion mediated\n\n$$ \\text{PM} = \\frac{\\text{ACME}}{\\text{Total}} $$",
         "decision_rules": (
             "- Use nonparametric bootstrap CIs for ACME/ADE.\n"
             "- Report the proportion mediated with caution when the total effect is small.\n"

@@ -898,7 +898,8 @@ REGISTRY_DETAILS: dict[str, dict] = {
             "improvement via skewness and the Shapiro-Wilk p-value before/after."
         ),
         "formula": (
-            "Box-Cox: $\\,y^{(\\lambda)} = \\dfrac{y^{\\lambda} - 1}{\\lambda}\\,(\\lambda\\neq 0)$, "
+            "Box-Cox transform:\n\n"
+            "$$ y^{(\\lambda)} = \\dfrac{y^{\\lambda} - 1}{\\lambda}\\quad(\\lambda\\neq 0) $$\n\n"
             "$y^{(0)} = \\ln y$; the optimal $\\lambda$ maximizes the normal log-likelihood. "
             "Yeo-Johnson extends this to non-positive values."
         ),
@@ -1056,7 +1057,8 @@ REGISTRY_DETAILS: dict[str, dict] = {
             "within-subjects change pattern differs across groups."
         ),
         "formula": (
-            "**Model**: $Y_{ijk} = \\mu + \\alpha_i + \\pi_{k(i)} + \\beta_j + (\\alpha\\beta)_{ij} + \\epsilon_{ijk}$\n\n"
+            "**Model**:\n\n"
+            "$$ Y_{ijk} = \\mu + \\alpha_i + \\pi_{k(i)} + \\beta_j + (\\alpha\\beta)_{ij} + \\epsilon_{ijk} $$\n\n"
             "where :orange[$\\alpha_i$] is the between factor, :orange[$\\beta_j$] is the within factor, "
             "and :orange[$(\\alpha\\beta)_{ij}$] is the interaction."
         ),
@@ -1135,9 +1137,10 @@ REGISTRY_DETAILS: dict[str, dict] = {
             "that are reliable — e.g., among patients with predicted 30% risk, ~30% experience the event."
         ),
         "formula": (
-            "**Calibration slope** from logistic regression: $\\text{logit}(P) = a + b \\cdot \\text{LP}$\n"
+            "**Calibration slope** from logistic regression:\n\n"
+            "$$ \\text{logit}(P) = a + b \\cdot \\text{LP} $$\n\n"
             "Ideal: :orange[$a = 0, b = 1$].\n\n"
-            "**Hosmer-Lemeshow**: $\\chi^2_{HL} = \\sum_{g=1}^{G} \\frac{(O_g - E_g)^2}{E_g(1 - E_g/n_g)}$"
+            "**Hosmer-Lemeshow**:\n\n$$ \\chi^2_{HL} = \\sum_{g=1}^{G} \\frac{(O_g - E_g)^2}{E_g(1 - E_g/n_g)} $$"
         ),
         "decision_rules": (
             "- Calibration slope = 1: perfect calibration.\n"
@@ -1163,8 +1166,8 @@ REGISTRY_DETAILS: dict[str, dict] = {
             "two closest. Ward's method minimizes within-cluster variance at each merge."
         ),
         "formula": (
-            "**Ward's linkage**: $\\Delta(A, B) = \\frac{|A| \\cdot |B|}{|A| + |B|} \\cdot \\| \\boldsymbol{\\mu}_A - \\boldsymbol{\\mu}_B \\|^2$\n\n"
-            "**Euclidean distance**: $d(\\mathbf{x}_i, \\mathbf{x}_j) = \\sqrt{\\sum_{k=1}^{p} (x_{ik} - x_{jk})^2}$"
+            "**Ward's linkage**:\n\n$$ \\Delta(A, B) = \\frac{|A| \\cdot |B|}{|A| + |B|} \\cdot \\| \\boldsymbol{\\mu}_A - \\boldsymbol{\\mu}_B \\|^2 $$\n\n"
+            "**Euclidean distance**:\n\n$$ d(\\mathbf{x}_i, \\mathbf{x}_j) = \\sqrt{\\sum_{k=1}^{p} (x_{ik} - x_{jk})^2} $$"
         ),
         "decision_rules": (
             "- Large jumps in dendrogram height indicate natural cluster boundaries.\n"
@@ -1189,7 +1192,7 @@ REGISTRY_DETAILS: dict[str, dict] = {
             "discriminant functions for classification."
         ),
         "formula": (
-            "**Discriminant function**: $\\mathbf{w} = \\mathbf{S}_W^{-1} (\\boldsymbol{\\mu}_1 - \\boldsymbol{\\mu}_2)$\n\n"
+            "**Discriminant function**:\n\n$$ \\mathbf{w} = \\mathbf{S}_W^{-1} (\\boldsymbol{\\mu}_1 - \\boldsymbol{\\mu}_2) $$\n\n"
             "**Classification**: assign $\\mathbf{x}$ to the group with the largest discriminant score."
         ),
         "decision_rules": (
@@ -1215,8 +1218,8 @@ REGISTRY_DETAILS: dict[str, dict] = {
             "and scatter resistant to up to 50% outliers."
         ),
         "formula": (
-            "**MCD estimator**: $\\hat{\\boldsymbol{\\mu}}_{MCD} = \\frac{1}{h} \\sum_{i \\in H} \\mathbf{x}_i$\n\n"
-            "**Outlier flag**: $(\\mathbf{x}_i - \\hat{\\boldsymbol{\\mu}}_{MCD})^T \\hat{\\boldsymbol{\\Sigma}}_{MCD}^{-1} (\\mathbf{x}_i - \\hat{\\boldsymbol{\\mu}}_{MCD}) > \\chi^2_{p, 1-\\alpha}$"
+            "**MCD estimator**:\n\n$$ \\hat{\\boldsymbol{\\mu}}_{MCD} = \\frac{1}{h} \\sum_{i \\in H} \\mathbf{x}_i $$\n\n"
+            "**Outlier flag**:\n\n$$ (\\mathbf{x}_i - \\hat{\\boldsymbol{\\mu}}_{MCD})^T \\hat{\\boldsymbol{\\Sigma}}_{MCD}^{-1} (\\mathbf{x}_i - \\hat{\\boldsymbol{\\mu}}_{MCD}) > \\chi^2_{p, 1-\\alpha} $$"
         ),
         "decision_rules": (
             "- Observations exceeding the chi-squared threshold are flagged as multivariate outliers.\n"
@@ -1240,7 +1243,7 @@ REGISTRY_DETAILS: dict[str, dict] = {
             "distribution as CI bounds — no distributional assumptions required."
         ),
         "formula": (
-            "**Percentile CI**: $[\\hat{\\theta}^{*}_{(\\alpha/2)}, \\hat{\\theta}^{*}_{(1-\\alpha)}]$\n\n"
+            "**Percentile CI**:\n\n$$ [\\hat{\\theta}^{*}_{(\\alpha/2)}, \\hat{\\theta}^{*}_{(1-\\alpha)}] $$\n\n"
             "**Procedure**: draw B bootstrap samples, compute statistic on each, take quantiles."
         ),
         "decision_rules": (
@@ -1291,11 +1294,11 @@ REGISTRY_DETAILS: dict[str, dict] = {
             "provide a fully specified hazard function for prediction at any time point."
         ),
         "formula": (
-            "**Weibull hazard**: $h(t) = \\lambda p t^{p-1}$\n"
+            "**Weibull hazard**:\n\n$$ h(t) = \\lambda p t^{p-1} $$\n\n"
             "- p = 1: exponential (constant hazard)\n"
             "- p > 1: increasing hazard\n"
             "- p < 1: decreasing hazard\n\n"
-            "**Survival**: $S(t) = \\exp(-\\lambda t^p)$"
+            "**Survival**:\n\n$$ S(t) = \\exp(-\\lambda t^p) $$"
         ),
         "decision_rules": (
             "- Compare parametric to Cox model; large discrepancies suggest misspecification.\n"
@@ -1320,8 +1323,8 @@ REGISTRY_DETAILS: dict[str, dict] = {
             "(limits of agreement), and (3) correlation (Pearson r or ICC)."
         ),
         "formula": (
-            "**Mean difference**: $\\bar{d} = \\frac{1}{n}\\sum(x_{i1} - x_{i2})$\n"
-            "**Limits of agreement**: $\\bar{d} \\pm 1.96 \\cdot s_d$"
+            "**Mean difference**:\n\n$$ \\bar{d} = \\frac{1}{n}\\sum(x_{i1} - x_{i2}) $$\n\n"
+            "**Limits of agreement**:\n\n$$ \\bar{d} \\pm 1.96 \\cdot s_d $$"
         ),
         "decision_rules": (
             "- Mean difference close to 0: no systematic bias.\n"

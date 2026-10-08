@@ -99,7 +99,7 @@
     const mod = e.ctrlKey || e.metaKey;
     if (mod && e.key.toLowerCase() === "s") {
       e.preventDefault();
-      applyStructure();
+      syncAll();
     } else if (mod && e.key.toLowerCase() === "z" && !e.shiftKey) {
       e.preventDefault();
       doUndo();
@@ -192,6 +192,17 @@
     }
   }
 
+  // Univer cell payloads can be primitives or `{ v, f }` objects (formula
+  // cells). Reduce to the plain value so DuckDB receives a bindable scalar.
+  function normalizeCell(val: unknown): string | number | boolean | null {
+    if (val === null || val === undefined) return null;
+    if (typeof val === "object") {
+      const o = val as { v?: unknown };
+      return (o.v ?? null) as string | number | boolean | null;
+    }
+    return val as string | number | boolean | null;
+  }
+
   function subscribeEdits() {
     disposers.push(
       univerAPI.addEvent(univerAPI.Event.SheetValueChanged, (params: any) => {
@@ -217,7 +228,7 @@
                 sheetRows = absRow + 1;
                 structural = true;
               }
-              values[absCol] = val as string | number | boolean | null;
+              values[absCol] = normalizeCell(val);
             }
             if (absRow < 1) {
               structural = true; // header edited → full sync (column rename)
@@ -413,6 +424,55 @@
       /* styling best-effort */
     }
   }
+
+  // Persist every cell in the loaded range. Used by Ctrl+S / "Sync" so formula
+  // results and any edits the change-event missed are written back reliably.
+  async function flushAllCells() {
+    const nRows = Math.max(sheetRows - 1, 0);
+    const nCols = Math.max(sheetCols, 1);
+    if (nRows === 0 || nRows > 20000) return;
+    const sheet = univerAPI.getActiveWorkbook().getActiveSheet();
+    const values = sheet.getRange(1, 0, nRows, nCols).getValues();
+    const edits: {
+      row: number;
+      values: Record<number, string | number | boolean | null>;
+    }[] = [];
+    for (let r = 0; r < nRows; r++) {
+      const rowVals: Record<number, string | number | boolean | null> = {};
+      let any = false;
+      for (let c = 0; c < nCols; c++) {
+        const norm = normalizeCell(values[r][c]);
+        rowVals[c] = norm;
+        if (norm !== null && norm !== "") any = true;
+      }
+      if (any) edits.push({ row: r + 1, values: rowVals });
+    }
+    if (edits.length === 0) return;
+    await markDataset(datasetId);
+    const res = await updateCells(datasetId, edits, OFFSET);
+    savedCount += res.updated;
+    editErrors = res.errors ?? [];
+    if (editErrors.length > 0) highlightErrors(editErrors);
+    datasetEdited.update((n) => n + 1);
+    variablesUpdated.update((n) => n + 1);
+    void refreshHistory();
+  }
+
+  // Ctrl+S / "Sync": flush cell values first, then apply structural changes.
+  async function syncAll() {
+    error = "";
+    if (saveTimer) {
+      clearTimeout(saveTimer);
+      saveTimer = null;
+    }
+    pendingEdits = [];
+    try {
+      await flushAllCells();
+    } catch (e) {
+      error = String(e);
+    }
+    await applyStructure();
+  }
 </script>
 
 <div
@@ -447,7 +507,7 @@
       disabled={redoDepth <= 0}
       title="Redo (Ctrl+Y)">Redo{redoDepth > 0 ? ` (${redoDepth})` : ""}</button
     >
-    <button class="secondary small" onclick={() => applyStructure()}
+    <button class="secondary small" onclick={() => syncAll()}
       >Sync structure</button
     >
     <button class="secondary small" onclick={() => loadDataset()}

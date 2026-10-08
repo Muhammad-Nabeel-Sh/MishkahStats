@@ -81,8 +81,13 @@ function tableCells(s) {
     .map((c) => c.trim());
 }
 
+const DISPLAY_MATH_RE = /\$\$([\s\S]+?)\$\$/g;
+
 /**
  * Parse a full markdown document into blocks.
+ *
+ * Display math (`$$ ... $$`) is extracted first, so it may span multiple
+ * lines; the remaining text is parsed line-by-line.
  * Block shapes:
  *   { type: "p" | "h1" | "h2" | "h3" | "quote", parts }
  *   { type: "li", ordered, num, parts }
@@ -90,6 +95,23 @@ function tableCells(s) {
  *   { type: "code", lang, code }
  */
 export function parseMarkdown(text) {
+  const src = String(text ?? "");
+  const blocks = [];
+  let last = 0;
+  let m;
+  DISPLAY_MATH_RE.lastIndex = 0;
+  while ((m = DISPLAY_MATH_RE.exec(src)) !== null) {
+    if (m.index > last) {
+      blocks.push(...parseMarkdownLines(src.slice(last, m.index)));
+    }
+    blocks.push({ type: "p", parts: [{ kind: "display", tex: m[1].trim() }] });
+    last = m.index + m[0].length;
+  }
+  if (last < src.length) blocks.push(...parseMarkdownLines(src.slice(last)));
+  return blocks;
+}
+
+function parseMarkdownLines(text) {
   const lines = (text ?? "").split("\n");
   const blocks = [];
   let i = 0;
