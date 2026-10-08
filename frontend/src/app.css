@@ -9,6 +9,7 @@
   --muted: #a3a8b8;
   --accent: #2f8cff;
   --accent-hover: #2160ae;
+  --danger: #e72145;
   --green: #21c354;
   --amber: #ffa421;
   --blue: #4da3ff;
@@ -227,7 +228,7 @@ button.ghost:hover {
 }
 
 button.danger {
-  background: rgba(231, 33, 69, 0.8);
+  background: var(--danger);
   border-color: rgba(244, 129, 129, 0.35);
   color: #ffffff;
 }
@@ -237,7 +238,7 @@ button.danger:hover {
 }
 
 button.secondary.danger {
-  background: rgba(231, 33, 69, 0.8);
+  background: var(--danger);
   border-color: rgba(244, 129, 129, 0.35);
   color: #ffffff;
 }

@@ -4,10 +4,23 @@
   import { UniverSheetsCorePreset } from "@univerjs/preset-sheets-core";
   import UniverPresetSheetsCoreEnUS from "@univerjs/preset-sheets-core/locales/en-US";
   import "@univerjs/preset-sheets-core/lib/index.css";
-  import { downloadDatasetCsv, getHistory, getMeta, getWindow, markDataset,
-    redoDataset, transform, undoDataset, updateCells } from "../api";
+  import {
+    downloadDatasetCsv,
+    getHistory,
+    getMeta,
+    getWindow,
+    markDataset,
+    redoDataset,
+    transform,
+    undoDataset,
+    updateCells,
+  } from "../api";
   import type { CellEditError } from "../api";
-  import { datasetEdited, spreadsheetReload, variablesUpdated } from "../stores";
+  import {
+    datasetEdited,
+    spreadsheetReload,
+    variablesUpdated,
+  } from "../stores";
 
   let { datasetId }: { datasetId: string } = $props();
 
@@ -90,8 +103,11 @@
     } else if (mod && e.key.toLowerCase() === "z" && !e.shiftKey) {
       e.preventDefault();
       doUndo();
-    } else if (mod && (e.key.toLowerCase() === "y" ||
-      (e.key.toLowerCase() === "z" && e.shiftKey))) {
+    } else if (
+      mod &&
+      (e.key.toLowerCase() === "y" ||
+        (e.key.toLowerCase() === "z" && e.shiftKey))
+    ) {
       e.preventDefault();
       doRedo();
     } else if (e.key === "Escape" && fullscreen) {
@@ -179,66 +195,66 @@
   function subscribeEdits() {
     disposers.push(
       univerAPI.addEvent(univerAPI.Event.SheetValueChanged, (params: any) => {
-      const { effectedRanges, payload } = params;
-      const matrix = payload?.value ?? {};
-      let structural = false;
-      for (const range of effectedRanges) {
-        const { startRow, startColumn } = range.getRange();
-        for (const [rowKey, rowVals] of Object.entries<Record<number, unknown>>(
-          matrix,
-        )) {
-          const absRow = startRow + Number(rowKey);
-          const values: Record<number, string | number | boolean | null> = {};
-          for (const [colKey, val] of Object.entries(rowVals)) {
-            const absCol = startColumn + Number(colKey);
-            // Dimension checks must run for header edits too: a new column's
-            // header lives in row 0 and must widen the synced range.
-            if (absCol >= sheetCols) {
-              sheetCols = absCol + 1;
-              structural = true;
+        const { effectedRanges, payload } = params;
+        const matrix = payload?.value ?? {};
+        let structural = false;
+        for (const range of effectedRanges) {
+          const { startRow, startColumn } = range.getRange();
+          for (const [rowKey, rowVals] of Object.entries<
+            Record<number, unknown>
+          >(matrix)) {
+            const absRow = startRow + Number(rowKey);
+            const values: Record<number, string | number | boolean | null> = {};
+            for (const [colKey, val] of Object.entries(rowVals)) {
+              const absCol = startColumn + Number(colKey);
+              // Dimension checks must run for header edits too: a new column's
+              // header lives in row 0 and must widen the synced range.
+              if (absCol >= sheetCols) {
+                sheetCols = absCol + 1;
+                structural = true;
+              }
+              if (absRow >= sheetRows) {
+                sheetRows = absRow + 1;
+                structural = true;
+              }
+              values[absCol] = val as string | number | boolean | null;
             }
-            if (absRow >= sheetRows) {
-              sheetRows = absRow + 1;
-              structural = true;
+            if (absRow < 1) {
+              structural = true; // header edited → full sync (column rename)
+              continue;
             }
-            values[absCol] = val as string | number | boolean | null;
+            const existing = pendingEdits.find((e) => e.row === absRow);
+            if (existing) Object.assign(existing.values, values);
+            else pendingEdits.push({ row: absRow, values });
           }
-          if (absRow < 1) {
-            structural = true; // header edited → full sync (column rename)
-            continue;
-          }
-          const existing = pendingEdits.find((e) => e.row === absRow);
-          if (existing) Object.assign(existing.values, values);
-          else pendingEdits.push({ row: absRow, values });
         }
-      }
-      if (structural) {
-        pendingEdits = [];
-        scheduleStructure();
-      } else {
-        if (saveTimer) clearTimeout(saveTimer);
-        saveTimer = setTimeout(saveEdits, 900);
-      }
-    }),
+        if (structural) {
+          pendingEdits = [];
+          scheduleStructure();
+        } else {
+          if (saveTimer) clearTimeout(saveTimer);
+          saveTimer = setTimeout(saveEdits, 900);
+        }
+      }),
     );
 
     // Toolbar/context-menu structural commands (insert/delete column/row).
     disposers.push(
       univerAPI.onCommandExecuted((cmd: any) => {
-      const id: string = cmd?.id ?? "";
-      if (/insert-col/.test(id)) {
-        sheetCols += 1;
-        scheduleStructure();
-      } else if (/delete-col/.test(id)) {
-        sheetCols = Math.max(1, sheetCols - 1);
-        scheduleStructure();
-      } else if (/insert-row/.test(id)) {
-        sheetRows += 1;
-        scheduleStructure();
-      } else if (/delete-row/.test(id)) {
-        sheetRows = Math.max(2, sheetRows - 1);
-        scheduleStructure();
-      }
+        const id: string = cmd?.id ?? "";
+        if (/insert-col/.test(id)) {
+          sheetCols += 1;
+          scheduleStructure();
+        } else if (/delete-col/.test(id)) {
+          sheetCols = Math.max(1, sheetCols - 1);
+          scheduleStructure();
+        } else if (/insert-row/.test(id)) {
+          sheetRows += 1;
+          scheduleStructure();
+        } else if (/delete-row/.test(id)) {
+          sheetRows = Math.max(2, sheetRows - 1);
+          scheduleStructure();
+        }
       }),
     );
   }
@@ -276,7 +292,9 @@
       const maxRow = Math.max(sheetRows, 2);
       const maxCol = Math.max(sheetCols, 1);
       const values = sheet.getRange(0, 0, maxRow, maxCol).getValues();
-      const rawHeader = (values[0] ?? []).map((v: unknown) => String(v ?? "").trim());
+      const rawHeader = (values[0] ?? []).map((v: unknown) =>
+        String(v ?? "").trim(),
+      );
       const header = rawHeader.map((h, i) => h || `col_${i + 1}`);
       const dataRows = values.slice(1);
       const current = columns.length
@@ -291,14 +309,19 @@
         // Same width → interpret positional differences as renames.
         for (let i = 0; i < current.length; i++) {
           if (header[i] !== current[i] && !currentSet.has(header[i])) {
-            ops.push({ op: "rename_column", column: current[i], to: header[i] });
+            ops.push({
+              op: "rename_column",
+              column: current[i],
+              to: header[i],
+            });
           }
         }
       } else {
         const toAdd = header.filter((h) => !currentSet.has(h));
         const toDrop = current.filter((c) => !headerSet.has(c));
         if (toDrop.length) ops.push({ op: "drop_columns", columns: toDrop });
-        for (const name of toAdd) ops.push({ op: "add_column", name, dtype: "VARCHAR" });
+        for (const name of toAdd)
+          ops.push({ op: "add_column", name, dtype: "VARCHAR" });
       }
 
       const targetRows = dataRows.length;
@@ -384,9 +407,7 @@
       for (const err of errs) {
         const colIdx = columns.indexOf(err.column);
         if (colIdx < 0) continue;
-        sheet
-          .getRange(err.row + 1, colIdx, 1, 1)
-          .setBackgroundColor("#5a1f1f");
+        sheet.getRange(err.row + 1, colIdx, 1, 1).setBackgroundColor("#5a1f1f");
       }
     } catch {
       /* styling best-effort */
@@ -408,11 +429,7 @@
     </span>
     <span class="muted hint">Ctrl+S sync · Ctrl+Z undo · Ctrl+Y redo</span>
     {#if totalRows > loadedRows}
-      <button
-        class="secondary small"
-        onclick={loadMore}
-        disabled={loadingMore}
-      >
+      <button class="secondary small" onclick={loadMore} disabled={loadingMore}>
         {loadingMore
           ? "Loading…"
           : `Load more (${loadedRows.toLocaleString()}/${totalRows.toLocaleString()})`}
@@ -438,7 +455,8 @@
     >
     <button
       class="secondary small"
-      onclick={() => downloadDatasetCsv(datasetId).catch((e) => (error = String(e)))}
+      onclick={() =>
+        downloadDatasetCsv(datasetId).catch((e) => (error = String(e)))}
       >Export CSV</button
     >
     <button

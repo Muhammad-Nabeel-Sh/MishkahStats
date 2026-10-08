@@ -20,16 +20,29 @@
     setGridState,
     transform,
   } from "../api";
-  import { activeDatasetId, datasetEdited, spreadsheetReload,
-    variablesUpdated, openDatasetPicker } from "../stores";
-  import type { DatasetInfo, DatasetMeta, DatasetSummary, SyntaxEntry } from "../types";
+  import {
+    activeDatasetId,
+    datasetEdited,
+    spreadsheetReload,
+    variablesUpdated,
+    openDatasetPicker,
+  } from "../stores";
+  import type {
+    DatasetInfo,
+    DatasetMeta,
+    DatasetSummary,
+    SyntaxEntry,
+  } from "../types";
   import VariableView from "./VariableView.svelte";
   import SpreadsheetView from "./SpreadsheetView.svelte";
   import DatasetSummaryPanel from "./DatasetSummaryPanel.svelte";
   import { trapFocus } from "../focus-trap";
+  import "../../app.css";
 
   let datasets = $state<DatasetInfo[]>([]);
-  const activeInfo = $derived(datasets.find((d) => d.id === $activeDatasetId) ?? null);
+  const activeInfo = $derived(
+    datasets.find((d) => d.id === $activeDatasetId) ?? null,
+  );
   let meta = $state<DatasetMeta | null>(null);
   let syntax = $state<SyntaxEntry[]>([]);
   let tab = $state<"data" | "sheet" | "variables">("data");
@@ -280,7 +293,9 @@
   const allColumns = $derived(columnMeta.map((v) => v.name));
   const visibleColumns = $derived(allColumns.filter((c) => !hiddenCols.has(c)));
 
-  const pageStart = $derived(matchedRows === 0 ? 0 : Math.min(pageOffset + 1, matchedRows));
+  const pageStart = $derived(
+    matchedRows === 0 ? 0 : Math.min(pageOffset + 1, matchedRows),
+  );
   const pageEnd = $derived(Math.min(pageOffset + pageSize, matchedRows));
   const canPrev = $derived(pageOffset > 0);
   const canNext = $derived(pageOffset + pageSize < matchedRows);
@@ -374,7 +389,11 @@
       status = "Starting engine worker…";
       const perspective = (await import("@finos/perspective")).default;
       if (!pWorker) {
-        pWorker = await withTimeout(perspective.worker(), 15000, "engine worker");
+        pWorker = await withTimeout(
+          perspective.worker(),
+          15000,
+          "engine worker",
+        );
       }
       const worker = pWorker;
       if (gen !== loadGeneration) return;
@@ -394,7 +413,11 @@
         "table init",
       );
       if (gen !== loadGeneration) {
-        try { await worker.delete_table(table); } catch { /* gone */ }
+        try {
+          await worker.delete_table(table);
+        } catch {
+          /* gone */
+        }
         return;
       }
       currentTable = table;
@@ -689,10 +712,15 @@
   <div style="display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap">
     <div style="flex: 1; min-width: 220px">
       <label for="ds-select">Dataset</label>
-      <button id="ds-select" class="dataset-btn" onclick={() => openDatasetPicker()}>
+      <button
+        id="ds-select"
+        class="dataset-btn"
+        onclick={() => openDatasetPicker()}
+      >
         <span class="db-label">{activeInfo?.label ?? "Select a dataset"}</span>
         <span class="db-meta">
-          {#if activeInfo}{activeInfo.n.toLocaleString()} rows{#if activeInfo.n_vars} · {activeInfo.n_vars} vars{/if}{/if}
+          {#if activeInfo}{activeInfo.n.toLocaleString()} rows{#if activeInfo.n_vars}
+              · {activeInfo.n_vars} vars{/if}{/if}
         </span>
         <span class="db-browse">Browse datasets ▾</span>
       </button>
@@ -735,15 +763,24 @@
   {#if activeInfo && (activeInfo.description || activeInfo.license || activeInfo.origin || activeInfo.tags?.length)}
     <div class="ds-provenance">
       {#if activeInfo.description}<span>{activeInfo.description}</span>{/if}
-      {#if activeInfo.origin}<span class="muted">Source: {activeInfo.origin}</span>{/if}
-      {#if activeInfo.license}<span class="ds-license">{activeInfo.license}</span>{/if}
+      {#if activeInfo.origin}<span class="muted"
+          >Source: {activeInfo.origin}</span
+        >{/if}
+      {#if activeInfo.license}<span class="ds-license"
+          >{activeInfo.license}</span
+        >{/if}
       {#if activeInfo.tags?.length}
-        {#each activeInfo.tags as tag (tag)}<span class="ds-tag">{tag}</span>{/each}
+        {#each activeInfo.tags as tag (tag)}<span class="ds-tag">{tag}</span
+          >{/each}
       {/if}
     </div>
   {/if}
 
-  <div style="display: flex; gap: 8px; margin: 14px 0 0" role="tablist" aria-label="Dataset views">
+  <div
+    style="display: flex; gap: 8px; margin: 14px 0 0"
+    role="tablist"
+    aria-label="Dataset views"
+  >
     <button
       class="secondary"
       class:active-tab={tab === "data"}
@@ -932,10 +969,10 @@
                 {#each mergeRightMeta?.variables ?? [] as v (v.name)}
                   <option value={v.name}>{v.name}</option>
                 {/each}
-</select>
-</div>
-    </div>
-{/if}
+              </select>
+            </div>
+          </div>
+        {/if}
         <label for="tf-mname">New dataset name (optional)</label>
         <input
           id="tf-mname"
@@ -958,7 +995,6 @@
   style="display: {tab === 'data' ? 'block' : 'none'}"
 >
   <div class="grid-toolbar">
-    <span class="ro-badge" title="The grid is read-only — edit values in the Spreadsheet tab">Read-only</span>
     <input
       class="grid-search"
       type="search"
@@ -975,6 +1011,11 @@
       {/if}
       · {visibleColumns.length}/{allColumns.length} cols
     </span>
+    <span
+      class="ro-badge secondary danger"
+      title="The grid is read-only — edit values in the Spreadsheet tab"
+      >Read-only</span
+    >
     <span class="grow"></span>
     <select
       class="page-size"
@@ -1043,7 +1084,7 @@
     >
       Summary
     </button>
-    <button class="secondary small" onclick={() => switchTab("sheet")}>
+    <button class="secondary small edit" onclick={() => switchTab("sheet")}>
       Edit in Spreadsheet
     </button>
   </div>
@@ -1125,13 +1166,16 @@
       <h3 id="del-title">Delete dataset</h3>
       <p>
         This permanently deletes
-        <strong>{datasets.find((d) => d.id === $activeDatasetId)?.label ?? $activeDatasetId}</strong>.
-        Type the dataset name to confirm:
+        <strong
+          >{datasets.find((d) => d.id === $activeDatasetId)?.label ??
+            $activeDatasetId}</strong
+        >. Type the dataset name to confirm:
       </p>
       <input
         type="text"
         bind:value={deleteConfirm}
-        placeholder={datasets.find((d) => d.id === $activeDatasetId)?.label ?? ""}
+        placeholder={datasets.find((d) => d.id === $activeDatasetId)?.label ??
+          ""}
         aria-label="Dataset name to confirm deletion"
       />
       {#if deleteError}
@@ -1142,7 +1186,9 @@
         <button
           bind:this={deleteEl}
           class="danger"
-          disabled={deleteBusy || deleteConfirm !== (datasets.find((d) => d.id === $activeDatasetId)?.label ?? "")}
+          disabled={deleteBusy ||
+            deleteConfirm !==
+              (datasets.find((d) => d.id === $activeDatasetId)?.label ?? "")}
           onclick={onDelete}
         >
           {deleteBusy ? "Deleting…" : "Delete dataset"}
@@ -1232,10 +1278,22 @@
     color: var(--text);
     cursor: pointer;
   }
-  .dataset-btn:hover { border-color: var(--accent); }
-  .db-label { font-weight: 600; }
-  .db-meta { color: var(--muted); font-size: 12px; }
-  .db-browse { margin-left: auto; color: var(--accent); font-size: 12px; white-space: nowrap; }
+  .dataset-btn:hover {
+    border-color: var(--accent);
+  }
+  .db-label {
+    font-weight: 600;
+  }
+  .db-meta {
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .db-browse {
+    margin-left: auto;
+    color: var(--accent);
+    font-size: 12px;
+    white-space: nowrap;
+  }
 
   .ds-provenance {
     display: flex;
@@ -1279,7 +1337,7 @@
     font-size: 11px;
     text-transform: uppercase;
     letter-spacing: 0.06em;
-    color: var(--muted);
+    background: var(--danger);
     border: 1px solid var(--border-soft);
     border-radius: 999px;
     padding: 2px 9px;
@@ -1287,6 +1345,13 @@
   .small {
     padding: 4px 12px;
     font-size: 13px;
+  }
+  .edit {
+    background: var(--accent);
+    color: var(--text);
+  }
+  .edit:hover {
+    background: var(--accent-hover);
   }
   .grid-search {
     width: 220px;
