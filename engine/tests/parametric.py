@@ -1506,10 +1506,41 @@ def manova(df, dataset_id, variables, group, alpha: float = 0.05, **_):
     except np.linalg.LinAlgError:
         raise ValueError("Covariance matrix is singular; try fewer variables or more rows.")
 
-    df1 = p
-    df2 = n_total - p - 1
-    f_approx = ((1 - wilks) / wilks) * (df2 / df1) if wilks > 0 else np.inf
-    p_val = 1 - sps.f.cdf(f_approx, df1, df2) if np.isfinite(f_approx) else 0.0
+    # All four multivariate test statistics with R-style F approximations
+    # (Wilks' Λ, Pillai's trace, Hotelling-Lawley trace, Roy's largest root).
+    from statsmodels.multivariate.manova import MANOVA
+
+    safe = {v: f"dv{i}" for i, v in enumerate(variables)}
+    mdata = sub.rename(columns={**safe, group: "grp"}).copy()
+    mdata["grp"] = mdata["grp"].astype("category")
+    formula = " + ".join(safe.values()) + " ~ grp"
+    try:
+        stat_table = (MANOVA.from_formula(formula, data=mdata)
+                      .mv_test().results["grp"]["stat"])
+    except Exception as exc:  # singular covariance / separation
+        raise ValueError(f"MANOVA could not be computed: {exc}")
+
+    def _stat_row(key):
+        r = stat_table.loc[key]
+        return (float(r["Value"]), float(r["F Value"]),
+                float(r["Num DF"]), float(r["Den DF"]), float(r["Pr > F"]))
+
+    keys = [
+        ("Wilks' lambda", "Wilks' Λ"),
+        ("Pillai's trace", "Pillai's trace (V)"),
+        ("Hotelling-Lawley trace", "Hotelling-Lawley trace (U)"),
+        ("Roy's greatest root", "Roy's greatest root (θ)"),
+    ]
+    stat_rows = []
+    wilks_stats = None
+    for key, label in keys:
+        val, f, n_df, d_df, pv = _stat_row(key)
+        if wilks_stats is None:
+            wilks_stats = (val, f, n_df, d_df, pv)
+        stat_rows.append([label, val, f, f"{n_df:.0f}, {d_df:.2f}",
+                          format_p_value(pv)])
+    wilks, f_approx, df1, df2, p_val = wilks_stats
+    df1_i, df2_i = int(round(df1)), int(round(df2))
 
     blocks = [
         table(
@@ -1519,17 +1550,16 @@ def manova(df, dataset_id, variables, group, alpha: float = 0.05, **_):
             [[v] + [np.mean(g[:, i]) for g in groups] for i, v in enumerate(variables)],
         ),
         table(
-            "MANOVA (Wilks' Lambda)",
-            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
-            [
-                ["Wilks' Λ", f"{wilks:.4f}"],
-                ["F-approx", f"{f_approx:.4f}"],
-                ["df", f"{df1}, {df2}"],
-                ["p-value", format_p_value(p_val)],
-                ["Dependent variables", f"{p}"],
-                ["Groups", f"{len(groups)}"],
-            ],
-            footnote="Rao's F approximation from Wilks' Λ.",
+            "MANOVA — Multivariate Test Statistics",
+            [{"name": "Statistic", "type": "str"},
+             {"name": "Value", "type": "float", "format": ".4f"},
+             {"name": "F", "type": "float", "format": ".4f"},
+             {"name": "df", "type": "str"},
+             {"name": "p-value", "type": "str"}],
+            stat_rows,
+            footnote=("F approximations for Wilks' Λ, Pillai's trace, "
+                      "Hotelling-Lawley trace and Roy's largest root "
+                      "(as in R's summary.manova)."),
         ),
     ]
     if p_val < alpha:
@@ -1560,18 +1590,22 @@ def manova(df, dataset_id, variables, group, alpha: float = 0.05, **_):
              rf"\quad p = {p}, \; k = {len(groups)}, \; N = {n_total}"),
         step(3, "Wilks' Lambda",
              rf"\Lambda = \frac{{|\mathbf{{E}}|}}{{|\mathbf{{E}}+\mathbf{{H}}|}} = {wilks:.4f}"),
-        step(4, "Rao's F approximation",
+        step(4, "Other multivariate statistics",
+             rf"V = {stat_rows[1][1]:.4f} \text{{ (Pillai)}}, \quad "
+             rf"U = {stat_rows[2][1]:.4f} \text{{ (Hotelling-Lawley)}}, \quad "
+             rf"\theta = {stat_rows[3][1]:.4f} \text{{ (Roy)}}"),
+        step(5, "Rao's F approximation",
              rf"F = \frac{{1-\Lambda}}{{\Lambda}} \cdot \frac{{df_2}}{{df_1}} = {f_approx:.4f}"),
-        step(5, "Degrees of freedom",
-             rf"df_1 = p = {df1}, \quad df_2 = N-p-1 = {df2}"),
-        step(6, "Find the p-value",
-             rf"p = P(F_{{{df1},{df2}}} > {f_approx:.4f}) = {p_val:.6f}"),
+        step(6, "Degrees of freedom",
+             rf"df_1 = p = {df1_i}, \quad df_2 = N-p-1 = {df2_i}"),
+        step(7, "Find the p-value",
+             rf"p = P(F_{{{df1_i},{df2_i}}} > {f_approx:.4f}) = {p_val:.6f}"),
     ]
     if p_val < alpha:
-        steps.append(step(7, "Decision",
+        steps.append(step(8, "Decision",
                           rf"p = {p_val:.6f} < \alpha = {alpha} \rightarrow \text{{reject }} H_0."))
     else:
-        steps.append(step(7, "Decision",
+        steps.append(step(8, "Decision",
                           rf"p = {p_val:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0."))
     return result("manova", "MANOVA", blocks, dataset_id=dataset_id, steps=steps)
 

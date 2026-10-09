@@ -390,6 +390,12 @@ _AGREEMENT = [
                 ["Bland-Altman Analysis"],
             "Two+ raters/methods, continuous — ICC":
                 ["Intraclass Correlation Coefficient (ICC)"],
+            "Method comparison, robust regression — Passing-Bablok":
+                ["passing_bablok"],
+            "Method comparison, errors-in-variables — Deming regression":
+                ["deming_regression"],
+            "Method comparison, concordance — Lin's CCC":
+                ["lins_concordance"],
             "Same instrument, two occasions — Intra-Rater Reliability":
                 ["Intra-Rater Reliability (Test-Retest)"],
             "Measurement error (SEM / MDC)": ["SEM & MDC (Measurement Error)"],

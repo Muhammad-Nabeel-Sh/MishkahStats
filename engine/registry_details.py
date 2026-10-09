@@ -1340,6 +1340,134 @@ REGISTRY_DETAILS: dict[str, dict] = {
         "example": "Gait speed: mean diff = 0.02 m/s, 95% LoA = [−0.15, 0.19], r = 0.94 → excellent reliability.",
         "realworld_apps": "Clinical measurement, imaging, psychology, laboratory medicine, manufacturing (MSA).",
     },
+
+    # ─────────────────── Method comparison (clinical labs) ───────────────────
+    "passing_bablok": {
+        "name": "Passing-Bablok Regression",
+        "test_id": "passing_bablok",
+        "objective": "Agreement / Reliability",
+        "dependent_var": "Continuous",
+        "independent_var": "Continuous",
+        "groups": "any",
+        "relation": "Dependent",
+        "distribution": "any",
+        "explanation": (
+            "A robust errors-in-variables regression for method comparison. It fits "
+            "**y = β₀ + β₁x** without assuming a normal error distribution, using the "
+            "median of all pairwise slopes and the median residual as the intercept. "
+            "It is the recommended regression when both methods carry measurement error. "
+            "Bias is judged from the confidence intervals: β₁ = 1 (no proportional bias) "
+            "and β₀ = 0 (no constant bias)."
+        ),
+        "formula": (
+            "$$ \\hat{\\beta}_1 = \\operatorname{median}_{i<j} "
+            "\\left( \\frac{y_j - y_i}{x_j - x_i} \\right), \\quad x_i \\neq x_j $$\n\n"
+            "$$ \\hat{\\beta}_0 = \\operatorname{median}_i \\left( y_i - "
+            "\\hat{\\beta}_1 x_i \\right) $$"
+        ),
+        "decision_rules": (
+            "- 95% CI for the slope contains 1 → no proportional bias.\n"
+            "- 95% CI for the intercept contains 0 → no constant bias.\n"
+            "- CIs are obtained by bootstrapping the paired observations."
+        ),
+        "core_assumptions": (
+            "- Paired measurements on the same subjects.\n"
+            "- Both methods measured on the same scale.\n"
+            "- At least ~40 observations are recommended for stable CIs."
+        ),
+        "interpretation": (
+            "If the slope CI excludes 1 the test method scales differently from the "
+            "reference (proportional bias); if the intercept CI excludes 0 there is a "
+            "constant offset. Only when both include 1 and 0 can the methods be "
+            "considered interchangeable."
+        ),
+        "example": (
+            "A new point-of-care glucose meter is compared with the laboratory assay: "
+            "slope = 1.04 [0.99, 1.09], intercept = -0.2 [-0.6, 0.2] → no evidence of bias."
+        ),
+        "realworld_apps": "Clinical chemistry, immunoassay validation, laboratory method transfer, point-of-care device evaluation.",
+    },
+    "deming_regression": {
+        "name": "Deming Regression",
+        "test_id": "deming_regression",
+        "objective": "Agreement / Reliability",
+        "dependent_var": "Continuous",
+        "independent_var": "Continuous",
+        "groups": "any",
+        "relation": "Dependent",
+        "distribution": "any",
+        "explanation": (
+            "An errors-in-variables regression for method comparison that models "
+            "measurement error in **both** x and y through the ratio λ = σ²(x)/σ²(y). "
+            "With λ = 1 it reduces to orthogonal regression. It is more efficient than "
+            "Passing-Bablok when errors are approximately Gaussian and λ is known."
+        ),
+        "formula": (
+            "$$ \\hat{\\beta}_1 = \\frac{(S_{yy} - \\lambda S_{xx}) + "
+            "\\sqrt{(S_{yy} - \\lambda S_{xx})^2 + 4\\lambda S_{xy}^2}}{2 S_{xy}}, "
+            "\\quad \\hat{\\beta}_0 = \\bar{y} - \\hat{\\beta}_1 \\bar{x} $$"
+        ),
+        "decision_rules": (
+            "- 95% CI for the slope contains 1 → no proportional bias.\n"
+            "- 95% CI for the intercept contains 0 → no constant bias.\n"
+            "- Set λ from replicate measurements or prior knowledge (default 1)."
+        ),
+        "core_assumptions": (
+            "- Paired measurements on the same subjects.\n"
+            "- Errors in x and y are independent with constant variance.\n"
+            "- The error-variance ratio λ is known or reasonably specified."
+        ),
+        "interpretation": (
+            "The jackknife standard errors give confidence intervals for slope and "
+            "intercept; as with Passing-Bablok, interchangeability requires a CI for the "
+            "slope covering 1 and a CI for the intercept covering 0."
+        ),
+        "example": (
+            "Comparing two cholesterol assays with λ = 1.2 yields slope = 0.98 "
+            "[0.95, 1.01] and intercept = 0.3 [-0.2, 0.8] → methods agree."
+        ),
+        "realworld_apps": "Laboratory method comparison, assay harmonisation, instrument validation.",
+    },
+    "lins_concordance": {
+        "name": "Lin's Concordance Correlation",
+        "test_id": "lins_concordance",
+        "objective": "Agreement / Reliability",
+        "dependent_var": "Continuous",
+        "independent_var": "Continuous",
+        "groups": "any",
+        "relation": "Dependent",
+        "distribution": "any",
+        "explanation": (
+            "Lin's concordance correlation coefficient (ρ_c) measures how closely paired "
+            "measurements fall on the **45° line** (perfect agreement), combining precision "
+            "(Pearson r) and accuracy (bias correction C_b). Unlike Pearson's r it is "
+            "penalised by any shift in location or scale."
+        ),
+        "formula": (
+            "$$ \\rho_c = \\frac{2 S_{xy}}{S_{xx} + S_{yy} + "
+            "(\\bar{x} - \\bar{y})^2} = r \\cdot C_b $$"
+        ),
+        "decision_rules": (
+            "- ρ_c ≥ 0.99 almost perfect; 0.95–0.99 substantial; 0.90–0.95 moderate.\n"
+            "- Report the 95% bootstrap CI for ρ_c.\n"
+            "- ρ_c ≈ r only when C_b ≈ 1.0."
+        ),
+        "core_assumptions": (
+            "- Paired measurements on the same subjects.\n"
+            "- Roughly bivariate-normal pairing for the classical CI.\n"
+            "- At least ~30 pairs for stable estimates."
+        ),
+        "interpretation": (
+            "A high Pearson r with a low ρ_c indicates a systematic shift or scale "
+            "difference between methods. C_b below ~0.95 is a warning that agreement is "
+            "worse than correlation suggests."
+        ),
+        "example": (
+            "Two blood-pressure devices: r = 0.95, C_b = 0.97, ρ_c = 0.92 → substantial "
+            "but imperfect concordance."
+        ),
+        "realworld_apps": "Biomedical device agreement, assay concordance, reproducibility studies.",
+    },
 }
 
 # R-backed analyses (Reporting, Mixed Models, Psychometrics, Causal Inference).

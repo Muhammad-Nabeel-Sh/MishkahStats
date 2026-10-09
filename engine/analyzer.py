@@ -22,6 +22,11 @@ from tests.agreement import (
     sem_mdc,
     weighted_kappa,
 )
+from tests.method_compare import (
+    deming_regression,
+    lins_concordance,
+    passing_bablok,
+)
 from tests.categorical import (
     barnard_exact_test,
     binomial_test,
@@ -2068,6 +2073,62 @@ TEST_REGISTRY = {
             "options": [dict(ALPHA_OPT)],
         },
         "run": intra_rater_reliability,
+    },
+    "passing_bablok": {
+        "name": "Passing-Bablok Regression",
+        "category": "Agreement",
+        "group": "Reliability & Agreement",
+        "kind": "dataset",
+        "spec": {
+            "roles": [
+                {"name": "col1", "label": "Reference method", "kind": "variable",
+                 "numeric": True, "required": True},
+                {"name": "col2", "label": "Test method", "kind": "variable",
+                 "numeric": True, "required": True},
+            ],
+            "levels": [],
+            "options": [dict(ALPHA_OPT)],
+        },
+        "run": passing_bablok,
+    },
+    "deming_regression": {
+        "name": "Deming Regression",
+        "category": "Agreement",
+        "group": "Reliability & Agreement",
+        "kind": "dataset",
+        "spec": {
+            "roles": [
+                {"name": "col1", "label": "Reference method", "kind": "variable",
+                 "numeric": True, "required": True},
+                {"name": "col2", "label": "Test method", "kind": "variable",
+                 "numeric": True, "required": True},
+            ],
+            "levels": [],
+            "options": [
+                dict(ALPHA_OPT),
+                {"name": "lambda_ratio", "label": "Error-variance ratio (λ)",
+                 "kind": "number", "default": 1.0, "min": 0.01, "max": 100.0,
+                 "step": 0.1},
+            ],
+        },
+        "run": deming_regression,
+    },
+    "lins_concordance": {
+        "name": "Lin's Concordance Correlation",
+        "category": "Agreement",
+        "group": "Reliability & Agreement",
+        "kind": "dataset",
+        "spec": {
+            "roles": [
+                {"name": "col1", "label": "Reference method", "kind": "variable",
+                 "numeric": True, "required": True},
+                {"name": "col2", "label": "Test method", "kind": "variable",
+                 "numeric": True, "required": True},
+            ],
+            "levels": [],
+            "options": [dict(ALPHA_OPT)],
+        },
+        "run": lins_concordance,
     },
     "runs_test": {
         "name": "Runs Test for Randomness",

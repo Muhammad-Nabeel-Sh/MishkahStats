@@ -629,6 +629,9 @@ def categorize_registry(registry: dict) -> list[dict]:
         "weighted_kappa": "Agreement",
         "icc": "Reliability",
         "bland_altman": "Reliability",
+        "passing_bablok": "Agreement",
+        "deming_regression": "Agreement",
+        "lins_concordance": "Agreement",
         # ── Prediction & Accuracy ──
         "sensitivity_specificity": "Classification Metrics",
         "roc_curve": "ROC Analysis",

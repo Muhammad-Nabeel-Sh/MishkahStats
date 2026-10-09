@@ -1,7 +1,7 @@
 # Missing Tests & Features — Implementation Roadmap
 
-> **Status as of 2026-10-09: largely superseded.** The app now ships **224
-> analyses** (179 Python + 45 R-backed), with full data-preparation, explore, and
+> **Status as of 2026-10-09: largely superseded.** The app now ships **227
+> analyses** (182 Python + 45 R-backed), with full data-preparation, explore, and
 > diagnostics coverage, mixed models, psychometrics/SEM/IRT, causal inference,
 > meta-analysis, and reporting. Most Part A/B items below are implemented.
 > Remaining open areas: Bayesian models, control charts/DOE, nonlinear curve

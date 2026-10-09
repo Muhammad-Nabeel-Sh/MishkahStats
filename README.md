@@ -29,7 +29,7 @@ Designed for **medical and scientific researchers**, with dedicated modules for 
 StatisticsDesktop/
 ├── engine/                    Python FastAPI sidecar
 │   ├── main.py                App factory, CORS, router wiring
-│   ├── analyzer.py            Statistical test registry (224 analyses: 179 Python + 45 R-backed)
+│   ├── analyzer.py            Statistical test registry (227 analyses: 182 Python + 45 R-backed)
 │   ├── results.py             Result formatting + Plotly figure helpers
 │   ├── graph_builder.py       36 chart types for user data
 │   ├── graphs/                76 teaching graphs (10 category modules)
@@ -80,7 +80,7 @@ The sidebar is organized into five groups:
 | Page | Description |
 |---|---|
 | **Data** | Import CSV/Excel/SPSS/text files, browse built-in datasets, view data in a spreadsheet or Perspective data grid, manage dataset metadata |
-| **Analyze** | Run 224 analyses grouped by category (descriptives, t-tests, ANOVA, regression, nonparametric, correlation, proportions, effect sizes, reliability, diagnostics, tabulation, exploration, preparation). Each test opens a configuration dialog, runs on the active dataset, and appends results to the Output page |
+| **Analyze** | Run 227 analyses grouped by category (descriptives, t-tests, ANOVA, regression, nonparametric, correlation, proportions, effect sizes, reliability, diagnostics, tabulation, exploration, preparation). Each test opens a configuration dialog, runs on the active dataset, and appends results to the Output page |
 | **Output** | Scrollable log of all analysis results, each rendered as a styled card with Plotly charts, APA-formatted tables, and interpretation text. Supports PNG export and LaTeX modal for individual equations |
 
 ### Calculators
@@ -118,7 +118,7 @@ The sidebar is organized into five groups:
 | Page | Description |
 |---|---|
 | **Publication Tables** | Report composer: assemble Table 1 (`gtsummary`), cross-tab, continuous-by-group,
-  univariate/multivariable regression, and survival summary tables from curated R tables, any of the 224
+  univariate/multivariable regression, and survival summary tables from curated R tables, any of the 227
   analyses, the Tabulation page, or the Output log; reorder/annotate and export one report to Word/PowerPoint/HTML/CSV (`flextable` + `officer`) |
 
 ### Advanced Models (in the Analyze workflow)
@@ -263,7 +263,7 @@ A comprehensive epidemiology calculator integrated into the Study Designs page, 
 
 ---
 
-## Statistical Test Registry — 224 Analyses
+## Statistical Test Registry — 227 Analyses
 
 All tests are registered in `analyzer.py` and accessible via `POST /api/analyze`:
 
@@ -371,7 +371,7 @@ All engine functions are **pure** — no Streamlit dependencies, no side effects
 
 | Module | Lines | Purpose |
 |---|---|---|
-| `analyzer.py` | 3,005 | Central test registry (224 analyses), `analyze()` dispatch |
+| `analyzer.py` | 3,005 | Central test registry (227 analyses), `analyze()` dispatch |
 | `epidemiology.py` | 2,598 | 28 epidemiology calculator functions |
 | `distributions.py` | 3,699 | 30+ distributions, CLT, patterned data, fitting |
 | `graph_builder.py` | 1,168 | 36 chart types for user data |

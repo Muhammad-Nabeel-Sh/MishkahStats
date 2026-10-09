@@ -3,14 +3,14 @@
 > **Status as of 2026-10-09:** This audit predates the R-integration phases
 > (R1–R6). Several "strategic gaps" it lists are now **closed**: meta-analysis
 > computation, mixed-effects/GEE, SEM/CFA/IRT, causal inference, reporting/DOCX
-> export, and clinical ROC/prediction. The registry is now **224** analyses
-> (179 Python + 45 R-backed). See the [Resolution log](#resolution-log-2026-10-09)
+> export, and clinical ROC/prediction. The registry is now **227** analyses
+> (182 Python + 45 R-backed). See the [Resolution log](#resolution-log-2026-10-09)
 > for the corrected status; the body below is retained as the original
 > competitive snapshot.
 
 **Scope.** A feature-by-feature audit of this desktop application ("the app") against
 seven widely used statistical packages. It is grounded in the app's own registry
-(`engine/analyzer.py`, 224 registered analyses: 179 Python + 45 R-backed), graph catalogs
+(`engine/analyzer.py`, 227 registered analyses: 182 Python + 45 R-backed), graph catalogs
 (`engine/graphs/`, 76 teaching graphs; `engine/graph_builder.py`, 37 chart types),
 calculators (`engine/calculators/power.py`, 34 types), distributions
 (`engine/distributions.py`, 26), the data engine (`engine/datasets.py`, DuckDB),
@@ -35,14 +35,14 @@ runtime (see `docs/R_INTEGRATION_ROADMAP.md` and `docs/META_ANALYSIS_PLAN.md`).
 | "No mixed-effects / multilevel / GEE" | ✅ `lme4`/`glmmTMB`/`geepack`/`mmrm` — 11 Mixed-Models analyses (incl. ordinal, contrasts, diagnostics) |
 | "No SEM" | ✅ `lavaan` — CFA/SEM/growth curve; plus EFA, reliability (ω/α), item analysis, IRT, DIF |
 | "No ROC statistics (DeLong, partial AUC, decision curves)" | ✅ `r_roc_compare` (DeLong), `r_decision_curve`, `r_prediction_validate`, calibration, penalized Cox |
-| "No method comparison (Passing-Bablok, Deming, Lin's CCC)" | ⏳ Still open (P0 #3) |
-| "No MANOVA statistics (Pillai/Roy/HL)" | ⏳ Still open — Python MANOVA reports Wilks' Λ only (P0 #4) |
+| "No method comparison (Passing-Bablok, Deming, Lin's CCC)" | ✅ Done — `passing_bablok`, `deming_regression`, `lins_concordance` |
+| "No MANOVA statistics (Pillai/Roy/HL)" | ✅ Done — `manova` now reports Wilks, Pillai, Hotelling-Lawley and Roy |
 | "Limited reporting/export; no dataset export endpoint" | ✅ Dataset CSV/Arrow export; R reporting (`gtsummary`) → DOCX/PDF/HTML/PPTX; report composer |
 | "No scripting/automation" | ⏳ Still open (P0 #6) |
 | "No Bayesian inference" | ⏳ Still open (P1 #7) |
 | "No quality/DOE; no curve fitting; no time-series forecasting" | ⏳ Still open (P1 #9–#11) |
 
-**Current registry:** **224** analyses across the Python + R families (179 Python +
+**Current registry:** **227** analyses across the Python + R families (182 Python +
 45 R-backed); the R-backed families add Mixed Models, Psychometrics, Causal
 Inference, Reporting, Clinical Prediction and advanced Survival. The
 **Meta-Analysis** section lives in its own tab (not the Catalog/Finder).
@@ -54,7 +54,7 @@ Inference, Reporting, Clinical Prediction and advanced Survival. The
 The app is a **free, open, cross-platform desktop statistics workbench** built on
 Tauri 2 + Svelte 5 + Python/FastAPI + DuckDB. Its distinguishing bets are:
 
-1. **Breadth of classical & clinical statistics in one place** — 224 registered
+1. **Breadth of classical & clinical statistics in one place** — 227 registered
    analyses spanning means, proportions, nonparametrics, categorical/exact tests,
    regression, multivariate, survival, agreement, diagnostics, and epidemiology.
 2. **Teaching-first output** — every analysis emits an **engine-authored step-by-step
@@ -92,7 +92,7 @@ Its principal **strategic gaps** versus the incumbents are (✅/⏳ = status as 
 
 | Dimension | What ships today | Evidence |
 |---|---|---|
-| Registered analyses | **224** (179 Python + 45 R-backed) across 24 categories | `comp/registry` via `/api/tests` |
+| Registered analyses | **227** (182 Python + 45 R-backed) across 24 categories | `comp/registry` via `/api/tests` |
 | Data engine | DuckDB (SQL console, transforms, checkpoints/rollback) | `engine/datasets.py` |
 | Import | CSV (auto-sniff), Excel `.xlsx`, SPSS `.sav` (pyreadstat) | `datasets.import_file` |
 | Export | Figures (PNG/JPEG/SVG/HTML/CSV + Python code); grid CSV via Perspective | `FigureBlock.svelte`; gap: no dataset/report export |
@@ -224,7 +224,7 @@ Baumgartner-Weiss-Schindler, Epps-Singleton, Cucconi — see §6).
 | Two-way (Type II), ANCOVA | ● | ● | ● | ● | ● | ● |
 | Repeated-measures / mixed (between×within) | ● | ● | ◐ | ● | ● | ● |
 | Post-hoc (Tukey, LSD, Scheffé, Bonferroni, Games-Howell, Dunnett…) | ◐ (several) | ● | ● | ● | ● | ● |
-| MANOVA / Hotelling | ◐ (Wilks only) | ● | ● | ○ | ● | ● |
+| MANOVA / Hotelling | ● (Wilks, Pillai, Hotelling-Lawley, Roy) | ● | ● | ○ | ● | ● |
 | Mixed-effects (LMM/GLMM), GEE | ○ | ● | ◐ | ○ | ● | ● |
 | Sphericity / assumption tooling | ● (Mauchly, Levene, Bartlett…) | ● | ◐ | ◐ | ● | ● |
 
@@ -302,7 +302,7 @@ reliability module leads on ICC variants).
 | Se/Sp, PPV/NPV, LR±, ROC/AUC | ● | ● | ● | ● | ◐ |
 | Cutpoint (Youden), diagnostic accuracy table | ● | ● | ◐ | ◐ | ○ |
 | **ROC comparison (DeLong), partial AUC, decision curves** | ○ | ● | ◐ | ○ | ○ |
-| **Passing-Bablok, Deming, Lin's CCC** | ○ | ● | ○ | ◐ | ○ |
+| **Passing-Bablok, Deming, Lin's CCC** | ● | ● | ○ | ◐ | ○ |
 | NRI/IDI | ◐ (epi reclassification) | ● | ◐ | ○ | ○ |
 
 **Verdict:** a solid foundation but **the method-comparison/ROC-statistics niche is
@@ -423,8 +423,8 @@ Effort: S (≤1 week) · M (2–4 weeks) · L (1–3 months).
 |---|---|---|---|---|---|
 | 1 | **Meta-analysis computation** (fixed/random effects, DerSimonian-Laird/REML, I², τ², forest/funnel, Egger) | App has the plots, not the maths | Prism, jamovi MAJOR, JASP | M | ✅ Done (R1) |
 | 2 | **ROC statistics**: DeLong AUC comparison, partial AUC, Youden cutpoint, decision curves | Core clinical use-case | MedCalc | M | ✅ Done (`r_roc_compare`, `r_decision_curve`) |
-| 3 | **Method comparison**: Passing-Bablok, Deming, Lin's CCC | Clinical lab medicine | MedCalc | S–M | ⏳ Open |
-| 4 | **MANOVA statistics**: Pillai, Roy, Lawley-Hotelling (+ report all) | Only Wilks today | SPSS/Minitab | S | ⏳ Open |
+| 3 | **Method comparison**: Passing-Bablok, Deming, Lin's CCC | Clinical lab medicine | MedCalc | S–M | ✅ Done |
+| 4 | **MANOVA statistics**: Pillai, Roy, Lawley-Hotelling (+ report all) | Only Wilks today | SPSS/Minitab | S | ✅ Done |
 | 5 | **Dataset & report export** (CSV/Excel; HTML/PDF report of Output) | Basic expectation | all | S–M | ✅ Done (CSV/Arrow + R reporting → DOCX/PDF/HTML/PPTX) |
 | 6 | **Scripting/automation** (a Python or R-style command log + batch runner; or restore a neutral, validated command language) | Reproducibility & power users | SPSS/Min/Minitab/R | M–L | ⏳ Open |
 
@@ -466,7 +466,7 @@ Effort: S (≤1 week) · M (2–4 weeks) · L (1–3 months).
 3. **Win the clinical niche** by shipping P0 #1–#3 (meta-analysis, ROC comparison,
    method comparison) — this is where a free tool with the app's clinical breadth can
    displace paid seats.
-4. **Close the multivariate credibility gap** (P0 #4) so the "224 analyses" claim
+4. **Close the multivariate credibility gap** (P0 #4) so the "227 analyses" claim
    is uniformly deep.
 5. **Treat Bayesian + mixed models as the next frontier** (P1 #7–#8) — these are the
    most common reasons users cite for choosing JASP/jamovi/SPSS/Julia over a desktop
@@ -605,7 +605,7 @@ needs it:
 | Dimension Reduction / Factor / Multivariate | 3 | PCA, factor analysis, discriminant analysis |
 | Other / Trend-TS | 2 | runs test, Mann-Kendall |
 
-**Total: 224 registered analyses** (plus ~30 epidemiology endpoints and, separately,
+**Total: 227 registered analyses** (plus ~30 epidemiology endpoints and, separately,
 76 teaching graphs, 37 chart types, 34 power calculators, 26 distributions).
 
 ---

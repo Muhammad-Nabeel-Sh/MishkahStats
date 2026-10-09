@@ -391,12 +391,12 @@ Every finding below was re-verified against source on 2026-10-09.
 | S4 | Med-High | ✅ Resolved | `engine/routers/` split with `APIRouter`s |
 | S5 | Medium | ✅ Resolved | Registry/detail sync tests in `test_definitions_schema.py` |
 | S6 | Medium | ⏳ Verify | Concurrency model — confirm against current `jobs.py` |
-| S7 | Medium | ✅ Resolved | `.github/workflows/ci.yml` (engine + frontend + `r-meta`); `requirements-dev.txt`; 339 engine tests |
+| S7 | Medium | ✅ Resolved | `.github/workflows/ci.yml` (engine + frontend + `r-meta`); `requirements-dev.txt`; 347 engine tests |
 | S8 | Medium | ✅ Resolved | Frontend second source of truth for examples removed |
 | UI-High | High | ✅ Resolved | Analyze no-dataset notice, delete/undo, figure re-render all present |
 | UI-Med | Medium | ✅ Mostly | Analyze has search/filter; remaining items are health banner/job lifecycle nuance |
 | UI-Low | Low | ⏳ Partial | Focus traps/`aria`/contrast still worth a pass |
-| NEW | Medium | Open | **MANOVA reports Wilks' Λ only** — add Pillai/Roy/Lawley-Hotelling |
+| NEW | Medium | ✅ Resolved | MANOVA now reports Wilks' Λ, Pillai's trace, Hotelling-Lawley and Roy's largest root |
 
 ### Resolution log (2026-10-09)
 
@@ -410,12 +410,17 @@ Every finding below was re-verified against source on 2026-10-09.
   `engine/r/<platform>/` + `r_bridge.py`; see `docs/R_INTEGRATION_ROADMAP.md`.
   This resolves the Round-2 "uneven coverage" concerns for mixed models, SEM/IRT,
   causal inference, reporting and survival/prediction.
+- **Multivariate & method comparison (2026-10-09).** `manova` now reports all four
+  multivariate statistics (Wilks' Λ, Pillai's trace, Hotelling-Lawley trace,
+  Roy's largest root) with R-style F approximations; new clinical-lab method
+  comparison tests `passing_bablok`, `deming_regression` and `lins_concordance`
+  were added (`engine/tests/method_compare.py`).
 - **Step-by-step unification (2026).** `SolvedExamplesPage` and frontend solver
   modules deleted; the engine emits `steps` for every test; summary-statistics
   input supported for 48 tests via `engine/summary_input.py` +
   `shared/summary_tests.json`. Resolves **S3**, **S8**, and the `steps` part of
   **S2**.
-- **Current verification (2026-10-09):** engine `pytest` **339 pass**; frontend
+- **Current verification (2026-10-09):** engine `pytest` **347 pass**; frontend
   `vitest` **17 pass**; `npm run build` clean; `svelte-check` has 36
   pre-existing errors in unrelated files (`EpiResult`, ReportingPage,
   TabulationPage).
