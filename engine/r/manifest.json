@@ -376,6 +376,16 @@
       "name": "WebPower",
       "version": "0.9.4",
       "role": "cluster / stepped-wedge / longitudinal statistical power"
+    },
+    {
+      "name": "simr",
+      "version": "1.0.11",
+      "role": "simulation-based power for mixed models"
+    },
+    {
+      "name": "swdpwr",
+      "version": "1.12",
+      "role": "stepped-wedge cluster design power"
     }
   ],
   "platforms": {

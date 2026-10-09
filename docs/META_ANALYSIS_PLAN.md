@@ -1,6 +1,6 @@
 > **Status as of 2026-10-09:** Phases 0–2 done (plus the R2–R6 sibling modules);
 > Phases 3–5 (NMA/DTA/dose-response, RoB/GRADE/RevMan) remain. Engine suite is
-> now **352 pass**. Retained below as the authoritative meta-analysis plan.
+> now **363 pass**. Retained below as the authoritative meta-analysis plan.
 
 # Meta-Analysis Section — Implementation Plan
 
@@ -276,7 +276,7 @@ silent approximate pooling is presented as authoritative.
 - **Runtime built + validated (Windows)** — portable R 4.6.1 bundle at
   `engine/r/win-x64/` (built via `scripts/build_r_bundle.ps1`), located
   automatically by the bridge. All 11 pinned packages present; all 18 R actions
-  verified; full engine suite **352 passed** (at that milestone 280); `/api/r/health` reports
+  verified; full engine suite **363 passed** (at that milestone 280); `/api/r/health` reports
   `r_available: true`, `bundled: true`; `/api/meta/compute` returns a forest
   figure + tables over HTTP.
 
@@ -286,7 +286,25 @@ silent approximate pooling is presented as authoritative.
   bundle paths into release artifacts. (`altmeta` was dropped: it needs JAGS, a
   non-R system dependency; diagnostic accuracy uses `mada`.)
 - Golden fixtures compared against direct R (`engine/tests_auto/fixtures/`).
-- Phase 3 UI depth (bubble plot, Baujat/influence), Phase 4 (NMA/DTA/dose-response),
-  Phase 5 (risk of bias, GRADE, RevMan import/export).
 - Retire the duplicate fixed-effect helper in `engine/study_designs.py`.
+
+### Progress (2026-10-09)
+
+- **Phase 2/3 complete** — pairwise core, heterogeneity, subgroups,
+  meta-regression, publication bias, sensitivity, TSA, plus `baujat` (Baujat plot
+  + influence) and `rve` (robust variance estimation via `metafor::rma.mv` +
+  `clubSandwich` CR2).
+- **Phase 4 complete** — `nma` (network meta-analysis via `netmeta`: P-scores,
+  network graph, network estimates), `dta` (bivariate diagnostic accuracy via
+  `mada::reitsma`: pooled Se/Sp, AUC, SROC), `dose_response` (restricted cubic
+  spline via `metafor`). New input modes: network contrasts, diagnostic 2×2,
+  dose-response.
+- **Phase 5 complete** — `rob` (risk-of-bias **traffic light + robvis-style
+  summary bar + summary table**, plus a downloadable **robvis PNG** via the
+  `rob_plot` R action and `/api/r/file`), `grade` (GRADE summary of findings),
+  and **RevMan 5 CSV import/export** (`engine/revman.py`,
+  `/api/meta/revman/{export,parse}`).
+- Every input mode now ships demo data in the Meta-Analysis page.
+- All analyses are in the meta catalog and reachable over `/api/meta/compute`;
+  tests in `tests_auto/test_meta_bridge.py`. Engine suite: **363 pass**.
 

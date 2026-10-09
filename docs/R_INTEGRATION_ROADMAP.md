@@ -193,8 +193,9 @@ Re-implementing these in R doubles maintenance for no credibility gain.
 ## Sequencing
 
 R1 infra → R2 survival/prediction → R3 reporting → R4 mixed/missing →
-R5 psych/SEM/IRT → R6 causal → R7 power/adaptive, with the remaining
-meta Phase 4/5 (NMA/DTA/RoB) running in parallel.
+R5 psych/SEM/IRT → R6 causal → R7 power/adaptive, with the meta section now
+**complete through Phase 5** (pairwise core, diagnostics incl. Baujat/influence +
+RVE, NMA, DTA, dose-response, risk-of-bias + robvis, GRADE, RevMan import/export).
 
 ---
 
@@ -257,16 +258,16 @@ meta Phase 4/5 (NMA/DTA/RoB) running in parallel.
   **Causal Inference** in the Analyze workflow (folded into Analyze). `lalonde`
   preset added. Packages pinned in `engine/r/manifest.json`; bundle rebuilt.
 - [x] Phase R7 — power & adaptive trial design. A dedicated **Trial Design** page
-  (Calculators group) with three methods: **group-sequential design**
-  (`gsDesign`, cross-checked with `rpact` via the `rpact_design` action),
-  **prediction-model sample size** (`pmsampsize`), and **cluster-randomised
-  power** (`WebPower::wp.crt2arm`). Backend actions in
-  `engine/r_scripts/trial_design.R`, calculator in
+  (Calculators group) covering **seven** methods: **group-sequential design**
+  (`gsDesign`, cross-checked with `rpact`), **prediction-model sample size**
+  (`pmsampsize`), **cluster-randomised power** (`WebPower::wp.crt2arm`),
+  **stepped-wedge cluster design** (`swdpwr`), **mixed-model simulation power**
+  (`simr`), **SEM power via RMSEA** and **mediation power** (`WebPower`).
+  Backend actions in `engine/r_scripts/trial_design.R`, calculator in
   `engine/calculators/trial_design.py`, page
   `frontend/src/lib/components/TrialDesignPage.svelte`; packages pinned in
-  `engine/r/manifest.json` (`gsDesign`, `rpact`, `pmsampsize`, `WebPower`).
-  Remaining R7 stretch items: simulation power for mixed models (`simr`),
-  stepped-wedge, and SEM/mediation power.
+  `engine/r/manifest.json` (`gsDesign`, `rpact`, `pmsampsize`, `WebPower`,
+  `simr`, `swdpwr`).
 
 ### Catalog & Finder coverage (all phases)
 
@@ -342,7 +343,10 @@ Group-sequential: `gs_design` (boundaries, nominal p, alpha spent, N per look),
 `rpact_design` (information rates, critical values, inflation factor).
 Prediction-model sample size: `pmsampsize` (binary/continuous/survival).
 Cluster-randomised power: `crt_power` (power or clusters per arm, design effect).
-Surfaced at `/api/calculators/trial_design/{spec,calculate}`; no dataset needed.
+Stepped-wedge: `stepped_wedge` (`swdpwr`, complete design). Mixed-model
+simulation power: `mixed_power` (`simr`). SEM / mediation power: `sem_power`,
+`mediation_power` (`WebPower`). Surfaced at
+`/api/calculators/trial_design/{spec,calculate}`; no dataset needed.
 
 ### R2/R3 follow-ups
 

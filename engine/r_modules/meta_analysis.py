@@ -18,6 +18,11 @@ _META_ACTIONS = {
     "bias",
     "sensitivity",
     "tsa",
+    "baujat",
+    "rve",
+    "nma",
+    "dta",
+    "dose_response",
     "convert_es",
 }
 
@@ -59,6 +64,26 @@ def tsa(params: dict[str, Any]) -> dict[str, Any]:
     return run_r("tsa", _clean(params))
 
 
+def baujat(params: dict[str, Any]) -> dict[str, Any]:
+    return run_r("baujat", _clean(params))
+
+
+def rve(params: dict[str, Any]) -> dict[str, Any]:
+    return run_r("rve", _clean(params))
+
+
+def nma(params: dict[str, Any]) -> dict[str, Any]:
+    return run_r("nma", _clean(params))
+
+
+def dta(params: dict[str, Any]) -> dict[str, Any]:
+    return run_r("dta", _clean(params))
+
+
+def dose_response(params: dict[str, Any]) -> dict[str, Any]:
+    return run_r("dose_response", _clean(params))
+
+
 DISPATCH = {
     "convert_es": convert_es,
     "pool": pool,
@@ -68,6 +93,11 @@ DISPATCH = {
     "bias": bias,
     "sensitivity": sensitivity,
     "tsa": tsa,
+    "baujat": baujat,
+    "rve": rve,
+    "nma": nma,
+    "dta": dta,
+    "dose_response": dose_response,
 }
 
 
@@ -80,4 +110,5 @@ def run(analysis: str, params: dict[str, Any]) -> dict[str, Any]:
 
 
 __all__ = ["DISPATCH", "run", "convert_es", "pool", "heterogeneity", "subgroup",
-           "metareg", "bias", "sensitivity", "tsa"]
+           "metareg", "bias", "sensitivity", "tsa", "baujat", "rve", "nma", "dta",
+           "dose_response"]

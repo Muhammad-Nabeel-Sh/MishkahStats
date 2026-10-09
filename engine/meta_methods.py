@@ -344,6 +344,94 @@ def group_figure(data: dict[str, Any], title: str) -> go.Figure:
 
 # ── tables ──────────────────────────────────────────────────────────────────
 
+def baujat_figure(r: dict[str, Any], title: str) -> go.Figure:
+    import numpy as np
+
+    x = [float(v) for v in r.get("x", [])]
+    y = [float(v) for v in r.get("y", [])]
+    studies = list(r.get("studies", []))
+    fig = go.Figure()
+    fig.add_trace(go.Scatter(
+        x=x, y=y, mode="markers+text", text=studies, textposition="top center",
+        marker=dict(color="#4C78A8", size=9)))
+    if x and y:
+        fig.add_vline(x=float(np.mean(x)), line_dash="dash", line_color="#9aa0b5")
+        fig.add_hline(y=float(np.mean(y)), line_dash="dash", line_color="#9aa0b5")
+    fig.update_layout(template="plotly_dark", height=460, title=title,
+                      xaxis_title="Contribution to overall heterogeneity (Q)",
+                      yaxis_title="Influence on pooled estimate")
+    return fig
+
+
+def network_figure(r: dict[str, Any], title: str) -> go.Figure:
+    import math
+
+    trts = list(r.get("treatments", []))
+    n = len(trts)
+    pos = {
+        t: (math.cos(2 * math.pi * i / max(1, n)),
+            math.sin(2 * math.pi * i / max(1, n)))
+        for i, t in enumerate(trts)
+    }
+    fig = go.Figure()
+    for e in r.get("edges", []):
+        a, b = e.get("a"), e.get("b")
+        if a not in pos or b not in pos:
+            continue
+        w = 1 + (e.get("n", 1) or 1)
+        fig.add_trace(go.Scatter(
+            x=[pos[a][0], pos[b][0]], y=[pos[a][1], pos[b][1]],
+            mode="lines", line=dict(color="#9aa0b5", width=w),
+            hoverinfo="text", text=f"{a} vs {b} ({e.get('n', 1)} studies)",
+            showlegend=False))
+    fig.add_trace(go.Scatter(
+        x=[pos[t][0] for t in trts], y=[pos[t][1] for t in trts],
+        mode="markers+text", text=trts, textposition="top center",
+        marker=dict(size=26, color="#4C78A8"), showlegend=False))
+    fig.update_layout(template="plotly_dark", height=460, title=title,
+                      xaxis=dict(visible=False), yaxis=dict(visible=False))
+    return fig
+
+
+def sroc_figure(r: dict[str, Any], title: str) -> go.Figure:
+    tpr = [float(v) for v in r.get("study_tpr", [])]
+    fpr = [float(v) for v in r.get("study_fpr", [])]
+    sens = float(r.get("sensitivity") or 0)
+    spec = float(r.get("specificity") or 0)
+    fig = go.Figure()
+    fig.add_trace(go.Scatter(x=fpr, y=tpr, mode="markers",
+                             name="Studies", marker=dict(color="#4C78A8", size=8)))
+    fig.add_trace(go.Scatter(x=[1 - spec], y=[sens], mode="markers+text",
+                             text=["Summary"], textposition="top center",
+                             name="Pooled", marker=dict(color="#E45756", size=13,
+                                                        symbol="diamond")))
+    fig.add_shape(type="line", x0=0, y0=1, x1=1, y1=0,
+                  line=dict(color="#9aa0b5", dash="dot"))
+    fig.update_layout(template="plotly_dark", height=460, title=title,
+                      xaxis_title="False positive rate (1 − specificity)",
+                      yaxis_title="True positive rate (sensitivity)")
+    return fig
+
+
+def dose_curve_figure(r: dict[str, Any], title: str) -> go.Figure:
+    dose = [float(v) for v in r.get("curve_dose", [])]
+    curve = [float(v) for v in r.get("curve", [])]
+    low = [float(v) for v in r.get("curve_low", [])]
+    high = [float(v) for v in r.get("curve_high", [])]
+    fig = go.Figure()
+    if dose:
+        fig.add_trace(go.Scatter(x=dose + dose[::-1],
+                                 y=high + low[::-1], fill="toself",
+                                 fillcolor="rgba(76,120,168,0.2)",
+                                 line=dict(color="rgba(0,0,0,0)"),
+                                 name="95% CI", showlegend=True))
+    fig.add_trace(go.Scatter(x=dose, y=curve, mode="lines", name="Dose-response",
+                             line=dict(color="#4C78A8", width=3)))
+    fig.update_layout(template="plotly_dark", height=460, title=title,
+                      xaxis_title="Dose", yaxis_title="Effect (log scale)")
+    return fig
+
+
 def _pooled_table(pooled: dict[str, Any]) -> dict[str, Any]:
     label = MEASURE_LABELS.get(pooled.get("measure", ""), pooled.get("measure", "Effect"))
     rows = [
@@ -402,12 +490,138 @@ def _heterogeneity_table(res: dict[str, Any]) -> dict[str, Any]:
 
 # ── assembly ────────────────────────────────────────────────────────────────
 
+_ROB_LEVELS = {
+    "low": "Low",
+    "some concerns": "Some concerns",
+    "moderate": "Moderate",
+    "high": "High",
+    "serious": "Serious",
+    "critical": "Critical",
+    "no information": "No information",
+}
+_ROB_ORDER = ["Low", "Some concerns", "High", "No information"]
+_ROB_COLOR = {"Low": "#2e7d32", "Some concerns": "#f9a825",
+              "High": "#c62828", "No information": "#607d8b"}
+
+
+def _rob_level(raw) -> str:
+    key = str(raw).strip().lower()
+    level = _ROB_LEVELS.get(key, "No information")
+    if level in ("Moderate",):
+        return "Some concerns"
+    if level in ("Serious", "Critical"):
+        return "High"
+    return level
+
+
+def rob_blocks(request: dict[str, Any], title: str) -> list[dict[str, Any]]:
+    data = request.get("data") or {}
+    studies = [str(s) for s in (data.get("label") or [])]
+    domains = [k for k in data.keys() if k != "label"]
+    if not domains:
+        return [warning("Add one column per risk-of-bias domain (d1, d2, …).")]
+
+    grid = []
+    for i in range(len(studies)):
+        row = []
+        for dom in domains:
+            vals = data.get(dom) or []
+            row.append(_rob_level(vals[i]) if i < len(vals) else "No information")
+        grid.append(row)
+
+    import plotly.graph_objects as go
+
+    z = [[_ROB_ORDER.index(v) for v in row] for row in grid]
+    fig = go.Figure(go.Heatmap(
+        z=z, x=domains, y=studies,
+        zmin=-0.5, zmax=len(_ROB_ORDER) - 0.5,
+        colorscale=[[0.125, _ROB_COLOR["Low"]],
+                    [0.375, _ROB_COLOR["Some concerns"]],
+                    [0.625, _ROB_COLOR["High"]],
+                    [0.875, _ROB_COLOR["No information"]]],
+        text=grid, texttemplate="%{text}", showscale=False, xgap=2, ygap=2))
+    fig.update_layout(template="plotly_dark", height=max(300, 26 * len(studies) + 140),
+                      title="Risk-of-bias traffic light",
+                      yaxis=dict(autorange="reversed"))
+    blocks: list[dict[str, Any]] = [figure("Traffic light", fig)]
+
+    # robvis-style summary: stacked proportion bars per domain.
+    total = max(1, len(studies))
+    summary = go.Figure()
+    for lvl in _ROB_ORDER:
+        summary.add_trace(go.Bar(
+            y=domains, x=[sum(1 for row in grid if row[j] == lvl) / total
+                          for j in range(len(domains))],
+            orientation="h", name=lvl, marker=dict(color=_ROB_COLOR[lvl])))
+    summary.update_layout(barmode="stack", template="plotly_dark",
+                          height=max(280, 40 * len(domains) + 120),
+                          title="Risk-of-bias summary",
+                          xaxis_title="Proportion of studies (%)",
+                          xaxis=dict(tickformat=".0%"),
+                          legend=dict(orientation="h"))
+    blocks.append(figure("Summary", summary))
+
+    rows = []
+    for j, dom in enumerate(domains):
+        counts = {lvl: sum(1 for row in grid if row[j] == lvl)
+                  for lvl in _ROB_ORDER}
+        rows.append([dom, counts["Low"], counts["Some concerns"],
+                     counts["High"], counts["No information"]])
+    blocks.append(table("Risk-of-bias summary", [
+        {"name": "Domain", "type": "str"},
+        {"name": "Low", "type": "int"},
+        {"name": "Some concerns", "type": "int"},
+        {"name": "High", "type": "int"},
+        {"name": "No info", "type": "int"},
+    ], rows, footnote="Judgements parsed from the domain columns (Low / Some concerns / High / No information)."))
+    return blocks
+
+
+_GRADE_ORDER = ["High", "Moderate", "Low", "Very low"]
+
+
+def grade_blocks(request: dict[str, Any], title: str) -> list[dict[str, Any]]:
+    data = request.get("data") or {}
+
+    def col(name):
+        return data.get(name) or []
+
+    outcomes = col("outcome") or col("label")
+    if not outcomes:
+        return [warning("Add at least one outcome row for the summary-of-findings table.")]
+    rows = []
+    for i, oc in enumerate(outcomes):
+        rows.append([
+            str(oc),
+            str(col("effect")[i]) if i < len(col("effect")) else "—",
+            str(col("ci")[i]) if i < len(col("ci")) else "—",
+            str(col("k")[i]) if i < len(col("k")) else "—",
+            str(col("certainty")[i]) if i < len(col("certainty")) else "—",
+        ])
+    blocks: list[dict[str, Any]] = [
+        table("GRADE summary of findings", [
+            {"name": "Outcome", "type": "str"},
+            {"name": "Effect (95% CI)", "type": "str"},
+            {"name": "CI", "type": "str"},
+            {"name": "Studies (k)", "type": "str"},
+            {"name": "Certainty", "type": "str"},
+        ], rows, footnote="Certainty: High / Moderate / Low / Very low (GRADE)."),
+        info("Certainty reflects risk of bias, inconsistency, indirectness, "
+             "imprecision and publication bias across the body of evidence."),
+    ]
+    return blocks
+
+
 def assemble(analysis: str, r: dict[str, Any], request: dict[str, Any]) -> dict[str, Any]:
     """Build a result-contract payload from an R action result."""
     title = request.get("title") or "Meta-analysis"
     blocks: list[dict[str, Any]] = []
     steps: list[dict[str, Any]] = []
     citations = [CITATIONS["metafor"]]
+    if analysis == "rob":
+        return result("meta_rob", title, rob_blocks(request, title))
+    if analysis == "grade":
+        return result("meta_grade", title, grade_blocks(request, title))
     if analysis in ("pool", "heterogeneity"):
         citations.append(CITATIONS["i2"])
     if (request.get("method") or "").upper() == "DL":
@@ -485,6 +699,86 @@ def assemble(analysis: str, r: dict[str, Any], request: dict[str, Any]) -> dict[
             "Formal trial sequential analysis should be confirmed with dedicated software."
         ))
         citations.append(CITATIONS["tsa"])
+    elif analysis == "baujat":
+        blocks.append(figure("Baujat plot", baujat_figure(r, "Baujat plot")))
+        rows = [[str(s), _fx(x, 3), _fx(y, 3)]
+                for s, x, y in zip(r.get("studies", []),
+                                   r.get("x", []), r.get("y", []))]
+        blocks.append(table("Influence diagnostics", [
+            {"name": "Study", "type": "str"},
+            {"name": "Q contribution", "type": "float", "format": ".3f"},
+            {"name": "Influence", "type": "float", "format": ".3f"},
+        ], rows, footnote=("Top-right studies contribute most to heterogeneity and "
+                           "most influence the pooled estimate.")))
+    elif analysis == "rve":
+        import math
+
+        def _disp(v):
+            if v is None:
+                return None
+            return math.exp(v) if r.get("log_scale") else v
+
+        est = _fx(_disp(r.get("estimate")), 3)
+        lo = _fx(_disp(r.get("ci_low")), 3)
+        hi = _fx(_disp(r.get("ci_high")), 3)
+        blocks.append(table("Robust variance estimation", [
+            {"name": "Quantity", "type": "str"},
+            {"name": "Value", "type": "str"},
+        ], [
+            ["Pooled estimate", est],
+            ["95% CI", f"[{lo}, {hi}]"],
+            ["SE (CR2)", _fx(r.get("se"), 4)],
+            ["Satterthwaite df", _fx(r.get("df"), 2)],
+            ["t", _fx(r.get("t"), 3)],
+            ["p", _fp(r.get("p"))],
+            ["τ²", _fx(r.get("tau2"), 4)],
+            ["Studies (k)", str(r.get("k", "—"))],
+            ["Clusters", str(r.get("clusters", "—"))],
+        ], footnote="metafor::rma.mv with cluster-robust (CR2) inference."))
+        blocks.append(info(
+            f"Cluster-robust pooled estimate {est} "
+            f"({_fx(r.get('clusters'), 0)} clusters, {_fx(r.get('k'), 0)} effects)."))
+    elif analysis == "nma":
+        blocks.append(figure("Network graph", network_figure(r, "Network graph")))
+        trts = list(r.get("treatments", []))
+        pscore = r.get("pscore") or {}
+        rows = [[t, _fx(pscore.get(t) if isinstance(pscore, dict) else None, 3)]
+                for t in trts]
+        blocks.append(table("P-scores (higher = better)", [
+            {"name": "Treatment", "type": "str"},
+            {"name": "P-score", "type": "float", "format": ".3f"},
+        ], rows, footnote=(f"{r.get('n_trts', '—')} treatments, {r.get('k', '—')} "
+                           f"comparisons · Q = {_fx(r.get('Q'), 2)}, "
+                           f"τ² = {_fx(r.get('tau2'), 4)}. Measure: {r.get('sm')}.")))
+        comp_rows = [[c.get("a"), c.get("b"), _fx(c.get("te"), 3),
+                      _fci(c.get("low"), c.get("high"), 3)]
+                     for c in r.get("comparisons", [])]
+        if comp_rows:
+            blocks.append(table("Network estimates", [
+                {"name": "A", "type": "str"},
+                {"name": "B", "type": "str"},
+                {"name": "Estimate", "type": "float", "format": ".3f"},
+                {"name": "95% CI", "type": "str"},
+            ], comp_rows))
+    elif analysis == "dta":
+        blocks.append(figure("SROC (study points)", sroc_figure(r, "SROC")))
+        blocks.append(table("Pooled diagnostic accuracy", [
+            {"name": "Metric", "type": "str"},
+            {"name": "Value", "type": "str"},
+        ], [
+            ["Sensitivity", f"{_fx(r.get('sensitivity'))} "
+             f"({_fci(r.get('sens_low'), r.get('sens_high'))})"],
+            ["Specificity", f"{_fx(r.get('specificity'))} "
+             f"({_fci(r.get('spec_low'), r.get('spec_high'))})"],
+            ["AUC", _fx(r.get("auc"))],
+            ["Studies (k)", str(r.get("k", "—"))],
+        ], footnote="mada::reitsma bivariate random-effects model."))
+    elif analysis == "dose_response":
+        blocks.append(figure("Dose-response curve",
+                             dose_curve_figure(r, "Dose-response curve")))
+        blocks.append(info(
+            f"Restricted cubic spline (df = {r.get('df')}); "
+            f"overall dose effect {_fp(r.get('p_mod'))}, τ² = {_fx(r.get('tau2'), 4)}."))
 
     return result(
         f"meta_{analysis}",

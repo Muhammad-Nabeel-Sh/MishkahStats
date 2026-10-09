@@ -105,6 +105,73 @@ SPEC: dict[str, Any] = {
                 _p("alpha", "α", **_num(0.05, 0.001, 0.2, 0.005)),
             ],
         },
+        "stepped_wedge": {
+            "label": "Stepped-wedge cluster design",
+            "description": "Power for a complete stepped-wedge cluster design (swdpwr).",
+            "action": "stepped_wedge",
+            "params": [
+                _p("K", "Number of clusters (K)", **_num(8, 3, 60, 1)),
+                _p("family", "Outcome family", **_select("binomial", [
+                    ("binomial", "Binary"), ("gaussian", "Continuous")])),
+                _p("type", "Design", **_select("cross-sectional", [
+                    ("cross-sectional", "Cross-sectional"), ("closed", "Closed cohort")])),
+                _p("meanresponse_start", "Baseline mean (period 1)", **_num(0.3, 0.001, 0.99, 0.01)),
+                _p("effect", "Treatment effect (β)", **_num(0.5, -5, 5, 0.01)),
+                _p("typeIerror", "Type I error (α)", **_num(0.05, 0.001, 0.2, 0.005)),
+            ],
+        },
+        "mixed_power": {
+            "label": "Mixed-model simulation power",
+            "description": "Simulation-based power for a random-intercept model (simr).",
+            "action": "mixed_power",
+            "params": [
+                _p("family", "Outcome family", **_select("gaussian", [
+                    ("gaussian", "Gaussian"), ("binomial", "Binary"),
+                    ("poisson", "Count")])),
+                _p("n_clusters", "Number of clusters", **_num(30, 3, 2000, 1)),
+                _p("cluster_size", "Subjects per cluster", **_num(10, 2, 1000, 1)),
+                _p("effect", "Fixed effect (slope)", **_num(0.3, 0.01, 5, 0.01)),
+                _p("icc", "Intra-cluster correlation (ICC)", **_num(0.2, 0.0, 0.95, 0.01)),
+                _p("nsim", "Simulations", **_num(100, 10, 2000, 10)),
+                _p("alpha", "α", **_num(0.05, 0.001, 0.2, 0.005)),
+                _p("seed", "Random seed", **_num(20261009, 1, 1e9, 1)),
+            ],
+        },
+        "sem_power": {
+            "label": "SEM power (RMSEA)",
+            "description": "Power / sample size for structural equation models via RMSEA (WebPower).",
+            "action": "sem_power",
+            "params": [
+                _p("solve_for", "Solve for", **_select("power", [
+                    ("power", "Power"), ("n", "Sample size")])),
+                _p("n", "Sample size", **_num(200, 20, 100000, 10),
+                   **{"when": {"solve_for": "power"}}),
+                _p("power", "Target power", **_num(0.8, 0.5, 0.999, 0.01),
+                   **{"when": {"solve_for": "n"}}),
+                _p("df", "Model degrees of freedom", **_num(20, 1, 1000, 1)),
+                _p("rmsea0", "RMSEA under H0", **_num(0.05, 0.0, 1, 0.005)),
+                _p("rmsea1", "RMSEA under H1", **_num(0.08, 0.0, 1, 0.005)),
+                _p("type", "Test", **_select("close", [
+                    ("close", "Close fit"), ("notclose", "Not-close fit")])),
+                _p("alpha", "α", **_num(0.05, 0.001, 0.2, 0.005)),
+            ],
+        },
+        "mediation_power": {
+            "label": "Mediation power",
+            "description": "Power / sample size for the indirect effect a·b (WebPower).",
+            "action": "mediation_power",
+            "params": [
+                _p("solve_for", "Solve for", **_select("power", [
+                    ("power", "Power"), ("n", "Sample size")])),
+                _p("n", "Sample size", **_num(100, 10, 100000, 5),
+                   **{"when": {"solve_for": "power"}}),
+                _p("power", "Target power", **_num(0.8, 0.5, 0.999, 0.01),
+                   **{"when": {"solve_for": "n"}}),
+                _p("a", "Path a (X→M)", **_num(0.5, 0.01, 5, 0.05)),
+                _p("b", "Path b (M→Y)", **_num(0.5, 0.01, 5, 0.05)),
+                _p("alpha", "α", **_num(0.05, 0.001, 0.2, 0.005)),
+            ],
+        },
     },
 }
 
@@ -203,15 +270,109 @@ def _result_blocks_crt(r: dict[str, Any]) -> list[dict]:
     ]
 
 
+def _result_blocks_mixed(r: dict[str, Any]) -> list[dict]:
+    rows = [
+        ["Estimated power", f"{r['power']:.1%}"],
+        ["95% CI", f"[{r['ci_low']:.1%}, {r['ci_high']:.1%}]"],
+        ["Simulations", f"{r['nsim']} ({r.get('n_valid', r['nsim'])} valid)"],
+        ["Clusters / size", f"{r['n_clusters']:.0f} × {r['cluster_size']:.0f}"],
+        ["Total N", f"{r['total_n']:.0f}"],
+        ["Family", r["family"]],
+        ["Fixed effect", f"{r['effect']:.3f}"],
+        ["ICC", f"{r['icc']:.3f}"],
+    ]
+    return [
+        table("Mixed-model simulation power (simr)",
+              [{"name": "Quantity", "type": "str"}, {"name": "Value", "type": "str"}],
+              rows,
+              footnote="Monte-Carlo power for the fixed effect (random-intercept model)."),
+        success(f"Estimated power = {r['power']:.1%} "
+                f"({r['ci_low']:.1%}–{r['ci_high']:.1%})."),
+    ]
+
+
+def _result_blocks_swd(r: dict[str, Any]) -> list[dict]:
+    rows = [
+        ["Power", f"{r['power']:.3f}"],
+        ["Clusters (K)", f"{r['K']:.0f}"],
+        ["Periods", f"{r['periods']:.0f}"],
+        ["Design", r["type"]],
+        ["Family", r["family"]],
+        ["Baseline mean", f"{r['meanresponse_start']:.3f}"],
+        ["Treatment effect (β)", f"{r['effect']:.3f}"
+         if r.get("effect") is not None else "—"],
+        ["Type I error", f"{r['typeIerror']:.3f}"],
+    ]
+    return [
+        table("Stepped-wedge cluster design (swdpwr)",
+              [{"name": "Quantity", "type": "str"}, {"name": "Value", "type": "str"}],
+              rows,
+              footnote="Complete stepped-wedge design; cluster i switches after period i."),
+        success(f"Power = {r['power']:.1%} for K = {r['K']:.0f} clusters "
+                f"over {r['periods']:.0f} periods."),
+    ]
+
+
+def _result_blocks_sem(r: dict[str, Any]) -> list[dict]:
+    primary = ("Power" if r["solve_for"] == "power" else "Sample size")
+    primary_val = (f"{r['power']:.3f}" if r["solve_for"] == "power"
+                   else f"{r['n']:.0f}")
+    rows = [
+        [primary, primary_val],
+        ["Sample size (n)", f"{r['n']:.0f}"],
+        ["Model df", f"{r['df']:.0f}"],
+        ["RMSEA (H0)", f"{r['rmsea0']:.3f}"],
+        ["RMSEA (H1)", f"{r['rmsea1']:.3f}"],
+        ["Test", r["type"]],
+        ["α", f"{r['alpha']:.3f}"],
+        ["Power", f"{r['power']:.3f}"],
+    ]
+    return [
+        table("SEM power (RMSEA)",
+              [{"name": "Quantity", "type": "str"}, {"name": "Value", "type": "str"}],
+              rows, footnote="WebPower::wp.sem.rmsea."),
+        success(f"{primary} = {primary_val}."),
+    ]
+
+
+def _result_blocks_mediation(r: dict[str, Any]) -> list[dict]:
+    primary = ("Power" if r["solve_for"] == "power" else "Sample size")
+    primary_val = (f"{r['power']:.3f}" if r["solve_for"] == "power"
+                   else f"{r['n']:.0f}")
+    rows = [
+        [primary, primary_val],
+        ["Sample size (n)", f"{r['n']:.0f}"],
+        ["Power", f"{r['power']:.3f}"],
+        ["Path a (X→M)", f"{r['a']:.3f}"],
+        ["Path b (M→Y)", f"{r['b']:.3f}"],
+        ["Indirect effect a·b", f"{r['indirect_effect']:.3f}"],
+        ["α", f"{r['alpha']:.3f}"],
+    ]
+    return [
+        table("Mediation power",
+              [{"name": "Quantity", "type": "str"}, {"name": "Value", "type": "str"}],
+              rows, footnote="WebPower::wp.mediation (indirect effect a·b)."),
+        success(f"{primary} = {primary_val}."),
+    ]
+
+
 _BUILDERS = {
     "gs_design": _result_blocks_gs,
     "pmsampsize": _result_blocks_pmsa,
     "crt_power": _result_blocks_crt,
+    "mixed_power": _result_blocks_mixed,
+    "stepped_wedge": _result_blocks_swd,
+    "sem_power": _result_blocks_sem,
+    "mediation_power": _result_blocks_mediation,
 }
 _TITLES = {
     "gs_design": "Group-sequential design",
     "pmsampsize": "Prediction-model sample size",
     "crt_power": "Cluster-randomised trial",
+    "mixed_power": "Mixed-model simulation power",
+    "stepped_wedge": "Stepped-wedge cluster design",
+    "sem_power": "SEM power (RMSEA)",
+    "mediation_power": "Mediation power",
 }
 
 

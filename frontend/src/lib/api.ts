@@ -1083,13 +1083,14 @@ export interface MetaInputMode {
   measures: string[];
   default_measure: string;
   help: string;
+  default_analysis?: string;
 }
 
 export interface MetaMethodsCatalog {
   input_modes: MetaInputMode[];
   models: { id: string; label: string }[];
   estimators: { id: string; label: string }[];
-  analyses: { id: string; label: string }[];
+  analyses: { id: string; label: string; mode?: string }[];
 }
 
 export interface RHealth {
@@ -1137,6 +1138,18 @@ export function metaCompute(body: MetaComputeRequest): Promise<{
 
 export function metaRScript(body: MetaComputeRequest): Promise<{ script: string }> {
   return postJSON("/api/meta/r-script", body);
+}
+
+export function metaRevmanExport(
+  body: MetaComputeRequest,
+): Promise<{ filename: string; csv: string }> {
+  return postJSON("/api/meta/revman/export", body);
+}
+
+export function metaRevmanParse(
+  csv: string,
+): Promise<{ mode: string; data: Record<string, string[]>; n: number }> {
+  return postJSON("/api/meta/revman/parse", { csv });
 }
 
 // ----------------------------------------------------------------------

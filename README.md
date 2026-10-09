@@ -87,7 +87,7 @@ The sidebar is organized into five groups:
 | Page | Description |
 |---|---|
 | **Power & Sample Size** | 34 interactive calculators for t-test, ANOVA, correlation, proportion, regression, survival, reliability, equivalence, dose-response, mediation, MANOVA, IRT, measurement, and cost. Each shows a power curve and accepts parameter input |
-| **Trial Design** | R-backed trial design (R7): group-sequential boundaries (`gsDesign`/`rpact`), prediction-model minimum sample size (`pmsampsize`), and cluster-randomised power (`WebPower`) |
+| **Trial Design** | R-backed trial design (R7): group-sequential boundaries (`gsDesign`/`rpact`), prediction-model sample size (`pmsampsize`), cluster-randomised power (`WebPower`), stepped-wedge (`swdpwr`), mixed-model simulation power (`simr`), and SEM/mediation power |
 | **Distributions** | 30+ probability distributions with parameter controls, PDF/PMF/CDF/PPF plots, CLT simulator, overlay comparison, random data generator, patterned sequences, and distribution fitting |
 
 ### Reference
@@ -113,7 +113,7 @@ The sidebar is organized into five groups:
 ### Meta-Analysis
 | Page | Description |
 |---|---|
-| **Meta-Analysis** | R-backed meta-analysis (`metafor`): 8 input modes, fixed/random models, DL/REML/PM/SJ/MH/Peto estimators, Knapp–Hartung, forest & funnel plots, heterogeneity, subgroup, meta-regression, publication bias (Egger/Begg/trim-fill), sensitivity (leave-one-out/cumulative), trial sequential analysis, and reproducible R script export |
+| **Meta-Analysis** | R-backed evidence synthesis (`metafor`/`meta`/`netmeta`/`mada`): 8+ input modes, fixed/random models, DL/REML/PM/SJ/MH/Peto estimators, Knapp–Hartung, forest & funnel plots, heterogeneity, subgroup, meta-regression, publication bias (Egger/Begg/trim-fill), sensitivity (leave-one-out/cumulative), trial sequential analysis, Baujat/influence, robust variance estimation, network meta-analysis (P-scores), bivariate diagnostic accuracy (SROC), dose-response (spline), risk of bias (traffic light, robvis summary + downloadable robvis figure), GRADE, RevMan CSV import/export, and reproducible R script export |
 
 ### Reporting
 | Page | Description |

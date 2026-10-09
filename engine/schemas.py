@@ -265,6 +265,11 @@ class MetaScriptRequest(MetaComputeRequest):
     pass
 
 
+class RevmanParseRequest(BaseModel):
+    """RevMan CSV text to parse into a study table."""
+    csv: str = ""
+
+
 # ── generic R bridge ────────────────────────────────────────────────────────
 
 class RComputeRequest(BaseModel):

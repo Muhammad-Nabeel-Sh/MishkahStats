@@ -99,3 +99,139 @@ def test_pool_computes_with_r(client):  # pragma: no cover - requires R
     assert body["r_result"]["k"] == 4
     assert body["result"]["blocks"]
     assert any(b["type"] == "figure" for b in body["result"]["blocks"])
+
+@pytest.mark.skipif(not _r_available(), reason="R runtime not available")
+def test_baujat_and_rve_compute(client):  # pragma: no cover - requires R
+    data = {
+        "label": ["S1", "S2", "S3", "S4", "S5", "S6", "S7", "S8"],
+        "ai": [10, 12, 8, 15, 9, 11, 7, 13],
+        "n1i": [50] * 8,
+        "ci": [20, 18, 22, 10, 19, 20, 25, 17],
+        "n2i": [50] * 8,
+        "cluster": ["c1", "c1", "c2", "c2", "c3", "c3", "c4", "c4"],
+    }
+    for analysis, expect in (("baujat", "figure"), ("rve", "table")):
+        r = client.post(
+            "/api/meta/compute",
+            json={"analysis": analysis, "measure": "OR", "data": data,
+                  "model": "random", "method": "REML"},
+        )
+        assert r.status_code == 200, r.text
+        types = [b["type"] for b in r.json()["result"]["blocks"]]
+        assert expect in types
+
+@pytest.mark.skipif(not _r_available(), reason="R runtime not available")
+def test_phase4_nma_dta_dose_response(client):  # pragma: no cover - requires R
+    nma = {
+        "label": ["S1", "S2", "S3", "S4", "S5", "S6"],
+        "treat1": ["A", "A", "B", "C", "B", "C"],
+        "treat2": ["B", "C", "D", "D", "D", "B"],
+        "TE": [0.1, 0.2, 0.15, 0.25, 0.05, 0.12],
+        "seTE": [0.05, 0.06, 0.05, 0.07, 0.04, 0.05],
+    }
+    dta = {
+        "label": ["A", "B", "C", "D", "E", "F"],
+        "tp": [45, 40, 50, 35, 42, 38], "fp": [10, 15, 8, 12, 9, 14],
+        "fn": [5, 10, 3, 8, 6, 9], "tn": [90, 85, 95, 80, 88, 86],
+    }
+    dr = {
+        "label": ["A", "A", "A", "B", "B", "B", "C", "C", "C"],
+        "dose": [0, 10, 20] * 3,
+        "yi": [0, 0.2, 0.45, -0.1, 0.1, 0.3, 0.05, 0.15, 0.35],
+        "se": [0.1, 0.11, 0.12, 0.09, 0.1, 0.11, 0.1, 0.11, 0.12],
+    }
+    for analysis, measure, data, expect in (
+        ("nma", "OR", nma, "figure"),
+        ("dta", "DTA", dta, "figure"),
+        ("dose_response", "GEN", dr, "figure"),
+    ):
+        r = client.post("/api/meta/compute", json={
+            "analysis": analysis, "measure": measure, "data": data,
+            "model": "random", "method": "REML"})
+        assert r.status_code == 200, r.text
+        assert expect in [b["type"] for b in r.json()["result"]["blocks"]]
+
+
+def test_phase5_rob_and_grade(client):
+    rob = {
+        "label": ["S1", "S2", "S3", "S4"],
+        "d1": ["Low", "High", "Some concerns", "Low"],
+        "d2": ["Low", "Low", "High", "No information"],
+        "d3": ["Some concerns", "High", "Low", "Low"],
+    }
+    r = client.post("/api/meta/compute", json={"analysis": "rob", "data": rob})
+    assert r.status_code == 200, r.text
+    assert "figure" in [b["type"] for b in r.json()["result"]["blocks"]]
+
+    grade = {
+        "label": ["Mortality", "MI"],
+        "effect": ["RR 0.85", "RR 0.92"],
+        "ci": ["0.72-1.00", "0.80-1.06"],
+        "k": ["5", "4"], "certainty": ["Moderate", "Low"],
+    }
+    r = client.post("/api/meta/compute", json={"analysis": "grade", "data": grade})
+    assert r.status_code == 200, r.text
+    assert "table" in [b["type"] for b in r.json()["result"]["blocks"]]
+
+
+def test_meta_catalog_lists_phase4_phase5():
+    from main import create_app
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        app = create_app(data_dir=tmp)
+        with TestClient(app) as c:
+            body = c.get("/api/meta/methods").json()
+            ids = {a["id"] for a in body["analyses"]}
+            assert {"nma", "dta", "dose_response", "rob", "grade"} <= ids
+
+def test_revman_export_parse_roundtrip(client):
+    events = {"label": ["A", "B"], "ai": [15, 18], "n1i": [50, 55],
+              "ci": [10, 12], "n2i": [50, 55]}
+    ex = client.post("/api/meta/revman/export", json={
+        "analysis": "pool", "measure": "OR", "data": events}).json()
+    assert ex["filename"].endswith(".csv")
+    assert "Experimental events" in ex["csv"]
+    parsed = client.post("/api/meta/revman/parse", json={"csv": ex["csv"]}).json()
+    assert parsed["mode"] == "events_total"
+    assert parsed["n"] == 2
+    assert parsed["data"]["ai"] == ["15", "18"]
+
+    gen = {"label": ["X", "Y"], "yi": [0.2, -0.1], "se": [0.05, 0.07]}
+    ex2 = client.post("/api/meta/revman/export", json={
+        "analysis": "pool", "measure": "GEN", "data": gen}).json()
+    p2 = client.post("/api/meta/revman/parse", json={"csv": ex2["csv"]}).json()
+    assert p2["mode"] == "generic"
+
+
+@pytest.mark.skipif(not _r_available(), reason="R runtime not available")
+def test_robvis_plot_file(client):  # pragma: no cover - requires R
+    rob = {
+        "label": ["S1", "S2", "S3", "S4"],
+        "d1": ["Low", "High", "Some concerns", "Low"],
+        "d2": ["Low", "Low", "High", "Some concerns"],
+        "d3": ["Some concerns", "High", "Low", "Low"],
+        "d4": ["Low", "Some concerns", "Low", "High"],
+        "d5": ["Low", "Low", "Some concerns", "Low"],
+    }
+    r = client.post("/api/r/file", json={
+        "action": "rob_plot", "params": {"tool": "ROB2", "data": rob}})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["filename"].endswith(".png")
+    assert body["mime"] == "image/png"
+    assert len(body["base64"]) > 1000
+
+def test_meta_catalog_mode_analysis_consistency():
+    from main import create_app
+    import tempfile
+    with tempfile.TemporaryDirectory() as tmp:
+        app = create_app(data_dir=tmp)
+        with TestClient(app) as c:
+            body = c.get("/api/meta/methods").json()
+            modes = {m["id"]: m for m in body["input_modes"]}
+            analyses = {a["id"] for a in body["analyses"]}
+            for m in body["input_modes"]:
+                assert m.get("default_analysis") in analyses, m["id"]
+            for a in body["analyses"]:
+                if a.get("mode"):
+                    assert a["mode"] in modes, a["id"]

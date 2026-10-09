@@ -197,7 +197,7 @@ for (.domain_file in .domain_files()) {
     "MatchIt", "WeightIt", "cobalt", "survey", "sandwich", "lmtest",
     "mediation", "CMAverse", "dagitty", "ggdag", "estimatr",
     "rpact", "gsDesign", "Superpower", "simr", "pmsampsize",
-    "clusterPower", "WebPower", "powerSurvEpi", "samplesizeCMH",
+    "clusterPower", "WebPower", "powerSurvEpi", "samplesizeCMH", "swdpwr",
     "gtsummary", "gt", "flextable", "officer",
     "rmarkdown", "knitr", "patchwork", "ggpubr", "broom", "broom.helpers",
     "lmerTest", "pbkrtest", "car", "mmrm",

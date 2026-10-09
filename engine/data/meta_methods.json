@@ -3,89 +3,335 @@
     {
       "id": "effect_ci",
       "label": "Effect + 95% CI (HR / OR / RR)",
-      "columns": ["label", "effect", "ci_low", "ci_high"],
-      "measures": ["HR", "OR", "RR"],
+      "columns": [
+        "label",
+        "effect",
+        "ci_low",
+        "ci_high"
+      ],
+      "measures": [
+        "HR",
+        "OR",
+        "RR"
+      ],
       "default_measure": "HR",
-      "help": "Study ratio effect with its 95% confidence interval; pooled on the log scale."
+      "help": "Study ratio effect with its 95% confidence interval; pooled on the log scale.",
+      "default_analysis": "pool"
     },
     {
       "id": "events_total",
       "label": "Events + total (two groups)",
-      "columns": ["label", "ai", "n1i", "ci", "n2i"],
-      "measures": ["OR", "RR", "RD"],
+      "columns": [
+        "label",
+        "ai",
+        "n1i",
+        "ci",
+        "n2i"
+      ],
+      "measures": [
+        "OR",
+        "RR",
+        "RD"
+      ],
       "default_measure": "OR",
-      "help": "Events and group sizes for the intervention (a/n1) and control (c/n2) arms."
+      "help": "Events and group sizes for the intervention (a/n1) and control (c/n2) arms.",
+      "default_analysis": "pool"
     },
     {
       "id": "mean_sd_2",
       "label": "Mean \u00b1 SD (two groups)",
-      "columns": ["label", "m1i", "sd1i", "n1i", "m2i", "sd2i", "n2i"],
-      "measures": ["SMD", "MD"],
+      "columns": [
+        "label",
+        "m1i",
+        "sd1i",
+        "n1i",
+        "m2i",
+        "sd2i",
+        "n2i"
+      ],
+      "measures": [
+        "SMD",
+        "MD"
+      ],
       "default_measure": "SMD",
-      "help": "Continuous outcome with mean, SD and n per arm; SMD or raw mean difference."
+      "help": "Continuous outcome with mean, SD and n per arm; SMD or raw mean difference.",
+      "default_analysis": "pool"
     },
     {
       "id": "mean_sd_1",
       "label": "Mean \u00b1 SD (one group)",
-      "columns": ["label", "mi", "sdi", "ni"],
-      "measures": ["MN"],
+      "columns": [
+        "label",
+        "mi",
+        "sdi",
+        "ni"
+      ],
+      "measures": [
+        "MN"
+      ],
       "default_measure": "MN",
-      "help": "Single-arm mean, SD and n pooled as a raw mean."
+      "help": "Single-arm mean, SD and n pooled as a raw mean.",
+      "default_analysis": "pool"
     },
     {
       "id": "proportion",
       "label": "Proportion (events / total)",
-      "columns": ["label", "xi", "ni"],
-      "measures": ["PROP", "PLO"],
+      "columns": [
+        "label",
+        "xi",
+        "ni"
+      ],
+      "measures": [
+        "PROP",
+        "PLO"
+      ],
       "default_measure": "PROP",
-      "help": "Single proportion; PLO applies the logit transform for pooling."
+      "help": "Single proportion; PLO applies the logit transform for pooling.",
+      "default_analysis": "pool"
     },
     {
       "id": "rate",
       "label": "Single-arm incidence rate",
-      "columns": ["label", "xi", "ti"],
-      "measures": ["IR"],
+      "columns": [
+        "label",
+        "xi",
+        "ti"
+      ],
+      "measures": [
+        "IR"
+      ],
       "default_measure": "IR",
-      "help": "Events and person-time for a single arm incidence rate."
+      "help": "Events and person-time for a single arm incidence rate.",
+      "default_analysis": "pool"
     },
     {
       "id": "rate_compare",
       "label": "Comparative incidence rate",
-      "columns": ["label", "x1i", "t1i", "x2i", "t2i"],
-      "measures": ["IRR", "IRD"],
+      "columns": [
+        "label",
+        "x1i",
+        "t1i",
+        "x2i",
+        "t2i"
+      ],
+      "measures": [
+        "IRR",
+        "IRD"
+      ],
       "default_measure": "IRR",
-      "help": "Events and person-time for two arms; incidence rate ratio or difference."
+      "help": "Events and person-time for two arms; incidence rate ratio or difference.",
+      "default_analysis": "pool"
     },
     {
       "id": "generic",
       "label": "Generic (yi + SE)",
-      "columns": ["label", "yi", "se"],
-      "measures": ["GEN"],
+      "columns": [
+        "label",
+        "yi",
+        "se"
+      ],
+      "measures": [
+        "GEN"
+      ],
       "default_measure": "GEN",
-      "help": "Pre-computed effect and standard error on the analysis scale."
+      "help": "Pre-computed effect and standard error on the analysis scale.",
+      "default_analysis": "pool"
+    },
+    {
+      "id": "nma_contrast",
+      "label": "Network: treatment contrasts (TE + SE)",
+      "columns": [
+        "label",
+        "treat1",
+        "treat2",
+        "TE",
+        "seTE"
+      ],
+      "measures": [
+        "OR",
+        "RR",
+        "HR",
+        "MD",
+        "SMD"
+      ],
+      "default_measure": "OR",
+      "help": "One row per study comparison: two treatments and the effect + SE (log scale for ratios).",
+      "default_analysis": "nma"
+    },
+    {
+      "id": "diagnostic_2x2",
+      "label": "Diagnostic 2\u00d72 (TP / FP / FN / TN)",
+      "columns": [
+        "label",
+        "tp",
+        "fp",
+        "fn",
+        "tn"
+      ],
+      "measures": [
+        "DTA"
+      ],
+      "default_measure": "DTA",
+      "help": "Per-study true/false positives/negatives for bivariate diagnostic meta-analysis.",
+      "default_analysis": "dta"
+    },
+    {
+      "id": "dose_response",
+      "label": "Dose-response (dose + effect + SE)",
+      "columns": [
+        "label",
+        "dose",
+        "yi",
+        "se"
+      ],
+      "measures": [
+        "GEN"
+      ],
+      "default_measure": "GEN",
+      "help": "One row per dose level within each study; effect + SE on the analysis (log) scale.",
+      "default_analysis": "dose_response"
+    },
+    {
+      "id": "rob_matrix",
+      "label": "Risk of bias (per-domain judgements)",
+      "columns": [
+        "label",
+        "d1",
+        "d2",
+        "d3",
+        "d4",
+        "d5"
+      ],
+      "measures": [
+        "RoB"
+      ],
+      "default_measure": "RoB",
+      "help": "One row per study, one column per domain. Values: Low / Some concerns / High / No information (add more domains via extra columns).",
+      "default_analysis": "rob"
+    },
+    {
+      "id": "grade_sor",
+      "label": "GRADE summary of findings (one row per outcome)",
+      "columns": [
+        "label",
+        "effect",
+        "ci",
+        "k",
+        "certainty"
+      ],
+      "measures": [
+        "GRADE"
+      ],
+      "default_measure": "GRADE",
+      "help": "One row per outcome: effect estimate, 95% CI, number of studies, and GRADE certainty (High/Moderate/Low/Very low).",
+      "default_analysis": "grade"
     }
   ],
   "models": [
-    { "id": "random", "label": "Random effects" },
-    { "id": "fixed", "label": "Fixed effect" }
+    {
+      "id": "random",
+      "label": "Random effects"
+    },
+    {
+      "id": "fixed",
+      "label": "Fixed effect"
+    }
   ],
   "estimators": [
-    { "id": "REML", "label": "Restricted maximum likelihood (REML)" },
-    { "id": "DL", "label": "DerSimonian-Laird" },
-    { "id": "PM", "label": "Paule-Mandel" },
-    { "id": "SJ", "label": "Sidik-Jonkman" },
-    { "id": "ML", "label": "Maximum likelihood" },
-    { "id": "EB", "label": "Empirical Bayes" },
-    { "id": "MH", "label": "Mantel-Haenszel (binary only)" },
-    { "id": "PETO", "label": "Peto (odds ratio only)" }
+    {
+      "id": "REML",
+      "label": "Restricted maximum likelihood (REML)"
+    },
+    {
+      "id": "DL",
+      "label": "DerSimonian-Laird"
+    },
+    {
+      "id": "PM",
+      "label": "Paule-Mandel"
+    },
+    {
+      "id": "SJ",
+      "label": "Sidik-Jonkman"
+    },
+    {
+      "id": "ML",
+      "label": "Maximum likelihood"
+    },
+    {
+      "id": "EB",
+      "label": "Empirical Bayes"
+    },
+    {
+      "id": "MH",
+      "label": "Mantel-Haenszel (binary only)"
+    },
+    {
+      "id": "PETO",
+      "label": "Peto (odds ratio only)"
+    }
   ],
   "analyses": [
-    { "id": "pool", "label": "Pooled effect + forest plot" },
-    { "id": "heterogeneity", "label": "Heterogeneity" },
-    { "id": "subgroup", "label": "Subgroup analysis" },
-    { "id": "metareg", "label": "Meta-regression" },
-    { "id": "bias", "label": "Publication bias (funnel / Egger / Begg / trim-fill)" },
-    { "id": "sensitivity", "label": "Sensitivity (leave-one-out, cumulative)" },
-    { "id": "tsa", "label": "Trial sequential analysis (Z-score)" }
+    {
+      "id": "pool",
+      "label": "Pooled effect + forest plot"
+    },
+    {
+      "id": "heterogeneity",
+      "label": "Heterogeneity"
+    },
+    {
+      "id": "subgroup",
+      "label": "Subgroup analysis"
+    },
+    {
+      "id": "metareg",
+      "label": "Meta-regression"
+    },
+    {
+      "id": "bias",
+      "label": "Publication bias (funnel / Egger / Begg / trim-fill)"
+    },
+    {
+      "id": "sensitivity",
+      "label": "Sensitivity (leave-one-out, cumulative)"
+    },
+    {
+      "id": "tsa",
+      "label": "Trial sequential analysis (Z-score)"
+    },
+    {
+      "id": "baujat",
+      "label": "Baujat plot + influence diagnostics"
+    },
+    {
+      "id": "rve",
+      "label": "Robust variance estimation (multilevel / clustered)"
+    },
+    {
+      "id": "nma",
+      "label": "Network meta-analysis (P-scores, network graph)",
+      "mode": "nma_contrast"
+    },
+    {
+      "id": "dta",
+      "label": "Diagnostic accuracy (bivariate Reitsma / SROC)",
+      "mode": "diagnostic_2x2"
+    },
+    {
+      "id": "dose_response",
+      "label": "Dose-response (restricted cubic spline)",
+      "mode": "dose_response"
+    },
+    {
+      "id": "rob",
+      "label": "Risk of bias (traffic light + summary)",
+      "mode": "rob_matrix"
+    },
+    {
+      "id": "grade",
+      "label": "GRADE summary of findings",
+      "mode": "grade_sor"
+    }
   ]
 }

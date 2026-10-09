@@ -81,6 +81,51 @@ def test_trial_design_calculator_builds_blocks():
     assert crt["blocks"][0]["type"] == "table"
 
 
+@requires_r
+def test_stepped_wedge_power():
+    r = r_bridge.run_r("stepped_wedge", {
+        "K": 8, "family": "binomial", "type": "cross-sectional",
+        "meanresponse_start": 0.3, "effect": 0.5, "typeIerror": 0.05,
+    }, timeout=180)
+    assert 0 <= float(r["power"]) <= 1
+    assert int(r["periods"]) == 9
+
+
+@requires_r
+def test_sem_and_mediation_power():
+    sem = r_bridge.run_r("sem_power", {
+        "solve_for": "power", "n": 200, "df": 20, "rmsea0": 0.05,
+        "rmsea1": 0.08, "type": "close", "alpha": 0.05,
+    }, timeout=120)
+    assert 0 <= float(sem["power"]) <= 1
+
+    med = r_bridge.run_r("mediation_power", {
+        "solve_for": "n", "power": 0.8, "a": 0.5, "b": 0.5, "alpha": 0.05,
+    }, timeout=120)
+    assert int(med["n"]) > 0
+    assert float(med["indirect_effect"]) == pytest.approx(0.25)
+
+
+@requires_r
+def test_mixed_model_simulation_power():
+    r = r_bridge.run_r("mixed_power", {
+        "n_clusters": 25, "cluster_size": 8, "effect": 0.3, "icc": 0.2,
+        "family": "gaussian", "nsim": 20, "alpha": 0.05, "seed": 1,
+    }, timeout=300)
+    assert 0 <= float(r["power"]) <= 1
+    assert int(r["nsim"]) == 20
+
+
+def test_trial_design_all_methods_present():
+    from calculators.trial_design import SPEC
+
+    expected = {
+        "group_sequential", "prediction_model", "cluster_rct",
+        "stepped_wedge", "mixed_power", "sem_power", "mediation_power",
+    }
+    assert expected <= set(SPEC["methods"])
+
+
 def test_trial_design_spec_is_well_formed():
     from calculators.trial_design import SPEC
 

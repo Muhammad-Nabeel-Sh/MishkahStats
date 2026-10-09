@@ -529,6 +529,212 @@ meta_tsa <- function(params) {
   )
 }
 
+# ── Baujat plot data + influence diagnostics ────────────────────────────────
+
+meta_baujat <- function(params) {
+  .need("metafor")
+  es <- .resolve_effects(params)
+  method <- toupper(params$method %||% "REML")
+  fit <- metafor::rma(yi = es$yi, vi = es$vi, method = method)
+  b <- as.data.frame(metafor::baujat(fit))
+  list(
+    studies = as.list(es$studies),
+    x = as.list(as.numeric(b$x)),
+    y = as.list(as.numeric(b$y)),
+    estimate = as.numeric(fit$beta),
+    se = as.numeric(fit$se),
+    Q = as.numeric(fit$QE),
+    tau2 = as.numeric(fit$tau2),
+    k = length(es$yi),
+    log_scale = isTRUE(es$log_scale)
+  )
+}
+
+# ── robust variance estimation (multilevel / dependent effects) ─────────────
+
+meta_rve <- function(params) {
+  .need("metafor")
+  .need("clubSandwich")
+  es <- .resolve_effects(params)
+  cluster <- .as_column(params$cluster)
+  if (is.null(cluster)) cluster <- .colvec(params$data, "cluster")
+  if (is.null(cluster)) {
+    cluster <- rep(1L, length(es$yi))
+  }
+  dat <- data.frame(yi = es$yi, vi = es$vi, cluster = factor(cluster))
+  method <- toupper(params$method %||% "REML")
+  fit <- metafor::rma.mv(yi, vi, random = ~ 1 | cluster,
+                         data = dat, method = method)
+  ct <- clubSandwich::coef_test(fit, vcov = "CR2")
+  list(
+    estimate = as.numeric(fit$beta[1]),
+    se = as.numeric(ct$SE[1]),
+    df = as.numeric(ct$df_Satt[1]),
+    t = as.numeric(ct$tstat[1]),
+    p = as.numeric(ct$p_Satt[1]),
+    ci_low = as.numeric(fit$beta[1]) - stats::qt(0.975, ct$df_Satt[1]) * ct$SE[1],
+    ci_high = as.numeric(fit$beta[1]) + stats::qt(0.975, ct$df_Satt[1]) * ct$SE[1],
+    tau2 = as.numeric(fit$sigma2[1]),
+    k = length(es$yi),
+    clusters = length(unique(cluster)),
+    log_scale = isTRUE(es$log_scale)
+  )
+}
+
+# ── network meta-analysis (netmeta) ─────────────────────────────────────────
+
+meta_nma <- function(params) {
+  .need("netmeta")
+  d <- params$data
+  t1 <- as.character(.colvec(d, "treat1"))
+  t2 <- as.character(.colvec(d, "treat2"))
+  te <- .numvec(.colvec(d, "TE"))
+  sete <- .numvec(.colvec(d, "seTE"))
+  lab <- .colvec(d, "label")
+  if (is.null(t1) || is.null(t2)) stop("treat1 and treat2 are required")
+  if (is.null(te) || is.null(sete)) stop("TE and seTE are required")
+  if (is.null(lab)) lab <- sprintf("Study %d", seq_along(te))
+  sm <- toupper(params$measure %||% "OR")
+  small <- as.character(params$small_values %||% "bad")
+
+  net <- netmeta::netmeta(TE = te, seTE = sete, treat1 = t1, treat2 = t2,
+                          studlab = lab, sm = sm, common = FALSE, random = TRUE,
+                          warn = FALSE)
+  rk <- netmeta::netrank(net, small.values = small)
+  trts <- as.character(net$trts)
+  pscore <- as.numeric(rk$ranking.random)
+  names(pscore) <- trts
+
+  comps <- list()
+  for (i in seq_along(trts)) {
+    for (j in seq_along(trts)) {
+      if (i >= j) next
+      comps[[length(comps) + 1L]] <- list(
+        a = trts[[i]], b = trts[[j]],
+        te = as.numeric(net$TE.random[i, j]),
+        low = as.numeric(net$lower.random[i, j]),
+        high = as.numeric(net$upper.random[i, j])
+      )
+    }
+  }
+  key <- paste(pmin(t1, t2), pmax(t1, t2), sep = "|")
+  tab <- table(key)
+  edges <- lapply(names(tab), function(k) {
+    parts <- strsplit(k, "|", fixed = TRUE)[[1]]
+    list(a = parts[[1]], b = parts[[2]], n = as.integer(tab[[k]]))
+  })
+  list(
+    sm = sm, treatments = as.list(trts), pscore = as.list(pscore),
+    comparisons = comps, edges = edges,
+    Q = as.numeric(net$Q), tau2 = as.numeric(net$tau2),
+    k = length(te), n_trts = length(trts), small_values = small
+  )
+}
+
+# ── diagnostic test accuracy (mada bivariate Reitsma) ───────────────────────
+
+meta_dta <- function(params) {
+  .need("mada")
+  d <- params$data
+  tp <- .numvec(.colvec(d, "tp"))
+  fp <- .numvec(.colvec(d, "fp"))
+  fn <- .numvec(.colvec(d, "fn"))
+  tn <- .numvec(.colvec(d, "tn"))
+  if (is.null(tp) || is.null(fp) || is.null(fn) || is.null(tn)) {
+    stop("tp, fp, fn and tn are required")
+  }
+  lab <- .colvec(d, "label")
+  r <- mada::reitsma(data.frame(TP = tp, FP = fp, FN = fn, TN = tn))
+  co <- as.numeric(coef(r))
+  ci <- stats::confint(r)
+  s <- summary(r)
+  sens <- stats::plogis(co[[1]])
+  fpr <- stats::plogis(co[[2]])
+  tpr <- tp / (tp + fn)
+  fpr_study <- fp / (fp + tn)
+  list(
+    sensitivity = sens, specificity = 1 - fpr,
+    sens_low = stats::plogis(ci[1, 1]), sens_high = stats::plogis(ci[1, 2]),
+    spec_low = 1 - stats::plogis(ci[2, 2]),
+    spec_high = 1 - stats::plogis(ci[2, 1]),
+    auc = as.numeric(s$AUC)[[1]],
+    i2 = as.numeric(s$i2)[[1]],
+    k = length(tp),
+    study_tpr = as.list(tpr), study_fpr = as.list(fpr_study),
+    studies = as.list(lab %||% sprintf("Study %d", seq_along(tp)))
+  )
+}
+
+# ── dose-response meta-analysis (restricted cubic spline via metafor) ───────
+
+meta_dose_response <- function(params) {
+  .need("metafor")
+  d <- params$data
+  dose <- .numvec(.colvec(d, "dose"))
+  yi <- .numvec(.colvec(d, "yi"))
+  se <- .numvec(.colvec(d, "se"))
+  if (is.null(dose) || is.null(yi) || is.null(se)) {
+    stop("dose, yi and se are required")
+  }
+  method <- toupper(params$method %||% "REML")
+  k <- length(dose)
+  df <- as.integer(.num(params$df, 3L))
+  df <- max(1L, min(df, length(unique(dose)) - 1L))
+
+  basis <- splines::ns(dose, df = df)
+  fit <- metafor::rma(yi, se^2, mods = basis, method = method)
+  grid <- seq(min(dose), max(dose), length.out = 60)
+  pr <- stats::predict(fit, newmods = stats::predict(basis, grid))
+  list(
+    curve_dose = as.list(grid),
+    curve = as.list(as.numeric(pr$pred)),
+    curve_low = as.list(as.numeric(pr$ci.lb)),
+    curve_high = as.list(as.numeric(pr$ci.ub)),
+    df = df, k = k, p_mod = as.numeric(fit$QMp),
+    tau2 = as.numeric(fit$tau2), method = method
+  )
+}
+# ── risk-of-bias visualisation (robvis → PNG) ───────────────────────────────
+
+meta_rob_plot <- function(params) {
+  .need("robvis")
+  .need("ggplot2")
+  d <- params$data
+  tool <- as.character(params$tool %||% "ROB2")
+  n_dom <- switch(tool, "ROB2" = 5L, "ROBINS-I" = 7L, "QUADAS-2" = 4L, 5L)
+  studies <- as.character(.colvec(d, "label"))
+  if (is.null(studies)) studies <- sprintf("Study %d", seq_along(.colvec(d, "d1")))
+  cols <- setdiff(names(d), "label")
+  cols <- cols[seq_len(min(n_dom, length(cols)))]
+
+  lv <- c("Low", "Some concerns", "High")
+  df <- data.frame(Study = studies, stringsAsFactors = FALSE)
+  for (i in seq_along(cols)) {
+    v <- as.character(.colvec(d, cols[[i]]))
+    if (is.null(v)) v <- rep("No information", length(studies))
+    df[[paste0("D", i)]] <- v
+  }
+  dom_cols <- paste0("D", seq_along(cols))
+  overall <- apply(df[, dom_cols, drop = FALSE], 1, function(r) {
+    idx <- match(r, lv)
+    if (all(is.na(idx))) "No information" else lv[max(idx, na.rm = TRUE)]
+  })
+  df$Overall <- overall
+
+  tl <- robvis::rob_traffic_light(df, tool = tool, psize = 4)
+  sm <- robvis::rob_summary(df, tool = tool, weighted = FALSE)
+  out <- tempfile(fileext = ".png")
+  combined <- if (requireNamespace("patchwork", quietly = TRUE)) {
+    patchwork::wrap_plots(tl, sm, ncol = 1)
+  } else {
+    tl
+  }
+  ggplot2::ggsave(out, combined, width = 8, height = 8, dpi = 130, bg = "white")
+  raw <- readBin(out, "raw", n = file.info(out)$size)
+  list(filename = "robvis.png", mime = "image/png",
+       base64 = jsonlite::base64_enc(raw))
+}
+
 # ── action registration (consumed by dispatch.R) ────────────────────────────
 
 .register_actions(list(
@@ -539,5 +745,11 @@ meta_tsa <- function(params) {
   metareg = meta_metareg,
   bias = meta_bias,
   sensitivity = meta_sensitivity,
-  tsa = meta_tsa
+  tsa = meta_tsa,
+  baujat = meta_baujat,
+  rve = meta_rve,
+  nma = meta_nma,
+  dta = meta_dta,
+  dose_response = meta_dose_response,
+  rob_plot = meta_rob_plot
 ))

@@ -7,7 +7,10 @@
     getMetaMethods,
     getRHealth,
     metaCompute,
+    metaRevmanExport,
+    metaRevmanParse,
     metaRScript,
+    rFile,
     type MetaComputeRequest,
     type MetaInputMode,
     type MetaMethodsCatalog,
@@ -69,6 +72,41 @@
       { label: "Study 3", yi: "0.31", se: "0.14" },
       { label: "Study 4", yi: "0.09", se: "0.10" },
     ],
+    nma_contrast: [
+      { label: "Trial A", treat1: "Placebo", treat2: "DrugA", TE: "-0.22", seTE: "0.08" },
+      { label: "Trial B", treat1: "Placebo", treat2: "DrugB", TE: "-0.35", seTE: "0.10" },
+      { label: "Trial C", treat1: "DrugA", treat2: "DrugB", TE: "-0.10", seTE: "0.09" },
+      { label: "Trial D", treat1: "Placebo", treat2: "DrugC", TE: "-0.15", seTE: "0.11" },
+      { label: "Trial E", treat1: "DrugA", treat2: "DrugC", TE: "0.05", seTE: "0.12" },
+    ],
+    diagnostic_2x2: [
+      { label: "Center 1", tp: "45", fp: "10", fn: "5", tn: "90" },
+      { label: "Center 2", tp: "40", fp: "15", fn: "10", tn: "85" },
+      { label: "Center 3", tp: "50", fp: "8", fn: "3", tn: "95" },
+      { label: "Center 4", tp: "35", fp: "12", fn: "8", tn: "80" },
+    ],
+    dose_response: [
+      { label: "Cohort A", dose: "0", yi: "0.00", se: "0.10" },
+      { label: "Cohort A", dose: "10", yi: "0.20", se: "0.11" },
+      { label: "Cohort A", dose: "20", yi: "0.45", se: "0.12" },
+      { label: "Cohort B", dose: "0", yi: "-0.10", se: "0.09" },
+      { label: "Cohort B", dose: "10", yi: "0.10", se: "0.10" },
+      { label: "Cohort B", dose: "20", yi: "0.30", se: "0.11" },
+      { label: "Cohort C", dose: "0", yi: "0.05", se: "0.10" },
+      { label: "Cohort C", dose: "10", yi: "0.15", se: "0.11" },
+      { label: "Cohort C", dose: "20", yi: "0.35", se: "0.12" },
+    ],
+    rob_matrix: [
+      { label: "S1", d1: "Low", d2: "Low", d3: "Some concerns", d4: "Low", d5: "Low" },
+      { label: "S2", d1: "High", d2: "Low", d3: "High", d4: "Some concerns", d5: "Low" },
+      { label: "S3", d1: "Some concerns", d2: "High", d3: "Low", d4: "Low", d5: "Some concerns" },
+      { label: "S4", d1: "Low", d2: "Some concerns", d3: "Low", d4: "High", d5: "Low" },
+    ],
+    grade_sor: [
+      { label: "All-cause mortality", effect: "RR 0.85", ci: "0.72-1.00", k: "5", certainty: "Moderate" },
+      { label: "Myocardial infarction", effect: "RR 0.92", ci: "0.80-1.06", k: "4", certainty: "Low" },
+      { label: "Serious adverse events", effect: "RR 1.02", ci: "0.90-1.16", k: "6", certainty: "High" },
+    ],
   };
 
   const NUMERIC_EXCLUDE = new Set(["label", "study", "group"]);
@@ -94,6 +132,12 @@
   let scriptCopied = $state(false);
   let showScript = $state(false);
   let scriptText = $state("");
+
+  let importOpen = $state(false);
+  let importText = $state("");
+  let importError = $state("");
+  let robTool = $state("ROB2");
+  let robBusy = $state(false);
 
   const mode = $derived(
     catalog?.input_modes.find((m) => m.id === modeId) ?? null,
@@ -169,14 +213,29 @@
 
   function onModeChange() {
     const m = catalog?.input_modes.find((x) => x.id === modeId);
-    if (m) measure = m.default_measure;
+    if (m) {
+      measure = m.default_measure;
+      if (m.default_analysis) analysis = m.default_analysis;
+    }
     extraRaw = analysis === "subgroup" ? "group" : "";
     loadDemo();
   }
 
   function onAnalysisChange() {
+    const a = catalog?.analyses.find((x) => x.id === analysis);
+    if (a?.mode && a.mode !== modeId) {
+      modeId = a.mode;
+      const m = catalog?.input_modes.find((x) => x.id === modeId);
+      if (m) measure = m.default_measure;
+      extraRaw = "";
+      loadDemo();
+      return;
+    }
     if (analysis === "subgroup" && !extraCols.includes("group")) {
       extraRaw = extraCols.length ? `${extraRaw}, group` : "group";
+    }
+    if (analysis === "rve" && !extraCols.includes("cluster")) {
+      extraRaw = extraCols.length ? `${extraRaw}, cluster` : "cluster";
     }
   }
 
@@ -237,6 +296,9 @@
     if (analysis === "metareg" && extraCols.filter((c) => c !== "group").length === 0) {
       return "Meta-regression needs at least one moderator column (add under extra columns).";
     }
+    if (analysis === "rve" && !extraCols.includes("cluster")) {
+      return "Robust variance estimation needs a 'cluster' column (add it under extra columns).";
+    }
     const missing = rows.some((r) =>
       columns.some((c) => (r[c] ?? "") === ""),
     );
@@ -262,6 +324,64 @@
       rResult = null;
     } finally {
       busy = false;
+    }
+  }
+
+  function downloadBlob(filename: string, href: string) {
+    const a = document.createElement("a");
+    a.href = href;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  }
+
+  async function exportRevman() {
+    error = "";
+    try {
+      const res = await metaRevmanExport(buildRequest());
+      const url = URL.createObjectURL(new Blob([res.csv], { type: "text/csv" }));
+      downloadBlob(res.filename, url);
+      URL.revokeObjectURL(url);
+    } catch (e) {
+      error = String(e);
+    }
+  }
+
+  async function doImport() {
+    importError = "";
+    try {
+      const res = await metaRevmanParse(importText);
+      const cols = Object.keys(res.data);
+      modeId = res.mode;
+      measure = (catalog?.input_modes.find((m) => m.id === res.mode)?.default_measure)
+        ?? measure;
+      extraRaw = "";
+      rows = Array.from({ length: res.n }, (_, i) => {
+        const row: Row = { label: "" };
+        for (const c of cols) row[c] = String(res.data[c][i] ?? "");
+        return row;
+      });
+      result = null;
+      rResult = null;
+      importOpen = false;
+      importText = "";
+    } catch (e) {
+      importError = String(e);
+    }
+  }
+
+  async function downloadRobvis() {
+    error = "";
+    robBusy = true;
+    try {
+      const req = buildRequest();
+      const f = await rFile("rob_plot", { tool: robTool, data: req.data });
+      downloadBlob(f.filename, `data:${f.mime};base64,${f.base64}`);
+    } catch (e) {
+      error = String(e);
+    } finally {
+      robBusy = false;
     }
   }
 
@@ -452,6 +572,11 @@
         <div class="actions">
           <button class="ghost small" onclick={loadDemo}>Load demo data</button>
           <button class="ghost small" onclick={addRow}>Add study</button>
+          <button class="ghost small" onclick={exportRevman}>Export RevMan</button>
+          <button
+            class="ghost small"
+            onclick={() => (importOpen = !importOpen)}
+          >Import RevMan</button>
           <button
             class="primary small"
             onclick={run}
@@ -459,6 +584,25 @@
           >{busy ? "Computing…" : "Run analysis"}</button>
         </div>
       </div>
+
+      {#if importOpen}
+        <div class="revman-import">
+          <p class="hint">
+            Paste a RevMan 5 Data &amp; Analyses CSV (Study / events / totals, or
+            mean / SD / totals, or Effect + SE).
+          </p>
+          <textarea
+            bind:value={importText}
+            rows="5"
+            placeholder="Study,Experimental events,Experimental total,Control events,Control total"
+          ></textarea>
+          {#if importError}<p class="revman-err">{importError}</p>{/if}
+          <div class="actions">
+            <button class="primary small" onclick={doImport}>Import</button>
+            <button class="ghost small" onclick={() => (importOpen = false)}>Cancel</button>
+          </div>
+        </div>
+      {/if}
 
       <div class="table-scroll">
         <table class="study-table">
@@ -510,6 +654,16 @@
       <div class="results-head">
         <h3>{result.title}</h3>
         <div class="actions">
+          {#if analysis === "rob"}
+            <select class="rob-tool" bind:value={robTool} title="RoB assessment tool">
+              <option value="ROB2">RoB 2 (5 domains)</option>
+              <option value="ROBINS-I">ROBINS-I (7 domains)</option>
+              <option value="QUADAS-2">QUADAS-2 (4 domains)</option>
+            </select>
+            <button class="ghost small" onclick={downloadRobvis} disabled={robBusy}>
+              {robBusy ? "Rendering…" : "Download robvis figure"}
+            </button>
+          {/if}
           <button class="ghost small" onclick={copyScript}>
             {scriptCopied ? "Copied ✓" : "Copy reproducible R script"}
           </button>
@@ -768,5 +922,30 @@
     font-size: 12px;
     line-height: 1.5;
     white-space: pre;
+  }
+
+  .revman-import {
+    padding: 8px 0 4px;
+  }
+  .revman-import textarea {
+    width: 100%;
+    font-family: var(--mono, monospace);
+    font-size: 12px;
+    background: var(--surface, #14161d);
+    color: var(--text, #e6e8ee);
+    border: 1px solid var(--border, #2e303b);
+    border-radius: 6px;
+    padding: 8px;
+    resize: vertical;
+  }
+  .revman-err {
+    color: var(--danger, #e45756);
+    font-size: 13px;
+    margin: 4px 0;
+  }
+  .rob-tool {
+    font-size: 12px;
+    padding: 3px 8px;
+    border-radius: var(--radius, 6px);
   }
 </style>

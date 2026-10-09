@@ -191,11 +191,161 @@ trial_rpact_design <- function(params) {
   )
 }
 
+# ── simulation-based power for mixed models (simr) ──────────────────────────
+
+trial_mixed_power <- function(params) {
+  .need("lme4")
+  .need("simr")
+  n_clusters <- max(2L, as.integer(.num(params$n_clusters, 30L)))
+  cluster_size <- max(2L, as.integer(.num(params$cluster_size, 10L)))
+  effect <- .num(params$effect, 0.3)
+  icc <- min(0.95, max(0, .num(params$icc, 0.2)))
+  family <- as.character(params$family %||% "gaussian")
+  nsim <- max(10L, as.integer(.num(params$nsim, 100L)))
+  alpha <- .num(params$alpha, 0.05)
+  seed <- as.integer(.num(params$seed, 20261009L))
+
+  set.seed(seed)
+  total <- n_clusters * cluster_size
+  cluster <- rep(seq_len(n_clusters), each = cluster_size)
+  x <- stats::rnorm(total)
+  tau <- sqrt(icc / max(1e-6, 1 - icc))
+  u <- stats::rnorm(n_clusters, 0, tau)
+  eta <- effect * x + u[cluster]
+
+  if (family == "binomial") {
+    y <- stats::rbinom(total, 1, stats::plogis(eta))
+  } else if (family == "poisson") {
+    y <- stats::rpois(total, exp(eta))
+  } else {
+    y <- eta + stats::rnorm(total)
+  }
+  dat <- data.frame(y = y, x = x, cluster = factor(cluster))
+
+  fit <- if (family == "binomial") {
+    suppressMessages(lme4::glmer(y ~ x + (1 | cluster),
+                                 data = dat, family = stats::binomial))
+  } else if (family == "poisson") {
+    suppressMessages(lme4::glmer(y ~ x + (1 | cluster),
+                                 data = dat, family = stats::poisson))
+  } else {
+    suppressMessages(lme4::lmer(y ~ x + (1 | cluster), data = dat))
+  }
+
+  ps <- suppressMessages(
+    simr::powerSim(fit, simr::fixed("x", "z"), nsim = nsim,
+                   alpha = alpha, seed = seed))
+  pvals <- suppressWarnings(as.numeric(ps$pval))
+  pvals <- pvals[!is.na(pvals)]
+  n_ok <- length(pvals)
+  if (n_ok == 0) stop("simulation produced no valid p-values")
+  p <- mean(pvals < alpha)
+  ci <- tryCatch(
+    stats::binom.test(sum(pvals < alpha), n_ok)$conf.int,
+    error = function(e) c(NA_real_, NA_real_))
+  list(
+    family = family, power = p,
+    ci_low = as.numeric(ci[[1]]), ci_high = as.numeric(ci[[2]]),
+    nsim = nsim, n_valid = n_ok, n_clusters = n_clusters,
+    cluster_size = cluster_size, effect = effect, icc = icc,
+    total_n = total, alpha = alpha
+  )
+}
+
+# ── stepped-wedge cluster design power (swdpwr) ─────────────────────────────
+
+.sw_design <- function(K) {
+  periods <- K + 1L
+  design <- matrix(0L, K, periods)
+  for (i in seq_len(K)) if (i + 1L <= periods) design[i, (i + 1L):periods] <- 1L
+  design
+}
+
+trial_stepped_wedge <- function(params) {
+  .need("swdpwr")
+  K <- max(3L, as.integer(.num(params$K, 8L)))
+  family <- as.character(params$family %||% "binomial")
+  type <- as.character(params$type %||% "cross-sectional")
+  start <- .num(params$meanresponse_start, 0.3)
+  end0 <- .num(params$meanresponse_end0, start)
+  effect <- .num(params$effect, NA_real_)
+  end1 <- .num(params$meanresponse_end1, NA_real_)
+  type1 <- .num(params$typeIerror, 0.05)
+  design <- .sw_design(K)
+
+  base_args <- list(
+    K = K, design = design, family = family, model = "conditional",
+    link = "identity", type = type,
+    meanresponse_start = start, meanresponse_end0 = end0,
+    typeIerror = type1
+  )
+  if (!is.na(effect)) {
+    base_args$effectsize_beta <- effect
+  } else if (!is.na(end1)) {
+    base_args$meanresponse_end1 <- end1
+  } else {
+    stop("provide either an effect size (beta) or meanresponse_end1")
+  }
+  r <- do.call(swdpwr::swdpower, base_args)
+  list(
+    K = K, periods = K + 1L, family = family, type = type,
+    power = as.numeric(r$Power), effect = effect, end1 = end1,
+    meanresponse_start = start, typeIerror = type1
+  )
+}
+
+# ── structural-equation / mediation power (WebPower) ────────────────────────
+
+trial_sem_power <- function(params) {
+  .need("WebPower")
+  solve_for <- as.character(params$solve_for %||% "power")
+  df <- .num(params$df, 20)
+  rmsea0 <- .num(params$rmsea0, 0.05)
+  rmsea1 <- .num(params$rmsea1, 0.08)
+  type <- as.character(params$type %||% "close")
+  alpha <- .num(params$alpha, 0.05)
+  if (solve_for == "n") {
+    r <- WebPower::wp.sem.rmsea(n = NULL, df = df, rmsea0 = rmsea0,
+                                rmsea1 = rmsea1,
+                                power = .num(params$power, 0.8),
+                                alpha = alpha, type = type)
+  } else {
+    r <- WebPower::wp.sem.rmsea(n = .num(params$n, 200), df = df,
+                                rmsea0 = rmsea0, rmsea1 = rmsea1,
+                                power = NULL, alpha = alpha, type = type)
+  }
+  list(solve_for = solve_for, n = as.numeric(r$n), df = df,
+       rmsea0 = rmsea0, rmsea1 = rmsea1, power = as.numeric(r$power),
+       alpha = alpha, type = type)
+}
+
+trial_mediation_power <- function(params) {
+  .need("WebPower")
+  solve_for <- as.character(params$solve_for %||% "power")
+  a <- .num(params$a, 0.5)
+  b <- .num(params$b, 0.5)
+  alpha <- .num(params$alpha, 0.05)
+  if (solve_for == "n") {
+    r <- WebPower::wp.mediation(n = NULL, power = .num(params$power, 0.8),
+                                a = a, b = b, alpha = alpha)
+  } else {
+    r <- WebPower::wp.mediation(n = .num(params$n, 100), power = NULL,
+                                a = a, b = b, alpha = alpha)
+  }
+  list(solve_for = solve_for, n = as.numeric(r$n), power = as.numeric(r$power),
+       a = a, b = b, alpha = alpha,
+       indirect_effect = a * b)
+}
+
 # ── action registration ─────────────────────────────────────────────────────
 
 .register_actions(list(
   gs_design = trial_gs_design,
   pmsampsize = trial_pmsampsize,
   crt_power = trial_crt_power,
-  rpact_design = trial_rpact_design
+  rpact_design = trial_rpact_design,
+  mixed_power = trial_mixed_power,
+  stepped_wedge = trial_stepped_wedge,
+  sem_power = trial_sem_power,
+  mediation_power = trial_mediation_power
 ))

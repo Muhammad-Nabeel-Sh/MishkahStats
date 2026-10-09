@@ -2,7 +2,7 @@
 
 > **Status as of 2026-10-09:** Accurate; this is a maintained architecture note.
 > The engine emits `steps` for every analysis and the frontend solvers are gone.
-> Registry: **227 analyses**; engine tests: **352 pass**. Remaining `svelte-check`
+> Registry: **227 analyses**; engine tests: **363 pass**. Remaining `svelte-check`
 > errors are pre-existing and unrelated to the step-by-step path.
 
 The goal: when a user runs a test in **Analyze**, the Output page can show the
