@@ -29,7 +29,7 @@ Designed for **medical and scientific researchers**, with dedicated modules for 
 StatisticsDesktop/
 ├── engine/                    Python FastAPI sidecar
 │   ├── main.py                App factory, CORS, router wiring
-│   ├── analyzer.py            Statistical test registry (174 tests)
+│   ├── analyzer.py            Statistical test registry (224 analyses: 179 Python + 45 R-backed)
 │   ├── results.py             Result formatting + Plotly figure helpers
 │   ├── graph_builder.py       36 chart types for user data
 │   ├── graphs/                76 teaching graphs (10 category modules)
@@ -57,7 +57,7 @@ StatisticsDesktop/
 │   ├── schemas.py             Pydantic request models
 │   ├── routers/               12 API route modules (88 endpoints)
 │   ├── tests/                 13 test modules (~11,700 lines)
-│   ├── tests_auto/            8 automated test files
+│   ├── tests_auto/            16 automated test files
 │   └── data/                  JSON catalogs, DuckDB database
 ├── frontend/                  Svelte 5 + TypeScript UI (26,300 lines)
 │   └── src/lib/
@@ -80,7 +80,7 @@ The sidebar is organized into five groups:
 | Page | Description |
 |---|---|
 | **Data** | Import CSV/Excel/SPSS/text files, browse built-in datasets, view data in a spreadsheet or Perspective data grid, manage dataset metadata |
-| **Analyze** | Run 174 statistical tests grouped by category (descriptives, t-tests, ANOVA, regression, nonparametric, correlation, proportions, effect sizes, reliability, diagnostics, tabulation, exploration, preparation). Each test opens a configuration dialog, runs on the active dataset, and appends results to the Output page |
+| **Analyze** | Run 224 analyses grouped by category (descriptives, t-tests, ANOVA, regression, nonparametric, correlation, proportions, effect sizes, reliability, diagnostics, tabulation, exploration, preparation). Each test opens a configuration dialog, runs on the active dataset, and appends results to the Output page |
 | **Output** | Scrollable log of all analysis results, each rendered as a styled card with Plotly charts, APA-formatted tables, and interpretation text. Supports PNG export and LaTeX modal for individual equations |
 
 ### Calculators
@@ -117,7 +117,9 @@ The sidebar is organized into five groups:
 ### Reporting
 | Page | Description |
 |---|---|
-| **Publication Tables** | Report composer: assemble Table 1 (`gtsummary`), cross-tab, continuous-by-group, univariate/multivariable regression, and survival summary tables from curated R tables, any of the 179 analyses, the Tabulation page, or the Output log; reorder/annotate and export one report to Word/PowerPoint/HTML/CSV (`flextable` + `officer`) |
+| **Publication Tables** | Report composer: assemble Table 1 (`gtsummary`), cross-tab, continuous-by-group,
+  univariate/multivariable regression, and survival summary tables from curated R tables, any of the 224
+  analyses, the Tabulation page, or the Output log; reorder/annotate and export one report to Word/PowerPoint/HTML/CSV (`flextable` + `officer`) |
 
 ### Advanced Models (in the Analyze workflow)
 
@@ -261,7 +263,7 @@ A comprehensive epidemiology calculator integrated into the Study Designs page, 
 
 ---
 
-## Statistical Test Registry — 174 Tests
+## Statistical Test Registry — 224 Analyses
 
 All tests are registered in `analyzer.py` and accessible via `POST /api/analyze`:
 
@@ -369,21 +371,22 @@ All engine functions are **pure** — no Streamlit dependencies, no side effects
 
 | Module | Lines | Purpose |
 |---|---|---|
-| `analyzer.py` | 3,005 | Central test registry (174 tests), `analyze()` dispatch |
+| `analyzer.py` | 3,005 | Central test registry (224 analyses), `analyze()` dispatch |
 | `epidemiology.py` | 2,598 | 28 epidemiology calculator functions |
 | `distributions.py` | 3,699 | 30+ distributions, CLT, patterned data, fitting |
 | `graph_builder.py` | 1,168 | 36 chart types for user data |
 | `graphs/` | 6,370 | 76 teaching graphs across 10 category modules |
 | `calculators/power.py` | 4,841 | 34 power/sample-size calculators |
 | `datasets.py` | 1,634 | DuckDB CRUD, import/export, transforms, SQL |
-| `finder.py` | 886 | Test finder decision-tree logic |
+| `finder.py` | 833 | Test finder matching logic (objective-scoped, wildcard-aware) |
+| `finder_schema.py` | 613 | Authored objective → inputs/refinements configuration for the finder |
 | `study_designs.py` | 991 | Study design wizard, bias scoring, checklists |
 | `summary_input.py` | ~130 | Summary-statistics runs via synthetic datasets |
 | `explorers.py` | 1,452 | Tabulation, crosstab, frequency explorers |
 | `registry_details.py` | 1,340 | Rich explanations for every test |
 | `routers/` | 1,306 | 12 API route modules (88 endpoints) |
 | `tests/` | 11,681 | 13 statistical test modules |
-| `tests_auto/` | 1,227 | 8 automated test files |
+| `tests_auto/` | 1,227 | 16 automated test files |
 
 **Total engine:** ~49 Python files, ~41,600 lines
 
@@ -484,7 +487,7 @@ into the shared result contract.
 | Pinned runtime manifest | `engine/r/manifest.json` |
 | Bundle build scripts | `scripts/build_r_bundle.ps1`, `scripts/build_r_bundle.sh` |
 
-R-backed analyses are registered in `engine/analyzer.py::TEST_REGISTRY` with
+R-backed analyses (**45** in total) are registered in `engine/analyzer.py::TEST_REGISTRY` with
 `"kind": "r"` and a `run` from `r_runner.make_r_test(...)`, then mapped in
 `engine/finder.py` so they appear in the Analyze workflow and Finder alongside
 the Python tests. Current R-backed analyses: survival (`r_cox_assumptions`,
@@ -508,7 +511,10 @@ section is hidden in the Test Catalog.
 R-backed tests also appear in the **Test Catalog** with full explanations
 (`engine/registry_details_r.py`) and are reachable from the **Test Finder**
 (objectives: Causal Inference, Multilevel / Longitudinal, Missing Data, plus
-Structure Discovery / Agreement for psychometrics). Category colors are defined
+Structure Discovery / Agreement for psychometrics). The finder wizard is driven
+by `engine/finder_schema.py` (per-objective input fields, refinements, and
+hints); matching treats unanswered/`any` fields as wildcards and intersects
+refinement options with the matched set. Category colors are defined
 once in `frontend/src/lib/sectionColors.ts`.
 
 The bundled runtime lives in `engine/r/<platform>/` and is located via

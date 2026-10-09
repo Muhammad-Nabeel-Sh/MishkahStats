@@ -1,8 +1,31 @@
 # Step-by-Step Module — Progress Tracker
 
+> **Status as of 2026-10-09:** Superseded in large part by the R-integration and
+> the step-by-step unification. The engine now emits `steps` for **every** test
+> automatically (`Result.steps`), the `SolvedExamplesPage` monolith was deleted,
+> and summary-statistics input is supported for 48 tests. The old Tiers 4 and 6
+> are now partly **done via R-backed analyses** (mixed models/GEE, causal
+> inference, meta-analysis); the authoritative status is
+> `docs/R_INTEGRATION_ROADMAP.md` + `docs/META_ANALYSIS_PLAN.md`. The list below
+> is retained as the historical Python-only tracker.
+
 Goal: Every test in the Test Finder has a worked example in the Step-by-Step module, plus comprehensive statistical coverage across all tiers.
 
-## Current Status
+## Current Status (as of 2026-10-09)
+
+| Metric | Value |
+|---|---|
+| Registered analyses (`TEST_REGISTRY`) | **224** (179 Python + 45 R-backed) |
+| Engine tests (`pytest engine/tests_auto`) | **339 pass** |
+| Frontend unit tests (`vitest`) | **17 pass** |
+| Step-by-step derivations | emitted for every analysis |
+
+**Remaining work (current):** Phase R7 (power & adaptive trial design),
+Meta-Analysis Phase 3–5 (NMA/DTA/dose-response, RoB/GRADE/RevMan), and Bayesian
+analysis. See the roadmaps for detail.
+
+<details>
+<summary>Historical Python-only tracker (91 implemented, pre-R)</summary>
 
 | Implemented | Remaining (Tiers 4–6) | Total |
 |-------------|----------------------|-------|
@@ -140,38 +163,42 @@ Goal: Every test in the Test Finder has a worked example in the Step-by-Step mod
 
 ---
 
-## Remaining: Tiers 4–6 (Not Yet Implemented)
+## Remaining: Tiers 4–6 (historical — status now per the roadmaps)
 
 ### Tier 4 — Hard (new dependency or significant infrastructure)
-| # | Test | Category | Difficulty | Risk |
-|---|------|----------|-----------|------|
-| 18 | Linear Mixed-Effects Models | Repeated-Measures | Hard | High |
-| 19 | GEE (Generalized Estimating Equations) | Repeated-Measures | Hard | High |
-| 20 | Canonical Correlation | Multivariate | Hard | High |
-| 21 | Discriminant Analysis (full classification output) | Multivariate | Medium-High | Medium |
-| 22 | MDS (Multidimensional Scaling) | Multivariate | Medium-High | Medium |
+| # | Test | Category | Difficulty | Risk | Status |
+|---|------|----------|-----------|------|--------|
+| 18 | Linear Mixed-Effects Models | Repeated-Measures | Hard | High | ✅ Done (R4) |
+| 19 | GEE (Generalized Estimating Equations) | Repeated-Measures | Hard | High | ✅ Done (R4) |
+| 20 | Canonical Correlation | Multivariate | Hard | High | ⏳ Open |
+| 21 | Discriminant Analysis (full classification output) | Multivariate | Medium-High | Medium | ✅ Done |
+| 22 | MDS (Multidimensional Scaling) | Multivariate | Medium-High | Medium | ⏳ Open |
 
 ### Tier 5 — Very Hard (entire new module with design decisions)
-| # | Test | Category | Difficulty | Risk |
-|---|------|----------|-----------|------|
-| 23 | Cross-Validation Framework | Prediction | Very Hard | Very High |
-| 24 | Competing Risks | Survival | Very Hard | High |
-| 25 | Longitudinal Regression | Repeated-Measures | Very Hard | High |
-| 26 | Jackknife | Resampling | Easy | Low (low value) |
+| # | Test | Category | Difficulty | Risk | Status |
+|---|------|----------|-----------|------|--------|
+| 23 | Cross-Validation Framework | Prediction | Very Hard | Very High | ◐ Partial (`r_prediction_validate`) |
+| 24 | Competing Risks | Survival | Very Hard | High | ✅ Done (R2) |
+| 25 | Longitudinal Regression | Repeated-Measures | Very Hard | High | ✅ Done (R4, mixed/MMRM) |
+| 26 | Jackknife | Resampling | Easy | Low (low value) | ⏳ Open |
 
 ### Tier 6 — Major New Domain (entire category from scratch)
 | # | Category | Items | Difficulty | Risk |
 |---|----------|-------|-----------|------|
-| 27 | **Meta-Analysis** | Fixed/random effects, forest plots, funnel plots, Egger's test, meta-regression, heterogeneity (Q, I², τ²) | Very Hard | Very High |
-| 28 | **Causal Inference** | Propensity scores, IPW, DiD, IV, mediation, DAGs | Very Hard | Very High |
+| 27 | **Meta-Analysis** | Fixed/random effects, forest plots, funnel plots, Egger's test, meta-regression, heterogeneity (Q, I², τ²) | Very Hard | Very High | ✅ Done (R1, Meta tab) |
+| 28 | **Causal Inference** | Propensity scores, IPW, DiD, IV, mediation, DAGs | Very Hard | Very High | ✅ Done (R6) |
+
+</details>
 
 ---
 
 ## Notes
 
-- Each test has: `computeXxx()` function + template UI inputs + `TEST_GROUPS` entry + `<div class="card">` block
-- Display formulas use `$$...$$` delimiters (KaTeX display mode)
-- Steps array: `{ num, title, formula?, table?, subresult? }`
-- Summary table: `{ columns, data }` + `summaryCsv` + `summaryCsvFilename`
-- All 74 original tests from the Test Finder are implemented
-- 17 new tests added in Tiers 1–3 (September 2026): Tolerance, DFBETAs, SEM/MDC, Prediction Intervals, Non-Inferiority, Polynomial Regression, Mauchly's Sphericity, Hierarchical Clustering, Discriminant Analysis, MCD Robust Outliers, Calibration, Mixed ANOVA, Bootstrap CI, Permutation Tests, Parametric Survival, Intra-Rater Reliability
+- Each test emits `Result.steps`; the engine authors the derivation and the
+  frontend renders it (the legacy `SolvedExamplesPage`/solver modules are gone).
+- Display formulas use `$$...$$` delimiters (KaTeX display mode).
+- Summary-statistics input is supported for 48 tests via
+  `engine/summary_input.py` + `shared/summary_tests.json`.
+- All original finder tests are implemented in the registry; R-backed analyses
+  (45) cover mixed models/GEE, psychometrics/SEM/IRT, causal inference,
+  reporting, survival/prediction and meta-analysis.

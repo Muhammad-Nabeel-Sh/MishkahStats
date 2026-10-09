@@ -1,5 +1,10 @@
 # Graph Explorer & Graph Builder — Desktop Implementation Plan
 
+> **Status as of 2026-10-09:** ✅ Core implementation complete (unchanged). The
+> only open acceptance item is golden numeric parity vs the legacy code; the app
+> now has a real test suite (`pytest engine/tests_auto`, `vitest`) rather than the
+> "temp `.py` smoke scripts" this plan originally described.
+
 **Status:** ✅ Core implementation complete; some polish items remain
 **Source:** Legacy Streamlit webapp `D:\Projects\Statistics WebApp\features\graph_explorer\` (package) + `features\graph_builder.py`
 **Target:** Tauri + Svelte 5 + Python/DuckDB desktop app (`StatisticsDesktop`)

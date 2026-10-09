@@ -1,6 +1,14 @@
 # Missing Tests & Features — Implementation Roadmap
 
-Status: the desktop app currently ships **73 runnable analyses** (71 legacy tests +
+> **Status as of 2026-10-09: largely superseded.** The app now ships **224
+> analyses** (179 Python + 45 R-backed), with full data-preparation, explore, and
+> diagnostics coverage, mixed models, psychometrics/SEM/IRT, causal inference,
+> meta-analysis, and reporting. Most Part A/B items below are implemented.
+> Remaining open areas: Bayesian models, control charts/DOE, nonlinear curve
+> fitting, ARIMA forecasting, adaptive trial design (R7), and some exact tests.
+> The historical roadmap below is retained for background.
+
+Status (historical): the desktop app originally shipped **73 runnable analyses** (71 legacy tests +
 2 post-hoc runners), all verified against scipy/statsmodels/sklearn golden scripts.
 This document lists everything that is *not yet implemented*, in detail, for future phases.
 

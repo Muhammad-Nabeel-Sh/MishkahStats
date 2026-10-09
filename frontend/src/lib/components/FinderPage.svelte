@@ -132,9 +132,14 @@
   }
 
   // Matches may be legacy definition names or registry test ids (R-backed
-  // analyses); resolve the latter to their display titles.
+  // analyses); resolve both to the canonical registry title so the Finder,
+  // Catalog, and Analyze pages show the same label.
   function labelFor(idOrName: string): string {
-    return catalog?.registry_titles?.[idOrName] ?? idOrName;
+    const titles = catalog?.registry_titles;
+    if (!titles) return idOrName;
+    if (titles[idOrName]) return titles[idOrName];
+    const testId = catalog?.definitions.find((d) => d.name === idOrName)?.test_id;
+    return (testId && titles[testId]) ?? idOrName;
   }
 
   async function find() {

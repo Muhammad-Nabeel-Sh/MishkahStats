@@ -1,5 +1,15 @@
 # Medical/Scientific Research Expansion Plan
 
+> **Status as of 2026-10-09: SUPERSEDED — retained as background.**
+> Most of the "missing functions" catalogued here are now implemented through the
+> R-integration phases, and the authoritative plans are
+> `docs/R_INTEGRATION_ROADMAP.md` (R1–R6 done) and `docs/META_ANALYSIS_PLAN.md`.
+> Specifically: **meta-analysis engine** ✅ (R1 + Meta tab), **survival full
+> suite** ✅ (R2), **mixed-effects / GEE** ✅ (R4/R4.5), **psychometrics / SEM /
+> IRT** ✅ (R5), **causal inference** ✅ (R6). Still open: **adaptive trial
+> design** (R7), **bioinformatics**, and some **medical graphs**. Section 2 below
+> is the historical gap inventory.
+
 Scope assessment, missing-function inventory, and R integration strategy.
 
 ---

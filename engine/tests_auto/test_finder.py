@@ -192,6 +192,42 @@ def test_comparison_hints_continuous_predictor():
     assert all(h["message"].strip() for h in serialized["hints"])
 
 
+def test_finder_tokens_resolve_to_analyze():
+    """Every token the finder can emit must resolve to a runnable registry id.
+
+    Legacy definitions are returned by name, so they must map via
+    ``test_id_for_name``; R-backed analyses are returned by id directly. This
+    guarantees the Finder -> Analyze handoff never dead-ends.
+    """
+    from analyzer import TEST_REGISTRY
+    from finder import test_id_for_name
+
+    titles = {tid: entry["name"] for tid, entry in TEST_REGISTRY.items()}
+    tokens: set[str] = set()
+    for objective in OBJECTIVE_ORDER:
+        for dv, iv, g, r, d in itertools.product(
+                DV_OPTIONS, IV_OPTIONS, GROUP_OPTIONS,
+                RELATION_OPTIONS, DIST_OPTIONS):
+            ui = {"objective": objective, "dependent_var": dv,
+                  "independent_var": iv, "groups": g, "relation": r,
+                  "distribution": d}
+            tokens.update(find_matching_tests(ui))
+            conditional = get_conditional(ui)
+            if conditional:
+                for tests in conditional[1].values():
+                    tokens.update(tests)
+
+    unresolved: list[str] = []
+    for token in sorted(tokens):
+        if token in TEST_REGISTRY:
+            continue
+        resolved = test_id_for_name(token, titles)
+        if resolved is None or resolved not in TEST_REGISTRY:
+            unresolved.append(token)
+    assert not unresolved, (
+        "finder tokens with no runnable analyze test: " + ", ".join(unresolved))
+
+
 def test_catalog_endpoint_exposes_objectives():
     from fastapi.testclient import TestClient
     from main import create_app

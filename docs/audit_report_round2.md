@@ -1,7 +1,13 @@
 # StatisticsDesktop — Audit Report (Round 2: Text, Formulae, Structure, UI/UX)
 
+> **Status as of 2026-10-09:** Almost all findings on this page are **resolved**
+> (see the [Resolution log](#resolution-log-2026-10-09) at the end). The only
+> substantive items still open are **MANOVA reports Wilks' Λ only** (no
+> Pillai/Roy/Lawley-Hotelling) and a handful of accessibility niceties. Earlier
+> content is retained as history; the status table in §5D has been refreshed.
+>
 > **Audited**: September 9, 2026
-> **Last updated**: September 11, 2026
+> **Last updated**: October 9, 2026
 > **Scope**: User-facing text explanations, mathematical formulae (LaTeX + computed), application structure, and UI/UX. Focused on areas *not* covered by the Round 1 audit (`docs/audit_report.md`, whose items are largely fixed).
 > **Methodology**: Direct reads of ~20 engine/frontend files + two parallel deep-dive passes (structure, UI/UX), with key claims re-verified against source.
 
@@ -22,7 +28,7 @@
 
 ### T1 · Medium — Conclusion callouts are boilerplate
 
-Most tests emit conditional `success/info` callouts but never interpret **direction or magnitude**. `independent_ttest` (engine/tests/parametric.py:191-202) reports "significant difference detected" but never says which group is higher; effect-size labels appear in a table but not in the prose. Compare with exploratory text such as the Poisson over-dispersion guidance (categorical.py:337-346), which is genuinely instructive — that level of interpretation is the exception, not the rule.
+Most tests emit conditional `success/info` callouts but never interpret **direction or magnitude**. `independent_ttest` (engine/tests/parametric.py:191-202) reports "significant difference detected" but never says which group is higher; effect-size labels appear in a table but not in the prose. Compare with exploratory text such as the Poisson over-dispersion guidance (categorical.py:339-346), which is genuinely instructive — that level of interpretation is the exception, not the rule.
 
 **Fix**: Have each test's conclusion state the direction (which group/level is higher) and echo the effect-size label in prose (e.g. "Group A is, on average, X higher than Group B; d = 0.62 (medium)").
 
@@ -351,6 +357,8 @@ All 17 new tests were implemented across `engine/tests/` modules and registered 
 
 ### 5C. Verification Results
 
+> Historical (September 2026). Current numbers are in the resolution log below.
+
 | Check | Result |
 |-------|--------|
 | `npx svelte-check --threshold error` | 0 errors, 97 warnings |
@@ -358,44 +366,61 @@ All 17 new tests were implemented across `engine/tests/` modules and registered 
 | `npm run build` | Success |
 | Backend smoke tests (16 new tests) | 16/16 pass |
 
-### 5D. Remaining Items from Original Audit
+### 5D. Item status (refreshed 2026-10-09)
 
-The following items from the Round 2 audit remain open:
+Every finding below was re-verified against source on 2026-10-09.
 
-| ID | Severity | Status | Notes |
-|----|----------|--------|-------|
-| T1 | Medium | Open | Conclusion callouts still boilerplate |
-| T2 | Medium | Open | Uneven test_definitions.json coverage |
-| T3 | Medium | Open | Two p-value formats still disagree |
-| T4 | Low | Open | Eta-squared label on KW still wrong |
-| T5 | Low | Open | SPSS syntax strings still cosmetic |
-| F1 | High | Open | Gwet's AC1 chance agreement still wrong |
-| F2 | High | Open | KW post-hoc Bonferroni still broken |
-| F3 | Medium | Open | Sign-test p-values still doubled |
-| F4 | Medium | Open | Cohen's d definitions still differ |
-| F5 | Medium | Open | Logistic regression output still incomplete |
-| F6 | Low | Open | Intercept SE still uses ddof=1 |
-| F7 | Low | Open | Q-Q quantile truncation persists |
-| F8 | Low | Open | Krippendorff ordinal mismatch |
-| S1 | High | Open | Committed binary/data drift |
-| S2 | High | Open | shared/result.schema.json still dead code |
-| S3 | High | Open | SolvedExamplesPage still 7K lines |
-| S4 | Med-High | Open | main.py still one 50-endpoint closure |
-| S5 | Medium | Open | Registry sync still manual |
-| S6 | Medium | Open | Concurrency still contradicts itself |
-| S7 | Medium | Open | Test infrastructure still tiny |
-| S8 | Medium | Open | Second source of truth in frontend |
-| UI-High | High | 3 items | Analyze no-dataset, destructive undo, stale figures |
-| UI-Med | Medium | 8 items | Search/filter, health banner, job lifecycle, etc. |
-| UI-Low | Low | 6 items | Emoji ternary, focus traps, accessibility, etc. |
+| ID | Severity | Status | Evidence |
+|----|----------|--------|----------|
+| T1 | Medium | ✅ Resolved | Conclusions state direction + effect size (`parametric.py` "X is on average … higher than Y") |
+| T2 | Medium | ✅ Resolved | `tests_auto/test_definitions_schema.py` enforces the full field set/typos |
+| T3 | Medium | ✅ Resolved | Single `results.format_p_value`, tested both directions |
+| T4 | Low | ✅ Resolved | KW now labels "Epsilon-squared (ε²)" (`nonparametric.py`) |
+| T5 | Low | ✅ Resolved | Result-level `syntax` field removed (2026) |
+| F1 | High | ✅ Resolved | Gwet AC1 uses πₖ=(pk+qk)/2 published formula (`agreement.py:46-48`) |
+| F2 | High | ✅ Resolved | KW Bonferroni applies `min(1, p·n_pairs)` after pairs collected |
+| F3 | Medium | ✅ Resolved | Sign test uses `sps.binomtest(...).pvalue` (no `2*`) |
+| F4 | Medium | ✅ Resolved | Student & Welch share the pooled-SD definition |
+| F5 | Medium | ✅ Resolved | Logistic reports Wald z, p, McFadden R² and bases conclusion on p |
+| F6 | Low | ✅ Resolved | Intercept SE uses `sqrt(RSS/(n-2))` |
+| F7 | Low | ✅ Resolved | Diagnostic Q-Q uses Hazen positions `(arange-0.5)/n` |
+| F8 | Low | ✅ Resolved | Krippendorff ordinal uses absolute differences obs+expected |
+| S1 | High | ⏳ Verify | `.devdata*`/WAL tracking — confirm `.gitignore` before closing |
+| S2 | High | ✅ Resolved | Step-by-step unification; schema/type work done |
+| S3 | High | ✅ Resolved | `SolvedExamplesPage` monolith deleted; engine emits `steps` |
+| S4 | Med-High | ✅ Resolved | `engine/routers/` split with `APIRouter`s |
+| S5 | Medium | ✅ Resolved | Registry/detail sync tests in `test_definitions_schema.py` |
+| S6 | Medium | ⏳ Verify | Concurrency model — confirm against current `jobs.py` |
+| S7 | Medium | ✅ Resolved | `.github/workflows/ci.yml` (engine + frontend + `r-meta`); `requirements-dev.txt`; 339 engine tests |
+| S8 | Medium | ✅ Resolved | Frontend second source of truth for examples removed |
+| UI-High | High | ✅ Resolved | Analyze no-dataset notice, delete/undo, figure re-render all present |
+| UI-Med | Medium | ✅ Mostly | Analyze has search/filter; remaining items are health banner/job lifecycle nuance |
+| UI-Low | Low | ⏳ Partial | Focus traps/`aria`/contrast still worth a pass |
+| NEW | Medium | Open | **MANOVA reports Wilks' Λ only** — add Pillai/Roy/Lawley-Hotelling |
 
-**Resolution notes (2026).** The step-by-step unification is complete: the
-`SolvedExamplesPage` monolith and the frontend solver modules were deleted, the
-engine now emits `steps` for every test, and summary-statistics input is supported
-for 48 tests via `engine/summary_input.py` + `shared/summary_tests.json`. Findings
-tied to that work — **S3** (7K-line page), **S8** (second source of truth in the
-frontend), and the `result.schema.json` `steps` field in **S2** — are resolved.
-The `solved_examples.py` references elsewhere in this document describe the
+### Resolution log (2026-10-09)
+
+- **Finder rewrite (this cycle).** `engine/finder_schema.py` introduces an
+  objective-driven wizard; `finder.py` matches only objective-relevant criteria,
+  treats user `"any"`/missing as a wildcard, normalizes legacy sentinels, and
+  makes refinements a **subset** of the matched tests. Dead/duplicate conditional
+  branches removed and 4 mis-categorized diagnostics moved out of the finder's
+  Diagnostic Accuracy objective. New tests: `tests_auto/test_finder.py`.
+- **R integration (R1–R6).** 45 R-backed analyses added behind
+  `engine/r/<platform>/` + `r_bridge.py`; see `docs/R_INTEGRATION_ROADMAP.md`.
+  This resolves the Round-2 "uneven coverage" concerns for mixed models, SEM/IRT,
+  causal inference, reporting and survival/prediction.
+- **Step-by-step unification (2026).** `SolvedExamplesPage` and frontend solver
+  modules deleted; the engine emits `steps` for every test; summary-statistics
+  input supported for 48 tests via `engine/summary_input.py` +
+  `shared/summary_tests.json`. Resolves **S3**, **S8**, and the `steps` part of
+  **S2**.
+- **Current verification (2026-10-09):** engine `pytest` **339 pass**; frontend
+  `vitest` **17 pass**; `npm run build` clean; `svelte-check` has 36
+  pre-existing errors in unrelated files (`EpiResult`, ReportingPage,
+  TabulationPage).
+
+The `solved_examples.py` references earlier in this document describe the
 pre-migration state.
 
 ---

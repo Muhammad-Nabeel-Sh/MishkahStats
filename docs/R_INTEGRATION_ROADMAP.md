@@ -1,5 +1,10 @@
 # R Integration Roadmap — Evidence Synthesis, Survival, Prediction, and Beyond
 
+> **Status as of 2026-10-09:** **R1–R6 complete; R7 (power & adaptive trial
+> design) not started.** 45 R-backed analyses ship behind the bundled runtime
+> (`engine/r/<platform>/`). The finder now uses the objective-driven schema in
+> `engine/finder_schema.py`; see "Catalog & Finder coverage" below.
+
 Authoritative plan for extending the R bridge beyond meta-analysis. Decisions:
 
 - **Dependency policy:** pure-CRAN only — no JAGS, Stan, Bioconductor, or Gurobi.
@@ -210,13 +215,12 @@ meta Phase 4/5 (NMA/DTA/RoB) running in parallel.
   `r_cross_table`, `r_continuous_table`, `r_univariate_regression`,
   `r_regression_table`, `r_survival_table` under **Reporting**.
   - **Report composer** (`ReportingPage.svelte`): assemble sections from curated
-    R tables, any of the 179 analyses (`GenericDialog` capture mode), the
+    R tables, any of the 224 analyses (`GenericDialog` capture mode), the
     Tabulation page, or the Output log; reorder/annotate; export one report to
     Word/PowerPoint/HTML/CSV; "Save to Output".
   - Shared `frontend/src/lib/tableUtils.ts` and `reportSections` store.
   - `Tabulation` added to `finder._WORKFLOW`; `tableone` retired in favour of
     `gtsummary`. Packages pinned in `engine/r/manifest.json`; bundle rebuilt.
-- [ ] Phase R4 — mixed models + missing data.
 - [x] Phase R4 — mixed models + missing data. Backend actions in
   `engine/r_scripts/mixed.R` (`linear_mixed`, `glmm`, `gee`, `ordinal_mixed`,
   `emmeans_compare`, `mixed_diagnostics`, `missing_patterns`,
@@ -240,7 +244,6 @@ meta Phase 4/5 (NMA/DTA/RoB) running in parallel.
     influence** (delete-one Cook's distance).
   - Tests `r_mmrm`, `r_mixed_slopes`, `r_mixed_influence` added; packages
     pinned in the manifest; bundle rebuilt.
-- [ ] Phase R5 — psychometrics / SEM / IRT.
 - [x] Phase R5 — psychometrics / SEM / IRT. Backend actions in
   `engine/r_scripts/psych.R` (`efa`, `reliability`, `item_analysis`, `cfa`,
   `sem`, `growth`, `irt`, `dif`), assembly in `engine/psych_methods.py`,
@@ -256,19 +259,27 @@ meta Phase 4/5 (NMA/DTA/RoB) running in parallel.
 
 ### Catalog & Finder coverage (all phases)
 
-The 31 R-backed analyses now have full detail entries
+The **45** R-backed analyses now have full detail entries
 (`engine/registry_details_r.py`, merged into `REGISTRY_DETAILS`), so they render
 in the **Test Catalog** with the same layout as the comparative/diagnostic
 tests; the six Reporting tables are catalog-only and their section is hidden.
 Colors/order are centralised in `frontend/src/lib/sectionColors.ts` (distinct
 accent per category; used by both Analyze and the Catalog) and the workflow
-steps are numbered 1–14. The **Finder** gained three objectives — *Causal
-Inference*, *Multilevel / Longitudinal*, *Missing Data* — whose conditional
-options are **tailored to the wizard answers** (e.g. ordinal/MRRM/GLMM offered
-only for the relevant outcome and design; DiD only for pre/post designs), and
-`find_matching_tests` also matches the R analyses' registry-detail criteria.
-Meta-analysis is intentionally absent from the Catalog/Finder — it lives in its
-own **Meta-Analysis** tab.
+steps are numbered 1–14.
+
+**Finder (2026 rewrite).** The wizard is now driven by an authored,
+objective-first schema (`engine/finder_schema.py`): each of the **12 objectives**
+declares which input fields it asks and their allowed values, and only those
+fields constrain matching. `finder.py` treats user `"any"`/missing as a
+wildcard, normalises legacy sentinel values, and returns canonical matches
+(definition names for legacy tests, registry ids for R-backed tests). Refinement
+questions are **intersected with the matched set** (they narrow, never
+introduce), and the R-backed objectives — *Causal Inference*, *Multilevel /
+Longitudinal*, *Missing Data* — surface their analyses from the same
+registry-detail criteria. A continuous predictor under *Comparison* raises a
+hint to switch to Association/Correlation or Prediction. Meta-analysis is
+intentionally absent from the Catalog/Finder — it lives in its own
+**Meta-Analysis** tab. Tests: `engine/tests_auto/test_finder.py`.
 
 ### R2 test ids
 

@@ -1,8 +1,16 @@
 # Competitive Audit — Statistics Desktop vs. SPSS, Minitab, MedCalc, GraphPad Prism, jamovi, JASP, and the Julia ecosystem
 
+> **Status as of 2026-10-09:** This audit predates the R-integration phases
+> (R1–R6). Several "strategic gaps" it lists are now **closed**: meta-analysis
+> computation, mixed-effects/GEE, SEM/CFA/IRT, causal inference, reporting/DOCX
+> export, and clinical ROC/prediction. The registry is now **224** analyses
+> (179 Python + 45 R-backed). See the [Resolution log](#resolution-log-2026-10-09)
+> for the corrected status; the body below is retained as the original
+> competitive snapshot.
+
 **Scope.** A feature-by-feature audit of this desktop application ("the app") against
 seven widely used statistical packages. It is grounded in the app's own registry
-(`engine/analyzer.py`, 179 registered analyses), graph catalogs
+(`engine/analyzer.py`, 224 registered analyses: 179 Python + 45 R-backed), graph catalogs
 (`engine/graphs/`, 76 teaching graphs; `engine/graph_builder.py`, 37 chart types),
 calculators (`engine/calculators/power.py`, 34 types), distributions
 (`engine/distributions.py`, 26), the data engine (`engine/datasets.py`, DuckDB),
@@ -16,12 +24,37 @@ Ratings use ● (full / first-class), ◐ (partial / via a module or workaround)
 
 ---
 
+## Resolution log (2026-10-09)
+
+What changed since this audit was written — each item is built on the bundled R
+runtime (see `docs/R_INTEGRATION_ROADMAP.md` and `docs/META_ANALYSIS_PLAN.md`).
+
+| Audit claim | Status now |
+|---|---|
+| "No meta-analysis computation (plots only)" | ✅ Pooling/heterogeneity/forest/funnel/Egger/trim-fill via `metafor`/`meta` (Evidence Synthesis tab → Meta-Analysis) |
+| "No mixed-effects / multilevel / GEE" | ✅ `lme4`/`glmmTMB`/`geepack`/`mmrm` — 11 Mixed-Models analyses (incl. ordinal, contrasts, diagnostics) |
+| "No SEM" | ✅ `lavaan` — CFA/SEM/growth curve; plus EFA, reliability (ω/α), item analysis, IRT, DIF |
+| "No ROC statistics (DeLong, partial AUC, decision curves)" | ✅ `r_roc_compare` (DeLong), `r_decision_curve`, `r_prediction_validate`, calibration, penalized Cox |
+| "No method comparison (Passing-Bablok, Deming, Lin's CCC)" | ⏳ Still open (P0 #3) |
+| "No MANOVA statistics (Pillai/Roy/HL)" | ⏳ Still open — Python MANOVA reports Wilks' Λ only (P0 #4) |
+| "Limited reporting/export; no dataset export endpoint" | ✅ Dataset CSV/Arrow export; R reporting (`gtsummary`) → DOCX/PDF/HTML/PPTX; report composer |
+| "No scripting/automation" | ⏳ Still open (P0 #6) |
+| "No Bayesian inference" | ⏳ Still open (P1 #7) |
+| "No quality/DOE; no curve fitting; no time-series forecasting" | ⏳ Still open (P1 #9–#11) |
+
+**Current registry:** **224** analyses across the Python + R families (179 Python +
+45 R-backed); the R-backed families add Mixed Models, Psychometrics, Causal
+Inference, Reporting, Clinical Prediction and advanced Survival. The
+**Meta-Analysis** section lives in its own tab (not the Catalog/Finder).
+
+---
+
 ## 1. Executive summary
 
 The app is a **free, open, cross-platform desktop statistics workbench** built on
 Tauri 2 + Svelte 5 + Python/FastAPI + DuckDB. Its distinguishing bets are:
 
-1. **Breadth of classical & clinical statistics in one place** — 179 registered
+1. **Breadth of classical & clinical statistics in one place** — 224 registered
    analyses spanning means, proportions, nonparametrics, categorical/exact tests,
    regression, multivariate, survival, agreement, diagnostics, and epidemiology.
 2. **Teaching-first output** — every analysis emits an **engine-authored step-by-step
@@ -35,22 +68,23 @@ Tauri 2 + Svelte 5 + Python/FastAPI + DuckDB. Its distinguishing bets are:
    CMH/Stuart-Maxwell/McNemar), and an epidemiology calculator suite (SMR/DSR/ISR,
    attributable fractions, E-value, competing risks, Poisson rate regression).
 
-Its principal **strategic gaps** versus the incumbents are:
+Its principal **strategic gaps** versus the incumbents are (✅/⏳ = status as of 2026-10-09):
 
-- **No scripting / automation / reproducibility language.** SPSS Syntax, Minitab
+- **No scripting / automation / reproducibility language.** ⏳ Open. SPSS Syntax, Minitab
   macros, jamovi/JASP R, and Julia all provide programmatic control; the app removed
   its generated `syntax` strings and offers none in their place (the data-preparation
   log remains).
-- **No Bayesian inference** (JASP/jamovi/Julia/Turing lead decisively here).
-- **No mixed-effects / multilevel / GEE, no SEM** (SPSS, Stata, jamovi GAMLj, JASP, Julia).
-- **No quality/industrial toolkit** — DOE, control charts, process capability, MSA
+- **No Bayesian inference** ⏳ Open (JASP/jamovi/Julia/Turing lead decisively here).
+- ~~**No mixed-effects / multilevel / GEE, no SEM**~~ ✅ **Closed** — R4/R4.5 (lme4/
+  glmmTMB/geepack/mmrm) and R5 (lavaan: CFA/SEM/growth) ship today.
+- **No quality/industrial toolkit** ⏳ Open — DOE, control charts, process capability, MSA
   (Minitab's moat).
-- **No nonlinear curve fitting / dose-response** (Prism's moat).
-- **No meta-analysis computation** (Prism/MedCalc/jamovi/Julia/R) — the app has
-  meta-analysis *plots* only.
-- **Limited reporting/export** — no PDF report, no dataset export endpoint, no table
-  formatting control (HTML figure export exists).
-- **No R/Python plugin ecosystem** (jamovi/JASP modules; Julia packages).
+- **No nonlinear curve fitting / dose-response** ⏳ Open (Prism's moat).
+- ~~**No meta-analysis computation**~~ ✅ **Closed** — `metafor`/`meta` pooling,
+  heterogeneity, bias and sensitivity in the Meta-Analysis tab.
+- ~~**Limited reporting/export**~~ ✅ Mostly closed — dataset CSV/Arrow export, R
+  `gtsummary` reporting to DOCX/PDF/HTML/PPTX, and a report composer.
+- **No R/Python plugin ecosystem** ⏳ Open (jamovi/JASP modules; Julia packages).
 
 ---
 
@@ -58,7 +92,7 @@ Its principal **strategic gaps** versus the incumbents are:
 
 | Dimension | What ships today | Evidence |
 |---|---|---|
-| Registered analyses | **179** across 18 categories | `comp/registry` via `/api/tests` |
+| Registered analyses | **224** (179 Python + 45 R-backed) across 24 categories | `comp/registry` via `/api/tests` |
 | Data engine | DuckDB (SQL console, transforms, checkpoints/rollback) | `engine/datasets.py` |
 | Import | CSV (auto-sniff), Excel `.xlsx`, SPSS `.sav` (pyreadstat) | `datasets.import_file` |
 | Export | Figures (PNG/JPEG/SVG/HTML/CSV + Python code); grid CSV via Perspective | `FigureBlock.svelte`; gap: no dataset/report export |
@@ -385,28 +419,28 @@ Effort: S (≤1 week) · M (2–4 weeks) · L (1–3 months).
 
 ### P0 — close credibility gaps (high value, low/moderate effort)
 
-| # | Gap | Why it matters | Competitor anchor | Effort |
-|---|---|---|---|---|
-| 1 | **Meta-analysis computation** (fixed/random effects, DerSimonian-Laird/REML, I², τ², forest/funnel, Egger) | App has the plots, not the maths | Prism, jamovi MAJOR, JASP | M |
-| 2 | **ROC statistics**: DeLong AUC comparison, partial AUC, Youden cutpoint, decision curves | Core clinical use-case | MedCalc | M |
-| 3 | **Method comparison**: Passing-Bablok, Deming, Lin's CCC | Clinical lab medicine | MedCalc | S–M |
-| 4 | **MANOVA statistics**: Pillai, Roy, Lawley-Hotelling (+ report all) | Only Wilks today | SPSS/Minitab | S |
-| 5 | **Dataset & report export** (CSV/Excel; HTML/PDF report of Output) | Basic expectation | all | S–M |
-| 6 | **Scripting/automation** (a Python or R-style command log + batch runner; or restore a neutral, validated command language) | Reproducibility & power users | SPSS/Min/Minitab/R | M–L |
+| # | Gap | Why it matters | Competitor anchor | Effort | Status |
+|---|---|---|---|---|---|
+| 1 | **Meta-analysis computation** (fixed/random effects, DerSimonian-Laird/REML, I², τ², forest/funnel, Egger) | App has the plots, not the maths | Prism, jamovi MAJOR, JASP | M | ✅ Done (R1) |
+| 2 | **ROC statistics**: DeLong AUC comparison, partial AUC, Youden cutpoint, decision curves | Core clinical use-case | MedCalc | M | ✅ Done (`r_roc_compare`, `r_decision_curve`) |
+| 3 | **Method comparison**: Passing-Bablok, Deming, Lin's CCC | Clinical lab medicine | MedCalc | S–M | ⏳ Open |
+| 4 | **MANOVA statistics**: Pillai, Roy, Lawley-Hotelling (+ report all) | Only Wilks today | SPSS/Minitab | S | ⏳ Open |
+| 5 | **Dataset & report export** (CSV/Excel; HTML/PDF report of Output) | Basic expectation | all | S–M | ✅ Done (CSV/Arrow + R reporting → DOCX/PDF/HTML/PPTX) |
+| 6 | **Scripting/automation** (a Python or R-style command log + batch runner; or restore a neutral, validated command language) | Reproducibility & power users | SPSS/Min/Minitab/R | M–L | ⏳ Open |
 
 ### P1 — expand into the incumbents' strongholds (strategic)
 
-| # | Gap | Anchor | Effort |
-|---|---|---|---|
-| 7 | **Bayesian analyses** (t, ANOVA, regression, correlation; priors, Bayes factors) | JASP/jamovi/Julia | L |
-| 8 | **Mixed-effects / multilevel models & GEE** | SPSS/jamovi GAMLj/JASP/Julia | L |
-| 9 | **Curve fitting / nonlinear regression** (dose-response, 4PL/5PL, global fit, Ki) | Prism | L |
-| 10 | **Quality & DOE** (control charts, Cp/Cpk, MSA/Gage R&R, factorial/RSM) | Minitab | L |
-| 11 | **Time-series forecasting** (ARIMA/SARIMA, ES, seasonal decomposition) | Minitab/SPSS | M–L |
-| 12 | **Categorical exact extensions** (Cochran-Armitage, Breslow-Day, Fisher-Freeman-Halton, Bowker, exact McNemar) | SPSS/MedCalc | M |
-| 13 | **Extended regression** (ridge/lasso/elastic-net, robust/quantile, beta/Tobit/zero-inflated) | SPSS/R/Julia | L |
-| 14 | **Additional two-sample/scale nonparametrics** (Fligner-Policello, BWS, Epps-Singleton, Cucconi, Ansari-Bradley, Siegel-Tukey, Klotz) | SPSS/R | M |
-| 15 | **Missing data** (multiple imputation, pattern analysis) | SPSS/jamovi | M–L |
+| # | Gap | Anchor | Effort | Status |
+|---|---|---|---|---|
+| 7 | **Bayesian analyses** (t, ANOVA, regression, correlation; priors, Bayes factors) | JASP/jamovi/Julia | L | ⏳ Open |
+| 8 | **Mixed-effects / multilevel models & GEE** | SPSS/jamovi GAMLj/JASP/Julia | L | ✅ Done (R4/R4.5, 11 analyses) |
+| 9 | **Curve fitting / nonlinear regression** (dose-response, 4PL/5PL, global fit, Ki) | Prism | L | ⏳ Open |
+| 10 | **Quality & DOE** (control charts, Cp/Cpk, MSA/Gage R&R, factorial/RSM) | Minitab | L | ⏳ Open |
+| 11 | **Time-series forecasting** (ARIMA/SARIMA, ES, seasonal decomposition) | Minitab/SPSS | M–L | ⏳ Open |
+| 12 | **Categorical exact extensions** (Cochran-Armitage, Breslow-Day, Fisher-Freeman-Halton, Bowker, exact McNemar) | SPSS/MedCalc | M | ⏳ Open |
+| 13 | **Extended regression** (ridge/lasso/elastic-net, robust/quantile, beta/Tobit/zero-inflated) | SPSS/R/Julia | L | ◐ Partial (penalized Cox via R) |
+| 14 | **Additional two-sample/scale nonparametrics** (Fligner-Policello, BWS, Epps-Singleton, Cucconi, Ansari-Bradley, Siegel-Tukey, Klotz) | SPSS/R | M | ⏳ Open |
+| 15 | **Missing data** (multiple imputation, pattern analysis) | SPSS/jamovi | M–L | ✅ Done (`r_missing_patterns`, `r_multiple_imputation`) |
 
 ### P2 — polish & parity niceties
 
@@ -432,7 +466,7 @@ Effort: S (≤1 week) · M (2–4 weeks) · L (1–3 months).
 3. **Win the clinical niche** by shipping P0 #1–#3 (meta-analysis, ROC comparison,
    method comparison) — this is where a free tool with the app's clinical breadth can
    displace paid seats.
-4. **Close the multivariate credibility gap** (P0 #4) so the "179 analyses" claim
+4. **Close the multivariate credibility gap** (P0 #4) so the "224 analyses" claim
    is uniformly deep.
 5. **Treat Bayesian + mixed models as the next frontier** (P1 #7–#8) — these are the
    most common reasons users cite for choosing JASP/jamovi/SPSS/Julia over a desktop
@@ -571,7 +605,7 @@ needs it:
 | Dimension Reduction / Factor / Multivariate | 3 | PCA, factor analysis, discriminant analysis |
 | Other / Trend-TS | 2 | runs test, Mann-Kendall |
 
-**Total: 179 registered analyses** (plus ~30 epidemiology endpoints and, separately,
+**Total: 224 registered analyses** (plus ~30 epidemiology endpoints and, separately,
 76 teaching graphs, 37 chart types, 34 power calculators, 26 distributions).
 
 ---

@@ -1,5 +1,13 @@
 # StatisticsDesktop — Comprehensive Audit Report
 
+> **Status as of 2026-10-09:** This is the Round-1 audit. Every P0/P1/P2 item is
+> **fixed** (see the ✅ markers throughout and the roadmap at the end); the
+> remaining open items are the P3 "future enhancements" and a few deferred
+> utilities. Many §6 "missing features" (assumption checks, factor analysis,
+> non-inferiority, mixed models, meta-analysis, causal inference) now ship via
+> the registry and the R-integration phases — see `docs/R_INTEGRATION_ROADMAP.md`.
+> Retained as history.
+
 > **Audited**: September 8, 2026  
 > **Scope**: Full application — Engine (Python/FastAPI), Frontend (Svelte 5/TypeScript), Graph System (Builder + Explorer), Power Calculator, Test Implementations, Desktop Shell (Tauri 2/Rust)  
 > **Methodology**: Deep read of every source file across 5 parallel audit streams
@@ -329,16 +337,16 @@ In [power.py L3315](file:///d:/Projects/StatisticsDesktop/engine/calculators/pow
 
 As documented in [MISSING_TESTS.md](file:///d:/Projects/StatisticsDesktop/MISSING_TESTS.md):
 
-| Category | Missing Items |
-|---|---|
-| **Assumption Checks** | Shapiro-Wilk (standalone), Levene's (standalone), VIF, Cook's Distance |
-| **Factor Analysis** | Exploratory FA, Confirmatory FA, Scree Plot |
-| **Control Charts** | X̄-R, X̄-S, p-chart, c-chart, CUSUM |
-| **Robust Methods** | Robust ANOVA (trimmed means), MANOVA trace statistics |
-| **Exact Tests** | Fisher-Freeman-Halton for $r \times c$ tables, exact McNemar |
-| **Mixed Models** | LMM, GLMM (critical for longitudinal designs) |
-| **Non-Inferiority** | Non-inferiority tests (related to TOST but distinct) |
-| **Bayesian** | Bayesian alternatives for common tests |
+| Category | Missing Items | Status (2026-10-09) |
+|---|---|---|
+| **Assumption Checks** | Shapiro-Wilk (standalone), Levene's (standalone), VIF, Cook's Distance | ✅ Done |
+| **Factor Analysis** | Exploratory FA, Confirmatory FA, Scree Plot | ✅ Done (EFA/FA + R5 CFA/SEM) |
+| **Control Charts** | X̄-R, X̄-S, p-chart, c-chart, CUSUM | ⏳ Open (Minitab territory) |
+| **Robust Methods** | Robust ANOVA (trimmed means), MANOVA trace statistics | ◐ Yuen done; MANOVA trace stats open |
+| **Exact Tests** | Fisher-Freeman-Halton for $r \times c$ tables, exact McNemar | ⏳ Open |
+| **Mixed Models** | LMM, GLMM (critical for longitudinal designs) | ✅ Done (R4/R4.5) |
+| **Non-Inferiority** | Non-inferiority tests (related to TOST but distinct) | ✅ Done |
+| **Bayesian** | Bayesian alternatives for common tests | ⏳ Open |
 
 ---
 

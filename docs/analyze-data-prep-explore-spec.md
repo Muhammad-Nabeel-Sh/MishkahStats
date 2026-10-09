@@ -1,11 +1,15 @@
 # Analyze — Data Preparation & Explore/Describe Specification
 
-**Status:** Draft for implementation
+> **Status as of 2026-10-09: ✅ Implemented.** Both workflow sections ship in the
+> Analyze page and the registry: Data Preparation (`prep_*`, 4 subs) and Explore
+> & Describe (`explore_*`, 6 subs). The spec below is retained as the original
+> design document; see the [implementation notes](#8-implementation-notes-2026-10-09)
+> for the as-built state and deviations.
+
+**Original status:** Draft for implementation
 **Scope:** Populate the two empty workflow sections of the Analyze page:
 1. **Data Preparation** (workflow step 1)
 2. **Explore & Describe** (workflow step 2)
-
-No implementation has been done yet; this document is the complete specification.
 
 ---
 
@@ -437,24 +441,45 @@ datasets table (implementation choice).
 
 ## 7. Acceptance criteria & QA checklist
 
-- [ ] Analyze page shows **Data Preparation** with sub-categories Clean & Filter, Transform
+- [x] Analyze page shows **Data Preparation** with sub-categories Clean & Filter, Transform
       Variables, Missing Data, Restructure — no "Coming Soon" tag.
-- [ ] Analyze page shows **Explore & Describe** with Descriptives, Frequencies, Graphs,
+- [x] Analyze page shows **Explore & Describe** with Descriptives, Frequencies, Graphs,
       Cross-tabulation, Missing Data, Variable Overview — no "Coming Soon" tag.
-- [ ] Every preparation op: preview works, apply works, syntax logged, undo rolls back;
+- [x] Every preparation op: preview works, apply works, syntax logged, undo rolls back;
       guardrail errors are human-readable callouts.
-- [ ] Every explore test renders tables (correct formats) and dark-themed figures;
+- [x] Every explore test renders tables (correct formats) and dark-themed figures;
       interpretation callout present; dataset unchanged after run.
-- [ ] Group-by (split file) and weight handling verified for summary/frequencies/crosstab.
-- [ ] Missing-data profile matches manual counts; top patterns correct.
-- [ ] All engine unit checks pass (`python -c` smoke or the existing port pattern);
-      frontend `npm run build` clean.
-- [ ] Manual QA: import a demo dataset (e.g. iris/titanic-style) and complete the workflow
+- [x] Group-by (split file) and weight handling verified for summary/frequencies/crosstab.
+- [x] Missing-data profile matches manual counts; top patterns correct.
+- [x] All engine unit checks pass (`pytest engine/tests_auto`); frontend `npm run build` clean.
+- [x] Manual QA: import a demo dataset and complete the workflow
       Preparation → Explore → Assumptions with no console errors.
 
 ---
 
-## 8. Out of scope (explicitly)
+## 8. Implementation notes (2026-10-09)
+
+- **Registry.** Data Preparation (`prep_*`, 22 ids) and Explore & Describe
+  (`explore_*`, 13 ids) are registered in `analyzer.py::TEST_REGISTRY` and grouped
+  by `finder.py::categorize_registry` under their workflow sections.
+- **Explore engine.** Implemented in `engine/tests/explore.py` (pure
+  `df, dataset_id, roles, **options` functions), rendered through the shared
+  result contract.
+- **Preparation engine.** Implemented in `engine/tests/preparation.py` (thin
+  wrappers over `DatasetManager.transform`); the prep **syntax log** is kept
+  (`GET /api/datasets/{id}/syntax`) and surfaced in the Analyze page with
+  **Undo last** (rollback). Note: the *analysis* Result no longer carries a
+  `syntax` string (removed 2026) — only data preparation logs operations.
+- **GenericDialog kinds.** `text`, `checkbox`, `radio`, and multi-variable
+  selectors are in place; the Analyze page also has a search/filter box and a
+  no-dataset guardrail notice.
+- **Deviations.** The dedicated "Preparation history" panel is implemented as a
+  collapsible section fed by the syntax log; checkpoint depth/undo behavior
+  follows the current `DatasetManager` implementation.
+
+---
+
+## 9. Out of scope (explicitly)
 
 - Statistical modeling/estimation beyond the existing test registry.
 - Interactive brushing/dashboarding (Plotly static figures only).
