@@ -28,9 +28,11 @@ export type MarkdownBlock =
 
 export type FigureBlock = Extract<GeneratedBlock, { type: "figure" }>;
 
+export type ImageBlock = Extract<GeneratedBlock, { type: "image" }>;
+
 export type CalloutBlock = Extract<GeneratedBlock, { type: "text" | "info" | "success" | "warning" | "error" }>;
 
-export type Block = CalloutBlock | TableBlock | FigureBlock;
+export type Block = CalloutBlock | TableBlock | FigureBlock | ImageBlock;
 
 export type Result = AnalysisResult & { cached?: boolean };
 

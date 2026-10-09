@@ -33,6 +33,20 @@ export type Block =
         [k: string]: unknown;
       };
       [k: string]: unknown;
+    }
+  | {
+      type: "image";
+      title: string;
+      /**
+       * base64-encoded image bytes
+       */
+      base64: string;
+      /**
+       * e.g. image/png
+       */
+      mime?: string;
+      caption?: string | null;
+      [k: string]: unknown;
     };
 
 /**

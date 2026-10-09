@@ -14,7 +14,7 @@ from typing import Any
 import numpy as np
 import plotly.graph_objects as go
 
-from results import figure, info, result, step, table, warning
+from results import figure, image, info, result, step, table, warning
 
 _DATA = Path(__file__).resolve().parent / "data" / "meta_methods.json"
 
@@ -514,6 +514,28 @@ def _rob_level(raw) -> str:
     return level
 
 
+def _robvis_images(request: dict[str, Any]) -> list[dict[str, Any]]:
+    """Render the standard robvis traffic-light + summary plots via R."""
+    data = request.get("data") or {}
+    if not data:
+        return []
+    tool = str(request.get("tool") or "ROB2")
+    try:
+        import r_bridge
+
+        res = r_bridge.run_r("rob_plot", {"tool": tool, "data": data}, timeout=240)
+    except Exception:
+        return []
+    out: list[dict[str, Any]] = []
+    if res.get("traffic_base64"):
+        out.append(image("Risk-of-bias traffic light (robvis)",
+                         res["traffic_base64"]))
+    if res.get("summary_base64"):
+        out.append(image("Risk-of-bias summary (robvis)",
+                         res["summary_base64"]))
+    return out
+
+
 def rob_blocks(request: dict[str, Any], title: str) -> list[dict[str, Any]]:
     data = request.get("data") or {}
     studies = [str(s) for s in (data.get("label") or [])]
@@ -529,37 +551,45 @@ def rob_blocks(request: dict[str, Any], title: str) -> list[dict[str, Any]]:
             row.append(_rob_level(vals[i]) if i < len(vals) else "No information")
         grid.append(row)
 
-    import plotly.graph_objects as go
+    blocks: list[dict[str, Any]] = []
 
-    z = [[_ROB_ORDER.index(v) for v in row] for row in grid]
-    fig = go.Figure(go.Heatmap(
-        z=z, x=domains, y=studies,
-        zmin=-0.5, zmax=len(_ROB_ORDER) - 0.5,
-        colorscale=[[0.125, _ROB_COLOR["Low"]],
-                    [0.375, _ROB_COLOR["Some concerns"]],
-                    [0.625, _ROB_COLOR["High"]],
-                    [0.875, _ROB_COLOR["No information"]]],
-        text=grid, texttemplate="%{text}", showscale=False, xgap=2, ygap=2))
-    fig.update_layout(template="plotly_dark", height=max(300, 26 * len(studies) + 140),
-                      title="Risk-of-bias traffic light",
-                      yaxis=dict(autorange="reversed"))
-    blocks: list[dict[str, Any]] = [figure("Traffic light", fig)]
+    # Prefer the native robvis figures (traffic light + summary), as used in
+    # meta-analysis publications; fall back to Plotly when R is unavailable.
+    native = _robvis_images(request)
+    if native:
+        blocks.extend(native)
+    else:
+        import plotly.graph_objects as go
 
-    # robvis-style summary: stacked proportion bars per domain.
-    total = max(1, len(studies))
-    summary = go.Figure()
-    for lvl in _ROB_ORDER:
-        summary.add_trace(go.Bar(
-            y=domains, x=[sum(1 for row in grid if row[j] == lvl) / total
-                          for j in range(len(domains))],
-            orientation="h", name=lvl, marker=dict(color=_ROB_COLOR[lvl])))
-    summary.update_layout(barmode="stack", template="plotly_dark",
-                          height=max(280, 40 * len(domains) + 120),
-                          title="Risk-of-bias summary",
-                          xaxis_title="Proportion of studies (%)",
-                          xaxis=dict(tickformat=".0%"),
-                          legend=dict(orientation="h"))
-    blocks.append(figure("Summary", summary))
+        z = [[_ROB_ORDER.index(v) for v in row] for row in grid]
+        fig = go.Figure(go.Heatmap(
+            z=z, x=domains, y=studies,
+            zmin=-0.5, zmax=len(_ROB_ORDER) - 0.5,
+            colorscale=[[0.125, _ROB_COLOR["Low"]],
+                        [0.375, _ROB_COLOR["Some concerns"]],
+                        [0.625, _ROB_COLOR["High"]],
+                        [0.875, _ROB_COLOR["No information"]]],
+            text=grid, texttemplate="%{text}", showscale=False, xgap=2, ygap=2))
+        fig.update_layout(template="plotly_dark",
+                          height=max(300, 26 * len(studies) + 140),
+                          title="Risk-of-bias traffic light",
+                          yaxis=dict(autorange="reversed"))
+        blocks.append(figure("Traffic light", fig))
+
+        total = max(1, len(studies))
+        summary = go.Figure()
+        for lvl in _ROB_ORDER:
+            summary.add_trace(go.Bar(
+                y=domains, x=[sum(1 for row in grid if row[j] == lvl) / total
+                              for j in range(len(domains))],
+                orientation="h", name=lvl, marker=dict(color=_ROB_COLOR[lvl])))
+        summary.update_layout(barmode="stack", template="plotly_dark",
+                              height=max(280, 40 * len(domains) + 120),
+                              title="Risk-of-bias summary",
+                              xaxis_title="Proportion of studies (%)",
+                              xaxis=dict(tickformat=".0%"),
+                              legend=dict(orientation="h"))
+        blocks.append(figure("Summary", summary))
 
     rows = []
     for j, dom in enumerate(domains):

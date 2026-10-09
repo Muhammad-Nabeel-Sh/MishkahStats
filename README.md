@@ -113,7 +113,7 @@ The sidebar is organized into five groups:
 ### Meta-Analysis
 | Page | Description |
 |---|---|
-| **Meta-Analysis** | R-backed evidence synthesis (`metafor`/`meta`/`netmeta`/`mada`): 8+ input modes, fixed/random models, DL/REML/PM/SJ/MH/Peto estimators, Knapp–Hartung, forest & funnel plots, heterogeneity, subgroup, meta-regression, publication bias (Egger/Begg/trim-fill), sensitivity (leave-one-out/cumulative), trial sequential analysis, Baujat/influence, robust variance estimation, network meta-analysis (P-scores), bivariate diagnostic accuracy (SROC), dose-response (spline), risk of bias (traffic light, robvis summary + downloadable robvis figure), GRADE, RevMan CSV import/export, and reproducible R script export |
+| **Meta-Analysis** | R-backed evidence synthesis (`metafor`/`meta`/`netmeta`/`mada`): 8+ input modes, fixed/random models, DL/REML/PM/SJ/MH/Peto estimators, Knapp–Hartung, forest & funnel plots, heterogeneity, subgroup, meta-regression, publication bias (Egger/Begg/trim-fill), sensitivity (leave-one-out/cumulative), trial sequential analysis, Baujat/influence, robust variance estimation, network meta-analysis (P-scores), bivariate diagnostic accuracy (SROC), dose-response (spline), risk of bias (native robvis traffic-light + summary figures, rendered inline and downloadable), GRADE, RevMan CSV import/export, and reproducible R script export |
 
 ### Reporting
 | Page | Description |

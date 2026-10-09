@@ -1119,6 +1119,7 @@ export interface MetaComputeRequest {
   power?: number;
   effect?: number | null;
   n?: number[] | null;
+  tool?: string;
 }
 
 export function getMetaMethods(): Promise<MetaMethodsCatalog> {

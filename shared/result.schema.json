@@ -65,6 +65,14 @@
             "type": { "const": "figure" },
             "title": { "type": "string" },
             "plotly": { "type": "object", "description": "Plotly figure dict (data + layout)" }
+          } },
+        { "type": "object", "required": ["type", "title", "base64"],
+          "properties": {
+            "type": { "const": "image" },
+            "title": { "type": "string" },
+            "base64": { "type": "string", "description": "base64-encoded image bytes" },
+            "mime": { "type": "string", "description": "e.g. image/png" },
+            "caption": { "type": ["string", "null"] }
           } }
       ]
     }

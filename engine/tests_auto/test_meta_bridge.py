@@ -161,7 +161,10 @@ def test_phase5_rob_and_grade(client):
     }
     r = client.post("/api/meta/compute", json={"analysis": "rob", "data": rob})
     assert r.status_code == 200, r.text
-    assert "figure" in [b["type"] for b in r.json()["result"]["blocks"]]
+    types = [b["type"] for b in r.json()["result"]["blocks"]]
+    assert "table" in types
+    # Native robvis images when R is available; Plotly figures otherwise.
+    assert ("image" in types) or ("figure" in types)
 
     grade = {
         "label": ["Mortality", "MI"],

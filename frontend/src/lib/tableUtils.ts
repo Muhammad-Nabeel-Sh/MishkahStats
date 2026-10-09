@@ -13,7 +13,7 @@ export interface TableColumn {
 export interface TableLike {
   title?: string;
   columns: TableColumn[];
-  data: (string | number | null)[][];
+  data: unknown[][];
   footnote?: string | null;
 }
 
@@ -67,7 +67,7 @@ export function tableToSection(b: TableLike, source: string, note?: string) {
     title: b.title ?? "Table",
     note,
     columns: b.columns.map((c) => ({ name: c.name, type: c.type, format: c.format })),
-    rows: b.data,
+    rows: b.data as (string | number | null)[][],
     source,
   };
 }

@@ -100,6 +100,18 @@ def figure(title: str, fig: go.Figure) -> dict[str, Any]:
     return {"type": "figure", "title": title, "plotly": _sanitize_nan(fig.to_dict())}
 
 
+def image(title: str, base64_data: str, mime: str = "image/png",
+          caption: str | None = None) -> dict[str, Any]:
+    """A base64-encoded raster image block (e.g. a robvis figure)."""
+    return {
+        "type": "image",
+        "title": title,
+        "base64": base64_data,
+        "mime": mime,
+        "caption": caption,
+    }
+
+
 def callout(kind: str, content: str) -> dict[str, Any]:
     return {"type": kind, "content": content}
 

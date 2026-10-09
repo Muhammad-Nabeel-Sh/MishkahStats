@@ -299,8 +299,9 @@ silent approximate pooling is presented as authoritative.
   `mada::reitsma`: pooled Se/Sp, AUC, SROC), `dose_response` (restricted cubic
   spline via `metafor`). New input modes: network contrasts, diagnostic 2×2,
   dose-response.
-- **Phase 5 complete** — `rob` (risk-of-bias **traffic light + robvis-style
-  summary bar + summary table**, plus a downloadable **robvis PNG** via the
+- **Phase 5 complete** — `rob` (risk-of-bias **traffic light + summary rendered
+  inline via the native robvis figures** as image blocks, plus a robvis-style
+  Plotly fallback and a summary table; also a downloadable robvis PNG via the
   `rob_plot` R action and `/api/r/file`), `grade` (GRADE summary of findings),
   and **RevMan 5 CSV import/export** (`engine/revman.py`,
   `/api/meta/revman/{export,parse}`).

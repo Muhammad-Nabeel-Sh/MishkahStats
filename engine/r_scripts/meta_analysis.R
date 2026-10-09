@@ -723,16 +723,29 @@ meta_rob_plot <- function(params) {
 
   tl <- robvis::rob_traffic_light(df, tool = tool, psize = 4)
   sm <- robvis::rob_summary(df, tool = tool, weighted = FALSE)
+
+  .rob_png <- function(plot, w, h) {
+    f <- tempfile(fileext = ".png")
+    ggplot2::ggsave(f, plot, width = w, height = h, dpi = 130, bg = "white")
+    raw <- readBin(f, "raw", n = file.info(f)$size)
+    jsonlite::base64_enc(raw)
+  }
+  traffic_b64 <- .rob_png(tl, 8, max(2.5, 0.35 * length(studies) + 1.5))
+  summary_b64 <- .rob_png(sm, 8, max(2.5, 0.45 * length(cols) + 1.5))
+
   out <- tempfile(fileext = ".png")
   combined <- if (requireNamespace("patchwork", quietly = TRUE)) {
     patchwork::wrap_plots(tl, sm, ncol = 1)
   } else {
     tl
   }
-  ggplot2::ggsave(out, combined, width = 8, height = 8, dpi = 130, bg = "white")
+  ggplot2::ggsave(out, combined, width = 8, height = 9, dpi = 130, bg = "white")
   raw <- readBin(out, "raw", n = file.info(out)$size)
   list(filename = "robvis.png", mime = "image/png",
-       base64 = jsonlite::base64_enc(raw))
+       base64 = jsonlite::base64_enc(raw),
+       traffic_base64 = traffic_b64,
+       summary_base64 = summary_b64,
+       tool = tool, n_domains = length(cols))
 }
 
 # ── action registration (consumed by dispatch.R) ────────────────────────────

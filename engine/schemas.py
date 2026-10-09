@@ -257,6 +257,7 @@ class MetaComputeRequest(MetaConvertRequest):
     mods: dict[str, list[Any]] | None = None
     alpha: float = 0.05
     power: float = 0.8
+    tool: str | None = None
     effect: float | None = None
     n: list[float] | None = None
 

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import type { Block, FigureBlock as FigureBlockType, TableBlock } from "../types";
+  import type { Block, FigureBlock as FigureBlockType, ImageBlock, TableBlock } from "../types";
   import type { Result } from "../types";
   import {
     getDatasetWindow,
@@ -270,6 +270,9 @@
       add: addCorrection,
       title: `${mode?.label ?? "Meta-analysis"} · ${analysis}`,
     };
+    if (analysis === "rob") {
+      req.tool = robTool;
+    }
     if (analysis === "tsa") {
       const n = rows.map((r) => (r["n"] ? Number(r["n"]) : null));
       req.n = n.every((v) => v == null) ? null : (n as number[]);
@@ -417,6 +420,9 @@
   }
   function isFigure(b: Block): b is FigureBlockType {
     return b.type === "figure";
+  }
+  function isImage(b: Block): b is ImageBlock {
+    return b.type === "image";
   }
   function isCallout(b: Block): boolean {
     return ["text", "info", "success", "warning", "error"].includes(b.type);
@@ -700,6 +706,17 @@
           </div>
         {:else if isFigure(b)}
           <FigureBlock block={b} cacheKey={`meta-${j}-${b.title}`} />
+        {:else if isImage(b)}
+          <div class="card">
+            <div class="card-head"><h4><InlineText text={b.title} /></h4></div>
+            <div class="image-wrap">
+              <img
+                src={`data:${b.mime ?? "image/png"};base64,${b.base64}`}
+                alt={b.title}
+              />
+            </div>
+            {#if b.caption}<p class="muted">{b.caption}</p>{/if}
+          </div>
         {/if}
       {/each}
 
@@ -947,5 +964,16 @@
     font-size: 12px;
     padding: 3px 8px;
     border-radius: var(--radius, 6px);
+  }
+  .image-wrap {
+    padding: 8px 12px 12px;
+  }
+  .image-wrap img {
+    max-width: 100%;
+    height: auto;
+    display: block;
+    margin: 0 auto;
+    border-radius: 6px;
+    background: #fff;
   }
 </style>

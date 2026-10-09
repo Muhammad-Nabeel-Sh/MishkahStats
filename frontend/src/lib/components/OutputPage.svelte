@@ -2,7 +2,7 @@
   import { currentPage, runs, addReportSection } from "../stores";
   import { analyze } from "../api";
   import { plotlyPngCache } from "../plotlyCache";
-  import type { Block, Column, RunEntry } from "../types";
+  import type { Block, Column, ImageBlock, RunEntry } from "../types";
   import { tableToSection } from "../tableUtils";
   import FigureBlock from "./FigureBlock.svelte";
   import InlineText from "./InlineText.svelte";
@@ -100,6 +100,10 @@
 
   function isFigure(b: Block): b is Extract<Block, { type: "figure" }> {
     return b.type === "figure";
+  }
+
+  function isImage(b: Block): b is ImageBlock {
+    return b.type === "image";
   }
 
   function calloutSec(type: string): string {
@@ -347,6 +351,16 @@
                 </div>
               {:else if isFigure(b)}
                 <FigureBlock block={b} cacheKey={`${entry.id}${b.title}`} />
+              {:else if isImage(b)}
+                <div class="run">
+                  <div class="result-head"><strong>{b.title}</strong></div>
+                  <img
+                    class="out-image"
+                    src={`data:${b.mime ?? "image/png"};base64,${b.base64}`}
+                    alt={b.title}
+                  />
+                  {#if b.caption}<div class="muted" style="margin-top: 8px">{b.caption}</div>{/if}
+                </div>
               {/if}
             {/each}
 
@@ -512,5 +526,14 @@
 
   .copy-item:hover {
     background: var(--bg-hover, rgba(255, 255, 255, 0.08));
+  }
+
+  .out-image {
+    max-width: 100%;
+    height: auto;
+    display: block;
+    margin: 8px auto 0;
+    border-radius: 6px;
+    background: #fff;
   }
 </style>
