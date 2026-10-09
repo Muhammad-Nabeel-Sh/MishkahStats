@@ -1,7 +1,7 @@
 # Competitive Audit — Statistics Desktop vs. SPSS, Minitab, MedCalc, GraphPad Prism, jamovi, JASP, and the Julia ecosystem
 
 > **Status as of 2026-10-09:** This audit predates the R-integration phases
-> (R1–R6). Several "strategic gaps" it lists are now **closed**: meta-analysis
+> (R1–R7). Several "strategic gaps" it lists are now **closed**: meta-analysis
 > computation, mixed-effects/GEE, SEM/CFA/IRT, causal inference, reporting/DOCX
 > export, and clinical ROC/prediction. The registry is now **227** analyses
 > (182 Python + 45 R-backed). See the [Resolution log](#resolution-log-2026-10-09)
@@ -40,6 +40,7 @@ runtime (see `docs/R_INTEGRATION_ROADMAP.md` and `docs/META_ANALYSIS_PLAN.md`).
 | "Limited reporting/export; no dataset export endpoint" | ✅ Dataset CSV/Arrow export; R reporting (`gtsummary`) → DOCX/PDF/HTML/PPTX; report composer |
 | "No scripting/automation" | ⏳ Still open (P0 #6) |
 | "No Bayesian inference" | ⏳ Still open (P1 #7) |
+| "No adaptive / group-sequential trial design" | ✅ Done (R7 — Trial Design page: gsDesign, pmsampsize, WebPower) |
 | "No quality/DOE; no curve fitting; no time-series forecasting" | ⏳ Still open (P1 #9–#11) |
 
 **Current registry:** **227** analyses across the Python + R families (182 Python +

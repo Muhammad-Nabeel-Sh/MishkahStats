@@ -61,7 +61,7 @@ StatisticsDesktop/
 │   └── data/                  JSON catalogs, DuckDB database
 ├── frontend/                  Svelte 5 + TypeScript UI (26,300 lines)
 │   └── src/lib/
-│       ├── components/        21 Svelte components
+│       ├── components/        22 Svelte components
 │       ├── api.ts             API client layer (968 lines)
 │       ├── stores.ts          Svelte 5 runes-based state
 │       ├── types.ts           Shared TypeScript types
@@ -87,6 +87,7 @@ The sidebar is organized into five groups:
 | Page | Description |
 |---|---|
 | **Power & Sample Size** | 34 interactive calculators for t-test, ANOVA, correlation, proportion, regression, survival, reliability, equivalence, dose-response, mediation, MANOVA, IRT, measurement, and cost. Each shows a power curve and accepts parameter input |
+| **Trial Design** | R-backed trial design (R7): group-sequential boundaries (`gsDesign`/`rpact`), prediction-model minimum sample size (`pmsampsize`), and cluster-randomised power (`WebPower`) |
 | **Distributions** | 30+ probability distributions with parameter controls, PDF/PMF/CDF/PPF plots, CLT simulator, overlay comparison, random data generator, patterned sequences, and distribution fitting |
 
 ### Reference
@@ -409,7 +410,7 @@ All engine functions are **pure** — no Streamlit dependencies, no side effects
 
 ---
 
-## Frontend Architecture — 21 Components
+## Frontend Architecture — 22 Components
 
 | Component | Lines | Purpose |
 |---|---|---|
@@ -422,6 +423,7 @@ All engine functions are **pure** — no Streamlit dependencies, no side effects
 | `AnalyzePage.svelte` | 1,204 | Statistical analysis launcher with configuration dialogs |
 | `DataPage.svelte` | 946 | Dataset management: server-side paged read-only grid (page size/nav), cross-column search, column show/hide, persisted view state, CSV export, column-summary modal |
 | `CalculatorPage.svelte` | 858 | Z/t/F probability calculator with live curves |
+| `TrialDesignPage.svelte` | 232 | R-backed trial design: group-sequential, prediction-model N, cluster RCT |
 | `TestCatalogPage.svelte` | 712 | Hypothesis-test catalog browser with filtering |
 | `GenericDialog.svelte` | 680 | Reusable modal dialog with focus trap |
 | `FigureBlock.svelte` | 660 | Plotly chart wrapper with responsive resize and download |
@@ -436,7 +438,7 @@ All engine functions are **pure** — no Streamlit dependencies, no side effects
 | `ExplorerControls.svelte` | 120 | Filter/sort toolbar for graph explorer |
 | `InlineText.svelte` | 77 | Lightweight inline LaTeX renderer |
 
-**Total frontend:** 26,300 lines across 21 Svelte components + 16 TypeScript modules
+**Total frontend:** 26,300 lines across 22 Svelte components + 16 TypeScript modules
 
 ---
 
@@ -521,9 +523,9 @@ The bundled runtime lives in `engine/r/<platform>/` and is located via
 `STATISTICS_R_HOME` (set by the Tauri launcher, `desktop/src-tauri/src/lib.rs`).
 When R is unavailable the API returns 503 and the page degrades gracefully.
 The multi-phase expansion plan (survival/clinical prediction, mixed models,
-SEM/IRT, causal inference, adaptive designs, reporting) is in
-`docs/R_INTEGRATION_ROADMAP.md`; the meta-analysis section plan is in
-`docs/META_ANALYSIS_PLAN.md`.
+SEM/IRT, causal inference, reporting, and trial design) is in
+`docs/R_INTEGRATION_ROADMAP.md` (**R1–R7 complete**); the meta-analysis section
+plan is in `docs/META_ANALYSIS_PLAN.md`.
 
 ---
 

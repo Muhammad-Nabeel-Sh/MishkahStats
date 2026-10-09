@@ -10,6 +10,7 @@
   import TestCatalogPage from "./lib/components/TestCatalogPage.svelte";
   import DistributionsPage from "./lib/components/DistributionsPage.svelte";
   import CalculatorPage from "./lib/components/CalculatorPage.svelte";
+  import TrialDesignPage from "./lib/components/TrialDesignPage.svelte";
   import GlossaryPage from "./lib/components/GlossaryPage.svelte";
   import StudyDesignsPage from "./lib/components/StudyDesignsPage.svelte";
   import GraphBuilderPage from "./lib/components/GraphBuilderPage.svelte";
@@ -34,6 +35,7 @@
         heading: "Calculators",
         items: [
           { id: "calculator", label: "Power & Sample Size" },
+          { id: "trial_design", label: "Trial Design" },
           { id: "distributions", label: "Distributions" },
           { id: "meta_analysis", label: "Meta-Analysis" },
         ],
@@ -74,6 +76,9 @@
       '<rect x="2" y="4" width="20" height="14" rx="2"/><path d="M8 21h8"/><path d="M12 18v3"/><path d="M6 9l2.4 2.4L6 13.8"/><path d="M11 14h5"/>',
     calculator:
       '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8"/><path d="M8 11h.01M12 11h.01M16 11h.01M8 15h.01M12 15h.01M16 15h.01M8 19h.01M12 19h.01M16 19h.01"/>',
+    // Sequenced checkpoints - group-sequential / adaptive trial design.
+    trial_design:
+      '<path d="M3 7l6-4 6 4 6-4v10l-6 4-6-4-6 4z"/><path d="M9 3v10"/><path d="M15 7v10"/>',
     // Bell curve — probability distributions.
     finder: '<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>',
     distributions:
@@ -112,6 +117,7 @@
     analyze: "#4da3ff",
     output: "#22c55e",
     calculator: "#f59e0b",
+    trial_design: "#fb7185",
     distributions: "#0ea5e9",
     finder: "#8b5cf6",
     test_catalog: "#6366f1",
@@ -278,6 +284,8 @@
       <TestCatalogPage />
     {:else if $currentPage === "calculator"}
       <CalculatorPage />
+    {:else if $currentPage === "trial_design"}
+      <TrialDesignPage />
     {:else if $currentPage === "distributions"}
       <DistributionsPage />
     {:else if $currentPage === "glossary"}

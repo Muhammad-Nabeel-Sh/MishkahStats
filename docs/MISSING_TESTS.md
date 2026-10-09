@@ -3,9 +3,10 @@
 > **Status as of 2026-10-09: largely superseded.** The app now ships **227
 > analyses** (182 Python + 45 R-backed), with full data-preparation, explore, and
 > diagnostics coverage, mixed models, psychometrics/SEM/IRT, causal inference,
-> meta-analysis, and reporting. Most Part A/B items below are implemented.
-> Remaining open areas: Bayesian models, control charts/DOE, nonlinear curve
-> fitting, ARIMA forecasting, adaptive trial design (R7), and some exact tests.
+> meta-analysis, reporting, and a **Trial Design** page (R7: group-sequential,
+> prediction-model sample size, cluster-randomised power). Most Part A/B items
+> below are implemented. Remaining open areas: Bayesian models, control
+> charts/DOE, nonlinear curve fitting, ARIMA forecasting, and some exact tests.
 > The historical roadmap below is retained for background.
 
 Status (historical): the desktop app originally shipped **73 runnable analyses** (71 legacy tests +
@@ -18,11 +19,41 @@ This document lists everything that is *not yet implemented*, in detail, for fut
   new development.
 - **Part C** — cross-cutting infrastructure that unlocks whole families of tests.
 
+## Current status (2026-10-09)
+
+| Part | Area | Status |
+|---|---|---|
+| A1 | Diagnostics suite | ✅ Done (normality/homogeneity/residuals/outliers/collinearity/influence/sphericity/time-series) |
+| A2 | Factor Analysis | ✅ Done (`factor_analysis` + R5 CFA/SEM/growth/reliability/IRT) |
+| A3 | Control Charts (X̄-R, Cp/Cpk, Shewhart) | ⏳ **Open** |
+| A4 | Power Calculator | ✅ Done (34 calculators) |
+| A5 | Graph Explorer / Builder / Tabulation / Distributions | ✅ Done |
+| A6 | Study Designs, step-by-step, summary input, Glossary | ✅ Done |
+| B1 | One-sample extensions | ◐ χ² variance, bootstrap CI, von Neumann done; Cox-Stuart, one-sample Hotelling ⏳ |
+| B2 | Two-sample rank extensions | ⏳ Mostly open (permutation t done) |
+| B3 | Scale/dispersion tests | ⏳ Open |
+| B4 | ANOVA-family extensions | ◐ MANOVA statistics done; Brown-Forsythe/van der Waerden/Alexander-Govern/Quade ⏳ |
+| B5 | MANOVA statistics | ✅ Done (Pillai, Hotelling-Lawley, Roy — 2026-10-09) |
+| B6 | Categorical & exact | ◐ Risk/NNT/attributable (epi) done; Cochran-Armitage/FFH/Breslow-Day/Bowker ⏳ |
+| B7 | Correlation extensions | ⏳ Open |
+| B8 | Regression extensions | ◐ Mixed/GEE/mediation/RESET/Chow/Breusch-Godfrey done; ridge/lasso/quantile/Tobit/beta/ZIP ⏳ |
+| B9 | Survival extensions | ◐ RMST/AFT/Fine-Gray/time-varying/Schoenfeld done (R2); weighted log-rank/Nelson-Aalen/actuarial ⏳ |
+| B10 | Diagnostic accuracy | ◐ DeLong/decision curves/method comparison done; partial AUC, NRI/IDI ⏳ |
+| B11 | Time series | ◐ Ljung-Box/KPSS/ADF/Pettitt/Mann-Kendall done; Phillips-Perron/seasonal MK/Theil-Sen ⏳ |
+| B12 | Agreement extensions | ◐ AC1/basic ICC done; AC2/Brennan-Prediger/Bangdiwala/average-measures ICC ⏳ |
+| B13 | Equivalence & multiple testing | ◐ TOST/non-inferiority done; paired/one-sample TOST, q-values ⏳ |
+| B14 | Effect sizes & exact frameworks | ◐ Permutation/bootstrap done; Cliff's delta/Vargha-Delaney/common-language ⏳ |
+| C | Cross-cutting infrastructure | ◐ Multiple-testing correction + split-file done; survey weights, report PDF/LaTeX export ⏳ |
+
+**Roadmap position:** the ⏳ items here are sequenced **after Phase R7 and Meta
+Phase 3–5** (see "Suggested priority order" at the end). The MIGRATION_PLAN.md
+remaining items (packaging, syntax replay) also sit in that post-R7 slot.
+
 ---
 
 ## Part A — Legacy webapp features not yet ported
 
-### A1. Data Screening & Diagnostics (`features/diagnostics.py`)
+### A1. Data Screening & Diagnostics (`features/diagnostics.py`) — ✅ Done
 
 The finder's "Recommended Assumption Checks" section cross-links to these. Highest
 priority, because every parametric test's assumptions can be verified with them.
@@ -40,31 +71,31 @@ priority, because every parametric test's assumptions can be verified with them.
 Implementation note: these fit the existing dialog/result-block architecture — each
 becomes a registry entry with a numeric-variable role.
 
-### A2. Factor Analysis app (`features/factor_analysis.py`)
+### A2. Factor Analysis app (`features/factor_analysis.py`) — ✅ Done
 
 - Principal Component Analysis: scree plot, variance explained, loadings, score plot
 - Factor Analysis: varimax/quartimax/oblimin rotations, factor loadings
 - KMO measure of sampling adequacy, Bartlett's test of sphericity
 - Cronbach's alpha with item-total statistics and α-if-deleted
 
-### A3. Control Charts (`features/control_charts.py`)
+### A3. Control Charts (`features/control_charts.py`) — ⏳ Open
 
 - X̄-R (means and ranges) charts with control limits
 - Process capability: Cp, Cpk, Pp, Ppk
 - Shewhart rules (trends, shifts, out-of-control patterns)
 
-### A4. Power Calculator (`features/power_calculator.py`)
+### A4. Power Calculator (`features/power_calculator.py`) — ✅ Done
 
 - A-priori power / sample-size calculation for t-tests, ANOVA, proportions, chi-square
 - Post-hoc observed power and sensitivity curves
 
-### A5. Exploratory tools
+### A5. Exploratory tools — ✅ Done
 
 - Graph Explorer (`graph_explorer.py`) — point-and-click chart builder
 - Tabulation (`tabulation.py`) — cross-tabulation with custom margins
 - Distributions (`distributions.py`) — interactive PDF/CDF explorer
 
-### A6. Educational content
+### A6. Educational content — ✅ Done
 
 - Study Designs wizard + bias matrix + bias checklist (`study_designs.py`)
 - Step-by-step derivations — now engine-authored (`Result.steps`), rendered in Output; summary-statistics input supported for 48 tests
@@ -125,7 +156,7 @@ becomes a registry entry with a numeric-variable role.
 | MANCOVA | MANOVA with continuous covariates |
 | Repeated-Measures MANOVA | Multivariate within-subjects design |
 
-### B5. MANOVA test statistics (currently only Wilks' Λ is reported)
+### B5. MANOVA test statistics — ✅ Done (2026-10-09)
 
 | Statistic | Notes |
 |---|---|
@@ -287,12 +318,21 @@ These unlock entire families from Part B and improve everything else:
 7. **Survey weights** — optional case weights for all analyses.
 8. **Report export** — PDF export (HTML exists), plus LaTeX table output.
 
-## Suggested priority order
+## Suggested priority order (refreshed 2026-10-09)
 
-1. **A1 Diagnostics** (24 tests) — directly supports every existing test's assumptions
-2. **A2 Factor Analysis + A3 Control Charts** — flagship standalone features
-3. **B13 equivalence + multiple-testing** — small, high clinical value
-4. **B4/B5 robust ANOVA family + MANOVA statistics** — natural extensions
-5. **B6 categorical exact tests** (Cochran-Armitage, Breslow-Day, FFH) — common requests
-6. **B8/B9 regression & survival extensions** — depends on C2/C3
-7. Remaining modules as demand dictates
+The earlier ordering (A1 → A2/A3 → …) is done or superseded. The remaining
+backlog is sequenced **after Phase R7 and Meta Phase 3–5**:
+
+1. **A3 Control Charts / DOE** — the only Part A module still open; also the
+   competitive-audit P1 #10 gap (Minitab's stronghold).
+2. **B8 extended regression** (ridge/lasso/elastic-net, robust/quantile, Tobit,
+   beta, zero-inflated) — high request volume; mostly Python.
+3. **B6 categorical exact** (Cochran-Armitage, Fisher-Freeman-Halton, Breslow-Day,
+   Bowker) and **B2/B3 nonparametric** long tail.
+4. **B11 time-series** remainder (Phillips-Perron, seasonal Mann-Kendall,
+   Theil-Sen) and **B9** weighted log-rank / Nelson-Aalen / actuarial.
+5. **B7/B12/B13/B14** correlation, agreement, equivalence and effect-size
+   extensions.
+6. **Bayesian analyses** (competitive P1 #7) — the largest remaining strategic gap.
+7. **Packaging & release** (`MIGRATION_PLAN.md` Phase 6) and **true syntax replay**.
+

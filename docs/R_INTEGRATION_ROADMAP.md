@@ -1,8 +1,9 @@
 # R Integration Roadmap — Evidence Synthesis, Survival, Prediction, and Beyond
 
-> **Status as of 2026-10-09:** **R1–R6 complete; R7 (power & adaptive trial
-> design) not started.** 45 R-backed analyses ship behind the bundled runtime
-> (`engine/r/<platform>/`). The finder now uses the objective-driven schema in
+> **Status as of 2026-10-09:** **R1–R7 complete.** 45+ R-backed analyses and
+> calculators ship behind the bundled runtime (`engine/r/<platform>/`); R7 adds a
+> **Trial Design** page (group-sequential, prediction-model sample size, cluster
+> randomised power). The finder uses the objective-driven schema in
 > `engine/finder_schema.py`; see "Catalog & Finder coverage" below.
 
 Authoritative plan for extending the R bridge beyond meta-analysis. Decisions:
@@ -255,7 +256,17 @@ meta Phase 4/5 (NMA/DTA/RoB) running in parallel.
   `did`, `dag`), assembly in `engine/causal_methods.py`, R-backed tests under
   **Causal Inference** in the Analyze workflow (folded into Analyze). `lalonde`
   preset added. Packages pinned in `engine/r/manifest.json`; bundle rebuilt.
-- [ ] Phase R7 — power & adaptive trial design.
+- [x] Phase R7 — power & adaptive trial design. A dedicated **Trial Design** page
+  (Calculators group) with three methods: **group-sequential design**
+  (`gsDesign`, cross-checked with `rpact` via the `rpact_design` action),
+  **prediction-model sample size** (`pmsampsize`), and **cluster-randomised
+  power** (`WebPower::wp.crt2arm`). Backend actions in
+  `engine/r_scripts/trial_design.R`, calculator in
+  `engine/calculators/trial_design.py`, page
+  `frontend/src/lib/components/TrialDesignPage.svelte`; packages pinned in
+  `engine/r/manifest.json` (`gsDesign`, `rpact`, `pmsampsize`, `WebPower`).
+  Remaining R7 stretch items: simulation power for mixed models (`simr`),
+  stepped-wedge, and SEM/mediation power.
 
 ### Catalog & Finder coverage (all phases)
 
@@ -324,6 +335,14 @@ Clinical prediction (`Prediction & Accuracy → Clinical Prediction Models`):
 `Causal Inference → Mediation`: `r_mediation`.
 `Causal Inference → Difference-in-Differences`: `r_did`.
 `Causal Inference → DAG`: `r_dag`.
+
+### R7 actions (Trial Design page)
+
+Group-sequential: `gs_design` (boundaries, nominal p, alpha spent, N per look),
+`rpact_design` (information rates, critical values, inflation factor).
+Prediction-model sample size: `pmsampsize` (binary/continuous/survival).
+Cluster-randomised power: `crt_power` (power or clusters per arm, design effect).
+Surfaced at `/api/calculators/trial_design/{spec,calculate}`; no dataset needed.
 
 ### R2/R3 follow-ups
 

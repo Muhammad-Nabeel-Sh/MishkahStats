@@ -1,5 +1,10 @@
 # Step-by-Step Solving in Analyze — Current State
 
+> **Status as of 2026-10-09:** Accurate; this is a maintained architecture note.
+> The engine emits `steps` for every analysis and the frontend solvers are gone.
+> Registry: **227 analyses**; engine tests: **352 pass**. Remaining `svelte-check`
+> errors are pre-existing and unrelated to the step-by-step path.
+
 The goal: when a user runs a test in **Analyze**, the Output page can show the
 step-by-step derivation of that exact result, computed from the same data, without
 re-typing inputs and without a second implementation drifting from the real one.
@@ -52,6 +57,7 @@ the full numeric families. The engine's problem-specific tests live in
 | `categorical.py` | χ²/G²/Fisher/Barnard/Boschloo/independence, proportion (1- & 2-sample), binomial, GOF (χ²/G/poisson/multinomial), Stuart-Maxwell |
 | `regression.py` | Pearson/Spearman/Kendall/point-biserial, SLR/MLR/logistic/Poisson/NB/ordinal/multinomial, Cox |
 | `agreement.py` | κ/AC1/ICC/weighted-κ/Krippendorff/Fleiss/intra-rater/SEM-MDC/Bland-Altman |
+| `method_compare.py` | Passing-Bablok, Deming regression, Lin's concordance correlation |
 | `misc.py` | sensitivity/specificity, ROC, log-rank, Kaplan-Meier, PCA, k-means |
 | `tabulation.py` | all `tab_*` tables |
 | `diagnostics.py` | all assumptions diagnostics (normality, homogeneity, residuals, outliers, collinearity, sphericity, time-series, influence) |
@@ -87,9 +93,10 @@ library with no closed form; none are step-enabled today.
     `shared/result.schema.json`.
 - Frontend: `npx vitest run`, `npx svelte-check --tsconfig ./tsconfig.json
   --threshold error`, `npm run build` (all from `frontend/`).
-- Known pre-existing `svelte-check` errors: 24, all in `api.ts`
-  (`EpiResult`), `DistributionsPage.svelte`, `GlossaryPage.svelte`,
-  `TestCatalogPage.svelte`.
+- Known pre-existing `svelte-check` errors: 36, in `api.ts` (`EpiResult`),
+  `DistributionsPage.svelte`, `GlossaryPage.svelte`, `MetaAnalysisPage.svelte`,
+  `ReportingPage.svelte`, `TabulationPage.svelte`, `TestCatalogPage.svelte`; none
+  relate to the step-by-step path.
 
 ## 6. Summary-statistics input
 

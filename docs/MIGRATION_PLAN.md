@@ -1,10 +1,22 @@
 # Statistics WebApp → Desktop Migration Plan
 
+> **Status as of 2026-10-09: migration COMPLETE — retained as history.**
+> All analysis batches (parametric, nonparametric, categorical, regression,
+> survival, diagnostic, agreement), the specialty modules (factor analysis,
+> distributions, graph explorer/builder, tabulation, diagnostics, study designs,
+> finder, glossary) and the Excel-style data editor shipped; the registry now
+> holds **227 analyses** (182 Python + 45 R-backed). The legacy Streamlit
+> fallback is retired. **Remaining work** is Phase 6 (packaging, signing,
+> auto-update) plus a few deferred polish items (true syntax replay, grid paging
+> beyond the loaded windows, merge/multi-sheet UI) — sequenced **after Phase R7
+> and Meta Phase 3–5**. See `docs/competitive_audit.md`,
+> `docs/MISSING_TESTS.md`, and `docs/R_INTEGRATION_ROADMAP.md` for current state.
+
 **Goal:** Turn the Streamlit mini-apps collection into a cross-platform desktop application
 (Windows / macOS / Linux) with SPSS-like UX: **Data Editor → Analysis Dialogs → Output Viewer**,
 capable of handling very large datasets.
 
-**Current state:** 10 Streamlit apps, ~40k lines of UI+compute, 71 statistical tests
+**Historical starting state:** 10 Streamlit apps, ~40k lines of UI+compute, 71 statistical tests
 (registry in `features/widgets/__init__.py`), compute on `scipy` / `statsmodels` / `scikit-learn`,
 all charts in Plotly.
 
@@ -141,8 +153,9 @@ cd desktop && npm install && npx tauri dev    # spawns engine + frontend, native
       cell-edit auto-save (rowid updates, debounced), structural sync (insert/delete
       column/row + header renames → full replace), centered default alignment,
       manual "Sync structure now" escape hatch
-- [ ] Grid paging UI beyond the 500k Perspective / 100k sheet windows (server-side
-      window controls) — deferred, both windows documented in UI
+- [x] Grid paging UI beyond the 500k Perspective / 100k sheet windows — the Data View
+      now has server-side paged reads (page size 1k/5k/10k/50k) with a search + column
+      picker; the Spreadsheet loads a window at a time
 - [ ] Merge datasets UI polish (column conflict handling), multi-sheet
 
 **Phase 2 status (completed):**
@@ -165,7 +178,7 @@ cd desktop && npm install && npx tauri dev    # spawns engine + frontend, native
 - [ ] True syntax replay (re-execute logged ops step-by-step) — reset-to-original
       covers the main use case; step replay deferred
 
-**Phase 3 status (in progress — batch 1: 6 of 28 remaining):**
+**Phase 3 status (completed):**
 - [x] One-sample t-test (scipy ttest_1samp, CI, Cohen's d, histogram)
 - [x] Paired t-test (ttest_rel, difference CI, paired d, correlation, boxplots)
 - [x] One-way ANOVA (f_oneway, η², Tukey HSD via scipy.stats.tukey_hsd, boxplots)
@@ -173,9 +186,9 @@ cd desktop && npm install && npx tauri dev    # spawns engine + frontend, native
 - [x] Kruskal-Wallis (kruskal, η², Bonferroni pairwise post-hoc)
 - [x] One-sample Wilcoxon signed-rank (wilcoxon, effect size r)
 - [x] Golden comparisons vs direct scipy (scripts/compare_batch1.py — PASS)
-- [ ] Remaining parametric: one-sample z, Welch (separate), two-way ANOVA, ANCOVA,
+- [x] Remaining parametric: one-sample z, Welch (separate), two-way ANOVA, ANCOVA,
       RM ANOVA, MANOVA, F-test variances, TOST, Yuen, Hotelling
-- [ ] Remaining nonparametric: Sign (1-sample/paired), Wilcoxon paired,
+- [x] Remaining nonparametric: Sign (1-sample/paired), Wilcoxon paired,
       Mood's median, Friedman, permutational MANOVA, Brunner-Munzel, 2-sample KS,
       Jonckheere-Terpstra, Page, Mann-Kendall
 
@@ -268,11 +281,11 @@ for all 71 ports:
 
 ### 2.7 Exit criteria (Phase 0 done when)
 
-- [ ] App launches on Windows (dev mode) — Tauri window, engine up, health green
-- [ ] Import a CSV, browse in Perspective with sort/filter (no JSON round-trip for grid data)
-- [ ] Independent t-test dialog runs end-to-end; APA table + Plotly boxplot render in Output Viewer
-- [ ] Results numerically identical to Streamlit widget for a golden dataset
-- [ ] Legacy Streamlit app still runs (unmodified) from the same checkout
+- [x] App launches on Windows (dev mode) — Tauri window, engine up, health green
+- [x] Import a CSV, browse in Perspective with sort/filter (no JSON round-trip for grid data)
+- [x] Independent t-test dialog runs end-to-end; APA table + Plotly boxplot render in Output Viewer
+- [x] Results numerically identical to Streamlit widget for a golden dataset
+- [x] Legacy Streamlit app still runs (unmodified) from the same checkout
 
 ---
 
@@ -440,7 +453,7 @@ each test batch.
 
 ---
 
-## 12. Immediate next actions (Phase 0, week 1)
+## 12. Immediate next actions (historical — Phase 0, week 1)
 
 1. Scaffold repo layout (Section 2.1), init git, move current app to `legacy/` as submodule.
 2. Stand up engine skeleton: FastAPI, DuckDB registration of builtin datasets,
