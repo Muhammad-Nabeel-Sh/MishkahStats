@@ -53,7 +53,7 @@
     key: string;
   }
 
-  /* ── Rearrangement rules (finder data is partially miscategorized) ── */
+  /* ── Explicit placement overrides for legacy definitions ── */
 
   /* Legacy cards folded into their workflow counterpart. */
   const MAIN_MERGE: Record<string, string> = {

@@ -184,6 +184,31 @@ export interface FinderCategory {
   tests: string[];
 }
 
+export interface ObjectiveRefinementOption {
+  label: string;
+  tests: string[];
+}
+
+export interface ObjectiveRefinement {
+  when: Record<string, string | string[]>;
+  question: string;
+  options: ObjectiveRefinementOption[];
+}
+
+export interface ObjectiveHint {
+  when: Record<string, string | string[]>;
+  message: string;
+}
+
+export interface ObjectiveSchema {
+  objective: string;
+  fields: string[];
+  fixed: Record<string, string>;
+  options: Record<string, string[]>;
+  refinements: ObjectiveRefinement[];
+  hints: ObjectiveHint[];
+}
+
 export interface FinderCatalog {
   definitions: FinderDefinition[];
   categories: FinderCategory[];
@@ -191,6 +216,7 @@ export interface FinderCatalog {
   registry_titles: Record<string, string>;
   checks: Record<string, [string, string, string, string | null][]>;
   registry_details: Record<string, FinderDefinition>;
+  objectives: ObjectiveSchema[];
 }
 
 export interface ConditionalOption {

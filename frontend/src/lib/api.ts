@@ -493,11 +493,11 @@ export function getFinderCatalog(): Promise<FinderCatalog> {
 
 export async function finderMatch(input: {
   objective: string;
-  dependent_var: string;
-  independent_var: string;
-  groups: string;
-  relation: string;
-  distribution: string;
+  dependent_var?: string;
+  independent_var?: string;
+  groups?: string;
+  relation?: string;
+  distribution?: string;
 }): Promise<FinderMatchResponse> {
   const res = await fetch(`${engineBase()}/api/finder/match`, {
     method: "POST",

@@ -9,58 +9,103 @@
     FinderMatchResponse,
   } from "../types";
   import RichText from "./RichText.svelte";
+  import type { ObjectiveSchema } from "../types";
 
-  const OBJECTIVES = [
-    "Comparison",
-    "Association/Correlation",
-    "Prediction",
-    "Diagnostic Accuracy",
-    "Survival Analysis",
-    "Structure Discovery",
-    "Agreement / Reliability",
-    "Trend / Time Series",
-    "Equivalence / Non-inferiority",
-    "Causal Inference",
-    "Multilevel / Longitudinal",
-    "Missing Data",
+  const FIELD_ORDER = [
+    "dependent_var",
+    "independent_var",
+    "groups",
+    "relation",
+    "distribution",
   ];
-  const DV_OPTIONS = [
-    "Binary/Dichotomous",
-    "Categorical",
-    "Ordinal",
-    "Discrete",
-    "Continuous",
-    "Multiple Continuous",
-    "Time-to-event",
-  ];
-  const IV_OPTIONS = [
-    "Binary/Dichotomous",
-    "Categorical",
-    "Ordinal",
-    "Discrete",
-    "Continuous",
-    "Multiple Continuous",
-    "None",
-  ];
+  const FIELD_LABELS: Record<string, string> = {
+    dependent_var: "Dependent variable (outcome / Y)",
+    independent_var: "Independent variable (predictor / X)",
+    groups: "Number of groups / raters",
+    relation: "Relationship type",
+    distribution: "Distribution",
+  };
+  const FIELD_DEFAULTS: Record<string, string> = {
+    dependent_var: "Continuous",
+    independent_var: "None",
+    groups: "1",
+    relation: "Independent",
+    distribution: "Normal",
+  };
 
   let catalog = $state<FinderCatalog | null>(null);
   let error = $state("");
   let view = $state<"finder" | "detail">("finder");
   let detailName = $state<string | null>(null);
 
-  let objective = $state(OBJECTIVES[0]);
-  let dependentVar = $state(DV_OPTIONS[0]);
-  let independentVar = $state(IV_OPTIONS[0]);
-  let groups = $state("1");
-  let relation = $state("Independent");
-  let distribution = $state("Normal");
+  let objective = $state("");
+  let answers = $state<Record<string, string>>({});
 
   let matchResult = $state<FinderMatchResponse | null>(null);
   let selectedOption = $state<string>("");
 
+  const schema = $derived.by((): ObjectiveSchema | null => {
+    return catalog?.objectives?.find((o) => o.objective === objective) ?? null;
+  });
+
+  const fields = $derived.by((): string[] => {
+    const s = schema;
+    if (!s) return [];
+    return FIELD_ORDER.filter((f) => s.fields.includes(f));
+  });
+
+  function whenMatches(
+    when: Record<string, string | string[]>,
+    values: Record<string, string>,
+  ): boolean {
+    for (const [key, allowed] of Object.entries(when)) {
+      const value = values[key];
+      if (value === undefined || value === "" || value === "any") continue;
+      if (Array.isArray(allowed)) {
+        if (!allowed.includes(value)) return false;
+      } else if (value !== allowed) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  const activeHints = $derived.by((): string[] => {
+    const s = schema;
+    if (!s) return [];
+    return (s.hints ?? [])
+      .filter((h) => whenMatches(h.when, answers))
+      .map((h) => h.message);
+  });
+
+  function resetAnswers(s: ObjectiveSchema | null): Record<string, string> {
+    const next: Record<string, string> = {};
+    if (!s) return next;
+    for (const f of s.fields) {
+      next[f] = s.fixed?.[f] ?? FIELD_DEFAULTS[f] ?? s.options[f]?.[0] ?? "";
+    }
+    for (const [f, v] of Object.entries(s.fixed ?? {})) next[f] = v;
+    return next;
+  }
+
+  function selectObjective(name: string) {
+    objective = name;
+    const s =
+      catalog?.objectives?.find((o) => o.objective === name) ?? null;
+    answers = resetAnswers(s);
+    matchResult = null;
+    selectedOption = "";
+  }
+
+  function onObjectiveChange(e: Event) {
+    selectObjective((e.target as HTMLSelectElement).value);
+  }
+
   onMount(async () => {
     try {
       catalog = await getFinderCatalog();
+      const first = catalog.objectives?.[0];
+      if (first) selectObjective(first.objective);
     } catch (e) {
       error = String(e);
     }
@@ -96,14 +141,19 @@
     error = "";
     selectedOption = "";
     try {
-      matchResult = await finderMatch({
-        objective,
-        dependent_var: dependentVar,
-        independent_var: independentVar,
-        groups,
-        relation,
-        distribution,
-      });
+      const payload: {
+        objective: string;
+        dependent_var?: string;
+        independent_var?: string;
+        groups?: string;
+        relation?: string;
+        distribution?: string;
+      } = { objective };
+      for (const key of FIELD_ORDER) {
+        const value = answers[key];
+        if (value) (payload as Record<string, string>)[key] = value;
+      }
+      matchResult = await finderMatch(payload);
       if (matchResult.conditional) {
         selectedOption = matchResult.conditional.options[0]?.label ?? "";
       }
@@ -248,49 +298,36 @@
     <div class="card">
       <h3>1. Research Objective</h3>
       <label for="f-obj">What is your goal?</label>
-      <select id="f-obj" bind:value={objective}>
-        {#each OBJECTIVES as o (o)}
-          <option value={o}>{o}</option>
+      <select id="f-obj" value={objective} onchange={onObjectiveChange}>
+        {#each catalog.objectives as o (o.objective)}
+          <option value={o.objective}>{o.objective}</option>
         {/each}
       </select>
 
-      <h3>2. Variables</h3>
-      <label for="f-dv">Dependent variable (outcome / Y)</label>
-      <select id="f-dv" bind:value={dependentVar}>
-        {#each DV_OPTIONS as o (o)}
-          <option value={o}>{o}</option>
+      {#if schema}
+        <h3>2. Study Characteristics</h3>
+        {#each fields as f (f)}
+          <label for={"f-" + f}>{FIELD_LABELS[f] ?? f}</label>
+          <select id={"f-" + f} bind:value={answers[f]}>
+            {#each schema.options[f] ?? [] as o (o)}
+              <option value={o}>{o}</option>
+            {/each}
+          </select>
         {/each}
-      </select>
-      <label for="f-iv">Independent variable (predictor / X)</label>
-      <select id="f-iv" bind:value={independentVar}>
-        {#each IV_OPTIONS as o (o)}
-          <option value={o}>{o}</option>
-        {/each}
-      </select>
+        {#if Object.keys(schema.fixed).length > 0}
+          <p class="hint">
+            Fixed for this objective:
+            {Object.values(schema.fixed).join(", ")}.
+          </p>
+        {/if}
+      {/if}
 
-      <h3>3. Experimental Design</h3>
-      <label for="f-grp">Number of groups</label>
-      <select id="f-grp" bind:value={groups}>
-        <option value="1">1</option>
-        <option value="2">2</option>
-        <option value="More than 2">More than 2</option>
-        <option value="any">any</option>
-      </select>
-      <label for="f-rel">Relationship type</label>
-      <select id="f-rel" bind:value={relation}>
-        <option value="Independent">Independent</option>
-        <option value="Dependent">Dependent</option>
-        <option value="any">any</option>
-      </select>
-      <label for="f-dist">Distribution</label>
-      <select id="f-dist" bind:value={distribution}>
-        <option value="Normal">Normal</option>
-        <option value="Non-normal">Non-normal</option>
-        <option value="any">any</option>
-      </select>
+      {#each activeHints as h (h)}
+        <div class="sec sec-amber hint-note">{h}</div>
+      {/each}
 
       {#if conditional()}
-        <h3>4. Refine Test Selection</h3>
+        <h3>3. Refine Test Selection</h3>
         <p class="hint">{matchResult!.conditional!.question}</p>
         {#each conditional()! as opt (opt.label)}
           <label class="radio-row">
@@ -318,6 +355,9 @@
         <div class="sec sec-amber">
           No matching statistical test found. Try adjusting your selections.
         </div>
+        {#each activeHints as h (h)}
+          <div class="sec sec-blue hint-note">{h}</div>
+        {/each}
       {:else}
         <div class="sec sec-teal">Recommended Statistical Test(s):</div>
         <div class="result-list">
@@ -358,6 +398,11 @@
     color: var(--muted);
     font-size: 14px;
     margin-top: 4px;
+  }
+
+  .hint-note {
+    font-size: 14px;
+    margin-top: 12px;
   }
 
   .wizard-grid {

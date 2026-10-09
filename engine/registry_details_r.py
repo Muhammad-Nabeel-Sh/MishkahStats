@@ -1003,7 +1003,7 @@ R_REGISTRY_DETAILS: dict[str, dict] = {
         "dependent_var": "Multiple Continuous",
         "independent_var": "Multiple Continuous",
         "groups": "1",
-        "relation": "None",
+        "relation": "any",
         "distribution": "any",
         "explanation": (
             "Explores the latent structure of a set of items (`psych::fa`) using "
@@ -1029,7 +1029,7 @@ R_REGISTRY_DETAILS: dict[str, dict] = {
         "dependent_var": "Continuous",
         "independent_var": "Multiple Continuous",
         "groups": "1",
-        "relation": "None",
+        "relation": "any",
         "distribution": "any",
         "explanation": (
             "Quantifies scale reliability with McDonald's $\\omega$ (total and "
@@ -1054,7 +1054,7 @@ R_REGISTRY_DETAILS: dict[str, dict] = {
         "dependent_var": "Continuous",
         "independent_var": "Multiple Continuous",
         "groups": "1",
-        "relation": "None",
+        "relation": "any",
         "distribution": "any",
         "explanation": (
             "Reports per-item means, SDs, item-total correlations and the Cronbach's "
@@ -1079,7 +1079,7 @@ R_REGISTRY_DETAILS: dict[str, dict] = {
         "dependent_var": "Multiple Continuous",
         "independent_var": "Multiple Continuous",
         "groups": "1",
-        "relation": "None",
+        "relation": "any",
         "distribution": "Normal",
         "explanation": (
             "Tests a hypothesised measurement model (`lavaan::cfa`) with specified "
@@ -1104,7 +1104,7 @@ R_REGISTRY_DETAILS: dict[str, dict] = {
         "dependent_var": "Multiple Continuous",
         "independent_var": "Multiple Continuous",
         "groups": "1",
-        "relation": "None",
+        "relation": "any",
         "distribution": "Normal",
         "explanation": (
             "Fits a full structural equation model (`lavaan::sem`) combining a "
@@ -1129,7 +1129,7 @@ R_REGISTRY_DETAILS: dict[str, dict] = {
         "dependent_var": "Multiple Continuous",
         "independent_var": "Multiple Continuous",
         "groups": "1",
-        "relation": "None",
+        "relation": "any",
         "distribution": "Normal",
         "explanation": (
             "Models change over time with latent intercept and slope factors "
@@ -1154,7 +1154,7 @@ R_REGISTRY_DETAILS: dict[str, dict] = {
         "dependent_var": "Binary/Dichotomous",
         "independent_var": "Multiple Continuous",
         "groups": "1",
-        "relation": "None",
+        "relation": "any",
         "distribution": "any",
         "explanation": (
             "Fits item response theory models (`mirt`) — Rasch/1PL, 2PL, 3PL, graded "

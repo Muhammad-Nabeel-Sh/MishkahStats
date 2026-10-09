@@ -14,14 +14,37 @@ import json
 from collections import defaultdict
 from pathlib import Path
 
+from finder_schema import (
+    CRITERIA_FIELDS,
+    OBJECTIVE_ORDER,
+    OBJECTIVE_SCHEMA,
+    refinement_applies,
+)
 from registry_details import REGISTRY_DETAILS
 
 _DATA_DIR = Path(__file__).resolve().parent / "data"
 
-CRITERIA_FIELDS = [
-    "objective", "dependent_var", "independent_var",
-    "groups", "relation", "distribution",
-]
+# Canonical enum values.  Any rule criterion that is not one of these (or a
+# list thereof) is treated as a wildcard.  This neutralises the descriptive
+# sentinels used in the legacy data ("Not applicable", "any (distribution-free)",
+# "Any (distance-based, descriptive)", "None", ...).
+_ENUM_VALUES = {
+    # Objectives are validated by exact comparison against the user's choice,
+    # and a few data-only objectives (e.g. "Assumptions & Diagnostics") exist
+    # that the wizard never offers; do not restrict this field.
+    "objective": None,
+    "dependent_var": {
+        "Binary/Dichotomous", "Categorical", "Ordinal", "Discrete",
+        "Continuous", "Multiple Continuous", "Time-to-event",
+    },
+    "independent_var": {
+        "None", "Binary/Dichotomous", "Categorical", "Ordinal", "Discrete",
+        "Continuous", "Multiple Continuous",
+    },
+    "groups": {"1", "2", "More than 2"},
+    "relation": {"Independent", "Dependent"},
+    "distribution": {"Normal", "Non-normal"},
+}
 
 _LEGACY_ALIASES = {
     "Welch's t-test (Independent, Unequal Variances)": "welch_ttest",
@@ -121,384 +144,143 @@ def _load_checks() -> dict[str, list]:
     return _cache["checks"]
 
 
-def matches_rule(user_input: dict, rule: dict) -> bool:
-    for key in CRITERIA_FIELDS:
-        rule_val = rule.get(key)
+def _normalize_rule_value(key: str, value):
+    """Restrict a rule criterion to canonical enum values, else wildcard.
+
+    The legacy data carries descriptive values such as "Not applicable",
+    "any (distribution-free)" or "None" that the wizard can never produce.
+    Those are collapsed to a wildcard so the affected tests stay reachable.
+    """
+    if value is None:
+        return None
+    allowed = _ENUM_VALUES.get(key)
+    if isinstance(value, (list, tuple, set)):
+        kept = [v for v in value if (not allowed or v in allowed)]
+        return kept or None
+    if allowed and value not in allowed:
+        return None
+    return value
+
+
+def _is_wildcard(value) -> bool:
+    return value is None or value == "any"
+
+
+def matches_rule(user_input: dict, rule: dict, active_fields=None) -> bool:
+    """Match ``user_input`` against a rule.
+
+    ``active_fields`` limits evaluation to the criteria relevant for the
+    chosen objective (``objective`` itself is always evaluated).  Fields
+    outside the set are ignored, so only curated criteria drive matching.
+    """
+    if active_fields is None:
+        active_fields = CRITERIA_FIELDS
+    keys = ["objective", *[f for f in active_fields if f != "objective"]]
+
+    for key in keys:
+        rule_val = _normalize_rule_value(key, rule.get(key))
         if rule_val is None:
             continue
         user_val = user_input.get(key)
-        if rule_val == "any":
+        if _is_wildcard(user_val):
             continue
         if isinstance(rule_val, list):
             if user_val not in rule_val:
                 return False
-        else:
-            if user_val != rule_val:
-                return False
+        elif user_val != rule_val:
+            return False
     return True
 
 
+def _active_fields(objective: str | None) -> list[str]:
+    schema = OBJECTIVE_SCHEMA.get(objective or "")
+    return schema["fields"] if schema else CRITERIA_FIELDS
+
+
 def find_matching_tests(user_input: dict) -> list[str]:
-    matches = [r["name"] for r in _load_definitions() if matches_rule(user_input, r)]
-    # R-backed analyses carry finder criteria on their registry-detail entry.
-    # Return the test id (the frontend resolves labels via registry_titles).
+    """Return canonical matches for the wizard answers.
+
+    Legacy tests are returned by definition name (so the detail page and
+    "Open in Analyze" keep working) and R-backed analyses by registry test id.
+    Only the criteria relevant to the selected objective are evaluated.
+    """
+    active = _active_fields(user_input.get("objective"))
+
+    matches: list[str] = []
+    for rule in _load_definitions():
+        if matches_rule(user_input, rule, active):
+            matches.append(rule["name"])
     for test_id, detail in REGISTRY_DETAILS.items():
         if "objective" not in detail:
             continue
-        if matches_rule(user_input, detail):
+        if matches_rule(user_input, detail, active):
             matches.append(test_id)
-    return matches
+
+    seen: set[str] = set()
+    unique: list[str] = []
+    for match in matches:
+        if match not in seen:
+            seen.add(match)
+            unique.append(match)
+    return unique
 
 
-def get_conditional(user_input: dict):
-    """Return (question, {option_label: [test_names]}) for disambiguation, or None."""
-    obj = user_input.get("objective")
-    dv = user_input.get("dependent_var")
-    iv = user_input.get("independent_var")
-    groups = user_input.get("groups")
-    relation = user_input.get("relation")
-    dist = user_input.get("distribution")
+def get_conditional(user_input: dict, matches: list[str] | None = None):
+    """Return (question, {option_label: [tests]}) for the first applicable
+    refinement, or ``None``.
 
-    # ── R-backed domains (Mixed / Psychometrics / Causal / Missing Data) ──
-    # These are tailored to the answer set collected by the wizard (dv / iv /
-    # groups / relation / distribution) rather than listing every R test.
-    if obj == "Multilevel / Longitudinal":
+    Each option's tests are intersected with the rule-matched set, so the
+    refinement only narrows the result and never introduces unrelated tests.
+    """
+    schema = OBJECTIVE_SCHEMA.get(user_input.get("objective") or "")
+    if not schema:
+        return None
+    if matches is None:
+        matches = find_matching_tests(user_input)
+    available = set(matches)
+    if not available:
+        return None
+
+    for refinement in schema["refinements"]:
+        if not refinement_applies(user_input, refinement):
+            continue
         options: dict[str, list[str]] = {}
-        repeated = relation == "Dependent" and groups in ("2", "More than 2")
-        if repeated:
-            options["Repeated-measures MMRM (continuous outcome)"] = ["r_mmrm"]
-        if dv in ("Continuous", None):
-            options["Linear mixed model (continuous outcome)"] = ["r_linear_mixed"]
-        if dv == "Binary/Dichotomous":
-            options["Generalized linear mixed model (binary outcome)"] = ["r_glmm"]
-        if dv == "Count":
-            options["Generalized linear mixed model (count/rate outcome)"] = ["r_glmm"]
-        if dv == "Ordinal":
-            options["Ordinal mixed model (cumulative link)"] = ["r_ordinal_mixed"]
-        options["GEE — population-average effects"] = ["r_gee"]
-        if iv == "Categorical":
-            options["Estimated marginal means / pairwise contrasts"] = ["r_emmeans_compare"]
-        if iv in ("Continuous", "Multiple Continuous"):
-            options["Simple slopes (interaction follow-up)"] = ["r_mixed_slopes"]
-        options["Mixed-model diagnostics (residuals, VIF, singularity)"] = [
-            "r_mixed_diagnostics"]
-        return ("Which multilevel model fits your design?", options)
-
-    if obj == "Missing Data":
-        options = {"Describe missing-data patterns (MCAR test, upset plot)": [
-            "r_missing_patterns"]}
-        if relation == "Dependent":
-            options["Multiple imputation + pooled mixed model"] = ["r_multiple_imputation"]
-        else:
-            options["Multiple imputation with pooled estimates"] = ["r_multiple_imputation"]
-        return ("What is your missing-data goal?", options)
-
-    if obj == "Causal Inference":
-        options = {
-            "Propensity-score matching (ATT)": ["r_ps_match"],
-            "Propensity-score weighting / overlap weights": ["r_ps_weight"],
-            "Doubly-robust AIPW": ["r_aipw"],
-        }
-        if relation == "Dependent" and groups in ("2", "More than 2"):
-            options["Difference-in-differences (pre/post design)"] = ["r_did"]
-        if iv in ("Continuous", "Multiple Continuous"):
-            options["Causal mediation (natural indirect effect)"] = ["r_mediation"]
-        options["DAG — minimal sufficient adjustment set"] = ["r_dag"]
-        return ("Which causal-inference method?", options)
-
-    if obj == "Structure Discovery" and dv == "Binary/Dichotomous":
-        return (
-            "What is your goal?",
-            {
-                "IRT (item response theory: difficulty/discrimination)": ["r_irt"],
-                "DIF (differential item functioning across groups)": ["r_dif"],
-            },
-        )
-
-    if obj == "Structure Discovery":
-        return (
-            "What is your goal?",
-            {
-                "Exploratory factor analysis": ["r_efa", "Factor Analysis"],
-                "Confirmatory factor analysis": ["r_cfa"],
-                "Structural equation model (mediation/latent paths)": ["r_sem"],
-                "Latent growth curve": ["r_growth"],
-                "Scale reliability (McDonald's ω / Cronbach's α)": ["r_reliability"],
-                "Item analysis (item-total, α-if-deleted)": ["r_item_analysis"],
-                "Principal component analysis": ["PCA"],
-                "Cluster analysis": ["Cluster Analysis"],
-            },
-        )
-
-    if obj == "Agreement / Reliability" and iv == "Multiple Continuous":
-        return (
-            "What is your goal?",
-            {
-                "Reliability (McDonald's ω / Cronbach's α)": ["r_reliability"],
-                "Item analysis (item-total, α-if-deleted)": ["r_item_analysis"],
-            },
-        )
-
-    # 1 — One-sample parametric: σ known → z-test, σ unknown → t-test
-    if (obj == "Comparison" and groups == "1" and iv == "None"
-            and dv == "Continuous" and dist == "Normal"):
-        return (
-            "Do you know the population standard deviation (σ)?",
-            {
-                "Yes, σ is known — One-Sample Z-test": ["One-sample z-test"],
-                "No, σ is unknown — One-Sample t-test": ["One-sample t-test"],
-            },
-        )
-
-    # 2 — One-sample non-parametric
-    if (obj == "Comparison" and groups == "1" and iv == "None"
-            and dv in ("Ordinal", "Continuous") and dist == "Non-normal"):
-        return (
-            "What is the shape of your distribution?",
-            {
-                "Symmetrical — One-Sample Wilcoxon Signed-Rank Test": [
-                    "One-sample Wilcoxon Signed-Rank Test"],
-                "Heavily skewed — Sign Test": ["Sign Test (One-sample)"],
-            },
-        )
-
-    # 3 — Two-sample independent parametric
-    if (obj == "Comparison" and groups == "2" and relation == "Independent"
-            and dv == "Continuous" and dist == "Normal"):
-        return (
-            "What is your analysis goal?",
-            {
-                "Compare means, equal variances — Student's t-test": [
-                    "Student's t-test (Independent)"],
-                "Compare means, unequal variances — Welch's t-test": [
-                    "Welch's t-test (Independent, Unequal Variances)"],
-                "Compare means with severe outliers — Yuen's Trimmed t-test": [
-                    "Yuen's Trimmed t-test"],
-                "Test equivalence of means within bounds — TOST": [
-                    "Equivalence Test (TOST) - Two Independent Samples"],
-                "Compare variances — F-Test for Two Variances": [
-                    "F-Test for Two Variances"],
-            },
-        )
-
-    # 4 — Two-sample independent non-parametric
-    if (obj == "Comparison" and groups == "2" and relation == "Independent"
-            and dv in ("Ordinal", "Continuous") and dist == "Non-normal"):
-        return (
-            "Do the groups have equal spread (variance)?",
-            {
-                "Equal group spreads — Mann-Whitney U Test": ["Mann-Whitney U Test"],
-                "Unequal group spreads — Brunner-Munzel Test": ["Brunner-Munzel Test"],
-            },
-        )
-
-    # 5 — Two-sample binary/categorical (independent)
-    if (obj == "Comparison" and groups == "2" and relation == "Independent"
-            and dv in ("Binary/Dichotomous", "Categorical")):
-        return (
-            "What is your analysis goal and sample size?",
-            {
-                "Test association (large sample) — Chi-Square Test": ["Chi-Square Test"],
-                "Compare two specific proportions (large sample) — Two-Proportion Z-test": [
-                    "Two-sample Proportion Test"],
-                "Small sample (expected cells < 5) — Fisher's Exact Test": [
-                    "Fisher's Exact Test"],
-            },
-        )
-
-    # 6 — Two-sample dependent/paired non-parametric
-    if (obj == "Comparison" and groups == "2" and relation == "Dependent"
-            and dv in ("Ordinal", "Continuous") and dist == "Non-normal"):
-        return (
-            "What is the shape of the paired differences?",
-            {
-                "Symmetrical differences — Wilcoxon Signed-Rank Test": [
-                    "Wilcoxon Signed-Rank Test"],
-                "Heavily skewed differences — Sign Test (Paired)": ["Sign Test (Paired)"],
-            },
-        )
-
-    # 7 — One-sample proportion (Binary DV)
-    if (obj == "Comparison" and groups == "1" and iv == "None"
-            and dv == "Binary/Dichotomous"):
-        return (
-            "What is your sample size?",
-            {
-                "Large (np ≥ 5) — One-Sample Proportion Z-test": [
-                    "One-sample Proportion Test (Binomial Test)"],
-                "Small (np < 5) — Exact Binomial Test": ["Binomial Test"],
-            },
-        )
-
-    # 8 — One-sample categorical (multi-category DV)
-    if (obj == "Comparison" and groups == "1" and iv == "None" and dv == "Categorical"):
-        return (
-            "What hypothesis are you testing?",
-            {
-                "Proportions match expected (large sample) — Chi-Square GOF": [
-                    "Chi-Square Goodness-of-Fit Test"],
-                "Proportions match expected (small sample) — Exact Multinomial Test": [
-                    "Multinomial Test"],
-                "Data follows a Poisson distribution — Poisson GOF": [
-                    "Poisson Goodness-of-Fit Test"],
-            },
-        )
-
-    # 9 — Multi-sample independent non-parametric
-    if (obj == "Comparison" and groups == "More than 2"
-            and relation == "Independent"
-            and dv in ("Ordinal", "Continuous") and dist == "Non-normal"
-            and iv == "Categorical"):
-        return (
-            "What best describes your data?",
-            {
-                "Equal group shapes — Kruskal-Wallis Test": ["Kruskal-Wallis Test"],
-                "Unequal shapes / outliers — Mood's Median Test": ["Mood's Median Test"],
-            },
-        )
-
-    # 9.5 — Multi-sample independent parametric (ANOVA family)
-    if (obj == "Comparison" and groups == "More than 2"
-            and relation == "Independent" and dv == "Continuous"
-            and dist == "Normal" and iv == "Categorical"):
-        return (
-            "Which design applies?",
-            {
-                "One categorical independent variable — One-way ANOVA": ["One-way ANOVA"],
-                "Two categorical independent variables — Two-way ANOVA": ["Two-way ANOVA"],
-                "One categorical IV with continuous covariate(s) — ANCOVA": ["ANCOVA"],
-            },
-        )
-
-    # 10 — Ordinal correlation (Spearman vs Kendall)
-    if (obj == "Association/Correlation"
-            and dv in ("Ordinal", "Continuous")
-            and iv in ("Ordinal", "Continuous")
-            and dist == "Non-normal"):
-        return (
-            "Are there many tied ranks?",
-            {
-                "Few ties — Spearman Rank Correlation": ["Spearman Rank Correlation"],
-                "Many ties — Kendall's Tau-b": ["Kendall's Tau-b"],
-            },
-        )
-
-    # 11 — Count regression (Poisson vs Negative Binomial)
-    if obj == "Prediction" and dv == "Discrete":
-        return (
-            "How does the variance compare to the mean?",
-            {
-                "Mean ≈ Variance — Poisson Regression": ["Poisson Regression"],
-                "Variance > Mean (overdispersion) — Negative Binomial Regression": [
-                    "Negative Binomial Regression"],
-            },
-        )
-
-    # 11.5 — Binary/Multinomial Logistic Regression
-    if (obj == "Prediction"
-            and dv in ("Binary/Dichotomous", "Categorical")
-            and iv in ("Continuous", "Multiple Continuous", "Categorical")):
-        return (
-            "How many outcome categories?",
-            {
-                "2 outcome categories — Binary Logistic Regression": [
-                    "Logistic Regression"],
-                "3+ outcome categories — Multinomial Logistic Regression": [
-                    "Multinomial Logistic Regression"],
-            },
-        )
-
-    # 12 — Survival two-group (Kaplan-Meier vs Log-Rank vs Cox)
-    if (obj == "Survival Analysis" and dv == "Time-to-event"
-            and iv == "Categorical" and groups == "2" and relation == "Independent"):
-        return (
-            "Do you need to adjust for covariates?",
-            {
-                "No — estimate survival curves (Kaplan-Meier)": [
-                    "Kaplan-Meier Survival Analysis"],
-                "No — test for group difference (Log-Rank)": ["Log-Rank Test"],
-                "Yes — adjust for covariates (Cox Regression)": [
-                    "Cox Proportional Hazards Regression"],
-            },
-        )
-
-    # 13 — Diagnostic binary metrics
-    if (obj == "Diagnostic Accuracy" and dv == "Binary/Dichotomous"
-            and iv == "Binary/Dichotomous"):
-        return (
-            "What do you want to report?",
-            {
-                "Overall accuracy (Sensitivity / Specificity / PPV / NPV)": [
-                    "Sensitivity & Specificity Analysis"],
-                "Likelihood ratios (LR+ / LR-)": ["Likelihood Ratio Analysis"],
-            },
-        )
-
-    # 14 — Structure Discovery (PCA / Factor Analysis / Clustering)
-    if obj == "Structure Discovery":
-        return (
-            "What type of data structure are you exploring?",
-            {
-                "Reduce many continuous variables to fewer components — Principal Component Analysis (PCA)": [
-                    "PCA"],
-                "Identify latent factors underlying observed variables — Factor Analysis (FA)": [
-                    "Factor Analysis"],
-                "Group observations by similarity — Cluster Analysis (k-means / hierarchical)": [
-                    "Cluster Analysis"],
-            },
-        )
-
-    # 15 — Agreement / Reliability
-    if obj == "Agreement / Reliability":
-        if dv == "Continuous":
-            return (
-                "Which agreement design applies?",
-                {
-                    "Two methods, same subjects — Bland-Altman Analysis": [
-                        "Bland-Altman Analysis"],
-                    "Two+ raters/methods, continuous outcome — Intraclass Correlation Coefficient (ICC)": [
-                        "Intraclass Correlation Coefficient (ICC)"],
-                },
-            )
-        if dv in ("Categorical", "Binary/Dichotomous"):
-            return (
-                "How many raters and what measurement level?",
-                {
-                    "2 raters, nominal categories — Cohen's Kappa": [
-                        "Cohen's Kappa (Agreement Analysis)"],
-                    "2 raters, ordinal categories — Weighted Kappa": ["Weighted Kappa"],
-                    "3+ raters, nominal categories — Fleiss' Kappa": ["Fleiss' Kappa"],
-                    "3+ raters, any level, missing data allowed — Krippendorff's Alpha": [
-                        "Krippendorff's Alpha"],
-                },
-            )
-
-    # 16 — Trend / Time Series
-    if obj == "Trend / Time Series":
-        if groups == "1":
-            return (
-                "What is the nature of your data?",
-                {
-                    "Binary/continuous sequence — test for randomness (Runs Test)": [
-                        "Runs Test for Randomness"],
-                    "Continuous time-series — detect monotonic trend (Mann-Kendall)": [
-                        "Mann-Kendall Trend Test"],
-                },
-            )
-
-    # 17 — Equivalence / Non-inferiority
-    if obj == "Equivalence / Non-inferiority":
-        if groups == "2" and relation == "Independent" and dv == "Continuous":
-            return (
-                "Which design applies?",
-                {
-                    "Two independent groups, continuous outcome — TOST (Two One-Sided Tests)": [
-                        "Equivalence Test (TOST) - Two Independent Samples"],
-                },
-            )
-
+        for label, tests in refinement["options"].items():
+            kept = [t for t in tests if t in available]
+            if kept:
+                options[label] = kept
+        if options:
+            return (refinement["question"], options)
     return None
 
+
+def get_objective_schema() -> list[dict]:
+    """Serializable per-objective wizard config for the frontend."""
+    out: list[dict] = []
+    for name in OBJECTIVE_ORDER:
+        schema = OBJECTIVE_SCHEMA[name]
+        out.append({
+            "objective": name,
+            "fields": schema["fields"],
+            "fixed": schema["fixed"],
+            "options": schema["options"],
+            "refinements": [
+                {
+                    "when": refinement.get("when") or {},
+                    "question": refinement["question"],
+                    "options": [
+                        {"label": label, "tests": list(tests)}
+                        for label, tests in refinement["options"].items()
+                    ],
+                }
+                for refinement in schema["refinements"]
+            ],
+            "hints": [
+                {"when": hint.get("when") or {}, "message": hint["message"]}
+                for hint in schema.get("hints", [])
+            ],
+        })
+    return out
 
 def _get_groups(groups):
     if isinstance(groups, list):
@@ -586,6 +368,7 @@ _CATEGORY_PRIORITY = {
     ("Other Tests", "Parametric"): 1000,
     ("Other Tests", "Non-parametric"): 1010,
     ("Other Tests", "Categorical"): 1020,
+    ("Assumptions & Diagnostics",): 1090,
     ("Diagnostics",): 1100,
 }
 
@@ -615,6 +398,8 @@ def categorize_tests() -> list[dict]:
             cat_key = ("Equivalence / Non-inferiority",)
         elif objective == "Structure Discovery":
             cat_key = ("Structure Discovery",)
+        elif objective == "Assumptions & Diagnostics":
+            cat_key = ("Assumptions & Diagnostics",)
         elif groups == "1":
             if _is_parametric(rule):
                 cat_key = ("One-sample", "Parametric")
@@ -705,6 +490,7 @@ def get_catalog(registry_titles: dict[str, str], registry: dict | None = None) -
         "registry_titles": registry_titles,
         "checks": checks,
         "registry_details": REGISTRY_DETAILS,
+        "objectives": get_objective_schema(),
     }
 
 

@@ -36,7 +36,7 @@ def finder_match(body: FinderMatchRequest):
         "distribution": body.distribution,
     }
     matches = find_matching_tests(user_input)
-    conditional = get_conditional(user_input)
+    conditional = get_conditional(user_input, matches)
     if conditional:
         question, answer_map = conditional
         return {
