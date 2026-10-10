@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Logo concepts — Statistics Desktop</title>
+    <style>
+      :root { color-scheme: dark; }
+      body {
+        margin: 0;
+        padding: 40px;
+        background: radial-gradient(120% 120% at 50% 0%, #14161f 0%, #0c0d12 60%, #090a0e 100%);
+        color: #fafafa;
+        font-family: "Source Sans 3", -apple-system, "Segoe UI", sans-serif;
+      }
+      h1 { font-size: 20px; font-weight: 600; letter-spacing: -0.01em; }
+      p.hint { color: #a3a8b8; font-size: 14px; margin-top: 4px; }
+      .grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        gap: 22px;
+        margin-top: 26px;
+      }
+      .card {
+        background: rgba(38, 39, 48, 0.35);
+        border: 1px solid rgba(255, 255, 255, 0.08);
+        border-radius: 16px;
+        padding: 22px;
+        text-align: center;
+        box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+      }
+      .card img { width: 128px; height: 128px; display: block; margin: 0 auto 14px; }
+      .card h2 { font-size: 14px; font-weight: 600; margin: 0; }
+      .card small { color: #a3a8b8; display: block; margin-top: 4px; font-size: 12px; }
+      .dark { background: #0e0f14; }
+      .light {
+        background: #f4f5f8;
+        color: #1b1d24;
+      }
+      .light small { color: #5a6072; }
+    </style>
+  </head>
+  <body>
+    <h1>Statistics Desktop — logo concepts</h1>
+    <p class="hint">
+      Four standalone SVGs in this folder. Open any in Inkscape to edit; the
+      dark tiles match the app. Concept 1 is the current in-app logo.
+    </p>
+    <div class="grid">
+      <div class="card dark">
+        <img src="logo-01-bell-histogram.svg" alt="Bell curve over histogram" />
+        <h2>01 — Bell &amp; histogram</h2>
+        <small>current logo · distribution + data</small>
+      </div>
+      <div class="card dark">
+        <img src="logo-02-sigma-curve.svg" alt="Sigma with distribution curve" />
+        <h2>02 — Sigma &amp; curve</h2>
+        <small>statistics symbol · Σ</small>
+      </div>
+      <div class="card dark">
+        <img src="logo-03-scatter-trend.svg" alt="Scatter with trend line" />
+        <h2>03 — Scatter &amp; trend</h2>
+        <small>relationship · regression</small>
+      </div>
+      <div class="card dark">
+        <img src="logo-04-boxplot.svg" alt="Box plot" />
+        <h2>04 — Box plot</h2>
+        <small>distribution · quartiles</small>
+      </div>
+    </div>
+  </body>
+</html>

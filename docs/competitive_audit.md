@@ -1,21 +1,23 @@
 # Competitive Audit — Statistics Desktop vs. SPSS, Minitab, MedCalc, GraphPad Prism, jamovi, JASP, and the Julia ecosystem
 
-> **Status as of 2026-10-09:** This audit predates the R-integration phases
-> (R1–R7). Several "strategic gaps" it lists are now **closed**: meta-analysis
-> computation, mixed-effects/GEE, SEM/CFA/IRT, causal inference, reporting/DOCX
-> export, and clinical ROC/prediction. The registry is now **245** analyses
-> (182 Python + 45 R-backed). See the [Resolution log](#resolution-log-2026-10-09)
-> for the corrected status; the body below is retained as the original
-> competitive snapshot.
+> **Status as of 2026-10-10:** This audit predates the R-integration phases
+> (R1–R7) and the Quality/DOE build. Several "strategic gaps" it lists are now
+> **closed**: meta-analysis computation, mixed-effects/GEE, SEM/CFA/IRT, causal
+> inference, reporting/DOCX export, clinical ROC/prediction, adaptive trial
+> design, and the full quality/SPC/DOE toolkit. The registry is now **245**
+> analyses (200 Python + 45 R-backed). See the
+> [Resolution log](#resolution-log-2026-10-09) for the corrected status and
+> §9 [Remaining work](#9-remaining-work-2026-10-10) for what is still open; the
+> body below is retained as the original competitive snapshot.
 
 **Scope.** A feature-by-feature audit of this desktop application ("the app") against
 seven widely used statistical packages. It is grounded in the app's own registry
-(`engine/analyzer.py`, 245 registered analyses: 182 Python + 45 R-backed), graph catalogs
+(`engine/analyzer.py`, 245 registered analyses: 200 Python + 45 R-backed), graph catalogs
 (`engine/graphs/`, 76 teaching graphs; `engine/graph_builder.py`, 37 chart types),
 calculators (`engine/calculators/power.py`, 34 types), distributions
 (`engine/distributions.py`, 26), the data engine (`engine/datasets.py`, DuckDB),
 the FastAPI routers (`engine/routers/`), and the Svelte UI
-(`frontend/src/lib/components/`, 15 pages).
+(`frontend/src/lib/components/`, 17 pages).
 
 **Method & caveats.** Competitor capabilities are summarized from their documented
 feature sets at a practitioner level, not from license-by-license enumeration.
@@ -41,13 +43,16 @@ runtime (see `docs/R_INTEGRATION_ROADMAP.md` and `docs/META_ANALYSIS_PLAN.md`).
 | "No scripting/automation" | ⏳ Still open (P0 #6) |
 | "No Bayesian inference" | ⏳ Still open (P1 #7) |
 | "No adaptive / group-sequential trial design" | ✅ Done (R7 — Trial Design page: gsDesign, pmsampsize, WebPower) |
-| "No quality/industrial toolkit (control charts, DOE, MSA)" | ✅ Done — **Quality & SPC** group (SPC charts, capability, Gage R&R, Pareto) + a **Design of Experiments** page |
-| "No quality/DOE; no curve fitting; no time-series forecasting" | ⏳ Still open (P1 #9–#11) |
+| "No quality/industrial toolkit (control charts, DOE, MSA)" | ✅ Done — **Quality & SPC** group: SPC charts (X̄-R/S, I-MR, p/np/c/u, EWMA, CUSUM, **Hotelling T², MEWMA**), capability, **Gage R&R + linearity/bias + attribute agreement**, Pareto; plus a **Design of Experiments** page (full/fractional factorial, Plackett-Burman, Box-Behnken, CCD) and factorial/RSM analysis |
+| "No quality/DOE; no curve fitting; no time-series forecasting" | ⏳ Partly open — Quality/DOE **done**; curve fitting and time-series forecasting still open (P1 #9, #11) |
+| "No RevMan / risk-of-bias / GRADE tooling" | ✅ RevMan-5 CSV import/export, robvis traffic-light + summary (inline + PNG), and a GRADE summary-of-findings |
+| "Finder wiring is a decision tree" | ✅ Rewritten objective-driven (`finder_schema.py`): per-objective inputs, `any` wildcard, refinements intersect matches |
 
-**Current registry:** **245** analyses across the Python + R families (182 Python +
-45 R-backed); the R-backed families add Mixed Models, Psychometrics, Causal
-Inference, Reporting, Clinical Prediction and advanced Survival. The
-**Meta-Analysis** section lives in its own tab (not the Catalog/Finder).
+**Current registry:** **245** analyses (200 Python + 45 R-backed) across 24
+categories; **51 bundled datasets**; the R-backed families add Mixed Models,
+Psychometrics, Causal Inference, Reporting, Clinical Prediction, advanced
+Survival, and Trial Design. The **Meta-Analysis** section lives in its own tab
+(not the Catalog/Finder).
 
 ---
 
@@ -94,13 +99,13 @@ Its principal **strategic gaps** versus the incumbents are (✅/⏳ = status as 
 
 | Dimension | What ships today | Evidence |
 |---|---|---|
-| Registered analyses | **245** (182 Python + 45 R-backed) across 24 categories | `comp/registry` via `/api/tests` |
+| Registered analyses | **245** (200 Python + 45 R-backed) across 24 categories | `comp/registry` via `/api/tests` |
 | Data engine | DuckDB (SQL console, transforms, checkpoints/rollback) | `engine/datasets.py` |
 | Import | CSV (auto-sniff), Excel `.xlsx`, SPSS `.sav` (pyreadstat) | `datasets.import_file` |
-| Export | Figures (PNG/JPEG/SVG/HTML/CSV + Python code); grid CSV via Perspective | `FigureBlock.svelte`; gap: no dataset/report export |
+| Export | Figures (PNG/JPEG/SVG/HTML/CSV + Python code); dataset CSV/Arrow; R report → DOCX/PDF/HTML/PPTX | `FigureBlock.svelte`; `routers/report.py` |
 | Data preparation | 18 recipes + split-file + weight cases, preview + undo | `tests/preparation.py`, `PREP_BUILDERS` |
 | Descriptive/Explore | 13 tests (summary, by-group, frequencies, binned, histogram, box, violin, QQ, scatter, corr-matrix, crosstab, missing, data-dictionary) | registry cat. *Explore & Describe* |
-| Tests by family | Compare Means 16 · Compare Groups 17 · Categorical 16 · Regression 10 · Agreement 9 · Survival 4 · Correlation 4 · Diagnostics 39 · Tabulation 17 · Cluster 2 · Diagnostic 3 · Estimation 2 · Dimension Reduction 1 · Factor 1 · Multivariate 1 · Trend/TS 1 · Other 1 | registry |
+| Tests by family | Compare Groups 48 · Diagnostics 39 · Data Prep 22 · **Quality & SPC 18** · Tabulation 17 · Advanced 16 · Association & Regression 14 · Explore 13 · Reliability & Agreement 12 · Mixed Models 11 · Prediction & Accuracy 8 · Psychometrics 8 · Reporting 6 · Causal Inference 6 · Dimension Reduction 5 · Other 2 | registry (`/api/tests`) |
 | Distributions | 26 interactive PDF/CDF views | `distributions.py` |
 | Power & sample size | 34 calculators | `calculators/power.py` |
 | Epidemiology | 2×2, diagnostic, prevalence, standardization, E-value, competing risks, Poisson rate regression, etc. (≈30 endpoints) | `routers/epidemiology.py`, Study-Designs page |
@@ -622,5 +627,60 @@ needs it:
 - Distributions: `engine/distributions.py` (26).
 - Epidemiology: `engine/epidemiology.py`, `engine/routers/epidemiology.py`.
 - Data engine: `engine/datasets.py` (DuckDB, prep log, checkpoints).
-- UI pages: `frontend/src/lib/components/` (15 pages).
+- UI pages: `frontend/src/lib/components/` (17 pages).
 - Existing gap backlog: `MISSING_TESTS.md` (Part B), `docs/audit_report*.md`.
+
+---
+
+## 9. Remaining work (2026-10-10)
+
+What is still **not** shipped, ordered by priority. (Closed items are in the
+[Resolution log](#resolution-log-2026-10-09); the app now has **245** analyses,
+51 datasets, and full quality/DOE + R-integration coverage.)
+
+### P0 — credibility / completeness
+
+| # | Gap | Anchor | Notes |
+|---|---|---|---|
+| 1 | **Scripting / automation / reproducibility** (run recipes, code export, Python console) | SPSS / jamovi / JASP / Julia | The single biggest strategic gap. A neutral JSON run record + replay, and/or "export Python/R code", would restore reproducibility without a full language. |
+| 2 | **Method-comparison extras** — partial AUC, NRI/IDI reporting, non-parametric slope tests | MedCalc | Passing-Bablok/Deming/Lin's CCC are done; partial AUC via `pROC` and a clean NRI/IDI block are still missing. |
+| 3 | **RevMan round-trip fidelity** — events/means modes beyond generic | Cochrane workflows | CSV import/export ships for the common layouts; deeper RevMan field mapping is still thin. |
+
+### P1 — expand into incumbent strongholds
+
+| # | Gap | Anchor | Notes |
+|---|---|---|---|
+| 4 | **Bayesian inference** (t, ANOVA, regression, correlation; priors, Bayes factors) | JASP / jamovi / Julia | No Bayesian module exists. |
+| 5 | **Nonlinear curve fitting / dose-response** (4PL/5PL, binding, kinetics, global fit) | Prism | Only linear/polynomial regression exists. |
+| 6 | **Time-series forecasting** (ARIMA/SARIMA, ES, seasonal decomposition, spectral, Phillips-Perron) | Minitab / SPSS | Change/stationarity tests exist (KPSS/ADF/Pettitt), but no forecasting models. |
+| 7 | **Extended regression** — ridge/lasso/elastic-net (general), robust/quantile, Tobit, beta, zero-inflated/hurdle | SPSS / R / Julia | Only penalized Cox (R) is available. |
+| 8 | **Categorical exact extensions** — Cochran-Armitage, Breslow-Day, Fisher-Freeman-Halton, Bowker, exact McNemar | SPSS / MedCalc | Common requests; no implementation yet. |
+| 9 | **Additional two-sample / scale nonparametrics** — Fligner-Policello, Baumgartner-Weiss-Schindler, Epps-Singleton, Cucconi, Lepage, Zhang, Ansari-Bradley, Siegel-Tukey, Klotz | SPSS / R | |
+| 10 | **Correlation extensions** — partial/semi-partial, distance correlation, tetrachoric/polychoric/polyserial, canonical correlation | R / SPSS | |
+| 11 | **Effect sizes** — Cliff's delta, Vargha-Delaney, common-language, generalized η² | R | |
+| 12 | **Survival extras** — weighted log-rank (Gehan/Tarone-Ware/Fleming-Harrington), Nelson-Aalen, actuarial life tables | SAS / R | RMST/AFT/Fine-Gray/time-varying/Schoenfeld are done (R2). |
+
+### P2 — quality / DOE polish
+
+| # | Gap | Notes |
+|---|---|---|
+| 13 | **DOE depth** — mixture designs, Taguchi / robust parameter design, definitive screening, multi-response desirability optimisation, design augmentation | Generation covers factorial/fractional/PB/Box-Behnken/CCD; RSM has contour + 3D surface + stationary point. |
+| 14 | **SPC extras** — zone charts, pre-control, short-run (Z-MR), acceptance sampling (OC curves), tolerance intervals, custom rule builder, phased baselines, T² contribution plots | Core Shewhart/EWMA/CUSUM/T²/MEWMA + WE/Nelson rules ship. |
+| 15 | **MSA extras** — Gage R&R X̄-R method variant, bias-only study, stability study, attribute within-appraiser (replicates) | ANOVA Gage R&R, linearity/bias and attribute agreement ship. |
+
+### Platform / infrastructure
+
+| # | Gap | Notes |
+|---|---|---|
+| 16 | **macOS/Linux R bundles** (`scripts/build_r_bundle.sh`) + release packaging | Windows bundle is built; other platforms pending. |
+| 17 | **Auto-updater, file associations, code-signing/notarization** | Deferred. |
+| 18 | **Golden fixtures vs direct R** for meta/mixed/psych (`tests_auto/fixtures/`) | Confidence in R parity. |
+| 19 | **Survey weights / complex samples** | Only split/weight currently. |
+| 20 | **Plugin / module ecosystem** | jamovi/JASP/Julia advantage. |
+| 21 | **Tech debt** — retire the duplicate fixed-effect helper in `engine/study_designs.py`; verify the concurrency model (audit S6); accessibility/contrast pass | |
+
+**Note.** Meta-Analysis is now complete through Phase 5 (pairwise core,
+diagnostics incl. Baujat/influence + RVE, NMA, DTA, dose-response,
+risk-of-bias/robvis, GRADE, RevMan). Remaining meta depth would be NMA
+node-splitting/design-by-treatment, DTA meta-regression, and network
+inconsistency plots.

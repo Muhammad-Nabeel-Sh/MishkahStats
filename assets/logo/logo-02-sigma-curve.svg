@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" fill="none" role="img" aria-label="Statistics Desktop — sigma with distribution curve">
+  <title>Concept 2 — Sigma (Σ) with a distribution curve</title>
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2b3340"/>
+      <stop offset="0.55" stop-color="#1e2530"/>
+      <stop offset="1" stop-color="#12171e"/>
+    </linearGradient>
+    <linearGradient id="sheen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.15"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="sigma" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#5bb0ff"/>
+      <stop offset="0.5" stop-color="#8a7bff"/>
+      <stop offset="1" stop-color="#34d399"/>
+    </linearGradient>
+    <linearGradient id="curve2" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#4da3ff" stop-opacity="0.35"/>
+      <stop offset="0.5" stop-color="#8a7bff" stop-opacity="0.9"/>
+      <stop offset="1" stop-color="#21c354" stop-opacity="0.35"/>
+    </linearGradient>
+  </defs>
+
+  <rect x="4" y="4" width="120" height="120" rx="34" fill="url(#tile)" stroke="#ffffff" stroke-opacity="0.16" stroke-width="3"/>
+  <rect x="7" y="7" width="114" height="52" rx="30" fill="url(#sheen)" opacity="0.55"/>
+
+  <!-- bell curve baseline -->
+  <path d="M24 114 C 42 114, 46 100, 64 100 C 82 100, 86 114, 104 114" stroke="url(#curve2)" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+  <circle cx="64" cy="100" r="4.6" fill="#8a7bff"/>
+
+  <!-- sigma -->
+  <path d="M94 30 L40 30 L68 58 L40 86 L94 86" stroke="url(#sigma)" stroke-width="12" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+</svg>

@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" fill="none" role="img" aria-label="Statistics Desktop — box plot">
+  <title>Concept 4 — Box-and-whisker plot</title>
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2b3040"/>
+      <stop offset="0.55" stop-color="#1e2230"/>
+      <stop offset="1" stop-color="#12161f"/>
+    </linearGradient>
+    <linearGradient id="sheen" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.15"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="line" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#4da3ff"/>
+      <stop offset="0.5" stop-color="#8a7bff"/>
+      <stop offset="1" stop-color="#21c354"/>
+    </linearGradient>
+    <linearGradient id="boxfill" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#8a7bff" stop-opacity="0.5"/>
+      <stop offset="1" stop-color="#4da3ff" stop-opacity="0.28"/>
+    </linearGradient>
+    <linearGradient id="median" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#ffffff"/>
+      <stop offset="1" stop-color="#bfe0ff"/>
+    </linearGradient>
+  </defs>
+
+  <rect x="4" y="4" width="120" height="120" rx="34" fill="url(#tile)" stroke="#ffffff" stroke-opacity="0.16" stroke-width="3"/>
+  <rect x="7" y="7" width="114" height="52" rx="30" fill="url(#sheen)" opacity="0.55"/>
+
+  <!-- whiskers -->
+  <path d="M64 28 L64 46" stroke="url(#line)" stroke-width="4" stroke-linecap="round"/>
+  <path d="M64 86 L64 104" stroke="url(#line)" stroke-width="4" stroke-linecap="round"/>
+  <path d="M50 28 L78 28" stroke="url(#line)" stroke-width="4" stroke-linecap="round"/>
+  <path d="M50 104 L78 104" stroke="url(#line)" stroke-width="4" stroke-linecap="round"/>
+
+  <!-- box -->
+  <rect x="42" y="46" width="44" height="40" rx="10" fill="url(#boxfill)" stroke="url(#line)" stroke-width="3.5"/>
+
+  <!-- median -->
+  <path d="M42 66 L86 66" stroke="url(#median)" stroke-width="7" stroke-linecap="round"/>
+
+  <!-- outlier point -->
+  <circle cx="64" cy="18" r="5" fill="#8a7bff"/>
+</svg>

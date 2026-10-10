@@ -3,6 +3,8 @@
   import { currentPage } from "./lib/stores";
   import type { Page } from "./lib/stores";
   import { engineOnline, probeEngine, startHealthPolling } from "./lib/health";
+  import SplashScreen from "./lib/components/SplashScreen.svelte";
+  import Logo from "./lib/components/Logo.svelte";
   import DataPage from "./lib/components/DataPage.svelte";
   import AnalyzePage from "./lib/components/AnalyzePage.svelte";
   import OutputPage from "./lib/components/OutputPage.svelte";
@@ -57,15 +59,10 @@
         ],
       },
       {
-        heading: "Graphs",
+        heading: "Reporting",
         items: [
           { id: "graph_builder", label: "Graph Builder" },
           { id: "graph_explorer", label: "Graph Explorer" },
-        ],
-      },
-      {
-        heading: "Reporting",
-        items: [
           { id: "reporting", label: "Publication Tables" },
           { id: "tabulation", label: "Tabulation" },
         ],
@@ -87,8 +84,7 @@
     trial_design:
       '<path d="M3 7l6-4 6 4 6-4v10l-6 4-6-4-6 4z"/><path d="M9 3v10"/><path d="M15 7v10"/>',
     // Grid of factor combinations - design of experiments.
-    doe:
-      '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
+    doe: '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
     // Bell curve — probability distributions.
     finder: '<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>',
     distributions:
@@ -119,7 +115,39 @@
       '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/><path d="M9 3v18"/>',
   };
 
-  onMount(() => startHealthPolling());
+  // Splash stays up until the engine has answered (or a timeout), with a
+  // minimum display time so the boot animation is not a flash.
+  let minElapsed = $state(false);
+  let forceReady = $state(false);
+  const ready = $derived(($engineOnline !== null && minElapsed) || forceReady);
+  const splashStatus = $derived(
+    $engineOnline === true
+      ? "Ready — loading workspace…"
+      : $engineOnline === false
+        ? "Engine offline — you can continue and retry later."
+        : "Starting local analysis engine…",
+  );
+
+  // Fade the splash out once ready, then unmount it.
+  let splashMounted = $state(true);
+  let splashGone = $state(false);
+  $effect(() => {
+    if (ready) {
+      splashGone = true;
+      const t = setTimeout(() => (splashMounted = false), 480);
+      return () => clearTimeout(t);
+    }
+  });
+
+  onMount(() => {
+    startHealthPolling();
+    const minT = setTimeout(() => (minElapsed = true), 1100);
+    const maxT = setTimeout(() => (forceReady = true), 9000);
+    return () => {
+      clearTimeout(minT);
+      clearTimeout(maxT);
+    };
+  });
 
   // Per-item accent so the sidebar reads as a colourful icon rail.
   const ACCENTS: Record<Page, string> = {
@@ -179,147 +207,148 @@
   }
 </script>
 
-<div class="shell">
-  <aside role="navigation" aria-label="Primary">
-    <div class="brand">
-      <span class="brand-mark">
-        <svg
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-        >
-          <path d="M5 3h6l4 12a4 4 0 0 0 4 0" /><path d="M7 3h2" /><path
-            d="M13 21a4 4 0 0 0 4 0l-2-6"
-          />
-        </svg>
-      </span>
-      <span class="brand-text">Statistics<span>Desktop</span></span>
-    </div>
+{#if splashMounted}
+  <SplashScreen
+    hidden={splashGone}
+    status={splashStatus}
+    offline={$engineOnline === false}
+    onSkip={$engineOnline === false ? () => (forceReady = true) : null}
+  />
+{/if}
 
-    {#each navGroups as group (group.heading)}
-      <div class="nav-heading">
-        <span>{group.heading}</span>
-      </div>
-      <div class="nav-group">
-        {#each group.items as item (item.id)}
-          <button
-            class:active={$currentPage === item.id}
-            class="nav-btn"
-            style={accentVars(item.id)}
-            aria-label={item.label}
-            aria-current={$currentPage === item.id ? "page" : undefined}
-            onmouseenter={(e) => showTip(e, item.id, item.label)}
-            onmouseleave={hideTip}
-            onfocus={(e) => showTip(e, item.id, item.label)}
-            onblur={hideTip}
-            onclick={() => currentPage.set(item.id)}
-          >
-            <span class="nav-icon" aria-hidden="true">
-              <svg
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="1.9"
-                stroke-linecap="round"
-                stroke-linejoin="round">{@html icons[item.id]}</svg
-              >
-            </span>
-          </button>
-        {/each}
-      </div>
-    {/each}
-
-    <div class="side-footer">
-      <span
-        class="dot {$engineOnline === true
-          ? 'on'
-          : $engineOnline === false
-            ? 'off'
-            : ''}"
-        title={$engineOnline === true
-          ? "Engine online"
-          : $engineOnline === false
-            ? "Engine offline"
-            : "Checking engine…"}
-      ></span>
-      <span class="footer-text"
-        >{$engineOnline === false
-          ? "Engine offline"
-          : $engineOnline === true
-            ? "Local models · online"
-            : "Local models · v0.1"}</span
+{#if ready}
+  <div class="shell">
+    <aside role="navigation" aria-label="Primary">
+      <button
+        class="brand"
+        title="Statistics Desktop"
+        aria-label="Statistics Desktop — go to Data"
+        onclick={() => currentPage.set("data")}
       >
-    </div>
-  </aside>
-  {#if tip}
-    <div
-      class="nav-tip"
-      role="tooltip"
-      style="top: {tip.top}px; --accent: {tip.hex}; --accent-soft: {tip.hex}29; --accent-glow: {tip.hex}66;"
-    >
-      <span class="nav-icon tip-icon" aria-hidden="true">
-        <svg
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="1.9"
-          stroke-linecap="round"
-          stroke-linejoin="round">{@html tip.svg}</svg
-        >
-      </span>
-      <span class="tip-label">{tip.label}</span>
-    </div>
-  {/if}
-  <main>
-    {#if $engineOnline === false}
-      <div class="engine-banner" role="alert">
-        <span>
-          The local analysis engine is unreachable. Pages may show failed
-          requests until it comes back.
-        </span>
-        <button class="ghost small" onclick={retryEngine}
-          >Retry connection</button
+        <Logo size={34} />
+      </button>
+      {#each navGroups as group (group.heading)}
+        <div class="nav-heading">
+          <span>{group.heading}</span>
+        </div>
+        <div class="nav-group">
+          {#each group.items as item (item.id)}
+            <button
+              class:active={$currentPage === item.id}
+              class="nav-btn"
+              style={accentVars(item.id)}
+              aria-label={item.label}
+              aria-current={$currentPage === item.id ? "page" : undefined}
+              onmouseenter={(e) => showTip(e, item.id, item.label)}
+              onmouseleave={hideTip}
+              onfocus={(e) => showTip(e, item.id, item.label)}
+              onblur={hideTip}
+              onclick={() => currentPage.set(item.id)}
+            >
+              <span class="nav-icon" aria-hidden="true">
+                <svg
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.9"
+                  stroke-linecap="round"
+                  stroke-linejoin="round">{@html icons[item.id]}</svg
+                >
+              </span>
+            </button>
+          {/each}
+        </div>
+      {/each}
+
+      <div class="side-footer">
+        <span
+          class="dot {$engineOnline === true
+            ? 'on'
+            : $engineOnline === false
+              ? 'off'
+              : ''}"
+          title={$engineOnline === true
+            ? "Engine online"
+            : $engineOnline === false
+              ? "Engine offline"
+              : "Checking engine…"}
+        ></span>
+        <span class="footer-text"
+          >{$engineOnline === false
+            ? "Engine offline"
+            : $engineOnline === true
+              ? "Local models · online"
+              : "Local models · v0.1"}</span
         >
       </div>
+    </aside>
+    {#if tip}
+      <div
+        class="nav-tip"
+        role="tooltip"
+        style="top: {tip.top}px; --accent: {tip.hex}; --accent-soft: {tip.hex}29; --accent-glow: {tip.hex}66;"
+      >
+        <span class="nav-icon tip-icon" aria-hidden="true">
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.9"
+            stroke-linecap="round"
+            stroke-linejoin="round">{@html tip.svg}</svg
+          >
+        </span>
+        <span class="tip-label">{tip.label}</span>
+      </div>
     {/if}
-    {#if $currentPage === "data"}
-      <DataPage />
-    {:else if $currentPage === "analyze"}
-      <AnalyzePage />
-    {:else if $currentPage === "finder"}
-      <FinderPage />
-    {:else if $currentPage === "test_catalog"}
-      <TestCatalogPage />
-    {:else if $currentPage === "calculator"}
-      <CalculatorPage />
-    {:else if $currentPage === "trial_design"}
-      <TrialDesignPage />
-    {:else if $currentPage === "doe"}
-      <DoeDesignerPage />
-    {:else if $currentPage === "distributions"}
-      <DistributionsPage />
-    {:else if $currentPage === "glossary"}
-      <GlossaryPage />
-    {:else if $currentPage === "study_designs"}
-      <StudyDesignsPage />
-    {:else if $currentPage === "graph_builder"}
-      <GraphBuilderPage />
-    {:else if $currentPage === "graph_explorer"}
-      <GraphExplorerPage />
-    {:else if $currentPage === "meta_analysis"}
-      <MetaAnalysisPage />
-    {:else if $currentPage === "reporting"}
-      <ReportingPage />
-    {:else if $currentPage === "tabulation"}
-      <TabulationPage />
-    {:else}
-      <OutputPage />
-    {/if}
-  </main>
-</div>
+    <main>
+      {#if $engineOnline === false}
+        <div class="engine-banner" role="alert">
+          <span>
+            The local analysis engine is unreachable. Pages may show failed
+            requests until it comes back.
+          </span>
+          <button class="ghost small" onclick={retryEngine}
+            >Retry connection</button
+          >
+        </div>
+      {/if}
+      {#if $currentPage === "data"}
+        <DataPage />
+      {:else if $currentPage === "analyze"}
+        <AnalyzePage />
+      {:else if $currentPage === "finder"}
+        <FinderPage />
+      {:else if $currentPage === "test_catalog"}
+        <TestCatalogPage />
+      {:else if $currentPage === "calculator"}
+        <CalculatorPage />
+      {:else if $currentPage === "trial_design"}
+        <TrialDesignPage />
+      {:else if $currentPage === "doe"}
+        <DoeDesignerPage />
+      {:else if $currentPage === "distributions"}
+        <DistributionsPage />
+      {:else if $currentPage === "glossary"}
+        <GlossaryPage />
+      {:else if $currentPage === "study_designs"}
+        <StudyDesignsPage />
+      {:else if $currentPage === "graph_builder"}
+        <GraphBuilderPage />
+      {:else if $currentPage === "graph_explorer"}
+        <GraphExplorerPage />
+      {:else if $currentPage === "meta_analysis"}
+        <MetaAnalysisPage />
+      {:else if $currentPage === "reporting"}
+        <ReportingPage />
+      {:else if $currentPage === "tabulation"}
+        <TabulationPage />
+      {:else}
+        <OutputPage />
+      {/if}
+    </main>
+  </div>
+{/if}
 
 <LatexModal />
 <DatasetPickerModal />
@@ -357,6 +386,32 @@
     height: 0;
   }
 
+  .brand {
+    display: grid;
+    place-items: center;
+    width: 100%;
+    padding: 6px 0 12px;
+    margin-bottom: 6px;
+    background: transparent;
+    border: none;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+    cursor: pointer;
+    border-radius: 12px;
+  }
+
+  .brand:hover {
+    background: rgba(255, 255, 255, 0.04);
+  }
+
+  .brand :global(svg) {
+    filter: drop-shadow(0 8px 16px rgba(0, 0, 0, 0.45));
+    transition: transform 0.2s ease;
+  }
+
+  .brand:hover :global(svg) {
+    transform: translateY(-1px) scale(1.04);
+  }
+
   /* Colorful glow along the top edge. */
   aside::before {
     content: "";
@@ -385,43 +440,12 @@
     pointer-events: none;
   }
 
-  .brand {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 0 0 14px;
-    margin-bottom: 4px;
-    position: relative;
-  }
-
-  .brand-mark {
-    width: 34px;
-    height: 34px;
-    flex-shrink: 0;
-    display: grid;
-    place-items: center;
-    color: #fff;
-    border-radius: 9px;
-    background: linear-gradient(135deg, #4da3ff, #7a6bff);
-    box-shadow: 0 4px 14px rgba(77, 163, 255, 0.35);
-  }
-
-  .brand-mark svg {
-    width: 19px;
-    height: 19px;
-  }
-
-  /* Brand name lives in the title tooltip / window chrome, not the rail. */
-  .brand-text {
-    display: none;
-  }
-
   /* Section dividers — group names are surfaced as per-item tooltips. */
   .nav-heading {
     display: flex;
     align-items: center;
     justify-content: center;
-    padding: 12px 4px 5px;
+    padding: 6px 4px 5px;
   }
 
   .nav-heading span {

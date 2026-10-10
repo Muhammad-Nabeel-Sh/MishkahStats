@@ -61,7 +61,7 @@ StatisticsDesktop/
 │   └── data/                  JSON catalogs, DuckDB database
 ├── frontend/                  Svelte 5 + TypeScript UI (26,300 lines)
 │   └── src/lib/
-│       ├── components/        23 Svelte components
+│       ├── components/        25 Svelte components
 │       ├── api.ts             API client layer (968 lines)
 │       ├── stores.ts          Svelte 5 runes-based state
 │       ├── types.ts           Shared TypeScript types
@@ -422,7 +422,7 @@ All engine functions are **pure** — no Streamlit dependencies, no side effects
 
 ---
 
-## Frontend Architecture — 23 Components
+## Frontend Architecture — 25 Components
 
 | Component | Lines | Purpose |
 |---|---|---|
@@ -450,8 +450,10 @@ All engine functions are **pure** — no Streamlit dependencies, no side effects
 | `RichText.svelte` | 189 | Text with embedded LaTeX via KaTeX |
 | `ExplorerControls.svelte` | 120 | Filter/sort toolbar for graph explorer |
 | `InlineText.svelte` | 77 | Lightweight inline LaTeX renderer |
+| `SplashScreen.svelte` | 260 | Glass-neomorphic boot splash with animated aurora + loader |
+| `Logo.svelte` | 60 | Reusable glass brand mark (bell curve over histogram) |
 
-**Total frontend:** 26,300 lines across 23 Svelte components + 16 TypeScript modules
+**Total frontend:** ~26,900 lines across 25 Svelte components + 16 TypeScript modules
 
 ---
 
