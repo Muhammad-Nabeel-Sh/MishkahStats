@@ -33,6 +33,9 @@ worked illustrative example.
 | General / diagnostics | `breast_cancer`, `pima_diabetes`, `heart_disease` | UCI | CC BY 4.0 |
 | Teaching | `iris`, `mtcars`, `us_arrests` | R `datasets` | public domain |
 | Tabulation / exploration | `clinical_example` | generated in `datasets.py` | generated |
+| Quality & SPC | `spc_subgroups`, `spc_individuals`, `spc_attribute`, `spc_defects`, `spc_multivariate` | synthetic | generated (CC0) |
+| MSA | `gage_rr`, `gage_linearity`, `attribute_agreement` | synthetic | generated (CC0) |
+| DOE | `doe_factorial`, `doe_rsm` | synthetic | generated (CC0) |
 
 ## Notes
 

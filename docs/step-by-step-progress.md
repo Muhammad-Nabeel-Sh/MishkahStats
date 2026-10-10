@@ -15,8 +15,8 @@ Goal: Every test in the Test Finder has a worked example in the Step-by-Step mod
 
 | Metric | Value |
 |---|---|
-| Registered analyses (`TEST_REGISTRY`) | **227** (182 Python + 45 R-backed) |
-| Engine tests (`pytest engine/tests_auto`) | **363 pass** |
+| Registered analyses (`TEST_REGISTRY`) | **245** (182 Python + 45 R-backed) |
+| Engine tests (`pytest engine/tests_auto`) | **386 pass** |
 | Frontend unit tests (`vitest`) | **17 pass** |
 | Step-by-step derivations | emitted for every analysis |
 

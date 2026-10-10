@@ -1,6 +1,6 @@
 > **Status as of 2026-10-09:** Phases 0–2 done (plus the R2–R6 sibling modules);
 > Phases 3–5 (NMA/DTA/dose-response, RoB/GRADE/RevMan) remain. Engine suite is
-> now **363 pass**. Retained below as the authoritative meta-analysis plan.
+> now **386 pass**. Retained below as the authoritative meta-analysis plan.
 
 # Meta-Analysis Section — Implementation Plan
 
@@ -276,7 +276,7 @@ silent approximate pooling is presented as authoritative.
 - **Runtime built + validated (Windows)** — portable R 4.6.1 bundle at
   `engine/r/win-x64/` (built via `scripts/build_r_bundle.ps1`), located
   automatically by the bridge. All 11 pinned packages present; all 18 R actions
-  verified; full engine suite **363 passed** (at that milestone 280); `/api/r/health` reports
+  verified; full engine suite **386 passed** (at that milestone 280); `/api/r/health` reports
   `r_available: true`, `bundled: true`; `/api/meta/compute` returns a forest
   figure + tables over HTTP.
 
@@ -307,5 +307,5 @@ silent approximate pooling is presented as authoritative.
   `/api/meta/revman/{export,parse}`).
 - Every input mode now ships demo data in the Meta-Analysis page.
 - All analyses are in the meta catalog and reachable over `/api/meta/compute`;
-  tests in `tests_auto/test_meta_bridge.py`. Engine suite: **363 pass**.
+  tests in `tests_auto/test_meta_bridge.py`. Engine suite: **386 pass**.
 

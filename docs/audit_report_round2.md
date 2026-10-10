@@ -391,7 +391,7 @@ Every finding below was re-verified against source on 2026-10-09.
 | S4 | Med-High | ✅ Resolved | `engine/routers/` split with `APIRouter`s |
 | S5 | Medium | ✅ Resolved | Registry/detail sync tests in `test_definitions_schema.py` |
 | S6 | Medium | ⏳ Verify | Concurrency model — confirm against current `jobs.py` |
-| S7 | Medium | ✅ Resolved | `.github/workflows/ci.yml` (engine + frontend + `r-meta`); `requirements-dev.txt`; 363 engine tests |
+| S7 | Medium | ✅ Resolved | `.github/workflows/ci.yml` (engine + frontend + `r-meta`); `requirements-dev.txt`; 386 engine tests |
 | S8 | Medium | ✅ Resolved | Frontend second source of truth for examples removed |
 | UI-High | High | ✅ Resolved | Analyze no-dataset notice, delete/undo, figure re-render all present |
 | UI-Med | Medium | ✅ Mostly | Analyze has search/filter; remaining items are health banner/job lifecycle nuance |
@@ -420,7 +420,7 @@ Every finding below was re-verified against source on 2026-10-09.
   input supported for 48 tests via `engine/summary_input.py` +
   `shared/summary_tests.json`. Resolves **S3**, **S8**, and the `steps` part of
   **S2**.
-- **Current verification (2026-10-09):** engine `pytest` **363 pass**; frontend
+- **Current verification (2026-10-09):** engine `pytest` **386 pass**; frontend
   `vitest` **17 pass**; `npm run build` clean; `svelte-check` has 36
   pre-existing errors in unrelated files (`EpiResult`, ReportingPage,
   TabulationPage).

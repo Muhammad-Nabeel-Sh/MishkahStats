@@ -749,6 +749,25 @@ def categorize_registry(registry: dict) -> list[dict]:
         "r_mediation": "Mediation",
         "r_did": "Difference-in-Differences",
         "r_dag": "DAG",
+        # ── Quality & SPC ──
+        "quality_xbar_r": "Control Charts",
+        "quality_xbar_s": "Control Charts",
+        "quality_imr": "Control Charts",
+        "quality_ewma": "Control Charts",
+        "quality_cusum": "Control Charts",
+        "quality_p_chart": "Control Charts",
+        "quality_np_chart": "Control Charts",
+        "quality_c_chart": "Control Charts",
+        "quality_u_chart": "Control Charts",
+        "quality_hotelling_t2_chart": "Control Charts",
+        "quality_mewma": "Control Charts",
+        "quality_capability": "Process Capability",
+        "quality_gage_rr": "Measurement Systems",
+        "quality_gage_linearity": "Measurement Systems",
+        "quality_attribute_agreement": "Measurement Systems",
+        "quality_factorial": "Design & Analysis",
+        "quality_rsm": "Design & Analysis",
+        "quality_pareto": "Defect Analysis",
     }
 
     # Workflow order + sub-category order within each group.
@@ -804,6 +823,10 @@ def categorize_registry(registry: dict) -> list[dict]:
         ]),
         ("Advanced / Specialized", [
             "Survival Analysis", "Post-hoc Tests", "Time Series",
+        ]),
+        ("Quality & SPC", [
+            "Control Charts", "Process Capability", "Measurement Systems",
+            "Design & Analysis", "Defect Analysis",
         ]),
     ]
 

@@ -2,7 +2,7 @@
 
 > **Status as of 2026-10-09:** Accurate; this is a maintained architecture note.
 > The engine emits `steps` for every analysis and the frontend solvers are gone.
-> Registry: **227 analyses**; engine tests: **363 pass**. Remaining `svelte-check`
+> Registry: **245 analyses**; engine tests: **386 pass**. Remaining `svelte-check`
 > errors are pre-existing and unrelated to the step-by-step path.
 
 The goal: when a user runs a test in **Analyze**, the Output page can show the
@@ -58,6 +58,7 @@ the full numeric families. The engine's problem-specific tests live in
 | `regression.py` | Pearson/Spearman/Kendall/point-biserial, SLR/MLR/logistic/Poisson/NB/ordinal/multinomial, Cox |
 | `agreement.py` | κ/AC1/ICC/weighted-κ/Krippendorff/Fleiss/intra-rater/SEM-MDC/Bland-Altman |
 | `method_compare.py` | Passing-Bablok, Deming regression, Lin's concordance correlation |
+| `quality.py` | SPC control charts (X̄-R/S, I-MR, p/np/c/u, EWMA, CUSUM), capability, Gage R&R, factorial/RSM, Pareto |
 | `misc.py` | sensitivity/specificity, ROC, log-rank, Kaplan-Meier, PCA, k-means |
 | `tabulation.py` | all `tab_*` tables |
 | `diagnostics.py` | all assumptions diagnostics (normality, homogeneity, residuals, outliers, collinearity, sphericity, time-series, influence) |

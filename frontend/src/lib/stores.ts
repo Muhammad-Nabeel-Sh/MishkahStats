@@ -10,6 +10,7 @@ export type Page =
   | "distributions"
   | "calculator"
   | "trial_design"
+  | "doe"
   | "glossary"
   | "study_designs"
   | "graph_builder"

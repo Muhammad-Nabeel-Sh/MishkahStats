@@ -11,6 +11,7 @@
   import DistributionsPage from "./lib/components/DistributionsPage.svelte";
   import CalculatorPage from "./lib/components/CalculatorPage.svelte";
   import TrialDesignPage from "./lib/components/TrialDesignPage.svelte";
+  import DoeDesignerPage from "./lib/components/DoeDesignerPage.svelte";
   import GlossaryPage from "./lib/components/GlossaryPage.svelte";
   import StudyDesignsPage from "./lib/components/StudyDesignsPage.svelte";
   import GraphBuilderPage from "./lib/components/GraphBuilderPage.svelte";
@@ -35,9 +36,15 @@
         heading: "Calculators",
         items: [
           { id: "calculator", label: "Power & Sample Size" },
-          { id: "trial_design", label: "Trial Design" },
           { id: "distributions", label: "Distributions" },
           { id: "meta_analysis", label: "Meta-Analysis" },
+        ],
+      },
+      {
+        heading: "Design",
+        items: [
+          { id: "trial_design", label: "Trial Design" },
+          { id: "doe", label: "Design of Experiments" },
         ],
       },
       {
@@ -79,6 +86,9 @@
     // Sequenced checkpoints - group-sequential / adaptive trial design.
     trial_design:
       '<path d="M3 7l6-4 6 4 6-4v10l-6 4-6-4-6 4z"/><path d="M9 3v10"/><path d="M15 7v10"/>',
+    // Grid of factor combinations - design of experiments.
+    doe:
+      '<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>',
     // Bell curve — probability distributions.
     finder: '<circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/>',
     distributions:
@@ -118,6 +128,7 @@
     output: "#22c55e",
     calculator: "#f59e0b",
     trial_design: "#fb7185",
+    doe: "#22d3ee",
     distributions: "#0ea5e9",
     finder: "#8b5cf6",
     test_catalog: "#6366f1",
@@ -286,6 +297,8 @@
       <CalculatorPage />
     {:else if $currentPage === "trial_design"}
       <TrialDesignPage />
+    {:else if $currentPage === "doe"}
+      <DoeDesignerPage />
     {:else if $currentPage === "distributions"}
       <DistributionsPage />
     {:else if $currentPage === "glossary"}

@@ -139,6 +139,26 @@ from tests.misc import (
     sensitivity_specificity,
 )
 from tests.factor import factor_analysis
+from tests.quality import (
+    quality_attribute_agreement,
+    quality_c_chart,
+    quality_capability,
+    quality_cusum,
+    quality_ewma,
+    quality_factorial,
+    quality_gage_linearity,
+    quality_gage_rr,
+    quality_hotelling_t2_chart,
+    quality_imr,
+    quality_mewma,
+    quality_np_chart,
+    quality_p_chart,
+    quality_pareto,
+    quality_rsm,
+    quality_u_chart,
+    quality_xbar_r,
+    quality_xbar_s,
+)
 from tests.preparation import (
     prep_aggregate,
     prep_bin,
@@ -412,6 +432,42 @@ PH_METHODS_REPEATED = {
         {"value": "wilcoxon_bonferroni", "label": "Friedman · Wilcoxon + Bonferroni"},
     ],
 }
+
+# ── Quality & SPC (control charts / capability) ──────────────────────────────
+QUALITY_MEASURE_ROLE = {"name": "measure", "label": "Measurement",
+                        "kind": "variable", "numeric": True, "required": True}
+QUALITY_SUBGROUP_ROLE = {"name": "subgroup", "label": "Subgroup column (optional)",
+                         "kind": "variable", "required": False}
+QUALITY_DEFECTS_ROLE = {"name": "defects", "label": "Defect count per unit",
+                        "kind": "variable", "numeric": True, "required": True}
+QUALITY_DEFECTIVES_ROLE = {"name": "defectives", "label": "Defective count",
+                           "kind": "variable", "numeric": True, "required": True}
+QUALITY_SIZE_ROLE = {"name": "size_col", "label": "Subgroup size column (optional)",
+                     "kind": "variable", "numeric": True, "required": False}
+SUBGROUP_SIZE_OPT = {"name": "subgroup_size", "label": "Subgroup size (n)",
+                     "kind": "number", "default": 5, "min": 2, "max": 10, "step": 1}
+LSL_OPT = {"name": "lsl", "label": "Lower spec limit (LSL)",
+           "kind": "number", "default": None}
+USL_OPT = {"name": "usl", "label": "Upper spec limit (USL)",
+           "kind": "number", "default": None}
+TARGET_OPT = {"name": "target", "label": "Target", "kind": "number", "default": None}
+RULES_OPT = {"name": "rules", "label": "Apply run rules (WE + Nelson)",
+             "kind": "checkbox", "default": True}
+CAP_METHOD_OPT = {"name": "method", "label": "Capability method", "kind": "select",
+                  "default": "normal",
+                  "options": [
+                      {"value": "normal", "label": "Normal"},
+                      {"value": "box-cox", "label": "Box-Cox (non-normal)"},
+                      {"value": "percentile", "label": "Percentile (ISO, non-normal)"},
+                  ]}
+EWMA_LAMBDA_OPT = {"name": "lam", "label": "Smoothing λ", "kind": "number",
+                   "default": 0.2, "min": 0.01, "max": 1, "step": 0.05}
+EWMA_L_OPT = {"name": "L", "label": "Control width L", "kind": "number",
+              "default": 3.0, "min": 1, "max": 6, "step": 0.5}
+CUSUM_K_OPT = {"name": "k", "label": "Slack k (σ/2)", "kind": "number",
+               "default": 0.5, "min": 0.05, "max": 3, "step": 0.05}
+CUSUM_H_OPT = {"name": "h", "label": "Decision interval h", "kind": "number",
+               "default": 5.0, "min": 0.5, "max": 20, "step": 0.5}
 
 TEST_REGISTRY = {
     # ── Data Preparation ──────────────────────────────────────────────
@@ -2141,6 +2197,298 @@ TEST_REGISTRY = {
             "options": [dict(ALPHA_OPT)],
         },
         "run": runs_test,
+    },
+
+    # ── Quality & SPC: control charts ────────────────────────────────
+    "quality_xbar_r": {
+        "name": "X̄-R Control Chart",
+        "category": "Control Charts",
+        "group": "Quality & SPC",
+        "kind": "dataset",
+        "spec": {
+            "roles": [dict(QUALITY_MEASURE_ROLE), dict(QUALITY_SUBGROUP_ROLE)],
+            "levels": [],
+            "options": [dict(SUBGROUP_SIZE_OPT), dict(LSL_OPT), dict(USL_OPT),
+                        dict(TARGET_OPT), dict(RULES_OPT)],
+        },
+        "run": quality_xbar_r,
+    },
+    "quality_xbar_s": {
+        "name": "X̄-S Control Chart",
+        "category": "Control Charts",
+        "group": "Quality & SPC",
+        "kind": "dataset",
+        "spec": {
+            "roles": [dict(QUALITY_MEASURE_ROLE), dict(QUALITY_SUBGROUP_ROLE)],
+            "levels": [],
+            "options": [dict(SUBGROUP_SIZE_OPT), dict(LSL_OPT), dict(USL_OPT),
+                        dict(TARGET_OPT), dict(RULES_OPT)],
+        },
+        "run": quality_xbar_s,
+    },
+    "quality_imr": {
+        "name": "Individuals & Moving Range (I-MR) Chart",
+        "category": "Control Charts",
+        "group": "Quality & SPC",
+        "kind": "dataset",
+        "spec": {
+            "roles": [dict(QUALITY_MEASURE_ROLE)],
+            "levels": [],
+            "options": [dict(LSL_OPT), dict(USL_OPT), dict(TARGET_OPT),
+                        dict(RULES_OPT)],
+        },
+        "run": quality_imr,
+    },
+    "quality_ewma": {
+        "name": "EWMA Control Chart",
+        "category": "Control Charts",
+        "group": "Quality & SPC",
+        "kind": "dataset",
+        "spec": {
+            "roles": [dict(QUALITY_MEASURE_ROLE)],
+            "levels": [],
+            "options": [dict(EWMA_LAMBDA_OPT), dict(EWMA_L_OPT), dict(RULES_OPT)],
+        },
+        "run": quality_ewma,
+    },
+    "quality_cusum": {
+        "name": "CUSUM Control Chart",
+        "category": "Control Charts",
+        "group": "Quality & SPC",
+        "kind": "dataset",
+        "spec": {
+            "roles": [dict(QUALITY_MEASURE_ROLE)],
+            "levels": [],
+            "options": [dict(CUSUM_K_OPT), dict(CUSUM_H_OPT)],
+        },
+        "run": quality_cusum,
+    },
+    "quality_p_chart": {
+        "name": "p-Chart (Proportion Defective)",
+        "category": "Control Charts",
+        "group": "Quality & SPC",
+        "kind": "dataset",
+        "spec": {
+            "roles": [dict(QUALITY_DEFECTIVES_ROLE), dict(QUALITY_SIZE_ROLE)],
+            "levels": [],
+            "options": [{"name": "size", "label": "Constant subgroup size (if no column)",
+                         "kind": "number", "default": 100, "min": 1, "step": 1},
+                        dict(RULES_OPT)],
+        },
+        "run": quality_p_chart,
+    },
+    "quality_np_chart": {
+        "name": "np-Chart (Number Defective)",
+        "category": "Control Charts",
+        "group": "Quality & SPC",
+        "kind": "dataset",
+        "spec": {
+            "roles": [dict(QUALITY_DEFECTIVES_ROLE)],
+            "levels": [],
+            "options": [{"name": "size", "label": "Constant subgroup size (n)",
+                         "kind": "number", "default": 100, "min": 1, "step": 1},
+                        dict(RULES_OPT)],
+        },
+        "run": quality_np_chart,
+    },
+    "quality_c_chart": {
+        "name": "c-Chart (Defect Count)",
+        "category": "Control Charts",
+        "group": "Quality & SPC",
+        "kind": "dataset",
+        "spec": {
+            "roles": [dict(QUALITY_DEFECTS_ROLE)],
+            "levels": [],
+            "options": [dict(RULES_OPT)],
+        },
+        "run": quality_c_chart,
+    },
+    "quality_u_chart": {
+        "name": "u-Chart (Defects per Unit)",
+        "category": "Control Charts",
+        "group": "Quality & SPC",
+        "kind": "dataset",
+        "spec": {
+            "roles": [dict(QUALITY_DEFECTS_ROLE), dict(QUALITY_SIZE_ROLE)],
+            "levels": [],
+            "options": [{"name": "size", "label": "Constant subgroup size (if no column)",
+                         "kind": "number", "default": 1, "min": 1, "step": 1},
+                        dict(RULES_OPT)],
+        },
+        "run": quality_u_chart,
+    },
+    "quality_hotelling_t2_chart": {
+        "name": "Hotelling T² Control Chart",
+        "category": "Control Charts",
+        "group": "Quality & SPC",
+        "kind": "dataset",
+        "spec": {
+            "roles": [
+                {"name": "variables", "label": "Measured variables (2+)",
+                 "kind": "variables", "numeric": True, "required": True, "min": 2},
+            ],
+            "levels": [],
+            "options": [
+                {"name": "baseline", "label": "Baseline observations (m)",
+                 "kind": "number", "default": None},
+                dict(ALPHA_OPT),
+            ],
+        },
+        "run": quality_hotelling_t2_chart,
+    },
+    "quality_mewma": {
+        "name": "Multivariate EWMA (MEWMA) Chart",
+        "category": "Control Charts",
+        "group": "Quality & SPC",
+        "kind": "dataset",
+        "spec": {
+            "roles": [
+                {"name": "variables", "label": "Measured variables (2+)",
+                 "kind": "variables", "numeric": True, "required": True, "min": 2},
+            ],
+            "levels": [],
+            "options": [
+                {"name": "lam", "label": "Smoothing λ", "kind": "number",
+                 "default": 0.1, "min": 0.01, "max": 1, "step": 0.05},
+                dict(ALPHA_OPT),
+            ],
+        },
+        "run": quality_mewma,
+    },
+    # ── Quality & SPC: measurement systems ───────────────────────────
+    "quality_gage_rr": {
+        "name": "Gage R&R (Crossed ANOVA)",
+        "category": "Measurement Systems",
+        "group": "Quality & SPC",
+        "kind": "dataset",
+        "spec": {
+            "roles": [
+                {"name": "part", "label": "Part / sample ID", "kind": "variable",
+                 "required": True},
+                {"name": "operator", "label": "Operator / appraiser",
+                 "kind": "variable", "required": True},
+                {"name": "measurement", "label": "Measurement",
+                 "kind": "variable", "numeric": True, "required": True},
+            ],
+            "levels": [],
+            "options": [{"name": "tolerance", "label": "Tolerance (optional)",
+                         "kind": "number", "default": None},
+                        {"name": "k", "label": "Study-variation multiplier (k)",
+                         "kind": "number", "default": 6.0, "min": 1, "max": 6,
+                         "step": 0.5}],
+        },
+        "run": quality_gage_rr,
+    },
+    "quality_gage_linearity": {
+        "name": "Gage Linearity & Bias",
+        "category": "Measurement Systems",
+        "group": "Quality & SPC",
+        "kind": "dataset",
+        "spec": {
+            "roles": [
+                {"name": "reference", "label": "Reference / true value",
+                 "kind": "variable", "numeric": True, "required": True},
+                {"name": "measurement", "label": "Measured value",
+                 "kind": "variable", "numeric": True, "required": True},
+            ],
+            "levels": [],
+            "options": [dict(ALPHA_OPT)],
+        },
+        "run": quality_gage_linearity,
+    },
+    "quality_attribute_agreement": {
+        "name": "Attribute Agreement Analysis",
+        "category": "Measurement Systems",
+        "group": "Quality & SPC",
+        "kind": "dataset",
+        "spec": {
+            "roles": [
+                {"name": "item", "label": "Item / part ID", "kind": "variable",
+                 "required": True},
+                {"name": "appraisers", "label": "Appraiser rating columns (2+)",
+                 "kind": "variables", "required": True, "min": 2},
+                {"name": "standard", "label": "Reference standard (optional)",
+                 "kind": "variable", "required": False},
+            ],
+            "levels": [],
+            "options": [dict(ALPHA_OPT)],
+        },
+        "run": quality_attribute_agreement,
+    },
+    # ── Quality & SPC: process capability ────────────────────────────
+    "quality_capability": {
+        "name": "Process Capability (Cp/Cpk/Pp/Ppk)",
+        "category": "Process Capability",
+        "group": "Quality & SPC",
+        "kind": "dataset",
+        "spec": {
+            "roles": [dict(QUALITY_MEASURE_ROLE), dict(QUALITY_SUBGROUP_ROLE)],
+            "levels": [],
+            "options": [dict(LSL_OPT), dict(USL_OPT), dict(TARGET_OPT),
+                        dict(CAP_METHOD_OPT)],
+        },
+        "run": quality_capability,
+    },
+    # ── Quality & SPC: design & analysis ─────────────────────────────
+    "quality_factorial": {
+        "name": "Factorial Design Analysis",
+        "category": "Design & Analysis",
+        "group": "Quality & SPC",
+        "kind": "dataset",
+        "spec": {
+            "roles": [
+                {"name": "response", "label": "Response", "kind": "variable",
+                 "numeric": True, "required": True},
+                {"name": "factors", "label": "Factor columns (2+)",
+                 "kind": "variables", "numeric": True, "required": True,
+                 "min": 2},
+            ],
+            "levels": [],
+            "options": [
+                {"name": "order", "label": "Model", "kind": "select",
+                 "default": "two_way",
+                 "options": [
+                     {"value": "main", "label": "Main effects"},
+                     {"value": "two_way", "label": "Main + 2-way interactions"},
+                     {"value": "quadratic", "label": "Quadratic"},
+                 ]},
+                dict(ALPHA_OPT),
+            ],
+        },
+        "run": quality_factorial,
+    },
+    "quality_rsm": {
+        "name": "Response Surface Analysis",
+        "category": "Design & Analysis",
+        "group": "Quality & SPC",
+        "kind": "dataset",
+        "spec": {
+            "roles": [
+                {"name": "response", "label": "Response", "kind": "variable",
+                 "numeric": True, "required": True},
+                {"name": "factors", "label": "Factor columns (2–3)",
+                 "kind": "variables", "numeric": True, "required": True,
+                 "min": 2},
+            ],
+            "levels": [],
+            "options": [dict(ALPHA_OPT)],
+        },
+        "run": quality_rsm,
+    },
+    # ── Quality & SPC: defect analysis ───────────────────────────────
+    "quality_pareto": {
+        "name": "Pareto Chart",
+        "category": "Defect Analysis",
+        "group": "Quality & SPC",
+        "kind": "dataset",
+        "spec": {
+            "roles": [dict(CAT_ROLE),
+                      {"name": "weight", "label": "Weight / count (optional)",
+                       "kind": "variable", "numeric": True, "required": False}],
+            "levels": [],
+            "options": [],
+        },
+        "run": quality_pareto,
     },
 
     "factor_analysis": {

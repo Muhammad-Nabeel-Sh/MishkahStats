@@ -1,6 +1,6 @@
 # Missing Tests & Features — Implementation Roadmap
 
-> **Status as of 2026-10-09: largely superseded.** The app now ships **227
+> **Status as of 2026-10-09: largely superseded.** The app now ships **245
 > analyses** (182 Python + 45 R-backed), with full data-preparation, explore, and
 > diagnostics coverage, mixed models, psychometrics/SEM/IRT, causal inference,
 > meta-analysis, reporting, and a **Trial Design** page (R7: group-sequential,
@@ -25,7 +25,7 @@ This document lists everything that is *not yet implemented*, in detail, for fut
 |---|---|---|
 | A1 | Diagnostics suite | ✅ Done (normality/homogeneity/residuals/outliers/collinearity/influence/sphericity/time-series) |
 | A2 | Factor Analysis | ✅ Done (`factor_analysis` + R5 CFA/SEM/growth/reliability/IRT) |
-| A3 | Control Charts (X̄-R, Cp/Cpk, Shewhart) | ⏳ **Open** |
+| A3 | Control Charts (X̄-R, Cp/Cpk, Shewhart) | ✅ Done — **Quality & SPC** group (X̄-R/S, I-MR, p/np/c/u, EWMA, CUSUM + WE/Nelson rules), process capability (Cp/Cpk/Pp/Ppk, Box-Cox/percentile), Gage R&R, Pareto, and a **Design of Experiments** page |
 | A4 | Power Calculator | ✅ Done (34 calculators) |
 | A5 | Graph Explorer / Builder / Tabulation / Distributions | ✅ Done |
 | A6 | Study Designs, step-by-step, summary input, Glossary | ✅ Done |
@@ -78,7 +78,7 @@ becomes a registry entry with a numeric-variable role.
 - KMO measure of sampling adequacy, Bartlett's test of sphericity
 - Cronbach's alpha with item-total statistics and α-if-deleted
 
-### A3. Control Charts (`features/control_charts.py`) — ⏳ Open
+### A3. Control Charts (`features/control_charts.py`) — ✅ Done
 
 - X̄-R (means and ranges) charts with control limits
 - Process capability: Cp, Cpk, Pp, Ppk

@@ -5,7 +5,7 @@
 > survival, diagnostic, agreement), the specialty modules (factor analysis,
 > distributions, graph explorer/builder, tabulation, diagnostics, study designs,
 > finder, glossary) and the Excel-style data editor shipped; the registry now
-> holds **227 analyses** (182 Python + 45 R-backed). The legacy Streamlit
+> holds **245 analyses** (182 Python + 45 R-backed). The legacy Streamlit
 > fallback is retired. **Remaining work** is Phase 6 (packaging, signing,
 > auto-update) plus a few deferred polish items (true syntax replay, grid paging
 > beyond the loaded windows, merge/multi-sheet UI) — sequenced **after Phase R7

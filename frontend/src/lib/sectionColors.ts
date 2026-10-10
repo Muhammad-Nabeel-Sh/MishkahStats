@@ -36,6 +36,7 @@ const ACCENTS: Record<string, { accent: string; tag: string }> = {
   "Causal Inference": { accent: "#db2777", tag: "pink" },
   "Dimension Reduction": { accent: "#0ea5e9", tag: "sky" },
   "Advanced / Specialized": { accent: "#6366f1", tag: "indigo" },
+  "Quality & SPC": { accent: "#84cc16", tag: "lime" },
 };
 
 export const SECTION_COLORS: Record<string, SectionColor> = Object.fromEntries(
@@ -93,6 +94,7 @@ export const STEP_NUM: Record<string, number> = {
   Reporting: 12,
   "Dimension Reduction": 13,
   "Advanced / Specialized": 14,
+  "Quality & SPC": 15,
 };
 
 // Catalog card ordering — same stage order as the workflow.
@@ -111,6 +113,7 @@ export const CARD_ORDER: Record<string, number> = {
   Reporting: 12,
   "Dimension Reduction": 13,
   "Advanced / Specialized": 14,
+  "Quality & SPC": 15,
   "One-sample": 41,
   "Two-sample (Independent)": 42,
   "Two-sample (Dependent/Paired)": 43,

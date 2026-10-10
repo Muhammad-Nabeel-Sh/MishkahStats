@@ -3,14 +3,14 @@
 > **Status as of 2026-10-09:** This audit predates the R-integration phases
 > (R1–R7). Several "strategic gaps" it lists are now **closed**: meta-analysis
 > computation, mixed-effects/GEE, SEM/CFA/IRT, causal inference, reporting/DOCX
-> export, and clinical ROC/prediction. The registry is now **227** analyses
+> export, and clinical ROC/prediction. The registry is now **245** analyses
 > (182 Python + 45 R-backed). See the [Resolution log](#resolution-log-2026-10-09)
 > for the corrected status; the body below is retained as the original
 > competitive snapshot.
 
 **Scope.** A feature-by-feature audit of this desktop application ("the app") against
 seven widely used statistical packages. It is grounded in the app's own registry
-(`engine/analyzer.py`, 227 registered analyses: 182 Python + 45 R-backed), graph catalogs
+(`engine/analyzer.py`, 245 registered analyses: 182 Python + 45 R-backed), graph catalogs
 (`engine/graphs/`, 76 teaching graphs; `engine/graph_builder.py`, 37 chart types),
 calculators (`engine/calculators/power.py`, 34 types), distributions
 (`engine/distributions.py`, 26), the data engine (`engine/datasets.py`, DuckDB),
@@ -41,9 +41,10 @@ runtime (see `docs/R_INTEGRATION_ROADMAP.md` and `docs/META_ANALYSIS_PLAN.md`).
 | "No scripting/automation" | ⏳ Still open (P0 #6) |
 | "No Bayesian inference" | ⏳ Still open (P1 #7) |
 | "No adaptive / group-sequential trial design" | ✅ Done (R7 — Trial Design page: gsDesign, pmsampsize, WebPower) |
+| "No quality/industrial toolkit (control charts, DOE, MSA)" | ✅ Done — **Quality & SPC** group (SPC charts, capability, Gage R&R, Pareto) + a **Design of Experiments** page |
 | "No quality/DOE; no curve fitting; no time-series forecasting" | ⏳ Still open (P1 #9–#11) |
 
-**Current registry:** **227** analyses across the Python + R families (182 Python +
+**Current registry:** **245** analyses across the Python + R families (182 Python +
 45 R-backed); the R-backed families add Mixed Models, Psychometrics, Causal
 Inference, Reporting, Clinical Prediction and advanced Survival. The
 **Meta-Analysis** section lives in its own tab (not the Catalog/Finder).
@@ -55,7 +56,7 @@ Inference, Reporting, Clinical Prediction and advanced Survival. The
 The app is a **free, open, cross-platform desktop statistics workbench** built on
 Tauri 2 + Svelte 5 + Python/FastAPI + DuckDB. Its distinguishing bets are:
 
-1. **Breadth of classical & clinical statistics in one place** — 227 registered
+1. **Breadth of classical & clinical statistics in one place** — 245 registered
    analyses spanning means, proportions, nonparametrics, categorical/exact tests,
    regression, multivariate, survival, agreement, diagnostics, and epidemiology.
 2. **Teaching-first output** — every analysis emits an **engine-authored step-by-step
@@ -78,8 +79,8 @@ Its principal **strategic gaps** versus the incumbents are (✅/⏳ = status as 
 - **No Bayesian inference** ⏳ Open (JASP/jamovi/Julia/Turing lead decisively here).
 - ~~**No mixed-effects / multilevel / GEE, no SEM**~~ ✅ **Closed** — R4/R4.5 (lme4/
   glmmTMB/geepack/mmrm) and R5 (lavaan: CFA/SEM/growth) ship today.
-- **No quality/industrial toolkit** ⏳ Open — DOE, control charts, process capability, MSA
-  (Minitab's moat).
+- ~~**No quality/industrial toolkit**~~ ✅ **Closed** — SPC control charts,
+  process capability, Gage R&R, Pareto, and a Design of Experiments page.
 - **No nonlinear curve fitting / dose-response** ⏳ Open (Prism's moat).
 - ~~**No meta-analysis computation**~~ ✅ **Closed** — `metafor`/`meta` pooling,
   heterogeneity, bias and sensitivity in the Meta-Analysis tab.
@@ -93,7 +94,7 @@ Its principal **strategic gaps** versus the incumbents are (✅/⏳ = status as 
 
 | Dimension | What ships today | Evidence |
 |---|---|---|
-| Registered analyses | **227** (182 Python + 45 R-backed) across 24 categories | `comp/registry` via `/api/tests` |
+| Registered analyses | **245** (182 Python + 45 R-backed) across 24 categories | `comp/registry` via `/api/tests` |
 | Data engine | DuckDB (SQL console, transforms, checkpoints/rollback) | `engine/datasets.py` |
 | Import | CSV (auto-sniff), Excel `.xlsx`, SPSS `.sav` (pyreadstat) | `datasets.import_file` |
 | Export | Figures (PNG/JPEG/SVG/HTML/CSV + Python code); grid CSV via Perspective | `FigureBlock.svelte`; gap: no dataset/report export |
@@ -436,7 +437,7 @@ Effort: S (≤1 week) · M (2–4 weeks) · L (1–3 months).
 | 7 | **Bayesian analyses** (t, ANOVA, regression, correlation; priors, Bayes factors) | JASP/jamovi/Julia | L | ⏳ Open |
 | 8 | **Mixed-effects / multilevel models & GEE** | SPSS/jamovi GAMLj/JASP/Julia | L | ✅ Done (R4/R4.5, 11 analyses) |
 | 9 | **Curve fitting / nonlinear regression** (dose-response, 4PL/5PL, global fit, Ki) | Prism | L | ⏳ Open |
-| 10 | **Quality & DOE** (control charts, Cp/Cpk, MSA/Gage R&R, factorial/RSM) | Minitab | L | ⏳ Open |
+| 10 | **Quality & DOE** (control charts, Cp/Cpk, MSA/Gage R&R, factorial/RSM) | Minitab | L | ✅ Done (SPC + capability + Gage R&R + DOE design/analysis) |
 | 11 | **Time-series forecasting** (ARIMA/SARIMA, ES, seasonal decomposition) | Minitab/SPSS | M–L | ⏳ Open |
 | 12 | **Categorical exact extensions** (Cochran-Armitage, Breslow-Day, Fisher-Freeman-Halton, Bowker, exact McNemar) | SPSS/MedCalc | M | ⏳ Open |
 | 13 | **Extended regression** (ridge/lasso/elastic-net, robust/quantile, beta/Tobit/zero-inflated) | SPSS/R/Julia | L | ◐ Partial (penalized Cox via R) |
@@ -467,7 +468,7 @@ Effort: S (≤1 week) · M (2–4 weeks) · L (1–3 months).
 3. **Win the clinical niche** by shipping P0 #1–#3 (meta-analysis, ROC comparison,
    method comparison) — this is where a free tool with the app's clinical breadth can
    displace paid seats.
-4. **Close the multivariate credibility gap** (P0 #4) so the "227 analyses" claim
+4. **Close the multivariate credibility gap** (P0 #4) so the "245 analyses" claim
    is uniformly deep.
 5. **Treat Bayesian + mixed models as the next frontier** (P1 #7–#8) — these are the
    most common reasons users cite for choosing JASP/jamovi/SPSS/Julia over a desktop
@@ -606,7 +607,7 @@ needs it:
 | Dimension Reduction / Factor / Multivariate | 3 | PCA, factor analysis, discriminant analysis |
 | Other / Trend-TS | 2 | runs test, Mann-Kendall |
 
-**Total: 227 registered analyses** (plus ~30 epidemiology endpoints and, separately,
+**Total: 245 registered analyses** (plus ~30 epidemiology endpoints and, separately,
 76 teaching graphs, 37 chart types, 34 power calculators, 26 distributions).
 
 ---

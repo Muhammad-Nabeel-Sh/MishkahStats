@@ -8,19 +8,42 @@
       "label": "BCG Vaccine Meta-Analysis (13 trials)",
       "description": "Tuberculosis vaccine efficacy trials (2x2 tables) with latitude and allocation method; ideal for pooling, heterogeneity, subgroup and meta-regression.",
       "domain": "Meta-analysis",
-      "tags": ["meta-analysis", "binary", "heterogeneity", "meta-regression"],
+      "tags": [
+        "meta-analysis",
+        "binary",
+        "heterogeneity",
+        "meta-regression"
+      ],
       "source": "Colditz et al. 1994 (metadat::dat.bcg)",
       "source_url": "https://wviechtb.github.io/metadat/reference/dat.bcg.html",
       "license": "GPL-2/3 (metadat)",
       "citation": "Colditz GA, Brewer TF, Berkey CS, et al. JAMA. 1994;271(9):698-702.",
       "recommended_for": [],
       "variables": {
-        "ai": {"label": "TB positive (vaccinated)", "measure": "scale"},
-        "bi": {"label": "TB negative (vaccinated)", "measure": "scale"},
-        "ci": {"label": "TB positive (control)", "measure": "scale"},
-        "di": {"label": "TB negative (control)", "measure": "scale"},
-        "latitude": {"label": "Absolute latitude", "measure": "scale"},
-        "allocation": {"label": "Allocation method", "measure": "nominal"}
+        "ai": {
+          "label": "TB positive (vaccinated)",
+          "measure": "scale"
+        },
+        "bi": {
+          "label": "TB negative (vaccinated)",
+          "measure": "scale"
+        },
+        "ci": {
+          "label": "TB positive (control)",
+          "measure": "scale"
+        },
+        "di": {
+          "label": "TB negative (control)",
+          "measure": "scale"
+        },
+        "latitude": {
+          "label": "Absolute latitude",
+          "measure": "scale"
+        },
+        "allocation": {
+          "label": "Allocation method",
+          "measure": "nominal"
+        }
       }
     },
     {
@@ -29,7 +52,11 @@
       "label": "Beta-Blockers Meta-Analysis (21 trials)",
       "description": "Beta-blocker trials after myocardial infarction (events/totals per arm).",
       "domain": "Meta-analysis",
-      "tags": ["meta-analysis", "binary", "cardiology"],
+      "tags": [
+        "meta-analysis",
+        "binary",
+        "cardiology"
+      ],
       "source": "Yusuf et al. 1985 (metadat::dat.yusuf1985)",
       "source_url": "https://wviechtb.github.io/metadat/",
       "license": "GPL-2/3 (metadat)",
@@ -42,18 +69,43 @@
       "label": "NCCTG Lung Cancer Survival",
       "description": "Advanced lung cancer trial with survival time, status and clinical covariates; survival curves, Cox models and diagnostics.",
       "domain": "Survival",
-      "tags": ["survival", "cox", "time-to-event", "clinical"],
+      "tags": [
+        "survival",
+        "cox",
+        "time-to-event",
+        "clinical"
+      ],
       "source": "survival::lung",
       "source_url": "https://cran.r-project.org/package=survival",
       "license": "GPL-2/3 (survival)",
       "citation": "Loprinzi CL, et al. J Clin Oncol. 1994;12(3):601-607.",
-      "recommended_for": ["r_cox_assumptions", "r_cox_time_varying", "r_aft", "r_tdroc"],
+      "recommended_for": [
+        "r_cox_assumptions",
+        "r_cox_time_varying",
+        "r_aft",
+        "r_tdroc"
+      ],
       "variables": {
-        "time": {"label": "Survival time (days)", "measure": "scale"},
-        "status": {"label": "Event status (1=censored,2=dead)", "measure": "nominal"},
-        "age": {"label": "Age (years)", "measure": "scale"},
-        "sex": {"label": "Sex (1=male,2=female)", "measure": "nominal"},
-        "ph.ecog": {"label": "ECOG performance score", "measure": "ordinal"}
+        "time": {
+          "label": "Survival time (days)",
+          "measure": "scale"
+        },
+        "status": {
+          "label": "Event status (1=censored,2=dead)",
+          "measure": "nominal"
+        },
+        "age": {
+          "label": "Age (years)",
+          "measure": "scale"
+        },
+        "sex": {
+          "label": "Sex (1=male,2=female)",
+          "measure": "nominal"
+        },
+        "ph.ecog": {
+          "label": "ECOG performance score",
+          "measure": "ordinal"
+        }
       }
     },
     {
@@ -62,12 +114,20 @@
       "label": "Veterans' Lung Cancer Trial",
       "description": "Randomized trial of two treatments for lung cancer; survival time, cell type and performance status.",
       "domain": "Survival",
-      "tags": ["survival", "rct", "time-to-event"],
+      "tags": [
+        "survival",
+        "rct",
+        "time-to-event"
+      ],
       "source": "survival::veteran",
       "source_url": "https://cran.r-project.org/package=survival",
       "license": "GPL-2/3 (survival)",
       "citation": "Kalbfleisch JD, Prentice RL. The Statistical Analysis of Failure Time Data. Wiley; 1980.",
-      "recommended_for": ["r_cox_frailty", "r_rmst", "r_survival_curves"]
+      "recommended_for": [
+        "r_cox_frailty",
+        "r_rmst",
+        "r_survival_curves"
+      ]
     },
     {
       "id": "pbc",
@@ -75,12 +135,19 @@
       "label": "Primary Biliary Cirrhosis (competing risks)",
       "description": "Mayo Clinic PBC trial with competing events (death vs transplant); Fine-Gray and cause-specific models.",
       "domain": "Survival",
-      "tags": ["survival", "competing-risks", "clinical"],
+      "tags": [
+        "survival",
+        "competing-risks",
+        "clinical"
+      ],
       "source": "survival::pbc",
       "source_url": "https://cran.r-project.org/package=survival",
       "license": "GPL-2/3 (survival)",
       "citation": "Fleming TR, Harrington DP. Counting Processes and Survival Analysis. Wiley; 1991.",
-      "recommended_for": ["r_finegray", "r_cause_specific"]
+      "recommended_for": [
+        "r_finegray",
+        "r_cause_specific"
+      ]
     },
     {
       "id": "gbsg",
@@ -88,12 +155,22 @@
       "label": "German Breast Cancer Study Group",
       "description": "Node-positive breast cancer trial; risk prediction, calibration, decision curves and penalized Cox models.",
       "domain": "Clinical prediction",
-      "tags": ["survival", "prediction", "oncology"],
+      "tags": [
+        "survival",
+        "prediction",
+        "oncology"
+      ],
       "source": "survival::gbsg",
       "source_url": "https://cran.r-project.org/package=survival",
       "license": "GPL-2/3 (survival)",
       "citation": "Schumacher M, et al. J Clin Oncol. 1994;12(10):2086-2093.",
-      "recommended_for": ["r_prediction_validate", "r_penalized_cox", "r_decision_curve", "r_prediction_calibration", "r_roc_compare"]
+      "recommended_for": [
+        "r_prediction_validate",
+        "r_penalized_cox",
+        "r_decision_curve",
+        "r_prediction_calibration",
+        "r_roc_compare"
+      ]
     },
     {
       "id": "lalonde",
@@ -101,22 +178,57 @@
       "label": "LaLonde Job Training (causal inference)",
       "description": "Classic observational study of a job-training program; propensity-score matching, weighting and doubly-robust estimation.",
       "domain": "Causal inference",
-      "tags": ["causal", "observational", "propensity-score"],
+      "tags": [
+        "causal",
+        "observational",
+        "propensity-score"
+      ],
       "source": "MatchIt::lalonde (LaLonde 1986)",
       "source_url": "https://cran.r-project.org/package=MatchIt",
       "license": "Public-domain redistributed (MatchIt)",
       "citation": "LaLonde RJ. Am Econ Rev. 1986;76(4):604-620.",
-      "recommended_for": ["r_ps_match", "r_ps_weight", "r_aipw"],
+      "recommended_for": [
+        "r_ps_match",
+        "r_ps_weight",
+        "r_aipw"
+      ],
       "variables": {
-        "treat": {"label": "Treatment (job training)", "measure": "nominal"},
-        "age": {"label": "Age", "measure": "scale"},
-        "educ": {"label": "Years of education", "measure": "scale"},
-        "race": {"label": "Race", "measure": "nominal"},
-        "married": {"label": "Married", "measure": "nominal"},
-        "nodegree": {"label": "No high-school degree", "measure": "nominal"},
-        "re74": {"label": "Earnings 1974", "measure": "scale"},
-        "re75": {"label": "Earnings 1975", "measure": "scale"},
-        "re78": {"label": "Earnings 1978 (outcome)", "measure": "scale"}
+        "treat": {
+          "label": "Treatment (job training)",
+          "measure": "nominal"
+        },
+        "age": {
+          "label": "Age",
+          "measure": "scale"
+        },
+        "educ": {
+          "label": "Years of education",
+          "measure": "scale"
+        },
+        "race": {
+          "label": "Race",
+          "measure": "nominal"
+        },
+        "married": {
+          "label": "Married",
+          "measure": "nominal"
+        },
+        "nodegree": {
+          "label": "No high-school degree",
+          "measure": "nominal"
+        },
+        "re74": {
+          "label": "Earnings 1974",
+          "measure": "scale"
+        },
+        "re75": {
+          "label": "Earnings 1975",
+          "measure": "scale"
+        },
+        "re78": {
+          "label": "Earnings 1978 (outcome)",
+          "measure": "scale"
+        }
       }
     },
     {
@@ -125,12 +237,24 @@
       "label": "UCI Heart Disease (Cleveland)",
       "description": "Coronary artery disease diagnosis data; logistic regression, ROC/AUC, calibration and cross-tabulation.",
       "domain": "General / prediction",
-      "tags": ["prediction", "logistic", "roc", "cardiology"],
+      "tags": [
+        "prediction",
+        "logistic",
+        "roc",
+        "cardiology"
+      ],
       "source": "UCI ML Repository (Cleveland)",
       "source_url": "https://archive.ics.uci.edu/dataset/45/heart+disease",
       "license": "CC BY 4.0",
       "citation": "Detrano R, et al. Am J Cardiol. 1989;64(5):304-310.",
-      "recommended_for": ["r_prediction_calibration", "r_decision_curve", "r_roc_compare", "logistic_regression", "roc_curve", "chi_square_independence"]
+      "recommended_for": [
+        "r_prediction_calibration",
+        "r_decision_curve",
+        "r_roc_compare",
+        "logistic_regression",
+        "roc_curve",
+        "chi_square_independence"
+      ]
     },
     {
       "id": "breast_cancer",
@@ -138,12 +262,20 @@
       "label": "UCI Breast Cancer Wisconsin",
       "description": "Nuclear features of breast masses with benign/malignant class; classification and diagnostic accuracy.",
       "domain": "General / diagnostics",
-      "tags": ["diagnostics", "classification", "roc"],
+      "tags": [
+        "diagnostics",
+        "classification",
+        "roc"
+      ],
       "source": "UCI ML Repository (Wisconsin)",
       "source_url": "https://archive.ics.uci.edu/dataset/17/breast+cancer+wisconsin+diagnostic",
       "license": "CC BY 4.0",
       "citation": "Street WN, Wolberg WH, Mangasarian OL. Proc SPIE. 1993;1905:861-870.",
-      "recommended_for": ["sensitivity_specificity", "roc_curve", "tab_diagnostic_accuracy"]
+      "recommended_for": [
+        "sensitivity_specificity",
+        "roc_curve",
+        "tab_diagnostic_accuracy"
+      ]
     },
     {
       "id": "pima_diabetes",
@@ -151,12 +283,20 @@
       "label": "Pima Indians Diabetes",
       "description": "Diabetes onset with clinical/lifestyle predictors; logistic regression, ROC and multivariable modeling.",
       "domain": "General",
-      "tags": ["logistic", "regression", "classification"],
+      "tags": [
+        "logistic",
+        "regression",
+        "classification"
+      ],
       "source": "UCI ML Repository (Pima)",
       "source_url": "https://archive.ics.uci.edu/dataset/34/diabetes",
       "license": "CC BY 4.0",
       "citation": "Smith JW, et al. Proc Annu Symp Comput Appl Med Care. 1988:261-265.",
-      "recommended_for": ["logistic_regression", "multiple_linear_regression", "roc_curve"]
+      "recommended_for": [
+        "logistic_regression",
+        "multiple_linear_regression",
+        "roc_curve"
+      ]
     },
     {
       "id": "sleepstudy",
@@ -164,16 +304,35 @@
       "label": "Sleep Deprivation (reaction time)",
       "description": "Reaction times over 10 days for 18 subjects; linear mixed models, random slopes, EMMs and diagnostics.",
       "domain": "Mixed models",
-      "tags": ["mixed-models", "longitudinal", "repeated-measures"],
+      "tags": [
+        "mixed-models",
+        "longitudinal",
+        "repeated-measures"
+      ],
       "source": "lme4::sleepstudy",
       "source_url": "https://cran.r-project.org/package=lme4",
       "license": "GPL-2/3 (lme4)",
       "citation": "Belenky G, et al. J Sleep Res. 2003;12(1):1-12.",
-      "recommended_for": ["r_linear_mixed", "r_emmeans_compare", "r_mixed_slopes", "r_mixed_diagnostics", "r_mixed_influence"],
+      "recommended_for": [
+        "r_linear_mixed",
+        "r_emmeans_compare",
+        "r_mixed_slopes",
+        "r_mixed_diagnostics",
+        "r_mixed_influence"
+      ],
       "variables": {
-        "Reaction": {"label": "Reaction time (ms)", "measure": "scale"},
-        "Days": {"label": "Days of sleep deprivation", "measure": "scale"},
-        "Subject": {"label": "Subject id", "measure": "nominal"}
+        "Reaction": {
+          "label": "Reaction time (ms)",
+          "measure": "scale"
+        },
+        "Days": {
+          "label": "Days of sleep deprivation",
+          "measure": "scale"
+        },
+        "Subject": {
+          "label": "Subject id",
+          "measure": "nominal"
+        }
       }
     },
     {
@@ -182,12 +341,19 @@
       "label": "Orthodont Growth",
       "description": "Distance between pituitary and pterygomaxillary fissure over age for 27 children; growth-curve mixed models.",
       "domain": "Mixed models",
-      "tags": ["mixed-models", "growth", "longitudinal"],
+      "tags": [
+        "mixed-models",
+        "growth",
+        "longitudinal"
+      ],
       "source": "nlme::Orthodont",
       "source_url": "https://cran.r-project.org/package=nlme",
       "license": "GPL-2/3 (nlme)",
       "citation": "Pinheiro JC, Bates DM. Mixed-Effects Models in S and S-PLUS. Springer; 2000.",
-      "recommended_for": ["r_linear_mixed", "r_growth"]
+      "recommended_for": [
+        "r_linear_mixed",
+        "r_growth"
+      ]
     },
     {
       "id": "dietox",
@@ -195,12 +361,18 @@
       "label": "Pig Growth (GEE / repeated measures)",
       "description": "Repeated weight measurements of pigs across diets; GEE and marginal models.",
       "domain": "Mixed models",
-      "tags": ["gee", "longitudinal", "repeated-measures"],
+      "tags": [
+        "gee",
+        "longitudinal",
+        "repeated-measures"
+      ],
       "source": "geepack::dietox",
       "source_url": "https://cran.r-project.org/package=geepack",
       "license": "GPL-2/3 (geepack)",
       "citation": "Lauridsen C, et al. (geepack documentation).",
-      "recommended_for": ["r_gee"]
+      "recommended_for": [
+        "r_gee"
+      ]
     },
     {
       "id": "nhanes",
@@ -208,12 +380,19 @@
       "label": "NHANES subset (with missing values)",
       "description": "A small NHANES extract with missing BMI, hypothyroidism and cholesterol; missing-data patterns and multiple imputation.",
       "domain": "Missing data",
-      "tags": ["missing-data", "imputation", "survey"],
+      "tags": [
+        "missing-data",
+        "imputation",
+        "survey"
+      ],
       "source": "mice::nhanes (US CDC NHANES)",
       "source_url": "https://cran.r-project.org/package=mice",
       "license": "Public domain (US CDC NHANES)",
       "citation": "US National Health and Nutrition Examination Survey (NHANES).",
-      "recommended_for": ["r_missing_patterns", "r_multiple_imputation"]
+      "recommended_for": [
+        "r_missing_patterns",
+        "r_multiple_imputation"
+      ]
     },
     {
       "id": "holzinger_swineford",
@@ -221,23 +400,64 @@
       "label": "Holzinger-Swineford (mental ability, 9 tests)",
       "description": "Classic 1939 mental-ability data (x1-x9) across two schools; factor analysis, CFA/SEM, reliability.",
       "domain": "Psychometrics",
-      "tags": ["psychometrics", "factor-analysis", "sem", "cfa"],
+      "tags": [
+        "psychometrics",
+        "factor-analysis",
+        "sem",
+        "cfa"
+      ],
       "source": "lavaan::HolzingerSwineford1939",
       "source_url": "https://lavaan.ugent.be/",
       "license": "Public classic (1939)",
       "citation": "Holzinger KJ, Swineford F. Supplementary Educational Monographs. 1939;48.",
-      "recommended_for": ["r_efa", "r_cfa", "r_sem", "r_reliability", "r_item_analysis"],
+      "recommended_for": [
+        "r_efa",
+        "r_cfa",
+        "r_sem",
+        "r_reliability",
+        "r_item_analysis"
+      ],
       "variables": {
-        "x1": {"label": "Visual perception", "measure": "scale"},
-        "x2": {"label": "Cubes", "measure": "scale"},
-        "x3": {"label": "Lozenges", "measure": "scale"},
-        "x4": {"label": "Paragraph comprehension", "measure": "scale"},
-        "x5": {"label": "Sentence completion", "measure": "scale"},
-        "x6": {"label": "Word meaning", "measure": "scale"},
-        "x7": {"label": "Speeded addition", "measure": "scale"},
-        "x8": {"label": "Speeded counting of dots", "measure": "scale"},
-        "x9": {"label": "Speeded discrimination", "measure": "scale"},
-        "school": {"label": "School", "measure": "nominal"}
+        "x1": {
+          "label": "Visual perception",
+          "measure": "scale"
+        },
+        "x2": {
+          "label": "Cubes",
+          "measure": "scale"
+        },
+        "x3": {
+          "label": "Lozenges",
+          "measure": "scale"
+        },
+        "x4": {
+          "label": "Paragraph comprehension",
+          "measure": "scale"
+        },
+        "x5": {
+          "label": "Sentence completion",
+          "measure": "scale"
+        },
+        "x6": {
+          "label": "Word meaning",
+          "measure": "scale"
+        },
+        "x7": {
+          "label": "Speeded addition",
+          "measure": "scale"
+        },
+        "x8": {
+          "label": "Speeded counting of dots",
+          "measure": "scale"
+        },
+        "x9": {
+          "label": "Speeded discrimination",
+          "measure": "scale"
+        },
+        "school": {
+          "label": "School",
+          "measure": "nominal"
+        }
       }
     },
     {
@@ -246,12 +466,20 @@
       "label": "Big Five Personality (25 items)",
       "description": "Five personality dimensions measured by 25 Likert items; EFA, reliability and item analysis.",
       "domain": "Psychometrics",
-      "tags": ["psychometrics", "reliability", "factor-analysis"],
+      "tags": [
+        "psychometrics",
+        "reliability",
+        "factor-analysis"
+      ],
       "source": "Bundled example",
       "source_url": "",
       "license": "Bundled teaching example",
       "citation": "",
-      "recommended_for": ["r_efa", "r_reliability", "r_item_analysis"]
+      "recommended_for": [
+        "r_efa",
+        "r_reliability",
+        "r_item_analysis"
+      ]
     },
     {
       "id": "lsat6",
@@ -259,12 +487,18 @@
       "label": "LSAT Section 6 (5 dichotomous items)",
       "description": "Classic dichotomous item-response data (1000 respondents); IRT Rasch/2PL/GRM.",
       "domain": "Psychometrics",
-      "tags": ["psychometrics", "irt", "dichotomous"],
+      "tags": [
+        "psychometrics",
+        "irt",
+        "dichotomous"
+      ],
       "source": "mirt::LSAT6 (Thurstone)",
       "source_url": "https://cran.r-project.org/package=mirt",
       "license": "Public classic (Thurstone, 1932)",
       "citation": "Thurstone LL. The reliability and validity of tests. Edwards Brothers; 1932.",
-      "recommended_for": ["r_irt"]
+      "recommended_for": [
+        "r_irt"
+      ]
     },
     {
       "id": "iris",
@@ -272,12 +506,20 @@
       "label": "Iris (Fisher, 1936)",
       "description": "Classic multivariate dataset; descriptives, ANOVA, discriminant analysis and clustering.",
       "domain": "Teaching / general",
-      "tags": ["teaching", "classification", "multivariate"],
+      "tags": [
+        "teaching",
+        "classification",
+        "multivariate"
+      ],
       "source": "R datasets::iris",
       "source_url": "https://stat.ethz.ch/R-manual/R-devel/library/datasets/html/iris.html",
       "license": "Public domain",
       "citation": "Fisher RA. Ann Eugen. 1936;7(2):179-188.",
-      "recommended_for": ["one_way_anova", "discriminant_analysis", "hierarchical_clustering"]
+      "recommended_for": [
+        "one_way_anova",
+        "discriminant_analysis",
+        "hierarchical_clustering"
+      ]
     },
     {
       "id": "mtcars",
@@ -285,12 +527,18 @@
       "label": "Motor Trend Car Road Tests",
       "description": "Classic regression dataset; multiple linear regression and correlation.",
       "domain": "Teaching / general",
-      "tags": ["teaching", "regression"],
+      "tags": [
+        "teaching",
+        "regression"
+      ],
       "source": "R datasets::mtcars",
       "source_url": "https://stat.ethz.ch/R-manual/R-devel/library/datasets/html/mtcars.html",
       "license": "Public domain",
       "citation": "Henderson HV, Velleman PF. Biometrics. 1981;37(2):391-411.",
-      "recommended_for": ["multiple_linear_regression", "pearson_correlation"]
+      "recommended_for": [
+        "multiple_linear_regression",
+        "pearson_correlation"
+      ]
     },
     {
       "id": "us_arrests",
@@ -298,12 +546,19 @@
       "label": "US Arrests by State",
       "description": "Violent crime rates by US state; correlation, PCA and clustering.",
       "domain": "Teaching / general",
-      "tags": ["teaching", "pca", "correlation"],
+      "tags": [
+        "teaching",
+        "pca",
+        "correlation"
+      ],
       "source": "R datasets::USArrests",
       "source_url": "https://stat.ethz.ch/R-manual/R-devel/library/datasets/html/USArrests.html",
       "license": "Public domain",
       "citation": "McNeil DR. Interactive Data Analysis. Wiley; 1977.",
-      "recommended_for": ["pca", "pearson_correlation"]
+      "recommended_for": [
+        "pca",
+        "pearson_correlation"
+      ]
     },
     {
       "id": "mmrm_trial",
@@ -311,12 +566,20 @@
       "label": "Repeated-Measures Trial (synthetic)",
       "description": "Longitudinal trial with drop-out; MMRM, mixed models and multiple imputation.",
       "domain": "Mixed models",
-      "tags": ["mixed-models", "mmrm", "longitudinal", "synthetic"],
+      "tags": [
+        "mixed-models",
+        "mmrm",
+        "longitudinal",
+        "synthetic"
+      ],
       "source": "Generated in engine/datasets.py",
       "source_url": "",
       "license": "Generated (no restrictions)",
       "citation": "",
-      "recommended_for": ["r_mmrm", "r_glmm"]
+      "recommended_for": [
+        "r_mmrm",
+        "r_glmm"
+      ]
     },
     {
       "id": "competing_risks",
@@ -324,12 +587,19 @@
       "label": "Competing Risks (synthetic)",
       "description": "Time-to-event data with an event of interest and a competing event; Fine-Gray and cause-specific models.",
       "domain": "Survival",
-      "tags": ["survival", "competing-risks", "synthetic"],
+      "tags": [
+        "survival",
+        "competing-risks",
+        "synthetic"
+      ],
       "source": "Generated in engine/datasets.py",
       "source_url": "",
       "license": "Generated (no restrictions)",
       "citation": "",
-      "recommended_for": ["r_finegray", "r_cause_specific"]
+      "recommended_for": [
+        "r_finegray",
+        "r_cause_specific"
+      ]
     },
     {
       "id": "dif_items",
@@ -337,12 +607,18 @@
       "label": "DIF Item Responses (synthetic)",
       "description": "Six dichotomous items with one item showing differential functioning by group; DIF detection.",
       "domain": "Psychometrics",
-      "tags": ["psychometrics", "dif", "synthetic"],
+      "tags": [
+        "psychometrics",
+        "dif",
+        "synthetic"
+      ],
       "source": "Generated in engine/datasets.py",
       "source_url": "",
       "license": "Generated (no restrictions)",
       "citation": "",
-      "recommended_for": ["r_dif"]
+      "recommended_for": [
+        "r_dif"
+      ]
     },
     {
       "id": "clinical_example",
@@ -350,15 +626,27 @@
       "label": "Clinical Example (synthetic)",
       "description": "Deterministic synthetic clinical dataset covering groups, outcomes, markers and time-to-event; the default teaching example for tabulation, exploration and comparison tests.",
       "domain": "General",
-      "tags": ["teaching", "tabulation", "comparison", "synthetic"],
+      "tags": [
+        "teaching",
+        "tabulation",
+        "comparison",
+        "synthetic"
+      ],
       "source": "Generated in engine/datasets.py",
       "source_url": "",
       "license": "Generated (no restrictions)",
       "citation": "",
       "recommended_for": [
-        "explore_summary", "explore_frequencies", "explore_crosstab",
-        "independent_ttest", "one_way_anova", "chi_square_independence",
-        "pearson_correlation", "logistic_regression", "roc_curve", "tab_frequency"
+        "explore_summary",
+        "explore_frequencies",
+        "explore_crosstab",
+        "independent_ttest",
+        "one_way_anova",
+        "chi_square_independence",
+        "pearson_correlation",
+        "logistic_regression",
+        "roc_curve",
+        "tab_frequency"
       ],
       "default": true
     },
@@ -367,204 +655,689 @@
       "label": "Anscombe's Quartet",
       "description": "Four small datasets with nearly identical summary statistics but very different relationships; illustrates why you must plot your data.",
       "domain": "Teaching / general",
-      "tags": ["teaching", "regression", "visualization"],
+      "tags": [
+        "teaching",
+        "regression",
+        "visualization"
+      ],
       "source": "R datasets (Anscombe 1973)",
       "source_url": "https://stat.ethz.ch/R-manual/R-devel/library/datasets/html/anscombe.html",
       "license": "Public domain",
       "citation": "Anscombe FJ. Graphs in statistical analysis. Am Stat. 1973;27(1):17-21.",
-      "recommended_for": ["simple_linear_regression", "pearson_correlation", "explore_scatter"]
+      "recommended_for": [
+        "simple_linear_regression",
+        "pearson_correlation",
+        "explore_scatter"
+      ]
     },
     {
       "id": "attention",
       "label": "Attention Reaction Times",
       "description": "Reaction times by subject and experimental condition; repeated-measures and mixed-model analysis.",
       "domain": "Mixed models",
-      "tags": ["repeated-measures", "experiment", "mixed-models"],
+      "tags": [
+        "repeated-measures",
+        "experiment",
+        "mixed-models"
+      ],
       "source": "Legacy datasets folder",
       "source_url": "",
       "license": "See source",
       "citation": "",
-      "recommended_for": ["repeated_measures_anova", "r_linear_mixed", "paired_ttest"]
+      "recommended_for": [
+        "repeated_measures_anova",
+        "r_linear_mixed",
+        "paired_ttest"
+      ]
     },
     {
       "id": "brain_networks",
       "label": "Brain Networks",
       "description": "Functional brain-network edge weights across subjects and regions; correlation, clustering and dimension reduction.",
       "domain": "Multivariate / network",
-      "tags": ["network", "multivariate", "neuroimaging"],
+      "tags": [
+        "network",
+        "multivariate",
+        "neuroimaging"
+      ],
       "source": "Legacy datasets folder",
       "source_url": "",
       "license": "See source",
       "citation": "",
-      "recommended_for": ["pearson_correlation", "hierarchical_clustering", "pca"]
+      "recommended_for": [
+        "pearson_correlation",
+        "hierarchical_clustering",
+        "pca"
+      ]
     },
     {
       "id": "car_crashes",
       "label": "Car Crashes (US states)",
       "description": "Traffic fatality rates and driver behaviour by US state; regression and correlation.",
       "domain": "Teaching / general",
-      "tags": ["regression", "cross-sectional", "teaching"],
+      "tags": [
+        "regression",
+        "cross-sectional",
+        "teaching"
+      ],
       "source": "Legacy datasets folder (seaborn-style)",
       "source_url": "",
       "license": "See source",
       "citation": "",
-      "recommended_for": ["multiple_linear_regression", "pearson_correlation"]
+      "recommended_for": [
+        "multiple_linear_regression",
+        "pearson_correlation"
+      ]
     },
     {
       "id": "diamonds",
       "label": "Diamonds (ggplot2)",
       "description": "Prices and attributes of ~54,000 diamonds; large-data regression and descriptive exploration.",
       "domain": "Teaching / general",
-      "tags": ["regression", "large", "teaching"],
+      "tags": [
+        "regression",
+        "large",
+        "teaching"
+      ],
       "source": "ggplot2::diamonds",
       "source_url": "https://ggplot2.tidyverse.org/reference/diamonds.html",
       "license": "GPL (ggplot2)",
       "citation": "",
-      "recommended_for": ["multiple_linear_regression", "explore_summary", "explore_histogram"]
+      "recommended_for": [
+        "multiple_linear_regression",
+        "explore_summary",
+        "explore_histogram"
+      ]
     },
     {
       "id": "exercise",
       "label": "Exercise Intervention",
       "description": "Outcomes from an exercise intervention by group; group comparisons.",
       "domain": "Teaching / general",
-      "tags": ["comparison", "teaching"],
+      "tags": [
+        "comparison",
+        "teaching"
+      ],
       "source": "Legacy datasets folder",
       "source_url": "",
       "license": "See source",
       "citation": "",
-      "recommended_for": ["independent_ttest", "one_way_anova", "mann_whitney"]
+      "recommended_for": [
+        "independent_ttest",
+        "one_way_anova",
+        "mann_whitney"
+      ]
     },
     {
       "id": "flights",
       "label": "Flights (nycflights13 sample)",
       "description": "Flight records with carrier, origin, destination and departure/arrival times; frequency and count modeling.",
       "domain": "Time series / counts",
-      "tags": ["time-series", "counts"],
+      "tags": [
+        "time-series",
+        "counts"
+      ],
       "source": "nycflights13 (sample)",
       "source_url": "https://cran.r-project.org/package=nycflights13",
       "license": "CC0",
       "citation": "",
-      "recommended_for": ["explore_frequencies", "poisson_regression", "explore_crosstab"]
+      "recommended_for": [
+        "explore_frequencies",
+        "poisson_regression",
+        "explore_crosstab"
+      ]
     },
     {
       "id": "fmri",
       "label": "fMRI BOLD Signal",
       "description": "Functional MRI time series (BOLD signal) from an auditory experiment; correlation and time-series diagnostics.",
       "domain": "Time series",
-      "tags": ["time-series", "signal", "neuroimaging"],
+      "tags": [
+        "time-series",
+        "signal",
+        "neuroimaging"
+      ],
       "source": "Legacy datasets folder",
       "source_url": "",
       "license": "See source",
       "citation": "",
-      "recommended_for": ["pearson_correlation", "ljung_box", "adf"]
+      "recommended_for": [
+        "pearson_correlation",
+        "ljung_box",
+        "adf"
+      ]
     },
     {
       "id": "geyser",
       "label": "Old Faithful Geyser",
       "description": "Eruption durations and waiting times of the Old Faithful geyser; distribution fitting and clustering.",
       "domain": "Teaching / general",
-      "tags": ["clustering", "distribution", "teaching"],
+      "tags": [
+        "clustering",
+        "distribution",
+        "teaching"
+      ],
       "source": "MASS::geyser",
       "source_url": "https://cran.r-project.org/package=MASS",
       "license": "GPL (MASS)",
       "citation": "Azzalini A, Bowman AW. Appl Stat. 1990;39(3):357-365.",
-      "recommended_for": ["hierarchical_clustering", "explore_histogram", "anderson_darling"]
+      "recommended_for": [
+        "hierarchical_clustering",
+        "explore_histogram",
+        "anderson_darling"
+      ]
     },
     {
       "id": "iris_bezdek",
       "label": "Iris (Bezdek variant)",
       "description": "Bezdek's corrected variant of Fisher's iris measurements; classification and multivariate analysis.",
       "domain": "Teaching / general",
-      "tags": ["classification", "multivariate", "teaching"],
+      "tags": [
+        "classification",
+        "multivariate",
+        "teaching"
+      ],
       "source": "Legacy datasets folder",
       "source_url": "",
       "license": "Public domain",
       "citation": "Bezdek JC, et al. Comput Geosci. 1999;25(7):809-820.",
-      "recommended_for": ["discriminant_analysis", "one_way_anova", "hierarchical_clustering"]
+      "recommended_for": [
+        "discriminant_analysis",
+        "one_way_anova",
+        "hierarchical_clustering"
+      ]
     },
     {
       "id": "mpg",
       "label": "Fuel Economy (ggplot2)",
       "description": "Fuel economy of 38 car models by manufacturer and class; regression.",
       "domain": "Teaching / general",
-      "tags": ["regression", "teaching"],
+      "tags": [
+        "regression",
+        "teaching"
+      ],
       "source": "ggplot2::mpg",
       "source_url": "https://ggplot2.tidyverse.org/reference/mpg.html",
       "license": "GPL (ggplot2)",
       "citation": "",
-      "recommended_for": ["multiple_linear_regression", "pearson_correlation"]
+      "recommended_for": [
+        "multiple_linear_regression",
+        "pearson_correlation"
+      ]
     },
     {
       "id": "penguins",
       "label": "Palmer Penguins",
       "description": "Measurements of three penguin species at Palmer Station; classification, regression and clustering.",
       "domain": "Teaching / general",
-      "tags": ["classification", "regression", "teaching"],
+      "tags": [
+        "classification",
+        "regression",
+        "teaching"
+      ],
       "source": "palmerpenguins",
       "source_url": "https://allisonhorst.github.io/palmerpenguins/",
       "license": "CC0",
       "citation": "Gorman KB, Williams TD, Fraser WR. PLoS ONE. 2014;9(3):e90081.",
-      "recommended_for": ["discriminant_analysis", "one_way_anova", "hierarchical_clustering"]
+      "recommended_for": [
+        "discriminant_analysis",
+        "one_way_anova",
+        "hierarchical_clustering"
+      ]
     },
     {
       "id": "planets",
       "label": "Exoplanet Discoveries",
       "description": "Exoplanet discoveries by detection method and year; counts and time-series.",
       "domain": "Time series / counts",
-      "tags": ["counts", "time-series"],
+      "tags": [
+        "counts",
+        "time-series"
+      ],
       "source": "Legacy datasets folder",
       "source_url": "",
       "license": "See source",
       "citation": "",
-      "recommended_for": ["explore_frequencies", "poisson_regression"]
+      "recommended_for": [
+        "explore_frequencies",
+        "poisson_regression"
+      ]
     },
     {
       "id": "tips",
       "label": "Restaurant Tips",
       "description": "Restaurant bills, tips, and party attributes; regression and group comparisons.",
       "domain": "Teaching / general",
-      "tags": ["regression", "comparison", "teaching"],
+      "tags": [
+        "regression",
+        "comparison",
+        "teaching"
+      ],
       "source": "Legacy datasets folder (seaborn-style)",
       "source_url": "",
       "license": "See source",
       "citation": "",
-      "recommended_for": ["multiple_linear_regression", "independent_ttest", "one_way_anova"]
+      "recommended_for": [
+        "multiple_linear_regression",
+        "independent_ttest",
+        "one_way_anova"
+      ]
     },
     {
       "id": "titanic",
       "label": "Titanic Survival",
       "description": "Passenger survival on the Titanic by class, sex and age; categorical association and logistic regression.",
       "domain": "Teaching / general",
-      "tags": ["categorical", "logistic", "teaching"],
+      "tags": [
+        "categorical",
+        "logistic",
+        "teaching"
+      ],
       "source": "Legacy datasets folder",
       "source_url": "",
       "license": "Public domain",
       "citation": "",
-      "recommended_for": ["chi_square_independence", "logistic_regression", "tab_crosstab_2x2"]
+      "recommended_for": [
+        "chi_square_independence",
+        "logistic_regression",
+        "tab_crosstab_2x2"
+      ]
     },
     {
       "id": "ToothGrowth",
       "label": "Tooth Growth in Guinea Pigs",
       "description": "Tooth length by dose of vitamin C and delivery supplement; ANOVA and comparisons.",
       "domain": "Teaching / general",
-      "tags": ["anova", "comparison", "teaching"],
+      "tags": [
+        "anova",
+        "comparison",
+        "teaching"
+      ],
       "source": "R datasets::ToothGrowth",
       "source_url": "https://stat.ethz.ch/R-manual/R-devel/library/datasets/html/ToothGrowth.html",
       "license": "Public domain",
       "citation": "Crampton EW. J Nutr. 1947;33(5):491-504.",
-      "recommended_for": ["two_way_anova", "one_way_anova", "independent_ttest"]
+      "recommended_for": [
+        "two_way_anova",
+        "one_way_anova",
+        "independent_ttest"
+      ]
     },
     {
       "id": "USArrests",
       "label": "US Arrests by State",
       "description": "Violent crime rates by US state; correlation, PCA and clustering (legacy copy).",
       "domain": "Teaching / general",
-      "tags": ["teaching", "pca", "correlation"],
+      "tags": [
+        "teaching",
+        "pca",
+        "correlation"
+      ],
       "source": "R datasets::USArrests",
       "source_url": "https://stat.ethz.ch/R-manual/R-devel/library/datasets/html/USArrests.html",
       "license": "Public domain",
       "citation": "McNeil DR. Interactive Data Analysis. Wiley; 1977.",
-      "recommended_for": ["pca", "pearson_correlation"]
+      "recommended_for": [
+        "pca",
+        "pearson_correlation"
+      ]
+    },
+    {
+      "id": "spc_subgroups",
+      "file": "spc_subgroups.csv",
+      "label": "SPC — X̄-R subgroups (25 × 5)",
+      "description": "Twenty-five rational subgroups of five measurements each, with a small process shift near the end; ideal for X̄-R and X̄-S control charts.",
+      "domain": "Quality & SPC",
+      "tags": [
+        "spc",
+        "control-chart",
+        "xbar-r",
+        "xbar-s"
+      ],
+      "source": "Synthetic (Statistics Desktop)",
+      "source_url": "",
+      "license": "CC0 / public domain",
+      "citation": "",
+      "recommended_for": [
+        "quality_xbar_r",
+        "quality_xbar_s"
+      ],
+      "variables": {
+        "subgroup": {
+          "label": "Subgroup number",
+          "measure": "ordinal"
+        },
+        "measurement": {
+          "label": "Measurement (mm)",
+          "measure": "scale"
+        }
+      }
+    },
+    {
+      "id": "spc_individuals",
+      "file": "spc_individuals.csv",
+      "label": "SPC — individuals time series (60 obs)",
+      "description": "Sixty individual measurements in time order; use for I-MR, EWMA, CUSUM, and process capability studies.",
+      "domain": "Quality & SPC",
+      "tags": [
+        "spc",
+        "control-chart",
+        "i-mr",
+        "ewma",
+        "cusum",
+        "capability"
+      ],
+      "source": "Synthetic (Statistics Desktop)",
+      "source_url": "",
+      "license": "CC0 / public domain",
+      "citation": "",
+      "recommended_for": [
+        "quality_imr",
+        "quality_ewma",
+        "quality_cusum",
+        "quality_capability"
+      ],
+      "variables": {
+        "observation": {
+          "label": "Observation number",
+          "measure": "ordinal"
+        },
+        "measurement": {
+          "label": "Measurement (mm)",
+          "measure": "scale"
+        }
+      }
+    },
+    {
+      "id": "spc_attribute",
+      "file": "spc_attribute.csv",
+      "label": "SPC — defective counts (20 batches)",
+      "description": "Number of defective items out of a constant batch size of 100; for p-charts and np-charts.",
+      "domain": "Quality & SPC",
+      "tags": [
+        "spc",
+        "control-chart",
+        "p-chart",
+        "np-chart",
+        "attribute"
+      ],
+      "source": "Synthetic (Statistics Desktop)",
+      "source_url": "",
+      "license": "CC0 / public domain",
+      "citation": "",
+      "recommended_for": [
+        "quality_p_chart",
+        "quality_np_chart"
+      ],
+      "variables": {
+        "batch": {
+          "label": "Batch",
+          "measure": "nominal"
+        },
+        "defectives": {
+          "label": "Defective count",
+          "measure": "scale"
+        },
+        "size": {
+          "label": "Batch size",
+          "measure": "scale"
+        }
+      }
+    },
+    {
+      "id": "spc_defects",
+      "file": "spc_defects.csv",
+      "label": "SPC — defect counts per unit (25 units)",
+      "description": "Number of defects per inspection unit; for c-charts and u-charts.",
+      "domain": "Quality & SPC",
+      "tags": [
+        "spc",
+        "control-chart",
+        "c-chart",
+        "u-chart",
+        "attribute"
+      ],
+      "source": "Synthetic (Statistics Desktop)",
+      "source_url": "",
+      "license": "CC0 / public domain",
+      "citation": "",
+      "recommended_for": [
+        "quality_c_chart",
+        "quality_u_chart"
+      ],
+      "variables": {
+        "unit": {
+          "label": "Unit",
+          "measure": "nominal"
+        },
+        "defects": {
+          "label": "Defect count",
+          "measure": "scale"
+        },
+        "size": {
+          "label": "Inspection size",
+          "measure": "scale"
+        }
+      }
+    },
+    {
+      "id": "spc_multivariate",
+      "file": "spc_multivariate.csv",
+      "label": "SPC — multivariate characteristics (80 obs)",
+      "description": "Three correlated quality characteristics (length, width, thickness); for Hotelling T² and MEWMA charts.",
+      "domain": "Quality & SPC",
+      "tags": [
+        "spc",
+        "control-chart",
+        "multivariate",
+        "hotelling-t2",
+        "mewma"
+      ],
+      "source": "Synthetic (Statistics Desktop)",
+      "source_url": "",
+      "license": "CC0 / public domain",
+      "citation": "",
+      "recommended_for": [
+        "quality_hotelling_t2_chart",
+        "quality_mewma"
+      ],
+      "variables": {
+        "observation": {
+          "label": "Observation",
+          "measure": "ordinal"
+        },
+        "length": {
+          "label": "Length (mm)",
+          "measure": "scale"
+        },
+        "width": {
+          "label": "Width (mm)",
+          "measure": "scale"
+        },
+        "thickness": {
+          "label": "Thickness (mm)",
+          "measure": "scale"
+        }
+      }
+    },
+    {
+      "id": "gage_rr",
+      "file": "gage_rr.csv",
+      "label": "MSA — Gage R&R (10 parts × 3 operators × 3 reps)",
+      "description": "Balanced crossed Gage R&R study with 10 parts, 3 operators and 3 replicates; for measurement-system analysis.",
+      "domain": "Quality & SPC",
+      "tags": [
+        "msa",
+        "gage-rr",
+        "crossed",
+        "anova"
+      ],
+      "source": "Synthetic (Statistics Desktop)",
+      "source_url": "",
+      "license": "CC0 / public domain",
+      "citation": "",
+      "recommended_for": [
+        "quality_gage_rr"
+      ],
+      "variables": {
+        "part": {
+          "label": "Part",
+          "measure": "nominal"
+        },
+        "operator": {
+          "label": "Operator",
+          "measure": "nominal"
+        },
+        "measurement": {
+          "label": "Measurement",
+          "measure": "scale"
+        }
+      }
+    },
+    {
+      "id": "gage_linearity",
+      "file": "gage_linearity.csv",
+      "label": "MSA — Gage linearity & bias (12 parts)",
+      "description": "Parts spanning the measurement range with known reference values; for gage linearity and bias analysis.",
+      "domain": "Quality & SPC",
+      "tags": [
+        "msa",
+        "linearity",
+        "bias"
+      ],
+      "source": "Synthetic (Statistics Desktop)",
+      "source_url": "",
+      "license": "CC0 / public domain",
+      "citation": "",
+      "recommended_for": [
+        "quality_gage_linearity"
+      ],
+      "variables": {
+        "part": {
+          "label": "Part",
+          "measure": "nominal"
+        },
+        "reference": {
+          "label": "Reference value",
+          "measure": "scale"
+        },
+        "measurement": {
+          "label": "Measured value",
+          "measure": "scale"
+        }
+      }
+    },
+    {
+      "id": "attribute_agreement",
+      "file": "attribute_agreement.csv",
+      "label": "MSA — Attribute agreement (3 appraisers, 30 items)",
+      "description": "Three appraisers grade 30 items pass/fail against a reference standard; for attribute agreement analysis.",
+      "domain": "Quality & SPC",
+      "tags": [
+        "msa",
+        "attribute-agreement",
+        "kappa"
+      ],
+      "source": "Synthetic (Statistics Desktop)",
+      "source_url": "",
+      "license": "CC0 / public domain",
+      "citation": "",
+      "recommended_for": [
+        "quality_attribute_agreement"
+      ],
+      "variables": {
+        "item": {
+          "label": "Item",
+          "measure": "nominal"
+        },
+        "appraiser1": {
+          "label": "Appraiser 1",
+          "measure": "nominal"
+        },
+        "appraiser2": {
+          "label": "Appraiser 2",
+          "measure": "nominal"
+        },
+        "appraiser3": {
+          "label": "Appraiser 3",
+          "measure": "nominal"
+        },
+        "standard": {
+          "label": "Reference standard",
+          "measure": "nominal"
+        }
+      }
+    },
+    {
+      "id": "doe_factorial",
+      "file": "doe_factorial.csv",
+      "label": "DOE — 2³ factorial design (2 replicates)",
+      "description": "Full 2³ factorial experiment with two replicates; for factorial main-effect and interaction analysis.",
+      "domain": "Quality & SPC",
+      "tags": [
+        "doe",
+        "factorial",
+        "screening"
+      ],
+      "source": "Synthetic (Statistics Desktop)",
+      "source_url": "",
+      "license": "CC0 / public domain",
+      "citation": "",
+      "recommended_for": [
+        "quality_factorial"
+      ],
+      "variables": {
+        "A": {
+          "label": "Factor A (coded)",
+          "measure": "scale"
+        },
+        "B": {
+          "label": "Factor B (coded)",
+          "measure": "scale"
+        },
+        "C": {
+          "label": "Factor C (coded)",
+          "measure": "scale"
+        },
+        "response": {
+          "label": "Response",
+          "measure": "scale"
+        }
+      }
+    },
+    {
+      "id": "doe_rsm",
+      "file": "doe_rsm.csv",
+      "label": "DOE — central composite design (2 factors)",
+      "description": "Central composite design in two factors with centre points; for response-surface (quadratic) optimisation.",
+      "domain": "Quality & SPC",
+      "tags": [
+        "doe",
+        "rsm",
+        "ccd",
+        "optimisation"
+      ],
+      "source": "Synthetic (Statistics Desktop)",
+      "source_url": "",
+      "license": "CC0 / public domain",
+      "citation": "",
+      "recommended_for": [
+        "quality_rsm"
+      ],
+      "variables": {
+        "A": {
+          "label": "Factor A (coded)",
+          "measure": "scale"
+        },
+        "B": {
+          "label": "Factor B (coded)",
+          "measure": "scale"
+        },
+        "response": {
+          "label": "Response",
+          "measure": "scale"
+        }
+      }
     }
   ]
 }

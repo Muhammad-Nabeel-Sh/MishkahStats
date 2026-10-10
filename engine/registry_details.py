@@ -1468,6 +1468,476 @@ REGISTRY_DETAILS: dict[str, dict] = {
         ),
         "realworld_apps": "Biomedical device agreement, assay concordance, reproducibility studies.",
     },
+
+    # ─────────────────── Quality & SPC: control charts ───────────────────
+    "quality_xbar_r": {
+        "name": "X̄-R Control Chart",
+        "test_id": "quality_xbar_r",
+        "explanation": (
+            "Monitors a continuous process with rational subgroups: the **mean** "
+            "(X̄ chart) tracks the process centre and the **range** (R chart) tracks "
+            "within-subgroup spread. Control limits come from the average range, so "
+            "the chart detects shifts and increasing variability."
+        ),
+        "formula": (
+            "$$ UCL_{\\bar X} = \\bar{\\bar X} + A_2 \\bar R, \\quad "
+            "LCL_{\\bar X} = \\bar{\\bar X} - A_2 \\bar R $$\n\n"
+            "$$ UCL_R = D_4 \\bar R, \\quad LCL_R = D_3 \\bar R, \\quad "
+            "\\hat\\sigma = \\bar R / d_2 $$"
+        ),
+        "decision_rules": (
+            "- Investigate points outside the limits (rule 1) or Western Electric / "
+            "Nelson run-rule patterns.\n"
+            "- Use n = 2–10 per subgroup (n = 4–5 is typical).\n"
+            "- A stable R chart is required before trusting the X̄ chart limits."
+        ),
+        "core_assumptions": (
+            "- Rational, independent subgroups collected in time order.\n"
+            "- Constant subgroup size.\n"
+            "- Normally distributed measurements (limits are 3σ)."
+        ),
+        "interpretation": (
+            "Points beyond the limits or non-random run patterns signal special-cause "
+            "variation. Only common-cause variation should remain once the process is "
+            "in statistical control."
+        ),
+        "example": (
+            "Five tablets weighed per hour for 20 hours: X̄ chart limits [49.2, 50.8] g "
+            "and R chart UCL 1.9 g; one point above the X̄ UCL flags a shift."
+        ),
+        "realworld_apps": "Manufacturing SPC, laboratory QC, healthcare monitoring.",
+    },
+    "quality_xbar_s": {
+        "name": "X̄-S Control Chart",
+        "test_id": "quality_xbar_s",
+        "explanation": (
+            "Like the X̄-R chart but uses the subgroup **standard deviation** instead "
+            "of the range — preferred for larger or variable subgroup sizes."
+        ),
+        "formula": (
+            "$$ UCL_{\\bar X} = \\bar{\\bar X} + A_3 \\bar S, \\quad "
+            "LCL_{\\bar X} = \\bar{\\bar X} - A_3 \\bar S $$\n\n"
+            "$$ UCL_S = B_4 \\bar S, \\quad LCL_S = B_3 \\bar S, \\quad "
+            "\\hat\\sigma = \\bar S / c_4 $$"
+        ),
+        "decision_rules": (
+            "- Investigate out-of-limit points and run-rule patterns.\n"
+            "- Use for n ≥ 10 or when subgroup sizes vary."
+        ),
+        "core_assumptions": (
+            "- Rational, independent subgroups.\n"
+            "- Normally distributed measurements.\n"
+            "- Subgroup sizes may vary (per-subgroup c₄)."
+        ),
+        "interpretation": (
+            "The S chart is more efficient than R for large n; a stable S chart "
+            "supports the X̄ limits."
+        ),
+        "example": "n = 12 per subgroup; S̄ = 0.42, B₄ = 1.761 → S-chart UCL = 0.74.",
+        "realworld_apps": "High-volume manufacturing, chemical process monitoring.",
+    },
+    "quality_imr": {
+        "name": "Individuals & Moving Range (I-MR) Chart",
+        "test_id": "quality_imr",
+        "explanation": (
+            "For processes where only one measurement is available per time point. "
+            "The **I chart** monitors individual values and the **MR chart** the "
+            "absolute differences between consecutive values."
+        ),
+        "formula": (
+            "$$ \\hat\\sigma = \\overline{MR}/d_2, \\quad "
+            "UCL_I = \\bar X + 3\\hat\\sigma, \\quad LCL_I = \\bar X - 3\\hat\\sigma $$\n\n"
+            "$$ UCL_{MR} = D_4 \\overline{MR}, \\quad LCL_{MR} = 0 $$"
+        ),
+        "decision_rules": (
+            "- Investigate points outside the I limits or MR UCL.\n"
+            "- Because consecutive points are correlated, run rules apply to the I chart."
+        ),
+        "core_assumptions": (
+            "- Measurements are independent over time.\n"
+            "- Approximately normal individual values."
+        ),
+        "interpretation": (
+            "Widely used when subgrouping is impractical; moving-range limits are "
+            "sensitive to local variability."
+        ),
+        "example": "Daily assay values: MR̄ = 1.6, σ̂ = 1.42 → I-chart limits ±4.26.",
+        "realworld_apps": "Laboratory QC, environmental monitoring, low-volume processes.",
+    },
+    "quality_ewma": {
+        "name": "EWMA Control Chart",
+        "test_id": "quality_ewma",
+        "explanation": (
+            "An exponentially weighted moving average detects **small sustained "
+            "shifts** faster than Shewhart charts by smoothing recent observations."
+        ),
+        "formula": (
+            "$$ z_i = \\lambda x_i + (1-\\lambda) z_{i-1}, \\quad "
+            "UCL/LCL = \\mu_0 \\pm L\\sigma_0\\sqrt{\\tfrac{\\lambda}{2-\\lambda}"
+            "\\left[1-(1-\\lambda)^{2i}\\right]} $$"
+        ),
+        "decision_rules": (
+            "- Signal when z_i falls outside the (time-varying) limits.\n"
+            "- Typical λ = 0.05–0.3; L = 3."
+        ),
+        "core_assumptions": "- Independent, normally distributed measurements.",
+        "interpretation": (
+            "Small λ gives more smoothing and better detection of small shifts; it "
+            "increases the influence of the centre line."
+        ),
+        "example": "λ = 0.2, L = 3 detects a 1σ shift in ~8 points on average.",
+        "realworld_apps": "Process monitoring, financial surveillance, biosurveillance.",
+    },
+    "quality_cusum": {
+        "name": "CUSUM Control Chart",
+        "test_id": "quality_cusum",
+        "explanation": (
+            "A cumulative-sum chart accumulates deviations from a target and flags "
+            "when the running sum exceeds a decision interval — optimal for small "
+            "persistent shifts."
+        ),
+        "formula": (
+            "$$ C^+_i = \\max(0, C^+_{i-1} + d_i - k), \\quad "
+            "C^-_i = \\max(0, C^-_{i-1} - d_i - k), \\quad d_i=(x_i-\\mu_0)/\\sigma_0 $$"
+        ),
+        "decision_rules": (
+            "- Signal when C⁺ or C⁻ exceeds h.\n"
+            "- Typical k = 0.5 (detect 1σ shift), h = 5."
+        ),
+        "core_assumptions": "- Independent, normally distributed measurements.",
+        "interpretation": (
+            "CUSUM is tuned for a target shift size; it is more sensitive than EWMA "
+            "for a specific mean shift."
+        ),
+        "example": "k = 0.5, h = 5: a sustained +1σ shift triggers after ~10 points.",
+        "realworld_apps": "Clinical surveillance, quality control, intrusion detection.",
+    },
+    "quality_p_chart": {
+        "name": "p-Chart (Proportion Defective)",
+        "test_id": "quality_p_chart",
+        "explanation": (
+            "Monitors the **proportion** of defective items per subgroup; limits vary "
+            "with subgroup size."
+        ),
+        "formula": (
+            "$$ \\bar p = \\frac{\\sum d_i}{\\sum n_i}, \\quad "
+            "\\bar p \\pm 3\\sqrt{\\frac{\\bar p(1-\\bar p)}{n_i}} $$"
+        ),
+        "decision_rules": (
+            "- Investigate subgroups outside the limits.\n"
+            "- Requires a meaningful 'defective' definition."
+        ),
+        "core_assumptions": (
+            "- Binomial counts per subgroup.\n"
+            "- Independent subgroups."
+        ),
+        "interpretation": "Detects changes in the fraction nonconforming.",
+        "example": "p̄ = 0.04, n = 100 → UCL = 0.0988, LCL = 0.",
+        "realworld_apps": "Manufacturing defect rates, service quality, clinical audit.",
+    },
+    "quality_np_chart": {
+        "name": "np-Chart (Number Defective)",
+        "test_id": "quality_np_chart",
+        "explanation": "Monitors the **number** of defectives when subgroup size is constant.",
+        "formula": (
+            "$$ n\\bar p \\pm 3\\sqrt{n\\bar p(1-\\bar p)} $$"
+        ),
+        "decision_rules": "- Constant n required; investigate out-of-limit subgroups.",
+        "core_assumptions": "- Binomial counts with constant subgroup size.",
+        "interpretation": "Same information as a p-chart, reported as counts.",
+        "example": "n = 100, np̄ = 4 → UCL = 9.9, LCL = 0.",
+        "realworld_apps": "Constant-batch defect counting.",
+    },
+    "quality_c_chart": {
+        "name": "c-Chart (Defect Count)",
+        "test_id": "quality_c_chart",
+        "explanation": "Monitors the number of **defects** per unit of constant size (Poisson).",
+        "formula": "$$ \\bar c \\pm 3\\sqrt{\\bar c} $$",
+        "decision_rules": "- Investigate subgroups above the UCL.",
+        "core_assumptions": "- Defects are Poisson-distributed; constant inspection unit.",
+        "interpretation": "Detects changes in the rate of defects per unit.",
+        "example": "c̄ = 6 → UCL = 13.3, LCL = 0.",
+        "realworld_apps": "Defect counts, accident counts, blemish counting.",
+    },
+    "quality_u_chart": {
+        "name": "u-Chart (Defects per Unit)",
+        "test_id": "quality_u_chart",
+        "explanation": "Monitors defects **per unit** when the inspection unit size varies.",
+        "formula": "$$ \\bar u = \\frac{\\sum c_i}{\\sum n_i}, \\quad "
+                   "\\bar u \\pm 3\\sqrt{\\bar u / n_i} $$",
+        "decision_rules": "- Limits vary with unit size; investigate out-of-limit units.",
+        "core_assumptions": "- Poisson defect counts; units may differ in size.",
+        "interpretation": "Normalises defect counts for varying inspection units.",
+        "example": "ū = 0.6, n = 5 → UCL = 1.64, LCL = 0.",
+        "realworld_apps": "Textile defects per m², inspection per varying batch.",
+    },
+    "quality_capability": {
+        "name": "Process Capability (Cp/Cpk/Pp/Ppk)",
+        "test_id": "quality_capability",
+        "explanation": (
+            "Compares the spread and centre of a stable process with its specification "
+            "limits. **Cp/Cpk** use within-subgroup variation (potential capability); "
+            "**Pp/Ppk** use overall variation (actual performance)."
+        ),
+        "formula": (
+            "$$ C_p = \\frac{USL-LSL}{6\\sigma_w}, \\quad "
+            "C_{pk}=\\min\\!\\left(\\frac{USL-\\mu}{3\\sigma_w},\\frac{\\mu-LSL}{3\\sigma_w}\\right) $$"
+        ),
+        "decision_rules": (
+            "- Cpk ≥ 1.33 capable; 1.0–1.33 marginal; < 1.0 not capable.\n"
+            "- If data are non-normal use the Box-Cox or percentile method."
+        ),
+        "core_assumptions": (
+            "- Process is in statistical control.\n"
+            "- Normality (for the normal method) or a valid transform.\n"
+            "- Meaningful specification limits."
+        ),
+        "interpretation": (
+            "Cpk accounts for centring; Cpm additionally penalises departure from a "
+            "target. Report the expected PPM out of specification."
+        ),
+        "example": "LSL 44, USL 56, σ_w = 1.5, μ = 50 → Cp = 1.33, Cpk = 1.33.",
+        "realworld_apps": "Manufacturing capability studies, supplier qualification.",
+    },
+    "quality_pareto": {
+        "name": "Pareto Chart",
+        "test_id": "quality_pareto",
+        "explanation": (
+            "Ranks defect categories (or weighted counts) from most to least frequent "
+            "and overlays the cumulative percentage, separating the 'vital few' from "
+            "the 'trivial many'."
+        ),
+        "formula": (
+            "$$ \\text{Cumulative }\\%_k = 100\\sum_{i\\le k} c_i \\Big/ \\sum_i c_i $$"
+        ),
+        "decision_rules": (
+            "- Focus improvement on categories up to ~80% cumulative.\n"
+            "- A flat profile suggests many equally-important causes."
+        ),
+        "core_assumptions": "- Categories are mutually exclusive and exhaustive.",
+        "interpretation": "A steep initial rise identifies the highest-impact categories.",
+        "example": "Three of ten defect types account for 80% of all defects.",
+        "realworld_apps": "Quality improvement, Six Sigma DMAIC, service failures.",
+    },
+    "quality_gage_rr": {
+        "name": "Gage R&R (Crossed ANOVA)",
+        "test_id": "quality_gage_rr",
+        "explanation": (
+            "Measurement Systems Analysis (MSA): quantifies how much observed "
+            "variation comes from the **measurement system** versus **part-to-part** "
+            "differences. A crossed two-way random-effects ANOVA splits variation "
+            "into repeatability, operator (reproducibility), their interaction, and "
+            "parts."
+        ),
+        "formula": (
+            "$$ \\hat\\sigma^2_{repeat} = MS_E, \\quad "
+            "\\hat\\sigma^2_{inter} = \\frac{MS_{PO}-MS_E}{r} $$\n\n"
+            "$$ \\hat\\sigma^2_{op} = \\frac{MS_O-MS_{PO}}{pr}, \\quad "
+            "\\hat\\sigma^2_{part} = \\frac{MS_P-MS_{PO}}{or} $$"
+        ),
+        "decision_rules": (
+            "- %study variation < 10% acceptable; 10–30% marginal; > 30% unacceptable.\n"
+            "- ndc ≥ 5 indicates the system can distinguish enough categories.\n"
+            "- Requires a balanced design (equal replicates per part × operator)."
+        ),
+        "core_assumptions": (
+            "- Balanced crossed design: every operator measures every part.\n"
+            "- ≥ 2 replicates; typically 10 parts × 3 operators × 3 reps.\n"
+            "- Random part and operator effects."
+        ),
+        "interpretation": (
+            "Large repeatability points to equipment/within-operator error; large "
+            "reproducibility points to operator training or method differences. "
+            "Negative variance components are set to zero."
+        ),
+        "example": (
+            "10 parts × 3 operators × 3 reps: %GRR = 12% and ndc = 9 → the gauge is "
+            "acceptable for the process."
+        ),
+        "realworld_apps": "Gauge studies, automotive (AIAG MSA), lab method validation.",
+    },
+    "quality_factorial": {
+        "name": "Factorial Design Analysis",
+        "test_id": "quality_factorial",
+        "explanation": (
+            "Analyses a designed experiment with two or more factors. Estimates "
+            "**main effects** and **interactions** from an ANOVA/OLS model; with "
+            "coded (−1 / +1) factors the effect of a factor is twice its "
+            "coefficient."
+        ),
+        "formula": (
+            "$$ E_{\\text{factor}} = 2\\,\\beta_{\\text{factor}}, \\quad "
+            "y = \\beta_0 + \\sum_i \\beta_i x_i + \\sum_{i<j}\\beta_{ij}x_i x_j $$"
+        ),
+        "decision_rules": (
+            "- Significant terms (p < α) drive the response.\n"
+            "- Check interaction plots before interpreting main effects.\n"
+            "- Verify model adequacy (R², residuals, lack-of-fit)."
+        ),
+        "core_assumptions": (
+            "- Factors are coded and orthogonal (balanced design).\n"
+            "- Independent, normally distributed errors with constant variance.\n"
+            "- Runs randomised."
+        ),
+        "interpretation": (
+            "Large |effect| indicates an important factor; a significant "
+            "interaction means the effect of one factor depends on another."
+        ),
+        "example": (
+            "2³ design: effects A = 4.1, B = 3.0, C = 0.5 with no interactions → "
+            "A and B matter, C does not."
+        ),
+        "realworld_apps": "Process optimisation, screening experiments, robust design.",
+    },
+    "quality_rsm": {
+        "name": "Response Surface Analysis",
+        "test_id": "quality_rsm",
+        "explanation": (
+            "Fits a **second-order (quadratic)** model to optimise a response over "
+            "continuous factors, then locates the stationary point (maximum, "
+            "minimum, or saddle) via canonical analysis."
+        ),
+        "formula": (
+            "$$ \\hat y = \\beta_0 + \\sum_i \\beta_i x_i + \\sum_i \\beta_{ii} x_i^2 "
+            "+ \\sum_{i<j} \\beta_{ij} x_i x_j, \\quad \\nabla \\hat y = 0 $$"
+        ),
+        "decision_rules": (
+            "- Use a significant quadratic model with adequate lack-of-fit p-value.\n"
+            "- Inspect the contour/surface for the optimum region.\n"
+            "- Confirm the predicted optimum with a validation run."
+        ),
+        "core_assumptions": (
+            "- A response-surface design (CCD, Box-Behnken).\n"
+            "- Independent, normally distributed errors.\n"
+            "- 2–3 continuous factors."
+        ),
+        "interpretation": (
+            "The stationary point gives the factor settings that maximise (or "
+            "minimise) the response; its nature is set by the eigenvalues of the "
+            "quadratic coefficient matrix."
+        ),
+        "example": (
+            "CCD in 2 factors: optimum at A = 0.78, B = 0.75 with predicted "
+            "response 52.3."
+        ),
+        "realworld_apps": "Yield/strength optimisation, formulation, chemical processes.",
+    },
+    "quality_hotelling_t2_chart": {
+        "name": "Hotelling T² Control Chart",
+        "test_id": "quality_hotelling_t2_chart",
+        "explanation": (
+            "A **multivariate** control chart for several correlated quality "
+            "characteristics measured together. It monitors the squared "
+            "Mahalanobis distance of each observation from the process mean "
+            "(T²), so it detects shifts that univariate charts miss."
+        ),
+        "formula": (
+            "$$ T^2_i = (\\mathbf{x}_i-\\bar{\\mathbf{x}})' \\mathbf{S}^{-1} "
+            "(\\mathbf{x}_i-\\bar{\\mathbf{x}}), \\quad "
+            "UCL = \\frac{p(m-1)(m+1)}{m(m-p)} F_{p,\\,m-p,\\,1-\\alpha} $$"
+        ),
+        "decision_rules": (
+            "- Signal when T² exceeds the UCL.\n"
+            "- Estimate the mean vector and covariance from a stable baseline.\n"
+            "- Investigate which variable(s) contributed (decomposition)."
+        ),
+        "core_assumptions": (
+            "- Multivariate normal observations.\n"
+            "- Stable baseline of at least p + 1 observations.\n"
+            "- Correlated variables (otherwise use separate charts)."
+        ),
+        "interpretation": (
+            "An out-of-control T² means the joint vector of characteristics moved, "
+            "even if no single variable crosses its own limit."
+        ),
+        "example": (
+            "Three correlated dimensions monitored over 120 parts: T² flags a "
+            "shift in the joint mean that no single X̄ chart detects."
+        ),
+        "realworld_apps": "Multivariate manufacturing QC, chemometrics, process monitoring.",
+    },
+    "quality_mewma": {
+        "name": "Multivariate EWMA (MEWMA) Chart",
+        "test_id": "quality_mewma",
+        "explanation": (
+            "Combines the **multivariate** T² idea with EWMA smoothing to detect "
+            "**small sustained shifts** in several correlated characteristics."
+        ),
+        "formula": (
+            "$$ \\mathbf{z}_i = \\lambda\\mathbf{x}_i + (1-\\lambda)\\mathbf{z}_{i-1}, "
+            "\\quad \\text{MEV}_i = \\mathbf{z}_i' \\mathbf{\\Sigma}_{z_i}^{-1} \\mathbf{z}_i $$"
+        ),
+        "decision_rules": (
+            "- Signal when MEV exceeds the control limit h.\n"
+            "- Typical λ = 0.05–0.2; the limit is best obtained by simulation."
+        ),
+        "core_assumptions": (
+            "- Multivariate normal, independent observations.\n"
+            "- A stable baseline for the covariance matrix."
+        ),
+        "interpretation": (
+            "MEWMA is more sensitive than T² to small shifts, at the cost of a "
+            "slower response to large ones."
+        ),
+        "example": "λ = 0.1 over 3 variables; the simulated UCL flags a 0.5σ joint shift.",
+        "realworld_apps": "Process surveillance, fault detection, industrial monitoring.",
+    },
+    "quality_gage_linearity": {
+        "name": "Gage Linearity & Bias",
+        "test_id": "quality_gage_linearity",
+        "explanation": (
+            "Assesses whether a measurement system is **biased** and whether that "
+            "bias changes across the measurement range (**linearity**). It regresses "
+            "the measurement bias on the reference value."
+        ),
+        "formula": (
+            "$$ b_i = \\text{measurement}_i - \\text{reference}_i, \\quad b = a + \\beta x $$"
+        ),
+        "decision_rules": (
+            "- Slope p < α → significant linearity (bias changes with magnitude).\n"
+            "- Intercept p < α → significant constant bias.\n"
+            "- Ideally both are non-significant."
+        ),
+        "core_assumptions": (
+            "- Parts spanning the operating range with known reference values.\n"
+            "- Independent measurements; at least 4–5 parts."
+        ),
+        "interpretation": (
+            "A non-zero slope means the gauge reads low at one end of the range and "
+            "high at the other; a non-zero intercept means a constant offset."
+        ),
+        "example": "Bias regressed on reference: slope p = 0.31, intercept p = 0.02 → "
+                   "constant bias, no linearity issue.",
+        "realworld_apps": "Gauge calibration, MSA, instrument qualification.",
+    },
+    "quality_attribute_agreement": {
+        "name": "Attribute Agreement Analysis",
+        "test_id": "quality_attribute_agreement",
+        "explanation": (
+            "MSA for **attribute** (pass/fail or categorical) ratings. Quantifies how "
+            "often appraisers agree with each other and, when a reference standard "
+            "exists, how often they agree with the truth."
+        ),
+        "formula": (
+            "$$ p_o = \\text{observed agreement}, \\quad "
+            "\\kappa = \\frac{p_o - p_e}{1 - p_e} $$"
+        ),
+        "decision_rules": (
+            "- κ ≥ 0.75 acceptable; 0.40–0.75 marginal; < 0.40 poor.\n"
+            "- Compare each appraiser with the standard, not only with each other."
+        ),
+        "core_assumptions": (
+            "- Each item rated by every appraiser.\n"
+            "- A stable, well-defined reference standard (if used)."
+        ),
+        "interpretation": (
+            "Low agreement points to unclear criteria or appraiser training needs; "
+            "agreement among appraisers can still be high while all are wrong."
+        ),
+        "example": "Three inspectors grade 30 parts pass/fail: overall agreement 80%, "
+                   "κ vs standard 0.62 → marginal.",
+        "realworld_apps": "Visual inspection, defect classification, rater training.",
+    },
 }
 
 # R-backed analyses (Reporting, Mixed Models, Psychometrics, Causal Inference).

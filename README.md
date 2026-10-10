@@ -29,7 +29,7 @@ Designed for **medical and scientific researchers**, with dedicated modules for 
 StatisticsDesktop/
 ├── engine/                    Python FastAPI sidecar
 │   ├── main.py                App factory, CORS, router wiring
-│   ├── analyzer.py            Statistical test registry (227 analyses: 182 Python + 45 R-backed)
+│   ├── analyzer.py            Statistical test registry (245 analyses: 182 Python + 45 R-backed)
 │   ├── results.py             Result formatting + Plotly figure helpers
 │   ├── graph_builder.py       36 chart types for user data
 │   ├── graphs/                76 teaching graphs (10 category modules)
@@ -57,11 +57,11 @@ StatisticsDesktop/
 │   ├── schemas.py             Pydantic request models
 │   ├── routers/               12 API route modules (88 endpoints)
 │   ├── tests/                 13 test modules (~11,700 lines)
-│   ├── tests_auto/            16 automated test files
+│   ├── tests_auto/            21 automated test files
 │   └── data/                  JSON catalogs, DuckDB database
 ├── frontend/                  Svelte 5 + TypeScript UI (26,300 lines)
 │   └── src/lib/
-│       ├── components/        22 Svelte components
+│       ├── components/        23 Svelte components
 │       ├── api.ts             API client layer (968 lines)
 │       ├── stores.ts          Svelte 5 runes-based state
 │       ├── types.ts           Shared TypeScript types
@@ -80,15 +80,25 @@ The sidebar is organized into five groups:
 | Page | Description |
 |---|---|
 | **Data** | Import CSV/Excel/SPSS/text files, browse built-in datasets, view data in a spreadsheet or Perspective data grid, manage dataset metadata |
-| **Analyze** | Run 227 analyses grouped by category (descriptives, t-tests, ANOVA, regression, nonparametric, correlation, proportions, effect sizes, reliability, diagnostics, tabulation, exploration, preparation). Each test opens a configuration dialog, runs on the active dataset, and appends results to the Output page |
+| **Analyze** | Run 245 analyses grouped by category (descriptives, t-tests, ANOVA, regression, nonparametric, correlation, proportions, effect sizes, reliability, diagnostics, tabulation, exploration, preparation). Each test opens a configuration dialog, runs on the active dataset, and appends results to the Output page |
 | **Output** | Scrollable log of all analysis results, each rendered as a styled card with Plotly charts, APA-formatted tables, and interpretation text. Supports PNG export and LaTeX modal for individual equations |
 
 ### Calculators
 | Page | Description |
 |---|---|
 | **Power & Sample Size** | 34 interactive calculators for t-test, ANOVA, correlation, proportion, regression, survival, reliability, equivalence, dose-response, mediation, MANOVA, IRT, measurement, and cost. Each shows a power curve and accepts parameter input |
-| **Trial Design** | R-backed trial design (R7): group-sequential boundaries (`gsDesign`/`rpact`), prediction-model sample size (`pmsampsize`), cluster-randomised power (`WebPower`), stepped-wedge (`swdpwr`), mixed-model simulation power (`simr`), and SEM/mediation power |
 | **Distributions** | 30+ probability distributions with parameter controls, PDF/PMF/CDF/PPF plots, CLT simulator, overlay comparison, random data generator, patterned sequences, and distribution fitting |
+
+### Design
+| Page | Description |
+|---|---|
+| **Trial Design** | R-backed trial design (R7): group-sequential boundaries (`gsDesign`/`rpact`), prediction-model sample size (`pmsampsize`), cluster-randomised power (`WebPower`), stepped-wedge (`swdpwr`), mixed-model simulation power (`simr`), and SEM/mediation power |
+| **Design of Experiments** | Pure-Python design generator: full factorial (2ᵏ/3ᵏ), fractional 2^(k−p), Plackett-Burman, Box-Behnken, and central composite (CCD) run sheets, with CSV export and one-click dataset creation |
+
+### Quality & SPC (Analyze workflow)
+| Section | Description |
+|---|---|
+| **Quality & SPC** | SPC control charts (X̄-R, X̄-S, I-MR, p, np, c, u, EWMA, CUSUM, **Hotelling T², MEWMA**) with Western Electric + Nelson run-rule detection; process capability (Cp/Cpk/Pp/Ppk, Box-Cox/percentile for non-normal data); MSA (**Gage R&R** crossed ANOVA, **Gage linearity & bias**, **attribute agreement**); factorial & response-surface (RSM, 2D contour + 3D surface) analysis; Pareto charts |
 
 ### Reference
 | Page | Description |
@@ -119,7 +129,7 @@ The sidebar is organized into five groups:
 | Page | Description |
 |---|---|
 | **Publication Tables** | Report composer: assemble Table 1 (`gtsummary`), cross-tab, continuous-by-group,
-  univariate/multivariable regression, and survival summary tables from curated R tables, any of the 227
+  univariate/multivariable regression, and survival summary tables from curated R tables, any of the 245
   analyses, the Tabulation page, or the Output log; reorder/annotate and export one report to Word/PowerPoint/HTML/CSV (`flextable` + `officer`) |
 
 ### Advanced Models (in the Analyze workflow)
@@ -264,7 +274,7 @@ A comprehensive epidemiology calculator integrated into the Study Designs page, 
 
 ---
 
-## Statistical Test Registry — 227 Analyses
+## Statistical Test Registry — 245 Analyses
 
 All tests are registered in `analyzer.py` and accessible via `POST /api/analyze`:
 
@@ -372,7 +382,7 @@ All engine functions are **pure** — no Streamlit dependencies, no side effects
 
 | Module | Lines | Purpose |
 |---|---|---|
-| `analyzer.py` | 3,005 | Central test registry (227 analyses), `analyze()` dispatch |
+| `analyzer.py` | 3,005 | Central test registry (245 analyses), `analyze()` dispatch |
 | `epidemiology.py` | 2,598 | 28 epidemiology calculator functions |
 | `distributions.py` | 3,699 | 30+ distributions, CLT, patterned data, fitting |
 | `graph_builder.py` | 1,168 | 36 chart types for user data |
@@ -385,9 +395,11 @@ All engine functions are **pure** — no Streamlit dependencies, no side effects
 | `summary_input.py` | ~130 | Summary-statistics runs via synthetic datasets |
 | `explorers.py` | 1,452 | Tabulation, crosstab, frequency explorers |
 | `registry_details.py` | 1,340 | Rich explanations for every test |
+| `quality_methods.py` | 240 | SPC constants, run rules (WE + Nelson), control/capability/Gage/DOE figure builders |
+| `calculators/doe.py` | 300 | Pure-Python DOE design generator (factorial, fractional, PB, Box-Behnken, CCD) |
 | `routers/` | 1,306 | 12 API route modules (88 endpoints) |
 | `tests/` | 11,681 | 13 statistical test modules |
-| `tests_auto/` | 1,227 | 16 automated test files |
+| `tests_auto/` | 1,227 | 21 automated test files |
 
 **Total engine:** ~49 Python files, ~41,600 lines
 
@@ -410,7 +422,7 @@ All engine functions are **pure** — no Streamlit dependencies, no side effects
 
 ---
 
-## Frontend Architecture — 22 Components
+## Frontend Architecture — 23 Components
 
 | Component | Lines | Purpose |
 |---|---|---|
@@ -424,6 +436,7 @@ All engine functions are **pure** — no Streamlit dependencies, no side effects
 | `DataPage.svelte` | 946 | Dataset management: server-side paged read-only grid (page size/nav), cross-column search, column show/hide, persisted view state, CSV export, column-summary modal |
 | `CalculatorPage.svelte` | 858 | Z/t/F probability calculator with live curves |
 | `TrialDesignPage.svelte` | 232 | R-backed trial design: group-sequential, prediction-model N, cluster RCT |
+| `DoeDesignerPage.svelte` | 300 | Pure-Python DOE design generator with CSV export / create dataset |
 | `TestCatalogPage.svelte` | 712 | Hypothesis-test catalog browser with filtering |
 | `GenericDialog.svelte` | 680 | Reusable modal dialog with focus trap |
 | `FigureBlock.svelte` | 660 | Plotly chart wrapper with responsive resize and download |
@@ -438,7 +451,7 @@ All engine functions are **pure** — no Streamlit dependencies, no side effects
 | `ExplorerControls.svelte` | 120 | Filter/sort toolbar for graph explorer |
 | `InlineText.svelte` | 77 | Lightweight inline LaTeX renderer |
 
-**Total frontend:** 26,300 lines across 22 Svelte components + 16 TypeScript modules
+**Total frontend:** 26,300 lines across 23 Svelte components + 16 TypeScript modules
 
 ---
 
@@ -555,11 +568,15 @@ Override with env var `STATSDESKTOP_LEGACY_DATASETS`.
 **Preset datasets** (bundled, `engine/data/datasets/`) give every analysis a
 worked example (BCG meta-analysis, lung/veteran/pbc survival, gbsg/heart-disease
 prediction, sleepstudy/dietox mixed models, Holzinger-Swineford psychometrics,
-LSAT6 IRT, and synthetic MMRM/competing-risks/DIF sets). They are described by
+LSAT6 IRT, synthetic MMRM/competing-risks/DIF sets, and a full **Quality & SPC**
+suite — X̄-R subgroups, individuals, attribute/defect counts, multivariate
+characteristics, Gage R&R, gage linearity, attribute agreement, and DOE
+factorial/CCD run sheets). They are described by
 `engine/data/datasets.json` (provenance, license, `recommended_for`) and can be
 regenerated with `python scripts/fetch_datasets.py`; see
 `engine/data/datasets/README.md` and `LICENSES.md`. Analysis pages expose a
-**Load example** button that selects the recommended dataset.
+**Load example** button that selects the recommended dataset, and the **Data**
+page lists all of them for browsing.
 
 ## Building
 

@@ -43,3 +43,4 @@ def calculate(calculator_id: str, params: dict) -> dict:
 # Import built-in calculators so they self-register.
 from calculators import power  # noqa: E402, F401
 from calculators import trial_design  # noqa: E402, F401
+from calculators import doe  # noqa: E402, F401

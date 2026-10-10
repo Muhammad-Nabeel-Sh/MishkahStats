@@ -90,8 +90,7 @@
 
   function selectObjective(name: string) {
     objective = name;
-    const s =
-      catalog?.objectives?.find((o) => o.objective === name) ?? null;
+    const s = catalog?.objectives?.find((o) => o.objective === name) ?? null;
     answers = resetAnswers(s);
     matchResult = null;
     selectedOption = "";
@@ -114,9 +113,11 @@
   const detail = $derived.by((): FinderDefinition | null => {
     const cat = catalog;
     if (!cat) return null;
-    return cat.definitions.find((d) => d.name === detailName)
-      ?? (detailName ? cat.registry_details[detailName] ?? null : null)
-      ?? null;
+    return (
+      cat.definitions.find((d) => d.name === detailName) ??
+      (detailName ? (cat.registry_details[detailName] ?? null) : null) ??
+      null
+    );
   });
 
   // Registry tests with an authored explanation page open the detail view;
@@ -138,7 +139,9 @@
     const titles = catalog?.registry_titles;
     if (!titles) return idOrName;
     if (titles[idOrName]) return titles[idOrName];
-    const testId = catalog?.definitions.find((d) => d.name === idOrName)?.test_id;
+    const testId = catalog?.definitions.find(
+      (d) => d.name === idOrName,
+    )?.test_id;
     return (testId && titles[testId]) ?? idOrName;
   }
 

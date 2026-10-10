@@ -217,7 +217,7 @@ RVE, NMA, DTA, dose-response, risk-of-bias + robvis, GRADE, RevMan import/export
   `r_cross_table`, `r_continuous_table`, `r_univariate_regression`,
   `r_regression_table`, `r_survival_table` under **Reporting**.
   - **Report composer** (`ReportingPage.svelte`): assemble sections from curated
-    R tables, any of the 227 analyses (`GenericDialog` capture mode), the
+    R tables, any of the 245 analyses (`GenericDialog` capture mode), the
     Tabulation page, or the Output log; reorder/annotate; export one report to
     Word/PowerPoint/HTML/CSV; "Save to Output".
   - Shared `frontend/src/lib/tableUtils.ts` and `reportSections` store.
