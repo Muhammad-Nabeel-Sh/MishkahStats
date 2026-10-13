@@ -2482,7 +2482,8 @@ TEST_REGISTRY = {
         "group": "Quality & SPC",
         "kind": "dataset",
         "spec": {
-            "roles": [dict(CAT_ROLE),
+            "roles": [{"name": "category", "label": "Categorical variable",
+                       "kind": "variable", "required": True},
                       {"name": "weight", "label": "Weight / count (optional)",
                        "kind": "variable", "numeric": True, "required": False}],
             "levels": [],
@@ -3770,7 +3771,28 @@ def analyze(test_id: str, dataset_id: str, params: dict, datasets) -> dict:
     # Serialize all analyze calls: jobs run on worker threads while the UI
     # thread may issue sync analyses against the same DuckDB connection.
     with _ANALYZE_LOCK:
-        return _analyze_locked(test_id, dataset_id, params, datasets, entry)
+        result = _analyze_locked(test_id, dataset_id, params, datasets, entry)
+
+    # Reproducibility log: record every fresh run (not cache hits) so it can be
+    # replayed and exported as code (audit P0 #1).
+    if not result.get("cached"):
+        log = getattr(datasets, "log_run", None)
+        if callable(log):
+            blocks = result.get("blocks") or []
+            is_error = bool(blocks) and blocks[0].get("type") == "error"
+            try:
+                log(
+                    kind="prep" if entry.get("kind") == "prep" else "analysis",
+                    ref=test_id,
+                    title=result.get("title") or entry.get("name", ""),
+                    dataset_id=dataset_id,
+                    language="engine",
+                    params=params,
+                    status="error" if is_error else "done",
+                )
+            except Exception:  # pragma: no cover — logging must never fail a run
+                pass
+    return result
 
 
 def _analyze_locked(test_id: str, dataset_id: str, params: dict, datasets, entry) -> dict:

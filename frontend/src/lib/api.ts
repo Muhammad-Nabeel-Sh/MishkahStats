@@ -1191,3 +1191,315 @@ export function reportCompute(
 ): Promise<{ result: Result; r_result: Record<string, unknown> }> {
   return postJSON("/api/report/compute", { action, params });
 }
+
+// ----------------------------------------------------------------------
+// user scripting (Python console)
+// ----------------------------------------------------------------------
+
+export interface ScriptRunBody {
+  language?: string;
+  source: string;
+  dataset_id?: string | null;
+  datasets?: string[];
+  params?: Record<string, unknown>;
+  timeout?: number | null;
+  seed?: number | null;
+  title?: string | null;
+  record?: boolean;
+}
+
+export interface SavedDatasetRef {
+  name: string;
+  dataset_id: string;
+  rows: number;
+  cols: number;
+}
+
+export interface ScriptEnvelope {
+  ok: boolean;
+  blocks: AnalysisResult["blocks"];
+  steps: AnalysisResult["steps"];
+  saved_datasets: SavedDatasetRef[];
+  stdout: string;
+  stderr: string;
+  error: string | null;
+  traceback: string | null;
+  session: Record<string, unknown>;
+  duration_ms: number;
+  run_id?: string;
+  title?: string;
+}
+
+export interface ScriptExample {
+  id: string;
+  title: string;
+  description: string;
+  category: string;
+  language: "python" | "r";
+  dataset: string | null;
+  source: string;
+}
+
+export interface SdkSymbol {
+  name: string;
+  kind: "function" | "value";
+  doc: string;
+}
+
+export function runScript(body: ScriptRunBody): Promise<ScriptEnvelope> {
+  return postJSON("/api/script/run", body);
+}
+
+export function submitScriptJob(body: ScriptRunBody): Promise<{ run_id: string }> {
+  return postJSON("/api/script/jobs", body);
+}
+
+export function getScriptJob(runId: string): Promise<{
+  status: "running" | "done" | "error";
+  result: ScriptEnvelope | null;
+  error: string | null;
+}> {
+  return getJSON(`/api/script/jobs/${encodeURIComponent(runId)}`);
+}
+
+export async function cancelScriptJob(runId: string): Promise<{ cancelled: boolean }> {
+  return postJSON(`/api/script/jobs/${encodeURIComponent(runId)}/cancel`, {});
+}
+
+export function getScriptExamples(): Promise<{ examples: ScriptExample[] }> {
+  return getJSON("/api/script/examples");
+}
+
+export function getScriptSdk(): Promise<{
+  symbols: SdkSymbol[];
+  r_symbols?: SdkSymbol[];
+  languages: string[];
+}> {
+  return getJSON("/api/script/sdk");
+}
+
+export function getScriptSession(): Promise<Record<string, unknown>> {
+  return getJSON("/api/script/session");
+}
+
+export function exportScript(
+  source: string,
+  language = "python",
+): Promise<{ filename: string; code: string; language: string }> {
+  return postJSON("/api/script/export", { source, language });
+}
+
+// ----------------------------------------------------------------------
+// run history (reproducibility: replay + code export)
+// ----------------------------------------------------------------------
+
+export interface RunRecord {
+  id: string;
+  ts: string;
+  kind: string;
+  ref: string;
+  title: string;
+  dataset_id: string | null;
+  language: string | null;
+  params: Record<string, unknown>;
+  source: string | null;
+  status: string;
+  duration_ms: number | null;
+  seed: number | null;
+  engine: string | null;
+}
+
+export function getRuns(kind?: string): Promise<{ runs: RunRecord[] }> {
+  const qs = kind ? `?kind=${encodeURIComponent(kind)}` : "";
+  return getJSON(`/api/runs${qs}`);
+}
+
+export function getRunCode(runId: string): Promise<{ language: string; code: string }> {
+  return getJSON(`/api/runs/${encodeURIComponent(runId)}/code`);
+}
+
+export function replayRun(runId: string): Promise<ScriptEnvelope> {
+  return postJSON(`/api/runs/${encodeURIComponent(runId)}/replay`, {});
+}
+
+export function getRunRecipe(runId: string): Promise<Record<string, unknown>> {
+  return getJSON(`/api/runs/${encodeURIComponent(runId)}/recipe`);
+}
+
+export interface BatchSummary {
+  total: number;
+  ran: number;
+  ok: number;
+  failed: number;
+  skipped: number;
+}
+
+export interface BatchResult extends ScriptEnvelope {
+  recipe?: {
+    kind: string | null;
+    title: string | null;
+    test_id?: string | null;
+    dataset_id?: string | null;
+  };
+}
+
+export interface BatchPayload {
+  results: BatchResult[];
+  summary: BatchSummary;
+}
+
+export function runsBatch(
+  runIds: string[],
+  stopOnError = false,
+): Promise<BatchPayload> {
+  return postJSON("/api/runs/batch", { run_ids: runIds, stop_on_error: stopOnError });
+}
+
+export function scriptBatch(
+  recipes: Record<string, unknown>[],
+  stopOnError = false,
+): Promise<BatchPayload> {
+  return postJSON("/api/script/batch", { recipes, stop_on_error: stopOnError });
+}
+
+// ----------------------------------------------------------------------
+// automation: pipelines + schedules
+// ----------------------------------------------------------------------
+
+export interface PipelineStep {
+  kind: "prep" | "analysis" | "script";
+  title?: string;
+  test_id?: string;
+  params?: Record<string, unknown>;
+  language?: string;
+  source?: string;
+  seed?: number | null;
+}
+
+export interface Pipeline {
+  id: string;
+  name: string;
+  dataset_id: string | null;
+  steps: PipelineStep[];
+  n_steps?: number;
+  updated_ts?: string;
+}
+
+export interface PipelineRun {
+  results: BatchResult[];
+  summary: BatchSummary;
+  source_dataset_id: string | null;
+  output_dataset_id: string | null;
+  working_dataset_id: string | null;
+}
+
+export function getPipelines(): Promise<{ pipelines: Pipeline[] }> {
+  return getJSON("/api/pipelines");
+}
+
+export function savePipeline(body: {
+  id?: string | null;
+  name: string;
+  dataset_id: string | null;
+  steps: PipelineStep[];
+}): Promise<Pipeline> {
+  return postJSON("/api/pipelines", body);
+}
+
+export function getPipeline(id: string): Promise<Pipeline> {
+  return getJSON(`/api/pipelines/${encodeURIComponent(id)}`);
+}
+
+export async function deletePipeline(id: string): Promise<{ deleted: boolean }> {
+  const res = await fetch(`${engineBase()}/api/pipelines/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
+  if (!res.ok) throw new Error(await errDetail(res));
+  return res.json();
+}
+
+export function runPipeline(id: string): Promise<PipelineRun> {
+  return postJSON(`/api/pipelines/${encodeURIComponent(id)}/run`, {});
+}
+
+export function runPipelineAdhoc(body: {
+  name?: string;
+  dataset_id: string | null;
+  steps: PipelineStep[];
+}): Promise<PipelineRun> {
+  return postJSON("/api/pipelines/run", body);
+}
+
+export interface PipelineExample {
+  id: string;
+  title: string;
+  description: string;
+  category: string;
+  dataset: string | null;
+  steps: PipelineStep[];
+}
+
+export function getPipelineExamples(): Promise<{ examples: PipelineExample[] }> {
+  return getJSON("/api/pipelines/examples");
+}
+
+export interface Schedule {
+  id: string;
+  name: string;
+  kind: "pipeline" | "recipe";
+  ref_id: string | null;
+  payload: Record<string, unknown>;
+  interval_minutes: number;
+  enabled: boolean;
+  last_run_ts: string | null;
+  last_status: string | null;
+  created_ts: string | null;
+}
+
+export function getSchedules(): Promise<{ schedules: Schedule[] }> {
+  return getJSON("/api/schedules");
+}
+
+export function createSchedule(body: Partial<Schedule>): Promise<Schedule> {
+  return postJSON("/api/schedules", body);
+}
+
+export function updateSchedule(
+  id: string,
+  body: Partial<Schedule>,
+): Promise<Schedule> {
+  return fetch(`${engineBase()}/api/schedules/${encodeURIComponent(id)}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  }).then(async (res) => {
+    if (!res.ok) throw new Error(await errDetail(res));
+    return res.json();
+  });
+}
+
+export function deleteSchedule(id: string): Promise<{ deleted: boolean }> {
+  return fetch(`${engineBase()}/api/schedules/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  }).then(async (res) => {
+    if (!res.ok) throw new Error(await errDetail(res));
+    return res.json();
+  });
+}
+
+export function runSchedule(id: string): Promise<{ status: string; schedule: Schedule }> {
+  return postJSON(`/api/schedules/${encodeURIComponent(id)}/run`, {});
+}
+
+export function deleteRun(runId: string): Promise<{ deleted: boolean }> {
+  return fetch(`${engineBase()}/api/runs/${encodeURIComponent(runId)}`, {
+    method: "DELETE",
+  }).then(async (res) => {
+    if (!res.ok) throw new Error(await errDetail(res));
+    return res.json();
+  });
+}
+
+export function clearRuns(): Promise<{ cleared: number }> {
+  return postJSON("/api/runs/clear", {});
+}

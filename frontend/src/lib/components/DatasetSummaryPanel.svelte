@@ -73,9 +73,11 @@
 
 <div class="summary">
   <div class="summary-head">
-    <h3>Column summary</h3>
+    <!-- <h3>Column summary</h3> -->
     {#if summary}
-      <span class="muted">{summary.n.toLocaleString()} rows · {summary.variables.length} columns</span>
+      <span class="muted"
+        >{summary.n.toLocaleString()} rows · {summary.variables.length} columns</span
+      >
     {/if}
   </div>
 
@@ -91,7 +93,9 @@
             {#each headers as h (h.key)}
               <th
                 scope="col"
-                class:num={h.key !== "label" && h.key !== "type" && h.key !== "measure"}
+                class:num={h.key !== "label" &&
+                  h.key !== "type" &&
+                  h.key !== "measure"}
                 role="button"
                 tabindex="0"
                 onclick={() => toggleSort(h.key)}

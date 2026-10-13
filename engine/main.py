@@ -21,6 +21,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from datasets import DatasetManager
 from routers.deps import install_exception_handlers
 from routers import (
+    automation,
     calculators,
     datasets,
     distributions,
@@ -32,6 +33,7 @@ from routers import (
     meta,
     r_compute,
     report,
+    scripts,
     study_designs,
     tests,
 )
@@ -41,7 +43,12 @@ def create_app(data_dir=None, legacy_dir=None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         app.state.datasets = DatasetManager(data_dir=data_dir, legacy_dir=legacy_dir)
+        from scheduler import Scheduler
+
+        app.state.scheduler = Scheduler(app.state.datasets)
+        app.state.scheduler.start()
         yield
+        app.state.scheduler.stop()
         app.state.datasets.conn.close()
 
     app = FastAPI(title="Statistics Desktop Engine", version="0.1.0", lifespan=lifespan)
@@ -66,6 +73,8 @@ def create_app(data_dir=None, legacy_dir=None) -> FastAPI:
     app.include_router(meta.router)
     app.include_router(r_compute.router)
     app.include_router(report.router)
+    app.include_router(scripts.router)
+    app.include_router(automation.router)
 
     return app
 
@@ -82,7 +91,22 @@ def main():
     parser.add_argument("--auto-port", action="store_true", help="bind an OS-assigned port and announce it")
     parser.add_argument("--data-dir", default=os.environ.get("STATSDESKTOP_DATA_DIR"))
     parser.add_argument("--legacy-dir", default=os.environ.get("STATSDESKTOP_LEGACY_DATASETS"))
+    # Headless automation (no server): run a script / recipe / batch and exit.
+    parser.add_argument("--run-script", metavar="PATH", help="run a Python or R script file and exit")
+    parser.add_argument("--run-recipe", metavar="PATH", help="run a recipe JSON file (or list) and exit")
+    parser.add_argument("--run-batch", metavar="PATH", help="run a batch JSON file and exit")
+    parser.add_argument("--dataset", help="dataset id for --run-script")
+    parser.add_argument("--language", default="python", choices=["python", "r"])
+    parser.add_argument("--out", metavar="FILE", help="write results to FILE (.html report, or JSON)")
+    parser.add_argument("--timeout", type=float, default=None, help="per-run timeout in seconds")
+    parser.add_argument("--stop-on-error", action="store_true", help="halt a batch on the first failure")
+    parser.add_argument("--no-record", action="store_true", help="do not write to the run history")
     args = parser.parse_args()
+
+    if args.run_script or args.run_recipe or args.run_batch:
+        from cli import run_headless
+
+        raise SystemExit(run_headless(args))
 
     port = bind_random_port() if args.auto_port else args.port
     print(f"ENGINE_PORT={port}", flush=True)

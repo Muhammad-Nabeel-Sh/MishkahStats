@@ -1,11 +1,13 @@
 # Competitive Audit — Statistics Desktop vs. SPSS, Minitab, MedCalc, GraphPad Prism, jamovi, JASP, and the Julia ecosystem
 
-> **Status as of 2026-10-10:** This audit predates the R-integration phases
+> **Status as of 2026-10-13:** This audit predates the R-integration phases
 > (R1–R7) and the Quality/DOE build. Several "strategic gaps" it lists are now
 > **closed**: meta-analysis computation, mixed-effects/GEE, SEM/CFA/IRT, causal
 > inference, reporting/DOCX export, clinical ROC/prediction, adaptive trial
-> design, and the full quality/SPC/DOE toolkit. The registry is now **245**
-> analyses (200 Python + 45 R-backed). See the
+> design, the full quality/SPC/DOE toolkit, and **scripting & automation**
+> (Python/R consoles, run history/replay/code export, recipes, batch, headless
+> CLI, pipelines, scheduler). The registry is now
+> **245** analyses (200 Python + 45 R-backed). See the
 > [Resolution log](#resolution-log-2026-10-09) for the corrected status and
 > §9 [Remaining work](#9-remaining-work-2026-10-10) for what is still open; the
 > body below is retained as the original competitive snapshot.
@@ -40,7 +42,7 @@ runtime (see `docs/R_INTEGRATION_ROADMAP.md` and `docs/META_ANALYSIS_PLAN.md`).
 | "No method comparison (Passing-Bablok, Deming, Lin's CCC)" | ✅ Done — `passing_bablok`, `deming_regression`, `lins_concordance` |
 | "No MANOVA statistics (Pillai/Roy/HL)" | ✅ Done — `manova` now reports Wilks, Pillai, Hotelling-Lawley and Roy |
 | "Limited reporting/export; no dataset export endpoint" | ✅ Dataset CSV/Arrow export; R reporting (`gtsummary`) → DOCX/PDF/HTML/PPTX; report composer |
-| "No scripting/automation" | ⏳ Still open (P0 #6) |
+| "No scripting/automation" | ✅ **Complete** — Python & R consoles (`statsdesk` / `sd_*` SDKs, isolated subprocess runner, CodeMirror editor), run history / replay / code export / recipes, batch runner, headless CLI, a 166-example gallery, a visual **pipeline builder**, and an interval **scheduler** |
 | "No Bayesian inference" | ⏳ Still open (P1 #7) |
 | "No adaptive / group-sequential trial design" | ✅ Done (R7 — Trial Design page: gsDesign, pmsampsize, WebPower) |
 | "No quality/industrial toolkit (control charts, DOE, MSA)" | ✅ Done — **Quality & SPC** group: SPC charts (X̄-R/S, I-MR, p/np/c/u, EWMA, CUSUM, **Hotelling T², MEWMA**), capability, **Gage R&R + linearity/bias + attribute agreement**, Pareto; plus a **Design of Experiments** page (full/fractional factorial, Plackett-Burman, Box-Behnken, CCD) and factorial/RSM analysis |
@@ -483,6 +485,12 @@ Effort: S (≤1 week) · M (2–4 weeks) · L (1–3 months).
 
 ## 8. Deep dive — the burden of adding scripting (Python / R)
 
+> **Update 2026-10-13:** Stage 2 below (**Python console**) is now **shipped**,
+> together with Stage 0/1 (**run history + replay + code export**). See
+> [`SCRIPTING_IMPLEMENTATION.md`](./SCRIPTING_IMPLEMENTATION.md). The **R
+> console** (Stage 3) is designed and stubbed but not yet enabled; the rest of
+> this section is the original cost analysis.
+
 **Short answer.** The cost ranges from **small** to **very large** depending on what
 "scripting" means. Because the app is already a Python application with a spawned
 Python engine, **Python scripting is comparatively cheap**; **R scripting is expensive**
@@ -567,14 +575,19 @@ needs it:
 
 1. **Stage 0 — recipe replay (S):** persist a neutral JSON recipe for every run/prep
    and add "re-run"/batch. Recovers reproducibility without execution.
+   *(✅ run history + replay shipped; batch runner still open.)*
 2. **Stage 1 — code export (S–M):** generate runnable **Python** (later **R**) for a
    completed analysis; reuses the figure→Python precedent and carries zero execution
-   risk. This alone satisfies most "I want the script" requests.
+   risk. *(✅ shipped for analyses and scripts.)*
 3. **Stage 2 — Python console (M):** subprocess runner + block SDK + editor page. This
    is where real power-user scripting lives, at moderate cost and no packaging change.
+   *(✅ shipped — `script_runner.py`, `statsdesk` SDK, CodeMirror editor, isolated
+   process + timeout + cancel.)*
 4. **Stage 3 — R (L):** only if users need R libraries/scripting specifically; build on
    the planned `r_bridge.py`, and prefer **internal R-backed modules**
    (metafor/lavaan/mirt) over an open R console initially.
+   *(✅ shipped — R console via the `run_script` action + `sd_*` SDK; ggplot/base
+   graphics render to PNG `image` blocks. See `SCRIPTING_IMPLEMENTATION.md` §8.)*
 
 ### 8.5 Decisions needed before an executable plan
 
@@ -642,7 +655,7 @@ What is still **not** shipped, ordered by priority. (Closed items are in the
 
 | # | Gap | Anchor | Notes |
 |---|---|---|---|
-| 1 | **Scripting / automation / reproducibility** (run recipes, code export, Python console) | SPSS / jamovi / JASP / Julia | The single biggest strategic gap. A neutral JSON run record + replay, and/or "export Python/R code", would restore reproducibility without a full language. |
+| 1 | **Scripting / automation / reproducibility** | SPSS / jamovi / JASP / Julia | ✅ **Complete** — Python & R consoles, run history, replay, code export, recipes, batch runner, headless CLI, a visual **pipeline builder**, and an interval **scheduler**. |
 | 2 | **Method-comparison extras** — partial AUC, NRI/IDI reporting, non-parametric slope tests | MedCalc | Passing-Bablok/Deming/Lin's CCC are done; partial AUC via `pROC` and a clean NRI/IDI block are still missing. |
 | 3 | **RevMan round-trip fidelity** — events/means modes beyond generic | Cochrane workflows | CSV import/export ships for the common layouts; deeper RevMan field mapping is still thin. |
 

@@ -17,7 +17,11 @@ export type Page =
   | "graph_explorer"
   | "meta_analysis"
   | "reporting"
-  | "tabulation";
+  | "tabulation"
+  | "script"
+  | "run_history"
+  | "pipelines"
+  | "scheduler";
 
 export const currentPage = writable<Page>("data");
 export const activeDatasetId = writable<string | null>(null);

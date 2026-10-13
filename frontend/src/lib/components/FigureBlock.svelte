@@ -9,8 +9,15 @@
     block,
     cacheKey = "",
     bare = false,
+    plain = false,
     pythonCode,
-  }: { block: FigureBlock; cacheKey?: string; bare?: boolean; pythonCode?: string } = $props();
+  }: {
+    block: FigureBlock;
+    cacheKey?: string;
+    bare?: boolean;
+    plain?: boolean;
+    pythonCode?: string;
+  } = $props();
 
   let el = $state<HTMLDivElement | undefined>(undefined);
   let menuWrap = $state<HTMLDivElement | undefined>(undefined);
@@ -183,8 +190,13 @@
   // transparent paper/plot background here makes the glassmorphism card show
   // through (legacy test modules otherwise emit an opaque dark background).
   // A shallow clone keeps the source block.plotly.layout untouched.
-  function chartLayout() {
-    const layout = { ...(block.plotly.layout ?? {}) } as Record<string, unknown>;
+  //
+  // In `plain` mode (the script console) we keep the figure's own styling — the
+  // standard white plotly background — so charts look like ordinary console
+  // output rather than blending into the dark UI.
+  function themeLayout(input: Record<string, unknown>): Record<string, unknown> {
+    const layout = { ...input };
+    if (plain) return layout;
     layout.paper_bgcolor = "rgba(0,0,0,0)";
     layout.plot_bgcolor = "rgba(0,0,0,0)";
     // The plotly_dark template leaves hover labels light-on-light, which is
@@ -198,6 +210,10 @@
       font: { ...((prevHl?.font as Record<string, unknown>) ?? {}), color: "#ffffff", size: 12 },
     };
     return layout;
+  }
+
+  function chartLayout() {
+    return themeLayout((block.plotly.layout ?? {}) as Record<string, unknown>);
   }
 
   // Re-render whenever the block's plotly data/layout change (Re-run replaces
@@ -219,20 +235,7 @@
       d: unknown;
       l: Record<string, unknown>;
     };
-    const layout = { ...parsed.l };
-    layout.paper_bgcolor = "rgba(0,0,0,0)";
-    layout.plot_bgcolor = "rgba(0,0,0,0)";
-    layout.hoverlabel = {
-      ...(layout.hoverlabel ?? {}),
-      bgcolor: "rgba(35,38,58,0.98)",
-      bordercolor: "rgba(77,81,106,0.9)",
-      font: {
-        ...((layout.hoverlabel as Record<string, unknown> | undefined)
-          ?.font ?? {}),
-        color: "#ffffff",
-        size: 12,
-      },
-    };
+    const layout = themeLayout(parsed.l);
     Plotly.react(el, parsed.d, layout, {
       responsive: true,
       displaylogo: false,
@@ -277,19 +280,21 @@
         JSON.stringify(o).replace(/</g, "\\u003c");
       const data = jsonForScript(block.plotly.data ?? []);
       const layout = jsonForScript(chartLayout() ?? {});
+      const pageBg = plain ? "#ffffff" : "#111";
+      const figBg = plain ? "#ffffff" : "rgba(0,0,0,0)";
       const html = `<!doctype html>
 <html lang="en">
 <head>
 <meta charset="utf-8" />
 <title>${(block.title ?? "chart").replace(/</g, "&lt;")}</title>
 <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"><\/script>
-<style>html,body{margin:0;padding:0;background:#111};</style>
+<style>html,body{margin:0;padding:0;background:${pageBg}};</style>
 </head>
 <body>
 <div id="chart"></div>
 <script>
   const data = ${data};
-  const layout = Object.assign(${layout}, {paper_bgcolor:"rgba(0,0,0,0)", plot_bgcolor:"rgba(0,0,0,0)"});
+  const layout = Object.assign(${layout}, {paper_bgcolor:"${figBg}", plot_bgcolor:"${figBg}"});
   Plotly.newPlot("chart", data, layout, {responsive:true, displaylogo:false});
 <\/script>
 </body>
@@ -387,6 +392,7 @@
       const code = pythonCode ?? (() => {
         const data = JSON.stringify(block.plotly.data ?? [], null, 2);
         const layout = JSON.stringify(chartLayout() ?? {}, null, 2);
+        const bg = plain ? "#ffffff" : "rgba(0,0,0,0)";
         return `import plotly.graph_objects as go
 
 data = ${data}
@@ -394,7 +400,7 @@ data = ${data}
 layout = ${layout}
 
 fig = go.Figure(data=data, layout=layout)
-fig.update_layout(paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)")
+fig.update_layout(paper_bgcolor="${bg}", plot_bgcolor="${bg}")
 fig.show()`;
       })();
       navigator.clipboard?.writeText(code).then(

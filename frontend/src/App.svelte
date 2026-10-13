@@ -21,6 +21,10 @@
   import MetaAnalysisPage from "./lib/components/MetaAnalysisPage.svelte";
   import ReportingPage from "./lib/components/ReportingPage.svelte";
   import TabulationPage from "./lib/components/TabulationPage.svelte";
+  import ScriptPage from "./lib/components/ScriptPage.svelte";
+  import RunHistoryPage from "./lib/components/RunHistoryPage.svelte";
+  import PipelinesPage from "./lib/components/PipelinesPage.svelte";
+  import SchedulerPage from "./lib/components/SchedulerPage.svelte";
   import LatexModal from "./lib/components/LatexModal.svelte";
   import DatasetPickerModal from "./lib/components/DatasetPickerModal.svelte";
 
@@ -65,6 +69,15 @@
           { id: "graph_explorer", label: "Graph Explorer" },
           { id: "reporting", label: "Publication Tables" },
           { id: "tabulation", label: "Tabulation" },
+        ],
+      },
+      {
+        heading: "Automation",
+        items: [
+          { id: "script", label: "Script editor" },
+          { id: "pipelines", label: "Pipelines" },
+          { id: "run_history", label: "Run history" },
+          { id: "scheduler", label: "Scheduler" },
         ],
       },
     ];
@@ -113,6 +126,18 @@
     // Grid table — tabulation.
     tabulation:
       '<rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18"/><path d="M3 15h18"/><path d="M9 3v18"/>',
+    // Terminal prompt — script editor.
+    script:
+      '<path d="M4 17l6-5-6-5"/><path d="M12 19h8"/>',
+    // Clock with arrow — run history.
+    run_history:
+      '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+    // Connected nodes in sequence — pipelines.
+    pipelines:
+      '<circle cx="5" cy="12" r="2.5"/><circle cx="12" cy="12" r="2.5"/><circle cx="19" cy="12" r="2.5"/><path d="M7.5 12h2M14.5 12h2"/>',
+    // Calendar/clock — scheduler.
+    scheduler:
+      '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18"/><path d="M8 3v4M16 3v4"/><path d="M12 14v3l2 1"/>',
   };
 
   // Splash stays up until the engine has answered (or a timeout), with a
@@ -167,6 +192,10 @@
     meta_analysis: "#a855f7",
     reporting: "#eab308",
     tabulation: "#10b981",
+    script: "#38bdf8",
+    run_history: "#94a3b8",
+    pipelines: "#2dd4bf",
+    scheduler: "#f472b6",
   };
 
   function accentVars(id: Page): string {
@@ -343,6 +372,14 @@
         <ReportingPage />
       {:else if $currentPage === "tabulation"}
         <TabulationPage />
+      {:else if $currentPage === "script"}
+        <ScriptPage />
+      {:else if $currentPage === "pipelines"}
+        <PipelinesPage />
+      {:else if $currentPage === "run_history"}
+        <RunHistoryPage />
+      {:else if $currentPage === "scheduler"}
+        <SchedulerPage />
       {:else}
         <OutputPage />
       {/if}

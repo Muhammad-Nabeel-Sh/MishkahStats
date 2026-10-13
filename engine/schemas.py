@@ -284,3 +284,61 @@ class RComputeRequest(BaseModel):
 class ReportComputeRequest(BaseModel):
     action: str = ""
     params: dict[str, Any] = Field(default_factory=dict)
+
+
+# ── user scripting (Python console; R lands next) ───────────────────────────
+
+class ScriptRunRequest(BaseModel):
+    language: str = "python"
+    source: str = ""
+    dataset_id: str | None = None
+    datasets: list[str] = Field(default_factory=list)
+    params: dict[str, Any] = Field(default_factory=dict)
+    timeout: float | None = None
+    seed: int | None = None
+    title: str | None = None
+    record: bool = True
+
+
+class ScriptExportRequest(BaseModel):
+    source: str = ""
+    language: str = "python"
+    filename: str | None = None
+
+
+class BatchRequest(BaseModel):
+    """Run a list of recipes (see ``engine/recipes.py``) sequentially."""
+
+    recipes: list[dict[str, Any]] = Field(default_factory=list)
+    stop_on_error: bool = False
+    timeout: float | None = None
+    record: bool = True
+
+
+class RunsBatchRequest(BaseModel):
+    """Re-run selected run-history records as a batch."""
+
+    run_ids: list[str] = Field(default_factory=list)
+    stop_on_error: bool = False
+    timeout: float | None = None
+
+
+class PipelineRequest(BaseModel):
+    """A saved pipeline: a starting dataset plus ordered steps."""
+
+    id: str | None = None
+    name: str = "Pipeline"
+    dataset_id: str | None = None
+    steps: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class ScheduleRequest(BaseModel):
+    """Interval-based automation for a pipeline or an inline recipe/batch."""
+
+    id: str | None = None
+    name: str = "Schedule"
+    kind: str = "pipeline"
+    ref_id: str | None = None
+    payload: dict[str, Any] = Field(default_factory=dict)
+    interval_minutes: int = 60
+    enabled: bool = True

@@ -2,15 +2,13 @@
   import { currentPage, runs, addReportSection } from "../stores";
   import { analyze } from "../api";
   import { plotlyPngCache } from "../plotlyCache";
-  import type { Block, Column, ImageBlock, RunEntry } from "../types";
+  import type { Block, Column, RunEntry } from "../types";
   import { tableToSection } from "../tableUtils";
-  import FigureBlock from "./FigureBlock.svelte";
+  import BlockRenderer from "./BlockRenderer.svelte";
   import InlineText from "./InlineText.svelte";
-  import RichText from "./RichText.svelte";
   import StepByStepPanel from "./StepByStepPanel.svelte";
 
   let collapsed = $state<Record<string, boolean>>({});
-  let copyOpen = $state<Record<string, boolean>>({});
 
   // Two-step remove confirmation (second click within 5 s performs it).
   let confirmRemoveId = $state<string | null>(null);
@@ -34,28 +32,6 @@
     confirmRemoveTimer = null;
     confirmRemoveId = null;
   }
-
-  $effect(() => {
-    const anyOpen = Object.values(copyOpen).some(Boolean);
-    if (!anyOpen) return;
-    const closeAll = () => {
-      for (const k of Object.keys(copyOpen)) copyOpen[k] = false;
-    };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") closeAll();
-    };
-    const onDown = (e: PointerEvent) => {
-      const t = e.target as Element | null;
-      if (t && t.closest?.(".copy-dropdown")) return;
-      closeAll();
-    };
-    document.addEventListener("keydown", onKey);
-    document.addEventListener("pointerdown", onDown);
-    return () => {
-      document.removeEventListener("keydown", onKey);
-      document.removeEventListener("pointerdown", onDown);
-    };
-  });
 
   $effect(() => {
     if (confirmRemoveId) {
@@ -102,10 +78,6 @@
     return b.type === "figure";
   }
 
-  function isImage(b: Block): b is ImageBlock {
-    return b.type === "image";
-  }
-
   function calloutSec(type: string): string {
     switch (type) {
       case "success":
@@ -117,32 +89,6 @@
       default:
         return "sec-blue";
     }
-  }
-
-  function tableTsv(b: Extract<Block, { type: "table" }>): string {
-    const lines = [b.columns.map((c) => c.name).join("\t")];
-    for (const row of b.data) {
-      lines.push(row.map((cell, i) => formatCell(cell, b.columns[i])).join("\t"));
-    }
-    return lines.join("\n");
-  }
-
-  function tableCsv(b: Extract<Block, { type: "table" }>): string {
-    const escape = (s: string) => s.includes(",") || s.includes('"') || s.includes("\n")
-      ? `"${s.replace(/"/g, '""')}"` : s;
-    const lines = [b.columns.map((c) => escape(c.name)).join(",")];
-    for (const row of b.data) {
-      lines.push(row.map((cell, i) => escape(formatCell(cell, b.columns[i]))).join(","));
-    }
-    return lines.join("\n");
-  }
-
-  async function copyTsv(b: Extract<Block, { type: "table" }>) {
-    await navigator.clipboard.writeText(tableTsv(b));
-  }
-
-  async function copyCsv(b: Extract<Block, { type: "table" }>) {
-    await navigator.clipboard.writeText(tableCsv(b));
   }
 
   function scrollToRun(id: string) {
@@ -304,65 +250,7 @@
           </div>
 
           {#if !collapsed[entry.id]}
-            {#each entry.result.blocks as b, j (`${entry.id}-${j}`)}
-              {#if isCallout(b)}
-                <div class="sec {calloutSec(b.type)}"><RichText text={b.content} /></div>
-              {:else if isTable(b)}
-                <div class="card">
-                  <div class="block-head">
-                    <h4><InlineText text={b.title} /></h4>
-                    <div class="copy-dropdown">
-                      <button class="ghost small" onclick={() => {
-                        const key = `${entry.id}-${j}`;
-                        copyOpen[key] = !copyOpen[key];
-                      }}>
-                        Copy ▾
-                      </button>
-                      {#if copyOpen[`${entry.id}-${j}`]}
-                        <div class="copy-menu">
-                          <button class="copy-item" onclick={() => { copyTsv(b); copyOpen[`${entry.id}-${j}`] = false; }}>Copy TSV</button>
-                          <button class="copy-item" onclick={() => { copyCsv(b); copyOpen[`${entry.id}-${j}`] = false; }}>Copy CSV</button>
-                        </div>
-                      {/if}
-                    </div>
-                  </div>
-                  <table class="block-table">
-                    <caption class="sr-only">{b.title}</caption>
-                    <thead>
-                      <tr>
-                        {#each b.columns as c, ci (ci)}
-                          <th scope="col"><InlineText text={c.name} /></th>
-                        {/each}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {#each b.data as row}
-                        <tr>
-                          {#each row as cell, ci (ci)}
-                            <td><InlineText text={formatCell(cell, b.columns[ci])} /></td>
-                          {/each}
-                        </tr>
-                      {/each}
-                    </tbody>
-                  </table>
-                  {#if b.footnote}
-                    <div class="muted" style="margin-top: 8px"><InlineText text={b.footnote} /></div>
-                  {/if}
-                </div>
-              {:else if isFigure(b)}
-                <FigureBlock block={b} cacheKey={`${entry.id}${b.title}`} />
-              {:else if isImage(b)}
-                <div class="run">
-                  <div class="result-head"><strong>{b.title}</strong></div>
-                  <img
-                    class="out-image"
-                    src={`data:${b.mime ?? "image/png"};base64,${b.base64}`}
-                    alt={b.title}
-                  />
-                  {#if b.caption}<div class="muted" style="margin-top: 8px">{b.caption}</div>{/if}
-                </div>
-              {/if}
-            {/each}
+            <BlockRenderer blocks={entry.result.blocks} cacheKey={entry.id} />
 
             {#if entry.result.steps?.length}
               <StepByStepPanel steps={entry.result.steps ?? null} />
@@ -387,17 +275,6 @@
 {/if}
 
 <style>
-  .sr-only {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    margin: -1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-    white-space: nowrap;
-    border: 0;
-  }
   .output-layout {
     display: flex;
     gap: 18px;
@@ -473,12 +350,6 @@
     flex: 1;
   }
 
-  .block-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-  }
-
   .muted {
     color: var(--muted);
     font-size: 12px;
@@ -493,47 +364,5 @@
     font-family: var(--font-mono);
     font-size: 13px;
     white-space: pre-wrap;
-  }
-
-  .copy-dropdown {
-    position: relative;
-  }
-
-  .copy-menu {
-    position: absolute;
-    right: 0;
-    top: 100%;
-    background: var(--bg-elevated, #1e1e2e);
-    border: 1px solid var(--border, #333);
-    border-radius: 6px;
-    padding: 4px 0;
-    z-index: 100;
-    min-width: 110px;
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
-  }
-
-  .copy-item {
-    display: block;
-    width: 100%;
-    padding: 6px 12px;
-    border: none;
-    background: none;
-    color: inherit;
-    font-size: 12px;
-    text-align: left;
-    cursor: pointer;
-  }
-
-  .copy-item:hover {
-    background: var(--bg-hover, rgba(255, 255, 255, 0.08));
-  }
-
-  .out-image {
-    max-width: 100%;
-    height: auto;
-    display: block;
-    margin: 8px auto 0;
-    border-radius: 6px;
-    background: #fff;
   }
 </style>

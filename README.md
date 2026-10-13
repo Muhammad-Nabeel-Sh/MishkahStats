@@ -61,7 +61,7 @@ StatisticsDesktop/
 │   └── data/                  JSON catalogs, DuckDB database
 ├── frontend/                  Svelte 5 + TypeScript UI (26,300 lines)
 │   └── src/lib/
-│       ├── components/        25 Svelte components
+│       ├── components/        33 Svelte components
 │       ├── api.ts             API client layer (968 lines)
 │       ├── stores.ts          Svelte 5 runes-based state
 │       ├── types.ts           Shared TypeScript types
@@ -131,6 +131,15 @@ The sidebar is organized into five groups:
 | **Publication Tables** | Report composer: assemble Table 1 (`gtsummary`), cross-tab, continuous-by-group,
   univariate/multivariable regression, and survival summary tables from curated R tables, any of the 245
   analyses, the Tabulation page, or the Output log; reorder/annotate and export one report to Word/PowerPoint/HTML/CSV (`flextable` + `officer`) |
+
+### Automation
+| Page | Description |
+|---|---|
+| **Script editor** | Write **Python or R** against the active dataset in a CodeMirror 6 editor, with a searchable gallery of **166 ready-made examples** (84 Python + 82 R, every Python example mirrored in R). Python's `statsdesk` SDK exposes `data`, `table()`, `figure()` (plotly **or** matplotlib), `analyze()` (reuse any of the 245 analyses), `sql()` (DuckDB), `r_call()`, and `save_dataset()`; R's `sd_*` SDK exposes `data`, `sd_table()`, `sd_figure()` (ggplot), `sd_plot()` (base graphics), `sd_show()`, and `sd_save()`. Script charts render with their **standard white background** (like console output). Scripts run in an **isolated child process** with timeout + cancel. See [`docs/SCRIPTING_IMPLEMENTATION.md`](docs/SCRIPTING_IMPLEMENTATION.md) |
+| **Run history** | Every analysis and script run is logged with its parameters/source; **replay** it, export **reproducible code**, export a **recipe** (JSON), or select several and re-run them as a **batch**. Backed by a DuckDB `run_history` table |
+| **Batch & CLI** | The same recipes run headlessly: `python main.py --run-batch batch.json --out report.html` (or `--run-script`/`--run-recipe`), producing a self-contained HTML report or JSON with a `0/1` exit code — ready for cron / Task Scheduler / CI |
+| **Pipelines** | A visual builder for saved automations: an ordered list of steps (data prep, any analysis, or a Python/R script) run over a dataset, with a **gallery of 12 preset pipelines** (descriptive, comparison, regression, SPC, DOE, survival, data-prep) you can load and adapt. Prep steps run on a **clone**, so the source is never modified; the cleaned dataset is offered as an output. |
+| **Scheduler** | Run a saved pipeline or an inline recipe on an interval while the app is open; each run is logged and the schedule shows its last status. |
 
 ### Advanced Models (in the Analyze workflow)
 
@@ -422,7 +431,7 @@ All engine functions are **pure** — no Streamlit dependencies, no side effects
 
 ---
 
-## Frontend Architecture — 25 Components
+## Frontend Architecture — 33 Components
 
 | Component | Lines | Purpose |
 |---|---|---|
@@ -452,8 +461,16 @@ All engine functions are **pure** — no Streamlit dependencies, no side effects
 | `InlineText.svelte` | 77 | Lightweight inline LaTeX renderer |
 | `SplashScreen.svelte` | 260 | Glass-neomorphic boot splash with animated aurora + loader |
 | `Logo.svelte` | 60 | Reusable glass brand mark (bell curve over histogram) |
+| `BlockRenderer.svelte` | 190 | Shared result-block renderer (tables/figures/callouts/images) |
+| `ScriptPage.svelte` | 430 | Python script editor: run/stop, examples, Result/Console/Saved panes |
+| `ScriptEditor.svelte` | 110 | CodeMirror 6 editor (Python/R highlighting, Ctrl+Enter to run) |
+| `ScriptExamplesModal.svelte` | 300 | Searchable examples gallery (166 scripts in 12 categories) |
+| `RunHistoryPage.svelte` | 320 | Run log with replay, reproducible-code view, and delete |
+| `PipelinesPage.svelte` | 430 | Visual pipeline builder: add/reorder steps, run, inspect results |
+| `PipelineExamplesModal.svelte` | 300 | Preset-pipeline gallery (12 ready-made workflows) |
+| `SchedulerPage.svelte` | 300 | Interval schedules for pipelines/recipes (enable, run now) |
 
-**Total frontend:** ~26,900 lines across 25 Svelte components + 16 TypeScript modules
+**Total frontend:** ~29,700 lines across 33 Svelte components + 16 TypeScript modules
 
 ---
 
@@ -540,7 +557,8 @@ When R is unavailable the API returns 503 and the page degrades gracefully.
 The multi-phase expansion plan (survival/clinical prediction, mixed models,
 SEM/IRT, causal inference, reporting, and trial design) is in
 `docs/R_INTEGRATION_ROADMAP.md` (**R1–R7 complete**); the meta-analysis section
-plan is in `docs/META_ANALYSIS_PLAN.md`.
+plan is in `docs/META_ANALYSIS_PLAN.md`; and user scripting (Python console +
+run history; R designed) is in `docs/SCRIPTING_IMPLEMENTATION.md`.
 
 ---
 

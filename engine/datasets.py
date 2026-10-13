@@ -20,6 +20,9 @@ import os
 import re
 import tempfile
 import threading
+import time
+import uuid
+from datetime import datetime
 from pathlib import Path
 
 import duckdb
@@ -72,7 +75,10 @@ _NUMERIC_DUCK_TYPES = {
 }
 
 # Internal bookkeeping tables that must never appear as user datasets.
-_META_TABLES = {"dataset_vars", "dataset_ops", "dataset_versions", "dataset_state"}
+_META_TABLES = {
+    "dataset_vars", "dataset_ops", "dataset_versions", "dataset_state", "run_history",
+    "pipelines", "schedules",
+}
 
 # Functions DuckDB catalogs as 'aggregate' but that only make sense over a
 # window (OVER clause). Surfaced separately in the console's helper.
@@ -201,6 +207,57 @@ class DatasetManager:
                 key VARCHAR,
                 value VARCHAR,
                 PRIMARY KEY (dataset_id, key)
+            )
+            """
+        )
+        # Unified run record: every analysis / script / prep run is logged so it
+        # can be replayed and exported as runnable code (audit P0 #1).
+        self.conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS run_history (
+                id VARCHAR PRIMARY KEY,
+                ts TIMESTAMP DEFAULT current_timestamp,
+                kind VARCHAR,
+                ref VARCHAR,
+                title VARCHAR,
+                dataset_id VARCHAR,
+                language VARCHAR,
+                params_json VARCHAR,
+                source VARCHAR,
+                status VARCHAR,
+                duration_ms BIGINT,
+                seed BIGINT,
+                engine VARCHAR
+            )
+            """
+        )
+        # Saved pipelines (automation): an ordered list of steps (JSON).
+        self.conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS pipelines (
+                id VARCHAR PRIMARY KEY,
+                name VARCHAR,
+                dataset_id VARCHAR,
+                steps_json VARCHAR,
+                created_ts TIMESTAMP DEFAULT current_timestamp,
+                updated_ts TIMESTAMP DEFAULT current_timestamp
+            )
+            """
+        )
+        # Scheduled automation: run a pipeline or an inline recipe on an interval.
+        self.conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS schedules (
+                id VARCHAR PRIMARY KEY,
+                name VARCHAR,
+                kind VARCHAR,
+                ref_id VARCHAR,
+                payload_json VARCHAR,
+                interval_minutes INTEGER,
+                enabled BOOLEAN DEFAULT TRUE,
+                last_run_ts TIMESTAMP,
+                last_status VARCHAR,
+                created_ts TIMESTAMP DEFAULT current_timestamp
             )
             """
         )
@@ -479,6 +536,41 @@ class DatasetManager:
         self.conn.register("__import_view", df)
         self.conn.execute(f'CREATE TABLE "{name}" AS SELECT * FROM __import_view')
         self.conn.unregister("__import_view")
+        return name
+
+    def register_dataframe(self, df: pd.DataFrame, base: str,
+                           extra: dict[str, dict] | None = None) -> str:
+        """Register a DataFrame as a new dataset.
+
+        Used by user scripts (``statsdesk.save_dataset``) to hand data back to
+        the app. Returns the (possibly de-duplicated) dataset id.
+        """
+        name = self._register_df(df, sanitize_table_name(str(base)) or "dataset")
+        self._sync_var_metadata(name, extra)
+        self._log_op(name, "script", f"* Script output: {name}")
+        self._bump_version(name)
+        return name
+
+    def clone_dataset(self, dataset_id: str, base: str) -> str:
+        """Copy a dataset (structure + variable metadata) under a new name.
+
+        Used by pipelines so destructive prep steps run on a copy.
+        """
+        self._validate_id(dataset_id)
+        name = self._next_free_name(sanitize_table_name(str(base)) or f"{dataset_id}_copy")
+        self.conn.execute(f'CREATE TABLE "{name}" AS SELECT * FROM "{dataset_id}"')
+        rows = self.conn.execute(
+            "SELECT name, label, measure, value_labels FROM dataset_vars WHERE dataset_id = ?",
+            [dataset_id],
+        ).fetchall()
+        for col, label, measure, value_labels in rows:
+            self.conn.execute(
+                "INSERT INTO dataset_vars (dataset_id, name, label, measure, value_labels) "
+                "VALUES (?, ?, ?, ?, ?) ON CONFLICT (dataset_id, name) DO NOTHING",
+                [name, col, label, measure, value_labels],
+            )
+        self._bump_version(name)
+        self._log_op(name, "clone", f"* Clone of {dataset_id}")
         return name
 
     def _sync_var_metadata(self, dataset_id: str, extra: dict[str, dict] | None = None):
@@ -1656,6 +1748,216 @@ class DatasetManager:
             [dataset_id],
         ).fetchall()
         return [{"op": r[0], "syntax": r[1], "ts": str(r[2])} for r in rows]
+
+    # ------------------------------------------------------------------
+    # run history (reproducibility: replay + code export)
+    # ------------------------------------------------------------------
+
+    def log_run(
+        self,
+        *,
+        kind: str,
+        ref: str,
+        title: str = "",
+        dataset_id: str | None = None,
+        language: str | None = None,
+        params: dict | None = None,
+        source: str | None = None,
+        status: str = "done",
+        duration_ms: int | None = None,
+        seed: int | None = None,
+        engine: str | None = None,
+        run_id: str | None = None,
+    ) -> str:
+        """Append a run record and return its id."""
+        rid = run_id or f"{int(time.time() * 1000)}-{uuid.uuid4().hex[:8]}"
+        try:
+            params_json = json.dumps(params or {}, sort_keys=True, default=str)
+        except TypeError:  # pragma: no cover
+            params_json = "{}"
+        self.conn.execute(
+            """
+            INSERT OR REPLACE INTO run_history
+                (id, kind, ref, title, dataset_id, language, params_json,
+                 source, status, duration_ms, seed, engine)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            [rid, kind, ref, title, dataset_id, language, params_json,
+             source, status, duration_ms, seed, engine],
+        )
+        # Keep the log bounded.
+        try:
+            self.conn.execute(
+                "DELETE FROM run_history WHERE id NOT IN "
+                "(SELECT id FROM run_history ORDER BY ts DESC LIMIT 500)"
+            )
+        except Exception:  # pragma: no cover
+            pass
+        return rid
+
+    def list_runs(self, limit: int = 100, kind: str | None = None) -> list[dict]:
+        sql = (
+            "SELECT id, ts, kind, ref, title, dataset_id, language, params_json, "
+            "source, status, duration_ms, seed, engine FROM run_history"
+        )
+        params: list = []
+        if kind:
+            sql += " WHERE kind = ?"
+            params.append(kind)
+        sql += " ORDER BY ts DESC, id DESC LIMIT ?"
+        params.append(int(limit))
+        rows = self.conn.execute(sql, params).fetchall()
+        cols = ["id", "ts", "kind", "ref", "title", "dataset_id", "language",
+                "params_json", "source", "status", "duration_ms", "seed", "engine"]
+        out = []
+        for row in rows:
+            rec = dict(zip(cols, row))
+            rec["ts"] = str(rec["ts"])
+            try:
+                rec["params"] = json.loads(rec.pop("params_json") or "{}")
+            except json.JSONDecodeError:
+                rec["params"] = {}
+            out.append(rec)
+        return out
+
+    def get_run(self, run_id: str) -> dict | None:
+        recs = [
+            r for r in self.list_runs(limit=500) if r["id"] == run_id
+        ]
+        return recs[0] if recs else None
+
+    def delete_run(self, run_id: str) -> bool:
+        self.conn.execute("DELETE FROM run_history WHERE id = ?", [run_id])
+        return True
+
+    def clear_runs(self) -> int:
+        n = self.conn.execute("SELECT COUNT(*) FROM run_history").fetchone()[0]
+        self.conn.execute("DELETE FROM run_history")
+        return int(n)
+
+    # ------------------------------------------------------------------
+    # pipelines (visual automation: an ordered list of steps)
+    # ------------------------------------------------------------------
+
+    def save_pipeline(self, pipeline_id: str | None, name: str,
+                      dataset_id: str | None, steps: list[dict]) -> dict:
+        pid = pipeline_id or f"pipe_{int(time.time() * 1000)}_{uuid.uuid4().hex[:6]}"
+        steps_json = json.dumps(steps or [], default=str)
+        now = datetime.now()
+        self.conn.execute(
+            """
+            INSERT INTO pipelines (id, name, dataset_id, steps_json, created_ts, updated_ts)
+            VALUES (?, ?, ?, ?, ?, ?)
+            ON CONFLICT (id) DO UPDATE SET
+                name = excluded.name,
+                dataset_id = excluded.dataset_id,
+                steps_json = excluded.steps_json,
+                updated_ts = excluded.updated_ts
+            """,
+            [pid, name or "Pipeline", dataset_id, steps_json, now, now],
+        )
+        return self.get_pipeline(pid)
+
+    def list_pipelines(self) -> list[dict]:
+        rows = self.conn.execute(
+            "SELECT id, name, dataset_id, steps_json, updated_ts FROM pipelines "
+            "ORDER BY updated_ts DESC"
+        ).fetchall()
+        out = []
+        for pid, name, dataset_id, steps_json, updated in rows:
+            try:
+                steps = json.loads(steps_json or "[]")
+            except json.JSONDecodeError:
+                steps = []
+            out.append({
+                "id": pid, "name": name, "dataset_id": dataset_id,
+                "steps": steps, "n_steps": len(steps), "updated_ts": str(updated),
+            })
+        return out
+
+    def get_pipeline(self, pipeline_id: str) -> dict | None:
+        row = self.conn.execute(
+            "SELECT id, name, dataset_id, steps_json, updated_ts FROM pipelines WHERE id = ?",
+            [pipeline_id],
+        ).fetchone()
+        if not row:
+            return None
+        try:
+            steps = json.loads(row[3] or "[]")
+        except json.JSONDecodeError:
+            steps = []
+        return {"id": row[0], "name": row[1], "dataset_id": row[2],
+                "steps": steps, "updated_ts": str(row[4])}
+
+    def delete_pipeline(self, pipeline_id: str) -> bool:
+        self.conn.execute("DELETE FROM pipelines WHERE id = ?", [pipeline_id])
+        self.conn.execute("DELETE FROM schedules WHERE kind = 'pipeline' AND ref_id = ?",
+                          [pipeline_id])
+        return True
+
+    # ------------------------------------------------------------------
+    # schedules (interval-based automation)
+    # ------------------------------------------------------------------
+
+    def save_schedule(self, schedule_id: str | None, *, name: str, kind: str,
+                      ref_id: str | None = None, payload: dict | None = None,
+                      interval_minutes: int = 60, enabled: bool = True) -> dict:
+        sid = schedule_id or f"sched_{int(time.time() * 1000)}_{uuid.uuid4().hex[:6]}"
+        self.conn.execute(
+            """
+            INSERT INTO schedules (id, name, kind, ref_id, payload_json, interval_minutes, enabled)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT (id) DO UPDATE SET
+                name = excluded.name, kind = excluded.kind, ref_id = excluded.ref_id,
+                payload_json = excluded.payload_json,
+                interval_minutes = excluded.interval_minutes,
+                enabled = excluded.enabled
+            """,
+            [sid, name or "Schedule", kind, ref_id,
+             json.dumps(payload or {}, default=str), int(interval_minutes), bool(enabled)],
+        )
+        return self.get_schedule(sid)
+
+    def _schedule_row(self, row) -> dict:
+        (sid, name, kind, ref_id, payload_json, interval, enabled,
+         last_run, last_status, created) = row
+        try:
+            payload = json.loads(payload_json or "{}")
+        except json.JSONDecodeError:
+            payload = {}
+        return {
+            "id": sid, "name": name, "kind": kind, "ref_id": ref_id,
+            "payload": payload, "interval_minutes": interval, "enabled": bool(enabled),
+            "last_run_ts": str(last_run) if last_run else None,
+            "last_status": last_status,
+            "created_ts": str(created) if created else None,
+        }
+
+    _SCHED_COLS = ("id, name, kind, ref_id, payload_json, interval_minutes, "
+                   "enabled, last_run_ts, last_status, created_ts")
+
+    def list_schedules(self, enabled_only: bool = False) -> list[dict]:
+        sql = f"SELECT {self._SCHED_COLS} FROM schedules"
+        if enabled_only:
+            sql += " WHERE enabled = TRUE"
+        sql += " ORDER BY created_ts DESC"
+        return [self._schedule_row(r) for r in self.conn.execute(sql).fetchall()]
+
+    def get_schedule(self, schedule_id: str) -> dict | None:
+        row = self.conn.execute(
+            f"SELECT {self._SCHED_COLS} FROM schedules WHERE id = ?", [schedule_id]
+        ).fetchone()
+        return self._schedule_row(row) if row else None
+
+    def delete_schedule(self, schedule_id: str) -> bool:
+        self.conn.execute("DELETE FROM schedules WHERE id = ?", [schedule_id])
+        return True
+
+    def mark_schedule_run(self, schedule_id: str, status: str) -> None:
+        self.conn.execute(
+            "UPDATE schedules SET last_run_ts = current_timestamp, last_status = ? WHERE id = ?",
+            [status, schedule_id],
+        )
 
     # ------------------------------------------------------------------
     # dataset state (split file / weight, consumed by report tests)

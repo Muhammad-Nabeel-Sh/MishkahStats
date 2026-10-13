@@ -26,6 +26,7 @@ import json
 import os
 import platform
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -108,57 +109,97 @@ def _r_env() -> dict[str, str]:
     return env
 
 
-def _run_raw(
-    action: str,
-    params: dict[str, Any],
-    timeout: float = DEFAULT_TIMEOUT,
-) -> dict[str, Any]:
+def _popen_kwargs() -> dict:
+    """Run R in its own process group so a cancel can kill the whole tree."""
+    if os.name == "nt":
+        return {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP}
+    return {"start_new_session": True}
+
+
+def _kill(proc: subprocess.Popen) -> None:
+    """Best-effort termination of an R child (and anything it spawned)."""
+    if proc.poll() is not None:
+        return
+    try:
+        if os.name == "nt":
+            subprocess.run(
+                ["taskkill", "/F", "/T", "/PID", str(proc.pid)],
+                capture_output=True, check=False,
+            )
+        else:
+            os.killpg(os.getpgid(proc.pid), signal.SIGKILL)
+    except Exception:  # pragma: no cover — best effort
+        try:
+            proc.kill()
+        except Exception:
+            pass
+
+
+def spawn_r(action: str, params: dict[str, Any] | None = None):
+    """Start an R action without waiting. Returns ``(proc, payload)``.
+
+    The caller writes ``payload`` to the process's stdin and reads the JSON
+    envelope from stdout (see :func:`parse_envelope`). This is the cancelable
+    counterpart to :func:`run_r`, used by the user-scripting runner.
+    """
     rscript = find_rscript()
     if not DISPATCH.exists():
         raise RNotAvailable(f"R dispatcher missing: {DISPATCH}")
-
     payload = json.dumps({"action": action, "params": params or {}})
-    tmp_root = os.environ.get("STATISTICS_TMP") or tempfile.gettempdir()
     env = _r_env()
-    env.setdefault("TMPDIR", tmp_root)
-
+    env.setdefault("TMPDIR", os.environ.get("STATISTICS_TMP") or tempfile.gettempdir())
     try:
-        proc = subprocess.run(
+        proc = subprocess.Popen(
             [rscript, "--vanilla", str(DISPATCH)],
-            input=payload,
-            capture_output=True,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
             text=True,
-            timeout=timeout,
-            env=env,
             encoding="utf-8",
             errors="replace",
+            env=env,
+            **_popen_kwargs(),
         )
-    except subprocess.TimeoutExpired as exc:
-        raise RComputationError(
-            f"R action '{action}' timed out after {timeout:g}s"
-        ) from exc
     except OSError as exc:
         raise RNotAvailable(f"failed to start Rscript: {exc}") from exc
+    return proc, payload
 
-    out = (proc.stdout or "").strip()
+
+def parse_envelope(out: str, err: str, action: str, returncode: int) -> dict[str, Any]:
+    """Validate and decode the JSON envelope printed by the R dispatcher."""
+    out = (out or "").strip()
     if not out:
-        detail = (proc.stderr or "").strip()[:2000] or f"exit code {proc.returncode}"
+        detail = (err or "").strip()[:2000] or f"exit code {returncode}"
         raise RComputationError(f"R action '{action}' produced no output: {detail}")
-
     try:
         envelope = json.loads(out)
     except json.JSONDecodeError as exc:
-        detail = (proc.stdout or "")[-1000:]
+        detail = (out or "")[-1000:]
         raise RComputationError(
             f"R action '{action}' returned invalid JSON: {detail}"
         ) from exc
-
     if not envelope.get("ok", False):
         errors = envelope.get("errors") or ["unknown R error"]
         raise RComputationError(
             f"R action '{action}' failed: {errors[0]}", errors=errors
         )
     return envelope
+
+
+def _run_raw(
+    action: str,
+    params: dict[str, Any],
+    timeout: float = DEFAULT_TIMEOUT,
+) -> dict[str, Any]:
+    proc, payload = spawn_r(action, params)
+    try:
+        out, err = proc.communicate(input=payload, timeout=timeout)
+    except subprocess.TimeoutExpired as exc:
+        _kill(proc)
+        raise RComputationError(
+            f"R action '{action}' timed out after {timeout:g}s"
+        ) from exc
+    return parse_envelope(out, err, action, proc.returncode)
 
 
 def run_r(
@@ -285,6 +326,8 @@ __all__ = [
     "RComputationError",
     "find_rscript",
     "run_r",
+    "spawn_r",
+    "parse_envelope",
     "r_available",
     "r_version",
     "r_session",
