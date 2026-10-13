@@ -13,6 +13,7 @@
     DatasetMeta,
     SpecField,
     TestInfo,
+    TestSpec,
     VariableInfo,
   } from "../../types";
   import InlineText from "../InlineText.svelte";
@@ -57,7 +58,11 @@
   let preview = $state<PrepPreview | null>(null);
   let previewError = $state("");
 
-  const spec = $derived(test.spec ?? { roles: [], levels: [], options: [] });
+  const spec = $derived<TestSpec>({
+    roles: Array.isArray(test.spec?.roles) ? test.spec!.roles : [],
+    levels: Array.isArray(test.spec?.levels) ? test.spec!.levels : [],
+    options: Array.isArray(test.spec?.options) ? test.spec!.options : [],
+  });
   const allFields = $derived<SpecField[]>([
     ...spec.roles,
     ...spec.levels,

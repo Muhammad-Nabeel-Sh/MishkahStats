@@ -3769,6 +3769,18 @@ _RESULT_CACHE: OrderedDict[str, dict] = OrderedDict()
 _CACHE_MAX = 200
 
 
+def _normalize_spec(spec) -> dict:
+    """Guarantee roles/levels/options are arrays (some specs omit ``levels``)."""
+    if not isinstance(spec, dict):
+        return {"roles": [], "levels": [], "options": []}
+    return {
+        **spec,
+        "roles": spec.get("roles") or [],
+        "levels": spec.get("levels") or [],
+        "options": spec.get("options") or [],
+    }
+
+
 def list_tests() -> list[dict]:
     from summary_input import SUPPORTED as _SUMMARY_SUPPORTED
 
@@ -3779,7 +3791,7 @@ def list_tests() -> list[dict]:
             "category": entry["category"],
             "group": entry["group"],
             "kind": entry["kind"],
-            "spec": entry.get("spec"),
+            "spec": _normalize_spec(entry.get("spec")),
             "previewable": entry.get("previewable", True),
             "summary": test_id in _SUMMARY_SUPPORTED,
         }
