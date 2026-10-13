@@ -1513,3 +1513,28 @@ export function deleteRun(runId: string): Promise<{ deleted: boolean }> {
 export function clearRuns(): Promise<{ cleared: number }> {
   return postJSON("/api/runs/clear", {});
 }
+
+// ----------------------------------------------------------------------
+// analysis readiness
+// ----------------------------------------------------------------------
+
+export interface ReadinessIssue {
+  level: "warning" | "info";
+  code: string;
+  message: string;
+  column?: string;
+  columns?: string[];
+  hint?: string;
+}
+
+export interface Readiness {
+  dataset_id: string;
+  rows: number;
+  cols: number;
+  issues: ReadinessIssue[];
+  n_issues: number;
+}
+
+export function getReadiness(datasetId: string): Promise<Readiness> {
+  return getJSON(`/api/datasets/${encodeURIComponent(datasetId)}/readiness`);
+}

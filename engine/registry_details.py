@@ -1946,3 +1946,75 @@ REGISTRY_DETAILS: dict[str, dict] = {
 from registry_details_r import R_REGISTRY_DETAILS  # noqa: E402
 
 REGISTRY_DETAILS.update(R_REGISTRY_DETAILS)
+
+REGISTRY_DETAILS.update({
+    "effect_sizes_two_group": {
+        "name": "Effect Sizes (Two Groups)",
+        "test_id": "effect_sizes_two_group",
+        "explanation": (
+            "Quantifies the **size** of the difference between two groups, separately "
+            "from its statistical significance. Reports standardised parametric sizes "
+            "(Cohen's *d*, Hedges' *g*, Glass's Δ, point-biserial *r*) and rank-based "
+            "sizes (Cliff's δ, Vargha–Delaney *A*, common-language)."
+        ),
+        "formula": (
+            "$$ d = \\frac{\\bar{x}_1-\\bar{x}_2}{s_p}, \\qquad "
+            "g = d\\left(1-\\frac{3}{4(n_1+n_2)-9}\\right) $$\n\n"
+            "$$ \\delta = P(x_1>x_2)-P(x_1<x_2), \\qquad A = \\frac{\\delta+1}{2} $$"
+        ),
+        "decision_rules": (
+            "- Cohen's *d*: ≈0.2 small, 0.5 medium, 0.8 large.\n"
+            "- Common-language *A*: the probability a random member of group 1 exceeds "
+            "a random member of group 2 (0.5 = no difference).\n"
+            "- Prefer the rank-based sizes when the data are skewed or have outliers."
+        ),
+        "core_assumptions": (
+            "- Standardised parametric sizes assume roughly similar shapes/spreads; "
+            "rank-based sizes (δ, *A*) do not.\n"
+            "- Independent groups for these formulas (paired designs use *d_z*)."
+        ),
+        "interpretation": (
+            "Report the difference in the original units **and** a standardised size "
+            "with a confidence interval. A significant p-value with a negligible *d* is "
+            "a trivial effect; a large *d* with wide CIs needs more data."
+        ),
+        "example": (
+            "A trial reports a 3-point improvement on a symptom scale; Cohen's *d* = 0.45 "
+            "(small-to-medium) with 62% probability of superiority, putting the effect in context."
+        ),
+        "realworld_apps": "Reported alongside significance in clinical trials, psychology, and education research.",
+    },
+    "effect_size_generalized_eta": {
+        "name": "Effect Sizes (k Groups)",
+        "test_id": "effect_size_generalized_eta",
+        "explanation": (
+            "For three or more groups, reports how much of the outcome variance the "
+            "grouping explains: η² (parametric), ω² (less biased), and the rank-based "
+            "ε²_R (from Kruskal–Wallis)."
+        ),
+        "formula": (
+            "$$ \\eta^2 = \\frac{SS_{between}}{SS_{total}}, \\qquad "
+            "\\omega^2 = \\frac{SS_{between}-(k-1)MS_{within}}{SS_{total}+MS_{within}} $$\n\n"
+            "$$ \\varepsilon^2_R = \\frac{H-k+1}{n-k} $$"
+        ),
+        "decision_rules": (
+            "- η²/ω²: ≈0.01 small, 0.06 medium, 0.14 large.\n"
+            "- ω² corrects η²'s upward bias, especially with many groups or small n.\n"
+            "- ε²_R is robust to non-normality."
+        ),
+        "core_assumptions": (
+            "- η²/ω² assume the usual ANOVA conditions (independence, similar variances).\n"
+            "- ε²_R makes no distributional assumption."
+        ),
+        "interpretation": (
+            "A significant omnibus test says *some* groups differ; the effect size says "
+            "how much the grouping matters overall. Follow with post-hoc comparisons to "
+            "locate the differences."
+        ),
+        "example": (
+            "A four-arm dose study gives η² = 0.11 (medium): about 11% of outcome "
+            "variation is explained by dose arm."
+        ),
+        "realworld_apps": "Standard reporting in multi-group experiments and quality studies.",
+    },
+})

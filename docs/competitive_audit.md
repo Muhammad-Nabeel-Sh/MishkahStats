@@ -7,14 +7,14 @@
 > design, the full quality/SPC/DOE toolkit, and **scripting & automation**
 > (Python/R consoles, run history/replay/code export, recipes, batch, headless
 > CLI, pipelines, scheduler). The registry is now
-> **245** analyses (200 Python + 45 R-backed). See the
+> **247** analyses (202 Python + 45 R-backed). See the
 > [Resolution log](#resolution-log-2026-10-09) for the corrected status and
 > §9 [Remaining work](#9-remaining-work-2026-10-10) for what is still open; the
 > body below is retained as the original competitive snapshot.
 
 **Scope.** A feature-by-feature audit of this desktop application ("the app") against
 seven widely used statistical packages. It is grounded in the app's own registry
-(`engine/analyzer.py`, 245 registered analyses: 200 Python + 45 R-backed), graph catalogs
+(`engine/analyzer.py`, 247 registered analyses: 202 Python + 45 R-backed), graph catalogs
 (`engine/graphs/`, 76 teaching graphs; `engine/graph_builder.py`, 37 chart types),
 calculators (`engine/calculators/power.py`, 34 types), distributions
 (`engine/distributions.py`, 26), the data engine (`engine/datasets.py`, DuckDB),
@@ -43,6 +43,7 @@ runtime (see `docs/R_INTEGRATION_ROADMAP.md` and `docs/META_ANALYSIS_PLAN.md`).
 | "No MANOVA statistics (Pillai/Roy/HL)" | ✅ Done — `manova` now reports Wilks, Pillai, Hotelling-Lawley and Roy |
 | "Limited reporting/export; no dataset export endpoint" | ✅ Dataset CSV/Arrow export; R reporting (`gtsummary`) → DOCX/PDF/HTML/PPTX; report composer |
 | "No scripting/automation" | ✅ **Complete** — Python & R consoles (`statsdesk` / `sd_*` SDKs, isolated subprocess runner, CodeMirror editor), run history / replay / code export / recipes, batch runner, headless CLI, a 166-example gallery, a visual **pipeline builder**, and an interval **scheduler** |
+| "No validity / assumption guidance on results" | ✅ **Validity guardrails** — data-driven cautions with one-click recommended tests (Welch, Fisher, penalised logistic, negative binomial, RMST…), an analysis-**readiness** scan, and **smart role defaults** (`docs/VALIDITY_GUARDRAILS.md`) |
 | "No Bayesian inference" | ⏳ Still open (P1 #7) |
 | "No adaptive / group-sequential trial design" | ✅ Done (R7 — Trial Design page: gsDesign, pmsampsize, WebPower) |
 | "No quality/industrial toolkit (control charts, DOE, MSA)" | ✅ Done — **Quality & SPC** group: SPC charts (X̄-R/S, I-MR, p/np/c/u, EWMA, CUSUM, **Hotelling T², MEWMA**), capability, **Gage R&R + linearity/bias + attribute agreement**, Pareto; plus a **Design of Experiments** page (full/fractional factorial, Plackett-Burman, Box-Behnken, CCD) and factorial/RSM analysis |
@@ -50,7 +51,7 @@ runtime (see `docs/R_INTEGRATION_ROADMAP.md` and `docs/META_ANALYSIS_PLAN.md`).
 | "No RevMan / risk-of-bias / GRADE tooling" | ✅ RevMan-5 CSV import/export, robvis traffic-light + summary (inline + PNG), and a GRADE summary-of-findings |
 | "Finder wiring is a decision tree" | ✅ Rewritten objective-driven (`finder_schema.py`): per-objective inputs, `any` wildcard, refinements intersect matches |
 
-**Current registry:** **245** analyses (200 Python + 45 R-backed) across 24
+**Current registry:** **247** analyses (202 Python + 45 R-backed) across 24
 categories; **51 bundled datasets**; the R-backed families add Mixed Models,
 Psychometrics, Causal Inference, Reporting, Clinical Prediction, advanced
 Survival, and Trial Design. The **Meta-Analysis** section lives in its own tab
@@ -63,7 +64,7 @@ Survival, and Trial Design. The **Meta-Analysis** section lives in its own tab
 The app is a **free, open, cross-platform desktop statistics workbench** built on
 Tauri 2 + Svelte 5 + Python/FastAPI + DuckDB. Its distinguishing bets are:
 
-1. **Breadth of classical & clinical statistics in one place** — 245 registered
+1. **Breadth of classical & clinical statistics in one place** — 247 registered
    analyses spanning means, proportions, nonparametrics, categorical/exact tests,
    regression, multivariate, survival, agreement, diagnostics, and epidemiology.
 2. **Teaching-first output** — every analysis emits an **engine-authored step-by-step
@@ -101,7 +102,7 @@ Its principal **strategic gaps** versus the incumbents are (✅/⏳ = status as 
 
 | Dimension | What ships today | Evidence |
 |---|---|---|
-| Registered analyses | **245** (200 Python + 45 R-backed) across 24 categories | `comp/registry` via `/api/tests` |
+| Registered analyses | **247** (202 Python + 45 R-backed) across 24 categories | `comp/registry` via `/api/tests` |
 | Data engine | DuckDB (SQL console, transforms, checkpoints/rollback) | `engine/datasets.py` |
 | Import | CSV (auto-sniff), Excel `.xlsx`, SPSS `.sav` (pyreadstat) | `datasets.import_file` |
 | Export | Figures (PNG/JPEG/SVG/HTML/CSV + Python code); dataset CSV/Arrow; R report → DOCX/PDF/HTML/PPTX | `FigureBlock.svelte`; `routers/report.py` |
@@ -475,7 +476,7 @@ Effort: S (≤1 week) · M (2–4 weeks) · L (1–3 months).
 3. **Win the clinical niche** by shipping P0 #1–#3 (meta-analysis, ROC comparison,
    method comparison) — this is where a free tool with the app's clinical breadth can
    displace paid seats.
-4. **Close the multivariate credibility gap** (P0 #4) so the "245 analyses" claim
+4. **Close the multivariate credibility gap** (P0 #4) so the "247 analyses" claim
    is uniformly deep.
 5. **Treat Bayesian + mixed models as the next frontier** (P1 #7–#8) — these are the
    most common reasons users cite for choosing JASP/jamovi/SPSS/Julia over a desktop
@@ -625,7 +626,7 @@ needs it:
 | Dimension Reduction / Factor / Multivariate | 3 | PCA, factor analysis, discriminant analysis |
 | Other / Trend-TS | 2 | runs test, Mann-Kendall |
 
-**Total: 245 registered analyses** (plus ~30 epidemiology endpoints and, separately,
+**Total: 247 registered analyses** (plus ~30 epidemiology endpoints and, separately,
 76 teaching graphs, 37 chart types, 34 power calculators, 26 distributions).
 
 ---
@@ -648,7 +649,7 @@ needs it:
 ## 9. Remaining work (2026-10-10)
 
 What is still **not** shipped, ordered by priority. (Closed items are in the
-[Resolution log](#resolution-log-2026-10-09); the app now has **245** analyses,
+[Resolution log](#resolution-log-2026-10-09); the app now has **247** analyses,
 51 datasets, and full quality/DOE + R-integration coverage.)
 
 ### P0 — credibility / completeness

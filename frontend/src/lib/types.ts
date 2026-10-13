@@ -1,8 +1,14 @@
 // Wire-contract types are generated from shared/result.schema.json (S2).
 // Regenerate with: npm run schema:types
-import type { AnalysisResult, Block as GeneratedBlock, Column as GeneratedColumn } from "./result-contract";
+import type {
+  AnalysisResult,
+  Block as GeneratedBlock,
+  Column as GeneratedColumn,
+  Caution as GeneratedCaution,
+} from "./result-contract";
 
 export type { GeneratedColumn as Column };
+export type Caution = GeneratedCaution;
 
 export type TableBlock = Extract<GeneratedBlock, { type: "table" }>;
 

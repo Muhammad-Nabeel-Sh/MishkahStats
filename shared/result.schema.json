@@ -17,9 +17,33 @@
       "type": "array",
       "items": { "$ref": "#/definitions/Step" },
       "description": "Optional step-by-step derivation of the analysis"
+    },
+    "cautions": {
+      "type": "array",
+      "items": { "$ref": "#/definitions/Caution" },
+      "description": "Validity/assumption cautions with recommended fixes"
     }
   },
   "definitions": {
+    "Caution": {
+      "type": "object",
+      "required": ["severity", "code", "title"],
+      "properties": {
+        "severity": { "enum": ["high", "medium", "info"] },
+        "code": { "type": "string" },
+        "title": { "type": "string" },
+        "detail": { "type": "string" },
+        "recommend": { "type": "string" },
+        "action": {
+          "type": "object",
+          "properties": {
+            "kind": { "enum": ["rerun", "open_test"] },
+            "test_id": { "type": "string" },
+            "params": { "type": "object" }
+          }
+        }
+      }
+    },
     "Step": {
       "type": "object",
       "required": ["num", "title"],

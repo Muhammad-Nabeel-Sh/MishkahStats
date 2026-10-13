@@ -12,6 +12,7 @@
     getDatasets,
     getGridState,
     getMeta,
+    getReadiness,
     getSummary,
     getSyntax,
     importFile,
@@ -19,6 +20,7 @@
     resetDataset,
     setGridState,
     transform,
+    type Readiness,
   } from "../api";
   import {
     activeDatasetId,
@@ -61,6 +63,26 @@
   let summaryLoading = $state(false);
   let showColumns = $state(false);
   let toolbarBusy = $state("");
+
+  // readiness scan modal
+  let readiness = $state<Readiness | null>(null);
+  let readinessLoading = $state(false);
+  let readinessError = $state<string | null>(null);
+  let showReadiness = $state(false);
+
+  async function openReadiness() {
+    if (!$activeDatasetId) return;
+    showReadiness = true;
+    readinessLoading = true;
+    readinessError = null;
+    try {
+      readiness = await getReadiness($activeDatasetId);
+    } catch (e) {
+      readinessError = String(e);
+    } finally {
+      readinessLoading = false;
+    }
+  }
 
   // grid paging / search / column visibility / persisted view state
   const PAGE_SIZES = [1000, 5000, 10000, 50000];
@@ -1092,6 +1114,14 @@
     >
       ⧉ Float data
     </button>
+    <button
+      class="secondary small"
+      onclick={openReadiness}
+      disabled={!$activeDatasetId}
+      title="Scan the dataset for missingness, collinearity, tiny groups and skew"
+    >
+      Check data
+    </button>
     <button class="secondary small edit" onclick={() => switchTab("sheet")}>
       Edit in Spreadsheet
     </button>
@@ -1131,6 +1161,49 @@
         variables={meta?.variables ?? []}
         loading={summaryLoading}
       />
+    </div>
+  </div>
+{/if}
+{#if showReadiness}
+  <div class="cols-root" use:trapFocus>
+    <button
+      class="cols-backdrop"
+      aria-label="Close readiness scan"
+      onclick={() => (showReadiness = false)}
+    ></button>
+    <div
+      class="cols-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="rd-title"
+      tabindex="-1"
+    >
+      <div class="cols-head">
+        <h3 id="rd-title" style="margin: 0">Analysis readiness</h3>
+        <button class="ghost small" onclick={() => (showReadiness = false)}>Close</button>
+      </div>
+      {#if readinessLoading}
+        <p class="hint">Scanning…</p>
+      {:else if readinessError}
+        <div class="sec sec-error">{readinessError}</div>
+      {:else if readiness}
+        <p class="hint">
+          {$activeDatasetId} · {readiness.rows} rows × {readiness.cols} columns ·
+          {readiness.n_issues} issue{readiness.n_issues === 1 ? "" : "s"}
+        </p>
+        {#if readiness.issues.length === 0}
+          <div class="sec sec-green">No issues detected — this dataset looks analysis-ready.</div>
+        {:else}
+          <ul class="rd-list">
+            {#each readiness.issues as iss, i (i)}
+              <li class={iss.level === "warning" ? "rd-warn" : "rd-info"}>
+                <div class="rd-msg">{iss.message}</div>
+                {#if iss.hint}<div class="hint">{iss.hint}</div>{/if}
+              </li>
+            {/each}
+          </ul>
+        {/if}
+      {/if}
     </div>
   </div>
 {/if}
@@ -1463,5 +1536,24 @@
     align-items: center;
     justify-content: space-between;
     margin-bottom: 8px;
+  }
+  .rd-list {
+    list-style: none;
+    margin: 8px 0 0;
+    padding: 0;
+  }
+  .rd-list li {
+    border-left: 3px solid var(--muted);
+    padding: 6px 0 6px 10px;
+    margin: 8px 0;
+  }
+  .rd-list li.rd-warn {
+    border-left-color: #ffa421;
+  }
+  .rd-list li.rd-info {
+    border-left-color: #4da3ff;
+  }
+  .rd-msg {
+    font-size: 13px;
   }
 </style>

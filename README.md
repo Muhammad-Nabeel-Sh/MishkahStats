@@ -29,7 +29,7 @@ Designed for **medical and scientific researchers**, with dedicated modules for 
 StatisticsDesktop/
 ├── engine/                    Python FastAPI sidecar
 │   ├── main.py                App factory, CORS, router wiring
-│   ├── analyzer.py            Statistical test registry (245 analyses: 182 Python + 45 R-backed)
+│   ├── analyzer.py            Statistical test registry (247 analyses: 202 Python + 45 R-backed)
 │   ├── results.py             Result formatting + Plotly figure helpers
 │   ├── graph_builder.py       36 chart types for user data
 │   ├── graphs/                76 teaching graphs (10 category modules)
@@ -61,7 +61,7 @@ StatisticsDesktop/
 │   └── data/                  JSON catalogs, DuckDB database
 ├── frontend/                  Svelte 5 + TypeScript UI (26,300 lines)
 │   └── src/lib/
-│       ├── components/        34 Svelte components
+│       ├── components/        35 Svelte components
 │       ├── api.ts             API client layer (968 lines)
 │       ├── stores.ts          Svelte 5 runes-based state
 │       ├── types.ts           Shared TypeScript types
@@ -80,7 +80,7 @@ The sidebar is organized into five groups:
 | Page | Description |
 |---|---|
 | **Data** | Import CSV/Excel/SPSS/text files, browse built-in datasets, view data in a spreadsheet or Perspective data grid, manage dataset metadata |
-| **Analyze** | Run 245 analyses grouped by category (descriptives, t-tests, ANOVA, regression, nonparametric, correlation, proportions, effect sizes, reliability, diagnostics, tabulation, exploration, preparation). Each test opens a configuration dialog, runs on the active dataset, and appends results to the Output page |
+| **Analyze** | Run 247 analyses grouped by category (descriptives, t-tests, ANOVA, regression, nonparametric, correlation, proportions, effect sizes, reliability, diagnostics, tabulation, exploration, preparation). Each test opens a configuration dialog, runs on the active dataset, and appends results to the Output page |
 | **Output** | Scrollable log of all analysis results, each rendered as a styled card with Plotly charts, APA-formatted tables, and interpretation text. Supports PNG export and LaTeX modal for individual equations |
 
 ### Calculators
@@ -120,6 +120,13 @@ The sidebar is organized into five groups:
 | **Data** | Import CSV/Excel/SPSS/text files, browse built-in datasets, and view a dataset three ways: a read-only **Data View** (paged, searchable, labeled grid with a column-summary modal and CSV export), an editable **Spreadsheet** (type-coerced auto-save, non-destructive structural edits, undo/redo), and a **Variable View** (labels/measures). A **Float data** button opens a draggable, resizable viewer that stays on screen while you switch pages. See [`docs/DATA_VIEW.md`](docs/DATA_VIEW.md) |
 | **Tabulation** | Frequency tables, crosstabs, descriptive statistics, correlation matrices, pivot tables, conditional probability, Bayes' theorem, and educational exploration widgets |
 
+### Analysis quality
+| Feature | Description |
+|---|---|
+| **Validity guardrails** | Every result carries a **Validity & assumptions** panel derived from the *actual data and fit* — not generic advice. Examples: unequal variances → “run Welch's t-test”; small expected counts → Fisher's exact; few events per predictor → penalised logistic; overdispersion → negative binomial; non-proportional hazards → RMST/time-varying; multicollinearity, influential points, missingness, constant columns. Where a fix exists, a **“Run <recommended test>”** button re-runs it with the same roles. |
+| **Analysis readiness** | A **Check data** scan on the Data View flags missingness, high collinearity, single-value columns, tiny groups, and extreme skew *before* you analyse, each with a short hint. |
+| **Smart role defaults** | Analysis dialogs pre-select the most likely variables for required roles from the dataset's metadata (scale variables for continuous roles, nominal for grouping), so you confirm rather than map every field. See [`docs/VALIDITY_GUARDRAILS.md`](docs/VALIDITY_GUARDRAILS.md) |
+
 ### Meta-Analysis
 | Page | Description |
 |---|---|
@@ -129,13 +136,13 @@ The sidebar is organized into five groups:
 | Page | Description |
 |---|---|
 | **Publication Tables** | Report composer: assemble Table 1 (`gtsummary`), cross-tab, continuous-by-group,
-  univariate/multivariable regression, and survival summary tables from curated R tables, any of the 245
+  univariate/multivariable regression, and survival summary tables from curated R tables, any of the 247
   analyses, the Tabulation page, or the Output log; reorder/annotate and export one report to Word/PowerPoint/HTML/CSV (`flextable` + `officer`) |
 
 ### Automation
 | Page | Description |
 |---|---|
-| **Script editor** | Write **Python or R** against the active dataset in a CodeMirror 6 editor, with a searchable gallery of **166 ready-made examples** (84 Python + 82 R, every Python example mirrored in R). Python's `statsdesk` SDK exposes `data`, `table()`, `figure()` (plotly **or** matplotlib), `analyze()` (reuse any of the 245 analyses), `sql()` (DuckDB), `r_call()`, and `save_dataset()`; R's `sd_*` SDK exposes `data`, `sd_table()`, `sd_figure()` (ggplot), `sd_plot()` (base graphics), `sd_show()`, and `sd_save()`. Script charts render with their **standard white background** (like console output). Scripts run in an **isolated child process** with timeout + cancel. See [`docs/SCRIPTING_IMPLEMENTATION.md`](docs/SCRIPTING_IMPLEMENTATION.md) |
+| **Script editor** | Write **Python or R** against the active dataset in a CodeMirror 6 editor, with a searchable gallery of **166 ready-made examples** (84 Python + 82 R, every Python example mirrored in R). Python's `statsdesk` SDK exposes `data`, `table()`, `figure()` (plotly **or** matplotlib), `analyze()` (reuse any of the 247 analyses), `sql()` (DuckDB), `r_call()`, and `save_dataset()`; R's `sd_*` SDK exposes `data`, `sd_table()`, `sd_figure()` (ggplot), `sd_plot()` (base graphics), `sd_show()`, and `sd_save()`. Script charts render with their **standard white background** (like console output). Scripts run in an **isolated child process** with timeout + cancel. See [`docs/SCRIPTING_IMPLEMENTATION.md`](docs/SCRIPTING_IMPLEMENTATION.md) |
 | **Run history** | Every analysis and script run is logged with its parameters/source; **replay** it, export **reproducible code**, export a **recipe** (JSON), or select several and re-run them as a **batch**. Backed by a DuckDB `run_history` table |
 | **Batch & CLI** | The same recipes run headlessly: `python main.py --run-batch batch.json --out report.html` (or `--run-script`/`--run-recipe`), producing a self-contained HTML report or JSON with a `0/1` exit code — ready for cron / Task Scheduler / CI |
 | **Pipelines** | A visual builder for saved automations: an ordered list of steps (data prep, any analysis, or a Python/R script) run over a dataset, with a **gallery of 12 preset pipelines** (descriptive, comparison, regression, SPC, DOE, survival, data-prep) you can load and adapt. Adding a test step pre-fills its params JSON from the test's spec, so you just type the variable names; a click-to-copy **column reference** is shown, and both column **names** and display **labels** are accepted. Prep steps run on a **clone**, so the source is never modified; the cleaned dataset is offered as an output. |
@@ -283,7 +290,7 @@ A comprehensive epidemiology calculator integrated into the Study Designs page, 
 
 ---
 
-## Statistical Test Registry — 245 Analyses
+## Statistical Test Registry — 247 Analyses
 
 All tests are registered in `analyzer.py` and accessible via `POST /api/analyze`:
 
@@ -391,7 +398,7 @@ All engine functions are **pure** — no Streamlit dependencies, no side effects
 
 | Module | Lines | Purpose |
 |---|---|---|
-| `analyzer.py` | 3,005 | Central test registry (245 analyses), `analyze()` dispatch |
+| `analyzer.py` | 3,005 | Central test registry (247 analyses), `analyze()` dispatch |
 | `epidemiology.py` | 2,598 | 28 epidemiology calculator functions |
 | `distributions.py` | 3,699 | 30+ distributions, CLT, patterned data, fitting |
 | `graph_builder.py` | 1,168 | 36 chart types for user data |
@@ -431,7 +438,7 @@ All engine functions are **pure** — no Streamlit dependencies, no side effects
 
 ---
 
-## Frontend Architecture — 34 Components
+## Frontend Architecture — 35 Components
 
 | Component | Lines | Purpose |
 |---|---|---|
@@ -470,8 +477,9 @@ All engine functions are **pure** — no Streamlit dependencies, no side effects
 | `PipelineExamplesModal.svelte` | 300 | Preset-pipeline gallery (12 ready-made workflows) |
 | `SchedulerPage.svelte` | 320 | Interval schedules for pipelines/recipes (enable, run now, view output) |
 | `DataFloatWindow.svelte` | 300 | Floating, resizable dataset viewer that persists across pages |
+| `ValidityCautions.svelte` | 180 | Assumption/validity cautions with one-click "run recommended test" |
 
-**Total frontend:** ~30,000 lines across 34 Svelte components + 16 TypeScript modules
+**Total frontend:** ~30,200 lines across 35 Svelte components + 16 TypeScript modules
 
 ---
 

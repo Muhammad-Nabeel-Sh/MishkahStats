@@ -38,6 +38,14 @@ def datasets_recommended(test_id: str = "", datasets: DatasetManager = Depends(g
     return rec
 
 
+@router.get("/api/datasets/{dataset_id}/readiness")
+def datasets_readiness(dataset_id: str, datasets: DatasetManager = Depends(get_datasets)):
+    """Analysis-readiness scan: missingness, collinearity, tiny groups, skew."""
+    import readiness
+
+    return readiness.scan(datasets, dataset_id)
+
+
 @router.post("/api/datasets/import")
 async def datasets_import(
     file: UploadFile,

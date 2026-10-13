@@ -7,6 +7,7 @@
   import BlockRenderer from "./BlockRenderer.svelte";
   import InlineText from "./InlineText.svelte";
   import StepByStepPanel from "./StepByStepPanel.svelte";
+  import ValidityCautions from "./ValidityCautions.svelte";
 
   let collapsed = $state<Record<string, boolean>>({});
 
@@ -250,6 +251,8 @@
           </div>
 
           {#if !collapsed[entry.id]}
+            <ValidityCautions cautions={entry.result.cautions ?? []} entry={entry} />
+
             <BlockRenderer blocks={entry.result.blocks} cacheKey={entry.id} />
 
             {#if entry.result.steps?.length}

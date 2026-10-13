@@ -62,6 +62,10 @@ export interface AnalysisResult {
    * Optional step-by-step derivation of the analysis
    */
   steps?: Step[];
+  /**
+   * Validity/assumption cautions with recommended fixes
+   */
+  cautions?: Caution[];
   [k: string]: unknown;
 }
 export interface Column {
@@ -84,6 +88,22 @@ export interface Step {
   table?: {
     columns: string[];
     data: unknown[][];
+    [k: string]: unknown;
+  };
+  [k: string]: unknown;
+}
+export interface Caution {
+  severity: "high" | "medium" | "info";
+  code: string;
+  title: string;
+  detail?: string;
+  recommend?: string;
+  action?: {
+    kind?: "rerun" | "open_test";
+    test_id?: string;
+    params?: {
+      [k: string]: unknown;
+    };
     [k: string]: unknown;
   };
   [k: string]: unknown;

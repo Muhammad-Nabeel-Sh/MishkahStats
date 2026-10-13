@@ -11,6 +11,7 @@ import threading
 from collections import OrderedDict
 
 from results import error_result
+import guardrails
 from tests.agreement import (
     bland_altman,
     cohens_kappa,
@@ -182,6 +183,10 @@ from tests.preparation import (
     prep_standardize,
     prep_type_convert,
     prep_weight,
+)
+from tests.effects import (
+    effect_size_generalized_eta,
+    effect_sizes_two_group,
 )
 from tests.regression import (
     calibration,
@@ -1713,6 +1718,33 @@ TEST_REGISTRY = {
             "options": [dict(ALPHA_OPT)],
         },
         "run": point_biserial,
+    },
+    "effect_sizes_two_group": {
+        "name": "Effect Sizes (Two Groups)",
+        "category": "Effect Sizes",
+        "group": "Association & Regression",
+        "kind": "dataset",
+        "spec": {
+            "roles": [DV_ROLE, GROUP_ROLE],
+            "levels": [
+                {"name": "group1", "label": "Group 1 level", "from": "group"},
+                {"name": "group2", "label": "Group 2 level", "from": "group"},
+            ],
+            "options": [dict(ALPHA_OPT)],
+        },
+        "run": effect_sizes_two_group,
+    },
+    "effect_size_generalized_eta": {
+        "name": "Effect Sizes (k Groups)",
+        "category": "Effect Sizes",
+        "group": "Association & Regression",
+        "kind": "dataset",
+        "spec": {
+            "roles": [DV_ROLE, GROUP_ROLE],
+            "levels": [],
+            "options": [dict(ALPHA_OPT)],
+        },
+        "run": effect_size_generalized_eta,
     },
     "logistic_regression": {
         "name": "Logistic Regression",
@@ -3831,6 +3863,14 @@ def _analyze_locked(test_id: str, dataset_id: str, params: dict, datasets, entry
         return error_result(
             test_id, f"Unexpected error: {exc}\n\n{traceback.format_exc(limit=8)}"
         )
+
+    if not is_prep:
+        try:
+            cautions = guardrails.check(test_id, df, params)
+            if cautions:
+                result["cautions"] = cautions
+        except Exception:  # pragma: no cover — guardrails must never break a run
+            pass
 
     result["cached"] = False
     if not is_prep:

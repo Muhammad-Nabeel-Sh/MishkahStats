@@ -98,9 +98,59 @@
         for (const f of spec.levels) {
           params[f.name] = null;
         }
+        void applySmartDefaults(m);
       })
       .catch((e) => (error = String(e)));
   });
+
+  // Pre-select the most likely variables for required roles from the dataset's
+  // metadata, so the user confirms rather than maps every field by hand.
+  async function applySmartDefaults(m: DatasetMeta | null) {
+    if (!m) return;
+    const vars = m.variables ?? [];
+    const used = new Set<string>(
+      Object.values(params).filter((v): v is string => typeof v === "string"),
+    );
+    const pick = (pred: (v: VariableInfo) => boolean) =>
+      vars.find((v) => pred(v) && !used.has(v.name));
+
+    for (const f of spec.roles) {
+      if (f.kind === "variables" || f.kind === "variables_multi") {
+        const want = f.min ?? (f.kind === "variables" ? 2 : 1);
+        const cur = (params[f.name] as string[]) ?? [];
+        if (cur.length >= want) continue;
+        const chosen = vars
+          .filter((v) => (!f.numeric || v.measure === "scale") && !used.has(v.name))
+          .slice(0, want)
+          .map((v) => v.name);
+        if (chosen.length) {
+          params[f.name] = chosen;
+          chosen.forEach((c) => used.add(c));
+        }
+        continue;
+      }
+      if (params[f.name]) continue;
+      if (!f.required) continue;
+
+      const isGroup = f.name === "group" || /group/.test(f.name);
+      let cand: VariableInfo | undefined;
+      if (isGroup) {
+        cand =
+          pick((v) => v.measure === "nominal" || v.measure === "ordinal") ??
+          pick((v) => v.measure !== "scale");
+      } else if (f.numeric) {
+        cand = pick((v) => v.measure === "scale") ?? pick((v) => isNumericType(v.type));
+      } else {
+        cand =
+          pick((v) => v.measure === "nominal" || v.measure === "ordinal") ??
+          pick(() => true);
+      }
+      if (cand) {
+        used.add(cand.name);
+        await onRoleChange(f, cand.name);
+      }
+    }
+  }
 
   function isNumericType(type: string): boolean {
     return [
