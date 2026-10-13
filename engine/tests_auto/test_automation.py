@@ -76,6 +76,19 @@ def test_pipeline_run_requires_steps(client):
     assert client.post("/api/pipelines/run", json={"steps": []}).status_code == 400
 
 
+def test_pipeline_accepts_variable_labels(client):
+    # clinical_example's columns are `sex`/`exposure`; their labels are
+    # "Sex"/"Exposure Status". Labels should resolve to the columns.
+    run = client.post("/api/pipelines/run", json={
+        "dataset_id": "clinical_example",
+        "steps": [{
+            "kind": "analysis", "test_id": "chi_square_independence",
+            "params": {"col1": "Sex", "col2": "Exposure Status"},
+        }],
+    }).json()
+    assert run["summary"]["ok"] == 1, run["results"][0].get("error")
+
+
 def test_pipeline_presets_run(client):
     from pipeline_examples import PIPELINE_EXAMPLES
 
@@ -117,6 +130,11 @@ def test_schedule_crud_and_run(client):
     run = client.post(f"/api/schedules/{sched['id']}/run").json()
     assert run["status"] == "done", run
     assert run["schedule"]["last_run_ts"]
+
+    # The last run's output is persisted and retrievable.
+    stored = client.get(f"/api/schedules/{sched['id']}/result").json()
+    assert stored["result"] is not None
+    assert stored["result"]["summary"]["ok"] == 1
 
     # disable via PUT
     upd = client.put(f"/api/schedules/{sched['id']}", json={

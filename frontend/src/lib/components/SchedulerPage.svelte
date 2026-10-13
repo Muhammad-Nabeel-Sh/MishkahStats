@@ -6,10 +6,15 @@
     updateSchedule,
     deleteSchedule,
     runSchedule,
+    getScheduleResult,
     getPipelines,
     type Schedule,
     type Pipeline,
+    type BatchResult,
+    type BatchSummary,
   } from "../api";
+  import BlockRenderer from "./BlockRenderer.svelte";
+  import StepByStepPanel from "./StepByStepPanel.svelte";
 
   let schedules = $state<Schedule[]>([]);
   let pipelines = $state<Pipeline[]>([]);
@@ -26,6 +31,12 @@
   );
   let fInterval = $state(60);
   let fEnabled = $state(true);
+
+  let viewing = $state<{
+    name: string;
+    results: BatchResult[];
+    summary: BatchSummary;
+  } | null>(null);
 
   onMount(async () => {
     await load();
@@ -128,6 +139,24 @@
     }
   }
 
+  async function viewOutput(s: Schedule) {
+    errorMsg = null;
+    try {
+      const r = await getScheduleResult(s.id);
+      if (!r.result) {
+        status = "No stored output for this schedule yet — run it once.";
+        return;
+      }
+      viewing = {
+        name: s.name,
+        results: r.result.results,
+        summary: r.result.summary,
+      };
+    } catch (e) {
+      errorMsg = String(e);
+    }
+  }
+
   function fmtTs(ts: string | null): string {
     if (!ts) return "never";
     const d = new Date(ts);
@@ -189,6 +218,11 @@
                 {/if}
               </td>
               <td class="actions">
+                {#if s.last_run_ts}
+                  <button class="ghost small" onclick={() => viewOutput(s)}
+                    >Output</button
+                  >
+                {/if}
                 <button class="ghost small" onclick={() => runNow(s)}
                   >Run now</button
                 >
@@ -244,6 +278,37 @@
     </div>
   </aside>
 </div>
+
+{#if viewing}
+  <div class="panel">
+    <div class="panel-head">
+      <strong>Output: {viewing.name}</strong>
+      <span class="muted">
+        {viewing.summary.ok} ok · {viewing.summary.failed} failed
+      </span>
+      <button class="ghost small" onclick={() => (viewing = null)}>Close</button
+      >
+    </div>
+    {#each viewing.results as env, i (i)}
+      <details class="sched-result" open={viewing.results.length <= 3}>
+        <summary>
+          <span class="status {env.ok ? 'done' : 'error'}"
+            >{env.ok ? "ok" : "failed"}</span
+          >
+          {env.recipe?.title || env.title || `Step ${i + 1}`}
+        </summary>
+        {#if !env.ok && env.error}<div class="sec sec-error">
+            {env.error}
+          </div>{/if}
+        <BlockRenderer blocks={env.blocks} cacheKey={`sched-${i}`} />
+        {#if env.steps?.length}<StepByStepPanel
+            steps={env.steps ?? null}
+          />{/if}
+        {#if env.stdout}<pre class="code">{env.stdout}</pre>{/if}
+      </details>
+    {/each}
+  </div>
+{/if}
 
 <style>
   .sched-layout,
@@ -343,6 +408,33 @@
   .form-actions {
     display: flex;
     gap: 10px;
+  }
+  .panel {
+    margin-top: 18px;
+    background: rgba(38, 39, 48, 0.35);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: var(--radius);
+    padding: 12px;
+    color-scheme: dark;
+  }
+  .panel-head {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    margin-bottom: 8px;
+    flex-wrap: wrap;
+  }
+  .sched-result {
+    border-top: 1px solid rgba(255, 255, 255, 0.06);
+    padding: 8px 0;
+  }
+  .sched-result summary {
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 600;
+    font-size: 13px;
   }
   .small {
     padding: 4px 10px;

@@ -61,7 +61,7 @@ StatisticsDesktop/
 │   └── data/                  JSON catalogs, DuckDB database
 ├── frontend/                  Svelte 5 + TypeScript UI (26,300 lines)
 │   └── src/lib/
-│       ├── components/        33 Svelte components
+│       ├── components/        34 Svelte components
 │       ├── api.ts             API client layer (968 lines)
 │       ├── stores.ts          Svelte 5 runes-based state
 │       ├── types.ts           Shared TypeScript types
@@ -117,7 +117,7 @@ The sidebar is organized into five groups:
 ### Data Management
 | Page | Description |
 |---|---|
-| **Data** | Import CSV/Excel/SPSS/text files, browse built-in datasets, and view a dataset three ways: a read-only **Data View** (paged, searchable, labeled grid with a column-summary modal and CSV export), an editable **Spreadsheet** (type-coerced auto-save, non-destructive structural edits, undo/redo), and a **Variable View** (labels/measures). See [`docs/DATA_VIEW.md`](docs/DATA_VIEW.md) |
+| **Data** | Import CSV/Excel/SPSS/text files, browse built-in datasets, and view a dataset three ways: a read-only **Data View** (paged, searchable, labeled grid with a column-summary modal and CSV export), an editable **Spreadsheet** (type-coerced auto-save, non-destructive structural edits, undo/redo), and a **Variable View** (labels/measures). A **Float data** button opens a draggable, resizable viewer that stays on screen while you switch pages. See [`docs/DATA_VIEW.md`](docs/DATA_VIEW.md) |
 | **Tabulation** | Frequency tables, crosstabs, descriptive statistics, correlation matrices, pivot tables, conditional probability, Bayes' theorem, and educational exploration widgets |
 
 ### Meta-Analysis
@@ -138,8 +138,8 @@ The sidebar is organized into five groups:
 | **Script editor** | Write **Python or R** against the active dataset in a CodeMirror 6 editor, with a searchable gallery of **166 ready-made examples** (84 Python + 82 R, every Python example mirrored in R). Python's `statsdesk` SDK exposes `data`, `table()`, `figure()` (plotly **or** matplotlib), `analyze()` (reuse any of the 245 analyses), `sql()` (DuckDB), `r_call()`, and `save_dataset()`; R's `sd_*` SDK exposes `data`, `sd_table()`, `sd_figure()` (ggplot), `sd_plot()` (base graphics), `sd_show()`, and `sd_save()`. Script charts render with their **standard white background** (like console output). Scripts run in an **isolated child process** with timeout + cancel. See [`docs/SCRIPTING_IMPLEMENTATION.md`](docs/SCRIPTING_IMPLEMENTATION.md) |
 | **Run history** | Every analysis and script run is logged with its parameters/source; **replay** it, export **reproducible code**, export a **recipe** (JSON), or select several and re-run them as a **batch**. Backed by a DuckDB `run_history` table |
 | **Batch & CLI** | The same recipes run headlessly: `python main.py --run-batch batch.json --out report.html` (or `--run-script`/`--run-recipe`), producing a self-contained HTML report or JSON with a `0/1` exit code — ready for cron / Task Scheduler / CI |
-| **Pipelines** | A visual builder for saved automations: an ordered list of steps (data prep, any analysis, or a Python/R script) run over a dataset, with a **gallery of 12 preset pipelines** (descriptive, comparison, regression, SPC, DOE, survival, data-prep) you can load and adapt. Prep steps run on a **clone**, so the source is never modified; the cleaned dataset is offered as an output. |
-| **Scheduler** | Run a saved pipeline or an inline recipe on an interval while the app is open; each run is logged and the schedule shows its last status. |
+| **Pipelines** | A visual builder for saved automations: an ordered list of steps (data prep, any analysis, or a Python/R script) run over a dataset, with a **gallery of 12 preset pipelines** (descriptive, comparison, regression, SPC, DOE, survival, data-prep) you can load and adapt. Adding a test step pre-fills its params JSON from the test's spec, so you just type the variable names; a click-to-copy **column reference** is shown, and both column **names** and display **labels** are accepted. Prep steps run on a **clone**, so the source is never modified; the cleaned dataset is offered as an output. |
+| **Scheduler** | Run a saved pipeline or an inline recipe on an interval while the app is open; each run is logged, its **output is stored and viewable** (Output button), and the schedule shows its last status. |
 
 ### Advanced Models (in the Analyze workflow)
 
@@ -431,7 +431,7 @@ All engine functions are **pure** — no Streamlit dependencies, no side effects
 
 ---
 
-## Frontend Architecture — 33 Components
+## Frontend Architecture — 34 Components
 
 | Component | Lines | Purpose |
 |---|---|---|
@@ -468,9 +468,10 @@ All engine functions are **pure** — no Streamlit dependencies, no side effects
 | `RunHistoryPage.svelte` | 320 | Run log with replay, reproducible-code view, and delete |
 | `PipelinesPage.svelte` | 430 | Visual pipeline builder: add/reorder steps, run, inspect results |
 | `PipelineExamplesModal.svelte` | 300 | Preset-pipeline gallery (12 ready-made workflows) |
-| `SchedulerPage.svelte` | 300 | Interval schedules for pipelines/recipes (enable, run now) |
+| `SchedulerPage.svelte` | 320 | Interval schedules for pipelines/recipes (enable, run now, view output) |
+| `DataFloatWindow.svelte` | 300 | Floating, resizable dataset viewer that persists across pages |
 
-**Total frontend:** ~29,700 lines across 33 Svelte components + 16 TypeScript modules
+**Total frontend:** ~30,000 lines across 34 Svelte components + 16 TypeScript modules
 
 ---
 

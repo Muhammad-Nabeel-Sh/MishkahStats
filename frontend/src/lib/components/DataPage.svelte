@@ -26,6 +26,7 @@
     spreadsheetReload,
     variablesUpdated,
     openDatasetPicker,
+    dataFloatOpen,
   } from "../stores";
   import type {
     DatasetInfo,
@@ -1083,6 +1084,13 @@
       onclick={() => (showColumns = !showColumns)}
     >
       Summary
+    </button>
+    <button
+      class="secondary small"
+      onclick={() => dataFloatOpen.set(true)}
+      title="Open a floating, resizable data viewer that stays open across pages"
+    >
+      ⧉ Float data
     </button>
     <button class="secondary small edit" onclick={() => switchTab("sheet")}>
       Edit in Spreadsheet

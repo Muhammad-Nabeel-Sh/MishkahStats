@@ -9,6 +9,7 @@ external cron while the app is open.
 
 from __future__ import annotations
 
+import json
 import threading
 from datetime import datetime, timedelta
 from typing import Any
@@ -17,6 +18,32 @@ import pipelines
 import recipes
 
 TICK_SECONDS = 30
+_MAX_STORED_RESULT = 1_500_000  # bytes of JSON kept per schedule
+
+
+def _compact_result(payload: dict, limit: int = _MAX_STORED_RESULT) -> str:
+    """Serialize a run payload for storage, dropping heavy blocks if huge.
+
+    Figures/images can be large; if the JSON exceeds ``limit`` they are replaced
+    by a short note so the schedule row stays bounded (tables/text remain).
+    """
+    encoded = json.dumps(payload, default=str)
+    if len(encoded) <= limit:
+        return encoded
+    trimmed: dict[str, Any] = {"summary": payload.get("summary"), "results": []}
+    for result in payload.get("results", []):
+        blocks = []
+        for block in result.get("blocks", []):
+            if block.get("type") in ("image", "figure"):
+                blocks.append({"type": "text",
+                               "content": f"[{block.get('type')} omitted from stored output]"})
+            else:
+                blocks.append(block)
+        trimmed["results"].append({
+            **{k: result.get(k) for k in ("ok", "recipe", "steps", "stdout", "stderr", "error")},
+            "blocks": blocks,
+        })
+    return json.dumps(trimmed, default=str)
 
 
 class Scheduler:
@@ -77,14 +104,16 @@ class Scheduler:
         """Execute one schedule, update its bookkeeping, return the status."""
         with self._lock:
             status = "done"
+            result_json: str | None = None
             try:
                 payload = self.run_payload(sched)
+                result_json = _compact_result(payload)
                 if payload["summary"].get("failed", 0) > 0:
                     status = "error"
             except Exception as exc:  # noqa: BLE001 — record and keep going
                 status = f"error: {exc}"[:300]
             try:
-                self.datasets.mark_schedule_run(sched["id"], status)
+                self.datasets.mark_schedule_run(sched["id"], status, result_json)
                 self.datasets.log_run(
                     kind="schedule",
                     ref=sched["id"],

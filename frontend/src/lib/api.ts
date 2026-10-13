@@ -1491,6 +1491,16 @@ export function runSchedule(id: string): Promise<{ status: string; schedule: Sch
   return postJSON(`/api/schedules/${encodeURIComponent(id)}/run`, {});
 }
 
+export interface ScheduleResult {
+  result: { results: BatchResult[]; summary: BatchSummary } | null;
+  last_run_ts: string | null;
+  last_status: string | null;
+}
+
+export function getScheduleResult(id: string): Promise<ScheduleResult> {
+  return getJSON(`/api/schedules/${encodeURIComponent(id)}/result`);
+}
+
 export function deleteRun(runId: string): Promise<{ deleted: boolean }> {
   return fetch(`${engineBase()}/api/runs/${encodeURIComponent(runId)}`, {
     method: "DELETE",

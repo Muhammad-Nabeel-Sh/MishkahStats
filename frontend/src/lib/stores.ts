@@ -29,6 +29,9 @@ export const runs = writable<RunEntry[]>([]);
 export const pendingTestId = writable<string | null>(null);
 export const catalogSearch = writable<string>("");
 
+/** Floating, page-persistent dataset viewer (opened from the Data View). */
+export const dataFloatOpen = writable(false);
+
 /** Dataset picker modal: open flag + an optional test id to highlight. */
 export const datasetPickerOpen = writable(false);
 export const datasetPickerFocus = writable<string | null>(null);

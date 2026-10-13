@@ -111,6 +111,19 @@ def schedules_delete(schedule_id: str, datasets=Depends(get_datasets)):
     return {"deleted": datasets.delete_schedule(schedule_id)}
 
 
+@router.get("/api/schedules/{schedule_id}/result")
+def schedules_result(schedule_id: str, datasets=Depends(get_datasets)):
+    """The stored output of a schedule's most recent run."""
+    sched = datasets.get_schedule(schedule_id)
+    if sched is None:
+        raise HTTPException(status_code=404, detail="Unknown schedule")
+    return {
+        "result": datasets.get_schedule_result(schedule_id),
+        "last_run_ts": sched.get("last_run_ts"),
+        "last_status": sched.get("last_status"),
+    }
+
+
 @router.post("/api/schedules/{schedule_id}/run")
 def schedules_run(schedule_id: str, request: Request, datasets=Depends(get_datasets)):
     sched = datasets.get_schedule(schedule_id)

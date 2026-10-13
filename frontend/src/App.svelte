@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { currentPage } from "./lib/stores";
+  import { currentPage, dataFloatOpen } from "./lib/stores";
   import type { Page } from "./lib/stores";
   import { engineOnline, probeEngine, startHealthPolling } from "./lib/health";
   import SplashScreen from "./lib/components/SplashScreen.svelte";
@@ -25,6 +25,7 @@
   import RunHistoryPage from "./lib/components/RunHistoryPage.svelte";
   import PipelinesPage from "./lib/components/PipelinesPage.svelte";
   import SchedulerPage from "./lib/components/SchedulerPage.svelte";
+  import DataFloatWindow from "./lib/components/DataFloatWindow.svelte";
   import LatexModal from "./lib/components/LatexModal.svelte";
   import DatasetPickerModal from "./lib/components/DatasetPickerModal.svelte";
 
@@ -387,6 +388,9 @@
   </div>
 {/if}
 
+{#if $dataFloatOpen}
+  <DataFloatWindow />
+{/if}
 <LatexModal />
 <DatasetPickerModal />
 

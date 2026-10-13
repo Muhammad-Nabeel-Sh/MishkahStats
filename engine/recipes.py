@@ -57,6 +57,43 @@ def _analysis_envelope(result: dict) -> dict:
     }
 
 
+def _resolve_param_columns(params: dict, dataset_id: str | None, manager: Any) -> dict:
+    """Map param values that are variable *labels* to their column names.
+
+    Pipeline/recipe JSON is hand-written and the UI shows friendly labels, so a
+    user naturally types ``"Sex"`` instead of the column name ``sex``. Resolve
+    unambiguous labels (a label is skipped if it is shared by several columns).
+    """
+    if not params or not dataset_id or manager is None:
+        return params
+    try:
+        variables = (manager.meta(dataset_id) or {}).get("variables") or []
+    except Exception:
+        return params
+
+    names = {v.get("name") for v in variables if v.get("name")}
+    label_counts: dict[str, int] = {}
+    label_to_name: dict[str, str] = {}
+    for v in variables:
+        name, label = v.get("name"), v.get("label")
+        if not name or not label or label == name:
+            continue
+        label_counts[label] = label_counts.get(label, 0) + 1
+        label_to_name[label] = name
+    ambiguous = {lbl for lbl, n in label_counts.items() if n > 1}
+
+    def fix(value: Any) -> Any:
+        if isinstance(value, str):
+            if value not in names and value in label_to_name and value not in ambiguous:
+                return label_to_name[value]
+            return value
+        if isinstance(value, list):
+            return [fix(v) for v in value]
+        return value
+
+    return {k: fix(v) for k, v in params.items()}
+
+
 def run_recipe(
     recipe: dict,
     datasets_manager: Any,
@@ -113,10 +150,13 @@ def run_recipe(
     # Default: analysis (analyzer logs the run itself).
     from analyzer import analyze
 
+    resolved = _resolve_param_columns(
+        recipe.get("params") or {}, recipe.get("dataset_id"), datasets_manager
+    )
     result = analyze(
         recipe.get("test_id") or "",
         recipe.get("dataset_id") or "",
-        recipe.get("params") or {},
+        resolved,
         datasets_manager,
     )
     env = _analysis_envelope(result)

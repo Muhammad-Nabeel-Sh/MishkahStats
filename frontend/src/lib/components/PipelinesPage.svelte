@@ -10,13 +10,14 @@
     deletePipeline,
     runPipelineAdhoc,
     getPipelineExamples,
+    getVariables,
     type RunRecord,
     type Pipeline,
     type PipelineStep,
     type PipelineRun,
     type PipelineExample,
   } from "../api";
-  import type { DatasetInfo, TestInfo } from "../types";
+  import type { DatasetInfo, TestInfo, SpecField, VariableInfo } from "../types";
   import { activeDatasetId, currentPage } from "../stores";
   import BlockRenderer from "./BlockRenderer.svelte";
   import StepByStepPanel from "./StepByStepPanel.svelte";
@@ -39,6 +40,7 @@
   let status = $state<string | null>(null);
   let pipelineExamples = $state<PipelineExample[]>([]);
   let examplesOpen = $state(false);
+  let columns = $state<VariableInfo[]>([]);
 
   const testById = $derived(new Map(tests.map((t) => [t.id, t])));
 
@@ -80,6 +82,17 @@
     if ($activeDatasetId && datasets.some((d) => d.id === $activeDatasetId) && !datasetId) {
       datasetId = $activeDatasetId;
     }
+  });
+
+  // Keep a column reference (names + labels) for the selected dataset so users
+  // type column *names* — the params JSON uses names, not display labels.
+  $effect(() => {
+    const id = datasetId;
+    if (!id) {
+      columns = [];
+      return;
+    }
+    getVariables(id).then((v) => (columns = v)).catch(() => (columns = []));
   });
 
   async function loadPipelines() {
@@ -136,8 +149,33 @@
     if (!testId) return;
     const t = testById.get(testId);
     const kind = t?.kind === "prep" ? "prep" : "analysis";
-    steps = [...steps, { kind, test_id: testId, params: {}, title: t?.name ?? testId }];
+    steps = [...steps, { kind, test_id: testId, params: paramsTemplate(t), title: t?.name ?? testId }];
     seedDrafts();
+  }
+
+  /** Build a params skeleton from a test's spec so users just fill in variables. */
+  function paramsTemplate(t: TestInfo | undefined): Record<string, unknown> {
+    const spec = t?.spec as { roles?: SpecField[]; levels?: SpecField[] } | undefined;
+    if (!spec) return {};
+    const out: Record<string, unknown> = {};
+    for (const role of spec.roles ?? []) {
+      if (role.required === false) continue; // optional roles are added by hand
+      out[role.name] =
+        role.kind === "variables" || role.kind === "variables_multi" ? [] : "";
+    }
+    for (const level of spec.levels ?? []) out[level.name] = "";
+    return out;
+  }
+
+  function roleHint(testId: string | undefined): string {
+    const t = testById.get(testId ?? "");
+    const roles = (t?.spec as { roles?: SpecField[] } | undefined)?.roles ?? [];
+    return roles
+      .map((r) => {
+        const multi = r.kind === "variables" || r.kind === "variables_multi";
+        return `${r.name} (${r.label}${multi ? ", list" : ""})`;
+      })
+      .join("  ·  ");
   }
 
   async function addFromRun(runId: string) {
@@ -288,6 +326,19 @@
       </button>
     </div>
 
+    {#if columns.length}
+      <div class="col-ref">
+        <span class="muted">Columns (click to copy a name):</span>
+        {#each columns as c (c.name)}
+          <button
+            class="col-chip"
+            title={c.label && c.label !== c.name ? c.label : c.name}
+            onclick={() => navigator.clipboard?.writeText(c.name)}
+          >{c.name}{c.label && c.label !== c.name ? ` · ${c.label}` : ""}</button>
+        {/each}
+      </div>
+    {/if}
+
     {#if status}<div class="sec sec-green">{status}</div>{/if}
 
     <div class="steps">
@@ -323,6 +374,9 @@
               value={paramDraft[i] ?? JSON.stringify(step.params ?? {}, null, 2)}
               oninput={(e) => onParamsInput(i, e.currentTarget.value)}
             ></textarea>
+            {#if roleHint(step.test_id)}
+              <div class="fields-hint">Fields: {roleHint(step.test_id)}</div>
+            {/if}
           {/if}
         </div>
       {/each}
@@ -464,6 +518,31 @@
   .kind.script { background: rgba(56,189,248,.2); color: #9ad9ff; }
   .kind.prep { background: rgba(234,179,8,.18); color: #f4d47a; }
   .lbl { font-size: 12px; color: var(--muted); }
+  .fields-hint {
+    font-size: 11px;
+    color: var(--muted);
+    margin-top: 3px;
+  }
+  .col-ref {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin: 0 0 8px;
+  }
+  .col-chip {
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    color: var(--text);
+    border-radius: 12px;
+    padding: 2px 10px;
+    font-size: 11.5px;
+    cursor: pointer;
+    font-family: var(--font-mono, monospace);
+  }
+  .col-chip:hover {
+    border-color: var(--accent, #4da3ff);
+  }
   .code {
     width: 100%;
     font-family: var(--font-mono, monospace);

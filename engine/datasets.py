@@ -261,6 +261,16 @@ class DatasetManager:
             )
             """
         )
+        # Migration for databases created before last_result_json existed.
+        try:
+            self.conn.execute(
+                "ALTER TABLE schedules ADD COLUMN IF NOT EXISTS last_result_json VARCHAR"
+            )
+        except Exception:  # pragma: no cover — older DuckDB without IF NOT EXISTS
+            try:
+                self.conn.execute("ALTER TABLE schedules ADD COLUMN last_result_json VARCHAR")
+            except Exception:
+                pass
 
     def _register_builtins(self):
         # Legacy repo datasets (read-only, if the folder exists).
@@ -1953,11 +1963,25 @@ class DatasetManager:
         self.conn.execute("DELETE FROM schedules WHERE id = ?", [schedule_id])
         return True
 
-    def mark_schedule_run(self, schedule_id: str, status: str) -> None:
+    def mark_schedule_run(self, schedule_id: str, status: str,
+                          result_json: str | None = None) -> None:
         self.conn.execute(
-            "UPDATE schedules SET last_run_ts = current_timestamp, last_status = ? WHERE id = ?",
-            [status, schedule_id],
+            "UPDATE schedules SET last_run_ts = current_timestamp, last_status = ?, "
+            "last_result_json = ? WHERE id = ?",
+            [status, result_json, schedule_id],
         )
+
+    def get_schedule_result(self, schedule_id: str) -> dict | None:
+        """The stored result envelope of a schedule's most recent run."""
+        row = self.conn.execute(
+            "SELECT last_result_json FROM schedules WHERE id = ?", [schedule_id]
+        ).fetchone()
+        if not row or not row[0]:
+            return None
+        try:
+            return json.loads(row[0])
+        except json.JSONDecodeError:
+            return None
 
     # ------------------------------------------------------------------
     # dataset state (split file / weight, consumed by report tests)

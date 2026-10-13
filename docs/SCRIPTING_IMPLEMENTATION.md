@@ -165,11 +165,15 @@ Envelope shape (also used for R later):
   R scripting). Click to preview, "Use this example" to load it into the editor
   (and switch to its recommended dataset and language).
 - **`PipelinesPage.svelte`** — a visual pipeline builder (save/load, add/reorder
-  steps, run, inspect the report + output dataset).
+  steps, run, inspect the report + output dataset). Adding a test step pre-fills
+  its params JSON from the test's spec (required roles/levels) so users just type
+  the variable names.
 - **`PipelineExamplesModal.svelte`** — a gallery of **12 preset pipelines**;
   "Use this pipeline" loads one into the builder.
 - **`SchedulerPage.svelte`** — interval schedules (pipeline or inline recipe),
-  with enable/disable and run-now.
+  with enable/disable, run-now, and a **view last output** panel.
+- **`DataFloatWindow.svelte`** — a floating, draggable, resizable dataset viewer
+  (opened from the Data View) that persists across page switches.
 - `api.ts` gained the script + run-history client functions.
 
 ---
@@ -289,6 +293,12 @@ reports, Gage R&R, DOE factorial/RSM, survival, and a clean-then-analyse flow
 (which exercises the clone). Presets are validated by the test suite and can be
 loaded into the editor, adapted, and saved.
 
+**Names vs labels.** Step params are hand-written JSON, but the UI shows friendly
+variable *labels* (e.g. "Exposure Status"). The recipe runner resolves an
+unambiguous label to its column *name* (`exposure`), and the builder shows a
+click-to-copy **column reference** (name · label) for the selected dataset, so
+either spelling works.
+
 **Scheduler** (`engine/scheduler.py`, `schedules` table) is a daemon thread that
 wakes every 30 s and runs enabled schedules whose interval has elapsed. A schedule
 is either a saved **pipeline** (`kind: "pipeline"`, `ref_id`) or an inline
@@ -300,6 +310,11 @@ is either a saved **pipeline** (`kind: "pipeline"`, `ref_id`) or an inline
 | GET/POST | `/api/schedules` | list / create |
 | PUT/DELETE | `/api/schedules/{id}` | update (enable/disable, interval) / delete |
 | POST | `/api/schedules/{id}/run` | run now |
+| GET | `/api/schedules/{id}/result` | stored output of the most recent run |
+
+Each run's result envelope is stored on the schedule (`last_result_json`, with
+heavy figures/images trimmed if oversized) so the Scheduler page can show it via
+an **Output** button; a `schedule` entry is also appended to the run history.
 
 The scheduler starts and stops with the app (`create_app` lifespan). Long runs
 (scripts, pipelines, batches) share one process-wide semaphore
@@ -326,9 +341,10 @@ The scheduler starts and stops with the app (`create_app` lifespan). Long runs
 `r_bridge.py` (`spawn_r` / `parse_envelope`), `requirements.txt` (matplotlib).
 **New (frontend):** `ScriptPage.svelte`, `ScriptEditor.svelte`,
 `ScriptExamplesModal.svelte`, `BlockRenderer.svelte`, `RunHistoryPage.svelte`,
-`PipelinesPage.svelte`, `PipelineExamplesModal.svelte`, `SchedulerPage.svelte`.
+`PipelinesPage.svelte`, `PipelineExamplesModal.svelte`, `SchedulerPage.svelte`,
+`DataFloatWindow.svelte`.
 **Edited (frontend):** `App.svelte`, `stores.ts`, `api.ts`, `package.json`,
-`OutputPage.svelte` (uses `BlockRenderer`).
+`OutputPage.svelte` (uses `BlockRenderer`), `DataPage.svelte` (Float-data button).
 
 ---
 
@@ -348,8 +364,8 @@ The scheduler starts and stops with the app (`create_app` lifespan). Long runs
 - `engine/tests_auto/test_cli.py` — headless `--run-script` / `--run-batch`, exit
   codes, `stop-on-error`, and the HTML renderer.
 - `engine/tests_auto/test_automation.py` — pipeline CRUD + run, the prep-step
-  clone (source untouched), schedule CRUD + run-now, a scheduler tick, and
-  **every preset pipeline runs with no failing step**.
+  clone (source untouched), schedule CRUD + run-now + stored output, a scheduler
+  tick, and **every preset pipeline runs with no failing step**.
 - Frontend: `svelte-check` unchanged from the 34 pre-existing errors; `vitest`
   17 pass; `npm run build` succeeds.
 - Engine suite: **~590 collected** (166 examples + scripting/R/CLI/automation).
