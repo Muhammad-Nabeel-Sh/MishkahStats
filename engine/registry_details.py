@@ -2017,4 +2017,627 @@ REGISTRY_DETAILS.update({
         ),
         "realworld_apps": "Standard reporting in multi-group experiments and quality studies.",
     },
+    "cochran_armitage": {
+        "name": "Cochran–Armitage Trend Test",
+        "test_id": "cochran_armitage",
+        "explanation": (
+            "Tests for a **linear trend in a binary outcome across ordered exposure "
+            "levels** (e.g. dose 0/1/2/3), more powerful than an unordered χ² when the "
+            "levels have a natural order. $H_0$: no trend in the success proportion."
+        ),
+        "formula": (
+            "$$ z = \\frac{\\sum_i t_i (x_i - n_i \\hat{p})}"
+            "{\\sqrt{\\hat{p}(1-\\hat{p})\\left(\\sum_i n_i t_i^2 - "
+            "\\frac{(\\sum_i n_i t_i)^2}{N}\\right)}} $$"
+        ),
+        "decision_rules": (
+            "- Reject $H_0$ when :orange[$|z|$] is large (p < α); the sign gives the "
+            "direction (increasing/decreasing).\n"
+            "- Requires ordered, equally-spaced scores $t_i$."
+        ),
+        "core_assumptions": (
+            "- Binary outcome; ordinal/interval exposure with meaningful order.\n"
+            "- Independent observations."
+        ),
+        "interpretation": (
+            "A significant trend means the success proportion rises (or falls) with the "
+            "exposure level. It does not test where the departure lies — inspect the "
+            "per-level proportions."
+        ),
+        "example": "A dose-response study finds a significant increasing trend in response across four dose levels.",
+        "realworld_apps": "Genetic association studies, dose-response and teratology research.",
+    },
+    "breslow_day": {
+        "name": "Breslow–Day Test",
+        "test_id": "breslow_day",
+        "explanation": (
+            "Tests whether the **odds ratio is constant across strata** (homogeneity). A "
+            "significant result means the exposure–outcome OR differs between strata — "
+            "i.e. effect modification."
+        ),
+        "formula": (
+            "$$ BD = \\sum_i w_i (\\ln OR_i - \\ln OR_{MH})^2, \\quad "
+            "w_i = \\left(\\tfrac1{a_i}+\\tfrac1{b_i}+\\tfrac1{c_i}+\\tfrac1{d_i}\\right)^{-1} $$"
+        ),
+        "decision_rules": (
+            "- BD ~ χ² with (k − 1) df; reject homogeneity when p < α.\n"
+            "- Strata with a zero cell are excluded (unstable OR)."
+        ),
+        "core_assumptions": (
+            "- Each stratum supplies a 2×2 table with non-zero cells.\n"
+            "- Large-sample χ² approximation."
+        ),
+        "interpretation": (
+            "If ORs are homogeneous, report the Mantel–Haenszel pooled OR. If not, report "
+            "**stratum-specific** ORs — pooling would hide a real interaction."
+        ),
+        "example": "Checking whether a treatment's odds ratio is the same in younger and older patients.",
+        "realworld_apps": "Epidemiology and evidence synthesis (a precursor to meta-regression).",
+    },
+    "bowker_test": {
+        "name": "Bowker Symmetry Test",
+        "test_id": "bowker_test",
+        "explanation": (
+            "Tests whether a **square contingency table is symmetric** ($n_{ij} = n_{ji}$) "
+            "— the generalisation of McNemar to more than two categories (e.g. a 3×3 table)."
+        ),
+        "formula": (
+            "$$ \\chi^2 = \\sum_{i<j} \\frac{(n_{ij}-n_{ji})^2}{n_{ij}+n_{ji}}, "
+            "\\quad df = \\frac{r(r-1)}{2} $$"
+        ),
+        "decision_rules": (
+            "- Reject symmetry when :orange[$\\chi^2$] exceeds the χ² critical value (p < α).\n"
+            "- Pairs where $n_{ij}+n_{ji}=0$ are skipped."
+        ),
+        "core_assumptions": ("- Paired/related classifications on the same units across the same categories.",),
+        "interpretation": (
+            "Rejecting symmetry means the pattern of disagreements is directional — e.g. "
+            "readers more often classify A as B than B as A."
+        ),
+        "example": "Testing whether two graders' 3-category ratings are symmetric.",
+        "realworld_apps": "Agreement studies, longitudinal categorical outcomes.",
+    },
+    "mcnemar_exact_test": {
+        "name": "Exact McNemar Test",
+        "test_id": "mcnemar_exact_test",
+        "explanation": (
+            "An **exact binomial** version of McNemar's test for paired binary data, "
+            "recommended with few discordant pairs where the χ² approximation fails."
+        ),
+        "formula": (
+            "$$ p = 2 \\sum_{k=0}^{\\min(b,c)} \\binom{b+c}{k} 0.5^{b+c} $$"
+        ),
+        "decision_rules": (
+            "- Two-sided exact p from $\\mathrm{Binomial}(b+c, 0.5)$.\n"
+            "- Prefer exact when the number of discordant pairs < 25."
+        ),
+        "core_assumptions": ("- Paired binary measurements; independent pairs.",),
+        "interpretation": (
+            "A significant result means the proportion changed between the two occasions "
+            "(or the two raters disagree directionally)."
+        ),
+        "example": "Before/after a training module: does the pass rate change?",
+        "realworld_apps": "Pre/post studies, paired diagnostic agreement.",
+    },
+    "fisher_freeman_halton": {
+        "name": "Fisher–Freeman–Halton Exact Test (R×C)",
+        "test_id": "fisher_freeman_halton",
+        "explanation": (
+            "The **exact test of independence for any R×C table** — the generalisation of "
+            "Fisher's exact test. It sums the probability of every table (with the observed "
+            "margins) that is no more likely than the observed one."
+        ),
+        "formula": (
+            "$$ P(\\text{table}) = \\frac{\\prod_i r_i! \\prod_j c_j!}"
+            "{N! \\prod_{ij} n_{ij}!} $$"
+        ),
+        "decision_rules": (
+            "- Exact p = sum of probabilities ≤ the observed table's probability.\n"
+            "- Exact enumeration is used for small tables; larger tables use Monte Carlo."
+        ),
+        "core_assumptions": ("- Fixed row and column margins; independent observations.",),
+        "interpretation": (
+            "Any p-value below α indicates an association. Unlike χ², the exact test is "
+            "reliable with **small expected counts** — the usual reason to reach for it."
+        ),
+        "example": "A 3×2 table of adverse-event grades vs treatment arm with sparse cells.",
+        "realworld_apps": "Small clinical tables, rare events, regulatory subgroup analyses.",
+    },
+    "partial_correlation": {
+        "name": "Partial Correlation",
+        "test_id": "partial_correlation",
+        "explanation": (
+            "Correlation between two variables **after removing the linear effect of one "
+            "or more control variables** — the association that survives adjustment for "
+            "confounders."
+        ),
+        "formula": (
+            "$$ r_{xy\\cdot z} = \\frac{r_{xy}-r_{xz}r_{yz}}"
+            "{\\sqrt{(1-r_{xz}^2)(1-r_{yz}^2)}} $$"
+        ),
+        "decision_rules": (
+            "- Tested with :orange[$t = r\\sqrt{(n-k-2)/(1-r^2)}$] on $n-k-2$ df.\n"
+            "- Compare the zero-order and partial r to see how much the controls explain."
+        ),
+        "core_assumptions": ("- Linear relationships and approximately bivariate-normal residuals.",),
+        "interpretation": (
+            "A large drop from the zero-order to the partial correlation suggests the "
+            "original association was largely explained by the controls (confounding)."
+        ),
+        "example": "Height and reading ability correlate until age is controlled for.",
+        "realworld_apps": "Epidemiology, psychology — separating confounded associations.",
+    },
+    "semipartial_correlation": {
+        "name": "Semi-partial (Part) Correlation",
+        "test_id": "semipartial_correlation",
+        "explanation": (
+            "Correlation of Y with X **after removing the controls from X only**. Its "
+            "square is the unique variance in Y contributed by X in a multiple regression."
+        ),
+        "formula": "$$ r_{y(x\\cdot z)} = \\operatorname{corr}(y,\\, x - \\hat{x}_z) $$",
+        "decision_rules": (
+            "- Same t-test as the partial correlation, on $n-k-2$ df.\n"
+            "- Part r ≤ partial r in magnitude."
+        ),
+        "core_assumptions": ("- Linear model with the controls; independent observations.",),
+        "interpretation": (
+            "Use it to rank predictors by their **unique** contribution; unlike the partial "
+            "correlation it does not also remove the controls from Y."
+        ),
+        "example": "Which of several predictors uniquely explains outcome variance?",
+        "realworld_apps": "Regression predictor selection, hierarchical variance partitioning.",
+    },
+    "distance_correlation": {
+        "name": "Distance Correlation",
+        "test_id": "distance_correlation",
+        "explanation": (
+            "A measure of **any** dependence (linear or not) between two variables. It is "
+            "**zero if and only if the variables are independent** — unlike Pearson's r, "
+            "which only detects linear association."
+        ),
+        "formula": (
+            "$$ \\operatorname{dCor}(X,Y) = \\frac{\\operatorname{dCov}(X,Y)}"
+            "{\\sqrt{\\operatorname{dVar}(X)\\,\\operatorname{dVar}(Y)}} $$"
+        ),
+        "decision_rules": (
+            "- Significance is assessed by **permutation** (shuffling Y).\n"
+            "- If dCor exceeds |Pearson r| markedly, the relationship is non-linear."
+        ),
+        "core_assumptions": ("- Independent observations; no distributional assumption.",),
+        "interpretation": (
+            "A significant distance correlation with a near-zero Pearson r is evidence of a "
+            "**non-linear** (e.g. U-shaped) relationship — plot the data."
+        ),
+        "example": "Detecting a U-shaped dose–response that linear correlation misses.",
+        "realworld_apps": "Feature screening in high dimensions, non-linear dependence.",
+    },
+    "canonical_correlation": {
+        "name": "Canonical Correlation",
+        "test_id": "canonical_correlation",
+        "explanation": (
+            "Measures the **strongest linear association between two sets of variables**, "
+            "returning successive canonical correlations each maximising the remaining "
+            "shared variance."
+        ),
+        "formula": (
+            "$$ \\mathbf{S}_{xx}^{-1}\\mathbf{S}_{xy}\\mathbf{S}_{yy}^{-1}"
+            "\\mathbf{S}_{yx}\\,\\mathbf{a} = r^2\\,\\mathbf{a} $$"
+        ),
+        "decision_rules": (
+            "- Each canonical pair is tested with a **Bartlett** χ² on $(p-i)(q-i)$ df.\n"
+            "- The number of canonical pairs is min(p, q)."
+        ),
+        "core_assumptions": ("- Multivariate normality; linear relationships; adequate n.",),
+        "interpretation": (
+            "The first canonical correlation is the best linear link between the sets; "
+            "inspect the standardised weights to see which variables drive it."
+        ),
+        "example": "Relating a set of cognitive tests to a set of brain-imaging measures.",
+        "realworld_apps": "Psychometrics, neuroimaging, multi-block data.",
+    },
+    "ansari_bradley_test": {
+        "name": "Ansari–Bradley Scale Test",
+        "test_id": "ansari_bradley_test",
+        "explanation": (
+            "Tests whether two independent groups have the same **spread (scale)** "
+            "without assuming normality. It scores observations by how close their rank "
+            "is to the centre, so a group with more central ranks has smaller dispersion."
+        ),
+        "formula": (
+            "$$ a_i = \\min(r_i,\\ N+1-r_i), \\qquad "
+            "z = \\frac{\\sum_{i\\in 1} a_i - E(W)}{\\sqrt{\\mathrm{Var}(W)}} $$"
+        ),
+        "decision_rules": (
+            "- Reject equal scale when :orange[$|z|$] is large (p < α).\n"
+            "- A companion to the Mann–Whitney test, which is sensitive to location."
+        ),
+        "core_assumptions": ("- Independent samples; continuous or ordinal data (ties handled by midranks).",),
+        "interpretation": (
+            "A significant result means the two groups differ in variability, not "
+            "necessarily in their typical value."
+        ),
+        "example": "Comparing measurement precision between two instruments.",
+        "realworld_apps": "Quality control, comparing variability across labs or machines.",
+    },
+    "mood_scale_test": {
+        "name": "Mood Scale Test",
+        "test_id": "mood_scale_test",
+        "explanation": (
+            "A rank test for equal **scale** that emphasises the **tails**: scores are "
+            "squared deviations of the ranks from the centre, so heavy-tailed groups stand out."
+        ),
+        "formula": "$$ m_i = \\left(r_i - \\tfrac{N+1}{2}\\right)^2, \\qquad z = \\frac{\\sum_{i\\in 1} m_i - E(M)}{\\sqrt{\\mathrm{Var}(M)}} $$",
+        "decision_rules": ("- Reject equal scale when |z| is large (p < α).",),
+        "core_assumptions": ("- Independent samples; sensitive to tail weight rather than overall spread.",),
+        "interpretation": "Significant ⇒ the groups differ in dispersion, driven by extreme values.",
+        "example": "Comparing the spread of lab results between two assays.",
+        "realworld_apps": "Non-parametric scale comparison.",
+    },
+    "klotz_test": {
+        "name": "Klotz Scale Test",
+        "test_id": "klotz_test",
+        "explanation": (
+            "A scale test that uses **normal scores**, giving it good power when the "
+            "underlying distribution is roughly normal but you prefer a rank-based test."
+        ),
+        "formula": "$$ k_i = \\left(\\Phi^{-1}\\!\\left(\\tfrac{r_i-0.375}{N+0.25}\\right)\\right)^2 $$",
+        "decision_rules": ("- Reject equal scale when |z| is large (p < α).",),
+        "core_assumptions": ("- Independent samples; normal-scores variant is optimal near normality.",),
+        "interpretation": "A significant result indicates unequal dispersion.",
+        "example": "Comparing the variability of two measurement processes.",
+        "realworld_apps": "Robust scale comparison with near-normal data.",
+    },
+    "lepage_test": {
+        "name": "Lepage Location–Scale Test",
+        "test_id": "lepage_test",
+        "explanation": (
+            "An omnibus two-sample test that combines a **location** (Wilcoxon) and a "
+            "**scale** (Ansari–Bradley) statistic, sensitive to either kind of difference."
+        ),
+        "formula": "$$ L = z_L^2 + z_S^2 \\sim \\chi^2_2 $$",
+        "decision_rules": (
+            "- Reject when :orange[$L$] exceeds the χ²₂ critical value (p < α).\n"
+            "- Inspect the components: a large $z_L$ means location; a large $z_S$ means scale."
+        ),
+        "core_assumptions": ("- Independent samples; no normality assumption.",),
+        "interpretation": (
+            "Useful when the alternative could be a shift, a spread change, or both — it "
+            "avoids having to choose in advance."
+        ),
+        "example": "Comparing two treatments that may shift the mean and increase variability.",
+        "realworld_apps": "General two-sample comparison in medicine and engineering.",
+    },
+    "cucconi_test": {
+        "name": "Cucconi Location–Scale Test",
+        "test_id": "cucconi_test",
+        "explanation": (
+            "A **permutation-based** location–scale test combining standardised Wilcoxon "
+            "and Mood (squared-rank) statistics — robust to non-normality and to unequal "
+            "variances."
+        ),
+        "formula": "$$ C = z_L^2 + z_M^2, \\quad p \\text{ by permutation} $$",
+        "decision_rules": ("- Reject when the observed C is extreme relative to its permutation null.",),
+        "core_assumptions": ("- Independent samples; exchangeability under H₀ (used for the permutation null).",),
+        "interpretation": "Significant ⇒ the groups differ in location and/or scale.",
+        "example": "Comparing two groups when both the centre and the spread might differ.",
+        "realworld_apps": "Robust two-sample testing without distributional assumptions.",
+    },
+    "weighted_logrank": {
+        "name": "Weighted Log-Rank Test",
+        "test_id": "weighted_logrank",
+        "explanation": (
+            "Compares survival curves with **weights** that emphasise different parts of "
+            "follow-up: Gehan and Tarone–Ware weight early differences, Peto–Prentice the "
+            "middle, and Fleming–Harrington (via ρ, γ) can target early (ρ>0) or late (γ>0) gaps."
+        ),
+        "formula": (
+            "$$ Z = \\sum_j w_j \\left(d_{1j} - n_{1j}\\tfrac{d_j}{n_j}\\right), \\quad "
+            "w_j = \\hat{S}(t_j-)^\\rho(1-\\hat{S}(t_j-))^\\gamma $$"
+        ),
+        "decision_rules": (
+            "- χ² = Z²/V on 1 df; reject when p < α.\n"
+            "- Use γ > 0 when curves are expected to separate **late** (e.g. delayed treatment effect)."
+        ),
+        "core_assumptions": ("- Non-informative censoring; proportional-hazards not required but weights should be pre-specified.",),
+        "interpretation": (
+            "A weighted log-rank can be significant when the standard log-rank is not (and "
+            "vice versa), so the **weighting must be chosen before looking at the data**."
+        ),
+        "example": "An immunotherapy trial separating late → Fleming–Harrington with γ = 1.",
+        "realworld_apps": "Oncology trials with delayed or crossing survival curves.",
+    },
+    "nelson_aalen": {
+        "name": "Nelson–Aalen Cumulative Hazard",
+        "test_id": "nelson_aalen",
+        "explanation": (
+            "A non-parametric estimate of the **cumulative hazard** Ĥ(t) = Σ dⱼ/nⱼ — the "
+            "hazard analogue of the Kaplan–Meier survival curve, and useful when hazards "
+            "are of more interest than survival."
+        ),
+        "formula": "$$ \\hat{H}(t) = \\sum_{t_j \\le t} \\frac{d_j}{n_j}, \\qquad \\hat{S}(t) = e^{-\\hat{H}(t)} $$",
+        "decision_rules": ("- An estimator (with a confidence band), not a hypothesis test.",),
+        "core_assumptions": ("- Non-informative censoring.",),
+        "interpretation": (
+            "A steeper cumulative hazard means higher event intensity. Crossing hazards show "
+            "up clearly here and also motivate a **weighted** log-rank test."
+        ),
+        "example": "Comparing cumulative hazard between two exposure groups.",
+        "realworld_apps": "Survival analysis, reliability / failure-time modelling.",
+    },
+    "actuarial_life_table": {
+        "name": "Actuarial Life Table",
+        "test_id": "actuarial_life_table",
+        "explanation": (
+            "The classical **life-table** (actuarial) estimate of survival: follow-up is "
+            "divided into intervals and the conditional death probability is estimated per "
+            "interval, assuming censoring is uniform within the interval."
+        ),
+        "formula": "$$ q_k = \\frac{d_k}{n_k - w_k/2}, \\qquad S_k = \\prod_{j\\le k}(1-q_j) $$",
+        "decision_rules": ("- A descriptive estimate with a Greenwood-style standard error.",),
+        "core_assumptions": ("- Uniform censoring within each interval; non-informative censoring.",),
+        "interpretation": (
+            "Reported as a table of n at risk, deaths, withdrawals, q, p and cumulative "
+            "survival — the standard format in demography and clinical survival reports."
+        ),
+        "example": "A 5-year cancer survival table by yearly interval.",
+        "realworld_apps": "Demography, epidemiology, clinical survival reporting.",
+    },
+    "nonlinear_curve_fit": {
+        "name": "Nonlinear Curve Fit",
+        "test_id": "nonlinear_curve_fit",
+        "explanation": (
+            "Fits a chosen nonlinear model to (x, y) data by least squares: exponential "
+            "growth/decay, power, logarithmic, Michaelis–Menten, or a logistic sigmoid. "
+            "Reports each parameter with a confidence interval, R², RMSE and AICc."
+        ),
+        "formula": (
+            "$$ \\hat{\\theta} = \\arg\\min_\\theta \\sum_i (y_i - f(x_i;\\theta))^2, \\quad "
+            "R^2 = 1 - \\tfrac{SS_{res}}{SS_{tot}} $$"
+        ),
+        "decision_rules": (
+            "- Compare candidate models by **AICc** (lower is better) and inspect residuals.\n"
+            "- A parameter whose 95% CI excludes 0 is usually needed in the model."
+        ),
+        "core_assumptions": (
+            "- Independent errors with roughly constant variance.\n"
+            "- The chosen functional form is plausible for the mechanism."
+        ),
+        "interpretation": (
+            "Nonlinear fits estimate **mechanistic parameters** (rate constants, Vmax/Km, "
+            "sigmoid midpoints) rather than just a slope. Always plot the fitted curve and "
+            "the residuals."
+        ),
+        "example": "Fitting drug clearance (one-phase decay) to concentration–time data.",
+        "realworld_apps": "Pharmacokinetics, enzyme kinetics, growth curves, calibration.",
+    },
+    "dose_response": {
+        "name": "Dose–Response (4PL / 5PL)",
+        "test_id": "dose_response",
+        "explanation": (
+            "Fits a **4- or 5-parameter logistic** curve to concentration–response data and "
+            "estimates **EC50/IC50** — the concentration giving half the maximal effect — "
+            "with a confidence interval."
+        ),
+        "formula": (
+            "$$ y = Bottom + \\frac{Top-Bottom}{1 + (EC_{50}/x)^{Hill}} \\quad (\\text{4PL}) $$"
+        ),
+        "decision_rules": (
+            "- EC50 is the key potency measure; a narrower CI means a better-determined potency.\n"
+            "- Use the 5PL when the curve is asymmetric (steepness differs on each side)."
+        ),
+        "core_assumptions": (
+            "- Monotonic sigmoidal response over a wide log-dose range; positive concentrations.\n"
+            "- Independent, roughly homoscedastic errors."
+        ),
+        "interpretation": (
+            "Compare potencies via EC50 ratios; the Hill slope reflects cooperativity "
+            "(≈1 = simple binding). Curves are usually plotted on a log-x axis."
+        ),
+        "example": "Determining the IC50 of a compound from an inhibition assay.",
+        "realworld_apps": "Pharmacology, toxicology, bioassay, high-throughput screening.",
+    },
+    "arima_forecast": {
+        "name": "ARIMA / SARIMA Forecast",
+        "test_id": "arima_forecast",
+        "explanation": (
+            "Fits an **ARIMA(p,d,q)** (optionally seasonal **SARIMA**) model to an ordered "
+            "series and forecasts future values with a prediction interval. Auto-selection "
+            "chooses (p,d,q) by AIC."
+        ),
+        "formula": (
+            "$$ \\phi(B)(1-B)^d y_t = \\theta(B)\\,\\varepsilon_t, \\qquad "
+            "\\varepsilon_t \\sim WN(0,\\sigma^2) $$"
+        ),
+        "decision_rules": (
+            "- Choose the order by AIC/BIC (lower is better) and check the **Ljung–Box** "
+            "test on residuals (p > .05 is good).\n"
+            "- Difference (d) until the series is stationary."
+        ),
+        "core_assumptions": (
+            "- Stationarity after differencing; residuals white noise.\n"
+            "- Ordered, evenly spaced observations."
+        ),
+        "interpretation": (
+            "The forecast is the model's conditional expectation; the interval widens with "
+            "horizon. Always validate on a **held-out** tail, not random folds."
+        ),
+        "example": "Forecasting monthly demand with a seasonal ARIMA.",
+        "realworld_apps": "Demand planning, epidemiology, finance, process monitoring.",
+    },
+    "exponential_smoothing": {
+        "name": "Exponential Smoothing (Holt–Winters)",
+        "test_id": "exponential_smoothing",
+        "explanation": (
+            "Holt–Winters exponential smoothing tracks a **level**, an optional **trend**, "
+            "and an optional **seasonal** pattern, weighting recent observations more heavily."
+        ),
+        "formula": (
+            "$$ \\ell_t = \\alpha y_t + (1-\\alpha)(\\ell_{t-1}+b_{t-1}) $$"
+        ),
+        "decision_rules": (
+            "- Choose additive vs multiplicative by the data's structure and AIC.\n"
+            "- Needs at least two full seasonal periods."
+        ),
+        "core_assumptions": ("- Level/trend/seasonality are reasonably stable over time.",),
+        "interpretation": (
+            "Simpler and often more robust than ARIMA for short series; the smoothing "
+            "weights show how quickly the model adapts."
+        ),
+        "example": "Weekly sales forecasting with trend and seasonality.",
+        "realworld_apps": "Business forecasting, inventory, monitoring.",
+    },
+    "seasonal_decomposition": {
+        "name": "Seasonal Decomposition",
+        "test_id": "seasonal_decomposition",
+        "explanation": (
+            "Separates a series into **trend**, **seasonal**, and **residual** components "
+            "(additive or multiplicative) and reports how much variance each explains, plus "
+            "the ACF."
+        ),
+        "formula": (
+            "$$ y_t = T_t + S_t + R_t \\ (\\text{additive}) \\quad\\text{or}\\quad "
+            "y_t = T_t \\times S_t \\times R_t $$"
+        ),
+        "decision_rules": (
+            "- Use the multiplicative model when the seasonal swing grows with the level.\n"
+            "- A large residual share means the series is mostly noise."
+        ),
+        "core_assumptions": ("- A stable seasonal pattern; at least two full periods.",),
+        "interpretation": (
+            "Read the seasonal component for **timing** and the variance shares for "
+            "**importance**; the ACF reveals the period length and persistence."
+        ),
+        "example": "Decomposing monthly temperature or sales into trend and season.",
+        "realworld_apps": "Economic series, climate, retail analytics.",
+    },
+    "penalized_regression": {
+        "name": "Penalised Regression (Ridge / Lasso / Elastic-Net)",
+        "test_id": "penalized_regression",
+        "explanation": (
+            "Linear regression with a **penalty** on the coefficients: ridge (L2) shrinks "
+            "them, lasso (L1) can set them to exactly zero (variable selection), and "
+            "elastic-net blends both. Useful with many or correlated predictors."
+        ),
+        "formula": (
+            "$$ \\hat\\beta = \\arg\\min_\\beta \\; \\|y-X\\beta\\|^2 + \\alpha P(\\beta), \\quad "
+            "P = \\|\\beta\\|_2^2 \\;\\text{or}\\; \\lambda\\|\\beta\\|_1+(1-\\lambda)\\|\\beta\\|_2^2 $$"
+        ),
+        "decision_rules": (
+            "- Larger α ⇒ more shrinkage (and, for lasso, fewer retained variables).\n"
+            "- Read the regularisation path to see how coefficients stabilise."
+        ),
+        "core_assumptions": ("- Linear model; standardising predictors puts penalties on a common scale.",),
+        "interpretation": (
+            "Regularisation trades a little bias for much lower variance — it is the "
+            "standard fix for **collinearity and p ≫ n**."
+        ),
+        "example": "Predicting an outcome from hundreds of correlated biomarkers.",
+        "realworld_apps": "High-dimensional regression, genomics, predictive modelling.",
+    },
+    "quantile_regression": {
+        "name": "Quantile Regression",
+        "test_id": "quantile_regression",
+        "explanation": (
+            "Estimates the **τ-quantile** of the outcome as a function of predictors — not "
+            "just the mean. At τ = 0.5 it is median regression; other τ describe the tails."
+        ),
+        "formula": (
+            "$$ \\hat\\beta = \\arg\\min_\\beta \\sum_i \\rho_\\tau(y_i - x_i'\\beta), \\quad "
+            "\\rho_\\tau(u) = u(\\tau - I(u<0)) $$"
+        ),
+        "decision_rules": (
+            "- Compare τ = 0.25/0.5/0.75 to see whether predictors act differently in the tails.\n"
+            "- Robust to outliers and heteroscedasticity."
+        ),
+        "core_assumptions": ("- Independent observations; no normality requirement.",),
+        "interpretation": (
+            "A predictor that matters for the upper quantile but not the median reveals a "
+            "**heterogeneous** effect — invisible to mean regression."
+        ),
+        "example": "Modelling how income predictors affect the 90th percentile of spending.",
+        "realworld_apps": "Economics, health inequality, growth charts.",
+    },
+    "robust_regression": {
+        "name": "Robust Regression (M-estimator)",
+        "test_id": "robust_regression",
+        "explanation": (
+            "Fits a linear model while **down-weighting outliers** (Huber, Tukey biweight, "
+            "etc.), so a few extreme points cannot distort the coefficients."
+        ),
+        "formula": (
+            "$$ \\hat\\beta = \\arg\\min_\\beta \\sum_i \\rho\\!\\left(\\frac{y_i-x_i'\\beta}{\\hat\\sigma}\\right) $$"
+        ),
+        "decision_rules": (
+            "- Compare with OLS: a large change in coefficients signals influential outliers.\n"
+            "- The influence function controls how quickly weights fall."
+        ),
+        "core_assumptions": ("- Errors roughly symmetric; outliers are the exception, not the rule.",),
+        "interpretation": (
+            "Robust regression gives a fit driven by the **bulk** of the data, but report "
+            "the outliers you are down-weighting."
+        ),
+        "example": "Estimating a calibration line with a few mis-recorded measurements.",
+        "realworld_apps": "Analytical chemistry, quality, any data with contamination.",
+    },
+    "beta_regression": {
+        "name": "Beta Regression",
+        "test_id": "beta_regression",
+        "explanation": (
+            "Models a **bounded proportion** in (0,1) directly with a logit link, instead of "
+            "transforming it or using OLS (which can predict outside [0,1])."
+        ),
+        "formula": "$$ \\log\\frac{\\mu_i}{1-\\mu_i} = x_i'\\beta, \\quad y_i \\sim \\mathrm{Beta}(\\mu_i\\phi, (1-\\mu_i)\\phi) $$",
+        "decision_rules": ("- Coefficients are on the **log-odds** scale; exponentiate for odds ratios.",),
+        "core_assumptions": ("- Outcomes strictly inside (0,1); a precision parameter handles spread.",),
+        "interpretation": (
+            "A significant coefficient changes the **expected proportion**; the precision φ "
+            "captures how tightly values cluster around it."
+        ),
+        "example": "Modelling the proportion of a budget spent across regions.",
+        "realworld_apps": "Ecology (cover), finance (portfolio shares), survey fractions.",
+    },
+    "zero_inflated_regression": {
+        "name": "Zero-Inflated Regression",
+        "test_id": "zero_inflated_regression",
+        "explanation": (
+            "A **two-part** count model: one part predicts *whether* a structural zero occurs "
+            "(logit), the other the count mean. Use it when zeros exceed what Poisson/neg-bin "
+            "predicts."
+        ),
+        "formula": "$$ E[y] = (1-\\pi)\\,\\mu, \\quad \\mu = e^{x'\\beta}, \\quad \\mathrm{logit}(\\pi) = z'\\gamma $$",
+        "decision_rules": (
+            "- `inflate_` terms describe the **structural-zero** probability.\n"
+            "- Compare AIC with a plain Poisson/negative-binomial to justify the extra part."
+        ),
+        "core_assumptions": ("- Counts are non-negative integers; the two processes are distinct.",),
+        "interpretation": (
+            "Two questions are answered at once: *who is at risk of any event* (inflate part) "
+            "and *how many events* among those at risk (count part)."
+        ),
+        "example": "Modelling dental caries counts with many disease-free children.",
+        "realworld_apps": "Health services, ecology, insurance claims.",
+    },
+    "tobit_regression": {
+        "name": "Tobit Regression (Censored)",
+        "test_id": "tobit_regression",
+        "explanation": (
+            "Fits a linear model for a **latent** outcome that is only observed within limits "
+            "(left/right censoring), e.g. a value floored at a detection limit."
+        ),
+        "formula": (
+            "$$ \\ln L = \\sum_{uncens}\\ln\\phi(z_i) + \\sum_{left}\\ln\\Phi\\!\\left(\\tfrac{L-\\mu_i}{\\sigma}\\right)"
+            " + \\sum_{right}\\ln\\!\\left[1-\\Phi\\!\\left(\\tfrac{U-\\mu_i}{\\sigma}\\right)\\right] $$"
+        ),
+        "decision_rules": (
+            "- Specify the censoring limit(s); values at the limit are treated as censored.\n"
+            "- OLS on censored values is biased toward zero — Tobit corrects this."
+        ),
+        "core_assumptions": ("- Normal, homoscedastic latent errors; the censoring limit is known.",),
+        "interpretation": (
+            "Coefficients describe the **latent** scale (before censoring), which is usually "
+            "the quantity of scientific interest."
+        ),
+        "example": "Modelling true exposure when the assay has a detection floor.",
+        "realworld_apps": "Econometrics, toxicology, any detection-limit or capped outcome.",
+    },
 })

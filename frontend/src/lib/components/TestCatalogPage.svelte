@@ -64,21 +64,15 @@
     "Agreement / Reliability": "Reliability & Agreement",
     "Diagnostic Accuracy": "Prediction & Accuracy",
     "Structure Discovery": "Dimension Reduction",
-    Diagnostics: "Assumptions & Diagnostics",
+    Diagnostics: "Normality & Distribution",
   };
 
   /* Legacy definitions moved to their correct (card, sub-heading). */
   const DEF_REDIRECT: Record<string, [string, string]> = {
-    "Tolerance (Multicollinearity)": [
-      "Assumptions & Diagnostics",
-      "Multicollinearity",
-    ],
-    "DFBETAs (Influential Points)": ["Assumptions & Diagnostics", "Influence"],
-    "Mauchly's Test of Sphericity": [
-      "Assumptions & Diagnostics",
-      "Other Diagnostics",
-    ],
-    "Robust Outlier Detection (MCD)": ["Assumptions & Diagnostics", "Outliers"],
+    "Tolerance (Multicollinearity)": ["Independence & Collinearity", ""],
+    "DFBETAs (Influential Points)": ["Outliers & Influence", ""],
+    "Mauchly's Test of Sphericity": ["Normality & Distribution", ""],
+    "Robust Outlier Detection (MCD)": ["Outliers & Influence", ""],
     "Hosmer-Lemeshow Test": ["Association & Regression", "Model Diagnostics"],
     "Calibration Assessment": ["Association & Regression", "Model Diagnostics"],
   };

@@ -14,6 +14,8 @@ import json
 from collections import defaultdict
 from pathlib import Path
 
+import grouping
+
 from finder_schema import (
     CRITERIA_FIELDS,
     OBJECTIVE_ORDER,
@@ -787,13 +789,13 @@ def categorize_registry(registry: dict) -> list[dict]:
             "Effect Sizes", "Odds Ratio & Relative Risk", "Outlier Detection",
             "Post-Hoc Comparisons", "Multiple Testing",
         ]),
-        ("Assumptions & Diagnostics", [
-            "Normality", "Homogeneity", "Independence", "Linearity",
-            "Multicollinearity", "Outliers", "Influence", "Other Diagnostics",
-        ]),
-        ("Compare Groups", [
-            "Parametric", "Non-parametric", "Categorical",
-        ]),
+        ("Normality & Distribution", []),
+        ("Variance & Homogeneity", []),
+        ("Independence & Collinearity", []),
+        ("Outliers & Influence", []),
+        ("Parametric", []),
+        ("Non-parametric", []),
+        ("Categorical", []),
         ("Association & Regression", [
             "Correlation", "Linear Regression", "Logistic Regression",
             "GLM", "Model Diagnostics",
@@ -830,11 +832,12 @@ def categorize_registry(registry: dict) -> list[dict]:
         ]),
     ]
 
-    # Collect test ids by (group, sub).
+    # Collect test ids by (group, sub). Refined sections (Compare Groups /
+    # Diagnostics) are split into smaller mains with no sub-heading.
     by_group_sub: dict[tuple[str, str], list[str]] = defaultdict(list)
     for tid, entry in registry.items():
-        g = entry.get("group", "Advanced / Specialized")
-        s = _SUB.get(tid, "")
+        g = grouping.refined_group(tid, entry.get("group", "Advanced / Specialized"))
+        s = "" if grouping.is_refined(tid) else _SUB.get(tid, "")
         by_group_sub[(g, s)].append(tid)
 
     result: list[dict] = []
@@ -852,8 +855,8 @@ def categorize_registry(registry: dict) -> list[dict]:
                 result.append({"main": main, "sub": s or None,
                                "tests": sorted(tests)})
                 subs_seen.add(s)
-        # stubs: always emit a single entry
-        if not sub_order:
+        # stub: emit an empty section only if the main produced nothing
+        if not sub_order and not any(r["main"] == main for r in result):
             result.append({"main": main, "sub": None, "tests": []})
 
     return result
