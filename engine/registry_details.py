@@ -2640,4 +2640,84 @@ REGISTRY_DETAILS.update({
         "example": "Modelling true exposure when the assay has a detection floor.",
         "realworld_apps": "Econometrics, toxicology, any detection-limit or capped outcome.",
     },
+    "r_bayes_ttest": {
+        "name": "Bayesian t-test",
+        "test_id": "r_bayes_ttest",
+        "explanation": (
+            "Compares one or two means by reporting a **Bayes factor** (the evidence for the "
+            "alternative vs the null) and the **posterior distribution** of the effect size "
+            "(Cohen's δ). Uses `BayesFactor::ttestBF` with the default Cauchy prior."
+        ),
+        "formula": "$$ BF_{10} = \\frac{p(\\text{data}\\mid H_1)}{p(\\text{data}\\mid H_0)} $$",
+        "decision_rules": (
+            "- BF₁₀ > 3 moderate, > 10 strong, > 30 very strong evidence for H₁.\n"
+            "- BF₁₀ < 1 favours H₀ — the BF can **support the null**, unlike a p-value."
+        ),
+        "core_assumptions": ("- Independent (or paired) observations; a prior on the effect (Cauchy, default scale 0.707).",),
+        "interpretation": (
+            "The **credible interval** on δ has the direct reading “95% probability the effect "
+            "lies here”. Report the BF *and* the posterior effect with its interval."
+        ),
+        "example": "A small pilot where a non-significant p-value still yields BF₁₀ = 4 for a real effect.",
+        "realworld_apps": "Anywhere sample sizes are small or evidence for the null matters.",
+    },
+    "r_bayes_anova": {
+        "name": "Bayesian ANOVA",
+        "test_id": "r_bayes_anova",
+        "explanation": (
+            "Quantifies the evidence that group **means differ** (BF₁₀) via `BayesFactor::anovaBF`, "
+            "with a posterior for the effect."
+        ),
+        "formula": "$$ BF_{10} = \\frac{\\int p(\\text{data}\\mid \\mu_g)\\,p(\\mu_g)\\,d\\mu_g}{\\int p(\\text{data}\\mid \\mu)\\,p(\\mu)\\,d\\mu} $$",
+        "decision_rules": ("- BF₁₀ > 3/10/30 ⇒ moderate/strong/very-strong evidence for a group effect.",),
+        "core_assumptions": ("- Independent observations; default g-prior on effects.",),
+        "interpretation": "Report BF₁₀ with the posterior group effects and their credible intervals.",
+        "example": "Comparing several treatment arms where a Bayes factor is preferred to an F-test.",
+        "realworld_apps": "Clinical and experimental group comparisons.",
+    },
+    "r_bayes_regression": {
+        "name": "Bayesian Linear Regression",
+        "test_id": "r_bayes_regression",
+        "explanation": (
+            "Reports the Bayes factor for the full linear model vs the intercept-only model "
+            "(`BayesFactor::lmBF`) and the posterior distribution of each coefficient."
+        ),
+        "formula": "$$ BF_{10} = \\frac{p(y\\mid X)}{p(y\\mid 1)} $$",
+        "decision_rules": ("- A BF₁₀ > 3 indicates the predictors explain the outcome better than chance.",),
+        "core_assumptions": ("- Linear model; default Zellner g-prior on coefficients.",),
+        "interpretation": (
+            "Coefficient credible intervals that exclude 0 indicate effects with high posterior "
+            "probability; the BF summarises the model as a whole."
+        ),
+        "example": "Confirming a regression is supported even with modest n.",
+        "realworld_apps": "Predictive modelling with formal evidence for the model.",
+    },
+    "r_bayes_correlation": {
+        "name": "Bayesian Correlation",
+        "test_id": "r_bayes_correlation",
+        "explanation": (
+            "Bayes factor and posterior for the **correlation** ρ (`BayesFactor::correlationBF`), "
+            "with a credible interval that respects ρ ∈ (−1, 1)."
+        ),
+        "formula": "$$ BF_{10} = \\frac{p(\\text{data}\\mid \\rho \\neq 0)}{p(\\text{data}\\mid \\rho = 0)} $$",
+        "decision_rules": ("- BF₁₀ > 3/10 ⇒ moderate/strong evidence for a non-zero correlation.",),
+        "core_assumptions": ("- Bivariate normality; stretched-beta prior on ρ.",),
+        "interpretation": "Report the posterior median ρ with its 95% credible interval and the BF.",
+        "example": "Establishing evidence for a correlation in a small sample.",
+        "realworld_apps": "Psychometrics, biomarker association studies.",
+    },
+    "r_bayes_proportion": {
+        "name": "Bayesian Binomial Test",
+        "test_id": "r_bayes_proportion",
+        "explanation": (
+            "Bayes factor for a **proportion** against a null value (`BayesFactor::proportionBF`), "
+            "with a posterior for the success probability."
+        ),
+        "formula": "$$ BF_{10} = \\frac{\\int \\text{Bin}(y; n, p)\\,\\pi(p)\\,dp}{\\text{Bin}(y; n, p_0)} $$",
+        "decision_rules": ("- BF₁₀ > 3/10 ⇒ moderate/strong evidence that the proportion differs from p₀.",),
+        "core_assumptions": ("- Independent Bernoulli trials; default stretched-beta prior.",),
+        "interpretation": "Report the posterior median probability with a credible interval and the BF.",
+        "example": "A single-arm study testing whether the response rate exceeds 50%.",
+        "realworld_apps": "Single-arm trials, conversion rates, diagnostic yield.",
+    },
 })

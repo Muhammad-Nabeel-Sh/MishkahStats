@@ -4418,6 +4418,37 @@ def _register_r_tests() -> None:
                 _text("outcome", "Outcome node", default="Y", placeholder="Y")],
        builder=_causal_methods.assemble, group=CIV, category="DAG")
 
+    # ── Bayesian inference (BayesFactor) ──
+    import bayes_methods as _bayes_methods
+
+    BAYES = "Bayesian"
+    _draws = _num("iterations", "Posterior draws", 10000, 1000, 100000, 1000)
+    _r("Bayesian t-test", "bayes_ttest",
+       [_role("x", "Sample 1"), _role("y", "Sample 2 (optional)", required=False)],
+       options=[_check("paired", "Paired samples"),
+                _num("mu", "Null value (one-sample)", 0),
+                _draws],
+       builder=_bayes_methods.assemble, group=BAYES, category="Bayesian Inference")
+    _r("Bayesian ANOVA", "bayes_anova",
+       [_role("dv", "Outcome"), _role("group", "Grouping variable")],
+       options=[_draws],
+       builder=_bayes_methods.assemble, group=BAYES, category="Bayesian Inference")
+    _r("Bayesian Linear Regression", "bayes_regression",
+       [_role("dv", "Outcome"), _preds()],
+       options=[_draws],
+       builder=_bayes_methods.assemble, group=BAYES, category="Bayesian Inference")
+    _r("Bayesian Correlation", "bayes_correlation",
+       [_role("x", "Variable X"), _role("y", "Variable Y")],
+       options=[_draws],
+       builder=_bayes_methods.assemble, group=BAYES, category="Bayesian Inference")
+    _r("Bayesian Binomial Test", "bayes_proportion",
+       [],
+       options=[_num("successes", "Successes", 1, 0, 1000000, 1),
+                _num("n", "Trials", 10, 1, 1000000, 1),
+                _num("p", "Null proportion", 0.5, 0.0001, 0.9999, 0.01),
+                _draws],
+       builder=_bayes_methods.assemble, group=BAYES, category="Bayesian Inference")
+
 
 _register_r_tests()
 

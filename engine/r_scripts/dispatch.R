@@ -198,6 +198,7 @@ for (.domain_file in .domain_files()) {
     "mediation", "CMAverse", "dagitty", "ggdag", "estimatr",
     "rpact", "gsDesign", "Superpower", "simr", "pmsampsize",
     "clusterPower", "WebPower", "powerSurvEpi", "samplesizeCMH", "swdpwr",
+    "BayesFactor", "hypergeo", "deSolve",
     "gtsummary", "gt", "flextable", "officer",
     "rmarkdown", "knitr", "patchwork", "ggpubr", "broom", "broom.helpers",
     "lmerTest", "pbkrtest", "car", "mmrm",

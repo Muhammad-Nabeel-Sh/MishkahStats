@@ -386,6 +386,31 @@
       "name": "swdpwr",
       "version": "1.12",
       "role": "stepped-wedge cluster design power"
+    },
+    {
+      "name": "BayesFactor",
+      "version": "0.9.12-4.8",
+      "role": "Bayes factors + posteriors (t-test, ANOVA, regression, correlation, proportion)"
+    },
+    {
+      "name": "hypergeo",
+      "version": "1.2-15",
+      "role": "generalised hypergeometric functions (BayesFactor dependency)"
+    },
+    {
+      "name": "elliptic",
+      "version": "1.5-1",
+      "role": "elliptic / theta functions (BayesFactor dependency)"
+    },
+    {
+      "name": "contfrac",
+      "version": "1.1-13",
+      "role": "continued fractions (BayesFactor dependency)"
+    },
+    {
+      "name": "deSolve",
+      "version": "1.42",
+      "role": "ODE solvers (BayesFactor dependency)"
     }
   ],
   "platforms": {

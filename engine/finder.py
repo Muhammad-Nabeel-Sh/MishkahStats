@@ -817,6 +817,7 @@ def categorize_registry(registry: dict) -> list[dict]:
             "Matching & Weighting", "Doubly-Robust", "Mediation",
             "Difference-in-Differences", "DAG",
         ]),
+        ("Bayesian", []),
         ("Reporting", [
             "Descriptive Tables", "Model Tables", "Survival Tables",
         ]),
