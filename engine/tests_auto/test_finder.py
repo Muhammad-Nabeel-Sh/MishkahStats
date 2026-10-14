@@ -13,7 +13,6 @@ from finder import (
     find_matching_tests,
     get_conditional,
     get_objective_schema,
-    _load_definitions,
 )
 from finder_schema import (
     CRITERIA_FIELDS,
@@ -108,38 +107,37 @@ def test_refinement_options_are_a_subset_of_matches():
 
 def test_sentinel_definitions_are_reachable():
     cases = {
-        "PCA": _ui("Structure Discovery", dependent_var="Multiple Continuous"),
-        "Factor Analysis": _ui("Structure Discovery",
+        "pca": _ui("Structure Discovery", dependent_var="Multiple Continuous"),
+        "factor_analysis": _ui("Structure Discovery",
                                dependent_var="Multiple Continuous"),
-        "Cluster Analysis": _ui("Structure Discovery",
+        "cluster_analysis": _ui("Structure Discovery",
                                 dependent_var="Multiple Continuous"),
-        "Hierarchical Clustering": _ui("Structure Discovery",
+        "hierarchical_clustering": _ui("Structure Discovery",
                                        dependent_var="Multiple Continuous"),
-        "Bootstrap Confidence Intervals": _ui(
+        "bootstrap_ci": _ui(
             "Prediction", dependent_var="Continuous", independent_var="None"),
-        "General Permutation Test": _ui(
+        "permutation_test": _ui(
             "Comparison", dependent_var="Continuous",
             independent_var="Categorical", groups="2"),
     }
-    for name, ui in cases.items():
-        assert name in find_matching_tests(ui), (name, ui)
+    for test_id, ui in cases.items():
+        assert test_id in find_matching_tests(ui), (test_id, ui)
 
 
 def test_diagnostics_do_not_leak_into_diagnostic_accuracy():
     ui = _ui("Diagnostic Accuracy", dependent_var="Continuous",
              independent_var="Multiple Continuous")
     matches = set(find_matching_tests(ui))
-    for leaked in ("Tolerance (Multicollinearity)",
-                   "DFBETAs (Influential Points)",
-                   "Mauchly's Test of Sphericity",
-                   "Robust Outlier Detection (MCD)"):
+    for leaked in ("tolerance", "dfbetas", "mauchly_sphericity",
+                   "robust_outliers_mcd"):
         assert leaked not in matches, (leaked, matches)
 
 
-def test_no_orphan_wizard_definitions():
-    wizard_defs = {
-        d["name"] for d in _load_definitions()
-        if d["objective"] in OBJECTIVE_ORDER
+def test_no_orphan_wizard_tests():
+    """Every registry detail with a wizard objective must be surfaced."""
+    wizard = {
+        test_id for test_id, detail in REGISTRY_DETAILS.items()
+        if detail.get("objective") in OBJECTIVE_ORDER
     }
     surfaced: set[str] = set()
     for objective in OBJECTIVE_ORDER:
@@ -154,7 +152,7 @@ def test_no_orphan_wizard_definitions():
             if conditional:
                 for tests in conditional[1].values():
                     surfaced.update(tests)
-    orphan = sorted(wizard_defs - surfaced)
+    orphan = sorted(wizard - surfaced)
     assert not orphan, "finder never surfaces: " + ", ".join(orphan)
 
 

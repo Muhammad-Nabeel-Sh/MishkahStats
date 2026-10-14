@@ -20,6 +20,12 @@ ACTION_TITLES = {
     "bayes_regression": "Bayesian Linear Regression",
     "bayes_correlation": "Bayesian Correlation",
     "bayes_proportion": "Bayesian Binomial Test",
+    "bayes_ttest_directional": "Directional Bayesian t-test",
+    "bayes_contingency": "Bayesian Contingency Table",
+    "bayes_regression_subsets": "Bayesian All-Subsets Regression",
+    "bayes_general": "Bayesian General Linear Model",
+    "bayes_meta_ttest": "Bayesian Meta-Analysis (t-tests)",
+    "bayes_mixed": "Bayesian Random-Effects Linear Model",
 }
 
 CITATIONS = {
@@ -78,11 +84,33 @@ def _forest(rows: list[dict[str, Any]], title: str) -> go.Figure:
     return fig
 
 
+def _models_table(action: str, models: list[dict[str, Any]]) -> dict:
+    is_general = action == "bayes_general"
+    title = ("Per-term inclusion Bayes factors" if is_general
+             else "Predictor subsets ranked by Bayes factor")
+    footnote = (
+        "Inclusion BF = BF(full model) / BF(model without the term); > 1 supports "
+        "including the term."
+        if is_general else
+        "Each row is a predictor subset vs the intercept-only model; BF₁₀ > 1 "
+        "means the subset is preferred. “vs best” is relative to the top model."
+    )
+    return table(
+        title,
+        [{"name": "Term" if is_general else "Model", "type": "str"},
+         {"name": "BF₁₀", "type": "float", "format": ".4g"},
+         {"name": "vs best", "type": "float", "format": ".4g"}],
+        [[m.get("model"), m.get("bf"), m.get("vs_best")] for m in models],
+        footnote=footnote,
+    )
+
+
 def assemble(action: str, r: dict[str, Any], params: dict[str, Any]) -> dict:
     title = ACTION_TITLES.get(action, f"Bayesian: {action}")
     bf10 = r.get("bf10")
     bf01 = r.get("bf01")
     rows = list(r.get("posterior") or [])
+    models = list(r.get("models") or [])
     label, kind = _evidence(bf10)
 
     def _fmt(x: Any) -> str:
@@ -91,22 +119,52 @@ def assemble(action: str, r: dict[str, Any], params: dict[str, Any]) -> dict:
         except (TypeError, ValueError):
             return "—"
 
-    blocks = [
-        table(
-            "Bayes factor",
-            [{"name": "Quantity", "type": "str"}, {"name": "Value", "type": "str"}],
-            [
-                ["BF₁₀ (evidence for H₁)", _fmt(bf10)],
-                ["BF₀₁ (evidence for H₀)", _fmt(bf01)],
-                ["Evidence (Jeffreys)", label],
-                ["Method", str(r.get("method", "BayesFactor"))],
-                ["n", str(r.get("n", "—"))],
-                ["Posterior draws", str(r.get("iterations", "—"))],
-            ],
-            footnote="BF₁₀ > 1 favours the alternative; < 1 favours the null. "
-                     "Unlike a p-value, a BF can support H₀.",
-        ),
+    bf_rows = [
+        ["BF₁₀ (evidence for H₁)", _fmt(bf10)],
+        ["BF₀₁ (evidence for H₀)", _fmt(bf01)],
+        ["Evidence (Jeffreys)", label],
+        ["Method", str(r.get("method", "BayesFactor"))],
+        ["n", str(r.get("n", "—"))],
     ]
+    # Action-specific context rows.
+    if action == "bayes_ttest_directional" and r.get("null_interval") is not None:
+        lo, hi = r["null_interval"]
+        lo_s = "-∞" if lo is None else _fmt(lo)
+        hi_s = "∞" if hi is None else _fmt(hi)
+        bf_rows.append(["Null interval (one-sided)", f"({lo_s}, {hi_s})"])
+    if action == "bayes_contingency" and r.get("sample_type"):
+        bf_rows.append(["Sampling plan", str(r["sample_type"])])
+    if action == "bayes_meta_ttest" and r.get("direction") not in (None, "two-sided"):
+        bf_rows.append(["Direction", str(r["direction"])])
+    if action == "bayes_general" and r.get("bf_full") is not None:
+        bf_rows.append(["Full-model BF₁₀", _fmt(r["bf_full"])])
+    if r.get("random"):
+        bf_rows.append(["Random grouping factor", str(r["random"])])
+    if r.get("rscale") is not None:
+        bf_rows.append(["Prior scale (rscale)", _fmt(r["rscale"])])
+    if r.get("n_models") is not None:
+        bf_rows.append(["Models compared", str(r["n_models"])])
+    else:
+        bf_rows.append(["Posterior draws", str(r.get("iterations", "—"))])
+
+    footnote = (
+        "BF₁₀ > 1 favours the alternative; < 1 favours the null. "
+        "Unlike a p-value, a BF can support H₀."
+    )
+    if action == "bayes_ttest_directional":
+        footnote = (
+            "This is an **interval-null** (one-sided) BF: the alternative is the "
+            "effect lying inside the stated interval, and BF₁₀ compares it with its "
+            "complement (not with a point null)."
+        )
+
+    blocks = [table("Bayes factor", [
+        {"name": "Quantity", "type": "str"}, {"name": "Value", "type": "str"},
+    ], bf_rows, footnote=footnote)]
+
+    if models:
+        blocks.append(_models_table(action, models))
+
     if rows:
         blocks.append(table(
             "Posterior summary (95% credible interval)",

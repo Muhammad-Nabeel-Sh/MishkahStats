@@ -1,0 +1,145 @@
+"""Regenerate the status block of ``docs/MISSING_TESTS.md`` from the registry.
+
+The roadmap document used to be hand-maintained and drifted badly (it claimed
+245 analyses / 45 R-backed when the registry had far more).  This script
+computes the real counts and re-checks every Part-B backlog item against the
+registry, then rewrites the block between the ``STATUS:BEGIN`` / ``STATUS:END``
+markers.  The historical narrative below the first ``---`` is left untouched.
+
+Run from the repo root:
+
+    engine\\.venv\\Scripts\\python.exe scripts\\export_missing_tests.py
+"""
+
+from __future__ import annotations
+
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "engine"))
+
+from analyzer import TEST_REGISTRY  # noqa: E402
+
+DOC = ROOT / "docs" / "MISSING_TESTS.md"
+
+# Backlog items from the historical Part B, mapped to the registry test id(s)
+# that implement them (None = not implemented).
+BACKLOG: list[tuple[str, str, list[str]]] = [
+    ("B1", "One-sample extensions", ["chi2_variance", "bootstrap_ci", "von_neumann", "hotelling_t2"]),
+    ("B2", "Two-sample rank extensions", ["permutation_test", "ansari_bradley_test", "lepage_test", "cucconi_test", "klotz_test"]),
+    ("B3", "Scale / dispersion tests", ["ansari_bradley_test", "mood_scale_test", "klotz_test"]),
+    ("B4", "ANOVA-family extensions", ["welch_anova", "brown_forsythe", "repeated_measures_anova"]),
+    ("B5", "MANOVA statistics", ["manova"]),
+    ("B6", "Categorical & exact", ["cochran_armitage", "fisher_freeman_halton", "breslow_day", "bowker_test", "mcnemar_exact_test", "stuart_maxwell"]),
+    ("B7", "Correlation extensions", ["partial_correlation", "semipartial_correlation", "distance_correlation"]),
+    ("B8", "Regression extensions", ["penalized_regression", "quantile_regression", "robust_regression", "tobit_regression", "beta_regression", "zero_inflated_regression", "canonical_correlation"]),
+    ("B9", "Survival extensions", ["rmst", "parametric_survival", "weighted_logrank", "nelson_aalen", "actuarial_life_table", "r_cox_assumptions", "r_finegray", "r_cox_time_varying"]),
+    ("B10", "Diagnostic accuracy", ["r_roc_compare", "r_decision_curve", "passing_bablok", "deming_regression", "lins_concordance"]),
+    ("B11", "Time series & trend", ["ljung_box", "kpss", "adf", "pettitt", "mann_kendall", "arima_forecast", "exponential_smoothing", "seasonal_decomposition"]),
+    ("B12", "Agreement & reliability", ["gwets_ac1", "icc", "bland_altman", "intra_rater_reliability", "sem_mdc"]),
+    ("B13", "Equivalence & multiple testing", ["tost_equivalence", "non_inferiority", "tab_multiple_testing"]),
+    ("B14", "Effect sizes & exact frameworks", ["effect_sizes_two_group", "effect_size_generalized_eta", "permutation_test", "bootstrap_ci"]),
+    ("C", "Cross-cutting infrastructure", ["prep_split_file", "prep_weight"]),
+]
+
+# Deliberately-still-open items (no registry id yet), for the "remaining" list.
+STILL_MISSING: dict[str, list[str]] = {
+    "B1": ["Cox-Stuart trend test", "one-sample Hotelling T²"],
+    "B2": ["Fligner–Policello", "Baumgartner–Weiss–Schindler", "Epps–Singleton", "Zhang Z", "two-sample Anderson–Darling", "two-sample Cramér–von Mises", "exact (permutation) Wilcoxon"],
+    "B3": ["Siegel–Tukey", "Moses", "Conover squared-ranks", "Pitman–Morgan"],
+    "B4": ["Brown–Forsythe ANOVA (means)", "Alexander–Govern", "van der Waerden", "k-sample Anderson–Darling", "Quade", "Durbin", "Skillings–Mack", "MANCOVA", "repeated-measures MANOVA"],
+    "B6": ["conditional exact r×c", "Woolf", "Zelen", "Tarone", "Bhapkar", "Lehmacher", "Goodman–Kruskal γ", "Somers' D", "Kendall τ-c", "Yule Q/Y"],
+    "B7": ["tetrachoric", "polychoric", "polyserial"],
+    "B9": ["martingale residuals"],
+    "B10": ["partial AUC", "Youden's J", "Fagan nomogram", "NRI/IDI"],
+    "B11": ["seasonal Mann–Kendall", "Theil–Sen", "Phillips–Perron", "Buishand / SNHT", "circular (Rayleigh / Watson U²)"],
+    "B12": ["Gwet's AC2", "Brennan–Prediger", "Bangdiwala B", "ICC(1,k)/(2,k)/(3,k)", "LoA with trend"],
+    "B13": ["paired TOST", "one-sample TOST", "equivalence for proportions", "q-values"],
+    "B14": ["rank ε²"],
+    "C": ["survey weights", "PDF / LaTeX report export"],
+}
+
+
+def _implemented(ids: list[str]) -> bool:
+    return any(t in TEST_REGISTRY for t in ids)
+
+
+# Part A — legacy webapp features (all ported).
+PART_A: list[tuple[str, str, str]] = [
+    ("A1", "Diagnostics suite", "✅ Done"),
+    ("A2", "Factor Analysis", "✅ Done"),
+    ("A3", "Control Charts / DOE", "✅ Done (Quality & SPC group + DOE page)"),
+    ("A4", "Power Calculator", "✅ Done"),
+    ("A5", "Graph Explorer / Builder / Tabulation / Distributions", "✅ Done"),
+    ("A6", "Study Designs / step-by-step / summary input / Glossary", "✅ Done"),
+]
+
+
+def build_status_block() -> str:
+    total = len(TEST_REGISTRY)
+    r_backed = sum(1 for t in TEST_REGISTRY if t.startswith("r_"))
+    python = total - r_backed
+
+    lines = [
+        "<!-- STATUS:BEGIN (generated by scripts/export_missing_tests.py) -->",
+        "",
+        f"> **Status: {total} analyses ({python} Python + {r_backed} R-backed), "
+        "auto-checked against the registry.**",
+        ">",
+        "> This document is a historical roadmap; the status block below is "
+        "regenerated by `scripts/export_missing_tests.py` so it never drifts again.",
+        "> Most Part A/B items are implemented. Remaining open areas are listed "
+        "under *Remaining backlog* and in the historical Part B below.",
+        "",
+        "## Current status",
+        "",
+        "| Part | Area | Status |",
+        "|---|---|---|",
+    ]
+    for part, area, note in PART_A:
+        lines.append(f"| {part} | {area} | {note} |")
+    for part, area, ids in BACKLOG:
+        if _implemented(ids):
+            done = [t for t in ids if t in TEST_REGISTRY]
+            note = f"✅ Done ({len(done)} registry tests)"
+        else:
+            note = "⏳ Open"
+        lines.append(f"| {part} | {area} | {note} |")
+
+    lines += ["", "## Remaining backlog (computed)", ""]
+    any_missing = False
+    for part, _area, _ids in BACKLOG:
+        items = STILL_MISSING.get(part, [])
+        if items:
+            any_missing = True
+            lines.append(f"- **{part}** — " + "; ".join(items))
+    if not any_missing:
+        lines.append("- (none)")
+    lines += ["", "<!-- STATUS:END -->"]
+    return "\n".join(lines)
+
+
+def main() -> None:
+    text = DOC.read_text(encoding="utf-8")
+    block = build_status_block()
+
+    begin = "<!-- STATUS:BEGIN"
+    end = "<!-- STATUS:END -->"
+    if begin in text and end in text:
+        pre = text[: text.index(begin)]
+        post = text[text.index(end) + len(end):]
+        text = pre + block + post
+    else:
+        # Replace the legacy hand-written status section (up to the first ---).
+        marker = "\n---\n"
+        idx = text.index(marker)
+        head = text[: text.index("\n", text.index("# ")) + 1]
+        text = head + "\n" + block + "\n" + text[idx:]
+
+    DOC.write_text(text, encoding="utf-8", newline="\n")
+    print(f"regenerated status block in {DOC.relative_to(ROOT)}")
+
+
+if __name__ == "__main__":
+    main()

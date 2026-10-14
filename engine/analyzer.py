@@ -1375,8 +1375,8 @@ TEST_REGISTRY = {
     },
     "prediction_interval": {
         "name": "Prediction Interval",
-        "category": "Estimation",
-        "group": "Compare Groups",
+        "category": "Linear Regression",
+        "group": "Association & Regression",
         "kind": "dataset",
         "spec": {
             "roles": [DV_ROLE, NUM_X_ROLE],
@@ -4423,10 +4423,15 @@ def _register_r_tests() -> None:
 
     BAYES = "Bayesian"
     _draws = _num("iterations", "Posterior draws", 10000, 1000, 100000, 1000)
+    _rscale = _num("rscale", "Prior scale (rscale)", 0.707, 0.001, 10, 0.001)
+    _direction = _sel("direction", "Directional hypothesis", [
+        ("greater", "Greater than 0 (one-sided)"),
+        ("less", "Less than 0 (one-sided)")], "greater")
     _r("Bayesian t-test", "bayes_ttest",
        [_role("x", "Sample 1"), _role("y", "Sample 2 (optional)", required=False)],
        options=[_check("paired", "Paired samples"),
                 _num("mu", "Null value (one-sample)", 0),
+                _rscale,
                 _draws],
        builder=_bayes_methods.assemble, group=BAYES, category="Bayesian Inference")
     _r("Bayesian ANOVA", "bayes_anova",
@@ -4448,6 +4453,54 @@ def _register_r_tests() -> None:
                 _num("p", "Null proportion", 0.5, 0.0001, 0.9999, 0.01),
                 _draws],
        builder=_bayes_methods.assemble, group=BAYES, category="Bayesian Inference")
+
+    # ── Bayesian inference — Tier 1 extensions ──
+    _r("Directional Bayesian t-test", "bayes_ttest_directional",
+       [_role("x", "Sample 1"), _role("y", "Sample 2 (optional)", required=False)],
+       options=[_check("paired", "Paired samples"),
+                _num("mu", "Null value (one-sample)", 0),
+                _direction,
+                _rscale,
+                _draws],
+       builder=_bayes_methods.assemble, group=BAYES, category="Bayesian Inference")
+    _r("Bayesian Contingency Table", "bayes_contingency",
+       [_role("row", "Row variable (categorical)"),
+        _role("col", "Column variable (categorical)")],
+       options=[_sel("sampling", "Sampling plan", [
+           ("jointMulti", "Joint multinomial"),
+           ("indepMulti", "Independent multinomial"),
+           ("poisson", "Poisson"),
+           ("hypergeom", "Hypergeometric")], "jointMulti"),
+           _sel("fixed_margin", "Fixed margin (independent multinomial)", [
+               ("rows", "Rows fixed"), ("cols", "Columns fixed")], "rows"),
+           _draws],
+       builder=_bayes_methods.assemble, group=BAYES, category="Bayesian Inference")
+    _r("Bayesian Meta-Analysis (t-tests)", "bayes_meta_ttest",
+       [],
+       options=[_text("t", "t statistics (comma-separated)",
+                      placeholder="2.1, 1.8, 3.2"),
+                _text("n", "Sample sizes (comma-separated)",
+                      placeholder="20, 25, 30"),
+                _direction,
+                _rscale,
+                _draws],
+       builder=_bayes_methods.assemble, group=BAYES, category="Bayesian Inference")
+    _r("Bayesian Random-Effects Linear Model", "bayes_mixed",
+       [_role("dv", "Outcome"), _preds(),
+        _role("random", "Random grouping variable")],
+       options=[_num("rscale", "Prior scale (rscale)", 0.354, 0.001, 10, 0.001),
+                _draws],
+       builder=_bayes_methods.assemble, group=BAYES, category="Bayesian Inference")
+    _r("Bayesian All-Subsets Regression", "bayes_regression_subsets",
+       [_role("dv", "Outcome"), _preds()],
+       options=[_draws],
+       builder=_bayes_methods.assemble, group=BAYES,
+       category="Bayesian Model Comparison")
+    _r("Bayesian General Linear Model", "bayes_general",
+       [_role("dv", "Outcome"), _preds()],
+       options=[_draws],
+       builder=_bayes_methods.assemble, group=BAYES,
+       category="Bayesian Model Comparison")
 
 
 _register_r_tests()

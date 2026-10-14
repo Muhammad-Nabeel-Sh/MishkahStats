@@ -1947,6 +1947,22 @@ from registry_details_r import R_REGISTRY_DETAILS  # noqa: E402
 
 REGISTRY_DETAILS.update(R_REGISTRY_DETAILS)
 
+# R-backed survival & clinical-prediction analyses (previously absent from the
+# catalog). Kept in a sibling module for readability.
+from registry_details_r_survival import R_SURVIVAL_DETAILS  # noqa: E402
+
+REGISTRY_DETAILS.update(R_SURVIVAL_DETAILS)
+
+# Legacy Streamlit definition text, migrated to registry test ids. Fill-only:
+# the curated entries above win field-by-field, but the legacy finder criteria
+# (objective, dependent_var, ...) make every classic test reachable.
+from registry_details_legacy import LEGACY_REGISTRY_DETAILS  # noqa: E402
+
+for _tid, _legacy in LEGACY_REGISTRY_DETAILS.items():
+    _entry = REGISTRY_DETAILS.setdefault(_tid, {})
+    for _key, _value in _legacy.items():
+        _entry.setdefault(_key, _value)
+
 REGISTRY_DETAILS.update({
     "effect_sizes_two_group": {
         "name": "Effect Sizes (Two Groups)",

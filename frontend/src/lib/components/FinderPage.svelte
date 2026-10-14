@@ -112,12 +112,8 @@
 
   const detail = $derived.by((): FinderDefinition | null => {
     const cat = catalog;
-    if (!cat) return null;
-    return (
-      cat.definitions.find((d) => d.name === detailName) ??
-      (detailName ? (cat.registry_details[detailName] ?? null) : null) ??
-      null
-    );
+    if (!cat || !detailName) return null;
+    return cat.registry_details[detailName] ?? null;
   });
 
   // Registry tests with an authored explanation page open the detail view;
@@ -132,17 +128,10 @@
     return matchResult?.conditional?.options ?? null;
   }
 
-  // Matches may be legacy definition names or registry test ids (R-backed
-  // analyses); resolve both to the canonical registry title so the Finder,
-  // Catalog, and Analyze pages show the same label.
-  function labelFor(idOrName: string): string {
-    const titles = catalog?.registry_titles;
-    if (!titles) return idOrName;
-    if (titles[idOrName]) return titles[idOrName];
-    const testId = catalog?.definitions.find(
-      (d) => d.name === idOrName,
-    )?.test_id;
-    return (testId && titles[testId]) ?? idOrName;
+  // The finder now returns canonical registry test ids, so labels resolve
+  // directly against the registry titles (Finder, Catalog and Analyze agree).
+  function labelFor(id: string): string {
+    return catalog?.registry_titles?.[id] ?? id;
   }
 
   async function find() {
@@ -246,11 +235,11 @@
           {/each}
         </div>
       {/if}
-      {#if (catalog.checks[detail.name] ?? []).length > 0}
+      {#if (catalog.checks[detail.test_id ?? detail.name] ?? []).length > 0}
         <div class="sec sec-orange">
           <h4 class="sec-title">Recommended Assumption Checks</h4>
           <div class="check-list">
-            {#each catalog.checks[detail.name] as [diag, cat, desc, testId] (diag)}
+            {#each catalog.checks[detail.test_id ?? detail.name] as [diag, cat, desc, testId] (diag)}
               <div class="check-item">
                 <div class="check-head">
                   <b>{diag}</b>

@@ -1351,6 +1351,146 @@ R_REGISTRY_DETAILS: dict[str, dict] = {
         "example": "A DAG showing that adjusting for Z is sufficient but adjusting for a collider is harmful.",
         "realworld_apps": "Epidemiology, causal inference study design, target-trial emulation.",
     },
+    # ───────────────────────── Bayesian (Tier 1) ──────────────────────────
+    "r_bayes_ttest_directional": {
+        "name": "Directional Bayesian t-test",
+        "test_id": "r_bayes_ttest_directional",
+        "explanation": (
+            "A one-sided (interval-null) Bayes factor: instead of comparing an effect of "
+            "exactly 0 against *any* non-zero effect, it compares the effect lying inside a "
+            "direction interval (e.g. δ > 0) against its complement "
+            "(`BayesFactor::ttestBF`, `nullInterval`)."
+        ),
+        "formula": "$$ BF_{10} = \\frac{p(\\text{data}\\mid \\delta \\in (0,\\infty))}{p(\\text{data}\\mid \\delta \\in (-\\infty,0])} $$",
+        "decision_rules": (
+            "- BF₁₀ > 3/10/30 ⇒ moderate/strong/very-strong evidence for the **directional** effect.\n"
+            "- The reported BF is the interval-null BF, **not** the two-sided BF — label it as one-sided."
+        ),
+        "core_assumptions": ("- Independent (or paired) observations; a Cauchy prior on the effect (default scale 0.707).",),
+        "interpretation": (
+            "Use when the scientific question is directional (\"does the drug lower blood "
+            "pressure?\"). The posterior is sampled from the directional model."
+        ),
+        "example": "Testing whether a new therapy *reduces* symptom scores rather than merely changing them.",
+        "realworld_apps": "One-sided clinical hypotheses, non-inferiority-adjacent questions, replication of directional effects.",
+    },
+    "r_bayes_contingency": {
+        "name": "Bayesian Contingency Table",
+        "test_id": "r_bayes_contingency",
+        "explanation": (
+            "Bayes factor for **association** between two categorical variables "
+            "(`BayesFactor::contingencyTableBF`). The sampling plan (joint/independent "
+            "multinomial, Poisson, hypergeometric) determines the null and alternative models."
+        ),
+        "formula": "$$ BF_{10} = \\frac{\\int \\prod_{ij} \\pi_{ij}^{n_{ij}}\\,p(\\pi)\\,d\\pi}{\\int \\prod_{ij} \\pi_{i\\cdot}^{n_{i\\cdot}} \\pi_{\\cdot j}^{n_{\\cdot j}}\\,p(\\pi)\\,d\\pi} $$",
+        "decision_rules": (
+            "- BF₁₀ > 3/10 ⇒ moderate/strong evidence of association (non-independence).\n"
+            "- BF₁₀ < 1 supports independence — a Bayes factor can favour H₀."
+        ),
+        "core_assumptions": (
+            "- The chosen sampling plan matches how the data were collected.\n"
+            "- Independent observations; a Dirichlet (concentration 1) prior on cell probabilities."
+        ),
+        "interpretation": (
+            "The posterior describes the cell probabilities; report the BF alongside the "
+            "observed table and the sampling plan assumed."
+        ),
+        "example": "A 2×2 table of treatment group vs adverse event, analysed with a joint-multinomial plan.",
+        "realworld_apps": "Adverse-event tables, case-control and survey cross-tabulations, diagnostic agreement.",
+    },
+    "r_bayes_regression_subsets": {
+        "name": "Bayesian All-Subsets Regression",
+        "test_id": "r_bayes_regression_subsets",
+        "explanation": (
+            "Computes a Bayes factor for **every predictor subset** against the "
+            "intercept-only model (`BayesFactor::regressionBF`) and ranks the subsets, "
+            "giving a model-comparison alternative to stepwise selection."
+        ),
+        "formula": "$$ BF_{10}(M) = \\frac{p(y \\mid X_M)}{p(y \\mid 1)} $$",
+        "decision_rules": (
+            "- Rank subsets by BF₁₀; the top model has the strongest evidence.\n"
+            "- Use the vs-best ratio to gauge how competitive a subset is.\n"
+            "- Prefer models that are both strongly supported **and** parsimonious."
+        ),
+        "core_assumptions": ("- Linear model with independent errors; Zellner g-prior on coefficients.",),
+        "interpretation": (
+            "The BF already penalises complexity through the prior, so it can be read as "
+            "evidence *balancing* fit and parsimony — no separate penalty term is needed."
+        ),
+        "example": "Choosing which of {wt, hp, cyl} belong in a fuel-economy model.",
+        "realworld_apps": "Variable selection in prediction models, sensitivity to predictor sets.",
+    },
+    "r_bayes_general": {
+        "name": "Bayesian General Linear Model",
+        "test_id": "r_bayes_general",
+        "explanation": (
+            "Top-down model comparison for a general linear model "
+            "(`BayesFactor::generalTestBF`): each term gets an **inclusion** Bayes factor "
+            "comparing the full model with the model that omits that term, plus the "
+            "full-model BF against the null."
+        ),
+        "formula": "$$ BF_{\\text{incl}}(t) = \\frac{p(y \\mid M_{\\text{full}})}{p(y \\mid M_{\\text{full}\\setminus t})} $$",
+        "decision_rules": (
+            "- Inclusion BF > 3/10 ⇒ moderate/strong evidence the term should be kept.\n"
+            "- Inclusion BF < 1 supports dropping the term.\n"
+            "- Report the full-model BF₁₀ for the model as a whole."
+        ),
+        "core_assumptions": ("- Linear model with independent errors; g-prior on fixed effects.",),
+        "interpretation": (
+            "Inclusion BFs give per-term evidence that respects model uncertainty, unlike "
+            "individual p-values which ignore the other terms."
+        ),
+        "example": "Deciding whether an interaction term earns its place in a regression.",
+        "realworld_apps": "Confirmatory model building, per-effect evidence in linear models.",
+    },
+    "r_bayes_meta_ttest": {
+        "name": "Bayesian Meta-Analysis (t-tests)",
+        "test_id": "r_bayes_meta_ttest",
+        "explanation": (
+            "Combines a set of independent one-sample t statistics into a single Bayes "
+            "factor for a common standardised effect (`BayesFactor::meta.ttestBF`), with a "
+            "posterior for the pooled effect δ."
+        ),
+        "formula": "$$ BF_{10} = \\frac{p(\\mathbf{t} \\mid \\delta \\neq 0)}{p(\\mathbf{t} \\mid \\delta = 0)} $$",
+        "decision_rules": (
+            "- BF₁₀ > 3/10/30 ⇒ moderate/strong/very-strong evidence for a pooled effect.\n"
+            "- BF₁₀ < 1 supports the absence of an effect across studies."
+        ),
+        "core_assumptions": (
+            "- The t statistics are independent and share a common effect; "
+            "one sample size per study (n > 1)."
+        ),
+        "interpretation": (
+            "The posterior on δ is the pooled standardised effect; unlike a fixed/random "
+            "meta-analysis it directly quantifies evidence for vs against the null."
+        ),
+        "example": "Pooling four small pilot studies that each reported only a t statistic.",
+        "realworld_apps": "Evidence synthesis from summary statistics, cumulative science, replication.",
+    },
+    "r_bayes_mixed": {
+        "name": "Bayesian Random-Effects Linear Model",
+        "test_id": "r_bayes_mixed",
+        "explanation": (
+            "Linear Bayes factor with a random grouping factor (`BayesFactor::lmBF` with "
+            "`whichRandom`), comparing the fixed-effects-plus-random-effects model against "
+            "the null and reporting a posterior for every parameter."
+        ),
+        "formula": "$$ BF_{10} = \\frac{p(y \\mid X, Z)}{p(y \\mid 1)}, \\quad y = X\\beta + Zb + \\varepsilon $$",
+        "decision_rules": (
+            "- BF₁₀ > 3/10 ⇒ the fixed effects plus random grouping are supported over the null.\n"
+            "- Inspect the random-effect posterior (group offsets) for unusually large clusters."
+        ),
+        "core_assumptions": (
+            "- Normally distributed random effects and errors; the grouping factor is "
+            "categorical and independent of the fixed effects design."
+        ),
+        "interpretation": (
+            "Accounts for clustering when testing fixed effects, so evidence is not inflated "
+            "by treating correlated observations as independent."
+        ),
+        "example": "Testing a treatment effect while adjusting for hospital-level clustering.",
+        "realworld_apps": "Multi-centre trials, clustered survey data, repeated-measures designs.",
+    },
 }
 
 

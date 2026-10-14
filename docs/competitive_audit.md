@@ -44,10 +44,10 @@ runtime (see `docs/R_INTEGRATION_ROADMAP.md` and `docs/META_ANALYSIS_PLAN.md`).
 | "Limited reporting/export; no dataset export endpoint" | ✅ Dataset CSV/Arrow export; R reporting (`gtsummary`) → DOCX/PDF/HTML/PPTX; report composer |
 | "No scripting/automation" | ✅ **Complete** — Python & R consoles (`statsdesk` / `sd_*` SDKs, isolated subprocess runner, CodeMirror editor), run history / replay / code export / recipes, batch runner, headless CLI, a 166-example gallery, a visual **pipeline builder**, and an interval **scheduler** |
 | "No validity / assumption guidance on results" | ✅ **Validity guardrails** — data-driven cautions with one-click recommended tests (Welch, Fisher, penalised logistic, negative binomial, RMST…), an analysis-**readiness** scan, and **smart role defaults** (`docs/VALIDITY_GUARDRAILS.md`) |
-| "No Bayesian inference" | ⏳ Still open (P1 #7) |
+| "No Bayesian inference" | ✅ **Bayes factors** (R `BayesFactor`) — Bayesian t-test / ANOVA / regression / correlation / binomial with posteriors, credible intervals and Jeffreys evidence labels |
 | "No adaptive / group-sequential trial design" | ✅ Done (R7 — Trial Design page: gsDesign, pmsampsize, WebPower) |
 | "No quality/industrial toolkit (control charts, DOE, MSA)" | ✅ Done — **Quality & SPC** group: SPC charts (X̄-R/S, I-MR, p/np/c/u, EWMA, CUSUM, **Hotelling T², MEWMA**), capability, **Gage R&R + linearity/bias + attribute agreement**, Pareto; plus a **Design of Experiments** page (full/fractional factorial, Plackett-Burman, Box-Behnken, CCD) and factorial/RSM analysis |
-| "No quality/DOE; no curve fitting; no time-series forecasting" | ⏳ Partly open — Quality/DOE **done**; curve fitting and time-series forecasting still open (P1 #9, #11) |
+| "No quality/DOE; no curve fitting; no time-series forecasting" | ✅ Done — Quality/DOE, nonlinear curve fitting / dose–response, and time-series (ARIMA / Holt–Winters / seasonal decomposition) all shipped (P1 #9, #11) |
 | "No RevMan / risk-of-bias / GRADE tooling" | ✅ RevMan-5 CSV import/export, robvis traffic-light + summary (inline + PNG), and a GRADE summary-of-findings |
 | "Finder wiring is a decision tree" | ✅ Rewritten objective-driven (`finder_schema.py`): per-objective inputs, `any` wildcard, refinements intersect matches |
 
@@ -84,7 +84,10 @@ Its principal **strategic gaps** versus the incumbents are (✅/⏳ = status as 
   macros, jamovi/JASP R, and Julia all provide programmatic control; the app removed
   its generated `syntax` strings and offers none in their place (the data-preparation
   log remains).
-- **No Bayesian inference** ⏳ Open (JASP/jamovi/Julia/Turing lead decisively here).
+- ~~**No Bayesian inference**~~ ✅ **Closed** — R `BayesFactor`: Bayesian t-test /
+  ANOVA / regression / correlation / binomial with Bayes factors, posteriors and
+  credible intervals (plus Tier-1 directional, contingency, model-comparison and
+  meta-analytic Bayes factors).
 - ~~**No mixed-effects / multilevel / GEE, no SEM**~~ ✅ **Closed** — R4/R4.5 (lme4/
   glmmTMB/geepack/mmrm) and R5 (lavaan: CFA/SEM/growth) ship today.
 - ~~**No quality/industrial toolkit**~~ ✅ **Closed** — SPC control charts,
@@ -346,8 +349,11 @@ effects/heterogeneity/forest statistics — a concrete, high-value gap.
 
 ### 4.15 Bayesian statistics
 
-App: ○. JASP leads (first-class Bayesian t/ANOVA/regression/meta-analysis), jamovi via
-modules, Julia via Turing. **Major strategic gap** for a modern stats suite.
+App: ●. Bayesian t-test / ANOVA / regression / correlation / binomial **Bayes
+factors** with posteriors and credible intervals (R `BayesFactor`), plus Tier-1
+directional, contingency-table, all-subsets / general-model and meta-analytic
+Bayes factors. JASP still leads on breadth (Stan-based GLMM/survival); jamovi
+reaches Bayesian via modules and Julia via Turing.
 
 ### 4.16 Time series & trend
 
@@ -442,14 +448,14 @@ Effort: S (≤1 week) · M (2–4 weeks) · L (1–3 months).
 
 | # | Gap | Anchor | Effort | Status |
 |---|---|---|---|---|
-| 7 | **Bayesian analyses** (t, ANOVA, regression, correlation; priors, Bayes factors) | JASP/jamovi/Julia | L | ⏳ Open |
+| 7 | **Bayesian analyses** (t, ANOVA, regression, correlation; priors, Bayes factors) | JASP/jamovi/Julia | L | ✅ Done (R `BayesFactor`: 5 core + Tier-1 directional/contingency/model-comparison/meta) |
 | 8 | **Mixed-effects / multilevel models & GEE** | SPSS/jamovi GAMLj/JASP/Julia | L | ✅ Done (R4/R4.5, 11 analyses) |
-| 9 | **Curve fitting / nonlinear regression** (dose-response, 4PL/5PL, global fit, Ki) | Prism | L | ⏳ Open |
+| 9 | **Curve fitting / nonlinear regression** (dose-response, 4PL/5PL, global fit, Ki) | Prism | L | ✅ Done (`nonlinear_curve_fit`, `dose_response`) |
 | 10 | **Quality & DOE** (control charts, Cp/Cpk, MSA/Gage R&R, factorial/RSM) | Minitab | L | ✅ Done (SPC + capability + Gage R&R + DOE design/analysis) |
-| 11 | **Time-series forecasting** (ARIMA/SARIMA, ES, seasonal decomposition) | Minitab/SPSS | M–L | ⏳ Open |
-| 12 | **Categorical exact extensions** (Cochran-Armitage, Breslow-Day, Fisher-Freeman-Halton, Bowker, exact McNemar) | SPSS/MedCalc | M | ⏳ Open |
-| 13 | **Extended regression** (ridge/lasso/elastic-net, robust/quantile, beta/Tobit/zero-inflated) | SPSS/R/Julia | L | ◐ Partial (penalized Cox via R) |
-| 14 | **Additional two-sample/scale nonparametrics** (Fligner-Policello, BWS, Epps-Singleton, Cucconi, Ansari-Bradley, Siegel-Tukey, Klotz) | SPSS/R | M | ⏳ Open |
+| 11 | **Time-series forecasting** (ARIMA/SARIMA, ES, seasonal decomposition) | Minitab/SPSS | M–L | ✅ Done (`arima_forecast`, `exponential_smoothing`, `seasonal_decomposition`) |
+| 12 | **Categorical exact extensions** (Cochran-Armitage, Breslow-Day, Fisher-Freeman-Halton, Bowker, exact McNemar) | SPSS/MedCalc | M | ✅ Done (`cochran_armitage`, `breslow_day`, `fisher_freeman_halton`, `bowker_test`, `mcnemar_exact_test`) |
+| 13 | **Extended regression** (ridge/lasso/elastic-net, robust/quantile, beta/Tobit/zero-inflated) | SPSS/R/Julia | L | ✅ Done (`penalized_regression`, `robust_regression`, `quantile_regression`, `beta_regression`, `tobit_regression`, `zero_inflated_regression`) |
+| 14 | **Additional two-sample/scale nonparametrics** (Fligner-Policello, BWS, Epps-Singleton, Cucconi, Ansari-Bradley, Siegel-Tukey, Klotz) | SPSS/R | M | ◐ Partial (Ansari-Bradley, Klotz, Lepage, Cucconi, Mood scale done; Fligner-Policello/BWS/Epps-Singleton/Siegel-Tukey open) |
 | 15 | **Missing data** (multiple imputation, pattern analysis) | SPSS/jamovi | M–L | ✅ Done (`r_missing_patterns`, `r_multiple_imputation`) |
 
 ### P2 — polish & parity niceties
@@ -664,11 +670,11 @@ What is still **not** shipped, ordered by priority. (Closed items are in the
 
 | # | Gap | Anchor | Notes |
 |---|---|---|---|
-| 4 | **Bayesian inference** (t, ANOVA, regression, correlation; priors, Bayes factors) | JASP / jamovi / Julia | No Bayesian module exists. |
-| 5 | **Nonlinear curve fitting / dose-response** (4PL/5PL, binding, kinetics, global fit) | Prism | Only linear/polynomial regression exists. |
-| 6 | **Time-series forecasting** (ARIMA/SARIMA, ES, seasonal decomposition, spectral, Phillips-Perron) | Minitab / SPSS | Change/stationarity tests exist (KPSS/ADF/Pettitt), but no forecasting models. |
-| 7 | **Extended regression** — ridge/lasso/elastic-net (general), robust/quantile, Tobit, beta, zero-inflated/hurdle | SPSS / R / Julia | Only penalized Cox (R) is available. |
-| 8 | **Categorical exact extensions** — Cochran-Armitage, Breslow-Day, Fisher-Freeman-Halton, Bowker, exact McNemar | SPSS / MedCalc | Common requests; no implementation yet. |
+| 4 | ~~**Bayesian inference**~~ (t, ANOVA, regression, correlation; priors, Bayes factors) | JASP / jamovi / Julia | ✅ Done via R `BayesFactor`. |
+| 5 | ~~**Nonlinear curve fitting / dose-response**~~ (4PL/5PL, binding, kinetics, global fit) | Prism | ✅ Done (`nonlinear_curve_fit`, `dose_response`). |
+| 6 | ~~**Time-series forecasting**~~ (ARIMA/SARIMA, ES, seasonal decomposition, spectral, Phillips-Perron) | Minitab / SPSS | ✅ Done (`arima_forecast`, `exponential_smoothing`, `seasonal_decomposition`); Phillips-Perron still open. |
+| 7 | ~~**Extended regression**~~ — ridge/lasso/elastic-net (general), robust/quantile, Tobit, beta, zero-inflated/hurdle | SPSS / R / Julia | ✅ Done (`penalized_regression`, `robust_regression`, `quantile_regression`, `tobit_regression`, `beta_regression`, `zero_inflated_regression`). |
+| 8 | ~~**Categorical exact extensions**~~ — Cochran-Armitage, Breslow-Day, Fisher-Freeman-Halton, Bowker, exact McNemar | SPSS / MedCalc | ✅ Done (`cochran_armitage`, `breslow_day`, `fisher_freeman_halton`, `bowker_test`, `mcnemar_exact_test`). |
 | 9 | **Additional two-sample / scale nonparametrics** — Fligner-Policello, Baumgartner-Weiss-Schindler, Epps-Singleton, Cucconi, Lepage, Zhang, Ansari-Bradley, Siegel-Tukey, Klotz | SPSS / R | |
 | 10 | **Correlation extensions** — partial/semi-partial, distance correlation, tetrachoric/polychoric/polyserial, canonical correlation | R / SPSS | |
 | 11 | **Effect sizes** — Cliff's delta, Vargha-Delaney, common-language, generalized η² | R | |

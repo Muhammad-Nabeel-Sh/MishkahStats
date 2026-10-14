@@ -218,8 +218,6 @@ export interface ObjectiveSchema {
 }
 
 export interface FinderCatalog {
-  definitions: FinderDefinition[];
-  categories: FinderCategory[];
   registry_categories: FinderCategory[];
   registry_titles: Record<string, string>;
   checks: Record<string, [string, string, string, string | null][]>;

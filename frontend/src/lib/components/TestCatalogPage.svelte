@@ -18,11 +18,7 @@
   const detail = $derived.by((): FinderDefinition | null => {
     const cat = catalog;
     if (!cat || !detailName) return null;
-    return (
-      cat.definitions.find((d) => d.name === detailName) ??
-      cat.registry_details[detailName] ??
-      null
-    );
+    return cat.registry_details[detailName] ?? null;
   });
 
   function openDetail(name: string | null) {
@@ -53,65 +49,8 @@
     key: string;
   }
 
-  /* ── Explicit placement overrides for legacy definitions ── */
-
-  /* Legacy cards folded into their workflow counterpart. */
-  const MAIN_MERGE: Record<string, string> = {
-    "Correlation & Association": "Association & Regression",
-    "Regression & Prediction": "Association & Regression",
-    "Survival Analysis": "Advanced / Specialized",
-    "Trend / Time Series": "Advanced / Specialized",
-    "Agreement / Reliability": "Reliability & Agreement",
-    "Diagnostic Accuracy": "Prediction & Accuracy",
-    "Structure Discovery": "Dimension Reduction",
-    Diagnostics: "Normality & Distribution",
-  };
-
-  /* Legacy definitions moved to their correct (card, sub-heading). */
-  const DEF_REDIRECT: Record<string, [string, string]> = {
-    "Tolerance (Multicollinearity)": ["Independence & Collinearity", ""],
-    "DFBETAs (Influential Points)": ["Outliers & Influence", ""],
-    "Mauchly's Test of Sphericity": ["Normality & Distribution", ""],
-    "Robust Outlier Detection (MCD)": ["Outliers & Influence", ""],
-    "Hosmer-Lemeshow Test": ["Association & Regression", "Model Diagnostics"],
-    "Calibration Assessment": ["Association & Regression", "Model Diagnostics"],
-  };
-
-  /* Sub-heading for legacy tests inside a merged card. */
-  const NAME_SUB: Record<string, string> = {
-    "Cohen's Kappa (Agreement Analysis)": "Agreement",
-    "Weighted Kappa": "Agreement",
-    "Fleiss' Kappa": "Agreement",
-    "Gwet's AC1": "Agreement",
-    "Krippendorff's Alpha": "Agreement",
-    "Bland-Altman Analysis": "Reliability",
-    "Intraclass Correlation Coefficient (ICC)": "Reliability",
-    "SEM & MDC (Measurement Error)": "Reliability",
-    "Intra-Rater Reliability (Test-Retest)": "Reliability",
-    "Sensitivity & Specificity Analysis": "Classification Metrics",
-    "Likelihood Ratio Analysis": "Classification Metrics",
-    "ROC Curve Analysis": "ROC Analysis",
-  };
-
-  /* Registry tests already covered by a legacy definition (skip the copy). */
-  const REG_SKIP = new Set([
-    "tolerance",
-    "dfbetas",
-    "mauchly_sphericity",
-    "robust_outliers_mcd",
-    "calibration",
-    "non_inferiority",
-    "mixed_anova",
-    "permutation_test",
-    "bootstrap_ci",
-    "prediction_interval",
-    "polynomial_regression",
-    "sem_mdc",
-    "intra_rater_reliability",
-    "parametric_survival",
-    "hierarchical_clustering",
-    "discriminant_analysis",
-  ]);
+  /* The catalog is built purely from the registry workflow taxonomy — the
+     legacy name-keyed tree and the frontend reconciliation tables are gone. */
 
   /* Whole sections hidden from the catalog (owned by a dedicated tab). */
   const SECTION_SKIP = new Set(["Reporting"]);
@@ -121,7 +60,8 @@
       string,
       { subs: { name: string; tests: TestItem[] }[]; totalCount: number }
     >();
-    if (!catalog) return map;
+    const cat = catalog;
+    if (!cat) return map;
     const q = searchQuery.trim().toLowerCase();
     const firstSeen = new Map<string, number>();
 
@@ -147,35 +87,18 @@
       sec.totalCount += kept.length;
     };
 
-    /* 1. Registry tests (workflow structure), minus copies of legacy defs. */
-    for (const c of catalog.registry_categories ?? []) {
+    for (const c of cat.registry_categories ?? []) {
       if (SECTION_SKIP.has(c.main)) continue;
       push(
         c.main,
         c.sub,
         c.tests
-          .filter((tid) => catalog.registry_details?.[tid] && !REG_SKIP.has(tid))
+          .filter((tid) => cat.registry_details?.[tid])
           .map((tid) => ({
-            label: catalog.registry_titles?.[tid] ?? tid,
+            label: cat.registry_titles?.[tid] ?? tid,
             key: tid,
           })),
       );
-    }
-
-    /* 2. Legacy definitions, merged/redirected into sensible cards. */
-    for (const c of catalog.categories ?? []) {
-      const merged = MAIN_MERGE[c.main];
-      const targetMain = merged ?? c.main;
-      if (SECTION_SKIP.has(targetMain)) continue;
-      for (const name of c.tests) {
-        const redirect = DEF_REDIRECT[name];
-        if (redirect) {
-          push(redirect[0], redirect[1], [{ label: name, key: name }]);
-        } else {
-          const sub = NAME_SUB[name] ?? c.sub ?? (merged ? c.main : "");
-          push(targetMain, sub, [{ label: name, key: name }]);
-        }
-      }
     }
 
     /* Order cards by workflow stage, then first appearance. */
@@ -207,7 +130,6 @@
       // All sections collapsed by default (search prefill keeps them open
       // via the derived sections logic).
       const m = new Set<string>();
-      for (const c of catalog.categories ?? []) m.add(c.main);
       for (const c of catalog.registry_categories ?? []) m.add(c.main);
       const init: Record<string, boolean> = {};
       m.forEach((k) => {
