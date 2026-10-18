@@ -1,0 +1,331 @@
+# Statistics Desktop — extended non-parametric handlers.
+#
+# Input conventions (registered via r_runner.make_r_test):
+#   * single-role columns arrive as params$data[[role]] (use .vec(params, role))
+#   * option fields arrive as top-level params (use .num)
+#
+# Shared helpers live in dispatch.R (.need, .num, .vec, .role_names, .frame_of,
+# .mk_formula, %||%).  Two-sample location/scale tests take x/y columns; the
+# k-sample tests take dv + group (+ block) roles and are read from a data.frame.
+#
+# Package notes (verified against the bundled R runtime):
+#   * BWStest::bws_test, DescTools::SiegelTukeyTest/MosesTest, randtests
+#   * the two-sample squared-ranks (Conover–Iman) test lives in coin
+#     (coin::conover_test); DescTools::ConoverTest is a post-hoc *multiple
+#     comparison* routine, not the two-sample scale test.
+#   * PMCMRplus has no omnibus quadeTest, so the Quade test is taken from
+#     coin::quade_test (requires a block variable).
+#   * PMCMRplus::durbinTest / skillingsMackTest take (y, groups, blocks)
+#     vectors, not a formula.
+
+# ── shared helpers ──────────────────────────────────────────────────────────
+
+# First element of a (possibly named / matrix-valued) numeric result as a
+# plain scalar, so the JSON envelope always carries a number.
+.np_scalar <- function(x) {
+  v <- suppressWarnings(as.numeric(unlist(x, use.names = FALSE)))
+  if (length(v)) v[[1]] else NA_real_
+}
+
+# Paired numeric vectors with complete cases.
+.np_pairs <- function(params) {
+  x <- .numvec(.vec(params, "x")); y <- .numvec(.vec(params, "y"))
+  if (is.null(x) || is.null(y)) stop("select two numeric columns")
+  ok <- is.finite(x) & is.finite(y)
+  x <- x[ok]; y <- y[ok]
+  if (length(x) < 4) stop("need at least 4 complete paired observations")
+  list(x = x, y = y)
+}
+
+# Two independent numeric vectors with NA dropped.
+.np_two <- function(params) {
+  x <- .numvec(.vec(params, "x")); y <- .numvec(.vec(params, "y"))
+  if (is.null(x) || is.null(y)) stop("select two numeric columns")
+  x <- x[is.finite(x)]; y <- y[is.finite(y)]
+  if (length(x) < 3 || length(y) < 3) {
+    stop("need at least 3 observations in each sample")
+  }
+  list(x = x, y = y)
+}
+
+# data.frame of dv / group (and optional block) roles for formula tests.
+.np_frame <- function(params, block = FALSE) {
+  dv <- .numvec(.vec(params, "dv"))
+  g <- .vec(params, "group")
+  if (is.null(dv) || is.null(g)) {
+    stop("select an outcome variable and a grouping variable")
+  }
+  d <- data.frame(.dv = dv, .g = factor(as.character(g)))
+  if (block) {
+    b <- .vec(params, "block")
+    if (is.null(b)) stop("select a block / subject variable")
+    d$.b <- factor(as.character(b))
+  }
+  d <- d[stats::complete.cases(d), , drop = FALSE]
+  if (nrow(d) < 4) stop("need at least 4 complete observations")
+  d$.g <- droplevels(d$.g)
+  if (nlevels(d$.g) < 2) stop("the grouping variable needs at least two levels")
+  if (block) {
+    d$.b <- droplevels(d$.b)
+    if (nlevels(d$.b) < 2) stop("the block variable needs at least two levels")
+  }
+  d
+}
+
+.register_actions(list(
+
+  # ── two-sample ────────────────────────────────────────────────────────────
+
+  bws_test = function(params) {
+    .need("BWStest")
+    s <- .np_two(params)
+    r <- BWStest::bws_test(s$x, s$y)
+    list(
+      statistic = as.numeric(r$statistic), statistic_name = "B",
+      p_value = as.numeric(r$p.value),
+      n1 = length(s$x), n2 = length(s$y),
+      method = as.character(r$method)
+    )
+  },
+
+  siegel_tukey = function(params) {
+    .need("DescTools")
+    s <- .np_two(params)
+    r <- DescTools::SiegelTukeyTest(s$x, s$y)
+    mr <- as.numeric(r$MeanRanks)
+    list(
+      statistic = as.numeric(r$statistic), statistic_name = "ST",
+      p_value = as.numeric(r$p.value),
+      mean_rank_x = if (length(mr) >= 1) mr[[1]] else NA_real_,
+      mean_rank_y = if (length(mr) >= 2) mr[[2]] else NA_real_,
+      n1 = length(s$x), n2 = length(s$y),
+      method = as.character(r$method)
+    )
+  },
+
+  moses_test = function(params) {
+    .need("DescTools")
+    s <- .np_two(params)
+    r <- DescTools::MosesTest(s$x, s$y)
+    list(
+      statistic = as.numeric(r$statistic), statistic_name = "S",
+      p_value = as.numeric(r$p.value),
+      n1 = length(s$x), n2 = length(s$y),
+      method = as.character(r$method)
+    )
+  },
+
+  conover_squared_ranks = function(params) {
+    .need("coin")
+    s <- .np_two(params)
+    d <- data.frame(
+      .v = c(s$x, s$y),
+      .g = factor(rep(c("1", "2"), c(length(s$x), length(s$y))))
+    )
+    r <- coin::conover_test(.v ~ .g, data = d)
+    list(
+      statistic = as.numeric(coin::statistic(r)), statistic_name = "Z",
+      p_value = as.numeric(coin::pvalue(r)),
+      n1 = length(s$x), n2 = length(s$y),
+      method = as.character(r@method)
+    )
+  },
+
+  fligner_policello = function(params) {
+    # No bundled R package implements the Fligner-Policello (1981) robust rank
+    # test, so the statistic is computed directly: placements of each X among
+    # the Y's (and vice versa), with the Behrens-Fisher-style variance.
+    s <- .np_two(params)
+    x <- s$x; y <- s$y
+    m <- length(x); n <- length(y)
+    P <- vapply(x, function(xi) sum(y < xi) + 0.5 * sum(y == xi), numeric(1))
+    Q <- vapply(y, function(yj) sum(x < yj) + 0.5 * sum(x == yj), numeric(1))
+    Pbar <- mean(P); Qbar <- mean(Q)
+    VP <- if (m > 1) sum((P - Pbar)^2) / (m - 1) else NA_real_
+    VQ <- if (n > 1) sum((Q - Qbar)^2) / (n - 1) else NA_real_
+    denom <- sqrt(VP / m + VQ / n)
+    if (!is.finite(denom) || denom <= 0) stop("zero variance in placements")
+    z <- (Pbar - Qbar) / denom
+    list(
+      statistic = as.numeric(z), statistic_name = "Z",
+      p_value = 2 * stats::pnorm(-abs(z)),
+      Pbar = Pbar, Qbar = Qbar,
+      n1 = m, n2 = n,
+      method = "Fligner-Policello (1981)"
+    )
+  },
+
+  exact_wilcoxon = function(params) {
+    .need("coin")
+    x <- .numvec(.vec(params, "x"))
+    g <- .vec(params, "g")
+    if (is.null(x) || is.null(g)) {
+      stop("select a numeric outcome and a two-level grouping variable")
+    }
+    d <- data.frame(.v = x, .g = factor(as.character(g)))
+    d <- d[stats::complete.cases(d), , drop = FALSE]
+    d$.g <- droplevels(d$.g)
+    if (nrow(d) < 4) stop("need at least 4 complete observations")
+    if (nlevels(d$.g) != 2) stop("the grouping variable must have exactly two levels")
+    dist_used <- "exact"
+    r <- tryCatch(
+      coin::wilcox_test(.v ~ .g, data = d, distribution = "exact"),
+      error = function(e) NULL
+    )
+    if (is.null(r)) {
+      # Exact permutation space infeasible (size/ties): fall back to asymptotic.
+      dist_used <- "asymptotic"
+      r <- coin::wilcox_test(.v ~ .g, data = d, distribution = "asymptotic")
+    }
+    lev <- levels(d$.g)
+    list(
+      statistic = as.numeric(coin::statistic(r)), statistic_name = "Z",
+      p_value = as.numeric(coin::pvalue(r)),
+      n = nrow(d),
+      n1 = sum(d$.g == lev[[1]]), n2 = sum(d$.g == lev[[2]]),
+      distribution = dist_used,
+      method = as.character(r@method)
+    )
+  },
+
+  cox_stuart = function(params) {
+    .need("randtests")
+    x <- .numvec(.vec(params, "x"))
+    if (is.null(x)) stop("select a numeric series")
+    x <- x[is.finite(x)]
+    if (length(x) < 5) stop("need at least 5 observations")
+    r <- randtests::cox.stuart.test(x)
+    list(
+      statistic = as.numeric(r$statistic), statistic_name = "S",
+      p_value = as.numeric(r$p.value),
+      n = as.numeric(r$parameter),
+      method = as.character(r$method)
+    )
+  },
+
+  # Pitman–Morgan test for the equality of two paired variances.  No CRAN
+  # package ships the classic statistic, so it is computed directly:
+  #   t = (s_x^2 - s_y^2) * sqrt(n - 2) / (2 s_x s_y sqrt(1 - r^2)),  df = n - 2
+  pitman_morgan = function(params) {
+    s <- .np_pairs(params)
+    x <- s$x; y <- s$y; n <- length(x)
+    vx <- stats::var(x); vy <- stats::var(y); r <- stats::cor(x, y)
+    if (!is.finite(vx) || !is.finite(vy) || vx <= 0 || vy <= 0) {
+      stop("both samples must have non-zero variance")
+    }
+    if (!is.finite(r) || (1 - r^2) <= 0) {
+      stop("the paired correlation is degenerate (|r| = 1)")
+    }
+    df <- n - 2
+    tval <- (vx - vy) * sqrt(df) / (2 * sqrt(vx) * sqrt(vy) * sqrt(1 - r^2))
+    p <- 2 * stats::pt(-abs(tval), df = df)
+    list(
+      statistic = as.numeric(tval), statistic_name = "t",
+      p_value = as.numeric(p), df = as.numeric(df), r = as.numeric(r),
+      var_ratio = as.numeric(vx / vy), var_x = as.numeric(vx),
+      var_y = as.numeric(vy), n = n,
+      method = "Pitman-Morgan test for paired variances"
+    )
+  },
+
+  # ── k-sample ──────────────────────────────────────────────────────────────
+
+  brown_forsythe_anova = function(params) {
+    .need("onewaytests")
+    d <- .np_frame(params)
+    r <- onewaytests::bf.test(.dv ~ .g, data = d, verbose = FALSE)
+    par <- as.numeric(r$parameter)
+    list(
+      statistic = as.numeric(r$statistic), statistic_name = "F",
+      df1 = if (length(par) >= 1) par[[1]] else NA_real_,
+      df2 = if (length(par) >= 2) par[[2]] else NA_real_,
+      p_value = as.numeric(r$p.value),
+      n = nrow(d), n_groups = nlevels(d$.g),
+      method = as.character(r$method)
+    )
+  },
+
+  alexander_govern = function(params) {
+    .need("onewaytests")
+    d <- .np_frame(params)
+    r <- onewaytests::ag.test(.dv ~ .g, data = d, verbose = FALSE)
+    par <- as.numeric(r$parameter)
+    list(
+      statistic = as.numeric(r$statistic), statistic_name = "A",
+      df = if (length(par) >= 1) par[[1]] else NA_real_,
+      p_value = as.numeric(r$p.value),
+      n = nrow(d), n_groups = nlevels(d$.g),
+      method = as.character(r$method)
+    )
+  },
+
+  van_der_waerden = function(params) {
+    .need("PMCMRplus")
+    d <- .np_frame(params)
+    r <- PMCMRplus::vanWaerdenTest(.dv ~ .g, data = d)
+    list(
+      statistic = as.numeric(r$statistic), statistic_name = "chi-squared",
+      df = as.numeric(r$parameter),
+      p_value = as.numeric(r$p.value),
+      n = nrow(d), n_groups = nlevels(d$.g),
+      method = as.character(r$method)
+    )
+  },
+
+  k_sample_ad = function(params) {
+    .need("kSamples")
+    d <- .np_frame(params)
+    r <- kSamples::ad.test(.dv ~ .g, data = d, method = "asymptotic")
+    ad <- r$ad
+    stat <- if (is.matrix(ad) && nrow(ad) >= 1) as.numeric(ad[1, 2]) else NA_real_
+    pval <- if (is.matrix(ad) && nrow(ad) >= 1) as.numeric(ad[1, 3]) else NA_real_
+    adval <- if (is.matrix(ad) && nrow(ad) >= 1) as.numeric(ad[1, 1]) else NA_real_
+    list(
+      statistic = stat, statistic_name = "T.AD", ad = adval,
+      p_value = pval,
+      k = as.integer(r$k), N = as.integer(r$N),
+      n = nrow(d), n_groups = nlevels(d$.g),
+      method = "Anderson-Darling k-sample test (asymptotic)"
+    )
+  },
+
+  quade = function(params) {
+    .need("coin")
+    d <- .np_frame(params, block = TRUE)
+    if (nlevels(d$.g) < 3) stop("the Quade test needs at least three groups")
+    r <- coin::quade_test(.dv ~ .g | .b, data = d)
+    k <- nlevels(d$.g)
+    list(
+      statistic = .np_scalar(coin::statistic(r)), statistic_name = "chi-squared",
+      df = k - 1, p_value = .np_scalar(coin::pvalue(r)),
+      n = nrow(d), n_groups = k, n_blocks = nlevels(d$.b),
+      method = as.character(r@method)
+    )
+  },
+
+  durbin = function(params) {
+    .need("PMCMRplus")
+    d <- .np_frame(params, block = TRUE)
+    r <- PMCMRplus::durbinTest(d$.dv, d$.g, d$.b)
+    list(
+      statistic = .np_scalar(r$statistic), statistic_name = "chi-squared",
+      df = .np_scalar(r$parameter),
+      p_value = .np_scalar(r$p.value),
+      n = nrow(d), n_groups = nlevels(d$.g), n_blocks = nlevels(d$.b),
+      method = paste(as.character(r$method), collapse = " ")
+    )
+  },
+
+  skillings_mack = function(params) {
+    .need("PMCMRplus")
+    d <- .np_frame(params, block = TRUE)
+    r <- PMCMRplus::skillingsMackTest(d$.dv, d$.g, d$.b)
+    list(
+      statistic = .np_scalar(r$statistic), statistic_name = "chi-squared",
+      df = .np_scalar(r$parameter),
+      p_value = .np_scalar(r$p.value),
+      n = nrow(d), n_groups = nlevels(d$.g), n_blocks = nlevels(d$.b),
+      method = as.character(r$method)
+    )
+  }
+))

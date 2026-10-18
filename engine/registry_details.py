@@ -1953,6 +1953,11 @@ from registry_details_r_survival import R_SURVIVAL_DETAILS  # noqa: E402
 
 REGISTRY_DETAILS.update(R_SURVIVAL_DETAILS)
 
+# Extended R-backed domains (declarative; see r_registry_extra.merge_details).
+from r_registry_extra import merge_details as _merge_domain_details  # noqa: E402
+
+_merge_domain_details(REGISTRY_DETAILS)
+
 # Legacy Streamlit definition text, migrated to registry test ids. Fill-only:
 # the curated entries above win field-by-field, but the legacy finder criteria
 # (objective, dependent_var, ...) make every classic test reachable.

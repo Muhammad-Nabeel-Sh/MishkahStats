@@ -7,14 +7,14 @@
 > design, the full quality/SPC/DOE toolkit, and **scripting & automation**
 > (Python/R consoles, run history/replay/code export, recipes, batch, headless
 > CLI, pipelines, scheduler). The registry is now
-> **286** analyses (230 Python + 56 R-backed). See the
+> **338** analyses (230 Python + 103 R-backed). See the
 > [Resolution log](#resolution-log-2026-10-09) for the corrected status and
 > §9 [Remaining work](#9-remaining-work-2026-10-10) for what is still open; the
 > body below is retained as the original competitive snapshot.
 
 **Scope.** A feature-by-feature audit of this desktop application ("the app") against
 seven widely used statistical packages. It is grounded in the app's own registry
-(`engine/analyzer.py`, 286 registered analyses: 230 Python + 56 R-backed), graph catalogs
+(`engine/analyzer.py`, 338 registered analyses: 230 Python + 103 R-backed), graph catalogs
 (`engine/graphs/`, 76 teaching graphs; `engine/graph_builder.py`, 37 chart types),
 calculators (`engine/calculators/power.py`, 34 types), distributions
 (`engine/distributions.py`, 26), the data engine (`engine/datasets.py`, DuckDB),
@@ -51,7 +51,7 @@ runtime (see `docs/R_INTEGRATION_ROADMAP.md` and `docs/META_ANALYSIS_PLAN.md`).
 | "No RevMan / risk-of-bias / GRADE tooling" | ✅ RevMan-5 CSV import/export, robvis traffic-light + summary (inline + PNG), and a GRADE summary-of-findings |
 | "Finder wiring is a decision tree" | ✅ Rewritten objective-driven (`finder_schema.py`): per-objective inputs, `any` wildcard, refinements intersect matches |
 
-**Current registry:** **286** analyses (230 Python + 56 R-backed) across 24
+**Current registry:** **338** analyses (230 Python + 103 R-backed) across 24
 categories; **51 bundled datasets**; the R-backed families add Mixed Models,
 Psychometrics, Causal Inference, Reporting, Clinical Prediction, advanced
 Survival, and Trial Design. The **Meta-Analysis** section lives in its own tab
@@ -64,7 +64,7 @@ Survival, and Trial Design. The **Meta-Analysis** section lives in its own tab
 The app is a **free, open, cross-platform desktop statistics workbench** built on
 Tauri 2 + Svelte 5 + Python/FastAPI + DuckDB. Its distinguishing bets are:
 
-1. **Breadth of classical & clinical statistics in one place** — 286 registered
+1. **Breadth of classical & clinical statistics in one place** — 338 registered
    analyses spanning means, proportions, nonparametrics, categorical/exact tests,
    regression, multivariate, survival, agreement, diagnostics, and epidemiology.
 2. **Teaching-first output** — every analysis emits an **engine-authored step-by-step
@@ -105,7 +105,7 @@ Its principal **strategic gaps** versus the incumbents are (✅/⏳ = status as 
 
 | Dimension | What ships today | Evidence |
 |---|---|---|
-| Registered analyses | **286** (230 Python + 56 R-backed) across 24 categories | `comp/registry` via `/api/tests` |
+| Registered analyses | **338** (230 Python + 103 R-backed) across 24 categories | `comp/registry` via `/api/tests` |
 | Data engine | DuckDB (SQL console, transforms, checkpoints/rollback) | `engine/datasets.py` |
 | Import | CSV (auto-sniff), Excel `.xlsx`, SPSS `.sav` (pyreadstat) | `datasets.import_file` |
 | Export | Figures (PNG/JPEG/SVG/HTML/CSV + Python code); dataset CSV/Arrow; R report → DOCX/PDF/HTML/PPTX | `FigureBlock.svelte`; `routers/report.py` |
@@ -455,7 +455,7 @@ Effort: S (≤1 week) · M (2–4 weeks) · L (1–3 months).
 | 11 | **Time-series forecasting** (ARIMA/SARIMA, ES, seasonal decomposition) | Minitab/SPSS | M–L | ✅ Done (`arima_forecast`, `exponential_smoothing`, `seasonal_decomposition`) |
 | 12 | **Categorical exact extensions** (Cochran-Armitage, Breslow-Day, Fisher-Freeman-Halton, Bowker, exact McNemar) | SPSS/MedCalc | M | ✅ Done (`cochran_armitage`, `breslow_day`, `fisher_freeman_halton`, `bowker_test`, `mcnemar_exact_test`) |
 | 13 | **Extended regression** (ridge/lasso/elastic-net, robust/quantile, beta/Tobit/zero-inflated) | SPSS/R/Julia | L | ✅ Done (`penalized_regression`, `robust_regression`, `quantile_regression`, `beta_regression`, `tobit_regression`, `zero_inflated_regression`) |
-| 14 | **Additional two-sample/scale nonparametrics** (Fligner-Policello, BWS, Epps-Singleton, Cucconi, Ansari-Bradley, Siegel-Tukey, Klotz) | SPSS/R | M | ◐ Partial (Ansari-Bradley, Klotz, Lepage, Cucconi, Mood scale done; Fligner-Policello/BWS/Epps-Singleton/Siegel-Tukey open) |
+| 14 | **Additional two-sample/scale nonparametrics** (Fligner-Policello, BWS, Epps-Singleton, Cucconi, Ansari-Bradley, Siegel-Tukey, Klotz) | SPSS/R | M | ✅ Mostly done (BWS, Fligner-Policello, Siegel-Tukey, Moses, Conover, Klotz, Ansari-Bradley, Lepage, Cucconi, Mood, exact Wilcoxon; plus k-sample Brown-Forsythe/Alexander-Govern/van der Waerden/k-sample AD/Quade/Durbin/Skillings-Mack; Epps-Singleton & Zhang Z remain) |
 | 15 | **Missing data** (multiple imputation, pattern analysis) | SPSS/jamovi | M–L | ✅ Done (`r_missing_patterns`, `r_multiple_imputation`) |
 
 ### P2 — polish & parity niceties
@@ -482,7 +482,7 @@ Effort: S (≤1 week) · M (2–4 weeks) · L (1–3 months).
 3. **Win the clinical niche** by shipping P0 #1–#3 (meta-analysis, ROC comparison,
    method comparison) — this is where a free tool with the app's clinical breadth can
    displace paid seats.
-4. **Close the multivariate credibility gap** (P0 #4) so the "286 analyses" claim
+4. **Close the multivariate credibility gap** (P0 #4) so the "338 analyses" claim
    is uniformly deep.
 5. **Treat Bayesian + mixed models as the next frontier** (P1 #7–#8) — these are the
    most common reasons users cite for choosing JASP/jamovi/SPSS/Julia over a desktop
@@ -632,7 +632,7 @@ needs it:
 | Dimension Reduction / Factor / Multivariate | 3 | PCA, factor analysis, discriminant analysis |
 | Other / Trend-TS | 2 | runs test, Mann-Kendall |
 
-**Total: 286 registered analyses** (plus ~30 epidemiology endpoints and, separately,
+**Total: 338 registered analyses** (plus ~30 epidemiology endpoints and, separately,
 76 teaching graphs, 37 chart types, 34 power calculators, 26 distributions).
 
 ---
@@ -655,7 +655,7 @@ needs it:
 ## 9. Remaining work (2026-10-10)
 
 What is still **not** shipped, ordered by priority. (Closed items are in the
-[Resolution log](#resolution-log-2026-10-09); the app now has **286** analyses,
+[Resolution log](#resolution-log-2026-10-09); the app now has **338** analyses,
 51 datasets, and full quality/DOE + R-integration coverage.)
 
 ### P0 — credibility / completeness

@@ -4502,6 +4502,11 @@ def _register_r_tests() -> None:
        builder=_bayes_methods.assemble, group=BAYES,
        category="Bayesian Model Comparison")
 
+    # ── Extended R-backed domains (declarative; see r_registry_extra) ──
+    import r_registry_extra
+
+    r_registry_extra.register_all(TEST_REGISTRY, make_r_test)
+
 
 _register_r_tests()
 

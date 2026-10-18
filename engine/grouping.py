@@ -20,6 +20,7 @@ for _tid in (
     "one_sample_z_test", "ancova", "repeated_measures_anova", "manova",
     "tost_equivalence", "yuen_ttest", "hotelling_t2", "non_inferiority",
     "mixed_anova",
+    "r_mancova", "r_rm_manova", "r_one_sample_hotelling",
 ):
     _COMPARE[_tid] = "Parametric"
 
@@ -31,6 +32,10 @@ for _tid in (
     "permutation_test",
     "ansari_bradley_test", "mood_scale_test", "klotz_test", "lepage_test",
     "cucconi_test",
+    "r_bws_test", "r_siegel_tukey", "r_moses_test", "r_conover_squared_ranks",
+    "r_exact_wilcoxon", "r_pitman_morgan", "r_brown_forsythe_anova",
+    "r_alexander_govern", "r_van_der_waerden", "r_k_sample_ad", "r_quade",
+    "r_durbin", "r_skillings_mack", "rank_epsilon_squared",
 ):
     _COMPARE[_tid] = "Non-parametric"
 
@@ -40,6 +45,7 @@ for _tid in (
     "chi_square_independence", "mcnemar_test", "cochrans_q",
     "fisher_exact_test", "cmh_test", "two_sample_proportion", "g_test_gof",
     "barnard_exact_test", "boschloo_exact_test", "stuart_maxwell",
+    "r_bhapkar", "r_lehmacher", "r_woolf", "r_exact_rxc",
 ):
     _COMPARE[_tid] = "Categorical"
 

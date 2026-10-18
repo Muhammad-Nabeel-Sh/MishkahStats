@@ -26,37 +26,27 @@ DOC = ROOT / "docs" / "MISSING_TESTS.md"
 # Backlog items from the historical Part B, mapped to the registry test id(s)
 # that implement them (None = not implemented).
 BACKLOG: list[tuple[str, str, list[str]]] = [
-    ("B1", "One-sample extensions", ["chi2_variance", "bootstrap_ci", "von_neumann", "hotelling_t2"]),
-    ("B2", "Two-sample rank extensions", ["permutation_test", "ansari_bradley_test", "lepage_test", "cucconi_test", "klotz_test"]),
-    ("B3", "Scale / dispersion tests", ["ansari_bradley_test", "mood_scale_test", "klotz_test"]),
-    ("B4", "ANOVA-family extensions", ["welch_anova", "brown_forsythe", "repeated_measures_anova"]),
+    ("B1", "One-sample extensions", ["chi2_variance", "bootstrap_ci", "von_neumann", "hotelling_t2", "r_one_sample_hotelling", "r_cox_stuart"]),
+    ("B2", "Two-sample rank extensions", ["permutation_test", "r_bws_test", "r_fligner_policello", "r_exact_wilcoxon", "r_k_sample_ad"]),
+    ("B3", "Scale / dispersion tests", ["ansari_bradley_test", "mood_scale_test", "klotz_test", "r_siegel_tukey", "r_moses_test", "r_conover_squared_ranks", "r_pitman_morgan"]),
+    ("B4", "ANOVA-family extensions", ["welch_anova", "r_brown_forsythe_anova", "r_alexander_govern", "r_van_der_waerden", "r_k_sample_ad", "r_quade", "r_durbin", "r_skillings_mack", "r_mancova", "r_rm_manova"]),
     ("B5", "MANOVA statistics", ["manova"]),
-    ("B6", "Categorical & exact", ["cochran_armitage", "fisher_freeman_halton", "breslow_day", "bowker_test", "mcnemar_exact_test", "stuart_maxwell"]),
-    ("B7", "Correlation extensions", ["partial_correlation", "semipartial_correlation", "distance_correlation"]),
+    ("B6", "Categorical & exact", ["cochran_armitage", "fisher_freeman_halton", "breslow_day", "bowker_test", "mcnemar_exact_test", "stuart_maxwell", "r_bhapkar", "r_lehmacher", "r_woolf", "r_exact_rxc", "r_goodman_kruskal_gamma", "r_somers_d", "r_kendall_tau_c", "r_yule_q", "r_yule_y"]),
+    ("B7", "Correlation extensions", ["partial_correlation", "semipartial_correlation", "distance_correlation", "r_polychoric", "r_tetrachoric", "r_polyserial"]),
     ("B8", "Regression extensions", ["penalized_regression", "quantile_regression", "robust_regression", "tobit_regression", "beta_regression", "zero_inflated_regression", "canonical_correlation"]),
-    ("B9", "Survival extensions", ["rmst", "parametric_survival", "weighted_logrank", "nelson_aalen", "actuarial_life_table", "r_cox_assumptions", "r_finegray", "r_cox_time_varying"]),
-    ("B10", "Diagnostic accuracy", ["r_roc_compare", "r_decision_curve", "passing_bablok", "deming_regression", "lins_concordance"]),
-    ("B11", "Time series & trend", ["ljung_box", "kpss", "adf", "pettitt", "mann_kendall", "arima_forecast", "exponential_smoothing", "seasonal_decomposition"]),
-    ("B12", "Agreement & reliability", ["gwets_ac1", "icc", "bland_altman", "intra_rater_reliability", "sem_mdc"]),
-    ("B13", "Equivalence & multiple testing", ["tost_equivalence", "non_inferiority", "tab_multiple_testing"]),
-    ("B14", "Effect sizes & exact frameworks", ["effect_sizes_two_group", "effect_size_generalized_eta", "permutation_test", "bootstrap_ci"]),
+    ("B9", "Survival extensions", ["rmst", "parametric_survival", "weighted_logrank", "nelson_aalen", "actuarial_life_table", "r_cox_assumptions", "r_finegray", "r_cox_time_varying", "r_martingale_residuals"]),
+    ("B10", "Diagnostic accuracy", ["r_roc_compare", "r_decision_curve", "passing_bablok", "deming_regression", "lins_concordance", "r_partial_auc", "r_youden_index", "nri_idi", "fagan"]),
+    ("B11", "Time series & trend", ["ljung_box", "kpss", "adf", "pettitt", "mann_kendall", "arima_forecast", "exponential_smoothing", "seasonal_decomposition", "r_seasonal_mann_kendall", "r_theil_sen", "r_phillips_perron", "r_buishand", "r_snht", "r_rayleigh_test", "r_watson_u2"]),
+    ("B12", "Agreement & reliability", ["gwets_ac1", "icc", "bland_altman", "intra_rater_reliability", "sem_mdc", "r_brennan_prediger", "r_bangdiwala_b", "r_gwet_ac2", "r_icc_average", "loa_trend"]),
+    ("B13", "Equivalence & multiple testing", ["tost_equivalence", "non_inferiority", "tab_multiple_testing", "r_tost_paired", "r_tost_one", "r_tost_prop", "q_values"]),
+    ("B14", "Effect sizes & exact frameworks", ["effect_sizes_two_group", "effect_size_generalized_eta", "permutation_test", "bootstrap_ci", "rank_epsilon_squared"]),
     ("C", "Cross-cutting infrastructure", ["prep_split_file", "prep_weight"]),
 ]
 
 # Deliberately-still-open items (no registry id yet), for the "remaining" list.
 STILL_MISSING: dict[str, list[str]] = {
-    "B1": ["Cox-Stuart trend test", "one-sample Hotelling T²"],
-    "B2": ["Fligner–Policello", "Baumgartner–Weiss–Schindler", "Epps–Singleton", "Zhang Z", "two-sample Anderson–Darling", "two-sample Cramér–von Mises", "exact (permutation) Wilcoxon"],
-    "B3": ["Siegel–Tukey", "Moses", "Conover squared-ranks", "Pitman–Morgan"],
-    "B4": ["Brown–Forsythe ANOVA (means)", "Alexander–Govern", "van der Waerden", "k-sample Anderson–Darling", "Quade", "Durbin", "Skillings–Mack", "MANCOVA", "repeated-measures MANOVA"],
-    "B6": ["conditional exact r×c", "Woolf", "Zelen", "Tarone", "Bhapkar", "Lehmacher", "Goodman–Kruskal γ", "Somers' D", "Kendall τ-c", "Yule Q/Y"],
-    "B7": ["tetrachoric", "polychoric", "polyserial"],
-    "B9": ["martingale residuals"],
-    "B10": ["partial AUC", "Youden's J", "Fagan nomogram", "NRI/IDI"],
-    "B11": ["seasonal Mann–Kendall", "Theil–Sen", "Phillips–Perron", "Buishand / SNHT", "circular (Rayleigh / Watson U²)"],
-    "B12": ["Gwet's AC2", "Brennan–Prediger", "Bangdiwala B", "ICC(1,k)/(2,k)/(3,k)", "LoA with trend"],
-    "B13": ["paired TOST", "one-sample TOST", "equivalence for proportions", "q-values"],
-    "B14": ["rank ε²"],
+    "B2": ["Epps–Singleton", "Zhang Z", "two-sample Cramér–von Mises"],
+    "B6": ["Zelen's exact test", "Tarone's adjustment"],
     "C": ["survey weights", "PDF / LaTeX report export"],
 }
 

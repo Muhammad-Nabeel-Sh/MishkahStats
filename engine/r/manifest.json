@@ -411,6 +411,106 @@
       "name": "deSolve",
       "version": "1.42",
       "role": "ODE solvers (BayesFactor dependency)"
+    },
+    {
+      "name": "SHT",
+      "version": "0.1.9",
+      "role": "one-sample Hotelling T² and multivariate mean/variance tests"
+    },
+    {
+      "name": "BWStest",
+      "version": "0.2.3",
+      "role": "Baumgartner-Weiss-Schindler two-sample test"
+    },
+    {
+      "name": "PMCMRplus",
+      "version": "1.9.12",
+      "role": "k-sample nonparametrics (Durbin, Skillings-Mack, van der Waerden, Siegel-Tukey)"
+    },
+    {
+      "name": "onewaytests",
+      "version": "3.2",
+      "role": "robust ANOVA (Brown-Forsythe, Alexander-Govern)"
+    },
+    {
+      "name": "kSamples",
+      "version": "1.2-12",
+      "role": "k-sample Anderson-Darling and Steel-Dwass"
+    },
+    {
+      "name": "DescTools",
+      "version": "0.99.60",
+      "role": "ordinal association (gamma, Somers' D, τ-c, Yule), Moses/Siegel-Tukey/Conover, Woolf/Bhapkar/Lehmacher"
+    },
+    {
+      "name": "polycor",
+      "version": "0.8-2",
+      "role": "polychoric / tetrachoric / polyserial correlations"
+    },
+    {
+      "name": "randtests",
+      "version": "1.0.2",
+      "role": "Cox-Stuart, runs, turning-point and Bartels rank tests"
+    },
+    {
+      "name": "trend",
+      "version": "1.1.9",
+      "role": "seasonal Mann-Kendall, Theil-Sen, Pettitt, Buishand, SNHT"
+    },
+    {
+      "name": "tseries",
+      "version": "0.10-63",
+      "role": "Phillips-Perron unit-root test"
+    },
+    {
+      "name": "circular",
+      "version": "0.5-2",
+      "role": "circular data (Rayleigh, Watson U², Kuiper, Rao)"
+    },
+    {
+      "name": "irrCAC",
+      "version": "1.4",
+      "role": "Gwet AC1, Brennan-Prediger, Bangdiwala, Krippendorff coefficients"
+    },
+    {
+      "name": "irr",
+      "version": "0.85",
+      "role": "ICC forms, Bhapkar/Stuart-Maxwell, kappa variants"
+    },
+    {
+      "name": "TOSTER",
+      "version": "0.8.6",
+      "role": "TOST equivalence (paired, one-sample, proportions)"
+    },
+    {
+      "name": "Hotelling",
+      "version": "1.0-8",
+      "role": "one- and two-sample Hotelling T²"
+    },
+    {
+      "name": "coin",
+      "version": "1.4-6",
+      "role": "exact / permutation tests (Wilcoxon, Quade, Conover, Fligner, Ansari)"
+    },
+    {
+      "name": "lawstat",
+      "version": "3.6",
+      "role": "runs test, Levene, Brunner-Munzel, robust tests"
+    },
+    {
+      "name": "Exact",
+      "version": "3.3",
+      "role": "exact r×c contingency-table tests"
+    },
+    {
+      "name": "SuppDists",
+      "version": "1.1-9.9",
+      "role": "supplied distributions (dependency)"
+    },
+    {
+      "name": "nortest",
+      "version": "1.0-4",
+      "role": "normality tests (dependency)"
     }
   ],
   "platforms": {
