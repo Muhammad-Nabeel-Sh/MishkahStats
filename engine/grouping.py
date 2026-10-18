@@ -36,6 +36,8 @@ for _tid in (
     "r_exact_wilcoxon", "r_pitman_morgan", "r_brown_forsythe_anova",
     "r_alexander_govern", "r_van_der_waerden", "r_k_sample_ad", "r_quade",
     "r_durbin", "r_skillings_mack", "rank_epsilon_squared",
+    "r_fligner_policello", "r_cvm_two_sample", "r_epps_singleton",
+    "r_zhang_two_sample",
 ):
     _COMPARE[_tid] = "Non-parametric"
 

@@ -427,6 +427,48 @@ _TITLES = {
 }
 
 
+def _assemble_strata(action: str, r: dict[str, Any], params: dict[str, Any],
+                     title: str, stat_label: str, hyp: str) -> dict:
+    """Shared renderer for the stratified odds-ratio homogeneity tests."""
+    p = r.get("p_value")
+    stat = r.get("statistic")
+    rows: list[list[str]] = []
+    if stat is not None:
+        rows.append([stat_label, _f(stat, 3)])
+    if r.get("df") is not None:
+        rows.append(["df", str(r.get("df"))])
+    rows += [
+        ["p-value", format_p_value(p)],
+        ["Strata", str(r.get("k", "—"))],
+        ["n", str(r.get("n", "—"))],
+        ["Method", str(r.get("method", title))],
+    ]
+    blocks = [
+        table(title,
+              [{"name": "Quantity", "type": "str"}, {"name": "Value", "type": "str"}],
+              rows),
+    ]
+    try:
+        homogeneous = float(p) >= 0.05
+    except (TypeError, ValueError):
+        homogeneous = False
+    verdict = (
+        "**Homogeneous odds ratios** — no evidence that the association differs "
+        "across strata (no effect modification)." if homogeneous else
+        "**Heterogeneous odds ratios** — the association differs across strata "
+        "(possible effect modification)."
+    )
+    blocks.append(success(verdict) if homogeneous else warning(verdict))
+    steps = [
+        step(1, "Hypotheses", hyp),
+        step(2, "Statistic", None,
+             subresult=(f"{stat_label} = {_f(stat, 3)}" if stat is not None
+                        else "exact enumeration")),
+        step(3, "Decision", subresult=format_p_value(p)),
+    ]
+    return result(f"r_{action}", title, blocks, steps=steps)
+
+
 def assemble(action: str, r: dict[str, Any], params: dict[str, Any]) -> dict:
     if action in _PAIR_META:
         return _assemble_pair(action, r, params)
@@ -440,6 +482,14 @@ def assemble(action: str, r: dict[str, Any], params: dict[str, Any]) -> dict:
         return _assemble_woolf(r, params)
     if action == "exact_rxc":
         return _assemble_exact(action, r, params)
+    if action == "zelen_test":
+        return _assemble_strata(action, r, params,
+            "Zelen's Exact Test (Homogeneity of Odds Ratios)", "exact p",
+            r"H_0: \text{a common odds ratio underlies all strata (exact)}")
+    if action == "tarone_breslow_day":
+        return _assemble_strata(action, r, params,
+            "Breslow–Day Test with Tarone Correction", "χ²",
+            r"X^2 = \sum_k \frac{(O_k - E_k)^2}{V_k}\ (\text{Tarone-corrected})")
     return result(
         f"r_{action}",
         _TITLES.get(action, f"Association: {action}"),
@@ -525,6 +575,26 @@ SPECS: list[dict[str, Any]] = [
         "name": "Exact Test for Contingency Tables",
         "group": "Association & Regression", "category": "Association", "sub": "Association",
         "roles": [_role("row", "Row variable"), _role("col", "Column variable")],
+        "options": [],
+        "builder": assemble,
+    },
+    {
+        "action": "zelen_test",
+        "name": "Zelen's Exact Test (Homogeneity of Odds Ratios)",
+        "group": "Association & Regression", "category": "Association", "sub": "Association",
+        "roles": [_role("row", "Row variable (binary)"),
+                  _role("col", "Column variable (binary)"),
+                  _role("strata", "Stratification variable")],
+        "options": [],
+        "builder": assemble,
+    },
+    {
+        "action": "tarone_breslow_day",
+        "name": "Breslow–Day Test with Tarone Correction",
+        "group": "Association & Regression", "category": "Association", "sub": "Association",
+        "roles": [_role("row", "Row variable (binary)"),
+                  _role("col", "Column variable (binary)"),
+                  _role("strata", "Stratification variable")],
         "options": [],
         "builder": assemble,
     },

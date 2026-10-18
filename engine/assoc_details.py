@@ -264,4 +264,63 @@ DETAILS: dict[str, dict] = {
         "example": "Testing a rare adverse-event association in a small 2×2 safety table.",
         "realworld_apps": "Small clinical trials, rare-event pharmacovigilance, any sparse contingency table.",
     },
+    "r_zelen_test": {
+        "name": "Zelen's Exact Test (Homogeneity of Odds Ratios)",
+        "test_id": "r_zelen_test",
+        "objective": "Association/Correlation",
+        "dependent_var": "Categorical",
+        "independent_var": "Categorical",
+        "groups": "More than 2",
+        "relation": "Independent",
+        "distribution": "Non-normal",
+        "explanation": (
+            "**Zelen's exact test** checks whether the odds ratio of a 2×2 "
+            "association is constant across strata, using an **exact conditional** "
+            "(network-enumeration) null distribution — the exact analogue of the "
+            "Breslow–Day/Woolf tests. Preferred for sparse strata."
+        ),
+        "formula": (
+            "$$ P = \\Pr\\big(\\text{as or more extreme than observed} \\mid "
+            "\\text{fixed margins}\\big) $$"
+        ),
+        "decision_rules": (
+            "- Reject homogeneity (H₀) when p < α → evidence of effect modification.\n"
+            "- Use when expected cell counts are small."
+        ),
+        "core_assumptions": (
+            "- Independent 2×2 tables per stratum; binary exposure/outcome.\n"
+            "- Conditioning on the margins; no large-sample assumption."
+        ),
+        "interpretation": "A small p means the association (odds ratio) differs across strata.",
+        "example": "Pooling several small centres where each 2×2 table is sparse.",
+        "realworld_apps": "Meta-analysis of sparse 2×2 tables, stratified epidemiology.",
+    },
+    "r_tarone_breslow_day": {
+        "name": "Breslow–Day Test with Tarone Correction",
+        "test_id": "r_tarone_breslow_day",
+        "objective": "Association/Correlation",
+        "dependent_var": "Categorical",
+        "independent_var": "Categorical",
+        "groups": "More than 2",
+        "relation": "Independent",
+        "distribution": "Non-normal",
+        "explanation": (
+            "The **Breslow–Day test** for homogeneity of odds ratios, with "
+            "**Tarone's correction** for sparse strata (a bias/continuity "
+            "adjustment). Validates whether a Mantel–Haenszel pooled odds ratio "
+            "is appropriate."
+        ),
+        "formula": "$$ X^2 = \\sum_k \\frac{(O_k - E_k)^2}{V_k}\\ (\\text{Tarone-adjusted}) $$",
+        "decision_rules": (
+            "- Reject homogeneity (H₀) when p < α → do not pool the odds ratios.\n"
+            "- Tarone's correction improves the χ² approximation in sparse tables."
+        ),
+        "core_assumptions": (
+            "- Independent 2×2 tables per stratum; adequate expected counts (Tarone "
+            "helps when sparse)."
+        ),
+        "interpretation": "A non-significant result supports pooling the strata into one odds ratio.",
+        "example": "Checking a stratified 2×2 analysis before reporting a pooled OR.",
+        "realworld_apps": "Case-control studies, stratified 2×2 meta-analysis.",
+    },
 }

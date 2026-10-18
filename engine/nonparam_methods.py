@@ -71,6 +71,21 @@ _META: dict[str, dict[str, str]] = {
         "formula": r"FP = \frac{\bar{P} - \bar{Q}}"
                    r"{\sqrt{V_P/m + V_Q/n}}",
     },
+    "cvm_two_sample": {
+        "title": "Two-Sample Cramér–von Mises Test",
+        "hyp": r"H_0: F = G \quad\text{vs}\quad H_1: F \neq G",
+        "formula": r"T = \frac{mn}{N^2}\sum_{i=1}^{N}\big(F_m(z_i) - F_n(z_i)\big)^2",
+    },
+    "epps_singleton": {
+        "title": "Epps–Singleton Test",
+        "hyp": r"H_0: F = G \quad\text{vs}\quad H_1: F \neq G",
+        "formula": r"W = \mathbf{d}'\!\left[\left(\tfrac{1}{m}+\tfrac{1}{n}\right)V\right]^{-1}\!\mathbf{d}",
+    },
+    "zhang_two_sample": {
+        "title": "Zhang Omnibus Two-Sample Tests",
+        "hyp": r"H_0: F = G \quad\text{vs}\quad H_1: F \neq G",
+        "formula": r"Z = \frac{mn}{N^2}\sum_i w_i\,\big(F_m(z_i) - F_n(z_i)\big)^2",
+    },
     "exact_wilcoxon": {
         "title": "Exact Wilcoxon–Mann–Whitney Test",
         "hyp": r"H_0: F = G \quad\text{vs}\quad H_1: F \neq G",
@@ -182,6 +197,28 @@ def _summary_rows(action: str, r: dict[str, Any]) -> list[list[str]]:
             ["Mean placement (sample 1)", _fmt(r.get("Pbar"))],
             ["Mean placement (sample 2)", _fmt(r.get("Qbar"))],
             ["p-value", p],
+        ]
+    elif action == "cvm_two_sample":
+        rows += [
+            ["CvM statistic", _fmt(r.get("statistic"))],
+            ["p-value (permutation)", p],
+        ]
+    elif action == "epps_singleton":
+        rows += [
+            ["W statistic", _fmt(r.get("statistic"))],
+            ["df", _fmt(r.get("df"), 6)],
+            ["p-value (permutation)", p],
+            ["p-value (χ² approx.)", format_p_value(r.get("p_chi"))],
+            ["Evaluation points t", str(r.get("t_points", "—"))],
+        ]
+    elif action == "zhang_two_sample":
+        rows += [
+            ["Z_C (Cramér–von Mises)", _fmt(r.get("zc"))],
+            ["p (Z_C)", format_p_value(r.get("p_zc"))],
+            ["Z_A (Anderson–Darling)", _fmt(r.get("za"))],
+            ["p (Z_A)", format_p_value(r.get("p_za"))],
+            ["Z_K (likelihood ratio)", _fmt(r.get("zk"))],
+            ["p (Z_K)", format_p_value(r.get("p_zk"))],
         ]
     elif action == "exact_wilcoxon":
         rows += [
@@ -427,6 +464,34 @@ SPECS: list[dict[str, Any]] = [
         "roles": [_role("dv", "Outcome (numeric)"), _role("group", "Grouping variable"),
                   _role("block", "Block / subject variable")],
         "options": [_ALPHA],
+        "builder": assemble,
+    },
+    # ── omnibus two-sample distribution tests ──────────────────────────────
+    {
+        "action": "cvm_two_sample", "name": "Two-Sample Cramér–von Mises Test",
+        "group": "Compare Groups", "category": "Non-parametric",
+        "sub": "Non-parametric",
+        "roles": [_role("x", "Sample 1 (numeric)"), _role("y", "Sample 2 (numeric)")],
+        "options": [_num("nboot", "Permutation replicates", 1000, 100, 20000, 100),
+                    _ALPHA],
+        "builder": assemble,
+    },
+    {
+        "action": "epps_singleton", "name": "Epps–Singleton Test",
+        "group": "Compare Groups", "category": "Non-parametric",
+        "sub": "Non-parametric",
+        "roles": [_role("x", "Sample 1 (numeric)"), _role("y", "Sample 2 (numeric)")],
+        "options": [_num("nboot", "Permutation replicates", 500, 100, 20000, 100),
+                    _ALPHA],
+        "builder": assemble,
+    },
+    {
+        "action": "zhang_two_sample", "name": "Zhang Omnibus Two-Sample Tests",
+        "group": "Compare Groups", "category": "Non-parametric",
+        "sub": "Non-parametric",
+        "roles": [_role("x", "Sample 1 (numeric)"), _role("y", "Sample 2 (numeric)")],
+        "options": [_num("nboot", "Permutation replicates", 1000, 100, 20000, 100),
+                    _ALPHA],
         "builder": assemble,
     },
 ]

@@ -327,5 +327,109 @@
       n = nrow(d), n_groups = nlevels(d$.g), n_blocks = nlevels(d$.b),
       method = as.character(r$method)
     )
+  },
+
+  # ── omnibus two-sample distribution tests ──────────────────────────────────
+
+  cvm_two_sample = function(params) {
+    .need("twosamples")
+    s <- .np_two(params)
+    nb <- as.integer(.num(params$nboot, 1000))
+    r <- twosamples::cvm_test(s$x, s$y, nboots = nb)
+    list(
+      statistic = as.numeric(r[["Test Stat"]]), statistic_name = "CvM",
+      p_value = as.numeric(r[["P-Value"]]),
+      n1 = length(s$x), n2 = length(s$y), nboot = nb,
+      method = "Two-sample Cramer-von Mises (twosamples, permutation)"
+    )
+  },
+
+  epps_singleton = function(params) {
+    # Empirical-characteristic-function test (Epps & Singleton 1983). The
+    # statistic is the quadratic form of the ECF differences at the standard
+    # grid t = (0.4, 0.8, 1.2, 1.6)/s, scaled by the pooled covariance of
+    # (cos, sin) at those points. p-value by permutation (distribution-free).
+    .need("MASS")
+    s <- .np_two(params)
+    x <- s$x; y <- s$y
+    m <- length(x); n <- length(y); z <- c(x, y); N <- m + n
+    sp <- stats::sd(z)
+    if (!is.finite(sp) || sp <= 0) stop("zero pooled variance")
+    ts <- c(0.4, 0.8, 1.2, 1.6) / sp
+    J <- length(ts)
+    ecf <- function(v) {
+      c(vapply(ts, function(t) mean(cos(t * v)), numeric(1)),
+        vapply(ts, function(t) mean(sin(t * v)), numeric(1)))
+    }
+    gz <- matrix(0, N, 2 * J)
+    for (j in seq_len(J)) {
+      gz[, j] <- cos(ts[j] * z)
+      gz[, J + j] <- sin(ts[j] * z)
+    }
+    Vinv <- MASS::ginv(stats::cov(gz))
+    scale <- 1 / m + 1 / n
+    stat_of <- function(a, b) {
+      d <- ecf(a) - ecf(b)
+      as.numeric(t(d) %*% Vinv %*% d) / scale
+    }
+    W <- stat_of(x, y)
+    B <- as.integer(.num(params$nboot, 500))
+    set.seed(20240101)
+    ge <- 0L
+    for (b in seq_len(B)) {
+      idx <- sample.int(N, m)
+      Wb <- stat_of(z[idx], z[-idx])
+      if (is.finite(Wb) && Wb >= W) ge <- ge + 1L
+    }
+    df <- 2 * J
+    list(
+      statistic = W, statistic_name = "W", df = df,
+      p_value = (1 + ge) / (B + 1),
+      p_chi = stats::pchisq(W, df, lower.tail = FALSE),
+      nboot = B, n1 = m, n2 = n,
+      t_points = paste(signif(ts, 3), collapse = ", "),
+      method = "Epps-Singleton (empirical characteristic function)"
+    )
+  },
+
+  zhang_two_sample = function(params) {
+    # Zhang-type omnibus two-sample tests: a Cramer-von Mises (Z_C), an
+    # Anderson-Darling-weighted (Z_A) and a likelihood-ratio / KL (Z_K)
+    # statistic on the pooled ECDF differences, each calibrated by permutation.
+    s <- .np_two(params)
+    x <- s$x; y <- s$y
+    calc <- function(a, b) {
+      zz <- c(a, b); NN <- length(zz)
+      Hh <- stats::ecdf(zz)(zz)
+      Fa <- stats::ecdf(a)(zz); Fb <- stats::ecdf(b)(zz)
+      dd <- (Fa - Fb)^2
+      w <- 1 / pmax(Hh * (1 - Hh), 1e-12)
+      kl <- function(f) {
+        r <- numeric(length(Hh)); ok <- f > 0 & Hh > 0
+        r[ok] <- f[ok] * log(f[ok] / Hh[ok]); r
+      }
+      c(zc = (length(a) * length(b) / NN^2) * sum(dd),
+        za = (length(a) * length(b) / NN^2) * sum(w * dd),
+        zk = (length(a) * length(b) / NN) * sum(kl(Fa) + kl(Fb)))
+    }
+    obs <- calc(x, y)
+    B <- as.integer(.num(params$nboot, 1000))
+    N <- length(x) + length(y); z <- c(x, y); m <- length(x)
+    set.seed(20240101)
+    perm <- matrix(0, B, 3)
+    for (b in seq_len(B)) {
+      idx <- sample.int(N, m)
+      perm[b, ] <- calc(z[idx], z[-idx])
+    }
+    pvals <- vapply(seq_len(3), function(j)
+      (1 + sum(perm[, j] >= obs[[j]])) / (B + 1), numeric(1))
+    list(
+      statistic = obs[["zc"]], statistic_name = "Z_C",
+      p_value = pvals[[1]],
+      zc = obs[["zc"]], za = obs[["za"]], zk = obs[["zk"]],
+      p_zc = pvals[[1]], p_za = pvals[[2]], p_zk = pvals[[3]],
+      nboot = B, n1 = m, n2 = N - m,
+      method = "Zhang-type omnibus two-sample tests (CvM / AD / likelihood-ratio, permutation)"
+    )
   }
 ))

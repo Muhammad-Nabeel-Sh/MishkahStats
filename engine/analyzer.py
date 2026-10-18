@@ -4507,6 +4507,12 @@ def _register_r_tests() -> None:
 
     r_registry_extra.register_all(TEST_REGISTRY, make_r_test)
 
+    # ── Cautious Python->R migrations (R canonical impl + Python fallback) ──
+    import classical_methods
+    import r_migration
+
+    r_migration.apply(TEST_REGISTRY, make_r_test, classical_methods.MIGRATIONS)
+
 
 _register_r_tests()
 

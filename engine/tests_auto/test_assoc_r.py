@@ -16,6 +16,8 @@ _TEST_IDS = (
     "r_lehmacher",
     "r_woolf",
     "r_exact_rxc",
+    "r_zelen_test",
+    "r_tarone_breslow_day",
 )
 
 
@@ -34,6 +36,10 @@ def _exact_available() -> bool:
     return _pkg_available("Exact")
 
 
+def _nsm3_available() -> bool:
+    return _pkg_available("NSM3")
+
+
 @pytest.fixture(scope="module")
 def manager(tmp_path_factory):
     return DatasetManager(data_dir=str(tmp_path_factory.mktemp("assoc")))
@@ -43,6 +49,24 @@ def _run(manager, test_id, dataset_id, params):
     return recipes.run_recipe(
         {"kind": "analysis", "test_id": test_id, "dataset_id": dataset_id, "params": params},
         manager, record=False,
+    )
+
+
+def _run_strata(test_id):
+    """Synthetic 2x2x2 stratified table with all cells non-zero."""
+    import pandas as pd
+    from analyzer import TEST_REGISTRY
+
+    data = [
+        (0, 0, 0, 10), (0, 1, 0, 20), (1, 0, 0, 15), (1, 1, 0, 8),
+        (0, 0, 1, 12), (0, 1, 1, 18), (1, 0, 1, 22), (1, 1, 1, 6),
+    ]
+    rows = []
+    for r, c, s, n in data:
+        rows += [{"row": r, "col": c, "strata": s}] * n
+    df = pd.DataFrame(rows)
+    return TEST_REGISTRY[test_id]["run"](
+        df=df, dataset_id=None, row="row", col="col", strata="strata"
     )
 
 
@@ -147,3 +171,17 @@ def test_exact_rxc(manager):
     assert env["ok"], env.get("error")
     assert env["blocks"]
     assert env["steps"]
+
+
+@pytest.mark.skipif(not r_bridge.r_available(), reason="R runtime unavailable")
+@pytest.mark.skipif(not _nsm3_available(), reason="NSM3 not installed")
+def test_zelen_test():
+    res = _run_strata("r_zelen_test")
+    assert any(b.get("type") == "table" for b in res["blocks"])
+
+
+@pytest.mark.skipif(not r_bridge.r_available(), reason="R runtime unavailable")
+@pytest.mark.skipif(not _desctools_available(), reason="DescTools not installed")
+def test_tarone_breslow_day():
+    res = _run_strata("r_tarone_breslow_day")
+    assert any(b.get("type") == "table" for b in res["blocks"])

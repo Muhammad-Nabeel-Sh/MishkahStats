@@ -27,11 +27,11 @@ DOC = ROOT / "docs" / "MISSING_TESTS.md"
 # that implement them (None = not implemented).
 BACKLOG: list[tuple[str, str, list[str]]] = [
     ("B1", "One-sample extensions", ["chi2_variance", "bootstrap_ci", "von_neumann", "hotelling_t2", "r_one_sample_hotelling", "r_cox_stuart"]),
-    ("B2", "Two-sample rank extensions", ["permutation_test", "r_bws_test", "r_fligner_policello", "r_exact_wilcoxon", "r_k_sample_ad"]),
+    ("B2", "Two-sample rank extensions", ["permutation_test", "r_bws_test", "r_fligner_policello", "r_exact_wilcoxon", "r_k_sample_ad", "r_cvm_two_sample", "r_epps_singleton", "r_zhang_two_sample"]),
     ("B3", "Scale / dispersion tests", ["ansari_bradley_test", "mood_scale_test", "klotz_test", "r_siegel_tukey", "r_moses_test", "r_conover_squared_ranks", "r_pitman_morgan"]),
     ("B4", "ANOVA-family extensions", ["welch_anova", "r_brown_forsythe_anova", "r_alexander_govern", "r_van_der_waerden", "r_k_sample_ad", "r_quade", "r_durbin", "r_skillings_mack", "r_mancova", "r_rm_manova"]),
     ("B5", "MANOVA statistics", ["manova"]),
-    ("B6", "Categorical & exact", ["cochran_armitage", "fisher_freeman_halton", "breslow_day", "bowker_test", "mcnemar_exact_test", "stuart_maxwell", "r_bhapkar", "r_lehmacher", "r_woolf", "r_exact_rxc", "r_goodman_kruskal_gamma", "r_somers_d", "r_kendall_tau_c", "r_yule_q", "r_yule_y"]),
+    ("B6", "Categorical & exact", ["cochran_armitage", "fisher_freeman_halton", "breslow_day", "bowker_test", "mcnemar_exact_test", "stuart_maxwell", "r_bhapkar", "r_lehmacher", "r_woolf", "r_exact_rxc", "r_goodman_kruskal_gamma", "r_somers_d", "r_kendall_tau_c", "r_yule_q", "r_yule_y", "r_zelen_test", "r_tarone_breslow_day"]),
     ("B7", "Correlation extensions", ["partial_correlation", "semipartial_correlation", "distance_correlation", "r_polychoric", "r_tetrachoric", "r_polyserial"]),
     ("B8", "Regression extensions", ["penalized_regression", "quantile_regression", "robust_regression", "tobit_regression", "beta_regression", "zero_inflated_regression", "canonical_correlation"]),
     ("B9", "Survival extensions", ["rmst", "parametric_survival", "weighted_logrank", "nelson_aalen", "actuarial_life_table", "r_cox_assumptions", "r_finegray", "r_cox_time_varying", "r_martingale_residuals"]),
@@ -45,8 +45,6 @@ BACKLOG: list[tuple[str, str, list[str]]] = [
 
 # Deliberately-still-open items (no registry id yet), for the "remaining" list.
 STILL_MISSING: dict[str, list[str]] = {
-    "B2": ["Epps–Singleton", "Zhang Z", "two-sample Cramér–von Mises"],
-    "B6": ["Zelen's exact test", "Tarone's adjustment"],
     "C": ["survey weights", "PDF / LaTeX report export"],
 }
 

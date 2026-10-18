@@ -457,4 +457,89 @@ DETAILS: dict[str, dict] = {
         "example": "Comparing many treatments when not every subject sees each one.",
         "realworld_apps": "Clinical crossover studies, sports rankings, surveys.",
     },
+    "r_cvm_two_sample": {
+        **_TWO,
+        "name": "Two-Sample Cramér–von Mises Test",
+        "test_id": "r_cvm_two_sample",
+        "explanation": (
+            "An omnibus two-sample test based on the **Cramér–von Mises** "
+            "distance between the two empirical CDFs. Sensitive to differences in "
+            "location, scale and shape (not just a shift)."
+        ),
+        "formula": (
+            "$$ T = \\frac{mn}{N^2}\\sum_{i=1}^{N}\\big(F_m(z_i) - F_n(z_i)\\big)^2 $$"
+        ),
+        "decision_rules": (
+            "- Reject H₀: F = G when p < α.\n"
+            "- More powerful than Kolmogorov–Smirnov for broad distributional shifts."
+        ),
+        "core_assumptions": (
+            "- Two independent samples; continuous or ordinal data.\n"
+            "- Distribution-free (permutation p-value)."
+        ),
+        "interpretation": (
+            "A significant result means the two samples differ in distribution "
+            "(any of location, scale or shape)."
+        ),
+        "example": "Comparing two labs' measurement distributions.",
+        "realworld_apps": "Omnibus distribution comparison in biostatistics and engineering.",
+    },
+    "r_epps_singleton": {
+        **_TWO,
+        "name": "Epps–Singleton Test",
+        "test_id": "r_epps_singleton",
+        "explanation": (
+            "An omnibus two-sample test based on the **empirical characteristic "
+            "function (ECF)**. It is sensitive to differences in any moment "
+            "(mean, variance, skewness, kurtosis) and works for discrete and "
+            "continuous data."
+        ),
+        "formula": (
+            "$$ W = \\mathbf{d}'\\!\\left[\\left(\\tfrac{1}{m}+\\tfrac{1}{n}"
+            "\\right)V\\right]^{-1}\\!\\mathbf{d} $$"
+        ),
+        "decision_rules": (
+            "- Reject H₀: F = G when p < α.\n"
+            "- p-value by permutation; an asymptotic χ² (8 df) value is also shown."
+        ),
+        "core_assumptions": (
+            "- Two independent samples; no normality assumption.\n"
+            "- ECF evaluated at t = (0.4, 0.8, 1.2, 1.6)/s."
+        ),
+        "interpretation": (
+            "A significant result means the two distributions differ in some "
+            "aspect captured by the characteristic function."
+        ),
+        "example": "Comparing two treatments where variance differs, not the mean.",
+        "realworld_apps": "Robust two-sample comparison for non-normal/discrete data.",
+    },
+    "r_zhang_two_sample": {
+        **_TWO,
+        "name": "Zhang Omnibus Two-Sample Tests",
+        "test_id": "r_zhang_two_sample",
+        "explanation": (
+            "Three omnibus two-sample statistics of the Zhang type, each "
+            "permutation-calibrated: **Z_C** (Cramér–von Mises), **Z_A** "
+            "(Anderson–Darling weighted) and **Z_K** (likelihood-ratio / KL). "
+            "Together they give good power across shift, scale and shape "
+            "alternatives."
+        ),
+        "formula": (
+            "$$ Z = \\frac{mn}{N^2}\\sum_i w_i\\,\\big(F_m(z_i) - F_n(z_i)\\big)^2 $$"
+        ),
+        "decision_rules": (
+            "- Reject H₀: F = G when any p < α (a Bonferroni view applies to the "
+            "three statistics).\n"
+            "- Z_A emphasises the tails; Z_C the bulk; Z_K likelihood-ratio departures."
+        ),
+        "core_assumptions": (
+            "- Two independent samples; distribution-free (permutation p-values)."
+        ),
+        "interpretation": (
+            "A significant statistic indicates the distributions differ; the "
+            "pattern across Z_C/Z_A/Z_K hints at where (bulk, tails, likelihood)."
+        ),
+        "example": "Detecting a distributional difference that shifts in the tails.",
+        "realworld_apps": "General-purpose nonparametric two-sample testing.",
+    },
 }

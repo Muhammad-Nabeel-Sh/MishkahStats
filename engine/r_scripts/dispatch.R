@@ -203,6 +203,7 @@ for (.domain_file in .domain_files()) {
     "SHT", "PMCMRplus", "onewaytests", "kSamples", "DescTools", "polycor",
     "randtests", "trend", "tseries", "circular", "irrCAC", "irr", "TOSTER",
     "Hotelling", "coin", "lawstat", "Exact", "BWStest", "SuppDists", "nortest",
+    "twosamples", "NSM3",
     "gtsummary", "gt", "flextable", "officer",
     "rmarkdown", "knitr", "patchwork", "ggpubr", "broom", "broom.helpers",
     "lmerTest", "pbkrtest", "car", "mmrm",

@@ -511,6 +511,16 @@
       "name": "nortest",
       "version": "1.0-4",
       "role": "normality tests (dependency)"
+    },
+    {
+      "name": "twosamples",
+      "version": "2.0.1",
+      "role": "two-sample Cramér-von Mises / Anderson-Darling / KS / Kuiper"
+    },
+    {
+      "name": "NSM3",
+      "version": "1.20",
+      "role": "nonparametric methods: Zelen's exact test (and others)"
     }
   ],
   "platforms": {

@@ -207,5 +207,45 @@
       alternative = as.character(res$alternative),
       method = as.character(res$method)
     ))
+  },
+
+  zelen_test = function(params) {
+    # Zelen's exact test for homogeneity of odds ratios across strata. NSM3
+    # prints the p-value rather than returning it, so capture its output.
+    .need("NSM3")
+    tab <- .assoc_table(params, c("row", "col", "strata"))
+    if (length(dim(tab)) != 3 || dim(tab)[1] != 2 || dim(tab)[2] != 2) {
+      stop("Zelen's test requires a 2x2 table within each stratum")
+    }
+    z <- array(as.numeric(tab), dim = dim(tab))
+    out <- utils::capture.output(NSM3::zelen.test(z, r = 3))
+    pline <- grep("P =", out, value = TRUE)
+    p <- suppressWarnings(as.numeric(sub(".*P =\\s*", "", pline[[1]])))
+    list(
+      statistic = NA_real_, statistic_name = "exact",
+      p_value = p, k = dim(tab)[3], n = sum(tab),
+      method = "Zelen's exact test for homogeneity of odds ratios (NSM3)"
+    )
+  },
+
+  tarone_breslow_day = function(params) {
+    # Breslow-Day with Tarone's sparse-data correction (correct = TRUE).
+    .need("DescTools")
+    tab <- .assoc_table(params, c("row", "col", "strata"))
+    if (length(dim(tab)) != 3 || dim(tab)[1] != 2 || dim(tab)[2] != 2) {
+      stop("Tarone's test requires a 2x2 table within each stratum")
+    }
+    z <- array(as.numeric(tab), dim = dim(tab))
+    if (any(z == 0)) {
+      stop("Breslow-Day needs a non-zero count in every cell; ",
+           "use Zelen's exact test for sparse strata")
+    }
+    b <- DescTools::BreslowDayTest(z, correct = TRUE)
+    list(
+      statistic = as.numeric(b$statistic), statistic_name = "X2",
+      df = as.numeric(b$parameter), p_value = as.numeric(b$p.value),
+      k = dim(tab)[3], n = sum(tab),
+      method = "Breslow-Day test with Tarone correction (DescTools)"
+    )
   }
 ))

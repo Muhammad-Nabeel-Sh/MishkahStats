@@ -23,6 +23,9 @@ NONPARAM_TEST_IDS = [
     "r_quade",
     "r_durbin",
     "r_skillings_mack",
+    "r_cvm_two_sample",
+    "r_epps_singleton",
+    "r_zhang_two_sample",
 ]
 
 # test_id -> CRAN packages the handler needs.
@@ -42,6 +45,9 @@ _PACKAGES = {
     "r_quade": ("coin",),
     "r_durbin": ("PMCMRplus",),
     "r_skillings_mack": ("PMCMRplus",),
+    "r_cvm_two_sample": ("twosamples",),
+    "r_epps_singleton": ("MASS",),
+    "r_zhang_two_sample": (),
 }
 
 
@@ -244,3 +250,30 @@ def test_durbin():
 def test_skillings_mack():
     res = _run_blocked("r_skillings_mack")
     assert any(b.get("type") == "table" for b in res["blocks"])
+
+
+# ── omnibus two-sample distribution tests ───────────────────────────────────
+
+@pytest.mark.skipif(not r_bridge.r_available(), reason="R runtime unavailable")
+@pytest.mark.skipif(not _packages_available("twosamples"), reason="twosamples not installed")
+def test_cvm_two_sample(manager):
+    env = _run(manager, "r_cvm_two_sample", "iris",
+               {"x": "Sepal.Length", "y": "Petal.Length", "nboot": 200})
+    assert env["ok"], env.get("error")
+    assert env["blocks"]
+
+
+@pytest.mark.skipif(not r_bridge.r_available(), reason="R runtime unavailable")
+def test_epps_singleton(manager):
+    env = _run(manager, "r_epps_singleton", "iris",
+               {"x": "Sepal.Length", "y": "Petal.Length", "nboot": 150})
+    assert env["ok"], env.get("error")
+    assert env["blocks"]
+
+
+@pytest.mark.skipif(not r_bridge.r_available(), reason="R runtime unavailable")
+def test_zhang_two_sample(manager):
+    env = _run(manager, "r_zhang_two_sample", "iris",
+               {"x": "Sepal.Length", "y": "Petal.Length", "nboot": 200})
+    assert env["ok"], env.get("error")
+    assert env["blocks"]

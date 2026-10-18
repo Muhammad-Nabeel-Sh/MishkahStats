@@ -1,0 +1,844 @@
+"""Result builders for the classical tests migrated from Python to R.
+
+Each builder receives the raw R payload (``engine/r_scripts/classical.R``) and
+reproduces the *original* Python test's block layout so the UI is unchanged —
+only the numbers now come from R's canonical implementation.  Registered through
+``r_migration`` (which keeps a Python fallback).
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+import numpy as np
+import plotly.graph_objects as go
+
+from results import (
+    figure,
+    format_p_value,
+    group_color,
+    info,
+    result,
+    step,
+    success,
+    table,
+    warning,
+)
+
+
+def _f(x: Any, nd: int = 4) -> str:
+    try:
+        v = float(x)
+    except (TypeError, ValueError):
+        return "—"
+    if np.isnan(v):
+        return "—"
+    if np.isinf(v):
+        return "∞" if v > 0 else "−∞"
+    return f"{v:.{nd}f}"
+
+
+def _cohens_d_label(d: float) -> str:
+    ad = abs(d)
+    if ad < 0.2:
+        return "negligible"
+    if ad < 0.5:
+        return "small"
+    if ad < 0.8:
+        return "medium"
+    return "large"
+
+
+def _assemble_independent_ttest(r: dict[str, Any], params: dict[str, Any]) -> dict:
+    alpha = float(params.get("alpha") or 0.05)
+    g1 = str(r.get("group1"))
+    g2 = str(r.get("group2"))
+    d = r.get("cohens_d")
+    es_label = _cohens_d_label(d) if d is not None else "—"
+
+    blocks: list[dict[str, Any]] = []
+    if r.get("auto_picked"):
+        levels = ", ".join(str(x) for x in (r.get("levels") or []))
+        blocks.append(info(
+            f"Group levels were auto-selected: comparing '{g1}' vs '{g2}' "
+            f"(available: {levels})."
+        ))
+    blocks.append(info(
+        "Both Student's t-test (equal variances assumed) and Welch's t-test "
+        "(unequal variances) are shown side-by-side, as in Minitab."
+    ))
+    blocks.extend([
+        table(
+            "Group Statistics",
+            [{"name": "Group", "type": "str"}, {"name": "n", "type": "int"},
+             {"name": "Mean", "type": "float", "format": ".3f"},
+             {"name": "SD", "type": "float", "format": ".3f"},
+             {"name": "SE Mean", "type": "float", "format": ".3f"}],
+            [[g1, r.get("n1"), r.get("m1"), r.get("sd1"), r.get("se1")],
+             [g2, r.get("n2"), r.get("m2"), r.get("sd2"), r.get("se2")]],
+        ),
+        table(
+            "Test Results",
+            [{"name": "Metric", "type": "str"},
+             {"name": "Student's (equal var)", "type": "str"},
+             {"name": "Welch's (unequal var)", "type": "str"}],
+            [
+                ["Difference (G1 - G2)", _f((r.get("m1") or 0) - (r.get("m2") or 0)),
+                 _f((r.get("m1") or 0) - (r.get("m2") or 0))],
+                ["SE of Difference", _f(r.get("se_student")), _f(r.get("se_welch"))],
+                ["t-statistic", _f(r.get("t_student")), _f(r.get("t_welch"))],
+                ["df", _f(r.get("df_student"), 0), _f(r.get("df_welch"), 2)],
+                ["p-value", format_p_value(r.get("p_student")),
+                 format_p_value(r.get("p_welch"))],
+                ["95% CI Lower", _f(r.get("ci_low_student")), _f(r.get("ci_low_welch"))],
+                ["95% CI Upper", _f(r.get("ci_high_student")), _f(r.get("ci_high_welch"))],
+            ],
+        ),
+        table(
+            "Effect Size & Assumption Check",
+            [{"name": "Statistic", "type": "str"}, {"name": "Value", "type": "str"}],
+            [
+                ["Cohen's d (pooled SD)", _f(d, 3)],
+                ["Hedges' g (unbiased)", _f(r.get("hedges_g"), 3)],
+                ["Effect size interpretation", es_label],
+                ["Levene's F", _f(r.get("levene_stat"), 3)],
+                ["Levene's p", format_p_value(r.get("levene_p"))],
+            ],
+            footnote="Levene's test H0: variances are equal. p < α suggests using Welch's t.",
+        ),
+    ])
+
+    p_s, p_w = r.get("p_student"), r.get("p_welch")
+    diff = (r.get("m1") or 0) - (r.get("m2") or 0)
+    higher, lower = (g1, g2) if diff > 0 else (g2, g1)
+    direction = f"{higher} is on average {abs(diff):.3f} higher than {lower}"
+    if p_s is not None and p_w is not None and p_s < alpha and p_w < alpha:
+        blocks.append(success(
+            f"Both tests agree: significant difference between groups (p < {alpha}). "
+            f"{direction} — d = {_f(d, 2)} ({es_label})."))
+    elif (p_s is not None and p_s < alpha) or (p_w is not None and p_w < alpha):
+        blocks.append(warning(
+            f"Tests disagree! Check variance assumptions. Student's p: "
+            f"{_f(p_s)}; Welch's p: {_f(p_w)}."))
+    else:
+        blocks.append(info(f"No significant difference detected by either test (α = {alpha})."))
+
+    v1 = list(r.get("values1") or [])
+    v2 = list(r.get("values2") or [])
+    if v1 and v2:
+        fig = go.Figure()
+        fig.add_trace(go.Box(y=v1, name=g1, boxmean="sd", marker_color=group_color(0)))
+        fig.add_trace(go.Box(y=v2, name=g2, boxmean="sd", marker_color=group_color(1)))
+        fig.update_layout(template="plotly_dark", height=450,
+                          yaxis_title=str(params.get("dv") or "value"),
+                          title=f"Boxplots: {g1} vs {g2}")
+        blocks.append(figure("Boxplots", fig))
+
+    n1, n2 = r.get("n1"), r.get("n2")
+    m1, m2 = r.get("m1"), r.get("m2")
+    sd1, sd2 = r.get("sd1"), r.get("sd2")
+    sp = float(np.sqrt(((n1 - 1) * sd1 ** 2 + (n2 - 1) * sd2 ** 2) / (n1 + n2 - 2)))
+    steps = [
+        step(1, "State the hypotheses",
+             r"H_0: \mu_1 = \mu_2 \quad \text{vs} \quad H_1: \mu_1 \neq \mu_2"),
+        step(2, "Compute the pooled standard deviation",
+             rf"s_p = \sqrt{{\frac{{(n_1-1)s_1^2 + (n_2-1)s_2^2}}{{n_1+n_2-2}}}} = {_f(sp)}"),
+        step(3, "Standard error of the difference",
+             rf"SE = s_p \sqrt{{\tfrac{{1}}{{n_1}} + \tfrac{{1}}{{n_2}}}} = {_f(r.get('se_student'))}"),
+        step(4, "t-statistic",
+             rf"t = \frac{{\bar{{x}}_1 - \bar{{x}}_2}}{{SE}} = {_f(r.get('t_student'))}"),
+        step(5, "Degrees of freedom", rf"df = n_1 + n_2 - 2 = {n1} + {n2} - 2 = {r.get('df_student')}"),
+        step(6, "p-value",
+             rf"p = {format_p_value(p_s)}"),
+        step(7, "Decision",
+             subresult=(f"reject H₀ (p < {alpha})" if (p_s is not None and p_s < alpha)
+                        else f"fail to reject H₀ (p ≥ {alpha})")),
+        step(8, "Effect size (Cohen's d)",
+             rf"d = \frac{{\bar{{x}}_1 - \bar{{x}}_2}}{{s_p}} = {_f(d)}"),
+    ]
+    return result("independent_ttest", "Student's t-test (Independent)", blocks, steps=steps)
+
+
+def _interpret_cohens_d(d: float) -> str:
+    ad = abs(d)
+    if ad < 0.2:
+        return "Trivial"
+    if ad < 0.5:
+        return "Small"
+    if ad < 0.8:
+        return "Medium"
+    return "Large"
+
+
+def _assemble_welch(r: dict[str, Any], params: dict[str, Any]) -> dict:
+    alpha = float(params.get("alpha") or 0.05)
+    g1, g2 = str(r.get("group1")), str(r.get("group2"))
+    d = r.get("cohens_d")
+    ci_pct = int((1 - alpha) * 100)
+    blocks = [
+        table(
+            "Group Statistics",
+            [{"name": "Group", "type": "str"}, {"name": "n", "type": "int"},
+             {"name": "Mean", "type": "float", "format": ".3f"},
+             {"name": "SD", "type": "float", "format": ".3f"}],
+            [[g1, r.get("n1"), r.get("m1"), r.get("sd1")],
+             [g2, r.get("n2"), r.get("m2"), r.get("sd2")]],
+        ),
+        table(
+            "Welch's t-Test",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [
+                ["Mean difference", _f(r.get("diff"))],
+                [f"{ci_pct}% CI of difference",
+                 f"[{_f(r.get('ci_low'))}, {_f(r.get('ci_high'))}]"],
+                ["t-statistic", _f(r.get("t"))],
+                ["Welch df", _f(r.get("df"), 2)],
+                ["p-value", format_p_value(r.get("p_value"))],
+                ["Cohen's d [CI]",
+                 f"{_f(d, 3)} [{_f(r.get('cohens_d_low'), 3)}, {_f(r.get('cohens_d_high'), 3)}]"],
+                ["Hedges' g (unbiased)", _f(r.get("hedges_g"), 3)],
+                ["Interpretation", _interpret_cohens_d(d) if d is not None else "—"],
+            ],
+            footnote="Welch's t-test does not assume equal variances; df uses the "
+                     "Welch-Satterthwaite approximation.",
+        ),
+    ]
+    p = r.get("p_value")
+    if p is not None and p < alpha:
+        diff = (r.get("m1") or 0) - (r.get("m2") or 0)
+        higher, lower = (g1, g2) if diff > 0 else (g2, g1)
+        blocks.append(success(
+            f"Means differ significantly (p < {alpha}). {higher} is on average "
+            f"{abs(diff):.3f} higher than {lower} — d = {_f(d, 2)} "
+            f"({_cohens_d_label(d) if d is not None else '—'})."))
+    else:
+        blocks.append(info(f"No significant difference between means (α = {alpha})."))
+
+    v1, v2 = list(r.get("values1") or []), list(r.get("values2") or [])
+    if v1 and v2:
+        fig = go.Figure()
+        for vals, name, color in ((v1, g1, "#4C78A8"), (v2, g2, "#E45756")):
+            fig.add_trace(go.Violin(y=vals, name=name, box_visible=True,
+                                    meanline_visible=True, points=False, marker_color=color))
+        fig.update_layout(template="plotly_dark", height=450,
+                          yaxis_title=str(params.get("dv") or "value"),
+                          title=f"Violin plots: {g1} vs {g2}")
+        blocks.append(figure("Violin plots", fig))
+
+    steps = [
+        step(1, "State the hypotheses",
+             r"H_0: \mu_1 = \mu_2 \quad \text{vs} \quad H_1: \mu_1 \neq \mu_2"),
+        step(2, "Standard error (unequal variances)",
+             rf"SE = \sqrt{{\tfrac{{s_1^2}}{{n_1}} + \tfrac{{s_2^2}}{{n_2}}}}"),
+        step(3, "t-statistic", rf"t = \frac{{\bar{{x}}_1 - \bar{{x}}_2}}{{SE}} = {_f(r.get('t'))}"),
+        step(4, "Welch–Satterthwaite df", rf"\nu = {_f(r.get('df'), 2)}"),
+        step(5, "p-value", format_p_value(p)),
+        step(6, "Decision",
+             subresult=(f"reject H₀ (p < {alpha})" if (p is not None and p < alpha)
+                        else f"fail to reject H₀ (p ≥ {alpha})")),
+        step(7, "Effect size (Cohen's d)", rf"d = {_f(d)}"),
+    ]
+    return result("welch_ttest", "Welch's t-test (Unequal Variances)", blocks, steps=steps)
+
+
+def _assemble_one_sample(r: dict[str, Any], params: dict[str, Any]) -> dict:
+    alpha = float(params.get("alpha") or 0.05)
+    mu = r.get("mu", 0)
+    ci_pct = int((1 - alpha) * 100)
+    blocks = [
+        table(
+            "One-Sample Statistics",
+            [{"name": "Statistic", "type": "str"}, {"name": "Value", "type": "str"}],
+            [["n", str(r.get("n"))], ["Mean", _f(r.get("mean"))], ["SD", _f(r.get("sd"))],
+             ["SE Mean", _f(r.get("se"))], ["Test value (μ₀)", f"{mu:g}"]],
+        ),
+        table(
+            "One-Sample t-Test",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [["t", _f(r.get("t"))], ["df", str(r.get("df"))],
+             ["p-value", format_p_value(r.get("p_value"))],
+             ["Mean difference", _f((r.get("mean") or 0) - mu)],
+             [f"{ci_pct}% CI lower", _f(r.get("ci_low"))],
+             [f"{ci_pct}% CI upper", _f(r.get("ci_high"))],
+             ["Cohen's d", _f(r.get("cohens_d"), 3)]],
+        ),
+    ]
+    p = r.get("p_value")
+    blocks.append(success(f"Mean differs significantly from {mu:g} (p < {alpha}).")
+                  if (p is not None and p < alpha)
+                  else info(f"No significant difference from {mu:g} (α = {alpha})."))
+    vals = list(r.get("values") or [])
+    if vals:
+        fig = go.Figure()
+        fig.add_trace(go.Histogram(x=vals, nbinsx=20, marker_color="#4C78A8", opacity=0.8))
+        fig.add_vline(x=mu, line_dash="dash", line_color="#E45756",
+                      annotation_text=f"μ₀ = {mu:g}")
+        fig.add_vline(x=r.get("mean"), line_color="#4C78A8", annotation_text="mean")
+        fig.update_layout(template="plotly_dark", height=380,
+                          xaxis_title=str(params.get("dv") or "value"),
+                          title=f"Distribution of {params.get('dv') or 'value'}")
+        blocks.append(figure("Histogram", fig))
+    steps = [
+        step(1, "State the hypotheses", rf"H_0: \mu = {mu:g} \quad H_1: \mu \neq {mu:g}"),
+        step(2, "Standard error", rf"SE = \frac{{s}}{{\sqrt{{n}}}} = {_f(r.get('se'))}"),
+        step(3, "t-statistic", rf"t = \frac{{\bar{{x}} - \mu_0}}{{SE}} = {_f(r.get('t'))}"),
+        step(4, "Degrees of freedom", rf"df = n - 1 = {r.get('n')} - 1 = {r.get('df')}"),
+        step(5, "p-value", format_p_value(p)),
+        step(6, "Decision",
+             subresult=(f"reject H₀ (p < {alpha})" if (p is not None and p < alpha)
+                        else f"fail to reject H₀ (p ≥ {alpha})")),
+        step(7, "Effect size (Cohen's d)", rf"d = {_f(r.get('cohens_d'))}"),
+    ]
+    return result("one_sample_ttest", "One-sample t-test", blocks, steps=steps)
+
+
+def _assemble_paired(r: dict[str, Any], params: dict[str, Any]) -> dict:
+    alpha = float(params.get("alpha") or 0.05)
+    dv1, dv2 = str(params.get("dv1")), str(params.get("dv2"))
+    ci_pct = int((1 - alpha) * 100)
+    blocks = [
+        table(
+            "Paired Samples Statistics",
+            [{"name": "Variable", "type": "str"}, {"name": "n", "type": "int"},
+             {"name": "Mean", "type": "float", "format": ".3f"},
+             {"name": "SD", "type": "float", "format": ".3f"}],
+            [[dv1, r.get("n"), r.get("mean1"), r.get("sd1")],
+             [dv2, r.get("n"), r.get("mean2"), r.get("sd2")]],
+        ),
+        table(
+            "Paired Samples Test",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [["Mean difference", _f(r.get("mean_diff"))],
+             ["SD of differences", _f(r.get("sd_diff"))],
+             ["SE of differences", _f(r.get("se_diff"))],
+             ["t", _f(r.get("t"))], ["df", str(r.get("df"))],
+             ["p-value", format_p_value(r.get("p_value"))],
+             [f"{ci_pct}% CI lower", _f(r.get("ci_low"))],
+             [f"{ci_pct}% CI upper", _f(r.get("ci_high"))],
+             ["Correlation (r)", _f(r.get("r"), 3)],
+             ["Cohen's d (paired)", _f(r.get("cohens_d"), 3)]],
+        ),
+    ]
+    p = r.get("p_value")
+    blocks.append(success(f"Significant difference between {dv1} and {dv2} (p < {alpha}).")
+                  if (p is not None and p < alpha)
+                  else info(f"No significant difference between {dv1} and {dv2} (α = {alpha})."))
+    v1, v2 = list(r.get("values1") or []), list(r.get("values2") or [])
+    if v1 and v2:
+        fig = go.Figure()
+        for name, vals in ((dv1, v1), (dv2, v2)):
+            fig.add_trace(go.Box(y=vals, name=name, boxmean="sd"))
+        fig.update_layout(template="plotly_dark", height=400, title=f"Boxplots: {dv1} vs {dv2}")
+        blocks.append(figure("Boxplots", fig))
+    steps = [
+        step(1, "State the hypotheses", r"H_0: \mu_d = 0 \quad H_1: \mu_d \neq 0"),
+        step(2, "Mean and SD of the differences",
+             rf"\bar{{d}} = {_f(r.get('mean_diff'))}, \quad s_d = {_f(r.get('sd_diff'))}"),
+        step(3, "Standard error", rf"SE = \frac{{s_d}}{{\sqrt{{n}}}} = {_f(r.get('se_diff'))}"),
+        step(4, "t-statistic", rf"t = \frac{{\bar{{d}}}}{{SE}} = {_f(r.get('t'))}"),
+        step(5, "Degrees of freedom", rf"df = n - 1 = {r.get('n')} - 1 = {r.get('df')}"),
+        step(6, "p-value", format_p_value(p)),
+        step(7, "Decision",
+             subresult=(f"reject H₀ (p < {alpha})" if (p is not None and p < alpha)
+                        else f"fail to reject H₀ (p ≥ {alpha})")),
+        step(8, "Effect size (Cohen's d_z)", rf"d_z = {_f(r.get('cohens_d'))}"),
+    ]
+    return result("paired_ttest", "Paired t-test", blocks, steps=steps)
+
+
+def _assemble_ftest(r: dict[str, Any], params: dict[str, Any]) -> dict:
+    alpha = float(params.get("alpha") or 0.05)
+    g1, g2 = str(r.get("group1")), str(r.get("group2"))
+    blocks = [
+        table(
+            "Group Statistics",
+            [{"name": "Group", "type": "str"}, {"name": "n", "type": "int"},
+             {"name": "Variance", "type": "float", "format": ".4f"},
+             {"name": "SD", "type": "float", "format": ".4f"}],
+            [[g1, r.get("n1"), r.get("var1"), r.get("sd1")],
+             [g2, r.get("n2"), r.get("var2"), r.get("sd2")]],
+        ),
+        table(
+            "F-Test for Two Variances",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [["F-statistic (larger/smaller)", _f(r.get("f"))],
+             ["df1", str(r.get("df1"))], ["df2", str(r.get("df2"))],
+             ["p-value", format_p_value(r.get("p_value"))]],
+            footnote="Two-sided F-test for H₀: σ₁² = σ₂². Highly sensitive to "
+                     "non-normality; Levene's test is the robust alternative.",
+        ),
+    ]
+    p = r.get("p_value")
+    blocks.append(success(f"Variances differ significantly (p < {alpha}).")
+                  if (p is not None and p < alpha)
+                  else info(f"No significant difference between variances (α = {alpha})."))
+    v1, v2 = list(r.get("values1") or []), list(r.get("values2") or [])
+    if v1 and v2:
+        fig = go.Figure()
+        fig.add_trace(go.Box(y=v1, name=g1, boxmean="sd", marker_color=group_color(0)))
+        fig.add_trace(go.Box(y=v2, name=g2, boxmean="sd", marker_color=group_color(1)))
+        fig.update_layout(template="plotly_dark", height=420,
+                          yaxis_title=str(params.get("dv") or "value"),
+                          title=f"Group comparison (variance): {g1} vs {g2}")
+        blocks.append(figure("Boxplots", fig))
+    steps = [
+        step(1, "State the hypotheses",
+             r"H_0: \sigma_1^2 = \sigma_2^2 \quad H_1: \sigma_1^2 \neq \sigma_2^2"),
+        step(2, "Sample variances", rf"s_1^2 = {_f(r.get('var1'))}, \quad s_2^2 = {_f(r.get('var2'))}"),
+        step(3, "F-statistic (larger / smaller)", rf"F = {_f(r.get('f'))}"),
+        step(4, "Degrees of freedom", rf"df_1 = {r.get('df1')}, \quad df_2 = {r.get('df2')}"),
+        step(5, "p-value", format_p_value(p)),
+        step(6, "Decision",
+             subresult=(f"reject H₀ (p < {alpha})" if (p is not None and p < alpha)
+                        else f"fail to reject H₀ (p ≥ {alpha})")),
+    ]
+    return result("f_test_variances", "F-Test for Two Variances", blocks, steps=steps)
+
+
+def _assemble_ztest(r: dict[str, Any], params: dict[str, Any]) -> dict:
+    alpha = float(params.get("alpha") or 0.05)
+    mu = r.get("mu", 0)
+    ci_pct = int((1 - alpha) * 100)
+    blocks = [
+        table(
+            "One-Sample Statistics",
+            [{"name": "Statistic", "type": "str"}, {"name": "Value", "type": "str"}],
+            [["n", str(r.get("n"))], ["Sample mean", _f(r.get("mean"))],
+             ["Sample SD", _f(r.get("sd"))], ["Known σ", _f(r.get("sigma"))],
+             ["Population mean (μ₀)", f"{mu:g}"]],
+        ),
+        table(
+            "One-Sample z-Test",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [["Mean difference", _f((r.get("mean") or 0) - mu)],
+             ["SE (σ/√n)", _f(r.get("se"))], ["z-statistic", _f(r.get("z"))],
+             ["p-value", format_p_value(r.get("p_value"))],
+             [f"{ci_pct}% CI lower", _f(r.get("ci_low"))],
+             [f"{ci_pct}% CI upper", _f(r.get("ci_high"))]],
+            footnote="The z-test assumes the population standard deviation σ is known.",
+        ),
+    ]
+    p = r.get("p_value")
+    blocks.append(success(f"Mean differs significantly from {mu:g} (p < {alpha}).")
+                  if (p is not None and p < alpha)
+                  else info(f"No significant difference from {mu:g} (α = {alpha})."))
+    vals = list(r.get("values") or [])
+    if vals:
+        import math
+        m = r.get("mean") or 0.0
+        sd = r.get("sd") or 1.0
+        lo, hi = min(vals), max(vals)
+        xd = np.linspace(lo, hi, 200)
+        yv = [math.exp(-((t - m) ** 2) / (2 * sd * sd)) / (sd * math.sqrt(2 * math.pi)) for t in xd]
+        fig = go.Figure()
+        fig.add_trace(go.Histogram(x=vals, nbinsx=25, histnorm="probability density",
+                                   name="Sample", marker=dict(color="rgba(0,123,255,0.5)")))
+        fig.add_trace(go.Scatter(x=list(xd), y=yv, mode="lines", name="Normal fit",
+                                 line=dict(color="#E45756", width=2)))
+        fig.add_vline(x=mu, line_dash="dash", line_color="#21c354", annotation_text=f"μ₀ = {mu:g}")
+        fig.add_vline(x=m, line_dash="dot", line_color="#4C78A8", annotation_text="Sample mean")
+        fig.update_layout(template="plotly_dark", height=420,
+                          xaxis_title=str(params.get("dv") or "value"),
+                          title=f"Distribution of {params.get('dv') or 'value'}")
+        blocks.append(figure("Histogram", fig))
+    steps = [
+        step(1, "State the hypotheses", rf"H_0: \mu = {mu:g} \quad H_1: \mu \neq {mu:g}"),
+        step(2, "Standard error", rf"SE = \frac{{\sigma}}{{\sqrt{{n}}}} = {_f(r.get('se'))}"),
+        step(3, "z-statistic", rf"z = \frac{{\bar{{x}} - \mu_0}}{{SE}} = {_f(r.get('z'))}"),
+        step(4, "p-value", format_p_value(p)),
+        step(5, "Decision",
+             subresult=(f"reject H₀ (p < {alpha})" if (p is not None and p < alpha)
+                        else f"fail to reject H₀ (p ≥ {alpha})")),
+    ]
+    return result("one_sample_z_test", "One-sample z-test", blocks, steps=steps)
+
+
+def _assemble_anova_one_way(r: dict[str, Any], params: dict[str, Any]) -> dict:
+    alpha = float(params.get("alpha") or 0.05)
+    lv = list(r.get("levels") or [])
+    ns = list(r.get("n") or [])
+    means = list(r.get("means") or [])
+    sds = list(r.get("sds") or [])
+    rows = [[str(lv[i]), ns[i], means[i], sds[i],
+             (sds[i] / ns[i] ** 0.5 if ns[i] else None)] for i in range(len(lv))]
+    blocks = [
+        table(
+            "Group Statistics",
+            [{"name": "Group", "type": "str"}, {"name": "n", "type": "int"},
+             {"name": "Mean", "type": "float", "format": ".3f"},
+             {"name": "SD", "type": "float", "format": ".3f"},
+             {"name": "SE Mean", "type": "float", "format": ".3f"}],
+            rows,
+        ),
+        table(
+            "ANOVA",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [["F", _f(r.get("f"))], ["df between", str(r.get("df_b"))],
+             ["df within", str(r.get("df_w"))],
+             ["p-value", format_p_value(r.get("p_value"))],
+             ["Eta squared (η²)", _f(r.get("eta2"), 3)]],
+        ),
+    ]
+    p = r.get("p_value")
+    blocks.append(success(f"Significant difference among groups (p < {alpha}).")
+                  if (p is not None and p < alpha)
+                  else info(f"No significant difference among groups (α = {alpha})."))
+    tukey = list(r.get("tukey") or [])
+    if tukey:
+        blocks.append(table(
+            "Tukey HSD (95% family-wise)",
+            [{"name": "Comparison", "type": "str"},
+             {"name": "CI lower", "type": "float", "format": ".3f"},
+             {"name": "CI upper", "type": "float", "format": ".3f"},
+             {"name": "p adj.", "type": "str"}],
+            [[t.get("pair"), t.get("lo"), t.get("hi"), format_p_value(t.get("p"))] for t in tukey],
+            footnote="Tukey's HSD adjusted p-values.",
+        ))
+    vals = list(r.get("values") or [])
+    if vals:
+        fig = go.Figure()
+        for l, g in zip(lv, vals):
+            fig.add_trace(go.Box(y=g, name=str(l), boxmean="sd"))
+        fig.update_layout(template="plotly_dark", height=420,
+                          yaxis_title=str(params.get("dv") or "value"),
+                          title=f"Boxplots by {params.get('group') or 'group'}")
+        blocks.append(figure("Boxplots", fig))
+    steps = [
+        step(1, "State the hypotheses",
+             r"H_0: \mu_1 = \mu_2 = \cdots = \mu_k \quad H_1: \text{at least one mean differs}"),
+        step(2, "Group means",
+             subresult="; ".join(f"{lv[i]}: {means[i]:.3f}" for i in range(len(lv)))),
+        step(3, "Partition the sums of squares",
+             rf"SS_B = {_f(r.get('ss_b'))}, \quad SS_W = {_f(r.get('ss_w'))}, \quad SS_T = {_f(r.get('ss_t'))}"),
+        step(4, "Degrees of freedom",
+             rf"df_B = k - 1 = {r.get('df_b')}, \quad df_W = N - k = {r.get('df_w')}"),
+        step(5, "F-statistic", rf"F = \frac{{MS_B}}{{MS_W}} = {_f(r.get('f'))}"),
+        step(6, "p-value", format_p_value(p)),
+        step(7, "Decision",
+             subresult=(f"reject H₀ (p < {alpha})" if (p is not None and p < alpha)
+                        else f"fail to reject H₀ (p ≥ {alpha})")),
+        step(8, "Effect size (eta squared)", rf"\eta^2 = \frac{{SS_B}}{{SS_T}} = {_f(r.get('eta2'))}"),
+    ]
+    return result("one_way_anova", "One-way ANOVA", blocks, steps=steps)
+
+
+def _assemble_welch_anova(r: dict[str, Any], params: dict[str, Any]) -> dict:
+    alpha = float(params.get("alpha") or 0.05)
+    lv = list(r.get("levels") or [])
+    ns = list(r.get("n") or [])
+    means = list(r.get("means") or [])
+    sds = list(r.get("sds") or [])
+    vars_ = list(r.get("variances") or [])
+    rows = [[str(lv[i]), ns[i], means[i], sds[i], vars_[i] if i < len(vars_) else None]
+            for i in range(len(lv))]
+    blocks = [
+        table(
+            "Group Statistics",
+            [{"name": "Group", "type": "str"}, {"name": "n", "type": "int"},
+             {"name": "Mean", "type": "float", "format": ".3f"},
+             {"name": "SD", "type": "float", "format": ".3f"},
+             {"name": "Variance", "type": "float", "format": ".3f"}],
+            rows,
+        ),
+        table(
+            "Welch's ANOVA",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [["F (Welch)", _f(r.get("f"))], ["df1", str(r.get("df1"))],
+             ["df2", _f(r.get("df2"), 2)], ["p-value", format_p_value(r.get("p_value"))]],
+            footnote="Welch's ANOVA does not assume equal variances across groups (Welch, 1951).",
+        ),
+    ]
+    p = r.get("p_value")
+    blocks.append(success(f"Group means differ significantly (p < {alpha}).")
+                  if (p is not None and p < alpha)
+                  else info(f"No significant difference among group means (α = {alpha})."))
+    blocks.append(info(
+        "Follow up with 'Post-hoc Tests (Between Groups)' to locate which pairs "
+        "differ (Games-Howell is appropriate for unequal variances)."))
+    vals = list(r.get("values") or [])
+    if vals:
+        fig = go.Figure()
+        for l, g in zip(lv, vals):
+            fig.add_trace(go.Box(y=g, name=str(l), boxmean="sd"))
+        fig.update_layout(template="plotly_dark", height=420,
+                          yaxis_title=str(params.get("dv") or "value"),
+                          title=f"Boxplots by {params.get('group') or 'group'}")
+        blocks.append(figure("Boxplots", fig))
+    steps = [
+        step(1, "State the hypotheses",
+             r"H_0: \mu_1 = \cdots = \mu_k \quad H_1: \text{at least one mean differs}"),
+        step(2, "Welch F-statistic", rf"F = {_f(r.get('f'))}"),
+        step(3, "Degrees of freedom",
+             rf"df_1 = k - 1 = {r.get('df1')}, \quad df_2 = {_f(r.get('df2'), 2)}"),
+        step(4, "p-value", format_p_value(p)),
+        step(5, "Decision",
+             subresult=(f"reject H₀ (p < {alpha})" if (p is not None and p < alpha)
+                        else f"fail to reject H₀ (p ≥ {alpha})")),
+    ]
+    return result("welch_anova", "One-way Welch ANOVA", blocks, steps=steps)
+
+
+def _assemble_two_way(r: dict[str, Any], params: dict[str, Any]) -> dict:
+    alpha = float(params.get("alpha") or 0.05)
+    fa, fb = str(params.get("factor_a")), str(params.get("factor_b"))
+    cells = list(r.get("cells") or [])
+    a, b, ab = r.get("a") or {}, r.get("b") or {}, r.get("ab") or {}
+    blocks = [
+        table(
+            "Cell Statistics",
+            [{"name": "Cell", "type": "str"}, {"name": "n", "type": "int"},
+             {"name": "Mean", "type": "float", "format": ".3f"},
+             {"name": "SD", "type": "float", "format": ".3f"}],
+            [[c.get("label"), c.get("n"), c.get("mean"), c.get("sd")] for c in cells],
+        ),
+        table(
+            "Two-way ANOVA",
+            [{"name": "Effect", "type": "str"}, {"name": "F", "type": "float", "format": ".3f"},
+             {"name": "df", "type": "int"}, {"name": "p-value", "type": "str"},
+             {"name": "η²ₚ", "type": "float", "format": ".3f"},
+             {"name": "ω²ₚ", "type": "float", "format": ".3f"}],
+            [[fa, a.get("f"), a.get("df"), format_p_value(a.get("p")), a.get("eta_p"), a.get("omega_p")],
+             [fb, b.get("f"), b.get("df"), format_p_value(b.get("p")), b.get("eta_p"), b.get("omega_p")],
+             [f"{fa} × {fb}", ab.get("f"), ab.get("df"), format_p_value(ab.get("p")),
+              ab.get("eta_p"), ab.get("omega_p")]],
+            footnote="Type II sums of squares. η²ₚ = partial eta-squared, "
+                     "ω²ₚ = partial omega-squared (unbiased).",
+        ),
+    ]
+    sig = [name for name, rr in ((fa, a), (fb, b), (f"{fa} × {fb}", ab))
+           if rr.get("p") is not None and rr["p"] < alpha]
+    blocks.append(success(f"Significant effects (p < {alpha}): {', '.join(sig)}.")
+                  if sig else info(f"No significant main effects or interaction (α = {alpha})."))
+    if cells:
+        fig = go.Figure()
+        for c in cells:
+            fig.add_trace(go.Box(y=c.get("values"), name=str(c.get("label")), boxmean="sd"))
+        fig.update_layout(template="plotly_dark", height=450,
+                          yaxis_title=str(params.get("dv") or "value"),
+                          title=f"{fa} × {fb}")
+        blocks.append(figure("Boxplots by cell", fig))
+    steps = [
+        step(1, "State the hypotheses",
+             r"H_0: \text{no main effect of either factor and no interaction}"),
+        step(2, "Fit the Type II ANOVA model",
+             r"y_{ijk} = \mu + \alpha_i + \beta_j + (\alpha\beta)_{ij} + \varepsilon_{ijk}"),
+        step(3, "Effect tests", table={
+            "columns": ["Effect", "F", "df", "p-value"],
+            "data": [[fa, _f(a.get("f")), str(a.get("df")), _f(a.get("p"), 6)],
+                     [fb, _f(b.get("f")), str(b.get("df")), _f(b.get("p"), 6)],
+                     [f"{fa} × {fb}", _f(ab.get("f")), str(ab.get("df")), _f(ab.get("p"), 6)]],
+        }),
+        step(4, "Decision",
+             subresult=(f"significant: {', '.join(sig)}" if sig
+                        else f"no significant effects (α = {alpha})")),
+    ]
+    return result("two_way_anova", "Two-way ANOVA", blocks, steps=steps)
+
+
+def _assemble_ancova(r: dict[str, Any], params: dict[str, Any]) -> dict:
+    alpha = float(params.get("alpha") or 0.05)
+    cov_name = str(params.get("covariate"))
+    lv = list(r.get("levels") or [])
+    ns = list(r.get("n") or [])
+    means = list(r.get("means") or [])
+    adj = list(r.get("adj_means") or [])
+    blocks = [
+        table(
+            "Group Statistics",
+            [{"name": "Group", "type": "str"}, {"name": "n", "type": "int"},
+             {"name": "Mean", "type": "float", "format": ".3f"},
+             {"name": "Adjusted mean", "type": "float", "format": ".3f"}],
+            [[str(lv[i]), ns[i], means[i], adj[i]] for i in range(len(lv))],
+            footnote=f"Adjusted means evaluate each group at the grand-mean covariate "
+                     f"({_f(r.get('grand_cov'), 2)}).",
+        ),
+        table(
+            "ANCOVA",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [["F (group)", _f(r.get("f_group"))], ["df group", str(r.get("df_group"))],
+             ["df residual", str(r.get("df_resid"))],
+             ["p-value", format_p_value(r.get("p_value"))],
+             [f"Covariate β ({cov_name})", _f(r.get("beta_cov"))],
+             ["Partial η² (group)", _f(r.get("partial_eta"))]],
+            footnote="Type II sums of squares; group effect adjusted for the covariate.",
+        ),
+    ]
+    p = r.get("p_value")
+    blocks.append(success(f"Group effect is significant after adjusting for {cov_name} (p < {alpha}).")
+                  if (p is not None and p < alpha)
+                  else info(f"No significant group effect after adjusting for {cov_name} (α = {alpha})."))
+    covs = list(r.get("cov") or [])
+    ys = list(r.get("y") or [])
+    gs = list(r.get("g") or [])
+    if covs and ys and gs:
+        colors = ["#4C78A8", "#E45756", "#54A24B", "#F58518", "#B279A2", "#72B7B2"]
+        fig = go.Figure()
+        for i, l in enumerate(lv):
+            xs = [covs[k] for k in range(len(covs)) if gs[k] == str(l)]
+            yv = [ys[k] for k in range(len(ys)) if gs[k] == str(l)]
+            c = colors[i % len(colors)]
+            if xs:
+                fig.add_trace(go.Scatter(x=xs, y=yv, mode="markers", name=str(l),
+                                         marker=dict(color=c, size=7, opacity=0.7)))
+                slope, intercept = np.polyfit(xs, yv, 1)
+                x_line = np.linspace(min(covs), max(covs), 100)
+                fig.add_trace(go.Scatter(x=list(x_line), y=list(intercept + slope * x_line),
+                                         mode="lines", showlegend=False,
+                                         line=dict(color=c, width=2, dash="dash")))
+        fig.update_layout(template="plotly_dark", height=440, xaxis_title=cov_name,
+                          yaxis_title=str(params.get("dv") or "value"),
+                          title=f"{params.get('dv')} vs {cov_name} by {params.get('group')}")
+        blocks.append(figure("Scatter with fitted lines", fig))
+    steps = [
+        step(1, "State the hypotheses",
+             rf"H_0: \text{{no group effect after adjustment}} \quad H_1: \text{{adjusted means differ}}"),
+        step(2, "Fit the ANCOVA model",
+             r"y_{ij} = \mu + \alpha_i + \beta\,(x_{ij} - \bar{x}) + \varepsilon_{ij}"),
+        step(3, "Covariate slope and grand mean",
+             rf"\hat{{\beta}} = {_f(r.get('beta_cov'))}, \quad \bar{{x}} = {_f(r.get('grand_cov'))}"),
+        step(4, "Sums of squares and F",
+             rf"SS_{{{params.get('group')}}} = {_f(r.get('ss_group'))}, \quad SS_{{resid}} = {_f(r.get('ss_resid'))}, \quad F = {_f(r.get('f_group'))}"),
+        step(5, "Degrees of freedom",
+             rf"df_{{group}} = {r.get('df_group')}, \quad df_{{resid}} = {r.get('df_resid')}"),
+        step(6, "p-value", format_p_value(p)),
+        step(7, "Effect size (partial η²)", rf"\eta_p^2 = {_f(r.get('partial_eta'))}"),
+        step(8, "Decision",
+             subresult=(f"reject H₀ (p < {alpha})" if (p is not None and p < alpha)
+                        else f"fail to reject H₀ (p ≥ {alpha})")),
+    ]
+    return result("ancova", "ANCOVA", blocks, steps=steps)
+
+
+def _assemble_rm_anova(r: dict[str, Any], params: dict[str, Any]) -> dict:
+    alpha = float(params.get("alpha") or 0.05)
+    vars_ = list(r.get("variables") or [])
+    means = list(r.get("means") or [])
+    sds = list(r.get("sds") or [])
+    blocks = [
+        table(
+            "Condition Statistics",
+            [{"name": "Condition", "type": "str"},
+             {"name": "Mean", "type": "float", "format": ".3f"},
+             {"name": "SD", "type": "float", "format": ".3f"}],
+            [[vars_[i], means[i], sds[i]] for i in range(len(vars_))],
+        ),
+        table(
+            "Repeated Measures ANOVA",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [["F", _f(r.get("f"))], ["df", f"{r.get('df_num')}, {r.get('df_den')}"],
+             ["p-value", format_p_value(r.get("p_value"))],
+             ["Partial η²", _f(r.get("partial_eta"))]],
+            footnote=f"n = {r.get('n')} subjects × {r.get('k')} conditions. "
+                     "Univariate approach; no Greenhouse-Geisser correction is applied.",
+        ),
+    ]
+    p = r.get("p_value")
+    blocks.append(success(f"Conditions differ significantly (p < {alpha}).")
+                  if (p is not None and p < alpha)
+                  else info(f"No significant difference among conditions (α = {alpha})."))
+    blocks.append(info(
+        "Follow up with 'Post-hoc Tests (Repeated Measures)' to locate which "
+        "conditions differ."))
+    traj = list(r.get("trajectories") or [])
+    if traj:
+        fig = go.Figure()
+        n_traces = min(len(traj), 120)
+        for i in range(n_traces):
+            fig.add_trace(go.Scatter(x=vars_, y=traj[i], mode="lines+markers",
+                                     showlegend=False,
+                                     line=dict(color="rgba(150,150,150,0.3)", width=1),
+                                     marker=dict(size=3)))
+        fig.add_trace(go.Scatter(x=vars_, y=means, mode="lines+markers", name="Mean trend",
+                                 line=dict(color="#E45756", width=3),
+                                 marker=dict(color="#E45756", size=10)))
+        title = f"Subject trajectories (n={r.get('n')})" + (
+            f" — first {n_traces} shown" if len(traj) > n_traces else "")
+        fig.update_layout(template="plotly_dark", height=440, title=title)
+        blocks.append(figure("Profile plot", fig))
+    steps = [
+        step(1, "State the hypotheses",
+             r"H_0: \mu_1 = \cdots = \mu_k \quad H_1: \text{at least one condition mean differs}"),
+        step(2, "Partition the sums of squares",
+             rf"SS_{{time}} = {_f(r.get('ss_time'))}, \quad SS_{{subject}} = {_f(r.get('ss_subject'))}, \quad SS_{{error}} = {_f(r.get('ss_error'))}"),
+        step(3, "Degrees of freedom",
+             rf"df_{{time}} = k - 1 = {r.get('df_num')}, \quad df_{{error}} = (n-1)(k-1) = {r.get('df_den')}"),
+        step(4, "Mean squares and F",
+             rf"MS_{{time}} = {_f(r.get('ms_time'))}, \quad MS_{{error}} = {_f(r.get('ms_error'))}, \quad F = {_f(r.get('f'))}"),
+        step(5, "p-value", format_p_value(p)),
+        step(6, "Decision",
+             subresult=(f"reject H₀ (p < {alpha})" if (p is not None and p < alpha)
+                        else f"fail to reject H₀ (p ≥ {alpha})")),
+        step(7, "Effect size (partial η²)", rf"\eta_p^2 = {_f(r.get('partial_eta'))}"),
+    ]
+    return result("repeated_measures_anova", "Repeated Measures ANOVA", blocks, steps=steps)
+
+
+MIGRATIONS: dict[str, dict[str, Any]] = {
+    "independent_ttest": {
+        "action": "ttest_independent",
+        "roles": ["dv", "group"],
+        "options": ["group1", "group2", "alpha", "tails"],
+        "builder": lambda action, r, params: _assemble_independent_ttest(r, params),
+    },
+    "welch_ttest": {
+        "action": "ttest_welch",
+        "roles": ["dv", "group"],
+        "options": ["group1", "group2", "alpha", "tails"],
+        "builder": lambda action, r, params: _assemble_welch(r, params),
+    },
+    "one_sample_ttest": {
+        "action": "ttest_one_sample",
+        "roles": ["dv"],
+        "options": ["mu", "alpha", "tails"],
+        "builder": lambda action, r, params: _assemble_one_sample(r, params),
+    },
+    "paired_ttest": {
+        "action": "ttest_paired",
+        "roles": ["dv1", "dv2"],
+        "options": ["alpha", "tails"],
+        "builder": lambda action, r, params: _assemble_paired(r, params),
+    },
+    "f_test_variances": {
+        "action": "ftest_variances",
+        "roles": ["dv", "group"],
+        "options": ["group1", "group2", "alpha"],
+        "builder": lambda action, r, params: _assemble_ftest(r, params),
+    },
+    "one_sample_z_test": {
+        "action": "ztest_one_sample",
+        "roles": ["dv"],
+        "options": ["mu", "sigma", "alpha", "tails"],
+        "builder": lambda action, r, params: _assemble_ztest(r, params),
+    },
+    "one_way_anova": {
+        "action": "anova_one_way",
+        "roles": ["dv", "group"],
+        "options": ["alpha"],
+        "builder": lambda action, r, params: _assemble_anova_one_way(r, params),
+    },
+    "welch_anova": {
+        "action": "welch_anova",
+        "roles": ["dv", "group"],
+        "options": ["alpha"],
+        "builder": lambda action, r, params: _assemble_welch_anova(r, params),
+    },
+    "two_way_anova": {
+        "action": "anova_two_way",
+        "roles": ["dv", "factor_a", "factor_b"],
+        "options": ["alpha"],
+        "builder": lambda action, r, params: _assemble_two_way(r, params),
+    },
+    "ancova": {
+        "action": "ancova",
+        "roles": ["dv", "group", "covariate"],
+        "options": ["alpha"],
+        "builder": lambda action, r, params: _assemble_ancova(r, params),
+    },
+    "repeated_measures_anova": {
+        "action": "repeated_measures_anova",
+        "roles": [],
+        "multi": ["variables"],
+        "options": ["alpha"],
+        "builder": lambda action, r, params: _assemble_rm_anova(r, params),
+    },
+}
