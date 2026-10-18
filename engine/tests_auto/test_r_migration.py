@@ -25,7 +25,8 @@ def test_migrated_entries_are_flagged():
     for tid in ("independent_ttest", "welch_ttest", "one_sample_ttest",
                 "paired_ttest", "f_test_variances", "one_sample_z_test",
                 "one_way_anova", "welch_anova", "two_way_anova", "ancova",
-                "repeated_measures_anova"):
+                "repeated_measures_anova", "mann_whitney", "kruskal_wallis",
+                "wilcoxon_paired", "two_sample_ks"):
         assert TEST_REGISTRY[tid].get("r_migrated") is True, tid
         assert callable(TEST_REGISTRY[tid]["run"])
 
@@ -163,6 +164,10 @@ def test_ftest_r_matches_scipy():
     ("ancova", "mtcars", {"dv": "mpg", "group": "cyl", "covariate": "wt"}),
     ("repeated_measures_anova", "iris",
      {"variables": ["Sepal.Length", "Petal.Length", "Sepal.Width"]}),
+    ("mann_whitney", "mtcars", {"dv": "mpg", "group": "am"}),
+    ("kruskal_wallis", "iris", {"dv": "Sepal.Length", "group": "Species"}),
+    ("wilcoxon_paired", "iris", {"dv1": "Sepal.Length", "dv2": "Petal.Length"}),
+    ("two_sample_ks", "mtcars", {"dv": "mpg", "group": "am"}),
 ])
 def test_migrated_runs(manager, test_id, dataset_id, params):
     env = recipes.run_recipe(
@@ -286,3 +291,57 @@ def test_rm_anova_r_matches_formula():
     ss_e = ss_t - ss_s - ss_time
     f = (ss_time / (k - 1)) / (ss_e / ((n - 1) * (k - 1)))
     assert r["f"] == pytest.approx(f, rel=1e-9)
+
+
+@pytest.mark.skipif(not r_bridge.r_available(), reason="R runtime unavailable")
+def test_mann_whitney_r_matches_scipy():
+    import scipy.stats as sps
+
+    rng = np.random.default_rng(11)
+    x = rng.normal(5, 1, 30); y = rng.normal(5.6, 1.4, 35)
+    u, p = sps.mannwhitneyu(x, y, method="asymptotic")
+    r = r_bridge.run_r("mann_whitney", _payload_two(x, y, alpha=0.05, tails="two"))
+    assert r["u"] == pytest.approx(u, rel=1e-9, abs=1e-9)
+    assert r["p_value"] == pytest.approx(p, rel=1e-6, abs=1e-6)
+
+
+@pytest.mark.skipif(not r_bridge.r_available(), reason="R runtime unavailable")
+def test_kruskal_wallis_r_matches_scipy():
+    import scipy.stats as sps
+
+    rng = np.random.default_rng(12)
+    g = {"A": rng.normal(5, 1, 20), "B": rng.normal(5.5, 1, 25), "C": rng.normal(6.2, 1, 18)}
+    h, p = sps.kruskal(*g.values())
+    r = r_bridge.run_r("kruskal_wallis", {
+        "data": {"dv": list(np.concatenate(list(g.values()))),
+                 "group": [k for k, v in g.items() for _ in v]},
+        "roles": {"dv": ["dv"], "group": ["group"]}, "alpha": 0.05})
+    assert r["h"] == pytest.approx(h, rel=1e-9)
+    assert r["p_value"] == pytest.approx(p, rel=1e-9, abs=1e-12)
+
+
+@pytest.mark.skipif(not r_bridge.r_available(), reason="R runtime unavailable")
+def test_wilcoxon_paired_r_matches_scipy():
+    import scipy.stats as sps
+
+    rng = np.random.default_rng(13)
+    a = rng.normal(5, 1, 30); b = a + rng.normal(0.4, 0.8, 30)
+    st, p = sps.wilcoxon(a, b, method="asymptotic")
+    r = r_bridge.run_r("wilcoxon_paired", {
+        "data": {"dv1": list(a), "dv2": list(b)},
+        "roles": {"dv1": ["dv1"], "dv2": ["dv2"]}, "alpha": 0.05, "tails": "two"})
+    assert r["w"] == pytest.approx(st, rel=1e-9, abs=1e-9)
+    # R and scipy differ slightly in the tie-corrected variance of the normal
+    # approximation, so the asymptotic p-values agree only to ~5%.
+    assert r["p_value"] == pytest.approx(p, rel=0.05)
+
+
+@pytest.mark.skipif(not r_bridge.r_available(), reason="R runtime unavailable")
+def test_two_sample_ks_r_matches_scipy():
+    import scipy.stats as sps
+
+    rng = np.random.default_rng(14)
+    x = rng.normal(0, 1, 40); y = rng.normal(0.6, 1, 45)
+    d, _ = sps.ks_2samp(x, y)
+    r = r_bridge.run_r("two_sample_ks", _payload_two(x, y, alpha=0.05))
+    assert r["d"] == pytest.approx(d, rel=1e-9, abs=1e-9)

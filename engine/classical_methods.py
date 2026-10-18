@@ -773,6 +773,227 @@ def _assemble_rm_anova(r: dict[str, Any], params: dict[str, Any]) -> dict:
     return result("repeated_measures_anova", "Repeated Measures ANOVA", blocks, steps=steps)
 
 
+def _assemble_mann_whitney(r: dict[str, Any], params: dict[str, Any]) -> dict:
+    alpha = float(params.get("alpha") or 0.05)
+    g1, g2 = str(r.get("group1")), str(r.get("group2"))
+    blocks = [
+        table(
+            "Group Statistics",
+            [{"name": "Group", "type": "str"}, {"name": "n", "type": "int"},
+             {"name": "Median", "type": "float", "format": ".3f"},
+             {"name": "Mean rank", "type": "float", "format": ".2f"}],
+            [[g1, r.get("n1"), r.get("median1"), r.get("mean_rank1")],
+             [g2, r.get("n2"), r.get("median2"), r.get("mean_rank2")]],
+        ),
+        table(
+            "Mann-Whitney U Test",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [["U", _f(r.get("u"))], ["p-value", format_p_value(r.get("p_value"))],
+             ["Rank-biserial r", _f(r.get("rank_biserial"), 3)]],
+            footnote="Rank-biserial r: effect size (0 = no effect, ±1 = complete separation).",
+        ),
+    ]
+    p = r.get("p_value")
+    blocks.append(success(f"Distributions differ significantly (p < {alpha}).")
+                  if (p is not None and p < alpha)
+                  else info(f"No significant difference between distributions (α = {alpha})."))
+    v1, v2 = list(r.get("values1") or []), list(r.get("values2") or [])
+    if v1 and v2:
+        fig = go.Figure()
+        fig.add_trace(go.Box(y=v1, name=g1, boxmean=False))
+        fig.add_trace(go.Box(y=v2, name=g2, boxmean=False))
+        fig.update_layout(template="plotly_dark", height=400,
+                          yaxis_title=str(params.get("dv") or "value"),
+                          title=f"Boxplots: {g1} vs {g2}")
+        blocks.append(figure("Boxplots", fig))
+    steps = [
+        step(1, "State the hypotheses",
+             r"H_0: \text{the two distributions are identical} \quad H_1: \text{they differ}"),
+        step(2, "Mean ranks",
+             subresult=f"{g1}: {_f(r.get('mean_rank1'), 2)}; {g2}: {_f(r.get('mean_rank2'), 2)}"),
+        step(3, "Mann-Whitney U statistic",
+             rf"U = {_f(r.get('u'))} \quad (n_1 = {r.get('n1')}, n_2 = {r.get('n2')})"),
+        step(4, "p-value", format_p_value(p)),
+        step(5, "Decision",
+             subresult=(f"reject H₀ (p < {alpha})" if (p is not None and p < alpha)
+                        else f"fail to reject H₀ (p ≥ {alpha})")),
+        step(6, "Effect size (rank-biserial r)", rf"r_{{rb}} = {_f(r.get('rank_biserial'))}"),
+    ]
+    return result("mann_whitney", "Mann-Whitney U Test", blocks, steps=steps)
+
+
+def _assemble_kruskal(r: dict[str, Any], params: dict[str, Any]) -> dict:
+    alpha = float(params.get("alpha") or 0.05)
+    lv = list(r.get("levels") or [])
+    ns = list(r.get("n") or [])
+    meds = list(r.get("medians") or [])
+    mr = list(r.get("mean_ranks") or [])
+    blocks = [
+        table(
+            "Group Statistics",
+            [{"name": "Group", "type": "str"}, {"name": "n", "type": "int"},
+             {"name": "Median", "type": "float", "format": ".3f"},
+             {"name": "Mean rank", "type": "float", "format": ".2f"}],
+            [[str(lv[i]), ns[i], meds[i], mr[i]] for i in range(len(lv))],
+        ),
+        table(
+            "Kruskal-Wallis Test",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [["H", _f(r.get("h"))], ["df", str(r.get("df"))],
+             ["p-value", format_p_value(r.get("p_value"))],
+             ["Epsilon-squared (ε²)", _f(r.get("eta2"), 3)]],
+        ),
+    ]
+    p = r.get("p_value")
+    blocks.append(success(f"Distributions differ significantly among groups (p < {alpha}).")
+                  if (p is not None and p < alpha)
+                  else info(f"No significant difference among groups (α = {alpha})."))
+    pairs = list(r.get("pairs") or [])
+    if pairs:
+        blocks.append(table(
+            "Post-hoc pairwise comparisons (Bonferroni)",
+            [{"name": "Comparison", "type": "str"}, {"name": "U", "type": "str"},
+             {"name": "p adj.", "type": "str"}],
+            [[pr.get("pair"), _f(pr.get("u"), 2), format_p_value(pr.get("p_adj"))] for pr in pairs],
+            footnote="Pairwise Mann-Whitney U with Bonferroni-adjusted p-values.",
+        ))
+    vals = list(r.get("values") or [])
+    if vals:
+        fig = go.Figure()
+        for l, g in zip(lv, vals):
+            fig.add_trace(go.Box(y=g, name=str(l), boxmean=False))
+        fig.update_layout(template="plotly_dark", height=420,
+                          yaxis_title=str(params.get("dv") or "value"),
+                          title=f"Boxplots by {params.get('group') or 'group'}")
+        blocks.append(figure("Boxplots", fig))
+    steps = [
+        step(1, "State the hypotheses",
+             r"H_0: \text{the group distributions are identical} \quad H_1: \text{at least one differs}"),
+        step(2, "Mean ranks",
+             subresult="; ".join(f"{lv[i]}: {mr[i]:.2f}" for i in range(len(lv)))),
+        step(3, "Kruskal-Wallis statistic", rf"H = {_f(r.get('h'))}"),
+        step(4, "Degrees of freedom", rf"df = k - 1 = {r.get('df')}"),
+        step(5, "p-value", format_p_value(p)),
+        step(6, "Decision",
+             subresult=(f"reject H₀ (p < {alpha})" if (p is not None and p < alpha)
+                        else f"fail to reject H₀ (p ≥ {alpha})")),
+        step(7, "Effect size (epsilon squared)", rf"\varepsilon^2 = {_f(r.get('eta2'))}"),
+    ]
+    return result("kruskal_wallis", "Kruskal-Wallis Test", blocks, steps=steps)
+
+
+def _assemble_wilcoxon_paired(r: dict[str, Any], params: dict[str, Any]) -> dict:
+    alpha = float(params.get("alpha") or 0.05)
+    dv1, dv2 = str(params.get("dv1")), str(params.get("dv2"))
+    blocks = [
+        table(
+            "Paired Samples Statistics",
+            [{"name": "Measure", "type": "str"}, {"name": "n", "type": "int"},
+             {"name": "Median", "type": "float", "format": ".3f"},
+             {"name": "Mean", "type": "float", "format": ".3f"}],
+            [[dv1, r.get("n"), r.get("median1"), r.get("mean1")],
+             [dv2, r.get("n"), r.get("median2"), r.get("mean2")],
+             ["Difference", r.get("n"), r.get("median_diff"), r.get("mean_diff")]],
+        ),
+        table(
+            "Wilcoxon Signed-Rank Test (paired)",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [["W", _f(r.get("w"))], ["z (approx.)", _f(r.get("z"), 3)],
+             ["p-value", format_p_value(r.get("p_value"))],
+             ["Effect size r", _f(r.get("r"), 3)]],
+            footnote="Effect size r = |z| / √n (approximation).",
+        ),
+    ]
+    p = r.get("p_value")
+    blocks.append(success(f"Medians differ significantly (p < {alpha}).")
+                  if (p is not None and p < alpha)
+                  else info(f"No significant difference between medians (α = {alpha})."))
+    v1, v2 = list(r.get("values1") or []), list(r.get("values2") or [])
+    if v1 and v2:
+        n = len(v1)
+        n_traces = min(n, 120)
+        fig = go.Figure()
+        for i in range(n_traces):
+            fig.add_trace(go.Scatter(x=[dv1, dv2], y=[v1[i], v2[i]], mode="lines+markers",
+                                     showlegend=False,
+                                     line=dict(color="rgba(150,150,150,0.3)", width=1),
+                                     marker=dict(size=3)))
+        fig.add_trace(go.Scatter(x=[dv1, dv2], y=[r.get("median1"), r.get("median2")],
+                                 mode="lines+markers", name="Median change",
+                                 line=dict(color="#E45756", width=3),
+                                 marker=dict(color="#E45756", size=10)))
+        title = f"Individual changes ({n} subjects)" + (
+            f" — first {n_traces} shown" if n > n_traces else "")
+        fig.update_layout(template="plotly_dark", height=440, title=title)
+        blocks.append(figure("Profile plot", fig))
+    steps = [
+        step(1, "State the hypotheses",
+             r"H_0: \text{the median pair difference is } 0 \quad H_1: \text{it is not } 0"),
+        step(2, "Paired differences",
+             subresult=f"n = {r.get('n')}; median diff = {_f(r.get('median_diff'))}; "
+                       f"mean diff = {_f(r.get('mean_diff'))}"),
+        step(3, "Wilcoxon signed-rank statistic", rf"W = {_f(r.get('w'))}"),
+        step(4, "Normal approximation", rf"z = {_f(r.get('z'))}"),
+        step(5, "p-value", format_p_value(p)),
+        step(6, "Decision",
+             subresult=(f"reject H₀ (p < {alpha})" if (p is not None and p < alpha)
+                        else f"fail to reject H₀ (p ≥ {alpha})")),
+        step(7, "Effect size (r)", rf"r = \frac{{|z|}}{{\sqrt{{n}}}} = {_f(r.get('r'))}"),
+    ]
+    return result("wilcoxon_paired", "Wilcoxon Signed-Rank Test (paired)", blocks, steps=steps)
+
+
+def _assemble_ks(r: dict[str, Any], params: dict[str, Any]) -> dict:
+    alpha = float(params.get("alpha") or 0.05)
+    g1, g2 = str(r.get("group1")), str(r.get("group2"))
+    blocks = [
+        table(
+            "Two-Sample Kolmogorov-Smirnov Test",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [["D", _f(r.get("d"))], ["p-value", format_p_value(r.get("p_value"))],
+             [f"n ({g1})", str(r.get("n1"))], [f"n ({g2})", str(r.get("n2"))]],
+            footnote="H₀: both samples come from the same continuous distribution.",
+        ),
+    ]
+    p = r.get("p_value")
+    blocks.append(success(f"Distributions differ significantly (p < {alpha}).")
+                  if (p is not None and p < alpha)
+                  else info(f"No significant distributional difference (α = {alpha})."))
+    v1, v2 = list(r.get("values1") or []), list(r.get("values2") or [])
+    if v1 and v2:
+        lo, hi = min(min(v1), min(v2)), max(max(v1), max(v2))
+        x_grid = np.linspace(lo, hi, 200)
+        s1 = np.sort(v1); s2 = np.sort(v2)
+        fig = go.Figure()
+        fig.add_trace(go.Histogram(x=v1, name=g1, opacity=0.6, histnorm="probability density",
+                                   marker_color="#4C78A8"))
+        fig.add_trace(go.Histogram(x=v2, name=g2, opacity=0.6, histnorm="probability density",
+                                   marker_color="#F58518"))
+        fig.add_trace(go.Scatter(x=list(x_grid), y=list(np.searchsorted(s1, x_grid, side="right") / len(s1)),
+                                 mode="lines", name=f"{g1} ECDF",
+                                 line=dict(color="#4C78A8", dash="dot")))
+        fig.add_trace(go.Scatter(x=list(x_grid), y=list(np.searchsorted(s2, x_grid, side="right") / len(s2)),
+                                 mode="lines", name=f"{g2} ECDF",
+                                 line=dict(color="#F58518", dash="dot")))
+        fig.update_layout(template="plotly_dark", height=440,
+                          xaxis_title=str(params.get("dv") or "value"),
+                          title="Histograms with empirical CDF overlay")
+        blocks.append(figure("Distribution comparison", fig))
+    steps = [
+        step(1, "State the hypotheses",
+             r"H_0: F_1(x) = F_2(x)\ \forall x \quad H_1: F_1 \neq F_2"),
+        step(2, "Empirical CDFs",
+             subresult=f"n ({g1}) = {r.get('n1')}; n ({g2}) = {r.get('n2')}"),
+        step(3, "Kolmogorov-Smirnov statistic",
+             rf"D = \sup_x |F_1(x) - F_2(x)| = {_f(r.get('d'))}"),
+        step(4, "p-value", format_p_value(p)),
+        step(5, "Decision",
+             subresult=(f"reject H₀ (p < {alpha})" if (p is not None and p < alpha)
+                        else f"fail to reject H₀ (p ≥ {alpha})")),
+    ]
+    return result("two_sample_ks", "Two-Sample Kolmogorov-Smirnov Test", blocks, steps=steps)
+
+
 MIGRATIONS: dict[str, dict[str, Any]] = {
     "independent_ttest": {
         "action": "ttest_independent",
@@ -840,5 +1061,29 @@ MIGRATIONS: dict[str, dict[str, Any]] = {
         "multi": ["variables"],
         "options": ["alpha"],
         "builder": lambda action, r, params: _assemble_rm_anova(r, params),
+    },
+    "mann_whitney": {
+        "action": "mann_whitney",
+        "roles": ["dv", "group"],
+        "options": ["group1", "group2", "alpha", "tails"],
+        "builder": lambda action, r, params: _assemble_mann_whitney(r, params),
+    },
+    "kruskal_wallis": {
+        "action": "kruskal_wallis",
+        "roles": ["dv", "group"],
+        "options": ["alpha"],
+        "builder": lambda action, r, params: _assemble_kruskal(r, params),
+    },
+    "wilcoxon_paired": {
+        "action": "wilcoxon_paired",
+        "roles": ["dv1", "dv2"],
+        "options": ["alpha", "tails"],
+        "builder": lambda action, r, params: _assemble_wilcoxon_paired(r, params),
+    },
+    "two_sample_ks": {
+        "action": "two_sample_ks",
+        "roles": ["dv", "group"],
+        "options": ["group1", "group2", "alpha"],
+        "builder": lambda action, r, params: _assemble_ks(r, params),
     },
 }

@@ -44,16 +44,18 @@ then confirm the contract and summary-input support are preserved.
 | `two_way_anova` | `anova_two_way` | `car::Anova` (Type II) | ✅ |
 | `ancova` | `ancova` | `car::Anova` (Type II) | ✅ |
 | `repeated_measures_anova` | `repeated_measures_anova` | classical SS decomposition | ✅ |
+| `mann_whitney` | `mann_whitney` | `stats::wilcox.test` | ✅ |
+| `kruskal_wallis` | `kruskal_wallis` | `stats::kruskal.test` | ✅ |
+| `wilcoxon_paired` | `wilcoxon_paired` | `stats::wilcox.test` (paired) | ✅ |
+| `two_sample_ks` | `two_sample_ks` | `stats::ks.test` | ✅ |
 
 ## Plan (in order)
 
-1. **t-test family** — ✅ done (`independent_ttest`, `welch_ttest`,
-   `one_sample_ttest`, `paired_ttest`, `f_test_variances`, `one_sample_z_test`).
-2. **ANOVA family** — ✅ `one_way_anova`, `welch_anova`, `two_way_anova`,
-   `ancova`, `repeated_measures_anova`.
-3. **Classical nonparametrics** — next `mann_whitney`, `wilcoxon_paired`,
-   `kruskal_wallis`, `friedman`, `moods_median`, `two_sample_ks` (`stats::wilcox.test`
-   / `kruskal.test` / `friedman.test`).
+1. **t-test family** — ✅ done.
+2. **ANOVA family** — ✅ done.
+3. **Classical nonparametrics** — ◐ `mann_whitney`, `kruskal_wallis`,
+   `wilcoxon_paired`, `two_sample_ks` done; next `one_sample_wilcoxon`,
+   `sign_test_one_sample/paired`, `friedman`, `moods_median`, `brunner_munzel`.
 4. **Categorical** — `chi_square_*`, `mcnemar_test`, `fisher_exact_test`,
    `cmh_test`, `two_sample_proportion`, `g_test_gof`.
 5. **Correlation & regression** — `pearson/spearman/kendall`, then the GLM
