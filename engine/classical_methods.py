@@ -994,6 +994,364 @@ def _assemble_ks(r: dict[str, Any], params: dict[str, Any]) -> dict:
     return result("two_sample_ks", "Two-Sample Kolmogorov-Smirnov Test", blocks, steps=steps)
 
 
+def _assemble_one_sample_wilcoxon(r: dict[str, Any], params: dict[str, Any]) -> dict:
+    alpha = float(params.get("alpha") or 0.05)
+    mu = r.get("mu", 0)
+    blocks = [
+        table(
+            "One-Sample Statistics",
+            [{"name": "Statistic", "type": "str"}, {"name": "Value", "type": "str"}],
+            [["n", str(r.get("n"))], ["Median", _f(r.get("median"))],
+             ["Test value (μ₀)", f"{mu:g}"]],
+        ),
+        table(
+            "Wilcoxon Signed-Rank Test (one-sample)",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [["W", _f(r.get("w"))], ["p-value", format_p_value(r.get("p_value"))],
+             ["Effect size r", _f(r.get("r"), 3)]],
+            footnote="Effect size r = |z| / √n (approximation).",
+        ),
+    ]
+    p = r.get("p_value")
+    blocks.append(success(f"Median differs significantly from {mu:g} (p < {alpha}).")
+                  if (p is not None and p < alpha)
+                  else info(f"No significant difference from {mu:g} (α = {alpha})."))
+    vals = list(r.get("values") or [])
+    if vals:
+        fig = go.Figure()
+        fig.add_trace(go.Histogram(x=vals, nbinsx=20, marker_color="#4C78A8", opacity=0.8))
+        fig.add_vline(x=mu, line_dash="dash", line_color="#E45756", annotation_text=f"μ₀ = {mu:g}")
+        fig.update_layout(template="plotly_dark", height=380,
+                          xaxis_title=str(params.get("dv") or "value"),
+                          title=f"Distribution of {params.get('dv') or 'value'}")
+        blocks.append(figure("Histogram", fig))
+    steps = [
+        step(1, "State the hypotheses",
+             rf"H_0: \text{{median}} = {mu:g} \quad H_1: \text{{median}} \neq {mu:g}"),
+        step(2, "Differences from the test value",
+             subresult=f"n = {r.get('n')}; median = {_f(r.get('median'))}; test value = {mu:g}"),
+        step(3, "Wilcoxon signed-rank statistic", rf"W = {_f(r.get('w'))}"),
+        step(4, "Normal approximation", rf"z = {_f(r.get('z'))}"),
+        step(5, "p-value", format_p_value(p)),
+        step(6, "Decision",
+             subresult=(f"reject H₀ (p < {alpha})" if (p is not None and p < alpha)
+                        else f"fail to reject H₀ (p ≥ {alpha})")),
+        step(7, "Effect size (r)", rf"r = \frac{{|z|}}{{\sqrt{{n}}}} = {_f(r.get('r'))}"),
+    ]
+    return result("one_sample_wilcoxon", "One-sample Wilcoxon Signed-Rank Test", blocks, steps=steps)
+
+
+def _assemble_sign_one(r: dict[str, Any], params: dict[str, Any]) -> dict:
+    alpha = float(params.get("alpha") or 0.05)
+    theta = r.get("theta", 0)
+    n_total = r.get("n_total") or 0
+    blocks = [
+        table(
+            "One-Sample Statistics",
+            [{"name": "Statistic", "type": "str"}, {"name": "Value", "type": "str"}],
+            [["Sample median", _f(r.get("median"), 3)],
+             ["Hypothesized median (θ₀)", f"{theta:g}"],
+             ["n (non-zero differences)", str(n_total)],
+             ["Positive differences", str(r.get("n_pos"))],
+             ["Negative differences", str(r.get("n_neg"))]],
+        ),
+        table(
+            "Sign Test (one-sample)",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [["p-value (exact binomial)", format_p_value(r.get("p_value"))],
+             ["Proportion positive", _f(r.get("prop_pos"), 3)]],
+            footnote="Two-sided exact binomial test on the sign counts (ties are dropped).",
+        ),
+    ]
+    p = r.get("p_value")
+    blocks.append(success(f"Median differs significantly from {theta:g} (p < {alpha}).")
+                  if (p is not None and p < alpha)
+                  else info(f"No significant difference from {theta:g} (α = {alpha})."))
+    vals = list(r.get("values") or [])
+    if vals:
+        fig = go.Figure()
+        fig.add_trace(go.Box(y=vals, name="Sample", boxmean="sd", marker_color="#4C78A8"))
+        fig.add_hline(y=theta, line_dash="dash", line_color="#E45756", annotation_text=f"θ₀ = {theta:g}")
+        fig.update_layout(template="plotly_dark", height=380,
+                          yaxis_title=str(params.get("dv") or "value"),
+                          title=f"Distribution of {params.get('dv') or 'value'}")
+        blocks.append(figure("Boxplot", fig))
+    steps = [
+        step(1, "State the hypotheses",
+             rf"H_0: \text{{median}} = {theta:g} \quad H_1: \text{{median}} \neq {theta:g}"),
+        step(2, "Signs of the differences",
+             subresult=f"n_+ = {r.get('n_pos')}; n_- = {r.get('n_neg')}; non-zero n = {n_total}"),
+        step(3, "Test statistic",
+             rf"k = \max(n_+, n_-) = {max(r.get('n_pos') or 0, r.get('n_neg') or 0)}"),
+        step(4, "Exact p-value", format_p_value(p)),
+        step(5, "Decision",
+             subresult=(f"reject H₀ (p < {alpha})" if (p is not None and p < alpha)
+                        else f"fail to reject H₀ (p ≥ {alpha})")),
+    ]
+    return result("sign_test_one_sample", "Sign Test (One-sample)", blocks, steps=steps)
+
+
+def _assemble_sign_paired(r: dict[str, Any], params: dict[str, Any]) -> dict:
+    alpha = float(params.get("alpha") or 0.05)
+    dv1, dv2 = str(params.get("dv1")), str(params.get("dv2"))
+    blocks = [
+        table(
+            "Sign Test (paired)",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [["Median difference", _f(r.get("median_diff"), 3)],
+             ["n (non-zero differences)", str(r.get("n_total"))],
+             [f"Increases ({dv2} > {dv1})", str(r.get("n_pos"))],
+             [f"Decreases ({dv2} < {dv1})", str(r.get("n_neg"))],
+             ["p-value (exact binomial)", format_p_value(r.get("p_value"))]],
+            footnote="Two-sided exact binomial test on paired difference signs (ties are dropped).",
+        ),
+    ]
+    p = r.get("p_value")
+    blocks.append(success(f"Paired values differ significantly (p < {alpha}).")
+                  if (p is not None and p < alpha)
+                  else info(f"No significant paired difference (α = {alpha})."))
+    diffs = list(r.get("diffs") or [])
+    if diffs:
+        fig = go.Figure()
+        fig.add_trace(go.Box(y=diffs, name="Differences", boxmean="sd", marker_color="#4C78A8"))
+        fig.add_hline(y=0, line_dash="dash", line_color="#E45756", annotation_text="No difference")
+        fig.update_layout(template="plotly_dark", height=380,
+                          title=f"Paired differences ({dv2} − {dv1})")
+        blocks.append(figure("Boxplot", fig))
+    steps = [
+        step(1, "State the hypotheses",
+             r"H_0: \text{the median pair difference is } 0 \quad H_1: \text{it is not } 0"),
+        step(2, "Signs of the paired differences",
+             subresult=f"n_+ = {r.get('n_pos')}; n_- = {r.get('n_neg')}; non-zero n = {r.get('n_total')}"),
+        step(3, "Test statistic",
+             rf"k = \max(n_+, n_-) = {max(r.get('n_pos') or 0, r.get('n_neg') or 0)}"),
+        step(4, "Exact p-value", format_p_value(p)),
+        step(5, "Decision",
+             subresult=(f"reject H₀ (p < {alpha})" if (p is not None and p < alpha)
+                        else f"fail to reject H₀ (p ≥ {alpha})")),
+    ]
+    return result("sign_test_paired", "Sign Test (Paired)", blocks, steps=steps)
+
+
+def _assemble_friedman(r: dict[str, Any], params: dict[str, Any]) -> dict:
+    alpha = float(params.get("alpha") or 0.05)
+    vars_ = list(r.get("variables") or [])
+    meds = list(r.get("medians") or [])
+    means = list(r.get("means") or [])
+    iqr = list(r.get("iqr") or [])
+    blocks = [
+        table(
+            "Condition Statistics",
+            [{"name": "Condition", "type": "str"},
+             {"name": "Median", "type": "float", "format": ".3f"},
+             {"name": "Mean", "type": "float", "format": ".3f"},
+             {"name": "IQR", "type": "str"}],
+            [[vars_[i], meds[i], means[i], iqr[i] if i < len(iqr) else ""] for i in range(len(vars_))],
+        ),
+        table(
+            "Friedman Test",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [["χ² (Friedman)", _f(r.get("stat"))], ["df", str(r.get("df"))],
+             ["p-value", format_p_value(r.get("p_value"))],
+             ["Kendall's W (concordance)", _f(r.get("kendall_w"))]],
+            footnote=f"n = {r.get('n')} subjects across {r.get('k')} conditions.",
+        ),
+    ]
+    p = r.get("p_value")
+    blocks.append(success(f"Conditions differ significantly (p < {alpha}).")
+                  if (p is not None and p < alpha)
+                  else info(f"No significant difference among conditions (α = {alpha})."))
+    blocks.append(info("Follow up with 'Post-hoc Tests (Repeated Measures)' to "
+                       "locate which conditions differ."))
+    traj = list(r.get("trajectories") or [])
+    if traj:
+        fig = go.Figure()
+        n_traces = min(len(traj), 120)
+        for i in range(n_traces):
+            fig.add_trace(go.Scatter(x=vars_, y=traj[i], mode="lines+markers",
+                                     showlegend=False,
+                                     line=dict(color="rgba(150,150,150,0.3)", width=1),
+                                     marker=dict(size=3)))
+        fig.add_trace(go.Scatter(x=vars_, y=meds, mode="lines+markers", name="Median trend",
+                                 line=dict(color="#E45756", width=3),
+                                 marker=dict(color="#E45756", size=10)))
+        title = f"Subject trajectories (n={r.get('n')})" + (
+            f" — first {n_traces} shown" if len(traj) > n_traces else "")
+        fig.update_layout(template="plotly_dark", height=440, title=title)
+        blocks.append(figure("Profile plot", fig))
+    steps = [
+        step(1, "State the hypotheses",
+             r"H_0: \text{the condition distributions are identical} \quad H_1: \text{at least one differs}"),
+        step(2, "Rank within subjects", subresult=f"{r.get('n')} subjects × {r.get('k')} conditions"),
+        step(3, "Friedman statistic", rf"\chi_F^2 = {_f(r.get('stat'))}"),
+        step(4, "Degrees of freedom", rf"df = k - 1 = {r.get('df')}"),
+        step(5, "p-value", format_p_value(p)),
+        step(6, "Decision",
+             subresult=(f"reject H₀ (p < {alpha})" if (p is not None and p < alpha)
+                        else f"fail to reject H₀ (p ≥ {alpha})")),
+        step(7, "Effect size (Kendall's W)", rf"W = {_f(r.get('kendall_w'))}"),
+    ]
+    return result("friedman", "Friedman Test", blocks, steps=steps)
+
+
+def _assemble_moods_median(r: dict[str, Any], params: dict[str, Any]) -> dict:
+    alpha = float(params.get("alpha") or 0.05)
+    lv = list(r.get("levels") or [])
+    ns = list(r.get("n") or [])
+    meds = list(r.get("medians") or [])
+    above = list(r.get("above") or [])
+    below = list(r.get("below") or [])
+    blocks = [
+        table(
+            "Group Statistics",
+            [{"name": "Group", "type": "str"}, {"name": "n", "type": "int"},
+             {"name": "Median", "type": "float", "format": ".3f"},
+             {"name": "Above GM", "type": "int"}, {"name": "Below/Equal GM", "type": "int"}],
+            [[str(lv[i]), ns[i], meds[i], above[i], below[i]] for i in range(len(lv))],
+            footnote=f"Grand median = {_f(r.get('grand_median'), 3)}.",
+        ),
+        table(
+            "Mood's Median Test",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [["χ²", _f(r.get("chi2"))], ["df", str(r.get("df"))],
+             ["p-value", format_p_value(r.get("p_value"))],
+             ["φ (effect size)", _f(r.get("phi"))]],
+            footnote="Chi-square test on the above/below-grand-median contingency table.",
+        ),
+    ]
+    p = r.get("p_value")
+    blocks.append(success(f"Group medians differ significantly (p < {alpha}).")
+                  if (p is not None and p < alpha)
+                  else info(f"No significant difference among group medians (α = {alpha})."))
+    vals = list(r.get("values") or [])
+    if vals:
+        fig = go.Figure()
+        for l, g in zip(lv, vals):
+            fig.add_trace(go.Box(y=g, name=str(l), boxmean="sd"))
+        fig.add_hline(y=r.get("grand_median"), line_dash="dash", line_color="#E45756",
+                      annotation_text=f"Grand median = {_f(r.get('grand_median'), 2)}")
+        fig.update_layout(template="plotly_dark", height=420,
+                          yaxis_title=str(params.get("dv") or "value"),
+                          title="Boxplots with grand median")
+        blocks.append(figure("Boxplots", fig))
+    steps = [
+        step(1, "State the hypotheses",
+             r"H_0: \text{the group medians are equal} \quad H_1: \text{at least one median differs}"),
+        step(2, "Grand median", rf"\tilde{{x}} = {_f(r.get('grand_median'))}"),
+        step(3, "Above/below grand-median counts", table={
+            "columns": ["Group", "Above", "Below/Equal"],
+            "data": [[str(lv[i]), above[i], below[i]] for i in range(len(lv))],
+        }),
+        step(4, "Chi-square statistic", rf"\chi^2 = {_f(r.get('chi2'))}"),
+        step(5, "Degrees of freedom", rf"df = {r.get('df')}"),
+        step(6, "p-value", format_p_value(p)),
+        step(7, "Decision",
+             subresult=(f"reject H₀ (p < {alpha})" if (p is not None and p < alpha)
+                        else f"fail to reject H₀ (p ≥ {alpha})")),
+        step(8, "Effect size (phi)", rf"\phi = \sqrt{{\chi^2/N}} = {_f(r.get('phi'))}"),
+    ]
+    return result("moods_median", "Mood's Median Test", blocks, steps=steps)
+
+
+def _assemble_brunner_munzel(r: dict[str, Any], params: dict[str, Any]) -> dict:
+    alpha = float(params.get("alpha") or 0.05)
+    g1, g2 = str(r.get("group1")), str(r.get("group2"))
+    p_hat = r.get("p_hat")
+    blocks = [
+        table(
+            "Brunner-Munzel Test",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [["W", _f(r.get("w"))], ["df", _f(r.get("df"), 2)],
+             ["p-value", format_p_value(r.get("p_value"))],
+             ["Relative effect p̂", _f(p_hat)],
+             [f"P({g2} > {g1})", _f(p_hat)],
+             ["Mann-Whitney U (reference)", _f(r.get("mw_stat"), 1)],
+             ["Mann-Whitney p", format_p_value(r.get("mw_p"))]],
+            footnote="Brunner-Munzel does not require equal variances or equal shapes "
+                     "(unlike Mann-Whitney).",
+        ),
+    ]
+    p = r.get("p_value")
+    blocks.append(success(f"Distributions differ significantly (p < {alpha}).")
+                  if (p is not None and p < alpha)
+                  else info(f"No significant difference between distributions (α = {alpha})."))
+    v1, v2 = list(r.get("values1") or []), list(r.get("values2") or [])
+    if v1 and v2:
+        fig = go.Figure()
+        fig.add_trace(go.Violin(y=v1, name=g1, box_visible=True, meanline_visible=True,
+                                line_color="#4C78A8"))
+        fig.add_trace(go.Violin(y=v2, name=g2, box_visible=True, meanline_visible=True,
+                                line_color="#F58518"))
+        fig.update_layout(template="plotly_dark", height=400,
+                          yaxis_title=str(params.get("dv") or "value"),
+                          title="Group distributions (Brunner-Munzel)")
+        blocks.append(figure("Violin plots", fig))
+    steps = [
+        step(1, "State the hypotheses",
+             r"H_0: \text{the two distributions are identical} \quad H_1: \text{they differ}"),
+        step(2, "Relative effect", rf"\hat{{p}} = {_f(p_hat)}"),
+        step(3, "Brunner-Munzel statistic", rf"W = {_f(r.get('w'))}"),
+        step(4, "Satterthwaite degrees of freedom", rf"df = {_f(r.get('df'), 4)}"),
+        step(5, "p-value", format_p_value(p)),
+        step(6, "Decision",
+             subresult=(f"reject H₀ (p < {alpha})" if (p is not None and p < alpha)
+                        else f"fail to reject H₀ (p ≥ {alpha})")),
+    ]
+    return result("brunner_munzel", "Brunner-Munzel Test", blocks, steps=steps)
+
+
+def _assemble_mann_kendall(r: dict[str, Any], params: dict[str, Any]) -> dict:
+    alpha = float(params.get("alpha") or 0.05)
+    slope = r.get("sens_slope")
+    blocks = [
+        table(
+            "Mann-Kendall Trend Test",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [["S", _f(r.get("s"), 0)], ["Var(S)", _f(r.get("var_s"), 1)],
+             ["z-score", _f(r.get("z"))], ["p-value", format_p_value(r.get("p_value"))],
+             ["Sen's slope", _f(slope)], ["Time points", str(r.get("n"))]],
+            footnote="H₀: no monotonic trend. Rows are treated as consecutive time points.",
+        ),
+    ]
+    p = r.get("p_value")
+    if p is not None and p < alpha:
+        direction = "increasing" if (slope or 0) > 0 else "decreasing"
+        blocks.append(success(f"Significant {direction} monotonic trend (p < {alpha}, "
+                              f"Sen's slope = {_f(slope)})."))
+    else:
+        blocks.append(info(f"No significant monotonic trend (α = {alpha})."))
+    vals = list(r.get("values") or [])
+    if vals:
+        n = len(vals)
+        t = list(range(n))
+        step_size = max(1, n // 5000)
+        fig = go.Figure()
+        fig.add_trace(go.Scatter(x=t[::step_size], y=vals[::step_size], mode="markers+lines",
+                                 name="Observed", marker=dict(color="#4C78A8", size=5),
+                                 line=dict(color="#4C78A8", width=1)))
+        med_x = float(np.median(vals)); med_t = float(np.median(t))
+        trend_line = [slope * tt + (med_x - slope * med_t) for tt in t]
+        fig.add_trace(go.Scatter(x=t, y=trend_line, mode="lines",
+                                 name=f"Sen's slope = {_f(slope, 3)}",
+                                 line=dict(color="#E45756", width=2, dash="dash")))
+        fig.update_layout(template="plotly_dark", height=420, xaxis_title="Time",
+                          yaxis_title=str(params.get("dv") or "value"),
+                          title="Time series with Sen's slope trend")
+        blocks.append(figure("Time series", fig))
+    steps = [
+        step(1, "State the hypotheses",
+             r"H_0: \text{no monotonic trend} \quad H_1: \text{a monotonic trend is present}"),
+        step(2, "Kendall's S statistic", rf"S = {_f(r.get('s'), 0)}, \quad Var(S) = {_f(r.get('var_s'), 1)}"),
+        step(3, "Standardized statistic", rf"z = {_f(r.get('z'))}"),
+        step(4, "p-value", format_p_value(p)),
+        step(5, "Decision",
+             subresult=(f"reject H₀ (p < {alpha})" if (p is not None and p < alpha)
+                        else f"fail to reject H₀ (p ≥ {alpha})")),
+        step(6, "Effect size (Sen's slope)", rf"\beta = {_f(slope)}"),
+    ]
+    return result("mann_kendall", "Mann-Kendall Trend Test", blocks, steps=steps)
+
+
 MIGRATIONS: dict[str, dict[str, Any]] = {
     "independent_ttest": {
         "action": "ttest_independent",
@@ -1085,5 +1443,48 @@ MIGRATIONS: dict[str, dict[str, Any]] = {
         "roles": ["dv", "group"],
         "options": ["group1", "group2", "alpha"],
         "builder": lambda action, r, params: _assemble_ks(r, params),
+    },
+    "one_sample_wilcoxon": {
+        "action": "one_sample_wilcoxon",
+        "roles": ["dv"],
+        "options": ["mu", "alpha", "tails"],
+        "builder": lambda action, r, params: _assemble_one_sample_wilcoxon(r, params),
+    },
+    "sign_test_one_sample": {
+        "action": "sign_test_one_sample",
+        "roles": ["dv"],
+        "options": ["theta", "alpha"],
+        "builder": lambda action, r, params: _assemble_sign_one(r, params),
+    },
+    "sign_test_paired": {
+        "action": "sign_test_paired",
+        "roles": ["dv1", "dv2"],
+        "options": ["alpha"],
+        "builder": lambda action, r, params: _assemble_sign_paired(r, params),
+    },
+    "friedman": {
+        "action": "friedman",
+        "roles": [],
+        "multi": ["variables"],
+        "options": ["alpha"],
+        "builder": lambda action, r, params: _assemble_friedman(r, params),
+    },
+    "moods_median": {
+        "action": "moods_median",
+        "roles": ["dv", "group"],
+        "options": ["alpha"],
+        "builder": lambda action, r, params: _assemble_moods_median(r, params),
+    },
+    "brunner_munzel": {
+        "action": "brunner_munzel",
+        "roles": ["dv", "group"],
+        "options": ["group1", "group2", "alpha"],
+        "builder": lambda action, r, params: _assemble_brunner_munzel(r, params),
+    },
+    "mann_kendall": {
+        "action": "mann_kendall",
+        "roles": ["dv"],
+        "options": ["alpha"],
+        "builder": lambda action, r, params: _assemble_mann_kendall(r, params),
     },
 }

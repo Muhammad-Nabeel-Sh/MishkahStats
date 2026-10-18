@@ -48,16 +48,24 @@ then confirm the contract and summary-input support are preserved.
 | `kruskal_wallis` | `kruskal_wallis` | `stats::kruskal.test` | ✅ |
 | `wilcoxon_paired` | `wilcoxon_paired` | `stats::wilcox.test` (paired) | ✅ |
 | `two_sample_ks` | `two_sample_ks` | `stats::ks.test` | ✅ |
+| `one_sample_wilcoxon` | `one_sample_wilcoxon` | `stats::wilcox.test` (one-sample) | ✅ |
+| `sign_test_one_sample` | `sign_test_one_sample` | `stats::binom.test` | ✅ |
+| `sign_test_paired` | `sign_test_paired` | `stats::binom.test` | ✅ |
+| `friedman` | `friedman` | `stats::friedman.test` | ✅ |
+| `moods_median` | `moods_median` | `stats::chisq.test` on above/below | ✅ |
+| `brunner_munzel` | `brunner_munzel` | `lawstat::brunner.munzel.test` | ✅ |
+| `mann_kendall` | `mann_kendall` | `trend::mk.test` + `sens.slope` | ✅ |
 
 ## Plan (in order)
 
 1. **t-test family** — ✅ done.
 2. **ANOVA family** — ✅ done.
-3. **Classical nonparametrics** — ◐ `mann_whitney`, `kruskal_wallis`,
-   `wilcoxon_paired`, `two_sample_ks` done; next `one_sample_wilcoxon`,
-   `sign_test_one_sample/paired`, `friedman`, `moods_median`, `brunner_munzel`.
-4. **Categorical** — `chi_square_*`, `mcnemar_test`, `fisher_exact_test`,
-   `cmh_test`, `two_sample_proportion`, `g_test_gof`.
+3. **Classical nonparametrics** — ✅ done (Mann-Whitney, Kruskal-Wallis,
+   Wilcoxon paired/one-sample, sign tests, two-sample KS, Friedman, Mood's
+   median, Brunner-Munzel, Mann-Kendall). Permutation tests stay in Python.
+4. **Categorical** — next `chi_square_gof/2x2/independence`, `mcnemar_test`,
+   `fisher_exact_test`, `cmh_test`, `one/two_sample_proportion`, `g_test_gof`,
+   `barnard_exact_test`, `boschloo_exact_test`, `cochrans_q`, `stuart_maxwell`.
 5. **Correlation & regression** — `pearson/spearman/kendall`, then the GLM
    family (`stats::lm/glm`, `MASS`, `nnet`, `glmnet`, `quantreg`, …).
 6. **Diagnostics** — normality/homogeneity/autocorrelation/outliers (`car`,

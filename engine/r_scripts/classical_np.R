@@ -94,5 +94,117 @@
       values1 = a, values2 = b,
       method = "R stats::ks.test"
     )
+  },
+
+  # ── one-sample Wilcoxon signed-rank ────────────────────────────────────────
+  one_sample_wilcoxon = function(params) {
+    x <- .numvec(.vec(params, "dv")); x <- x[is.finite(x)]
+    n <- length(x)
+    if (n < 3) stop("need at least 3 observations")
+    mu <- .num(params$mu, 0)
+    tails <- .classical_chr(params$tails, "two")
+    alt <- switch(tails, greater = "greater", less = "less", "two.sided")
+    w <- suppressWarnings(stats::wilcox.test(x - mu, alternative = alt, exact = FALSE))
+    stat <- unname(w$statistic)
+    z <- (stat - n * (n + 1) / 4) / sqrt(n * (n + 1) * (2 * n + 1) / 24)
+    list(n = n, median = stats::median(x), mu = mu, w = stat, z = z,
+         p_value = w$p.value, r = abs(z) / sqrt(n), values = x,
+         method = "R stats::wilcox.test (one-sample)")
+  },
+
+  # ── sign test (one-sample) ─────────────────────────────────────────────────
+  sign_test_one_sample = function(params) {
+    x <- .numvec(.vec(params, "dv")); x <- x[is.finite(x)]
+    theta <- .num(params$theta, 0)
+    d <- x - theta
+    n_pos <- sum(d > 0); n_neg <- sum(d < 0); n_total <- n_pos + n_neg
+    p <- if (n_total > 0) stats::binom.test(max(n_pos, n_neg), n_total, 0.5)$p.value else 1
+    list(n_total = n_total, n_pos = n_pos, n_neg = n_neg,
+         median = stats::median(x), theta = theta, p_value = p,
+         prop_pos = if (n_total > 0) n_pos / n_total else NA_real_,
+         values = x, method = "R exact binomial sign test")
+  },
+
+  # ── sign test (paired) ─────────────────────────────────────────────────────
+  sign_test_paired = function(params) {
+    a <- .numvec(.vec(params, "dv1")); b <- .numvec(.vec(params, "dv2"))
+    ok <- is.finite(a) & is.finite(b); a <- a[ok]; b <- b[ok]
+    d <- b - a
+    n_pos <- sum(d > 0); n_neg <- sum(d < 0); n_total <- n_pos + n_neg
+    p <- if (n_total > 0) stats::binom.test(max(n_pos, n_neg), n_total, 0.5)$p.value else 1
+    list(n_total = n_total, n_pos = n_pos, n_neg = n_neg,
+         median_diff = stats::median(d), p_value = p, diffs = d,
+         method = "R exact binomial sign test (paired)")
+  },
+
+  # ── Friedman test ──────────────────────────────────────────────────────────
+  friedman = function(params) {
+    vars <- .role_names(params, "variables")
+    if (length(vars) < 3) stop("need at least 3 repeated-measure columns")
+    d <- .frame_of(params, vars)
+    d <- d[stats::complete.cases(d), , drop = FALSE]
+    n <- nrow(d); k <- length(vars)
+    if (n < 3) stop("need at least 3 complete subjects")
+    y <- as.matrix(d)
+    ft <- stats::friedman.test(y)
+    stat <- unname(ft$statistic)
+    list(variables = vars, n = n, k = k, stat = stat, df = k - 1,
+         p_value = ft$p.value, kendall_w = stat / (n * (k - 1)),
+         medians = as.numeric(apply(y, 2, stats::median)),
+         means = as.numeric(colMeans(y)),
+         iqr = vapply(seq_len(k), function(j) sprintf("%.2f\u2013%.2f",
+           stats::quantile(y[, j], 0.25), stats::quantile(y[, j], 0.75)), character(1)),
+         trajectories = lapply(seq_len(n), function(i) as.numeric(y[i, ])),
+         method = "R stats::friedman.test")
+  },
+
+  # ── Mood's median test ─────────────────────────────────────────────────────
+  moods_median = function(params) {
+    d <- .classical_kgroups(params)
+    all_vals <- d$df$.y; gm <- stats::median(all_vals)
+    lv <- d$levels
+    above <- vapply(lv, function(l) sum(d$df$.y[d$df$.g == l] > gm), numeric(1))
+    below <- vapply(lv, function(l) sum(d$df$.y[d$df$.g == l] <= gm), numeric(1))
+    ch <- suppressWarnings(stats::chisq.test(rbind(above, below)))
+    chi2 <- unname(ch$statistic); N <- length(all_vals)
+    list(levels = lv,
+         n = vapply(lv, function(l) sum(d$df$.g == l), numeric(1)),
+         medians = vapply(lv, function(l) stats::median(d$df$.y[d$df$.g == l]), numeric(1)),
+         above = above, below = below, grand_median = gm,
+         chi2 = chi2, df = unname(ch$parameter), p_value = ch$p.value,
+         phi = sqrt(chi2 / N),
+         values = lapply(lv, function(l) d$df$.y[d$df$.g == l]),
+         method = "R Mood's median test")
+  },
+
+  # ── Brunner-Munzel ─────────────────────────────────────────────────────────
+  brunner_munzel = function(params) {
+    .need("lawstat")
+    d <- .classical_groups(params)
+    x <- d$x; y <- d$y
+    if (length(x) < 2 || length(y) < 2) stop("each group needs at least 2 observations")
+    bm <- lawstat::brunner.munzel.test(x, y)
+    mw <- suppressWarnings(stats::wilcox.test(x, y))
+    list(group1 = d$g1, group2 = d$g2, n1 = length(x), n2 = length(y),
+         w = as.numeric(bm$statistic), df = as.numeric(bm$parameter),
+         p_value = as.numeric(bm$p.value), p_hat = as.numeric(bm$estimate),
+         mw_stat = unname(mw$statistic), mw_p = mw$p.value,
+         values1 = x, values2 = y,
+         method = "R lawstat::brunner.munzel.test")
+  },
+
+  # ── Mann-Kendall trend ─────────────────────────────────────────────────────
+  mann_kendall = function(params) {
+    .need("trend")
+    x <- .numvec(.vec(params, "dv")); x <- x[is.finite(x)]
+    n <- length(x)
+    if (n < 8) stop("need at least 8 time points")
+    mk <- trend::mk.test(x)
+    ss <- trend::sens.slope(x)
+    est <- mk$estimates
+    list(n = n, s = as.numeric(est[["S"]]), var_s = as.numeric(est[["varS"]]),
+         z = as.numeric(mk$statistic), p_value = mk$p.value,
+         sens_slope = as.numeric(ss$estimates[["Sen's slope"]]),
+         values = x, method = "R trend::mk.test + trend::sens.slope")
   }
 ))

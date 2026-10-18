@@ -26,7 +26,9 @@ def test_migrated_entries_are_flagged():
                 "paired_ttest", "f_test_variances", "one_sample_z_test",
                 "one_way_anova", "welch_anova", "two_way_anova", "ancova",
                 "repeated_measures_anova", "mann_whitney", "kruskal_wallis",
-                "wilcoxon_paired", "two_sample_ks"):
+                "wilcoxon_paired", "two_sample_ks", "one_sample_wilcoxon",
+                "sign_test_one_sample", "sign_test_paired", "friedman",
+                "moods_median", "brunner_munzel", "mann_kendall"):
         assert TEST_REGISTRY[tid].get("r_migrated") is True, tid
         assert callable(TEST_REGISTRY[tid]["run"])
 
@@ -168,6 +170,14 @@ def test_ftest_r_matches_scipy():
     ("kruskal_wallis", "iris", {"dv": "Sepal.Length", "group": "Species"}),
     ("wilcoxon_paired", "iris", {"dv1": "Sepal.Length", "dv2": "Petal.Length"}),
     ("two_sample_ks", "mtcars", {"dv": "mpg", "group": "am"}),
+    ("one_sample_wilcoxon", "iris", {"dv": "Sepal.Length"}),
+    ("sign_test_one_sample", "iris", {"dv": "Sepal.Length"}),
+    ("sign_test_paired", "iris", {"dv1": "Sepal.Length", "dv2": "Petal.Length"}),
+    ("friedman", "iris",
+     {"variables": ["Sepal.Length", "Petal.Length", "Sepal.Width"]}),
+    ("moods_median", "iris", {"dv": "Sepal.Length", "group": "Species"}),
+    ("brunner_munzel", "mtcars", {"dv": "mpg", "group": "am"}),
+    ("mann_kendall", "iris", {"dv": "Sepal.Length"}),
 ])
 def test_migrated_runs(manager, test_id, dataset_id, params):
     env = recipes.run_recipe(
@@ -345,3 +355,113 @@ def test_two_sample_ks_r_matches_scipy():
     d, _ = sps.ks_2samp(x, y)
     r = r_bridge.run_r("two_sample_ks", _payload_two(x, y, alpha=0.05))
     assert r["d"] == pytest.approx(d, rel=1e-9, abs=1e-9)
+
+
+@pytest.mark.skipif(not r_bridge.r_available(), reason="R runtime unavailable")
+def test_one_sample_wilcoxon_r_matches_scipy():
+    import scipy.stats as sps
+
+    x = np.random.default_rng(15).normal(5, 1, 30)
+    n = len(x)
+    st, p = sps.wilcoxon(x, method="asymptotic")
+    # scipy returns min(V+, V-) for two-sided; R returns V+ (sum of positive
+    # ranks). |z| — and hence the effect size r — is identical either way.
+    z_scipy = (st - n * (n + 1) / 4) / np.sqrt(n * (n + 1) * (2 * n + 1) / 24)
+    r = r_bridge.run_r("one_sample_wilcoxon", {
+        "data": {"dv": list(x)}, "roles": {"dv": ["dv"]},
+        "mu": 0.0, "alpha": 0.05, "tails": "two"})
+    assert r["r"] == pytest.approx(abs(z_scipy) / np.sqrt(n), rel=1e-6)
+    # Asymptotic p-values differ ~5% (continuity / tie-correction nuances).
+    assert r["p_value"] == pytest.approx(p, rel=0.1)
+
+
+@pytest.mark.skipif(not r_bridge.r_available(), reason="R runtime unavailable")
+def test_sign_one_r_matches_scipy():
+    import scipy.stats as sps
+
+    x = np.random.default_rng(16).normal(0.3, 1, 40)
+    n_pos = int((x > 0).sum()); n_neg = int((x < 0).sum()); nt = n_pos + n_neg
+    p = sps.binomtest(max(n_pos, n_neg), nt, 0.5).pvalue
+    r = r_bridge.run_r("sign_test_one_sample", {
+        "data": {"dv": list(x)}, "roles": {"dv": ["dv"]}, "theta": 0.0, "alpha": 0.05})
+    assert r["n_pos"] == n_pos and r["n_neg"] == n_neg
+    assert r["p_value"] == pytest.approx(p, rel=1e-12)
+
+
+@pytest.mark.skipif(not r_bridge.r_available(), reason="R runtime unavailable")
+def test_sign_paired_r_matches_scipy():
+    import scipy.stats as sps
+
+    rng = np.random.default_rng(17)
+    a = rng.normal(5, 1, 35); b = a + rng.normal(0.2, 1, 35)
+    d = b - a
+    n_pos = int((d > 0).sum()); n_neg = int((d < 0).sum()); nt = n_pos + n_neg
+    p = sps.binomtest(max(n_pos, n_neg), nt, 0.5).pvalue
+    r = r_bridge.run_r("sign_test_paired", {
+        "data": {"dv1": list(a), "dv2": list(b)},
+        "roles": {"dv1": ["dv1"], "dv2": ["dv2"]}, "alpha": 0.05})
+    assert r["n_pos"] == n_pos and r["n_neg"] == n_neg
+    assert r["p_value"] == pytest.approx(p, rel=1e-12)
+
+
+@pytest.mark.skipif(not r_bridge.r_available(), reason="R runtime unavailable")
+def test_friedman_r_matches_scipy():
+    import scipy.stats as sps
+
+    rng = np.random.default_rng(18)
+    Y = rng.normal(0, 1, (20, 3)) + np.array([0.0, 0.4, 0.9])
+    names = ["v1", "v2", "v3"]
+    stat, p = sps.friedmanchisquare(*[Y[:, i] for i in range(3)])
+    r = r_bridge.run_r("friedman", {
+        "data": {n: list(Y[:, i]) for i, n in enumerate(names)},
+        "roles": {"variables": names}, "alpha": 0.05})
+    assert r["stat"] == pytest.approx(stat, rel=1e-9)
+    assert r["p_value"] == pytest.approx(p, rel=1e-9, abs=1e-12)
+
+
+@pytest.mark.skipif(not r_bridge.r_available(), reason="R runtime unavailable")
+def test_moods_median_r_matches_scipy():
+    import scipy.stats as sps
+
+    rng = np.random.default_rng(19)
+    g = {"A": rng.normal(5, 1, 20), "B": rng.normal(5.5, 1, 22), "C": rng.normal(6, 1, 18)}
+    allv = np.concatenate(list(g.values())); gm = np.median(allv)
+    above = [int((v > gm).sum()) for v in g.values()]
+    below = [int((v <= gm).sum()) for v in g.values()]
+    chi2, p, _, _ = sps.chi2_contingency(np.column_stack([above, below]))
+    r = r_bridge.run_r("moods_median", {
+        "data": {"dv": list(allv), "group": [k for k, v in g.items() for _ in v]},
+        "roles": {"dv": ["dv"], "group": ["group"]}, "alpha": 0.05})
+    assert r["chi2"] == pytest.approx(chi2, rel=1e-9)
+    assert r["p_value"] == pytest.approx(p, rel=1e-9, abs=1e-12)
+
+
+@pytest.mark.skipif(not r_bridge.r_available(), reason="R runtime unavailable")
+def test_brunner_munzel_r_matches_python_formula():
+    import scipy.stats as sps
+
+    rng = np.random.default_rng(20)
+    x = rng.normal(5, 1, 30); y = rng.normal(5.6, 2, 35)
+    n1, n2 = len(x), len(y)
+    R = sps.rankdata(np.concatenate([x, y]))
+    R2 = R[n1:]
+    p_hat = (R2.mean() - (n2 + 1) / 2) / n1
+    r = r_bridge.run_r("brunner_munzel", _payload_two(x, y, alpha=0.05))
+    assert r["p_hat"] == pytest.approx(p_hat, rel=1e-6)
+
+
+@pytest.mark.skipif(not r_bridge.r_available(), reason="R runtime unavailable")
+def test_mann_kendall_r_matches_python_formula():
+    import scipy.stats as sps
+
+    from tests.nonparametric import _kendall_s
+
+    x = np.random.default_rng(21).normal(0, 1, 20) + np.arange(20) * 0.1
+    S, var_s = _kendall_s(x)
+    z = (S - np.sign(S)) / np.sqrt(var_s)
+    p = 2 * (1 - sps.norm.cdf(abs(z)))
+    r = r_bridge.run_r("mann_kendall", {
+        "data": {"dv": list(x)}, "roles": {"dv": ["dv"]}, "alpha": 0.05})
+    assert r["s"] == pytest.approx(S, rel=1e-9, abs=1e-9)
+    assert r["z"] == pytest.approx(z, rel=1e-6, abs=1e-6)
+    assert r["p_value"] == pytest.approx(p, rel=1e-6, abs=1e-6)
