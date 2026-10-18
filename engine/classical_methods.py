@@ -17,6 +17,7 @@ from results import (
     figure,
     format_p_value,
     group_color,
+    group_colors,
     info,
     result,
     step,
@@ -1652,6 +1653,235 @@ def _assemble_cmh(r: dict[str, Any], params: dict[str, Any]) -> dict:
     return result("cmh_test", "Cochran-Mantel-Haenszel Test", blocks, steps=steps)
 
 
+def _assemble_one_prop(r: dict[str, Any], params: dict[str, Any]) -> dict:
+    alpha = float(params.get("alpha") or 0.05)
+    p0 = r.get("p0", 0.5)
+    ci_pct = int((1 - alpha) * 100)
+    blocks = [
+        table(
+            "One-Sample Proportion Test",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [[f"Successes ('{r.get('success')}')", str(r.get("k"))],
+             ["Sample size (n)", str(r.get("n"))],
+             ["Observed proportion", _f(r.get("p_hat"))],
+             ["Hypothesized proportion (p₀)", f"{p0:g}"],
+             ["Difference", _f((r.get("p_hat") or 0) - p0)],
+             ["z-approximation", _f(r.get("z"))],
+             ["Exact p-value (binomial)", format_p_value(r.get("p_value"))],
+             [f"{ci_pct}% CI lower", _f(r.get("ci_low"))],
+             [f"{ci_pct}% CI upper", _f(r.get("ci_high"))]],
+            footnote="Exact binomial test; normal-approximation CI.",
+        ),
+    ]
+    p = r.get("p_value")
+    blocks.append(success(f"Proportion differs significantly from {p0:g} (p < {alpha}).")
+                  if (p is not None and p < alpha)
+                  else info(f"No significant difference from {p0:g} (α = {alpha})."))
+    p_hat = r.get("p_hat") or 0
+    fig = go.Figure()
+    fig.add_trace(go.Bar(x=["Expected", "Observed"], y=[p0, p_hat],
+                         marker_color=["rgba(255,99,71,0.7)", "rgba(54,162,235,0.7)"]))
+    fig.update_layout(template="plotly_dark", height=380, yaxis=dict(range=[0, 1]),
+                      title="Expected vs observed proportion")
+    blocks.append(figure("Proportion comparison", fig))
+    steps = [
+        step(1, "State the hypotheses", rf"H_0: p = {p0:g} \quad H_1: p \neq {p0:g}"),
+        step(2, "Observed proportion", rf"\hat{{p}} = k/n = {r.get('k')}/{r.get('n')} = {_f(p_hat)}"),
+        step(3, "z-approximation", rf"z = {_f(r.get('z'))}"),
+        step(4, "Exact binomial p-value", format_p_value(p)),
+        step(5, "Decision",
+             subresult=(f"reject H₀ (p < {alpha})" if (p is not None and p < alpha)
+                        else f"fail to reject H₀ (p ≥ {alpha})")),
+        step(6, f"{ci_pct}% CI", rf"[{_f(r.get('ci_low'))}, {_f(r.get('ci_high'))}]"),
+    ]
+    return result("one_sample_proportion", "One-sample Proportion Test", blocks, steps=steps)
+
+
+def _assemble_two_prop(r: dict[str, Any], params: dict[str, Any]) -> dict:
+    alpha = float(params.get("alpha") or 0.05)
+    g1, g2 = str(r.get("group1")), str(r.get("group2"))
+    blocks = [
+        table(
+            "Group Proportions",
+            [{"name": "Group", "type": "str"}, {"name": "Successes", "type": "str"},
+             {"name": "n", "type": "int"}, {"name": "Proportion", "type": "float", "format": ".4f"}],
+            [[g1, str(r.get("s1")), r.get("n1"), r.get("p1")],
+             [g2, str(r.get("s2")), r.get("n2"), r.get("p2")]],
+            footnote=f"Success category: '{r.get('success')}'.",
+        ),
+        table(
+            "Two-Sample Proportion Test",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [["Difference", _f(r.get("diff"))], ["z-statistic", _f(r.get("z"))],
+             ["p-value", format_p_value(r.get("p_value"))],
+             ["95% CI (difference)", f"[{_f(r.get('ci_low'))}, {_f(r.get('ci_high'))}]"]],
+        ),
+    ]
+    p = r.get("p_value")
+    blocks.append(success(f"Proportions differ significantly (p < {alpha}).")
+                  if (p is not None and p < alpha)
+                  else info(f"No significant difference between proportions (α = {alpha})."))
+    fig = go.Figure()
+    fig.add_trace(go.Bar(x=[g1, g2], y=[r.get("p1"), r.get("p2")], name="Proportion",
+                         marker_color=["rgba(54,162,235,0.7)", "rgba(255,99,71,0.7)"]))
+    fig.update_layout(template="plotly_dark", height=360, yaxis_title="Proportion",
+                      yaxis_range=[0, 1],
+                      title=f"Proportion of '{r.get('success')}' by {params.get('group')}")
+    blocks.append(figure("Group proportions", fig))
+    steps = [
+        step(1, "State the hypotheses", r"H_0: p_1 = p_2 \quad H_1: p_1 \neq p_2"),
+        step(2, "Group proportions",
+             rf"\hat{{p}}_1 = {_f(r.get('p1'))}, \quad \hat{{p}}_2 = {_f(r.get('p2'))}"),
+        step(3, "Difference", rf"\hat{{p}}_1 - \hat{{p}}_2 = {_f(r.get('diff'))}"),
+        step(4, "z-statistic", rf"z = {_f(r.get('z'))}"),
+        step(5, "p-value", format_p_value(p)),
+        step(6, "Decision",
+             subresult=(f"reject H₀ (p < {alpha})" if (p is not None and p < alpha)
+                        else f"fail to reject H₀ (p ≥ {alpha})")),
+        step(7, "95% CI for the difference", rf"[{_f(r.get('ci_low'))}, {_f(r.get('ci_high'))}]"),
+    ]
+    return result("two_sample_proportion", "Two-sample Proportion Test", blocks, steps=steps)
+
+
+def _assemble_gtest(r: dict[str, Any], params: dict[str, Any]) -> dict:
+    alpha = float(params.get("alpha") or 0.05)
+    cats = list(r.get("categories") or [])
+    obs = list(r.get("observed") or [])
+    exp = list(r.get("expected") or [])
+    blocks = [
+        table(
+            "G-Test (Likelihood Ratio GOF)",
+            [{"name": "Category", "type": "str"}, {"name": "Observed", "type": "int"},
+             {"name": "Expected", "type": "float", "format": ".2f"}],
+            [[cats[i], int(obs[i]), exp[i]] for i in range(len(cats))],
+        ),
+        table(
+            "Test Result",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [["G", _f(r.get("g"))], ["df", str(r.get("df"))],
+             ["p-value", format_p_value(r.get("p_value"))]],
+            footnote="G = 2 Σ O·ln(O/E), asymptotically χ² with k−1 df under H₀ (uniform).",
+        ),
+    ]
+    p = r.get("p_value")
+    blocks.append(success(f"Observed frequencies differ from uniform (p < {alpha}).")
+                  if (p is not None and p < alpha)
+                  else info(f"No significant deviation from uniform (α = {alpha})."))
+    if cats:
+        blocks.append(figure("Observed vs expected",
+                             _obs_exp_bars(cats, obs, exp, "Observed vs expected")))
+    steps = [
+        step(1, "State the hypotheses",
+             r"H_0: \text{observed frequencies match the uniform distribution} \quad H_1: \text{they differ}"),
+        step(2, "Expected frequency", rf"E = N/k = {_f((sum(obs) / len(obs)) if obs else None)}"),
+        step(3, "Likelihood-ratio statistic", rf"G = 2\sum O\ln(O/E) = {_f(r.get('g'))}"),
+        step(4, "Degrees of freedom", rf"df = k - 1 = {r.get('df')}"),
+        step(5, "p-value", format_p_value(p)),
+        step(6, "Decision",
+             subresult=(f"reject H₀ (p < {alpha})" if (p is not None and p < alpha)
+                        else f"fail to reject H₀ (p ≥ {alpha})")),
+    ]
+    return result("g_test_gof", "Goodness-of-Fit G-Test", blocks, steps=steps)
+
+
+def _assemble_cochran_q(r: dict[str, Any], params: dict[str, Any]) -> dict:
+    alpha = float(params.get("alpha") or 0.05)
+    vars_ = list(r.get("variables") or [])
+    means = list(r.get("means") or [])
+    blocks = [
+        table(
+            "Condition Proportions",
+            [{"name": "Condition", "type": "str"},
+             {"name": "Proportion", "type": "float", "format": ".3f"}],
+            [[vars_[i], means[i]] for i in range(len(vars_))],
+        ),
+        table(
+            "Cochran's Q Test",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [["Q", _f(r.get("q"))], ["df", str(r.get("df"))],
+             ["p-value", format_p_value(r.get("p_value"))],
+             ["Subjects", str(r.get("n"))], ["Conditions", str(r.get("k"))]],
+            footnote="Tests whether k related binary outcomes have the same proportion.",
+        ),
+    ]
+    p = r.get("p_value")
+    blocks.append(success(f"Proportions differ significantly across conditions (p < {alpha}).")
+                  if (p is not None and p < alpha)
+                  else info(f"No significant difference among conditions (α = {alpha})."))
+    if vars_:
+        fig = go.Figure(go.Bar(x=vars_, y=means, name="Proportion",
+                               marker_color=group_colors(len(vars_))))
+        fig.update_layout(template="plotly_dark", height=360, yaxis=dict(range=[0, 1]),
+                          yaxis_title="Proportion", xaxis_title="Condition")
+        blocks.append(figure("Condition proportions", fig))
+    steps = [
+        step(1, "State the hypotheses",
+             r"H_0: \text{all conditions have the same proportion} \quad H_1: \text{at least one differs}"),
+        step(2, "Condition proportions",
+             subresult="; ".join(f"{vars_[i]}: {means[i]:.3f}" for i in range(len(vars_)))),
+        step(3, "Cochran's Q statistic", rf"Q = {_f(r.get('q'))}"),
+        step(4, "Degrees of freedom", rf"df = k - 1 = {r.get('df')}"),
+        step(5, "p-value", format_p_value(p)),
+        step(6, "Decision",
+             subresult=(f"reject H₀ (p < {alpha})" if (p is not None and p < alpha)
+                        else f"fail to reject H₀ (p ≥ {alpha})")),
+    ]
+    return result("cochrans_q", "Cochran's Q Test", blocks, steps=steps)
+
+
+def _assemble_stuart_maxwell(r: dict[str, Any], params: dict[str, Any]) -> dict:
+    alpha = float(params.get("alpha") or 0.05)
+    labels = list(r.get("labels") or [])
+    tbl = list(r.get("table") or [])
+    n = r.get("n") or 1
+    row_marg = list(r.get("row_marg") or [])
+    col_marg = list(r.get("col_marg") or [])
+    blocks = [
+        table(
+            "Paired Contingency Table",
+            [{"name": "", "type": "str"}, *[{"name": str(c), "type": "int"} for c in labels]],
+            [[str(labels[i]), *[int(v) for v in tbl[i]]] for i in range(len(labels))],
+        ),
+        table(
+            "Stuart-Maxwell Test",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [["χ² (Stuart-Maxwell)", _f(r.get("chi2"))], ["df", str(r.get("df"))],
+             ["p-value", format_p_value(r.get("p_value"))],
+             ["Categories", str(r.get("k"))], ["Sample size", str(int(n))]],
+            footnote="Tests marginal homogeneity in paired categorical data (k ≥ 3).",
+        ),
+    ]
+    p = r.get("p_value")
+    blocks.append(success(f"Marginal distributions differ significantly (p < {alpha}).")
+                  if (p is not None and p < alpha)
+                  else info(f"No significant marginal change (α = {alpha})."))
+    if tbl:
+        blocks.append(figure("Paired table heatmap", _cat_heatmap(labels, labels, tbl,
+                                                                  title=f"{params.get('col1')} → {params.get('col2')}")))
+        fig = go.Figure()
+        fig.add_trace(go.Bar(x=labels, y=[v / n for v in row_marg],
+                             name=f"{params.get('col1')} (row %)", marker_color="#4C78A8"))
+        fig.add_trace(go.Bar(x=labels, y=[v / n for v in col_marg],
+                             name=f"{params.get('col2')} (col %)", marker_color="#F58518"))
+        fig.update_layout(template="plotly_dark", height=360, barmode="group",
+                          xaxis_title="Category", yaxis_title="Proportion")
+        blocks.append(figure("Marginal distributions", fig))
+    steps = [
+        step(1, "State the hypotheses",
+             r"H_0: \text{the marginal distributions are homogeneous} \quad H_1: \text{they differ}"),
+        step(2, "Row and column marginals",
+             subresult="; ".join(f"{labels[i]}: row={int(row_marg[i])}, col={int(col_marg[i])}"
+                                 for i in range(len(labels)))),
+        step(3, "Stuart-Maxwell statistic", rf"\chi^2 = \mathbf{{d}}^\top V^{{-1}} \mathbf{{d}} = {_f(r.get('chi2'))}"),
+        step(4, "Degrees of freedom", rf"df = k - 1 = {r.get('df')}"),
+        step(5, "p-value", format_p_value(p)),
+        step(6, "Decision",
+             subresult=(f"reject H₀ (p < {alpha})" if (p is not None and p < alpha)
+                        else f"fail to reject H₀ (p ≥ {alpha})")),
+    ]
+    return result("stuart_maxwell", "Stuart-Maxwell Test", blocks, steps=steps)
+
+
 MIGRATIONS: dict[str, dict[str, Any]] = {
     "independent_ttest": {
         "action": "ttest_independent",
@@ -1822,5 +2052,36 @@ MIGRATIONS: dict[str, dict[str, Any]] = {
         "roles": ["outcome", "exposure", "strata"],
         "options": ["alpha"],
         "builder": lambda action, r, params: _assemble_cmh(r, params),
+    },
+    "one_sample_proportion": {
+        "action": "one_sample_proportion",
+        "roles": ["dv"],
+        "options": ["success", "p0", "alpha", "tails"],
+        "builder": lambda action, r, params: _assemble_one_prop(r, params),
+    },
+    "two_sample_proportion": {
+        "action": "two_sample_proportion",
+        "roles": ["dv", "group"],
+        "options": ["success", "group1", "group2", "alpha"],
+        "builder": lambda action, r, params: _assemble_two_prop(r, params),
+    },
+    "g_test_gof": {
+        "action": "g_test_gof",
+        "roles": ["dv"],
+        "options": ["alpha"],
+        "builder": lambda action, r, params: _assemble_gtest(r, params),
+    },
+    "cochrans_q": {
+        "action": "cochrans_q",
+        "roles": [],
+        "multi": ["variables"],
+        "options": ["alpha"],
+        "builder": lambda action, r, params: _assemble_cochran_q(r, params),
+    },
+    "stuart_maxwell": {
+        "action": "stuart_maxwell",
+        "roles": ["col1", "col2"],
+        "options": ["alpha"],
+        "builder": lambda action, r, params: _assemble_stuart_maxwell(r, params),
     },
 }

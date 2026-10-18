@@ -30,7 +30,9 @@ def test_migrated_entries_are_flagged():
                 "sign_test_one_sample", "sign_test_paired", "friedman",
                 "moods_median", "brunner_munzel", "mann_kendall",
                 "chi_square_gof", "chi_square_2x2", "chi_square_independence",
-                "mcnemar_test", "fisher_exact_test", "cmh_test"):
+                "mcnemar_test", "fisher_exact_test", "cmh_test",
+                "one_sample_proportion", "two_sample_proportion", "g_test_gof",
+                "cochrans_q", "stuart_maxwell"):
         assert TEST_REGISTRY[tid].get("r_migrated") is True, tid
         assert callable(TEST_REGISTRY[tid]["run"])
 
@@ -185,6 +187,11 @@ def test_ftest_r_matches_scipy():
     ("chi_square_independence", "mtcars", {"col1": "cyl", "col2": "gear"}),
     ("mcnemar_test", "mtcars", {"col1": "am", "col2": "vs"}),
     ("fisher_exact_test", "mtcars", {"col1": "am", "col2": "vs"}),
+    ("one_sample_proportion", "iris", {"dv": "Species"}),
+    ("two_sample_proportion", "mtcars", {"dv": "am", "group": "vs"}),
+    ("g_test_gof", "iris", {"dv": "Species"}),
+    ("cochrans_q", "mtcars", {"variables": ["am", "vs"]}),
+    ("stuart_maxwell", "mtcars", {"col1": "cyl", "col2": "gear"}),
 ])
 def test_migrated_runs(manager, test_id, dataset_id, params):
     env = recipes.run_recipe(
@@ -574,3 +581,79 @@ def test_cmh_r_matches_statsmodels():
         "alpha": 0.05})
     assert r["chi2"] == pytest.approx(res.statistic, rel=1e-6)
     assert r["common_or"] == pytest.approx(common, rel=1e-6)
+
+
+@pytest.mark.skipif(not r_bridge.r_available(), reason="R runtime unavailable")
+def test_one_prop_r_matches_scipy():
+    import scipy.stats as sps
+
+    vals = ["A"] * 18 + ["B"] * 12
+    res = sps.binomtest(18, 30, 0.5)
+    r = r_bridge.run_r("one_sample_proportion", {
+        "data": {"dv": vals}, "roles": {"dv": ["dv"]},
+        "p0": 0.5, "alpha": 0.05, "tails": "two"})
+    assert r["k"] == 18 and r["n"] == 30
+    assert r["p_value"] == pytest.approx(res.pvalue, rel=1e-12)
+
+
+@pytest.mark.skipif(not r_bridge.r_available(), reason="R runtime unavailable")
+def test_two_prop_r_matches_score_test():
+    import scipy.stats as sps
+
+    s1, n1, s2, n2 = 40, 100, 55, 110
+    p1, p2 = s1 / n1, s2 / n2
+    pp = (s1 + s2) / (n1 + n2)
+    z = (p1 - p2) / np.sqrt(pp * (1 - pp) * (1 / n1 + 1 / n2))
+    p = 2 * (1 - sps.norm.cdf(abs(z)))
+    dv = ["A"] * s1 + ["B"] * (n1 - s1) + ["A"] * s2 + ["B"] * (n2 - s2)
+    grp = ["g1"] * n1 + ["g2"] * n2
+    r = r_bridge.run_r("two_sample_proportion", {
+        "data": {"dv": dv, "group": grp},
+        "roles": {"dv": ["dv"], "group": ["group"]}, "alpha": 0.05})
+    assert r["z"] == pytest.approx(z, rel=1e-9)
+    assert r["p_value"] == pytest.approx(p, rel=1e-9, abs=1e-12)
+
+
+@pytest.mark.skipif(not r_bridge.r_available(), reason="R runtime unavailable")
+def test_g_test_r_matches_formula():
+    obs = np.array([18, 22, 20, 25, 15])
+    vals = [f"c{i}" for i, k in enumerate(obs) for _ in range(int(k))]
+    exp = obs.mean()
+    G = 2 * np.sum(obs * np.log(obs / exp))
+    r = r_bridge.run_r("g_test_gof", {
+        "data": {"dv": vals}, "roles": {"dv": ["dv"]}, "alpha": 0.05})
+    assert r["g"] == pytest.approx(G, rel=1e-9)
+
+
+@pytest.mark.skipif(not r_bridge.r_available(), reason="R runtime unavailable")
+def test_cochrans_q_r_matches_statsmodels():
+    from statsmodels.stats.contingency_tables import cochrans_q
+
+    rng = np.random.default_rng(22)
+    M = (rng.random((40, 3)) < 0.5).astype(int)
+    res = cochrans_q(M)
+    names = ["v1", "v2", "v3"]
+    r = r_bridge.run_r("cochrans_q", {
+        "data": {n: [int(x) for x in M[:, i]] for i, n in enumerate(names)},
+        "roles": {"variables": names}, "alpha": 0.05})
+    assert r["q"] == pytest.approx(res.statistic, rel=1e-9)
+    assert r["p_value"] == pytest.approx(res.pvalue, rel=1e-9, abs=1e-12)
+
+
+@pytest.mark.skipif(not r_bridge.r_available(), reason="R runtime unavailable")
+def test_stuart_maxwell_r_matches_formula():
+    import scipy.stats as sps
+
+    tab = np.array([[20, 5, 3], [4, 18, 6], [2, 7, 15]])
+    k = tab.shape[0]
+    row = tab.sum(1); col = tab.sum(0); d = row - col
+    V = np.zeros((k, k))
+    for i in range(k):
+        for j in range(k):
+            V[i, j] = (row[i] + col[i] - 2 * tab[i, i]) if i == j else -(tab[i, j] + tab[j, i])
+    chi2 = float(d[:-1] @ np.linalg.inv(V[:-1, :-1]) @ d[:-1])
+    c1, c2 = _table_columns(tab)
+    r = r_bridge.run_r("stuart_maxwell", {
+        "data": {"col1": c1, "col2": c2},
+        "roles": {"col1": ["col1"], "col2": ["col2"]}, "alpha": 0.05})
+    assert r["chi2"] == pytest.approx(chi2, rel=1e-6)
