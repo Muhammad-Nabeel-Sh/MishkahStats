@@ -55,17 +55,22 @@ then confirm the contract and summary-input support are preserved.
 | `moods_median` | `moods_median` | `stats::chisq.test` on above/below | ✅ |
 | `brunner_munzel` | `brunner_munzel` | `lawstat::brunner.munzel.test` | ✅ |
 | `mann_kendall` | `mann_kendall` | `trend::mk.test` + `sens.slope` | ✅ |
+| `chi_square_gof` | `chi_square_gof` | `stats::chisq.test` (GOF) | ✅ |
+| `chi_square_2x2` | `chi_square_2x2` | `stats::chisq.test` (Yates) | ✅ |
+| `chi_square_independence` | `chi_square_independence` | `stats::chisq.test` | ✅ |
+| `mcnemar_test` | `mcnemar_test` | `stats::mcnemar.test` | ✅ |
+| `fisher_exact_test` | `fisher_exact_test` | `stats::fisher.test` (+ sample OR) | ✅ |
+| `cmh_test` | `cmh_test` | `stats::mantelhaen.test` | ✅ |
 
 ## Plan (in order)
 
 1. **t-test family** — ✅ done.
 2. **ANOVA family** — ✅ done.
-3. **Classical nonparametrics** — ✅ done (Mann-Whitney, Kruskal-Wallis,
-   Wilcoxon paired/one-sample, sign tests, two-sample KS, Friedman, Mood's
-   median, Brunner-Munzel, Mann-Kendall). Permutation tests stay in Python.
-4. **Categorical** — next `chi_square_gof/2x2/independence`, `mcnemar_test`,
-   `fisher_exact_test`, `cmh_test`, `one/two_sample_proportion`, `g_test_gof`,
-   `barnard_exact_test`, `boschloo_exact_test`, `cochrans_q`, `stuart_maxwell`.
+3. **Classical nonparametrics** — ✅ done.
+4. **Categorical** — ◐ `chi_square_gof/2x2/independence`, `mcnemar_test`,
+   `fisher_exact_test`, `cmh_test` done; next `one/two_sample_proportion`,
+   `g_test_gof`, `cochrans_q`, `stuart_maxwell`, `barnard_exact_test`,
+   `boschloo_exact_test`.
 5. **Correlation & regression** — `pearson/spearman/kendall`, then the GLM
    family (`stats::lm/glm`, `MASS`, `nnet`, `glmnet`, `quantreg`, …).
 6. **Diagnostics** — normality/homogeneity/autocorrelation/outliers (`car`,

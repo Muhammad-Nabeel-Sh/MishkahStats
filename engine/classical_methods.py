@@ -1352,6 +1352,306 @@ def _assemble_mann_kendall(r: dict[str, Any], params: dict[str, Any]) -> dict:
     return result("mann_kendall", "Mann-Kendall Trend Test", blocks, steps=steps)
 
 
+def _cat_heatmap(row_labels, col_labels, table, title="Contingency Table") -> go.Figure:
+    fig = go.Figure(go.Heatmap(z=table, x=list(col_labels), y=list(row_labels),
+                               colorscale="Blues", showscale=False,
+                               text=[[str(int(v)) for v in row] for row in table],
+                               texttemplate="%{text}"))
+    fig.update_layout(template="plotly_dark", height=360, title=title)
+    return fig
+
+
+def _obs_exp_bars(labels, observed, expected, title) -> go.Figure:
+    fig = go.Figure()
+    fig.add_trace(go.Bar(x=list(labels), y=list(observed), name="Observed",
+                         marker_color="#4C78A8"))
+    fig.add_trace(go.Bar(x=list(labels), y=list(expected), name="Expected",
+                         marker_color="#E45756"))
+    fig.update_layout(template="plotly_dark", height=380, barmode="group", title=title)
+    return fig
+
+
+def _assemble_chi_gof(r: dict[str, Any], params: dict[str, Any]) -> dict:
+    alpha = float(params.get("alpha") or 0.05)
+    cats = list(r.get("categories") or [])
+    obs = list(r.get("observed") or [])
+    exp = list(r.get("expected") or [])
+    blocks = [
+        table(
+            "Chi-Square Goodness-of-Fit",
+            [{"name": "Category", "type": "str"}, {"name": "Observed", "type": "int"},
+             {"name": "Expected", "type": "float", "format": ".2f"}],
+            [[cats[i], int(obs[i]), exp[i]] for i in range(len(cats))],
+        ),
+        table(
+            "Test Result",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [["χ²", _f(r.get("chi2"))], ["df", str(r.get("df"))],
+             ["p-value", format_p_value(r.get("p_value"))],
+             ["Cramér's V", _f(r.get("cramer_v"))]],
+            footnote="H₀: observed frequencies match a uniform distribution.",
+        ),
+    ]
+    p = r.get("p_value")
+    blocks.append(success(f"Observed frequencies differ from expected (p < {alpha}).")
+                  if (p is not None and p < alpha)
+                  else info(f"No significant deviation from expected (α = {alpha})."))
+    if cats:
+        blocks.append(figure("Observed vs expected",
+                             _obs_exp_bars(cats, obs, exp, "Observed vs expected")))
+    steps = [
+        step(1, "State the hypotheses",
+             r"H_0: \text{observed frequencies match the uniform distribution} \quad H_1: \text{they differ}"),
+        step(2, "Expected frequency", rf"E = N/k = {_f((sum(obs) / len(obs)) if obs else None)}"),
+        step(3, "Chi-square statistic", rf"\chi^2 = \sum \frac{{(O-E)^2}}{{E}} = {_f(r.get('chi2'))}"),
+        step(4, "Degrees of freedom", rf"df = k - 1 = {r.get('df')}"),
+        step(5, "p-value", format_p_value(p)),
+        step(6, "Decision",
+             subresult=(f"reject H₀ (p < {alpha})" if (p is not None and p < alpha)
+                        else f"fail to reject H₀ (p ≥ {alpha})")),
+        step(7, "Effect size (Cramér's V)", rf"V = {_f(r.get('cramer_v'))}"),
+    ]
+    return result("chi_square_gof", "Chi-Square Goodness-of-Fit Test", blocks, steps=steps)
+
+
+def _assemble_chi_2x2(r: dict[str, Any], params: dict[str, Any]) -> dict:
+    alpha = float(params.get("alpha") or 0.05)
+    rl = list(r.get("row_labels") or [])
+    cl = list(r.get("col_labels") or [])
+    tbl = list(r.get("table") or [])
+    blocks = [
+        table(
+            "Contingency Table",
+            [{"name": "", "type": "str"}, *[{"name": str(c), "type": "int"} for c in cl]],
+            [[str(rl[i]), *[int(v) for v in tbl[i]]] for i in range(len(rl))],
+        ),
+        table(
+            "Chi-Square Test (2×2)",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [["χ²", _f(r.get("chi2"))], ["df", str(r.get("df"))],
+             ["p-value", format_p_value(r.get("p_value"))],
+             ["φ (effect size)", _f(r.get("effect"))]],
+            footnote="Yates' continuity correction applied (2×2 default).",
+        ),
+    ]
+    p = r.get("p_value")
+    blocks.append(success(f"Association is significant (p < {alpha}).")
+                  if (p is not None and p < alpha)
+                  else info(f"No significant association (α = {alpha})."))
+    if tbl:
+        blocks.append(figure("Contingency heatmap", _cat_heatmap(rl, cl, tbl)))
+        cells = [f"{a} × {b}" for a in rl for b in cl]
+        blocks.append(figure("Observed vs expected",
+                             _obs_exp_bars(cells, [v for row in tbl for v in row],
+                                           [v for row in (r.get("expected") or []) for v in row],
+                                           "Observed vs expected counts")))
+    steps = [
+        step(1, "State the hypotheses",
+             r"H_0: \text{the two variables are independent} \quad H_1: \text{they are associated}"),
+        step(2, "Expected counts", r"E_{ij} = \frac{R_i C_j}{N}"),
+        step(3, "Chi-square statistic (Yates)", rf"\chi^2 = {_f(r.get('chi2'))}"),
+        step(4, "Degrees of freedom", rf"df = {r.get('df')}"),
+        step(5, "p-value", format_p_value(p)),
+        step(6, "Decision",
+             subresult=(f"reject H₀ (p < {alpha})" if (p is not None and p < alpha)
+                        else f"fail to reject H₀ (p ≥ {alpha})")),
+        step(7, "Effect size (phi)", rf"\phi = {_f(r.get('effect'))}"),
+    ]
+    return result("chi_square_2x2", "Chi-Square Test (2×2)", blocks, steps=steps)
+
+
+def _assemble_chi_indep(r: dict[str, Any], params: dict[str, Any]) -> dict:
+    alpha = float(params.get("alpha") or 0.05)
+    rl = list(r.get("row_labels") or [])
+    cl = list(r.get("col_labels") or [])
+    tbl = list(r.get("table") or [])
+    blocks = [
+        table(
+            "Contingency Table",
+            [{"name": "", "type": "str"}, *[{"name": str(c), "type": "int"} for c in cl]],
+            [[str(rl[i]), *[int(v) for v in tbl[i]]] for i in range(len(rl))],
+        ),
+        table(
+            "Chi-Square Test of Independence",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [["χ²", _f(r.get("chi2"))], ["df", str(r.get("df"))],
+             ["p-value", format_p_value(r.get("p_value"))],
+             ["Cramér's V", _f(r.get("cramer_v"))]],
+            footnote="No continuity correction (applies to r×c tables).",
+        ),
+    ]
+    p = r.get("p_value")
+    blocks.append(success(f"Variables are associated (p < {alpha}).")
+                  if (p is not None and p < alpha)
+                  else info(f"No significant association (α = {alpha})."))
+    if tbl:
+        blocks.append(figure("Contingency heatmap", _cat_heatmap(rl, cl, tbl)))
+        cells = [f"{a} × {b}" for a in rl for b in cl]
+        blocks.append(figure("Observed vs expected",
+                             _obs_exp_bars(cells, [v for row in tbl for v in row],
+                                           [v for row in (r.get("expected") or []) for v in row],
+                                           "Observed vs expected counts")))
+    steps = [
+        step(1, "State the hypotheses",
+             r"H_0: \text{the two variables are independent} \quad H_1: \text{they are associated}"),
+        step(2, "Expected counts", r"E_{ij} = \frac{R_i C_j}{N}"),
+        step(3, "Chi-square statistic", rf"\chi^2 = {_f(r.get('chi2'))}"),
+        step(4, "Degrees of freedom", rf"df = {r.get('df')}"),
+        step(5, "p-value", format_p_value(p)),
+        step(6, "Decision",
+             subresult=(f"reject H₀ (p < {alpha})" if (p is not None and p < alpha)
+                        else f"fail to reject H₀ (p ≥ {alpha})")),
+        step(7, "Effect size (Cramér's V)", rf"V = {_f(r.get('cramer_v'))}"),
+    ]
+    return result("chi_square_independence", "Chi-Square Test of Independence", blocks, steps=steps)
+
+
+def _assemble_mcnemar(r: dict[str, Any], params: dict[str, Any]) -> dict:
+    alpha = float(params.get("alpha") or 0.05)
+    rl = list(r.get("row_labels") or ["Row 1", "Row 2"])
+    cl = list(r.get("col_labels") or ["Col 1", "Col 2"])
+    tbl = list(r.get("table") or [])
+    or_ = r.get("odds_ratio")
+    or_txt = "∞" if (or_ is None or (isinstance(or_, float) and or_ == float("inf"))) else _f(or_, 3)
+    blocks = [
+        table(
+            "Contingency Table",
+            [{"name": "", "type": "str"}, *[{"name": str(c), "type": "int"} for c in cl]],
+            [[str(rl[i]), *[int(v) for v in tbl[i]]] for i in range(len(rl))],
+        ),
+        table(
+            "McNemar's Test",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [["χ²", _f(r.get("chi2"))], ["p-value", format_p_value(r.get("p_value"))],
+             [f"b ({rl[0]}→{cl[1]})", str(int(r.get("b") or 0))],
+             [f"c ({rl[1]}→{cl[0]})", str(int(r.get("cc") or 0))],
+             ["Odds ratio (b/c)", or_txt]],
+            footnote="Tests marginal homogeneity of paired binary outcomes; χ² with continuity correction.",
+        ),
+    ]
+    p = r.get("p_value")
+    blocks.append(success(f"Marginal change is significant (p < {alpha}).")
+                  if (p is not None and p < alpha)
+                  else info(f"No significant marginal change (α = {alpha})."))
+    if tbl:
+        blocks.append(figure("Contingency heatmap", _cat_heatmap(rl, cl, tbl)))
+        fig = go.Figure(go.Bar(
+            x=[f"b ({rl[0]}→{cl[1]})", f"c ({rl[1]}→{cl[0]})"],
+            y=[r.get("b"), r.get("cc")],
+            marker_color=["rgba(255,99,71,0.7)", "rgba(54,162,235,0.7)"]))
+        fig.update_layout(template="plotly_dark", height=360,
+                          xaxis_title="Discordant pair type", yaxis_title="Count")
+        blocks.append(figure("Discordant pairs", fig))
+    steps = [
+        step(1, "State the hypotheses",
+             r"H_0: \text{the paired marginal probabilities are equal} \quad H_1: \text{they differ}"),
+        step(2, "Discordant pairs",
+             subresult=f"b = {int(r.get('b') or 0)}; c = {int(r.get('cc') or 0)}"),
+        step(3, "Chi-square statistic (continuity-corrected)",
+             rf"\chi^2 = \frac{{(|b-c|-1)^2}}{{b+c}} = {_f(r.get('chi2'))}"),
+        step(4, "p-value", format_p_value(p)),
+        step(5, "Decision",
+             subresult=(f"reject H₀ (p < {alpha})" if (p is not None and p < alpha)
+                        else f"fail to reject H₀ (p ≥ {alpha})")),
+        step(6, "Effect size (odds ratio)", rf"OR = b/c = {or_txt}"),
+    ]
+    return result("mcnemar_test", "McNemar's Test", blocks, steps=steps)
+
+
+def _assemble_fisher(r: dict[str, Any], params: dict[str, Any]) -> dict:
+    alpha = float(params.get("alpha") or 0.05)
+    rl = list(r.get("row_labels") or [])
+    cl = list(r.get("col_labels") or [])
+    tbl = list(r.get("table") or [])
+    or_ = r.get("odds_ratio")
+    blocks = [
+        table(
+            "Contingency Table",
+            [{"name": "", "type": "str"}, *[{"name": str(c), "type": "int"} for c in cl]],
+            [[str(rl[i]), *[int(v) for v in tbl[i]]] for i in range(len(rl))],
+        ),
+        table(
+            "Fisher's Exact Test",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [["Odds ratio", _f(or_)],
+             ["95% CI (OR)", f"[{_f(r.get('ci_low'))}, {_f(r.get('ci_high'))}]"],
+             ["p-value", format_p_value(r.get("p_value"))]],
+            footnote="Exact hypergeometric test.",
+        ),
+    ]
+    p = r.get("p_value")
+    blocks.append(success(f"Association is significant (p < {alpha}).")
+                  if (p is not None and p < alpha)
+                  else info(f"No significant association (α = {alpha})."))
+    if tbl:
+        fig = _cat_heatmap(rl, cl, tbl)
+        fig.add_annotation(x=0.5, y=-0.18, xref="paper", yref="paper",
+                           text=f"OR = {_f(or_, 3)}, 95% CI: [{_f(r.get('ci_low'), 3)}, {_f(r.get('ci_high'), 3)}]",
+                           showarrow=False, font=dict(size=13))
+        blocks.append(figure("Contingency heatmap", fig))
+    steps = [
+        step(1, "State the hypotheses",
+             r"H_0: \text{the odds ratio equals } 1 \quad H_1: \text{the odds ratio differs from } 1"),
+        step(2, "Observed odds ratio", rf"OR = \frac{{ad}}{{bc}} = {_f(or_)}"),
+        step(3, "Exact hypergeometric p-value", format_p_value(p)),
+        step(4, "Decision",
+             subresult=(f"reject H₀ (p < {alpha})" if (p is not None and p < alpha)
+                        else f"fail to reject H₀ (p ≥ {alpha})")),
+        step(5, "95% CI for the odds ratio",
+             rf"[{_f(r.get('ci_low'))}, {_f(r.get('ci_high'))}]"),
+    ]
+    return result("fisher_exact_test", "Fisher's Exact Test", blocks, steps=steps)
+
+
+def _assemble_cmh(r: dict[str, Any], params: dict[str, Any]) -> dict:
+    alpha = float(params.get("alpha") or 0.05)
+    strata = list(r.get("strata") or [])
+    rows = [[str(s.get("stratum")), int(s.get("a") or 0), int(s.get("b") or 0),
+             int(s.get("c") or 0), int(s.get("d") or 0),
+             ("∞" if (s.get("or") is None or s.get("or") == float("inf")) else _f(s.get("or"), 3))]
+            for s in strata]
+    blocks = [
+        table(
+            "Stratum-level Details",
+            [{"name": "Stratum", "type": "str"}, {"name": "a", "type": "int"},
+             {"name": "b", "type": "int"}, {"name": "c", "type": "int"},
+             {"name": "d", "type": "int"}, {"name": "OR", "type": "str"}],
+            rows,
+        ),
+        table(
+            "Cochran-Mantel-Haenszel Test",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [["χ² (Mantel-Haenszel)", _f(r.get("chi2"))],
+             ["p-value", format_p_value(r.get("p_value"))],
+             ["Common odds ratio", _f(r.get("common_or"))],
+             ["95% CI (common OR)", f"[{_f(r.get('ci_low'))}, {_f(r.get('ci_high'))}]"],
+             ["Strata", str(r.get("k"))]],
+            footnote=f"Association between {params.get('exposure')} and "
+                     f"{params.get('outcome')} adjusted for {params.get('strata')}.",
+        ),
+    ]
+    p = r.get("p_value")
+    blocks.append(success(f"Association remains significant after adjusting for "
+                          f"{params.get('strata')} (p < {alpha}).")
+                  if (p is not None and p < alpha)
+                  else info(f"No significant association after adjusting for "
+                            f"{params.get('strata')} (α = {alpha})."))
+    steps = [
+        step(1, "State the hypotheses",
+             rf"H_0: \text{{no association between {params.get('exposure')} and {params.get('outcome')}}} \quad H_1: \text{{an association is present}}"),
+        step(2, "Stratum-specific odds ratios",
+             subresult="; ".join(f"{s.get('stratum')}: OR = {_f(s.get('or'), 3)}" for s in strata)),
+        step(3, "Cochran-Mantel-Haenszel statistic", rf"\chi^2_{{MH}} = {_f(r.get('chi2'))}"),
+        step(4, "p-value", format_p_value(p)),
+        step(5, "Decision",
+             subresult=(f"reject H₀ (p < {alpha})" if (p is not None and p < alpha)
+                        else f"fail to reject H₀ (p ≥ {alpha})")),
+        step(6, "Common odds ratio (Mantel-Haenszel)",
+             rf"OR_{{MH}} = {_f(r.get('common_or'))}"),
+    ]
+    return result("cmh_test", "Cochran-Mantel-Haenszel Test", blocks, steps=steps)
+
+
 MIGRATIONS: dict[str, dict[str, Any]] = {
     "independent_ttest": {
         "action": "ttest_independent",
@@ -1486,5 +1786,41 @@ MIGRATIONS: dict[str, dict[str, Any]] = {
         "roles": ["dv"],
         "options": ["alpha"],
         "builder": lambda action, r, params: _assemble_mann_kendall(r, params),
+    },
+    "chi_square_gof": {
+        "action": "chi_square_gof",
+        "roles": ["dv"],
+        "options": ["alpha"],
+        "builder": lambda action, r, params: _assemble_chi_gof(r, params),
+    },
+    "chi_square_2x2": {
+        "action": "chi_square_2x2",
+        "roles": ["col1", "col2"],
+        "options": ["alpha"],
+        "builder": lambda action, r, params: _assemble_chi_2x2(r, params),
+    },
+    "chi_square_independence": {
+        "action": "chi_square_independence",
+        "roles": ["col1", "col2"],
+        "options": ["alpha"],
+        "builder": lambda action, r, params: _assemble_chi_indep(r, params),
+    },
+    "mcnemar_test": {
+        "action": "mcnemar_test",
+        "roles": ["col1", "col2"],
+        "options": ["alpha"],
+        "builder": lambda action, r, params: _assemble_mcnemar(r, params),
+    },
+    "fisher_exact_test": {
+        "action": "fisher_exact_test",
+        "roles": ["col1", "col2"],
+        "options": ["alpha", "tails"],
+        "builder": lambda action, r, params: _assemble_fisher(r, params),
+    },
+    "cmh_test": {
+        "action": "cmh_test",
+        "roles": ["outcome", "exposure", "strata"],
+        "options": ["alpha"],
+        "builder": lambda action, r, params: _assemble_cmh(r, params),
     },
 }

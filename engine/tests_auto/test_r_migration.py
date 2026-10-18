@@ -28,7 +28,9 @@ def test_migrated_entries_are_flagged():
                 "repeated_measures_anova", "mann_whitney", "kruskal_wallis",
                 "wilcoxon_paired", "two_sample_ks", "one_sample_wilcoxon",
                 "sign_test_one_sample", "sign_test_paired", "friedman",
-                "moods_median", "brunner_munzel", "mann_kendall"):
+                "moods_median", "brunner_munzel", "mann_kendall",
+                "chi_square_gof", "chi_square_2x2", "chi_square_independence",
+                "mcnemar_test", "fisher_exact_test", "cmh_test"):
         assert TEST_REGISTRY[tid].get("r_migrated") is True, tid
         assert callable(TEST_REGISTRY[tid]["run"])
 
@@ -178,6 +180,11 @@ def test_ftest_r_matches_scipy():
     ("moods_median", "iris", {"dv": "Sepal.Length", "group": "Species"}),
     ("brunner_munzel", "mtcars", {"dv": "mpg", "group": "am"}),
     ("mann_kendall", "iris", {"dv": "Sepal.Length"}),
+    ("chi_square_gof", "iris", {"dv": "Species"}),
+    ("chi_square_2x2", "mtcars", {"col1": "am", "col2": "vs"}),
+    ("chi_square_independence", "mtcars", {"col1": "cyl", "col2": "gear"}),
+    ("mcnemar_test", "mtcars", {"col1": "am", "col2": "vs"}),
+    ("fisher_exact_test", "mtcars", {"col1": "am", "col2": "vs"}),
 ])
 def test_migrated_runs(manager, test_id, dataset_id, params):
     env = recipes.run_recipe(
@@ -465,3 +472,105 @@ def test_mann_kendall_r_matches_python_formula():
     assert r["s"] == pytest.approx(S, rel=1e-9, abs=1e-9)
     assert r["z"] == pytest.approx(z, rel=1e-6, abs=1e-6)
     assert r["p_value"] == pytest.approx(p, rel=1e-6, abs=1e-6)
+
+
+def _table_columns(tab):
+    col1, col2 = [], []
+    for i in range(tab.shape[0]):
+        for j in range(tab.shape[1]):
+            col1 += [f"r{i}"] * int(tab[i, j])
+            col2 += [f"c{j}"] * int(tab[i, j])
+    return col1, col2
+
+
+@pytest.mark.skipif(not r_bridge.r_available(), reason="R runtime unavailable")
+def test_chi_square_gof_r_matches_scipy():
+    import scipy.stats as sps
+
+    obs = np.array([18, 22, 20, 25, 15])
+    vals = [f"c{i}" for i, k in enumerate(obs) for _ in range(int(k))]
+    chi2, p = sps.chisquare(obs)
+    r = r_bridge.run_r("chi_square_gof", {
+        "data": {"dv": vals}, "roles": {"dv": ["dv"]}, "alpha": 0.05})
+    assert r["chi2"] == pytest.approx(chi2, rel=1e-9)
+    assert r["p_value"] == pytest.approx(p, rel=1e-9, abs=1e-12)
+
+
+@pytest.mark.skipif(not r_bridge.r_available(), reason="R runtime unavailable")
+def test_chi_square_2x2_r_matches_scipy():
+    import scipy.stats as sps
+
+    tab = np.array([[20, 10], [8, 22]])
+    chi2, p, _, _ = sps.chi2_contingency(tab)  # Yates for 2x2
+    c1, c2 = _table_columns(tab)
+    r = r_bridge.run_r("chi_square_2x2", {
+        "data": {"col1": c1, "col2": c2},
+        "roles": {"col1": ["col1"], "col2": ["col2"]}, "alpha": 0.05})
+    assert r["chi2"] == pytest.approx(chi2, rel=1e-9)
+    assert r["p_value"] == pytest.approx(p, rel=1e-9, abs=1e-12)
+
+
+@pytest.mark.skipif(not r_bridge.r_available(), reason="R runtime unavailable")
+def test_chi_square_independence_r_matches_scipy():
+    import scipy.stats as sps
+
+    tab = np.array([[20, 10, 5], [8, 22, 12], [14, 6, 20]])
+    chi2, p, _, _ = sps.chi2_contingency(tab, correction=False)
+    c1, c2 = _table_columns(tab)
+    r = r_bridge.run_r("chi_square_independence", {
+        "data": {"col1": c1, "col2": c2},
+        "roles": {"col1": ["col1"], "col2": ["col2"]}, "alpha": 0.05})
+    assert r["chi2"] == pytest.approx(chi2, rel=1e-9)
+    assert r["p_value"] == pytest.approx(p, rel=1e-9, abs=1e-12)
+
+
+@pytest.mark.skipif(not r_bridge.r_available(), reason="R runtime unavailable")
+def test_mcnemar_r_matches_statsmodels():
+    from statsmodels.stats.contingency_tables import mcnemar
+
+    tab = np.array([[30, 12], [6, 28]])
+    res = mcnemar(tab, exact=False, correction=True)
+    c1, c2 = _table_columns(tab)
+    r = r_bridge.run_r("mcnemar_test", {
+        "data": {"col1": c1, "col2": c2},
+        "roles": {"col1": ["col1"], "col2": ["col2"]}, "alpha": 0.05})
+    assert r["chi2"] == pytest.approx(res.statistic, rel=1e-9)
+    assert r["p_value"] == pytest.approx(res.pvalue, rel=1e-9, abs=1e-12)
+
+
+@pytest.mark.skipif(not r_bridge.r_available(), reason="R runtime unavailable")
+def test_fisher_r_matches_scipy():
+    import scipy.stats as sps
+
+    tab = np.array([[3, 7], [9, 2]])
+    or_, p = sps.fisher_exact(tab)
+    c1, c2 = _table_columns(tab)
+    r = r_bridge.run_r("fisher_exact_test", {
+        "data": {"col1": c1, "col2": c2},
+        "roles": {"col1": ["col1"], "col2": ["col2"]}, "alpha": 0.05, "tails": "two"})
+    assert r["odds_ratio"] == pytest.approx(or_, rel=1e-9)
+    assert r["p_value"] == pytest.approx(p, rel=1e-9, abs=1e-12)
+
+
+@pytest.mark.skipif(not r_bridge.r_available(), reason="R runtime unavailable")
+def test_cmh_r_matches_statsmodels():
+    from statsmodels.stats.contingency_tables import StratifiedTable
+
+    t1 = np.array([[10, 5], [20, 15]])
+    t2 = np.array([[8, 12], [22, 18]])
+    st = StratifiedTable(np.array([t1, t2]).transpose(1, 2, 0))
+    res = st.test_null_odds()
+    common = float(st.oddsratio_pooled)
+    outcome, exposure, strata = [], [], []
+    for si, t in enumerate((t1, t2)):
+        for i in range(2):
+            for j in range(2):
+                outcome += [str(i)] * int(t[i, j])
+                exposure += [str(j)] * int(t[i, j])
+                strata += [f"s{si}"] * int(t[i, j])
+    r = r_bridge.run_r("cmh_test", {
+        "data": {"outcome": outcome, "exposure": exposure, "strata": strata},
+        "roles": {"outcome": ["outcome"], "exposure": ["exposure"], "strata": ["strata"]},
+        "alpha": 0.05})
+    assert r["chi2"] == pytest.approx(res.statistic, rel=1e-6)
+    assert r["common_or"] == pytest.approx(common, rel=1e-6)
