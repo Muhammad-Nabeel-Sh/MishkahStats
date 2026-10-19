@@ -277,3 +277,20 @@ def test_zhang_two_sample(manager):
                {"x": "Sepal.Length", "y": "Petal.Length", "nboot": 200})
     assert env["ok"], env.get("error")
     assert env["blocks"]
+
+def test_hypothesis_callout_wraps_latex_in_math_delimiters():
+    """Result callouts render through RichText, which does not auto-wrap math."""
+    from nonparam_methods import assemble
+
+    out = assemble(
+        "bws_test",
+        {"p_value": 0.01, "statistic": 1.23, "statistic_name": "B"},
+        {"alpha": 0.05},
+    )
+    hyp = [
+        b for b in out["blocks"]
+        if b.get("type") == "info" and "H_0" in b.get("content", "")
+    ]
+    assert len(hyp) == 1
+    assert hyp[0]["content"].startswith("$$")
+    assert hyp[0]["content"].endswith("$$")

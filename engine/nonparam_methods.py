@@ -335,7 +335,7 @@ def assemble(action: str, r: dict[str, Any], params: dict[str, Any]) -> dict:
     else:
         blocks.append(warning("The test did not return a usable p-value."))
 
-    blocks.append(info(meta["hyp"]))
+    blocks.append(info(f"$${meta['hyp']}$$"))
 
     return result(f"r_{action}", title, blocks, steps=_steps(action, r, alpha))
 
