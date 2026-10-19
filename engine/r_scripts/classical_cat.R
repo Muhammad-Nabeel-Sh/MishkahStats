@@ -223,5 +223,43 @@
          p_value = .cat_scalar(sm$p.value), k = nrow(tab), n = sum(tab),
          row_marg = as.numeric(rowSums(tab)), col_marg = as.numeric(colSums(tab)),
          method = "R DescTools::StuartMaxwellTest")
+  },
+
+  # ── Barnard's exact test ───────────────────────────────────────────────────
+  barnard_exact_test = function(params) {
+    .need("Barnard")
+    tab <- .cat_table(params, c("col1", "col2"))
+    if (!identical(dim(tab), c(2L, 2L))) stop("Barnard's test needs a 2x2 table")
+    tails <- .classical_chr(params$tails, "two")
+    bt <- Barnard::barnard.test(as.numeric(tab[1, 1]), as.numeric(tab[1, 2]),
+                                as.numeric(tab[2, 1]), as.numeric(tab[2, 2]))
+    pv <- as.numeric(bt$p.value)
+    p <- if (tails == "two") pv[[length(pv)]] else pv[[1]]
+    n1 <- sum(tab[1, ]); n2 <- sum(tab[2, ])
+    p1 <- as.numeric(tab[1, 1]) / n1; p2 <- as.numeric(tab[2, 1]) / n2
+    pp <- (tab[1, 1] + tab[2, 1]) / (n1 + n2)
+    se <- sqrt(pp * (1 - pp) * (1 / n1 + 1 / n2))
+    list(row_labels = rownames(tab), col_labels = colnames(tab),
+         table = .cat_rows(tab), statistic = (p1 - p2) / se, p_value = p,
+         p1 = p1, p2 = p2, n1 = n1, n2 = n2,
+         s1 = as.numeric(tab[1, 1]), s2 = as.numeric(tab[2, 1]),
+         method = "R Barnard::barnard.test")
+  },
+
+  # ── Boschloo's exact test ──────────────────────────────────────────────────
+  boschloo_exact_test = function(params) {
+    .need("exact2x2")
+    tab <- .cat_table(params, c("col1", "col2"))
+    if (!identical(dim(tab), c(2L, 2L))) stop("Boschloo's test needs a 2x2 table")
+    tails <- .classical_chr(params$tails, "two")
+    alt <- switch(tails, greater = "greater", less = "less", "two.sided")
+    bz <- exact2x2::boschloo(as.numeric(tab[1, 1]), sum(tab[1, ]),
+                             as.numeric(tab[2, 1]), sum(tab[2, ]), alternative = alt)
+    n1 <- sum(tab[1, ]); n2 <- sum(tab[2, ])
+    list(row_labels = rownames(tab), col_labels = colnames(tab),
+         table = .cat_rows(tab), p_value = as.numeric(bz$p.value),
+         p1 = as.numeric(tab[1, 1]) / n1, p2 = as.numeric(tab[2, 1]) / n2,
+         n1 = n1, n2 = n2, s1 = as.numeric(tab[1, 1]), s2 = as.numeric(tab[2, 1]),
+         method = "R exact2x2::boschloo")
   }
 ))

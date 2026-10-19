@@ -35,7 +35,8 @@ def test_migrated_entries_are_flagged():
                 "cochrans_q", "stuart_maxwell", "pearson_correlation",
                 "spearman_correlation", "kendall_tau_b", "point_biserial",
                 "partial_correlation", "semipartial_correlation",
-                "distance_correlation"):
+                "distance_correlation", "barnard_exact_test",
+                "boschloo_exact_test"):
         assert TEST_REGISTRY[tid].get("r_migrated") is True, tid
         assert callable(TEST_REGISTRY[tid]["run"])
 
@@ -205,6 +206,8 @@ def test_ftest_r_matches_scipy():
      {"x_col": "Sepal.Length", "y_col": "Petal.Length", "covariates": ["Sepal.Width"]}),
     ("distance_correlation", "iris",
      {"x_col": "Sepal.Length", "y_col": "Petal.Length", "permutations": 300}),
+    ("barnard_exact_test", "mtcars", {"col1": "am", "col2": "vs"}),
+    ("boschloo_exact_test", "mtcars", {"col1": "am", "col2": "vs"}),
 ])
 def test_migrated_runs(manager, test_id, dataset_id, params):
     env = recipes.run_recipe(
@@ -782,3 +785,31 @@ def test_distance_r_matches_python():
         "roles": {"x_col": ["x_col"], "y_col": ["y_col"]},
         "permutations": 200, "alpha": 0.05})
     assert r["dcor"] == pytest.approx(expected, rel=1e-6)
+
+
+@pytest.mark.skipif(not r_bridge.r_available(), reason="R runtime unavailable")
+def test_barnard_r_matches_scipy():
+    import scipy.stats as sps
+
+    tab = np.array([[3, 7], [9, 2]])
+    res = sps.barnard_exact(tab, alternative="two-sided")
+    c1, c2 = _table_columns(tab)
+    r = r_bridge.run_r("barnard_exact_test", {
+        "data": {"col1": c1, "col2": c2},
+        "roles": {"col1": ["col1"], "col2": ["col2"]},
+        "alpha": 0.05, "tails": "two"})
+    assert r["p_value"] == pytest.approx(res.pvalue, abs=0.02)
+
+
+@pytest.mark.skipif(not r_bridge.r_available(), reason="R runtime unavailable")
+def test_boschloo_r_matches_scipy():
+    import scipy.stats as sps
+
+    tab = np.array([[3, 7], [9, 2]])
+    res = sps.boschloo_exact(tab, alternative="two-sided")
+    c1, c2 = _table_columns(tab)
+    r = r_bridge.run_r("boschloo_exact_test", {
+        "data": {"col1": c1, "col2": c2},
+        "roles": {"col1": ["col1"], "col2": ["col2"]},
+        "alpha": 0.05, "tails": "two"})
+    assert r["p_value"] == pytest.approx(res.pvalue, abs=0.02)

@@ -601,6 +601,16 @@
       "name": "nnet",
       "version": "7.3-21",
       "role": "multinomial logistic regression"
+    },
+    {
+      "name": "Barnard",
+      "version": "1.8",
+      "role": "Barnard's unconditional exact test for 2x2 tables"
+    },
+    {
+      "name": "exact2x2",
+      "version": "1.7.0",
+      "role": "Boschloo / unconditional exact 2x2 tests"
     }
   ],
   "platforms": {

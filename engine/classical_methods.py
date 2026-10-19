@@ -2199,6 +2199,50 @@ def _assemble_distance(r: dict[str, Any], params: dict[str, Any]) -> dict:
                   blocks, steps=steps)
 
 
+def _assemble_exact_2x2(action: str, title: str, r: dict[str, Any],
+                        params: dict[str, Any], footnote: str,
+                        has_statistic: bool) -> dict:
+    alpha = float(params.get("alpha") or 0.05)
+    rl = list(r.get("row_labels") or ["Row 1", "Row 2"])
+    p1, p2 = r.get("p1") or 0.0, r.get("p2") or 0.0
+    rows = []
+    if has_statistic:
+        rows.append(["Wald statistic", _f(r.get("statistic"))])
+    rows += [
+        ["p-value", format_p_value(r.get("p_value"))],
+        [f"{rl[0]} successes/n", f"{int(r.get('s1') or 0)}/{r.get('n1')} ({p1:.1%})"],
+        [f"{rl[1]} successes/n", f"{int(r.get('s2') or 0)}/{r.get('n2')} ({p2:.1%})"],
+        ["Observed difference", f"{p1 - p2:+.3f}"],
+    ]
+    blocks = [
+        table(title, [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+              rows, footnote=footnote),
+    ]
+    p = r.get("p_value")
+    blocks.append(success(f"Proportions differ significantly (p < {alpha}).")
+                  if (p is not None and p < alpha)
+                  else info(f"No significant difference (α = {alpha})."))
+    fig = go.Figure()
+    fig.add_trace(go.Bar(x=rl, y=[p1, p2], name="Proportion",
+                         marker_color=["#4C78A8", "#F58518"]))
+    fig.update_layout(template="plotly_dark", height=360, yaxis_title="Proportion",
+                      yaxis_range=[0, 1])
+    blocks.append(figure("Group proportions", fig))
+    steps = [
+        step(1, "State the hypotheses", r"H_0: p_1 = p_2 \quad H_1: p_1 \neq p_2"),
+        step(2, "Group proportions", rf"\hat{{p}}_1 = {_f(p1)}, \quad \hat{{p}}_2 = {_f(p2)}"),
+        step(3, "Observed difference", rf"\hat{{p}}_1 - \hat{{p}}_2 = {p1 - p2:+.4f}"),
+    ]
+    if has_statistic:
+        steps.append(step(4, "Wald statistic", rf"W = {_f(r.get('statistic'))}"))
+    nxt = len(steps) + 1
+    steps.append(step(nxt, "Unconditional exact p-value", subresult=format_p_value(p)))
+    steps.append(step(nxt + 1, "Decision",
+                      subresult=(f"reject H₀ (p < {alpha})" if (p is not None and p < alpha)
+                                 else f"fail to reject H₀ (p ≥ {alpha})")))
+    return result(action, title, blocks, steps=steps)
+
+
 MIGRATIONS: dict[str, dict[str, Any]] = {
     "independent_ttest": {
         "action": "ttest_independent",
@@ -2444,5 +2488,23 @@ MIGRATIONS: dict[str, dict[str, Any]] = {
         "roles": ["x_col", "y_col"],
         "options": ["permutations", "seed", "alpha"],
         "builder": lambda action, r, params: _assemble_distance(r, params),
+    },
+    "barnard_exact_test": {
+        "action": "barnard_exact_test",
+        "roles": ["col1", "col2"],
+        "options": ["alpha", "tails"],
+        "builder": lambda action, r, params: _assemble_exact_2x2(
+            "barnard_exact_test", "Barnard's Exact Test", r, params,
+            "Unconditional exact test; uniformly more powerful than Fisher's for "
+            "2×2 tables.", True),
+    },
+    "boschloo_exact_test": {
+        "action": "boschloo_exact_test",
+        "roles": ["col1", "col2"],
+        "options": ["alpha", "tails"],
+        "builder": lambda action, r, params: _assemble_exact_2x2(
+            "boschloo_exact_test", "Boschloo's Exact Test", r, params,
+            "Uses Fisher's p-value as the test statistic; uniform power advantage "
+            "over Fisher's.", False),
     },
 }

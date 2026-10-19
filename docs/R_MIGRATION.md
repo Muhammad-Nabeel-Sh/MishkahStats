@@ -1,6 +1,6 @@
 # Python → R standardization (cautious migration)
 
-**93 of the 343 registry analyses** now compute their statistics with R's
+**95 of the 343 registry analyses** now compute their statistics with R's
 canonical implementations while keeping their **test id, dialog spec and result
 contract** unchanged. The goal is *standardization* (R's `stats` and the CRAN
 Task Views are the reference implementations), not new features.
@@ -42,14 +42,14 @@ tests. `test_result_contract.py`, `test_summary_input.py` and
 `test_registry_specs.py` then confirm the contract, summary-input support and
 dialog specs are preserved.
 
-## Migrated (93)
+## Migrated (95)
 
 | Tier | # | Tests (R backend) |
 |---|---|---|
 | **t-test family** | 6 | `independent_ttest`, `welch_ttest`, `one_sample_ttest`, `paired_ttest` (`stats::t.test`), `f_test_variances` (`stats::var`/`pf`), `one_sample_z_test` (`pnorm`/`qnorm`) |
 | **ANOVA family** | 5 | `one_way_anova` (`stats::aov`+`TukeyHSD`), `welch_anova` (`onewaytests::welch.test`), `two_way_anova`/`ancova` (`car::Anova`), `repeated_measures_anova` |
 | **Nonparametrics** | 11 | `mann_whitney`, `wilcoxon_paired`, `one_sample_wilcoxon` (`stats::wilcox.test`), `kruskal_wallis`, `friedman`, `two_sample_ks`, `sign_test_one_sample`/`sign_test_paired` (`stats::binom.test`), `moods_median`, `brunner_munzel` (`lawstat`), `mann_kendall` (`trend`) |
-| **Categorical** | 11 | `chi_square_gof`/`chi_square_2x2`/`chi_square_independence`, `mcnemar_test`, `fisher_exact_test`, `cmh_test`, `one_sample_proportion`, `two_sample_proportion`, `g_test_gof`/`cochrans_q`/`stuart_maxwell` (`DescTools`) |
+| **Categorical** | 13 | `chi_square_gof`/`chi_square_2x2`/`chi_square_independence`, `mcnemar_test`, `fisher_exact_test`, `cmh_test`, `one_sample_proportion`, `two_sample_proportion`, `g_test_gof`/`cochrans_q`/`stuart_maxwell` (`DescTools`), `barnard_exact_test` (`Barnard`), `boschloo_exact_test` (`exact2x2`) |
 | **Correlation** | 7 | `pearson_correlation`/`spearman_correlation`/`kendall_tau_b`/`point_biserial` (`stats::cor.test`), `partial_correlation` (`ppcor`), `semipartial_correlation` (residuals), `distance_correlation` (`energy`) |
 | **Linear regression** | 6 | `simple_linear_regression`, `multiple_linear_regression`, `polynomial_regression` (`stats::lm`), `canonical_correlation` (`stats::cancor`), `hosmer_lemeshow`, `calibration` (`stats::glm`) |
 | **GLM family** | 5 | `logistic_regression` (`stats::glm`), `multinomial_logistic` (`nnet::multinom`), `ordinal_logistic` (`MASS::polr`), `poisson_regression` (`stats::glm`), `negative_binomial_regression` (`MASS::glm.nb`) |
@@ -77,8 +77,6 @@ dialog specs are preserved.
 
 - **Permutation framework** (`permutation_test`, `permutation_manova`) stays in
   Python — it is a general framework, not a single canonical test.
-- **`barnard_exact_test` / `boschloo_exact_test`** stay in Python (they need the
-  `Barnard` R package, not bundled).
 - **Quality/DOE** stays Python by design.
 
 Each migration: add the R handler + builder, extend the tier `MIGRATIONS`, add a
