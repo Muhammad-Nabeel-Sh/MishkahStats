@@ -7,14 +7,14 @@
 > design, the full quality/SPC/DOE toolkit, and **scripting & automation**
 > (Python/R consoles, run history/replay/code export, recipes, batch, headless
 > CLI, pipelines, scheduler). The registry is now
-> **343** analyses (230 Python + 108 R-backed). See the
+> **345** analyses (237 Python + 108 R-backed). See the
 > [Resolution log](#resolution-log-2026-10-09) for the corrected status and
 > §9 [Remaining work](#9-remaining-work-2026-10-10) for what is still open; the
 > body below is retained as the original competitive snapshot.
 
 **Scope.** A feature-by-feature audit of this desktop application ("the app") against
 seven widely used statistical packages. It is grounded in the app's own registry
-(`engine/analyzer.py`, 343 registered analyses: 230 Python + 108 R-backed), graph catalogs
+(`engine/analyzer.py`, 345 registered analyses: 237 Python + 108 R-backed), graph catalogs
 (`engine/graphs/`, 76 teaching graphs; `engine/graph_builder.py`, 37 chart types),
 calculators (`engine/calculators/power.py`, 34 types), distributions
 (`engine/distributions.py`, 26), the data engine (`engine/datasets.py`, DuckDB),
@@ -51,7 +51,7 @@ runtime (see `docs/R_INTEGRATION_ROADMAP.md` and `docs/META_ANALYSIS_PLAN.md`).
 | "No RevMan / risk-of-bias / GRADE tooling" | ✅ RevMan-5 CSV import/export, robvis traffic-light + summary (inline + PNG), and a GRADE summary-of-findings |
 | "Finder wiring is a decision tree" | ✅ Rewritten objective-driven (`finder_schema.py`): per-objective inputs, `any` wildcard, refinements intersect matches |
 
-**Current registry:** **343** analyses (230 Python + 108 R-backed) across 24
+**Current registry:** **345** analyses (237 Python + 108 R-backed) across 24
 categories; **51 bundled datasets**; the R-backed families add Mixed Models,
 Psychometrics, Causal Inference, Reporting, Clinical Prediction, advanced
 Survival, and Trial Design. In addition, **93 classical analyses** are now
@@ -67,7 +67,7 @@ section lives in its own tab (not the Catalog/Finder).
 The app is a **free, open, cross-platform desktop statistics workbench** built on
 Tauri 2 + Svelte 5 + Python/FastAPI + DuckDB. Its distinguishing bets are:
 
-1. **Breadth of classical & clinical statistics in one place** — 343 registered
+1. **Breadth of classical & clinical statistics in one place** — 345 registered
    analyses spanning means, proportions, nonparametrics, categorical/exact tests,
    regression, multivariate, survival, agreement, diagnostics, and epidemiology.
 2. **Teaching-first output** — every analysis emits an **engine-authored step-by-step
@@ -108,7 +108,7 @@ Its principal **strategic gaps** versus the incumbents are (✅/⏳ = status as 
 
 | Dimension | What ships today | Evidence |
 |---|---|---|
-| Registered analyses | **343** (230 Python + 108 R-backed) across 24 categories | `comp/registry` via `/api/tests` |
+| Registered analyses | **345** (237 Python + 108 R-backed) across 24 categories | `comp/registry` via `/api/tests` |
 | Data engine | DuckDB (SQL console, transforms, checkpoints/rollback) | `engine/datasets.py` |
 | Import | CSV (auto-sniff), Excel `.xlsx`, SPSS `.sav` (pyreadstat) | `datasets.import_file` |
 | Export | Figures (PNG/JPEG/SVG/HTML/CSV + Python code); dataset CSV/Arrow; R report → DOCX/PDF/HTML/PPTX | `FigureBlock.svelte`; `routers/report.py` |
@@ -485,7 +485,7 @@ Effort: S (≤1 week) · M (2–4 weeks) · L (1–3 months).
 3. **Win the clinical niche** by shipping P0 #1–#3 (meta-analysis, ROC comparison,
    method comparison) — this is where a free tool with the app's clinical breadth can
    displace paid seats.
-4. **Close the multivariate credibility gap** (P0 #4) so the "343 analyses" claim
+4. **Close the multivariate credibility gap** (P0 #4) so the "345 analyses" claim
    is uniformly deep.
 5. **Treat Bayesian + mixed models as the next frontier** (P1 #7–#8) — these are the
    most common reasons users cite for choosing JASP/jamovi/SPSS/Julia over a desktop
@@ -619,7 +619,7 @@ needs it:
 | Category | Count | Representative tests |
 |---|---|---|
 | Assumptions & Diagnostics | 39 | Shapiro-Wilk, Anderson-Darling, Levene/Bartlett/Fligner/Brown-Forsythe/Cochran C, VIF/tolerance/condition index, Cook/DFFITS/leverage/DFBETAs, Durbin-Watson/Breusch-Godfrey/Ljung-Box, KPSS/ADF/Pettitt, Grubbs/Rosner/MCD/IQR, Mardia/Bartlett sphericity/Mauchly |
-| Data Preparation | 22 | filter, select/drop vars, compute, recode, bin, rank, standardize, scale range, dummy code, missing fill/indicators/profile, merge, split file, weight, type convert, aggregate |
+| Data Preparation | 24 | filter, select/drop vars, compute, recode, bin, rank, standardize, scale range, dummy code, missing fill/indicators/profile, merge, split file, weight, type convert, aggregate, **pivot long↔wide (replace / new dataset / add columns)** |
 | Tabulation | 17 | frequency/relative/cumulative, crosstab 2×2 & R×C, proportion, odds ratio/RR, effect sizes, outliers, regression coefficients, ANOVA table, multiple testing, pivot, post-hoc, diagnostic accuracy, agreement |
 | Compare Groups | 17 | independent/Welch t, Mann-Whitney, Kruskal-Wallis, Friedman, Mood, Jonckheere, Page, Wilcoxon (1-sample/paired), sign (1-sample/paired), Brunner-Munzel, two-sample KS, permutation test/MANOVA, post-hoc (between/repeated) |
 | Compare Means | 16 | 1-sample t/z, paired/independent/Welch t, Yuen, F-test variances, one-way/Welch/two-way/repeated/mixed ANOVA, ANCOVA, MANOVA, Hotelling T², TOST, non-inferiority |
@@ -635,7 +635,7 @@ needs it:
 | Dimension Reduction / Factor / Multivariate | 3 | PCA, factor analysis, discriminant analysis |
 | Other / Trend-TS | 2 | runs test, Mann-Kendall |
 
-**Total: 343 registered analyses** (plus ~30 epidemiology endpoints and, separately,
+**Total: 345 registered analyses** (plus ~30 epidemiology endpoints and, separately,
 76 teaching graphs, 37 chart types, 34 power calculators, 26 distributions).
 
 ---
@@ -658,7 +658,7 @@ needs it:
 ## 9. Remaining work (2026-10-10)
 
 What is still **not** shipped, ordered by priority. (Closed items are in the
-[Resolution log](#resolution-log-2026-10-09); the app now has **343** analyses,
+[Resolution log](#resolution-log-2026-10-09); the app now has **345** analyses,
 51 datasets, and full quality/DOE + R-integration coverage.)
 
 ### P0 — credibility / completeness

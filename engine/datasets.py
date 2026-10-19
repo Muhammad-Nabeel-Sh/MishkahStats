@@ -1518,6 +1518,109 @@ class DatasetManager:
         return self.meta(target_id)
 
     # ------------------------------------------------------------------
+    # long <-> wide reshaping (DuckDB PIVOT / UNPIVOT)
+    # ------------------------------------------------------------------
+
+    def reshape(self, dataset_id: str, spec: dict) -> dict:
+        """Reshape a dataset between long and wide forms.
+
+        ``spec`` keys:
+          * ``direction`` — ``"wider"`` (long→wide) or ``"longer"`` (wide→long)
+          * ``output``    — ``"replace"`` (default), ``"new"`` (new dataset) or
+                            ``"append"`` (add the reshaped columns to the
+                            current dataset, joined back by the id columns;
+                            long→wide only)
+          * wider: ``id_cols`` (list), ``names_from``, ``values_from``,
+            ``aggregate`` (first/sum/mean/min/max/count)
+          * longer: ``cols`` (list), ``names_to``, ``values_to``
+          * ``new_dataset_name`` — optional name for the ``new`` output
+        """
+        self._validate_id(dataset_id)
+        direction = spec.get("direction")
+        output = str(spec.get("output") or "replace").lower()
+        cols = self._column_set(dataset_id)
+
+        if direction == "wider":
+            id_cols = [c for c in (spec.get("id_cols") or []) if c in cols]
+            names_from = spec.get("names_from")
+            values_from = spec.get("values_from")
+            if names_from not in cols or values_from not in cols:
+                raise ValueError("Pivot wider requires valid 'names_from' and 'values_from'")
+            agg = str(spec.get("aggregate") or "first").lower()
+            fn = {"first": "FIRST", "sum": "SUM", "mean": "AVG", "min": "MIN",
+                  "max": "MAX", "count": "COUNT"}.get(agg)
+            if fn is None:
+                raise ValueError(f"Bad aggregate: {agg}")
+            group_sql = ", ".join(f'"{c}"' for c in id_cols)
+            inner = (f'PIVOT {{src}} ON "{names_from}" USING {fn}("{values_from}")'
+                     + (f" GROUP BY {group_sql}" if group_sql else ""))
+            syntax = f"PIVOT WIDER ON {names_from} USING {agg}({values_from})" + (
+                f" GROUP BY {' '.join(id_cols)}" if id_cols else "")
+            join_keys = id_cols
+        elif direction == "longer":
+            sel = [c for c in (spec.get("cols") or []) if c in cols]
+            if not sel:
+                raise ValueError("Pivot longer requires at least one column")
+            names_to = sanitize_table_name(spec.get("names_to") or "variable") or "variable"
+            values_to = sanitize_table_name(spec.get("values_to") or "value") or "value"
+            col_sql = ", ".join(f'"{c}"' for c in sel)
+            inner = f'UNPIVOT {{src}} ON {col_sql} INTO NAME "{names_to}" VALUE "{values_to}"'
+            syntax = f"UNPIVOT ON {' '.join(sel)} INTO NAME {names_to} VALUE {values_to}"
+            join_keys = []
+        else:
+            raise ValueError("reshape requires direction 'wider' or 'longer'")
+
+        if output == "replace":
+            self._rebuild(dataset_id, f"SELECT * FROM ({inner})")
+            self._sync_var_metadata(dataset_id)
+            self._log_op(dataset_id, "pivot", syntax + ".")
+            target = dataset_id
+        elif output == "new":
+            name = self._next_free_name(sanitize_table_name(
+                spec.get("new_dataset_name") or f"{dataset_id}_reshaped"))
+            self.conn.execute(
+                f'CREATE TABLE "{name}" AS SELECT * FROM ('
+                + inner.replace("{src}", f'"{dataset_id}"') + ")")
+            self._sync_var_metadata(name)
+            self._snapshot_original(name)
+            self._log_op(name, "pivot", syntax + ".")
+            self._log_op(dataset_id, "pivot", syntax + f" INTO {name}.")
+            target = name
+        elif output == "append":
+            if not join_keys:
+                raise ValueError(
+                    "Adding reshaped columns needs id columns (long→wide only); "
+                    "use 'Replace' or 'New dataset' for wide→long.")
+            tmp = f"__pivot_{dataset_id}"
+            self.conn.execute(f'DROP TABLE IF EXISTS "{tmp}"')
+            self.conn.execute(
+                f'CREATE TABLE "{tmp}" AS SELECT * FROM ('
+                + inner.replace("{src}", f'"{dataset_id}"') + ")")
+            piv_cols = [c for c in self._column_set(tmp) if c not in set(join_keys)]
+            dup = [c for c in piv_cols if c in cols]
+            if dup:
+                self.conn.execute(f'DROP TABLE "{tmp}"')
+                raise ValueError(f"Column(s) already exist: {', '.join(dup)}")
+            if not piv_cols:
+                self.conn.execute(f'DROP TABLE "{tmp}"')
+                raise ValueError("The reshape produced no new columns to add.")
+            on_sql = " AND ".join(f'l."{k}" = p."{k}"' for k in join_keys)
+            join_sel = (", ".join(f'l."{c}"' for c in cols) + ", "
+                        + ", ".join(f'p."{c}" AS "{c}"' for c in piv_cols))
+            self._rebuild(
+                dataset_id,
+                f'SELECT {join_sel} FROM {{src}} l LEFT JOIN "{tmp}" p ON {on_sql}')
+            self.conn.execute(f'DROP TABLE "{tmp}"')
+            self._sync_var_metadata(dataset_id)
+            self._log_op(dataset_id, "pivot", syntax + " (added columns).")
+            target = dataset_id
+        else:
+            raise ValueError(f"Unknown output: {output}")
+
+        self._bump_version(dataset_id)
+        return self.meta(target)
+
+    # ------------------------------------------------------------------
     # preview / checkpoint / rollback (preparation safety net)
     # ------------------------------------------------------------------
 

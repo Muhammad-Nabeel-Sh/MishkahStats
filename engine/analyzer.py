@@ -174,6 +174,8 @@ from tests.preparation import (
     prep_merge,
     prep_missing_indicator,
     prep_missing_profile,
+    prep_pivot_longer,
+    prep_pivot_wider,
     prep_rank,
     prep_recode,
     prep_rename,
@@ -658,6 +660,54 @@ TEST_REGISTRY = {
             {"name": "new_dataset_name", "label": "New dataset name (optional)",
              "kind": "text"},
         ],
+    ),
+    "prep_pivot_wider": _prep_entry(
+        "prep_pivot_wider", "Restructure: Long → Wide",
+        roles=[
+            {"name": "id_cols", "label": "ID column(s) — kept as rows",
+             "kind": "variables_multi", "required": False},
+            {"name": "names_from", "label": "Names from (column whose values become headers)",
+             "kind": "variable", "required": True},
+            {"name": "values_from", "label": "Values from (column of values)",
+             "kind": "variable", "required": True},
+        ],
+        options=[
+            {"name": "aggregate", "label": "If cells repeat — aggregate",
+             "kind": "select", "default": "first",
+             "options": [{"value": v, "label": l} for v, l in
+                         [("first", "First value"), ("sum", "Sum"), ("mean", "Mean"),
+                          ("min", "Min"), ("max", "Max"), ("count", "Count")]]},
+            {"name": "output", "label": "Output", "kind": "select", "default": "replace",
+             "options": [
+                 {"value": "replace", "label": "Replace the current dataset"},
+                 {"value": "new", "label": "Add as a new dataset"},
+                 {"value": "append", "label": "Add as new columns (join by ID)"},
+             ]},
+            {"name": "new_dataset_name", "label": "New dataset name (optional)",
+             "kind": "text"},
+        ],
+        previewable=False,
+    ),
+    "prep_pivot_longer": _prep_entry(
+        "prep_pivot_longer", "Restructure: Wide → Long",
+        roles=[
+            {"name": "cols", "label": "Columns to stack", "kind": "variables_multi",
+             "required": True, "min": 1},
+        ],
+        options=[
+            {"name": "names_to", "label": "New 'name' column", "kind": "text",
+             "default": "variable"},
+            {"name": "values_to", "label": "New 'value' column", "kind": "text",
+             "default": "value"},
+            {"name": "output", "label": "Output", "kind": "select", "default": "replace",
+             "options": [
+                 {"value": "replace", "label": "Replace the current dataset"},
+                 {"value": "new", "label": "Add as a new dataset"},
+             ]},
+            {"name": "new_dataset_name", "label": "New dataset name (optional)",
+             "kind": "text"},
+        ],
+        previewable=False,
     ),
     "prep_missing_profile": {
         "name": "Missing Values Report",

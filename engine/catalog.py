@@ -60,6 +60,8 @@ def categorize_registry(registry: dict) -> list[dict]:
         "prep_merge": "Restructure",
         "prep_split_file": "Restructure",
         "prep_weight": "Restructure",
+        "prep_pivot_wider": "Restructure",
+        "prep_pivot_longer": "Restructure",
         # ── Explore & Describe ──
         "explore_summary": "Descriptives",
         "explore_summary_by_group": "Descriptives",

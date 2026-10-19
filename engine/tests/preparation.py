@@ -469,6 +469,72 @@ def prep_aggregate(manager, dataset_id, **params):
     )
 
 
+def _reshape_spec(direction: str, params: dict) -> dict:
+    """Convert dialog params into a ``manager.reshape`` spec."""
+    output = str(params.get("output") or "replace").lower()
+    spec: dict = {"direction": direction, "output": output}
+    if direction == "wider":
+        spec["id_cols"] = params.get("id_cols") or []
+        spec["names_from"] = params.get("names_from")
+        spec["values_from"] = params.get("values_from")
+        spec["aggregate"] = params.get("aggregate") or "first"
+        if not spec["names_from"] or not spec["values_from"]:
+            raise ValueError("Select the 'names from' and 'values from' columns.")
+        if output == "append" and not spec["id_cols"]:
+            raise ValueError(
+                "Adding reshaped columns needs at least one ID column to align on.")
+    elif direction == "longer":
+        spec["cols"] = params.get("cols") or []
+        spec["names_to"] = (params.get("names_to") or "variable").strip() or "variable"
+        spec["values_to"] = (params.get("values_to") or "value").strip() or "value"
+        if not spec["cols"]:
+            raise ValueError("Select at least one column to stack.")
+    else:
+        raise ValueError(f"Unknown direction: {direction}")
+    name = (params.get("new_dataset_name") or "").strip()
+    if name:
+        spec["new_dataset_name"] = name
+    return spec
+
+
+def prep_run_reshape(manager, dataset_id, test_id, title, direction, params):
+    try:
+        spec = _reshape_spec(direction, params)
+    except ValueError as exc:
+        return error_result(test_id, str(exc))
+    try:
+        meta = manager.reshape(dataset_id, spec)
+    except ValueError as exc:
+        return error_result(test_id, str(exc))
+    target = meta["id"]
+    verb = {
+        "replace": "replaced the dataset",
+        "new": f"created new dataset '{target}'",
+        "append": "added the reshaped columns to the dataset",
+    }.get(spec["output"], spec["output"])
+    blocks = [
+        success(
+            f"Reshaped ({'long → wide' if direction == 'wider' else 'wide → long'}): "
+            f"{verb} → {meta['n']:,} rows and {len(meta['variables'])} variables."
+        ),
+        info("This step is recorded in the preparation history (Undo reverts it)."),
+    ]
+    head = manager.window(target, limit=8, offset=0)
+    if head["total"] and head["rows"]:
+        blocks.append(_head_table(head))
+    return result(test_id, title, blocks, dataset_id=dataset_id)
+
+
+def prep_pivot_wider(manager, dataset_id, **params):
+    return prep_run_reshape(manager, dataset_id, "prep_pivot_wider",
+                            "Restructure: Long → Wide", "wider", params)
+
+
+def prep_pivot_longer(manager, dataset_id, **params):
+    return prep_run_reshape(manager, dataset_id, "prep_pivot_longer",
+                            "Restructure: Wide → Long", "longer", params)
+
+
 def prep_missing_profile(df, dataset_id, columns=None, **_):
     cols = columns or [c for c in df.columns]
     rows = []
