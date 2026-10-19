@@ -644,7 +644,7 @@ def _assemble_condition_index(r: dict[str, Any], params: dict[str, Any]) -> dict
                     "data": [[str(i + 1), _f(v, 3)] for i, v in enumerate(indices)]}),
         step(4, "Condition number and interpretation",
              rf"\kappa = \frac{{s_{{\max}}}}{{s_{{\min}}}} = {_f(cond_number, 2)}",
-             subresult=f"Interpretation: {sev}. \\kappa > 30 moderate; \\kappa > 100 severe."),
+             subresult=f"Interpretation: {sev}. $\\kappa > 30$ moderate; $\\kappa > 100$ severe."),
         step(5, "Decision",
              (r"\kappa > 100 \rightarrow \text{severe multicollinearity; revise the predictor set.}"
               if cond_number > 100 else

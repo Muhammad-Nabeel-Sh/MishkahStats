@@ -54,3 +54,31 @@ def test_r_backed_tests_have_detail_pages():
         t for t in TEST_REGISTRY if t.startswith("r_") and t not in REGISTRY_DETAILS
     )
     assert not missing, "R-backed tests missing a catalog page: " + ", ".join(missing)
+
+
+def test_every_compare_groups_test_has_a_refined_section():
+    """No test should fall into the bare 'Compare Groups' catch-all.
+
+    An unrefined test used to surface as its own one-test category at the end
+    of the Analyze page (Cox–Stuart was the last offender).
+    """
+    import grouping
+
+    stray = sorted(
+        tid for tid, entry in TEST_REGISTRY.items()
+        if entry.get("group") == "Compare Groups" and not grouping.is_refined(tid)
+    )
+    assert not stray, "unrefined 'Compare Groups' tests: " + ", ".join(stray)
+
+
+def test_cox_stuart_sits_with_the_nonparametrics():
+    import grouping
+
+    assert grouping.refined_group("r_cox_stuart", "Compare Groups") == "Non-parametric"
+    cats = categorize_registry(TEST_REGISTRY)
+    sections = {
+        c["main"] if not c.get("sub") else f"{c['main']} / {c['sub']}": c["tests"]
+        for c in cats
+    }
+    assert "r_cox_stuart" in sections.get("Non-parametric", [])
+    assert "Compare Groups" not in sections

@@ -11,8 +11,12 @@
  * `code`, **bold**, *italic*, [link](url), :color[text].
  */
 
+// The colour alternative is bracket-balanced (two nesting levels), so a span
+// whose content contains brackets — very common in LaTeX, e.g.
+// `:orange[$E[J] = 1$]` or `:orange[$[\hat{\pi}_L, \hat{\pi}_U]$]` — is kept
+// intact instead of being cut at the first `]`.
 const INLINE_RE =
-  /(\$\$[\s\S]+?\$\$)|(\$[^$\n]+?\$)|(`[^`]+`)|(\*\*(?:.+?)\*\*)|(\*(?!\s)[^*\n]+\*(?!\*))|(\[[^\]]+\]\([^)\s]+\))|(:orange\[[^\]]*\]|:green\[[^\]]*\]|:red\[[^\]]*\])/g;
+  /(\$\$[\s\S]+?\$\$)|(\$[^$\n]+?\$)|(`[^`]+`)|(\*\*(?:.+?)\*\*)|(\*(?!\s)[^*\n]+\*(?!\*))|(\[[^\]]+\]\([^)\s]+\))|(:(?:orange|green|red)\[(?:[^\[\]]|\[(?:[^\[\]]|\[[^\[\]]*\])*\])*\])/g;
 
 /**
  * Parse inline markdown in a single line into parts.
@@ -48,11 +52,11 @@ export function parseInline(line) {
       const href = lm?.[2] ?? "#";
       parts.push({ kind: "link", href, parts: parseInline(label) });
     } else if (color) {
-      const cm = /^:(\w+)\[([^\]]*)\]$/.exec(color);
+      const cm = /^:(\w+)\[/.exec(color);
       parts.push({
         kind: "color",
         color: cm?.[1] ?? "orange",
-        parts: parseInline(cm?.[2] ?? ""),
+        parts: parseInline(color.slice(color.indexOf("[") + 1, -1)),
       });
     }
     last = idx + full.length;
