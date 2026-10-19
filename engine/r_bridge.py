@@ -40,6 +40,9 @@ DISPATCH = R_SCRIPTS_DIR / "dispatch.R"
 DEFAULT_TIMEOUT = 60.0
 _HEALTH_TIMEOUT = 20.0
 
+# Sticky availability cache (see r_available): once R has answered, stay True.
+_AVAILABLE: bool = False
+
 
 class RNotAvailable(RuntimeError):
     """Raised when no usable Rscript can be found or started."""
@@ -220,12 +223,23 @@ def run_r(
 
 
 def r_available() -> bool:
-    """Cheap availability probe (Rscript runs and prints ok)."""
+    """Cheap availability probe (Rscript runs and prints ok).
+
+    Sticky once True: a transient ping timeout under load must not flip a
+    working runtime to "unavailable" (which would spuriously skip R-backed
+    tests / fall back to Python).
+    """
+    global _AVAILABLE
+    if _AVAILABLE:
+        return True
     try:
         envelope = _run_raw("ping", {}, timeout=_HEALTH_TIMEOUT)
-        return bool(envelope.get("result", {}).get("pong"))
+        ok = bool(envelope.get("result", {}).get("pong"))
     except (RNotAvailable, RComputationError):
-        return False
+        ok = False
+    if ok:
+        _AVAILABLE = True
+    return ok
 
 
 def r_version() -> str | None:
