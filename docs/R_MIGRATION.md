@@ -1,21 +1,32 @@
-# Cautious Python → R migration
+# Python → R standardization (cautious migration)
 
-Some registry tests keep their **test id, dialog spec and result contract**, but
-delegate their statistical computation to R's canonical implementation. The goal
-is *standardization* (R's `stats` and the CRAN Task Views are the reference
-implementations), not new features.
+**93 of the 343 registry analyses** now compute their statistics with R's
+canonical implementations while keeping their **test id, dialog spec and result
+contract** unchanged. The goal is *standardization* (R's `stats` and the CRAN
+Task Views are the reference implementations), not new features.
+
+Every migrated test:
+
+- produces the **same block layout** as the Python test it replaced (so the UI
+  is unchanged — only the numbers now come from R),
+- keeps the original Python implementation as an **automatic fallback**, and
+- is **cross-validated** against scipy/statsmodels in its tier test file.
 
 ## How it works
 
-- **`engine/r_scripts/classical.R`** — R handlers (e.g. `ttest_independent`)
-  that reproduce the numbers of the Python test being replaced.
-- **`engine/classical_methods.py`** — result builders that map the R payload to
-  the *same* block layout as the original Python test (so the UI is unchanged),
-  plus a `MIGRATIONS` dict describing each migrated test.
-- **`engine/r_migration.py`** — `apply()` swaps the registry `run` for an
-  R-backed one, **wrapped with a Python fallback**: if R is unavailable the
-  original Python runner is used. A migration can therefore never make a test
-  worse than before. R availability is probed once and cached.
+- **`engine/r_scripts/*.R`** — R handlers, one file per tier (`classical.R`,
+  `classical_np.R`, `classical_cat.R`, `classical_corr.R`, `regression.R`,
+  `glm.R`, `extreg.R`, `diag_norm.R`, `diag_indep.R`, `diag_outlier.R`).
+  Registered with `.register_actions(list(...))`; auto-sourced by `dispatch.R`.
+- **`engine/<tier>_methods.py`** — result builders that map the R payload to the
+  original block layout, plus a `MIGRATIONS` dict describing each migrated test
+  (`action`, `roles`, `multi`, `options`, `builder`).
+- **`engine/r_migration.py`** — `apply_all()` swaps each test's registry `run`
+  for an R-backed one, wrapped with a fallback: if **R is unavailable _or the R
+  call fails for any reason_, the original Python runner is used**. A migration
+  can therefore never make a test worse than before. R availability is probed
+  once and cached; the per-tier modules are auto-discovered (a missing module is
+  skipped, so partial rollouts never break the app).
 - Wired in `analyzer._register_r_tests()` after the registry is built.
 
 Because the run signature and role/option names are unchanged, everything that
@@ -24,70 +35,52 @@ Test Finder, step-by-step, scripts, pipelines and summary-statistics input**.
 
 ## Safety net
 
-`engine/tests_auto/test_r_migration.py` runs **both** implementations on the same
-data and asserts the key statistics agree (t, df, p, means, SD, Cohen's d,
-Hedges' g, CIs, Levene). `test_result_contract.py` and `test_summary_input.py`
-then confirm the contract and summary-input support are preserved.
+Each tier has a test file that runs **both** implementations on the same data and
+asserts the key statistics agree (statistics tightly; p-values loosely where R
+and scipy use different null methods), plus end-to-end `recipes.run_recipe` smoke
+tests. `test_result_contract.py`, `test_summary_input.py` and
+`test_registry_specs.py` then confirm the contract, summary-input support and
+dialog specs are preserved.
 
-## Migrated so far
+## Migrated (93)
 
-| Test | R action | Package | Cross-checked |
-|---|---|---|---|
-| `independent_ttest` | `ttest_independent` | `stats::t.test` + `car::leveneTest` | ✅ |
-| `welch_ttest` | `ttest_welch` | `stats::t.test` (Welch) | ✅ |
-| `one_sample_ttest` | `ttest_one_sample` | `stats::t.test` | ✅ |
-| `paired_ttest` | `ttest_paired` | `stats::t.test` (paired) | ✅ |
-| `f_test_variances` | `ftest_variances` | `stats::var` + `stats::pf` | ✅ |
-| `one_sample_z_test` | `ztest_one_sample` | `stats::pnorm/qnorm` | ✅ |
-| `one_way_anova` | `anova_one_way` | `stats::aov` + `TukeyHSD` | ✅ |
-| `welch_anova` | `welch_anova` | `onewaytests::welch.test` | ✅ |
-| `two_way_anova` | `anova_two_way` | `car::Anova` (Type II) | ✅ |
-| `ancova` | `ancova` | `car::Anova` (Type II) | ✅ |
-| `repeated_measures_anova` | `repeated_measures_anova` | classical SS decomposition | ✅ |
-| `mann_whitney` | `mann_whitney` | `stats::wilcox.test` | ✅ |
-| `kruskal_wallis` | `kruskal_wallis` | `stats::kruskal.test` | ✅ |
-| `wilcoxon_paired` | `wilcoxon_paired` | `stats::wilcox.test` (paired) | ✅ |
-| `two_sample_ks` | `two_sample_ks` | `stats::ks.test` | ✅ |
-| `one_sample_wilcoxon` | `one_sample_wilcoxon` | `stats::wilcox.test` (one-sample) | ✅ |
-| `sign_test_one_sample` | `sign_test_one_sample` | `stats::binom.test` | ✅ |
-| `sign_test_paired` | `sign_test_paired` | `stats::binom.test` | ✅ |
-| `friedman` | `friedman` | `stats::friedman.test` | ✅ |
-| `moods_median` | `moods_median` | `stats::chisq.test` on above/below | ✅ |
-| `brunner_munzel` | `brunner_munzel` | `lawstat::brunner.munzel.test` | ✅ |
-| `mann_kendall` | `mann_kendall` | `trend::mk.test` + `sens.slope` | ✅ |
-| `chi_square_gof` | `chi_square_gof` | `stats::chisq.test` (GOF) | ✅ |
-| `chi_square_2x2` | `chi_square_2x2` | `stats::chisq.test` (Yates) | ✅ |
-| `chi_square_independence` | `chi_square_independence` | `stats::chisq.test` | ✅ |
-| `mcnemar_test` | `mcnemar_test` | `stats::mcnemar.test` | ✅ |
-| `fisher_exact_test` | `fisher_exact_test` | `stats::fisher.test` (+ sample OR) | ✅ |
-| `cmh_test` | `cmh_test` | `stats::mantelhaen.test` | ✅ |
-| `one_sample_proportion` | `one_sample_proportion` | `stats::binom.test` | ✅ |
-| `two_sample_proportion` | `two_sample_proportion` | `stats::prop.test` (score) | ✅ |
-| `g_test_gof` | `g_test_gof` | `DescTools::GTest` | ✅ |
-| `cochrans_q` | `cochrans_q` | `DescTools::CochranQTest` | ✅ |
-| `stuart_maxwell` | `stuart_maxwell` | `DescTools::StuartMaxwellTest` | ✅ |
-| `pearson_correlation` | `pearson_correlation` | `stats::cor.test` (Pearson) | ✅ |
-| `spearman_correlation` | `spearman_correlation` | `stats::cor.test` (Spearman) | ✅ |
-| `kendall_tau_b` | `kendall_tau_b` | `stats::cor.test` (Kendall) | ✅ |
-| `point_biserial` | `point_biserial` | `stats::cor.test` (point-biserial) | ✅ |
-| `partial_correlation` | `partial_correlation` | `ppcor::pcor.test` | ✅ |
-| `semipartial_correlation` | `semipartial_correlation` | residual-based (`lm`) | ✅ |
-| `distance_correlation` | `distance_correlation` | `energy::dcor` (permutation) | ✅ |
+| Tier | # | Tests (R backend) |
+|---|---|---|
+| **t-test family** | 6 | `independent_ttest`, `welch_ttest`, `one_sample_ttest`, `paired_ttest` (`stats::t.test`), `f_test_variances` (`stats::var`/`pf`), `one_sample_z_test` (`pnorm`/`qnorm`) |
+| **ANOVA family** | 5 | `one_way_anova` (`stats::aov`+`TukeyHSD`), `welch_anova` (`onewaytests::welch.test`), `two_way_anova`/`ancova` (`car::Anova`), `repeated_measures_anova` |
+| **Nonparametrics** | 11 | `mann_whitney`, `wilcoxon_paired`, `one_sample_wilcoxon` (`stats::wilcox.test`), `kruskal_wallis`, `friedman`, `two_sample_ks`, `sign_test_one_sample`/`sign_test_paired` (`stats::binom.test`), `moods_median`, `brunner_munzel` (`lawstat`), `mann_kendall` (`trend`) |
+| **Categorical** | 11 | `chi_square_gof`/`chi_square_2x2`/`chi_square_independence`, `mcnemar_test`, `fisher_exact_test`, `cmh_test`, `one_sample_proportion`, `two_sample_proportion`, `g_test_gof`/`cochrans_q`/`stuart_maxwell` (`DescTools`) |
+| **Correlation** | 7 | `pearson_correlation`/`spearman_correlation`/`kendall_tau_b`/`point_biserial` (`stats::cor.test`), `partial_correlation` (`ppcor`), `semipartial_correlation` (residuals), `distance_correlation` (`energy`) |
+| **Linear regression** | 6 | `simple_linear_regression`, `multiple_linear_regression`, `polynomial_regression` (`stats::lm`), `canonical_correlation` (`stats::cancor`), `hosmer_lemeshow`, `calibration` (`stats::glm`) |
+| **GLM family** | 5 | `logistic_regression` (`stats::glm`), `multinomial_logistic` (`nnet::multinom`), `ordinal_logistic` (`MASS::polr`), `poisson_regression` (`stats::glm`), `negative_binomial_regression` (`MASS::glm.nb`) |
+| **Extended regression** | 6 | `penalized_regression` (`glmnet`), `robust_regression` (`MASS::rlm`), `quantile_regression` (`quantreg`), `tobit_regression` (`AER`), `beta_regression` (`betareg`), `zero_inflated_regression` (`pscl`) |
+| **Diagnostics — normality & homogeneity** | 11 | `shapiro_wilk`, `ks_normality`, `anderson_darling` (`nortest`), `jarque_bera` (`tseries`), `dagostino` (`fBasics`), `mardia` (`psych`), `levene_test`/`brown_forsythe` (`car::leveneTest`), `bartlett_test`, `fligner_killeen`, `cochran_c` |
+| **Diagnostics — independence & collinearity** | 13 | `durbin_watson`/`breusch_godfrey`/`reset_test`/`rainbow_test` (`lmtest`), `ljung_box`, `von_neumann`, `chow_test` (`strucchange`), `kpss`/`adf` (`tseries`), `pettitt` (`trend`), `vif`/`tolerance` (`car::vif`), `condition_index` |
+| **Diagnostics — outliers & influence** | 12 | `grubbs` (`outliers`), `rosner`/`chi2_variance` (`EnvStats`), `mahalanobis`, `iqr_outliers`, `robust_outliers_mcd` (`robustbase::covMcd`), `cooks_distance`/`dffits`/`leverage`/`dfbetas`, `bartlett_sphericity` (`psych`), `mauchly_sphericity` |
 
-## Plan (in order)
+## Conventions & tolerances (documented per tier)
 
-1. **t-test family** — ✅ done.
-2. **ANOVA family** — ✅ done.
-3. **Classical nonparametrics** — ✅ done.
-4. **Categorical** — ✅ core done.
-5. **Correlation** — ✅ done (Pearson/Spearman/Kendall/point-biserial/partial/
-   semi-partial/distance). **Regression** — next simple/multiple/polynomial
-   (`stats::lm`), then logistic/multinomial/ordinal/Poisson/negative-binomial
-   (`glm`, `nnet::multinom`, `MASS::polr`/`glm.nb`), then penalized/robust/
-   quantile/Tobit/beta/ZIP.
-6. **Diagnostics** — normality/homogeneity/autocorrelation/outliers (`car`,
-   `lmtest`, `nortest`, `tseries`, `outliers`, `robustbase`).
+- **Spearman/Kendall p** use R's exact (AS 89/71); scipy uses a t/normal
+  approximation — they agree to ~1e-2.
+- **Wilcoxon asymptotic p** differs ~5% (R vs scipy tie-corrected variance);
+  statistics match exactly.
+- **`fisher_exact_test`** reports the **sample** OR (+ Woolf CI) to match the
+  original Python, not R's conditional-MLE estimate.
+- **Point-biserial** follows appearance-order level coding.
+- **`MASS::glm.nb`** conditions SEs on the estimated θ (SEs differ ~2% from
+  statsmodels; coefficients/AIC/logLik agree to ~1e-4).
+- **Hosmer–Lemeshow / calibration** use the decile χ² (matching the Python
+  implementation, not `ResourceSelection`).
+- **Robust outlier MCD** uses `robustbase::covMcd` (vs sklearn's `MinCovDet`).
 
-Each step: add the R handler + builder, extend `MIGRATIONS`, add a cross-check
-test, and flip only after it passes. Keep the Python implementation in place
-(the fallback uses it, and it documents the reference numbers).
+## Not migrated
+
+- **Permutation framework** (`permutation_test`, `permutation_manova`) stays in
+  Python — it is a general framework, not a single canonical test.
+- **`barnard_exact_test` / `boschloo_exact_test`** stay in Python (they need the
+  `Barnard` R package, not bundled).
+- **Quality/DOE** stays Python by design.
+
+Each migration: add the R handler + builder, extend the tier `MIGRATIONS`, add a
+cross-check test, and flip only after it passes. The Python implementation is
+kept in place (the fallback uses it, and it documents the reference numbers).

@@ -530,7 +530,7 @@ into the shared result contract.
 | Pinned runtime manifest | `engine/r/manifest.json` |
 | Bundle build scripts | `scripts/build_r_bundle.ps1`, `scripts/build_r_bundle.sh` |
 
-R-backed analyses (**45** in total) are registered in `engine/analyzer.py::TEST_REGISTRY` with
+R-backed analyses (**108** in total) are registered in `engine/analyzer.py::TEST_REGISTRY` with
 `"kind": "r"` and a `run` from `r_runner.make_r_test(...)`, then mapped in
 `engine/finder.py` so they appear in the Analyze workflow and Finder alongside
 the Python tests. Current R-backed analyses: survival (`r_cox_assumptions`,
@@ -544,12 +544,22 @@ the Python tests. Current R-backed analyses: survival (`r_cox_assumptions`,
 `r_emmeans_compare`, `r_mixed_slopes`, `r_mixed_influence`,
 `r_mixed_diagnostics`, `r_missing_patterns`, `r_multiple_imputation`),
 psychometrics/SEM/IRT (`r_efa`, `r_reliability`, `r_item_analysis`, `r_cfa`,
-`r_sem`, `r_growth`, `r_irt`, `r_dif`), and causal inference (`r_ps_match`,
-`r_ps_weight`, `r_aipw`, `r_mediation`, `r_did`, `r_dag`). Adding a new domain
+`r_sem`, `r_growth`, `r_irt`, `r_dif`), causal inference (`r_ps_match`,
+`r_ps_weight`, `r_aipw`, `r_mediation`, `r_did`, `r_dag`), the extended
+nonparametrics / association / trend / agreement / equivalence / diagnostic
+domains added in the backlog pass, and the Bayesian family. Adding a new domain
 is: one `engine/r_scripts/<domain>.R` file, one wrapper, one registry entry, one
 `_SUB`/`_WORKFLOW` row. Meta-analysis is **not** a catalog test — it has its own
 **Meta-Analysis** tab; the six Reporting tables are catalog-only and their
 section is hidden in the Test Catalog.
+
+On top of the R-backed analyses, **93 classical analyses** have been **migrated
+from Python to R** — they keep their id, dialog spec and result contract, but
+their statistics now come from R's canonical implementations (with an automatic
+Python fallback if R is unavailable or a call fails). Covered: t-tests, ANOVA,
+classical nonparametrics, categorical, correlations, linear/GLM/extended
+regression, and the full diagnostics suite. See
+[`docs/R_MIGRATION.md`](docs/R_MIGRATION.md).
 
 R-backed tests also appear in the **Test Catalog** with full explanations
 (`engine/registry_details_r.py`) and are reachable from the **Test Finder**

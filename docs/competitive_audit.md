@@ -54,8 +54,11 @@ runtime (see `docs/R_INTEGRATION_ROADMAP.md` and `docs/META_ANALYSIS_PLAN.md`).
 **Current registry:** **343** analyses (230 Python + 108 R-backed) across 24
 categories; **51 bundled datasets**; the R-backed families add Mixed Models,
 Psychometrics, Causal Inference, Reporting, Clinical Prediction, advanced
-Survival, and Trial Design. The **Meta-Analysis** section lives in its own tab
-(not the Catalog/Finder).
+Survival, and Trial Design. In addition, **93 classical analyses** are now
+**R-standardized** — their statistics come from R's canonical implementations
+while keeping the same id, dialog spec and result contract (with an automatic
+Python fallback). See [`R_MIGRATION.md`](R_MIGRATION.md). The **Meta-Analysis**
+section lives in its own tab (not the Catalog/Finder).
 
 ---
 
