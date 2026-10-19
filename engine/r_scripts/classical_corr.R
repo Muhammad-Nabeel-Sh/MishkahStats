@@ -75,5 +75,73 @@
          r_pb = r_pb, p_value = p, t_ind = t_ind, p_ind = p_ind, constant = constant,
          values0 = g0, values1 = g1,
          method = "R stats::cor.test (point-biserial)")
+  },
+
+  # ── partial correlation ────────────────────────────────────────────────────
+  partial_correlation = function(params) {
+    .need("ppcor")
+    x <- .numvec(.vec(params, "x_col")); y <- .numvec(.vec(params, "y_col"))
+    covs <- .role_names(params, "covariates")
+    if (!length(covs)) stop("provide at least one control variable")
+    df <- data.frame(.x = x, .y = y)
+    for (cn in covs) df[[cn]] <- .as_column(params$data[[cn]])
+    df <- df[stats::complete.cases(df), , drop = FALSE]
+    n <- nrow(df); k <- length(covs)
+    if (n < k + 3) stop("too few complete observations for the number of controls")
+    Z <- as.matrix(df[, covs, drop = FALSE])
+    pc <- ppcor::pcor.test(df$.x, df$.y, Z)
+    r <- as.numeric(pc$estimate)
+    dfree <- n - k - 2
+    se <- 1 / sqrt(n - k - 3); zc <- stats::qnorm(0.975)
+    list(r = r, p_value = as.numeric(pc$p.value), n = n, k = k, dfree = dfree,
+         t = r * sqrt(dfree / (1 - r^2)),
+         zero = unname(stats::cor(df$.x, df$.y)), covariates = covs,
+         ci_low = tanh(atanh(r) - zc * se), ci_high = tanh(atanh(r) + zc * se),
+         rx = as.numeric(stats::residuals(stats::lm(df$.x ~ Z))),
+         ry = as.numeric(stats::residuals(stats::lm(df$.y ~ Z))),
+         method = "R ppcor::pcor.test")
+  },
+
+  # ── semi-partial (part) correlation ────────────────────────────────────────
+  semipartial_correlation = function(params) {
+    .need("ppcor")
+    x <- .numvec(.vec(params, "x_col")); y <- .numvec(.vec(params, "y_col"))
+    covs <- .role_names(params, "covariates")
+    if (!length(covs)) stop("provide at least one control variable")
+    df <- data.frame(.x = x, .y = y)
+    for (cn in covs) df[[cn]] <- .as_column(params$data[[cn]])
+    df <- df[stats::complete.cases(df), , drop = FALSE]
+    n <- nrow(df); k <- length(covs)
+    if (n < k + 3) stop("too few complete observations for the number of controls")
+    Z <- as.matrix(df[, covs, drop = FALSE])
+    rx <- as.numeric(stats::residuals(stats::lm(df$.x ~ Z)))
+    r_part <- unname(stats::cor(rx, df$.y))
+    r_partial <- as.numeric(ppcor::pcor.test(df$.x, df$.y, Z)$estimate)
+    dfree <- n - k - 2
+    t <- r_part * sqrt(dfree / (1 - r_part^2))
+    list(r_part = r_part, r_partial = r_partial,
+         p_value = 2 * stats::pt(-abs(t), dfree), n = n, k = k, dfree = dfree,
+         t = t, covariates = covs,
+         method = "R residual-based semi-partial")
+  },
+
+  # ── distance correlation ───────────────────────────────────────────────────
+  distance_correlation = function(params) {
+    .need("energy")
+    x <- .numvec(.vec(params, "x_col")); y <- .numvec(.vec(params, "y_col"))
+    ok <- is.finite(x) & is.finite(y); x <- x[ok]; y <- y[ok]
+    n <- length(x)
+    if (n < 8) stop("distance correlation needs at least 8 complete observations")
+    dcor <- as.numeric(energy::dcor(x, y, index = 1))
+    perms <- as.integer(.num(params$permutations, 1000))
+    seed <- as.integer(.num(params$seed, 42))
+    B <- max(200L, perms)
+    set.seed(seed)
+    null <- vapply(seq_len(B), function(i)
+      as.numeric(energy::dcor(x, sample(y), index = 1)), numeric(1))
+    list(dcor = dcor, pearson = unname(stats::cor(x, y)),
+         p_value = (sum(null >= dcor) + 1) / (B + 1), n = n, B = B,
+         null = as.numeric(null),
+         method = "R energy::dcor (permutation)")
   }
 ))

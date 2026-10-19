@@ -2072,6 +2072,133 @@ def _assemble_point_biserial(r: dict[str, Any], params: dict[str, Any]) -> dict:
     return result("point_biserial", "Point-Biserial Correlation", blocks, steps=steps)
 
 
+def _assemble_partial(r: dict[str, Any], params: dict[str, Any]) -> dict:
+    alpha = float(params.get("alpha") or 0.05)
+    covs = ", ".join(r.get("covariates") or [])
+    rr = r.get("r")
+    blocks = [
+        table(
+            "Partial correlation",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [["Controlling for", covs], ["Zero-order r", _f(r.get("zero"))],
+             ["Partial r", _f(rr)],
+             ["95% CI", f"[{_f(r.get('ci_low'), 3)}, {_f(r.get('ci_high'), 3)}]"],
+             [f"t (df = {r.get('dfree')})", _f(r.get("t")) if r.get("t") is not None else "—"],
+             ["p-value", format_p_value(r.get("p_value"))],
+             ["r² (residual variance shared)", _f((rr or 0) ** 2)]],
+            footnote=f"Correlation of “{params.get('x_col')}” and “{params.get('y_col')}” "
+                     f"after removing the linear effect of {covs}.",
+        ),
+    ]
+    p = r.get("p_value")
+    blocks.append(success(f"Partial correlation is significant (p < {alpha}); it survives adjustment.")
+                  if (p is not None and p < alpha)
+                  else info(f"No significant partial correlation (α = {alpha})."))
+    rx, ry = list(r.get("rx") or []), list(r.get("ry") or [])
+    if rx and ry:
+        fig = go.Figure()
+        fig.add_trace(go.Scatter(x=rx, y=ry, mode="markers", name="Residuals",
+                                 marker=dict(color="rgba(100,150,255,0.7)", size=8)))
+        if len(rx) >= 2:
+            slope, intercept = np.polyfit(rx, ry, 1)
+            xs = np.array([min(rx), max(rx)])
+            fig.add_trace(go.Scatter(x=list(xs), y=list(intercept + slope * xs), mode="lines", name="Fit"))
+        fig.update_layout(template="plotly_dark", height=400,
+                          xaxis_title=f"{params.get('x_col')} | controls",
+                          yaxis_title=f"{params.get('y_col')} | controls",
+                          title=f"Partial r = {_f(rr, 3)}")
+        blocks.append(figure("Partial-residual scatter", fig))
+    steps = [
+        step(1, "Regress X on the controls", subresult=f"residual r_x (n = {r.get('n')})"),
+        step(2, "Regress Y on the controls", subresult="residual r_y"),
+        step(3, "Correlate the residuals", rf"r_{{xy\cdot z}} = {_f(rr)}"),
+        step(4, "Significance", rf"df = n - k - 2 = {r.get('dfree')}"),
+    ]
+    return result("partial_correlation",
+                  f"Partial Correlation — {params.get('x_col')} · {params.get('y_col')} | {covs}",
+                  blocks, steps=steps)
+
+
+def _assemble_semipartial(r: dict[str, Any], params: dict[str, Any]) -> dict:
+    alpha = float(params.get("alpha") or 0.05)
+    covs = ", ".join(r.get("covariates") or [])
+    rp = r.get("r_part")
+    blocks = [
+        table(
+            "Semi-partial (part) correlation",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [["Controlling for", covs],
+             [f"Part r ({params.get('x_col')} cleaned)", _f(rp)],
+             ["Partial r (for comparison)", _f(r.get("r_partial"))],
+             [f"t (df = {r.get('dfree')})", _f(r.get("t"))],
+             ["p-value", format_p_value(r.get("p_value"))],
+             ["Unique variance of X", _f((rp or 0) ** 2)]],
+            footnote="Part r removes the controls from X only; its square is the unique "
+                     "R² contribution of X.",
+        ),
+    ]
+    p = r.get("p_value")
+    blocks.append(success("Significant unique contribution.") if (p is not None and p < alpha)
+                  else info("No significant unique contribution."))
+    steps = [
+        step(1, f"Residualise {params.get('x_col')} on the controls",
+             subresult=f"r_x = {params.get('x_col')} − fitted controls (n = {r.get('n')})"),
+        step(2, f"Correlate r_x with {params.get('y_col')}",
+             rf"r_{{y(x\cdot z)}} = {_f(rp)}"),
+        step(3, "Significance", rf"t = {_f(r.get('t'))}"),
+    ]
+    return result("semipartial_correlation",
+                  f"Semi-partial Correlation — {params.get('x_col')} with {params.get('y_col')} | {covs}",
+                  blocks, steps=steps)
+
+
+def _assemble_distance(r: dict[str, Any], params: dict[str, Any]) -> dict:
+    alpha = float(params.get("alpha") or 0.05)
+    dcor = r.get("dcor")
+    pearson = r.get("pearson")
+    blocks = [
+        table(
+            "Distance correlation",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [["Distance correlation (dCor)", _f(dcor)],
+             ["dCor² (distance covariance share)", _f((dcor or 0) ** 2)],
+             ["Pearson r (linear only)", _f(pearson)],
+             ["Permutation p-value", format_p_value(r.get("p_value"))],
+             ["Permutations", f"{r.get('B'):,}"]],
+            footnote="dCor detects any (not only linear) dependence and is 0 iff "
+                     "variables are independent.",
+        ),
+    ]
+    null = list(r.get("null") or [])
+    if null:
+        fig = go.Figure(go.Histogram(x=null, nbinsx=30, marker_color="#8a7bff"))
+        fig.update_layout(template="plotly_dark", height=340,
+                          xaxis_title="dCor under permutation", yaxis_title="count",
+                          title=f"Observed dCor = {_f(dcor, 3)}")
+        blocks.append(figure("Permutation null", fig))
+    p = r.get("p_value")
+    if p is not None and p < alpha and dcor is not None and pearson is not None \
+            and dcor > abs(pearson) + 0.05:
+        blocks.append(warning("Distance dependence exceeds the linear correlation — "
+                              "the relationship is likely **non-linear**."))
+    elif p is not None and p < alpha:
+        blocks.append(success(f"Significant dependence (p = {_f(p, 4)})."))
+    else:
+        blocks.append(info(f"No significant dependence (p = {_f(p, 4)})."))
+    steps = [
+        step(1, "Pairwise distance matrices",
+             subresult=f"a_ij = |x_i − x_j|, b_ij = |y_i − y_j| (n = {r.get('n')})"),
+        step(2, "Double-centre both matrices", r"A_{ij}, B_{ij} \text{ centred}"),
+        step(3, "Distance covariance and correlation",
+             rf"\operatorname{{dCor}}^2 = {_f((dcor or 0) ** 2)}"),
+        step(4, "Permutation test",
+             subresult=f"p = {format_p_value(p)} ({r.get('B')} permutations)"),
+    ]
+    return result("distance_correlation",
+                  f"Distance Correlation — {params.get('x_col')} vs {params.get('y_col')}",
+                  blocks, steps=steps)
+
+
 MIGRATIONS: dict[str, dict[str, Any]] = {
     "independent_ttest": {
         "action": "ttest_independent",
@@ -2297,5 +2424,25 @@ MIGRATIONS: dict[str, dict[str, Any]] = {
         "roles": ["dv", "group"],
         "options": ["alpha"],
         "builder": lambda action, r, params: _assemble_point_biserial(r, params),
+    },
+    "partial_correlation": {
+        "action": "partial_correlation",
+        "roles": ["x_col", "y_col"],
+        "multi": ["covariates"],
+        "options": ["alpha"],
+        "builder": lambda action, r, params: _assemble_partial(r, params),
+    },
+    "semipartial_correlation": {
+        "action": "semipartial_correlation",
+        "roles": ["x_col", "y_col"],
+        "multi": ["covariates"],
+        "options": ["alpha"],
+        "builder": lambda action, r, params: _assemble_semipartial(r, params),
+    },
+    "distance_correlation": {
+        "action": "distance_correlation",
+        "roles": ["x_col", "y_col"],
+        "options": ["permutations", "seed", "alpha"],
+        "builder": lambda action, r, params: _assemble_distance(r, params),
     },
 }

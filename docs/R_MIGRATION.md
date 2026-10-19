@@ -70,6 +70,9 @@ then confirm the contract and summary-input support are preserved.
 | `spearman_correlation` | `spearman_correlation` | `stats::cor.test` (Spearman) | ✅ |
 | `kendall_tau_b` | `kendall_tau_b` | `stats::cor.test` (Kendall) | ✅ |
 | `point_biserial` | `point_biserial` | `stats::cor.test` (point-biserial) | ✅ |
+| `partial_correlation` | `partial_correlation` | `ppcor::pcor.test` | ✅ |
+| `semipartial_correlation` | `semipartial_correlation` | residual-based (`lm`) | ✅ |
+| `distance_correlation` | `distance_correlation` | `energy::dcor` (permutation) | ✅ |
 
 ## Plan (in order)
 
@@ -77,9 +80,11 @@ then confirm the contract and summary-input support are preserved.
 2. **ANOVA family** — ✅ done.
 3. **Classical nonparametrics** — ✅ done.
 4. **Categorical** — ✅ core done.
-5. **Correlation & regression** — ◐ Pearson/Spearman/Kendall/point-biserial done;
-   next `partial_correlation`, `semipartial_correlation`, `distance_correlation`,
-   then the regression family (`stats::lm/glm`, `MASS`, `nnet`, `glmnet`, …).
+5. **Correlation** — ✅ done (Pearson/Spearman/Kendall/point-biserial/partial/
+   semi-partial/distance). **Regression** — next simple/multiple/polynomial
+   (`stats::lm`), then logistic/multinomial/ordinal/Poisson/negative-binomial
+   (`glm`, `nnet::multinom`, `MASS::polr`/`glm.nb`), then penalized/robust/
+   quantile/Tobit/beta/ZIP.
 6. **Diagnostics** — normality/homogeneity/autocorrelation/outliers (`car`,
    `lmtest`, `nortest`, `tseries`, `outliers`, `robustbase`).
 

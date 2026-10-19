@@ -33,7 +33,9 @@ def test_migrated_entries_are_flagged():
                 "mcnemar_test", "fisher_exact_test", "cmh_test",
                 "one_sample_proportion", "two_sample_proportion", "g_test_gof",
                 "cochrans_q", "stuart_maxwell", "pearson_correlation",
-                "spearman_correlation", "kendall_tau_b", "point_biserial"):
+                "spearman_correlation", "kendall_tau_b", "point_biserial",
+                "partial_correlation", "semipartial_correlation",
+                "distance_correlation"):
         assert TEST_REGISTRY[tid].get("r_migrated") is True, tid
         assert callable(TEST_REGISTRY[tid]["run"])
 
@@ -197,6 +199,12 @@ def test_ftest_r_matches_scipy():
     ("spearman_correlation", "iris", {"x_col": "Sepal.Length", "y_col": "Petal.Length"}),
     ("kendall_tau_b", "iris", {"x_col": "Sepal.Length", "y_col": "Petal.Length"}),
     ("point_biserial", "mtcars", {"dv": "mpg", "group": "am"}),
+    ("partial_correlation", "iris",
+     {"x_col": "Sepal.Length", "y_col": "Petal.Length", "covariates": ["Sepal.Width"]}),
+    ("semipartial_correlation", "iris",
+     {"x_col": "Sepal.Length", "y_col": "Petal.Length", "covariates": ["Sepal.Width"]}),
+    ("distance_correlation", "iris",
+     {"x_col": "Sepal.Length", "y_col": "Petal.Length", "permutations": 300}),
 ])
 def test_migrated_runs(manager, test_id, dataset_id, params):
     env = recipes.run_recipe(
@@ -724,3 +732,53 @@ def test_point_biserial_r_matches_scipy():
         "data": {"dv": list(y), "group": grp},
         "roles": {"dv": ["dv"], "group": ["group"]}, "alpha": 0.05})
     assert r["r_pb"] == pytest.approx(r_pb, rel=1e-9)
+
+
+def _resid(v, Z):
+    X = np.column_stack([np.ones(len(v)), Z])
+    b = np.linalg.lstsq(X, v, rcond=None)[0]
+    return v - X @ b
+
+
+@pytest.mark.skipif(not r_bridge.r_available(), reason="R runtime unavailable")
+def test_partial_r_matches_residual_formula():
+    rng = np.random.default_rng(27)
+    n = 50
+    x = rng.normal(0, 1, n); z = rng.normal(0, 1, n)
+    y = 0.5 * x + 0.7 * z + rng.normal(0, 1, n)
+    Z = np.column_stack([z])
+    expected = np.corrcoef(_resid(x, Z), _resid(y, Z))[0, 1]
+    r = r_bridge.run_r("partial_correlation", {
+        "data": {"x_col": list(x), "y_col": list(y), "z": list(z)},
+        "roles": {"x_col": ["x_col"], "y_col": ["y_col"], "covariates": ["z"]},
+        "alpha": 0.05})
+    assert r["r"] == pytest.approx(expected, rel=1e-9)
+
+
+@pytest.mark.skipif(not r_bridge.r_available(), reason="R runtime unavailable")
+def test_semipartial_r_matches_residual_formula():
+    rng = np.random.default_rng(28)
+    n = 50
+    x = rng.normal(0, 1, n); z = rng.normal(0, 1, n)
+    y = 0.5 * x + 0.7 * z + rng.normal(0, 1, n)
+    Z = np.column_stack([z])
+    expected = np.corrcoef(_resid(x, Z), y)[0, 1]
+    r = r_bridge.run_r("semipartial_correlation", {
+        "data": {"x_col": list(x), "y_col": list(y), "z": list(z)},
+        "roles": {"x_col": ["x_col"], "y_col": ["y_col"], "covariates": ["z"]},
+        "alpha": 0.05})
+    assert r["r_part"] == pytest.approx(expected, rel=1e-9)
+
+
+@pytest.mark.skipif(not r_bridge.r_available(), reason="R runtime unavailable")
+def test_distance_r_matches_python():
+    from tests.corr_extra import _distance_corr
+
+    rng = np.random.default_rng(29)
+    x = rng.normal(0, 1, 30); y = np.sin(x) + rng.normal(0, 1, 30)
+    expected = _distance_corr(x, y)
+    r = r_bridge.run_r("distance_correlation", {
+        "data": {"x_col": list(x), "y_col": list(y)},
+        "roles": {"x_col": ["x_col"], "y_col": ["y_col"]},
+        "permutations": 200, "alpha": 0.05})
+    assert r["dcor"] == pytest.approx(expected, rel=1e-6)
