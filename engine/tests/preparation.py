@@ -474,15 +474,10 @@ def _reshape_spec(direction: str, params: dict) -> dict:
     output = str(params.get("output") or "replace").lower()
     spec: dict = {"direction": direction, "output": output}
     if direction == "wider":
-        spec["id_cols"] = params.get("id_cols") or []
         spec["names_from"] = params.get("names_from")
         spec["values_from"] = params.get("values_from")
-        spec["aggregate"] = params.get("aggregate") or "first"
         if not spec["names_from"] or not spec["values_from"]:
             raise ValueError("Select the 'names from' and 'values from' columns.")
-        if output == "append" and not spec["id_cols"]:
-            raise ValueError(
-                "Adding reshaped columns needs at least one ID column to align on.")
     elif direction == "longer":
         spec["cols"] = params.get("cols") or []
         spec["names_to"] = (params.get("names_to") or "variable").strip() or "variable"

@@ -664,24 +664,17 @@ TEST_REGISTRY = {
     "prep_pivot_wider": _prep_entry(
         "prep_pivot_wider", "Restructure: Long → Wide",
         roles=[
-            {"name": "id_cols", "label": "ID column(s) — kept as rows",
-             "kind": "variables_multi", "required": False},
-            {"name": "names_from", "label": "Names from (column whose values become headers)",
+            {"name": "names_from",
+             "label": "Names from (column whose values become headers)",
              "kind": "variable", "required": True},
             {"name": "values_from", "label": "Values from (column of values)",
              "kind": "variable", "required": True},
         ],
         options=[
-            {"name": "aggregate", "label": "If cells repeat — aggregate",
-             "kind": "select", "default": "first",
-             "options": [{"value": v, "label": l} for v, l in
-                         [("first", "First value"), ("sum", "Sum"), ("mean", "Mean"),
-                          ("min", "Min"), ("max", "Max"), ("count", "Count")]]},
             {"name": "output", "label": "Output", "kind": "select", "default": "replace",
              "options": [
                  {"value": "replace", "label": "Replace the current dataset"},
                  {"value": "new", "label": "Add as a new dataset"},
-                 {"value": "append", "label": "Add as new columns (join by ID)"},
              ]},
             {"name": "new_dataset_name", "label": "New dataset name (optional)",
              "kind": "text"},

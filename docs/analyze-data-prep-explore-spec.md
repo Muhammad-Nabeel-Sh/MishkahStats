@@ -165,7 +165,7 @@ workflow, and (d) direct hand-off to Explore/Describe and the assumption checks.
 | `prep_merge` | Merge / Append Datasets | right dataset; how (append / join); keys | wraps `merge` |
 | `prep_split_file` | Split File / Group Processing | grouping var | sets a session-level split that other prep/report tests honor (report-by-group); stored in dataset metadata |
 | `prep_weight` | Weight Cases | frequency/weight var | stores weight metadata consumed by Explore tests (weighted means/percentages) |
-| `prep_pivot_wider` | Restructure: Long → Wide | ID column(s); names-from; values-from; aggregate; output (replace / new dataset / add columns) | `manager.reshape` — DuckDB `PIVOT`; replaces the dataset, creates a new one, or joins the wide columns back by the ID column(s) |
+| `prep_pivot_wider` | Restructure: Long → Wide | names-from; values-from; output (replace / new dataset) | `manager.reshape` — DuckDB `PIVOT` (all other columns are kept as rows automatically); replaces the dataset or creates a new one |
 | `prep_pivot_longer` | Restructure: Wide → Long | columns to stack; name/value column names; output (replace / new dataset) | `manager.reshape` — DuckDB `UNPIVOT` |
 
 ### 3.2 New backend operations (to add in `engine/datasets.py`)
