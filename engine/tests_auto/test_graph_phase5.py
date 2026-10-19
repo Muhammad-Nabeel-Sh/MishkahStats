@@ -1,4 +1,4 @@
-"""Phase 5 graphing regressions (docs/audit_report.md §7):
+"""Phase 5 graphing regressions:
 Kaplan-Meier 95% CI band, real ln/sqrt axis transforms, area-chart X
 ordering, and pandas-2-safe value_counts on count-based charts.
 """

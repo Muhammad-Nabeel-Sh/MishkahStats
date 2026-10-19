@@ -99,7 +99,9 @@ cd ../desktop && npm run tauri build
 - The Tauri launcher also sets `STATISTICS_R_HOME` from the packaged
   `resources/r/<platform>` when present.
 - Meta-analysis, survival/prediction, and publication-table features call R via
-  the engine; if R is missing they return HTTP 503 and the UI degrades.
+  the engine; if R is missing they return HTTP 503 and the UI degrades. The 95
+  Python→R **standardized** tests instead fall back automatically to their
+  Python implementation.
 
 ---
 

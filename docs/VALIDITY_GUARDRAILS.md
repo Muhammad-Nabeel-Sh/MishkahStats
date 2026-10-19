@@ -96,7 +96,7 @@ defaults), `api.ts` (readiness), `types.ts` (Caution), `result-contract.ts`
 
 ## 5. Testing
 
-- `tests_auto/test_guardrails.py` — each guardrail family on crafted data, the
+- `engine/tests_auto/test_guardrails.py` — each guardrail family on crafted data, the
   analyzer attaches cautions, and the readiness scan (direct + endpoint).
-- `svelte-check` unchanged from the 34 pre-existing errors; `vitest` 17 pass;
-  `npm run build` succeeds.
+- Frontend: `npx vitest run` and `npm run build` pass; `svelte-check` may report
+  pre-existing type warnings unrelated to this feature.

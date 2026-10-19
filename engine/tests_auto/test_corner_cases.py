@@ -1,6 +1,6 @@
 """Corner-case regression tests for the statistical engine.
 
-These guard the production blockers in docs/audit_report.md §3.3: zero-variance
+These guard historical production blockers: zero-variance
 data (single-valued columns / groups) must never crash an analysis or leak
 NaN/Inf into the JSON response. The same tests anchor upcoming statistical
 correctness fixes (§2.x) so numeric changes stay regression-protected.
