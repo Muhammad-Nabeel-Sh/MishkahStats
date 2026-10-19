@@ -520,12 +520,15 @@ def _unique_columns(base_cols, new_cols) -> dict:
 def prep_run_reshape(manager, dataset_id, test_id, title, direction, params):
     """Long<->wide reshape via tidyr (R).
 
-    * **wider** — *spread in place*: keep every row and add one column per
-      distinct key value, each row's value going into the column that matches
-      its own key (other cells blank). Nothing is collapsed or aggregated.
-      ``replace`` consumes the key/value columns; ``append`` keeps them and adds
-      the spread columns to the right.
-    * **longer** — stack the chosen columns (tidyr::pivot_longer).
+    * **wider** — unstack the key column: each distinct ``names_from`` value
+      becomes its own column, filled with that group's ``values_from`` values in
+      order (aligned by position within the group). E.g. ``(Values, Groups)`` ->
+      ``(C1, C2)``. Nothing is aggregated.
+    * **longer** — stack the chosen columns (``tidyr::pivot_longer``).
+
+    Output: ``replace`` (the dataset becomes the reshaped table), ``new`` (a new
+    dataset) or ``append`` (the reshaped columns are pasted to the right of the
+    current dataset, Excel-style, row-aligned).
     """
     import pandas as pd
 
@@ -573,38 +576,20 @@ def prep_run_reshape(manager, dataset_id, test_id, title, direction, params):
 
     df = df.reset_index(drop=True)
     reshaped = reshaped.reset_index(drop=True)
-
-    if direction == "wider":
-        # `append` keeps the key/value columns; replace/new consume them.
-        base = df if output == "append" else df[[c for c in df.columns
-                                                 if c not in (names_from, values_from)]]
-        spread = reshaped.rename(columns=_unique_columns(
-            [str(c) for c in base.columns], [str(c) for c in reshaped.columns]))
-        out = pd.concat([base, spread], axis=1)
-        if output == "append":
-            manager.replace_dataframe(dataset_id, out, log=syntax + " (added columns).")
-            target, verb = dataset_id, "added the spread columns to the dataset"
-        elif output == "new":
-            name = (params.get("new_dataset_name") or "").strip()
-            target = manager.register_dataframe(out, name or f"{dataset_id}_wide")
-            verb = f"created new dataset '{target}'"
-        else:
-            manager.replace_dataframe(dataset_id, out, log=syntax)
-            target, verb = dataset_id, "spread the key/value columns in place"
+    if output == "append":
+        pasted = reshaped.rename(columns=_unique_columns(
+            [str(c) for c in df.columns], [str(c) for c in reshaped.columns]))
+        out = pd.concat([df, pasted], axis=1)
+        manager.replace_dataframe(dataset_id, out, log=syntax + " (added columns).")
+        target, verb = dataset_id, "pasted the reshaped columns to the right"
+    elif output == "new":
+        name = (params.get("new_dataset_name") or "").strip()
+        suffix = "wide" if direction == "wider" else "long"
+        target = manager.register_dataframe(reshaped, name or f"{dataset_id}_{suffix}")
+        verb = f"created new dataset '{target}'"
     else:
-        if output == "append":
-            pasted = reshaped.rename(columns=_unique_columns(
-                [str(c) for c in df.columns], [str(c) for c in reshaped.columns]))
-            out = pd.concat([df, pasted], axis=1)
-            manager.replace_dataframe(dataset_id, out, log=syntax + " (added columns).")
-            target, verb = dataset_id, "pasted the long columns to the right"
-        elif output == "new":
-            name = (params.get("new_dataset_name") or "").strip()
-            target = manager.register_dataframe(reshaped, name or f"{dataset_id}_long")
-            verb = f"created new dataset '{target}'"
-        else:
-            manager.replace_dataframe(dataset_id, reshaped, log=syntax)
-            target, verb = dataset_id, "stacked the columns into long form"
+        manager.replace_dataframe(dataset_id, reshaped, log=syntax)
+        target, verb = dataset_id, "replaced the dataset"
 
     meta = manager.meta(target)
     blocks = [

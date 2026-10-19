@@ -1,4 +1,9 @@
-"""Tests for long <-> wide restructuring (tidyr) in Data Preparation."""
+"""Tests for long <-> wide restructuring (tidyr) in Data Preparation.
+
+The canonical example is the ``Tidy vs Wide`` pair:
+  Long:  Values, Groups   (all C1 values, then all C2 values)
+  Wide:  C1, C2           (each group's values laid out side by side)
+"""
 
 import pandas as pd
 import pytest
@@ -26,13 +31,13 @@ def manager(tmp_path):
     return DatasetManager(data_dir=str(tmp_path))
 
 
-LONG = pd.DataFrame({"id": [1, 1, 2, 2], "name": ["a", "b", "a", "b"],
-                     "value": [10.0, 20.0, 30.0, 40.0]})
-WIDE = pd.DataFrame({"id": [1, 2], "a": [10.0, 30.0], "b": [20.0, 40.0]})
+LONG = pd.DataFrame({"Values": [1.0, 2.0, 3.0, 10.0, 20.0, 30.0],
+                     "Groups": ["C1", "C1", "C1", "C2", "C2", "C2"]})
+WIDE = pd.DataFrame({"C1": [1.0, 2.0, 3.0], "C2": [10.0, 20.0, 30.0]})
 
 
-def _win(manager, did):
-    return manager.window(did, limit=12, offset=0)
+def _df(manager, did):
+    return manager.get_df(did)
 
 
 def test_registered():
@@ -44,55 +49,60 @@ def test_registered():
         assert TEST_REGISTRY[tid]["group"] == "Data Preparation"
 
 
-def test_wider_spreads_in_place(manager):
+def test_wider_matches_example(manager):
     did = manager.register_dataframe(LONG.copy(), "long")
-    res = prep_pivot_wider(manager, did, names_from="name", values_from="value",
+    res = prep_pivot_wider(manager, did, names_from="Groups", values_from="Values",
                            output="replace")
     assert res["test_id"] == "prep_pivot_wider"
-    w = _win(manager, did)
-    assert w["columns"] == ["id", "a", "b"]  # key/value consumed
-    rows = [tuple(r) for r in w["rows"]]
-    assert len(rows) == 4  # every row kept — nothing collapsed
-    assert (1, 10.0, None) in rows
-    assert (1, None, 20.0) in rows
-    assert (2, 30.0, None) in rows
-    assert (2, None, 40.0) in rows
+    out = _df(manager, did)
+    assert list(out.columns) == ["C1", "C2"]
+    pd.testing.assert_frame_equal(out.reset_index(drop=True), WIDE.reset_index(drop=True),
+                                  check_dtype=False)
 
 
-def test_wider_append_keeps_original(manager):
-    did = manager.register_dataframe(LONG.copy(), "long")
-    prep_pivot_wider(manager, did, names_from="name", values_from="value",
-                     output="append")
-    w = _win(manager, did)
-    assert w["columns"] == ["id", "name", "value", "a", "b"]
-    rows = [tuple(r) for r in w["rows"]]
-    assert len(rows) == 4
-    assert (1, "a", 10.0, 10.0, None) in rows
-    assert (1, "b", 20.0, None, 20.0) in rows
+def test_wider_pads_unequal_groups(manager):
+    long = pd.DataFrame({"Values": [1.0, 2.0, 3.0, 10.0, 20.0],
+                         "Groups": ["C1", "C1", "C1", "C2", "C2"]})
+    did = manager.register_dataframe(long, "long")
+    prep_pivot_wider(manager, did, names_from="Groups", values_from="Values",
+                     output="replace")
+    out = _df(manager, did)
+    assert list(out.columns) == ["C1", "C2"]
+    assert len(out) == 3  # longest group
+    assert out["C2"].isna().sum() == 1
+
+
+def test_longer_matches_example(manager):
+    did = manager.register_dataframe(WIDE.copy(), "wide")
+    res = prep_pivot_longer(manager, did, cols=["C1", "C2"], names_to="Groups",
+                            values_to="Values", output="replace")
+    assert res["test_id"] == "prep_pivot_longer"
+    out = _df(manager, did)
+    assert list(out.columns) == ["Values", "Groups"]
+    pd.testing.assert_frame_equal(out.reset_index(drop=True), LONG.reset_index(drop=True),
+                                  check_dtype=False)
 
 
 def test_wider_new_dataset(manager):
     did = manager.register_dataframe(LONG.copy(), "long")
-    prep_pivot_wider(manager, did, names_from="name", values_from="value",
+    prep_pivot_wider(manager, did, names_from="Groups", values_from="Values",
                      output="new", new_dataset_name="wide")
-    assert _win(manager, did)["columns"] == ["id", "name", "value"]  # preserved
-    assert _win(manager, "wide")["columns"] == ["id", "a", "b"]
+    assert list(_df(manager, did).columns) == ["Values", "Groups"]  # preserved
+    assert list(_df(manager, "wide").columns) == ["C1", "C2"]
 
 
-def test_longer(manager):
-    did = manager.register_dataframe(WIDE.copy(), "wide")
-    res = prep_pivot_longer(manager, did, cols=["a", "b"], names_to="name",
-                            values_to="value", output="replace")
-    assert res["test_id"] == "prep_pivot_longer"
-    w = _win(manager, did)
-    assert w["columns"] == ["id", "name", "value"]
-    rows = sorted((tuple(r) for r in w["rows"]), key=lambda r: (r[0], r[1]))
-    assert rows == [(1, "a", 10.0), (1, "b", 20.0), (2, "a", 30.0), (2, "b", 40.0)]
+def test_wider_append_columns(manager):
+    did = manager.register_dataframe(LONG.copy(), "long")
+    prep_pivot_wider(manager, did, names_from="Groups", values_from="Values",
+                     output="append")
+    cols = list(_df(manager, did).columns)
+    assert cols[:2] == ["Values", "Groups"]
+    assert "C1" in cols and "C2" in cols
 
 
 def test_wider_requires_columns(manager):
     did = manager.register_dataframe(LONG.copy(), "long")
-    res = prep_pivot_wider(manager, did, names_from="", values_from="value")
+    res = prep_pivot_wider(manager, did, names_from="", values_from="Values")
     text = " ".join(b.get("content", "") for b in res["blocks"])
     assert "names from" in text.lower()
 

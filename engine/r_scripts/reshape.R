@@ -5,9 +5,9 @@
 # giving the column order; the result is returned as
 # list(columns = <names>, n = <rows>, data = list(<col> = <values>)).
 #
-# Wider is a *spread in place*: every source row is kept and one column is added
-# per distinct value of the key column, with each row's value placed in the
-# column matching its own key (other cells blank). Nothing is collapsed.
+# Wider unstacks the key column: each distinct value of `names_from` becomes its
+# own column, filled with that group's `values_from` values in order (aligned by
+# position within the group).  Wider (Values, Groups) -> (C1, C2).
 
 .reshape_payload <- function(out) {
   cols <- colnames(out)
@@ -22,8 +22,7 @@
 
 .register_actions(list(
 
-  # ── long -> wide (spread in place) ─────────────────────────────────────────
-  # Returns the NEW (spread) columns only, one row per source row, in order.
+  # ── long -> wide (unstack the key column) ──────────────────────────────────
   reshape_wider = function(params) {
     .need("tidyr")
     cols <- as.character(unlist(params$columns))
@@ -36,21 +35,22 @@
     if (!names_from %in% colnames(df) || !values_from %in% colnames(df)) {
       stop("unknown 'names from' / 'values from' column")
     }
-    key <- "..row_id"
-    df[[key]] <- seq_len(nrow(df))
+    # Position within each group becomes the row id, so every value is kept
+    # (nothing is aggregated) and the groups line up side by side.
+    df[["..row_id"]] <- stats::ave(seq_len(nrow(df)), df[[names_from]],
+                                   FUN = seq_along)
     wide <- tidyr::pivot_wider(
-      df[, c(key, names_from, values_from), drop = FALSE],
-      id_cols = tidyselect::all_of(key),
+      df,
+      id_cols = "..row_id",
       names_from = tidyselect::all_of(names_from),
       values_from = tidyselect::all_of(values_from),
       values_fn = function(x) x[[1]]
     )
-    wide <- wide[order(wide[[key]]), , drop = FALSE]
-    wide[[key]] <- NULL
+    wide[["..row_id"]] <- NULL
     .reshape_payload(wide)
   },
 
-  # ── wide -> long ───────────────────────────────────────────────────────────
+  # ── wide -> long (stack the chosen columns) ────────────────────────────────
   reshape_longer = function(params) {
     .need("tidyr")
     cols <- as.character(unlist(params$columns))
@@ -65,6 +65,12 @@
       names_to = names_to,
       values_to = values_to
     )
+    # Match the tidy example exactly: rows grouped by the name column (all C1,
+    # then all C2, ...) and the value column before the name column.
+    nm <- as.character(out[[names_to]])
+    out <- out[order(match(nm, unique(nm))), , drop = FALSE]
+    ids <- setdiff(colnames(out), c(names_to, values_to))
+    out <- out[, c(ids, values_to, names_to), drop = FALSE]
     .reshape_payload(out)
   }
 ))
