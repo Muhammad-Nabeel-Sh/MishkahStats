@@ -1882,6 +1882,196 @@ def _assemble_stuart_maxwell(r: dict[str, Any], params: dict[str, Any]) -> dict:
     return result("stuart_maxwell", "Stuart-Maxwell Test", blocks, steps=steps)
 
 
+def _scatter_line(xs, ys, xname, yname, title) -> go.Figure:
+    fig = go.Figure()
+    fig.add_trace(go.Scatter(x=xs, y=ys, mode="markers", name="Data",
+                             marker=dict(color="#4C78A8", size=6)))
+    if len(xs) >= 2:
+        slope, intercept = np.polyfit(xs, ys, 1)
+        xl = np.linspace(min(xs), max(xs), 100)
+        fig.add_trace(go.Scatter(x=list(xl), y=list(intercept + slope * xl), mode="lines",
+                                 name="Fit", line=dict(color="#E45756", width=2)))
+    fig.update_layout(template="plotly_dark", height=420, xaxis_title=xname,
+                      yaxis_title=yname, title=title)
+    return fig
+
+
+def _assemble_pearson(r: dict[str, Any], params: dict[str, Any]) -> dict:
+    alpha = float(params.get("alpha") or 0.05)
+    xc, yc = str(r.get("x_col")), str(r.get("y_col"))
+    rr = r.get("r")
+    blocks = [
+        table(
+            "Summary Statistics",
+            [{"name": "Variable", "type": "str"}, {"name": "n", "type": "int"},
+             {"name": "Mean", "type": "float", "format": ".3f"},
+             {"name": "SD", "type": "float", "format": ".3f"}],
+            [[xc, r.get("n"), r.get("mean_x"), r.get("sd_x")],
+             [yc, r.get("n"), r.get("mean_y"), r.get("sd_y")]],
+        ),
+        table(
+            "Pearson Correlation",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [["r", _f(rr)], ["R²", _f((rr or 0) ** 2)],
+             ["p-value", format_p_value(r.get("p_value"))], ["n", str(r.get("n"))]],
+            footnote="Measures the linear relationship between two continuous variables.",
+        ),
+    ]
+    p = r.get("p_value")
+    blocks.append(success(f"Correlation is significant (p < {alpha}).")
+                  if (p is not None and p < alpha)
+                  else info(f"No significant linear correlation (α = {alpha})."))
+    xs, ys = list(r.get("values_x") or []), list(r.get("values_y") or [])
+    if xs and ys:
+        blocks.append(figure("Scatter with regression line",
+                             _scatter_line(xs, ys, xc, yc, f"r = {_f(rr, 3)}, n = {r.get('n')}")))
+    steps = [
+        step(1, "State the hypotheses", r"H_0: \rho = 0 \quad H_1: \rho \neq 0"),
+        step(2, "Pearson correlation coefficient", rf"r = {_f(rr)}"),
+        step(3, "Coefficient of determination", rf"R^2 = r^2 = {_f((rr or 0) ** 2)}"),
+        step(4, "p-value", format_p_value(p)),
+        step(5, "Decision",
+             subresult=(f"reject H₀ (p < {alpha})" if (p is not None and p < alpha)
+                        else f"fail to reject H₀ (p ≥ {alpha})")),
+    ]
+    return result("pearson_correlation", "Pearson Correlation", blocks, steps=steps)
+
+
+def _assemble_spearman(r: dict[str, Any], params: dict[str, Any]) -> dict:
+    alpha = float(params.get("alpha") or 0.05)
+    rho = r.get("rho")
+    blocks = [
+        table(
+            "Spearman Rank Correlation",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [["ρ (Spearman)", _f(rho)],
+             ["r (Pearson, for comparison)", _f(r.get("r_pearson"))],
+             ["p-value", format_p_value(r.get("p_value"))], ["n", str(r.get("n"))]],
+            footnote="Nonparametric; measures monotonic association on ranks.",
+        ),
+    ]
+    p = r.get("p_value")
+    blocks.append(success(f"Rank correlation is significant (p < {alpha}).")
+                  if (p is not None and p < alpha)
+                  else info(f"No significant monotonic association (α = {alpha})."))
+    xs, ys = list(r.get("values_x") or []), list(r.get("values_y") or [])
+    if xs and ys:
+        fig = go.Figure(go.Scatter(x=xs, y=ys, mode="markers", name="Data",
+                                   marker=dict(color="rgba(100,200,150,0.6)", size=6)))
+        fig.update_layout(template="plotly_dark", height=420, xaxis_title=str(r.get("x_col")),
+                          yaxis_title=str(r.get("y_col")), title=f"Spearman ρ = {_f(rho, 3)}")
+        blocks.append(figure("Scatter", fig))
+    steps = [
+        step(1, "State the hypotheses", r"H_0: \rho_s = 0 \quad H_1: \rho_s \neq 0"),
+        step(2, "Rank both variables", subresult=f"n = {r.get('n')} observations ranked."),
+        step(3, "Spearman's rank correlation", rf"\rho_s = {_f(rho)}"),
+        step(4, "Comparison with Pearson", rf"r = {_f(r.get('r_pearson'))}, \rho_s = {_f(rho)}"),
+        step(5, "p-value", format_p_value(p)),
+        step(6, "Decision",
+             subresult=(f"reject H₀ (p < {alpha})" if (p is not None and p < alpha)
+                        else f"fail to reject H₀ (p ≥ {alpha})")),
+    ]
+    return result("spearman_correlation", "Spearman Rank Correlation", blocks, steps=steps)
+
+
+def _assemble_kendall(r: dict[str, Any], params: dict[str, Any]) -> dict:
+    alpha = float(params.get("alpha") or 0.05)
+    tau = r.get("tau")
+    blocks = [
+        table(
+            "Kendall's Tau-b",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [["τ-b (Kendall)", _f(tau)], ["p-value", format_p_value(r.get("p_value"))],
+             ["n", str(r.get("n"))]],
+        ),
+        table(
+            "Comparison with Other Measures",
+            [{"name": "Measure", "type": "str"}, {"name": "Value", "type": "str"},
+             {"name": "Type", "type": "str"}],
+            [["Pearson's r", _f(r.get("r_pearson")), "Linear (parametric)"],
+             ["Spearman's ρ", _f(r.get("rho")), "Monotonic (nonparametric)"],
+             ["Kendall's τ-b", _f(tau), "Concordant pairs (nonparametric)"]],
+        ),
+    ]
+    p = r.get("p_value")
+    blocks.append(success(f"Association is significant (p < {alpha}).")
+                  if (p is not None and p < alpha)
+                  else info(f"No significant association (α = {alpha})."))
+    xs, ys = list(r.get("values_x") or []), list(r.get("values_y") or [])
+    if xs and ys:
+        fig = go.Figure(go.Scatter(x=xs, y=ys, mode="markers", name="Data",
+                                   marker=dict(color="rgba(200,150,100,0.6)", size=7)))
+        fig.update_layout(template="plotly_dark", height=420, xaxis_title=str(r.get("x_col")),
+                          yaxis_title=str(r.get("y_col")), title=f"Kendall's τ-b = {_f(tau, 3)}")
+        blocks.append(figure("Scatter", fig))
+    steps = [
+        step(1, "State the hypotheses", r"H_0: \tau = 0 \quad H_1: \tau \neq 0"),
+        step(2, "Count concordant/discordant pairs", subresult=f"n = {r.get('n')} observations."),
+        step(3, "Kendall's tau-b", rf"\tau_b = {_f(tau)}"),
+        step(4, "Comparison",
+             rf"r = {_f(r.get('r_pearson'))}, \rho = {_f(r.get('rho'))}, \tau_b = {_f(tau)}"),
+        step(5, "p-value", format_p_value(p)),
+        step(6, "Decision",
+             subresult=(f"reject H₀ (p < {alpha})" if (p is not None and p < alpha)
+                        else f"fail to reject H₀ (p ≥ {alpha})")),
+    ]
+    return result("kendall_tau_b", "Kendall's Tau-b", blocks, steps=steps)
+
+
+def _assemble_point_biserial(r: dict[str, Any], params: dict[str, Any]) -> dict:
+    alpha = float(params.get("alpha") or 0.05)
+    g0, g1 = str(r.get("group1")), str(r.get("group2"))
+    r_pb = r.get("r_pb")
+    p = r.get("p_value")
+    blocks = []
+    if r.get("constant"):
+        blocks.append(warning("The dependent variable is constant, so a correlation "
+                              "cannot be computed."))
+    blocks += [
+        table(
+            "Group Statistics",
+            [{"name": "Group", "type": "str"}, {"name": "n", "type": "int"},
+             {"name": "Mean", "type": "float", "format": ".3f"},
+             {"name": "SD", "type": "float", "format": ".3f"}],
+            [[g0, r.get("n0"), r.get("mean0"), r.get("sd0")],
+             [g1, r.get("n1"), r.get("mean1"), r.get("sd1")]],
+        ),
+        table(
+            "Point-Biserial Correlation",
+            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
+            [["r_pb", _f(r_pb)],
+             ["R² (variance explained)", _f((r_pb or 0) ** 2) if r_pb is not None else "—"],
+             ["p-value", format_p_value(p) if p is not None else "—"],
+             ["t (independent, for comparison)", _f(r.get("t_ind"))],
+             ["t-test p-value", format_p_value(r.get("p_ind"))]],
+            footnote=f"Equivalent to Pearson's r between '{params.get('dv')}' and a 0/1 "
+                     f"indicator of '{params.get('group')}'.",
+        ),
+    ]
+    blocks.append(success(f"Point-biserial correlation is significant (p < {alpha}).")
+                  if (p is not None and p < alpha)
+                  else info(f"No significant point-biserial correlation (α = {alpha})."))
+    v0, v1 = list(r.get("values0") or []), list(r.get("values1") or [])
+    if v0 and v1:
+        fig = go.Figure()
+        fig.add_trace(go.Box(y=v0, name=g0, boxmean="sd"))
+        fig.add_trace(go.Box(y=v1, name=g1, boxmean="sd"))
+        fig.update_layout(template="plotly_dark", height=400,
+                          yaxis_title=str(params.get("dv") or "value"),
+                          title=f"Point-biserial r = {_f(r_pb, 3)}")
+        blocks.append(figure("Boxplots", fig))
+    steps = [
+        step(1, "State the hypotheses", r"H_0: r_{pb} = 0 \quad H_1: r_{pb} \neq 0"),
+        step(2, "Group means", subresult=f"{g0}: {_f(r.get('mean0'))}; {g1}: {_f(r.get('mean1'))}"),
+        step(3, "Point-biserial correlation", rf"r_{{pb}} = {_f(r_pb)}"),
+        step(4, "Variance explained", rf"R^2 = {_f((r_pb or 0) ** 2)}"),
+        step(5, "Decision",
+             subresult=(f"reject H₀ (p < {alpha})" if (p is not None and p < alpha)
+                        else f"fail to reject H₀ (p ≥ {alpha})")),
+    ]
+    return result("point_biserial", "Point-Biserial Correlation", blocks, steps=steps)
+
+
 MIGRATIONS: dict[str, dict[str, Any]] = {
     "independent_ttest": {
         "action": "ttest_independent",
@@ -2083,5 +2273,29 @@ MIGRATIONS: dict[str, dict[str, Any]] = {
         "roles": ["col1", "col2"],
         "options": ["alpha"],
         "builder": lambda action, r, params: _assemble_stuart_maxwell(r, params),
+    },
+    "pearson_correlation": {
+        "action": "pearson_correlation",
+        "roles": ["x_col", "y_col"],
+        "options": ["alpha"],
+        "builder": lambda action, r, params: _assemble_pearson(r, params),
+    },
+    "spearman_correlation": {
+        "action": "spearman_correlation",
+        "roles": ["x_col", "y_col"],
+        "options": ["alpha"],
+        "builder": lambda action, r, params: _assemble_spearman(r, params),
+    },
+    "kendall_tau_b": {
+        "action": "kendall_tau_b",
+        "roles": ["x_col", "y_col"],
+        "options": ["alpha"],
+        "builder": lambda action, r, params: _assemble_kendall(r, params),
+    },
+    "point_biserial": {
+        "action": "point_biserial",
+        "roles": ["dv", "group"],
+        "options": ["alpha"],
+        "builder": lambda action, r, params: _assemble_point_biserial(r, params),
     },
 }

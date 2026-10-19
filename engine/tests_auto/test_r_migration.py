@@ -32,7 +32,8 @@ def test_migrated_entries_are_flagged():
                 "chi_square_gof", "chi_square_2x2", "chi_square_independence",
                 "mcnemar_test", "fisher_exact_test", "cmh_test",
                 "one_sample_proportion", "two_sample_proportion", "g_test_gof",
-                "cochrans_q", "stuart_maxwell"):
+                "cochrans_q", "stuart_maxwell", "pearson_correlation",
+                "spearman_correlation", "kendall_tau_b", "point_biserial"):
         assert TEST_REGISTRY[tid].get("r_migrated") is True, tid
         assert callable(TEST_REGISTRY[tid]["run"])
 
@@ -192,6 +193,10 @@ def test_ftest_r_matches_scipy():
     ("g_test_gof", "iris", {"dv": "Species"}),
     ("cochrans_q", "mtcars", {"variables": ["am", "vs"]}),
     ("stuart_maxwell", "mtcars", {"col1": "cyl", "col2": "gear"}),
+    ("pearson_correlation", "iris", {"x_col": "Sepal.Length", "y_col": "Petal.Length"}),
+    ("spearman_correlation", "iris", {"x_col": "Sepal.Length", "y_col": "Petal.Length"}),
+    ("kendall_tau_b", "iris", {"x_col": "Sepal.Length", "y_col": "Petal.Length"}),
+    ("point_biserial", "mtcars", {"dv": "mpg", "group": "am"}),
 ])
 def test_migrated_runs(manager, test_id, dataset_id, params):
     env = recipes.run_recipe(
@@ -657,3 +662,65 @@ def test_stuart_maxwell_r_matches_formula():
         "data": {"col1": c1, "col2": c2},
         "roles": {"col1": ["col1"], "col2": ["col2"]}, "alpha": 0.05})
     assert r["chi2"] == pytest.approx(chi2, rel=1e-6)
+
+
+@pytest.mark.skipif(not r_bridge.r_available(), reason="R runtime unavailable")
+def test_pearson_r_matches_scipy():
+    import scipy.stats as sps
+
+    rng = np.random.default_rng(23)
+    x = rng.normal(0, 1, 40); y = 0.6 * x + rng.normal(0, 1, 40)
+    rr, p = sps.pearsonr(x, y)
+    r = r_bridge.run_r("pearson_correlation", {
+        "data": {"x_col": list(x), "y_col": list(y)},
+        "roles": {"x_col": ["x_col"], "y_col": ["y_col"]}, "alpha": 0.05})
+    assert r["r"] == pytest.approx(rr, rel=1e-9)
+    assert r["p_value"] == pytest.approx(p, rel=1e-9, abs=1e-12)
+
+
+@pytest.mark.skipif(not r_bridge.r_available(), reason="R runtime unavailable")
+def test_spearman_r_matches_scipy():
+    import scipy.stats as sps
+
+    rng = np.random.default_rng(24)
+    x = rng.normal(0, 1, 40); y = np.exp(x) + rng.normal(0, 1, 40)
+    rho, p = sps.spearmanr(x, y)
+    r = r_bridge.run_r("spearman_correlation", {
+        "data": {"x_col": list(x), "y_col": list(y)},
+        "roles": {"x_col": ["x_col"], "y_col": ["y_col"]}, "alpha": 0.05})
+    assert r["rho"] == pytest.approx(rho, rel=1e-9)
+    # R uses the AS 89 exact p; scipy uses the t-approximation — agree to ~1e-2.
+    assert r["p_value"] == pytest.approx(p, abs=0.01)
+
+
+@pytest.mark.skipif(not r_bridge.r_available(), reason="R runtime unavailable")
+def test_kendall_r_matches_scipy():
+    import scipy.stats as sps
+
+    rng = np.random.default_rng(25)
+    x = rng.normal(0, 1, 40); y = 0.5 * x + rng.normal(0, 1, 40)
+    tau, p = sps.kendalltau(x, y)
+    r = r_bridge.run_r("kendall_tau_b", {
+        "data": {"x_col": list(x), "y_col": list(y)},
+        "roles": {"x_col": ["x_col"], "y_col": ["y_col"]}, "alpha": 0.05})
+    assert r["tau"] == pytest.approx(tau, rel=1e-9)
+    # R uses an exact/AS 71 p; scipy uses the normal approximation — agree to ~1e-2.
+    assert r["p_value"] == pytest.approx(p, abs=0.01)
+
+
+@pytest.mark.skipif(not r_bridge.r_available(), reason="R runtime unavailable")
+def test_point_biserial_r_matches_scipy():
+    import scipy.stats as sps
+
+    rng = np.random.default_rng(26)
+    g = rng.integers(0, 2, 60)
+    y = g * 0.8 + rng.normal(0, 1, 60)
+    # Mirror the implementation's convention: binary indicator in appearance order.
+    grp = [str(int(v)) for v in g]
+    levels = list(dict.fromkeys(grp))
+    binary = [0 if x == levels[0] else 1 for x in grp]
+    r_pb = sps.pearsonr(binary, y)[0]
+    r = r_bridge.run_r("point_biserial", {
+        "data": {"dv": list(y), "group": grp},
+        "roles": {"dv": ["dv"], "group": ["group"]}, "alpha": 0.05})
+    assert r["r_pb"] == pytest.approx(r_pb, rel=1e-9)

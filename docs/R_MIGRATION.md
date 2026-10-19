@@ -66,18 +66,20 @@ then confirm the contract and summary-input support are preserved.
 | `g_test_gof` | `g_test_gof` | `DescTools::GTest` | ✅ |
 | `cochrans_q` | `cochrans_q` | `DescTools::CochranQTest` | ✅ |
 | `stuart_maxwell` | `stuart_maxwell` | `DescTools::StuartMaxwellTest` | ✅ |
+| `pearson_correlation` | `pearson_correlation` | `stats::cor.test` (Pearson) | ✅ |
+| `spearman_correlation` | `spearman_correlation` | `stats::cor.test` (Spearman) | ✅ |
+| `kendall_tau_b` | `kendall_tau_b` | `stats::cor.test` (Kendall) | ✅ |
+| `point_biserial` | `point_biserial` | `stats::cor.test` (point-biserial) | ✅ |
 
 ## Plan (in order)
 
 1. **t-test family** — ✅ done.
 2. **ANOVA family** — ✅ done.
 3. **Classical nonparametrics** — ✅ done.
-4. **Categorical** — ✅ core done (chi-square GOF/2×2/independence, McNemar,
-   Fisher, CMH, one/two-sample proportion, G-test, Cochran's Q, Stuart-Maxwell).
-   `barnard_exact_test` / `boschloo_exact_test` still Python (need the `Barnard`
-   R package).
-5. **Correlation & regression** — next `pearson/spearman/kendall`, then the GLM
-   family (`stats::lm/glm`, `MASS`, `nnet`, `glmnet`, `quantreg`, …).
+4. **Categorical** — ✅ core done.
+5. **Correlation & regression** — ◐ Pearson/Spearman/Kendall/point-biserial done;
+   next `partial_correlation`, `semipartial_correlation`, `distance_correlation`,
+   then the regression family (`stats::lm/glm`, `MASS`, `nnet`, `glmnet`, …).
 6. **Diagnostics** — normality/homogeneity/autocorrelation/outliers (`car`,
    `lmtest`, `nortest`, `tseries`, `outliers`, `robustbase`).
 
