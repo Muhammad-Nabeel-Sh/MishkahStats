@@ -619,7 +619,7 @@ needs it:
 | Category | Count | Representative tests |
 |---|---|---|
 | Assumptions & Diagnostics | 39 | Shapiro-Wilk, Anderson-Darling, Levene/Bartlett/Fligner/Brown-Forsythe/Cochran C, VIF/tolerance/condition index, Cook/DFFITS/leverage/DFBETAs, Durbin-Watson/Breusch-Godfrey/Ljung-Box, KPSS/ADF/Pettitt, Grubbs/Rosner/MCD/IQR, Mardia/Bartlett sphericity/Mauchly |
-| Data Preparation | 24 | filter, select/drop vars, compute, recode, bin, rank, standardize, scale range, dummy code, missing fill/indicators/profile, merge, split file, weight, type convert, aggregate, **pivot long↔wide (replace / new dataset)** |
+| Data Preparation | 24 | filter, select/drop vars, compute, recode, bin, rank, standardize, scale range, dummy code, missing fill/indicators/profile, merge, split file, weight, type convert, aggregate, **pivot long↔wide via tidyr (replace / new dataset / add columns)** |
 | Tabulation | 17 | frequency/relative/cumulative, crosstab 2×2 & R×C, proportion, odds ratio/RR, effect sizes, outliers, regression coefficients, ANOVA table, multiple testing, pivot, post-hoc, diagnostic accuracy, agreement |
 | Compare Groups | 17 | independent/Welch t, Mann-Whitney, Kruskal-Wallis, Friedman, Mood, Jonckheere, Page, Wilcoxon (1-sample/paired), sign (1-sample/paired), Brunner-Munzel, two-sample KS, permutation test/MANOVA, post-hoc (between/repeated) |
 | Compare Means | 16 | 1-sample t/z, paired/independent/Welch t, Yuen, F-test variances, one-way/Welch/two-way/repeated/mixed ANOVA, ANCOVA, MANOVA, Hotelling T², TOST, non-inferiority |

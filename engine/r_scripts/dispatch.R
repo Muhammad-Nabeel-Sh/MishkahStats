@@ -207,7 +207,7 @@ for (.domain_file in .domain_files()) {
     # Correlation, regression & diagnostics migrations.
     "ppcor", "energy", "gsl", "quantreg", "betareg", "pscl", "AER",
     "robustbase", "lmtest", "strucchange", "outliers", "EnvStats", "fBasics",
-    "moments", "goftest", "nnet", "Barnard", "exact2x2",
+    "moments", "goftest", "nnet", "Barnard", "exact2x2", "tidyr",
     "gtsummary", "gt", "flextable", "officer",
     "rmarkdown", "knitr", "patchwork", "ggpubr", "broom", "broom.helpers",
     "lmerTest", "pbkrtest", "car", "mmrm",

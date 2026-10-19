@@ -14,7 +14,10 @@ Read-only reports receive the dataframe instead.
 from __future__ import annotations
 
 import json
+import math
 from typing import Any, Callable
+
+import r_bridge
 
 from results import error_result, info, result, success, table, warning
 
@@ -469,49 +472,121 @@ def prep_aggregate(manager, dataset_id, **params):
     )
 
 
-def _reshape_spec(direction: str, params: dict) -> dict:
-    """Convert dialog params into a ``manager.reshape`` spec."""
-    output = str(params.get("output") or "replace").lower()
-    spec: dict = {"direction": direction, "output": output}
+def _reshape_syntax(direction: str, params: dict) -> str:
     if direction == "wider":
-        spec["names_from"] = params.get("names_from")
-        spec["values_from"] = params.get("values_from")
-        if not spec["names_from"] or not spec["values_from"]:
-            raise ValueError("Select the 'names from' and 'values from' columns.")
-    elif direction == "longer":
-        spec["cols"] = params.get("cols") or []
-        spec["names_to"] = (params.get("names_to") or "variable").strip() or "variable"
-        spec["values_to"] = (params.get("values_to") or "value").strip() or "value"
-        if not spec["cols"]:
-            raise ValueError("Select at least one column to stack.")
-    else:
-        raise ValueError(f"Unknown direction: {direction}")
-    name = (params.get("new_dataset_name") or "").strip()
-    if name:
-        spec["new_dataset_name"] = name
-    return spec
+        return (f"PIVOT WIDER ON {params.get('names_from')} "
+                f"USING first({params.get('values_from')})")
+    return (f"UNPIVOT ON {' '.join(params.get('cols') or [])} "
+            f"INTO NAME {params.get('names_to') or 'variable'} "
+            f"VALUE {params.get('values_to') or 'value'}")
+
+
+def _jval(v):
+    """JSON-safe scalar (NaN/NA -> None)."""
+    if v is None:
+        return None
+    if isinstance(v, float) and math.isnan(v):
+        return None
+    if hasattr(v, "item"):
+        try:
+            return v.item()
+        except (ValueError, AttributeError):
+            pass
+    return v
+
+
+def _df_from_r(r) -> "object":
+    import pandas as pd
+
+    cols = list(r.get("columns") or [])
+    data = r.get("data") or {}
+    return pd.DataFrame({c: data.get(c) for c in cols}, columns=cols)
+
+
+def _unique_columns(base_cols, new_cols) -> dict:
+    """Map new column names to non-clashing names against the existing ones."""
+    seen = set(base_cols)
+    out: dict = {}
+    for c in new_cols:
+        name, i = c, 2
+        while name in seen:
+            name = f"{c}_{i}"
+            i += 1
+        seen.add(name)
+        out[c] = name
+    return out
 
 
 def prep_run_reshape(manager, dataset_id, test_id, title, direction, params):
+    """Long<->wide reshape via tidyr (R), applied to the dataset.
+
+    Output modes: ``replace`` (default), ``new`` (a new dataset) and ``append``
+    (the reshaped columns are pasted to the right, row-aligned by position —
+    Excel-style, no join keys).
+    """
+    import pandas as pd
+
+    output = str(params.get("output") or "replace").lower()
     try:
-        spec = _reshape_spec(direction, params)
+        df = manager.get_df(dataset_id)
     except ValueError as exc:
         return error_result(test_id, str(exc))
+    if df.empty or not len(df.columns):
+        return error_result(test_id, "The dataset is empty.")
+
+    payload = {
+        "data": {str(c): [_jval(v) for v in df[c].tolist()] for c in df.columns},
+        "columns": [str(c) for c in df.columns],
+    }
+    if direction == "wider":
+        names_from = params.get("names_from")
+        values_from = params.get("values_from")
+        if names_from not in df.columns or values_from not in df.columns:
+            return error_result(test_id, "Select valid 'names from' and 'values from' columns.")
+        action = "reshape_wider"
+        payload["names_from"] = str(names_from)
+        payload["values_from"] = str(values_from)
+    elif direction == "longer":
+        stack = [c for c in (params.get("cols") or []) if c in df.columns]
+        if not stack:
+            return error_result(test_id, "Select at least one column to stack.")
+        action = "reshape_longer"
+        payload["stack"] = [str(c) for c in stack]
+        payload["names_to"] = (params.get("names_to") or "variable").strip() or "variable"
+        payload["values_to"] = (params.get("values_to") or "value").strip() or "value"
+    else:
+        return error_result(test_id, f"Unknown direction: {direction}")
+
+    syntax = _reshape_syntax(direction, params) + "."
     try:
-        meta = manager.reshape(dataset_id, spec)
-    except ValueError as exc:
-        return error_result(test_id, str(exc))
-    target = meta["id"]
-    verb = {
-        "replace": "replaced the dataset",
-        "new": f"created new dataset '{target}'",
-        "append": "added the reshaped columns to the dataset",
-    }.get(spec["output"], spec["output"])
+        r = r_bridge.run_r(action, payload)
+    except r_bridge.RNotAvailable:
+        return error_result(test_id, "R runtime unavailable — reshaping needs tidyr.")
+    except r_bridge.RComputationError as exc:
+        return error_result(test_id, "; ".join(exc.errors))
+    out = _df_from_r(r)
+    if out.shape[1] == 0:
+        return error_result(test_id, "The reshape produced no columns.")
+
+    if output == "append":
+        out = out.rename(columns=_unique_columns(list(df.columns), [str(c) for c in out.columns]))
+        combined = pd.concat([df.reset_index(drop=True), out.reset_index(drop=True)], axis=1)
+        manager.replace_dataframe(dataset_id, combined, log=syntax + " (added columns).")
+        target = dataset_id
+        verb = "pasted the reshaped columns to the right"
+    elif output == "new":
+        name = (params.get("new_dataset_name") or "").strip()
+        target = manager.register_dataframe(out, name or f"{dataset_id}_reshaped")
+        verb = f"created new dataset '{target}'"
+    else:
+        manager.replace_dataframe(dataset_id, out, log=syntax)
+        target = dataset_id
+        verb = "replaced the dataset"
+
+    meta = manager.meta(target)
     blocks = [
-        success(
-            f"Reshaped ({'long → wide' if direction == 'wider' else 'wide → long'}): "
-            f"{verb} → {meta['n']:,} rows and {len(meta['variables'])} variables."
-        ),
+        success(f"Reshaped ({'long → wide' if direction == 'wider' else 'wide → long'}): "
+                f"{verb} → {meta['n']:,} rows and {len(meta['variables'])} variables."),
         info("This step is recorded in the preparation history (Undo reverts it)."),
     ]
     head = manager.window(target, limit=8, offset=0)

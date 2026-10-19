@@ -561,6 +561,25 @@ class DatasetManager:
         self._bump_version(name)
         return name
 
+    def replace_dataframe(self, dataset_id: str, df, log: str | None = None) -> dict:
+        """Replace a dataset's contents with a DataFrame (same id, new schema).
+
+        Used by the tidyr-backed long<->wide reshape recipes.
+        """
+        self._validate_id(dataset_id)
+        self.conn.register("__reshape_view", df)
+        try:
+            self.conn.execute(f'DROP TABLE IF EXISTS "{dataset_id}"')
+            self.conn.execute("DELETE FROM dataset_vars WHERE dataset_id = ?", [dataset_id])
+            self.conn.execute(f'CREATE TABLE "{dataset_id}" AS SELECT * FROM __reshape_view')
+        finally:
+            self.conn.unregister("__reshape_view")
+        self._sync_var_metadata(dataset_id)
+        if log:
+            self._log_op(dataset_id, "pivot", log)
+        self._bump_version(dataset_id)
+        return self.meta(dataset_id)
+
     def clone_dataset(self, dataset_id: str, base: str) -> str:
         """Copy a dataset (structure + variable metadata) under a new name.
 

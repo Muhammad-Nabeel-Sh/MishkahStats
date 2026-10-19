@@ -675,6 +675,7 @@ TEST_REGISTRY = {
              "options": [
                  {"value": "replace", "label": "Replace the current dataset"},
                  {"value": "new", "label": "Add as a new dataset"},
+                 {"value": "append", "label": "Add as new columns (to the right)"},
              ]},
             {"name": "new_dataset_name", "label": "New dataset name (optional)",
              "kind": "text"},
@@ -696,6 +697,7 @@ TEST_REGISTRY = {
              "options": [
                  {"value": "replace", "label": "Replace the current dataset"},
                  {"value": "new", "label": "Add as a new dataset"},
+                 {"value": "append", "label": "Add as new columns (to the right)"},
              ]},
             {"name": "new_dataset_name", "label": "New dataset name (optional)",
              "kind": "text"},
