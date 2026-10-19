@@ -165,8 +165,8 @@ workflow, and (d) direct hand-off to Explore/Describe and the assumption checks.
 | `prep_merge` | Merge / Append Datasets | right dataset; how (append / join); keys | wraps `merge` |
 | `prep_split_file` | Split File / Group Processing | grouping var | sets a session-level split that other prep/report tests honor (report-by-group); stored in dataset metadata |
 | `prep_weight` | Weight Cases | frequency/weight var | stores weight metadata consumed by Explore tests (weighted means/percentages) |
-| `prep_pivot_wider` | Restructure: Long → Wide | names-from; values-from; output (replace / new dataset / add columns) | **`tidyr::pivot_wider`** (R); output = replace the dataset, create a new one, or paste the reshaped columns to the right (Excel-style, row-aligned by position) |
-| `prep_pivot_longer` | Restructure: Wide → Long | columns to stack; name/value column names; output (replace / new dataset / add columns) | **`tidyr::pivot_longer`** (R); same output modes |
+| `prep_pivot_wider` | Restructure: Long → Wide | names-from; values-from; output (replace / new dataset / add columns) | **`tidyr::pivot_wider`** (R) — **spread in place**: every row is kept and one column is added per distinct key value (each row's value lands in the column matching its own key; nothing collapsed/aggregated). `replace` consumes the key/value columns; `add columns` keeps them and adds the spread columns to the right |
+| `prep_pivot_longer` | Restructure: Wide → Long | columns to stack; name/value column names; output (replace / new dataset / add columns) | **`tidyr::pivot_longer`** (R); `add columns` pastes the long columns to the right (row-aligned) |
 
 ### 3.2 New backend operations (to add in `engine/datasets.py`)
 

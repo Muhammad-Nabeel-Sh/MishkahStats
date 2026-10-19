@@ -2,8 +2,12 @@
 #
 # Called by the Data Preparation recipes (engine/tests/preparation.py). The
 # whole dataset arrives as params$data (keyed by column name) with params$columns
-# giving the column order; the reshaped table is returned as
+# giving the column order; the result is returned as
 # list(columns = <names>, n = <rows>, data = list(<col> = <values>)).
+#
+# Wider is a *spread in place*: every source row is kept and one column is added
+# per distinct value of the key column, with each row's value placed in the
+# column matching its own key (other cells blank). Nothing is collapsed.
 
 .reshape_payload <- function(out) {
   cols <- colnames(out)
@@ -18,7 +22,8 @@
 
 .register_actions(list(
 
-  # ── long -> wide ───────────────────────────────────────────────────────────
+  # ── long -> wide (spread in place) ─────────────────────────────────────────
+  # Returns the NEW (spread) columns only, one row per source row, in order.
   reshape_wider = function(params) {
     .need("tidyr")
     cols <- as.character(unlist(params$columns))
@@ -28,13 +33,21 @@
     if (is.null(names_from) || is.null(values_from)) {
       stop("'names from' and 'values from' are required")
     }
-    out <- tidyr::pivot_wider(
-      df,
+    if (!names_from %in% colnames(df) || !values_from %in% colnames(df)) {
+      stop("unknown 'names from' / 'values from' column")
+    }
+    key <- "..row_id"
+    df[[key]] <- seq_len(nrow(df))
+    wide <- tidyr::pivot_wider(
+      df[, c(key, names_from, values_from), drop = FALSE],
+      id_cols = tidyselect::all_of(key),
       names_from = tidyselect::all_of(names_from),
       values_from = tidyselect::all_of(values_from),
       values_fn = function(x) x[[1]]
     )
-    .reshape_payload(out)
+    wide <- wide[order(wide[[key]]), , drop = FALSE]
+    wide[[key]] <- NULL
+    .reshape_payload(wide)
   },
 
   # ── wide -> long ───────────────────────────────────────────────────────────
