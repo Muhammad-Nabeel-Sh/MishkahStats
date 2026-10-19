@@ -6,7 +6,9 @@ implementation.  `apply()` swaps the registry ``run`` for an R-backed one,
 wrapping it so that if R is unavailable the original Python runner is used
 instead — a migration can never make a test worse than before.
 
-Migration spec (see e.g. ``classical_methods.MIGRATIONS``):
+Migration specs live in per-tier modules, each exposing a ``MIGRATIONS`` dict
+(see e.g. ``classical_methods.MIGRATIONS``):
+
     action    R action id (engine/r_scripts/*.R)
     roles     single-role params
     multi     multi-column role params
@@ -16,9 +18,22 @@ Migration spec (see e.g. ``classical_methods.MIGRATIONS``):
 
 from __future__ import annotations
 
+import importlib
 from typing import Any, Callable
 
 import r_bridge
+
+# Per-tier modules exposing ``MIGRATIONS``. Missing modules are skipped so a
+# partial rollout never breaks the app.
+MIGRATION_MODULES = [
+    "classical_methods",
+    "regression_methods",
+    "glm_methods",
+    "extreg_methods",
+    "diag_norm_methods",
+    "diag_indep_methods",
+    "diag_outlier_methods",
+]
 
 _AVAILABLE: bool | None = None
 
@@ -34,7 +49,12 @@ def _r_ok() -> bool:
 def _wrap(py_run: Callable[..., dict], r_run: Callable[..., dict]) -> Callable[..., dict]:
     def run(df, dataset_id=None, **params):
         if _r_ok():
-            return r_run(df, dataset_id, **params)
+            try:
+                return r_run(df, dataset_id, **params)
+            except Exception:
+                # Any R-side failure falls back to the (always-valid) Python
+                # implementation, so a migration can never regress a test.
+                return py_run(df, dataset_id, **params)
         return py_run(df, dataset_id, **params)
 
     run.__name__ = getattr(py_run, "__name__", "migrated_run")
@@ -54,8 +74,21 @@ def apply(registry: dict, make_r_test: Callable[..., Any], migrations: dict) -> 
             multi_roles=spec.get("multi", ()),
             options=spec.get("options", ()),
             builder=spec["builder"],
+            raise_on_error=True,
         )
         entry["run"] = _wrap(entry["run"], r_run)
         entry["r_migrated"] = True
         migrated.append(test_id)
+    return migrated
+
+
+def apply_all(registry: dict, make_r_test: Callable[..., Any]) -> list[str]:
+    """Apply every tier module's migrations."""
+    migrated: list[str] = []
+    for modname in MIGRATION_MODULES:
+        try:
+            mod = importlib.import_module(modname)
+        except ModuleNotFoundError:
+            continue
+        migrated += apply(registry, make_r_test, getattr(mod, "MIGRATIONS", {}))
     return migrated

@@ -204,6 +204,10 @@ for (.domain_file in .domain_files()) {
     "randtests", "trend", "tseries", "circular", "irrCAC", "irr", "TOSTER",
     "Hotelling", "coin", "lawstat", "Exact", "BWStest", "SuppDists", "nortest",
     "twosamples", "NSM3",
+    # Correlation, regression & diagnostics migrations.
+    "ppcor", "energy", "gsl", "quantreg", "betareg", "pscl", "AER",
+    "robustbase", "lmtest", "strucchange", "outliers", "EnvStats", "fBasics",
+    "moments", "goftest", "nnet",
     "gtsummary", "gt", "flextable", "officer",
     "rmarkdown", "knitr", "patchwork", "ggpubr", "broom", "broom.helpers",
     "lmerTest", "pbkrtest", "car", "mmrm",

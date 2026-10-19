@@ -521,6 +521,86 @@
       "name": "NSM3",
       "version": "1.20",
       "role": "nonparametric methods: Zelen's exact test (and others)"
+    },
+    {
+      "name": "ppcor",
+      "version": "1.1",
+      "role": "partial / semi-partial correlation"
+    },
+    {
+      "name": "energy",
+      "version": "1.7-12",
+      "role": "distance correlation / energy statistics"
+    },
+    {
+      "name": "gsl",
+      "version": "2.1-9",
+      "role": "GNU Scientific Library bindings (energy dependency)"
+    },
+    {
+      "name": "quantreg",
+      "version": "6.1",
+      "role": "quantile regression"
+    },
+    {
+      "name": "betareg",
+      "version": "3.2-6",
+      "role": "beta regression"
+    },
+    {
+      "name": "pscl",
+      "version": "1.5.9",
+      "role": "zero-inflated / hurdle models"
+    },
+    {
+      "name": "AER",
+      "version": "1.2-17",
+      "role": "Tobit regression and IV models"
+    },
+    {
+      "name": "robustbase",
+      "version": "0.99-7",
+      "role": "robust regression and robust covariance (MCD)"
+    },
+    {
+      "name": "lmtest",
+      "version": "0.9-40",
+      "role": "regression diagnostics (Durbin-Watson, Breusch-Godfrey, RESET, Rainbow)"
+    },
+    {
+      "name": "strucchange",
+      "version": "1.6-0",
+      "role": "structural-change tests (Chow / Fstats)"
+    },
+    {
+      "name": "outliers",
+      "version": "0.15",
+      "role": "Grubbs outlier test"
+    },
+    {
+      "name": "EnvStats",
+      "version": "3.1.0",
+      "role": "Rosner outlier test and variance tests"
+    },
+    {
+      "name": "fBasics",
+      "version": "4052.98",
+      "role": "D'Agostino normality test"
+    },
+    {
+      "name": "moments",
+      "version": "0.14.1",
+      "role": "skewness / kurtosis tests"
+    },
+    {
+      "name": "goftest",
+      "version": "1.2-3",
+      "role": "goodness-of-fit tests (Cramer-von Mises, Anderson-Darling)"
+    },
+    {
+      "name": "nnet",
+      "version": "7.3-21",
+      "role": "multinomial logistic regression"
     }
   ],
   "platforms": {

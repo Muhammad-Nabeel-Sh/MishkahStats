@@ -76,6 +76,7 @@ def make_r_test(
     multi_roles: Iterable[str] = (),
     builder: ResultBuilder | None = None,
     timeout: float = r_bridge.DEFAULT_TIMEOUT,
+    raise_on_error: bool = False,
 ) -> Callable[..., dict]:
     """Build a ``run(df, dataset_id, **params)`` callable for an R action.
 
@@ -133,8 +134,12 @@ def make_r_test(
         try:
             r = r_bridge.run_r(action, payload, timeout=timeout)
         except RNotAvailable as exc:
+            if raise_on_error:
+                raise
             return error_result(f"r_{action}", f"R runtime unavailable: {exc}")
         except RComputationError as exc:
+            if raise_on_error:
+                raise
             return error_result(f"r_{action}", "; ".join(exc.errors))
 
         if builder is not None:
