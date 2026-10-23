@@ -73,3 +73,44 @@ def test_separation_gives_clear_error():
 def test_hosmer_lemeshow_and_calibration_run():
     assert hosmer_lemeshow(BINARY, "d", "y", ["x"])["blocks"][0]["type"] == "table"
     assert calibration(BINARY, "d", "y", "x")["blocks"][0]["type"] == "table"
+
+
+# ── text-coded binary outcomes ("Success"/"Fail") run on R, not the fallback ──
+_rt = np.random.default_rng(7)
+_age = _rt.normal(50, 10, 240)
+TEXT = pd.DataFrame({
+    "age": _age,
+    "response": np.where(_rt.random(240) < 1 / (1 + np.exp(-(-3 + 0.07 * _age))), "Success", "Fail"),
+})
+TEXT.loc[3, "response"] = None
+
+
+@pytest.mark.skipif(not R_OK, reason="R runtime not available")
+@pytest.mark.parametrize("test_id, params", [
+    ("logistic_regression", {"dv": "response", "predictor": "age"}),
+    ("hosmer_lemeshow", {"dv": "response", "predictors": ["age"]}),
+    ("calibration", {"dv": "response", "predictor": "age"}),
+    ("r_partial_auc", {"outcome": "response", "marker": "age"}),
+    ("r_youden_index", {"outcome": "response", "marker": "age"}),
+])
+def test_text_binary_outcome_runs_on_r(test_id, params):
+    from analyzer import TEST_REGISTRY
+
+    res = TEST_REGISTRY[test_id]["run"](df=TEXT, dataset_id="d", **params)
+    assert res["blocks"][0]["type"] != "error", res["blocks"][0]
+    if TEST_REGISTRY[test_id].get("r_migrated"):
+        assert res.get("_engine") == "R", res.get("_fallback_reason")
+
+
+@pytest.mark.skipif(not R_OK, reason="R runtime not available")
+def test_text_outcome_r_matches_python_and_names_the_event():
+    from analyzer import TEST_REGISTRY
+
+    py = logistic_regression(TEXT, "d", "response", "age")
+    r = TEST_REGISTRY["logistic_regression"]["run"](df=TEXT, dataset_id="d", dv="response", predictor="age")
+    key = "Coefficient β₁ (age)"
+    assert _metric(r, key) == _metric(py, key)
+    # The event is the second level in sorted order, named in both engines.
+    for res in (py, r):
+        text = " ".join(b.get("content", "") for b in res["blocks"])
+        assert "response = Success" in text

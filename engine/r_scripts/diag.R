@@ -14,23 +14,23 @@
 
 .diag_roc <- function(params, outcome_role, marker_role) {
   .need("pROC")
-  y <- .numvec(.vec(params, outcome_role))
+  raw <- .vec(params, outcome_role)
   x <- .numvec(.vec(params, marker_role))
-  if (is.null(y) || is.null(x)) {
+  if (is.null(raw) || is.null(x)) {
     stop("select an outcome column and a numeric marker column")
   }
-  if (length(y) != length(x)) {
+  if (length(raw) != length(x)) {
     stop("outcome and marker must have the same number of rows")
   }
-  ok <- is.finite(y) & is.finite(x)
+  bo <- .binary_outcome(raw)  # numeric (0/1) or text ("Diseased"/"Healthy")
+  y <- bo$y
+  ok <- !is.na(y) & is.finite(x)
   y <- y[ok]; x <- x[ok]
   if (length(y) < 5) stop("need at least 5 complete observations")
-  lv <- sort(unique(y))
-  if (length(lv) != 2) stop("outcome must be binary (e.g. coded 0/1)")
-  r <- pROC::roc(y, x, levels = c(lv[[1]], lv[[2]]),
-                 direction = "auto", quiet = TRUE)
+  lv <- bo$levels
+  r <- pROC::roc(y, x, levels = c(0, 1), direction = "auto", quiet = TRUE)
   list(roc = r, n = length(y),
-       n_cases = sum(y == lv[[2]]), n_controls = sum(y == lv[[1]]),
+       n_cases = sum(y == 1), n_controls = sum(y == 0),
        direction = r$direction, levels = lv)
 }
 

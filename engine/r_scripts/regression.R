@@ -145,17 +145,13 @@
 
   # ── Hosmer-Lemeshow goodness-of-fit ────────────────────────────────────────
   hosmer_lemeshow = function(params) {
-    dv <- .numvec(.vec(params, "dv"))
     preds <- .role_names(params, "predictors")
     if (!length(preds)) stop("Hosmer-Lemeshow needs at least 1 predictor")
     d <- .frame_of(params, preds)
-    d$.y <- dv
+    d$.y <- .binary_outcome(.vec(params, "dv"))$y  # 0/1 or text categories
     d <- d[stats::complete.cases(d), , drop = FALSE]
     n <- nrow(d)
     if (n < 30) stop("need at least 30 complete observations")
-    uniq <- sort(unique(d$.y))
-    if (length(uniq) != 2) stop("outcome must be binary (0/1)")
-    d$.y <- as.numeric(d$.y == uniq[[2]])
     fit <- stats::glm(.y ~ ., data = d, family = stats::binomial())
     pred <- as.numeric(stats::fitted(fit))
 
@@ -185,15 +181,13 @@
 
   # ── calibration assessment ─────────────────────────────────────────────────
   calibration = function(params) {
-    dv <- .numvec(.vec(params, "dv")); x <- .numvec(.vec(params, "predictor"))
-    if (is.null(dv) || is.null(x)) stop("select a binary outcome and a predictor")
-    d <- data.frame(y = dv, x = x)
+    raw <- .vec(params, "dv"); x <- .numvec(.vec(params, "predictor"))
+    if (is.null(raw) || is.null(x)) stop("select a binary outcome and a predictor")
+    d <- data.frame(y = .binary_outcome(raw)$y, x = x)  # 0/1 or text categories
     d <- d[stats::complete.cases(d), , drop = FALSE]
     n <- nrow(d)
     if (n < 20) stop("need at least 20 observations for calibration assessment")
-    uniq <- sort(unique(d$y))
-    if (length(uniq) != 2) stop("outcome must be binary (0/1)")
-    y_bin <- as.numeric(d$y == uniq[[2]])
+    y_bin <- d$y
     fit <- stats::glm(y_bin ~ d$x, family = stats::binomial())
     y_prob <- as.numeric(stats::fitted(fit))
 

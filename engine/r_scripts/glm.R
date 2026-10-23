@@ -36,11 +36,9 @@
   logistic_regression = function(params) {
     d <- .glm_frame(params)
     dat <- .glm_dat(d)
-    yv <- .numvec(d$df[[d$dv]])
-    if (is.null(yv)) stop("the outcome must be numeric")
-    lv <- sort(unique(yv[is.finite(yv)]))
-    if (length(lv) != 2) stop("the outcome must have exactly two categories")
-    y01 <- as.numeric(yv == lv[[2]])
+    bo <- .binary_outcome(d$df[[d$dv]])
+    lv <- bo$levels
+    y01 <- bo$y
     dat$.y <- y01
     alpha <- .num(params$alpha, 0.05)
     fit <- stats::glm(.mk_formula(".y", d$preds), data = dat,
@@ -85,7 +83,8 @@
     d <- .glm_frame(params)
     dat <- .glm_dat(d)
     yv <- as.character(d$df[[d$dv]])
-    lv <- sort(unique(yv))
+    # C-locale order, so the reference (first) level matches the Python fallback.
+    lv <- sort(unique(yv), method = "radix")
     if (length(lv) < 3) stop("multinomial logistic needs 3+ outcome categories")
     dat$.y <- factor(yv, levels = lv)
     fit <- nnet::multinom(.mk_formula(".y", d$preds), data = dat, trace = FALSE,

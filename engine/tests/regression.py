@@ -339,6 +339,7 @@ def logistic_regression(df, dataset_id, dv, predictor, alpha: float = 0.05, **_)
     if len(sub) < 10:
         raise ValueError("Need at least 10 complete observations.")
     y_bin = _require_binary(sub["y"].to_numpy(), dv)
+    event = str(np.unique(sub["y"].to_numpy())[1])  # the level modelled as Y = 1
     X = sub["x"].to_numpy(dtype=float).reshape(-1, 1)
     model = _logit_mle(y_bin, X)
     intercept, coef = float(model.params[0]), float(model.params[1])
@@ -405,11 +406,11 @@ def logistic_regression(df, dataset_id, dv, predictor, alpha: float = 0.05, **_)
     if np.isfinite(p_wald) and p_wald < alpha:
         direction = "increases" if coef > 0 else "decreases"
         blocks.append(success(
-            f"{predictor} {direction} the odds of {dv}=1 significantly "
+            f"{predictor} {direction} the odds of {dv} = {event} significantly "
             f"(OR = {np.exp(coef):.3f} [{or_lo:.3f}, {or_hi:.3f}], p < {alpha})."))
     else:
         blocks.append(info(
-            f"No significant effect of {predictor} on the odds of {dv}=1 (α = {alpha})."))
+            f"No significant effect of {predictor} on the odds of {dv} = {event} (α = {alpha})."))
 
     x_sorted = np.linspace(X.min(), X.max(), 500)
     fig = go.Figure()
@@ -1011,8 +1012,8 @@ def cox_regression(df, dataset_id, time_col, event_col, predictor,
 def hosmer_lemeshow(df, dataset_id, dv, predictors, alpha: float = 0.05, **_):
     if not predictors:
         raise ValueError("Hosmer-Lemeshow needs at least 1 predictor.")
-    cols = [dv, *predictors]
-    sub = df[cols].apply(pd.to_numeric, errors="coerce").dropna()
+    # Predictors must be numeric; the outcome may be 0/1 or two text categories.
+    sub = pd.concat([df[[dv]], df[predictors].apply(pd.to_numeric, errors="coerce")], axis=1).dropna()
     if len(sub) < 30:
         raise ValueError("Need at least 30 complete observations.")
     y_bin = _require_binary(sub[dv].to_numpy(), dv)

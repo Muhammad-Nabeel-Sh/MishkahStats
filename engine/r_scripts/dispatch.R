@@ -71,6 +71,23 @@ suppressWarnings(suppressMessages({
   vapply(out, function(x) if (length(x) == 1 && is.na(x)) NA_character_ else as.character(x), character(1))
 }
 
+# A two-category outcome coded 0/1 (NA kept), whether the column holds numbers
+# (0/1, 1/2, ...) or text ("Yes"/"No"). Levels sort numerically for numeric
+# columns and in C-locale order otherwise, so the event (the second level) is
+# the same one the Python implementations pick with np.unique(...)[1].
+.binary_outcome <- function(v, what = "the outcome") {
+  v <- .as_column(v)
+  if (is.null(v) || !length(v)) stop(sprintf("select %s", what))
+  ok <- !is.na(v)
+  lv <- if (is.numeric(v)) sort(unique(v[ok])) else sort(unique(as.character(v[ok])), method = "radix")
+  if (length(lv) != 2) {
+    stop(sprintf("%s must have exactly two categories (found %d)", what, length(lv)))
+  }
+  y <- rep(NA_real_, length(v))
+  y[ok] <- as.numeric(as.character(v[ok]) == as.character(lv[[2]]))
+  list(y = y, levels = lv)
+}
+
 .colvec <- function(data, name, default = NULL) {
   if (is.null(data)) return(default)
   v <- .as_column(data[[name]])

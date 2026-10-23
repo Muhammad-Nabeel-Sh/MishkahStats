@@ -115,27 +115,27 @@ def _assemble_logistic(r: dict[str, Any], params: dict[str, Any]) -> dict:
                      "profile-likelihood interval for exp(β₁).",
         ),
     ]
+    a0 = str(levels[0]) if len(levels) > 0 else "0"
+    a1 = str(levels[1]) if len(levels) > 1 else "1"  # the modelled event (Y = 1)
     if r.get("tp") is not None:
-        a0 = levels[0] if len(levels) > 0 else "0"
-        a1 = levels[1] if len(levels) > 1 else "1"
         blocks.append(table(
             "Classification (threshold 0.5)",
             [{"name": "Predicted", "type": "str"},
              {"name": f"Actual {a0}", "type": "int"},
              {"name": f"Actual {a1}", "type": "int"}],
-            [["Predicted 0", r.get("tn"), r.get("fn")],
-             ["Predicted 1", r.get("fp"), r.get("tp")]],
+            [[f"Predicted {a0}", r.get("tn"), r.get("fn")],
+             [f"Predicted {a1}", r.get("fp"), r.get("tp")]],
             footnote=f"Overall accuracy = {_f(acc, 3)}.",
         ))
 
     if p1 is not None and p1 < alpha:
         direction = "increases" if (b1 or 0) > 0 else "decreases"
         blocks.append(success(
-            f"{pred} {direction} the odds of {dv}=1 significantly "
+            f"{pred} {direction} the odds of {dv} = {a1} significantly "
             f"(OR = {_f(or1, 3)} [{_f(orl1, 3)}, {_f(orh1, 3)}], p < {alpha})."))
     else:
         blocks.append(info(
-            f"No significant effect of {pred} on the odds of {dv}=1 (α = {alpha})."))
+            f"No significant effect of {pred} on the odds of {dv} = {a1} (α = {alpha})."))
 
     xs, ys = _lst(r, "x"), _lst(r, "y")
     xg, pg = _lst(r, "x_grid"), _lst(r, "probs")
