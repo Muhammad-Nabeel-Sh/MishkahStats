@@ -304,19 +304,45 @@ def _require_binary(y, name):
     return (y == uniq[1]).astype(float)
 
 
-def logistic_regression(df, dataset_id, dv, predictor, alpha: float = 0.05, **_):
-    from sklearn.linear_model import LogisticRegression as LR
+def _logit_mle(y_bin, X):
+    """Unpenalised binary-logit MLE (Newton–Raphson), as R's glm(binomial).
 
+    ``X`` excludes the intercept. Raises ValueError when the fit does not
+    converge, which in practice means (quasi-)complete separation.
+    """
+    import warnings
+
+    import statsmodels.api as sm
+
+    X = np.asarray(X, dtype=float)
+    if X.ndim == 1:
+        X = X[:, None]
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            model = sm.Logit(y_bin, sm.add_constant(X, has_constant="add")).fit(
+                method="newton", maxiter=100, disp=False)
+        converged = model.mle_retvals.get("converged", False) and np.all(np.isfinite(model.params))
+    except np.linalg.LinAlgError:  # singular information matrix under separation
+        converged = False
+    if not converged:
+        raise ValueError(
+            "Maximum-likelihood fit did not converge, usually because the outcome is "
+            "(quasi-)perfectly separated by the predictor. Use Firth's penalised "
+            "logistic regression instead.")
+    return model
+
+
+def logistic_regression(df, dataset_id, dv, predictor, alpha: float = 0.05, **_):
     x = pd.to_numeric(df[predictor], errors="coerce")
     sub = pd.DataFrame({"x": x, "y": df[dv]}).dropna()
     if len(sub) < 10:
         raise ValueError("Need at least 10 complete observations.")
     y_bin = _require_binary(sub["y"].to_numpy(), dv)
     X = sub["x"].to_numpy(dtype=float).reshape(-1, 1)
-    model = LR(C=1e6, solver="lbfgs", max_iter=1000).fit(X, y_bin)
-    coef = model.coef_[0][0]
-    intercept = model.intercept_[0]
-    y_prob = model.predict_proba(X)[:, 1]
+    model = _logit_mle(y_bin, X)
+    intercept, coef = float(model.params[0]), float(model.params[1])
+    y_prob = np.asarray(model.predict())
 
     ll_null = -np.sum(y_bin * np.log(np.mean(y_bin) + 1e-12)
                       + (1 - y_bin) * np.log(1 - np.mean(y_bin) + 1e-12))
@@ -605,41 +631,60 @@ def multiple_linear_regression(df, dataset_id, dv, predictors, alpha: float = 0.
 
 
 def multinomial_logistic(df, dataset_id, dv, predictor, alpha: float = 0.05, **_):
-    from sklearn.linear_model import LogisticRegression as LR
+    import warnings
+
+    import statsmodels.api as sm
 
     x = pd.to_numeric(df[predictor], errors="coerce")
     sub = pd.DataFrame({"x": x, "y": df[dv]}).dropna()
     if len(sub) < 15:
         raise ValueError("Need at least 15 complete observations.")
-    cats = sub["y"].unique()
-    if len(cats) < 3:
+    cats = pd.Categorical(sub["y"])
+    classes = [str(c) for c in cats.categories]
+    if len(classes) < 3:
         raise ValueError("Multinomial logistic regression needs 3+ outcome categories.")
-    model = LR(C=1e6, solver="lbfgs", max_iter=1000)
-    model.fit(sub["x"].to_numpy(dtype=float).reshape(-1, 1), sub["y"])
+    ref = classes[0]
+    # Baseline-category logit by maximum likelihood (as R's nnet::multinom):
+    # one equation per non-reference category, relative to the first level.
+    X = sm.add_constant(sub["x"].to_numpy(dtype=float), has_constant="add")
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            model = sm.MNLogit(cats.codes, X).fit(method="newton", maxiter=100, disp=False)
+        converged = model.mle_retvals.get("converged", False) and np.all(np.isfinite(model.params))
+    except np.linalg.LinAlgError:
+        converged = False
+    if not converged:
+        raise ValueError(
+            "Maximum-likelihood fit did not converge (often because a category is "
+            "perfectly separated by the predictor).")
+    params = np.asarray(model.params)
 
     x_sorted = np.linspace(sub["x"].min(), sub["x"].max(), 400)
-    proba = model.predict_proba(x_sorted.reshape(-1, 1))
+    proba = np.asarray(model.predict(sm.add_constant(x_sorted, has_constant="add")))
 
     rows = []
-    for i, cat in enumerate(model.classes_):
-        rows.append([str(cat), model.coef_[i][0], model.intercept_[i],
-                     f"{np.exp(model.coef_[i][0]):.4f}"])
+    for j, cat in enumerate(classes[1:]):
+        b0, b1 = params[0, j], params[1, j]
+        rows.append([cat, b1, b0, f"{np.exp(b1):.4f}"])
     blocks = [
         table(
             "Multinomial Logistic Regression",
-            [{"name": "Category", "type": "str"}, {"name": f"β₁ ({predictor})", "type": "float", "format": ".4f"},
+            [{"name": "Category", "type": "str"},
+             {"name": f"β₁ ({predictor})", "type": "float", "format": ".4f"},
              {"name": "Intercept", "type": "float", "format": ".4f"},
              {"name": "exp(β₁)", "type": "str"}],
             rows,
-            footnote="Reference-category softmax parameterization; log-loss fit.",
+            footnote=f"Reference-category softmax parameterization (reference: '{ref}'); "
+                     "maximum-likelihood fit.",
         ),
     ]
     blocks.append(info(
-        "Each category is modeled relative to the reference class. "
+        f"Each category is modeled relative to the reference category ({ref}). "
         "Curves show predicted class probabilities across the predictor range."))
 
     fig = go.Figure()
-    for i, cat in enumerate(model.classes_):
+    for i, cat in enumerate(classes):
         fig.add_trace(go.Scatter(x=x_sorted, y=proba[:, i], mode="lines",
                                  name=f"P({cat})"))
     fig.update_layout(template="plotly_dark", height=420, xaxis_title=predictor,
@@ -648,23 +693,17 @@ def multinomial_logistic(df, dataset_id, dv, predictor, alpha: float = 0.05, **_
 
     steps = [
         step(1, "State the hypotheses",
-             r"H_0: \beta_j = 0 \text{ for all categories} \quad \text{vs} \quad "
-             r"H_1: \text{at least one } \beta_j \neq 0"),
-        step(2, "Softmax model",
-             r"P(Y = c \mid x) = \frac{e^{\beta_{0c} + \beta_{1c} x}}"
-             r"{\sum_{k} e^{\beta_{0k} + \beta_{1k} x}}"),
+             r"H_0: \beta_{1c} = 0 \text{ for all } c \neq \text{ref} \quad \text{vs} \quad "
+             r"H_1: \text{at least one } \beta_{1c} \neq 0"),
+        step(2, "Baseline-category logit model",
+             r"\ln\frac{P(Y = c \mid x)}{P(Y = \text{ref} \mid x)} = \beta_{0c} + \beta_{1c} x"),
         step(3, "Estimated coefficients", table={
-            "columns": ["Category", f"\u03b2\u2081 ({predictor})", "Intercept", "exp(\u03b2\u2081)"],
-            "data": [
-                [str(cat), f"{model.coef_[i][0]:.4f}", f"{model.intercept_[i]:.4f}",
-                 f"{np.exp(model.coef_[i][0]):.4f}"]
-                for i, cat in enumerate(model.classes_)
-            ],
+            "columns": ["Category", f"β₁ ({predictor})", "Intercept", "exp(β₁)"],
+            "data": [[r[0], f"{r[1]:.4f}", f"{r[2]:.4f}", r[3]] for r in rows],
         }),
         step(4, "Interpretation",
-             subresult="exp(\u03b2\u2081) is the multiplicative change in the odds of "
-                       "each category versus the reference class per unit increase in "
-                       "the predictor."),
+             subresult="exp(β₁) is the multiplicative change in the odds of "
+                       f"each category versus {ref} per unit increase in the predictor."),
     ]
     return result("multinomial_logistic", "Multinomial Logistic Regression", blocks,
                   dataset_id=dataset_id, steps=steps)
@@ -970,8 +1009,6 @@ def cox_regression(df, dataset_id, time_col, event_col, predictor,
 
 
 def hosmer_lemeshow(df, dataset_id, dv, predictors, alpha: float = 0.05, **_):
-    from sklearn.linear_model import LogisticRegression as LR
-
     if not predictors:
         raise ValueError("Hosmer-Lemeshow needs at least 1 predictor.")
     cols = [dv, *predictors]
@@ -980,8 +1017,7 @@ def hosmer_lemeshow(df, dataset_id, dv, predictors, alpha: float = 0.05, **_):
         raise ValueError("Need at least 30 complete observations.")
     y_bin = _require_binary(sub[dv].to_numpy(), dv)
     X = sub[predictors].to_numpy(dtype=float)
-    model = LR(C=1e10, solver="lbfgs", max_iter=1000).fit(X, y_bin)
-    pred = model.predict_proba(X)[:, 1]
+    pred = np.asarray(_logit_mle(y_bin, X).predict())
 
     G = 10
     n_hl = len(sub)
@@ -1201,8 +1237,6 @@ def polynomial_regression(df, dataset_id, dv, predictor, degree: int = 2,
 # =========================
 
 def calibration(df, dataset_id, dv, predictor, alpha: float = 0.05, **_):
-    from sklearn.linear_model import LogisticRegression as LR
-
     x = pd.to_numeric(df[predictor], errors="coerce")
     sub = pd.DataFrame({"x": x, "y": df[dv]}).dropna()
     if len(sub) < 20:
@@ -1210,8 +1244,8 @@ def calibration(df, dataset_id, dv, predictor, alpha: float = 0.05, **_):
     y_bin = _require_binary(sub["y"].to_numpy(), dv)
     X = sub["x"].to_numpy(dtype=float).reshape(-1, 1)
 
-    model = LR(C=1e6, solver="lbfgs", max_iter=1000).fit(X, y_bin)
-    y_prob = model.predict_proba(X)[:, 1]
+    model = _logit_mle(y_bin, X)
+    y_prob = np.asarray(model.predict())
 
     n_bins = min(10, max(3, len(sub) // 10))
     bin_edges = np.linspace(0, 1, n_bins + 1)
@@ -1284,7 +1318,7 @@ def calibration(df, dataset_id, dv, predictor, alpha: float = 0.05, **_):
              r"H_1: \text{the model is miscalibrated}"),
         step(2, "Fit the logistic regression model",
              rf"\ln\!\left(\frac{{p}}{{1-p}}\right) = "
-             rf"{model.intercept_[0]:.4f} + ({model.coef_[0][0]:.4f})x"),
+             rf"{model.params[0]:.4f} + ({model.params[1]:.4f})x"),
         step(3, "Bin the predicted probabilities",
              subresult=f"{n_bins} bins over [0, 1]; "
                        f"{len(bin_centers)} non-empty bins retained."),

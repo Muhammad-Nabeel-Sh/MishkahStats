@@ -127,6 +127,8 @@ except Exception:
 - Some Python fallbacks are weaker. For example, `tests/regression.py::logistic_regression`
   uses **scikit-learn `LogisticRegression(C=1e6)`**, a penalized fit used as an
   approximation of maximum likelihood, rather than `statsmodels.Logit`/`glm`.
+  *(Fixed in Phase 1, along with Hosmer–Lemeshow, calibration and multinomial;
+  see Appendix A #2.)*
 - `run_history` stores params but not app version, engine (R/Python), R version,
   package versions or seed.
 
@@ -342,7 +344,9 @@ history.jsonl      prep log (already exists as SPSS-like syntax)
 
 ## 6. Architecture & performance
 
-1. **R process model.** `r_bridge.spawn_r` starts `Rscript --vanilla` *per call*.
+1. **R process model.** *(Fixed in Phase 1: persistent worker pool; warm calls
+   take 5–20 ms and a one-sample t-test on 10k rows ~0.14 s.)* `r_bridge.spawn_r`
+   started `Rscript --vanilla` *per call*.
    Measured on this machine: **~4.5 s per `ping`** (taken while the test suite
    ran in parallel, so somewhat inflated; even 1–2 s per t-test is unacceptable
    next to SPSS's instant results).
@@ -379,7 +383,7 @@ history.jsonl      prep log (already exists as SPSS-like syntax)
 | Issue | Evidence | Fix |
 |---|---|---|
 | CI doesn't exercise R | `.github/workflows` runs R only for `test_meta_bridge.py`. The other 95 migrations and 108 R-backed tests are skipped in CI because R isn't installed. | Build the pinned R library in CI (cache it), run the full suite on Windows, macOS and Linux. |
-| Slow local suite | A full `pytest engine/tests_auto` run with the bundled R took over 28 minutes on the dev machine (the first attempt was killed by a timeout; a later uncapped run completed: 1,050 tests). Per-call `Rscript` start-up is the likely cause. | Persistent R workers (§6.1); mark R-heavy tests and run them in parallel (`pytest-xdist`); report `--durations`. |
+| Slow local suite *(improved)* | A full `pytest engine/tests_auto` run with the bundled R took over 28 minutes; with the persistent R worker pool it takes ~10 minutes (1,055 tests: 973 passed, 82 intentionally skipped). | Persistent R workers (§6.1); mark R-heavy tests and run them in parallel (`pytest-xdist`); report `--durations`. |
 | Frontend barely tested | ~28.7k lines of Svelte/TS, 4 test files. | Component tests for `GenericDialog`, `BlockRenderer` and table export. Playwright E2E for import → analyze → export through the Tauri driver. |
 | ~~No licence~~ (fixed) | Now AGPL-3.0-or-later (`LICENSE`), with a generated `THIRD_PARTY_NOTICES.md`. | Keep the notices regenerated on every dependency change. Remove the transitive `@univerjs-pro/*` packages (commercial, no declared licence; installed but not bundled). |
 | Repo hygiene | `.vs/` tracked despite `.gitignore`, stray file `engine/c['sub']`, 11 `.devdata*` dirs, `datasets.duckdb(.wal)` under `engine/data/`. | `git rm --cached .vs`, delete strays, keep runtime data out of the source tree. |
@@ -466,8 +470,15 @@ they're met.
   malicious web page can't reach the engine (add an automated test for this).
 
 ### Phase 1: Foundations for trust (6–10 weeks)
-- [ ] Persistent R worker pool + Arrow data hand-off; remove the global lock;
-      job queue with cancel (§6.1–6.2). Target: < 300 ms for a t-test on 10k rows.
+- [x] Persistent R worker pool (§6.1): t-test on 10k rows ~0.14 s warm (target
+      < 300 ms). *Still to do:* Arrow data hand-off, remove the global lock,
+      job queue with cancel (§6.2).
+- [ ] **Real R package pinning.** `scripts/build_r_bundle.ps1` installs the
+      latest CRAN versions and ignores the manifest's versions: 41 of 122
+      "pinned" packages differ (e.g. metafor 5.2-1 installed vs 4.8-0 listed).
+      Install from a dated CRAN snapshot and regenerate the manifest from the
+      built library. (Provenance already reports the real library hash and the
+      drift count.)
 - [ ] Raw numeric table cells + render-time formatting + style presets (APA/AMA) (§4.2).
 - [ ] Project file `.sdproj` with autosave/recovery; persistent Output log;
       re-run-on-open diff (§4.1).
@@ -533,7 +544,11 @@ as a sign of shallow dialogs.
 ## Appendix A: Quick wins (≤ 1 day each)
 
 1. ~~Keep SPSS missing-value definitions on import~~ (done in Phase 0).
-2. Replace the sklearn logistic fallback with `statsmodels.Logit` (true MLE, profile CIs).
+2. ~~Replace the sklearn logistic fallback with true MLE~~ (done: binary logit,
+   Hosmer–Lemeshow and calibration use unpenalised Newton MLE; the multinomial
+   fallback was also wrong in kind, using the symmetric softmax parameterisation
+   while labelling `exp(β)` as odds ratios versus a reference. It's now a
+   baseline-category fit that matches `nnet::multinom` to 1e-4).
 3. Add an `SS type` option (II/III) to `two_way_anova`/`ancova` and footnote it.
 4. Print "N used / excluded (listwise)" in every result header.
 5. APA p-format (no leading zero) as an option in `format_p_value`.
@@ -553,7 +568,7 @@ as a sign of shallow dialogs.
 | Raw SQL filter | `engine/datasets.py` `transform()` → `WHERE {expr}` |
 | Python/R not bundled for release | `desktop/src-tauri/tauri.conf.json` `bundle.resources`; `lib.rs::engine_dir/python_exe` |
 | Silent fallback | `engine/r_migration.py::_wrap` |
-| sklearn logistic | `engine/tests/regression.py:307-316` |
+| sklearn logistic (fixed) | `engine/tests/regression.py::_logit_mle` |
 | Logistic = 1 predictor | `engine/analyzer.py` `"logistic_regression"` spec |
 | Numeric-only predictors | `engine/analyzer.py` `PREDICTORS_ROLE` |
 | Type II ANOVA only | `engine/r_scripts/classical.R:250,284`; `engine/tests/parametric.py:936` |

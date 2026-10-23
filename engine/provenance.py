@@ -14,8 +14,10 @@ keys, which ``finalize`` folds into the provenance block.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import platform
+import re
 import subprocess
 from datetime import datetime, timezone
 from functools import lru_cache
@@ -65,15 +67,53 @@ def r_version() -> str | None:
 
 
 @lru_cache(maxsize=1)
+def installed_r_packages() -> dict[str, str]:
+    """Versions actually installed in the R library, read from DESCRIPTION files."""
+    import r_bridge
+
+    root = r_bridge._bundle_root()
+    lib = root / "library" if root else None
+    if lib is None or not lib.is_dir():
+        return {}
+    versions = {}
+    for desc in lib.glob("*/DESCRIPTION"):
+        try:
+            text = desc.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        m = re.search(r"^Version:\s*(\S+)", text, re.MULTILINE)
+        if m:
+            versions[desc.parent.name] = m.group(1)
+    return versions
+
+
+@lru_cache(maxsize=1)
 def r_library() -> str | None:
-    """Identify the pinned R library (``engine/r/manifest.json``)."""
+    """Identify the R library that ran: package count plus a content hash.
+
+    The hash covers every installed package and version, so two results with
+    the same hash came from identical libraries. Versions that differ from
+    ``engine/r/manifest.json`` are counted, because the manifest is meant to
+    describe the bundle.
+    """
+    installed = installed_r_packages()
+    if not installed:
+        return None
+    digest = hashlib.sha256(
+        "\n".join(f"{k}=={v}" for k, v in sorted(installed.items())).encode()
+    ).hexdigest()[:10]
+    label = f"{len(installed)} packages, library {digest}"
     try:
         manifest = json.loads((ENGINE_DIR / "r" / "manifest.json").read_text(encoding="utf-8"))
+        drift = sum(
+            1 for p in manifest.get("packages") or []
+            if p.get("name") in installed and installed[p["name"]] != p.get("version")
+        )
+        if drift:
+            label += f" ({drift} differ from manifest.json)"
     except (OSError, ValueError):
-        return None
-    built = manifest.get("built")
-    n = len(manifest.get("packages") or [])
-    return f"{n} pinned packages" + (f" (built {built})" if built else "")
+        pass
+    return label
 
 
 def build(

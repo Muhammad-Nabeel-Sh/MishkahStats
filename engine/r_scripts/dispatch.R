@@ -138,10 +138,11 @@ R_ACTIONS <- new.env(parent = emptyenv())
   sort(ls(envir = R_ACTIONS))
 }
 
-# Auto-source every domain file (alphabetical), skipping the dispatcher.
+# Auto-source every domain file (alphabetical), skipping the dispatcher and
+# the persistent worker entrypoint.
 .domain_files <- function() {
   files <- list.files(.script_dir, pattern = "\\.R$", full.names = TRUE)
-  files[basename(files) != "dispatch.R"]
+  files[!basename(files) %in% c("dispatch.R", "worker.R")]
 }
 
 for (.domain_file in .domain_files()) {
@@ -183,7 +184,18 @@ for (.domain_file in .domain_files()) {
   }
 }
 
+# installed.packages() scans every library folder, so the answer is computed
+# once per R process (the bundled library is read-only).
+.installed_versions_cache <- NULL
+
 .installed_versions <- function() {
+  if (is.null(.installed_versions_cache)) {
+    .installed_versions_cache <<- .scan_installed_versions()
+  }
+  .installed_versions_cache
+}
+
+.scan_installed_versions <- function() {
   wanted <- c(
     "jsonlite", "metafor", "meta", "netmeta", "mada",
     "dosresmeta", "robvis", "clubSandwich",

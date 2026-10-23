@@ -1,8 +1,11 @@
 """R subprocess bridge for evidence-synthesis methods.
 
-The engine never imports R in-process (no ``rpy2``). Each call spawns
-``Rscript --vanilla`` running ``r_scripts/dispatch.R``, passes arguments as JSON
-on stdin, and expects a single JSON object on stdout::
+The engine never imports R in-process (no ``rpy2``). Calls go to a small pool
+of persistent ``Rscript --vanilla r_scripts/worker.R`` processes (see
+``_RPool``), which load the dispatcher once and then answer one JSON request
+per line. If the pool cannot start, each call falls back to spawning
+``Rscript --vanilla r_scripts/dispatch.R`` with the request on stdin. Either way
+the reply is a single JSON envelope::
 
     {"ok": true, "action": "pool", "result": {...}, "warnings": [], "session": {...}}
     {"ok": false, "action": "pool", "errors": ["..."], "warnings": [...]}
@@ -22,14 +25,18 @@ Design notes
 
 from __future__ import annotations
 
+import atexit
+import collections
 import json
 import os
 import platform
+import queue
 import shutil
 import signal
 import subprocess
 import sys
 import tempfile
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -37,6 +44,7 @@ ENGINE_DIR = Path(__file__).resolve().parent
 R_DIR = ENGINE_DIR / "r"
 R_SCRIPTS_DIR = ENGINE_DIR / "r_scripts"
 DISPATCH = R_SCRIPTS_DIR / "dispatch.R"
+WORKER = R_SCRIPTS_DIR / "worker.R"
 DEFAULT_TIMEOUT = 60.0
 _HEALTH_TIMEOUT = 20.0
 
@@ -168,7 +176,17 @@ def spawn_r(action: str, params: dict[str, Any] | None = None):
     return proc, payload
 
 
-def parse_envelope(out: str, err: str, action: str, returncode: int) -> dict[str, Any]:
+def _check_envelope(envelope: dict[str, Any], action: str) -> dict[str, Any]:
+    if not envelope.get("ok", False):
+        errors = envelope.get("errors") or ["unknown R error"]
+        raise RComputationError(
+            f"R action '{action}' failed: {errors[0]}", errors=errors
+        )
+    return envelope
+
+
+def parse_envelope(out: str, err: str, action: str, returncode: int,
+                   check: bool = True) -> dict[str, Any]:
     """Validate and decode the JSON envelope printed by the R dispatcher."""
     out = (out or "").strip()
     if not out:
@@ -181,19 +199,232 @@ def parse_envelope(out: str, err: str, action: str, returncode: int) -> dict[str
         raise RComputationError(
             f"R action '{action}' returned invalid JSON: {detail}"
         ) from exc
-    if not envelope.get("ok", False):
-        errors = envelope.get("errors") or ["unknown R error"]
-        raise RComputationError(
-            f"R action '{action}' failed: {errors[0]}", errors=errors
-        )
-    return envelope
+    return _check_envelope(envelope, action) if check else envelope
 
 
-def _run_raw(
-    action: str,
-    params: dict[str, Any],
-    timeout: float = DEFAULT_TIMEOUT,
-) -> dict[str, Any]:
+# ── persistent worker pool ──────────────────────────────────────────────────
+
+_READY = "\x1eSDREADY"
+_RESP = "\x1eSDRESP "
+_WORKER_STARTUP_TIMEOUT = 120.0
+# Recycle a worker after this many requests to bound leaks (memory, globals).
+_WORKER_MAX_REQUESTS = 200
+
+
+class _WorkerDied(RuntimeError):
+    """The worker process exited mid-request."""
+
+
+class _RWorker:
+    """One long-lived ``Rscript worker.R`` process, used by one thread at a time."""
+
+    def __init__(self):
+        rscript = find_rscript()
+        if not WORKER.exists():
+            raise RNotAvailable(f"R worker missing: {WORKER}")
+        env = _r_env()
+        tmp = os.environ.get("STATISTICS_TMP") or tempfile.gettempdir()
+        env.setdefault("TMPDIR", tmp)
+        try:
+            self.proc = subprocess.Popen(
+                [rscript, "--vanilla", str(WORKER)],
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+                env=env,
+                # Stray files (e.g. Rplots.pdf) land in temp, not the engine dir.
+                cwd=tmp,
+                **_popen_kwargs(),
+            )
+        except OSError as exc:
+            raise RNotAvailable(f"failed to start Rscript: {exc}") from exc
+        self.served = 0
+        self._replies: queue.Queue[str | None] = queue.Queue()
+        self._ready = threading.Event()
+        self._stderr: collections.deque[str] = collections.deque(maxlen=40)
+        threading.Thread(target=self._read_stdout, daemon=True).start()
+        threading.Thread(target=self._read_stderr, daemon=True).start()
+        if not self._ready.wait(_WORKER_STARTUP_TIMEOUT) or not self.alive():
+            detail = self.stderr_tail()
+            self.close()
+            raise RNotAvailable(f"R worker failed to start: {detail or 'no output'}")
+
+    def _read_stdout(self):
+        for line in self.proc.stdout:
+            line = line.rstrip("\r\n")
+            if line.startswith(_RESP):
+                self._replies.put(line[len(_RESP):])
+            elif line.startswith(_READY):
+                self._ready.set()
+            # Anything else is package chatter on stdout; ignore it.
+        self._ready.set()
+        self._replies.put(None)  # EOF: the process is gone
+
+    def _read_stderr(self):
+        for line in self.proc.stderr:
+            self._stderr.append(line.rstrip())
+
+    def stderr_tail(self) -> str:
+        return "\n".join(self._stderr)[-2000:]
+
+    def alive(self) -> bool:
+        return self.proc.poll() is None
+
+    def request(self, action: str, params: dict[str, Any], timeout: float) -> dict[str, Any]:
+        line = json.dumps({"action": action, "params": params}, separators=(",", ":"))
+        try:
+            self.proc.stdin.write(line + "\n")
+            self.proc.stdin.flush()
+        except (OSError, ValueError) as exc:
+            raise _WorkerDied(f"R worker stdin closed: {exc}") from exc
+        try:
+            reply = self._replies.get(timeout=timeout)
+        except queue.Empty:
+            self.close()
+            raise RComputationError(f"R action '{action}' timed out after {timeout:g}s")
+        if reply is None:
+            raise _WorkerDied(f"R worker exited during '{action}': {self.stderr_tail()}")
+        self.served += 1
+        try:
+            return json.loads(reply)
+        except json.JSONDecodeError as exc:
+            raise RComputationError(
+                f"R action '{action}' returned invalid JSON: {reply[-1000:]}"
+            ) from exc
+
+    def close(self):
+        try:
+            self.proc.stdin.close()
+            self.proc.wait(timeout=2)
+        except Exception:
+            pass
+        _kill(self.proc)
+
+
+class _RPool:
+    """Up to ``size`` persistent workers, created on demand and reused.
+
+    ``run`` returns the raw envelope. A worker that dies mid-request is
+    discarded and the request is retried once as a one-shot process, so a
+    crash in one call never poisons the next.
+    """
+
+    def __init__(self, size: int):
+        self.size = max(1, size)
+        self._idle: queue.LifoQueue[_RWorker] = queue.LifoQueue()
+        self._lock = threading.Lock()
+        self._count = 0
+        self._all: set[_RWorker] = set()
+
+    def _acquire(self) -> _RWorker:
+        try:
+            return self._idle.get_nowait()
+        except queue.Empty:
+            pass
+        with self._lock:
+            create = self._count < self.size
+            if create:
+                self._count += 1
+        if not create:
+            return self._idle.get()
+        try:
+            worker = _RWorker()
+        except Exception:
+            with self._lock:
+                self._count -= 1
+            raise
+        with self._lock:
+            self._all.add(worker)
+        return worker
+
+    def _discard(self, worker: _RWorker):
+        worker.close()
+        with self._lock:
+            self._all.discard(worker)
+            self._count -= 1
+
+    def _release(self, worker: _RWorker):
+        if worker.alive() and worker.served < _WORKER_MAX_REQUESTS:
+            self._idle.put(worker)
+        else:
+            self._discard(worker)
+
+    def run(self, action: str, params: dict[str, Any], timeout: float) -> dict[str, Any]:
+        worker = self._acquire()
+        try:
+            envelope = worker.request(action, params, timeout)
+        except _WorkerDied:
+            self._discard(worker)
+            return _run_once(action, params, timeout)
+        except BaseException:
+            self._release(worker)  # a timed-out worker is dead and gets discarded
+            raise
+        self._release(worker)
+        return envelope
+
+    def warm(self):
+        """Start one worker ahead of the first request."""
+        self._release(self._acquire())
+
+    def shutdown(self):
+        with self._lock:
+            workers = list(self._all)
+            self._all.clear()
+            self._count = 0
+        for worker in workers:
+            worker.close()
+
+
+_POOL: _RPool | None = None
+_POOL_FAILED = False
+_POOL_LOCK = threading.Lock()
+
+
+def _pool_enabled() -> bool:
+    return os.environ.get("STATISTICS_R_POOL", "1").strip().lower() not in ("0", "false", "no")
+
+
+def _get_pool() -> _RPool | None:
+    """The shared pool, or None when disabled or when workers cannot start."""
+    global _POOL
+    if _POOL_FAILED or not _pool_enabled():
+        return None
+    with _POOL_LOCK:
+        if _POOL is None:
+            size = int(os.environ.get("STATISTICS_R_POOL_SIZE") or min(2, os.cpu_count() or 1))
+            _POOL = _RPool(size)
+    return _POOL
+
+
+def warm_pool() -> None:
+    """Start the first worker in the background (called at engine start-up)."""
+    def _warm():
+        pool = _get_pool()
+        if pool is not None:
+            try:
+                pool.warm()
+            except Exception:
+                pass
+
+    threading.Thread(target=_warm, daemon=True).start()
+
+
+def shutdown_pool() -> None:
+    global _POOL
+    with _POOL_LOCK:
+        pool, _POOL = _POOL, None
+    if pool is not None:
+        pool.shutdown()
+
+
+atexit.register(shutdown_pool)
+
+
+def _run_once(action: str, params: dict[str, Any], timeout: float) -> dict[str, Any]:
+    """One-shot ``Rscript dispatch.R`` call; returns the raw envelope."""
     proc, payload = spawn_r(action, params)
     try:
         out, err = proc.communicate(input=payload, timeout=timeout)
@@ -202,7 +433,26 @@ def _run_raw(
         raise RComputationError(
             f"R action '{action}' timed out after {timeout:g}s"
         ) from exc
-    return parse_envelope(out, err, action, proc.returncode)
+    return parse_envelope(out, err, action, proc.returncode, check=False)
+
+
+def _run_raw(
+    action: str,
+    params: dict[str, Any],
+    timeout: float = DEFAULT_TIMEOUT,
+) -> dict[str, Any]:
+    global _POOL_FAILED
+    pool = _get_pool()
+    envelope = None
+    if pool is not None:
+        try:
+            envelope = pool.run(action, params, timeout)
+        except RNotAvailable:
+            # Workers cannot start here; use one-shot processes from now on.
+            _POOL_FAILED = True
+    if envelope is None:
+        envelope = _run_once(action, params, timeout)
+    return _check_envelope(envelope, action)
 
 
 def run_r(

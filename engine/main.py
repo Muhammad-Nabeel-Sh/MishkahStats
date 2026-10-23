@@ -18,6 +18,7 @@ import uvicorn
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+import r_bridge
 from datasets import DatasetManager
 from routers.deps import install_exception_handlers
 from security import EngineGuard, allowed_origins, take_token
@@ -48,7 +49,11 @@ def create_app(data_dir=None, legacy_dir=None, token: str | None = None) -> Fast
 
         app.state.scheduler = Scheduler(app.state.datasets)
         app.state.scheduler.start()
+        # Start the first persistent R worker now so the first R-backed
+        # analysis does not pay the start-up cost.
+        r_bridge.warm_pool()
         yield
+        r_bridge.shutdown_pool()
         app.state.scheduler.stop()
         app.state.datasets.conn.close()
 

@@ -18,6 +18,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import tempfile
 import threading
 import time
@@ -98,6 +99,36 @@ def sanitize_table_name(name: str) -> str:
     if cleaned[0].isdigit():
         cleaned = "ds_" + cleaned
     return cleaned
+
+
+def _connect_store(path: Path):
+    """Open the dataset store, recovering a WAL that DuckDB fails to replay.
+
+    DuckDB 1.5 can fail to replay some WAL entries when the file is opened as
+    the default database (InternalException "Failure while replaying WAL ...
+    GetDefaultDatabase"). The same WAL replays fine when the file is ATTACHed
+    to an in-memory connection, so do that, checkpoint it into the file, and
+    reopen. The original files are copied to ``wal-recovery-<time>/`` first.
+    """
+    try:
+        return duckdb.connect(str(path))
+    except duckdb.InternalException as exc:
+        wal = Path(f"{path}.wal")
+        if "replaying WAL" not in str(exc) or not wal.exists():
+            raise
+    backup = path.parent / f"wal-recovery-{datetime.now():%Y%m%d-%H%M%S}"
+    backup.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(path, backup / path.name)
+    shutil.copy2(wal, backup / wal.name)
+    mem = duckdb.connect()
+    try:
+        escaped = str(path).replace("\\", "/").replace("'", "''")
+        mem.execute(f"ATTACH '{escaped}' AS store")
+        mem.execute("CHECKPOINT store")
+        mem.execute("DETACH store")
+    finally:
+        mem.close()
+    return duckdb.connect(str(path))
 
 
 def _apply_user_missing(df: pd.DataFrame, missing_ranges: dict) -> dict[str, list[dict]]:
@@ -191,7 +222,7 @@ class DatasetManager:
         # CPU-heavy work (e.g. plotting), so reads are not meaningfully slowed.
         self._conn_lock = threading.RLock()
         self.conn = _ThreadSafeConn(
-            duckdb.connect(str(self.data_dir / "datasets.duckdb")), self._conn_lock
+            _connect_store(self.data_dir / "datasets.duckdb"), self._conn_lock
         )
         if legacy_dir is None:
             legacy_dir = os.environ.get("STATSDESKTOP_LEGACY_DATASETS")
@@ -315,6 +346,12 @@ class DatasetManager:
                 self.conn.execute("ALTER TABLE schedules ADD COLUMN last_result_json VARCHAR")
             except Exception:
                 pass
+        # Write the schema migrations into the database file now. DuckDB 1.5
+        # cannot replay an ALTER TABLE ... ADD COLUMN on a table with a
+        # `DEFAULT current_timestamp` column from the WAL ("GetDefaultDatabase
+        # with no default database set"), so if the engine is killed before
+        # its next automatic checkpoint, the store would no longer open.
+        self.conn.execute("CHECKPOINT")
 
     def _register_builtins(self):
         # Legacy repo datasets (read-only, if the folder exists).

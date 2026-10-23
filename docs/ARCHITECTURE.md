@@ -21,7 +21,7 @@ Frontend (Svelte 5 + TypeScript)
 Engine (Python 3.12, FastAPI, uvicorn)
  ├─ TEST_REGISTRY (345 analyses) → analyze()
  ├─ DuckDB dataset store (~/.statistics-desktop/datasets.duckdb)
- ├─ R subprocess bridge (Rscript --vanilla, JSON envelope)
+ ├─ R bridge: pool of persistent Rscript workers (JSON lines)
  └─ script / pipeline / scheduler runners (isolated child processes)
 ```
 
@@ -78,11 +78,20 @@ numbers, tables and steps are identical to a dataset run. Summary results carry
 
 ## 5. R integration
 
-R is a **subprocess**, not `rpy2`:
+R is a **subprocess**, not `rpy2`. Calls go to a pool of persistent workers
+(`r_scripts/worker.R`): each loads the dispatcher once, then answers one JSON
+request per line, so a warm call costs milliseconds instead of a fresh
+`Rscript` start (~2 s). Between requests the worker restores `options()`,
+closes graphics devices, clears the RNG state and removes new globals; workers
+are recycled after 200 requests, and one that dies mid-request is replaced and
+the request retried as a one-shot `Rscript dispatch.R`. Pool size defaults to
+`min(2, CPUs)` (`STATISTICS_R_POOL_SIZE`); `STATISTICS_R_POOL=0` disables it.
+User R scripts still run in their own one-shot process (cancelable, isolated).
 
 | Piece | Location |
 |---|---|
-| Locate R, spawn, parse envelope, health, reproducible scripts | `engine/r_bridge.py` |
+| Locate R, worker pool, parse envelope, health, reproducible scripts | `engine/r_bridge.py` |
+| Persistent worker loop | `engine/r_scripts/worker.R` |
 | Dispatcher + action registry + package allow-list | `engine/r_scripts/dispatch.R` |
 | Domain handlers (`meta_analysis.R`, `survival.R`, `reshape.R`, …) | `engine/r_scripts/*.R` |
 | Typed wrappers | `engine/r_modules/*.py` |
