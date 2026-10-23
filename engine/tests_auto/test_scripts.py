@@ -14,7 +14,7 @@ from scripting import statsdesk
 def client(tmp_path_factory):
     data_dir = tmp_path_factory.mktemp("script_data")
     app = create_app(data_dir=str(data_dir))
-    with TestClient(app) as c:
+    with TestClient(app, base_url="http://127.0.0.1") as c:
         yield c
 
 

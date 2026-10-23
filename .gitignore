@@ -15,3 +15,8 @@ __pycache__/
 
 # Bundled R runtime (built per-platform; see engine/r/manifest.json)
 engine/r/*/
+
+# Release staging (scripts/build_engine_bundle.ps1)
+desktop/src-tauri/bundle-resources/
+engine/build_info.json
+Rplots.pdf

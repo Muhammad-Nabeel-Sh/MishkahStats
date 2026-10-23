@@ -17,7 +17,7 @@ from r_runner import collect_data, make_r_test
 def client(tmp_path_factory):
     data_dir = tmp_path_factory.mktemp("r_runner_api")
     app = create_app(data_dir=str(data_dir))
-    with TestClient(app) as c:
+    with TestClient(app, base_url="http://127.0.0.1") as c:
         yield c
 
 

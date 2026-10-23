@@ -47,15 +47,29 @@ def _r_ok() -> bool:
 
 
 def _wrap(py_run: Callable[..., dict], r_run: Callable[..., dict]) -> Callable[..., dict]:
+    """R first, Python fallback; the result records which side actually ran.
+
+    The ``_engine`` / ``_fallback_reason`` / ``_fallback_failed`` keys are
+    folded into the result's ``provenance`` by ``provenance.finalize``. An R
+    *failure* is never silent: the result gets a visible warning naming the
+    R error.
+    """
     def run(df, dataset_id=None, **params):
-        if _r_ok():
-            try:
-                return r_run(df, dataset_id, **params)
-            except Exception:
-                # Any R-side failure falls back to the (always-valid) Python
-                # implementation, so a migration can never regress a test.
-                return py_run(df, dataset_id, **params)
-        return py_run(df, dataset_id, **params)
+        if not _r_ok():
+            res = py_run(df, dataset_id, **params)
+            res["_engine"] = "Python"
+            res["_fallback_reason"] = "R runtime not available"
+            return res
+        try:
+            res = r_run(df, dataset_id, **params)
+            res["_engine"] = "R"
+            return res
+        except Exception as exc:
+            res = py_run(df, dataset_id, **params)
+            res["_engine"] = "Python"
+            res["_fallback_reason"] = str(exc).strip()[:500] or type(exc).__name__
+            res["_fallback_failed"] = True
+            return res
 
     run.__name__ = getattr(py_run, "__name__", "migrated_run")
     return run

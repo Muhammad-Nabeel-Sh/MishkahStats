@@ -22,9 +22,35 @@
       "type": "array",
       "items": { "$ref": "#/definitions/Caution" },
       "description": "Validity/assumption cautions with recommended fixes"
+    },
+    "provenance": {
+      "$ref": "#/definitions/Provenance",
+      "description": "Which software produced the numbers (engine, versions, fallback)"
     }
   },
   "definitions": {
+    "Provenance": {
+      "type": "object",
+      "required": ["app_version", "engine", "test_id", "timestamp"],
+      "properties": {
+        "app_version": { "type": "string" },
+        "git_sha": { "type": ["string", "null"] },
+        "engine": { "type": "string", "enum": ["R", "Python"] },
+        "r_version": { "type": ["string", "null"] },
+        "r_library": { "type": ["string", "null"] },
+        "python_version": { "type": "string" },
+        "python_packages": { "type": "object", "additionalProperties": { "type": "string" } },
+        "fallback_reason": {
+          "type": ["string", "null"],
+          "description": "Why the Python implementation ran instead of R"
+        },
+        "test_id": { "type": "string" },
+        "dataset_id": { "type": ["string", "null"] },
+        "dataset_version": { "type": ["integer", "null"] },
+        "seed": { "type": ["integer", "null"] },
+        "timestamp": { "type": "string" }
+      }
+    },
     "Caution": {
       "type": "object",
       "required": ["severity", "code", "title"],

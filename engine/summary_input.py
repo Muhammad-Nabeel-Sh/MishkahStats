@@ -23,6 +23,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+import provenance
+
 # Single source of truth for which tests accept summary input, shared with the
 # frontend (`shared/summary_tests.json`).
 _MANIFEST = Path(__file__).resolve().parents[1] / "shared" / "summary_tests.json"
@@ -423,7 +425,9 @@ def compute_summary(test_id: str, params: dict) -> dict:
             return copy.deepcopy(cached)
 
     df, run_params = build(test_id, params)
-    res = TEST_REGISTRY[test_id]["run"](df=df, dataset_id=None, **run_params)
+    entry = TEST_REGISTRY[test_id]
+    res = entry["run"](df=df, dataset_id=None, **run_params)
+    provenance.finalize(res, entry, test_id=test_id, dataset_id=None, params=run_params)
     with _CACHE_LOCK:
         if len(_CACHE) >= _CACHE_MAX:
             _CACHE.pop(next(iter(_CACHE)))

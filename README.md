@@ -204,6 +204,18 @@ The suite covers the result contract, registry specs, step-source coverage, R
 cross-validation per tier, preparation/reshape, scripting, pipelines, CLI and the
 API. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#8-verification).
 
+## Licence & citation
+
+Statistics Desktop is free software under the
+[GNU Affero General Public License v3.0 or later](LICENSE) (the same licence
+family as jamovi and JASP). Bundled components keep their own licences; see
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) (regenerate with
+`scripts/generate_third_party_notices.py`).
+
+If you use it in research, cite it via [CITATION.cff](CITATION.cff) (GitHub's
+"Cite this repository" button) and report the per-result provenance line
+(engine and package versions) shown under each analysis.
+
 ## Documentation
 
 Start at [docs/README.md](docs/README.md):

@@ -31,6 +31,8 @@ import pandas as pd
 import pyarrow as pa
 import pyreadstat
 
+from sql_guard import check_select
+
 TABLE_RE = re.compile(r"^[A-Za-z0-9_]+$")
 MAX_IN_MEMORY_ROWS = 5_000_000
 GRID_ROW_CAP = 500_000  # max rows served to the client grid in one request (Phase 1)
@@ -98,6 +100,40 @@ def sanitize_table_name(name: str) -> str:
     return cleaned
 
 
+def _apply_user_missing(df: pd.DataFrame, missing_ranges: dict) -> dict[str, list[dict]]:
+    """Blank SPSS user-missing codes in place; return the spec per column.
+
+    ``missing_ranges`` is pyreadstat's ``{col: [{"lo": .., "hi": ..}, ...]}``
+    (a discrete code has lo == hi). Matches SPSS, which excludes these codes
+    from every analysis.
+    """
+    spec: dict[str, list[dict]] = {}
+    for col, ranges in missing_ranges.items():
+        if col not in df.columns or not ranges:
+            continue
+        series = df[col]
+        mask = pd.Series(False, index=df.index)
+        clean = []
+        for r in ranges:
+            lo, hi = r.get("lo"), r.get("hi")
+            if isinstance(lo, str) or isinstance(hi, str):
+                mask |= series.isin({lo, hi})
+            else:
+                num = pd.to_numeric(series, errors="coerce")
+                mask |= (num >= lo) & (num <= hi)
+            clean.append({"lo": lo, "hi": hi})
+        df.loc[mask, col] = np.nan if pd.api.types.is_numeric_dtype(series) else None
+        spec[col] = clean
+    return spec
+
+
+def _fmt_missing(r: dict) -> str:
+    lo, hi = r.get("lo"), r.get("hi")
+    if lo == hi:
+        return repr(lo) if isinstance(lo, str) else f"{lo:g}"
+    return f"{lo:g} THRU {hi:g}"
+
+
 class _ThreadSafeConn:
     """Serialize low-level DuckDB calls on the single shared connection.
 
@@ -124,6 +160,10 @@ class _ThreadSafeConn:
     def register(self, *args, **kwargs):
         with self._lock:
             return self._conn.register(*args, **kwargs)
+
+    def extract_statements(self, *args, **kwargs):
+        with self._lock:
+            return self._conn.extract_statements(*args, **kwargs)
 
     def unregister(self, *args, **kwargs):
         with self._lock:
@@ -230,6 +270,10 @@ class DatasetManager:
                 engine VARCHAR
             )
             """
+        )
+        # Added after the first release: full software provenance per run.
+        self.conn.execute(
+            "ALTER TABLE run_history ADD COLUMN IF NOT EXISTS provenance_json VARCHAR"
         )
         # Saved pipelines (automation): an ordered list of steps (JSON).
         self.conn.execute(
@@ -650,6 +694,11 @@ class DatasetManager:
             raise
         self.conn.execute(f'DROP TABLE "{tmp}"')
 
+    def _check_user_sql(self, dataset_id: str, select_sql: str):
+        """Reject user SQL that is not a single SELECT over datasets (sql_guard)."""
+        allowed = (set(self._table_names()) - _META_TABLES) | {dataset_id}
+        check_select(self.conn, select_sql.replace("{src}", f'"{dataset_id}"'), allowed)
+
     # ------------------------------------------------------------------
     # dataset listing / meta
     # ------------------------------------------------------------------
@@ -677,6 +726,7 @@ class DatasetManager:
         self._validate_id(dataset_id)
         rows = self._describe(dataset_id)
         n = self.conn.execute(f'SELECT COUNT(*) FROM "{dataset_id}"').fetchone()[0]
+        user_missing = self.user_missing(dataset_id)
         variables = []
         for name, dtype, *_ in rows:
             label, measure, value_labels = name, "nominal", None
@@ -702,6 +752,7 @@ class DatasetManager:
                     "measure": measure,
                     "value_labels": value_labels,
                     "missing": missing,
+                    "user_missing": user_missing.get(name),
                 }
             )
         return {"id": dataset_id, "label": self._label_for(dataset_id), "n": n,
@@ -832,7 +883,10 @@ class DatasetManager:
             tmp_path = tmp.name
         try:
             if ext == ".sav":
-                df, sav_meta = pyreadstat.read_sav(tmp_path)
+                # Read the raw codes so the declared user-missing values can be
+                # recorded, then blank them exactly as SPSS does in analyses.
+                df, sav_meta = pyreadstat.read_sav(tmp_path, user_missing=True)
+                user_missing = _apply_user_missing(df, sav_meta.missing_ranges or {})
                 extra = {}
                 for name in df.columns:
                     extra[name] = {
@@ -846,6 +900,8 @@ class DatasetManager:
                     }
                 name = self._register_df(df, stem)
                 self._sync_var_metadata(name, extra)
+                if user_missing:
+                    self._store_user_missing(name, user_missing)
             elif ext in (".xlsx", ".xlsm"):
                 df = pd.read_excel(tmp_path)
                 name = self._register_df(df, stem)
@@ -891,7 +947,9 @@ class DatasetManager:
                 expr = op.get("expr")
                 if not expr:
                     raise ValueError("filter requires 'expr'")
-                self._rebuild(dataset_id, f"SELECT * FROM {{src}} WHERE {expr}")
+                select_sql = f"SELECT * FROM {{src}} WHERE {expr}"
+                self._check_user_sql(dataset_id, select_sql)
+                self._rebuild(dataset_id, select_sql)
                 self._log_op(dataset_id, "filter", f"FILTER CASES WHERE {expr}.")
             elif kind == "drop_columns":
                 cols = op.get("columns") or []
@@ -1028,10 +1086,9 @@ class DatasetManager:
                 if column in self._column_set(dataset_id):
                     raise ValueError(f"Column already exists: {column} (drop it first)")
                 cols_sql = ", ".join(f'"{c}"' for c in self._column_set(dataset_id))
-                self._rebuild(
-                    dataset_id,
-                    f"SELECT {cols_sql}, ({expr}) AS \"{column}\" FROM {{src}}",
-                )
+                select_sql = f"SELECT {cols_sql}, ({expr}) AS \"{column}\" FROM {{src}}"
+                self._check_user_sql(dataset_id, select_sql)
+                self._rebuild(dataset_id, select_sql)
                 self._sync_var_metadata(dataset_id)
                 self._log_op(dataset_id, "compute", f"COMPUTE {column} = {expr}.")
             elif kind == "drop_na":
@@ -1478,6 +1535,7 @@ class DatasetManager:
                 tmp = f"__sql_tmp_{dataset_id}"
                 self.conn.execute(f'DROP TABLE IF EXISTS "{tmp}"')
                 resolved = stripped.replace("{src}", f'"{dataset_id}"')
+                self._check_user_sql(dataset_id, resolved)
                 try:
                     self.conn.execute(f'CREATE TABLE "{tmp}" AS {resolved}')
                 except Exception:
@@ -1858,6 +1916,7 @@ class DatasetManager:
         seed: int | None = None,
         engine: str | None = None,
         run_id: str | None = None,
+        provenance: dict | None = None,
     ) -> str:
         """Append a run record and return its id."""
         rid = run_id or f"{int(time.time() * 1000)}-{uuid.uuid4().hex[:8]}"
@@ -1869,11 +1928,12 @@ class DatasetManager:
             """
             INSERT OR REPLACE INTO run_history
                 (id, kind, ref, title, dataset_id, language, params_json,
-                 source, status, duration_ms, seed, engine)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 source, status, duration_ms, seed, engine, provenance_json)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             [rid, kind, ref, title, dataset_id, language, params_json,
-             source, status, duration_ms, seed, engine],
+             source, status, duration_ms, seed, engine,
+             json.dumps(provenance, default=str) if provenance else None],
         )
         # Keep the log bounded.
         try:
@@ -1888,7 +1948,7 @@ class DatasetManager:
     def list_runs(self, limit: int = 100, kind: str | None = None) -> list[dict]:
         sql = (
             "SELECT id, ts, kind, ref, title, dataset_id, language, params_json, "
-            "source, status, duration_ms, seed, engine FROM run_history"
+            "source, status, duration_ms, seed, engine, provenance_json FROM run_history"
         )
         params: list = []
         if kind:
@@ -1898,7 +1958,8 @@ class DatasetManager:
         params.append(int(limit))
         rows = self.conn.execute(sql, params).fetchall()
         cols = ["id", "ts", "kind", "ref", "title", "dataset_id", "language",
-                "params_json", "source", "status", "duration_ms", "seed", "engine"]
+                "params_json", "source", "status", "duration_ms", "seed", "engine",
+                "provenance_json"]
         out = []
         for row in rows:
             rec = dict(zip(cols, row))
@@ -1907,6 +1968,10 @@ class DatasetManager:
                 rec["params"] = json.loads(rec.pop("params_json") or "{}")
             except json.JSONDecodeError:
                 rec["params"] = {}
+            try:
+                rec["provenance"] = json.loads(rec.pop("provenance_json") or "null")
+            except json.JSONDecodeError:
+                rec["provenance"] = None
             out.append(rec)
         return out
 
@@ -2076,6 +2141,28 @@ class DatasetManager:
         )
         self._log_op(dataset_id, key, value or "")
         return {"dataset_id": dataset_id, "key": key, "value": value or ""}
+
+    def _store_user_missing(self, dataset_id: str, spec: dict[str, list[dict]]):
+        self.conn.execute(
+            "INSERT INTO dataset_state (dataset_id, key, value) VALUES (?, 'user_missing', ?) "
+            "ON CONFLICT (dataset_id, key) DO UPDATE SET value = excluded.value",
+            [dataset_id, json.dumps(spec)],
+        )
+        for col, ranges in spec.items():
+            self._log_op(dataset_id, "missing_values",
+                         f"MISSING VALUES {col} ({', '.join(_fmt_missing(r) for r in ranges)}).")
+
+    def user_missing(self, dataset_id: str) -> dict[str, list[dict]]:
+        """Declared user-missing codes per column (from an SPSS import).
+
+        The codes are already blanked in the data; this records what they were
+        so the definitions stay visible and can be exported again.
+        """
+        raw = self.get_state(dataset_id, "user_missing")
+        try:
+            return json.loads(raw) if raw else {}
+        except json.JSONDecodeError:
+            return {}
 
     def get_state(self, dataset_id: str, key: str) -> str:
         self._validate_id(dataset_id)

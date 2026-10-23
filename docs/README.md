@@ -10,6 +10,7 @@
 | [VALIDITY_GUARDRAILS.md](VALIDITY_GUARDRAILS.md) | Result cautions, the Check-data readiness scan, smart role defaults |
 | [COMPETITIVE_AUDIT.md](COMPETITIVE_AUDIT.md) | Positioning vs SPSS/Minitab/MedCalc/Prism/jamovi/JASP/Julia, strengths and remaining gaps |
 | [MISSING_TESTS.md](MISSING_TESTS.md) | Auto-generated coverage status and the remaining backlog |
+| [CRITICAL_REVIEW.md](CRITICAL_REVIEW.md) | Critical code-level review vs SPSS/Minitab/jamovi/JASP and the phased roadmap to research-grade |
 
 The root [README](../README.md) is the project overview and quick start.
 

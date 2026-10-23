@@ -66,6 +66,7 @@ export interface AnalysisResult {
    * Validity/assumption cautions with recommended fixes
    */
   cautions?: Caution[];
+  provenance?: Provenance;
   [k: string]: unknown;
 }
 export interface Column {
@@ -106,5 +107,29 @@ export interface Caution {
     };
     [k: string]: unknown;
   };
+  [k: string]: unknown;
+}
+/**
+ * Which software produced the numbers (engine, versions, fallback)
+ */
+export interface Provenance {
+  app_version: string;
+  git_sha?: string | null;
+  engine: "R" | "Python";
+  r_version?: string | null;
+  r_library?: string | null;
+  python_version?: string;
+  python_packages?: {
+    [k: string]: string;
+  };
+  /**
+   * Why the Python implementation ran instead of R
+   */
+  fallback_reason?: string | null;
+  test_id: string;
+  dataset_id?: string | null;
+  dataset_version?: number | null;
+  seed?: number | null;
+  timestamp: string;
   [k: string]: unknown;
 }

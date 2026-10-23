@@ -233,7 +233,7 @@ def test_catalog_endpoint_exposes_objectives():
 
     with tempfile.TemporaryDirectory() as tmp:
         app = create_app(data_dir=tmp)
-        with TestClient(app) as client:
+        with TestClient(app, base_url="http://127.0.0.1") as client:
             r = client.get("/api/finder/catalog")
             assert r.status_code == 200
             body = r.json()
@@ -249,7 +249,7 @@ def test_match_endpoint_returns_refinement_subset():
 
     with tempfile.TemporaryDirectory() as tmp:
         app = create_app(data_dir=tmp)
-        with TestClient(app) as client:
+        with TestClient(app, base_url="http://127.0.0.1") as client:
             r = client.post("/api/finder/match", json={
                 "objective": "Comparison",
                 "dependent_var": "Continuous",

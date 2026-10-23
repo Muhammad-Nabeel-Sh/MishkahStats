@@ -424,6 +424,10 @@ def analyze(test_id: str, data: Any = None, **kwargs: Any) -> dict:
     if frame is None:
         raise ValueError("No dataset is loaded; pass data=... to analyze().")
     res = entry["run"](df=frame, dataset_id=globals().get("dataset_name"), **kwargs)
+    import provenance
+
+    provenance.finalize(res, entry, test_id=test_id,
+                        dataset_id=globals().get("dataset_name"), params=kwargs)
     _blocks.extend(res.get("blocks") or [])
     if res.get("steps"):
         _steps.extend(res["steps"])

@@ -190,7 +190,18 @@
               {Object.keys(v.value_labels).length > 4 ? ", …" : ""}
             {/if}
           </td>
-          <td>{v.missing ?? ""}</td>
+          <td
+            title={v.user_missing?.length
+              ? "Declared user-missing codes (excluded from analyses, as in SPSS)"
+              : undefined}
+          >
+            {v.missing ?? ""}
+            {#if v.user_missing?.length}
+              <span class="user-missing">
+                ({v.user_missing.map((r) => (r.lo === r.hi ? `${r.lo}` : `${r.lo}–${r.hi}`)).join(", ")})
+              </span>
+            {/if}
+          </td>
           <td>
             <button
               class="ghost small {confirmRemove === v.name ? 'danger' : ''}"
@@ -207,6 +218,10 @@
 </div>
 
 <style>
+  .user-missing {
+    color: var(--muted);
+    font-size: 0.85em;
+  }
   .sr-only {
     position: absolute;
     width: 1px;

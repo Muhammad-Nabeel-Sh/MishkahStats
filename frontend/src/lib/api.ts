@@ -13,15 +13,25 @@ import type { AnalysisResult } from "./result-contract";
 
 export type { SyntaxEntry } from "./types";
 
-function engineBase(): string {
+export function engineBase(): string {
   const injected = window.__ENGINE__;
   if (injected?.baseUrl) return injected.baseUrl.replace(/\/$/, "");
   return "http://127.0.0.1:8765";
 }
 
+/** `fetch` for engine URLs: attaches the per-launch bearer token the engine
+ * requires (engine/security.py). Every engine request must go through this. */
+export function engineFetch(url: string, init: RequestInit = {}): Promise<Response> {
+  const token = window.__ENGINE__?.token;
+  if (!token) return fetch(url, init);
+  const headers = new Headers(init.headers);
+  headers.set("Authorization", `Bearer ${token}`);
+  return fetch(url, { ...init, headers });
+}
+
 export async function checkEngineHealth(): Promise<boolean> {
   try {
-    const res = await fetch(`${engineBase()}/health`, { method: "GET" });
+    const res = await engineFetch(`${engineBase()}/health`, { method: "GET" });
     return res.ok;
   } catch {
     return false;
@@ -29,7 +39,7 @@ export async function checkEngineHealth(): Promise<boolean> {
 }
 
 async function getJSON<T>(path: string): Promise<T> {
-  const res = await fetch(`${engineBase()}${path}`);
+  const res = await engineFetch(`${engineBase()}${path}`);
   if (!res.ok) {
     throw new Error(`GET ${path} failed (${res.status}): ${await errDetail(res)}`);
   }
@@ -79,7 +89,7 @@ export function getMeta(datasetId: string): Promise<DatasetMeta> {
 }
 
 export function deleteDataset(datasetId: string): Promise<{ deleted: string }> {
-  return fetch(`${engineBase()}/api/datasets/${encodeURIComponent(datasetId)}`, {
+  return engineFetch(`${engineBase()}/api/datasets/${encodeURIComponent(datasetId)}`, {
     method: "DELETE",
   }).then(async (res) => {
     if (!res.ok) throw new Error(await errDetail(res));
@@ -90,7 +100,7 @@ export function deleteDataset(datasetId: string): Promise<{ deleted: string }> {
 export async function importFile(file: File): Promise<DatasetMeta> {
   const form = new FormData();
   form.append("file", file);
-  const res = await fetch(`${engineBase()}/api/datasets/import`, {
+  const res = await engineFetch(`${engineBase()}/api/datasets/import`, {
     method: "POST",
     body: form,
   });
@@ -125,7 +135,7 @@ export async function setGridState(
   key: string,
   value: string
 ): Promise<void> {
-  const res = await fetch(
+  const res = await engineFetch(
     `${engineBase()}/api/datasets/${encodeURIComponent(datasetId)}/state`,
     {
       method: "PUT",
@@ -144,7 +154,7 @@ export async function downloadDatasetCsv(
   const params = new URLSearchParams();
   if (columns?.length) params.set("columns", columns.join(","));
   const qs = params.toString();
-  const res = await fetch(
+  const res = await engineFetch(
     `${engineBase()}/api/datasets/${encodeURIComponent(datasetId)}/export${qs ? `?${qs}` : ""}`
   );
   if (!res.ok) throw new Error(await errDetail(res));
@@ -161,7 +171,7 @@ export async function updateVariables(
   datasetId: string,
   variables: { name: string; label: string; measure: string }[]
 ): Promise<DatasetMeta> {
-  const res = await fetch(
+  const res = await engineFetch(
     `${engineBase()}/api/datasets/${encodeURIComponent(datasetId)}/variables`,
     {
       method: "PUT",
@@ -206,7 +216,7 @@ export async function updateCells(
   edits: { row: number; values: Record<number, string | number | boolean | null> }[],
   offset = 0
 ): Promise<{ updated: number; errors: CellEditError[] }> {
-  const res = await fetch(
+  const res = await engineFetch(
     `${engineBase()}/api/datasets/${encodeURIComponent(datasetId)}/cells`,
     {
       method: "POST",
@@ -219,7 +229,7 @@ export async function updateCells(
 }
 
 export async function markDataset(datasetId: string): Promise<void> {
-  const res = await fetch(
+  const res = await engineFetch(
     `${engineBase()}/api/datasets/${encodeURIComponent(datasetId)}/mark`,
     { method: "POST" }
   );
@@ -227,7 +237,7 @@ export async function markDataset(datasetId: string): Promise<void> {
 }
 
 export async function undoDataset(datasetId: string): Promise<DatasetMeta> {
-  const res = await fetch(
+  const res = await engineFetch(
     `${engineBase()}/api/datasets/${encodeURIComponent(datasetId)}/undo`,
     { method: "POST" }
   );
@@ -236,7 +246,7 @@ export async function undoDataset(datasetId: string): Promise<DatasetMeta> {
 }
 
 export async function redoDataset(datasetId: string): Promise<DatasetMeta> {
-  const res = await fetch(
+  const res = await engineFetch(
     `${engineBase()}/api/datasets/${encodeURIComponent(datasetId)}/redo`,
     { method: "POST" }
   );
@@ -255,7 +265,7 @@ export async function replaceDataset(
   columns: string[],
   rows: (string | number | boolean | null)[][]
 ): Promise<DatasetMeta> {
-  const res = await fetch(
+  const res = await engineFetch(
     `${engineBase()}/api/datasets/${encodeURIComponent(datasetId)}/replace`,
     {
       method: "POST",
@@ -275,7 +285,7 @@ export async function mergeDatasets(body: {
   left_on?: string;
   right_on?: string;
 }): Promise<DatasetMeta> {
-  const res = await fetch(`${engineBase()}/api/datasets/merge`, {
+  const res = await engineFetch(`${engineBase()}/api/datasets/merge`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -285,7 +295,7 @@ export async function mergeDatasets(body: {
 }
 
 export async function resetDataset(datasetId: string): Promise<DatasetMeta> {
-  const res = await fetch(
+  const res = await engineFetch(
     `${engineBase()}/api/datasets/${encodeURIComponent(datasetId)}/reset`,
     { method: "POST" }
   );
@@ -298,7 +308,7 @@ export async function addColumn(
   name: string,
   dtype = "VARCHAR"
 ): Promise<DatasetMeta> {
-  const res = await fetch(
+  const res = await engineFetch(
     `${engineBase()}/api/datasets/${encodeURIComponent(datasetId)}/add_column`,
     {
       method: "POST",
@@ -325,7 +335,7 @@ export async function submitJob(spec: {
   dataset_id: string;
   params: Record<string, unknown>;
 }): Promise<{ job_id: string }> {
-  const res = await fetch(`${engineBase()}/api/jobs`, {
+  const res = await engineFetch(`${engineBase()}/api/jobs`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(spec),
@@ -338,7 +348,7 @@ export async function runExplorer(
   name: string,
   params: Record<string, unknown>
 ): Promise<Result> {
-  const res = await fetch(`${engineBase()}/api/explorers/compute`, {
+  const res = await engineFetch(`${engineBase()}/api/explorers/compute`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ name, params }),
@@ -352,7 +362,7 @@ export async function getJob(jobId: string): Promise<JobInfo> {
 }
 
 export async function transform(datasetId: string, ops: unknown[]): Promise<DatasetMeta> {
-  const res = await fetch(
+  const res = await engineFetch(
     `${engineBase()}/api/datasets/${encodeURIComponent(datasetId)}/transform`,
     {
       method: "POST",
@@ -389,7 +399,7 @@ export async function previewPrep(spec: {
   dataset_id: string;
   params: Record<string, unknown>;
 }): Promise<PrepPreview> {
-  const res = await fetch(`${engineBase()}/api/prep/preview`, {
+  const res = await engineFetch(`${engineBase()}/api/prep/preview`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(spec),
@@ -399,7 +409,7 @@ export async function previewPrep(spec: {
 }
 
 export async function rollbackDataset(datasetId: string): Promise<DatasetMeta> {
-  const res = await fetch(
+  const res = await engineFetch(
     `${engineBase()}/api/datasets/${encodeURIComponent(datasetId)}/rollback`,
     { method: "POST" }
   );
@@ -410,7 +420,7 @@ export async function rollbackDataset(datasetId: string): Promise<DatasetMeta> {
 export type SqlResult = DatasetMeta & { head: DatasetWindow | null };
 
 export async function runSql(datasetId: string, sql: string): Promise<SqlResult> {
-  const res = await fetch(
+  const res = await engineFetch(
     `${engineBase()}/api/datasets/${encodeURIComponent(datasetId)}/sql`,
     {
       method: "POST",
@@ -433,7 +443,7 @@ export async function sqlFunctions(
 ): Promise<{ count: number; functions: SqlFunctionEntry[] }> {
   const qs = new URLSearchParams({ limit: String(limit) });
   if (query.trim()) qs.set("query", query.trim());
-  const res = await fetch(`${engineBase()}/api/datasets/functions?${qs}`);
+  const res = await engineFetch(`${engineBase()}/api/datasets/functions?${qs}`);
   if (!res.ok) throw new Error(await errDetail(res));
   return res.json();
 }
@@ -462,7 +472,7 @@ export async function getData(datasetId: string, opts?: {
   if (opts?.labels) params.set("labels", "true");
   if (opts?.search) params.set("search", opts.search);
   const qs = params.toString();
-  const res = await fetch(
+  const res = await engineFetch(
     `${engineBase()}/api/datasets/${encodeURIComponent(datasetId)}/data${qs ? `?${qs}` : ""}`
   );
   if (!res.ok) throw new Error(`GET data failed (${res.status}): ${await errDetail(res)}`);
@@ -499,7 +509,7 @@ export async function finderMatch(input: {
   relation?: string;
   distribution?: string;
 }): Promise<FinderMatchResponse> {
-  const res = await fetch(`${engineBase()}/api/finder/match`, {
+  const res = await engineFetch(`${engineBase()}/api/finder/match`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(input),
@@ -513,7 +523,7 @@ export async function analyze(spec: {
   dataset_id: string;
   params: Record<string, unknown>;
 }): Promise<Result> {
-  const res = await fetch(`${engineBase()}/api/analyze`, {
+  const res = await engineFetch(`${engineBase()}/api/analyze`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(spec),
@@ -534,7 +544,7 @@ export async function calculate(
   calculatorId: string,
   params: Record<string, unknown>,
 ): Promise<Result> {
-  const res = await fetch(`${engineBase()}/api/calculators/${calculatorId}/calculate`, {
+  const res = await engineFetch(`${engineBase()}/api/calculators/${calculatorId}/calculate`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(params),
@@ -549,7 +559,7 @@ export async function summaryCompute(
   testId: string,
   params: Record<string, unknown>,
 ): Promise<SummaryResult> {
-  const res = await fetch(`${engineBase()}/api/summary/compute`, {
+  const res = await engineFetch(`${engineBase()}/api/summary/compute`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ test_id: testId, params }),
@@ -582,7 +592,7 @@ export async function renderBuilderChart(
   body: BuilderRenderRequest,
   signal?: AbortSignal,
 ): Promise<{ plotly: { data: unknown[]; layout: Record<string, unknown> } }> {
-  const res = await fetch(`${engineBase()}/api/graph/builder/render`, {
+  const res = await engineFetch(`${engineBase()}/api/graph/builder/render`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -625,7 +635,7 @@ export async function renderExplorerGraph(
 ): Promise<{
   plotly: { data: unknown[]; layout: Record<string, unknown> };
 }> {
-  const res = await fetch(`${engineBase()}/api/graph/explorer/render`, {
+  const res = await engineFetch(`${engineBase()}/api/graph/explorer/render`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ graph_id, controls, dataset_id }),
@@ -639,7 +649,7 @@ export async function convertEffectSize(
   conversion: string,
   params: Record<string, number>,
 ): Promise<{ result?: number; label?: string; error?: string }> {
-  const res = await fetch(`${engineBase()}/api/calculators/effect-size-convert`, {
+  const res = await engineFetch(`${engineBase()}/api/calculators/effect-size-convert`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ conversion, params }),
@@ -706,7 +716,7 @@ export interface DistributionPlotResult {
 }
 
 async function postJSON<T>(path: string, body: unknown): Promise<T> {
-  const res = await fetch(`${engineBase()}${path}`, {
+  const res = await engineFetch(`${engineBase()}${path}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -1411,7 +1421,7 @@ export function getPipeline(id: string): Promise<Pipeline> {
 }
 
 export async function deletePipeline(id: string): Promise<{ deleted: boolean }> {
-  const res = await fetch(`${engineBase()}/api/pipelines/${encodeURIComponent(id)}`, {
+  const res = await engineFetch(`${engineBase()}/api/pipelines/${encodeURIComponent(id)}`, {
     method: "DELETE",
   });
   if (!res.ok) throw new Error(await errDetail(res));
@@ -1468,7 +1478,7 @@ export function updateSchedule(
   id: string,
   body: Partial<Schedule>,
 ): Promise<Schedule> {
-  return fetch(`${engineBase()}/api/schedules/${encodeURIComponent(id)}`, {
+  return engineFetch(`${engineBase()}/api/schedules/${encodeURIComponent(id)}`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
@@ -1479,7 +1489,7 @@ export function updateSchedule(
 }
 
 export function deleteSchedule(id: string): Promise<{ deleted: boolean }> {
-  return fetch(`${engineBase()}/api/schedules/${encodeURIComponent(id)}`, {
+  return engineFetch(`${engineBase()}/api/schedules/${encodeURIComponent(id)}`, {
     method: "DELETE",
   }).then(async (res) => {
     if (!res.ok) throw new Error(await errDetail(res));
@@ -1502,7 +1512,7 @@ export function getScheduleResult(id: string): Promise<ScheduleResult> {
 }
 
 export function deleteRun(runId: string): Promise<{ deleted: boolean }> {
-  return fetch(`${engineBase()}/api/runs/${encodeURIComponent(runId)}`, {
+  return engineFetch(`${engineBase()}/api/runs/${encodeURIComponent(runId)}`, {
     method: "DELETE",
   }).then(async (res) => {
     if (!res.ok) throw new Error(await errDetail(res));

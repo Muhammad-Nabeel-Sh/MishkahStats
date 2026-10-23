@@ -107,6 +107,8 @@ export interface VariableInfo {
   measure: "nominal" | "ordinal" | "scale" | string;
   value_labels: Record<string, string> | null;
   missing: number | null;
+  /** Declared user-missing codes from an SPSS import (already blanked in the data). */
+  user_missing?: { lo: number | string; hi: number | string }[] | null;
 }
 
 export interface SyntaxEntry {

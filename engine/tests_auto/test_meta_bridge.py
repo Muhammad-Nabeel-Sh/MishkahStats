@@ -20,7 +20,7 @@ ENGINE_DIR = Path(__file__).resolve().parents[1]
 def client(tmp_path_factory):
     data_dir = tmp_path_factory.mktemp("meta_api")
     app = create_app(data_dir=str(data_dir))
-    with TestClient(app) as c:
+    with TestClient(app, base_url="http://127.0.0.1") as c:
         yield c
 
 
@@ -182,7 +182,7 @@ def test_meta_catalog_lists_phase4_phase5():
     import tempfile
     with tempfile.TemporaryDirectory() as tmp:
         app = create_app(data_dir=tmp)
-        with TestClient(app) as c:
+        with TestClient(app, base_url="http://127.0.0.1") as c:
             body = c.get("/api/meta/methods").json()
             ids = {a["id"] for a in body["analyses"]}
             assert {"nma", "dta", "dose_response", "rob", "grade"} <= ids
@@ -229,7 +229,7 @@ def test_meta_catalog_mode_analysis_consistency():
     import tempfile
     with tempfile.TemporaryDirectory() as tmp:
         app = create_app(data_dir=tmp)
-        with TestClient(app) as c:
+        with TestClient(app, base_url="http://127.0.0.1") as c:
             body = c.get("/api/meta/methods").json()
             modes = {m["id"]: m for m in body["input_modes"]}
             analyses = {a["id"] for a in body["analyses"]}

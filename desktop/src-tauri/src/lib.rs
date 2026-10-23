@@ -3,6 +3,7 @@
 // exposes it to the frontend via the `engine_config` command.
 
 use std::io::{BufRead, BufReader};
+use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -10,7 +11,9 @@ use std::time::{Duration, Instant};
 use serde::Serialize;
 use tauri::{Manager, State};
 
+// camelCase so the webview receives `baseUrl` / `token` (frontend/src/main.ts).
 #[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 struct EngineConfig {
     base_url: String,
     token: String,
@@ -22,25 +25,53 @@ struct EngineState {
     child: Mutex<Option<Child>>,
 }
 
-fn engine_dir() -> String {
-    // Production/packaged builds: the operator (or wrapper) points the engine
-    // at the bundled Python runtime/resources via STATISTICS_ENGINE_DIR.
-    // It must never be resolved from CARGO_MANIFEST_DIR at runtime in a
-    // packaged build, so that compile-time path is only a dev fallback.
-    if let Ok(dir) = std::env::var("STATISTICS_ENGINE_DIR") {
-        if !dir.trim().is_empty() {
-            return dir;
-        }
-    }
-    // Dev fallback: desktop/src-tauri -> desktop -> StatisticsDesktop -> engine
-    let dev = format!("{}/../../engine", env!("CARGO_MANIFEST_DIR"));
-    let dev = std::path::Path::new(&dev);
-    if dev.is_dir() {
-        dev.to_string_lossy().into_owned()
-    } else {
-        // Last resort: a relative "engine" folder next to the binary.
-        "engine".to_string()
-    }
+/// Where the engine sources and its Python interpreter live.
+struct EngineLayout {
+    dir: PathBuf,
+    python: PathBuf,
+    /// True when running from the installer's bundled resources.
+    packaged: bool,
+}
+
+/// Resolve the engine and interpreter.
+///
+/// 1. ``STATISTICS_ENGINE_DIR`` / ``STATISTICS_PYTHON`` overrides.
+/// 2. Packaged install: ``<resource_dir>/engine`` + ``<resource_dir>/python/<platform>``,
+///    staged by ``scripts/build_engine_bundle.ps1``.
+/// 3. Dev tree: ``engine/`` next to ``desktop/`` with its ``.venv``.
+fn engine_layout(resource_dir: Option<&Path>) -> EngineLayout {
+    let env_path = |name: &str| {
+        std::env::var(name).ok().filter(|v| !v.trim().is_empty()).map(PathBuf::from)
+    };
+    let packaged_dir = resource_dir
+        .map(|res| res.join("engine"))
+        .filter(|dir| dir.join("main.py").is_file());
+    let packaged = env_path("STATISTICS_ENGINE_DIR").is_none() && packaged_dir.is_some();
+
+    let dir = env_path("STATISTICS_ENGINE_DIR")
+        .or(packaged_dir)
+        .unwrap_or_else(|| {
+            // Dev fallback: desktop/src-tauri -> desktop -> StatisticsDesktop -> engine.
+            // A compile-time path, so it is only used when nothing is bundled.
+            let dev = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../engine");
+            if dev.is_dir() { dev } else { PathBuf::from("engine") }
+        });
+
+    let bundled_python = resource_dir.map(|res| {
+        let root = res.join("python").join(r_platform_key());
+        if cfg!(windows) { root.join("python.exe") } else { root.join("bin").join("python3") }
+    });
+    let python = env_path("STATISTICS_PYTHON")
+        .or(bundled_python.filter(|p| p.is_file()))
+        .or_else(|| {
+            [dir.join(".venv/Scripts/python.exe"), dir.join(".venv/bin/python")]
+                .into_iter()
+                .find(|p| p.is_file())
+        })
+        // Last resort: whatever `python` is on PATH.
+        .unwrap_or_else(|| PathBuf::from("python"));
+
+    EngineLayout { dir, python, packaged }
 }
 
 fn r_platform_key() -> &'static str {
@@ -61,7 +92,7 @@ fn r_platform_key() -> &'static str {
 ///
 /// Returns ``None`` when no runtime is present, in which case the engine
 /// reports ``r_available: false`` and the UI degrades gracefully.
-fn r_home(resource_dir: Option<&std::path::Path>) -> Option<String> {
+fn r_home(resource_dir: Option<&Path>, engine_dir: &Path) -> Option<String> {
     if let Ok(dir) = std::env::var("STATISTICS_R_HOME") {
         if !dir.trim().is_empty() {
             return Some(dir);
@@ -74,7 +105,7 @@ fn r_home(resource_dir: Option<&std::path::Path>) -> Option<String> {
             return Some(candidate.to_string_lossy().into_owned());
         }
     }
-    let candidate = std::path::Path::new(&engine_dir()).join("r").join(key);
+    let candidate = engine_dir.join("r").join(key);
     if candidate.is_dir() {
         Some(candidate.to_string_lossy().into_owned())
     } else {
@@ -82,30 +113,38 @@ fn r_home(resource_dir: Option<&std::path::Path>) -> Option<String> {
     }
 }
 
-fn python_exe() -> String {
-    let venv = format!("{}/.venv/Scripts/python.exe", engine_dir());
-    if std::path::Path::new(&venv).exists() {
-        venv
-    } else {
-        let bin = format!("{}/bin/python", engine_dir());
-        if std::path::Path::new(&bin).exists() {
-            bin
-        } else {
-            // Fall back to whatever `python` is on PATH (macOS/Linux venv, or
-            // a system interpreter for packaged builds).
-            "python".to_string()
-        }
-    }
+/// Per-launch secret the engine requires as `Authorization: Bearer <token>`
+/// (engine/security.py). 256 bits from the OS CSPRNG, hex-encoded.
+fn new_engine_token() -> Result<String, String> {
+    let mut buf = [0u8; 32];
+    getrandom::getrandom(&mut buf).map_err(|e| format!("failed to generate engine token: {e}"))?;
+    Ok(buf.iter().map(|b| format!("{b:02x}")).collect())
 }
 
-fn spawn_engine(r_home: Option<String>) -> Result<(Child, EngineConfig), String> {
-    let mut cmd = Command::new(python_exe());
+fn spawn_engine(layout: &EngineLayout, r_home: Option<String>) -> Result<(Child, EngineConfig), String> {
+    let token = new_engine_token()?;
+    let mut cmd = Command::new(&layout.python);
     cmd.args(["main.py", "--auto-port"])
-        .current_dir(engine_dir())
+        .current_dir(&layout.dir)
+        // Passed by environment, not argv, so it is not visible in process lists.
+        .env("STATSDESKTOP_TOKEN", &token)
         .stdout(Stdio::piped())
         .stderr(Stdio::inherit());
     if let Some(home) = r_home {
         cmd.env("STATISTICS_R_HOME", home);
+    }
+    if layout.packaged {
+        // The install directory is read-only: no __pycache__ next to the sources,
+        // and ignore any user-site packages so the pinned environment is used.
+        cmd.env("PYTHONDONTWRITEBYTECODE", "1").env("PYTHONNOUSERSITE", "1");
+    }
+    #[cfg(windows)]
+    {
+        // No console window for the engine in release builds.
+        use std::os::windows::process::CommandExt;
+        if layout.packaged {
+            cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
+        }
     }
 
     let mut child = cmd.spawn().map_err(|e| format!("failed to spawn engine: {e}"))?;
@@ -146,7 +185,7 @@ fn spawn_engine(r_home: Option<String>) -> Result<(Child, EngineConfig), String>
                 child,
                 EngineConfig {
                     base_url: format!("http://127.0.0.1:{port}"),
-                    token: "dev".to_string(), // real auth in Phase 6
+                    token: token.clone(),
                 },
             ));
         }
@@ -195,8 +234,9 @@ pub fn run() {
             #[cfg(target_os = "windows")]
             disable_browser_accelerators(&handle);
             let resource_dir = app.path().resource_dir().ok();
-            let r_home = r_home(resource_dir.as_deref());
-            match spawn_engine(r_home) {
+            let layout = engine_layout(resource_dir.as_deref());
+            let r_home = r_home(resource_dir.as_deref(), &layout.dir);
+            match spawn_engine(&layout, r_home) {
                 Ok((child, config)) => {
                     let state: State<'_, EngineState> = handle.state();
                     *state.config.lock().unwrap() = Some(config);

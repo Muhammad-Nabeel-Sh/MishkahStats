@@ -12,6 +12,7 @@ from collections import OrderedDict
 
 from results import error_result
 import guardrails
+import provenance
 import grouping
 from tests.agreement import (
     bland_altman,
@@ -4628,6 +4629,9 @@ def analyze(test_id: str, dataset_id: str, params: dict, datasets) -> dict:
                     language="engine",
                     params=params,
                     status="error" if is_error else "done",
+                    seed=(result.get("provenance") or {}).get("seed"),
+                    engine=(result.get("provenance") or {}).get("engine"),
+                    provenance=result.get("provenance"),
                 )
             except Exception:  # pragma: no cover — logging must never fail a run
                 pass
@@ -4679,6 +4683,8 @@ def _analyze_locked(test_id: str, dataset_id: str, params: dict, datasets, entry
         except Exception:  # pragma: no cover — guardrails must never break a run
             pass
 
+    provenance.finalize(result, entry, test_id=test_id, dataset_id=dataset_id,
+                        dataset_version=version, params=params)
     result["cached"] = False
     if not is_prep:
         _RESULT_CACHE[key] = result

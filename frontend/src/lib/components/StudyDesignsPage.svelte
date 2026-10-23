@@ -3,6 +3,7 @@
   import RichText from "./RichText.svelte";
   import InlineText from "./InlineText.svelte";
   import FigureBlock from "./FigureBlock.svelte";
+  import { engineBase, engineFetch } from "../api";
   import type { FigureBlock as FigureBlockType } from "../types";
 
   // ── Shared display constants (served by /api/study-designs/meta) ────
@@ -167,20 +168,14 @@
   let computing = $state(false);
 
   // ── API helpers ────────────────────────────────────────────────────
-  function engineBase(): string {
-    const injected = (window as any).__ENGINE__;
-    if (injected?.baseUrl) return injected.baseUrl.replace(/\/$/, "");
-    return "http://127.0.0.1:8765";
-  }
-
   async function apiGet<T>(path: string): Promise<T> {
-    const res = await fetch(`${engineBase()}${path}`);
+    const res = await engineFetch(`${engineBase()}${path}`);
     if (!res.ok) throw new Error(`GET ${path} failed (${res.status})`);
     return res.json();
   }
 
   async function apiPost<T>(path: string, body: any): Promise<T> {
-    const res = await fetch(`${engineBase()}${path}`, {
+    const res = await engineFetch(`${engineBase()}${path}`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),

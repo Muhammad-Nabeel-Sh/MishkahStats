@@ -20,6 +20,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from datasets import DatasetManager
 from routers.deps import install_exception_handlers
+from security import EngineGuard, allowed_origins, take_token
 from routers import (
     automation,
     calculators,
@@ -39,7 +40,7 @@ from routers import (
 )
 
 
-def create_app(data_dir=None, legacy_dir=None) -> FastAPI:
+def create_app(data_dir=None, legacy_dir=None, token: str | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         app.state.datasets = DatasetManager(data_dir=data_dir, legacy_dir=legacy_dir)
@@ -52,12 +53,16 @@ def create_app(data_dir=None, legacy_dir=None) -> FastAPI:
         app.state.datasets.conn.close()
 
     app = FastAPI(title="Statistics Desktop Engine", version="0.1.0", lifespan=lifespan)
+    origins = allowed_origins()
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=["*"],
+        allow_origins=origins,
         allow_methods=["*"],
         allow_headers=["*"],
     )
+    # Added last so it runs first (outermost): reject foreign origins, hosts and
+    # unauthenticated requests before CORS or any route sees them.
+    app.add_middleware(EngineGuard, token=token, origins=origins)
     install_exception_handlers(app)
 
     app.include_router(health.router)
@@ -108,10 +113,14 @@ def main():
 
         raise SystemExit(run_headless(args))
 
+    token = take_token()
     port = bind_random_port() if args.auto_port else args.port
     print(f"ENGINE_PORT={port}", flush=True)
+    if token is None:
+        print("engine: no STATSDESKTOP_TOKEN set; running in browser-dev mode "
+              "(Origin/Host checks only)", flush=True)
 
-    app = create_app(data_dir=args.data_dir, legacy_dir=args.legacy_dir)
+    app = create_app(data_dir=args.data_dir, legacy_dir=args.legacy_dir, token=token)
     uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning")
 
 

@@ -1,0 +1,566 @@
+# Critical Review & Roadmap to a Research-Grade Statistics Package
+
+**Status:** review snapshot · 2026-10-23 · reviewer: Claude (code-level audit of `main` @ `bb6bf80`)
+
+This is a deliberately harsh review. The goal stated for the project is to become
+a *research standard* that competes with SPSS, Minitab, jamovi and JASP. That bar
+is not "has many features" — it is **"a reviewer, a regulator or a thesis
+committee will accept numbers produced by this tool without re-running them in R."**
+Everything below is judged against that bar.
+
+[COMPETITIVE_AUDIT.md](COMPETITIVE_AUDIT.md) lists the app's strengths and treats
+the remaining gaps as niche (survey weights, PDF export, DOE extras). This review
+disagrees: the biggest gaps are in **security, distribution, model depth,
+validation and output persistence**, which matter more than any feature count.
+
+---
+
+## 0. Executive summary
+
+| # | Verdict |
+|---|---|
+| 1 | **Impressive breadth, shallow core.** 345 "analyses" are mostly fixed-shape dialogs. The workhorse models researchers use daily (multiple/logistic regression, factorial ANOVA/GLM) are *less* capable than in jamovi's free core. |
+| 2 | **It is not shippable yet.** The engine has no auth and an open CORS policy while exposing arbitrary code execution. Any website you visit while the app runs can run code on your machine. The packaged build does not bundle Python. |
+| 3 | **Numbers can't be audited.** If R fails, the app silently falls back to Python with no indication. Run history records no software versions. Several tests check the engine against the same library it calls. |
+| 4 | **Results don't persist.** The Output log lives in a Svelte store in memory. Close the app and the analysis session is gone. There's no project file like `.spv`, `.omv` or `.jasp`. |
+| 5 | **Performance architecture doesn't scale.** Each R-backed call spawns a fresh `Rscript` (~4–5 s measured on this machine). One global lock serializes every analysis. Data goes to R as JSON. |
+| 6 | **The teaching layer really stands out** (engine-authored step-by-step, summary-statistics input, catalog, glossary, guardrails). Keep it as the wedge and fix the foundations under it. |
+
+**Recommendation:** freeze feature growth (no new test ids) for one or two release
+cycles. Spend them on Phase 0–2 below: security, distribution, a real model
+builder, validation, and project persistence. A 120-analysis app that is
+correct, documented and validated beats a 345-analysis app that a methods
+reviewer can't trust.
+
+---
+
+## 1. What is genuinely good (keep and amplify)
+
+- **Engine-authored derivations.** `steps` come from the same locals as the
+  tables, and an AST test (`test_steps_source.py`) enforces it. No competitor
+  does this. It is the app's best feature.
+- **Summary-statistics input** (48 tests) that reproduces the full derivation:
+  great for teaching and for re-analysing published papers.
+- **Validity guardrails that act on the data and fit** (Welch, Fisher, Firth, NB
+  suggestions) with one-click reruns. JASP and jamovi only show assumption checks;
+  they don't advise.
+- **Typed result contract** (`shared/result.schema.json` → generated TS types).
+  This is the right basis for a plugin system and for APA/Word export.
+- **Clinical depth**: exact 2×2 family, agreement (Gwet/Krippendorff/ICC), ROC
+  comparison, decision curves, competing risks, a full epidemiology calculator,
+  meta-analysis via `metafor`/`meta`/`netmeta`.
+- **Pinned R library** (`engine/r/manifest.json`, 122 packages with versions) and
+  isolated script execution for user code.
+- **DuckDB** as the data store is a better base than SPSS's `.sav` in-memory model.
+
+---
+
+## 2. P0: blockers (must fix before any public release)
+
+### 2.1 Security: unauthenticated remote code execution
+Evidence:
+- `engine/main.py:55-60`: `CORSMiddleware(allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])`.
+- `desktop/src-tauri/src/lib.rs`: `token: "dev".to_string(), // real auth in Phase 6`. The token is never checked by the engine.
+- Exposed endpoints include `POST /api/script/run` (arbitrary Python/R),
+  `POST /api/r/compute`, `POST /api/datasets/{id}/sql` (DuckDB can read and write
+  arbitrary local files via `read_csv`/`COPY ... TO`), and
+  `transform` with raw SQL `filter` expressions (`datasets.py`, `WHERE {expr}`).
+- In browser-dev mode the port is a fixed **8765**. The Tauri build uses a random
+  port, which a page can find by scanning in seconds.
+
+Impact: any web page open in any browser on the same machine can `fetch()`
+these endpoints and run code as the user. For a tool meant to hold patient data,
+that's disqualifying.
+
+Fix:
+1. Generate a 256-bit random token per launch in Rust. Pass it to the engine
+   through an env var or stdin (not argv) and to the webview through
+   `engine_config`. Require it on every request as `Authorization: Bearer`.
+   Return 401 otherwise.
+2. Replace `allow_origins=["*"]` with the exact Tauri origin
+   (`tauri://localhost` / `http://tauri.localhost`) plus the dev origin
+   `http://localhost:1420` behind a `--dev` flag.
+3. Check the `Host` header (anti DNS rebinding): accept only `127.0.0.1:<port>`.
+4. Long term: move IPC to a Unix domain socket or named pipe, or route through
+   Tauri commands, so there is no TCP listener at all.
+5. Keep the DuckDB connection the SQL console uses restricted
+   (`SET enable_external_access=false`, or a separate read-only connection).
+6. Build filter expressions from a parsed AST (column, operator, literal), not
+   raw SQL text.
+
+### 2.2 Distribution: the app can't be installed by a normal user
+Evidence:
+- `tauri.conf.json` bundles only `../../engine/r`. Python, the venv and the
+  engine sources are **not** bundled.
+- `lib.rs::engine_dir()` falls back to `CARGO_MANIFEST_DIR` (a compile-time path
+  on the developer's disk), then to `"engine"`. `python_exe()` falls back to
+  whatever `python` is on PATH.
+- R bundle: Windows only (`engine/r/win-x64`). No macOS/Linux bundle, no signing,
+  no updater.
+
+Fix:
+- Freeze the engine with **PyInstaller / Nuitka** (or `python-build-standalone` +
+  a relocatable venv), ship it as a Tauri **sidecar** (`bundle.externalBin`) and
+  resolve it with `app.path().resource_dir()`.
+- Build R bundles for `macos-arm64`, `macos-x64` and `linux-x64` in CI
+  (r-lib/actions + `rig`). Test the installer on clean VMs.
+- Sign and notarize (Windows Authenticode, Apple notarization), add the Tauri
+  updater, file associations (`.csv`, `.sav`, and your own project extension;
+  see §4.1).
+- Installer budget: measured on disk, `engine/r/win-x64` is **1.1 GB** and
+  `engine/.venv` is **696 MB** (~1.8 GB uncompressed before the frontend). Split it into a
+  **core** install and optional **module packs** (psychometrics, causal, meta,
+  survival) downloaded on first use.
+
+### 2.3 Numerical provenance: silent engine switching
+Evidence: `engine/r_migration.py::_wrap`:
+```python
+try:
+    return r_run(...)
+except Exception:
+    return py_run(...)   # silent
+```
+- Any R error falls back to Python, including legitimate statistical errors such
+  as "not enough observations" or "model failed to converge". The user is never
+  told which implementation produced the numbers. The frontend has no reference
+  to `r_migrated` or fallback.
+- Some Python fallbacks are weaker. For example, `tests/regression.py::logistic_regression`
+  uses **scikit-learn `LogisticRegression(C=1e6)`**, a penalized fit used as an
+  approximation of maximum likelihood, rather than `statsmodels.Logit`/`glm`.
+- `run_history` stores params but not app version, engine (R/Python), R version,
+  package versions or seed.
+
+Fix:
+1. Every result carries a `provenance` block: `{engine: "R 4.4.x"|"Python", package: "car 3.1-3", function: "car::Anova(type=3)", app_version, git_sha, seed, timestamp, dataset_hash}`. Render it as a footer and store it in run history.
+2. Fall back **only** when R is *unavailable*. Show R runtime errors to the
+   user as errors. If you keep a fallback, show a visible yellow
+   "Computed with Python fallback because …" banner.
+3. Pick **one canonical implementation per test** and document it. Two
+   implementations of the same test double the validation burden and invite
+   drift. Python can stay the implementation for trivially-closed-form tests.
+
+### 2.4 Validation is partly circular
+Evidence: `tests_auto/test_golden_batch1.py` compares engine results with
+`scipy.stats`, while the engine itself calls SciPy. The migration tests compare
+R with scipy/statsmodels "loosely" for p-values. None of this checks against an
+*external* reference.
+
+Fix: build a **Validation Dossier** (it's the single most important document for
+"research standard"):
+- **NIST StRD** datasets (linear regression: Longley, Filip, Wampler1–5; ANOVA:
+  SiRstv, AtmWtAg, SmLs01–09; nonlinear regression: Misra1a, MGH09, etc.) with
+  certified values to 9–15 significant digits.
+- **Published textbook examples** with known outputs (Field *Discovering
+  Statistics*, Agresti *Categorical Data Analysis*, Hosmer–Lemeshow, Kleinbaum
+  survival, Montgomery DOE). Each becomes a fixture with a citation.
+- **Cross-package golden files**: run the same data in SPSS (if a licence is
+  available), Stata, SAS or jamovi once, freeze the outputs as JSON, and assert
+  against them, especially the defaults that differ between packages (§3.2).
+- Publish the dossier as a generated HTML/PDF per release:
+  "Test X — reference — tolerance — PASS". JASP and jamovi rely on R's
+  reputation. You can beat them by publishing the evidence.
+
+### 2.5 Results and sessions don't persist
+Evidence: `frontend/src/lib/stores.ts`: `export const runs = writable<RunEntry[]>([])`.
+The Output log lives only in memory. The only export is `exportHtml()` in
+`OutputPage.svelte`. Run history (500-row cap) records parameters, not rendered
+output.
+
+Fix: see §4.1 (project file). Without it, no one can use the app for a thesis,
+where an analysis session spans weeks.
+
+---
+
+## 3. Statistical depth: breadth without a core
+
+### 3.1 The workhorse models are underpowered
+Verified in `engine/analyzer.py` registry specs:
+
+| Analysis | Current | SPSS / jamovi / JASP baseline |
+|---|---|---|
+| `logistic_regression` | **one continuous predictor** (`"predictor"` role, numeric) | any number of predictors, categorical factors, interactions, blocks/hierarchical entry, OR + CI, classification table, Nagelkerke/McFadden R², Hosmer–Lemeshow, ROC in the same dialog |
+| `multiple_linear_regression` | numeric predictors only (`PREDICTORS_ROLE.numeric=True`), no factors, no interactions, no blocks | factors with selectable contrasts, interactions, hierarchical blocks with ΔR²/F-change, standardized β, partial/semipartial r, collinearity, residual/influence saves, robust SE |
+| `two_way_anova` | exactly two factors, **Type II SS only** (`car::Anova(type = 2)`), no covariate+factor GLM | general univariate GLM: N factors, covariates, interactions, **Type III default** (SPSS/jamovi), custom contrasts, EMMs, simple effects, post-hocs, effect sizes (η²p, ω²) |
+| `ancova` | one group and one covariate, Type II | multiple factors and covariates, homogeneity-of-slopes test, adjusted means |
+| Repeated measures | fixed-shape | sphericity (Mauchly) with GG/HF, within × between, contrasts, EMMs |
+
+Two things follow:
+- A user who runs an unbalanced two-way ANOVA here and in SPSS gets **different
+  F values** (Type II vs III) with no explanation. They'll conclude the app is
+  wrong.
+- Many of the 345 ids are things that, in jamovi, are *options inside one
+  model dialog* (e.g. separate "polynomial regression", "simple linear
+  regression", "multiple linear regression"). The count inflates the surface and
+  splits validation effort.
+
+**Fix: build one Model Builder (the most important feature to add).**
+- A shared **model specification object**: outcome, family/link, terms with
+  roles (factor/covariate/random), interactions (`A*B`, `A:B`), nesting,
+  contrasts (treatment, sum, Helmert, polynomial, custom), weights, offset,
+  missing-data policy, SS type.
+- Backed by R formula machinery (`lm`, `glm`, `car::Anova`, `emmeans`,
+  `lme4`/`glmmTMB`, `ordinal::clm`, `nnet::multinom`, `survival::coxph`) so every
+  family shares one design-matrix path.
+- One dialog family: **Linear models** (LM/ANOVA/ANCOVA/GLM), **Generalized
+  linear models** (logistic/probit/Poisson/NB/gamma/beta), **Mixed models**,
+  **Survival models**. Each has tabs: Model · Contrasts · Post-hoc/EMMs · Assumptions
+  · Save (residuals, predicted, Cook's D, leverage) · Plots.
+- Hierarchical **blocks** with model comparison (ΔR², LR test, AIC/BIC).
+- **Save-back to the dataset** (residuals, fitted, propensity scores, factor
+  scores, cluster membership). SPSS users rely on this.
+- Retire or alias the narrow ids (`simple_linear_regression`,
+  `polynomial_regression` and others) to Model Builder presets so existing
+  pipelines and recipes keep working.
+
+### 3.2 Defaults must be explicit and switchable
+Packages disagree on defaults, so a reviewer will compare. Each disagreement
+needs an option and a footnote:
+- ANOVA SS type (II vs III, with sum-to-zero contrasts for III).
+- Levene centre (mean as in SPSS, median as in `car` and the Brown–Forsythe variant).
+- Quantile/percentile definitions (SPSS HAVERAGE ≈ R type 6; R default is type 7).
+- Kendall τ-b vs τ-c; Spearman tie handling; exact vs asymptotic vs Monte-Carlo p.
+- Continuity correction for χ²/McNemar.
+- Degrees of freedom for mixed models (Satterthwaite / Kenward–Roger).
+- Effect-size CIs (noncentral-t vs bootstrap).
+
+Add a **"Compatibility mode: SPSS | R | Stata"** preference that switches these
+together, and print the active convention in every table footnote.
+
+### 3.3 Missing data is an afterthought
+- Analyses call `.dropna()` per test (`tests/parametric.py` and others), so
+  listwise deletion is implicit and **not reported** consistently ("n excluded = k").
+- **SPSS user-missing *definitions* were dropped on import.** *(Corrected
+  2026-10-23: the first version of this review said the codes became valid
+  numbers. That was wrong: pyreadstat's default already blanks them, so means
+  were never corrupted.)* What was lost was the record of which codes (e.g.
+  99/−9) were declared missing. **Fixed in Phase 0:** they're now kept as
+  per-variable `user_missing` metadata, shown in Variable View and written to
+  the syntax log as `MISSING VALUES`.
+- No way to *define* user-missing values in Variable View yet (only imported ones are shown).
+- `mice` is bundled, but multiple imputation exists only as one analysis
+  (`mixed.R`), not as a **dataset state** that every model can be pooled over
+  (Rubin's rules), the way SPSS MI marks imputed datasets.
+
+Fix: a per-variable missing-value spec (system and user codes and ranges),
+a per-analysis policy (listwise/pairwise/FIML where available), an "N used /
+excluded" line in every result, and MI as a first-class dataset mode that
+automatically pools any Model Builder fit.
+
+### 3.4 Other depth gaps vs incumbents
+- **Complex samples** (`survey` is already bundled): design declaration (strata,
+  PSU, FPC, weights, replicate weights) as dataset metadata that every
+  descriptive/model respects. It's essential for epidemiology (NHANES ships as a
+  sample dataset, but its design can't be analysed correctly).
+- **Weights**: frequency vs analytic vs sampling weights, applied consistently
+  (now limited to Explore/report via `prep_weight`).
+- **Custom tables** (SPSS CTABLES): nested/stacked banners, multiple response
+  sets, significance letters. Table 1 via `gtsummary` covers part of this.
+- **Mediation/moderation à la PROCESS** (Hayes models 1–92). Social science
+  reviewers expect it. `lavaan` already supports it.
+- **Reliability analysis** with item-deleted statistics (α, ω, item-rest r): check
+  parity with SPSS RELIABILITY.
+- **Bayesian side by side**: JASP's identity. `BayesFactor` is bundled. Offering
+  a Bayesian toggle on t-tests/ANOVA/correlation/regression with
+  prior-robustness and sequential plots would match JASP's core.
+- **Spectral/time-series breadth, DOE depth, SPC extras.** These are already
+  listed in COMPETITIVE_AUDIT. Treat them as P3, not P1.
+
+### 3.5 Methodological hygiene in the guidance features
+- "Run recommended test" after a normality or variance pre-test is the
+  **two-stage testing procedure** that the methods literature advises against
+  (e.g. Zimmerman 2004; Rochon et al. 2012: conditional testing distorts Type I
+  error). Default to Welch for two groups (as R does), present pre-tests as
+  descriptive, and phrase guardrails as "consider" with a citation, not as
+  automatic switches.
+- The Test Finder is a decision tree that picks tests by assumption checks.
+  Add an "estimation-first" path (effect size + CI) and pre-registration notes.
+- p-value formatting: `format_p_value` returns strings like `"p = 0.003"`. APA
+  style drops the leading zero (`p = .003`). Make the style configurable
+  (APA, NEJM/AMA, Vancouver, raw).
+
+---
+
+## 4. Output, reporting and reproducibility
+
+### 4.1 A project file format (P0/P1)
+Define `.sdproj` (zip):
+```
+manifest.json      app version, git sha, R/Python versions, package manifest hash
+data/*.parquet     datasets + variable metadata (labels, value labels, missing, measure)
+analyses/*.json    model spec + params + seed (the source of truth)
+results/*.json     rendered result contract (cache; regenerable)
+notes/*.md         user annotations interleaved with results
+history.jsonl      prep log (already exists as SPSS-like syntax)
+```
+- Open, save, autosave, recover after a crash, recent files.
+- **Re-run on open with diff**: re-execute analyses and flag any number that
+  changed between versions. This is your reproducibility differentiator.
+- Results become **live**, as in jamovi: edit an option → re-run → replace in place,
+  instead of appending a new block.
+
+### 4.2 Tables people can publish
+- Table cells now mix numbers and **pre-formatted strings** (`_f(...)`,
+  `format_p_value` → `"p = 0.003"`, Value columns typed `"str"`). Consequences:
+  copy-paste loses precision, export can't re-format, sorting fails, and tests
+  parse strings back into numbers (`parse_p`).
+  **Fix:** cells carry raw values plus a `format`/`kind` (`pvalue`, `ci`,
+  `estimate`). Formatting happens at render/export time according to the selected
+  style.
+- **Export the whole Output log** to DOCX (editable Word tables, not images), PDF,
+  LaTeX (`booktabs`), Markdown and APA 7. Rich clipboard copy (HTML table → Word
+  and Excel paste correctly). The R stack is already here (`flextable`/`officer`).
+- Vector figure export (SVG/PDF/EMF) at journal dimensions (single/double column,
+  300–600 dpi), with a theme system (APA, Nature, grayscale).
+- Footnotes for every convention used (§3.2) and the provenance footer (§2.3).
+
+### 4.3 Syntax and code reproducibility
+- The prep log already writes SPSS-like strings (`FILTER CASES WHERE ...`).
+  Make **every** analysis emit equivalent, *runnable* R code
+  (like jamovi's syntax mode, which emits `jmv::` calls), and optionally Python.
+  The R code must reproduce the numbers in vanilla R with the pinned packages.
+  That's the property reviewers want.
+- Every stochastic method (bootstrap, MI, permutation, simulation power) exposes
+  a seed. Store it in provenance.
+
+---
+
+## 5. Data management (SPSS parity is judged here first)
+
+| Gap | Note |
+|---|---|
+| Import formats | `.sav`, `.xlsx` (first sheet only; no sheet picker or range), CSV via `read_csv_auto` (no encoding/delimiter/decimal-comma/locale dialog). **Missing:** Stata `.dta`, SAS `.sas7bdat`/`.xpt`, R `.rds`/`.RData`, Parquet/Feather, JASP/jamovi files, ODS, SQL databases. The README claims SAS import; the import path handles only `.sav`, `.xlsx/.xlsm` and everything else as CSV. |
+| Export | CSV/Arrow only. Add `.sav` (with labels), `.dta`, `.xlsx`, Parquet. |
+| Variable types | Dates/times/durations need first-class handling (SPSS date formats, Excel serial dates). String vs factor with ordered levels. |
+| Compute / recode | Make sure there's an expression language with a function library (SPSS COMPUTE/RECODE/COUNT/IF, with "Recode into different variable" and value-range rules), not just raw SQL. |
+| Restructure | Long↔wide via tidyr exists. Add SPSS-style VARSTOCASES with index variables and multiple variable groups. |
+| Aggregate / merge | Check one-to-many and many-to-many merge diagnostics and duplicate key reporting. |
+| Split file / select cases / weight | Must apply to **every** analysis, as in SPSS. Now only Explore/report consume them. |
+| Scale | `MAX_IN_MEMORY_ROWS = 5_000_000` with the message "server-side aggregation lands in Phase 1". All analyses pull the full DataFrame (`get_df`), and R receives JSON. Pass Arrow/Parquet files to R (`arrow::read_parquet`) instead of JSON. |
+| Data quality | The "Check data" readiness scan is good. Add duplicate detection, value-label consistency, and range/validation rules (SPSS *Validate Data*). |
+
+---
+
+## 6. Architecture & performance
+
+1. **R process model.** `r_bridge.spawn_r` starts `Rscript --vanilla` *per call*.
+   Measured on this machine: **~4.5 s per `ping`** (taken while the test suite
+   ran in parallel, so somewhat inflated; even 1–2 s per t-test is unacceptable
+   next to SPSS's instant results).
+   **Fix:** a pool of persistent R workers (e.g. `Rserve`, or a long-lived
+   `Rscript` REPL reading framed JSON or Arrow from stdin). Preload `dispatch.R` and
+   hot packages. Add a health-checked restart and per-call timeouts. jamovi
+   uses persistent R engines for this reason.
+2. **Global analysis lock.** `analyzer.analyze` holds `_ANALYZE_LOCK` around
+   every call, and `DatasetManager` locks one DuckDB connection for every public
+   method. One slow MI or bootstrap blocks the whole UI.
+   **Fix:** read from cursor-per-request DuckDB connections or an immutable
+   Parquet snapshot per dataset version. Run analyses in a job queue with N
+   workers and cancellation. Keep writes on a single writer.
+3. **Monolith files.** `analyzer.py` (4.7k lines, registry and specs in code),
+   `power.py` (4.8k), Svelte pages at 2–2.5k lines (`GlossaryPage`,
+   `TabulationPage`). Move the registry to **declarative module manifests** (YAML/JSON
+   per analysis: roles, options, citations, defaults, R entrypoint), which is
+   also what jamovi's `.a.yaml/.r.yaml/.u.yaml` do. This is the prerequisite
+   for a plugin ecosystem (§8).
+4. **Duplicate implementations** (Python + R for 95 tests; `registry_details.py`
+   + `registry_details_legacy.py` + `registry_details_r*.py`). Consolidate.
+5. **Frontend bundle.** The main chunk is ~12 MB (`dist/assets/index-*.js`), plus
+   Perspective (3.7 MB) and Univer. Code-split per page (dynamic `import()`),
+   lazy-load Plotly, Univer and Perspective. Two grid libraries for one data view
+   is a maintenance cost too.
+6. **Content in code.** Glossary, catalog prose and examples are hard-coded in
+   Svelte/Python. Move them to Markdown/JSON content files so they can be
+   translated and contributed by non-programmers.
+
+---
+
+## 7. Engineering process & project hygiene
+
+| Issue | Evidence | Fix |
+|---|---|---|
+| CI doesn't exercise R | `.github/workflows` runs R only for `test_meta_bridge.py`. The other 95 migrations and 108 R-backed tests are skipped in CI because R isn't installed. | Build the pinned R library in CI (cache it), run the full suite on Windows, macOS and Linux. |
+| Slow local suite | A full `pytest engine/tests_auto` run with the bundled R took over 28 minutes on the dev machine (the first attempt was killed by a timeout; a later uncapped run completed: 1,050 tests). Per-call `Rscript` start-up is the likely cause. | Persistent R workers (§6.1); mark R-heavy tests and run them in parallel (`pytest-xdist`); report `--durations`. |
+| Frontend barely tested | ~28.7k lines of Svelte/TS, 4 test files. | Component tests for `GenericDialog`, `BlockRenderer` and table export. Playwright E2E for import → analyze → export through the Tauri driver. |
+| ~~No licence~~ (fixed) | Now AGPL-3.0-or-later (`LICENSE`), with a generated `THIRD_PARTY_NOTICES.md`. | Keep the notices regenerated on every dependency change. Remove the transitive `@univerjs-pro/*` packages (commercial, no declared licence; installed but not bundled). |
+| Repo hygiene | `.vs/` tracked despite `.gitignore`, stray file `engine/c['sub']`, 11 `.devdata*` dirs, `datasets.duckdb(.wal)` under `engine/data/`. | `git rm --cached .vs`, delete strays, keep runtime data out of the source tree. |
+| Version 0.1.0 everywhere | No CHANGELOG, no semantic versioning of the result contract. | Semver the app *and* the analysis specs. A result records the spec version it was produced with. |
+| Citation | `CITATION.cff` added; no paper yet. | Plan a **JOSS** paper once Phase 2 lands; it's how jamovi/JASP became citable "standards". |
+| Velocity risk | ~115k lines in ~2 months (first commit 2026-08-24). | Generated breadth outruns review. Every analysis needs an owner-reviewed validation fixture before it counts (§2.4). |
+| Accessibility / i18n | ~110 `aria-`/`role=` attributes across all components; no i18n framework. | WCAG 2.1 AA pass (keyboard-only dialogs, focus order, screen-reader table semantics, colour-blind-safe palettes). Add i18n (JASP ships ~20 languages, a big part of its adoption). |
+
+---
+
+## 8. Ecosystem & community (what turns a tool into a standard)
+
+- **Module/plugin system.** Declarative analysis manifest + R (or Python)
+  entrypoint + result contract. Publish an SDK and a "module library" index.
+  jamovi's library and JASP's modules are how they grew beyond core teams.
+- **Public validation dossier** (§2.4) per release.
+- **Documentation site** (user guide, per-analysis pages generated from the
+  catalog, worked examples with downloadable data, a "how this matches SPSS
+  output" page per analysis).
+- **Course kits** for instructors: the teaching features are the wedge. Shared
+  read-only project files with exercises, a "hide results until attempted" mode,
+  and an LMS export.
+- **Community channels**, a public issue tracker, a contribution guide, and
+  governance (who approves a new statistical method?).
+
+---
+
+## 9. Competitor comparison (where you stand today)
+
+Legend: ● strong · ◐ partial · ○ missing.
+
+| Capability | **Statistics Desktop** | SPSS | Minitab | jamovi | JASP |
+|---|---|---|---|---|---|
+| Install & run on Win/macOS/Linux | ○ (dev-only build, Windows R only) | ● | ◐ (Win; macOS recent) | ● | ● |
+| Price / licence | free / AGPL-3.0 | $$$ subscription | $$$ | free / AGPL | free / AGPL |
+| General linear model (factors × covariates, SS III, contrasts, EMMs) | ○ | ● | ● | ● | ● |
+| Logistic regression (multi-predictor, factors, blocks) | ○ (1 predictor) | ● | ● | ● | ● |
+| Mixed models | ◐ (R-backed) | ● | ◐ | ● (GAMLj) | ● |
+| SEM / CFA / IRT | ◐ (lavaan/mirt) | ◐ (AMOS separate) | ○ | ● (modules) | ● |
+| Bayesian counterparts | ◐ | ◐ | ○ | ◐ | ● |
+| Meta-analysis | ● | ◐ | ○ | ● (MAJOR) | ● |
+| Survival / clinical prediction | ● | ● | ◐ | ◐ | ◐ |
+| DOE / SPC / MSA | ◐ | ◐ | ● | ○ | ◐ |
+| Complex samples / weights | ○ | ● | ○ | ◐ | ○ |
+| Multiple imputation with pooling | ◐ (one analysis) | ● | ○ | ◐ | ○ |
+| User-missing values & value labels in analyses | ○ / ◐ | ● | ◐ | ● | ● |
+| Project file (data + results) | ○ | ● (.sav + .spv) | ● (.mpx) | ● (.omv) | ● (.jasp) |
+| Live-updating results | ○ (append-only) | ○ | ○ | ● | ● |
+| Syntax / reproducible code | ◐ (prep log, Python/R scripts) | ● (syntax) | ◐ (macros) | ● (R syntax mode) | ◐ (R export) |
+| Publication export (Word/APA/LaTeX) | ◐ (HTML; R tables to DOCX) | ● | ◐ | ◐ | ● |
+| Step-by-step derivations | ● | ○ | ◐ | ○ | ○ |
+| Summary-statistics input | ● | ○ | ◐ | ◐ | ◐ |
+| Teaching reference (catalog, glossary, finder) | ● | ○ | ◐ (Assistant) | ◐ | ● (Learn modules) |
+| Validity guardrails | ● | ○ | ● (Assistant) | ○ | ○ |
+| Plugin ecosystem | ○ | ◐ (extensions) | ○ | ● | ● |
+| Public validation evidence | ○ | ◐ (vendor) | ◐ (vendor) | ◐ (via R) | ◐ (via R) |
+| Localisation | ○ | ● | ● | ● | ● |
+
+**Reading this table:** today the app wins on the teaching and clinical axes and
+loses on the axes that decide whether someone *can* use it for research (install,
+core models, missing data, persistence, export). The roadmap fixes the losing
+axes without giving up the winning ones.
+
+---
+
+## 10. Roadmap
+
+Each phase has **exit criteria**. Don't start the next phase's features until
+they're met.
+
+### Phase 0: Make it safe and installable (2–4 weeks)
+- [x] Per-launch bearer token, strict CORS, Host check (§2.1). Lock down SQL and
+      filter expressions. *(`engine/security.py`, `engine/sql_guard.py`)*
+- [x] Keep SPSS user-missing definitions on import (§3.3).
+- [x] Surface the R→Python fallback with a warning; add the `provenance` block
+      to every result and to run history (§2.3). *(`engine/provenance.py`)*
+- [ ] Ship the engine with an embedded Python. *Done:* staging script
+      (`scripts/build_engine_bundle.ps1`) and launcher resolution. *Still to do:*
+      run it, install on a clean VM, add code signing (needs a certificate)
+      (§2.2).
+- [x] Add LICENSE (AGPL-3.0-or-later), THIRD_PARTY_NOTICES, CITATION.cff;
+      clean the repo (§7).
+- **Exit:** an outside tester installs from a single file and runs a t-test. A
+  malicious web page can't reach the engine (add an automated test for this).
+
+### Phase 1: Foundations for trust (6–10 weeks)
+- [ ] Persistent R worker pool + Arrow data hand-off; remove the global lock;
+      job queue with cancel (§6.1–6.2). Target: < 300 ms for a t-test on 10k rows.
+- [ ] Raw numeric table cells + render-time formatting + style presets (APA/AMA) (§4.2).
+- [ ] Project file `.sdproj` with autosave/recovery; persistent Output log;
+      re-run-on-open diff (§4.1).
+- [ ] CI on Win/macOS/Linux **with R**. Full suite green (§7).
+- [ ] Validation Dossier v1: NIST StRD (linear and nonlinear regression, ANOVA)
+      plus 30 textbook fixtures for the 30 most-used analyses (§2.4).
+- **Exit:** a thesis-length session can be saved, reopened a week later on
+  another machine, and reproduces identical numbers. The dossier is published.
+
+### Phase 2: The core model builder (8–12 weeks)
+- [ ] Model specification object + Linear Models / GLM / Mixed / Survival dialogs
+      with factors, interactions, contrasts, SS type, EMMs, post-hocs, blocks,
+      save-back (§3.1).
+- [ ] Compatibility mode (SPSS/R/Stata defaults) and convention footnotes (§3.2).
+- [ ] Missing-data policy per analysis, "N excluded" reporting, MI as a dataset
+      mode with automatic pooling (§3.3).
+- [ ] Split file / select cases / weights honoured by every analysis.
+- [ ] Runnable R syntax export for every analysis, verified in CI by executing the
+      exported code in vanilla R and comparing numbers (§4.3).
+- [ ] Alias or retire the narrow regression/ANOVA ids to builder presets.
+- **Exit:** Field's *Discovering Statistics* SPSS chapters (regression, logistic,
+  factorial ANOVA, ANCOVA, repeated measures, mixed) reproduce to the printed
+  decimal places.
+
+### Phase 3: Publication & data parity (6–8 weeks)
+- [ ] Full Output → DOCX (native tables)/PDF/LaTeX/Markdown export; rich clipboard;
+      vector figures with journal themes (§4.2).
+- [ ] Import: Stata, SAS (sas7bdat/xpt), RDS, Parquet, ODS, Excel sheet/range picker,
+      CSV locale dialog. Export: SAV/DTA/XLSX/Parquet (§5).
+- [ ] Compute/Recode expression language with function library; date types.
+- [ ] Complex-samples design declaration via `survey` (§3.4).
+- [ ] Custom Tables (banners, nesting, significance letters).
+- **Exit:** a typical clinical paper's Table 1, regression table and KM figure go
+  from raw `.sav` to a journal-ready Word document without leaving the app.
+
+### Phase 4: Ecosystem & reach (ongoing)
+- [ ] Declarative analysis manifests → public module SDK → module library (§6.3, §8).
+- [ ] Bayesian toggle on core analyses (JASP parity) (§3.4).
+- [ ] PROCESS-style mediation/moderation; reliability parity.
+- [ ] i18n (start with 3–5 languages), WCAG 2.1 AA.
+- [ ] Docs site, instructor course kits, JOSS paper.
+- [ ] Then, and only then: DOE/SPC/time-series depth from COMPETITIVE_AUDIT.
+
+---
+
+## 11. Strategic positioning
+
+Don't try to beat SPSS on everything. Win clearly on **one audience** first:
+
+> **"The transparent statistics workbench for clinical and health-science
+> researchers and their teachers: every number shows its derivation, its
+> software provenance and its validation evidence."**
+
+That combines the three things nobody else has together: step-by-step
+derivations, clinical/meta-analytic depth, and (once built) a public
+validation dossier with runnable R syntax. Measure success by **citations in
+published papers and adoption in courses**, not by the analysis count in the
+README. Consider removing the "345 analyses" headline: experienced users read it
+as a sign of shallow dialogs.
+
+---
+
+## Appendix A: Quick wins (≤ 1 day each)
+
+1. ~~Keep SPSS missing-value definitions on import~~ (done in Phase 0).
+2. Replace the sklearn logistic fallback with `statsmodels.Logit` (true MLE, profile CIs).
+3. Add an `SS type` option (II/III) to `two_way_anova`/`ancova` and footnote it.
+4. Print "N used / excluded (listwise)" in every result header.
+5. APA p-format (no leading zero) as an option in `format_p_value`.
+6. `git rm -r --cached .vs`, delete `engine/c['sub']`, add `.devdata*` cleanup.
+7. Add `LICENSE` and `CITATION.cff`.
+8. Persist the Output log to disk on every append (stopgap before `.sdproj`).
+9. Code-split the frontend by page (dynamic imports) to cut the 12 MB initial bundle.
+10. Excel import: sheet picker (`pd.read_excel(sheet_name=None)` → choose).
+
+## Appendix B: Evidence index
+
+| Claim | Location |
+|---|---|
+| Open CORS | `engine/main.py:55-60` |
+| Unused "dev" token | `desktop/src-tauri/src/lib.rs` (`spawn_engine`) |
+| Script execution endpoint | `engine/routers/scripts.py:107` |
+| Raw SQL filter | `engine/datasets.py` `transform()` → `WHERE {expr}` |
+| Python/R not bundled for release | `desktop/src-tauri/tauri.conf.json` `bundle.resources`; `lib.rs::engine_dir/python_exe` |
+| Silent fallback | `engine/r_migration.py::_wrap` |
+| sklearn logistic | `engine/tests/regression.py:307-316` |
+| Logistic = 1 predictor | `engine/analyzer.py` `"logistic_regression"` spec |
+| Numeric-only predictors | `engine/analyzer.py` `PREDICTORS_ROLE` |
+| Type II ANOVA only | `engine/r_scripts/classical.R:250,284`; `engine/tests/parametric.py:936` |
+| SPSS user-missing definitions dropped (fixed) | `engine/datasets.py::import_file` |
+| In-memory output log | `frontend/src/lib/stores.ts:28` |
+| Rscript per call | `engine/r_bridge.py::spawn_r` |
+| Global analysis lock | `engine/analyzer.py::analyze` (`_ANALYZE_LOCK`) |
+| 5M row cap | `engine/datasets.py:35` |
+| Circular golden tests | `engine/tests_auto/test_golden_batch1.py` |
+| CI skips R | `.github/workflows/*.yml` (`r-meta` job runs only `test_meta_bridge.py`) |

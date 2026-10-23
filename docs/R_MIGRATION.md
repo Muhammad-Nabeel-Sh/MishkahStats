@@ -24,8 +24,11 @@ Every migrated test:
   (`action`, `roles`, `multi`, `options`, `builder`).
 - **`engine/r_migration.py`** — `apply_all()` swaps each test's registry `run`
   for an R-backed one, wrapped with a fallback: if **R is unavailable _or the R
-  call fails for any reason_, the original Python runner is used**. A migration
-  can therefore never make a test worse than before. R availability is probed
+  call fails for any reason_, the original Python runner is used**. The fallback
+  is never silent: the result's `provenance.engine` says which side ran,
+  `provenance.fallback_reason` says why, and a fallback after an R *error* puts
+  a warning naming the R error at the top of the result (`engine/provenance.py`).
+  R availability is probed
   once and cached; the per-tier modules are auto-discovered (a missing module is
   skipped, so partial rollouts never break the app).
 - Wired in `analyzer._register_r_tests()` after the registry is built.

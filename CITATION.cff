@@ -1,0 +1,28 @@
+cff-version: 1.2.0
+message: >-
+  If you use Statistics Desktop in your research, please cite it as below,
+  and report the version and the per-result provenance (engine and package
+  versions) shown under each analysis.
+type: software
+title: "Statistics Desktop"
+abstract: >-
+  A cross-platform desktop statistics workbench (Data → Analyze → Output) with
+  a Python/DuckDB engine and a bundled, version-pinned R runtime. Every analysis
+  reports engine-authored step-by-step derivations, validity cautions and
+  software provenance; it covers general, clinical, survival, psychometric,
+  causal, Bayesian, quality/SPC and meta-analytic methods.
+authors:
+  - given-names: Muhammad
+    family-names: Nabeel
+repository-code: "https://github.com/Muhammad-Nabeel-Sh/StatisticsDesktop"
+license: AGPL-3.0-or-later
+version: 0.1.0
+keywords:
+  - statistics
+  - biostatistics
+  - data analysis
+  - meta-analysis
+  - R
+  - Python
+  - reproducibility
+  - statistics education

@@ -8,6 +8,7 @@
   import InlineText from "./InlineText.svelte";
   import StepByStepPanel from "./StepByStepPanel.svelte";
   import ValidityCautions from "./ValidityCautions.svelte";
+  import { provenanceLine } from "../provenance";
 
   let collapsed = $state<Record<string, boolean>>({});
 
@@ -148,6 +149,9 @@
         `<div class="head">${escapeHtml(entry.result.title)}</div>`,
         `<div class="muted">${escapeHtml(entry.datasetId)} · ${new Date(entry.ts).toLocaleString()}${entry.result.cached ? " · cached" : ""}</div>`
       );
+      if (entry.result.provenance) {
+        parts.push(`<div class="muted">${escapeHtml(provenanceLine(entry.result.provenance))}</div>`);
+      }
       for (const b of entry.result.blocks) {
         if (isCallout(b)) {
           parts.push(`<div class="sec ${calloutSec(b.type)}">${escapeHtml(b.content).replace(/\n/g, "<br>")}</div>`);
@@ -258,6 +262,15 @@
             {#if entry.result.steps?.length}
               <StepByStepPanel steps={entry.result.steps ?? null} />
             {/if}
+
+            {#if entry.result.provenance}
+              <div
+                class="provenance muted"
+                class:fallback={!!entry.result.provenance.fallback_reason}
+              >
+                {provenanceLine(entry.result.provenance)}
+              </div>
+            {/if}
           {/if}
           </div>
 
@@ -356,6 +369,16 @@
   .muted {
     color: var(--muted);
     font-size: 12px;
+  }
+
+  .provenance {
+    margin-top: 8px;
+    padding-top: 6px;
+    border-top: 1px solid var(--border);
+  }
+
+  .provenance.fallback {
+    color: var(--amber);
   }
 
   .small {

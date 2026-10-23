@@ -82,12 +82,45 @@ at a different DuckDB file / legacy datasets folder.
 
 ---
 
-## Option C — Production build
+## Option C — Production build (installer)
 
-```sh
-cd frontend && npm run build       # emits frontend/dist
-cd ../desktop && npm run tauri build
+A release installer must run on a machine with no Python or R. It ships three
+resource folders next to the app binary:
+
+| Resource | Contents | Staged by |
+|---|---|---|
+| `r/<platform>` | bundled R + pinned library | `scripts/build_r_bundle.ps1` → `engine/r/<platform>` |
+| `python/<platform>` | relocatable CPython ([python-build-standalone](https://github.com/astral-sh/python-build-standalone/releases)) with `engine/requirements.txt` installed | `scripts/build_engine_bundle.ps1` |
+| `engine` | engine sources and data (no `.venv`, tests, caches, local DuckDB files) | `scripts/build_engine_bundle.ps1` |
+
+```powershell
+# 1. R runtime (once per platform)
+./scripts/build_r_bundle.ps1 -RHome "C:\Program Files\R\R-4.6.1"
+
+# 2. Python + engine staging, then the installer (tauri build with the
+#    release resources overlay desktop/src-tauri/tauri.bundle.conf.json)
+./scripts/build_engine_bundle.ps1 `
+    -PythonUrl   <...-x86_64-pc-windows-msvc-install_only.tar.gz URL> `
+    -PythonSha256 <its published sha256>
 ```
+
+A full interpreter is shipped instead of a frozen executable because the script
+runner starts user code with `sys.executable`. At launch the shell
+(`lib.rs::engine_layout`) prefers `STATISTICS_ENGINE_DIR` / `STATISTICS_PYTHON`,
+then the packaged resources, then the dev tree (`engine/.venv`).
+
+Plain `npm run tauri build` (without the overlay) still works for local
+testing, but that build only runs on a machine that has this repository's
+`engine/.venv`.
+
+### Engine security
+
+The shell generates a random token per launch and passes it to the engine in
+`STATSDESKTOP_TOKEN`; every request must send `Authorization: Bearer <token>`.
+The engine also rejects foreign `Origin`s and non-loopback `Host` headers
+(`engine/security.py`). Running the engine by hand (`python main.py`) without a
+token is browser-dev mode: only the Vite origin `http://localhost:1420` is
+allowed. Add origins with `STATSDESKTOP_ALLOWED_ORIGINS` (comma-separated).
 
 ---
 
@@ -100,8 +133,9 @@ cd ../desktop && npm run tauri build
   `resources/r/<platform>` when present.
 - Meta-analysis, survival/prediction, and publication-table features call R via
   the engine; if R is missing they return HTTP 503 and the UI degrades. The 95
-  Python→R **standardized** tests instead fall back automatically to their
-  Python implementation.
+  Python→R **standardized** tests instead fall back to their Python
+  implementation. Every result's `provenance` records which engine ran, and a
+  fallback after an R *error* adds a visible warning to the result.
 
 ---
 
