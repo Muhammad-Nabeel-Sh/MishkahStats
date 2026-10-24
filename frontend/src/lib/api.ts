@@ -5,6 +5,7 @@ import type {
   FinderCatalog,
   FinderMatchResponse,
   Result,
+  RunEntry,
   SyntaxEntry,
   TestInfo,
   VariableInfo,
@@ -1547,4 +1548,57 @@ export interface Readiness {
 
 export function getReadiness(datasetId: string): Promise<Readiness> {
   return getJSON(`/api/datasets/${encodeURIComponent(datasetId)}/readiness`);
+}
+
+// ----------------------------------------------------------------------
+// output log (persisted) and project files (.sdproj)
+// ----------------------------------------------------------------------
+
+export function getOutputEntries(): Promise<{ entries: RunEntry[] }> {
+  return getJSON("/api/output");
+}
+
+export async function putOutputEntry(entry: RunEntry, position?: number): Promise<void> {
+  const res = await engineFetch(`${engineBase()}/api/output/${encodeURIComponent(entry.id)}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ entry, position }),
+  });
+  if (!res.ok) throw new Error(`PUT output failed (${res.status}): ${await errDetail(res)}`);
+}
+
+export async function deleteOutputEntry(id: string): Promise<void> {
+  const res = await engineFetch(`${engineBase()}/api/output/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
+  if (!res.ok) throw new Error(`DELETE output failed (${res.status}): ${await errDetail(res)}`);
+}
+
+export function orderOutputEntries(ids: string[]): Promise<{ ordered: number }> {
+  return postJSON("/api/output/order", { ids });
+}
+
+export interface ProjectImportResult {
+  datasets: Record<string, string>;
+  missing_builtin: string[];
+  entries: RunEntry[];
+  manifest: { created?: string; app_version?: string; git_sha?: string | null };
+}
+
+/** Download the current project (datasets used by the Output log + the log). */
+export async function exportProject(): Promise<{ blob: Blob; filename: string }> {
+  const res = await engineFetch(`${engineBase()}/api/project/export`);
+  if (!res.ok) throw new Error(`Saving the project failed (${res.status}): ${await errDetail(res)}`);
+  const disposition = res.headers.get("Content-Disposition") ?? "";
+  const filename = /filename="([^"]+)"/.exec(disposition)?.[1] ?? "analysis.sdproj";
+  return { blob: await res.blob(), filename };
+}
+
+/** Open a project file: registers its datasets and replaces the Output log. */
+export async function importProject(file: File): Promise<ProjectImportResult> {
+  const form = new FormData();
+  form.append("file", file);
+  const res = await engineFetch(`${engineBase()}/api/project/import`, { method: "POST", body: form });
+  if (!res.ok) throw new Error(await errDetail(res));
+  return res.json();
 }

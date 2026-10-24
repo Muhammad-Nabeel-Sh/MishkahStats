@@ -163,6 +163,9 @@ Fix: build a **Validation Dossier** (it's the single most important document for
   reputation. You can beat them by publishing the evidence.
 
 ### 2.5 Results and sessions don't persist
+*(Fixed in Phase 1: the Output log is saved in the engine and restored on
+start; `.sdproj` project files save and open datasets plus the log.)*
+
 Evidence: `frontend/src/lib/stores.ts`: `export const runs = writable<RunEntry[]>([])`.
 The Output log lives only in memory. The only export is `exportHtml()` in
 `OutputPage.svelte`. Run history (500-row cap) records parameters, not rendered
@@ -285,6 +288,10 @@ automatically pools any Model Builder fit.
 ## 4. Output, reporting and reproducibility
 
 ### 4.1 A project file format (P0/P1)
+*(v1 shipped in Phase 1: `engine/project.py`. Still to do from the design
+below: user notes, regenerating results from analysis specs, and the
+re-run-on-open diff.)*
+
 Define `.sdproj` (zip):
 ```
 manifest.json      app version, git sha, R/Python versions, package manifest hash
@@ -480,8 +487,10 @@ they're met.
       built library. (Provenance already reports the real library hash and the
       drift count.)
 - [ ] Raw numeric table cells + render-time formatting + style presets (APA/AMA) (§4.2).
-- [ ] Project file `.sdproj` with autosave/recovery; persistent Output log;
-      re-run-on-open diff (§4.1).
+- [x] Persistent Output log (saved in the engine, restored on start) and
+      `.sdproj` v1 (datasets with variable metadata and prep log + the Output
+      log; bundled datasets by reference) (§4.1). *Still to do:* re-run-on-open
+      diff, notes, autosave to a chosen project file.
 - [ ] CI on Win/macOS/Linux **with R**. Full suite green (§7).
 - [ ] Validation Dossier v1: NIST StRD (linear and nonlinear regression, ANOVA)
       plus 30 textbook fixtures for the 30 most-used analyses (§2.4).

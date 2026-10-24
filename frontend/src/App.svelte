@@ -3,6 +3,7 @@
   import { currentPage, dataFloatOpen } from "./lib/stores";
   import type { Page } from "./lib/stores";
   import { engineOnline, probeEngine, startHealthPolling } from "./lib/health";
+  import { startOutputSync } from "./lib/outputSync";
   import SplashScreen from "./lib/components/SplashScreen.svelte";
   import Logo from "./lib/components/Logo.svelte";
   import DataPage from "./lib/components/DataPage.svelte";
@@ -163,6 +164,11 @@
       const t = setTimeout(() => (splashMounted = false), 480);
       return () => clearTimeout(t);
     }
+  });
+
+  // Load the saved Output log once the engine answers, then keep it saved.
+  $effect(() => {
+    if ($engineOnline) startOutputSync();
   });
 
   onMount(() => {

@@ -128,7 +128,22 @@ entry, one `finder` mapping.
 - `prep_split_file` / `prep_weight` store metadata consumed by Explore/report
   tests (weighted means/percentages, per-group output).
 
-## 7. Scripting and automation
+## 7. Output log and project files
+
+- The Output page's `runs` store is mirrored to the engine's `output_log`
+  table (`frontend/src/lib/outputSync.ts` → `/api/output`): saved entries
+  load at start-up, then each add / edit / removal / reorder is sent as it
+  happens. Entries hold the full result contract, so they render without
+  re-running anything.
+- **Project files** (`.sdproj`, `engine/project.py`) are zip archives:
+  `manifest.json` (format version, app version, git SHA, Python packages, R
+  library), `datasets/<id>.parquet` plus `datasets/<id>.json` (variables,
+  value labels, user-missing codes, prep syntax log) and `output.json`.
+  Bundled datasets are stored by id only. Opening a project registers each
+  dataset under its own id when free (otherwise the next free name), remaps
+  the Output entries and replaces the Output log.
+
+## 8. Scripting and automation
 
 User code never runs in the FastAPI process.
 
@@ -152,7 +167,7 @@ User code never runs in the FastAPI process.
   stores the last output. Long runs share one semaphore
   (`engine/concurrency.py`).
 
-## 8. Verification
+## 9. Verification
 
 ```sh
 # Engine (R-backed tests run when the bundled runtime is present)

@@ -33,6 +33,7 @@ from routers import (
     health,
     jobs,
     meta,
+    output,
     r_compute,
     report,
     scripts,
@@ -81,6 +82,7 @@ def create_app(data_dir=None, legacy_dir=None, token: str | None = None) -> Fast
     app.include_router(graphs.router)
     app.include_router(epidemiology.router)
     app.include_router(meta.router)
+    app.include_router(output.router)
     app.include_router(r_compute.router)
     app.include_router(report.router)
     app.include_router(scripts.router)

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { currentPage, runs, addReportSection } from "../stores";
-  import { analyze } from "../api";
+  import { analyze, exportProject, importProject } from "../api";
+  import { adoptOutput, outputSyncError } from "../outputSync";
   import { plotlyPngCache } from "../plotlyCache";
   import type { Block, Column, RunEntry } from "../types";
   import { tableToSection } from "../tableUtils";
@@ -11,6 +12,76 @@
   import { provenanceLine } from "../provenance";
 
   let collapsed = $state<Record<string, boolean>>({});
+
+  // ── project files (.sdproj): datasets used by the log + the log itself ──
+  let projectBusy = $state(false);
+  let projectMessage = $state<{ kind: "ok" | "error"; text: string } | null>(null);
+  let projectInput = $state<HTMLInputElement | null>(null);
+  let confirmOpen = $state(false);
+  let confirmOpenTimer: ReturnType<typeof setTimeout> | null = null;
+
+  async function saveProject() {
+    projectBusy = true;
+    projectMessage = null;
+    try {
+      const { blob, filename } = await exportProject();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(url);
+      projectMessage = { kind: "ok", text: `Saved ${filename}.` };
+    } catch (e) {
+      projectMessage = { kind: "error", text: e instanceof Error ? e.message : String(e) };
+    } finally {
+      projectBusy = false;
+    }
+  }
+
+  // Opening replaces the Output log, so a non-empty log needs a second click.
+  function requestOpenProject() {
+    if ($runs.length > 0 && !confirmOpen) {
+      confirmOpen = true;
+      if (confirmOpenTimer) clearTimeout(confirmOpenTimer);
+      confirmOpenTimer = setTimeout(() => (confirmOpen = false), 5000);
+      return;
+    }
+    confirmOpen = false;
+    projectInput?.click();
+  }
+
+  async function openProject(event: Event) {
+    const input = event.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = "";
+    if (!file) return;
+    projectBusy = true;
+    projectMessage = null;
+    try {
+      const res = await importProject(file);
+      adoptOutput(res.entries);
+      const n = Object.keys(res.datasets).length;
+      const missing = res.missing_builtin.length
+        ? ` Missing bundled datasets: ${res.missing_builtin.join(", ")}.`
+        : "";
+      projectMessage = {
+        kind: res.missing_builtin.length ? "error" : "ok",
+        text: `Opened ${file.name}: ${res.entries.length} results, ${n} dataset${n === 1 ? "" : "s"}.${missing}`,
+      };
+    } catch (e) {
+      projectMessage = { kind: "error", text: e instanceof Error ? e.message : String(e) };
+    } finally {
+      projectBusy = false;
+    }
+  }
+
+  function entryTime(ts: number): string {
+    const d = new Date(ts);
+    return d.toDateString() === new Date().toDateString()
+      ? d.toLocaleTimeString()
+      : d.toLocaleString();
+  }
 
   // Two-step remove confirmation (second click within 5 s performs it).
   let confirmRemoveId = $state<string | null>(null);
@@ -201,6 +272,36 @@
 
 <h2>Output</h2>
 
+<div class="project-bar">
+  <button class="ghost small" onclick={saveProject} disabled={projectBusy || $runs.length === 0}>
+    Save project…
+  </button>
+  <button
+    class="ghost small {confirmOpen ? 'danger' : ''}"
+    onclick={requestOpenProject}
+    disabled={projectBusy}
+  >
+    {confirmOpen ? "Replace current output?" : "Open project…"}
+  </button>
+  <input
+    bind:this={projectInput}
+    type="file"
+    accept=".sdproj"
+    class="sr-only"
+    tabindex="-1"
+    onchange={openProject}
+  />
+  <span class="muted">
+    {#if $outputSyncError}
+      <span class="sync-error">Output not saved: {$outputSyncError}</span>
+    {:else if projectMessage}
+      <span class={projectMessage.kind === "error" ? "sync-error" : ""}>{projectMessage.text}</span>
+    {:else}
+      Results are saved automatically and kept between sessions.
+    {/if}
+  </span>
+</div>
+
 {#if $runs.length === 0}
   <div class="sec sec-blue">No results yet. Run an analysis from the Analyze tab.</div>
 {:else}
@@ -218,7 +319,7 @@
         >
           <span class="tree-title"><InlineText text={entry.result.title} /></span>
           <span class="muted">
-            {entry.datasetId} · {new Date(entry.ts).toLocaleTimeString()}
+            {entry.datasetId} · {entryTime(entry.ts)}
             {entry.result.cached ? " · cached" : ""}
           </span>
         </button>
@@ -369,6 +470,27 @@
   .muted {
     color: var(--muted);
     font-size: 12px;
+  }
+
+  .project-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin: -4px 0 14px;
+  }
+
+  .sync-error {
+    color: var(--amber);
+  }
+
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
   }
 
   .provenance {

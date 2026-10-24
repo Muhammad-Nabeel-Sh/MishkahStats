@@ -80,7 +80,7 @@ _NUMERIC_DUCK_TYPES = {
 # Internal bookkeeping tables that must never appear as user datasets.
 _META_TABLES = {
     "dataset_vars", "dataset_ops", "dataset_versions", "dataset_state", "run_history",
-    "pipelines", "schedules",
+    "pipelines", "schedules", "output_log",
 }
 
 # Functions DuckDB catalogs as 'aggregate' but that only make sense over a
@@ -346,6 +346,22 @@ class DatasetManager:
                 self.conn.execute("ALTER TABLE schedules ADD COLUMN last_result_json VARCHAR")
             except Exception:
                 pass
+        # The Output page's result log, persisted so it survives restarts.
+        # `result_json` is the full result contract; `position` is the order.
+        self.conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS output_log (
+                id VARCHAR PRIMARY KEY,
+                position BIGINT,
+                ts BIGINT,
+                title VARCHAR,
+                dataset_id VARCHAR,
+                test_id VARCHAR,
+                params_json VARCHAR,
+                result_json VARCHAR
+            )
+            """
+        )
         # Write the schema migrations into the database file now. DuckDB 1.5
         # cannot replay an ALTER TABLE ... ADD COLUMN on a table with a
         # `DEFAULT current_timestamp` column from the WAL ("GetDefaultDatabase
@@ -639,6 +655,29 @@ class DatasetManager:
         name = self._register_df(df, sanitize_table_name(str(base)) or "dataset")
         self._sync_var_metadata(name, extra)
         self._log_op(name, "script", f"* Script output: {name}")
+        self._bump_version(name)
+        return name
+
+    def register_project_dataset(self, df: pd.DataFrame, base: str,
+                                 extra: dict[str, dict] | None = None,
+                                 user_missing: dict[str, list[dict]] | None = None,
+                                 syntax: list[str] | None = None) -> str:
+        """Register a dataset read from a project file, with its metadata and log.
+
+        Uses ``base`` as the id when it is free, otherwise the next free name.
+        """
+        name = self._register_df(df, sanitize_table_name(str(base)) or "dataset")
+        self._sync_var_metadata(name, extra)
+        if user_missing:
+            self.conn.execute(
+                "INSERT INTO dataset_state (dataset_id, key, value) VALUES (?, 'user_missing', ?) "
+                "ON CONFLICT (dataset_id, key) DO UPDATE SET value = excluded.value",
+                [name, json.dumps(user_missing)],
+            )
+        for line in syntax or []:
+            self._log_op(name, "project", line)
+        self._log_op(name, "project", f"* Opened from project file as {name}.")
+        self._snapshot_original(name)
         self._bump_version(name)
         return name
 
@@ -2080,6 +2119,60 @@ class DatasetManager:
             steps = []
         return {"id": row[0], "name": row[1], "dataset_id": row[2],
                 "steps": steps, "updated_ts": str(row[4])}
+
+    # ------------------------------------------------------------------
+    # output log (the Output page; survives restarts)
+    # ------------------------------------------------------------------
+
+    def list_output(self) -> list[dict]:
+        rows = self.conn.execute(
+            "SELECT id, ts, title, dataset_id, test_id, params_json, result_json "
+            "FROM output_log ORDER BY position, ts"
+        ).fetchall()
+        out = []
+        for rid, ts, title, dataset_id, test_id, params_json, result_json in rows:
+            try:
+                result = json.loads(result_json or "{}")
+                params = json.loads(params_json or "{}")
+            except json.JSONDecodeError:
+                continue
+            out.append({"id": rid, "ts": ts, "title": title, "datasetId": dataset_id,
+                        "testId": test_id, "params": params, "result": result})
+        return out
+
+    def upsert_output(self, entry: dict, position: int | None = None) -> dict:
+        rid = str(entry.get("id") or "").strip()
+        if not rid:
+            raise ValueError("output entry needs an 'id'")
+        if position is None:
+            row = self.conn.execute(
+                "SELECT position FROM output_log WHERE id = ?", [rid]).fetchone()
+            position = row[0] if row else self.conn.execute(
+                "SELECT COALESCE(MAX(position), -1) + 1 FROM output_log").fetchone()[0]
+        self.conn.execute(
+            "INSERT OR REPLACE INTO output_log "
+            "(id, position, ts, title, dataset_id, test_id, params_json, result_json) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            [rid, int(position), int(entry.get("ts") or time.time() * 1000),
+             entry.get("title") or "", entry.get("datasetId"), entry.get("testId"),
+             json.dumps(entry.get("params") or {}, default=str),
+             json.dumps(entry.get("result") or {}, default=str)],
+        )
+        return {"id": rid, "position": int(position)}
+
+    def delete_output(self, entry_id: str) -> bool:
+        self.conn.execute("DELETE FROM output_log WHERE id = ?", [entry_id])
+        return True
+
+    def order_output(self, ids: list[str]) -> int:
+        for pos, rid in enumerate(ids):
+            self.conn.execute("UPDATE output_log SET position = ? WHERE id = ?", [pos, rid])
+        return len(ids)
+
+    def clear_output(self) -> int:
+        n = self.conn.execute("SELECT COUNT(*) FROM output_log").fetchone()[0]
+        self.conn.execute("DELETE FROM output_log")
+        return int(n)
 
     def delete_pipeline(self, pipeline_id: str) -> bool:
         self.conn.execute("DELETE FROM pipelines WHERE id = ?", [pipeline_id])

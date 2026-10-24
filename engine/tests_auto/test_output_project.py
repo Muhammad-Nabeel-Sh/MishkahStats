@@ -1,0 +1,95 @@
+"""Persistent Output log and .sdproj project files (routers/output.py, project.py)."""
+
+import io
+import json
+import zipfile
+
+import pandas as pd
+import pytest
+from fastapi.testclient import TestClient
+
+from main import create_app
+
+
+def _client(path):
+    return TestClient(create_app(data_dir=str(path)), base_url="http://127.0.0.1")
+
+
+def _entry(i, dataset_id, title="T"):
+    return {"id": f"e{i}", "ts": 1000 + i, "title": f"{title} {i}", "datasetId": dataset_id,
+            "testId": "one_sample_ttest", "params": {"dv": "x", "mu": 0},
+            "result": {"test_id": "one_sample_ttest", "title": "t", "dataset_id": dataset_id,
+                       "blocks": [{"type": "text", "content": f"result {i}"}]}}
+
+
+def test_output_log_crud_and_order_survive_restart(tmp_path):
+    with _client(tmp_path) as c:
+        for i in range(3):
+            assert c.put(f"/api/output/e{i}", json={"entry": _entry(i, "mtcars")}).status_code == 200
+        c.put("/api/output/e1", json={"entry": _entry(1, "mtcars", title="Edited")})
+        c.post("/api/output/order", json={"ids": ["e2", "e0", "e1"]})
+        c.delete("/api/output/e0")
+    with _client(tmp_path) as c:  # a new engine on the same store
+        entries = c.get("/api/output").json()["entries"]
+        assert [e["id"] for e in entries] == ["e2", "e1"]
+        assert entries[1]["title"] == "Edited 1"
+        assert entries[0]["result"]["blocks"][0]["content"] == "result 2"
+        assert c.post("/api/output/clear").json() == {"cleared": 2}
+        assert c.get("/api/output").json()["entries"] == []
+
+
+def test_project_round_trip_into_fresh_store(tmp_path):
+    src, dst = tmp_path / "src", tmp_path / "dst"
+    with _client(src) as c:
+        m = c.app.state.datasets
+        df = pd.DataFrame({"score": [1.0, None, 3.5], "grp": ["a", "b", "a"]})
+        did = m.register_dataframe(df, "trial", {"score": {"label": "Score", "measure": "scale"}})
+        m.update_variables(did, [{"name": "grp", "label": "Group", "measure": "nominal"}])
+        m._store_user_missing(did, {"score": [{"lo": 99.0, "hi": 99.0}]})
+        c.put("/api/output/a", json={"entry": _entry(1, did)})
+        c.put("/api/output/b", json={"entry": _entry(2, "mtcars")})  # bundled dataset
+        resp = c.get("/api/project/export")
+        assert resp.status_code == 200
+        assert resp.headers["content-disposition"].endswith('.sdproj"')
+        raw = resp.content
+
+    names = set(zipfile.ZipFile(io.BytesIO(raw)).namelist())
+    assert {"manifest.json", "output.json", f"datasets/{did}.parquet", f"datasets/{did}.json",
+            "datasets/mtcars.json"} <= names
+    assert "datasets/mtcars.parquet" not in names  # bundled: by reference only
+    manifest = json.loads(zipfile.ZipFile(io.BytesIO(raw)).read("manifest.json"))
+    assert manifest["format"] == "statistics-desktop-project" and manifest["output_entries"] == 2
+
+    with _client(dst) as c:
+        r = c.post("/api/project/import", files={"file": ("p.sdproj", raw, "application/zip")})
+        assert r.status_code == 200, r.text
+        body = r.json()
+        new_id = body["datasets"][did]
+        assert body["datasets"]["mtcars"] == "mtcars" and body["missing_builtin"] == []
+        m = c.app.state.datasets
+        data = m.get_df(new_id)
+        assert data["score"].tolist()[0] == 1.0 and pd.isna(data["score"].iloc[1])
+        meta = {v["name"]: v for v in m.meta(new_id)["variables"]}
+        assert meta["score"]["label"] == "Score" and meta["grp"]["label"] == "Group"
+        assert meta["score"]["user_missing"] == [{"lo": 99.0, "hi": 99.0}]
+        entries = c.get("/api/output").json()["entries"]
+        assert [e["id"] for e in entries] == ["a", "b"]
+        assert entries[0]["datasetId"] == new_id == entries[0]["result"]["dataset_id"]
+
+
+def test_import_into_store_with_same_dataset_id_gets_new_id(tmp_path):
+    with _client(tmp_path) as c:
+        m = c.app.state.datasets
+        did = m.register_dataframe(pd.DataFrame({"x": [1, 2]}), "dup")
+        c.put("/api/output/a", json={"entry": _entry(1, did)})
+        raw = c.get("/api/project/export").content
+        body = c.post("/api/project/import", files={"file": ("p.sdproj", raw)}).json()
+        assert body["datasets"][did] != did  # the existing dataset is left untouched
+        assert body["entries"][0]["datasetId"] == body["datasets"][did]
+
+
+@pytest.mark.parametrize("payload", [b"not a zip", b"PK\x05\x06" + b"\0" * 18])
+def test_import_rejects_non_projects(tmp_path, payload):
+    with _client(tmp_path) as c:
+        r = c.post("/api/project/import", files={"file": ("x.sdproj", payload)})
+        assert r.status_code == 400

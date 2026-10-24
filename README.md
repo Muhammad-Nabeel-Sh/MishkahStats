@@ -64,6 +64,8 @@ Navigation mirrors the app sidebar.
   engine-authored tables, charts, interpretation and a **step-by-step derivation**.
 - **Output** — scrollable log of results with typed blocks (tables, figures,
   callouts), validity cautions, step-by-step, PNG export, and a LaTeX zoom modal.
+  The log is saved automatically and survives restarts; **Save/Open project**
+  writes a `.sdproj` file with the datasets it uses and the full log.
 
 ### Calculators
 
@@ -202,7 +204,7 @@ cd frontend && npm run build
 
 The suite covers the result contract, registry specs, step-source coverage, R
 cross-validation per tier, preparation/reshape, scripting, pipelines, CLI and the
-API. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#8-verification).
+API. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#9-verification).
 
 ## Licence & citation
 
