@@ -71,8 +71,10 @@ def test_paired_ttest():
 def test_one_way_anova():
     res = one_way_anova(DF, "d", "val", "grp")
     f, p3 = sps.f_oneway(x, y)
-    assert_rounded(value_of(res, "ANOVA", "F"), f)
-    assert_p(value_of(res, "ANOVA", "p-value"), p3)
+    between = next(b for b in res["blocks"] if b.get("title") == "ANOVA")["data"][0]
+    assert between[0] == "Between groups"
+    assert np.isclose(between[4], f, rtol=1e-10)  # F, full precision
+    assert_p(between[5], p3)
 
 
 def test_mann_whitney():

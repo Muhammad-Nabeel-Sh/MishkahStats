@@ -9,6 +9,43 @@
 #     values flattened into params$data[[name]] (use .role_names / .frame_of)
 #   * option fields arrive as top-level params (use .num)
 
+# QR rank tolerance for lm(). R's default (1e-7) treats some estimable but
+# ill-conditioned designs as rank-deficient and silently drops a term: on the
+# NIST StRD "Filip" polynomial it drops x^10 and returns wrong coefficients.
+# 1e-10 fits Filip to ~7 significant digits; exact collinearity (duplicate or
+# linearly dependent columns) is still detected.
+.LM_TOL <- 1e-10
+
+# Terms lm() could not estimate (NA coefficients): exactly collinear predictors.
+.aliased_terms <- function(fit) {
+  b <- stats::coef(fit)
+  names(b)[is.na(b)]
+}
+
+# lm() on an equilibrated design: each predictor is divided by its largest
+# absolute value before the QR, then estimates and SEs are divided back.
+# t, p, fitted values, residuals and R² are unchanged; ill-conditioned designs
+# keep more digits (NIST StRD Wampler5: 5.5 -> 6.1 significant digits).
+.lm_scaled <- function(data, response, preds) {
+  scale <- vapply(preds, function(p) {
+    m <- max(abs(data[[p]]))
+    if (is.finite(m) && m > 0) m else 1
+  }, numeric(1))
+  for (p in preds) data[[p]] <- data[[p]] / scale[[p]]
+  fit <- stats::lm(stats::reformulate(".", response = response), data = data, tol = .LM_TOL)
+  list(fit = fit, scale = scale)
+}
+
+# Coefficient table of a .lm_scaled() fit, on the original predictor scale.
+.unscaled_coefs <- function(sf) {
+  cf <- summary(sf$fit)$coefficients
+  k <- match(gsub("`", "", rownames(cf)), names(sf$scale))
+  hit <- !is.na(k)
+  cf[hit, "Estimate"] <- cf[hit, "Estimate"] / sf$scale[k[hit]]
+  cf[hit, "Std. Error"] <- cf[hit, "Std. Error"] / sf$scale[k[hit]]
+  cf
+}
+
 .register_actions(list(
 
   # ── simple linear regression ───────────────────────────────────────────────
@@ -52,10 +89,12 @@
     d <- d[stats::complete.cases(d), , drop = FALSE]
     n <- nrow(d)
     if (n < length(preds) + 5) stop("need at least (predictors + 5) complete observations")
-    fit <- stats::lm(.y ~ ., data = d)
-    cf <- summary(fit)$coefficients
+    sf <- .lm_scaled(d, ".y", setdiff(names(d), ".y"))
+    fit <- sf$fit
+    cf <- .unscaled_coefs(sf)
     fs <- summary(fit)$fstatistic
     list(
+      aliased = .aliased_terms(fit),
       terms = rownames(cf),
       estimates = as.numeric(cf[, "Estimate"]),
       ses = as.numeric(cf[, "Std. Error"]),
@@ -91,8 +130,14 @@
     X <- vapply(seq_len(degree), function(k) d$x^k, numeric(n))
     dd <- data.frame(y = d$y, X)
     names(dd)[-1] <- paste0(".p", seq_len(degree))
-    fit <- stats::lm(y ~ ., data = dd)
-    cf <- summary(fit)$coefficients
+    sf <- .lm_scaled(dd, "y", setdiff(names(dd), "y"))
+    fit <- sf$fit
+    aliased <- .aliased_terms(fit)
+    if (length(aliased)) {
+      stop(sprintf("the degree-%d terms are collinear (%s cannot be estimated); use a lower degree",
+                   degree, paste(sub("^.p", "x^", aliased, fixed = FALSE), collapse = ", ")))
+    }
+    cf <- .unscaled_coefs(sf)
     ord <- c(paste0(".p", degree:1), "(Intercept)")
     fs <- summary(fit)$fstatistic
     ss_res <- sum(stats::residuals(fit)^2)

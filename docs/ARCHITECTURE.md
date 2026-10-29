@@ -180,3 +180,10 @@ cd frontend && npx vitest run && npm run check && npm run build
 
 Contract/schema tests (`test_result_contract.py`, `test_registry_specs.py`,
 `test_steps_source.py`) guard the invariants above.
+
+**Accuracy** is checked against external certified values, not against the
+libraries the engine calls: `engine/validation/strd.py` runs the 58 NIST
+Statistical Reference Datasets (`engine/validation/nist_strd/`) through the
+registry analyses and scores each certified value by its log relative error;
+`tests_auto/test_validation_strd.py` fails on any regression, and
+`scripts/generate_validation_dossier.py` writes [VALIDATION.md](VALIDATION.md).

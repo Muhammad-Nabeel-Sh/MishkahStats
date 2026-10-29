@@ -180,6 +180,36 @@ def error_result(test_id: str, message: str) -> dict[str, Any]:
     )
 
 
+def anova_table(ss_between, ss_within, df_between, df_within, f, p, eta2=None,
+                title: str = "ANOVA") -> dict[str, Any]:
+    """Standard one-way ANOVA table: Source, SS, df, MS, F, p (full-precision cells)."""
+    def num(x):
+        try:
+            return None if x is None else float(x)
+        except (TypeError, ValueError):
+            return None
+
+    ss_b, ss_w = num(ss_between), num(ss_within)
+    df_b, df_w = int(df_between), int(df_within)
+    ms_b = ss_b / df_b if ss_b is not None and df_b > 0 else None
+    ms_w = ss_w / df_w if ss_w is not None and df_w > 0 else None
+    ss_t = ss_b + ss_w if ss_b is not None and ss_w is not None else None
+    eta = num(eta2)
+    return table(
+        title,
+        [{"name": "Source", "type": "str"},
+         {"name": "Sum of Squares", "type": "float", "format": ".4f"},
+         {"name": "df", "type": "int"},
+         {"name": "Mean Square", "type": "float", "format": ".4f"},
+         {"name": "F", "type": "float", "format": ".4f"},
+         {"name": "p-value", "type": "str"}],
+        [["Between groups", ss_b, df_b, ms_b, num(f), format_p_value(num(p))],
+         ["Within groups", ss_w, df_w, ms_w, None, ""],
+         ["Total", ss_t, df_b + df_w, None, None, ""]],
+        footnote=f"η² = {eta:.3f} (SS between / SS total)." if eta is not None else None,
+    )
+
+
 def format_p_value(p: float) -> str:
     """Single shared p-value formatter (APA-style, thresholds suppress 0.000)."""
     import numpy as _np

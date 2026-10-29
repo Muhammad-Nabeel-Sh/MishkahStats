@@ -192,7 +192,12 @@
   # ── one-way ANOVA (Fisher) + Tukey HSD ─────────────────────────────────────
   anova_one_way = function(params) {
     d <- .classical_kgroups(params)
-    fit <- stats::aov(.y ~ .g, data = d$df)
+    # Sums of squares are shift-invariant; centring on the first observation
+    # (an exact subtraction for nearby values) avoids catastrophic cancellation
+    # when the data share many leading digits (NIST StRD SmLs07-09).
+    shifted <- d$df
+    shifted$.y <- shifted$.y - shifted$.y[[1]]
+    fit <- stats::aov(.y ~ .g, data = shifted)
     s <- summary(fit)[[1]]
     ss_b <- s[["Sum Sq"]][[1]]; ss_w <- s[["Sum Sq"]][[2]]
     df_b <- s[["Df"]][[1]]; df_w <- s[["Df"]][[2]]

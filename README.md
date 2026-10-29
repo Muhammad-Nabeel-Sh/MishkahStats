@@ -206,6 +206,10 @@ The suite covers the result contract, registry specs, step-source coverage, R
 cross-validation per tier, preparation/reshape, scripting, pipelines, CLI and the
 API. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#9-verification).
 
+**Accuracy:** [docs/VALIDATION.md](docs/VALIDATION.md) reports every certified
+value of the 58 NIST Statistical Reference Datasets as computed by the app's own
+analyses (regenerate with `scripts/generate_validation_dossier.py`).
+
 ## Licence & citation
 
 Statistics Desktop is free software under the

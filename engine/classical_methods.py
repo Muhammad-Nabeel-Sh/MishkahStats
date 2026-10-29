@@ -14,6 +14,7 @@ import numpy as np
 import plotly.graph_objects as go
 
 from results import (
+    anova_table,
     figure,
     format_p_value,
     group_color,
@@ -471,13 +472,9 @@ def _assemble_anova_one_way(r: dict[str, Any], params: dict[str, Any]) -> dict:
              {"name": "SE Mean", "type": "float", "format": ".3f"}],
             rows,
         ),
-        table(
-            "ANOVA",
-            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
-            [["F", _f(r.get("f"))], ["df between", str(r.get("df_b"))],
-             ["df within", str(r.get("df_w"))],
-             ["p-value", format_p_value(r.get("p_value"))],
-             ["Eta squared (η²)", _f(r.get("eta2"), 3)]],
+        anova_table(
+            r.get("ss_b"), r.get("ss_w"), r.get("df_b"), r.get("df_w"),
+            r.get("f"), r.get("p_value"), r.get("eta2"),
         ),
     ]
     p = r.get("p_value")

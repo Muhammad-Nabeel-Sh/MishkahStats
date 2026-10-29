@@ -163,6 +163,10 @@ def _assemble_multiple(r: dict[str, Any], params: dict[str, Any]) -> dict:
 
     rows = [[_label(terms[i]), estimates[i], ses[i], ts[i], format_p_value(ps[i])]
             for i in range(len(terms))]
+    # Exactly collinear predictors cannot be estimated; lm() drops them, so
+    # list them explicitly instead of letting them vanish from the table.
+    aliased = [str(a).strip("`") for a in (r.get("aliased") or [])]
+    rows += [[name, None, None, None, "not estimable"] for name in aliased]
 
     blocks: list[dict[str, Any]] = [
         table(
@@ -187,6 +191,12 @@ def _assemble_multiple(r: dict[str, Any], params: dict[str, Any]) -> dict:
             ],
         ),
     ]
+    if aliased:
+        blocks.insert(0, warning(
+            f"**{', '.join(aliased)} could not be estimated**: "
+            f"{'it is' if len(aliased) == 1 else 'they are'} an exact linear combination of "
+            "the other predictors, so the model was fitted without "
+            f"{'it' if len(aliased) == 1 else 'them'}. Remove the redundant predictor(s)."))
     f_p = r.get("f_p")
     if f_p is not None and f_p < alpha:
         blocks.append(success(f"Overall model is significant (p < {alpha})."))
@@ -208,8 +218,7 @@ def _assemble_multiple(r: dict[str, Any], params: dict[str, Any]) -> dict:
 
     intercept = estimates[0] if estimates else None
     eq_terms = " + ".join(
-        f"({_f(estimates[i + 1])}){p}" for i, p in enumerate(predictors)
-        if i + 1 < len(estimates)
+        f"({_f(estimates[i])}){str(terms[i]).strip('`')}" for i in range(1, len(terms))
     )
     steps = [
         step(1, "State the hypotheses",

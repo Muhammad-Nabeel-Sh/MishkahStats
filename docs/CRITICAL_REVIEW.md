@@ -142,6 +142,11 @@ Fix:
    drift. Python can stay the implementation for trivially-closed-form tests.
 
 ### 2.4 Validation is partly circular
+*(Addressed in Phase 1, first step: [VALIDATION.md](VALIDATION.md) checks 356
+certified values from the 58 NIST StRD datasets through the analyses users run;
+0 failures. Building it found and fixed three real accuracy bugs (below).
+Textbook and cross-package fixtures are still to do.)*
+
 Evidence: `tests_auto/test_golden_batch1.py` compares engine results with
 `scipy.stats`, while the engine itself calls SciPy. The migration tests compare
 R with scipy/statsmodels "loosely" for p-values. None of this checks against an
@@ -492,8 +497,17 @@ they're met.
       log; bundled datasets by reference) (§4.1). *Still to do:* re-run-on-open
       diff, notes, autosave to a chosen project file.
 - [ ] CI on Win/macOS/Linux **with R**. Full suite green (§7).
-- [ ] Validation Dossier v1: NIST StRD (linear and nonlinear regression, ANOVA)
-      plus 30 textbook fixtures for the 30 most-used analyses (§2.4).
+- [x] Validation Dossier v1: NIST StRD, all 58 datasets (linear and nonlinear
+      regression, ANOVA, univariate) → [VALIDATION.md](VALIDATION.md), 0 failures.
+      It found and fixed: `lm()` silently dropping a term on ill-conditioned
+      designs (Filip: every coefficient wrong, now 7.2 digits), catastrophic
+      cancellation in one-way ANOVA (SmLs09: F = 687 vs 2001, now at the
+      data's representation limit), and loose nonlinear-fit tolerances.
+      One-way ANOVA now shows a full SS/df/MS/F table.
+- [ ] Textbook / cross-package fixtures for the 30 most-used analyses (§2.4).
+- [ ] Coverage gaps the dossier exposes: regression through the origin,
+      arbitrary-formula nonlinear regression (24 of 27 NIST models), lag-1
+      autocorrelation in descriptives.
 - **Exit:** a thesis-length session can be saved, reopened a week later on
   another machine, and reproduces identical numbers. The dossier is published.
 
@@ -586,5 +600,5 @@ as a sign of shallow dialogs.
 | Rscript per call | `engine/r_bridge.py::spawn_r` |
 | Global analysis lock | `engine/analyzer.py::analyze` (`_ANALYZE_LOCK`) |
 | 5M row cap | `engine/datasets.py:35` |
-| Circular golden tests | `engine/tests_auto/test_golden_batch1.py` |
+| Circular golden tests (StRD dossier added) | `engine/tests_auto/test_golden_batch1.py`, `engine/validation/strd.py` |
 | CI skips R | `.github/workflows/*.yml` (`r-meta` job runs only `test_meta_bridge.py`) |

@@ -75,7 +75,9 @@ MODEL_LABELS = {
 
 
 def _fit(fn, x, y, p0, n_params):
-    popt, pcov = curve_fit(fn, x, y, p0=p0, maxfev=20000)
+    # Tight convergence tolerances: the defaults (1.5e-8) stop at ~8 significant
+    # digits on the NIST StRD problems; these reach ~10+ at negligible cost.
+    popt, pcov = curve_fit(fn, x, y, p0=p0, maxfev=20000, ftol=1e-14, xtol=1e-14, gtol=1e-14)
     resid = y - fn(x, *popt)
     ss_res = float((resid ** 2).sum())
     ss_tot = float(((y - y.mean()) ** 2).sum())

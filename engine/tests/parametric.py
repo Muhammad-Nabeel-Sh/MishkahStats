@@ -13,7 +13,7 @@ import plotly.express as px
 import plotly.graph_objects as go
 from scipy import stats as sps
 
-from results import figure, format_p_value, group_color, info, result, step, success, table, warning
+from results import anova_table, figure, format_p_value, group_color, info, result, step, success, table, warning
 
 
 def _ttest_stats(g1: np.ndarray, g2: np.ndarray, alpha: float, tails: str) -> dict:
@@ -456,9 +456,14 @@ def one_way_anova(df, dataset_id, dv, group, alpha: float = 0.05, **_):
     if len(groups) < 2:
         raise ValueError(f"Grouping variable '{group}' has fewer than 2 groups with data.")
 
-    f_stat, p = sps.f_oneway(*groups)
-    grand = np.concatenate(groups)
-    ss_between = sum(len(g) * (np.mean(g) - grand.mean()) ** 2 for g in groups)
+    # Centre on the first observation before summing squares: shift-invariant,
+    # and it avoids catastrophic cancellation when values share many leading
+    # digits (NIST StRD SmLs07-09).
+    origin = groups[0][0]
+    centred = [g - origin for g in groups]
+    f_stat, p = sps.f_oneway(*centred)
+    grand = np.concatenate(centred)
+    ss_between = sum(len(g) * (np.mean(g) - grand.mean()) ** 2 for g in centred)
     ss_total = ((grand - grand.mean()) ** 2).sum()
     eta2 = ss_between / ss_total if ss_total > 0 else np.nan
     df_between = len(groups) - 1
@@ -479,17 +484,8 @@ def one_way_anova(df, dataset_id, dv, group, alpha: float = 0.05, **_):
              {"name": "SE Mean", "type": "float", "format": ".3f"}],
             rows,
         ),
-        table(
-            "ANOVA",
-            [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
-            [
-                ["F", f"{f_stat:.4f}"],
-                ["df between", f"{df_between}"],
-                ["df within", f"{df_within}"],
-                ["p-value", format_p_value(p)],
-                ["Eta squared (η²)", f"{eta2:.3f}"],
-            ],
-        ),
+        anova_table(ss_between, ss_total - ss_between, df_between, df_within,
+                    f_stat, p, eta2),
     ]
     if p < alpha:
         blocks.append(success(f"Significant difference among groups (p < {alpha})."))
