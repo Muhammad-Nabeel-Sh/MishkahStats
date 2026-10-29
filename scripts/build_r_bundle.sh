@@ -2,22 +2,25 @@
 # Build the bundled R runtime for Statistics Desktop (macOS / Linux).
 #
 # Copies a local R installation into engine/r/<platform>/ and installs the
-# pinned packages from engine/r/manifest.json into its library/.
+# packages from engine/r/manifest.json into its library/ from the dated CRAN
+# snapshot in the manifest (scripts/install_r_packages.R). The build fails
+# unless the library matches engine/r/r-lock.json exactly; --write-lock
+# regenerates the lock instead (after changing the snapshot or package list).
 #
 # Usage:
 #   scripts/build_r_bundle.sh --r-home /Library/Frameworks/R.framework/Resources \
-#                             --platform macos-arm64
+#                             --platform macos-arm64 [--write-lock]
 set -euo pipefail
 
 R_HOME_SRC=""
 PLATFORM=""
-CRAN_REPO="https://cloud.r-project.org"
+MODE=""
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --r-home) R_HOME_SRC="$2"; shift 2 ;;
     --platform) PLATFORM="$2"; shift 2 ;;
-    --cran) CRAN_REPO="$2"; shift 2 ;;
+    --write-lock) MODE="write"; shift ;;
     *) echo "unknown argument: $1" >&2; exit 2 ;;
   esac
 done
@@ -34,6 +37,10 @@ fi
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TARGET="$REPO_ROOT/engine/r/$PLATFORM"
 MANIFEST="$REPO_ROOT/engine/r/manifest.json"
+LOCK="$REPO_ROOT/engine/r/r-lock.json"
+if [[ -z "$MODE" ]]; then
+  if [[ -f "$LOCK" ]]; then MODE="check"; else MODE="write"; fi
+fi
 
 if [[ -d "$TARGET" ]]; then rm -rf "$TARGET"; fi
 mkdir -p "$TARGET"
@@ -45,34 +52,16 @@ for d in doc tests html po; do
   [[ -d "$TARGET/$d" ]] && rm -rf "$TARGET/$d"
 done
 
-PKGS=$(python3 -c "import json;print(','.join('\"%s\"'%p['name'] for p in json.load(open('$MANIFEST'))['packages']))")
-LIB="$TARGET/library"
-RSCRIPT="$TARGET/bin/Rscript"
+echo "Installing packages from the CRAN snapshot ($MODE lock)..."
+"$TARGET/bin/Rscript" --vanilla "$REPO_ROOT/scripts/install_r_packages.R" \
+  "$MANIFEST" "$TARGET/library" "$MODE" "$LOCK"
 
-TMP_R="$(mktemp /tmp/statsdesktop_install_r_pkgs.XXXXXX.R)"
-cat > "$TMP_R" <<EOF
-.libPaths('$LIB')
-options(repos = c(CRAN = '$CRAN_REPO'), Ncpus = max(1L, parallel::detectCores() - 1L))
-need <- c($PKGS)
-missing <- need[!vapply(need, requireNamespace, logical(1), quietly = TRUE)]
-if (length(missing)) install.packages(missing, lib = .libPaths()[1])
-ok <- vapply(need, requireNamespace, logical(1), quietly = TRUE)
-if (!all(ok)) stop(paste('missing packages:', paste(need[!ok], collapse = ', ')))
-cat('R bundle ready\n')
-EOF
-
-echo "Installing pinned packages (this can take a while)..."
-"$RSCRIPT" --vanilla "$TMP_R"
-rm -f "$TMP_R"
+if [[ "$MODE" == "write" ]]; then
+  python3 "$REPO_ROOT/scripts/sync_r_manifest.py"
+fi
 
 BUILT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-python3 - "$MANIFEST" "$BUILT" <<'PY'
-import json, sys
-path, built = sys.argv[1], sys.argv[2]
-data = json.load(open(path))
-data["built"] = built
-json.dump(data, open(path, "w"), indent=2)
-PY
-printf 'built=%s\nplatform=%s\n' "$BUILT" "$PLATFORM" > "$TARGET/VERSION"
+read -r R_VERSION SNAPSHOT < <(python3 -c "import json,sys;l=json.load(open(sys.argv[1]));print(l['r_version'],l['snapshot'])" "$LOCK")
+printf 'built=%s\nplatform=%s\nr=%s\nsnapshot=%s\n' "$BUILT" "$PLATFORM" "$R_VERSION" "$SNAPSHOT" > "$TARGET/VERSION"
 
 echo "Done: $TARGET"

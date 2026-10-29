@@ -394,7 +394,7 @@ history.jsonl      prep log (already exists as SPSS-like syntax)
 
 | Issue | Evidence | Fix |
 |---|---|---|
-| CI doesn't exercise R | `.github/workflows` runs R only for `test_meta_bridge.py`. The other 95 migrations and 108 R-backed tests are skipped in CI because R isn't installed. | Build the pinned R library in CI (cache it), run the full suite on Windows, macOS and Linux. |
+| CI doesn't exercise R *(workflow rewritten, awaiting first run)* | `.github/workflows` ran R only for `test_meta_bridge.py`; the other 95 migrations and 108 R-backed tests were skipped in CI because R wasn't installed. | Build the pinned R library in CI (cache it), run the full suite on Windows, macOS and Linux. |
 | Slow local suite *(improved)* | A full `pytest engine/tests_auto` run with the bundled R took over 28 minutes; with the persistent R worker pool it takes ~10 minutes (1,055 tests: 973 passed, 82 intentionally skipped). | Persistent R workers (§6.1); mark R-heavy tests and run them in parallel (`pytest-xdist`); report `--durations`. |
 | Frontend barely tested | ~28.7k lines of Svelte/TS, 4 test files. | Component tests for `GenericDialog`, `BlockRenderer` and table export. Playwright E2E for import → analyze → export through the Tauri driver. |
 | ~~No licence~~ (fixed) | Now AGPL-3.0-or-later (`LICENSE`), with a generated `THIRD_PARTY_NOTICES.md`. | Keep the notices regenerated on every dependency change. Remove the transitive `@univerjs-pro/*` packages (commercial, no declared licence; installed but not bundled). |
@@ -485,18 +485,21 @@ they're met.
 - [x] Persistent R worker pool (§6.1): t-test on 10k rows ~0.14 s warm (target
       < 300 ms). *Still to do:* Arrow data hand-off, remove the global lock,
       job queue with cancel (§6.2).
-- [ ] **Real R package pinning.** `scripts/build_r_bundle.ps1` installs the
-      latest CRAN versions and ignores the manifest's versions: 41 of 122
-      "pinned" packages differ (e.g. metafor 5.2-1 installed vs 4.8-0 listed).
-      Install from a dated CRAN snapshot and regenerate the manifest from the
-      built library. (Provenance already reports the real library hash and the
-      drift count.)
+- [x] **Real R package pinning.** The bundle is now built from Posit Package
+      Manager's CRAN snapshot of 2026-10-27 (`manifest.json` → `cran_snapshot`)
+      by `scripts/install_r_packages.R`; `engine/r/r-lock.json` records all 447
+      packages exactly and builds fail on any difference. The rebuilt library
+      passes the full suite and gives an identical NIST dossier.
 - [ ] Raw numeric table cells + render-time formatting + style presets (APA/AMA) (§4.2).
 - [x] Persistent Output log (saved in the engine, restored on start) and
       `.sdproj` v1 (datasets with variable metadata and prep log + the Output
       log; bundled datasets by reference) (§4.1). *Still to do:* re-run-on-open
       diff, notes, autosave to a chosen project file.
-- [ ] CI on Win/macOS/Linux **with R**. Full suite green (§7).
+- [ ] CI on Win/macOS/Linux **with R**. Full suite green (§7). *Written*
+      (`.github/workflows/ci.yml`: installs the locked library from the
+      snapshot, verifies it against the lock, runs the whole suite and uploads
+      each platform's validation dossier). *Still to do:* first green run on
+      GitHub.
 - [x] Validation Dossier v1: NIST StRD, all 58 datasets (linear and nonlinear
       regression, ANOVA, univariate) → [VALIDATION.md](VALIDATION.md), 0 failures.
       It found and fixed: `lm()` silently dropping a term on ill-conditioned

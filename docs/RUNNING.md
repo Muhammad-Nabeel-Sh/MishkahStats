@@ -127,7 +127,17 @@ allowed. Add origins with `STATSDESKTOP_ALLOWED_ORIGINS` (comma-separated).
 ## R-backed features
 
 - Bundled runtime: `engine/r/win-x64/` (Windows), built with
-  `scripts/build_r_bundle.ps1 -RHome <R install>` (see `engine/r/manifest.json`).
+  `scripts/build_r_bundle.ps1 -RHome <R install>` (`build_r_bundle.sh` on
+  macOS/Linux).
+- **Locked library.** Packages are installed from the dated CRAN snapshot in
+  `engine/r/manifest.json` (`cran_snapshot`, served by Posit Package Manager
+  with binaries for every platform) by `scripts/install_r_packages.R`. The
+  exact result, every package and version, is `engine/r/r-lock.json`; a
+  bundle build (and CI) fails unless its library matches the lock. To move to
+  a newer snapshot: change the date, rebuild with `-WriteLock`
+  (`--write-lock`), which regenerates the lock and syncs the manifest
+  (`scripts/sync_r_manifest.py`), then rerun the tests and the validation
+  dossier.
 - Override the runtime location with `STATISTICS_R_HOME` if needed.
 - The Tauri launcher also sets `STATISTICS_R_HOME` from the packaged
   `resources/r/<platform>` when present.

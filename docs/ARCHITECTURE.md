@@ -97,7 +97,7 @@ User R scripts still run in their own one-shot process (cancelable, isolated).
 | Typed wrappers | `engine/r_modules/*.py` |
 | R-backed test adapter (`kind: "r"`) | `engine/r_runner.py` |
 | Tier result builders + `MIGRATIONS` | `engine/*_methods.py`, `engine/r_registry_extra.py` |
-| Pinned package manifest / bundle build | `engine/r/manifest.json`, `scripts/build_r_bundle.*` |
+| Package manifest, snapshot date, exact lock / bundle build | `engine/r/manifest.json`, `engine/r/r-lock.json`, `scripts/install_r_packages.R`, `scripts/build_r_bundle.*` |
 
 - The bundled runtime lives in `engine/r/<platform>/` (122 pinned packages,
   transitively ~477 library directories) and is found via `STATISTICS_R_HOME`

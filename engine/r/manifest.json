@@ -1,6 +1,11 @@
 {
   "schema": 1,
   "description": "Pinned R runtime + packages bundled with Statistics Desktop. Covers evidence synthesis, survival/clinical prediction, and later-phase domains. Build each platform bundle from this manifest via scripts/build_r_bundle.*. The engine locates Rscript through STATISTICS_R_HOME or this directory.",
+  "cran_snapshot": {
+    "date": "2026-10-27",
+    "url": "https://packagemanager.posit.co/cran/2026-10-27",
+    "notes": "Packages are installed from Posit Package Manager's snapshot of CRAN on this date (binaries on Windows, macOS and Ubuntu), so every platform resolves to the same versions. engine/r/r-lock.json records the exact result; scripts/install_r_packages.R installs and verifies it."
+  },
   "r": {
     "version": "4.6.1",
     "distribution": "portable",
@@ -9,22 +14,22 @@
   "packages": [
     {
       "name": "jsonlite",
-      "version": "1.8.9",
+      "version": "2.0.0",
       "role": "JSON I/O (required by the bridge)"
     },
     {
       "name": "metafor",
-      "version": "4.8-0",
+      "version": "5.2-1",
       "role": "core effect sizes + rma/rma.mv/rma.glmm"
     },
     {
       "name": "meta",
-      "version": "8.0-1",
+      "version": "8.5-0",
       "role": "metabin/metacont/metaprop/metarate/metainc, forest layouts"
     },
     {
       "name": "netmeta",
-      "version": "3.1-0",
+      "version": "3.7-0",
       "role": "frequentist network meta-analysis"
     },
     {
@@ -44,7 +49,7 @@
     },
     {
       "name": "clubSandwich",
-      "version": "0.6.1",
+      "version": "0.7.0",
       "role": "cluster-robust variance estimation"
     },
     {
@@ -54,12 +59,12 @@
     },
     {
       "name": "metadat",
-      "version": "1.2-0",
+      "version": "1.6-0",
       "role": "example meta-analysis datasets"
     },
     {
       "name": "sessioninfo",
-      "version": "1.2.2",
+      "version": "1.2.4",
       "role": "pinned provenance export"
     },
     {
@@ -79,7 +84,7 @@
     },
     {
       "name": "riskRegression",
-      "version": "2026.3.11",
+      "version": "2026.03.11",
       "role": "risk prediction, calibration, time-dependent AUC"
     },
     {
@@ -99,7 +104,7 @@
     },
     {
       "name": "glmnet",
-      "version": "5.0",
+      "version": "5.1",
       "role": "penalized (lasso/ridge) survival and regression"
     },
     {
@@ -114,102 +119,102 @@
     },
     {
       "name": "prodlim",
-      "version": "2026.3.11",
+      "version": "2026.03.11",
       "role": "product-limit / competing-risks support"
     },
     {
       "name": "gtsummary",
-      "version": "2.0.4",
+      "version": "2.6.1",
       "role": "publication tables (Table 1, regression, survival)"
     },
     {
       "name": "flextable",
-      "version": "0.9.9",
+      "version": "0.10.3",
       "role": "format tables for Word/PowerPoint export"
     },
     {
       "name": "officer",
-      "version": "0.7.1",
+      "version": "0.7.7",
       "role": "DOCX/PPTX generation"
     },
     {
       "name": "broom",
-      "version": "1.0.7",
+      "version": "1.0.13",
       "role": "tidy model output"
     },
     {
       "name": "broom.helpers",
-      "version": "1.21.0",
+      "version": "1.23.0",
       "role": "tidy model output helpers"
     },
     {
       "name": "gt",
-      "version": "1.0.0",
+      "version": "1.4.0",
       "role": "grammar-of-tables rendering"
     },
     {
       "name": "knitr",
-      "version": "1.50",
+      "version": "1.52",
       "role": "report rendering"
     },
     {
       "name": "rmarkdown",
-      "version": "2.30",
+      "version": "2.32",
       "role": "report rendering"
     },
     {
       "name": "patchwork",
-      "version": "1.3.0",
+      "version": "1.3.2",
       "role": "figure composition"
     },
     {
       "name": "ggpubr",
-      "version": "0.6.1",
+      "version": "1.0.0",
       "role": "publication-ready plots"
     },
     {
       "name": "lme4",
-      "version": "1.1-37",
+      "version": "2.1-0",
       "role": "linear and generalized linear mixed models (lmer/glmer)"
     },
     {
       "name": "nlme",
-      "version": "3.1-168",
+      "version": "3.1-171",
       "role": "nonlinear mixed models"
     },
     {
       "name": "glmmTMB",
-      "version": "1.1.11",
+      "version": "1.1.15.2",
       "role": "GLMM with negative binomial / zero-inflated families"
     },
     {
       "name": "geepack",
-      "version": "1.3-12",
+      "version": "1.3.13",
       "role": "generalized estimating equations (GEE)"
     },
     {
       "name": "ordinal",
-      "version": "2025.4-30",
+      "version": "2026.7-26",
       "role": "cumulative link (ordinal) mixed models"
     },
     {
       "name": "emmeans",
-      "version": "1.11.2-1",
+      "version": "2.0.4",
       "role": "estimated marginal means and model-based post-hoc"
     },
     {
       "name": "performance",
-      "version": "0.14.0",
+      "version": "0.19.0",
       "role": "mixed-model diagnostics and fit indices"
     },
     {
       "name": "DHARMa",
-      "version": "0.4.7",
+      "version": "0.5.0",
       "role": "simulated residual diagnostics for GLMMs"
     },
     {
       "name": "mice",
-      "version": "3.18.0",
+      "version": "3.19.0",
       "role": "multiple imputation by chained equations"
     },
     {
@@ -219,37 +224,37 @@
     },
     {
       "name": "broom.mixed",
-      "version": "0.2.9.6",
+      "version": "0.2.9.7",
       "role": "tidy mixed-model output"
     },
     {
       "name": "lmerTest",
-      "version": "3.1-3",
+      "version": "3.2-1",
       "role": "Satterthwaite / Kenward-Roger p-values for LMM"
     },
     {
       "name": "pbkrtest",
-      "version": "0.5.3",
+      "version": "0.5.5",
       "role": "Kenward-Roger approximation support"
     },
     {
       "name": "car",
-      "version": "3.1-3",
+      "version": "3.1-5",
       "role": "Type II/III tests of fixed effects"
     },
     {
       "name": "mmrm",
-      "version": "0.3.14",
+      "version": "0.3.19",
       "role": "mixed models for repeated measures (unstructured/AR1/CS)"
     },
     {
       "name": "marginaleffects",
-      "version": "0.25.0",
+      "version": "1.0.0",
       "role": "slopes, contrasts, and adjusted predictions"
     },
     {
       "name": "effectsize",
-      "version": "0.8.9",
+      "version": "1.0.3",
       "role": "standardized effect sizes"
     },
     {
@@ -264,27 +269,27 @@
     },
     {
       "name": "lavaan",
-      "version": "0.7.2",
+      "version": "0.7-3",
       "role": "confirmatory factor analysis and structural equation modeling"
     },
     {
       "name": "semTools",
-      "version": "0.5.9",
+      "version": "0.5-10",
       "role": "SEM reliability, measurement invariance, fit helpers"
     },
     {
       "name": "mirt",
-      "version": "1.47",
+      "version": "1.48",
       "role": "item response theory (Rasch/2PL/3PL/GRM)"
     },
     {
       "name": "ltm",
-      "version": "1.2.0",
+      "version": "1.2-0",
       "role": "latent trait models"
     },
     {
       "name": "eRm",
-      "version": "1.0.10",
+      "version": "1.0-10",
       "role": "extended Rasch models"
     },
     {
@@ -299,7 +304,7 @@
     },
     {
       "name": "GPArotation",
-      "version": "2026.8.2",
+      "version": "2026.8-2",
       "role": "factor rotation"
     },
     {
@@ -309,7 +314,7 @@
     },
     {
       "name": "MatchIt",
-      "version": "4.8-1",
+      "version": "4.8.1",
       "role": "propensity-score matching"
     },
     {
@@ -344,7 +349,7 @@
     },
     {
       "name": "estimatr",
-      "version": "2.0.0",
+      "version": "2.0.1",
       "role": "robust/clustered standard errors"
     },
     {
@@ -454,7 +459,7 @@
     },
     {
       "name": "trend",
-      "version": "1.1.9",
+      "version": "1.1.10",
       "role": "seasonal Mann-Kendall, Theil-Sen, Pettitt, Buishand, SNHT"
     },
     {

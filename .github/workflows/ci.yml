@@ -5,22 +5,99 @@ on:
     branches: [main]
   pull_request:
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   engine:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: engine
+    # The full engine suite, R-backed analyses and the NIST validation
+    # included, on every platform the app ships for. R packages come from the
+    # dated CRAN snapshot in engine/r/manifest.json and must match
+    # engine/r/r-lock.json exactly, so CI tests the library the app bundles.
+    name: engine (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest, macos-latest]
+    env:
+      R_LIBS: ${{ github.workspace }}/.rlib
+      R_LIBS_USER: ${{ github.workspace }}/.rlib
+      PYTHONIOENCODING: utf-8
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
           cache: pip
-      - name: Install dependencies
+          cache-dependency-path: |
+            engine/requirements.txt
+            engine/requirements-dev.txt
+
+      - name: Read the locked R version
+        id: lock
+        shell: bash
+        run: |
+          echo "r_version=$(python -c "import json;print(json.load(open('engine/r/r-lock.json'))['r_version'])")" >> "$GITHUB_OUTPUT"
+
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: ${{ steps.lock.outputs.r_version }}
+          use-public-rspm: false
+
+      - name: Cache the R library
+        uses: actions/cache@v4
+        with:
+          path: .rlib
+          key: rlib-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('engine/r/r-lock.json', 'engine/r/manifest.json') }}
+
+      - name: System libraries for the R packages (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        # pak goes into its own temporary library so the locked one stays exact.
+        run: |
+          cat > "$RUNNER_TEMP/sysreqs.R" <<'EOF'
+          lib <- file.path(Sys.getenv("RUNNER_TEMP"), "pak-lib")
+          dir.create(lib, showWarnings = FALSE)
+          install.packages("pak", lib = lib, repos = sprintf(
+            "https://r-lib.github.io/p/pak/stable/%s/%s/%s",
+            .Platform$pkgType, R.Version()$os, R.Version()$arch))
+          m <- paste(readLines("engine/r/manifest.json"), collapse = "\n")
+          need <- sub('.*"([^"]+)"$', "\\1",
+                      regmatches(m, gregexpr('"name"\\s*:\\s*"[^"]+"', m))[[1]])
+          library(pak, lib.loc = lib)
+          writeLines(pkg_sysreqs(need, sysreqs_platform = "ubuntu-24.04")$install_scripts, "sysreqs.sh")
+          EOF
+          R_LIBS= R_LIBS_USER= Rscript --vanilla "$RUNNER_TEMP/sysreqs.R"
+          sudo bash sysreqs.sh
+
+      - name: Install and verify the locked R packages
+        shell: bash
+        run: |
+          mkdir -p .rlib
+          Rscript --vanilla scripts/install_r_packages.R engine/r/manifest.json .rlib check engine/r/r-lock.json
+
+      - name: Install Python dependencies
+        working-directory: engine
         run: python -m pip install -r requirements.txt -r requirements-dev.txt
-      - name: Run test suite
-        run: python -m pytest
+
+      - name: Run the engine test suite
+        working-directory: engine
+        run: python -m pytest -q -p no:cacheprovider -rfE
+
+      - name: Generate the validation dossier
+        if: always()
+        run: python scripts/generate_validation_dossier.py
+
+      - name: Upload the validation dossier
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: validation-${{ matrix.os }}
+          path: docs/VALIDATION.md
 
   frontend:
     runs-on: ubuntu-latest
@@ -33,35 +110,10 @@ jobs:
         with:
           node-version: "20"
           cache: npm
+          cache-dependency-path: frontend/package-lock.json
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
       - name: Unit tests
         run: npm test
       - name: Production build
         run: npm run build
-
-  r-meta:
-    # Exercises the R bridge end-to-end. The default `engine` job skips the
-    # R-dependent test (no R installed); this job installs R + the pinned
-    # meta-analysis packages so the dispatcher scripts are actually executed.
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: engine
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-          cache: pip
-      - uses: r-lib/actions/setup-r@v2
-        with:
-          r-version: "4.4"
-          use-public-rspm: true
-      - name: Install Python dependencies
-        run: python -m pip install -r requirements.txt -r requirements-dev.txt
-      - name: Install R meta-analysis packages
-        run: |
-          Rscript -e 'install.packages(c("jsonlite", "metafor", "meta", "netmeta", "mada", "robvis", "clubSandwich", "estmeansd", "metadat"))'
-      - name: Run R-backed meta tests
-        run: python -m pytest tests_auto/test_meta_bridge.py -v
