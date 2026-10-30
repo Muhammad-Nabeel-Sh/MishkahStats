@@ -138,6 +138,10 @@ allowed. Add origins with `STATSDESKTOP_ALLOWED_ORIGINS` (comma-separated).
   (`--write-lock`), which regenerates the lock and syncs the manifest
   (`scripts/sync_r_manifest.py`), then rerun the tests and the validation
   dossier.
+- **macOS:** the Package Manager/CRAN binary of `gdtools` (used by `flextable`
+  for Word/PowerPoint tables) links against XQuartz's X11 libraries
+  (`/opt/X11/lib`). Install XQuartz (`brew install --cask xquartz`) to build or
+  run the macOS bundle; CI does the same.
 - Override the runtime location with `STATISTICS_R_HOME` if needed.
 - The Tauri launcher also sets `STATISTICS_R_HOME` from the packaged
   `resources/r/<platform>` when present.

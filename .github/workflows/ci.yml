@@ -78,6 +78,12 @@ jobs:
           R_LIBS="$RUNNER_TEMP/pak-lib" R_LIBS_USER="$RUNNER_TEMP/pak-lib" Rscript --vanilla "$RUNNER_TEMP/sysreqs.R"
           sudo bash sysreqs.sh
 
+      - name: XQuartz (macOS)
+        # gdtools (used by flextable for Word/PowerPoint tables) is built against
+        # XQuartz's X11 libraries on macOS and will not load without them.
+        if: runner.os == 'macOS'
+        run: brew install --cask xquartz
+
       - name: Install and verify the locked R packages
         shell: bash
         run: |

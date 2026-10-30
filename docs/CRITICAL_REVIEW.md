@@ -472,6 +472,10 @@ they're met.
 - [x] Keep SPSS user-missing definitions on import (§3.3).
 - [x] Surface the R→Python fallback with a warning; add the `provenance` block
       to every result and to run history (§2.3). *(`engine/provenance.py`)*
+- [ ] macOS bundle: `gdtools` (behind `flextable`, i.e. Word/PowerPoint table
+      export) needs XQuartz's X11 libraries at `/opt/X11/lib`. Ship them inside
+      the bundle (relink with `install_name_tool`) or have the installer require
+      XQuartz. Found by CI.
 - [ ] Ship the engine with an embedded Python. *Done:* staging script
       (`scripts/build_engine_bundle.ps1`) and launcher resolution. *Still to do:*
       run it, install on a clean VM, add code signing (needs a certificate)
