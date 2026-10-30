@@ -60,8 +60,7 @@ jobs:
         # pak goes into its own temporary library so the locked one stays exact.
         run: |
           cat > "$RUNNER_TEMP/sysreqs.R" <<'EOF'
-          lib <- file.path(Sys.getenv("RUNNER_TEMP"), "pak-lib")
-          dir.create(lib, showWarnings = FALSE)
+          lib <- Sys.getenv("R_LIBS")
           install.packages("pak", lib = lib, repos = sprintf(
             "https://r-lib.github.io/p/pak/stable/%s/%s/%s",
             .Platform$pkgType, R.Version()$os, R.Version()$arch))
@@ -71,7 +70,10 @@ jobs:
           library(pak, lib.loc = lib)
           writeLines(pkg_sysreqs(need, sysreqs_platform = "ubuntu-24.04")$install_scripts, "sysreqs.sh")
           EOF
-          R_LIBS= R_LIBS_USER= Rscript --vanilla "$RUNNER_TEMP/sysreqs.R"
+          # R_LIBS points at pak's own library for this call: pak runs its work in a
+          # child R process, which must find pak through the environment.
+          mkdir -p "$RUNNER_TEMP/pak-lib"
+          R_LIBS="$RUNNER_TEMP/pak-lib" R_LIBS_USER="$RUNNER_TEMP/pak-lib" Rscript --vanilla "$RUNNER_TEMP/sysreqs.R"
           sudo bash sysreqs.sh
 
       - name: Install and verify the locked R packages
@@ -85,15 +87,16 @@ jobs:
         run: python -m pip install -r requirements.txt -r requirements-dev.txt
 
       - name: Run the engine test suite
+        id: tests
         working-directory: engine
         run: python -m pytest -q -p no:cacheprovider -rfE
 
       - name: Generate the validation dossier
-        if: always()
+        if: always() && steps.tests.outcome != 'skipped'
         run: python scripts/generate_validation_dossier.py
 
       - name: Upload the validation dossier
-        if: always()
+        if: always() && steps.tests.outcome != 'skipped'
         uses: actions/upload-artifact@v4
         with:
           name: validation-${{ matrix.os }}

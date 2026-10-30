@@ -54,26 +54,66 @@ options(repos = c(CRAN = repo(snapshot)),
         install.packages.compile.from.source = "never")
 cat(sprintf("Installing %d packages from %s into %s\n", length(need), getOption("repos")[["CRAN"]], lib))
 
-# Resolve the full dependency tree from the snapshot and install whatever is
-# absent, so an interrupted earlier run (a dependency that failed to download)
-# is completed rather than skipped because its dependents are present.
-available <- utils::available.packages()
+# The dependency tree of the manifest's packages, resolved in the snapshot, is
+# what the app needs and what the lock records. Every package in it is brought
+# to the snapshot's version: missing ones are installed (which also completes
+# an earlier interrupted run), and ones at another version are reinstalled.
+# That includes R's recommended packages (MASS, Matrix, nlme, survival, ...),
+# whose versions otherwise depend on how R itself was installed.
+# Binaries on Windows and macOS; on Linux the package manager serves binaries
+# through the source URL. The index also merges CRAN's "<R version>/Recommended"
+# folder (MASS, Matrix, survival, ...), which holds sources only: point those
+# entries back at the main index, which has them as binaries too.
+pkg_type <- if (.Platform$pkgType == "source") "source" else .Platform$pkgType
+available <- utils::available.packages(type = pkg_type)
+available[, "Repository"] <- sub("/[0-9.]+/Recommended$", "", available[, "Repository"])
+base_pkgs <- rownames(utils::installed.packages(priority = "base"))
 tree <- unique(c(need, unlist(tools::package_dependencies(
   need, db = available, which = c("Depends", "Imports", "LinkingTo"), recursive = TRUE))))
-base_pkgs <- rownames(utils::installed.packages(priority = "base"))
-present <- rownames(utils::installed.packages(lib.loc = .libPaths()))
-missing <- setdiff(setdiff(tree, base_pkgs), present)
-if (length(missing)) install.packages(missing, lib = lib, dependencies = FALSE)
-ok <- vapply(need, requireNamespace, logical(1), quietly = TRUE)
-if (!all(ok)) stop(paste("packages failed to install:", paste(need[!ok], collapse = ", ")))
+tree <- sort(setdiff(tree, base_pkgs))
+unknown <- setdiff(tree, rownames(available))
+if (length(unknown)) stop(paste("not in the snapshot:", paste(unknown, collapse = ", ")))
 
-ip <- utils::installed.packages(lib.loc = .libPaths(), priority = NULL)
-ip <- ip[is.na(ip[, "Priority"]) | ip[, "Priority"] != "base", , drop = FALSE]
-# R's own message catalogues ship with R itself and vary by platform build.
-ip <- ip[ip[, "Package"] != "translations", , drop = FALSE]
-ip <- ip[!duplicated(ip[, "Package"]), , drop = FALSE]  # first hit wins, as for library()
-installed <- as.list(stats::setNames(ip[, "Version"], ip[, "Package"]))
-installed <- installed[order(names(installed))]
+installed_versions <- function() {
+  ip <- utils::installed.packages(lib.loc = .libPaths())
+  ip <- ip[!duplicated(ip[, "Package"]), , drop = FALSE]  # first hit wins, as for library()
+  stats::setNames(ip[, "Version"], ip[, "Package"])
+}
+stale_packages <- function() {
+  have <- installed_versions()
+  tree[is.na(have[tree]) | have[tree] != available[tree, "Version"]]
+}
+# A failed download is only a warning to install.packages(), and the package
+# manager occasionally redirects while it prepares a binary, so retry and then
+# insist that every package is at the snapshot's version.
+for (attempt in 1:3) {
+  stale <- stale_packages()
+  if (!length(stale)) break
+  if (attempt > 1) {
+    cat(sprintf("Retrying %d package(s): %s\n", length(stale), paste(stale, collapse = ", ")))
+    Sys.sleep(10)
+  }
+  install.packages(stale, lib = lib, dependencies = FALSE, type = pkg_type,
+                   available = available)
+}
+stale <- stale_packages()
+if (length(stale)) {
+  stop(paste("could not install the snapshot version of:", paste(stale, collapse = ", ")))
+}
+
+# Load every needed package and report why any of them fails.
+load_errors <- character(0)
+for (p in need) {
+  err <- tryCatch({ loadNamespace(p); NULL }, error = function(e) conditionMessage(e))
+  if (!is.null(err)) load_errors <- c(load_errors, sprintf("%s: %s", p, err))
+}
+if (length(load_errors)) {
+  stop(paste(c("packages failed to load:", load_errors), collapse = "\n  "))
+}
+
+have <- installed_versions()
+installed <- as.list(have[tree])
+names(installed) <- tree
 
 if (mode == "write") {
   lock <- list(r_version = as.character(getRversion()), snapshot = snapshot,

@@ -69,7 +69,7 @@
     },
     {
       "name": "survival",
-      "version": "3.8-6",
+      "version": "3.8-12",
       "role": "Cox PH, parametric survival, cox.zph"
     },
     {
