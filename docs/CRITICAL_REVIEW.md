@@ -394,7 +394,7 @@ history.jsonl      prep log (already exists as SPSS-like syntax)
 
 | Issue | Evidence | Fix |
 |---|---|---|
-| CI doesn't exercise R *(workflow rewritten, awaiting first run)* | `.github/workflows` ran R only for `test_meta_bridge.py`; the other 95 migrations and 108 R-backed tests were skipped in CI because R wasn't installed. | Build the pinned R library in CI (cache it), run the full suite on Windows, macOS and Linux. |
+| ~~CI doesn't exercise R~~ *(fixed: full suite green on Windows, macOS and Linux with locked R and Python)* | `.github/workflows` ran R only for `test_meta_bridge.py`; the other 95 migrations and 108 R-backed tests were skipped in CI because R wasn't installed. | Build the pinned R library in CI (cache it), run the full suite on Windows, macOS and Linux. |
 | Slow local suite *(improved)* | A full `pytest engine/tests_auto` run with the bundled R took over 28 minutes; with the persistent R worker pool it takes ~10 minutes (1,055 tests: 973 passed, 82 intentionally skipped). | Persistent R workers (§6.1); mark R-heavy tests and run them in parallel (`pytest-xdist`); report `--durations`. |
 | Frontend barely tested | ~28.7k lines of Svelte/TS, 4 test files. | Component tests for `GenericDialog`, `BlockRenderer` and table export. Playwright E2E for import → analyze → export through the Tauri driver. |
 | ~~No licence~~ (fixed) | Now AGPL-3.0-or-later (`LICENSE`), with a generated `THIRD_PARTY_NOTICES.md`. | Keep the notices regenerated on every dependency change. Remove the transitive `@univerjs-pro/*` packages (commercial, no declared licence; installed but not bundled). |
@@ -499,11 +499,18 @@ they're met.
       `.sdproj` v1 (datasets with variable metadata and prep log + the Output
       log; bundled datasets by reference) (§4.1). *Still to do:* re-run-on-open
       diff, notes, autosave to a chosen project file.
-- [ ] CI on Win/macOS/Linux **with R**. Full suite green (§7). *Written*
-      (`.github/workflows/ci.yml`: installs the locked library from the
-      snapshot, verifies it against the lock, runs the whole suite and uploads
-      each platform's validation dossier). *Still to do:* first green run on
-      GitHub.
+- [x] CI on Win/macOS/Linux **with R**. Full suite green (§7) on all three
+      (`.github/workflows/ci.yml`): installs the locked R library from the
+      snapshot and the locked Python packages (`engine/requirements.lock`,
+      Python 3.14), verifies the R library against the lock, runs the whole
+      suite and uploads each platform's validation dossier. Getting it green
+      fixed: unlocked Python packages (a newer DuckDB broke an API), R's
+      recommended packages varying with the R install, XQuartz on macOS, and
+      finite-difference derivatives in curve fitting (now exact Jacobians).
+      **Reproducibility measured:** CI's Windows run and a local Windows run
+      give all 356 NIST values bit-identical; Linux vs macOS agree on 217
+      exactly and the rest to their trailing digits (≥ 7 significant digits
+      even on Filip).
 - [x] Validation Dossier v1: NIST StRD, all 58 datasets (linear and nonlinear
       regression, ANOVA, univariate) → [VALIDATION.md](VALIDATION.md), 0 failures.
       It found and fixed: `lm()` silently dropping a term on ill-conditioned
