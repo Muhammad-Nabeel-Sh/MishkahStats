@@ -2561,7 +2561,7 @@ class DatasetManager:
                     raise ValueError(f"Bad sort spec: {sort}")
                 sql += f' ORDER BY "{col}" {direction.upper()}'
             sql += f" LIMIT {int(limit)} OFFSET {int(offset)}"
-            table = self.conn.execute(sql, params).fetch_arrow_table()
+            table = self.conn.execute(sql, params).to_arrow_table()
         sink = pa.BufferOutputStream()
         with pa.ipc.new_stream(sink, table.schema) as writer:
             writer.write_table(table)

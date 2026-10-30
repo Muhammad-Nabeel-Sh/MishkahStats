@@ -36,7 +36,7 @@ build steps and troubleshooting: [docs/RUNNING.md](docs/RUNNING.md).
 | Frontend | Svelte 5 (runes), TypeScript, Vite |
 | Charts | Plotly.js; KaTeX for math |
 | Grid / spreadsheet | Perspective (read-only view) + Univer (editing) |
-| Engine | Python 3.12, FastAPI, uvicorn |
+| Engine | Python 3.14 (exact versions in `engine/requirements.lock`), FastAPI, uvicorn |
 | Storage | DuckDB (embedded) |
 | Science | NumPy, SciPy, pandas, PyArrow, statsmodels, scikit-learn |
 | Files | CSV/Excel/SPSS/SAS/text import; CSV/Arrow export |

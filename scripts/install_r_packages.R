@@ -65,8 +65,23 @@ cat(sprintf("Installing %d packages from %s into %s\n", length(need), getOption(
 # folder (MASS, Matrix, survival, ...), which holds sources only: point those
 # entries back at the main index, which has them as binaries too.
 pkg_type <- if (.Platform$pkgType == "source") "source" else .Platform$pkgType
-available <- utils::available.packages(type = pkg_type)
-available[, "Repository"] <- sub("/[0-9.]+/Recommended$", "", available[, "Repository"])
+index <- function(type) {
+  a <- utils::available.packages(type = type)
+  a[, "Repository"] <- sub("/[0-9.]+/Recommended$", "", a[, "Repository"])
+  a
+}
+binary_index <- index(pkg_type)
+available <- binary_index
+# A package with no binary build in the snapshot for this platform (e.g. lordif
+# on macOS) is installed from source; the snapshot pins the same version.
+from_source <- character(0)
+if (pkg_type != "source") {
+  source_index <- index("source")
+  from_source <- setdiff(rownames(source_index), rownames(binary_index))
+  cols <- intersect(colnames(binary_index), colnames(source_index))
+  available <- rbind(binary_index[, cols, drop = FALSE],
+                     source_index[from_source, cols, drop = FALSE])
+}
 base_pkgs <- rownames(utils::installed.packages(priority = "base"))
 tree <- unique(c(need, unlist(tools::package_dependencies(
   need, db = available, which = c("Depends", "Imports", "LinkingTo"), recursive = TRUE))))
@@ -93,8 +108,18 @@ for (attempt in 1:3) {
     cat(sprintf("Retrying %d package(s): %s\n", length(stale), paste(stale, collapse = ", ")))
     Sys.sleep(10)
   }
-  install.packages(stale, lib = lib, dependencies = FALSE, type = pkg_type,
-                   available = available)
+  binaries <- setdiff(stale, from_source)
+  sources <- intersect(stale, from_source)
+  if (length(binaries)) {
+    install.packages(binaries, lib = lib, dependencies = FALSE, type = pkg_type,
+                     available = binary_index)
+  }
+  if (length(sources)) {  # after the binaries they may depend on
+    cat(sprintf("No %s build in the snapshot; installing from source: %s\n",
+                pkg_type, paste(sources, collapse = ", ")))
+    install.packages(sources, lib = lib, dependencies = FALSE, type = "source",
+                     available = source_index)
+  }
 }
 stale <- stale_packages()
 if (length(stale)) {

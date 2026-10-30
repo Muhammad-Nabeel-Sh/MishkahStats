@@ -20,7 +20,7 @@
 
 .PARAMETER PythonUrl
     URL of a python-build-standalone "install_only" archive for the target,
-    e.g. cpython-3.12.<n>+<date>-x86_64-pc-windows-msvc-install_only.tar.gz from
+    e.g. cpython-3.14.<n>+<date>-x86_64-pc-windows-msvc-install_only.tar.gz from
     https://github.com/astral-sh/python-build-standalone/releases
 
 .PARAMETER PythonSha256
@@ -76,7 +76,8 @@ Remove-Item -Recurse -Force $extract
 
 $py = if ($Platform -like "win-*") { Join-Path $pyTarget "python.exe" } else { Join-Path $pyTarget "bin/python3" }
 Write-Host "==> Installing engine requirements into $py"
-& $py -m pip install --no-cache-dir --no-warn-script-location -r (Join-Path $engineSrc "requirements.txt")
+& $py -m pip install --no-cache-dir --no-warn-script-location -r (Join-Path $engineSrc "requirements.txt") `
+    -c (Join-Path $engineSrc "requirements.lock")
 if ($LASTEXITCODE -ne 0) { throw "pip install failed" }
 
 # ── 2. Engine sources ─────────────────────────────────────────────────────

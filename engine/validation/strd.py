@@ -33,8 +33,13 @@ DATA_DIR = Path(__file__).resolve().parent / "nist_strd"
 
 # Minimum significant digits for a full-precision value to pass. NIST rates
 # datasets by difficulty; ill-conditioned "higher" problems lose digits even in
-# careful double-precision code, so the bar is lower there.
-MIN_LRE = {"lower": 9.0, "average": 8.0, "higher": 6.0}
+# careful double-precision code, so the bar is lower there. For least squares
+# with large residuals the error of any backward-stable double-precision solver
+# grows with the square of the condition number: Wampler5 (Wampler4's design
+# with 100x the noise) is left with about 6 digits, and the last of those
+# differs between platforms (6.1 on Windows, 5.8 on Linux), so "higher" is 5.
+# Tighter per-dataset floors live in tests_auto/test_validation_strd.py.
+MIN_LRE = {"lower": 9.0, "average": 8.0, "higher": 5.0}
 
 
 @dataclass

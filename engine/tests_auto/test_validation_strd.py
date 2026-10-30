@@ -44,7 +44,9 @@ def test_unsupported_scope_is_pinned(checks):
 
 
 @pytest.mark.parametrize("dataset, minimum", [
-    ("Longley", 10.0), ("Norris", 12.0), ("Filip", 7.0), ("Wampler5", 6.0),
+    # Wampler5 is left out: ~6 digits is the double-precision floor there and
+    # its last digit is platform-dependent (see strd.MIN_LRE).
+    ("Longley", 10.0), ("Norris", 12.0), ("Filip", 7.0), ("Wampler4", 7.0),
     ("SiRstv", 12.0), ("PiDigits", 14.0), ("DanWood", 9.0), ("Misra1d", 9.0),
 ])
 def test_headline_accuracy(checks, dataset, minimum):

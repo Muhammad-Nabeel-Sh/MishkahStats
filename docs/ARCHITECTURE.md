@@ -18,7 +18,7 @@ Tauri 2 shell (Rust)
 Frontend (Svelte 5 + TypeScript)
  └─ HTTP/JSON → FastAPI engine on localhost
 
-Engine (Python 3.12, FastAPI, uvicorn)
+Engine (Python 3.14, FastAPI, uvicorn)
  ├─ TEST_REGISTRY (345 analyses) → analyze()
  ├─ DuckDB dataset store (~/.statistics-desktop/datasets.duckdb)
  ├─ R bridge: pool of persistent Rscript workers (JSON lines)
