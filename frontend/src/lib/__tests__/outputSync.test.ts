@@ -7,9 +7,9 @@ import type { RunEntry } from "../types";
 
 const api = vi.hoisted(() => ({
   getOutputEntries: vi.fn(),
-  putOutputEntry: vi.fn(async () => {}),
-  deleteOutputEntry: vi.fn(async () => {}),
-  orderOutputEntries: vi.fn(async () => ({ ordered: 0 })),
+  putOutputEntry: vi.fn(async (_entry: RunEntry, _position?: number) => {}),
+  deleteOutputEntry: vi.fn(async (_id: string) => {}),
+  orderOutputEntries: vi.fn(async (_ids: string[]) => ({ ordered: 0 })),
 }));
 vi.mock("../api", () => api);
 

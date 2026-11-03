@@ -14,6 +14,7 @@ import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
 
+import cancellation
 from results import figure, info, result, step, success, table
 
 _SEED = 20261009
@@ -75,7 +76,7 @@ def passing_bablok(df, dataset_id, col1, col2, alpha: float = 0.05,
     rng = np.random.default_rng(_SEED)
     boot_s = np.empty(n_boot)
     boot_i = np.empty(n_boot)
-    for b in range(n_boot):
+    for b in cancellation.checked(range(n_boot)):
         idx = rng.integers(0, n, n)
         xb, yb = x[idx], y[idx]
         sb = _pb_slopes(xb, yb)
@@ -254,7 +255,7 @@ def lins_concordance(df, dataset_id, col1, col2, alpha: float = 0.05,
     rc, r, cb = _ccc(x, y)
     rng = np.random.default_rng(_SEED)
     boot = np.empty(n_boot)
-    for b in range(n_boot):
+    for b in cancellation.checked(range(n_boot)):
         idx = rng.integers(0, n, n)
         boot[b] = _ccc(x[idx], y[idx])[0]
     lo_p, hi_p = 100 * alpha / 2, 100 * (1 - alpha / 2)

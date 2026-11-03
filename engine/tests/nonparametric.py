@@ -10,6 +10,7 @@ import pandas as pd
 import plotly.graph_objects as go
 from scipy import stats as sps
 
+import cancellation
 from results import figure, format_p_value, info, result, step, success, table, warning
 
 
@@ -1280,7 +1281,7 @@ def permutation_test(df, dataset_id, dv, group, group1=None, group2=None,
 
     rng = np.random.RandomState(42)
     perm_stats = np.zeros(n_perm)
-    for i in range(n_perm):
+    for i in cancellation.checked(range(n_perm)):
         perm = rng.permutation(combined)
         perm_stats[i] = stat_fns[stat](perm[:n1], perm[n1:])
 

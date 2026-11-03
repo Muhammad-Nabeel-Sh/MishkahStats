@@ -19,6 +19,7 @@ import numpy as np
 from scipy import stats as sps
 import plotly.graph_objects as go
 
+import cancellation
 from results import figure, format_p_value, info, result, step, success, table, warning
 
 
@@ -262,7 +263,7 @@ def cucconi_test(df, dataset_id, dv, group, group1=None, group2=None,
     B = int(max(200, permutations))
     null = np.empty(B)
     perm = np.arange(N)
-    for i in range(B):
+    for i in cancellation.checked(range(B)):
         rng.shuffle(perm)
         null[i] = c_statistic(perm[:n])
     pval = (np.sum(null >= c_obs) + 1) / (B + 1)

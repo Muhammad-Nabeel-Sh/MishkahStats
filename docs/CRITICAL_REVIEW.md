@@ -366,9 +366,11 @@ history.jsonl      prep log (already exists as SPSS-like syntax)
    `Rscript` REPL reading framed JSON or Arrow from stdin). Preload `dispatch.R` and
    hot packages. Add a health-checked restart and per-call timeouts. jamovi
    uses persistent R engines for this reason.
-2. **Global analysis lock.** `analyzer.analyze` holds `_ANALYZE_LOCK` around
-   every call, and `DatasetManager` locks one DuckDB connection for every public
-   method. One slow MI or bootstrap blocks the whole UI.
+2. **Global analysis lock.** *(Fixed in Phase 1: analyses run concurrently on a
+   job queue with cancellation; data-preparation steps run exclusively. See
+   ARCHITECTURE §2.)* `analyzer.analyze` held `_ANALYZE_LOCK` around every call,
+   and `DatasetManager` locks one DuckDB connection for every public method. One
+   slow MI or bootstrap blocked the whole UI.
    **Fix:** read from cursor-per-request DuckDB connections or an immutable
    Parquet snapshot per dataset version. Run analyses in a job queue with N
    workers and cancellation. Keep writes on a single writer.
@@ -487,8 +489,14 @@ they're met.
 
 ### Phase 1: Foundations for trust (6–10 weeks)
 - [x] Persistent R worker pool (§6.1): t-test on 10k rows ~0.14 s warm (target
-      < 300 ms). *Still to do:* Arrow data hand-off, remove the global lock,
-      job queue with cancel (§6.2).
+      < 300 ms).
+- [x] Global analysis lock removed; job queue with cancel (§6.2). Analyses run
+      concurrently (data-preparation steps exclusively); jobs queue instead of
+      failing with "server busy"; Cancel kills a job's R process at once and
+      stops long Python loops at check points. The R timeout went from 60 s to
+      a 30-minute safety net, so long imputations/simulations are no longer
+      killed. *Still to do:* faster data hand-off to R than JSON for large
+      datasets (§6.1).
 - [x] **Real R package pinning.** The bundle is now built from Posit Package
       Manager's CRAN snapshot of 2026-10-27 (`manifest.json` → `cran_snapshot`)
       by `scripts/install_r_packages.R`; `engine/r/r-lock.json` records all 447

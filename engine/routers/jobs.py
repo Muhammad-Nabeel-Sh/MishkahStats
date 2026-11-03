@@ -1,16 +1,13 @@
-"""Jobs + analysis endpoints (audit S4/S6).
+"""Jobs + analysis endpoints.
 
-Analysis jobs run as FastAPI background tasks (not a hand-rolled thread pool).
-Concurrency is bounded to two in-flight analyses via a semaphore, and job
-records expire after a TTL so the in-memory store cannot grow unboundedly.
+Analyses submitted as jobs run on the engine's job queue (``job_queue.py``): a
+fixed pool of workers, jobs wait their turn instead of being rejected when it
+is busy, and any queued or running job can be cancelled.
 """
 
-import threading
-import time
-import uuid
+from fastapi import APIRouter, Depends, HTTPException
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
-
+import job_queue
 from analyzer import analyze
 from datasets import DatasetManager
 from routers.deps import get_datasets
@@ -19,115 +16,51 @@ from schemas import AnalyzeSpec
 
 router = APIRouter()
 
-_JOB_TTL_SECONDS = 600
-_MAX_JOBS = 200
-_MAX_IN_FLIGHT = 2
 
-_JOBS: dict[str, dict] = {}
-_slots = threading.Semaphore(_MAX_IN_FLIGHT)
-
-
-def _purge(now: float | None = None) -> None:
-    """Drop expired / over-capacity job records (best-effort, lock-free)."""
-    now = now or time.time()
-    for job_id in [
-        j
-        for j, r in _JOBS.items()
-        if r["status"] != "running" and now - r["created_at"] > _JOB_TTL_SECONDS
-    ]:
-        _JOBS.pop(job_id, None)
-    if len(_JOBS) > _MAX_JOBS:
-        finished = sorted(
-            (j for j, r in _JOBS.items() if r["status"] != "running"),
-            key=lambda j: _JOBS[j]["created_at"],
-        )
-        for job_id in finished[: len(_JOBS) - _MAX_JOBS]:
-            _JOBS.pop(job_id, None)
-
-
-def _run_job(job_id: str, spec: dict, datasets: DatasetManager) -> None:
-    """Run one analysis, guarded so at most ``_MAX_IN_FLIGHT`` run at once."""
-    if not _slots.acquire(blocking=False):
-        _JOBS[job_id] = {
-            "status": "error",
-            "result": None,
-            "error": "server busy — analysis queue full",
-            "created_at": _JOBS.get(job_id, {}).get("created_at", time.time()),
-        }
-        return
-    try:
-        try:
-            result = analyze(
-                spec.get("test_id"),
-                spec.get("dataset_id"),
-                spec.get("params") or {},
-                datasets,
-            )
-            _JOBS[job_id] = {
-                "status": "done",
-                "result": _sanitize_nan(result),
-                "error": None,
-                "created_at": _JOBS[job_id]["created_at"],
-            }
-        except Exception as exc:  # noqa: BLE001 — surface analysis failures to the client
-            _JOBS[job_id] = {
-                "status": "error",
-                "result": None,
-                "error": str(exc),
-                "created_at": _JOBS[job_id]["created_at"],
-            }
-    finally:
-        _slots.release()
-
-
-def _enqueue(spec: AnalyzeSpec, datasets: DatasetManager) -> dict:
-    job_id = str(uuid.uuid4())
-    _JOBS[job_id] = {
-        "status": "running",
-        "result": None,
-        "error": None,
-        "created_at": time.time(),
-    }
+def _submit(spec: AnalyzeSpec, datasets: DatasetManager) -> dict:
     payload = spec.model_dump(by_alias=True)
-    # The client's ``async`` flag no longer changes anything: analysis is
-    # always backgrounded and polled via GET /api/jobs/{id}.
-    return job_id, payload
+    test_id, dataset_id = payload.get("test_id"), payload.get("dataset_id")
+    params = payload.get("params") or {}
+    job_id = job_queue.manager().submit(
+        lambda: analyze(test_id, dataset_id, params, datasets),
+        {"test_id": test_id, "dataset_id": dataset_id},
+    )
+    return {"job_id": job_id}
+
+
+@router.get("/api/jobs")
+def jobs_active():
+    """Queued and running jobs, oldest first."""
+    return {"jobs": job_queue.manager().active()}
 
 
 @router.get("/api/jobs/{job_id}")
 def jobs_get(job_id: str):
-    _purge()
-    job = _JOBS.get(job_id)
+    job = job_queue.manager().get(job_id)
     if job is None:
         raise HTTPException(status_code=404, detail="Unknown job")
-    if job.get("result"):
-        job = {**job, "result": _sanitize_nan(job["result"])}
+    return job
+
+
+@router.post("/api/jobs/{job_id}/cancel")
+def jobs_cancel(job_id: str):
+    job = job_queue.manager().cancel(job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Unknown job")
     return job
 
 
 @router.post("/api/jobs")
-def jobs_create(
-    spec: AnalyzeSpec,
-    background_tasks: BackgroundTasks,
-    datasets: DatasetManager = Depends(get_datasets),
-):
+def jobs_create(spec: AnalyzeSpec, datasets: DatasetManager = Depends(get_datasets)):
     if not spec.test_id or not spec.dataset_id:
         raise HTTPException(status_code=400, detail="test_id and dataset_id are required")
-    job_id, payload = _enqueue(spec, datasets)
-    background_tasks.add_task(_run_job, job_id, payload, datasets)
-    return {"job_id": job_id}
+    return _submit(spec, datasets)
 
 
 @router.post("/api/analyze")
-def analyze_endpoint(
-    spec: AnalyzeSpec,
-    background_tasks: BackgroundTasks,
-    datasets: DatasetManager = Depends(get_datasets),
-):
+def analyze_endpoint(spec: AnalyzeSpec, datasets: DatasetManager = Depends(get_datasets)):
     if not spec.test_id or not spec.dataset_id:
         raise HTTPException(status_code=400, detail="test_id and dataset_id are required")
     if spec.async_:
-        job_id, payload = _enqueue(spec, datasets)
-        background_tasks.add_task(_run_job, job_id, payload, datasets)
-        return {"job_id": job_id}
+        return _submit(spec, datasets)
     return _sanitize_nan(analyze(spec.test_id, spec.dataset_id, spec.params or {}, datasets))

@@ -13,6 +13,7 @@ import pandas as pd
 from scipy import stats as sps
 import plotly.graph_objects as go
 
+import cancellation
 from results import figure, format_p_value, info, result, step, success, table, warning
 
 
@@ -183,7 +184,7 @@ def distance_correlation(df, dataset_id, x_col, y_col, permutations: int = 1000,
     rng = np.random.default_rng(seed)
     B = int(max(200, permutations))
     null = np.empty(B)
-    for i in range(B):
+    for i in cancellation.checked(range(B)):
         null[i] = _distance_corr(x, y[rng.permutation(n)])
     pval = (np.sum(null >= dcor) + 1) / (B + 1)
 

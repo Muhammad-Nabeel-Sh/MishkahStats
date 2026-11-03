@@ -40,12 +40,17 @@ import threading
 from pathlib import Path
 from typing import Any
 
+import cancellation
+
 ENGINE_DIR = Path(__file__).resolve().parent
 R_DIR = ENGINE_DIR / "r"
 R_SCRIPTS_DIR = ENGINE_DIR / "r_scripts"
 DISPATCH = R_SCRIPTS_DIR / "dispatch.R"
 WORKER = R_SCRIPTS_DIR / "worker.R"
-DEFAULT_TIMEOUT = 60.0
+# A safety net, not the way to stop a long analysis: jobs can be cancelled
+# (cancellation.py), so slow but legitimate R work such as multiple imputation
+# or simulation-based power is no longer killed after a minute.
+DEFAULT_TIMEOUT = float(os.environ.get("STATISTICS_R_TIMEOUT") or 1800.0)
 _HEALTH_TIMEOUT = 20.0
 
 # Sticky availability cache (see r_available): once R has answered, stay True.
@@ -303,6 +308,10 @@ class _RWorker:
             pass
         _kill(self.proc)
 
+    def kill(self):
+        """Terminate at once (a cancelled job); a busy R never reads stdin EOF."""
+        _kill(self.proc)
+
 
 class _RPool:
     """Up to ``size`` persistent workers, created on demand and reused.
@@ -329,7 +338,12 @@ class _RPool:
             if create:
                 self._count += 1
         if not create:
-            return self._idle.get()
+            # Wait for a free worker, but stop waiting if the job is cancelled.
+            while True:
+                try:
+                    return self._idle.get(timeout=0.25)
+                except queue.Empty:
+                    cancellation.check()
         try:
             worker = _RWorker()
         except Exception:
@@ -353,11 +367,15 @@ class _RPool:
             self._discard(worker)
 
     def run(self, action: str, params: dict[str, Any], timeout: float) -> dict[str, Any]:
+        cancellation.check()
         worker = self._acquire()
         try:
-            envelope = worker.request(action, params, timeout)
+            # Cancelling the job kills this worker at once, which ends the request.
+            with cancellation.on_cancel(worker.kill):
+                envelope = worker.request(action, params, timeout)
         except _WorkerDied:
             self._discard(worker)
+            cancellation.check()  # killed by a cancel: stop, do not retry
             return _run_once(action, params, timeout)
         except BaseException:
             self._release(worker)  # a timed-out worker is dead and gets discarded
@@ -425,14 +443,20 @@ atexit.register(shutdown_pool)
 
 def _run_once(action: str, params: dict[str, Any], timeout: float) -> dict[str, Any]:
     """One-shot ``Rscript dispatch.R`` call; returns the raw envelope."""
+    cancellation.check()
     proc, payload = spawn_r(action, params)
     try:
-        out, err = proc.communicate(input=payload, timeout=timeout)
+        with cancellation.on_cancel(lambda: _kill(proc)):
+            out, err = proc.communicate(input=payload, timeout=timeout)
     except subprocess.TimeoutExpired as exc:
         _kill(proc)
         raise RComputationError(
             f"R action '{action}' timed out after {timeout:g}s"
         ) from exc
+    except cancellation.JobCancelled:
+        _kill(proc)
+        raise
+    cancellation.check()  # the process was killed by a cancel
     return parse_envelope(out, err, action, proc.returncode, check=False)
 
 

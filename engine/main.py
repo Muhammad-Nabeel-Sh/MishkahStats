@@ -18,6 +18,7 @@ import uvicorn
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+import job_queue
 import r_bridge
 from datasets import DatasetManager
 from routers.deps import install_exception_handlers
@@ -54,6 +55,7 @@ def create_app(data_dir=None, legacy_dir=None, token: str | None = None) -> Fast
         # analysis does not pay the start-up cost.
         r_bridge.warm_pool()
         yield
+        job_queue.shutdown()  # cancels queued/running jobs, kills their R work
         r_bridge.shutdown_pool()
         app.state.scheduler.stop()
         app.state.datasets.conn.close()

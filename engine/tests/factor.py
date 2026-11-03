@@ -17,6 +17,7 @@ import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 from scipy import stats as sp_stats
 
+import cancellation
 from results import (
     figure,
     info,
@@ -108,7 +109,7 @@ def _parallel_analysis(corr_matrix, n, n_sim=100, seed=42):
     rng = np.random.default_rng(seed)
     obs_eigenvalues = np.linalg.eigh(corr_matrix)[0][::-1]
     sim_eigenvalues = np.zeros((n_sim, p))
-    for i in range(n_sim):
+    for i in cancellation.checked(range(n_sim)):
         sim_data = rng.normal(0, 1, size=(n, p))
         sim_corr = np.corrcoef(sim_data, rowvar=False)
         sim_eigenvalues[i] = np.linalg.eigh(sim_corr)[0][::-1]

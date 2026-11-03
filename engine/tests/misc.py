@@ -12,6 +12,7 @@ import plotly.express as px
 import plotly.graph_objects as go
 from scipy import stats as sps
 
+import cancellation
 from results import figure, format_p_value, group_colors, info, result, step, success, table, warning
 
 
@@ -943,7 +944,7 @@ def bootstrap_ci(df, dataset_id, variables, estimator: str = "mean",
     for col in variables:
         x = sub[col].to_numpy(dtype=float)
         boot_stats = np.array([est_fn(rng.choice(x, size=len(x), replace=True))
-                               for _ in range(n_boot)])
+                               for _ in cancellation.checked(range(n_boot))])
         point_est = est_fn(x)
         ci_low = float(np.percentile(boot_stats, 100 * alpha / 2))
         ci_high = float(np.percentile(boot_stats, 100 * (1 - alpha / 2)))
@@ -971,7 +972,7 @@ def bootstrap_ci(df, dataset_id, variables, estimator: str = "mean",
             x = sub[col].to_numpy(dtype=float)
             rng2 = np.random.RandomState(42)
             boot_stats = np.array([est_fn(rng2.choice(x, size=len(x), replace=True))
-                                   for _ in range(n_boot)])
+                                   for _ in cancellation.checked(range(n_boot))])
             fig.add_trace(go.Box(y=boot_stats, name=col, boxpoints=False))
         fig.update_layout(template="plotly_dark", height=350,
                           title=f"Bootstrap distributions ({estimator})")

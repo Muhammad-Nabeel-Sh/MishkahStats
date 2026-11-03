@@ -326,9 +326,16 @@ export async function removeColumns(datasetId: string, columns: string[]): Promi
 }
 
 export interface JobInfo {
-  status: "running" | "done" | "error";
+  /** "queued" while the engine's job workers are all busy; "cancelling" while
+   *  a cancelled job is still stopping. */
+  status: "queued" | "running" | "cancelling" | "done" | "error" | "cancelled";
   result?: Result | null;
   error?: string | null;
+}
+
+/** Cancel a queued or running analysis job (kills its R work if any). */
+export function cancelJob(jobId: string): Promise<JobInfo> {
+  return postJSON(`/api/jobs/${encodeURIComponent(jobId)}/cancel`, {});
 }
 
 export async function submitJob(spec: {

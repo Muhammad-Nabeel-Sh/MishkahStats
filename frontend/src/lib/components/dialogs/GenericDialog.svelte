@@ -1,5 +1,6 @@
 <script lang="ts">
   import {
+    cancelJob,
     getJob,
     getLevels,
     getMeta,
@@ -42,6 +43,10 @@
   let elapsed = $state(0);
   let elapsedTimer: ReturnType<typeof setInterval> | null = null;
   let cancelled = $state(false);
+  // The engine runs analyses on a job queue: "queued" while all its workers
+  // are busy. jobId lets Cancel stop the job in the engine, not just here.
+  let queued = $state(false);
+  let jobId: string | null = null;
   let summaryRunning = $state(false);
   let varSearch = $state<Record<string, string>>({});
 
@@ -342,8 +347,6 @@
     elapsed = 0;
     error = "";
     elapsedTimer = setInterval(() => (elapsed += 1), 1000);
-    const startedAt = Date.now();
-    const TIMEOUT_MS = 120_000;
     try {
       const clean = collectParams();
       const { job_id } = await submitJob({
@@ -351,24 +354,21 @@
         dataset_id: datasetId,
         params: clean,
       });
+      jobId = job_id;
+      if (cancelled) cancelJob(job_id).catch(() => {}); // Cancel pressed while submitting
       let result;
+      // No client-side time limit: long analyses (multiple imputation,
+      // simulation-based power) are legitimate, and Cancel stops the job.
       for (;;) {
-        if (cancelled) {
-          // User cancelled: stop polling, stay on the dialog.
-          return;
-        }
-        if (Date.now() - startedAt > TIMEOUT_MS) {
-          throw new Error(
-            `Analysis timed out after ${Math.floor(TIMEOUT_MS / 1000)} s. ` +
-              "The job may still be running in the engine — check the engine log.",
-          );
-        }
+        if (cancelled) return; // stay on the dialog
         await new Promise((r) => setTimeout(r, 500));
         const job = await getJob(job_id);
+        queued = job.status === "queued";
         if (job.status === "done") {
           result = job.result!;
           break;
         }
+        if (job.status === "cancelled") return;
         if (job.status === "error") {
           throw new Error(job.error ?? "Analysis failed.");
         }
@@ -403,11 +403,15 @@
       elapsedTimer = null;
       running = false;
       cancelled = false;
+      queued = false;
+      jobId = null;
     }
   }
 
   function cancelRun() {
     cancelled = true;
+    // Stop the job in the engine too (kills its R work); the dialog stays open.
+    if (jobId) cancelJob(jobId).catch(() => {});
   }
 
   // MedCalc-style summary run: the engine computes the step-by-step derivation
@@ -707,9 +711,11 @@
       </p>
       <button onclick={run} disabled={running || !canRun()}>
         {running
-          ? elapsed < 2
-            ? "Applying…"
-            : `Applying… ${elapsed}s`
+          ? queued
+            ? "Queued…"
+            : elapsed < 2
+              ? "Applying…"
+              : `Applying… ${elapsed}s`
           : "Apply to dataset"}
       </button>
     {:else}
@@ -720,9 +726,11 @@
       {:else}
         <button onclick={run} disabled={running || !canRun()}>
           {running
-            ? elapsed < 2
-              ? "Running…"
-              : `Running… ${elapsed}s`
+            ? queued
+              ? "Queued…"
+              : elapsed < 2
+                ? "Running…"
+                : `Running… ${elapsed}s`
             : "Run analysis"}
         </button>
         {#if running}

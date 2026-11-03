@@ -143,6 +143,9 @@ allowed. Add origins with `STATSDESKTOP_ALLOWED_ORIGINS` (comma-separated).
   (`/opt/X11/lib`). Install XQuartz (`brew install --cask xquartz`) to build or
   run the macOS bundle; CI does the same.
 - Override the runtime location with `STATISTICS_R_HOME` if needed.
+- Analyses run on a job queue with `STATISTICS_JOB_WORKERS` workers (default
+  `min(4, CPUs)`) and can be cancelled from the analysis dialog. R calls stop
+  after `STATISTICS_R_TIMEOUT` seconds (default 1800) as a safety net only.
 - The Tauri launcher also sets `STATISTICS_R_HOME` from the packaged
   `resources/r/<platform>` when present.
 - Meta-analysis, survival/prediction, and publication-table features call R via

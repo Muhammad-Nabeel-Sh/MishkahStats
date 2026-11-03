@@ -259,10 +259,16 @@ for (.domain_file in .domain_files()) {
 
 # ── dispatch ────────────────────────────────────────────────────────────────
 
-.builtin_action <- function(action) {
+.builtin_action <- function(action, params = list()) {
   switch(
     action,
     ping = list(pong = TRUE, r = as.character(getRversion())),
+    # Diagnostics: a computation of known length (capped at 60 s), used by the
+    # tests that cancel a running job.
+    sleep = {
+      Sys.sleep(min(max(.num(params$seconds, 1), 0), 60))
+      list(slept = TRUE)
+    },
     version = list(version = as.character(getRversion())),
     session = list(
       r_version = as.character(getRversion()),
@@ -276,7 +282,7 @@ for (.domain_file in .domain_files()) {
 }
 
 .handler <- function(action, params) {
-  builtin <- .builtin_action(action)
+  builtin <- .builtin_action(action, params)
   if (!is.null(builtin)) return(builtin)
   if (!exists(action, envir = R_ACTIONS, inherits = FALSE)) {
     return(list(.error = sprintf(

@@ -11,9 +11,11 @@ import threading
 from collections import OrderedDict
 
 from results import error_result
+import cancellation
 import guardrails
 import provenance
 import grouping
+from concurrency import DATA_RW
 from tests.agreement import (
     bland_altman,
     cohens_kappa,
@@ -283,7 +285,7 @@ from tests.tabulation import (
     tab_multiple_testing,
 )
 
-_ANALYZE_LOCK = threading.Lock()
+_CACHE_LOCK = threading.Lock()  # guards _RESULT_CACHE (analyses run concurrently)
 
 ALPHA_OPT = {
     "name": "alpha", "label": "Alpha", "kind": "number",
@@ -4608,10 +4610,21 @@ def analyze(test_id: str, dataset_id: str, params: dict, datasets) -> dict:
     if entry is None:
         return error_result(test_id, f"Unknown test id: {test_id}")
 
-    # Serialize all analyze calls: jobs run on worker threads while the UI
-    # thread may issue sync analyses against the same DuckDB connection.
-    with _ANALYZE_LOCK:
-        result = _analyze_locked(test_id, dataset_id, params, datasets, entry)
+    # Analyses only read datasets and run concurrently (DatasetManager
+    # serializes the DuckDB calls themselves); data-preparation steps change a
+    # dataset and run alone, so no analysis sees a half-applied change. A
+    # cancelled job stops here or at its next check point.
+    cancellation.check()
+    if entry.get("kind") == "prep":
+        # A dataset change, once started, is never interrupted half-way.
+        with DATA_RW.write(), cancellation.shielded():
+            result = _analyze_locked(test_id, dataset_id, params, datasets, entry)
+    else:
+        with DATA_RW.read():
+            result = _analyze_locked(test_id, dataset_id, params, datasets, entry)
+        # A Python analysis without check points cannot be interrupted; if its
+        # job was cancelled meanwhile, the result is discarded, not reported.
+        cancellation.check()
 
     # Reproducibility log: record every fresh run (not cache hits) so it can be
     # replayed and exported as code (audit P0 #1).
@@ -4648,11 +4661,15 @@ def _analyze_locked(test_id: str, dataset_id: str, params: dict, datasets, entry
     key = _cache_key(test_id, dataset_id, version, params)
     is_prep = entry.get("kind") == "prep"
     # Preparation runs mutate the dataset: never serve them from cache.
-    if not is_prep and key in _RESULT_CACHE:
-        _RESULT_CACHE.move_to_end(key)
-        cached = dict(_RESULT_CACHE[key])
-        cached["cached"] = True
-        return cached
+    if not is_prep:
+        with _CACHE_LOCK:
+            hit = _RESULT_CACHE.get(key)
+            if hit is not None:
+                _RESULT_CACHE.move_to_end(key)
+        if hit is not None:
+            cached = dict(hit)
+            cached["cached"] = True
+            return cached
 
     try:
         df = datasets.get_df(dataset_id)
@@ -4687,7 +4704,8 @@ def _analyze_locked(test_id: str, dataset_id: str, params: dict, datasets, entry
                         dataset_version=version, params=params)
     result["cached"] = False
     if not is_prep:
-        _RESULT_CACHE[key] = result
-        if len(_RESULT_CACHE) > _CACHE_MAX:
-            _RESULT_CACHE.popitem(last=False)
+        with _CACHE_LOCK:
+            _RESULT_CACHE[key] = result
+            if len(_RESULT_CACHE) > _CACHE_MAX:
+                _RESULT_CACHE.popitem(last=False)
     return result

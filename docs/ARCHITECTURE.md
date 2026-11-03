@@ -31,10 +31,23 @@ engine's typed blocks and LaTeX.
 
 ## 2. Analysis flow
 
-1. `GenericDialog` collects roles + options from the test's spec and posts to
-   `/api/analyze` (or a background job).
+1. `GenericDialog` collects roles + options from the test's spec and submits a
+   job (`POST /api/jobs`); other pages call `/api/analyze` synchronously.
 2. `analyzer.analyze()` looks up the registry entry, calls its `run(df, dataset_id,
    **params)`, and caches by `(test_id, dataset, version, params)`.
+
+**Concurrency and cancellation.** Analyses run concurrently: they only read
+datasets and take `concurrency.DATA_RW` shared (`DatasetManager` serializes the
+DuckDB calls themselves); data-preparation steps take it exclusively, so no
+analysis sees a half-applied change. Jobs run on `job_queue.py`, a fixed pool of
+workers (`STATISTICS_JOB_WORKERS`, default `min(4, CPUs)`): when all are busy a
+job is `queued`, never rejected. Each job carries a `cancellation.CancelToken`;
+`POST /api/jobs/{id}/cancel` drops a queued job, kills the R process computing
+for a running R-backed one (no retry, no Python fallback), and stops a Python
+one at its next `cancellation.checked()` point in long loops (bootstraps,
+permutations, simulations) or discards its result. A data-preparation step,
+once started, is never interrupted; its job ends `done`. R calls keep a 30-minute
+safety timeout (`STATISTICS_R_TIMEOUT`); cancelling is how long work is stopped.
 3. `guardrails.py` inspects the data/fit and attaches `cautions` (with an optional
    one-click `action`).
 4. The result is logged to the DuckDB `run_history` table (replay/code/recipe).
@@ -164,8 +177,8 @@ User code never runs in the FastAPI process.
 - **Pipelines** (`engine/pipelines.py`): ordered prep/analysis/script steps over
   one working dataset; destructive prep runs on a clone; 12 preset pipelines.
 - **Scheduler** (`engine/scheduler.py`): 30 s tick, pipelines or inline recipes,
-  stores the last output. Long runs share one semaphore
-  (`engine/concurrency.py`).
+  stores the last output. Scripts and pipelines share one semaphore
+  (`concurrency.SLOTS`); analyses run on the job queue (section 2).
 
 ## 9. Verification
 
