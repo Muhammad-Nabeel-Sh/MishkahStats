@@ -14,7 +14,7 @@ from typing import Any
 import numpy as np
 import plotly.graph_objects as go
 
-from results import figure, image, info, result, step, table, warning
+from results import figure, image, info, result, step, table, warning, Formatted
 
 _DATA = Path(__file__).resolve().parent / "data" / "meta_methods.json"
 
@@ -91,10 +91,8 @@ def _fp(p: Any) -> str:
     if np.isnan(v):
         return "—"
     if v < 0.0001:
-        return "< .0001"
-    if v < 0.001:
-        return f"{v:.4f}"
-    return f"{v:.3f}"
+        return Formatted("< .0001", v, "pvalue")
+    return Formatted(f"{v:.4f}" if v < 0.001 else f"{v:.3f}", v, "pvalue")
 
 
 # ── figures ─────────────────────────────────────────────────────────────────

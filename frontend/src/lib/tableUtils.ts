@@ -1,6 +1,14 @@
 /**
  * Shared table formatting / export helpers used by the Output, Tabulation, and
  * Reporting pages. Keeps cell formatting and CSV/TSV serialization consistent.
+ *
+ * Table cells hold raw values (numbers, p-values, [low, high] intervals or
+ * text). A cell's kind and format come from its column or, in mixed columns,
+ * from the table's sparse `cells` map ("row,col" -> {type, format}); the text
+ * is produced here, at render time, in the user's number style. The engine's
+ * results.format_cell() is the Python twin of formatCell(): both are pinned to
+ * shared/format_vectors.json. Rounding is half-up on the exact binary value
+ * (JavaScript's toFixed/toExponential), and "-0" never appears.
  */
 import { addReportSection } from "./stores";
 
@@ -10,54 +18,154 @@ export interface TableColumn {
   format?: string;
 }
 
+export interface CellFormat {
+  type?: string;
+  format?: string;
+}
+
 export interface TableLike {
   title?: string;
   columns: TableColumn[];
   data: unknown[][];
+  cells?: Record<string, CellFormat> | null;
   footnote?: string | null;
 }
 
-/** Format a cell using its column's type/format (p-values get "< .001" style). */
-export function formatCell(value: unknown, col?: TableColumn): string {
+export type NumberStyle = "apa" | "ama" | "nejm" | "exact";
+
+export const NUMBER_STYLES: { value: NumberStyle; label: string; hint: string }[] = [
+  { value: "apa", label: "APA 7", hint: "p = .031, p < .001 (3 decimals, no leading zero)" },
+  { value: "ama", label: "AMA (JAMA)", hint: "P = .03, .004 below .01, P < .001, P > .99" },
+  { value: "nejm", label: "NEJM", hint: "P = 0.03, 0.004 below 0.01, P<0.001, P>0.99" },
+  { value: "exact", label: "Exact", hint: "15 significant digits; p to 4 significant digits" },
+];
+
+// Raw p-values in a float column named like one (results saved before
+// p-value columns had their own type) are formatted as p-values.
+const P_COLUMN = /^(p|p[- _]?value|sig\.?|asymp\. sig\.?|significance|p adj\.?|adjusted p)$/i;
+
+function fixed(v: number, decimals: number): string {
+  const s = v.toFixed(decimals);
+  return /^-0(\.0*)?$/.test(s) ? s.slice(1) : s;
+}
+
+function stripZeros(s: string): string {
+  return s.includes(".") ? s.replace(/0+$/, "").replace(/\.$/, "") : s;
+}
+
+/** Python's "g" presentation: `digits` significant digits, trailing zeros removed. */
+function general(v: number, digits: number): string {
+  const p = Math.max(1, digits);
+  if (v === 0) return "0";
+  const [mantissa, expText] = v.toExponential(p - 1).split("e");
+  const exp = parseInt(expText, 10);
+  if (exp >= -4 && exp < p) return stripZeros(v.toFixed(Math.max(0, p - 1 - exp)));
+  return `${stripZeros(mantissa)}e${exp < 0 ? "-" : "+"}${String(Math.abs(exp)).padStart(2, "0")}`;
+}
+
+function grouped(text: string): string {
+  const neg = text.startsWith("-");
+  const [whole, frac] = (neg ? text.slice(1) : text).split(".");
+  const g = /^\d+$/.test(whole) ? whole.replace(/\B(?=(\d{3})+(?!\d))/g, ",") : whole;
+  return (neg ? "-" : "") + g + (frac !== undefined ? `.${frac}` : "");
+}
+
+/** A number per its format (".4f", ".3g", "d", ".1%", ",.0f"); "exact" ignores the format. */
+export function formatNumber(v: number, fmt?: string, style: NumberStyle = "apa"): string {
+  if (v === 0) v = 0; // no "-0"
+  if (style === "exact") return general(v, 15);
+  const f = fmt ?? ".3f";
+  if (f === "d") return fixed(v, 0);
+  const m = f.match(/^(,?)\.(\d+)([fg%])$/);
+  if (!m) return general(v, 15);
+  const n = parseInt(m[2], 10);
+  const out = m[3] === "f" ? fixed(v, n) : m[3] === "g" ? general(v, n || 1) : `${fixed(v * 100, n)}%`;
+  return m[1] && m[3] === "f" ? grouped(out) : out;
+}
+
+/** A p-value in a table, per style (no "p =": that is the column header's job). */
+export function formatP(p: number, style: NumberStyle = "apa"): string {
+  // A p of exactly 0 is underflow, not certainty.
+  if (style === "exact") return p > 0 ? general(p, 4) : "< 2.2e-308";
+  if (style === "nejm") {
+    if (p < 0.001) return "<0.001";
+    if (p > 0.99) return ">0.99";
+    return fixed(p, p < 0.01 ? 3 : 2);
+  }
+  if (p < 0.001) return "< .001";
+  let text: string;
+  if (style === "ama") {
+    if (p > 0.99) return "> .99";
+    text = fixed(p, p < 0.01 ? 3 : 2);
+  } else {
+    text = fixed(p, 3);
+  }
+  return text.startsWith("0.") ? text.slice(1) : text;
+}
+
+/** The format of cell (row, col) when it differs from its column's. */
+export function cellFormat(b: TableLike, row: number, col: number): CellFormat | undefined {
+  return b.cells?.[`${row},${col}`] ?? undefined;
+}
+
+/** Display text for one table cell. */
+export function formatCell(
+  value: unknown,
+  col?: TableColumn,
+  meta?: CellFormat | null,
+  style: NumberStyle = "apa",
+): string {
   if (value == null) return "";
   if (typeof value === "string") return value;
   if (typeof value === "boolean") return value ? "true" : "false";
-  if (typeof value === "number" && Number.isFinite(value)) {
-    if (col?.type === "int") return String(Math.round(value));
-    const fmt = col?.format ?? ".3f";
-    const match = fmt.match(/\.(\d+)f/);
-    if (match) {
-      const digits = parseInt(match[1], 10);
-      const isP = /^(p|p-?value|p_?value|sig\.?|asymp\. sig\.?|significance)$/i.test(
-        (col?.name ?? "").trim(),
-      );
-      if (isP && value > 0 && value < 10 ** -digits) {
-        return `< ${(10 ** -digits).toFixed(digits)}`;
-      }
-      return value.toFixed(digits);
+  const kind = meta?.type ?? col?.type;
+  const fmt = meta?.format ?? col?.format;
+  if (Array.isArray(value)) {
+    if (value.length === 2 && value.every((v) => typeof v === "number" && Number.isFinite(v))) {
+      return `[${formatNumber(value[0], fmt, style)}, ${formatNumber(value[1], fmt, style)}]`;
     }
     return String(value);
+  }
+  if (typeof value === "number") {
+    if (!Number.isFinite(value)) return "";
+    if (kind === "pvalue" || (!meta && kind === "float" && P_COLUMN.test((col?.name ?? "").trim()))) {
+      return formatP(value, style);
+    }
+    if (kind === "int") return fixed(value, 0);
+    return formatNumber(value, fmt, style);
   }
   return String(value);
 }
 
-export function tableToTsv(b: TableLike): string {
-  const lines = [b.columns.map((c) => c.name).join("\t")];
-  for (const row of b.data) {
-    lines.push(row.map((cell, i) => formatCell(cell, b.columns[i])).join("\t"));
-  }
-  return lines.join("\n");
+/** Every cell of a table as display text, header row first. */
+export function tableText(b: TableLike, style: NumberStyle = "apa"): string[][] {
+  return [
+    b.columns.map((c) => c.name),
+    ...b.data.map((row, r) => row.map((cell, c) => formatCell(cell, b.columns[c], cellFormat(b, r, c), style))),
+  ];
 }
 
+/** A cell at full precision, for machine-readable export (CSV). */
+export function rawCell(value: unknown): string {
+  if (value == null) return "";
+  if (Array.isArray(value)) return `[${value.map((v) => rawCell(v)).join(", ")}]`;
+  return String(value);
+}
+
+/** Tab-separated, as displayed: pastes into Word or Excel as shown. */
+export function tableToTsv(b: TableLike, style: NumberStyle = "apa"): string {
+  return tableText(b, style)
+    .map((r) => r.join("\t"))
+    .join("\n");
+}
+
+const csvEscape = (s: string) =>
+  s.includes(",") || s.includes('"') || s.includes("\n") ? `"${s.replace(/"/g, '""')}"` : s;
+
+/** Comma-separated at full precision (raw values), for analysis elsewhere. */
 export function tableToCsv(b: TableLike): string {
-  const esc = (s: string) =>
-    s.includes(",") || s.includes('"') || s.includes("\n")
-      ? `"${s.replace(/"/g, '""')}"`
-      : s;
-  const lines = [b.columns.map((c) => esc(c.name)).join(",")];
-  for (const row of b.data) {
-    lines.push(row.map((cell, i) => esc(formatCell(cell, b.columns[i]))).join(","));
-  }
+  const lines = [b.columns.map((c) => csvEscape(c.name)).join(",")];
+  for (const row of b.data) lines.push(row.map((cell) => csvEscape(rawCell(cell))).join(","));
   return lines.join("\n");
 }
 
@@ -67,7 +175,8 @@ export function tableToSection(b: TableLike, source: string, note?: string) {
     title: b.title ?? "Table",
     note,
     columns: b.columns.map((c) => ({ name: c.name, type: c.type, format: c.format })),
-    rows: b.data as (string | number | null)[][],
+    rows: b.data,
+    cells: b.cells ?? undefined,
     source,
   };
 }

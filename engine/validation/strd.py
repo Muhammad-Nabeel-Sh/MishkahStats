@@ -52,7 +52,7 @@ class Check:
     certified: float | None
     computed: Any = None
     lre: float | None = None
-    status: str = "pass"  # pass | fail | display | unsupported | error
+    status: str = "pass"  # pass | fail | display | unsupported | nonconv | error
     note: str = ""
     engine: str | None = None
     # Best LRE any double-precision program can reach: the value computed in
@@ -63,7 +63,8 @@ class Check:
 
     @property
     def ok(self) -> bool:
-        return self.status in ("pass", "display", "unsupported")
+        # "nonconv": the fit reported that it did not converge (never a wrong answer).
+        return self.status in ("pass", "display", "unsupported", "nonconv")
 
 
 def lre(computed: float, certified: float) -> float:
@@ -158,9 +159,14 @@ def _score(check: Check, value: Any) -> Check:
 
 
 def _run(test_id: str, df: pd.DataFrame, **params) -> dict:
+    """Run a registry analysis; an error result (R-only analyses) is raised."""
     from analyzer import TEST_REGISTRY
 
-    res = TEST_REGISTRY[test_id]["run"](df=df, dataset_id="nist", **params)
+    entry = TEST_REGISTRY[test_id]
+    res = entry["run"](df=df, dataset_id="nist", **params)
+    if res.get("title") == "Error" and res.get("blocks", [{}])[0].get("type") == "error":
+        raise RuntimeError(res["blocks"][0].get("content", "analysis failed"))
+    res.setdefault("_engine", "R" if entry.get("kind") == "r" else "Python")
     return res
 
 
@@ -190,17 +196,14 @@ def _lls_checks(ds: Dataset) -> list[Check]:
     checks += [make(f"B{k} SE", sd) for k, (_, sd) in sorted(cert.items())]
     checks += [make("Residual SD", rsd), make("R²", r2)]
 
-    if 0 not in cert:  # y = B1*x (+ ...) with no intercept
-        for c in checks:
-            c.status, c.note = "unsupported", "regression through the origin is not available"
-        return checks
+    intercept = 0 in cert  # NoInt1/NoInt2: y = B1*x, regression through the origin
 
     df = ds.data.astype(float)
     n_x = df.shape[1] - 1
-    if n_x == 1 and len(cert) > 2:  # polynomial in a single x
+    if n_x == 1:  # y on powers of a single x: x^1 .. x^d (Norris, Pontius, Filip, ...)
         x = df.iloc[:, 1]
         frame = pd.DataFrame({"y": df.iloc[:, 0]})
-        for p in range(1, len(cert)):
+        for p in range(1, max(cert) + 1):
             frame[f"x{p}"] = x ** p
     else:
         frame = df.copy()
@@ -208,7 +211,8 @@ def _lls_checks(ds: Dataset) -> list[Check]:
     preds = [c for c in frame.columns if c != "y"]
 
     try:
-        res = _run("multiple_linear_regression", frame, dv="y", predictors=preds)
+        res = _run("multiple_linear_regression", frame, dv="y", predictors=preds,
+                   intercept=intercept)
     except Exception as exc:  # noqa: BLE001
         for c in checks:
             c.status, c.note = "error", str(exc)[:160]
@@ -216,15 +220,17 @@ def _lls_checks(ds: Dataset) -> list[Check]:
     eng = _engine(res)
     coef = _table(res, "Regression Coefficients")
     fit = _table(res, "Model Fit")
-    rows = coef["data"] if coef else []
+    # Bk is the coefficient of predictor xk; B0 is the intercept row.
+    by_term = {("B0" if str(r[0]).startswith("Intercept") else f"B{str(r[0])[1:]}"): r
+               for r in (coef["data"] if coef else [])}
     fit_rows = {r[0]: r[1] for r in (fit["data"] if fit else [])}
     for c in checks:
         c.engine = eng
-        k = None
-        if c.quantity.startswith("B"):
-            k = int(c.quantity.split()[0][1:])
-        if k is not None and k < len(rows):
-            _score(c, rows[k][1] if c.quantity.endswith("estimate") else rows[k][2])
+        if not intercept:
+            c.note = "regression through the origin (intercept off)"
+        row = by_term.get(c.quantity.split()[0]) if c.quantity.startswith("B") else None
+        if row is not None:
+            _score(c, row[1] if c.quantity.endswith("estimate") else row[2])
         elif c.quantity == "Residual SD":
             _score(c, fit_rows.get("RMSE"))
         elif c.quantity == "R²":
@@ -310,29 +316,85 @@ def _univ_checks(ds: Dataset) -> list[Check]:
         Check("Univariate", ds.name, ds.difficulty, "explore_summary", "Mean", cert(r"ybar:")),
         Check("Univariate", ds.name, ds.difficulty, "explore_summary", "SD (n − 1)", cert(r"\bs:")),
         Check("Univariate", ds.name, ds.difficulty, "explore_summary", "Lag-1 autocorrelation",
-              cert(r"r\(1\):"), status="unsupported",
-              note="no analysis reports the lag-1 sample autocorrelation"),
+              cert(r"r\(1\):")),
     ]
     df = pd.DataFrame({"y": ds.data.iloc[:, 0].astype(float)})
+    exact = _exact_univ(df["y"].tolist())
+    for c in checks:
+        c.ceiling = lre(exact[c.quantity], c.certified)
     try:
-        res = _run("explore_summary", df, variables=["y"])
+        res = _run("explore_summary", df, variables=["y"], lag1_autocorrelation=True)
     except Exception as exc:  # noqa: BLE001
-        for c in checks[:2]:
+        for c in checks:
             c.status, c.note = "error", str(exc)[:160]
         return checks
-    t = _table(res, "Descriptive Statistics")
-    cols = [c["name"] for c in t["columns"]]
-    row = t["data"][0]
-    for c, col in zip(checks[:2], ("Mean", "Std Dev")):
+    cells = []
+    for title, col in (("Descriptive Statistics", "Mean"), ("Descriptive Statistics", "Std Dev"),
+                       ("Lag-1 Autocorrelation", "Lag-1 r")):
+        t = _table(res, title)
+        cols = [c["name"] for c in t["columns"]] if t else []
+        cells.append(t["data"][0][cols.index(col)] if col in cols else None)
+    for c, value in zip(checks, cells):
         c.engine = _engine(res)
-        _score(c, row[cols.index(col)])
+        _score(c, value)
+    checks[2].note = (checks[2].note + "; " if checks[2].note else "") + "option 'Lag-1 autocorrelation' on"
     return checks
+
+
+def _exact_univ(values: list[float]) -> dict[str, float]:
+    """Mean, SD and lag-1 autocorrelation in exact rational arithmetic on the stored values."""
+    from fractions import Fraction
+
+    y = [Fraction(v) for v in values]
+    mean = sum(y) / len(y)
+    d = [v - mean for v in y]
+    ss = sum(v * v for v in d)
+    return {
+        "Mean": float(mean),
+        "SD (n − 1)": math.sqrt(ss / (len(y) - 1)),
+        "Lag-1 autocorrelation": float(sum(a * b for a, b in zip(d, d[1:])) / ss),
+    }
 
 
 # ── nonlinear least squares ─────────────────────────────────────────────────
 
-# StRD models the app's curve-fit models can express exactly, with the mapping
-# from the app's parameters to NIST's.
+# NIST's model forms in the expression syntax users type into Nonlinear
+# Regression: the data files' formulas with ** -> ^, [ ] -> ( ) and
+# arctan -> atan. Nelson's response is log(y), a variable a user computes first.
+_NLS_FORMULAS: dict[str, str] = {
+    "Bennett5": "b1 * (b2 + x)^(-1/b3)",
+    "BoxBOD": "b1 * (1 - exp(-b2 * x))",
+    "Chwirut1": "exp(-b1 * x) / (b2 + b3 * x)",
+    "Chwirut2": "exp(-b1 * x) / (b2 + b3 * x)",
+    "DanWood": "b1 * x^b2",
+    "Eckerle4": "(b1 / b2) * exp(-0.5 * ((x - b3) / b2)^2)",
+    "ENSO": ("b1 + b2 * cos(2 * pi * x / 12) + b3 * sin(2 * pi * x / 12)"
+             " + b5 * cos(2 * pi * x / b4) + b6 * sin(2 * pi * x / b4)"
+             " + b8 * cos(2 * pi * x / b7) + b9 * sin(2 * pi * x / b7)"),
+    "Gauss1": "b1 * exp(-b2 * x) + b3 * exp(-(x - b4)^2 / b5^2) + b6 * exp(-(x - b7)^2 / b8^2)",
+    "Gauss2": "b1 * exp(-b2 * x) + b3 * exp(-(x - b4)^2 / b5^2) + b6 * exp(-(x - b7)^2 / b8^2)",
+    "Gauss3": "b1 * exp(-b2 * x) + b3 * exp(-(x - b4)^2 / b5^2) + b6 * exp(-(x - b7)^2 / b8^2)",
+    "Hahn1": "(b1 + b2 * x + b3 * x^2 + b4 * x^3) / (1 + b5 * x + b6 * x^2 + b7 * x^3)",
+    "Kirby2": "(b1 + b2 * x + b3 * x^2) / (1 + b4 * x + b5 * x^2)",
+    "Lanczos1": "b1 * exp(-b2 * x) + b3 * exp(-b4 * x) + b5 * exp(-b6 * x)",
+    "Lanczos2": "b1 * exp(-b2 * x) + b3 * exp(-b4 * x) + b5 * exp(-b6 * x)",
+    "Lanczos3": "b1 * exp(-b2 * x) + b3 * exp(-b4 * x) + b5 * exp(-b6 * x)",
+    "MGH09": "b1 * (x^2 + x * b2) / (x^2 + x * b3 + b4)",
+    "MGH10": "b1 * exp(b2 / (x + b3))",
+    "MGH17": "b1 + b2 * exp(-x * b4) + b3 * exp(-x * b5)",
+    "Misra1a": "b1 * (1 - exp(-b2 * x))",
+    "Misra1b": "b1 * (1 - (1 + b2 * x / 2)^(-2))",
+    "Misra1c": "b1 * (1 - (1 + 2 * b2 * x)^(-0.5))",
+    "Misra1d": "b1 * b2 * x * ((1 + b2 * x)^(-1))",
+    "Nelson": "b1 - b2 * x1 * exp(-b3 * x2)",
+    "Rat42": "b1 / (1 + exp(b2 - b3 * x))",
+    "Rat43": "b1 / ((1 + exp(b2 - b3 * x))^(1 / b4))",
+    "Roszman1": "b1 - b2 * x - atan(b3 / (x - b4)) / pi",
+    "Thurber": "(b1 + b2 * x + b3 * x^2 + b4 * x^3) / (1 + b5 * x + b6 * x^2 + b7 * x^3)",
+}
+
+# StRD models the curve-fit dialog's built-in models can express exactly, with
+# the mapping from the app's parameters to NIST's.
 _NLS_MODELS: dict[str, tuple[str, Callable[[dict], dict]]] = {
     # y = b1 * x**b2
     "DanWood": ("power", lambda p: {"b1": p["a"], "b2": p["b"]}),
@@ -343,22 +405,94 @@ _NLS_MODELS: dict[str, tuple[str, Callable[[dict], dict]]] = {
 }
 
 _NLS_PARAM = re.compile(r"^\s*b(\d+)\s*=\s*(\S+)\s+(\S+)\s+(\S+)\s+(\S+)\s*$")
+_NONCONV = re.compile(r"converge|singular gradient|infinite values")
+
+
+def _resid_ceiling(y: np.ndarray, rss: float) -> float:
+    """Digits a double-precision residual sum of squares can have (and the SEs on it).
+
+    A residual cannot be computed more accurately than about one rounding unit
+    of the model value, eps * |y|. Lanczos1's residuals (~1e-13) are only a few
+    hundred rounding units, which bounds the relative accuracy of their sum of
+    squares, the residual SD and every SE to ~2-3 digits in any
+    double-precision program; elsewhere the bound is far above the bar.
+    """
+    rms_r = math.sqrt(rss / len(y))
+    rms_y = math.sqrt(float(np.mean(np.square(y))))
+    if rms_r == 0:
+        return 15.0
+    return max(0.0, min(15.0, -math.log10(2 * np.finfo(float).eps * rms_y / rms_r)))
 
 
 def _nls_checks(ds: Dataset) -> list[Check]:
-    cert = {}
-    for ln in ds.text[:60]:
-        m = _NLS_PARAM.match(ln)
-        if m:
-            cert[f"b{m.group(1)}"] = _num(m.group(4))
-    model_line = next((ln.strip() for ln in ds.text[:60] if ln.strip().startswith("y =")), "")
-    checks = [Check("Nonlinear regression", ds.name, ds.difficulty, "nonlinear_curve_fit",
-                    f"{k} estimate", v) for k, v in cert.items()]
+    """Nonlinear Regression with NIST's model and both NIST starting points.
+
+    Start 1 is far from the solution and start 2 near it. Failing to converge
+    from a start is acceptable behaviour when the app says so ("no convergence");
+    a converged fit must match the certified values.
+    """
+    rows = [m for m in (_NLS_PARAM.match(ln) for ln in ds.text[:60]) if m]
+    names = [f"b{m.group(1)}" for m in rows]
+    head = ds.header()
+    rss = _num(re.search(r"Residual Sum of Squares:\s+(\S+)", head).group(1))
+    rsd = _num(re.search(r"Residual Standard Deviation:\s+(\S+)", head).group(1))
+    y = ds.data.iloc[:, 0].map(_num)
+    if ds.name == "Nelson":  # log[y] = b1 - b2*x1 * exp[-b3*x2]
+        df = pd.DataFrame({"y": np.log(y), "x1": ds.data.iloc[:, 1].map(_num),
+                           "x2": ds.data.iloc[:, 2].map(_num)})
+    else:
+        df = pd.DataFrame({"y": y, "x": ds.data.iloc[:, 1].map(_num)})
+    preds = [c for c in df.columns if c != "y"]
+    ceiling = _resid_ceiling(df["y"].to_numpy(), rss)
+
+    checks: list[Check] = []
+    for start in (1, 2):
+        def make(quantity, value):
+            return Check("Nonlinear regression", ds.name, ds.difficulty, "r_nonlinear_regression",
+                         f"{quantity} · start {start}", value)
+
+        cs = [make(f"{n} estimate", _num(m.group(4))) for n, m in zip(names, rows)]
+        cs += [make(f"{n} SE", _num(m.group(5))) for n, m in zip(names, rows)]
+        cs += [make("Residual SS", rss), make("Residual SD", rsd)]
+        for c in cs[len(names):]:
+            c.ceiling = ceiling
+        checks += cs
+        values = ", ".join(f"{n} = {m.group(start + 1)}" for n, m in zip(names, rows))
+        try:
+            res = _run("r_nonlinear_regression", df, dv="y", predictors=preds,
+                       model=_NLS_FORMULAS[ds.name], start=values, max_iter=1000)
+        except Exception as exc:  # noqa: BLE001
+            msg = str(exc).replace("R action 'nonlinear_regression' failed: ", "")
+            for c in cs:
+                c.status = "nonconv" if _NONCONV.search(msg) else "error"
+                c.note = msg[:160]
+            continue
+        est = {r[0]: r for r in _table(res, "Parameter Estimates")["data"]}
+        summary = {r[0]: r[1] for r in _table(res, "Model Summary")["data"]}
+        for c in cs:
+            c.engine = _engine(res)
+            q = c.quantity.split(" · ")[0]
+            if q.endswith(" estimate"):
+                _score(c, est[q.split()[0]][1])
+            elif q.endswith(" SE"):
+                _score(c, est[q.split()[0]][2])
+            else:
+                _score(c, summary["Residual sum of squares" if q == "Residual SS" else "Residual SD (σ̂)"])
+            if c.note.startswith("limited by"):
+                c.note = (f"limited by rounding: the residuals are only ~{2 * 10 ** ceiling:.0f} "
+                          f"rounding units of the data, so double precision supports {ceiling:.1f} digits")
+            c.note = f"NIST start {start}" + (f"; {c.note}" if c.note else "")
+    return checks
+
+
+def _curve_fit_checks(ds: Dataset) -> list[Check]:
+    """The curve-fit dialog's built-in models, where one expresses NIST's model."""
     if ds.name not in _NLS_MODELS:
-        for c in checks:
-            c.status = "unsupported"
-            c.note = f"model form not available ({model_line})"
-        return checks
+        return []
+    cert = {f"b{m.group(1)}": _num(m.group(4))
+            for m in (_NLS_PARAM.match(ln) for ln in ds.text[:60]) if m}
+    checks = [Check("Curve fit (built-in models)", ds.name, ds.difficulty, "nonlinear_curve_fit",
+                    f"{k} estimate", v) for k, v in cert.items()]
     model, to_nist = _NLS_MODELS[ds.name]
     df = pd.DataFrame({"y": ds.data.iloc[:, 0].map(_num), "x": ds.data.iloc[:, 1].map(_num)})
     try:
@@ -381,7 +515,7 @@ SUITES: dict[str, Callable[[Dataset], list[Check]]] = {
     "lls": _lls_checks,
     "anova": _anova_checks,
     "univ": _univ_checks,
-    "nls": _nls_checks,
+    "nls": lambda ds: _nls_checks(ds) + _curve_fit_checks(ds),
 }
 
 

@@ -25,29 +25,34 @@ from results import error_result
 ResultBuilder = Callable[[str, dict, dict], dict]
 
 
-def _jsonable(value: Any) -> Any:
-    """Convert pandas/numpy scalars to JSON-safe Python values (NaN -> None)."""
-    if value is None:
-        return None
-    try:
-        if pd.isna(value):
-            return None
-    except (TypeError, ValueError):
-        pass
-    if hasattr(value, "item"):
-        try:
-            return value.item()
-        except (ValueError, AttributeError):
-            pass
-    if isinstance(value, (str, int, float, bool)):
-        return value
-    return str(value)
+_jsonable = r_bridge._jsonable
+
+
+def _column_ref(df: pd.DataFrame, name: str) -> r_bridge.RColumn:
+    """A column for R's payload; r_bridge sends large ones as binary blocks."""
+    if name not in df.columns:
+        raise ValueError(f"Column not found in dataset: {name}")
+    return r_bridge.RColumn(name, df[name])
 
 
 def _column(df: pd.DataFrame, name: str) -> list[Any]:
-    if name not in df.columns:
-        raise ValueError(f"Column not found in dataset: {name}")
-    return [_jsonable(v) for v in df[name].tolist()]
+    return _column_ref(df, name).tolist()
+
+
+def _collect_refs(
+    df: pd.DataFrame,
+    params: Mapping[str, Any],
+    roles: Iterable[str],
+    data_map: Mapping[str, str] | None = None,
+) -> dict[str, r_bridge.RColumn]:
+    mapping = data_map or {}
+    data: dict[str, r_bridge.RColumn] = {}
+    for role in roles:
+        column = params.get(role)
+        if column is None or column == "":
+            continue
+        data[mapping.get(role, role)] = _column_ref(df, str(column))
+    return data
 
 
 def collect_data(
@@ -56,15 +61,8 @@ def collect_data(
     roles: Iterable[str],
     data_map: Mapping[str, str] | None = None,
 ) -> dict[str, list[Any]]:
-    """Extract role columns from the dataset into R's ``data`` payload."""
-    mapping = data_map or {}
-    data: dict[str, list[Any]] = {}
-    for role in roles:
-        column = params.get(role)
-        if column is None or column == "":
-            continue
-        data[mapping.get(role, role)] = _column(df, str(column))
-    return data
+    """Extract role columns from the dataset into R's ``data`` payload (as lists)."""
+    return {k: v.tolist() for k, v in _collect_refs(df, params, roles, data_map).items()}
 
 
 def make_r_test(
@@ -104,7 +102,8 @@ def make_r_test(
     option_list = list(options)
 
     def run(df: pd.DataFrame, dataset_id: str | None = None, **params: Any) -> dict:
-        data = collect_data(df, params, role_list, data_map)
+        # Column references: r_bridge sends large columns to R as binary blocks.
+        data: dict[str, Any] = dict(_collect_refs(df, params, role_list, data_map))
         role_names: dict[str, list[str]] = {}
         # Record the selected column name(s) for every role so R can reference
         # variables by name (e.g. tbl_cross / mixed-model formulas), not just
@@ -114,7 +113,7 @@ def make_r_test(
             column = params.get(role)
             if column:
                 role_names[role] = [str(column)]
-                data[str(column)] = _column(df, str(column))
+                data[str(column)] = _column_ref(df, str(column))
         for role in multi_list:
             selected = params.get(role)
             if selected is None or selected == "":
@@ -124,7 +123,7 @@ def make_r_test(
             names = [str(c) for c in selected]
             role_names[role] = names
             for name in names:
-                data[name] = _column(df, name)
+                data[name] = _column_ref(df, name)
 
         payload: dict[str, Any] = {"data": data, "roles": role_names}
         for opt in option_list:

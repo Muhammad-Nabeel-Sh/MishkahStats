@@ -17,7 +17,7 @@ from statsmodels.tsa.seasonal import seasonal_decompose
 from statsmodels.tsa.stattools import acf, pacf
 from statsmodels.stats.diagnostic import acorr_ljungbox
 
-from results import figure, format_p_value, info, result, step, success, table, warning
+from results import figure, format_p_value, info, result, step, success, table, warning, num
 
 
 def _series(df, value, time_col=None):
@@ -89,7 +89,7 @@ def arima_forecast(df, dataset_id, value, time_col=None, p: int = 1, d: int = 1,
         table(
             "Model diagnostics",
             [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
-            [["AIC", f"{res.aic:.2f}"], ["BIC", f"{res.bic:.2f}"],
+            [["AIC", num(res.aic, ".2f")], ["BIC", num(res.bic, ".2f")],
              ["Ljung–Box p (lag 10)", format_p_value(lb_p)]],
             footnote="Ljung–Box p > .05 suggests the residuals are not autocorrelated (good).",
         ),

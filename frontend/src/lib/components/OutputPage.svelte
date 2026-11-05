@@ -1,12 +1,13 @@
 <script lang="ts">
-  import { currentPage, runs, addReportSection } from "../stores";
+  import { currentPage, runs, addReportSection, numberStyle } from "../stores";
   import { analyze, exportProject, importProject } from "../api";
   import { adoptOutput, outputSyncError } from "../outputSync";
   import { plotlyPngCache } from "../plotlyCache";
-  import type { Block, Column, RunEntry } from "../types";
-  import { tableToSection } from "../tableUtils";
+  import type { Block, RunEntry } from "../types";
+  import { tableText, tableToSection } from "../tableUtils";
   import BlockRenderer from "./BlockRenderer.svelte";
   import InlineText from "./InlineText.svelte";
+  import NumberStyleSelect from "./NumberStyleSelect.svelte";
   import StepByStepPanel from "./StepByStepPanel.svelte";
   import ValidityCautions from "./ValidityCautions.svelte";
   import { provenanceLine } from "../provenance";
@@ -116,29 +117,6 @@
     }
   });
 
-  function formatCell(value: unknown, col: Column | undefined): string {
-    if (value == null) return "";
-    if (typeof value === "string") return value;
-    if (typeof value === "boolean") return value ? "true" : "false";
-    if (typeof value === "number" && Number.isFinite(value)) {
-      if (col?.type === "int") return String(Math.round(value));
-      const fmt = col?.format ?? ".3f";
-      const match = fmt.match(/\.(\d+)f/);
-      if (match) {
-        const digits = parseInt(match[1], 10);
-        const isP = /^(p|p-?value|p_?value|sig\.?|asymp\. sig\.?|significance)$/i.test(
-          (col?.name ?? "").trim(),
-        );
-        if (isP && value > 0 && value < 10 ** -digits) {
-          return `< ${(10 ** -digits).toFixed(digits)}`;
-        }
-        return value.toFixed(digits);
-      }
-      return String(value);
-    }
-    return String(value);
-  }
-
   function isCallout(b: Block): b is Extract<Block, { type: "text" | "info" | "success" | "warning" | "error" }> {
     return ["text", "info", "success", "warning", "error"].includes(b.type);
   }
@@ -227,14 +205,11 @@
         if (isCallout(b)) {
           parts.push(`<div class="sec ${calloutSec(b.type)}">${escapeHtml(b.content).replace(/\n/g, "<br>")}</div>`);
         } else if (isTable(b)) {
+          const [header, ...rows] = tableText(b, $numberStyle);
           parts.push(`<div class="head">${escapeHtml(b.title)}</div><table>`);
-          parts.push("<tr>" + b.columns.map((c) => `<th>${escapeHtml(c.name)}</th>`).join("") + "</tr>");
-          for (const row of b.data) {
-            parts.push(
-              "<tr>" +
-                row.map((cell, i) => `<td>${escapeHtml(formatCell(cell, b.columns[i]))}</td>`).join("") +
-                "</tr>"
-            );
+          parts.push("<tr>" + header.map((h) => `<th>${escapeHtml(h)}</th>`).join("") + "</tr>");
+          for (const row of rows) {
+            parts.push("<tr>" + row.map((cell) => `<td>${escapeHtml(cell)}</td>`).join("") + "</tr>");
           }
           parts.push("</table>");
         } else if (isFigure(b)) {
@@ -300,6 +275,7 @@
       Results are saved automatically and kept between sessions.
     {/if}
   </span>
+  <span class="project-bar-end"><NumberStyleSelect /></span>
 </div>
 
 {#if $runs.length === 0}
@@ -478,6 +454,10 @@
     gap: 8px;
     flex-wrap: wrap;
     margin: -4px 0 14px;
+  }
+
+  .project-bar-end {
+    margin-left: auto;
   }
 
   .sync-error {

@@ -19,7 +19,7 @@ from quality_methods import (
     contour_figure, control_chart_figure, c4, d2, detect_runs, detect_runs_std,
     effects_figure, gage_components_figure, pareto_figure, surface_figure,
 )
-from results import figure, format_p_value, info, result, step, success, table, warning
+from results import figure, format_p_value, info, result, step, success, table, warning, num
 
 
 # ── helpers ──────────────────────────────────────────────────────────────────
@@ -124,8 +124,8 @@ def quality_xbar_r(df, dataset_id, measure, subgroup=None, subgroup_size=5,
             {"name": "UCL", "type": "str"},
             {"name": "LCL", "type": "str"},
         ], [
-            ["X̄", f"{xbarbar:.4f}", x_lim_txt[0], x_lim_txt[1]],
-            ["R", f"{rbar:.4f}", r_lim_txt[0], r_lim_txt[1]],
+            ["X̄", num(xbarbar, ".4f"), x_lim_txt[0], x_lim_txt[1]],
+            ["R", num(rbar, ".4f"), r_lim_txt[0], r_lim_txt[1]],
         ], footnote=f"{size_note}; σ̂ = R̄/d₂ = {sigma:.4f}."),
         figure("X̄ chart", control_chart_figure(
             xbar, xbarbar, x_ucl, x_lcl, title="X̄ chart (subgroup means)",
@@ -188,8 +188,8 @@ def quality_xbar_s(df, dataset_id, measure, subgroup=None, subgroup_size=5,
             {"name": "UCL", "type": "str"},
             {"name": "LCL", "type": "str"},
         ], [
-            ["X̄", f"{xbarbar:.4f}", f"{x_ucl:.4f}", f"{x_lcl:.4f}"],
-            ["S", f"{sbar:.4f}", f"{s_ucl:.4f}", f"{s_lcl:.4f}"],
+            ["X̄", num(xbarbar, ".4f"), num(x_ucl, ".4f"), num(x_lcl, ".4f")],
+            ["S", num(sbar, ".4f"), num(s_ucl, ".4f"), num(s_lcl, ".4f")],
         ], footnote=(f"Subgroup size n = {n} ({len(groups)} subgroups); "
                      f"σ̂ = S̄/c₄ = {sigma:.4f}.")),
         figure("X̄ chart", control_chart_figure(
@@ -246,8 +246,8 @@ def quality_imr(df, dataset_id, measure, lsl=None, usl=None, target=None,
             {"name": "UCL", "type": "str"},
             {"name": "LCL", "type": "str"},
         ], [
-            ["Individuals", f"{xbar:.4f}", f"{ucl:.4f}", f"{lcl:.4f}"],
-            ["Moving range", f"{mrbar:.4f}", f"{mr_ucl:.4f}", "0"],
+            ["Individuals", num(xbar, ".4f"), num(ucl, ".4f"), num(lcl, ".4f")],
+            ["Moving range", num(mrbar, ".4f"), num(mr_ucl, ".4f"), "0"],
         ], footnote=(f"n = {len(x)}; σ̂ = MR̄/d₂ = {sigma:.4f} "
                      f"(E₂ = 2.66 gives the same I-chart limits).")),
         figure("I chart", control_chart_figure(
@@ -314,10 +314,10 @@ def quality_p_chart(df, dataset_id, defectives, size=None, size_col=None,
         table("p-chart", [{"name": "Metric", "type": "str"},
                           {"name": "Value", "type": "str"}], [
             ["Subgroups", f"{len(d)}"],
-            ["Mean subgroup size", f"{n.mean():.1f}"],
-            ["p̄ (center)", f"{pbar:.5f}"],
-            ["UCL (avg n)", f"{ucl.mean():.5f}"],
-            ["LCL (avg n)", f"{lcl.mean():.5f}"],
+            ["Mean subgroup size", num(n.mean(), ".1f")],
+            ["p̄ (center)", num(pbar, ".5f")],
+            ["UCL (avg n)", num(ucl.mean(), ".5f")],
+            ["LCL (avg n)", num(lcl.mean(), ".5f")],
         ], footnote="Limits vary with subgroup size."),
     ]
     _attr_chart("p", p_i, n, center=pbar, limits=(ucl.mean(), lcl.mean()),
@@ -346,10 +346,10 @@ def quality_np_chart(df, dataset_id, defectives, size=None, rules=None, alpha=0.
     blocks = [
         table("np-chart", [{"name": "Metric", "type": "str"},
                            {"name": "Value", "type": "str"}], [
-            ["Constant n", f"{n:.0f}"],
-            ["n̄p (center)", f"{npbar:.4f}"],
-            ["UCL", f"{ucl:.4f}"],
-            ["LCL", f"{lcl:.4f}"],
+            ["Constant n", num(n, ".0f")],
+            ["n̄p (center)", num(npbar, ".4f")],
+            ["UCL", num(ucl, ".4f")],
+            ["LCL", num(lcl, ".4f")],
         ]),
     ]
     _attr_chart("np", d, None, center=npbar, limits=(ucl, lcl), sigma=sigma,
@@ -374,9 +374,9 @@ def quality_c_chart(df, dataset_id, defects, rules=None, alpha=0.05, **_):
         table("c-chart", [{"name": "Metric", "type": "str"},
                           {"name": "Value", "type": "str"}], [
             ["Subgroups", f"{len(c)}"],
-            ["c̄ (center)", f"{cbar:.4f}"],
-            ["UCL", f"{ucl:.4f}"],
-            ["LCL", f"{lcl:.4f}"],
+            ["c̄ (center)", num(cbar, ".4f")],
+            ["UCL", num(ucl, ".4f")],
+            ["LCL", num(lcl, ".4f")],
         ]),
     ]
     _attr_chart("c", c, None, center=cbar, limits=(ucl, lcl), sigma=sigma,
@@ -409,9 +409,9 @@ def quality_u_chart(df, dataset_id, defects, size=None, size_col=None,
         table("u-chart", [{"name": "Metric", "type": "str"},
                           {"name": "Value", "type": "str"}], [
             ["Subgroups", f"{len(c)}"],
-            ["ū (center)", f"{ubar:.5f}"],
-            ["UCL (avg n)", f"{ucl.mean():.5f}"],
-            ["LCL (avg n)", f"{lcl.mean():.5f}"],
+            ["ū (center)", num(ubar, ".5f")],
+            ["UCL (avg n)", num(ucl.mean(), ".5f")],
+            ["LCL (avg n)", num(lcl.mean(), ".5f")],
         ], footnote="Limits vary with subgroup size."),
     ]
     _attr_chart("u", u_i, n, center=ubar, limits=(ucl.mean(), lcl.mean()),
@@ -449,8 +449,8 @@ def quality_ewma(df, dataset_id, measure, lam=0.2, L=3.0, mu0=None, sigma0=None,
         table("EWMA chart", [{"name": "Metric", "type": "str"},
                              {"name": "Value", "type": "str"}], [
             ["λ", f"{lam}"], ["L", f"{L}"],
-            ["μ₀", f"{mu:.4f}"], ["σ₀", f"{sd:.4f}"],
-            ["Final EWMA", f"{z[-1]:.4f}"],
+            ["μ₀", num(mu, ".4f")], ["σ₀", num(sd, ".4f")],
+            ["Final EWMA", num(z[-1], ".4f")],
         ]),
         figure("EWMA chart", control_chart_figure(
             z, mu, float(ucl[-1]), float(lcl[-1]), title="EWMA control chart",
@@ -488,7 +488,7 @@ def quality_cusum(df, dataset_id, measure, k=0.5, h=5.0, target=None, sigma0=Non
         table("CUSUM chart", [{"name": "Metric", "type": "str"},
                               {"name": "Value", "type": "str"}], [
             ["k (slack)", f"{k}"], ["h (decision)", f"{h}"],
-            ["Target μ₀", f"{mu:.4f}"], ["σ₀", f"{sd:.4f}"],
+            ["Target μ₀", num(mu, ".4f")], ["σ₀", num(sd, ".4f")],
             ["Signal points", ", ".join(map(str, hits)) if hits else "none"],
         ]),
     ]
@@ -584,13 +584,13 @@ def quality_capability(df, dataset_id, measure, lsl=None, usl=None, target=None,
         ["Pp", f"{pp:.4f}" if np.isfinite(pp) else "—"],
         ["Ppk", f"{ppk:.4f}" if np.isfinite(ppk) else "—"],
         ["Cpm", f"{cpm:.4f}" if np.isfinite(cpm) else "—"],
-        ["Within σ", f"{sigma_w:.4f}"],
-        ["Overall σ", f"{sigma_o:.4f}"],
+        ["Within σ", num(sigma_w, ".4f")],
+        ["Overall σ", num(sigma_o, ".4f")],
         ["Expected PPM", f"{ppm:.1f}" if np.isfinite(ppm) else "—"],
         ["Shapiro-Wilk p", format_p_value(shapiro_p) if np.isfinite(shapiro_p) else "—"],
     ]
     if lam is not None:
-        rows.append(["Box-Cox λ", f"{lam:.4f}"])
+        rows.append(["Box-Cox λ", num(lam, ".4f")])
     blocks = [
         table("Process capability", [
             {"name": "Index", "type": "str"}, {"name": "Value", "type": "str"},
@@ -719,11 +719,11 @@ def quality_gage_rr(df, dataset_id, part, operator, measurement, tolerance=None,
 
     rows = []
     for name, v in comps.items():
-        rows.append([name, f"{v:.5f}", f"{pct_contribution(v):.1f}",
-                     f"{pct_study(v):.1f}"])
-    rows.append(["Total GRR", f"{grr:.5f}", f"{pct_contribution(grr):.1f}",
-                 f"{pct_study(grr):.1f}"])
-    rows.append(["Total variation", f"{tv:.5f}", "100.0", "100.0"])
+        rows.append([name, num(v, ".5f"), num(pct_contribution(v), ".1f"),
+                     num(pct_study(v), ".1f")])
+    rows.append(["Total GRR", num(grr, ".5f"), num(pct_contribution(grr), ".1f"),
+                 num(pct_study(grr), ".1f")])
+    rows.append(["Total variation", num(tv, ".5f"), "100.0", "100.0"])
 
     blocks = [
         table("Gage R&R (ANOVA)", [
@@ -740,9 +740,9 @@ def quality_gage_rr(df, dataset_id, part, operator, measurement, tolerance=None,
         pct_tol = 100 * k * grr_sd / float(tolerance)
         blocks.append(table("Tolerance", [
             {"name": "Quantity", "type": "str"}, {"name": "Value", "type": "str"},
-        ], [["Study variation (k×σ_GRR)", f"{k * grr_sd:.4f}"],
+        ], [["Study variation (k×σ_GRR)", num(k * grr_sd, ".4f")],
             ["Tolerance", f"{tolerance}"],
-            ["% Tolerance", f"{pct_tol:.1f}"]]))
+            ["% Tolerance", num(pct_tol, ".1f")]]))
     sv = pct_study(grr)
     if sv < 10:
         blocks.append(success(f"Measurement system acceptable (%study var = {sv:.1f}%)."))
@@ -841,7 +841,7 @@ def quality_factorial(df, dataset_id, response, factors, order="two_way",
     effects = {t: 2 * float(coef[t]) for t in terms}  # coded ±1 factors
     clean = {_unsafe(t, safe): v for t, v in effects.items()}
 
-    rows = [[_unsafe(t, safe), f"{coef[t]:.4f}", f"{effects[t]:.4f}"]
+    rows = [[_unsafe(t, safe), num(coef[t], ".4f"), num(effects[t], ".4f")]
             for t in terms]
     blocks = [
         table("Coded effects", [
@@ -891,7 +891,7 @@ def quality_rsm(df, dataset_id, response, factors, alpha=0.05, **_):
     model, anova = _fit_ols(f"y ~ {rhs}", work)
 
     coef = model.params
-    rows = [[_unsafe(t, safe), f"{coef[t]:.4f}"] for t in coef.index]
+    rows = [[_unsafe(t, safe), num(coef[t], ".4f")] for t in coef.index]
     blocks = [
         _anova_table(anova, "Response surface ANOVA"),
         table("Model coefficients", [
@@ -991,7 +991,7 @@ def quality_hotelling_t2_chart(df, dataset_id, variables, baseline=None,
             ["Variables", str(p)],
             ["Observations", str(n)],
             ["Baseline (m)", str(b)],
-            ["UCL", f"{ucl:.4f}"],
+            ["UCL", num(ucl, ".4f")],
             ["Out of control", str(len(flagged))],
         ], footnote="Multivariate T² using the baseline mean vector and covariance."),
         figure("T² chart", control_chart_figure(
@@ -1053,7 +1053,7 @@ def quality_mewma(df, dataset_id, variables, lam=0.1, alpha=0.05, n_sim=2000,
             {"name": "Quantity", "type": "str"}, {"name": "Value", "type": "str"},
         ], [
             ["Variables", str(p)], ["λ", f"{lam}"],
-            ["UCL (simulated)", f"{ucl:.4f}"], ["Simulations", str(n_sim)],
+            ["UCL (simulated)", num(ucl, ".4f")], ["Simulations", str(n_sim)],
             ["Out of control", str(len(flagged))],
         ], footnote="UCL estimated by Monte-Carlo simulation of in-control data."),
         figure("MEWMA chart", control_chart_figure(
@@ -1109,8 +1109,8 @@ def quality_attribute_agreement(df, dataset_id, item, appraisers, standard=None,
             a = sub[appraisers[i]].astype(str).to_numpy()
             b = sub[appraisers[j]].astype(str).to_numpy()
             pair_rows.append([appraisers[i], appraisers[j],
-                              f"{(a == b).mean():.3f}",
-                              f"{_cohen_kappa(a, b):.3f}"])
+                              num((a == b).mean(), ".3f"),
+                              num(_cohen_kappa(a, b), ".3f")])
     vals = sub[appraisers].astype(str)
     overall = float((vals.nunique(axis=1) == 1).mean())
 
@@ -1127,7 +1127,7 @@ def quality_attribute_agreement(df, dataset_id, item, appraisers, standard=None,
         for a in appraisers:
             x = sub[a].astype(str).to_numpy()
             y = sub[standard].astype(str).to_numpy()
-            std_rows.append([a, f"{(x == y).mean():.3f}", f"{_cohen_kappa(x, y):.3f}"])
+            std_rows.append([a, num((x == y).mean(), ".3f"), num(_cohen_kappa(x, y), ".3f")])
         blocks.append(table("Agreement with standard", [
             {"name": "Appraiser", "type": "str"},
             {"name": "% agreement", "type": "str"},
@@ -1191,9 +1191,9 @@ def quality_gage_linearity(df, dataset_id, reference, measurement, alpha=0.05, *
         table("Linearity & bias", [
             {"name": "Quantity", "type": "str"}, {"name": "Value", "type": "str"},
         ], [
-            ["Mean bias", f"{mean_bias:.4f}"],
-            ["Slope (linearity)", f"{slope:.5f}"],
-            ["Intercept (bias)", f"{intercept:.4f}"],
+            ["Mean bias", num(mean_bias, ".4f")],
+            ["Slope (linearity)", num(slope, ".5f")],
+            ["Intercept (bias)", num(intercept, ".4f")],
             ["Linearity p (slope = 0)", format_p_value(p_slope)],
             ["Bias p (intercept = 0)", format_p_value(p_int)],
             ["Parts", str(n)],

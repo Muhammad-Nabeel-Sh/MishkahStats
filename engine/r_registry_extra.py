@@ -42,6 +42,7 @@ DOMAIN_MODULES = [
     "equivalence_methods",
     "onesample_methods",
     "multivar_methods",
+    "nonlinear_methods",
 ]
 
 # Catalog detail modules, merged in the same order.
@@ -55,6 +56,7 @@ DETAIL_MODULES = [
     "equivalence_details",
     "onesample_details",
     "multivar_details",
+    "nonlinear_details",
 ]
 
 

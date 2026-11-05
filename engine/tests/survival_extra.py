@@ -14,7 +14,7 @@ import pandas as pd
 from scipy import stats as sps
 import plotly.graph_objects as go
 
-from results import figure, format_p_value, info, result, step, success, table, warning
+from results import figure, format_p_value, info, result, step, success, table, warning, num
 
 
 def _survival_data(df, time_col, event_col, group=None):
@@ -127,7 +127,7 @@ def weighted_logrank(df, dataset_id, time_col, event_col, group,
             [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
             [
                 ["Weight", _WEIGHT_LABELS.get(weights, weights)],
-                ["Statistic (Z)", f"{Z:.4f}"],
+                ["Statistic (Z)", num(Z, ".4f")],
                 ["χ²", f"{chi2:.4f}" if np.isfinite(chi2) else "—"],
                 ["p-value", format_p_value(pval) if np.isfinite(pval) else "—"],
             ],

@@ -154,6 +154,8 @@ def categorize_registry(registry: dict) -> list[dict]:
         "ordinal_logistic": "Logistic Regression",
         "poisson_regression": "GLM",
         "negative_binomial_regression": "GLM",
+        "nonlinear_curve_fit": "Curve Fitting",
+        "dose_response": "Curve Fitting",
         "hosmer_lemeshow": "Model Diagnostics",
         # ── Reliability & Agreement ──
         "gwets_ac1": "Agreement",
@@ -330,7 +332,7 @@ def categorize_registry(registry: dict) -> list[dict]:
         ("Categorical", []),
         ("Association & Regression", [
             "Correlation", "Linear Regression", "Logistic Regression",
-            "GLM", "Model Diagnostics",
+            "GLM", "Curve Fitting", "Model Diagnostics",
         ]),
         ("Reliability & Agreement", [
             "Agreement", "Reliability",

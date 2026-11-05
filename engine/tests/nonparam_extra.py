@@ -20,7 +20,7 @@ from scipy import stats as sps
 import plotly.graph_objects as go
 
 import cancellation
-from results import figure, format_p_value, info, result, step, success, table, warning
+from results import figure, format_p_value, info, result, step, success, table, warning, num
 
 
 def _two_samples(df, dv, group, group1=None, group2=None):
@@ -78,9 +78,9 @@ def _scale_blocks(dv, g1, g2, a, b, scores, z, pval, W, E, var):
             "Test statistic",
             [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
             [
-                ["Rank-sum statistic", f"{W:.2f}"],
-                ["Expected under H₀", f"{E:.2f}"],
-                ["Variance under H₀", f"{var:.3f}"],
+                ["Rank-sum statistic", num(W, ".2f")],
+                ["Expected under H₀", num(E, ".2f")],
+                ["Variance under H₀", num(var, ".3f")],
                 ["z", f"{z:.4f}" if np.isfinite(z) else "—"],
                 ["p-value", format_p_value(pval) if np.isfinite(pval) else "—"],
             ],
@@ -215,7 +215,7 @@ def lepage_test(df, dataset_id, dv, group, group1=None, group2=None,
         table(
             "Lepage test",
             [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
-            [["Lepage L (χ²)", f"{L:.4f}"], ["df", "2"], ["p-value", format_p_value(pval)]],
+            [["Lepage L (χ²)", num(L, ".4f")], ["df", "2"], ["p-value", format_p_value(pval)]],
             footnote="H₀: same location **and** scale. Rejects if either differs.",
         ),
     ]
@@ -273,7 +273,7 @@ def cucconi_test(df, dataset_id, dv, group, group1=None, group2=None,
             "Cucconi location–scale test",
             [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
             [
-                ["Cucconi statistic C (z_L² + z_M²)", f"{c_obs:.4f}"],
+                ["Cucconi statistic C (z_L² + z_M²)", num(c_obs, ".4f")],
                 ["Permutation p-value", format_p_value(pval)],
                 ["Permutations", f"{B:,}"],
             ],

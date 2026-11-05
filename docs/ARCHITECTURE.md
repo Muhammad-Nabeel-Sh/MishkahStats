@@ -68,6 +68,18 @@ result(test_id, title, blocks, dataset_id=..., citations=..., steps=...)
 ```
 
 - **Blocks** are typed: `text`, `table`, `figure`, `image`, callouts.
+- **Table cells are raw values** (numbers, p-values, `[low, high]` intervals,
+  text). Their kind and format come from the column (`"type": "float" | "int" |
+  "pvalue" | "ci"`, `"format": ".3f"`) or, in mixed Metric/Value columns, from
+  the table's sparse `cells` map (`"row,col" → {type, format}`). Builders keep
+  writing display text with `format_p_value()`, `num(x, ".4f")` and
+  `ci(lo, hi, ".2f")`: these return strings that remember their number
+  (`Formatted`), so they read normally in sentences while `table()` stores the
+  number. The text is produced at render/export time in the user's **number
+  style** (APA 7, AMA, NEJM, exact; Output and Reporting pages) by
+  `frontend/src/lib/tableUtils.ts`, whose Python twin is
+  `results.format_cell()`; `shared/format_vectors.json` pins both to the same
+  output. "Copy as shown" gives the styled text; CSV gives full precision.
 - **`formula` is raw LaTeX** (no `$`); `StepByStepPanel` wraps it in `$$…$$`.
 - **Catalog prose/callouts are not auto-wrapped.** Any math in a detail field or
   a result callout must be explicitly delimited (`$…$` or `$$…$$`).
@@ -101,6 +113,16 @@ the request retried as a one-shot `Rscript dispatch.R`. Pool size defaults to
 `min(2, CPUs)` (`STATISTICS_R_POOL_SIZE`); `STATISTICS_R_POOL=0` disables it.
 User R scripts still run in their own one-shot process (cancelable, isolated).
 
+**Large data goes as binary, not JSON.** Dataset columns of 2,000 rows or more
+(`r_bridge.BINARY_MIN_ROWS`) are written to a temporary file as little-endian
+doubles (numbers, NaN = missing) or 4-byte level codes plus the level list
+(text and factors, -1 = missing); the JSON request carries only their offsets,
+and `dispatch.R` (`.decode_binary_columns`) rebuilds the same vectors the JSON
+path would give. Large numeric result vectors come back the same way
+(`.pack_large_vectors` → `_unpack_result_vectors`). Both are invisible to
+handlers and builders, and `tests_auto/test_r_transfer.py` checks that binary
+and JSON give identical results (1M-row t-test: 72.6 s → 11.5 s).
+
 | Piece | Location |
 |---|---|
 | Locate R, worker pool, parse envelope, health, reproducible scripts | `engine/r_bridge.py` |
@@ -126,6 +148,12 @@ User R scripts still run in their own one-shot process (cancelable, isolated).
 
 Adding an R-backed analysis: one handler file/action, one wrapper, one registry
 entry, one `finder` mapping.
+
+**User-typed models** (Nonlinear Regression, `r_scripts/nonlinear.R`) are
+parsed in R and checked against an allow-list before anything is evaluated:
+only the selected variables, the declared parameters, numbers, `pi` and the
+arithmetic/elementary functions `stats::deriv()` differentiates may appear, so
+a model from a shared project file cannot run code.
 
 ## 6. Data layer and preparation
 

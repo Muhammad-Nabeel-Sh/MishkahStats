@@ -9,7 +9,18 @@ from __future__ import annotations
 
 from typing import Any
 
-from results import error_result, format_p_value, info, result, step, success, table, text, warning
+from results import (
+    error_result,
+    format_p_value,
+    info,
+    num,
+    result,
+    step,
+    success,
+    table,
+    text,
+    warning,
+)
 
 
 # ── field helpers (mirror analyzer._role/_num/_sel shapes) ──────────────────
@@ -44,10 +55,7 @@ _TITLES = {
 
 
 def _fmt(x, digits: int = 4) -> str:
-    try:
-        return f"{float(x):.{digits}g}"
-    except (TypeError, ValueError):
-        return "—"
+    return num(x, f".{digits}g")
 
 
 def _num_or_none(x):

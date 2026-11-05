@@ -47,7 +47,7 @@ local({
     if (!nzchar(line)) next
     envelope <- tryCatch({
       payload <- jsonlite::fromJSON(line, simplifyVector = FALSE)
-      dispatch_action(payload$action, payload$params)
+      .pack_large_vectors(dispatch_action(payload$action, payload$params))
     }, error = function(e) {
       list(ok = FALSE, action = NA, errors = list(conditionMessage(e)), warnings = list())
     })

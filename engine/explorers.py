@@ -23,7 +23,7 @@ import plotly.graph_objects as go
 from scipy import stats as sps
 from scipy.stats import chi2_contingency, fisher_exact
 
-from results import figure, info, result, table, text, success, warning
+from results import figure, info, result, table, text, success, warning, ci, num
 
 _PRIMARY = "#4C78A8"
 _CONTRAST = "#E45756"
@@ -279,7 +279,7 @@ def explore_expected_freq(p: dict) -> dict:
     # Stats table
     stats_cols = [{"name": "Statistic", "type": "mixed"}, {"name": "Value", "type": "mixed"}]
     stats_rows = [
-        ["χ² statistic", f"{chi2_val:.4f}"],
+        ["χ² statistic", num(chi2_val, ".4f")],
         ["Degrees of freedom", int(dof)],
         ["p-value", _apa_p(p_val)],
     ]
@@ -353,12 +353,12 @@ def explore_odds_risk(p: dict) -> dict:
     rows = [
         ["Odds Ratio (OR)", _fmt_inf(or_val), "odds(exposed) ÷ odds(unexposed)"],
         ["Relative Risk (RR)", _fmt_inf(rr_val), "risk(exposed) ÷ risk(unexposed)"],
-        ["Absolute Risk Reduction (ARR)", f"{arr_val:.4f}", "risk(unexp) − risk(exp)"],
+        ["Absolute Risk Reduction (ARR)", num(arr_val, ".4f"), "risk(unexp) − risk(exp)"],
         [rrr_label, _fmt_inf(rri_val if rrr_val < 0 else rrr_val), "ARR ÷ risk(unexp)"],
         ["Number Needed to Treat (NNT)", _fmt_inf(nnt_val, 1), "1 ÷ |ARR|"],
         ["Odds in exposed", _fmt_inf(odds_exp), "a ÷ b"],
         ["Odds in unexposed", _fmt_inf(odds_unexp), "c ÷ d"],
-        ["Fisher's exact p", f"{p_fisher:.4f}", "2×2 exact test"],
+        ["Fisher's exact p", num(p_fisher, ".4f"), "2×2 exact test"],
     ]
     rrr_sentence = ("**RRR = {0}** — proportion of risk reduced by exposure/treatment"
                     if rrr_val >= 0 else
@@ -406,8 +406,8 @@ def explore_cond_prob(p: dict) -> dict:
         "P(A | ¬B)": (b, b + d, "P(A | ¬B) = P(A∩¬B) / P(¬B)"),
         "P(¬A | B)": (c, a + c, "P(¬A | B) = P(¬A∩B) / P(B)"),
     }
-    num, den, label = mapping.get(direction, mapping["P(A | B)"])
-    prob = num / den if den > 0 else 0
+    numer, den, label = mapping.get(direction, mapping["P(A | B)"])
+    prob = numer / den if den > 0 else 0
     p_a = (a + b) / total if total > 0 else 0
     p_b = (a + c) / total if total > 0 else 0
     p_a_and_b = a / total if total > 0 else 0
@@ -416,10 +416,10 @@ def explore_cond_prob(p: dict) -> dict:
     cols = [{"name": "Probability", "type": "mixed"}, {"name": "Value", "type": "mixed"},
             {"name": "Computation", "type": "mixed"}]
     rows = [
-        ["P(A)", f"{p_a:.4f}", f"({a}+{b})/{total}"],
-        ["P(B)", f"{p_b:.4f}", f"({a}+{c})/{total}"],
-        ["P(A∩B)", f"{p_a_and_b:.4f}", f"{a}/{total}"],
-        [label, f"{prob:.4f}", f"{num}/{den}"],
+        ["P(A)", num(p_a, ".4f"), f"({a}+{b})/{total}"],
+        ["P(B)", num(p_b, ".4f"), f"({a}+{c})/{total}"],
+        ["P(A∩B)", num(p_a_and_b, ".4f"), f"{a}/{total}"],
+        [label, num(prob, ".4f"), f"{numer}/{den}"],
     ]
     if direction == "P(A | B)":
         assoc = ("positive association" if p_a_given_b > p_a
@@ -432,7 +432,7 @@ def explore_cond_prob(p: dict) -> dict:
             f"Here: P(A|B) = **{p_a_given_b:.3f}** vs P(A) = **{p_a:.3f}** → **{assoc}**")
     else:
         interpret = info(
-            f"**{label} = {prob:.4f} = {num}/{den}**\n\n"
+            f"**{label} = {prob:.4f} = {numer}/{den}**\n\n"
             "Think of it as: \"Among all cases where the condition is true, what proportion "
             "also have the target?\" The denominator is always the condition (the \"given\" event); "
             "the numerator is the intersection. This is the foundation of Bayes' theorem and of "
@@ -501,11 +501,11 @@ def explore_bayes(p: dict) -> dict:
         return "∞" if v == float("inf") else f"{v:.{nd}f}"
 
     steps = [
-        ["Pre-test probability", f"{prevalence:.4f}"],
+        ["Pre-test probability", num(prevalence, ".4f")],
         ["LR+ (sensitivity / (1−specificity))", _fmt_inf(lr_plus)],
         ["LR− ((1−sensitivity) / specificity)", _fmt_inf(lr_minus)],
-        ["Post-test prob (if test +)", f"{post_prob_pos:.4f}"],
-        ["Post-test prob (if test −)", f"{post_prob_neg:.4f}"],
+        ["Post-test prob (if test +)", num(post_prob_pos, ".4f")],
+        ["Post-test prob (if test −)", num(post_prob_neg, ".4f")],
     ]
     pop_df = pd.DataFrame(
         {"Disease +": [tp, fn], "Disease −": [fp, tn]},
@@ -889,11 +889,11 @@ def explore_posthoc(p: dict) -> dict:
         else:
             p_raw = 2 * (1 - sps.t.cdf(abs(t_val), df_w))
             p_adj = min(p_raw * len(pairs), 1.0)
-        ci = se * sps.t.ppf(1 - 0.05 / (2 * len(pairs)), df_w)
+        half_width = se * sps.t.ppf(1 - 0.05 / (2 * len(pairs)), df_w)
         star = "***" if p_adj < 0.001 else "**" if p_adj < 0.01 else "*" if p_adj < 0.05 else ""
         rows.append({
             "cmp": f"{chr(65 + i)} vs {chr(65 + j)}",
-            "diff": diff, "se": se, "t": t_val, "p": p_adj, "ci": f"[{diff - ci:.3f}, {diff + ci:.3f}]", "star": star,
+            "diff": diff, "se": se, "t": t_val, "p": p_adj, "ci": ci(diff - half_width, diff + half_width, ".3f"), "star": star,
             "raw_idx": None,
         })
 

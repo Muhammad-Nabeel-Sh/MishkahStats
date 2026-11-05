@@ -9,9 +9,10 @@ See ``engine/r_scripts/trend.R``; registered declaratively through
 
 from __future__ import annotations
 
+import re
 from typing import Any
 
-from results import error_result, format_p_value, info, result, step, success, table, warning
+from results import error_result, format_p_value, info, result, step, success, table, warning, num
 
 
 # ── field helpers (mirror analyzer._role/_num/_sel shapes) ──────────────────
@@ -54,6 +55,9 @@ _TITLES = {
 
 
 def _fmt(x, fmt: str = "{:.4g}") -> str:
+    m = re.fullmatch(r"\{:([^{}]+)\}", fmt)
+    if m:
+        return num(x, m.group(1))
     try:
         return fmt.format(float(x))
     except (TypeError, ValueError):

@@ -15,7 +15,7 @@ import pandas as pd
 import plotly.graph_objects as go
 
 import cancellation
-from results import figure, info, result, step, success, table
+from results import figure, info, result, step, success, table, ci
 
 _SEED = 20261009
 
@@ -96,8 +96,8 @@ def passing_bablok(df, dataset_id, col1, col2, alpha: float = 0.05,
             [{"name": "Parameter", "type": "str"}, {"name": "Estimate", "type": "float", "format": ".4f"},
              {"name": f"{(1 - alpha):.0%} CI", "type": "str"}],
             [
-                ["Slope", slope, f"[{s_lo:.4f}, {s_hi:.4f}]"],
-                ["Intercept", intercept, f"[{i_lo:.4f}, {i_hi:.4f}]"],
+                ["Slope", slope, ci(s_lo, s_hi, ".4f")],
+                ["Intercept", intercept, ci(i_lo, i_hi, ".4f")],
                 ["Paired observations", float(n), "—"],
             ],
             footnote=(f"y = {col2} (test), x = {col1} (reference). "
@@ -188,8 +188,8 @@ def deming_regression(df, dataset_id, col1, col2, lambda_ratio: float = 1.0,
              {"name": "SE", "type": "float", "format": ".4f"},
              {"name": f"{(1 - alpha):.0%} CI", "type": "str"}],
             [
-                ["Slope", slope, se_b, f"[{s_lo:.4f}, {s_hi:.4f}]"],
-                ["Intercept", intercept, se_a, f"[{i_lo:.4f}, {i_hi:.4f}]"],
+                ["Slope", slope, se_b, ci(s_lo, s_hi, ".4f")],
+                ["Intercept", intercept, se_a, ci(i_lo, i_hi, ".4f")],
                 ["Error-variance ratio λ", float(lambda_ratio), float("nan"), "—"],
             ],
             footnote=(f"Errors-in-variables fit; λ = σ²(x)/σ²(y) = {lambda_ratio}. "

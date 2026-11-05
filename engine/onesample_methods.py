@@ -12,7 +12,7 @@ from typing import Any
 
 import numpy as np
 
-from results import error_result, format_p_value, info, result, step, success, table
+from results import error_result, format_p_value, info, result, step, success, table, num
 
 
 # ── field helpers (mirror equivalence_methods shapes) ───────────────────────
@@ -50,10 +50,7 @@ _TITLES = {
 
 
 def _fmt(x) -> str:
-    try:
-        return f"{float(x):.4f}"
-    except (TypeError, ValueError):
-        return "—"
+    return num(x, ".4f")
 
 
 def assemble(action: str, r: dict[str, Any], params: dict[str, Any]) -> dict:
@@ -211,11 +208,11 @@ def _rank_epsilon_squared_run(df, dataset_id=None, **params) -> dict:
             "Kruskal–Wallis rank ε²",
             [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
             [
-                ["H (Kruskal–Wallis)", f"{H:.4f}"],
+                ["H (Kruskal–Wallis)", num(H, ".4f")],
                 ["df", str(k - 1)],
                 ["p-value", format_p_value(p)],
-                ["ε² (rank epsilon-squared)", f"{eps2:.4f}"],
-                ["η²_H (reference)", f"{eta2_H:.4f}"],
+                ["ε² (rank epsilon-squared)", num(eps2, ".4f")],
+                ["η²_H (reference)", num(eta2_H, ".4f")],
                 ["Interpretation", band],
             ],
             footnote=(

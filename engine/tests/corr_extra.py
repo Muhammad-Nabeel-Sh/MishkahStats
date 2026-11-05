@@ -14,7 +14,7 @@ from scipy import stats as sps
 import plotly.graph_objects as go
 
 import cancellation
-from results import figure, format_p_value, info, result, step, success, table, warning
+from results import figure, format_p_value, info, result, step, success, table, warning, ci, num
 
 
 def _numeric(df, *cols):
@@ -69,12 +69,12 @@ def partial_correlation(df, dataset_id, x_col, y_col, covariates, alpha: float =
             [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
             [
                 ["Controlling for", ", ".join(covs)],
-                ["Zero-order r", f"{zero:.4f}"],
-                ["Partial r", f"{r:.4f}"],
-                ["95% CI", f"[{lo:.3f}, {hi:.3f}]" if np.isfinite(lo) else "—"],
-                [f"t (df = {dfree})", f"{t:.4f}"],
+                ["Zero-order r", num(zero, ".4f")],
+                ["Partial r", num(r, ".4f")],
+                ["95% CI", ci(lo, hi, ".3f") if np.isfinite(lo) else "—"],
+                [f"t (df = {dfree})", num(t, ".4f")],
                 ["p-value", format_p_value(pval)],
-                ["r² (residual variance shared)", f"{r**2:.4f}"],
+                ["r² (residual variance shared)", num(r**2, ".4f")],
             ],
             footnote=f"Correlation of “{x_col}” and “{y_col}” after removing the linear effect of {', '.join(covs)}.",
         ),
@@ -130,11 +130,11 @@ def semipartial_correlation(df, dataset_id, x_col, y_col, covariates, alpha: flo
             [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
             [
                 ["Controlling for", ", ".join(covs)],
-                [f"Part r  ({x_col} cleaned)", f"{r_part:.4f}"],
-                ["Partial r (for comparison)", f"{r:.4f}"],
-                [f"t (df = {dfree})", f"{t:.4f}"],
+                [f"Part r  ({x_col} cleaned)", num(r_part, ".4f")],
+                ["Partial r (for comparison)", num(r, ".4f")],
+                [f"t (df = {dfree})", num(t, ".4f")],
                 ["p-value", format_p_value(pval)],
-                ["Unique variance of X", f"{r_part**2:.4f}"],
+                ["Unique variance of X", num(r_part**2, ".4f")],
             ],
             footnote="Part r removes the controls from X only; its square is the unique R² contribution of X.",
         ),
@@ -193,9 +193,9 @@ def distance_correlation(df, dataset_id, x_col, y_col, permutations: int = 1000,
             "Distance correlation",
             [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
             [
-                ["Distance correlation (dCor)", f"{dcor:.4f}"],
-                ["dCor² (distance covariance share)", f"{dcor**2:.4f}"],
-                ["Pearson r (linear only)", f"{pearson:.4f}"],
+                ["Distance correlation (dCor)", num(dcor, ".4f")],
+                ["dCor² (distance covariance share)", num(dcor**2, ".4f")],
+                ["Pearson r (linear only)", num(pearson, ".4f")],
                 ["Permutation p-value", format_p_value(pval)],
                 ["Permutations", f"{B:,}"],
             ],
@@ -255,7 +255,7 @@ def canonical_correlation(df, dataset_id, set1, set2, alpha: float = 0.05, **_):
         chi2 = -(n - 1 - (p + q + 1) / 2) * math.log(lam) if lam > 0 else np.inf
         dfree = (p - i) * (q - i)
         pval = sps.chi2.sf(chi2, dfree) if np.isfinite(chi2) else 0.0
-        rows.append([str(i + 1), f"{ri:.4f}", f"{ri**2:.4f}", f"{chi2:.4f}", str(dfree),
+        rows.append([str(i + 1), num(ri, ".4f"), num(ri**2, ".4f"), num(chi2, ".4f"), str(dfree),
                      format_p_value(pval)])
 
     blocks = [

@@ -15,7 +15,16 @@ export type Block =
       type: "table";
       title: string;
       columns: Column[];
+      /**
+       * Raw cell values (numbers, p-values, [low, high], text); formatted at render time
+       */
       data: unknown[][];
+      /**
+       * Sparse per-cell formats keyed 'row,col' (0-based) where a cell differs from its column
+       */
+      cells?: {
+        [k: string]: CellFormat;
+      };
       footnote?: string | null;
       /**
        * e.g. 'apa'
@@ -71,10 +80,21 @@ export interface AnalysisResult {
 }
 export interface Column {
   name: string;
-  type: "str" | "int" | "float";
   /**
-   * printf-style, e.g. '.3f'
+   * pvalue: raw p in [0, 1], formatted per number style; ci: [low, high]
    */
+  type: "str" | "int" | "float" | "pvalue" | "ci";
+  /**
+   * Python-style, e.g. '.3f', '.4g', 'd', '.1%'
+   */
+  format?: string;
+  [k: string]: unknown;
+}
+/**
+ * Kind/format of one cell in a mixed column (e.g. a Metric/Value table)
+ */
+export interface CellFormat {
+  type?: "str" | "int" | "float" | "pvalue" | "ci";
   format?: string;
   [k: string]: unknown;
 }

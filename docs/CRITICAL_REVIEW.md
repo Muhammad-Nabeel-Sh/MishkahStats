@@ -142,10 +142,12 @@ Fix:
    drift. Python can stay the implementation for trivially-closed-form tests.
 
 ### 2.4 Validation is partly circular
-*(Addressed in Phase 1, first step: [VALIDATION.md](VALIDATION.md) checks 356
-certified values from the 58 NIST StRD datasets through the analyses users run;
-0 failures. Building it found and fixed three real accuracy bugs (below).
-Textbook and cross-package fixtures are still to do.)*
+*(Addressed in Phase 1: [VALIDATION.md](VALIDATION.md) checks every certified
+value of the 58 NIST StRD datasets (nonlinear models from both NIST starting
+points) and 16 published worked examples computed by independent software
+(NIST's Dataplot), through the analyses users run; 0 failures. Building it
+found and fixed three real accuracy bugs (below) and closed three coverage
+gaps. Textbook and other cross-package fixtures are still to do.)*
 
 Evidence: `tests_auto/test_golden_batch1.py` compares engine results with
 `scipy.stats`, while the engine itself calls SciPy. The migration tests compare
@@ -313,6 +315,9 @@ history.jsonl      prep log (already exists as SPSS-like syntax)
   instead of appending a new block.
 
 ### 4.2 Tables people can publish
+*(First bullet addressed in Phase 1: raw cells with column/cell kinds and
+render-time number styles, APA 7 / AMA / NEJM / exact. Whole-log DOCX/LaTeX
+export and figure themes are still to do.)*
 - Table cells now mix numbers and **pre-formatted strings** (`_f(...)`,
   `format_p_value` → `"p = 0.003"`, Value columns typed `"str"`). Consequences:
   copy-paste loses precision, export can't re-format, sorting fails, and tests
@@ -349,7 +354,7 @@ history.jsonl      prep log (already exists as SPSS-like syntax)
 | Restructure | Long↔wide via tidyr exists. Add SPSS-style VARSTOCASES with index variables and multiple variable groups. |
 | Aggregate / merge | Check one-to-many and many-to-many merge diagnostics and duplicate key reporting. |
 | Split file / select cases / weight | Must apply to **every** analysis, as in SPSS. Now only Explore/report consume them. |
-| Scale | `MAX_IN_MEMORY_ROWS = 5_000_000` with the message "server-side aggregation lands in Phase 1". All analyses pull the full DataFrame (`get_df`), and R receives JSON. Pass Arrow/Parquet files to R (`arrow::read_parquet`) instead of JSON. |
+| Scale | `MAX_IN_MEMORY_ROWS = 5_000_000` with the message "server-side aggregation lands in Phase 1". All analyses pull the full DataFrame (`get_df`), and R receives JSON. Pass Arrow/Parquet files to R (`arrow::read_parquet`) instead of JSON. *(Phase 1: large columns and result vectors now travel as binary blocks; 1M-row t-test 72.6 s → 11.5 s. Server-side aggregation and large-data figures remain.)* |
 | Data quality | The "Check data" readiness scan is good. Add duplicate detection, value-label consistency, and range/validation rules (SPSS *Validate Data*). |
 
 ---
@@ -495,14 +500,33 @@ they're met.
       failing with "server busy"; Cancel kills a job's R process at once and
       stops long Python loops at check points. The R timeout went from 60 s to
       a 30-minute safety net, so long imputations/simulations are no longer
-      killed. *Still to do:* faster data hand-off to R than JSON for large
-      datasets (§6.1).
+      killed.
+- [x] **Binary data hand-off to R** (§6.1). Columns of 2,000+ rows go to R as
+      little-endian doubles / level codes in a temporary file instead of JSON,
+      and large numeric result vectors come back the same way; tests check
+      the binary and JSON paths give identical results. Independent t-test via
+      R: 100k rows 6.6 s → 1.4 s, 1M rows 72.6 s → 11.5 s. *Still to do:* the
+      rest of the 1M-row time is computation and a Plotly figure carrying 1M
+      points (18 MB); large-data figures should send box statistics /
+      pre-binned histograms instead of raw values.
 - [x] **Real R package pinning.** The bundle is now built from Posit Package
       Manager's CRAN snapshot of 2026-10-27 (`manifest.json` → `cran_snapshot`)
       by `scripts/install_r_packages.R`; `engine/r/r-lock.json` records all 447
       packages exactly and builds fail on any difference. The rebuilt library
       passes the full suite and gives an identical NIST dossier.
-- [ ] Raw numeric table cells + render-time formatting + style presets (APA/AMA) (§4.2).
+- [x] **Raw numeric table cells + render-time formatting + style presets** (§4.2).
+      Cells hold numbers, p-values and `[low, high]` intervals; columns (or, in
+      Metric/Value tables, a sparse per-cell map) say how to show them. A
+      *Number style* selector on the Output and Reporting pages switches every
+      table between APA 7, AMA (JAMA), NEJM and exact values, including the
+      HTML/Word/PowerPoint exports (which previously wrote raw 15-digit numbers
+      into Word). "Copy as shown" gives styled text, "Copy full precision" the
+      raw values. Builders were converted without touching their call sites:
+      `format_p_value`/`num`/`ci` return strings that remember their number
+      and `table()` stores the number (19 helpers and ~690 cells converted by a
+      codemod). Python and TypeScript formatters are pinned to one set of
+      shared test vectors. The NIST dossier now scores the regression *Model
+      Fit* R² and residual SD at full precision instead of "to digits shown".
 - [x] Persistent Output log (saved in the engine, restored on start) and
       `.sdproj` v1 (datasets with variable metadata and prep log + the Output
       log; bundled datasets by reference) (§4.1). *Still to do:* re-run-on-open
@@ -526,10 +550,27 @@ they're met.
       cancellation in one-way ANOVA (SmLs09: F = 687 vs 2001, now at the
       data's representation limit), and loose nonlinear-fit tolerances.
       One-way ANOVA now shows a full SS/df/MS/F table.
-- [ ] Textbook / cross-package fixtures for the 30 most-used analyses (§2.4).
-- [ ] Coverage gaps the dossier exposes: regression through the origin,
-      arbitrary-formula nonlinear regression (24 of 27 NIST models), lag-1
-      autocorrelation in descriptives.
+- [~] Textbook / cross-package fixtures for the 30 most-used analyses (§2.4).
+      *Done:* 16 worked examples from the NIST/SEMATECH e-Handbook (computed
+      with NIST's Dataplot, an independent package): Grubbs, generalized ESD
+      (Rosner), runs test, two one-way ANOVAs, Tukey HSD, Kruskal–Wallis, χ²
+      independence, two-way ANOVA, Fisher's exact, two-sample and one-sample t,
+      CI of the mean, F-test for variances, Bartlett, Levene (median) and the χ²
+      variance test; every published value is reproduced
+      (`engine/validation/reference.py`, in the dossier). *Still to do:* the
+      remaining analyses of the 30 most used, textbook examples (Agresti,
+      Hosmer–Lemeshow, Montgomery) and golden files from SPSS/Stata/SAS.
+- [x] Coverage gaps the dossier exposed, all closed: regression through the
+      origin (intercept option; NIST NoInt1/2 at 14 digits), lag-1
+      autocorrelation (opt-in in Summary Statistics; all 9 NIST datasets at the
+      data's exact-arithmetic limit), and **Nonlinear Regression (Custom
+      Model)**: any model typed as a formula, fitted with exact derivatives by
+      Levenberg–Marquardt (or R's own Gauss–Newton / PORT), with Wald or
+      profile intervals. All 27 NIST models are now checked from both NIST
+      starting points: every converged fit reaches ≥ 10.3 significant digits
+      (stock `nls()` reaches 4–8 on the same problems); the 4 classic far-start
+      failures (BoxBOD, Eckerle4, MGH10, MGH17) are reported as non-convergence,
+      never as a wrong answer.
 - **Exit:** a thesis-length session can be saved, reopened a week later on
   another machine, and reproduces identical numbers. The dossier is published.
 
@@ -596,7 +637,8 @@ as a sign of shallow dialogs.
    baseline-category fit that matches `nnet::multinom` to 1e-4).
 3. Add an `SS type` option (II/III) to `two_way_anova`/`ancova` and footnote it.
 4. Print "N used / excluded (listwise)" in every result header.
-5. APA p-format (no leading zero) as an option in `format_p_value`.
+5. ~~APA p-format (no leading zero) as an option in `format_p_value`~~ (done in
+   Phase 1 as number styles: APA 7, AMA, NEJM, exact).
 6. `git rm -r --cached .vs`, delete `engine/c['sub']`, add `.devdata*` cleanup.
 7. Add `LICENSE` and `CITATION.cff`.
 8. Persist the Output log to disk on every append (stopgap before `.sdproj`).

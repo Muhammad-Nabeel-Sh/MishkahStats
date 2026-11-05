@@ -224,6 +224,26 @@ def _summary_steps(var: str, row: dict) -> list[dict]:
     return steps
 
 
+def _lag1_autocorrelation(s: pd.Series) -> tuple[float, int]:
+    """Lag-1 sample autocorrelation of a series in row order.
+
+    r1 = sum (y_t - ybar)(y_{t+1} - ybar) / sum (y_t - ybar)^2, the definition
+    NIST certifies (and R's acf()). A pair with a missing member is skipped, so
+    a gap in the series is never bridged. Returns (r1, adjacent pairs used).
+    """
+    y = s.to_numpy(dtype=float, na_value=np.nan)
+    ok = ~np.isnan(y)
+    both = ok[:-1] & ok[1:]
+    pairs = int(both.sum())
+    if ok.sum() < 3 or pairs == 0:
+        return np.nan, pairs
+    d = y - y[ok].mean()
+    denom = float(np.sum(d[ok] ** 2))
+    if denom == 0:
+        return np.nan, pairs
+    return float(np.sum(d[:-1][both] * d[1:][both]) / denom), pairs
+
+
 def explore_summary(
     df: pd.DataFrame,
     dataset_id: str,
@@ -234,6 +254,7 @@ def explore_summary(
     histogram: bool = True,
     boxplot: bool = True,
     normality_test: bool = True,
+    lag1_autocorrelation: bool = False,
     group_by: str | None = None,
     **_,
 ) -> dict:
@@ -254,6 +275,7 @@ def explore_summary(
     shape_rows = []
     pct_rows = []
     norm_rows = []
+    serial_rows = []
 
     for v in variables:
         s = _num_col(df, v)
@@ -294,6 +316,11 @@ def explore_summary(
                               sw_stat, sw_p,
                               ks_stat, ks_p,
                               ad_stat, ad_crit])
+
+        # ── Serial dependence (row order) ──
+        if lag1_autocorrelation:
+            r1, pairs = _lag1_autocorrelation(s)
+            serial_rows.append([v, n, pairs, r1, 1.96 / np.sqrt(n) if n else np.nan])
 
     # ── Build Table 1: Central tendency & dispersion ──
     cols1 = [{"name": "Variable", "type": "str"},
@@ -358,6 +385,21 @@ def explore_summary(
             "Anderson-Darling: Statistic < Critical (5%) suggests normality."
         ))
 
+    # ── Build Table 5: Lag-1 autocorrelation ──
+    if lag1_autocorrelation and serial_rows:
+        cols5 = [{"name": "Variable", "type": "str"},
+                 {"name": "N", "type": "float", "format": "d"},
+                 {"name": "Adjacent pairs", "type": "float", "format": "d"},
+                 {"name": "Lag-1 r", "type": "float", "format": ".4f"},
+                 {"name": "±1.96/√N", "type": "float", "format": ".4f"}]
+        blocks.append(table(
+            "Lag-1 Autocorrelation", cols5, serial_rows,
+            footnote="r₁ = Σ(yₜ − ȳ)(yₜ₊₁ − ȳ) / Σ(yₜ − ȳ)², taking the rows in their current order, "
+                     "so it is meaningful only when that is time or collection order. Pairs with a "
+                     "missing value are skipped; a gap is never bridged. |r₁| beyond 1.96/√N suggests "
+                     "consecutive observations are not independent (drift or carry-over).",
+        ))
+
     # ── Figures ──
     if histogram and len(variables) <= 6:
         for v in variables:
@@ -406,9 +448,16 @@ def explore_summary(
     # ── Step-by-step derivations (one block of steps per variable) ──
     steps: list[dict] = []
     num = 0
+    serial = {r[0]: r for r in serial_rows}
     for v in variables:
         row = _describe_numeric(_num_col(df, v))
-        for st in _summary_steps(v, row):
+        var_steps = _summary_steps(v, row)
+        if v in serial and np.isfinite(serial[v][3]):
+            var_steps.append(step(0, f"Lag-1 autocorrelation — {v}",
+                                  formula=rf"r_1 = \frac{{\sum_t (y_t - \bar{{y}})(y_{{t+1}} - \bar{{y}})}}"
+                                          rf"{{\sum_t (y_t - \bar{{y}})^2}} = {_fmt(serial[v][3])}",
+                                  subresult=f"{serial[v][2]} adjacent pairs in row order"))
+        for st in var_steps:
             num += 1
             st["num"] = num
             steps.append(st)

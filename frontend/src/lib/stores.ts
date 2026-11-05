@@ -1,4 +1,5 @@
 import { writable } from "svelte/store";
+import type { CellFormat, NumberStyle } from "./tableUtils";
 import type { RunEntry } from "./types";
 
 export type Page =
@@ -57,6 +58,32 @@ export const variablesUpdated = writable(0);
 export const datasetEdited = writable(0);
 
 /**
+ * How numbers in tables are written, p-values above all (APA 7, AMA, NEJM or
+ * exact; see tableUtils.NUMBER_STYLES). Tables store raw values and re-render
+ * when this changes. Remembered in this browser profile.
+ */
+const NUMBER_STYLE_KEY = "statsdesk.numberStyle";
+
+function loadNumberStyle(): NumberStyle {
+  try {
+    const v = localStorage.getItem(NUMBER_STYLE_KEY);
+    if (v === "apa" || v === "ama" || v === "nejm" || v === "exact") return v;
+  } catch {
+    /* storage unavailable: use the default */
+  }
+  return "apa";
+}
+
+export const numberStyle = writable<NumberStyle>(loadNumberStyle());
+numberStyle.subscribe((v) => {
+  try {
+    localStorage.setItem(NUMBER_STYLE_KEY, v);
+  } catch {
+    /* not persisted; still applies for this session */
+  }
+});
+
+/**
  * Publication-table report workspace. An ordered list of table sections
  * composed on the Reporting page from R tables, any analysis, Tabulation, or
  * the Output log. In-memory only (cleared on reload).
@@ -66,7 +93,9 @@ export interface ReportSection {
   title: string;
   note?: string;
   columns: { name: string; type?: string; format?: string }[];
-  rows: (string | number | null)[][];
+  /** Raw cell values ([low, high] for intervals), formatted at render time. */
+  rows: unknown[][];
+  cells?: Record<string, CellFormat>;
   source: string;
 }
 

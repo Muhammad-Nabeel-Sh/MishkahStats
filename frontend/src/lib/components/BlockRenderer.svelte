@@ -1,5 +1,7 @@
 <script lang="ts">
-  import type { Block, Column, ImageBlock } from "../types";
+  import { numberStyle } from "../stores";
+  import { cellFormat, formatCell, tableToCsv, tableToTsv } from "../tableUtils";
+  import type { Block, ImageBlock } from "../types";
   import FigureBlock from "./FigureBlock.svelte";
   import InlineText from "./InlineText.svelte";
   import RichText from "./RichText.svelte";
@@ -38,29 +40,6 @@
     };
   });
 
-  function formatCell(value: unknown, col: Column | undefined): string {
-    if (value == null) return "";
-    if (typeof value === "string") return value;
-    if (typeof value === "boolean") return value ? "true" : "false";
-    if (typeof value === "number" && Number.isFinite(value)) {
-      if (col?.type === "int") return String(Math.round(value));
-      const fmt = col?.format ?? ".3f";
-      const match = fmt.match(/\.(\d+)f/);
-      if (match) {
-        const digits = parseInt(match[1], 10);
-        const isP = /^(p|p-?value|p_?value|sig\.?|asymp\. sig\.?|significance)$/i.test(
-          (col?.name ?? "").trim(),
-        );
-        if (isP && value > 0 && value < 10 ** -digits) {
-          return `< ${(10 ** -digits).toFixed(digits)}`;
-        }
-        return value.toFixed(digits);
-      }
-      return String(value);
-    }
-    return String(value);
-  }
-
   function isCallout(
     b: Block,
   ): b is Extract<Block, { type: "text" | "info" | "success" | "warning" | "error" }> {
@@ -89,31 +68,11 @@
     }
   }
 
-  function tableTsv(b: Extract<Block, { type: "table" }>): string {
-    const lines = [b.columns.map((c) => c.name).join("\t")];
-    for (const row of b.data) {
-      lines.push(row.map((cell, i) => formatCell(cell, b.columns[i])).join("\t"));
-    }
-    return lines.join("\n");
-  }
-
-  function tableCsv(b: Extract<Block, { type: "table" }>): string {
-    const escape = (s: string) =>
-      s.includes(",") || s.includes('"') || s.includes("\n")
-        ? `"${s.replace(/"/g, '""')}"`
-        : s;
-    const lines = [b.columns.map((c) => escape(c.name)).join(",")];
-    for (const row of b.data) {
-      lines.push(row.map((cell, i) => escape(formatCell(cell, b.columns[i]))).join(","));
-    }
-    return lines.join("\n");
-  }
-
   async function copyTsv(b: Extract<Block, { type: "table" }>) {
-    await navigator.clipboard.writeText(tableTsv(b));
+    await navigator.clipboard.writeText(tableToTsv(b, $numberStyle));
   }
   async function copyCsv(b: Extract<Block, { type: "table" }>) {
-    await navigator.clipboard.writeText(tableCsv(b));
+    await navigator.clipboard.writeText(tableToCsv(b));
   }
 </script>
 
@@ -132,17 +91,19 @@
             <div class="copy-menu">
               <button
                 class="copy-item"
+                title="Tab-separated, as shown: pastes into Word or Excel"
                 onclick={() => {
                   copyTsv(b);
                   copyOpen[j] = false;
-                }}>Copy TSV</button
+                }}>Copy as shown (TSV)</button
               >
               <button
                 class="copy-item"
+                title="Comma-separated raw values at full precision"
                 onclick={() => {
                   copyCsv(b);
                   copyOpen[j] = false;
-                }}>Copy CSV</button
+                }}>Copy full precision (CSV)</button
               >
             </div>
           {/if}
@@ -158,10 +119,12 @@
           </tr>
         </thead>
         <tbody>
-          {#each b.data as row}
+          {#each b.data as row, ri}
             <tr>
               {#each row as cell, ci (ci)}
-                <td><InlineText text={formatCell(cell, b.columns[ci])} /></td>
+                <td>
+                  <InlineText text={formatCell(cell, b.columns[ci], cellFormat(b, ri, ci), $numberStyle)} />
+                </td>
               {/each}
             </tr>
           {/each}

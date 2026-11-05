@@ -294,13 +294,92 @@ for (.domain_file in .domain_files()) {
   fn(params)
 }
 
+# Large dataset columns arrive as binary blocks in a temporary file written by
+# r_bridge._pack_columns: 8-byte little-endian doubles ("f64") or 4-byte level
+# codes plus the level list ("codes", -1 = missing). Rebuild them as ordinary
+# vectors in params$data, in the original column order, so handlers see the
+# same values the JSON path would give them.
+.decode_binary_columns <- function(params) {
+  spec <- params$data_binary
+  if (is.null(spec)) return(params)
+  con <- file(spec$path, open = "rb")
+  on.exit(close(con), add = TRUE)
+  cache <- new.env(parent = emptyenv())
+  read_block <- function(i) {
+    key <- as.character(i)
+    if (!is.null(cache[[key]])) return(cache[[key]])
+    b <- spec$blocks[[i]]
+    n <- as.integer(b$length)
+    seek(con, where = as.numeric(b$offset), origin = "start")
+    v <- if (identical(b$kind, "f64")) {
+      x <- readBin(con, what = "double", n = n, size = 8, endian = "little")
+      x[is.nan(x)] <- NA_real_
+      x
+    } else {
+      codes <- readBin(con, what = "integer", n = n, size = 4, endian = "little")
+      lv <- vapply(b$levels, as.character, character(1))
+      out <- rep(NA_character_, n)
+      ok <- codes >= 0L
+      out[ok] <- lv[codes[ok] + 1L]
+      out
+    }
+    if (length(v) != n) stop("binary column data is truncated")
+    assign(key, v, envir = cache)
+    v
+  }
+  data <- if (is.null(params$data)) list() else params$data
+  for (col in spec$columns) {
+    data[[col$key]] <- read_block(as.integer(col$block) + 1L)  # 0-based in Python
+  }
+  order <- vapply(spec$order, as.character, character(1))
+  params$data <- data[order[order %in% names(data)]]
+  params$data_binary <- NULL
+  params
+}
+
+# Large numeric results (raw values for plots, fitted values, ...) go back as
+# binary blocks in a temporary file instead of JSON: writing 1M doubles as JSON
+# takes R ~5 s, writeBin 0.01 s. Only plain double vectors are converted
+# (integers, factors, dates, matrices and data frames keep their JSON form);
+# r_bridge._unpack_result_vectors restores them, NA -> None as with JSON.
+.BINARY_RESULT_MIN <- 2000L
+
+.pack_large_vectors <- function(envelope) {
+  if (!isTRUE(envelope$ok) || is.null(envelope$result)) return(envelope)
+  path <- NULL
+  con <- NULL
+  offset <- 0
+  walk <- function(x) {
+    if (is.double(x) && is.null(dim(x)) && !is.object(x) && length(x) >= .BINARY_RESULT_MIN) {
+      if (is.null(con)) {
+        path <<- tempfile("sd-result-", fileext = ".bin")
+        con <<- file(path, open = "wb")
+      }
+      writeBin(as.vector(x), con, size = 8, endian = "little")
+      marker <- list(`__sd_binary__` = list(offset = offset, length = length(x)))
+      offset <<- offset + 8 * length(x)
+      return(marker)
+    }
+    if (is.list(x) && !is.data.frame(x) && !is.object(x)) {
+      for (i in seq_along(x)) x[i] <- list(walk(x[[i]]))
+    }
+    x
+  }
+  envelope$result <- walk(envelope$result)
+  if (!is.null(con)) {
+    close(con)
+    envelope$binary_path <- normalizePath(path, winslash = "/")
+  }
+  envelope
+}
+
 dispatch_action <- function(action, params) {
   if (!is.null(params) && !is.list(params)) params <- as.list(params)
   # Some packages (performance, lme4, ...) print messages to stdout, which
   # would corrupt the JSON envelope. Capture and discard stray stdout.
   envelope <- NULL
   utils::capture.output(
-    envelope <- .as_envelope(action, .handler(action, params))
+    envelope <- .as_envelope(action, .handler(action, .decode_binary_columns(params)))
   )
   envelope
 }
@@ -317,7 +396,7 @@ dispatch_stdin_entry <- function() {
     return(invisible(NULL))
   }
   payload <- jsonlite::fromJSON(input, simplifyVector = FALSE)
-  envelope <- dispatch_action(payload$action, payload$params)
+  envelope <- .pack_large_vectors(dispatch_action(payload$action, payload$params))
   cat(jsonlite::toJSON(
     envelope,
     auto_unbox = TRUE, null = "null", na = "null", digits = NA

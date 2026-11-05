@@ -15,6 +15,7 @@ import pandas as pd
 from scipy import stats as scipy_stats
 
 from study_design_schema import DesignRecord, load_records
+from results import ci
 
 # ---------------------------------------------------------------------------
 # Bias metadata (mirrored from the legacy Streamlit module)
@@ -345,7 +346,7 @@ def _compute_binary_or(p: Dict[str, Any]) -> Dict[str, Any]:
     return {
         "measures": [
             {"label": "Odds Ratio (OR)", "value": round(or_val, 3)},
-            {"label": "95% CI (OR)", "value": f"[{ci_low:.3f}, {ci_high:.3f}]"},
+            {"label": "95% CI (OR)", "value": ci(ci_low, ci_high, ".3f")},
             {"label": "log(OR)", "value": round(log_or, 3)},
             {"label": "SE(log OR)", "value": round(se_log_or, 3)},
         ],
@@ -428,7 +429,7 @@ def _compute_paired_continuous(p: Dict[str, Any]) -> Dict[str, Any]:
             {"label": "t-statistic", "value": round(t_stat, 3)},
             {"label": "p-value", "value": f"{p_val:.5f}"},
             {"label": "Cohen's d_z", "value": round(d_z, 3)},
-            {"label": "95% CI (diff)", "value": f"[{ci_low:.3f}, {ci_high:.3f}]"},
+            {"label": "95% CI (diff)", "value": ci(ci_low, ci_high, ".3f")},
         ],
         "t_distribution": {
             "df": int(n - 1),
@@ -460,7 +461,7 @@ def _compute_non_inferiority(p: Dict[str, Any]) -> Dict[str, Any]:
     return {
         "measures": [
             {"label": "Difference (New - Control)", "value": f"{diff:+.4f}"},
-            {"label": "95% CI", "value": f"[{ci_low:.4f}, {ci_high:.4f}]"},
+            {"label": "95% CI", "value": ci(ci_low, ci_high, ".4f")},
             {"label": "z-statistic", "value": round(z_stat, 3)},
             {"label": "p-value (one-sided)", "value": f"{p_val:.5f}"},
             {"label": "Margin (delta)", "value": round(margin, 3)},
@@ -590,7 +591,7 @@ def _compute_meta_forest(p: Dict[str, Any]) -> Dict[str, Any]:
     return {
         "measures": [
             {"label": "FE Pooled OR", "value": round(fe_or, 3)},
-            {"label": "95% CI (FE)", "value": f"[{fe_ci_low:.3f}, {fe_ci_high:.3f}]"},
+            {"label": "95% CI (FE)", "value": ci(fe_ci_low, fe_ci_high, ".3f")},
             {"label": "I-squared", "value": "N/A"},
         ],
         "studies": studies_out,

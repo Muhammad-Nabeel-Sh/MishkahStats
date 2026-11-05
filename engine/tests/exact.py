@@ -13,7 +13,7 @@ import pandas as pd
 from scipy import stats as sps
 import plotly.graph_objects as go
 
-from results import figure, format_p_value, info, result, step, table, warning
+from results import figure, format_p_value, info, result, step, table, warning, num
 from results import success as success_block
 
 
@@ -73,7 +73,7 @@ def cochran_armitage(df, dataset_id, exposure, outcome, success=None,
                 ["Trend statistic (z)", f"{z:.4f}" if np.isfinite(z) else "—"],
                 ["z² (1 df χ²)", f"{z**2:.4f}" if np.isfinite(z) else "—"],
                 ["p-value", format_p_value(pval) if np.isfinite(pval) else "—"],
-                ["Overall proportion", f"{p:.3f}"],
+                ["Overall proportion", num(p, ".3f")],
             ],
             footnote="Tests a linear trend in the success proportion across ordered exposure.",
         ),
@@ -135,9 +135,9 @@ def breslow_day(df, dataset_id, exposure, outcome, strata,
     if len(cells) < 2:
         raise ValueError("Need at least two strata with all cells non-zero.")
 
-    num = sum(a * d / (a + b + c + d) for a, b, c, d in cells)
+    numer = sum(a * d / (a + b + c + d) for a, b, c, d in cells)
     den = sum(b * c / (a + b + c + d) for a, b, c, d in cells)
-    mh = num / den if den else np.nan
+    mh = numer / den if den else np.nan
 
     bd = 0.0
     for (a, b, c, d), r in zip(cells, rows):
@@ -159,8 +159,8 @@ def breslow_day(df, dataset_id, exposure, outcome, strata,
             "Breslow–Day test",
             [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
             [
-                ["Mantel–Haenszel common OR", f"{mh:.4f}"],
-                ["Breslow–Day χ²", f"{bd:.4f}"],
+                ["Mantel–Haenszel common OR", num(mh, ".4f")],
+                ["Breslow–Day χ²", num(bd, ".4f")],
                 ["df", str(dof)],
                 ["p-value", format_p_value(pval)],
             ],
@@ -223,7 +223,7 @@ def bowker_test(df, dataset_id, col1, col2, alpha: float = 0.05, **_):
         table(
             "Bowker symmetry test",
             [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
-            [["χ²", f"{stat:.4f}"], ["df", str(dof)], ["p-value", format_p_value(pval)]],
+            [["χ²", num(stat, ".4f")], ["df", str(dof)], ["p-value", format_p_value(pval)]],
             footnote="H₀: the table is symmetric (nᵢⱼ = nⱼᵢ). p < α ⇒ asymmetric off-diagonal.",
         ),
     ]
@@ -421,9 +421,9 @@ def fisher_freeman_halton(df, dataset_id, row, column, sims: int = 2000,
             [
                 ["Method", method],
                 ["Exact p-value", format_p_value(pval)],
-                ["χ² (for comparison)", f"{chi2:.4f}"],
+                ["χ² (for comparison)", num(chi2, ".4f")],
                 ["χ² p-value", format_p_value(chi2_p)],
-                ["Min expected count", f"{expected.min():.2f}"],
+                ["Min expected count", num(expected.min(), ".2f")],
             ],
             footnote="Exact for any table; prefer it when expected counts are small.",
         ),

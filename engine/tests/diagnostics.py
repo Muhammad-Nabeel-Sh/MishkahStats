@@ -12,7 +12,7 @@ import pandas as pd
 import plotly.graph_objects as go
 from scipy import stats as sps
 
-from results import figure, format_p_value, info, result, step, success, table, warning
+from results import figure, format_p_value, info, result, step, success, table, warning, ci, num
 
 _TAILS = {"two": "two-sided", "greater": "greater", "less": "less"}
 
@@ -100,7 +100,7 @@ def shapiro_wilk(df, dataset_id, dv, alpha: float = 0.05, **_):
 
     blocks = [
         table("Shapiro-Wilk Test", [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
-              [["W", f"{stat:.5f}"], ["p-value", format_p_value(p)], ["n", f"{len(x)}"]]),
+              [["W", num(stat, ".5f")], ["p-value", format_p_value(p)], ["n", f"{len(x)}"]]),
     ]
     blocks.append(
         _conclusion(p, alpha,
@@ -136,8 +136,8 @@ def ks_normality(df, dataset_id, dv, alpha: float = 0.05, **_):
     blocks = [
         table("Kolmogorov-Smirnov Test (normality)",
               [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
-              [["D", f"{stat:.5f}"], ["p-value", format_p_value(p)],
-               ["n", f"{len(x)}"], ["μ̂", f"{mu:.4f}"], ["σ̂", f"{sigma:.4f}"]]),
+              [["D", num(stat, ".5f")], ["p-value", format_p_value(p)],
+               ["n", f"{len(x)}"], ["μ̂", num(mu, ".4f")], ["σ̂", num(sigma, ".4f")]]),
     ]
     blocks.append(
         _conclusion(p, alpha,
@@ -179,13 +179,13 @@ def ks_normality(df, dataset_id, dv, alpha: float = 0.05, **_):
 def anderson_darling(df, dataset_id, dv, alpha: float = 0.05, **_):
     x = _num(df, dv)
     res = sps.anderson(x, dist="norm")
-    crit_rows = [[f"{s}%", f"{c:.4f}", "Yes" if res.statistic > c else "No"]
+    crit_rows = [[f"{s}%", num(c, ".4f"), "Yes" if res.statistic > c else "No"]
                  for s, c in zip(res.significance_level, res.critical_values)]
 
     blocks = [
         table("Anderson-Darling Test",
               [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
-              [["A²", f"{res.statistic:.5f}"], ["n", f"{len(x)}"]]),
+              [["A²", num(res.statistic, ".5f")], ["n", f"{len(x)}"]]),
         table("Critical Values",
               [{"name": "Significance", "type": "str"}, {"name": "Critical value", "type": "float", "format": ".4f"},
                {"name": "Significant", "type": "str"}],
@@ -209,7 +209,7 @@ def anderson_darling(df, dataset_id, dv, alpha: float = 0.05, **_):
              subresult=f"A^2 = {res.statistic:.5f} with n = {len(x)}."),
         step(3, "Compare against the size-adjusted critical values",
              table={"columns": ["Significance", "Critical value", "Significant"],
-                    "data": [[f"{s}%", f"{c:.4f}", "Yes" if res.statistic > c else "No"]
+                    "data": [[f"{s}%", num(c, ".4f"), "Yes" if res.statistic > c else "No"]
                              for s, c in zip(res.significance_level, res.critical_values)]}),
         step(4, "Decision",
              (rf"A^2 = {res.statistic:.5f} \text{{ exceeds the critical value at }} \alpha = {first_sig}\% \rightarrow \text{{reject }} H_0."
@@ -229,8 +229,8 @@ def jarque_bera(df, dataset_id, dv, alpha: float = 0.05, **_):
     blocks = [
         table("Jarque-Bera Test",
               [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
-              [["Skewness", f"{skew:.4f}"], ["Excess kurtosis", f"{kurt:.4f}"],
-               ["JB", f"{jb:.4f}"], ["p-value", format_p_value(p)], ["n", f"{len(x)}"]]),
+              [["Skewness", num(skew, ".4f")], ["Excess kurtosis", num(kurt, ".4f")],
+               ["JB", num(jb, ".4f")], ["p-value", format_p_value(p)], ["n", f"{len(x)}"]]),
     ]
     blocks.append(
         _conclusion(p, alpha,
@@ -261,7 +261,7 @@ def dagostino(df, dataset_id, dv, alpha: float = 0.05, **_):
     blocks = [
         table("D'Agostino-Pearson Test",
               [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
-              [["K²", f"{stat:.4f}"], ["p-value", format_p_value(p)], ["n", f"{len(x)}"]]),
+              [["K²", num(stat, ".4f")], ["p-value", format_p_value(p)], ["n", f"{len(x)}"]]),
     ]
     blocks.append(
         _conclusion(p, alpha,
@@ -300,7 +300,7 @@ def levene_test(df, dataset_id, dv, group, alpha: float = 0.05, **_):
               [[labels[i], len(g), np.var(g, ddof=1)] for i, g in enumerate(groups)]),
         table("Levene's Test",
               [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
-              [["F", f"{stat:.4f}"], ["p-value", format_p_value(p)]]),
+              [["F", num(stat, ".4f")], ["p-value", format_p_value(p)]]),
     ]
     blocks.append(
         _conclusion(p, alpha,
@@ -318,7 +318,7 @@ def levene_test(df, dataset_id, dv, group, alpha: float = 0.05, **_):
         step(2, "Compute the group variances",
              r"s_i^2 = \frac{\sum_{j=1}^{n_i}(x_{ij} - \bar{x}_i)^2}{n_i - 1}",
              table={"columns": ["Group", "n", "Variance"],
-                    "data": [[labels[i], str(len(g)), f"{np.var(g, ddof=1):.4f}"]
+                    "data": [[labels[i], str(len(g)), num(np.var(g, ddof=1), ".4f")]
                              for i, g in enumerate(groups)]}),
         step(3, "Compute absolute deviations from group means",
              r"z_{ij} = |x_{ij} - \bar{x}_i|"),
@@ -340,7 +340,7 @@ def bartlett_test(df, dataset_id, dv, group, alpha: float = 0.05, **_):
     blocks = [
         table("Bartlett's Test",
               [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
-              [["χ²", f"{stat:.4f}"], ["p-value", format_p_value(p)],
+              [["χ²", num(stat, ".4f")], ["p-value", format_p_value(p)],
                ["Groups", f"{len(groups)}"]]),
     ]
     blocks.append(
@@ -354,7 +354,7 @@ def bartlett_test(df, dataset_id, dv, group, alpha: float = 0.05, **_):
         step(2, "Compute the group variances",
              r"s_i^2 = \frac{\sum_{j=1}^{n_i}(x_{ij} - \bar{x}_i)^2}{n_i - 1}",
              table={"columns": ["Group", "n", "Variance"],
-                    "data": [[labels[i], str(len(g)), f"{np.var(g, ddof=1):.4f}"]
+                    "data": [[labels[i], str(len(g)), num(np.var(g, ddof=1), ".4f")]
                              for i, g in enumerate(groups)]}),
         step(3, "Compute the pooled variance",
              r"s_p^2 = \frac{\sum_{i=1}^{k}(n_i - 1)s_i^2}{N - k}",
@@ -378,7 +378,7 @@ def fligner_killeen(df, dataset_id, dv, group, alpha: float = 0.05, **_):
     blocks = [
         table("Fligner-Killeen Test",
               [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
-              [["χ²", f"{stat:.4f}"], ["p-value", format_p_value(p)]]),
+              [["χ²", num(stat, ".4f")], ["p-value", format_p_value(p)]]),
     ]
     blocks.append(
         _conclusion(p, alpha,
@@ -409,7 +409,7 @@ def brown_forsythe(df, dataset_id, dv, group, alpha: float = 0.05, **_):
     blocks = [
         table("Brown-Forsythe Test",
               [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
-              [["F", f"{stat:.4f}"], ["p-value", format_p_value(p)]]),
+              [["F", num(stat, ".4f")], ["p-value", format_p_value(p)]]),
     ]
     blocks.append(
         _conclusion(p, alpha,
@@ -447,7 +447,7 @@ def cochran_c(df, dataset_id, dv, group, alpha: float = 0.05, **_):
               [[labels[i], v] for i, v in enumerate(variances)]),
         table("Cochran's C Test",
               [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
-              [["C", f"{c_stat:.5f}"], ["Max variance", f"{max(variances):.4f}"],
+              [["C", num(c_stat, ".5f")], ["Max variance", num(max(variances), ".4f")],
                ["n per group", f"{len(groups[0])}"]]),
     ]
     blocks.append(info(
@@ -465,7 +465,7 @@ def cochran_c(df, dataset_id, dv, group, alpha: float = 0.05, **_):
         step(2, "Compute the group variances",
              r"s_i^2 = \frac{\sum_{j=1}^{n_i}(x_{ij} - \bar{x}_i)^2}{n_i - 1}",
              table={"columns": ["Group", "Variance"],
-                    "data": [[labels[i], f"{v:.4f}"] for i, v in enumerate(variances)]}),
+                    "data": [[labels[i], num(v, ".4f")] for i, v in enumerate(variances)]}),
         step(3, "Form the Cochran C statistic",
              rf"C = \frac{{\max_i s_i^2}}{{\sum_{{i=1}}^{{k}} s_i^2}} = \frac{{{max(variances):.4f}}}{{{sum(variances):.4f}}} = {c_stat:.5f}"),
         step(4, "Compare with the threshold",
@@ -520,7 +520,7 @@ def rainbow_test(df, dataset_id, dv, predictor, alpha: float = 0.05, **_):
               [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
               [["F", f"{f_stat:.4f}" if np.isfinite(f_stat) else "N/A"],
                ["p-value", format_p_value(p) if np.isfinite(p) else "N/A"],
-               ["RSS full", f"{rss_full:.2f}"], ["RSS center", f"{rss_center:.2f}"]]),
+               ["RSS full", num(rss_full, ".2f")], ["RSS center", num(rss_center, ".2f")]]),
     ]
     if np.isfinite(p):
         blocks.append(
@@ -575,7 +575,7 @@ def durbin_watson(df, dataset_id, dv, predictor, alpha: float = 0.05, **_):
     blocks = [
         table("Durbin-Watson Test",
               [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
-              [["d", f"{dw:.4f}"], ["Interpretation", autocorr],
+              [["d", num(dw, ".4f")], ["Interpretation", autocorr],
                ["n", f"{len(resid)}"], ["Predictors", f"{model.df_model}"]]),
     ]
     if dw < 1.5:
@@ -615,8 +615,8 @@ def breusch_pagan(df, dataset_id, dv, predictors, alpha: float = 0.05, **_):
     blocks = [
         table("Breusch-Pagan Test",
               [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
-              [["LM", f"{lm:.4f}"], ["LM p-value", format_p_value(lm_p)],
-               ["F", f"{fv:.4f}"], ["F p-value", format_p_value(fv_p)]]),
+              [["LM", num(lm, ".4f")], ["LM p-value", format_p_value(lm_p)],
+               ["F", num(fv, ".4f")], ["F p-value", format_p_value(fv_p)]]),
     ]
     blocks.append(
         _conclusion(lm_p, alpha,
@@ -652,8 +652,8 @@ def white_test(df, dataset_id, dv, predictors, alpha: float = 0.05, **_):
     blocks = [
         table("White's Test",
               [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
-              [["LM", f"{lm:.4f}"], ["LM p-value", format_p_value(lm_p)],
-               ["F", f"{fv:.4f}"], ["F p-value", format_p_value(fv_p)]]),
+              [["LM", num(lm, ".4f")], ["LM p-value", format_p_value(lm_p)],
+               ["F", num(fv, ".4f")], ["F p-value", format_p_value(fv_p)]]),
     ]
     blocks.append(
         _conclusion(lm_p, alpha,
@@ -707,8 +707,8 @@ def grubbs(df, dataset_id, dv, alpha: float = 0.05, **_):
     blocks = [
         table("Grubbs' Test",
               [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
-              [["G", f"{g_stat:.5f}"],
-               [f"Critical value (α = {alpha})", f"{g_crit:.5f}"],
+              [["G", num(g_stat, ".5f")],
+               [f"Critical value (α = {alpha})", num(g_crit, ".5f")],
                ["p-value", format_p_value(p_val)],
                ["Suspect value", f"{x[idx]:.4f} (row {idx + 1})"]]),
     ]
@@ -793,7 +793,7 @@ def rosner(df, dataset_id, dv, max_outliers: int = 3, alpha: float = 0.05, **_):
         step(3, "Compare each R_i against its critical value",
              r"\lambda_i = \frac{(n_i - i - 1)\, t}{\sqrt{(n_i - i - 1 + t^2)(n_i - i)}}, \quad t = t_{1 - \alpha/(n_i - i),\, n_i - i - 1}",
              table={"columns": ["Iteration", "R_i", "lambda_i", "Suspect value", "Significant"],
-                    "data": [[str(int(r[0])), f"{r[1]:.4f}", f"{r[2]:.4f}", f"{r[3]:.4f}", str(r[4])]
+                    "data": [[str(int(r[0])), num(r[1], ".4f"), num(r[2], ".4f"), num(r[3], ".4f"), str(r[4])]
                              for r in rows]}),
         step(4, "Decision",
              (rf"{n_sig} \text{{ outlier(s) detected out of }} {len(rows)} \text{{ iterations.}}"
@@ -836,8 +836,8 @@ def mahalanobis(df, dataset_id, variables, alpha: float = 0.05, **_):
         table("Summary",
               [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
               [["Outliers detected", f"{sig_count} / {n}"],
-               [f"Threshold α (Bonferroni)", f"{alpha_bonf:.5f}"],
-               [f"χ² critical ({p} df)", f"{chi2_crit:.2f}"]]),
+               [f"Threshold α (Bonferroni)", num(alpha_bonf, ".5f")],
+               [f"χ² critical ({p} df)", num(chi2_crit, ".2f")]]),
     ]
     blocks.append(
         warning(f"{sig_count} multivariate outlier(s) detected.")
@@ -892,9 +892,9 @@ def iqr_outliers(df, dataset_id, dv, alpha: float = 0.05, **_):
     blocks = [
         table("IQR Outlier Detection",
               [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
-              [["Q1", f"{q1:.4f}"], ["Q3", f"{q3:.4f}"], ["IQR", f"{iqr:.4f}"],
-               ["Lower fence (1.5 IQR)", f"{lo:.4f}"],
-               ["Upper fence (1.5 IQR)", f"{hi:.4f}"],
+              [["Q1", num(q1, ".4f")], ["Q3", num(q3, ".4f")], ["IQR", num(iqr, ".4f")],
+               ["Lower fence (1.5 IQR)", num(lo, ".4f")],
+               ["Upper fence (1.5 IQR)", num(hi, ".4f")],
                ["Mild outliers", f"{int(np.sum(mild))}"],
                ["Extreme outliers (3 IQR)", f"{int(np.sum(extreme))}"]]),
         table("Flagged Rows",
@@ -930,7 +930,7 @@ def iqr_outliers(df, dataset_id, dv, alpha: float = 0.05, **_):
              subresult=f"Mild fences: {lo:.4f} to {hi:.4f}; extreme (3×IQR): {elo:.4f} to {ehi:.4f}."),
         step(3, "Flag observations outside the fences",
              table={"columns": ["Row", "Value", "Severity"],
-                    "data": [[str(int(i) + 1), f"{x[i]:.4f}", "Extreme" if extreme[i] else "Mild"]
+                    "data": [[str(int(i) + 1), num(x[i], ".4f"), "Extreme" if extreme[i] else "Mild"]
                              for i in np.where(mild)[0][:20]]},
              subresult=f"{n_out} flagged row(s) shown (max 20)."),
         step(4, "Count observations outside the fences",
@@ -991,7 +991,7 @@ def vif(df, dataset_id, predictors, alpha: float = 0.05, **_):
              r"R_j^2 \text{ from } x_j \sim x_k, \qquad VIF_j = \frac{1}{1 - R_j^2}"),
         step(3, "Compute the variance inflation factors and tolerances",
              table={"columns": ["Predictor", "VIF", "Tolerance", "Collinearity"],
-                    "data": [[r[0], f"{r[1]:.3f}", f"{r[2]:.4f}", str(r[3])] for r in rows]}),
+                    "data": [[r[0], num(r[1], ".3f"), num(r[2], ".4f"), str(r[3])] for r in rows]}),
         step(4, "Decision",
              (rf"{n_severe} \text{{ predictor(s) show severe multicollinearity (VIF > 10).}}"
               if n_severe else
@@ -1021,7 +1021,7 @@ def condition_index(df, dataset_id, predictors, alpha: float = 0.05, **_):
               [[i + 1, float(v)] for i, v in enumerate(indices)]),
         table("Summary",
               [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
-              [["Condition number", f"{cond_number:.2f}"],
+              [["Condition number", num(cond_number, ".2f")],
                ["Interpretation", sev]]),
     ]
     if cond_number > 100:
@@ -1038,7 +1038,7 @@ def condition_index(df, dataset_id, predictors, alpha: float = 0.05, **_):
              subresult=f"Design matrix: {X_design.shape[0]} rows, {X_design.shape[1]} columns."),
         step(3, "Condition indices per dimension",
              table={"columns": ["Dimension", "Condition index"],
-                    "data": [[str(i + 1), f"{float(v):.3f}"] for i, v in enumerate(indices)]}),
+                    "data": [[str(i + 1), num(float(v), ".3f")] for i, v in enumerate(indices)]}),
         step(4, "Condition number and interpretation",
              rf"\kappa = \frac{{s_{{\max}}}}{{s_{{\min}}}} = {cond_number:.2f}",
              subresult=f"Interpretation: {sev}. \\kappa > 30 moderate; \\kappa > 100 severe."),
@@ -1073,7 +1073,7 @@ def cooks_distance(df, dataset_id, dv, predictors, alpha: float = 0.05, **_):
               [[int(i) + 1, cooks[i], "Yes" if flags[i] else "No"] for i in top]),
         table("Summary",
               [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
-              [["Threshold (4/n)", f"{threshold:.4f}"],
+              [["Threshold (4/n)", num(threshold, ".4f")],
                ["Influential rows", f"{int(np.sum(flags))} / {n}"]]),
     ]
     blocks.append(
@@ -1096,7 +1096,7 @@ def cooks_distance(df, dataset_id, dv, predictors, alpha: float = 0.05, **_):
              subresult=f"n = {n} observations, p = {k} parameters."),
         step(3, "Inspect the largest distances",
              table={"columns": ["Row", "Cook's D", "Influential"],
-                    "data": [[str(int(i) + 1), f"{cooks[i]:.4f}", "Yes" if flags[i] else "No"] for i in top]}),
+                    "data": [[str(int(i) + 1), num(cooks[i], ".4f"), "Yes" if flags[i] else "No"] for i in top]}),
         step(4, "Apply the threshold",
              rf"D_i > \frac{{4}}{{n}} = \frac{{4}}{{{n}}} = {threshold:.4f}",
              subresult=f"{int(np.sum(flags))} of {n} observations exceed the threshold."),
@@ -1125,7 +1125,7 @@ def dffits(df, dataset_id, dv, predictors, alpha: float = 0.05, **_):
               [[int(i) + 1, dff[i], "Yes" if flags[i] else "No"] for i in top]),
         table("Summary",
               [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
-              [["Threshold (2√(p/n))", f"{threshold:.4f}"],
+              [["Threshold (2√(p/n))", num(threshold, ".4f")],
                ["Influential rows", f"{int(np.sum(flags))} / {n}"]]),
     ]
     blocks.append(
@@ -1148,7 +1148,7 @@ def dffits(df, dataset_id, dv, predictors, alpha: float = 0.05, **_):
              subresult=f"n = {n} observations, p = {k} parameters."),
         step(3, "Inspect the largest absolute values",
              table={"columns": ["Row", "DFFITS", "Influential"],
-                    "data": [[str(int(i) + 1), f"{dff[i]:.4f}", "Yes" if flags[i] else "No"] for i in top]}),
+                    "data": [[str(int(i) + 1), num(dff[i], ".4f"), "Yes" if flags[i] else "No"] for i in top]}),
         step(4, "Apply the threshold",
              rf"|DFFITS_i| > 2\sqrt{{\frac{{k}}{{n}}}} = 2\sqrt{{\frac{{{k}}}{{{n}}}}} = {threshold:.4f}",
              subresult=f"{int(np.sum(flags))} of {n} observations exceed the threshold."),
@@ -1177,7 +1177,7 @@ def leverage(df, dataset_id, dv, predictors, alpha: float = 0.05, **_):
               [[int(i) + 1, h[i], "Yes" if flags[i] else "No"] for i in top]),
         table("Summary",
               [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
-              [["Threshold (2p/n)", f"{threshold:.4f}"],
+              [["Threshold (2p/n)", num(threshold, ".4f")],
                ["High-leverage rows", f"{int(np.sum(flags))} / {n}"]]),
     ]
     blocks.append(
@@ -1200,7 +1200,7 @@ def leverage(df, dataset_id, dv, predictors, alpha: float = 0.05, **_):
              subresult=f"Average leverage = k/n = {k}/{n} = {k / n:.4f}."),
         step(3, "Inspect the largest leverages",
              table={"columns": ["Row", "Hat value", "High leverage"],
-                    "data": [[str(int(i) + 1), f"{h[i]:.4f}", "Yes" if flags[i] else "No"] for i in top]}),
+                    "data": [[str(int(i) + 1), num(h[i], ".4f"), "Yes" if flags[i] else "No"] for i in top]}),
         step(4, "Apply the threshold",
              rf"h_{{ii}} > \frac{{2k}}{{n}} = \frac{{2 \times {k}}}{{{n}}} = {threshold:.4f}",
              subresult=f"{int(np.sum(flags))} of {n} observations exceed the threshold."),
@@ -1228,11 +1228,11 @@ def chi2_variance(df, dataset_id, dv, sigma0: float = 1.0, alpha: float = 0.05, 
     blocks = [
         table("χ² Test for a Population Variance",
               [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
-              [["Sample variance (s²)", f"{s2:.4f}"],
-               ["Hypothesized σ₀²", f"{sigma0**2:.4f}"],
-               ["χ²", f"{stat:.4f}"], ["df", f"{n - 1}"],
+              [["Sample variance (s²)", num(s2, ".4f")],
+               ["Hypothesized σ₀²", num(sigma0**2, ".4f")],
+               ["χ²", num(stat, ".4f")], ["df", f"{n - 1}"],
                ["p-value", format_p_value(p)],
-               [f"{int((1 - alpha) * 100)}% CI for σ²", f"[{ci_lo:.4f}, {ci_hi:.4f}]"]]),
+               [f"{int((1 - alpha) * 100)}% CI for σ²", ci(ci_lo, ci_hi, ".4f")]]),
     ]
     blocks.append(
         _conclusion(p, alpha,
@@ -1267,7 +1267,7 @@ def reset_test(df, dataset_id, dv, predictors, alpha: float = 0.05, **_):
     blocks = [
         table("Ramsey RESET Test",
               [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
-              [["F", f"{res.statistic:.4f}"], ["p-value", format_p_value(res.pvalue)],
+              [["F", num(res.statistic, ".4f")], ["p-value", format_p_value(res.pvalue)],
                ["df", f"{int(res.df_num)}, {int(res.df_denom)}"]]),
     ]
     blocks.append(
@@ -1301,8 +1301,8 @@ def breusch_godfrey(df, dataset_id, dv, predictors, lags: int = 2,
     blocks = [
         table("Breusch-Godfrey Test",
               [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
-              [["LM", f"{lm:.4f}"], ["LM p-value", format_p_value(lm_p)],
-               ["F", f"{fv:.4f}"], ["F p-value", format_p_value(fv_p)],
+              [["LM", num(lm, ".4f")], ["LM p-value", format_p_value(lm_p)],
+               ["F", num(fv, ".4f")], ["F p-value", format_p_value(fv_p)],
                ["Lags", f"{lags}"]]),
     ]
     blocks.append(
@@ -1352,10 +1352,10 @@ def chow_test(df, dataset_id, dv, predictor, break_frac: float = 0.5,
     blocks = [
         table("Chow Test (structural break)",
               [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
-              [["Break row", f"{brk}"], ["F", f"{f_stat:.4f}"],
+              [["Break row", f"{brk}"], ["F", num(f_stat, ".4f")],
                ["df", f"{k}, {n - 2 * k}"], ["p-value", format_p_value(p)],
-               ["RSS pooled", f"{rss_p:.2f}"],
-               ["RSS segment 1 + 2", f"{rss_1 + rss_2:.2f}"]]),
+               ["RSS pooled", num(rss_p, ".2f")],
+               ["RSS segment 1 + 2", num(rss_1 + rss_2, ".2f")]]),
     ]
     blocks.append(
         _conclusion(p, alpha,
@@ -1376,8 +1376,8 @@ def chow_test(df, dataset_id, dv, predictor, break_frac: float = 0.5,
              r"\text{Pooled } y = X\beta + \varepsilon, \qquad \text{Segment 1 } y_1 = X_1\beta_1 + \varepsilon_1, \qquad \text{Segment 2 } y_2 = X_2\beta_2 + \varepsilon_2"),
         step(3, "Compare the residual sums of squares",
              table={"columns": ["Model", "RSS"],
-                    "data": [["Pooled", f"{rss_p:.2f}"], ["Segment 1", f"{rss_1:.2f}"],
-                             ["Segment 2", f"{rss_2:.2f}"]]}),
+                    "data": [["Pooled", num(rss_p, ".2f")], ["Segment 1", num(rss_1, ".2f")],
+                             ["Segment 2", num(rss_2, ".2f")]]}),
         step(4, "Compute the Chow F statistic",
              rf"F = \frac{{(RSS_p - (RSS_1 + RSS_2))/k}}{{(RSS_1 + RSS_2)/(n - 2k)}} = {f_stat:.4f}, \qquad df = ({k}, {n - 2 * k})",
              subresult=f"Break fraction {break_frac} places the split at row {brk}."),
@@ -1414,10 +1414,10 @@ def mardia(df, dataset_id, variables, alpha: float = 0.05, **_):
     blocks = [
         table("Mardia's Multivariate Normality Test",
               [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
-              [["Skewness (b1,p)", f"{b1p:.4f}"],
+              [["Skewness (b1,p)", num(b1p, ".4f")],
                ["Skewness p-value", format_p_value(p_skew)],
-               ["Kurtosis (b2,p)", f"{b2p:.4f}"],
-               ["Kurtosis z", f"{z_kurt:.4f}"],
+               ["Kurtosis (b2,p)", num(b2p, ".4f")],
+               ["Kurtosis z", num(z_kurt, ".4f")],
                ["Kurtosis p-value", format_p_value(p_kurt)],
                ["n", f"{n}"], ["Variables", f"{p}"]]),
     ]
@@ -1462,7 +1462,7 @@ def bartlett_sphericity(df, dataset_id, variables, alpha: float = 0.05, **_):
     blocks = [
         table("Bartlett's Test of Sphericity",
               [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
-              [["χ²", f"{stat:.4f}"], ["df", f"{int(df_b)}"],
+              [["χ²", num(stat, ".4f")], ["df", f"{int(df_b)}"],
                ["p-value", format_p_value(p_val)], ["n", f"{n}"]]),
     ]
     blocks.append(
@@ -1544,7 +1544,7 @@ def von_neumann(df, dataset_id, dv, alpha: float = 0.05, **_):
     blocks = [
         table("von Neumann Ratio Test",
               [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
-              [["V", f"{v:.4f}"], ["z", f"{z:.4f}"],
+              [["V", num(v, ".4f")], ["z", num(z, ".4f")],
                ["p-value", format_p_value(p)], ["n", f"{n}"]]),
     ]
     blocks.append(
@@ -1585,7 +1585,7 @@ def kpss(df, dataset_id, dv, alpha: float = 0.05, **_):
     blocks = [
         table("KPSS Test (stationarity)",
               [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
-              [["KPSS statistic", f"{stat:.4f}"], ["p-value", f"{p:.4f}"],
+              [["KPSS statistic", num(stat, ".4f")], ["p-value", num(p, ".4f")],
                ["Lags", f"{lags_used}"],
                ["10% critical", f"{crit['10%']:.4f}"],
                ["5% critical", f"{crit['5%']:.4f}"],
@@ -1628,7 +1628,7 @@ def adf(df, dataset_id, dv, alpha: float = 0.05, **_):
     blocks = [
         table("Augmented Dickey-Fuller Test (unit root)",
               [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
-              [["ADF statistic", f"{res[0]:.4f}"], ["p-value", f"{res[1]:.4f}"],
+              [["ADF statistic", num(res[0], ".4f")], ["p-value", num(res[1], ".4f")],
                ["Lags", f"{res[2]}"], ["n", f"{res[3]}"],
                ["1% critical", f"{res[4]['1%']:.4f}"],
                ["5% critical", f"{res[4]['5%']:.4f}"],
@@ -1676,7 +1676,7 @@ def pettitt(df, dataset_id, dv, alpha: float = 0.05, **_):
     blocks = [
         table("Pettitt Test (change point)",
               [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
-              [["K", f"{k_stat:.1f}"],
+              [["K", num(k_stat, ".1f")],
                ["Change point (row)", f"{k_pos + 1}"],
                ["p-value", format_p_value(p_val)], ["n", f"{n}"]]),
     ]
@@ -1730,9 +1730,9 @@ def transformation_explorer(df, dataset_id, dv, alpha: float = 0.05, **_):
     blocks = [
         table("Transformation Explorer",
               [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
-              [["Method", method], ["Optimal λ", f"{lmbda:.4f}"],
-               ["Skewness (original)", f"{skew_before:.4f}"],
-               ["Skewness (transformed)", f"{skew_after:.4f}"],
+              [["Method", method], ["Optimal λ", num(lmbda, ".4f")],
+               ["Skewness (original)", num(skew_before, ".4f")],
+               ["Skewness (transformed)", num(skew_after, ".4f")],
                ["Shapiro p (original)", format_p_value(p_before)],
                ["Shapiro p (transformed)", format_p_value(p_after)]]),
     ]
@@ -1765,8 +1765,8 @@ def transformation_explorer(df, dataset_id, dv, alpha: float = 0.05, **_):
              rf"\hat{{\lambda}} = {lmbda:.4f}"),
         step(4, "Compare skewness and normality before and after",
              table={"columns": ["Stage", "Skewness", "Shapiro p"],
-                    "data": [["Original", f"{skew_before:.4f}", format_p_value(p_before)],
-                             ["Transformed", f"{skew_after:.4f}", format_p_value(p_after)]]}),
+                    "data": [["Original", num(skew_before, ".4f"), format_p_value(p_before)],
+                             ["Transformed", num(skew_after, ".4f"), format_p_value(p_after)]]}),
         step(5, "Decision",
              (rf"|\text{{skew}}| \text{{ falls from }} {abs(skew_before):.4f} \text{{ to }} {abs(skew_after):.4f} \rightarrow \text{{prefer the }} {method} \text{{ scale.}}"
               if abs(skew_after) < abs(skew_before) else
@@ -1819,7 +1819,7 @@ def tolerance(df, dataset_id, predictors, alpha: float = 0.05, **_):
              r"R_j^2 \text{ from } x_j \sim x_k, \qquad T_j = 1 - R_j^2 = \frac{1}{VIF_j}"),
         step(3, "Compute the tolerance for each predictor",
              table={"columns": ["Predictor", "Tolerance", "VIF", "Status"],
-                    "data": [[str(r[0]), f"{r[1]:.4f}", f"{r[2]:.3f}", str(r[3])] for r in rows]}),
+                    "data": [[str(r[0]), num(r[1], ".4f"), num(r[2], ".3f"), str(r[3])] for r in rows]}),
         step(4, "Apply the threshold",
              rf"T_j < 0.2 \Leftrightarrow VIF_j > 5, \qquad n = {len(sub)}, p = {n_pred}",
              subresult=f"{n_low} predictor(s) fall below 0.2."),
@@ -1851,7 +1851,7 @@ def dfbetas(df, dataset_id, dv, predictors, alpha: float = 0.05, **_):
         top_idx = int(np.argmax(np.abs(col)))
         rows.append([
             predictor_names[j],
-            f"{col[top_idx]:.4f}",
+            num(col[top_idx], ".4f"),
             f"row {top_idx + 1}",
         ])
 
@@ -1864,7 +1864,7 @@ def dfbetas(df, dataset_id, dv, predictors, alpha: float = 0.05, **_):
               rows),
         table("Summary",
               [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
-              [["Threshold (2/√n)", f"{threshold:.4f}"],
+              [["Threshold (2/√n)", num(threshold, ".4f")],
                ["Flagged observations", f"{n_flagged} / {n * k}"]],
               footnote="DFBETA measures the standardized change in each coefficient when an observation is removed."),
     ]
@@ -1934,11 +1934,11 @@ def mauchly_sphericity(df, dataset_id, variables, alpha: float = 0.05, **_):
         table("Mauchly's Test of Sphericity",
               [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
               [
-                  ["W (sphericity)", f"{W:.6f}"],
-                  ["χ²", f"{chi2:.4f}"],
-                  ["df", f"{df_m:.0f}"],
+                  ["W (sphericity)", num(W, ".6f")],
+                  ["χ²", num(chi2, ".4f")],
+                  ["df", num(df_m, ".0f")],
                   ["p-value", format_p_value(p_m)],
-                  ["Greenhouse-Geisser ε", f"{eps_greenhouse:.4f}"],
+                  ["Greenhouse-Geisser ε", num(eps_greenhouse, ".4f")],
               ]),
     ]
     if p_m < alpha:
@@ -1996,7 +1996,7 @@ def robust_outliers_mcd(df, dataset_id, variables, alpha: float = 0.05, **_):
     if len(outlier_idx) > 0:
         top = outlier_idx[np.argsort(mahal_raw[outlier_idx])[::-1][:15]]
         for i in top:
-            rows.append([int(i) + 1, f"{mahal_raw[i]:.3f}", "Yes"])
+            rows.append([int(i) + 1, num(mahal_raw[i], ".3f"), "Yes"])
 
     blocks = [
         table("Robust Mahalanobis Distances (MCD)",
@@ -2010,7 +2010,7 @@ def robust_outliers_mcd(df, dataset_id, variables, alpha: float = 0.05, **_):
               [["Variables", f"{p}"],
                ["Observations", f"{n}"],
                ["Outliers detected", f"{n_outliers}"],
-               ["Proportion", f"{n_outliers/n:.1%}"]]),
+               ["Proportion", num(n_outliers/n, ".1%")]]),
     ]
     if n_outliers:
         blocks.append(warning(f"{n_outliers} multivariate outlier(s) detected (α = {alpha})."))

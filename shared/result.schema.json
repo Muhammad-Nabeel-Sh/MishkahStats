@@ -93,8 +93,19 @@
       "required": ["name", "type"],
       "properties": {
         "name": { "type": "string" },
-        "type": { "enum": ["str", "int", "float"] },
-        "format": { "type": "string", "description": "printf-style, e.g. '.3f'" }
+        "type": {
+          "enum": ["str", "int", "float", "pvalue", "ci"],
+          "description": "pvalue: raw p in [0, 1], formatted per number style; ci: [low, high]"
+        },
+        "format": { "type": "string", "description": "Python-style, e.g. '.3f', '.4g', 'd', '.1%'" }
+      }
+    },
+    "CellFormat": {
+      "type": "object",
+      "description": "Kind/format of one cell in a mixed column (e.g. a Metric/Value table)",
+      "properties": {
+        "type": { "enum": ["str", "int", "float", "pvalue", "ci"] },
+        "format": { "type": "string" }
       }
     },
     "Block": {
@@ -106,7 +117,16 @@
             "type": { "const": "table" },
             "title": { "type": "string" },
             "columns": { "type": "array", "items": { "$ref": "#/definitions/Column" } },
-            "data": { "type": "array", "items": { "type": "array" } },
+            "data": {
+              "type": "array",
+              "items": { "type": "array" },
+              "description": "Raw cell values (numbers, p-values, [low, high], text); formatted at render time"
+            },
+            "cells": {
+              "type": "object",
+              "description": "Sparse per-cell formats keyed 'row,col' (0-based) where a cell differs from its column",
+              "additionalProperties": { "$ref": "#/definitions/CellFormat" }
+            },
             "footnote": { "type": ["string", "null"] },
             "style": { "type": ["string", "null"], "description": "e.g. 'apa'" }
           } },

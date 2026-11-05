@@ -1,0 +1,1282 @@
+{
+ "pvalue": [
+  {
+   "p": 0.0004,
+   "style": "apa",
+   "text": "< .001"
+  },
+  {
+   "p": 0.00099,
+   "style": "apa",
+   "text": "< .001"
+  },
+  {
+   "p": 0.001,
+   "style": "apa",
+   "text": ".001"
+  },
+  {
+   "p": 0.0012,
+   "style": "apa",
+   "text": ".001"
+  },
+  {
+   "p": 0.0049,
+   "style": "apa",
+   "text": ".005"
+  },
+  {
+   "p": 0.0095,
+   "style": "apa",
+   "text": ".009"
+  },
+  {
+   "p": 0.01,
+   "style": "apa",
+   "text": ".010"
+  },
+  {
+   "p": 0.012,
+   "style": "apa",
+   "text": ".012"
+  },
+  {
+   "p": 0.0349,
+   "style": "apa",
+   "text": ".035"
+  },
+  {
+   "p": 0.04999,
+   "style": "apa",
+   "text": ".050"
+  },
+  {
+   "p": 0.05,
+   "style": "apa",
+   "text": ".050"
+  },
+  {
+   "p": 0.5,
+   "style": "apa",
+   "text": ".500"
+  },
+  {
+   "p": 0.994,
+   "style": "apa",
+   "text": ".994"
+  },
+  {
+   "p": 0.996,
+   "style": "apa",
+   "text": ".996"
+  },
+  {
+   "p": 1.0,
+   "style": "apa",
+   "text": "1.000"
+  },
+  {
+   "p": 0.0004,
+   "style": "ama",
+   "text": "< .001"
+  },
+  {
+   "p": 0.00099,
+   "style": "ama",
+   "text": "< .001"
+  },
+  {
+   "p": 0.001,
+   "style": "ama",
+   "text": ".001"
+  },
+  {
+   "p": 0.0012,
+   "style": "ama",
+   "text": ".001"
+  },
+  {
+   "p": 0.0049,
+   "style": "ama",
+   "text": ".005"
+  },
+  {
+   "p": 0.0095,
+   "style": "ama",
+   "text": ".009"
+  },
+  {
+   "p": 0.01,
+   "style": "ama",
+   "text": ".01"
+  },
+  {
+   "p": 0.012,
+   "style": "ama",
+   "text": ".01"
+  },
+  {
+   "p": 0.0349,
+   "style": "ama",
+   "text": ".03"
+  },
+  {
+   "p": 0.04999,
+   "style": "ama",
+   "text": ".05"
+  },
+  {
+   "p": 0.05,
+   "style": "ama",
+   "text": ".05"
+  },
+  {
+   "p": 0.5,
+   "style": "ama",
+   "text": ".50"
+  },
+  {
+   "p": 0.994,
+   "style": "ama",
+   "text": "> .99"
+  },
+  {
+   "p": 0.996,
+   "style": "ama",
+   "text": "> .99"
+  },
+  {
+   "p": 1.0,
+   "style": "ama",
+   "text": "> .99"
+  },
+  {
+   "p": 0.0004,
+   "style": "nejm",
+   "text": "<0.001"
+  },
+  {
+   "p": 0.00099,
+   "style": "nejm",
+   "text": "<0.001"
+  },
+  {
+   "p": 0.001,
+   "style": "nejm",
+   "text": "0.001"
+  },
+  {
+   "p": 0.0012,
+   "style": "nejm",
+   "text": "0.001"
+  },
+  {
+   "p": 0.0049,
+   "style": "nejm",
+   "text": "0.005"
+  },
+  {
+   "p": 0.0095,
+   "style": "nejm",
+   "text": "0.009"
+  },
+  {
+   "p": 0.01,
+   "style": "nejm",
+   "text": "0.01"
+  },
+  {
+   "p": 0.012,
+   "style": "nejm",
+   "text": "0.01"
+  },
+  {
+   "p": 0.0349,
+   "style": "nejm",
+   "text": "0.03"
+  },
+  {
+   "p": 0.04999,
+   "style": "nejm",
+   "text": "0.05"
+  },
+  {
+   "p": 0.05,
+   "style": "nejm",
+   "text": "0.05"
+  },
+  {
+   "p": 0.5,
+   "style": "nejm",
+   "text": "0.50"
+  },
+  {
+   "p": 0.994,
+   "style": "nejm",
+   "text": ">0.99"
+  },
+  {
+   "p": 0.996,
+   "style": "nejm",
+   "text": ">0.99"
+  },
+  {
+   "p": 1.0,
+   "style": "nejm",
+   "text": ">0.99"
+  },
+  {
+   "p": 0.0004,
+   "style": "exact",
+   "text": "0.0004"
+  },
+  {
+   "p": 0.00099,
+   "style": "exact",
+   "text": "0.00099"
+  },
+  {
+   "p": 0.001,
+   "style": "exact",
+   "text": "0.001"
+  },
+  {
+   "p": 0.0012,
+   "style": "exact",
+   "text": "0.0012"
+  },
+  {
+   "p": 0.0049,
+   "style": "exact",
+   "text": "0.0049"
+  },
+  {
+   "p": 0.0095,
+   "style": "exact",
+   "text": "0.0095"
+  },
+  {
+   "p": 0.01,
+   "style": "exact",
+   "text": "0.01"
+  },
+  {
+   "p": 0.012,
+   "style": "exact",
+   "text": "0.012"
+  },
+  {
+   "p": 0.0349,
+   "style": "exact",
+   "text": "0.0349"
+  },
+  {
+   "p": 0.04999,
+   "style": "exact",
+   "text": "0.04999"
+  },
+  {
+   "p": 0.05,
+   "style": "exact",
+   "text": "0.05"
+  },
+  {
+   "p": 0.5,
+   "style": "exact",
+   "text": "0.5"
+  },
+  {
+   "p": 0.994,
+   "style": "exact",
+   "text": "0.994"
+  },
+  {
+   "p": 0.996,
+   "style": "exact",
+   "text": "0.996"
+  },
+  {
+   "p": 1.0,
+   "style": "exact",
+   "text": "1"
+  },
+  {
+   "p": 0.0,
+   "style": "apa",
+   "text": "< .001"
+  },
+  {
+   "p": 0.0,
+   "style": "ama",
+   "text": "< .001"
+  },
+  {
+   "p": 0.0,
+   "style": "nejm",
+   "text": "<0.001"
+  },
+  {
+   "p": 0.0,
+   "style": "exact",
+   "text": "< 2.2e-308"
+  }
+ ],
+ "number": [
+  {
+   "value": 1234.5678,
+   "format": ".4f",
+   "style": "apa",
+   "text": "1234.5678"
+  },
+  {
+   "value": -0.000123456,
+   "format": ".4f",
+   "style": "apa",
+   "text": "-0.0001"
+  },
+  {
+   "value": 2.5,
+   "format": ".4f",
+   "style": "apa",
+   "text": "2.5000"
+  },
+  {
+   "value": 0.125,
+   "format": ".4f",
+   "style": "apa",
+   "text": "0.1250"
+  },
+  {
+   "value": 1e-07,
+   "format": ".4f",
+   "style": "apa",
+   "text": "0.0000"
+  },
+  {
+   "value": 123456789.0,
+   "format": ".4f",
+   "style": "apa",
+   "text": "123456789.0000"
+  },
+  {
+   "value": 0.1,
+   "format": ".4f",
+   "style": "apa",
+   "text": "0.1000"
+  },
+  {
+   "value": -0.0,
+   "format": ".4f",
+   "style": "apa",
+   "text": "0.0000"
+  },
+  {
+   "value": 3.14159,
+   "format": ".4f",
+   "style": "apa",
+   "text": "3.1416"
+  },
+  {
+   "value": 0.99995,
+   "format": ".4f",
+   "style": "apa",
+   "text": "1.0000"
+  },
+  {
+   "value": 9.9999995,
+   "format": ".4f",
+   "style": "apa",
+   "text": "10.0000"
+  },
+  {
+   "value": -1.5,
+   "format": ".4f",
+   "style": "apa",
+   "text": "-1.5000"
+  },
+  {
+   "value": 1234.5678,
+   "format": ".2f",
+   "style": "apa",
+   "text": "1234.57"
+  },
+  {
+   "value": -0.000123456,
+   "format": ".2f",
+   "style": "apa",
+   "text": "0.00"
+  },
+  {
+   "value": 2.5,
+   "format": ".2f",
+   "style": "apa",
+   "text": "2.50"
+  },
+  {
+   "value": 0.125,
+   "format": ".2f",
+   "style": "apa",
+   "text": "0.13"
+  },
+  {
+   "value": 1e-07,
+   "format": ".2f",
+   "style": "apa",
+   "text": "0.00"
+  },
+  {
+   "value": 123456789.0,
+   "format": ".2f",
+   "style": "apa",
+   "text": "123456789.00"
+  },
+  {
+   "value": 0.1,
+   "format": ".2f",
+   "style": "apa",
+   "text": "0.10"
+  },
+  {
+   "value": -0.0,
+   "format": ".2f",
+   "style": "apa",
+   "text": "0.00"
+  },
+  {
+   "value": 3.14159,
+   "format": ".2f",
+   "style": "apa",
+   "text": "3.14"
+  },
+  {
+   "value": 0.99995,
+   "format": ".2f",
+   "style": "apa",
+   "text": "1.00"
+  },
+  {
+   "value": 9.9999995,
+   "format": ".2f",
+   "style": "apa",
+   "text": "10.00"
+  },
+  {
+   "value": -1.5,
+   "format": ".2f",
+   "style": "apa",
+   "text": "-1.50"
+  },
+  {
+   "value": 1234.5678,
+   "format": ".0f",
+   "style": "apa",
+   "text": "1235"
+  },
+  {
+   "value": -0.000123456,
+   "format": ".0f",
+   "style": "apa",
+   "text": "0"
+  },
+  {
+   "value": 2.5,
+   "format": ".0f",
+   "style": "apa",
+   "text": "3"
+  },
+  {
+   "value": 0.125,
+   "format": ".0f",
+   "style": "apa",
+   "text": "0"
+  },
+  {
+   "value": 1e-07,
+   "format": ".0f",
+   "style": "apa",
+   "text": "0"
+  },
+  {
+   "value": 123456789.0,
+   "format": ".0f",
+   "style": "apa",
+   "text": "123456789"
+  },
+  {
+   "value": 0.1,
+   "format": ".0f",
+   "style": "apa",
+   "text": "0"
+  },
+  {
+   "value": -0.0,
+   "format": ".0f",
+   "style": "apa",
+   "text": "0"
+  },
+  {
+   "value": 3.14159,
+   "format": ".0f",
+   "style": "apa",
+   "text": "3"
+  },
+  {
+   "value": 0.99995,
+   "format": ".0f",
+   "style": "apa",
+   "text": "1"
+  },
+  {
+   "value": 9.9999995,
+   "format": ".0f",
+   "style": "apa",
+   "text": "10"
+  },
+  {
+   "value": -1.5,
+   "format": ".0f",
+   "style": "apa",
+   "text": "-2"
+  },
+  {
+   "value": 1234.5678,
+   "format": "d",
+   "style": "apa",
+   "text": "1235"
+  },
+  {
+   "value": -0.000123456,
+   "format": "d",
+   "style": "apa",
+   "text": "0"
+  },
+  {
+   "value": 2.5,
+   "format": "d",
+   "style": "apa",
+   "text": "3"
+  },
+  {
+   "value": 0.125,
+   "format": "d",
+   "style": "apa",
+   "text": "0"
+  },
+  {
+   "value": 1e-07,
+   "format": "d",
+   "style": "apa",
+   "text": "0"
+  },
+  {
+   "value": 123456789.0,
+   "format": "d",
+   "style": "apa",
+   "text": "123456789"
+  },
+  {
+   "value": 0.1,
+   "format": "d",
+   "style": "apa",
+   "text": "0"
+  },
+  {
+   "value": -0.0,
+   "format": "d",
+   "style": "apa",
+   "text": "0"
+  },
+  {
+   "value": 3.14159,
+   "format": "d",
+   "style": "apa",
+   "text": "3"
+  },
+  {
+   "value": 0.99995,
+   "format": "d",
+   "style": "apa",
+   "text": "1"
+  },
+  {
+   "value": 9.9999995,
+   "format": "d",
+   "style": "apa",
+   "text": "10"
+  },
+  {
+   "value": -1.5,
+   "format": "d",
+   "style": "apa",
+   "text": "-2"
+  },
+  {
+   "value": 1234.5678,
+   "format": ".3g",
+   "style": "apa",
+   "text": "1.23e+03"
+  },
+  {
+   "value": -0.000123456,
+   "format": ".3g",
+   "style": "apa",
+   "text": "-0.000123"
+  },
+  {
+   "value": 2.5,
+   "format": ".3g",
+   "style": "apa",
+   "text": "2.5"
+  },
+  {
+   "value": 0.125,
+   "format": ".3g",
+   "style": "apa",
+   "text": "0.125"
+  },
+  {
+   "value": 1e-07,
+   "format": ".3g",
+   "style": "apa",
+   "text": "1e-07"
+  },
+  {
+   "value": 123456789.0,
+   "format": ".3g",
+   "style": "apa",
+   "text": "1.23e+08"
+  },
+  {
+   "value": 0.1,
+   "format": ".3g",
+   "style": "apa",
+   "text": "0.1"
+  },
+  {
+   "value": -0.0,
+   "format": ".3g",
+   "style": "apa",
+   "text": "0"
+  },
+  {
+   "value": 3.14159,
+   "format": ".3g",
+   "style": "apa",
+   "text": "3.14"
+  },
+  {
+   "value": 0.99995,
+   "format": ".3g",
+   "style": "apa",
+   "text": "1"
+  },
+  {
+   "value": 9.9999995,
+   "format": ".3g",
+   "style": "apa",
+   "text": "10"
+  },
+  {
+   "value": -1.5,
+   "format": ".3g",
+   "style": "apa",
+   "text": "-1.5"
+  },
+  {
+   "value": 1234.5678,
+   "format": ".6g",
+   "style": "apa",
+   "text": "1234.57"
+  },
+  {
+   "value": -0.000123456,
+   "format": ".6g",
+   "style": "apa",
+   "text": "-0.000123456"
+  },
+  {
+   "value": 2.5,
+   "format": ".6g",
+   "style": "apa",
+   "text": "2.5"
+  },
+  {
+   "value": 0.125,
+   "format": ".6g",
+   "style": "apa",
+   "text": "0.125"
+  },
+  {
+   "value": 1e-07,
+   "format": ".6g",
+   "style": "apa",
+   "text": "1e-07"
+  },
+  {
+   "value": 123456789.0,
+   "format": ".6g",
+   "style": "apa",
+   "text": "1.23457e+08"
+  },
+  {
+   "value": 0.1,
+   "format": ".6g",
+   "style": "apa",
+   "text": "0.1"
+  },
+  {
+   "value": -0.0,
+   "format": ".6g",
+   "style": "apa",
+   "text": "0"
+  },
+  {
+   "value": 3.14159,
+   "format": ".6g",
+   "style": "apa",
+   "text": "3.14159"
+  },
+  {
+   "value": 0.99995,
+   "format": ".6g",
+   "style": "apa",
+   "text": "0.99995"
+  },
+  {
+   "value": 9.9999995,
+   "format": ".6g",
+   "style": "apa",
+   "text": "10"
+  },
+  {
+   "value": -1.5,
+   "format": ".6g",
+   "style": "apa",
+   "text": "-1.5"
+  },
+  {
+   "value": 1234.5678,
+   "format": ".1%",
+   "style": "apa",
+   "text": "123456.8%"
+  },
+  {
+   "value": -0.000123456,
+   "format": ".1%",
+   "style": "apa",
+   "text": "0.0%"
+  },
+  {
+   "value": 2.5,
+   "format": ".1%",
+   "style": "apa",
+   "text": "250.0%"
+  },
+  {
+   "value": 0.125,
+   "format": ".1%",
+   "style": "apa",
+   "text": "12.5%"
+  },
+  {
+   "value": 1e-07,
+   "format": ".1%",
+   "style": "apa",
+   "text": "0.0%"
+  },
+  {
+   "value": 123456789.0,
+   "format": ".1%",
+   "style": "apa",
+   "text": "12345678900.0%"
+  },
+  {
+   "value": 0.1,
+   "format": ".1%",
+   "style": "apa",
+   "text": "10.0%"
+  },
+  {
+   "value": -0.0,
+   "format": ".1%",
+   "style": "apa",
+   "text": "0.0%"
+  },
+  {
+   "value": 3.14159,
+   "format": ".1%",
+   "style": "apa",
+   "text": "314.2%"
+  },
+  {
+   "value": 0.99995,
+   "format": ".1%",
+   "style": "apa",
+   "text": "100.0%"
+  },
+  {
+   "value": 9.9999995,
+   "format": ".1%",
+   "style": "apa",
+   "text": "1000.0%"
+  },
+  {
+   "value": -1.5,
+   "format": ".1%",
+   "style": "apa",
+   "text": "-150.0%"
+  },
+  {
+   "value": 1234.5678,
+   "format": ",.0f",
+   "style": "apa",
+   "text": "1,235"
+  },
+  {
+   "value": -0.000123456,
+   "format": ",.0f",
+   "style": "apa",
+   "text": "0"
+  },
+  {
+   "value": 2.5,
+   "format": ",.0f",
+   "style": "apa",
+   "text": "3"
+  },
+  {
+   "value": 0.125,
+   "format": ",.0f",
+   "style": "apa",
+   "text": "0"
+  },
+  {
+   "value": 1e-07,
+   "format": ",.0f",
+   "style": "apa",
+   "text": "0"
+  },
+  {
+   "value": 123456789.0,
+   "format": ",.0f",
+   "style": "apa",
+   "text": "123,456,789"
+  },
+  {
+   "value": 0.1,
+   "format": ",.0f",
+   "style": "apa",
+   "text": "0"
+  },
+  {
+   "value": -0.0,
+   "format": ",.0f",
+   "style": "apa",
+   "text": "0"
+  },
+  {
+   "value": 3.14159,
+   "format": ",.0f",
+   "style": "apa",
+   "text": "3"
+  },
+  {
+   "value": 0.99995,
+   "format": ",.0f",
+   "style": "apa",
+   "text": "1"
+  },
+  {
+   "value": 9.9999995,
+   "format": ",.0f",
+   "style": "apa",
+   "text": "10"
+  },
+  {
+   "value": -1.5,
+   "format": ",.0f",
+   "style": "apa",
+   "text": "-2"
+  },
+  {
+   "value": 1234.5678,
+   "format": ".4f",
+   "style": "exact",
+   "text": "1234.5678"
+  },
+  {
+   "value": -0.000123456,
+   "format": ".4f",
+   "style": "exact",
+   "text": "-0.000123456"
+  },
+  {
+   "value": 1e-07,
+   "format": ".4f",
+   "style": "exact",
+   "text": "1e-07"
+  },
+  {
+   "value": 123456789.0,
+   "format": ".4f",
+   "style": "exact",
+   "text": "123456789"
+  },
+  {
+   "value": 0.3333333333333333,
+   "format": ".4f",
+   "style": "exact",
+   "text": "0.333333333333333"
+  }
+ ],
+ "cell": [
+  {
+   "value": null,
+   "column": {
+    "name": "x",
+    "type": "float",
+    "format": ".3f"
+   },
+   "meta": null,
+   "style": "apa",
+   "text": ""
+  },
+  {
+   "value": null,
+   "column": {
+    "name": "x",
+    "type": "float",
+    "format": ".3f"
+   },
+   "meta": null,
+   "style": "nejm",
+   "text": ""
+  },
+  {
+   "value": null,
+   "column": {
+    "name": "x",
+    "type": "float",
+    "format": ".3f"
+   },
+   "meta": null,
+   "style": "exact",
+   "text": ""
+  },
+  {
+   "value": "text stays",
+   "column": {
+    "name": "x",
+    "type": "float",
+    "format": ".3f"
+   },
+   "meta": null,
+   "style": "apa",
+   "text": "text stays"
+  },
+  {
+   "value": "text stays",
+   "column": {
+    "name": "x",
+    "type": "float",
+    "format": ".3f"
+   },
+   "meta": null,
+   "style": "nejm",
+   "text": "text stays"
+  },
+  {
+   "value": "text stays",
+   "column": {
+    "name": "x",
+    "type": "float",
+    "format": ".3f"
+   },
+   "meta": null,
+   "style": "exact",
+   "text": "text stays"
+  },
+  {
+   "value": true,
+   "column": {
+    "name": "x",
+    "type": "str"
+   },
+   "meta": null,
+   "style": "apa",
+   "text": "true"
+  },
+  {
+   "value": true,
+   "column": {
+    "name": "x",
+    "type": "str"
+   },
+   "meta": null,
+   "style": "nejm",
+   "text": "true"
+  },
+  {
+   "value": true,
+   "column": {
+    "name": "x",
+    "type": "str"
+   },
+   "meta": null,
+   "style": "exact",
+   "text": "true"
+  },
+  {
+   "value": 7,
+   "column": {
+    "name": "Value",
+    "type": "str"
+   },
+   "meta": {
+    "type": "int"
+   },
+   "style": "apa",
+   "text": "7"
+  },
+  {
+   "value": 7,
+   "column": {
+    "name": "Value",
+    "type": "str"
+   },
+   "meta": {
+    "type": "int"
+   },
+   "style": "nejm",
+   "text": "7"
+  },
+  {
+   "value": 7,
+   "column": {
+    "name": "Value",
+    "type": "str"
+   },
+   "meta": {
+    "type": "int"
+   },
+   "style": "exact",
+   "text": "7"
+  },
+  {
+   "value": 0.0235,
+   "column": {
+    "name": "Value",
+    "type": "str"
+   },
+   "meta": {
+    "type": "pvalue"
+   },
+   "style": "apa",
+   "text": ".024"
+  },
+  {
+   "value": 0.0235,
+   "column": {
+    "name": "Value",
+    "type": "str"
+   },
+   "meta": {
+    "type": "pvalue"
+   },
+   "style": "nejm",
+   "text": "0.02"
+  },
+  {
+   "value": 0.0235,
+   "column": {
+    "name": "Value",
+    "type": "str"
+   },
+   "meta": {
+    "type": "pvalue"
+   },
+   "style": "exact",
+   "text": "0.0235"
+  },
+  {
+   "value": [
+    0.0235,
+    3.02
+   ],
+   "column": {
+    "name": "Value",
+    "type": "str"
+   },
+   "meta": {
+    "type": "ci",
+    "format": ".4f"
+   },
+   "style": "apa",
+   "text": "[0.0235, 3.0200]"
+  },
+  {
+   "value": [
+    0.0235,
+    3.02
+   ],
+   "column": {
+    "name": "Value",
+    "type": "str"
+   },
+   "meta": {
+    "type": "ci",
+    "format": ".4f"
+   },
+   "style": "nejm",
+   "text": "[0.0235, 3.0200]"
+  },
+  {
+   "value": [
+    0.0235,
+    3.02
+   ],
+   "column": {
+    "name": "Value",
+    "type": "str"
+   },
+   "meta": {
+    "type": "ci",
+    "format": ".4f"
+   },
+   "style": "exact",
+   "text": "[0.0235, 3.02]"
+  },
+  {
+   "value": [
+    -1.5,
+    2.25
+   ],
+   "column": {
+    "name": "95% CI",
+    "type": "ci",
+    "format": ".2f"
+   },
+   "meta": null,
+   "style": "apa",
+   "text": "[-1.50, 2.25]"
+  },
+  {
+   "value": [
+    -1.5,
+    2.25
+   ],
+   "column": {
+    "name": "95% CI",
+    "type": "ci",
+    "format": ".2f"
+   },
+   "meta": null,
+   "style": "nejm",
+   "text": "[-1.50, 2.25]"
+  },
+  {
+   "value": [
+    -1.5,
+    2.25
+   ],
+   "column": {
+    "name": "95% CI",
+    "type": "ci",
+    "format": ".2f"
+   },
+   "meta": null,
+   "style": "exact",
+   "text": "[-1.5, 2.25]"
+  },
+  {
+   "value": 4e-05,
+   "column": {
+    "name": "p-value",
+    "type": "pvalue"
+   },
+   "meta": null,
+   "style": "apa",
+   "text": "< .001"
+  },
+  {
+   "value": 4e-05,
+   "column": {
+    "name": "p-value",
+    "type": "pvalue"
+   },
+   "meta": null,
+   "style": "nejm",
+   "text": "<0.001"
+  },
+  {
+   "value": 4e-05,
+   "column": {
+    "name": "p-value",
+    "type": "pvalue"
+   },
+   "meta": null,
+   "style": "exact",
+   "text": "4e-05"
+  },
+  {
+   "value": 12.3456,
+   "column": {
+    "name": "Estimate",
+    "type": "float"
+   },
+   "meta": null,
+   "style": "apa",
+   "text": "12.346"
+  },
+  {
+   "value": 12.3456,
+   "column": {
+    "name": "Estimate",
+    "type": "float"
+   },
+   "meta": null,
+   "style": "nejm",
+   "text": "12.346"
+  },
+  {
+   "value": 12.3456,
+   "column": {
+    "name": "Estimate",
+    "type": "float"
+   },
+   "meta": null,
+   "style": "exact",
+   "text": "12.3456"
+  },
+  {
+   "value": 5,
+   "column": {
+    "name": "df",
+    "type": "int"
+   },
+   "meta": null,
+   "style": "apa",
+   "text": "5"
+  },
+  {
+   "value": 5,
+   "column": {
+    "name": "df",
+    "type": "int"
+   },
+   "meta": null,
+   "style": "nejm",
+   "text": "5"
+  },
+  {
+   "value": 5,
+   "column": {
+    "name": "df",
+    "type": "int"
+   },
+   "meta": null,
+   "style": "exact",
+   "text": "5"
+  }
+ ]
+}

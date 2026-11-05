@@ -24,6 +24,7 @@ from results import (
     warning,
     success,
     error,
+    num, ci,
 )
 
 # ── Shared display constants ──────────────────────────────────────────
@@ -51,9 +52,7 @@ def _dark(fig: go.Figure, height: int = 350, title: str = "") -> None:
 def _fmt(v: float, nd: int = 4) -> str:
     if v == float("inf") or v == float("-inf"):
         return "∞"
-    if math.isnan(v):
-        return "—"
-    return f"{v:.{nd}f}"
+    return num(v, f".{nd}f")
 
 
 def _fmt_pct(v: float, nd: int = 1) -> str:
@@ -192,7 +191,7 @@ def two_by_two_measures(
     def _ci_str(lo, hi):
         if not np.isfinite(lo) or not np.isfinite(hi):
             return "—"
-        return f"[{lo:.4f}, {hi:.4f}]"
+        return ci(lo, hi, ".4f")
 
     measures_cols = [
         {"name": "Measure", "type": "text"},
@@ -209,7 +208,7 @@ def two_by_two_measures(
         ["Population Attributable Risk", _fmt(par), "—"],
         ["Population Attributable Fraction", _fmt(paf) if np.isfinite(paf) else "∞", "—"],
         ["NNT" if rd > 0 else "NNH", _fmt(nnt, 1) if np.isfinite(nnt) else "∞", "—"],
-        ["χ² (Pearson)", f"{chi2:.3f}", "—"],
+        ["χ² (Pearson)", num(chi2, ".3f"), "—"],
         ["p-value", format_p_value(p_chi2), "—"],
         ["Fisher's exact p", format_p_value(fisher_p), "—"],
     ]
@@ -473,15 +472,15 @@ def prevalence_adjusted(
         {"name": "Value", "type": "text"},
     ]
     bayes_rows = [
-        ["Pre-test probability (prevalence)", f"{prev:.4f}"],
-        ["Pre-test odds", f"{pre_odds:.4f}"],
+        ["Pre-test probability (prevalence)", num(prev, ".4f")],
+        ["Pre-test odds", num(pre_odds, ".4f")],
         ["LR+", _fmt(lr_plus) if np.isfinite(lr_plus) else "∞"],
         ["LR−", _fmt(lr_minus)],
         ["Post-test odds (if +)", _fmt(post_odds_pos) if np.isfinite(post_odds_pos) else "∞"],
         ["Post-test odds (if −)", _fmt(post_odds_neg)],
-        ["PPV = P(D|+)", f"{ppv:.4f}"],
-        ["NPV = P(¬D|−)", f"{npv:.4f}"],
-        ["P(D|−) = false reassurance", f"{post_neg_disease:.4f}"],
+        ["PPV = P(D|+)", num(ppv, ".4f")],
+        ["NPV = P(¬D|−)", num(npv, ".4f")],
+        ["P(D|−) = false reassurance", num(post_neg_disease, ".4f")],
         ["Number Needed to Screen", _fmt(nns, 1) if np.isfinite(nns) else "∞"],
     ]
 
@@ -682,7 +681,7 @@ def stratified_analysis(
         ["MH Pooled RR", _fmt(mh_rr, 3)],
         ["% Difference (crude vs adjusted)", f"{pct_diff:.1f}%"],
         ["Confounding Assessment", confounding],
-        ["Breslow-Day χ²", f"{bd_stat:.3f}"],
+        ["Breslow-Day χ²", num(bd_stat, ".3f")],
         ["Breslow-Day p", format_p_value(bd_p)],
         ["Homogeneity", "Strata are homogeneous (p ≥ 0.05)" if bd_p >= 0.05 else "Strata are heterogeneous (p < 0.05) — use random effects"],
         ["N strata", str(len(stratum_data))],
@@ -748,14 +747,14 @@ def misclassification_bias(
         {"name": "Value", "type": "text"},
     ]
     meas_rows = [
-        ["Observed OR", f"{observed_or:.4f}"],
-        ["Sensitivity (exposure)", f"{sens_exposure:.4f}"],
-        ["Specificity (exposure)", f"{spec_exposure:.4f}"],
-        ["Sensitivity (outcome)", f"{sens_outcome:.4f}"],
-        ["Specificity (outcome)", f"{spec_outcome:.4f}"],
-        ["Bias Factor (exposure)", f"{bf_exp:.4f}"],
-        ["Bias Factor (outcome)", f"{bf_out:.4f}"],
-        ["Combined Bias Factor", f"{bf:.4f}"],
+        ["Observed OR", num(observed_or, ".4f")],
+        ["Sensitivity (exposure)", num(sens_exposure, ".4f")],
+        ["Specificity (exposure)", num(spec_exposure, ".4f")],
+        ["Sensitivity (outcome)", num(sens_outcome, ".4f")],
+        ["Specificity (outcome)", num(spec_outcome, ".4f")],
+        ["Bias Factor (exposure)", num(bf_exp, ".4f")],
+        ["Bias Factor (outcome)", num(bf_out, ".4f")],
+        ["Combined Bias Factor", num(bf, ".4f")],
         ["Corrected OR", f"{corrected_or:.4f}" if np.isfinite(corrected_or) else "∞"],
     ]
 
@@ -827,9 +826,9 @@ def e_value(
         {"name": "Value", "type": "text"},
     ]
     meas_rows = [
-        ["Observed Estimate", f"{estimate:.4f}"],
-        ["Assumed RR (if OR, approximated)", f"{rr:.4f}"],
-        ["E-value", f"{e_val:.4f}"],
+        ["Observed Estimate", num(estimate, ".4f")],
+        ["Assumed RR (if OR, approximated)", num(rr, ".4f")],
+        ["E-value", num(e_val, ".4f")],
         ["E-value for CI limit", "—" ],
     ]
 
@@ -915,9 +914,9 @@ def sample_size_cohort(
     var0 = risk_unexposed * (1 - risk_unexposed)
 
     # Formula: n_per_group = (z_alpha * sqrt(var_pooled) + z_beta * sqrt(var1 + var0/ratio))^2 / (risk_exposed - risk_unexposed)^2
-    num = (z_alpha * math.sqrt(p_bar * (1 - p_bar) * (1 + 1/ratio)) + z_beta * math.sqrt(var1 + var0 / ratio)) ** 2
+    numer = (z_alpha * math.sqrt(p_bar * (1 - p_bar) * (1 + 1/ratio)) + z_beta * math.sqrt(var1 + var0 / ratio)) ** 2
     denom = (risk_exposed - risk_unexposed) ** 2
-    n_per_group = math.ceil(num / denom) if denom > 0 else float("inf")
+    n_per_group = math.ceil(numer / denom) if denom > 0 else float("inf")
 
     n_unexposed = n_per_group
     n_exposed = math.ceil(n_per_group * ratio)
@@ -951,13 +950,13 @@ def sample_size_cohort(
         {"name": "Value", "type": "text"},
     ]
     params_rows = [
-        ["Risk (unexposed/control)", f"{risk_unexposed:.4f}"],
-        ["Risk (exposed/treatment)", f"{risk_exposed:.4f}"],
-        ["Relative Risk", f"{rr:.4f}"],
-        ["Absolute Risk Difference", f"{abs(risk_exposed - risk_unexposed):.4f}"],
-        ["Alpha (α)", f"{alpha:.4f}"],
-        ["Power (1 − β)", f"{power:.4f}"],
-        ["Allocation Ratio", f"{ratio:.2f}"],
+        ["Risk (unexposed/control)", num(risk_unexposed, ".4f")],
+        ["Risk (exposed/treatment)", num(risk_exposed, ".4f")],
+        ["Relative Risk", num(rr, ".4f")],
+        ["Absolute Risk Difference", num(abs(risk_exposed - risk_unexposed), ".4f")],
+        ["Alpha (α)", num(alpha, ".4f")],
+        ["Power (1 − β)", num(power, ".4f")],
+        ["Allocation Ratio", num(ratio, ".2f")],
         ["N per group (unexposed)", f"{n_unexposed:,}"],
         ["N per group (exposed)", f"{n_exposed:,}"],
         ["**Total N required**", f"**{n_total:,}**"],
@@ -1018,9 +1017,9 @@ def sample_size_case_control(
     z_beta = sps.norm.ppf(power)
 
     p_bar = (p1 + ratio * p0) / (1 + ratio)
-    num = (z_alpha * math.sqrt(p_bar * (1 - p_bar) * (1 + 1/ratio)) + z_beta * math.sqrt(p1 * (1 - p1) + p0 * (1 - p0) / ratio)) ** 2
+    numer = (z_alpha * math.sqrt(p_bar * (1 - p_bar) * (1 + 1/ratio)) + z_beta * math.sqrt(p1 * (1 - p1) + p0 * (1 - p0) / ratio)) ** 2
     denom = (p1 - p0) ** 2
-    n_per_case = math.ceil(num / denom) if denom > 0 else float("inf")
+    n_per_case = math.ceil(numer / denom) if denom > 0 else float("inf")
 
     n_cases = n_per_case
     n_controls = math.ceil(n_per_case * ratio)
@@ -1031,12 +1030,12 @@ def sample_size_case_control(
         {"name": "Value", "type": "text"},
     ]
     params_rows = [
-        ["Expected OR", f"{or_val:.4f}"],
-        ["P(exposed | controls)", f"{p0:.4f}"],
-        ["P(exposed | cases)", f"{p1:.4f}"],
-        ["Controls per case", f"{ratio:.2f}"],
-        ["Alpha (α)", f"{alpha:.4f}"],
-        ["Power (1 − β)", f"{power:.4f}"],
+        ["Expected OR", num(or_val, ".4f")],
+        ["P(exposed | controls)", num(p0, ".4f")],
+        ["P(exposed | cases)", num(p1, ".4f")],
+        ["Controls per case", num(ratio, ".2f")],
+        ["Alpha (α)", num(alpha, ".4f")],
+        ["Power (1 − β)", num(power, ".4f")],
         ["N cases required", f"{n_cases:,}"],
         ["N controls required", f"{n_controls:,}"],
         ["**Total N**", f"**{n_total:,}**"],
@@ -1092,10 +1091,10 @@ def sample_size_prevalence(
         {"name": "Value", "type": "text"},
     ]
     params_rows = [
-        ["Expected Prevalence", f"{prevalence:.4f}"],
-        ["Margin of Precision (±)", f"{margin:.4f}"],
-        ["Alpha (α)", f"{alpha:.4f}"],
-        ["Design Effect", f"{design_effect:.2f}"],
+        ["Expected Prevalence", num(prevalence, ".4f")],
+        ["Margin of Precision (±)", num(margin, ".4f")],
+        ["Alpha (α)", num(alpha, ".4f")],
+        ["Design Effect", num(design_effect, ".2f")],
         ["N (simple random sample)", f"{math.ceil(n_srs):,}"],
         ["**N (with design effect)**", f"**{n_deff:,}**"],
     ]
@@ -1167,11 +1166,11 @@ def cumulative_incidence(
         ], [
             ["New cases", str(cases)],
             ["Population at risk", str(pop)],
-            ["Cumulative Incidence (Risk)", f"{risk:.6f}"],
+            ["Cumulative Incidence (Risk)", num(risk, ".6f")],
             ["Risk %", f"{risk*100:.2f}%"],
-            ["Standard Error", f"{risk_se:.6f}"],
-            ["95% CI (Normal)", f"[{risk_lo:.4f}, {risk_hi:.4f}]"],
-            ["95% CI (Wilson)", f"[{wilson_lo:.4f}, {wilson_hi:.4f}]"],
+            ["Standard Error", num(risk_se, ".6f")],
+            ["95% CI (Normal)", ci(risk_lo, risk_hi, ".4f")],
+            ["95% CI (Wilson)", ci(wilson_lo, wilson_hi, ".4f")],
         ]),
     ]
 
@@ -1239,12 +1238,12 @@ def incidence_rate(
             {"name": "Value", "type": "text"},
         ], [
             ["Events", str(cases)],
-            ["Person-time", f"{pt:,.2f}"],
-            ["Incidence Rate", f"{rate:.8f}"],
-            [f"Rate per {mult:,.0f}", f"{rate * mult:.4f}"],
-            ["SE (normal)", f"{rate_se:.8f}"],
-            [f"95% CI per {mult:,.0f} (normal)", f"[{rate_lo * mult:.4f}, {rate_hi * mult:.4f}]"],
-            [f"95% CI per {mult:,.0f} (Poisson)", f"[{lo_pois * mult:.4f}, {hi_pois * mult:.4f}]"],
+            ["Person-time", num(pt, ",.2f")],
+            ["Incidence Rate", num(rate, ".8f")],
+            [f"Rate per {mult:,.0f}", num(rate * mult, ".4f")],
+            ["SE (normal)", num(rate_se, ".8f")],
+            [f"95% CI per {mult:,.0f} (normal)", ci(rate_lo * mult, rate_hi * mult, ".4f")],
+            [f"95% CI per {mult:,.0f} (Poisson)", ci(lo_pois * mult, hi_pois * mult, ".4f")],
             ["Person-time unit", "user-specified"],
         ]),
     ]
@@ -1286,9 +1285,9 @@ def nnh(
             {"name": "Measure", "type": "text"},
             {"name": "Value", "type": "text"},
         ], [
-            ["Risk (exposed)", f"{re:.4f}"],
-            ["Risk (unexposed)", f"{ru:.4f}"],
-            ["Absolute Risk Increase (ARI)", f"{arr:.4f}"],
+            ["Risk (exposed)", num(re, ".4f")],
+            ["Risk (unexposed)", num(ru, ".4f")],
+            ["Absolute Risk Increase (ARI)", num(arr, ".4f")],
             ["ARI %", f"{arr*100:.2f}%"],
             ["NNH", f"{nnn:.1f}" if np.isfinite(nnn) else "∞"],
         ]),
@@ -1356,11 +1355,11 @@ def smr_sir(
             {"name": "Value", "type": "text"},
         ], [
             ["Observed events", str(observed)],
-            ["Expected events", f"{expected:.2f}"],
-            ["SMR (Obs/Exp)", f"{smr:.4f}"],
+            ["Expected events", num(expected, ".2f")],
+            ["SMR (Obs/Exp)", num(smr, ".4f")],
             ["SMR %", f"{smr*100:.1f}%"],
-            ["95% CI (exact)", f"[{smr_lo:.4f}, {smr_hi:.4f}]"],
-            ["95% CI (normal)", f"[{smr_norm_lo:.4f}, {smr_norm_hi:.4f}]"],
+            ["95% CI (exact)", ci(smr_lo, smr_hi, ".4f")],
+            ["95% CI (normal)", ci(smr_norm_lo, smr_norm_hi, ".4f")],
             ["Poisson p-value", format_p_value(p_val_two)],
         ]),
     ]
@@ -1435,8 +1434,8 @@ def directly_standardized_rate(
     for i in range(n_strata):
         strata_rows.append([
             i + 1, observed_counts[i],
-            f"{standard_rates[i]:.6f}", standard_pop[i],
-            f"{expected[i]:.2f}", f"{contrib[i] * mult:.4f}",
+            num(standard_rates[i], ".6f"), standard_pop[i],
+            num(expected[i], ".2f"), num(contrib[i] * mult, ".4f"),
         ])
 
     blocks = [
@@ -1516,10 +1515,10 @@ def indirectly_standardized_rate(
             {"name": "Value", "type": "text"},
         ], [
             ["Total observed", str(total_observed)],
-            ["Total expected", f"{total_expected:.2f}"],
-            ["SMR", f"{smr:.4f}"],
+            ["Total expected", num(total_expected, ".2f")],
+            ["SMR", num(smr, ".4f")],
             ["SMR %", f"{smr*100:.1f}%"],
-            ["95% CI (exact)", f"[{smr_lo:.4f}, {smr_hi:.4f}]"],
+            ["95% CI (exact)", ci(smr_lo, smr_hi, ".4f")],
             ["Study population", f"{total_pop:,}"],
         ]),
     ]
@@ -1595,15 +1594,15 @@ def rate_ratio(
             {"name": "Value", "type": "text"},
         ], [
             ["Events (exposed)", str(cases_e)],
-            ["Person-time (exposed)", f"{pt_e:,.2f}"],
-            ["Rate (exposed)", f"{rate_e:.8f}"],
+            ["Person-time (exposed)", num(pt_e, ",.2f")],
+            ["Rate (exposed)", num(rate_e, ".8f")],
             ["Events (unexposed)", str(cases_u)],
-            ["Person-time (unexposed)", f"{pt_u:,.2f}"],
-            ["Rate (unexposed)", f"{rate_u:.8f}"],
-            ["Incidence Rate Ratio (IRR)", f"{irr:.4f}"],
-            ["95% CI", f"[{irr_lo:.4f}, {irr_hi:.4f}]"],
-            ["Rate Difference", f"{rd:.8f}"],
-            ["95% CI (RD)", f"[{rd_lo:.8f}, {rd_hi:.8f}]"],
+            ["Person-time (unexposed)", num(pt_u, ",.2f")],
+            ["Rate (unexposed)", num(rate_u, ".8f")],
+            ["Incidence Rate Ratio (IRR)", num(irr, ".4f")],
+            ["95% CI", ci(irr_lo, irr_hi, ".4f")],
+            ["Rate Difference", num(rd, ".8f")],
+            ["95% CI (RD)", ci(rd_lo, rd_hi, ".8f")],
             ["z-statistic", f"{z_stat:.4f}" if np.isfinite(z_stat) else "—"],
             ["p-value", format_p_value(p_val)],
         ]),
@@ -1659,12 +1658,12 @@ def rate_difference(
             {"name": "Measure", "type": "text"},
             {"name": "Value", "type": "text"},
         ], [
-            ["Rate (exposed)", f"{rate_e:.8f}"],
-            ["Rate (unexposed)", f"{rate_u:.8f}"],
-            ["Rate Difference", f"{rd:.8f}"],
-            [f"RD per {mult:,.0f}", f"{rd * mult:.4f}"],
-            [f"95% CI per {mult:,.0f}", f"[{rd_lo * mult:.4f}, {rd_hi * mult:.4f}]"],
-            ["SE", f"{rd_se:.8f}"],
+            ["Rate (exposed)", num(rate_e, ".8f")],
+            ["Rate (unexposed)", num(rate_u, ".8f")],
+            ["Rate Difference", num(rd, ".8f")],
+            [f"RD per {mult:,.0f}", num(rd * mult, ".4f")],
+            [f"95% CI per {mult:,.0f}", ci(rd_lo * mult, rd_hi * mult, ".4f")],
+            ["SE", num(rd_se, ".8f")],
             ["NNH", f"{nnh_val:.1f}" if np.isfinite(nnh_val) else "∞"],
         ]),
     ]
@@ -1729,13 +1728,13 @@ def prevalence_measures(
         ], [
             ["Cases", str(cases)],
             ["Population", str(pop)],
-            ["Prevalence", f"{prev:.6f}"],
+            ["Prevalence", num(prev, ".6f")],
             ["Prevalence %", f"{prev*100:.2f}%"],
-            ["SE (Wald)", f"{prev_se:.6f}"],
-            ["95% CI (Wald)", f"[{prev_lo:.4f}, {prev_hi:.4f}]"],
-            ["95% CI (Wilson)", f"[{max(0, center_w - margin_w):.4f}, {min(1, center_w + margin_w):.4f}]"],
+            ["SE (Wald)", num(prev_se, ".6f")],
+            ["95% CI (Wald)", ci(prev_lo, prev_hi, ".4f")],
+            ["95% CI (Wilson)", ci(max(0, center_w - margin_w), min(1, center_w + margin_w), ".4f")],
             ["Prevalence Odds", f"{prev_odds:.4f}" if np.isfinite(prev_odds) else "∞"],
-            ["Prevalence Odds 95% CI", f"[{prev_odds_lo:.4f}, {prev_odds_hi:.4f}]" if np.isfinite(prev_odds_lo) else "—"],
+            ["Prevalence Odds 95% CI", ci(prev_odds_lo, prev_odds_hi, ".4f") if np.isfinite(prev_odds_lo) else "—"],
         ]),
     ]
 
@@ -1799,12 +1798,12 @@ def prevalence_odds_ratio(
             ["Non-cases (exposed)", str(b)],
             ["Cases (unexposed)", str(c)],
             ["Non-cases (unexposed)", str(d)],
-            ["Prevalence (exposed)", f"{prev_exp:.4f}"],
-            ["Prevalence (unexposed)", f"{prev_unexp:.4f}"],
-            ["Prevalence Odds Ratio", f"{por:.4f}"],
-            ["95% CI", f"[{por_lo:.4f}, {por_hi:.4f}]"],
+            ["Prevalence (exposed)", num(prev_exp, ".4f")],
+            ["Prevalence (unexposed)", num(prev_unexp, ".4f")],
+            ["Prevalence Odds Ratio", num(por, ".4f")],
+            ["95% CI", ci(por_lo, por_hi, ".4f")],
             ["Prevalence Ratio", f"{pr:.4f}" if np.isfinite(pr) else "∞"],
-            ["χ²", f"{chi2:.4f}"],
+            ["χ²", num(chi2, ".4f")],
             ["p-value", format_p_value(p_val)],
             ["N", str(n)],
         ]),
@@ -1875,13 +1874,13 @@ def prevalence_ratio(
         ], [
             ["Cases (exposed)", str(a)],
             ["N (exposed)", str(n1)],
-            ["Prevalence (exposed)", f"{prev_exp:.4f}"],
+            ["Prevalence (exposed)", num(prev_exp, ".4f")],
             ["Cases (unexposed)", str(c)],
             ["N (unexposed)", str(n0)],
-            ["Prevalence (unexposed)", f"{prev_unexp:.4f}"],
-            ["Prevalence Ratio", f"{pr:.4f}"],
-            ["95% CI (log-scale)", f"[{pr_lo:.4f}, {pr_hi:.4f}]"],
-            ["95% CI (Wald log)", f"[{pr_log_lo:.4f}, {pr_log_hi:.4f}]"],
+            ["Prevalence (unexposed)", num(prev_unexp, ".4f")],
+            ["Prevalence Ratio", num(pr, ".4f")],
+            ["95% CI (log-scale)", ci(pr_lo, pr_hi, ".4f")],
+            ["95% CI (Wald log)", ci(pr_log_lo, pr_log_hi, ".4f")],
         ]),
     ]
 
@@ -1945,17 +1944,17 @@ def attributable_fractions(
             {"name": "Value", "type": "text"},
             {"name": "Formula", "type": "text"},
         ], [
-            ["Risk (exposed)", f"{risk_e:.4f}", "a / (a+b)"],
-            ["Risk (unexposed)", f"{risk_u:.4f}", "c / (c+d)"],
-            ["Risk (total)", f"{risk_t:.4f}", "(a+c) / n"],
+            ["Risk (exposed)", num(risk_e, ".4f"), "a / (a+b)"],
+            ["Risk (unexposed)", num(risk_u, ".4f"), "c / (c+d)"],
+            ["Risk (total)", num(risk_t, ".4f"), "(a+c) / n"],
             ["Relative Risk", f"{rr:.4f}" if np.isfinite(rr) else "∞", "risk_e / risk_u"],
             ["Odds Ratio", f"{or_val:.4f}" if np.isfinite(or_val) else "∞", "(a×d)/(b×c)"],
-            ["AF in Exposed (AF_e)", f"{af_e:.4f}", "1 − 1/RR"],
-            ["AF_e (from OR)", f"{af_e_or:.4f}", "1 − 1/OR"],
-            ["AF in Population (AF_p)", f"{af_p:.4f}", "P(E) × AF_e"],
-            ["AF_p (alternative)", f"{af_p_alt:.4f}", "(I_all − I_u) / I_all"],
-            ["Impact Fraction", f"{impact:.4f}", "(cases − expected_if_no_exposure) / cases"],
-            ["Prevalence of Exposure", f"{pe:.4f}", "(a+b) / n"],
+            ["AF in Exposed (AF_e)", num(af_e, ".4f"), "1 − 1/RR"],
+            ["AF_e (from OR)", num(af_e_or, ".4f"), "1 − 1/OR"],
+            ["AF in Population (AF_p)", num(af_p, ".4f"), "P(E) × AF_e"],
+            ["AF_p (alternative)", num(af_p_alt, ".4f"), "(I_all − I_u) / I_all"],
+            ["Impact Fraction", num(impact, ".4f"), "(cases − expected_if_no_exposure) / cases"],
+            ["Prevalence of Exposure", num(pe, ".4f"), "(a+b) / n"],
         ]),
     ]
 
@@ -2011,13 +2010,13 @@ def impact_fraction(
             {"name": "Value", "type": "text"},
         ], [
             ["Observed cases", str(cases)],
-            ["Risk (exposed)", f"{re:.4f}"],
-            ["Risk (unexposed)", f"{ru:.4f}"],
-            ["Prevalence of exposure", f"{pe:.4f}"],
-            ["Population risk (current)", f"{risk_pop:.4f}"],
-            ["Expected cases (no exposure)", f"{expected_cases:.1f}"],
-            ["Preventable cases", f"{preventable:.1f}"],
-            ["Impact Fraction", f"{impact:.4f}"],
+            ["Risk (exposed)", num(re, ".4f")],
+            ["Risk (unexposed)", num(ru, ".4f")],
+            ["Prevalence of exposure", num(pe, ".4f")],
+            ["Population risk (current)", num(risk_pop, ".4f")],
+            ["Expected cases (no exposure)", num(expected_cases, ".1f")],
+            ["Preventable cases", num(preventable, ".1f")],
+            ["Impact Fraction", num(impact, ".4f")],
             ["Impact %", f"{impact*100:.1f}%"],
         ]),
     ]
@@ -2064,7 +2063,7 @@ def multi_way_sensitivity(
             if func:
                 bf *= func(val)
         corrected = base_or / bf if bf > 0 else float("inf")
-        rows.append([f"{v:.3g}" for v in combo] + [f"{bf:.4f}", f"{corrected:.4f}"])
+        rows.append([f"{v:.3g}" for v in combo] + [num(bf, ".4f"), num(corrected, ".4f")])
 
     # Sort by corrected OR
     rows.sort(key=lambda r: float(r[-1]) if r[-1] != "∞" else 9999)
@@ -2190,12 +2189,12 @@ def reclassification_metrics(
             {"name": "Metric", "type": "text"},
             {"name": "Value", "type": "text"},
         ], [
-            ["NRI (events)", f"{nri_events:.4f}"],
-            ["NRI (non-events)", f"{nri_nonevents:.4f}"],
+            ["NRI (events)", num(nri_events, ".4f")],
+            ["NRI (non-events)", num(nri_nonevents, ".4f")],
             ["**NRI (total)**", f"**{nri:.4f}**"],
-            ["IDI", f"{idi:.4f}"],
-            ["ISP (new model)", f"{isp_new:.4f}"],
-            ["ISP (old model)", f"{isp_old:.4f}"],
+            ["IDI", num(idi, ".4f")],
+            ["ISP (new model)", num(isp_new, ".4f")],
+            ["ISP (old model)", num(isp_old, ".4f")],
             ["Events up", str(events_up)],
             ["Events down", str(events_down)],
             ["Non-events up", str(nonevents_up)],
@@ -2286,7 +2285,7 @@ def cumulative_incidence_competing(
     ]
     time_rows = []
     for j, t in enumerate(times):
-        row = [f"{t:.2g}"] + [f"{cif_data[ev['cause']][j]:.4f}" for ev in events]
+        row = [num(t, ".2g")] + [f"{cif_data[ev['cause']][j]:.4f}" for ev in events]
         time_rows.append(row)
 
     blocks = [
@@ -2359,7 +2358,7 @@ def grays_test(
             {"name": "Metric", "type": "text"},
             {"name": "Value", "type": "text"},
         ], [
-            ["Test Statistic", f"{chi2_stat:.4f}"],
+            ["Test Statistic", num(chi2_stat, ".4f")],
             ["df", "1"],
             ["p-value", format_p_value(p_val)],
             ["Group 1 final CIF", f"{cif1[-1]:.4f}" if cif1 else "—"],
@@ -2445,8 +2444,8 @@ def poisson_rate_regression(
             z_stat, p_val = 0, 1.0
 
         results_rows.append([
-            name, f"{irr:.4f}", f"[{irr_lo:.4f}, {irr_hi:.4f}]",
-            f"{b1:.4f}", f"{se_b1:.4f}", f"{z_stat:.3f}",
+            name, num(irr, ".4f"), ci(irr_lo, irr_hi, ".4f"),
+            num(b1, ".4f"), num(se_b1, ".4f"), num(z_stat, ".3f"),
             format_p_value(p_val),
         ])
 
@@ -2582,7 +2581,7 @@ def kaplan_meier_competing(
         t_diff = km_times[i] - km_times[i-1] if i > 0 else 0
         n_event = sum(1 for j in range(n) if times_s[j] == km_times[i] and status_s[j] == 1)
         km_rows.append([
-            f"{km_times[i]:.3g}", str(km_at_risk[i]), str(n_event), f"{km_surv[i]:.4f}",
+            num(km_times[i], ".3g"), str(km_at_risk[i]), str(n_event), num(km_surv[i], ".4f"),
         ])
 
     blocks = [

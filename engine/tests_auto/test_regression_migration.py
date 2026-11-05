@@ -87,6 +87,100 @@ def test_multiple_regression_r_matches_statsmodels():
 
 
 @pytest.mark.skipif(not r_bridge.r_available(), reason="R runtime unavailable")
+def test_regression_through_origin_r_matches_statsmodels():
+    import statsmodels.api as sm
+
+    rng = np.random.default_rng(6)
+    n = 40
+    x1 = rng.uniform(1, 10, n); x2 = rng.uniform(0, 5, n)
+    y = 1.7 * x1 - 0.6 * x2 + rng.normal(0, 1, n)
+
+    model = sm.OLS(y, np.column_stack([x1, x2])).fit()  # no constant: uncentered R²
+    r = r_bridge.run_r("regression_multiple", {
+        "data": {"dv": list(y), "x1": list(x1), "x2": list(x2)},
+        "roles": {"dv": ["dv"], "predictors": ["x1", "x2"]}, "alpha": 0.05,
+        "intercept": False})
+
+    assert r["intercept"] is False and list(r["terms"]) == ["x1", "x2"]
+    assert np.max(np.abs(np.array(r["estimates"]) - model.params)) == pytest.approx(0, abs=1e-9)
+    assert np.max(np.abs(np.array(r["ses"]) - model.bse)) == pytest.approx(0, abs=1e-9)
+    assert r["r2"] == pytest.approx(model.rsquared, rel=1e-9)
+    assert r["adj_r2"] == pytest.approx(model.rsquared_adj, rel=1e-9)
+    assert r["f"] == pytest.approx(model.fvalue, rel=1e-9)
+    assert r["f_p"] == pytest.approx(model.f_pvalue, rel=1e-9, abs=1e-14)
+
+
+def _mlr(df, **params):
+    from analyzer import TEST_REGISTRY
+
+    return TEST_REGISTRY["multiple_linear_regression"]["run"](df=df, dataset_id="d", **params)
+
+
+def _tables(res):
+    return {b["title"]: b for b in res["blocks"] if b.get("type") == "table"}
+
+
+@pytest.mark.skipif(not r_bridge.r_available(), reason="R runtime unavailable")
+def test_single_coefficient_through_origin_matches_python_fallback():
+    # One coefficient comes back from R as a scalar, not a list (jsonlite
+    # auto_unbox); the builder must still produce the full table.
+    import pandas as pd
+
+    from tests.regression import multiple_linear_regression as python_mlr
+
+    rng = np.random.default_rng(7)
+    dose = rng.uniform(1, 10, 30)
+    df = pd.DataFrame({"response": 2.5 * dose + rng.normal(0, 1, 30), "dose": dose})
+    params = {"dv": "response", "predictors": ["dose"], "intercept": False}
+    via_r, via_py = _mlr(df, **params), python_mlr(df, "d", **params)
+    assert via_r["_engine"] == "R"
+
+    r_t, py_t = _tables(via_r), _tables(via_py)
+    coef_r, coef_py = r_t["Regression Coefficients"]["data"], py_t["Regression Coefficients"]["data"]
+    assert [row[0] for row in coef_r] == ["dose"]
+    assert coef_r[0][1:4] == pytest.approx(coef_py[0][1:4], rel=1e-9)
+    assert coef_r[0][4] == pytest.approx(coef_py[0][4], rel=1e-8)
+    for row_r, row_py in zip(r_t["Model Fit"]["data"], py_t["Model Fit"]["data"]):
+        assert row_r[0] == row_py[0]
+        assert row_r[1] == (row_py[1] if row_r[0] == "n" else pytest.approx(row_py[1], rel=1e-8))
+    assert "uncentered" in r_t["Model Fit"]["footnote"]
+    equation = next(s["subresult"] for s in via_r["steps"] if s["title"] == "Estimated regression equation")
+    assert equation.startswith("ŷ = (") and equation.endswith(")dose")
+
+
+@pytest.mark.skipif(not r_bridge.r_available(), reason="R runtime unavailable")
+def test_aliased_predictor_is_named_whole_without_intercept():
+    import pandas as pd
+
+    rng = np.random.default_rng(8)
+    dose = rng.uniform(1, 10, 30)
+    df = pd.DataFrame({"response": 2.5 * dose + rng.normal(0, 1, 30), "dose": dose,
+                       "double_dose": 2 * dose})
+    res = _mlr(df, dv="response", predictors=["dose", "double_dose"], intercept=False)
+    assert res["_engine"] == "R"
+    assert any(b.get("type") == "warning" and "double_dose could not be estimated" in b["content"]
+               for b in res["blocks"])
+    coef = _tables(res)["Regression Coefficients"]["data"]
+    assert [row[0] for row in coef] == ["dose", "double_dose"]
+    assert coef[1] == ["double_dose", None, None, None, "not estimable"]
+
+
+@pytest.mark.skipif(not r_bridge.r_available(), reason="R runtime unavailable")
+def test_tiny_samples_fit_with_a_caution_until_no_residual_df_is_left():
+    import pandas as pd
+
+    df = pd.DataFrame({"y": [3.0, 4.0, 4.0], "x": [4.0, 5.0, 6.0]})  # NIST NoInt2
+    res = _mlr(df, dv="y", predictors=["x"], intercept=False)
+    assert res["_engine"] == "R"
+    assert any(b.get("type") == "warning" and "Small sample" in b["content"] for b in res["blocks"])
+    slope = _tables(res)["Regression Coefficients"]["data"][0][1]
+    assert slope == pytest.approx(56 / 77, rel=1e-14)  # Σxy / Σx², NIST certified 0.727272727272727
+
+    with pytest.raises(ValueError, match="more complete observations"):
+        _mlr(df.iloc[:2], dv="y", predictors=["x"])  # 2 points, 2 coefficients
+
+
+@pytest.mark.skipif(not r_bridge.r_available(), reason="R runtime unavailable")
 def test_polynomial_regression_r_matches_numpy():
     import statsmodels.api as sm
 

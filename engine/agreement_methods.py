@@ -16,7 +16,18 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from results import error_result, format_p_value, info, result, step, success, table, warning
+from results import (
+    ci,
+    error_result,
+    format_p_value,
+    info,
+    num,
+    result,
+    step,
+    success,
+    table,
+    warning,
+)
 
 
 # ── field helpers (mirror analyzer._role/_num/_sel shapes) ──────────────────
@@ -58,14 +69,11 @@ _WEIGHT_OPTS = [
 
 
 def _fmt(x, digits: int = 4) -> str:
-    try:
-        return f"{float(x):.{digits}g}"
-    except (TypeError, ValueError):
-        return "—"
+    return num(x, f".{digits}g")
 
 
 def _ci(low, high, digits: int = 3) -> str:
-    return f"[{_fmt(low, digits)}, {_fmt(high, digits)}]"
+    return ci(low, high, f".{digits}g")
 
 
 def assemble(action: str, r: dict[str, Any], params: dict[str, Any]) -> dict:
@@ -313,20 +321,20 @@ def _loa_trend_run(df, dataset_id=None, **params) -> dict:
     for x in xs:
         pred = intercept + slope * x
         reg_rows.append([
-            f"{x:.4g}", f"{pred:.4g}",
-            f"[{pred - z * sd_resid:.4g}, {pred + z * sd_resid:.4g}]",
+            num(x, ".4g"), num(pred, ".4g"),
+            ci(pred - z * sd_resid, pred + z * sd_resid, ".4g"),
         ])
 
     rows = [
         ["n (paired)", str(n)],
-        ["Bias (mean difference)", f"{bias:.4g}"],
-        ["SD of differences", f"{sd_diff:.4g}"],
-        [f"Classical {100 * conf:.0f}% LoA", f"[{loa_low:.4g}, {loa_high:.4g}]"],
-        ["Regression slope (diff ~ avg)", f"{slope:.4g}"],
-        ["Regression intercept", f"{intercept:.4g}"],
+        ["Bias (mean difference)", num(bias, ".4g")],
+        ["SD of differences", num(sd_diff, ".4g")],
+        [f"Classical {100 * conf:.0f}% LoA", ci(loa_low, loa_high, ".4g")],
+        ["Regression slope (diff ~ avg)", num(slope, ".4g")],
+        ["Regression intercept", num(intercept, ".4g")],
         ["Slope p-value", format_p_value(p_slope)],
         ["Proportional bias", "Present" if proportional else "Not detected"],
-        ["Residual SD (regression)", f"{sd_resid:.4g}"],
+        ["Residual SD (regression)", num(sd_resid, ".4g")],
     ]
     blocks = [
         table(

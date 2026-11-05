@@ -12,7 +12,7 @@ from typing import Any
 
 import plotly.graph_objects as go
 
-from results import figure, format_p_value, info, result, step, success, table, warning
+from results import figure, format_p_value, info, result, step, success, table, warning, num
 
 ACTION_TITLES = {
     "bayes_ttest": "Bayesian t-test",
@@ -114,10 +114,7 @@ def assemble(action: str, r: dict[str, Any], params: dict[str, Any]) -> dict:
     label, kind = _evidence(bf10)
 
     def _fmt(x: Any) -> str:
-        try:
-            return f"{float(x):.4g}"
-        except (TypeError, ValueError):
-            return "—"
+        return num(x, ".4g")
 
     bf_rows = [
         ["BF₁₀ (evidence for H₁)", _fmt(bf10)],

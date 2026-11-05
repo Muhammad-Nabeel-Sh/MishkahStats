@@ -1,5 +1,16 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import { formatCell, tableToCsv, tableToSection, tableToTsv } from "../tableUtils";
+import {
+  cellFormat,
+  formatCell,
+  formatNumber,
+  formatP,
+  tableText,
+  tableToCsv,
+  tableToSection,
+  tableToTsv,
+  type NumberStyle,
+} from "../tableUtils";
 
 describe("formatCell", () => {
   it("formats floats per column format", () => {
@@ -8,11 +19,25 @@ describe("formatCell", () => {
   it("rounds ints", () => {
     expect(formatCell(3.7, { name: "n", type: "int" })).toBe("4");
   });
-  it("uses APA-style small p-values", () => {
-    expect(formatCell(0.0002, { name: "p", type: "float", format: ".3f" })).toBe("< 0.001");
+  it("formats p-value columns per style", () => {
+    const col = { name: "p-value", type: "pvalue" };
+    expect(formatCell(0.0312, col)).toBe(".031");
+    expect(formatCell(0.0312, col, null, "ama")).toBe(".03");
+    expect(formatCell(0.0312, col, null, "nejm")).toBe("0.03");
+    expect(formatCell(0.0002, col, null, "apa")).toBe("< .001");
   });
-  it("renders blanks for null", () => {
+  it("treats raw p in a float column named p (older results) as a p-value", () => {
+    expect(formatCell(0.0002, { name: "p", type: "float", format: ".3f" })).toBe("< .001");
+  });
+  it("uses the cell's own format in mixed columns", () => {
+    const col = { name: "Value", type: "str" };
+    expect(formatCell(0.0312, col, { type: "pvalue" })).toBe(".031");
+    expect(formatCell(12, col, { type: "int" })).toBe("12");
+    expect(formatCell([0.5, 1.25], col, { type: "ci", format: ".2f" })).toBe("[0.50, 1.25]");
+  });
+  it("renders blanks for null and text verbatim", () => {
     expect(formatCell(null, { name: "x" })).toBe("");
+    expect(formatCell("not estimable", { name: "x", type: "float" })).toBe("not estimable");
   });
 });
 
@@ -22,25 +47,61 @@ describe("table serialization", () => {
     columns: [
       { name: "Term", type: "str" },
       { name: "Est", type: "float", format: ".2f" },
+      { name: "p", type: "pvalue" },
     ],
     data: [
-      ["age", 1.234],
-      ["bmi", 0.5],
+      ["age", 1.234, 0.04123],
+      ["bmi", 0.5, 0.0004],
     ],
   };
-  it("builds TSV", () => {
-    expect(tableToTsv(table)).toBe("Term\tEst\nage\t1.23\nbmi\t0.50");
+  it("builds TSV as displayed, in the chosen style", () => {
+    expect(tableToTsv(table)).toBe("Term\tEst\tp\nage\t1.23\t.041\nbmi\t0.50\t< .001");
+    expect(tableToTsv(table, "nejm")).toBe("Term\tEst\tp\nage\t1.23\t0.04\nbmi\t0.50\t<0.001");
   });
-  it("builds CSV with quoting", () => {
-    const t = { ...table, data: [["a,b", 1.0]] };
-    expect(tableToCsv(t)).toBe('Term,Est\n"a,b",1.00');
+  it("builds CSV at full precision with quoting", () => {
+    const t = { ...table, data: [["a,b", 1.0, 0.04123], ["ci", [0.1, 0.2], null]] };
+    expect(tableToCsv(t)).toBe('Term,Est,p\n"a,b",1,0.04123\nci,"[0.1, 0.2]",');
   });
-  it("converts to a report section", () => {
-    const s = tableToSection(table, "test:src", "note");
+  it("reads sparse cell formats", () => {
+    const t = { columns: [{ name: "Metric" }, { name: "Value", type: "str" }],
+                data: [["n", 30], ["p-value", 0.012]], cells: { "0,1": { type: "int" }, "1,1": { type: "pvalue" } } };
+    expect(cellFormat(t, 1, 1)).toEqual({ type: "pvalue" });
+    expect(tableText(t, "ama")).toEqual([["Metric", "Value"], ["n", "30"], ["p-value", ".01"]]);
+  });
+  it("converts to a report section, keeping cell formats", () => {
+    const s = tableToSection({ ...table, cells: { "0,2": { type: "pvalue" } } }, "test:src", "note");
     expect(s.title).toBe("T");
     expect(s.source).toBe("test:src");
     expect(s.note).toBe("note");
     expect(s.rows.length).toBe(2);
     expect(s.columns[1].format).toBe(".2f");
+    expect(s.cells).toEqual({ "0,2": { type: "pvalue" } });
+  });
+});
+
+// shared/format_vectors.json is generated from the engine's results.format_cell
+// and checked by engine/tests_auto/test_table_cells.py: both implementations
+// must give the same text for every case.
+describe("shared formatting vectors (engine parity)", () => {
+  const vectors = JSON.parse(
+    readFileSync(new URL("../../../../shared/format_vectors.json", import.meta.url), "utf-8"),
+  ) as {
+    pvalue: { p: number; style: NumberStyle; text: string }[];
+    number: { value: number; format: string; style: NumberStyle; text: string }[];
+    cell: { value: unknown; column: { name: string; type?: string; format?: string };
+            meta: { type?: string; format?: string } | null; style: NumberStyle; text: string }[];
+  };
+  it("p-values", () => {
+    for (const v of vectors.pvalue) expect(formatP(v.p, v.style), JSON.stringify(v)).toBe(v.text);
+  });
+  it("numbers", () => {
+    for (const v of vectors.number) {
+      expect(formatNumber(v.value, v.format, v.style), JSON.stringify(v)).toBe(v.text);
+    }
+  });
+  it("cells", () => {
+    for (const v of vectors.cell) {
+      expect(formatCell(v.value, v.column, v.meta, v.style), JSON.stringify(v)).toBe(v.text);
+    }
   });
 });

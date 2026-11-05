@@ -15,7 +15,6 @@ from __future__ import annotations
 import html
 import json
 from pathlib import Path
-from typing import Any
 
 import recipes
 
@@ -46,23 +45,10 @@ img{max-width:100%;border-radius:6px;background:#fff}
 """
 
 
-def _fmt(value: Any, fmt: str | None) -> str:
-    if value is None:
-        return ""
-    if isinstance(value, bool):
-        return "true" if value else "false"
-    if isinstance(value, (int, float)):
-        if fmt and fmt.endswith("f"):
-            try:
-                digits = int(fmt.split(".")[-1][:-1])
-                return f"{value:.{digits}f}"
-            except (ValueError, IndexError):
-                pass
-        return str(value)
-    return str(value)
+def blocks_to_html(blocks: list[dict], *, _state: dict | None = None, style: str = "apa") -> str:
+    """HTML for result blocks; table numbers are written in ``style`` (results.NUMBER_STYLES)."""
+    from results import table_text
 
-
-def blocks_to_html(blocks: list[dict], *, _state: dict | None = None) -> str:
     import plotly.graph_objects as go
     import plotly.io as pio
 
@@ -76,15 +62,9 @@ def blocks_to_html(blocks: list[dict], *, _state: dict | None = None) -> str:
             }.get(kind, "")
             parts.append(f'<div class="sec {css}">{html.escape(str(b.get("content","")))}</div>')
         elif kind == "table":
-            cols = b.get("columns") or []
-            head = "".join(f"<th>{html.escape(str(c.get('name','')))}</th>" for c in cols)
-            rows = []
-            for row in b.get("data") or []:
-                cells = "".join(
-                    f"<td>{html.escape(_fmt(row[i] if i < len(row) else None, (cols[i] or {}).get('format')))}</td>"
-                    for i in range(len(cols))
-                )
-                rows.append(f"<tr>{cells}</tr>")
+            header, *body = table_text(b, style)
+            head = "".join(f"<th>{html.escape(h)}</th>" for h in header)
+            rows = ["<tr>" + "".join(f"<td>{html.escape(c)}</td>" for c in row) + "</tr>" for row in body]
             title = html.escape(str(b.get("title", "")))
             parts.append(f"<h2>{title}</h2><table><thead><tr>{head}</tr></thead><tbody>{''.join(rows)}</tbody></table>")
         elif kind == "image":

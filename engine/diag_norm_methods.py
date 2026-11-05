@@ -24,21 +24,14 @@ from results import (
     success,
     table,
     warning,
+    num,
 )
 
 _NORM = NormalDist()
 
 
 def _f(x: Any, nd: int = 4) -> str:
-    try:
-        v = float(x)
-    except (TypeError, ValueError):
-        return "—"
-    if np.isnan(v):
-        return "—"
-    if np.isinf(v):
-        return "∞" if v > 0 else "−∞"
-    return f"{v:.{nd}f}"
+    return num(x, f".{nd}f")
 
 
 def _p6(p: Any) -> str:
@@ -355,7 +348,7 @@ def _assemble_levene(r: dict[str, Any], params: dict[str, Any]) -> dict:
         step(2, "Compute the group variances",
              r"s_i^2 = \frac{\sum_{j=1}^{n_i}(x_{ij} - \bar{x}_i)^2}{n_i - 1}",
              table={"columns": ["Group", "n", "Variance"],
-                    "data": [[str(levels[i]), str(ns[i]), f"{variances[i]:.4f}"]
+                    "data": [[str(levels[i]), str(ns[i]), num(variances[i], ".4f")]
                              for i in range(len(levels))]}),
         step(3, "Compute absolute deviations from group means",
              r"z_{ij} = |x_{ij} - \bar{x}_i|"),
@@ -394,7 +387,7 @@ def _assemble_bartlett(r: dict[str, Any], params: dict[str, Any]) -> dict:
         step(2, "Compute the group variances",
              r"s_i^2 = \frac{\sum_{j=1}^{n_i}(x_{ij} - \bar{x}_i)^2}{n_i - 1}",
              table={"columns": ["Group", "n", "Variance"],
-                    "data": [[str(levels[i]), str(ns[i]), f"{variances[i]:.4f}"]
+                    "data": [[str(levels[i]), str(ns[i]), num(variances[i], ".4f")]
                              for i in range(len(levels))]}),
         step(3, "Compute the pooled variance",
              r"s_p^2 = \frac{\sum_{i=1}^{k}(n_i - 1)s_i^2}{N - k}",
@@ -503,7 +496,7 @@ def _assemble_cochran(r: dict[str, Any], params: dict[str, Any]) -> dict:
         step(2, "Compute the group variances",
              r"s_i^2 = \frac{\sum_{j=1}^{n_i}(x_{ij} - \bar{x}_i)^2}{n_i - 1}",
              table={"columns": ["Group", "Variance"],
-                    "data": [[str(levels[i]), f"{variances[i]:.4f}"]
+                    "data": [[str(levels[i]), num(variances[i], ".4f")]
                              for i in range(len(levels))]}),
         step(3, "Form the Cochran C statistic",
              rf"C = \frac{{\max_i s_i^2}}{{\sum_{{i=1}}^{{k}} s_i^2}} = \frac{{{_f(max_var, 4)}}}{{{_f(sum(variances), 4)}}} = {_f(c_stat, 5)}"),

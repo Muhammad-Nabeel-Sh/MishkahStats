@@ -13,7 +13,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from results import format_p_value, info, result, step, success, table, warning
+from results import format_p_value, info, result, step, success, table, warning, num
 
 
 # ── field helpers (mirror analyzer._role/_num/_sel shapes) ──────────────────
@@ -157,10 +157,7 @@ _DEFAULT_META = {"title": "Non-parametric Test", "hyp": "H_0", "formula": ""}
 
 
 def _fmt(x, digits: int = 4) -> str:
-    try:
-        return f"{float(x):.{digits}g}"
-    except (TypeError, ValueError):
-        return "—"
+    return num(x, f".{digits}g")
 
 
 def _p(r: dict[str, Any]) -> Any:

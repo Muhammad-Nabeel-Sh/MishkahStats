@@ -26,6 +26,7 @@ from results import (
     table,
     text,
     warning,
+    num,
 )
 
 
@@ -278,10 +279,10 @@ def factor_analysis(
                 {"name": "Value", "type": "str"},
             ],
             [
-                ["KMO (Overall)", f"{kmo_total:.4f}"],
-                ["Bartlett χ²", f"{chi2:.2f}"],
+                ["KMO (Overall)", num(kmo_total, ".4f")],
+                ["Bartlett χ²", num(chi2, ".2f")],
                 ["Bartlett df", f"{int(bart_df)}"],
-                ["Bartlett p-value", f"{bart_p:.6f}"],
+                ["Bartlett p-value", num(bart_p, ".6f")],
             ],
         )
     )
@@ -599,7 +600,7 @@ def factor_analysis(
                     {"name": "Value", "type": "str"},
                 ],
                 [
-                    ["Cronbach's α", f"{b_alpha:.4f}"],
+                    ["Cronbach's α", num(b_alpha, ".4f")],
                     ["Interpretation", alpha_interp],
                     ["Number of Items", f"{items.shape[1]}"],
                     ["Observations", f"{items.shape[0]}"],

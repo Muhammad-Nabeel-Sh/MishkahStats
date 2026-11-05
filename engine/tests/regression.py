@@ -13,7 +13,7 @@ from scipy import stats as sps
 from scipy.optimize import brentq, minimize_scalar
 from scipy.special import expit
 
-from results import figure, format_p_value, info, result, step, success, table, warning
+from results import figure, format_p_value, info, result, step, success, table, warning, num
 
 
 def _two_numeric(df, x_col, y_col):
@@ -59,8 +59,8 @@ def pearson_correlation(df, dataset_id, x_col, y_col, alpha: float = 0.05, **_):
             "Pearson Correlation",
             [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
             [
-                ["r", f"{r:.4f}"],
-                ["R²", f"{r**2:.4f}"],
+                ["r", num(r, ".4f")],
+                ["R²", num(r**2, ".4f")],
                 ["p-value", format_p_value(p)],
                 ["n", f"{n}"],
             ],
@@ -106,8 +106,8 @@ def spearman_correlation(df, dataset_id, x_col, y_col, alpha: float = 0.05, **_)
             "Spearman Rank Correlation",
             [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
             [
-                ["ρ (Spearman)", f"{rho:.4f}"],
-                ["r (Pearson, for comparison)", f"{r_pearson:.4f}"],
+                ["ρ (Spearman)", num(rho, ".4f")],
+                ["r (Pearson, for comparison)", num(r_pearson, ".4f")],
                 ["p-value", format_p_value(p)],
                 ["n", f"{len(x)}"],
             ],
@@ -160,7 +160,7 @@ def kendall_tau_b(df, dataset_id, x_col, y_col, alpha: float = 0.05, **_):
             "Kendall's Tau-b",
             [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
             [
-                ["τ-b (Kendall)", f"{tau:.4f}"],
+                ["τ-b (Kendall)", num(tau, ".4f")],
                 ["p-value", format_p_value(p)],
                 ["n", f"{len(x)}"],
             ],
@@ -170,9 +170,9 @@ def kendall_tau_b(df, dataset_id, x_col, y_col, alpha: float = 0.05, **_):
             [{"name": "Measure", "type": "str"}, {"name": "Value", "type": "str"},
              {"name": "Type", "type": "str"}],
             [
-                ["Pearson's r", f"{r_pearson:.4f}", "Linear (parametric)"],
-                ["Spearman's ρ", f"{rho:.4f}", "Monotonic (nonparametric)"],
-                ["Kendall's τ-b", f"{tau:.4f}", "Concordant pairs (nonparametric)"],
+                ["Pearson's r", num(r_pearson, ".4f"), "Linear (parametric)"],
+                ["Spearman's ρ", num(rho, ".4f"), "Monotonic (nonparametric)"],
+                ["Kendall's τ-b", num(tau, ".4f"), "Concordant pairs (nonparametric)"],
             ],
         ),
     ]
@@ -391,11 +391,11 @@ def logistic_regression(df, dataset_id, dv, predictor, alpha: float = 0.05, **_)
             [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
             [
                 ["n", f"{len(sub)}"],
-                [f"Coefficient β₁ ({predictor})", f"{coef:.4f}"],
+                [f"Coefficient β₁ ({predictor})", num(coef, ".4f")],
                 ["SE (β₁)", f"{se_coef:.4f}" if np.isfinite(se_coef) else "—"],
                 ["Wald z", f"{z_wald:.4f}" if np.isfinite(z_wald) else "—"],
                 ["p-value (β₁)", format_p_value(p_wald) if np.isfinite(p_wald) else "—"],
-                ["Intercept β₀", f"{intercept:.4f}"],
+                ["Intercept β₀", num(intercept, ".4f")],
                 ["Odds ratio exp(β₁)",
                  f"{np.exp(coef):.4f} [{or_lo:.4f}, {or_hi:.4f}]" if np.isfinite(or_lo) else f"{np.exp(coef):.4f}"],
                 ["McFadden R²", f"{pseudo_r2:.4f}" if np.isfinite(pseudo_r2) else "—"],
@@ -481,10 +481,10 @@ def simple_linear_regression(df, dataset_id, dv, predictor, alpha: float = 0.05,
             [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
             [
                 ["n", f"{n}"],
-                ["Pearson r", f"{r:.4f}"],
-                ["R²", f"{r2:.4f}"],
+                ["Pearson r", num(r, ".4f")],
+                ["R²", num(r2, ".4f")],
                 ["Adjusted R²", f"{1 - (1 - r2) * (n - 1) / (n - 2):.4f}" if n > 2 else "—"],
-                ["RMSE", f"{rmse:.4f}"],
+                ["RMSE", num(rmse, ".4f")],
             ],
             footnote=f"ŷ = {intercept:.3f} + ({slope:.3f})x.",
         ),
@@ -543,22 +543,28 @@ def simple_linear_regression(df, dataset_id, dv, predictor, alpha: float = 0.05,
                   dataset_id=dataset_id, steps=steps)
 
 
-def multiple_linear_regression(df, dataset_id, dv, predictors, alpha: float = 0.05, **_):
+def multiple_linear_regression(df, dataset_id, dv, predictors, alpha: float = 0.05,
+                               intercept: bool = True, **_):
     if not predictors or len(predictors) < 1:
         raise ValueError("Multiple regression needs at least 1 predictor.")
     import statsmodels.api as sm
 
     cols = [dv, *predictors]
     sub = df[cols].apply(pd.to_numeric, errors="coerce").dropna()
-    if len(sub) < len(predictors) + 5:
-        raise ValueError("Need at least (predictors + 5) complete observations.")
+    # Defined as long as one residual degree of freedom remains; small samples
+    # get a caution in the result rather than a refusal.
+    k = len(predictors) + int(bool(intercept))
+    if len(sub) <= k:
+        raise ValueError(f"Need more complete observations ({len(sub)}) than coefficients ({k}).")
     y = sub[dv].to_numpy(dtype=float)
-    X = sm.add_constant(sub[predictors].to_numpy(dtype=float))
-    model = sm.OLS(y, X).fit()
+    X = sub[predictors].to_numpy(dtype=float)
+    # Without an intercept statsmodels reports the uncentered R-squared, as R does.
+    names = ["const", *predictors] if intercept else list(predictors)
+    model = sm.OLS(y, sm.add_constant(X) if intercept else X).fit()
 
     rows = [[("Intercept (β₀)" if name == "const" else name),
              model.params[i], model.bse[i], model.tvalues[i], model.pvalues[i]]
-            for i, name in enumerate(["const", *predictors])]
+            for i, name in enumerate(names)]
     blocks = [
         table(
             "Regression Coefficients",
@@ -573,14 +579,22 @@ def multiple_linear_regression(df, dataset_id, dv, predictors, alpha: float = 0.
             [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
             [
                 ["n", f"{len(sub)}"],
-                ["R²", f"{model.rsquared:.4f}"],
-                ["Adjusted R²", f"{model.rsquared_adj:.4f}"],
-                ["F", f"{model.fvalue:.4f}"],
+                ["R²", num(model.rsquared, ".4f")],
+                ["Adjusted R²", num(model.rsquared_adj, ".4f")],
+                ["F", num(model.fvalue, ".4f")],
                 ["F p-value", format_p_value(model.f_pvalue)],
-                ["RMSE", f"{np.sqrt(model.mse_resid):.4f}"],
+                ["RMSE", num(np.sqrt(model.mse_resid), ".4f")],
             ],
+            footnote=None if intercept else (
+                "Regression through the origin (no intercept): R² is uncentered "
+                "(relative to 0, not the mean of Y), so it is not comparable with "
+                "R² from a model with an intercept."),
         ),
     ]
+    if len(sub) < k + 5:
+        blocks.insert(0, warning(
+            f"**Small sample:** {len(sub)} observations for {k} coefficients. "
+            "Estimates and tests are unstable; interpret with caution."))
     if model.f_pvalue < alpha:
         blocks.append(success(f"Overall model is significant (p < {alpha})."))
     else:
@@ -596,21 +610,23 @@ def multiple_linear_regression(df, dataset_id, dv, predictors, alpha: float = 0.
                       title="Residuals vs fitted")
     blocks.append(figure("Residual plot", fig))
 
+    first = 1 if intercept else 0
     eq_terms = " + ".join(
-        f"({model.params[i + 1]:.4f}){p}" for i, p in enumerate(predictors))
+        f"({model.params[i + first]:.4f}){p}" for i, p in enumerate(predictors))
+    equation = (f"\u0177 = {model.params[0]:.4f} + {eq_terms}" if intercept
+                else f"\u0177 = {eq_terms}")
     steps = [
         step(1, "State the hypotheses",
              r"H_0: \beta_1 = \cdots = \beta_k = 0 \quad \text{vs} \quad "
              r"H_1: \text{at least one } \beta_j \neq 0"),
-        step(2, "Estimated regression equation",
-             subresult=f"\u0177 = {model.params[0]:.4f} + {eq_terms}"),
+        step(2, "Estimated regression equation", subresult=equation),
         step(3, "Coefficient tests", table={
             "columns": ["Term", "Estimate", "SE", "t", "p"],
             "data": [
                 [("Intercept (\u03b2\u2080)" if name == "const" else name),
-                 f"{model.params[i]:.4f}", f"{model.bse[i]:.4f}",
-                 f"{model.tvalues[i]:.4f}", f"{model.pvalues[i]:.6f}"]
-                for i, name in enumerate(["const", *predictors])
+                 num(model.params[i], ".4f"), num(model.bse[i], ".4f"),
+                 num(model.tvalues[i], ".4f"), num(model.pvalues[i], ".6f")]
+                for i, name in enumerate(names)
             ],
         }),
         step(4, "Overall F-statistic",
@@ -667,7 +683,7 @@ def multinomial_logistic(df, dataset_id, dv, predictor, alpha: float = 0.05, **_
     rows = []
     for j, cat in enumerate(classes[1:]):
         b0, b1 = params[0, j], params[1, j]
-        rows.append([cat, b1, b0, f"{np.exp(b1):.4f}"])
+        rows.append([cat, b1, b0, num(np.exp(b1), ".4f")])
     blocks = [
         table(
             "Multinomial Logistic Regression",
@@ -700,7 +716,7 @@ def multinomial_logistic(df, dataset_id, dv, predictor, alpha: float = 0.05, **_
              r"\ln\frac{P(Y = c \mid x)}{P(Y = \text{ref} \mid x)} = \beta_{0c} + \beta_{1c} x"),
         step(3, "Estimated coefficients", table={
             "columns": ["Category", f"β₁ ({predictor})", "Intercept", "exp(β₁)"],
-            "data": [[r[0], f"{r[1]:.4f}", f"{r[2]:.4f}", r[3]] for r in rows],
+            "data": [[r[0], num(r[1], ".4f"), num(r[2], ".4f"), r[3]] for r in rows],
         }),
         step(4, "Interpretation",
              subresult="exp(β₁) is the multiplicative change in the odds of "
@@ -728,10 +744,10 @@ def ordinal_logistic(df, dataset_id, dv, predictor, alpha: float = 0.05, **_):
             "Ordinal Logistic Regression (proportional odds)",
             [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
             [
-                [f"β ({predictor})", f"{beta:.4f}"],
-                ["Odds ratio exp(β)", f"{np.exp(beta):.4f}"],
+                [f"β ({predictor})", num(beta, ".4f")],
+                ["Odds ratio exp(β)", num(np.exp(beta), ".4f")],
                 ["n", f"{len(sub)}"],
-                ["Log-likelihood", f"{res.llf:.2f}"],
+                ["Log-likelihood", num(res.llf, ".2f")],
             ],
             footnote="Proportional-odds (cumulative logit) model.",
         ),
@@ -796,11 +812,11 @@ def poisson_regression(df, dataset_id, dv, predictor, alpha: float = 0.05, **_):
             [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
             [
                 ["n", f"{len(sub)}"],
-                ["β₀ (Intercept)", f"{beta0:.4f}"],
-                [f"β₁ ({predictor})", f"{beta1:.4f}"],
-                ["exp(β₁) (rate ratio)", f"{np.exp(beta1):.4f}"],
+                ["β₀ (Intercept)", num(beta0, ".4f")],
+                [f"β₁ ({predictor})", num(beta1, ".4f")],
+                ["exp(β₁) (rate ratio)", num(np.exp(beta1), ".4f")],
                 [f"p-value ({predictor})", format_p_value(model.pvalues[1])],
-                ["AIC", f"{model.aic:.2f}"],
+                ["AIC", num(model.aic, ".2f")],
             ],
             footnote="log(λ) = β₀ + β₁x, fit by iteratively reweighted least squares.",
         ),
@@ -871,12 +887,12 @@ def negative_binomial_regression(df, dataset_id, dv, predictor,
             [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
             [
                 ["n", f"{len(sub)}"],
-                ["β₀ (Intercept)", f"{beta0:.4f}"],
-                [f"β₁ ({predictor})", f"{beta1:.4f}"],
-                ["exp(β₁) (rate ratio)", f"{np.exp(beta1):.4f}"],
-                ["α (dispersion)", f"{alpha_disp:.4f}"],
+                ["β₀ (Intercept)", num(beta0, ".4f")],
+                [f"β₁ ({predictor})", num(beta1, ".4f")],
+                ["exp(β₁) (rate ratio)", num(np.exp(beta1), ".4f")],
+                ["α (dispersion)", num(alpha_disp, ".4f")],
                 [f"p-value ({predictor})", format_p_value(model.pvalues[1])],
-                ["AIC", f"{model.aic:.2f}"],
+                ["AIC", num(model.aic, ".2f")],
             ],
             footnote="Var(Y) = μ + αμ²; α → 0 reduces to Poisson.",
         ),
@@ -960,9 +976,9 @@ def cox_regression(df, dataset_id, time_col, event_col, predictor,
             [
                 ["N", f"{len(sub)}"],
                 ["Events", f"{int(e.sum())}"],
-                [f"β ({predictor})", f"{beta:.4f}"],
-                ["Hazard ratio exp(β)", f"{hr:.4f}"],
-                ["LR χ²", f"{lr_stat:.4f}"],
+                [f"β ({predictor})", num(beta, ".4f")],
+                ["Hazard ratio exp(β)", num(hr, ".4f")],
+                ["LR χ²", num(lr_stat, ".4f")],
                 ["p-value", format_p_value(p)],
             ],
             footnote="Partial-likelihood fit of h(t) = h₀(t)·exp(βx).",
@@ -1053,7 +1069,7 @@ def hosmer_lemeshow(df, dataset_id, dv, predictors, alpha: float = 0.05, **_):
             "Test Result",
             [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
             [
-                ["H-L χ²", f"{chi2_hl:.4f}"],
+                ["H-L χ²", num(chi2_hl, ".4f")],
                 ["df", f"{df_hl}"],
                 ["p-value", format_p_value(p_hl)],
                 ["n", f"{n_hl}"],
@@ -1100,7 +1116,7 @@ def hosmer_lemeshow(df, dataset_id, dv, predictors, alpha: float = 0.05, **_):
              subresult=f"G = {G} groups of about {n_per} observations each."),
         step(4, "Observed vs expected events per decile", table={
             "columns": ["Decile", "Observed", "Expected"],
-            "data": [[f"D{g + 1}", f"{obs_counts[g]}", f"{exp_counts[g]:.4f}"]
+            "data": [[f"D{g + 1}", f"{obs_counts[g]}", num(exp_counts[g], ".4f")]
                      for g in range(G)],
         }),
         step(5, "Hosmer-Lemeshow chi-square statistic",
@@ -1165,7 +1181,7 @@ def polynomial_regression(df, dataset_id, dv, predictor, degree: int = 2,
         se = model.bse[i]
         t = coef / se if se > 0 else np.nan
         p = 2 * (1 - sps.t.cdf(abs(t), model.df_resid)) if np.isfinite(t) else np.nan
-        rows.append([name, f"{coef:.6f}", f"{se:.4f}", f"{t:.3f}", format_p_value(p)])
+        rows.append([name, num(coef, ".6f"), num(se, ".4f"), num(t, ".3f"), format_p_value(p)])
 
     blocks = [
         table("Polynomial Regression (degree {})".format(degree),
@@ -1176,9 +1192,9 @@ def polynomial_regression(df, dataset_id, dv, predictor, degree: int = 2,
         table("Model Summary",
               [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
               [["n", f"{n}"],
-               ["R²", f"{r2:.4f}"],
-               ["Adjusted R²", f"{adj_r2:.4f}"],
-               ["RMSE", f"{rmse:.4f}"],
+               ["R²", num(r2, ".4f")],
+               ["Adjusted R²", num(adj_r2, ".4f")],
+               ["RMSE", num(rmse, ".4f")],
                ["F-statistic", f"{f_stat:.3f}" if np.isfinite(f_stat) else "—"],
                ["F p-value", format_p_value(p_f) if np.isfinite(p_f) else "—"]]),
     ]
@@ -1287,9 +1303,9 @@ def calibration(df, dataset_id, dv, predictor, alpha: float = 0.05, **_):
         table("Calibration Assessment",
               [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
               [
-                  ["Calibration slope", f"{cal_slope:.4f}"],
-                  ["Calibration intercept", f"{cal_intercept:.4f}"],
-                  ["Hosmer-Lemeshow χ²", f"{chi2:.4f}"],
+                  ["Calibration slope", num(cal_slope, ".4f")],
+                  ["Calibration intercept", num(cal_intercept, ".4f")],
+                  ["Hosmer-Lemeshow χ²", num(chi2, ".4f")],
                   ["Hosmer-Lemeshow p", format_p_value(p_hl)],
                   ["n bins", f"{n_bins}"],
                   ["Interpretation", "Well-calibrated" if 0.8 <= cal_slope <= 1.2 else "Miscalibrated"],
@@ -1326,8 +1342,8 @@ def calibration(df, dataset_id, dv, predictor, alpha: float = 0.05, **_):
         step(4, "Observed vs expected per bin", table={
             "columns": ["Bin", "Mean predicted", "Observed", "Expected", "n"],
             "data": [
-                [f"B{i + 1}", f"{bin_centers[i]:.4f}", f"{obs_proportions[i]:.4f}",
-                 f"{expected[i]:.4f}", f"{bin_counts[i]}"]
+                [f"B{i + 1}", num(bin_centers[i], ".4f"), num(obs_proportions[i], ".4f"),
+                 num(expected[i], ".4f"), f"{bin_counts[i]}"]
                 for i in range(len(bin_centers))
             ],
         }),

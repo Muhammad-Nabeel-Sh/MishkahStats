@@ -13,7 +13,19 @@ import plotly.graph_objects as go
 from scipy import stats as sps
 from sklearn.metrics import roc_curve, auc as sk_auc
 
-from results import figure, format_p_value, group_colors, info, result, step, success, table, warning
+from results import (
+    ci,
+    figure,
+    format_p_value,
+    group_colors,
+    info,
+    num,
+    result,
+    step,
+    success,
+    table,
+    warning,
+)
 
 # ─── colour palette ──────────────────────────────────────────────────
 _PRIMARY = "#4C78A8"
@@ -262,7 +274,7 @@ def tab_cumulative_frequency(
         step(2, "Accumulate frequencies",
              rf"F_i = \sum_{{j=1}}^{{i}} f_j",
              table={"columns": ["Upper Bound", "Cum Freq", "Cum %"],
-                    "data": [[labels[i], str(int(cum[i])), f"{cum_pct[i]:.1f}"] for i in range(len(counts))]}),
+                    "data": [[labels[i], str(int(cum[i])), num(cum_pct[i], ".1f")] for i in range(len(counts))]}),
         step(3, "Express as a percentage",
              rf"F_i^{{\%}} = \frac{{F_i}}{{N}} \times 100"),
         step(4, "Final cumulative value",
@@ -412,7 +424,7 @@ def tab_distribution_summary(
              rf"g_2 = {kurt:.4f}" if not np.isnan(kurt) else r"g_2 = \text{{—}}"),
         step(5, "Frequency distribution",
              table={"columns": ["Interval", "Freq", "Rel Freq", "Cum Freq"],
-                    "data": [[labels[i], str(int(counts[i])), f"{rel[i]:.4f}", str(int(cum[i]))] for i in range(len(counts))]}),
+                    "data": [[labels[i], str(int(counts[i])), num(rel[i], ".4f"), str(int(cum[i]))] for i in range(len(counts))]}),
     ]
     return result("tab_distribution_summary", "Distribution Summary", blocks, dataset_id=dataset_id, steps=steps)
 
@@ -502,10 +514,10 @@ def tab_crosstab_2x2(
 
     stat_cols = [{"name": "Statistic", "type": "str"}, {"name": "Value", "type": "str"}]
     stat_rows = [
-        ["χ² (Pearson)", f"{chi2:.4f}"],
+        ["χ² (Pearson)", num(chi2, ".4f")],
         ["df", str(int(dof))],
         ["p-value", format_p_value(p_chi2)],
-        ["Cramér's V", f"{cramers_v:.4f}"],
+        ["Cramér's V", num(cramers_v, ".4f")],
         ["Odds Ratio", f"{or_val:.4f}" if or_val != np.inf else "∞"],
         ["Fisher's Exact p", format_p_value(fisher_p)],
         ["N", str(n)],
@@ -551,7 +563,7 @@ def tab_crosstab_2x2(
         step(3, "Compute the expected counts",
              rf"E_{{ij}} = \frac{{R_i \, C_j}}{{N}}",
              table={"columns": ["", *col_labels],
-                    "data": [[row_labels[i], f"{expected[i, 0]:.2f}", f"{expected[i, 1]:.2f}"] for i in range(2)]}),
+                    "data": [[row_labels[i], num(expected[i, 0], ".2f"), num(expected[i, 1], ".2f")] for i in range(2)]}),
         step(4, "Calculate the chi-square statistic",
              rf"\chi^2 = \sum \frac{{(O_{{ij}} - E_{{ij}})^2}}{{E_{{ij}}}} = {chi2:.4f}"),
         step(5, "Degrees of freedom and p-value",
@@ -637,10 +649,10 @@ def tab_crosstab_rxc(
 
     stat_cols = [{"name": "Statistic", "type": "str"}, {"name": "Value", "type": "str"}]
     stat_rows = [
-        ["χ² (Pearson)", f"{chi2:.4f}"],
+        ["χ² (Pearson)", num(chi2, ".4f")],
         ["df", str(int(dof))],
         ["p-value", format_p_value(p_chi2)],
-        ["Cramér's V", f"{cramers_v:.4f}"],
+        ["Cramér's V", num(cramers_v, ".4f")],
         ["N", str(n)],
         ["Rows × Columns", f"{r} × {c}"],
     ]
@@ -722,7 +734,7 @@ def tab_proportion(
         step(1, "Count each category",
              subresult=f"Variable: {v}, total N = {int(total)}",
              table={"columns": ["Category", "Count", "Proportion"],
-                    "data": [[str(val), str(int(cnt)), f"{cnt / total:.4f}"] for val, cnt in vc.items()]}),
+                    "data": [[str(val), str(int(cnt)), num(cnt / total, ".4f")] for val, cnt in vc.items()]}),
         step(2, "Compute the proportion",
              rf"p_i = \frac{{n_i}}{{N}} = \frac{{n_i}}{{{int(total)}}}"),
         step(3, "Convert to a percentage",
@@ -802,13 +814,13 @@ def tab_diagnostic_accuracy(
         # Accuracy metrics
         acc_cols = [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}]
         acc_rows = [
-            ["Sensitivity (Recall)", f"{sens:.4f}"],
-            ["Specificity", f"{spec:.4f}"],
-            ["PPV (Precision)", f"{ppv:.4f}"],
-            ["NPV", f"{npv:.4f}"],
-            ["Accuracy", f"{acc:.4f}"],
-            ["Youden's J", f"{youden:.4f}"],
-            ["Prevalence", f"{prev:.4f}"],
+            ["Sensitivity (Recall)", num(sens, ".4f")],
+            ["Specificity", num(spec, ".4f")],
+            ["PPV (Precision)", num(ppv, ".4f")],
+            ["NPV", num(npv, ".4f")],
+            ["Accuracy", num(acc, ".4f")],
+            ["Youden's J", num(youden, ".4f")],
+            ["Prevalence", num(prev, ".4f")],
             ["N", str(len(y_true))],
             ["Cutoff", f"{cutoff}"],
         ]
@@ -839,10 +851,10 @@ def tab_diagnostic_accuracy(
 
     opt_cols = [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}]
     opt_rows = [
-        ["AUC", f"{roc_auc:.4f}"],
-        ["Optimal Cutoff (Youden's J)", f"{opt_cutoff:.4f}"],
-        ["Sensitivity at Optimal", f"{opt_sens:.4f}"],
-        ["Specificity at Optimal", f"{opt_spec:.4f}"],
+        ["AUC", num(roc_auc, ".4f")],
+        ["Optimal Cutoff (Youden's J)", num(opt_cutoff, ".4f")],
+        ["Sensitivity at Optimal", num(opt_sens, ".4f")],
+        ["Specificity at Optimal", num(opt_spec, ".4f")],
     ]
     blocks.append(table("ROC Summary", opt_cols, opt_rows))
 
@@ -956,13 +968,13 @@ def tab_agreement(
 
     stat_cols = [{"name": "Statistic", "type": "str"}, {"name": "Value", "type": "str"}]
     stat_rows = [
-        ["Observed Agreement (Po)", f"{po:.4f}"],
-        ["Expected Agreement (Pe)", f"{pe:.4f}"],
-        ["Cohen's Kappa (κ)", f"{kappa:.4f}"],
-        ["SE(κ)", f"{se_kappa:.4f}"],
-        ["95% CI for κ", f"[{ci_lo:.4f}, {ci_hi:.4f}]"],
-        ["Prevalence Index", f"{pbar:.4f}"],
-        ["Bias Index", f"{bias:.4f}"],
+        ["Observed Agreement (Po)", num(po, ".4f")],
+        ["Expected Agreement (Pe)", num(pe, ".4f")],
+        ["Cohen's Kappa (κ)", num(kappa, ".4f")],
+        ["SE(κ)", num(se_kappa, ".4f")],
+        ["95% CI for κ", ci(ci_lo, ci_hi, ".4f")],
+        ["Prevalence Index", num(pbar, ".4f")],
+        ["Bias Index", num(bias, ".4f")],
         ["N", str(n)],
         ["Categories", str(n_cats)],
     ]
@@ -1098,11 +1110,11 @@ def tab_regression_coefficients(
 
     fit_cols = [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}]
     fit_rows = [
-        ["R²", f"{r2:.4f}"],
-        ["Adjusted R²", f"{adj_r2:.4f}"],
-        ["F-statistic", f"{f_stat:.4f}"],
+        ["R²", num(r2, ".4f")],
+        ["Adjusted R²", num(adj_r2, ".4f")],
+        ["F-statistic", num(f_stat, ".4f")],
         ["F p-value", format_p_value(f_p)],
-        ["Residual SE", f"{np.sqrt(mse):.4f}"],
+        ["Residual SE", num(np.sqrt(mse), ".4f")],
         ["N", str(n)],
         ["Predictors", str(k)],
     ]
@@ -1119,7 +1131,7 @@ def tab_regression_coefficients(
              rf"\hat{{\beta}} = (X^\top X)^{{-1}} X^\top y"),
         step(3, "Estimated coefficients",
              table={"columns": ["Predictor", "β", "SE", "t", "p"],
-                    "data": [[var_names[i], f"{beta[i]:.4f}", f"{se[i]:.4f}", f"{t_vals[i]:.3f}", format_p_value(p_vals[i])]
+                    "data": [[var_names[i], num(beta[i], ".4f"), num(se[i], ".4f"), num(t_vals[i], ".3f"), format_p_value(p_vals[i])]
                              for i in range(len(var_names))]}),
         step(4, "Test each coefficient",
              rf"t_j = \frac{{\hat{{\beta}}_j}}{{SE(\hat{{\beta}}_j)}}, \quad df = n - p = {df_resid}"),
@@ -1281,13 +1293,13 @@ def tab_effect_sizes(
         es_rows = [
             ["Group 1", str(g1)], ["Group 2", str(g2)],
             ["N₁", str(n1)], ["N₂", str(n2)],
-            ["Mean₁", f"{m1:.4f}"], ["Mean₂", f"{m2:.4f}"],
-            ["SD₁", f"{s1_std:.4f}"], ["SD₂", f"{s2_std:.4f}"],
-            ["Cohen's d", f"{cohens_d:.4f}"],
-            ["Hedges' g", f"{hedges_g:.4f}"],
-            ["Glass's Δ", f"{glass_delta:.4f}"],
-            ["CLES", f"{cles:.4f}"],
-            ["t-statistic", f"{t_stat:.3f}"],
+            ["Mean₁", num(m1, ".4f")], ["Mean₂", num(m2, ".4f")],
+            ["SD₁", num(s1_std, ".4f")], ["SD₂", num(s2_std, ".4f")],
+            ["Cohen's d", num(cohens_d, ".4f")],
+            ["Hedges' g", num(hedges_g, ".4f")],
+            ["Glass's Δ", num(glass_delta, ".4f")],
+            ["CLES", num(cles, ".4f")],
+            ["t-statistic", num(t_stat, ".3f")],
             ["p-value", format_p_value(t_p)],
         ]
 
@@ -1379,12 +1391,12 @@ def tab_odds_ratio(
     stat_cols = [{"name": "Measure", "type": "str"}, {"name": "Value", "type": "str"}]
     stat_rows = [
         ["Odds Ratio (OR)", f"{or_val:.4f}" if or_val != np.inf else "∞"],
-        ["95% CI for OR", f"[{or_lo:.4f}, {or_hi:.4f}]"],
+        ["95% CI for OR", ci(or_lo, or_hi, ".4f")],
         ["Relative Risk (RR)", f"{rr:.4f}" if rr != np.inf else "∞"],
-        ["95% CI for RR", f"[{rr_lo:.4f}, {rr_hi:.4f}]"],
+        ["95% CI for RR", ci(rr_lo, rr_hi, ".4f")],
         ["Attributable Risk", f"{a/(a+b) - c/(c+d):.4f}" if (a+b) > 0 and (c+d) > 0 else "—"],
         ["NNT", f"{1/(a/(a+b) - c/(c+d)):.1f}" if (a+b) > 0 and (c+d) > 0 and a/(a+b) > c/(c+d) else "—"],
-        ["χ²", f"{chi2:.3f}"],
+        ["χ²", num(chi2, ".3f")],
         ["p-value", format_p_value(p_val)],
         ["N", str(n)],
     ]
@@ -1468,11 +1480,11 @@ def tab_outliers(
         ]
         if method == "iqr":
             sum_rows += [
-                ["Q1", f"{q1:.4f}"],
-                ["Q3", f"{q3:.4f}"],
-                ["IQR", f"{iqr:.4f}"],
-                ["Lower Fence", f"{lo:.4f}"],
-                ["Upper Fence", f"{hi:.4f}"],
+                ["Q1", num(q1, ".4f")],
+                ["Q3", num(q3, ".4f")],
+                ["IQR", num(iqr, ".4f")],
+                ["Lower Fence", num(lo, ".4f")],
+                ["Upper Fence", num(hi, ".4f")],
             ]
         blocks.append(table(f"Outlier Summary — {v}", sum_cols, sum_rows))
 
@@ -1632,7 +1644,7 @@ def tab_posthoc(
              rf"t_{{ij}} = \frac{{\bar{{y}}_i - \bar{{y}}_j}}{{SE}}"),
         step(4, "Pairwise comparisons",
              table={"columns": ["Comparison", "Mean Diff", "SE", "t", "p"],
-                    "data": [[r[0], f"{r[1]:.4f}", f"{r[2]:.4f}", f"{r[3]:.3f}", r[4]]
+                    "data": [[r[0], num(r[1], ".4f"), num(r[2], ".4f"), num(r[3], ".3f"), r[4]]
                              for r in comparisons]}),
         step(5, "Correct the p-values",
              p_formula,

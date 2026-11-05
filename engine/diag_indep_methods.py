@@ -24,19 +24,12 @@ from results import (
     success,
     table,
     warning,
+    num,
 )
 
 
 def _f(x: Any, nd: int = 4) -> str:
-    try:
-        v = float(x)
-    except (TypeError, ValueError):
-        return "—"
-    if np.isnan(v):
-        return "—"
-    if np.isinf(v):
-        return "∞" if v > 0 else "−∞"
-    return f"{v:.{nd}f}"
+    return num(x, f".{nd}f")
 
 
 _TITLES = {

@@ -11,7 +11,7 @@ import plotly.graph_objects as go
 from scipy import stats as sps
 
 import cancellation
-from results import figure, format_p_value, info, result, step, success, table, warning
+from results import figure, format_p_value, info, result, step, success, table, warning, num
 
 
 def _resolve_groups(sub, dv, group, group1, group2):
@@ -59,9 +59,9 @@ def mann_whitney(df, dataset_id, dv, group, group1=None, group2=None,
             "Mann-Whitney U Test",
             [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
             [
-                ["U", f"{u_stat:.4f}"],
+                ["U", num(u_stat, ".4f")],
                 ["p-value", format_p_value(p)],
-                ["Rank-biserial r", f"{rb:.3f}"],
+                ["Rank-biserial r", num(rb, ".3f")],
             ],
             footnote="Rank-biserial r: effect size (0 = no effect, ±1 = complete separation).",
         ),
@@ -139,10 +139,10 @@ def kruskal_wallis(df, dataset_id, dv, group, alpha: float = 0.05, **_):
             "Kruskal-Wallis Test",
             [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
             [
-                ["H", f"{h_stat:.4f}"],
+                ["H", num(h_stat, ".4f")],
                 ["df", f"{len(groups) - 1}"],
                 ["p-value", format_p_value(p)],
-                ["Epsilon-squared (ε²)", f"{eta2:.3f}"],
+                ["Epsilon-squared (ε²)", num(eta2, ".3f")],
             ],
         ),
     ]
@@ -167,7 +167,7 @@ def kruskal_wallis(df, dataset_id, dv, group, alpha: float = 0.05, **_):
             "Post-hoc pairwise comparisons (Bonferroni)",
             [{"name": "Comparison", "type": "str"}, {"name": "U", "type": "str"},
              {"name": "p adj.", "type": "str"}],
-            [[r[0], f"{r[1]:.2f}", r[2]] for r in pairs],
+            [[r[0], num(r[1], ".2f"), r[2]] for r in pairs],
             footnote="Pairwise Mann-Whitney U with Bonferroni-adjusted p-values.",
         ))
 
@@ -222,7 +222,7 @@ def one_sample_wilcoxon(df, dataset_id, dv, mu: float = 0.0,
             [{"name": "Statistic", "type": "str"}, {"name": "Value", "type": "str"}],
             [
                 ["n", f"{n}"],
-                ["Median", f"{med:.4f}"],
+                ["Median", num(med, ".4f")],
                 ["Test value (μ₀)", f"{mu:g}"],
             ],
         ),
@@ -230,9 +230,9 @@ def one_sample_wilcoxon(df, dataset_id, dv, mu: float = 0.0,
             "Wilcoxon Signed-Rank Test (one-sample)",
             [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
             [
-                ["W", f"{w_stat:.4f}"],
+                ["W", num(w_stat, ".4f")],
                 ["p-value", format_p_value(p)],
-                ["Effect size r", f"{r_eff:.3f}"],
+                ["Effect size r", num(r_eff, ".3f")],
             ],
             footnote="Effect size r = |z| / √n (approximation).",
         ),
@@ -294,7 +294,7 @@ def sign_test_one_sample(df, dataset_id, dv, theta: float = 0.0,
             "One-Sample Statistics",
             [{"name": "Statistic", "type": "str"}, {"name": "Value", "type": "str"}],
             [
-                ["Sample median", f"{np.median(x):.3f}"],
+                ["Sample median", num(np.median(x), ".3f")],
                 ["Hypothesized median (θ₀)", f"{theta:g}"],
                 ["n (non-zero differences)", f"{n_total}"],
                 ["Positive differences", f"{n_pos}"],
@@ -374,10 +374,10 @@ def wilcoxon_paired(df, dataset_id, dv1, dv2, alpha: float = 0.05,
             "Wilcoxon Signed-Rank Test (paired)",
             [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
             [
-                ["W", f"{stat:.4f}"],
-                ["z (approx.)", f"{z_approx:.3f}"],
+                ["W", num(stat, ".4f")],
+                ["z (approx.)", num(z_approx, ".3f")],
                 ["p-value", format_p_value(p)],
-                ["Effect size r", f"{r_ws:.3f}"],
+                ["Effect size r", num(r_ws, ".3f")],
             ],
             footnote="Effect size r = |z| / √n (approximation).",
         ),
@@ -451,7 +451,7 @@ def sign_test_paired(df, dataset_id, dv1, dv2, alpha: float = 0.05, **_):
             "Sign Test (paired)",
             [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
             [
-                ["Median difference", f"{np.median(diffs):.3f}"],
+                ["Median difference", num(np.median(diffs), ".3f")],
                 ["n (non-zero differences)", f"{n_total}"],
                 [f"Increases ({dv2} > {dv1})", f"{n_pos}"],
                 [f"Decreases ({dv2} < {dv1})", f"{n_neg}"],
@@ -525,10 +525,10 @@ def friedman(df, dataset_id, variables, alpha: float = 0.05, **_):
             "Friedman Test",
             [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
             [
-                ["χ² (Friedman)", f"{stat:.4f}"],
+                ["χ² (Friedman)", num(stat, ".4f")],
                 ["df", f"{k - 1}"],
                 ["p-value", format_p_value(p)],
-                ["Kendall's W (concordance)", f"{kendall_w:.4f}"],
+                ["Kendall's W (concordance)", num(kendall_w, ".4f")],
             ],
             footnote=f"n = {n} subjects across {k} conditions.",
         ),
@@ -615,10 +615,10 @@ def moods_median(df, dataset_id, dv, group, alpha: float = 0.05, **_):
             "Mood's Median Test",
             [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
             [
-                ["χ²", f"{chi2:.4f}"],
+                ["χ²", num(chi2, ".4f")],
                 ["df", f"{dof}"],
                 ["p-value", format_p_value(p)],
-                ["φ (effect size)", f"{phi:.4f}"],
+                ["φ (effect size)", num(phi, ".4f")],
             ],
             footnote="Chi-square test on the above/below-grand-median contingency table.",
         ),
@@ -712,8 +712,8 @@ def permutation_manova(df, dataset_id, variables, group, alpha: float = 0.05,
             "Permutation MANOVA",
             [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
             [
-                ["Pseudo-F", f"{pseudo_f:.4f}"],
-                ["R²", f"{r2:.4f}"],
+                ["Pseudo-F", num(pseudo_f, ".4f")],
+                ["R²", num(r2, ".4f")],
                 ["Permutations", f"{n_perms + 1}"],
                 ["p-value (permutation)", format_p_value(p_perm)],
                 ["Groups", f"{k}"],
@@ -809,9 +809,9 @@ def brunner_munzel(df, dataset_id, dv, group, group1=None, group2=None,
                             / ((n1 + n2) * (n1 + n2 - 1)))
     sigma_sq = max(sigma_sq, 1e-10)
     W = (p_hat - 0.5) / np.sqrt(sigma_sq) * np.sqrt(n1 * n2)
-    num = (S1_sq / n1 + S2_sq / n2) ** 2
+    numer = (S1_sq / n1 + S2_sq / n2) ** 2
     den = (S1_sq / n1) ** 2 / (n1 - 1) + (S2_sq / n2) ** 2 / (n2 - 1)
-    df_bm = num / den if den > 0 else 1.0
+    df_bm = numer / den if den > 0 else 1.0
     p_bm = 2 * (1 - sps.t.cdf(abs(W), df_bm))
 
     mw_stat, mw_p = sps.mannwhitneyu(x, y, alternative="two-sided")
@@ -821,12 +821,12 @@ def brunner_munzel(df, dataset_id, dv, group, group1=None, group2=None,
             "Brunner-Munzel Test",
             [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
             [
-                ["W", f"{W:.4f}"],
-                ["df", f"{df_bm:.2f}"],
+                ["W", num(W, ".4f")],
+                ["df", num(df_bm, ".2f")],
                 ["p-value", format_p_value(p_bm)],
-                ["Relative effect p̂", f"{p_hat:.4f}"],
-                [f"P({g2_name} > {g1_name})", f"{p_hat:.4f}"],
-                ["Mann-Whitney U (reference)", f"{mw_stat:.1f}"],
+                ["Relative effect p̂", num(p_hat, ".4f")],
+                [f"P({g2_name} > {g1_name})", num(p_hat, ".4f")],
+                ["Mann-Whitney U (reference)", num(mw_stat, ".1f")],
                 ["Mann-Whitney p", format_p_value(mw_p)],
             ],
             footnote="Brunner-Munzel does not require equal variances or equal shapes (unlike Mann-Whitney).",
@@ -894,7 +894,7 @@ def two_sample_ks(df, dataset_id, dv, group, group1=None, group2=None,
             "Two-Sample Kolmogorov-Smirnov Test",
             [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
             [
-                ["D", f"{d_ks:.4f}"],
+                ["D", num(d_ks, ".4f")],
                 ["p-value", format_p_value(p_ks)],
                 [f"n ({g1_name})", f"{len(s1)}"],
                 [f"n ({g2_name})", f"{len(s2)}"],
@@ -982,10 +982,10 @@ def jonckheere_terpstra(df, dataset_id, dv, group, alpha: float = 0.05, **_):
             "Jonckheere-Terpstra Test",
             [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
             [
-                ["J", f"{J:.1f}"],
-                ["E[J]", f"{e_j:.1f}"],
-                ["Var[J]", f"{var_j:.1f}"],
-                ["z-score", f"{z_jt:.4f}"],
+                ["J", num(J, ".1f")],
+                ["E[J]", num(e_j, ".1f")],
+                ["Var[J]", num(var_j, ".1f")],
+                ["z-score", num(z_jt, ".4f")],
                 ["p-value", format_p_value(p_jt)],
             ],
             footnote="Ordered-alternative test: medians increase across groups in the level order shown.",
@@ -1057,8 +1057,8 @@ def page_test(df, dataset_id, variables, alpha: float = 0.05, **_):
             "Page's L Test",
             [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
             [
-                ["L", f"{l_stat:.1f}"],
-                ["Z", f"{z_page:.4f}"],
+                ["L", num(l_stat, ".1f")],
+                ["Z", num(z_page, ".4f")],
                 ["p-value", format_p_value(p_page)],
                 ["Subjects", f"{n}"],
                 ["Conditions", f"{k}"],
@@ -1188,11 +1188,11 @@ def mann_kendall(df, dataset_id, dv, alpha: float = 0.05, **_):
             "Mann-Kendall Trend Test",
             [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
             [
-                ["S", f"{S:.0f}"],
-                ["Var(S)", f"{var_s:.1f}"],
-                ["z-score", f"{z_mk:.4f}"],
+                ["S", num(S, ".0f")],
+                ["Var(S)", num(var_s, ".1f")],
+                ["z-score", num(z_mk, ".4f")],
                 ["p-value", format_p_value(p_mk)],
-                ["Sen's slope", f"{sens_slope:.4f}"],
+                ["Sen's slope", num(sens_slope, ".4f")],
                 ["Time points", f"{n}"],
             ],
             footnote=("H₀: no monotonic trend. Rows are treated as consecutive time points."
@@ -1299,7 +1299,7 @@ def permutation_test(df, dataset_id, dv, group, group1=None, group2=None,
         table("Permutation Test Results",
               [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
               [["Statistic", stat],
-               ["Observed value", f"{obs_stat:.4f}"],
+               ["Observed value", num(obs_stat, ".4f")],
                ["Permutations", f"{n_perm}"],
                ["p-value (two-sided)", format_p_value(p_two)],
                ["p-value (greater)", format_p_value(p_greater)],

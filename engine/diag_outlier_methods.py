@@ -23,19 +23,12 @@ from results import (
     success,
     table,
     warning,
+    num,
 )
 
 
 def _f(x: Any, nd: int = 4) -> str:
-    try:
-        v = float(x)
-    except (TypeError, ValueError):
-        return "—"
-    if np.isnan(v):
-        return "—"
-    if np.isinf(v):
-        return "∞" if v > 0 else "−∞"
-    return f"{v:.{nd}f}"
+    return num(x, f".{nd}f")
 
 
 def _conclusion(p, alpha, yes, no):
@@ -140,8 +133,8 @@ def _assemble_rosner(r: dict[str, Any], params: dict[str, Any]) -> dict:
         step(3, "Compare each R_i against its critical value",
              r"\lambda_i = \frac{(n_i - i - 1)\, t}{\sqrt{(n_i - i - 1 + t^2)(n_i - i)}}, \quad t = t_{1 - \alpha/(n_i - i),\, n_i - i - 1}",
              table={"columns": ["Iteration", "R_i", "lambda_i", "Suspect value", "Significant"],
-                    "data": [[str(int(iters[i])), f"{r_i[i]:.4f}", f"{lambda_i[i]:.4f}",
-                              f"{suspect[i]:.4f}", "Yes" if sig[i] else "No"]
+                    "data": [[str(int(iters[i])), num(r_i[i], ".4f"), num(lambda_i[i], ".4f"),
+                              num(suspect[i], ".4f"), "Yes" if sig[i] else "No"]
                              for i in range(len(iters))]}),
         step(4, "Decision",
              (rf"{n_sig} \text{{ outlier(s) detected out of }} {len(rows)} \text{{ iterations.}}"
@@ -175,8 +168,8 @@ def _assemble_mahalanobis(r: dict[str, Any], params: dict[str, Any]) -> dict:
         table("Summary",
               [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
               [["Outliers detected", f"{sig_count} / {n}"],
-               ["Threshold α (Bonferroni)", f"{alpha_bonf:.5f}"],
-               [f"χ² critical ({p} df)", f"{chi2_crit:.2f}"]]),
+               ["Threshold α (Bonferroni)", num(alpha_bonf, ".5f")],
+               [f"χ² critical ({p} df)", num(chi2_crit, ".2f")]]),
     ]
     blocks.append(
         warning(f"{sig_count} multivariate outlier(s) detected.")
@@ -284,7 +277,7 @@ def _assemble_iqr(r: dict[str, Any], params: dict[str, Any]) -> dict:
              subresult=f"Mild fences: {_f(lo)} to {_f(hi)}; extreme (3×IQR): {_f(elo)} to {_f(ehi)}."),
         step(3, "Flag observations outside the fences",
              table={"columns": ["Row", "Value", "Severity"],
-                    "data": [[str(i + 1), f"{values[i]:.4f}",
+                    "data": [[str(i + 1), num(values[i], ".4f"),
                               "Extreme" if extreme[i] else "Mild"] for i in flagged[:20]]},
              subresult=f"{n_out} flagged row(s) shown (max 20)."),
         step(4, "Count observations outside the fences",
@@ -382,7 +375,7 @@ def _assemble_cooks(r: dict[str, Any], params: dict[str, Any]) -> dict:
               rows),
         table("Summary",
               [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
-              [["Threshold (4/n)", f"{threshold:.4f}"],
+              [["Threshold (4/n)", num(threshold, ".4f")],
                ["Influential rows", f"{n_flag} / {n}"]]),
     ]
     blocks.append(
@@ -406,7 +399,7 @@ def _assemble_cooks(r: dict[str, Any], params: dict[str, Any]) -> dict:
              subresult=f"n = {n} observations, p = {k} parameters."),
         step(3, "Inspect the largest distances",
              table={"columns": ["Row", "Cook's D", "Influential"],
-                    "data": [[str(int(i)), f"{cooks[i - 1]:.4f}",
+                    "data": [[str(int(i)), num(cooks[i - 1], ".4f"),
                               "Yes" if flags[i - 1] else "No"] for i in top]}),
         step(4, "Apply the threshold",
              rf"D_i > \frac{{4}}{{n}} = \frac{{4}}{{{n}}} = {threshold:.4f}",
@@ -438,7 +431,7 @@ def _assemble_dffits(r: dict[str, Any], params: dict[str, Any]) -> dict:
               rows),
         table("Summary",
               [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
-              [["Threshold (2√(p/n))", f"{threshold:.4f}"],
+              [["Threshold (2√(p/n))", num(threshold, ".4f")],
                ["Influential rows", f"{n_flag} / {n}"]]),
     ]
     blocks.append(
@@ -462,7 +455,7 @@ def _assemble_dffits(r: dict[str, Any], params: dict[str, Any]) -> dict:
              subresult=f"n = {n} observations, p = {k} parameters."),
         step(3, "Inspect the largest absolute values",
              table={"columns": ["Row", "DFFITS", "Influential"],
-                    "data": [[str(int(i)), f"{dff[i - 1]:.4f}",
+                    "data": [[str(int(i)), num(dff[i - 1], ".4f"),
                               "Yes" if flags[i - 1] else "No"] for i in top]}),
         step(4, "Apply the threshold",
              rf"|DFFITS_i| > 2\sqrt{{\frac{{k}}{{n}}}} = 2\sqrt{{\frac{{{k}}}{{{n}}}}} = {threshold:.4f}",
@@ -494,7 +487,7 @@ def _assemble_leverage(r: dict[str, Any], params: dict[str, Any]) -> dict:
               rows),
         table("Summary",
               [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
-              [["Threshold (2p/n)", f"{threshold:.4f}"],
+              [["Threshold (2p/n)", num(threshold, ".4f")],
                ["High-leverage rows", f"{n_flag} / {n}"]]),
     ]
     blocks.append(
@@ -518,7 +511,7 @@ def _assemble_leverage(r: dict[str, Any], params: dict[str, Any]) -> dict:
              subresult=f"Average leverage = k/n = {k}/{n} = {k / n:.4f}." if n else None),
         step(3, "Inspect the largest leverages",
              table={"columns": ["Row", "Hat value", "High leverage"],
-                    "data": [[str(int(i)), f"{h[i - 1]:.4f}",
+                    "data": [[str(int(i)), num(h[i - 1], ".4f"),
                               "Yes" if flags[i - 1] else "No"] for i in top]}),
         step(4, "Apply the threshold",
              rf"h_{{ii}} > \frac{{2k}}{{n}} = \frac{{2 \times {k}}}{{{n}}} = {threshold:.4f}",
@@ -554,7 +547,7 @@ def _assemble_dfbetas(r: dict[str, Any], params: dict[str, Any]) -> dict:
               rows),
         table("Summary",
               [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
-              [["Threshold (2/√n)", f"{threshold:.4f}"],
+              [["Threshold (2/√n)", num(threshold, ".4f")],
                ["Flagged observations", f"{n_flagged} / {n * k}"]],
               footnote="DFBETA measures the standardized change in each coefficient when an observation is removed."),
     ]
@@ -725,7 +718,7 @@ def _assemble_mauchly(r: dict[str, Any], params: dict[str, Any]) -> dict:
               [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
               [["W (sphericity)", _f(W, 6)],
                ["χ²", _f(chi2)],
-               ["df", f"{df_m:.0f}"],
+               ["df", num(df_m, ".0f")],
                ["p-value", format_p_value(p_m)],
                ["Greenhouse-Geisser ε", _f(eps_gg)]]),
     ]

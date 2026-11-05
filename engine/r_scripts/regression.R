@@ -26,13 +26,16 @@
 # absolute value before the QR, then estimates and SEs are divided back.
 # t, p, fitted values, residuals and R² are unchanged; ill-conditioned designs
 # keep more digits (NIST StRD Wampler5: 5.5 -> 6.1 significant digits).
-.lm_scaled <- function(data, response, preds) {
+.lm_scaled <- function(data, response, preds, intercept = TRUE) {
   scale <- vapply(preds, function(p) {
     m <- max(abs(data[[p]]))
     if (is.finite(m) && m > 0) m else 1
   }, numeric(1))
   for (p in preds) data[[p]] <- data[[p]] / scale[[p]]
-  fit <- stats::lm(stats::reformulate(".", response = response), data = data, tol = .LM_TOL)
+  # Without an intercept (regression through the origin) summary.lm reports
+  # the uncentered R-squared and F on p, n - p df, as NIST StRD NoInt1/2 certify.
+  formula <- stats::reformulate(".", response = response, intercept = intercept)
+  fit <- stats::lm(formula, data = data, tol = .LM_TOL)
   list(fit = fit, scale = scale)
 }
 
@@ -88,12 +91,19 @@
     d$.y <- dv
     d <- d[stats::complete.cases(d), , drop = FALSE]
     n <- nrow(d)
-    if (n < length(preds) + 5) stop("need at least (predictors + 5) complete observations")
-    sf <- .lm_scaled(d, ".y", setdiff(names(d), ".y"))
+    intercept <- !isFALSE(params$intercept)
+    # Defined as long as one residual degree of freedom remains; small samples
+    # get a caution in the result rather than a refusal.
+    k <- length(preds) + as.integer(intercept)
+    if (n <= k) {
+      stop(sprintf("need more complete observations (%d) than coefficients (%d)", n, k))
+    }
+    sf <- .lm_scaled(d, ".y", setdiff(names(d), ".y"), intercept = intercept)
     fit <- sf$fit
     cf <- .unscaled_coefs(sf)
     fs <- summary(fit)$fstatistic
     list(
+      intercept = intercept,
       aliased = .aliased_terms(fit),
       terms = rownames(cf),
       estimates = as.numeric(cf[, "Estimate"]),

@@ -34,24 +34,13 @@ def value_of(res, table_title, metric, col="Value"):
     raise KeyError(f"{table_title}/{metric} not found")
 
 
-def parse_p(s: str) -> float:
-    s = s.strip()
-    if s.startswith("p < "):
-        return float(s[4:]) / 2  # midpoint of (0, threshold)
-    if s.startswith("p = "):
-        return float(s[4:])
-    return float(s)
-
-
 def assert_rounded(got_str, ref, decimals=4):
     assert abs(float(got_str) - round(float(ref), decimals)) <= 10 ** (-decimals) / 2 + 1e-9
 
 
-def assert_p(got_str, ref):
-    if got_str.strip().startswith("p < "):
-        assert float(ref) < 0.001
-    else:
-        assert np.isclose(parse_p(got_str), ref, atol=5e-4)
+def assert_p(got, ref):
+    # Table cells hold the exact p-value, so no parsing or rounding margin.
+    assert np.isclose(got, ref, rtol=1e-8, atol=1e-12)
 
 
 def test_one_sample_ttest():

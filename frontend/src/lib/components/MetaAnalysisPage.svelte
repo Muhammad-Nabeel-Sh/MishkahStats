@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import type { Block, FigureBlock as FigureBlockType, ImageBlock, TableBlock } from "../types";
+  import { numberStyle } from "../stores";
+  import { cellFormat, formatCell } from "../tableUtils";
   import type { Result } from "../types";
   import {
     getDatasetWindow,
@@ -403,18 +405,6 @@
     }
   }
 
-  function formatCell(cell: unknown, col: { type?: string; format?: string }): string {
-    if (cell == null) return "—";
-    if (typeof cell === "number") {
-      if (col?.format) {
-        const m = /^\.(\d)f$/.exec(col.format);
-        if (m) return cell.toFixed(Number(m[1]));
-      }
-      return String(cell);
-    }
-    return String(cell);
-  }
-
   function isTable(b: Block): b is TableBlock {
     return b.type === "table";
   }
@@ -692,10 +682,16 @@
                   </tr>
                 </thead>
                 <tbody>
-                  {#each b.data as row}
+                  {#each b.data as row, ri}
                     <tr>
                       {#each row as cell, ci (ci)}
-                        <td><InlineText text={formatCell(cell, b.columns[ci])} /></td>
+                        <td>
+                          <InlineText
+                            text={cell == null
+                              ? "—"
+                              : formatCell(cell, b.columns[ci], cellFormat(b, ri, ci), $numberStyle)}
+                          />
+                        </td>
                       {/each}
                     </tr>
                   {/each}

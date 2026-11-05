@@ -64,10 +64,10 @@ def test_manova_statistics_match_generalized_eigenvalues():
     assert abs(by_label["Hotelling-Lawley trace (U)"] - ref["Hotelling"]) < 1e-4
     assert abs(by_label["Roy's greatest root (θ)"] - ref["Roy"]) < 1e-4
 
-    # Every statistic reports a finite F and a p-value string.
+    # Every statistic reports a finite F and a p-value.
     for row in table["data"]:
         assert np.isfinite(row[2])
-        assert row[4].startswith("p")
+        assert 0 <= row[4] <= 1
 
 
 def test_manova_steps_include_all_statistics():

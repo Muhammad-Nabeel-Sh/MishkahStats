@@ -13,7 +13,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from results import error_result, format_p_value, info, result, step, success, table, warning
+from results import error_result, format_p_value, info, result, step, success, table, warning, num
 
 
 # ── field helpers (mirror analyzer._role/_num shapes) ───────────────────────
@@ -34,10 +34,7 @@ def _num(name: str, label: str, default, lo=None, hi=None, step_=None) -> dict:
 
 
 def _fmt(x, nd: int = 4) -> str:
-    try:
-        return f"{float(x):.{nd}f}"
-    except (TypeError, ValueError):
-        return "—"
+    return num(x, f".{nd}f")
 
 
 def _fnum(value, default: float) -> float:

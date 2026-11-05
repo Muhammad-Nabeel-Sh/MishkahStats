@@ -14,7 +14,7 @@ from scipy import stats as sps
 from scipy.optimize import curve_fit
 import plotly.graph_objects as go
 
-from results import figure, format_p_value, info, result, step, success, table, warning
+from results import figure, format_p_value, info, result, step, success, table, warning, num
 
 
 def _xy(df, x_col, y_col):
@@ -138,7 +138,7 @@ def nonlinear_curve_fit(df, dataset_id, x_col, y_col, model: str = "exponential_
         table(
             "Goodness of fit",
             [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
-            [["R²", f"{r2:.4f}"], ["RMSE", f"{rmse:.4f}"], ["AICc", f"{aicc:.2f}" if np.isfinite(aicc) else "—"]],
+            [["R²", num(r2, ".4f")], ["RMSE", num(rmse, ".4f")], ["AICc", f"{aicc:.2f}" if np.isfinite(aicc) else "—"]],
         ),
     ]
 
@@ -213,7 +213,7 @@ def dose_response(df, dataset_id, x_col, y_col, model: str = "4pl",
         table(
             "Goodness of fit",
             [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
-            [["R²", f"{r2:.4f}"], ["RMSE", f"{rmse:.4f}"], ["AICc", f"{aicc:.2f}" if np.isfinite(aicc) else "—"]],
+            [["R²", num(r2, ".4f")], ["RMSE", num(rmse, ".4f")], ["AICc", f"{aicc:.2f}" if np.isfinite(aicc) else "—"]],
         ),
     ]
     # log-x figure (typical for dose–response)

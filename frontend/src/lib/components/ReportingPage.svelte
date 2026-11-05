@@ -11,7 +11,9 @@
     updateReportSection,
     addReportSection,
     openDatasetPicker,
+    numberStyle,
   } from "../stores";
+  import type { ReportSection } from "../stores";
   import type { DatasetMeta, TestInfo } from "../types";
   import { analyze, getMeta, getTests, rFile } from "../api";
   import { downloadBase64 } from "../download";
@@ -19,10 +21,18 @@
     addResultTablesToReport,
     downloadText,
     formatCell,
+    tableText,
     tableToCsv,
+    type TableLike,
   } from "../tableUtils";
   import InlineText from "./InlineText.svelte";
+  import NumberStyleSelect from "./NumberStyleSelect.svelte";
   import GenericDialog from "./dialogs/GenericDialog.svelte";
+
+  /** A report section as a table (its cells are raw values). */
+  function sectionTable(s: ReportSection): TableLike {
+    return { title: s.title, columns: s.columns, data: s.rows, cells: s.cells };
+  }
 
   type SourceTab = "curated" | "analysis" | "output";
   type CuratedMode =
@@ -196,11 +206,11 @@
   function buildReportPayload() {
     return {
       title: reportTitle,
-      sections: $reportSections.map((s) => ({
-        title: s.title,
-        text: s.note ?? "",
-        table: { columns: s.columns.map((c) => c.name), rows: s.rows },
-      })),
+      // Word/PowerPoint get the cells as displayed, in the chosen number style.
+      sections: $reportSections.map((s) => {
+        const [columns, ...rows] = tableText(sectionTable(s), $numberStyle);
+        return { title: s.title, text: s.note ?? "", table: { columns, rows } };
+      }),
     };
   }
 
@@ -238,6 +248,7 @@
         title: s.title,
         columns: s.columns,
         data: s.rows,
+        ...(s.cells ? { cells: s.cells } : {}),
         footnote: null,
         style: "apa",
       });
@@ -288,13 +299,10 @@
     for (const s of $reportSections) {
       parts.push(`<h2>${esc(s.title)}</h2>`);
       if (s.note) parts.push(`<p class="note">${esc(s.note)}</p>`);
-      parts.push("<table><tr>" + s.columns.map((c) => `<th>${esc(c.name)}</th>`).join("") + "</tr>");
-      for (const row of s.rows) {
-        parts.push(
-          "<tr>" +
-            row.map((cell, i) => `<td>${esc(formatCell(cell, s.columns[i]))}</td>`).join("") +
-            "</tr>",
-        );
+      const [header, ...rows] = tableText(sectionTable(s), $numberStyle);
+      parts.push("<table><tr>" + header.map((h) => `<th>${esc(h)}</th>`).join("") + "</tr>");
+      for (const row of rows) {
+        parts.push("<tr>" + row.map((cell) => `<td>${esc(cell)}</td>`).join("") + "</tr>");
       }
       parts.push("</table>");
     }
@@ -306,7 +314,7 @@
     $reportSections.forEach((s, i) => {
       downloadText(
         `${String(i + 1).padStart(2, "0")}_${s.title.replace(/[^\w-]+/g, "_")}.csv`,
-        tableToCsv(s),
+        tableToCsv(sectionTable(s)),
       );
     });
   }
@@ -327,6 +335,7 @@
       <input class="report-title" bind:value={reportTitle} aria-label="Report title" />
     </div>
     <div class="actions">
+      <NumberStyleSelect />
       <button class="ghost small" onclick={() => openDatasetPicker("r_summary_table")}>Choose dataset</button>
       <button class="ghost small" onclick={exportAllCsv} disabled={!$reportSections.length}>Export CSVs</button>
       <button class="ghost small" onclick={exportReportHtml} disabled={!$reportSections.length}>Export HTML</button>
@@ -583,10 +592,14 @@
                   <tr>{#each s.columns as c, ci (ci)}<th><InlineText text={c.name} /></th>{/each}</tr>
                 </thead>
                 <tbody>
-                  {#each s.rows as row}
+                  {#each s.rows as row, ri}
                     <tr>
                       {#each row as cell, ci (ci)}
-                        <td><InlineText text={formatCell(cell, s.columns[ci])} /></td>
+                        <td>
+                          <InlineText
+                            text={formatCell(cell, s.columns[ci], s.cells?.[`${ri},${ci}`], $numberStyle)}
+                          />
+                        </td>
                       {/each}
                     </tr>
                   {/each}

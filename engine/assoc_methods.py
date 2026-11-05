@@ -20,6 +20,7 @@ from results import (
     table,
     text,
     warning,
+    num,
 )
 
 
@@ -41,13 +42,7 @@ def _sel(name: str, label: str, default: str, options: list[tuple[str, str]]) ->
 
 def _f(x, nd: int = 4) -> str:
     """Fixed-precision float for display (— for missing)."""
-    try:
-        v = float(x)
-    except (TypeError, ValueError):
-        return "—"
-    if v != v:
-        return "—"
-    return f"{v:.{nd}f}"
+    return num(x, f".{nd}f")
 
 
 def _ci(low, high) -> str:

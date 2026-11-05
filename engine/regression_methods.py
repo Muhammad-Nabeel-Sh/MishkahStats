@@ -23,19 +23,22 @@ from results import (
     success,
     table,
     warning,
+    num,
 )
 
 
+def _lst(r: dict[str, Any], key: str) -> list:
+    """r[key] as a list: jsonlite sends a length-1 R vector as a bare scalar."""
+    v = r.get(key)
+    if v is None:
+        return []
+    if isinstance(v, (list, tuple)):
+        return list(v)
+    return [v]
+
+
 def _f(x: Any, nd: int = 4) -> str:
-    try:
-        v = float(x)
-    except (TypeError, ValueError):
-        return "—"
-    if np.isnan(v):
-        return "—"
-    if np.isinf(v):
-        return "∞" if v > 0 else "−∞"
-    return f"{v:.{nd}f}"
+    return num(x, f".{nd}f")
 
 
 def _scatter_with_line(x, y, col_names, title, line_name=None) -> go.Figure:
@@ -97,10 +100,10 @@ def _assemble_simple(r: dict[str, Any], params: dict[str, Any]) -> dict:
     else:
         blocks.append(info(f"Slope is not significantly different from zero (α = {alpha})."))
 
-    x = list(r.get("values_x") or [])
-    y = list(r.get("values_y") or [])
-    fitted = list(r.get("fitted") or [])
-    residuals = list(r.get("residuals") or [])
+    x = _lst(r, "values_x")
+    y = _lst(r, "values_y")
+    fitted = _lst(r, "fitted")
+    residuals = _lst(r, "residuals")
     if x and y:
         fig = go.Figure()
         fig.add_trace(go.Scatter(x=x, y=y, mode="markers", name="Observed",
@@ -152,11 +155,11 @@ def _assemble_simple(r: dict[str, Any], params: dict[str, Any]) -> dict:
 def _assemble_multiple(r: dict[str, Any], params: dict[str, Any]) -> dict:
     alpha = float(params.get("alpha") or 0.05)
     predictors = list(params.get("predictors") or [])
-    terms = list(r.get("terms") or [])
-    estimates = list(r.get("estimates") or [])
-    ses = list(r.get("ses") or [])
-    ts = list(r.get("ts") or [])
-    ps = list(r.get("ps") or [])
+    terms = _lst(r, "terms")
+    estimates = _lst(r, "estimates")
+    ses = _lst(r, "ses")
+    ts = _lst(r, "ts")
+    ps = _lst(r, "ps")
 
     def _label(name: str) -> str:
         return "Intercept (β₀)" if name == "(Intercept)" else name
@@ -165,7 +168,7 @@ def _assemble_multiple(r: dict[str, Any], params: dict[str, Any]) -> dict:
             for i in range(len(terms))]
     # Exactly collinear predictors cannot be estimated; lm() drops them, so
     # list them explicitly instead of letting them vanish from the table.
-    aliased = [str(a).strip("`") for a in (r.get("aliased") or [])]
+    aliased = [str(a).strip("`") for a in _lst(r, "aliased")]
     rows += [[name, None, None, None, "not estimable"] for name in aliased]
 
     blocks: list[dict[str, Any]] = [
@@ -189,6 +192,10 @@ def _assemble_multiple(r: dict[str, Any], params: dict[str, Any]) -> dict:
                 ["F p-value", format_p_value(r.get("f_p"))],
                 ["RMSE", _f(r.get("rmse"))],
             ],
+            footnote=None if r.get("intercept", True) else (
+                "Regression through the origin (no intercept): R² is uncentered "
+                "(relative to 0, not the mean of Y), so it is not comparable with "
+                "R² from a model with an intercept."),
         ),
     ]
     if aliased:
@@ -197,14 +204,19 @@ def _assemble_multiple(r: dict[str, Any], params: dict[str, Any]) -> dict:
             f"{'it is' if len(aliased) == 1 else 'they are'} an exact linear combination of "
             "the other predictors, so the model was fitted without "
             f"{'it' if len(aliased) == 1 else 'them'}. Remove the redundant predictor(s)."))
+    n_obs = int(r.get("n") or 0)
+    if n_obs and n_obs < len(terms) + 5:
+        blocks.insert(0, warning(
+            f"**Small sample:** {n_obs} observations for {len(terms)} coefficients. "
+            "Estimates and tests are unstable; interpret with caution."))
     f_p = r.get("f_p")
     if f_p is not None and f_p < alpha:
         blocks.append(success(f"Overall model is significant (p < {alpha})."))
     else:
         blocks.append(info(f"Overall model is not significant (α = {alpha})."))
 
-    fitted = list(r.get("fitted") or [])
-    residuals = list(r.get("residuals") or [])
+    fitted = _lst(r, "fitted")
+    residuals = _lst(r, "residuals")
     if fitted and residuals:
         fig = go.Figure()
         fig.add_trace(go.Scatter(x=fitted, y=residuals, mode="markers",
@@ -216,16 +228,17 @@ def _assemble_multiple(r: dict[str, Any], params: dict[str, Any]) -> dict:
                           title="Residuals vs fitted")
         blocks.append(figure("Residual plot", fig))
 
-    intercept = estimates[0] if estimates else None
+    has_intercept = bool(terms) and terms[0] == "(Intercept)"
+    first = 1 if has_intercept else 0
     eq_terms = " + ".join(
-        f"({_f(estimates[i])}){str(terms[i]).strip('`')}" for i in range(1, len(terms))
+        f"({_f(estimates[i])}){str(terms[i]).strip('`')}" for i in range(first, len(terms))
     )
+    equation = f"ŷ = {_f(estimates[0])} + {eq_terms}" if has_intercept else f"ŷ = {eq_terms}"
     steps = [
         step(1, "State the hypotheses",
              r"H_0: \beta_1 = \cdots = \beta_k = 0 \quad \text{vs} \quad "
              r"H_1: \text{at least one } \beta_j \neq 0"),
-        step(2, "Estimated regression equation",
-             subresult=f"ŷ = {_f(intercept)} + {eq_terms}"),
+        step(2, "Estimated regression equation", subresult=equation),
         step(3, "Coefficient tests", table={
             "columns": ["Term", "Estimate", "SE", "t", "p"],
             "data": [[_label(terms[i]), _f(estimates[i]), _f(ses[i]),
@@ -253,10 +266,10 @@ def _assemble_polynomial(r: dict[str, Any], params: dict[str, Any]) -> dict:
     predictor = str(params.get("predictor"))
     dv = str(params.get("dv"))
     degree = int(r.get("degree") or params.get("degree") or 2)
-    coefs = list(r.get("coefs") or [])
-    ses = list(r.get("ses") or [])
-    ts = list(r.get("ts") or [])
-    ps = list(r.get("ps") or [])
+    coefs = _lst(r, "coefs")
+    ses = _lst(r, "ses")
+    ts = _lst(r, "ts")
+    ps = _lst(r, "ps")
     n = r.get("n")
     r2 = r.get("r2")
     f_p = r.get("f_p")
@@ -291,8 +304,8 @@ def _assemble_polynomial(r: dict[str, Any], params: dict[str, Any]) -> dict:
     else:
         blocks.append(info("Polynomial model is not statistically significant."))
 
-    x = list(r.get("values_x") or [])
-    y = list(r.get("values_y") or [])
+    x = _lst(r, "values_x")
+    y = _lst(r, "values_y")
     if x and y and coefs:
         x_sorted = np.sort(np.asarray(x, dtype=float))
         y_fit = np.polyval(coefs, x_sorted)
@@ -339,10 +352,10 @@ def _assemble_polynomial(r: dict[str, Any], params: dict[str, Any]) -> dict:
 
 
 def _assemble_canonical(r: dict[str, Any], params: dict[str, Any]) -> dict:
-    rows_raw = list(r.get("rows") or [])
-    set1 = list(r.get("set1") or [])
-    set2 = list(r.get("set2") or [])
-    rvals = list(r.get("r") or [])
+    rows_raw = _lst(r, "rows")
+    set1 = _lst(r, "set1")
+    set2 = _lst(r, "set2")
+    rvals = _lst(r, "r")
     p = r.get("p")
     q = r.get("q")
     n = r.get("n")
@@ -391,9 +404,9 @@ def _assemble_canonical(r: dict[str, Any], params: dict[str, Any]) -> dict:
 
 def _assemble_hosmer(r: dict[str, Any], params: dict[str, Any]) -> dict:
     alpha = float(params.get("alpha") or 0.05)
-    obs = list(r.get("obs_counts") or [])
-    exp = list(r.get("exp_counts") or [])
-    mid = list(r.get("mid_probs") or [])
+    obs = _lst(r, "obs_counts")
+    exp = _lst(r, "exp_counts")
+    mid = _lst(r, "mid_probs")
     G = int(r.get("G") or len(obs) or 10)
     n_per = r.get("n_per") or 1
     chi2 = r.get("chi2")
@@ -488,10 +501,10 @@ def _assemble_calibration(r: dict[str, Any], params: dict[str, Any]) -> dict:
     p_hl = r.get("p_value")
     df_hl = r.get("df")
     n_bins = r.get("n_bins")
-    centers = list(r.get("bin_centers") or [])
-    obs_props = list(r.get("obs_proportions") or [])
-    counts = list(r.get("bin_counts") or [])
-    expected = list(r.get("expected") or [])
+    centers = _lst(r, "bin_centers")
+    obs_props = _lst(r, "obs_proportions")
+    counts = _lst(r, "bin_counts")
+    expected = _lst(r, "expected")
 
     well_calibrated = (slope is not None and 0.8 <= slope <= 1.2
                        and p_hl is not None and p_hl > 0.05)
@@ -600,7 +613,7 @@ MIGRATIONS: dict[str, dict[str, Any]] = {
         "action": "regression_multiple",
         "roles": ["dv"],
         "multi": ["predictors"],
-        "options": ["alpha"],
+        "options": ["alpha", "intercept"],
         "builder": assemble,
     },
     "polynomial_regression": {

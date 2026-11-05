@@ -11,7 +11,18 @@ import pandas as pd
 import plotly.graph_objects as go
 from scipy import stats as sps
 
-from results import figure, format_p_value, group_colors, info, result, step, table, warning
+from results import (
+    ci,
+    figure,
+    format_p_value,
+    group_colors,
+    info,
+    num,
+    result,
+    step,
+    table,
+    warning,
+)
 from results import success as success_block
 
 _TAILS_MAP = {"two": "two-sided", "greater": "greater", "less": "less"}
@@ -99,13 +110,13 @@ def one_sample_proportion(df, dataset_id, dv, success=None, p0: float = 0.5,
             [
                 [f"Successes ('{success_val}')", f"{k}"],
                 ["Sample size (n)", f"{n}"],
-                ["Observed proportion", f"{p_hat:.4f}"],
+                ["Observed proportion", num(p_hat, ".4f")],
                 ["Hypothesized proportion (p₀)", f"{p0:g}"],
                 ["Difference", f"{p_hat - p0:+.4f}"],
-                ["z-approximation", f"{z:.4f}"],
+                ["z-approximation", num(z, ".4f")],
                 ["Exact p-value (binomial)", format_p_value(res.pvalue)],
-                [f"{int((1 - alpha) * 100)}% CI lower", f"{ci[0]:.4f}"],
-                [f"{int((1 - alpha) * 100)}% CI upper", f"{ci[1]:.4f}"],
+                [f"{int((1 - alpha) * 100)}% CI lower", num(ci[0], ".4f")],
+                [f"{int((1 - alpha) * 100)}% CI upper", num(ci[1], ".4f")],
             ],
             footnote=f"Exact binomial test (alternative: {alt}); normal-approximation CI.",
         ),
@@ -172,12 +183,12 @@ def binomial_test(df, dataset_id, dv, success=None, p0: float = 0.5,
             "Binomial Test (Exact)",
             [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
             [
-                ["Observed proportion", f"{k / n:.4f}"],
+                ["Observed proportion", num(k / n, ".4f")],
                 ["Hypothesized p₀", f"{p0:g}"],
                 ["Successes", f"{k}"],
                 ["Trials (n)", f"{n}"],
-                [f"{int((1 - alpha) * 100)}% CI lower", f"{ci.low:.4f}"],
-                [f"{int((1 - alpha) * 100)}% CI upper", f"{ci.high:.4f}"],
+                [f"{int((1 - alpha) * 100)}% CI lower", num(ci.low, ".4f")],
+                [f"{int((1 - alpha) * 100)}% CI upper", num(ci.high, ".4f")],
                 ["Exact p-value", format_p_value(res.pvalue)],
             ],
             footnote=f"Exact binomial test (alternative: {alt}); Clopper-Pearson confidence interval.",
@@ -241,7 +252,7 @@ def multinomial_test(df, dataset_id, dv, alpha: float = 0.05, **_):
             "Test Result",
             [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
             [
-                ["χ²", f"{chi2:.4f}"],
+                ["χ²", num(chi2, ".4f")],
                 ["df", f"{df_m}"],
                 ["p-value", format_p_value(p)],
             ],
@@ -311,10 +322,10 @@ def chi_square_gof(df, dataset_id, dv, alpha: float = 0.05, **_):
             "Test Result",
             [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
             [
-                ["χ²", f"{chi2:.4f}"],
+                ["χ²", num(chi2, ".4f")],
                 ["df", f"{df_gof}"],
                 ["p-value", format_p_value(p)],
-                ["Cramér's V", f"{cramer_v:.4f}"],
+                ["Cramér's V", num(cramer_v, ".4f")],
             ],
             footnote="H₀: observed frequencies match a uniform distribution.",
         ),
@@ -393,11 +404,11 @@ def poisson_gof(df, dataset_id, dv, alpha: float = 0.05, **_):
             "Test Result",
             [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
             [
-                ["λ̂ (mean)", f"{lam:.4f}"],
-                ["χ²", f"{chi2:.4f}"],
+                ["λ̂ (mean)", num(lam, ".4f")],
+                ["χ²", num(chi2, ".4f")],
                 ["df", f"{df_pois}"],
                 ["p-value", format_p_value(p)],
-                ["Variance/Mean ratio", f"{vmr:.3f}"],
+                ["Variance/Mean ratio", num(vmr, ".3f")],
             ],
             footnote="df = (pooled categories) − 2 because λ is estimated from the data.",
         ),
@@ -471,10 +482,10 @@ def chi_square_2x2(df, dataset_id, col1, col2, alpha: float = 0.05, **_):
             "Chi-Square Test (2×2)",
             [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
             [
-                ["χ²", f"{chi2:.4f}"],
+                ["χ²", num(chi2, ".4f")],
                 ["df", f"{dof}"],
                 ["p-value", format_p_value(p)],
-                ["φ (effect size)", f"{cramer_v:.4f}"],
+                ["φ (effect size)", num(cramer_v, ".4f")],
             ],
             footnote="Yates' continuity correction applied (scipy default for 2×2).",
         ),
@@ -532,10 +543,10 @@ def chi_square_independence(df, dataset_id, col1, col2, alpha: float = 0.05, **_
             "Chi-Square Test of Independence",
             [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
             [
-                ["χ²", f"{chi2:.4f}"],
+                ["χ²", num(chi2, ".4f")],
                 ["df", f"{dof}"],
                 ["p-value", format_p_value(p)],
-                ["Cramér's V", f"{cramer_v:.4f}"],
+                ["Cramér's V", num(cramer_v, ".4f")],
             ],
             footnote="No continuity correction (applies to r×c tables).",
         ),
@@ -594,7 +605,7 @@ def mcnemar_test(df, dataset_id, col1, col2, alpha: float = 0.05, **_):
             "McNemar's Test",
             [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
             [
-                ["χ²", f"{res.statistic:.4f}"],
+                ["χ²", num(res.statistic, ".4f")],
                 ["p-value", format_p_value(res.pvalue)],
                 [f"b ({rows[0]}→{cols[1]})", f"{int(b_mc)}"],
                 [f"c ({rows[1]}→{cols[0]})", f"{int(c_mc)}"],
@@ -670,7 +681,7 @@ def cochrans_q(df, dataset_id, variables, alpha: float = 0.05, **_):
             "Cochran's Q Test",
             [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
             [
-                ["Q", f"{res.statistic:.4f}"],
+                ["Q", num(res.statistic, ".4f")],
                 ["df", f"{k - 1}"],
                 ["p-value", format_p_value(res.pvalue)],
                 ["Subjects", f"{len(data)}"],
@@ -732,8 +743,8 @@ def fisher_exact_test(df, dataset_id, col1, col2, alpha: float = 0.05,
             "Fisher's Exact Test",
             [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
             [
-                ["Odds ratio", f"{or_f:.4f}"],
-                ["95% CI (OR)", f"[{ci_low:.4f}, {ci_high:.4f}]"],
+                ["Odds ratio", num(or_f, ".4f")],
+                ["95% CI (OR)", ci(ci_low, ci_high, ".4f")],
                 ["p-value", format_p_value(p_f)],
             ],
             footnote=f"Exact hypergeometric test (alternative: {_TAILS_MAP.get(tails, 'two-sided')}).",
@@ -800,7 +811,7 @@ def cmh_test(df, dataset_id, outcome, exposure, strata, alpha: float = 0.05, **_
     st_cmh = StratifiedTable(np.transpose(np.array(tables), (1, 2, 0)))
     res = st_cmh.test_null_odds()
     common_or = float(st_cmh.oddsratio_pooled)
-    ci = st_cmh.oddsratio_pooled_confint()
+    or_ci = st_cmh.oddsratio_pooled_confint()
 
     blocks = [
         table(
@@ -814,10 +825,10 @@ def cmh_test(df, dataset_id, outcome, exposure, strata, alpha: float = 0.05, **_
             "Cochran-Mantel-Haenszel Test",
             [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
             [
-                ["χ² (Mantel-Haenszel)", f"{res.statistic:.4f}"],
+                ["χ² (Mantel-Haenszel)", num(res.statistic, ".4f")],
                 ["p-value", format_p_value(res.pvalue)],
-                ["Common odds ratio", f"{common_or:.4f}"],
-                ["95% CI (common OR)", f"[{ci[0]:.4f}, {ci[1]:.4f}]"],
+                ["Common odds ratio", num(common_or, ".4f")],
+                ["95% CI (common OR)", ci(or_ci[0], or_ci[1], ".4f")],
                 ["Strata", f"{len(tables)}"],
             ],
             footnote=f"Association between {exposure} and {outcome} adjusted for {strata}.",
@@ -858,7 +869,7 @@ def cmh_test(df, dataset_id, outcome, exposure, strata, alpha: float = 0.05, **_
         steps.append(step(5, "Decision",
                           rf"p = {res.pvalue:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0."))
     steps.append(step(6, "Common odds ratio (Mantel-Haenszel)",
-                      rf"OR_{{MH}} = {common_or:.4f} \quad 95\%\ \text{{CI}} = [{ci[0]:.4f}, {ci[1]:.4f}]"))
+                      rf"OR_{{MH}} = {common_or:.4f} \quad 95\%\ \text{{CI}} = [{or_ci[0]:.4f}, {or_ci[1]:.4f}]"))
     return result("cmh_test", "Cochran-Mantel-Haenszel Test", blocks,
                   dataset_id=dataset_id, steps=steps)
 
@@ -891,7 +902,7 @@ def two_sample_proportion(df, dataset_id, dv, group, success=None, group1=None,
 
     p1, p2 = s1 / n1, s2 / n2
     res = test_proportions_2indep(s1, n1, s2, n2, compare="diff")
-    ci = confint_proportions_2indep(s1, n1, s2, n2, compare="diff")
+    diff_ci = confint_proportions_2indep(s1, n1, s2, n2, compare="diff")
 
     blocks = [
         table(
@@ -906,9 +917,9 @@ def two_sample_proportion(df, dataset_id, dv, group, success=None, group1=None,
             [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
             [
                 ["Difference", f"{p1 - p2:+.4f}"],
-                ["z-statistic", f"{res.statistic:.4f}"],
+                ["z-statistic", num(res.statistic, ".4f")],
                 ["p-value", format_p_value(res.pvalue)],
-                ["95% CI (difference)", f"[{ci[0]:.4f}, {ci[1]:.4f}]"],
+                ["95% CI (difference)", ci(diff_ci[0], diff_ci[1], ".4f")],
             ],
         ),
     ]
@@ -920,7 +931,7 @@ def two_sample_proportion(df, dataset_id, dv, group, success=None, group1=None,
     fig = go.Figure()
     fig.add_trace(go.Bar(x=[str(g1_val), str(g2_val)], y=[p1, p2], name="Proportion",
                          marker_color=["rgba(54,162,235,0.7)", "rgba(255,99,71,0.7)"],
-                         text=[f"{p1:.1%}", f"{p2:.1%}"], textposition="outside"))
+                         text=[num(p1, ".1%"), num(p2, ".1%")], textposition="outside"))
     fig.update_layout(template="plotly_dark", height=360, yaxis_title="Proportion",
                       yaxis_range=[0, 1], title=f"Proportion of '{success_val}' by {group}")
     blocks.append(figure("Group proportions", fig))
@@ -945,7 +956,7 @@ def two_sample_proportion(df, dataset_id, dv, group, success=None, group1=None,
         steps.append(step(6, "Decision",
                           rf"p = {res.pvalue:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0."))
     steps.append(step(7, "95% confidence interval for the difference",
-                      rf"[{ci[0]:.4f}, {ci[1]:.4f}]"))
+                      rf"[{diff_ci[0]:.4f}, {diff_ci[1]:.4f}]"))
     return result("two_sample_proportion", "Two-sample Proportion Test", blocks,
                   dataset_id=dataset_id, steps=steps)
 
@@ -976,7 +987,7 @@ def g_test_gof(df, dataset_id, dv, alpha: float = 0.05, **_):
             "Test Result",
             [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
             [
-                ["G", f"{g_stat:.4f}"],
+                ["G", num(g_stat, ".4f")],
                 ["df", f"{df_g}"],
                 ["p-value", format_p_value(p_g)],
             ],
@@ -1025,7 +1036,7 @@ def barnard_exact_test(df, dataset_id, col1, col2, alpha: float = 0.05,
             "Barnard's Exact Test",
             [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
             [
-                ["Wald statistic", f"{res.statistic:.4f}"],
+                ["Wald statistic", num(res.statistic, ".4f")],
                 ["p-value", format_p_value(res.pvalue)],
                 [f"{rows[0]} successes/n", f"{int(table_m[0, 0])}/{int(table_m[0].sum())} ({p1:.1%})"],
                 [f"{rows[1]} successes/n", f"{int(table_m[1, 0])}/{int(table_m[1].sum())} ({p2:.1%})"],
@@ -1162,7 +1173,7 @@ def stuart_maxwell(df, dataset_id, col1, col2, alpha: float = 0.05, **_):
             "Stuart-Maxwell Test",
             [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
             [
-                ["χ² (Stuart-Maxwell)", f"{chi2_sm:.4f}"],
+                ["χ² (Stuart-Maxwell)", num(chi2_sm, ".4f")],
                 ["df", f"{df_sm}"],
                 ["p-value", format_p_value(p_sm)],
                 ["Categories", f"{k}"],

@@ -11,7 +11,7 @@ from typing import Any
 import numpy as np
 from scipy.stats import norm, nct
 
-from results import figure, info, result, table, text, warning
+from results import figure, info, insert_row, result, table, text, warning, num
 
 
 # ── helpers ────────────────────────────────────────────────────────────────
@@ -3048,7 +3048,7 @@ def _non_inferiority(mode, p):
     blocks = [
         text(expl),
         table("Parameters", [{"name": "Parameter", "type": "str"}, {"name": "Value", "type": "str"}],
-              [["Non-inferiority margin (δ)", f"{d:.4f}"],
+              [["Non-inferiority margin (δ)", num(d, ".4f")],
                ["Sample size per group", f"{n_per if n_per else 'solving'}"],
                ["Significance level (α)", f"{alpha}"],
                ["Power (1−β)", f"{power}"]]),
@@ -3115,12 +3115,12 @@ def _mixed_anova(mode, p):
     blocks = [
         text(expl),
         table("Parameters", [{"name": "Parameter", "type": "str"}, {"name": "Value", "type": "str"}],
-              [["Effect size (Cohen's f)", f"{f2:.4f}"],
+              [["Effect size (Cohen's f)", num(f2, ".4f")],
                ["Total N", f"{n_total}"],
                ["Number of groups", f"{n_groups}"],
                ["Number of time points", f"{n_time}"],
                ["Significance level (α)", f"{alpha}"],
-               ["Power (1−β)", f"{power_val:.4f}"]]),
+               ["Power (1−β)", num(power_val, ".4f")]]),
     ]
     return result("mixed_anova", "Mixed ANOVA Power", blocks)
 
@@ -3177,11 +3177,11 @@ def _polynomial_regression(mode, p):
     blocks = [
         text(expl),
         table("Parameters", [{"name": "Parameter", "type": "str"}, {"name": "Value", "type": "str"}],
-              [["Effect size (Cohen's f)", f"{f2:.4f}"],
+              [["Effect size (Cohen's f)", num(f2, ".4f")],
                ["Polynomial degree", f"{degree}"],
                ["Total N", f"{n_total}"],
                ["Significance level (α)", f"{alpha}"],
-               ["Power (1−β)", f"{power_val:.4f}"]]),
+               ["Power (1−β)", num(power_val, ".4f")]]),
     ]
     return result("polynomial_regression", "Polynomial Regression Power", blocks)
 
@@ -3237,12 +3237,12 @@ def _parametric_survival(mode, p):
     blocks = [
         text(expl),
         table("Parameters", [{"name": "Parameter", "type": "str"}, {"name": "Value", "type": "str"}],
-              [["Hazard ratio (HR)", f"{hr:.4f}"],
+              [["Hazard ratio (HR)", num(hr, ".4f")],
                ["Total N", f"{n_total}"],
-               ["Event rate", f"{event_rate:.2f}"],
+               ["Event rate", num(event_rate, ".2f")],
                ["Expected events", f"{n_events}"],
                ["Significance level (α)", f"{alpha}"],
-               ["Power (1−β)", f"{power_val:.4f}"]]),
+               ["Power (1−β)", num(power_val, ".4f")]]),
     ]
     return result("parametric_survival", "Parametric Survival Power", blocks)
 
@@ -3292,10 +3292,10 @@ def _permutation_test_power(mode, p):
     blocks = [
         text(expl),
         table("Parameters", [{"name": "Parameter", "type": "str"}, {"name": "Value", "type": "str"}],
-              [["Effect size (Cohen's d)", f"{d:.4f}"],
+              [["Effect size (Cohen's d)", num(d, ".4f")],
                ["Sample size per group", f"{n_per if n_per else 'solving'}"],
                ["Significance level (α)", f"{alpha}"],
-               ["Power (1−β)", f"{power_val:.4f}"]]),
+               ["Power (1−β)", num(power_val, ".4f")]]),
     ]
     return result("permutation_test", "Permutation Test Power", blocks)
 
@@ -4366,8 +4366,7 @@ def _post_process(res, type_id, params, alpha, power_val, alternative,
                         n_idx = i
                         break
                 if n_key and n_idx is not None:
-                    b["data"].insert(n_idx + 1,
-                                     [f"Adjusted {n_key}", str(n_total_adj)])
+                    insert_row(b, n_idx + 1, [f"Adjusted {n_key}", str(n_total_adj)])
                 break
         res["blocks"].append(info(
             f"Statistical minimum: **N = {n_total}**. "

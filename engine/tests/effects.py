@@ -10,7 +10,7 @@ import numpy as np
 from scipy import stats as sps
 import plotly.graph_objects as go
 
-from results import figure, format_p_value, info, result, step, success, table, warning
+from results import figure, format_p_value, info, result, step, success, table, warning, ci, num
 
 
 def _two_groups(df, dv, group, group1=None, group2=None):
@@ -89,10 +89,10 @@ def effect_sizes_two_group(df, dataset_id, dv, group, group1=None, group2=None,
             [{"name": "Measure", "type": "str"}, {"name": "Estimate", "type": "str"},
              {"name": "95% CI", "type": "str"}, {"name": "Magnitude", "type": "str"}],
             [
-                ["Cohen's d", f"{d:.3f}", f"[{d_ci[0]:.3f}, {d_ci[1]:.3f}]", mag(d)],
-                ["Hedges' g (small-sample)", f"{g:.3f}", "—", mag(g)],
-                ["Glass's Δ (control SD)", f"{glass:.3f}", "—", mag(glass)],
-                ["Point-biserial r", f"{rpb:.3f}", "—", mag(rpb)],
+                ["Cohen's d", num(d, ".3f"), ci(d_ci[0], d_ci[1], ".3f"), mag(d)],
+                ["Hedges' g (small-sample)", num(g, ".3f"), "—", mag(g)],
+                ["Glass's Δ (control SD)", num(glass, ".3f"), "—", mag(glass)],
+                ["Point-biserial r", num(rpb, ".3f"), "—", mag(rpb)],
             ],
             footnote=f"Positive values mean “{g1}” > “{g2}”. Cohen's d CI uses a normal approximation.",
         ),
@@ -101,11 +101,11 @@ def effect_sizes_two_group(df, dataset_id, dv, group, group1=None, group2=None,
             [{"name": "Measure", "type": "str"}, {"name": "Estimate", "type": "str"},
              {"name": "95% CI", "type": "str"}, {"name": "Interpretation", "type": "str"}],
             [
-                ["Cliff's δ", f"{delta:.3f}", f"[{dlo:.3f}, {dhi:.3f}]",
+                ["Cliff's δ", num(delta, ".3f"), ci(dlo, dhi, ".3f"),
                  "P(a>b) − P(a<b)"],
-                ["Vargha–Delaney A", f"{a12:.3f}", "—",
+                ["Vargha–Delaney A", num(a12, ".3f"), "—",
                  f"{a12 * 100:.0f}% chance a random “{g1}” exceeds a random “{g2}”"],
-                ["Rank-biserial r", f"{delta:.3f}", f"[{dlo:.3f}, {dhi:.3f}]",
+                ["Rank-biserial r", num(delta, ".3f"), ci(dlo, dhi, ".3f"),
                  "same as Cliff's δ (independent samples)"],
             ],
             footnote="Non-parametric sizes make no normality assumption — prefer them for skewed data.",
@@ -182,11 +182,11 @@ def effect_size_generalized_eta(df, dataset_id, dv, group, alpha: float = 0.05, 
             [{"name": "Measure", "type": "str"}, {"name": "Estimate", "type": "str"},
              {"name": "Magnitude", "type": "str"}],
             [
-                ["Eta squared (η²)", f"{eta2:.4f}", mag(eta2)],
-                ["Omega squared (ω², less biased)", f"{omega2:.4f}", mag(omega2)],
-                ["Rank epsilon squared (ε²_R)", f"{epsilon2:.4f}", mag(epsilon2)],
-                ["ANOVA F", f"{f:.3f}", f"{format_p_value(p)}"],
-                ["Kruskal–Wallis H", f"{h:.3f}", f"{format_p_value(hp)}"],
+                ["Eta squared (η²)", num(eta2, ".4f"), mag(eta2)],
+                ["Omega squared (ω², less biased)", num(omega2, ".4f"), mag(omega2)],
+                ["Rank epsilon squared (ε²_R)", num(epsilon2, ".4f"), mag(epsilon2)],
+                ["ANOVA F", num(f, ".3f"), f"{format_p_value(p)}"],
+                ["Kruskal–Wallis H", num(h, ".3f"), f"{format_p_value(hp)}"],
             ],
             footnote="η²/ω² are parametric; ε²_R uses ranks (Kruskal–Wallis) and is robust to non-normality.",
         ),

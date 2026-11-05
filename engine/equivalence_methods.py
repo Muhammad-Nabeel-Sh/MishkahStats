@@ -11,7 +11,7 @@ from typing import Any
 
 import numpy as np
 
-from results import error_result, format_p_value, info, result, step, success, table, warning
+from results import error_result, format_p_value, info, result, step, success, table, warning, num
 
 
 # ── field helpers (mirror analyzer._role/_num/_sel shapes) ──────────────────
@@ -47,10 +47,7 @@ def assemble(action: str, r: dict[str, Any], params: dict[str, Any]) -> dict:
     est = r.get("estimate")
 
     def _fmt(x):
-        try:
-            return f"{float(x):.4g}"
-        except (TypeError, ValueError):
-            return "—"
+        return num(x, ".4g")
 
     rows = [
         ["Difference (estimate)", _fmt(est)],

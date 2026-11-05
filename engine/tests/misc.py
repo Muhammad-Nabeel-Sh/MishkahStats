@@ -13,7 +13,18 @@ import plotly.graph_objects as go
 from scipy import stats as sps
 
 import cancellation
-from results import figure, format_p_value, group_colors, info, result, step, success, table, warning
+from results import (
+    figure,
+    format_p_value,
+    group_colors,
+    info,
+    num,
+    result,
+    step,
+    success,
+    table,
+    warning,
+)
 
 
 # =========================
@@ -132,7 +143,7 @@ def kaplan_meier(df, dataset_id, time_col, event_col, group, group1=None,
                  f"{med1:.2f}" if med1 is not None else "Not reached"],
                 [f"Median survival ({g2_name})",
                  f"{med2:.2f}" if med2 is not None else "Not reached"],
-                ["Log-rank χ²", f"{chi2:.4f}"],
+                ["Log-rank χ²", num(chi2, ".4f")],
                 ["Log-rank p-value", format_p_value(p)],
             ],
         ),
@@ -203,7 +214,7 @@ def log_rank(df, dataset_id, time_col, event_col, group, group1=None,
             [
                 ["N", f"{len(t)}"],
                 ["Events", f"{int(e.sum())}"],
-                ["χ²", f"{chi2:.4f}"],
+                ["χ²", num(chi2, ".4f")],
                 ["p-value", format_p_value(p)],
             ],
         ),
@@ -288,14 +299,14 @@ def sensitivity_specificity(df, dataset_id, col1, col2, alpha: float = 0.05, **_
             "Diagnostic Accuracy",
             [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
             [
-                ["Sensitivity", f"{sensitivity:.1%}"],
-                ["Specificity", f"{specificity:.1%}"],
-                ["Accuracy", f"{accuracy:.1%}"],
-                ["PPV", f"{ppv:.1%}"],
-                ["NPV", f"{npv:.1%}"],
-                ["F1 score", f"{f1:.3f}"],
-                ["LR+", f"{lr_pos:.3f}"],
-                ["LR−", f"{lr_neg:.3f}"],
+                ["Sensitivity", num(sensitivity, ".1%")],
+                ["Specificity", num(specificity, ".1%")],
+                ["Accuracy", num(accuracy, ".1%")],
+                ["PPV", num(ppv, ".1%")],
+                ["NPV", num(npv, ".1%")],
+                ["F1 score", num(f1, ".3f")],
+                ["LR+", num(lr_pos, ".3f")],
+                ["LR−", num(lr_neg, ".3f")],
                 ["Diagnostic odds ratio", f"{dor:.3f}" if np.isfinite(dor) else "∞"],
             ],
             footnote=f"Positive category = '{l1[1]}' (rows: {col1}, columns: {col2}). "
@@ -359,7 +370,7 @@ def roc_curve(df, dataset_id, dv, score, alpha: float = 0.05, **_):
             "ROC Curve Analysis",
             [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
             [
-                ["AUC", f"{roc_auc:.4f}"],
+                ["AUC", num(roc_auc, ".4f")],
                 ["n", f"{len(sub)}"],
                 ["Events", f"{int(y_true.sum())}"],
             ],
@@ -416,8 +427,8 @@ def likelihood_ratio(df, dataset_id, col1, col2, alpha: float = 0.05, **_):
             "Likelihood Ratio Analysis",
             [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
             [
-                ["Sensitivity", f"{sens:.3f}"],
-                ["Specificity", f"{spec:.3f}"],
+                ["Sensitivity", num(sens, ".3f")],
+                ["Specificity", num(spec, ".3f")],
                 ["LR+", f"{lr_pos:.3f}" if np.isfinite(lr_pos) else "∞"],
                 ["LR−", f"{lr_neg:.3f}" if np.isfinite(lr_neg) else "∞"],
             ],
@@ -477,10 +488,10 @@ def runs_test(df, dataset_id, dv, alpha: float = 0.05, **_):
             [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
             [
                 ["n", f"{n}"],
-                ["Median", f"{median:.4f}"],
+                ["Median", num(median, ".4f")],
                 ["Runs (observed)", f"{runs}"],
-                ["Runs (expected)", f"{expected:.2f}"],
-                ["z", f"{z:.4f}"],
+                ["Runs (expected)", num(expected, ".2f")],
+                ["z", num(z, ".4f")],
                 ["p-value", format_p_value(p)],
                 ["Above median", f"{n1}"],
                 ["Below/equal median", f"{n2}"],
@@ -569,7 +580,7 @@ def pca_analysis(df, dataset_id=None, variables=None, n_components=5, **_):
             [{"name": "Component", "type": "str"}, {"name": "Eigenvalue", "type": "str"},
              {"name": "Variance %", "type": "str"}, {"name": "Cumulative %", "type": "str"}],
             [
-                [f"PC{i+1}", f"{e:.4f}", f"{v*100:.1f}%", f"{c*100:.1f}%"]
+                [f"PC{i+1}", num(e, ".4f"), f"{v*100:.1f}%", f"{c*100:.1f}%"]
                 for i, (e, v, c) in enumerate(zip(eigvals, var_ratio, cum_var))
             ],
         ),
@@ -663,7 +674,7 @@ def cluster_analysis(df, dataset_id=None, variables=None, k=3, **_):
         table(
             "Cluster Sizes",
             [{"name": "Cluster", "type": "str"}, {"name": "Size", "type": "str"}, {"name": "Within SS", "type": "str"}],
-            [[f"Cluster {i+1}", s, f"{w:.2f}"] for i, (s, w) in enumerate(zip(sizes, within_ss))],
+            [[f"Cluster {i+1}", s, num(w, ".2f")] for i, (s, w) in enumerate(zip(sizes, within_ss))],
         ),
         table(
             "Cluster Centers (standardized)",
@@ -711,7 +722,7 @@ def cluster_analysis(df, dataset_id=None, variables=None, k=3, **_):
              rf"\|x - \mu_i\|^2 = {inertia:.2f}"),
         step(4, "Cluster sizes and within SS", table={
             "columns": ["Cluster", "Size", "Within SS"],
-            "data": [[f"Cluster {i+1}", f"{s}", f"{w:.2f}"]
+            "data": [[f"Cluster {i+1}", f"{s}", num(w, ".2f")]
                      for i, (s, w) in enumerate(zip(sizes, within_ss))],
         }),
         step(5, "Conclusion",
@@ -763,8 +774,8 @@ def hierarchical_clustering(df, dataset_id, variables, n_clusters: int = 3,
                ["Observations", f"{n}"],
                ["Variables", f"{len(variables)}"],
                ["Silhouette score", f"{silhouette_vals[0]:.4f}" if silhouette_vals else "—"],
-               ["PC1 variance explained", f"{var_explained[0]:.1%}"],
-               ["PC2 variance explained", f"{var_explained[1]:.1%}"]]),
+               ["PC1 variance explained", num(var_explained[0], ".1%")],
+               ["PC2 variance explained", num(var_explained[1], ".1%")]]),
     ]
 
     fig_dend = go.Figure()
@@ -857,10 +868,10 @@ def discriminant_analysis(df, dataset_id, dv, predictors, alpha: float = 0.05, *
               [["Groups", f"{n_classes}"],
                ["Predictors", f"{len(predictors)}"],
                ["Observations", f"{len(sub)}"],
-               ["Training accuracy", f"{acc_train:.4f}"],
-               ["CV accuracy (mean)", f"{np.mean(cv_scores):.4f}"],
-               ["CV accuracy (SD)", f"{np.std(cv_scores):.4f}"],
-               ["Explained variance ratio", f"{sum(lda.explained_variance_ratio_):.4f}"]]),
+               ["Training accuracy", num(acc_train, ".4f")],
+               ["CV accuracy (mean)", num(np.mean(cv_scores), ".4f")],
+               ["CV accuracy (SD)", num(np.std(cv_scores), ".4f")],
+               ["Explained variance ratio", num(sum(lda.explained_variance_ratio_), ".4f")]]),
     ]
     cm_headers = [str(c) for c in classes]
     cm_rows = [[cm_headers[i]] + list(cm[i]) for i in range(n_classes)]
@@ -987,14 +998,14 @@ def bootstrap_ci(df, dataset_id, variables, estimator: str = "mean",
              subresult="Each resample draws n observations with replacement from the original sample."),
         step(3, "Point estimates and bootstrap standard errors", table={
             "columns": ["Variable", estimator.title(), "SE (bootstrap)"],
-            "data": [[col, f"{v[0]:.4f}", f"{v[1]:.4f}"] for col, v in results.items()],
+            "data": [[col, num(v[0], ".4f"), num(v[1], ".4f")] for col, v in results.items()],
         }),
         step(4, "Percentile confidence interval",
              rf"\left[\hat{{\theta}}^{{*}}_{{(\alpha/2)}}, \hat{{\theta}}^{{*}}_{{(1-\alpha/2)}}\right]"
              rf" = \left[\hat{{\theta}}^{{*}}_{{({alpha / 2:.3f})}}, \hat{{\theta}}^{{*}}_{{({1 - alpha / 2:.3f})}}\right]"),
         step(5, "Bootstrap intervals", table={
             "columns": ["Variable", "CI lower", "CI upper", "Bias"],
-            "data": [[col, f"{v[2]:.4f}", f"{v[3]:.4f}", f"{v[4]:.4f}"] for col, v in results.items()],
+            "data": [[col, num(v[2], ".4f"), num(v[3], ".4f"), num(v[4], ".4f")] for col, v in results.items()],
         }),
         step(6, "Conclusion",
              subresult=f"Computed {(1 - alpha):.0%} bootstrap intervals for "
@@ -1051,8 +1062,8 @@ def parametric_survival(df, dataset_id, time_col, event_col, group=None,
                ["Events", f"{int(E.sum())}"],
                ["Median survival", f"{med:.4f}" if np.isfinite(med) else "Not reached"],
                ["Mean survival", f"{mean:.4f}" if mean and np.isfinite(mean) else "—"],
-               ["AIC", f"{fitter.AIC_:.2f}"],
-               ["Log-likelihood", f"{fitter.log_likelihood_:.2f}"]]),
+               ["AIC", num(fitter.AIC_, ".2f")],
+               ["Log-likelihood", num(fitter.log_likelihood_, ".2f")]]),
     ]
 
     if group and group in df.columns:
@@ -1088,7 +1099,7 @@ def parametric_survival(df, dataset_id, time_col, event_col, group=None,
         blocks.append(figure("Survival function", fig))
 
     try:
-        param_items = [[str(k), f"{float(v):.4f}"] for k, v in fitter.params_.items()]
+        param_items = [[str(k), num(float(v), ".4f")] for k, v in fitter.params_.items()]
     except Exception:
         param_items = [["-", "-"]]
     steps = [

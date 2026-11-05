@@ -109,7 +109,7 @@ def test_text_outcome_r_matches_python_and_names_the_event():
     py = logistic_regression(TEXT, "d", "response", "age")
     r = TEST_REGISTRY["logistic_regression"]["run"](df=TEXT, dataset_id="d", dv="response", predictor="age")
     key = "Coefficient β₁ (age)"
-    assert _metric(r, key) == _metric(py, key)
+    assert _metric(r, key) == pytest.approx(_metric(py, key), rel=1e-8)
     # The event is the second level in sorted order, named in both engines.
     for res in (py, r):
         text = " ".join(b.get("content", "") for b in res["blocks"])

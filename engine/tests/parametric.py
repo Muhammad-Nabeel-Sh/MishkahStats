@@ -13,7 +13,20 @@ import plotly.express as px
 import plotly.graph_objects as go
 from scipy import stats as sps
 
-from results import anova_table, figure, format_p_value, group_color, info, result, step, success, table, warning
+from results import (
+    anova_table,
+    ci,
+    figure,
+    format_p_value,
+    group_color,
+    info,
+    num,
+    result,
+    step,
+    success,
+    table,
+    warning,
+)
 
 
 def _ttest_stats(g1: np.ndarray, g2: np.ndarray, alpha: float, tails: str) -> dict:
@@ -296,9 +309,9 @@ def one_sample_ttest(
             [{"name": "Statistic", "type": "str"}, {"name": "Value", "type": "str"}],
             [
                 ["n", f"{n}"],
-                ["Mean", f"{m:.4f}"],
-                ["SD", f"{sd:.4f}"],
-                ["SE Mean", f"{se:.4f}"],
+                ["Mean", num(m, ".4f")],
+                ["SD", num(sd, ".4f")],
+                ["SE Mean", num(se, ".4f")],
                 ["Test value (μ₀)", f"{mu:g}"],
             ],
         ),
@@ -306,13 +319,13 @@ def one_sample_ttest(
             "One-Sample t-Test",
             [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
             [
-                ["t", f"{t:.4f}"],
+                ["t", num(t, ".4f")],
                 ["df", f"{n - 1}"],
                 ["p-value", format_p_value(p)],
-                ["Mean difference", f"{m - mu:.4f}"],
-                [f"{int((1 - alpha) * 100)}% CI lower", f"{ci[0]:.4f}"],
-                [f"{int((1 - alpha) * 100)}% CI upper", f"{ci[1]:.4f}"],
-                ["Cohen's d", f"{d:.3f}"],
+                ["Mean difference", num(m - mu, ".4f")],
+                [f"{int((1 - alpha) * 100)}% CI lower", num(ci[0], ".4f")],
+                [f"{int((1 - alpha) * 100)}% CI upper", num(ci[1], ".4f")],
+                ["Cohen's d", num(d, ".3f")],
             ],
         ),
     ]
@@ -393,16 +406,16 @@ def paired_ttest(df, dataset_id, dv1, dv2, alpha: float = 0.05, tails: str = "tw
             "Paired Samples Test",
             [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
             [
-                ["Mean difference", f"{md:.4f}"],
-                ["SD of differences", f"{sd_d:.4f}"],
-                ["SE of differences", f"{se_d:.4f}"],
-                ["t", f"{t:.4f}"],
+                ["Mean difference", num(md, ".4f")],
+                ["SD of differences", num(sd_d, ".4f")],
+                ["SE of differences", num(se_d, ".4f")],
+                ["t", num(t, ".4f")],
                 ["df", f"{n - 1}"],
                 ["p-value", format_p_value(p)],
-                [f"{int((1 - alpha) * 100)}% CI lower", f"{ci[0]:.4f}"],
-                [f"{int((1 - alpha) * 100)}% CI upper", f"{ci[1]:.4f}"],
-                ["Correlation (r)", f"{r:.3f}"],
-                ["Cohen's d (paired)", f"{d:.3f}"],
+                [f"{int((1 - alpha) * 100)}% CI lower", num(ci[0], ".4f")],
+                [f"{int((1 - alpha) * 100)}% CI upper", num(ci[1], ".4f")],
+                ["Correlation (r)", num(r, ".3f")],
+                ["Cohen's d (paired)", num(d, ".3f")],
             ],
         ),
     ]
@@ -633,12 +646,12 @@ def welch_ttest(
         (sd1**2 / n1) ** 2 / (n1 - 1) + (sd2**2 / n2) ** 2 / (n2 - 1))
     diff = m1 - m2
     if tails == "greater":
-        ci = (diff - sps.t.ppf(1 - alpha, df_w) * se_w, np.inf)
+        diff_ci = (diff - sps.t.ppf(1 - alpha, df_w) * se_w, np.inf)
     elif tails == "less":
-        ci = (-np.inf, diff + sps.t.ppf(1 - alpha, df_w) * se_w)
+        diff_ci = (-np.inf, diff + sps.t.ppf(1 - alpha, df_w) * se_w)
     else:
         crit = sps.t.ppf(1 - alpha / 2, df_w)
-        ci = (diff - crit * se_w, diff + crit * se_w)
+        diff_ci = (diff - crit * se_w, diff + crit * se_w)
     pooled_sd = np.sqrt(((n1 - 1) * sd1**2 + (n2 - 1) * sd2**2) / (n1 + n2 - 2))
     d = diff / pooled_sd if pooled_sd > 0 else np.nan
     d_lo, d_hi = _cohens_d_ci(d, n1, n2, conf_level=1 - alpha)
@@ -656,15 +669,15 @@ def welch_ttest(
             "Welch's t-Test",
             [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
             [
-                ["Mean difference", f"{diff:.4f}"],
+                ["Mean difference", num(diff, ".4f")],
                 [f"{int((1 - alpha) * 100)}% CI of difference",
-                 f"[{ci[0]:.4f}, {ci[1]:.4f}]"],
-                ["t-statistic", f"{t:.4f}"],
-                ["Welch df", f"{df_w:.2f}"],
+                 ci(diff_ci[0], diff_ci[1], ".4f")],
+                ["t-statistic", num(t, ".4f")],
+                ["Welch df", num(df_w, ".2f")],
                 ["p-value", format_p_value(p)],
                 ["Cohen's d [CI]",
                  f"{d:.3f} [{d_lo:.3f}, {d_hi:.3f}]"],
-                ["Hedges' g (unbiased)", f"{g:.3f}"],
+                ["Hedges' g (unbiased)", num(g, ".3f")],
                 ["Interpretation", _interpret_cohens_d(d)],
             ],
             footnote="Welch's t-test does not assume equal variances; df uses the Welch-Satterthwaite approximation.",
@@ -765,7 +778,7 @@ def f_test_variances(
             "F-Test for Two Variances",
             [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
             [
-                ["F-statistic (larger/smaller)", f"{f_stat:.4f}"],
+                ["F-statistic (larger/smaller)", num(f_stat, ".4f")],
                 ["df1", f"{df1}"],
                 ["df2", f"{df2}"],
                 ["p-value", format_p_value(p_f)],
@@ -849,9 +862,9 @@ def welch_anova(df: pd.DataFrame, dataset_id: str, dv: str, group: str,
             "Welch's ANOVA",
             [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
             [
-                ["F (Welch)", f"{f_welch:.4f}"],
+                ["F (Welch)", num(f_welch, ".4f")],
                 ["df1", f"{df1}"],
-                ["df2", f"{df2:.2f}"],
+                ["df2", num(df2, ".2f")],
                 ["p-value", format_p_value(p_w)],
             ],
             footnote="Welch's ANOVA does not assume equal variances across groups (Welch, 1951).",
@@ -937,9 +950,9 @@ def two_way_anova(df: pd.DataFrame, dataset_id: str, dv: str, factor_a: str,
     def _row(effect, ss):
         df_e = anova.loc[effect, "df"]
         pe = ss / (ss + resid["sum_sq"]) if (ss + resid["sum_sq"]) > 0 else np.nan
-        num = ss - df_e * ms_resid
+        numer = ss - df_e * ms_resid
         den = ss + (n_total - df_e) * ms_resid
-        po = max(0.0, num / den) if den > 0 else np.nan
+        po = max(0.0, numer / den) if den > 0 else np.nan
         return [anova.loc[effect, "F"], df_e, anova.loc[effect, "PR(>F)"], pe, po]
 
     ra = _row("C(A)", anova.loc["C(A)", "sum_sq"])
@@ -992,9 +1005,9 @@ def two_way_anova(df: pd.DataFrame, dataset_id: str, dv: str, factor_a: str,
         step(3, "Effect tests", table={
             "columns": ["Effect", "F", "df", "p-value"],
             "data": [
-                [factor_a, f"{ra[0]:.4f}", f"{ra[1]:.0f}", f"{ra[2]:.6f}"],
-                [factor_b, f"{rb[0]:.4f}", f"{rb[1]:.0f}", f"{rb[2]:.6f}"],
-                [f"{factor_a} × {factor_b}", f"{rab[0]:.4f}", f"{rab[1]:.0f}", f"{rab[2]:.6f}"],
+                [factor_a, num(ra[0], ".4f"), num(ra[1], ".0f"), num(ra[2], ".6f")],
+                [factor_b, num(rb[0], ".4f"), num(rb[1], ".0f"), num(rb[2], ".6f")],
+                [f"{factor_a} × {factor_b}", num(rab[0], ".4f"), num(rab[1], ".0f"), num(rab[2], ".6f")],
             ],
         }),
     ]
@@ -1040,9 +1053,9 @@ def one_sample_z_test(df, dataset_id, dv, mu: float = 0.0, sigma: float = 1.0,
             [{"name": "Statistic", "type": "str"}, {"name": "Value", "type": "str"}],
             [
                 ["n", f"{n}"],
-                ["Sample mean", f"{m:.4f}"],
-                ["Sample SD", f"{sd:.4f}"],
-                ["Known σ", f"{sigma:.4f}"],
+                ["Sample mean", num(m, ".4f")],
+                ["Sample SD", num(sd, ".4f")],
+                ["Known σ", num(sigma, ".4f")],
                 ["Population mean (μ₀)", f"{mu:g}"],
             ],
         ),
@@ -1050,12 +1063,12 @@ def one_sample_z_test(df, dataset_id, dv, mu: float = 0.0, sigma: float = 1.0,
             "One-Sample z-Test",
             [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
             [
-                ["Mean difference", f"{m - mu:.4f}"],
-                ["SE (σ/√n)", f"{se:.4f}"],
-                ["z-statistic", f"{z:.4f}"],
+                ["Mean difference", num(m - mu, ".4f")],
+                ["SE (σ/√n)", num(se, ".4f")],
+                ["z-statistic", num(z, ".4f")],
                 ["p-value", format_p_value(p)],
-                [f"{int((1 - alpha) * 100)}% CI lower", f"{ci[0]:.4f}"],
-                [f"{int((1 - alpha) * 100)}% CI upper", f"{ci[1]:.4f}"],
+                [f"{int((1 - alpha) * 100)}% CI lower", num(ci[0], ".4f")],
+                [f"{int((1 - alpha) * 100)}% CI upper", num(ci[1], ".4f")],
             ],
             footnote="The z-test assumes the population standard deviation σ is known.",
         ),
@@ -1149,12 +1162,12 @@ def ancova(df, dataset_id, dv, group, covariate, alpha: float = 0.05, **_):
             "ANCOVA",
             [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
             [
-                ["F (group)", f"{f_group:.4f}"],
+                ["F (group)", num(f_group, ".4f")],
                 ["df group", f"{df_group}"],
                 ["df residual", f"{int(resid['df'])}"],
                 ["p-value", format_p_value(p_group)],
-                [f"Covariate β ({covariate})", f"{beta_cov:.4f}"],
-                ["Partial η² (group)", f"{partial_eta:.4f}"],
+                [f"Covariate β ({covariate})", num(beta_cov, ".4f")],
+                ["Partial η² (group)", num(partial_eta, ".4f")],
             ],
             footnote="Type II sums of squares; group effect adjusted for the covariate.",
         ),
@@ -1251,10 +1264,10 @@ def repeated_measures_anova(df, dataset_id, variables, alpha: float = 0.05, **_)
             "Repeated Measures ANOVA",
             [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
             [
-                ["F", f"{f_rm:.4f}"],
+                ["F", num(f_rm, ".4f")],
                 ["df", f"{df_num}, {df_den}"],
                 ["p-value", format_p_value(p_rm)],
-                ["Partial η²", f"{partial_eta:.4f}"],
+                ["Partial η²", num(partial_eta, ".4f")],
             ],
             footnote=f"n = {n} subjects × {k} conditions. Univariate approach; no Greenhouse-Geisser correction is applied.",
         ),
@@ -1445,12 +1458,12 @@ def mixed_anova(df, dataset_id, dv, between, within_vars, alpha: float = 0.05, *
         step(6, "Effect tests", table={
             "columns": ["Source", "F", "df", "p-value"],
             "data": [
-                [f"{between} (between)", f"{f_between:.4f}", f"{n_groups - 1}",
-                 f"{p_between:.6f}"],
-                [f"{', '.join(within_vars)} (within)", f"{f_within:.4f}", f"{k - 1}",
-                 f"{p_within:.6f}"],
-                ["Interaction", f"{f_interaction:.4f}",
-                 f"{(n_groups - 1) * (k - 1)}", f"{p_interaction:.6f}"],
+                [f"{between} (between)", num(f_between, ".4f"), f"{n_groups - 1}",
+                 num(p_between, ".6f")],
+                [f"{', '.join(within_vars)} (within)", num(f_within, ".4f"), f"{k - 1}",
+                 num(p_within, ".6f")],
+                ["Interaction", num(f_interaction, ".4f"),
+                 f"{(n_groups - 1) * (k - 1)}", num(p_interaction, ".6f")],
             ],
         }),
     ]
@@ -1657,15 +1670,15 @@ def tost_equivalence(df, dataset_id, dv, group, group1=None, group2=None,
             "TOST Equivalence Test",
             [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
             [
-                ["Mean difference", f"{diff:.4f}"],
-                ["SE of difference", f"{se:.4f}"],
+                ["Mean difference", num(diff, ".4f")],
+                ["SE of difference", num(se, ".4f")],
                 ["Equivalence bound (±Δ)", f"{delta:g}"],
-                ["t lower", f"{t_lower:.4f}"],
-                ["p lower", f"{p_lower:.4f}"],
-                ["t upper", f"{t_upper:.4f}"],
-                ["p upper", f"{p_upper:.4f}"],
+                ["t lower", num(t_lower, ".4f")],
+                ["p lower", num(p_lower, ".4f")],
+                ["t upper", num(t_upper, ".4f")],
+                ["p upper", num(p_upper, ".4f")],
                 ["TOST p-value", format_p_value(p_tost)],
-                ["90% CI", f"[{ci_low:.4f}, {ci_high:.4f}]"],
+                ["90% CI", ci(ci_low, ci_high, ".4f")],
                 ["Reference t-test p", format_p_value(p_ref)],
             ],
             footnote="TOST: equivalence concluded when the 90% CI falls entirely within [−Δ, Δ] (TOST p < 0.05).",
@@ -1759,9 +1772,9 @@ def yuen_ttest(df, dataset_id, dv, group, group1=None, group2=None,
     d2 = (n2 - 1) * sw2_sq / (h2 * (h2 - 1))
     se = np.sqrt(d1 + d2)
     t_yuen = (tx - ty) / se if se > 0 else 0.0
-    num = (d1 + d2) ** 2
+    numer = (d1 + d2) ** 2
     den = d1**2 / (h1 - 1) + d2**2 / (h2 - 1)
-    df_y = num / den if den > 0 else 1.0
+    df_y = numer / den if den > 0 else 1.0
     p_y = 2 * (1 - sps.t.cdf(abs(t_yuen), df_y)) if df_y > 0 else 1.0
 
     blocks = [
@@ -1776,11 +1789,11 @@ def yuen_ttest(df, dataset_id, dv, group, group1=None, group2=None,
             "Yuen's Trimmed t-Test",
             [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
             [
-                ["t (Yuen)", f"{t_yuen:.4f}"],
-                ["df", f"{df_y:.2f}"],
+                ["t (Yuen)", num(t_yuen, ".4f")],
+                ["df", num(df_y, ".2f")],
                 ["p-value", format_p_value(p_y)],
-                ["Trim proportion (per tail)", f"{trim:.0%}"],
-                ["Difference of trimmed means", f"{tx - ty:.4f}"],
+                ["Trim proportion (per tail)", num(trim, ".0%")],
+                ["Difference of trimmed means", num(tx - ty, ".4f")],
             ],
             footnote="Winsorized variance with Welch-type df. Robust to outliers in the trimmed tails.",
         ),
@@ -1877,8 +1890,8 @@ def hotelling_t2(df, dataset_id, variables, group, group1=None, group2=None,
             "Hotelling's T-Squared",
             [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
             [
-                ["T²", f"{T2:.4f}"],
-                ["F-approx", f"{f_stat:.4f}"],
+                ["T²", num(T2, ".4f")],
+                ["F-approx", num(f_stat, ".4f")],
                 ["df", f"{p}, {n1 + n2 - p - 1}"],
                 ["p-value", format_p_value(p_val)],
             ],
@@ -1971,10 +1984,10 @@ def prediction_interval(df, dataset_id, dv, predictor, alpha: float = 0.05, **_)
               [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
               [
                   ["n", f"{n}"],
-                  ["R²", f"{r2:.4f}"],
-                  ["RMSE", f"{np.sqrt(mse):.4f}"],
-                  ["Mean PI width", f"{np.mean(pi_high - pi_low):.4f}"],
-                  ["Confidence level", f"{(1 - alpha):.0%}"],
+                  ["R²", num(r2, ".4f")],
+                  ["RMSE", num(np.sqrt(mse), ".4f")],
+                  ["Mean PI width", num(np.mean(pi_high - pi_low), ".4f")],
+                  ["Confidence level", num((1 - alpha), ".0%")],
               ]),
         table("Prediction Intervals (first 20 rows)",
               [{"name": "Row", "type": "int"},
@@ -2075,12 +2088,12 @@ def non_inferiority(df, dataset_id, dv, group, group1=None, group2=None,
             "Non-Inferiority Test",
             [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
             [
-                ["Mean difference", f"{diff:.4f}"],
-                ["SE of difference", f"{se:.4f}"],
+                ["Mean difference", num(diff, ".4f")],
+                ["SE of difference", num(se, ".4f")],
                 ["Non-inferiority margin (−δ)", f"{-margin:g}"],
-                ["t-statistic", f"{t_stat:.4f}"],
+                ["t-statistic", num(t_stat, ".4f")],
                 ["p-value", format_p_value(p_ni)],
-                ["One-sided (1−α) CI", f"[{ci_low:.4f}, {ci_high:.4f}]"],
+                ["One-sided (1−α) CI", ci(ci_low, ci_high, ".4f")],
                 ["Conclude non-inferiority?", "Yes" if is_ni else "No"],
                 ["Reference t-test p", format_p_value(p_ref)],
             ],

@@ -77,10 +77,9 @@ def test_mcnemar_exact_matches_binom():
     res = mcnemar_exact_test(df, "ds", "before", "after")
     assert res["blocks"]
     expected = sps.binomtest(10, 12, 0.5).pvalue
-    from results import format_p_value
 
     cells = _cells(res, "Exact McNemar")
-    assert cells["Exact p-value (binomial)"][0] == format_p_value(expected)
+    assert np.isclose(cells["Exact p-value (binomial)"][0], expected)
 
 
 def test_ffh_enumerates_and_runs():
@@ -98,11 +97,10 @@ def test_ffh_enumerates_and_runs():
     res = fisher_freeman_halton(df, "ds", "row", "col")
     assert res["blocks"]
     cells = _cells(res, "Fisher–Freeman–Halton")
-    assert cells["Min expected count"][0] == "2.00"
+    assert cells["Min expected count"][0] == 2.0
     expected = sps.fisher_exact(np.array(table)).pvalue
-    from results import format_p_value
 
-    assert cells["Exact p-value"][0] == format_p_value(expected)
+    assert np.isclose(cells["Exact p-value"][0], expected)
 
 
 def test_exact_tests_registered():

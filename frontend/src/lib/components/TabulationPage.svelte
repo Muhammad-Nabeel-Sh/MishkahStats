@@ -1,8 +1,8 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { activeDatasetId, currentPage, runs, addReportSection } from "../stores";
+  import { activeDatasetId, currentPage, runs, addReportSection, numberStyle } from "../stores";
   import { analyze, getDatasets, getVariables, runExplorer } from "../api";
-  import { tableToSection } from "../tableUtils";
+  import { cellFormat, formatCell, tableToCsv, tableToSection, tableToTsv } from "../tableUtils";
   import type {
     Block,
     Column,
@@ -779,19 +779,6 @@
 
   // ── block rendering ────────────────────────────────────────────────
 
-  function fmtCell(value: unknown, col: Column): string {
-    if (typeof value === "string") return value;
-    if (typeof value === "number" && Number.isFinite(value)) {
-      if (col.type === "int") return String(Math.round(value));
-      const fmt = col.format ?? ".3f";
-      const m = fmt.match(/\.(\d+)f/);
-      if (m) return value.toFixed(parseInt(m[1], 10));
-      return String(value);
-    }
-    if (value == null) return "";
-    return String(value);
-  }
-
   function calloutSec(type: string): string {
     switch (type) {
       case "success":
@@ -810,28 +797,11 @@
   }
 
   async function copyTsv(b: Extract<Block, { type: "table" }>) {
-    const lines = [b.columns.map((c) => c.name).join("\t")];
-    for (const row of b.data) {
-      lines.push(row.map((cell, i) => fmtCell(cell, b.columns[i])).join("\t"));
-    }
-    await navigator.clipboard.writeText(lines.join("\n"));
+    await navigator.clipboard.writeText(tableToTsv(b, $numberStyle));
   }
 
   async function copyCsv(b: Extract<Block, { type: "table" }>) {
-    const esc = (s: string) =>
-      s.includes(",") || s.includes('"') ? `"${s.replaceAll('"', '""')}"` : s;
-    const lines = [
-      b.columns
-        .map((c) => c.name)
-        .map(esc)
-        .join(","),
-    ];
-    for (const row of b.data) {
-      lines.push(
-        row.map((cell, i) => esc(fmtCell(cell, b.columns[i]))).join(","),
-      );
-    }
-    await navigator.clipboard.writeText(lines.join("\n"));
+    await navigator.clipboard.writeText(tableToCsv(b));
   }
 
   const copyOpen = $state<Record<string, boolean>>({});
@@ -1801,12 +1771,12 @@
                     </tr>
                   </thead>
                   <tbody>
-                    {#each b.data as row}
+                    {#each b.data as row, ri}
                       <tr>
                         {#each row as cell, ci (ci)}
                           <td
                             ><InlineText
-                              text={fmtCell(cell, b.columns[ci])}
+                              text={formatCell(cell, b.columns[ci], cellFormat(b, ri, ci), $numberStyle)}
                             /></td
                           >
                         {/each}

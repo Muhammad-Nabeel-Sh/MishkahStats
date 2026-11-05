@@ -69,6 +69,173 @@ class RComputationError(RuntimeError):
         self.errors = errors or [message]
 
 
+# ── dataset columns sent to R ───────────────────────────────────────────────
+# Columns reach R in params["data"]. Small ones travel as JSON lists. Columns
+# of BINARY_MIN_ROWS rows or more travel as raw binary blocks in a temporary
+# file that dispatch.R reads with readBin(): 8-byte doubles for numeric
+# columns, 4-byte level codes plus the level list for text columns. R then
+# gets ready-made vectors instead of parsing millions of JSON values one by
+# one (a 1M-row t-test went from 73 s to a few seconds). The values R sees
+# are identical either way; column types whose JSON form is subtle (logical,
+# mixed objects, dates) always use JSON.
+BINARY_MIN_ROWS = 2000
+
+
+def _jsonable(value: Any) -> Any:
+    """Convert pandas/numpy scalars to JSON-safe Python values (NaN -> None)."""
+    import pandas as pd
+
+    if value is None:
+        return None
+    try:
+        if pd.isna(value):
+            return None
+    except (TypeError, ValueError):
+        pass
+    if hasattr(value, "item"):
+        try:
+            return value.item()
+        except (ValueError, AttributeError):
+            pass
+    if isinstance(value, (str, int, float, bool)):
+        return value
+    return str(value)
+
+
+class RColumn:
+    """A dataset column bound for R (see the comment above)."""
+
+    __slots__ = ("name", "series")
+
+    def __init__(self, name: str, series):
+        self.name = name
+        self.series = series
+
+    def __len__(self) -> int:
+        return len(self.series)
+
+    def tolist(self) -> list[Any]:
+        """The JSON form: one JSON-safe value per row (missing -> None)."""
+        return [_jsonable(v) for v in self.series.tolist()]
+
+
+def _json_default(obj: Any) -> Any:
+    if isinstance(obj, RColumn):
+        return obj.tolist()
+    raise TypeError(f"Object of type {type(obj).__name__} is not JSON serializable")
+
+
+def _binary_block(series) -> tuple[str, bytes, list[str] | None] | None:
+    """Encode a column as (kind, bytes, levels), or None to keep it as JSON."""
+    import numpy as np
+    import pandas as pd
+
+    dtype = series.dtype
+    if pd.api.types.is_bool_dtype(dtype) or pd.api.types.is_complex_dtype(dtype):
+        return None
+    if pd.api.types.is_numeric_dtype(dtype):
+        values = series.to_numpy(dtype="<f8", na_value=np.nan)
+        return "f64", values.tobytes(), None
+    if isinstance(dtype, pd.CategoricalDtype):
+        if not all(isinstance(c, str) for c in dtype.categories):
+            return None
+        codes = series.cat.codes.to_numpy(dtype="<i4")  # -1 = missing
+        return "codes", codes.tobytes(), [str(c) for c in dtype.categories]
+    if pd.api.types.is_object_dtype(dtype) or pd.api.types.is_string_dtype(dtype):
+        if pd.api.types.infer_dtype(series, skipna=True) != "string":
+            return None  # mixed or non-text objects: JSON keeps their exact form
+        codes, uniques = pd.factorize(series, use_na_sentinel=True)
+        return "codes", codes.astype("<i4").tobytes(), [str(u) for u in uniques]
+    return None
+
+
+def _pack_columns(params: Any) -> tuple[Any, str | None]:
+    """Move large columns of params["data"] into a binary file for R.
+
+    Returns the params to send and the file to delete after the request.
+    """
+    data = params.get("data") if isinstance(params, dict) else None
+    if not isinstance(data, dict) or not any(isinstance(v, RColumn) for v in data.values()):
+        return params, None
+    out: dict[str, Any] = {}
+    blocks: list[dict[str, Any]] = []
+    columns: list[dict[str, Any]] = []
+    by_name: dict[str, int] = {}  # a column sent under several keys is written once
+    handle, path = None, None
+    try:
+        for key, value in data.items():
+            if not isinstance(value, RColumn):
+                out[key] = value
+                continue
+            index = by_name.get(value.name)
+            if index is None and len(value) >= BINARY_MIN_ROWS:
+                encoded = _binary_block(value.series)
+                if encoded is not None:
+                    kind, raw, levels = encoded
+                    if handle is None:
+                        tmp_dir = os.environ.get("STATISTICS_TMP") or tempfile.gettempdir()
+                        fd, path = tempfile.mkstemp(prefix="sd-columns-", suffix=".bin", dir=tmp_dir)
+                        handle = os.fdopen(fd, "wb")
+                    block = {"kind": kind, "offset": handle.tell(), "length": len(value)}
+                    if levels is not None:
+                        block["levels"] = levels
+                    handle.write(raw)
+                    blocks.append(block)
+                    index = by_name[value.name] = len(blocks) - 1
+            if index is None:
+                out[key] = value.tolist()
+            else:
+                columns.append({"key": key, "block": index})
+    except BaseException:
+        if handle is not None:
+            handle.close()
+            os.unlink(path)
+        raise
+    if handle is None:
+        return {**params, "data": out}, None
+    handle.close()
+    packed = {**params, "data": out, "data_binary": {
+        "path": path, "blocks": blocks, "columns": columns, "order": list(data),
+    }}
+    return packed, path
+
+
+def _unpack_result_vectors(envelope: dict[str, Any]) -> dict[str, Any]:
+    """Restore large numeric result vectors R sent as binary blocks.
+
+    dispatch.R's .pack_large_vectors replaces each with
+    ``{"__sd_binary__": {"offset", "length"}}`` and names the file in
+    ``binary_path``. Missing values come back as None, as from JSON.
+    """
+    path = envelope.pop("binary_path", None) if isinstance(envelope, dict) else None
+    if not path:
+        return envelope
+    try:
+        with open(path, "rb") as fh:
+            raw = fh.read()
+    finally:
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
+    import numpy as np
+
+    def walk(obj: Any) -> Any:
+        if isinstance(obj, dict):
+            spec = obj.get("__sd_binary__") if len(obj) == 1 else None
+            if isinstance(spec, dict):
+                values = np.frombuffer(raw, dtype="<f8", count=int(spec["length"]),
+                                       offset=int(spec["offset"])).tolist()
+                return [None if v != v else v for v in values]  # NaN / NA -> None
+            return {k: walk(v) for k, v in obj.items()}
+        if isinstance(obj, list):
+            return [walk(v) for v in obj]
+        return obj
+
+    envelope["result"] = walk(envelope.get("result"))
+    return envelope
+
+
 def _platform_key() -> str:
     system = platform.system().lower()
     machine = platform.machine().lower()
@@ -161,7 +328,7 @@ def spawn_r(action: str, params: dict[str, Any] | None = None):
     rscript = find_rscript()
     if not DISPATCH.exists():
         raise RNotAvailable(f"R dispatcher missing: {DISPATCH}")
-    payload = json.dumps({"action": action, "params": params or {}})
+    payload = json.dumps({"action": action, "params": params or {}}, default=_json_default)
     env = _r_env()
     env.setdefault("TMPDIR", os.environ.get("STATISTICS_TMP") or tempfile.gettempdir())
     try:
@@ -279,7 +446,8 @@ class _RWorker:
         return self.proc.poll() is None
 
     def request(self, action: str, params: dict[str, Any], timeout: float) -> dict[str, Any]:
-        line = json.dumps({"action": action, "params": params}, separators=(",", ":"))
+        line = json.dumps({"action": action, "params": params}, separators=(",", ":"),
+                          default=_json_default)
         try:
             self.proc.stdin.write(line + "\n")
             self.proc.stdin.flush()
@@ -466,17 +634,25 @@ def _run_raw(
     timeout: float = DEFAULT_TIMEOUT,
 ) -> dict[str, Any]:
     global _POOL_FAILED
-    pool = _get_pool()
-    envelope = None
-    if pool is not None:
-        try:
-            envelope = pool.run(action, params, timeout)
-        except RNotAvailable:
-            # Workers cannot start here; use one-shot processes from now on.
-            _POOL_FAILED = True
-    if envelope is None:
-        envelope = _run_once(action, params, timeout)
-    return _check_envelope(envelope, action)
+    params, column_file = _pack_columns(params)
+    try:
+        pool = _get_pool()
+        envelope = None
+        if pool is not None:
+            try:
+                envelope = pool.run(action, params, timeout)
+            except RNotAvailable:
+                # Workers cannot start here; use one-shot processes from now on.
+                _POOL_FAILED = True
+        if envelope is None:
+            envelope = _run_once(action, params, timeout)
+    finally:
+        if column_file:
+            try:
+                os.unlink(column_file)
+            except OSError:
+                pass
+    return _check_envelope(_unpack_result_vectors(envelope), action)
 
 
 def run_r(
