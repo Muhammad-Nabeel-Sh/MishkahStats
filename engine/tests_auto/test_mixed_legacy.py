@@ -166,7 +166,8 @@ def test_every_analysis_that_shares_the_helpers_refuses_the_term(action, tmp_pat
 def test_random_terms_can_only_name_the_selected_columns(term):
     res = _lmm(_longitudinal().assign(secret=1.0), fixed=["t"], random=[], re_terms=term)
     assert res["title"] == "Error"
-    assert "selected column" in res["blocks"][0]["content"]
+    # "selected column" before the bar, "selected grouping variable" after it.
+    assert "is not a selected" in res["blocks"][0]["content"]
 
 
 def _fixed_estimates(res):

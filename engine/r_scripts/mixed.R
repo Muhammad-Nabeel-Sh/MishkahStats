@@ -67,18 +67,6 @@
   invisible()
 }
 
-.mixed_re_rhs <- function(e, cols) {
-  if (is.symbol(e)) return(.mixed_re_column(e, cols))
-  if (is.call(e) && is.symbol(e[[1L]]) && is.null(names(e))) {
-    fn <- as.character(e[[1L]])
-    if ((fn %in% c("/", ":") && length(e) == 3L) || (fn == "(" && length(e) == 2L)) {
-      for (a in as.list(e)[-1L]) .mixed_re_rhs(a, cols)
-      return(invisible())
-    }
-  }
-  stop("after | in a random term, use grouping columns only, such as school/class", call. = FALSE)
-}
-
 .mixed_re_check <- function(e, cols, structures) {
   if (is.call(e) && is.symbol(e[[1L]]) && is.null(names(e))) {
     fn <- as.character(e[[1L]])
@@ -90,7 +78,7 @@
     if (fn == "(" && length(e) == 2L) return(.mixed_re_check(e[[2L]], cols, structures))
     if (fn %in% c("|", "||") && length(e) == 3L) {
       .mixed_re_lhs(e[[2L]], cols)
-      .mixed_re_rhs(e[[3L]], cols)
+      .mm_check_rhs(e[[3L]], cols)  # from mixed_model.R; the left side differs, as it allows functions
       return(invisible())
     }
     # glmmTMB covariance structures wrap one bar: ar1(0 + time | subject).
