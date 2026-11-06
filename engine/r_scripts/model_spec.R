@@ -128,7 +128,7 @@
 
 # params -> list(d, y, map, factors, covariates, labels, blocks, intercept,
 #                contrasts, sum_contrasts, kept, n_total, n_excluded, w)
-.ms_build <- function(params, response_fn = NULL) {
+.ms_build <- function(params, response_fn = NULL, group_roles = "groups", extra_columns = NULL) {
   y_name <- .role_names(params, "dv")
   if (!length(y_name)) stop("select a response variable", call. = FALSE)
   factors <- .role_names(params, "factors")
@@ -144,7 +144,8 @@
   if (y_name %in% c(factors, covariates)) {
     stop(sprintf("the response '%s' cannot also be a predictor", y_name), call. = FALSE)
   }
-  groups <- .role_names(params, "groups")  # mixed models: clusters for random effects
+  # Clusters for random effects, strata: categorical, but not fixed effects.
+  groups <- unique(unlist(lapply(group_roles, function(r) .role_names(params, r))))
   overlap <- intersect(groups, c(factors, covariates, y_name))
   if (length(overlap)) {
     stop(sprintf("'%s' is a grouping variable, so it cannot also be a fixed effect or the response. Use it in one role.",
@@ -181,6 +182,9 @@
     if (any(e <= 0, na.rm = TRUE)) stop("exposure must be positive", call. = FALSE)
     d$.e. <- e
   }
+  # Family-specific numeric columns (a survival event indicator) that must be
+  # complete, like the response.
+  if (!is.null(extra_columns)) d <- c(d, extra_columns(params))
   d <- as.data.frame(d, stringsAsFactors = FALSE, check.names = FALSE)
   kept <- stats::complete.cases(d) & vapply(d, function(v) {
     if (is.numeric(v)) is.finite(v) else rep(TRUE, length(v))
