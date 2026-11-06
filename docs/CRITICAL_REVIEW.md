@@ -596,10 +596,21 @@ they're met.
       and save-back. Checked against statsmodels and Dobson's (1990) published
       Poisson example. This found that `glm()`'s default stopping rule leaves slowly
       converging fits about 5 digits short (inverse Gaussian), so the dialog uses a
-      tighter one. *Still to do:* Mixed and Survival dialogs; aggregated
-      (successes/trials) binomial outcomes; custom (user-weighted) contrasts;
-      per-factor coding; golden files from SPSS; checking the older GLM analyses
-      for the same stopping-rule problem.
+      tighter one. **Mixed Models** (`r_mixed_model`) add linear mixed models: random
+      intercepts and slopes, nested and crossed groups, allow-listed random terms,
+      REML or ML, Satterthwaite, Kenward–Roger or asymptotic tests, Type I/II/III from
+      a sum-to-zero fit, variance components with profile intervals, ICC, Nakagawa R²,
+      likelihood-ratio tests of random terms, marginal means, BLUPs, singular-fit
+      warnings and save-back. Balanced designs reproduce mixed ANOVA with exact df,
+      standard errors match the GLS formula, and Bates et al.'s (2015) sleepstudy
+      results are reproduced. *Still to do:* a Survival dialog; generalized mixed
+      models on this specification; repeated-measures covariance structures
+      (AR(1), unstructured); aggregated (successes/trials) binomial outcomes; custom
+      (user-weighted) contrasts; per-factor coding; golden files from SPSS; finishing
+      the stopping-rule fix for the older GLM analyses (branch
+      `fix-glm-stopping-accuracy`, partial and unmerged). **Known problems in the old
+      `r_linear_mixed` analysis:** it ignores the Kenward–Roger choice, computes Type
+      III without sum-to-zero coding, and runs code from typed random terms.
 - [ ] Compatibility mode (SPSS/R/Stata defaults) and convention footnotes (§3.2).
 - [ ] Missing-data policy per analysis, "N excluded" reporting, MI as a dataset
       mode with automatic pooling (§3.3).
