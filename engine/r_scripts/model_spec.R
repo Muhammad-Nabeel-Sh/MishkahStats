@@ -128,7 +128,7 @@
 
 # params -> list(d, y, map, factors, covariates, labels, blocks, intercept,
 #                contrasts, sum_contrasts, kept, n_total, n_excluded, w)
-.ms_build <- function(params) {
+.ms_build <- function(params, response_fn = NULL) {
   y_name <- .role_names(params, "dv")
   if (!length(y_name)) stop("select a response variable", call. = FALSE)
   factors <- .role_names(params, "factors")
@@ -150,6 +150,8 @@
 
   y <- .as_column(params$data[[y_name]])
   if (is.logical(y)) y <- as.numeric(y)
+  # A family may recode its outcome (two categories to 0/1) and validate it.
+  if (!is.null(response_fn)) y <- response_fn(y, y_name)
   if (!is.numeric(y)) stop(sprintf("the response '%s' must be numeric", y_name), call. = FALSE)
   n_total <- length(y)
   d <- list(.y. = y)
@@ -166,6 +168,12 @@
     if (any(w < 0, na.rm = TRUE)) stop("weights cannot be negative", call. = FALSE)
     w[!is.na(w) & w == 0] <- NA_real_
     d$.w. <- w
+  }
+  exposure <- .role_names(params, "exposure")
+  if (length(exposure)) {
+    e <- suppressWarnings(as.numeric(.as_column(params$data[[exposure]])))
+    if (any(e <= 0, na.rm = TRUE)) stop("exposure must be positive", call. = FALSE)
+    d$.e. <- e
   }
   d <- as.data.frame(d, stringsAsFactors = FALSE, check.names = FALSE)
   kept <- stats::complete.cases(d) & vapply(d, function(v) {
@@ -221,16 +229,17 @@
   }, logical(1L))]
 
   list(d = d, y_name = y_name, map = map, factors = factors, covariates = covariates,
-       weight = weight, labels = labels, blocks = blocks, block_text = block_text,
+       weight = weight, exposure = exposure, labels = labels, blocks = blocks, block_text = block_text,
        intercept = !identical(params$intercept, FALSE), contrast = coding,
        contrasts = contrasts, sum_contrasts = sum_contrasts, kept = kept,
        n_total = n_total, n_excluded = n_total - nrow(d), unused = unused)
 }
 
 # A formula for these term labels, sorted by degree as terms() sorts them.
-.ms_formula <- function(labels, intercept, env) {
-  rhs <- paste(labels, collapse = " + ")
-  f <- stats::as.formula(paste0(".y. ~ ", rhs, if (intercept) "" else " - 1"))
+.ms_formula <- function(labels, intercept, env, offset = FALSE) {
+  rhs <- paste(c(if (length(labels)) labels else if (intercept) "1" else "0",
+                 if (offset) "offset(log(.e.))"), collapse = " + ")
+  f <- stats::as.formula(paste0(".y. ~ ", rhs, if (intercept || !length(labels)) "" else " - 1"))
   environment(f) <- env
   f
 }
