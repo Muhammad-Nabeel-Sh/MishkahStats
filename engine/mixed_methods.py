@@ -150,15 +150,48 @@ def _influence_figure(r: dict[str, Any], top: int = 25) -> go.Figure:
     return fig
 
 
-def _type3_table(rows: list[dict[str, Any]]) -> dict[str, Any]:
-    data = [[str(r.get("term")), _fx(r.get("statistic"), 3), _fx(r.get("df"), 0), _fp(r.get("p"))]
-            for r in rows]
-    return table("Type III tests of fixed effects", [
+_DF_METHODS = {"satterthwaite": "Satterthwaite", "kenward-roger": "Kenward-Roger"}
+
+
+def _linear_fixed_table(r: dict[str, Any]) -> dict[str, Any]:
+    """Fixed effects of a linear mixed model: the shared columns, then the df."""
+    stat = "z" if r.get("p_method") == "asymptotic" and not r.get("robust") else "t"
+    rows = r.get("fixed", [])
+    data = [[
+        str(x.get("term")), _fx(x.get("estimate"), 4), _fx(x.get("se"), 4), _fx(x.get("statistic"), 2),
+        _fp(x.get("p")), _fci(x.get("ci_low"), x.get("ci_high"), 4), _fx(x.get("df"), 2),
+    ] for x in rows]
+    return table("Coefficient estimates", [
+        {"name": "Term", "type": "str"},
+        {"name": "Estimate", "type": "float", "format": ".4f"},
+        {"name": "SE", "type": "float", "format": ".4f"},
+        {"name": stat, "type": "float", "format": ".2f"},
+        {"name": "p", "type": "str"},
+        {"name": "95% CI", "type": "str"},
+        {"name": "df", "type": "float", "format": ".2f"},
+    ], data)
+
+
+def _type3_table(rows: list[dict[str, Any]], p_method: Any = None) -> dict[str, Any]:
+    is_f = any(r.get("test") == "F" for r in rows)
+    data = []
+    for r in rows:
+        row = [str(r.get("term")), _fx(r.get("statistic"), 3), _fx(r.get("df"), 0), _fp(r.get("p"))]
+        if is_f:
+            row.append(_fx(r.get("den_df"), 2))
+        data.append(row)
+    columns = [
         {"name": "Effect", "type": "str"},
-        {"name": "Statistic", "type": "float", "format": ".3f"},
+        {"name": "F" if is_f else "Wald χ²", "type": "float", "format": ".3f"},
         {"name": "df", "type": "float", "format": ".0f"},
         {"name": "p", "type": "str"},
-    ], data, footnote="car::Anova(type=3).")
+    ]
+    if is_f:
+        columns.append({"name": "Den df", "type": "float", "format": ".2f"})
+        how = f"F tests with {_DF_METHODS.get(str(p_method), p_method)} denominator df"
+    else:
+        how = "Wald chi-square tests, which ignore uncertainty in the variance components"
+    return table("Type III tests of fixed effects", columns, data, footnote=f"Sum-to-zero coding; {how}.")
 
 
 def assemble(action: str, r: dict[str, Any], params: dict[str, Any]) -> dict[str, Any]:
@@ -170,9 +203,11 @@ def assemble(action: str, r: dict[str, Any], params: dict[str, Any]) -> dict[str
         fixed = _coef_rows(r.get("fixed", []))
         if fixed:
             blocks.append(figure("Fixed effects", _coef_figure(fixed, "Fixed effects")))
-            blocks.append(_coef_table(fixed))
+            blocks.append(_linear_fixed_table(r) if action == "linear_mixed" else _coef_table(fixed))
         if r.get("type3"):
-            blocks.append(_type3_table(r["type3"]))
+            blocks.append(_type3_table(r["type3"], r.get("p_method")))
+        if r.get("type3_error"):
+            blocks.append(warning(f"The Type III tests could not be computed: {r['type3_error']}"))
         if r.get("random"):
             blocks.append(_random_table(r["random"]))
         if r.get("performance"):
@@ -180,10 +215,12 @@ def assemble(action: str, r: dict[str, Any], params: dict[str, Any]) -> dict[str
         notes = [f"{r.get('model_type')} · n = {r.get('n')}"]
         if r.get("re_terms"):
             notes.append("random terms: " + " + ".join(str(t) for t in r["re_terms"]))
-        if action == "linear_mixed" and r.get("p_method"):
-            notes.append(f"{r.get('p_method')} p-values")
         if r.get("robust"):
-            notes.append("cluster-robust SE (CR2)")
+            notes.append("cluster-robust SE (CR2) with Satterthwaite-corrected p-values")
+        elif action == "linear_mixed" and r.get("p_method"):
+            notes.append(f"{r.get('p_method')} p-values")
+        if r.get("robust_unavailable"):
+            notes.append("cluster-robust SE (CR2) could not be computed, so these are model-based")
         if r.get("zero_inflated"):
             notes.append("zero-inflated")
         blocks.append(info(" · ".join(notes) + "."))

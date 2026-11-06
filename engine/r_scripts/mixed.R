@@ -9,6 +9,109 @@
 # Options: re_terms (free-text random-effects terms, e.g. "1 | school/class"),
 # p_method, type3, robust, family, ziformula, cov_struct, contrast, by, spec,
 # trend_var, ...
+#
+# Options may come from a shared project file and column names from a shared
+# dataset. Random terms are parsed and checked against an allow-list before
+# anything is evaluated, other text options must be from a fixed list or the
+# selected columns, and every column reaches a formula through .mixed_bq().
+
+.MIXED_RE_FUNCTIONS <- c("log", "log10", "log2", "log1p", "sqrt", "exp")
+.MIXED_TMB_STRUCTURES <- c("us", "cs", "diag", "ar1", "ou", "toep", "hetar1", "homcs", "homdiag")
+.MIXED_COV_STRUCTS <- c("us", "toep", "toeph", "ar1", "ar1h", "ad", "adh", "cs", "csh")
+.MIXED_CONTRASTS <- c("pairwise", "revpairwise", "tukey", "trt.vs.ctrl", "trt.vs.ctrl1", "trt.vs.ctrlk", "dunnett",
+                      "eff", "del.eff", "poly", "consec", "mean_chg", "identity")
+
+# A column name quoted for a formula. Refused rather than escaped: packages deparse
+# and re-read formulas internally, which could undo an escape.
+.mixed_bq <- function(names) {
+  bad <- grepl("[`\\\\]", names)
+  if (any(bad)) {
+    stop(sprintf("the column name '%s' contains a backtick or backslash, which a model formula cannot use. Rename the column.",
+                 names[bad][[1L]]), call. = FALSE)
+  }
+  sprintf("`%s`", names)
+}
+
+.mixed_re_column <- function(e, cols) {
+  if (!as.character(e) %in% cols) {
+    stop(sprintf("'%s' in a random term is not a selected column", as.character(e)), call. = FALSE)
+  }
+  invisible()
+}
+
+.mixed_re_lhs <- function(e, cols) {
+  if (is.numeric(e)) {
+    if (length(e) == 1L && e %in% c(0, 1)) return(invisible())
+    stop("before | in a random term, the only numbers allowed are 0 and 1", call. = FALSE)
+  }
+  if (is.symbol(e)) return(.mixed_re_column(e, cols))
+  if (!is.call(e) || !is.symbol(e[[1L]]) || !is.null(names(e))) {
+    stop("could not read a random term; write it like 1 + age | subject", call. = FALSE)
+  }
+  fn <- as.character(e[[1L]])
+  nargs <- length(e) - 1L
+  args <- as.list(e)[-1L]
+  if ((fn %in% c("+", "-", ":", "*") && nargs == 2L) || (fn == "(" && nargs == 1L)) {
+    for (a in args) .mixed_re_lhs(a, cols)
+  } else if ((fn == "I" || fn %in% .MIXED_RE_FUNCTIONS) && nargs == 1L) {
+    .nls_check(args[[1L]], cols)
+  } else if (fn == "poly" && nargs == 2L) {
+    k <- args[[2L]]
+    if (!is.symbol(args[[1L]]) || !is.numeric(k) || length(k) != 1L || k != round(k) || k < 1 || k > 10) {
+      stop("in a random term, use poly(column, degree) with a degree from 1 to 10", call. = FALSE)
+    }
+    .mixed_re_column(args[[1L]], cols)
+  } else {
+    stop(sprintf("'%s' is not allowed in a random term", fn), call. = FALSE)
+  }
+  invisible()
+}
+
+.mixed_re_check <- function(e, cols, structures) {
+  if (is.call(e) && is.symbol(e[[1L]]) && is.null(names(e))) {
+    fn <- as.character(e[[1L]])
+    if (fn == "+" && length(e) == 3L) {
+      .mixed_re_check(e[[2L]], cols, structures)
+      .mixed_re_check(e[[3L]], cols, structures)
+      return(invisible())
+    }
+    if (fn == "(" && length(e) == 2L) return(.mixed_re_check(e[[2L]], cols, structures))
+    if (fn %in% c("|", "||") && length(e) == 3L) {
+      .mixed_re_lhs(e[[2L]], cols)
+      .mm_check_rhs(e[[3L]], cols)  # from mixed_model.R; the left side differs, as it allows functions
+      return(invisible())
+    }
+    # glmmTMB covariance structures wrap one bar: ar1(0 + time | subject).
+    if (structures && fn %in% .MIXED_TMB_STRUCTURES && length(e) == 2L) {
+      inner <- e[[2L]]
+      if (is.call(inner) && identical(inner[[1L]], as.name("|")) && length(inner) == 3L) {
+        return(.mixed_re_check(inner, cols, structures))
+      }
+    }
+  }
+  stop("write each random term like 1 | subject or 1 + age | subject", call. = FALSE)
+}
+
+# One checked term as canonical text, or nothing for a line holding only a comment.
+.mixed_re_term <- function(text, cols, structures) {
+  exprs <- tryCatch(parse(text = text, keep.source = FALSE), error = function(e) {
+    stop(sprintf("could not read the random term '%s'. Write it like 1 + age | subject.", text), call. = FALSE)
+  })
+  if (!length(exprs)) return(character(0))
+  if (length(exprs) != 1L) stop(sprintf("give one random term per line, not '%s'", text), call. = FALSE)
+  .mixed_re_check(exprs[[1L]], cols, structures)
+  .mixed_bq(all.vars(exprs[[1L]]))
+  paste(deparse(exprs[[1L]], width.cutoff = 500L), collapse = " ")
+}
+
+# A text option that must name one of the fixed effects.
+.mixed_fixed_choice <- function(value, fixed, what) {
+  value <- as.character(value)
+  if (length(value) != 1L || !value %in% fixed) {
+    stop(sprintf("the %s '%s' is not a selected fixed effect", what, paste(value, collapse = " ")), call. = FALSE)
+  }
+  value
+}
 
 .mixed_y <- function(params) {
   y <- .role_names(params, "y")
@@ -26,12 +129,15 @@
 .mixed_random <- function(params) .role_names(params, "random")
 .mixed_groups <- function(params) .role_names(params, "group")
 
-.mixed_re_terms <- function(params) {
-  raw <- params$re_terms
+# The dataset columns sent to R are the selected ones, so those are the allow-list.
+.mixed_re_terms <- function(params, structures = FALSE) {
+  raw <- params[["re_terms"]]
   if (is.null(raw)) return(character(0))
   s <- paste(unlist(raw, use.names = FALSE), collapse = "\n")
-  terms <- trimws(unlist(strsplit(s, "[;\n]")))
-  terms[nzchar(terms)]
+  terms <- trimws(unlist(strsplit(s, "[;\r\n]")))
+  cols <- names(params$data)
+  unlist(lapply(terms[nzchar(terms)], .mixed_re_term, cols = cols, structures = structures), use.names = FALSE) %||%
+    character(0)
 }
 
 .term_vars <- function(terms) {
@@ -42,18 +148,19 @@
 .mixed_re <- function(random, groups, re_terms) {
   if (length(re_terms)) return(sprintf("(%s)", re_terms))
   if (!length(groups)) stop("a grouping / cluster variable is required")
-  slopes <- if (length(random)) paste(sprintf("`%s`", random), collapse = " + ") else "1"
-  re <- sprintf("(%s | `%s`)", slopes, groups[[1]])
+  slopes <- if (length(random)) paste(.mixed_bq(random), collapse = " + ") else "1"
+  group_terms <- .mixed_bq(groups)
+  re <- sprintf("(%s | %s)", slopes, group_terms[[1]])
   if (length(groups) > 1) {
-    re <- c(re, sprintf("(1 | `%s`)", groups[-1]))
+    re <- c(re, sprintf("(1 | %s)", group_terms[-1]))
   }
   re
 }
 
 .mixed_formula <- function(y, fixed, re) {
-  rhs <- if (length(fixed)) paste(sprintf("`%s`", fixed), collapse = " + ") else "1"
+  rhs <- if (length(fixed)) paste(.mixed_bq(fixed), collapse = " + ") else "1"
   if (length(re)) rhs <- paste(rhs, paste(re, collapse = " + "), sep = " + ")
-  f <- stats::as.formula(sprintf("`%s` ~ %s", y, rhs))
+  f <- stats::as.formula(sprintf("%s ~ %s", .mixed_bq(y), rhs))
   environment(f) <- parent.frame()
   f
 }
@@ -62,20 +169,50 @@
   unique(c(y, fixed, random, .mixed_groups(params), .term_vars(re_terms)))
 }
 
-.fixed_rows <- function(fit, robust = FALSE, cluster = NULL) {
-  if (robust && requireNamespace("clubSandwich", quietly = TRUE) && !is.null(cluster)) {
-    ct <- tryCatch(
-      clubSandwich::coef_test(fit, vcov = "CR2", cluster = cluster, test = "Satterthwaite"),
-      error = function(e) NULL
-    )
-    if (!is.null(ct)) {
-      return(lapply(seq_len(nrow(ct)), function(i) list(
-        term = rownames(ct)[i], estimate = .safe(ct$beta[i]), se = .safe(ct$SE[i]),
-        statistic = .safe(ct$tstat[i]), p = .safe(ct$p_Satt[i]),
-        ci_low = .safe(ct$beta[i] - 1.96 * ct$SE[i]), ci_high = .safe(ct$beta[i] + 1.96 * ct$SE[i])
-      )))
-    }
+# CR2 rows, or NULL when they cannot be computed.
+.robust_rows <- function(fit, cluster) {
+  if (is.null(cluster) || !requireNamespace("clubSandwich", quietly = TRUE)) return(NULL)
+  ct <- tryCatch(
+    clubSandwich::coef_test(fit, vcov = "CR2", cluster = cluster, test = "Satterthwaite"),
+    error = function(e) NULL
+  )
+  if (is.null(ct)) return(NULL)
+  lapply(seq_len(nrow(ct)), function(i) list(
+    term = rownames(ct)[i], estimate = .safe(ct$beta[i]), se = .safe(ct$SE[i]),
+    statistic = .safe(ct$tstat[i]), p = .safe(ct$p_Satt[i]),
+    ci_low = .safe(ct$beta[i] - 1.96 * ct$SE[i]), ci_high = .safe(ct$beta[i] + 1.96 * ct$SE[i])
+  ))
+}
+
+.ddf_name <- function(p_method) if (p_method == "kenward-roger") "Kenward-Roger" else "Satterthwaite"
+
+# Fixed effects of a lmerTest fit, with the df method the user chose. Asymptotic
+# inference treats the variance components as known: z tests and normal intervals.
+.lmer_fixed_rows <- function(fit, p_method) {
+  asymptotic <- p_method == "asymptotic"
+  tab <- as.data.frame(stats::coef(summary(fit, ddf = if (asymptotic) "lme4" else .ddf_name(p_method))))
+  b <- tab[["Estimate"]]
+  se <- tab[["Std. Error"]]
+  stat <- b / se
+  if (asymptotic) {
+    df <- rep(NA_real_, length(b))
+    p <- 2 * stats::pnorm(abs(stat), lower.tail = FALSE)
+    q <- stats::qnorm(0.975)
+  } else {
+    df <- tab[["df"]]
+    # lmerTest quietly falls back to lme4's table when it cannot compute the df.
+    if (is.null(df)) stop(sprintf("%s degrees of freedom could not be computed for this model", .ddf_name(p_method)), call. = FALSE)
+    p <- 2 * stats::pt(abs(stat), df, lower.tail = FALSE)
+    q <- stats::qt(0.975, df)
   }
+  lapply(seq_along(b), function(i) list(
+    term = rownames(tab)[i], estimate = .safe(b[i]), se = .safe(se[i]), statistic = .safe(stat[i]),
+    p = .safe(p[i]), ci_low = .safe(b[i] - q[pmin(i, length(q))] * se[i]),
+    ci_high = .safe(b[i] + q[pmin(i, length(q))] * se[i]), df = .safe(df[i])
+  ))
+}
+
+.fixed_rows <- function(fit) {
   td <- broom.mixed::tidy(fit, effects = "fixed", conf.int = TRUE)
   col <- function(nm) if (nm %in% names(td)) td[[nm]] else rep(NA_real_, nrow(td))
   est <- col("estimate"); se <- col("std.error"); stat <- col("statistic")
@@ -111,19 +248,56 @@
   lapply(names(p), function(nm) list(metric = nm, value = .safe(p[[nm]][1])))
 }
 
-.type3_rows <- function(fit) {
-  a <- tryCatch(car::Anova(fit, type = 3), error = function(e) NULL)
-  if (is.null(a)) return(list())
-  df <- as.data.frame(a)
-  nm <- rownames(df)
-  stat_col <- intersect(c("Chisq", "F value", "LR Chisq"), names(df))[1]
-  p_col <- intersect(c("Pr(>Chisq)", "Pr(>F)", "Pr(>|Chisq|)"), names(df))[1]
-  lapply(seq_len(nrow(df)), function(i) list(
-    term = as.character(nm[i]),
-    statistic = .safe(df[[stat_col]][i]),
-    df = .safe(df[["Df"]][i]),
-    p = .safe(df[[p_col]][i])
+# Sum-to-zero coding for the categorical fixed effects: the only coding for which
+# Type III main effects are meaningful when the model has interactions.
+.mixed_sum_contrasts <- function(df, vars) {
+  categorical <- Filter(function(v) {
+    x <- df[[v]]
+    is.character(x) || is.factor(x) || is.logical(x)
+  }, intersect(vars, names(df)))
+  if (!length(categorical)) return(NULL)
+  stats::setNames(rep(list("contr.sum"), length(categorical)), categorical)
+}
+
+# Type III F tests from a sum-coded refit, with the df method the user chose; the
+# asymptotic tests are the same statistics as Wald chi-squares.
+.mixed_type3_lmer <- function(form, df, reml, p_method) {
+  sum_coding <- .mixed_sum_contrasts(df, all.vars(lme4::nobars(form)[[3L]]))
+  fit <- lmerTest::lmer(form, data = df, REML = reml, contrasts = sum_coding)
+  a <- as.data.frame(stats::anova(fit, type = "III", ddf = .ddf_name(p_method)))
+  lapply(seq_len(nrow(a)), function(i) {
+    f <- a[["F value"]][i]
+    num <- a[["NumDF"]][i]
+    if (p_method == "asymptotic") {
+      chisq <- f * num
+      list(term = rownames(a)[i], statistic = .safe(chisq), df = .safe(num),
+           p = .safe(stats::pchisq(chisq, num, lower.tail = FALSE)), test = "Wald chi-square")
+    } else {
+      list(term = rownames(a)[i], statistic = .safe(f), df = .safe(num), p = .safe(a[["Pr(>F)"]][i]),
+           den_df = .safe(a[["DenDF"]][i]), test = "F")
+    }
+  })
+}
+
+# Type III Wald chi-squares from car, for models with no denominator df.
+.mixed_type3_car <- function(fit_with, form, df, vars = all.vars(lme4::nobars(form)[[3L]])) {
+  .need("car")
+  a <- as.data.frame(car::Anova(fit_with(.mixed_sum_contrasts(df, vars)), type = 3))
+  lapply(seq_len(nrow(a)), function(i) list(
+    term = rownames(a)[i], statistic = .safe(a[["Chisq"]][i]), df = .safe(a[["Df"]][i]),
+    p = .safe(a[["Pr(>Chisq)"]][i]), test = "Wald chi-square"
   ))
+}
+
+# A failed Type III table should not lose the model, and should not vanish unexplained.
+.with_type3 <- function(out, rows) {
+  r <- tryCatch(rows(), error = function(e) e)
+  if (inherits(r, "error")) {
+    out$type3_error <- conditionMessage(r)
+  } else {
+    out$type3 <- r
+  }
+  out
 }
 
 .mixed_result <- function(fit, extra = list()) {
@@ -140,6 +314,7 @@
 mixed_linear <- function(params) {
   .need("lme4")
   .need("broom.mixed")
+  .need("lmerTest")
   y <- .mixed_y(params)
   fixed <- .mixed_fixed(params)
   random <- .mixed_random(params)
@@ -148,27 +323,28 @@ mixed_linear <- function(params) {
   re <- .mixed_re(random, groups, re_terms)
   df <- .frame_of(params, .mixed_cols(params, y, fixed, random, re_terms))
   reml <- !identical(params$reml, FALSE)
-  p_method <- params$p_method %||% "satterthwaite"
+  p_method <- as.character(params$p_method %||% "satterthwaite")
+  if (length(p_method) != 1L || !p_method %in% c("satterthwaite", "kenward-roger", "asymptotic")) {
+    stop("unknown p-value method; use satterthwaite, kenward-roger or asymptotic", call. = FALSE)
+  }
+  if (p_method == "kenward-roger") {
+    .need("pbkrtest")
+    if (!reml) stop("Kenward-Roger needs REML estimation", call. = FALSE)
+  }
   form <- .mixed_formula(y, fixed, re)
-  reml_fit <- lme4::lmer(form, data = df, REML = reml)
-  robust <- isTRUE(params$robust)
-  cluster <- if (robust && length(groups)) df[[groups[[1]]]] else NULL
+  fit <- lmerTest::lmer(form, data = df, REML = reml)
+  robust_rows <- if (isTRUE(params$robust)) {
+    .robust_rows(fit, if (length(groups)) df[[groups[[1]]]] else NULL)
+  }
   out <- list(model_type = "linear mixed model", reml = reml,
-              p_method = p_method, robust = robust, re_terms = as.list(re))
-  if (p_method %in% c("satterthwaite", "kenward-roger") &&
-      requireNamespace("lmerTest", quietly = TRUE)) {
-    fit <- tryCatch(lmerTest::as_lmerModLmerTest(reml_fit), error = function(e) reml_fit)
-    out$fixed <- .fixed_rows(fit)
-    out$random <- .random_rows(fit)
-    out$performance <- .perf_rows(fit)
-    out$n <- tryCatch(as.integer(stats::nobs(fit)), error = function(e) NA_integer_)
-    if (robust) out$fixed <- .fixed_rows(fit, robust = TRUE, cluster = cluster)
-    if (isTRUE(params$type3)) {
-      out$type3 <- tryCatch(.type3_rows(fit), error = function(e) list())
-    }
-  } else {
-    out$fixed <- .fixed_rows(reml_fit, robust = robust, cluster = cluster)
-    if (isTRUE(params$type3)) out$type3 <- .type3_rows(reml_fit)
+              p_method = p_method, robust = !is.null(robust_rows), re_terms = as.list(re))
+  if (isTRUE(params$robust) && is.null(robust_rows)) out$robust_unavailable <- TRUE
+  out$fixed <- robust_rows %||% .lmer_fixed_rows(fit, p_method)
+  out$random <- .random_rows(fit)
+  out$performance <- .perf_rows(fit)
+  out$n <- tryCatch(as.integer(stats::nobs(fit)), error = function(e) NA_integer_)
+  if (isTRUE(params$type3)) {
+    out <- .with_type3(out, function() .mixed_type3_lmer(form, df, reml, p_method))
   }
   out
 }
@@ -180,7 +356,7 @@ mixed_glmm <- function(params) {
   y <- .mixed_y(params)
   fixed <- .mixed_fixed(params)
   random <- .mixed_random(params)
-  re_terms <- .mixed_re_terms(params)
+  re_terms <- .mixed_re_terms(params, structures = TRUE)
   groups <- .mixed_groups(params)
   re <- .mixed_re(random, groups, re_terms)
   family <- params$family %||% "binomial"
@@ -193,7 +369,7 @@ mixed_glmm <- function(params) {
     .need("lme4")
     fam <- switch(family, binomial = stats::binomial(), poisson = stats::poisson(),
                   gaussian = stats::gaussian())
-    fit <- lme4::glmer(form, data = df, family = fam)
+    fit_with <- function(contrasts = NULL) lme4::glmer(form, data = df, family = fam, contrasts = contrasts)
     mt <- sprintf("%s GLMM", family)
   } else {
     .need("glmmTMB")
@@ -211,12 +387,14 @@ mixed_glmm <- function(params) {
     )
     args <- list(form, data = df, family = fam)
     if (zi) args$ziformula <- ~1
-    fit <- do.call(glmmTMB::glmmTMB, args)
+    fit_with <- function(contrasts = NULL) {
+      do.call(glmmTMB::glmmTMB, c(args, list(contrasts = contrasts)))
+    }
     mt <- sprintf("%s GLMM (glmmTMB%s)", family, if (zi) ", zero-inflated" else "")
   }
-  out <- .mixed_result(fit, list(model_type = mt, family = family,
-                                 zero_inflated = zi, re_terms = as.list(re)))
-  if (isTRUE(params$type3)) out$type3 <- .type3_rows(fit)
+  out <- .mixed_result(fit_with(), list(model_type = mt, family = family,
+                                        zero_inflated = zi, re_terms = as.list(re)))
+  if (isTRUE(params$type3)) out <- .with_type3(out, function() .mixed_type3_car(fit_with, form, df, fixed))
   out
 }
 
@@ -233,17 +411,20 @@ mixed_mmrm <- function(params) {
     stop("outcome, time and subject are required")
   }
   outcome <- outcome[[1]]; time <- time[[1]]; subject <- subject[[1]]
-  cs <- params$cov_struct %||% "us"
+  cs <- as.character(params$cov_struct %||% "us")
+  if (length(cs) != 1L || !cs %in% .MIXED_COV_STRUCTS) {
+    stop(sprintf("unknown covariance structure; use one of %s", paste(.MIXED_COV_STRUCTS, collapse = ", ")), call. = FALSE)
+  }
   df <- .frame_of(params, unique(c(outcome, time, subject, group, covs)))
   df[[time]] <- factor(df[[time]])
   df[[subject]] <- factor(df[[subject]])
-  rhs <- c(sprintf("`%s`", group), sprintf("`%s`", covs))
-  if (length(group)) rhs <- c(rhs, sprintf("`%s`:`%s`", group[[1]], time))
+  rhs <- c(.mixed_bq(group), .mixed_bq(covs))
+  if (length(group)) rhs <- c(rhs, sprintf("%s:%s", .mixed_bq(group[[1]]), .mixed_bq(time)))
   rhs <- rhs[nzchar(rhs)]
   form <- stats::as.formula(sprintf(
-    "`%s` ~ %s + %s(`%s` | `%s`)",
-    outcome, if (length(rhs)) paste(rhs, collapse = " + ") else "1",
-    cs, time, subject
+    "%s ~ %s + %s(%s | %s)",
+    .mixed_bq(outcome), if (length(rhs)) paste(rhs, collapse = " + ") else "1",
+    cs, .mixed_bq(time), .mixed_bq(subject)
   ))
   environment(form) <- environment()
   fit <- mmrm::mmrm(form, data = df)
@@ -321,11 +502,17 @@ mixed_ordinal <- function(params) {
 
 mixed_emmeans <- function(params) {
   .need("emmeans")
-  fit <- .mixed_fit_lmer(params)
-  spec <- params$spec %||% (if (length(.mixed_fixed(params))) .mixed_fixed(params)[[1]] else NULL)
+  fixed <- .mixed_fixed(params)
+  spec <- params$spec %||% (if (length(fixed)) fixed[[1]] else NULL)
   if (is.null(spec) || !nzchar(spec)) stop("choose a factor for estimated marginal means")
+  spec <- .mixed_fixed_choice(spec, fixed, "factor")
   by <- params$by
-  contrast_method <- params$contrast %||% "pairwise"
+  if (!is.null(by) && nzchar(by)) by <- .mixed_fixed_choice(by, fixed, "slicing variable")
+  contrast_method <- as.character(params$contrast %||% "pairwise")
+  if (length(contrast_method) != 1L || !contrast_method %in% .MIXED_CONTRASTS) {
+    stop(sprintf("unknown contrast method; use one of %s", paste(.MIXED_CONTRASTS, collapse = ", ")), call. = FALSE)
+  }
+  fit <- .mixed_fit_lmer(params)
   emm <- if (!is.null(by) && nzchar(by)) {
     emmeans::emmeans(fit, specs = spec, by = by)
   } else {
@@ -355,11 +542,14 @@ mixed_emmeans <- function(params) {
 
 mixed_slopes <- function(params) {
   .need("emmeans")
-  fit <- .mixed_fit_lmer(params)
   trend <- params$trend_var
   spec <- params$spec
   if (is.null(trend) || !nzchar(trend)) stop("choose a continuous variable for the slope")
   if (is.null(spec) || !nzchar(spec)) stop("choose a factor to compare slopes across")
+  # emtrends reads var as an expression and evaluates it, so it must be a plain column.
+  trend <- .mixed_fixed_choice(trend, .mixed_fixed(params), "slope variable")
+  spec <- .mixed_fixed_choice(spec, .mixed_fixed(params), "factor")
+  fit <- .mixed_fit_lmer(params)
   tr <- emmeans::emtrends(fit, specs = spec, var = trend)
   df <- as.data.frame(tr)
   rows <- lapply(seq_len(nrow(df)), function(i) list(
@@ -473,14 +663,14 @@ mixed_multiple_imputation <- function(params) {
   }
   df <- .frame_of(params, unique(cols))
   imp <- mice::mice(df, m = m, maxit = maxit, seed = seed, printFlag = FALSE)
-  formstr <- sprintf("`%s` ~ %s", outcome[[1]],
-                     paste(sprintf("`%s`", predictors), collapse = " + "))
+  formstr <- sprintf("%s ~ %s", .mixed_bq(outcome[[1]]),
+                     paste(.mixed_bq(predictors), collapse = " + "))
   if (identical(model_type, "cox")) {
     .need("survival")
     tvar <- .role_names(params, "time")[[1]]
     svar <- .role_names(params, "status")[[1]]
-    coxstr <- sprintf("survival::Surv(`%s`, `%s`) ~ %s", tvar, svar,
-                      paste(sprintf("`%s`", predictors), collapse = " + "))
+    coxstr <- sprintf("survival::Surv(%s, %s) ~ %s", .mixed_bq(tvar), .mixed_bq(svar),
+                      paste(.mixed_bq(predictors), collapse = " + "))
     fit <- with(imp, survival::coxph(stats::as.formula(coxstr)))
   } else if (identical(model_type, "logistic")) {
     fit <- with(imp, stats::glm(stats::as.formula(formstr), family = stats::binomial()))
