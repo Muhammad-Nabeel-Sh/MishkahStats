@@ -40,7 +40,7 @@ export type CalloutBlock = Extract<GeneratedBlock, { type: "text" | "info" | "su
 
 export type Block = CalloutBlock | TableBlock | FigureBlock | ImageBlock;
 
-export type Result = AnalysisResult & { cached?: boolean };
+export type Result = AnalysisResult & { cached?: boolean; dataset_changed?: boolean };
 
 export interface RunEntry {
   id: string;
@@ -63,6 +63,7 @@ export interface SpecField {
     | "select"
     | "levels"
     | "text"
+    | "terms"
     | "checkbox"
     | "radio";
   numeric?: boolean;
@@ -72,7 +73,8 @@ export interface SpecField {
   default?: unknown;
   step?: number;
   options?: { value: string; label: string }[];
-  from?: string;
+  /** "levels": the role whose column supplies them. "terms": [factors role, covariates role]. */
+  from?: string | string[];
   placeholder?: string;
   multiline?: boolean;
   rows?: number;

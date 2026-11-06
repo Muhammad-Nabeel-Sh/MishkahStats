@@ -18,9 +18,8 @@ cd ../desktop && npm install
 # Desktop shell (recommended; spawns the engine itself)
 cd desktop && npm run tauri dev
 
-# Browser dev (engine + frontend separately)
-cd engine && .venv\Scripts\python main.py --port 8765      # terminal 1
-cd frontend && npm run dev                                  # terminal 2 → :1420
+# Browser dev (needs no Rust; also starts the engine) → :1420
+cd frontend && npm run dev
 ```
 
 No system R install is needed: the bundled runtime is at

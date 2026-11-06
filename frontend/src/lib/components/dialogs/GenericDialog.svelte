@@ -20,6 +20,7 @@
   import InlineText from "../InlineText.svelte";
   import { summarySpecFor } from "../../solvedExamples/comp/summarySpecs";
   import { addResultTablesToReport } from "../../tableUtils";
+  import { fullFactorial, hasTerm, interactions, mainEffects, toggleTerm } from "../../modelTerms";
 
   let {
     test,
@@ -300,6 +301,12 @@
     params[f.name] = [];
   }
 
+  // The variables a "terms" field builds from: [factors, covariates].
+  function termRoles(f: SpecField): [string[], string[]] {
+    const [a, b] = (f.from as string[]) ?? [];
+    return [(params[a] as string[]) ?? [], (params[b] as string[]) ?? []];
+  }
+
   function collectParams(): Record<string, unknown> {
     // Clear stale level values (e.g. left over from a different dataset or
     // test) so the engine auto-picks instead of erroring.
@@ -395,7 +402,7 @@
         ]);
         currentPage.set("output");
       }
-      if (isPrep && onPrepApplied) onPrepApplied();
+      if ((isPrep || result.dataset_changed) && onPrepApplied) onPrepApplied();
     } catch (e) {
       if (!cancelled) error = String(e);
     } finally {
@@ -569,6 +576,30 @@
               bind:value={params[f.name] as string}
             />
           {/if}
+        </div>
+      {:else if f.kind === "terms"}
+        <div class="terms-field">
+          <label for={`f-${f.name}`}><InlineText text={labelFor(f)} /></label>
+          <input
+            id={`f-${f.name}`}
+            type="text"
+            placeholder={f.placeholder ?? ""}
+            bind:value={params[f.name] as string}
+          />
+          <div class="term-tools">
+            <button class="tiny" type="button"
+              onclick={() => (params[f.name] = fullFactorial(termRoles(f)[0], termRoles(f)[1]))}
+              >Full factorial</button>
+            <button class="tiny" type="button"
+              onclick={() => (params[f.name] = mainEffects(termRoles(f)[0], termRoles(f)[1]))}
+              >Main effects</button>
+            {#each interactions([...termRoles(f)[0], ...termRoles(f)[1]]).slice(0, 24) as t (t)}
+              <button class="tiny" type="button"
+                class:on={hasTerm(String(params[f.name] ?? ""), t)}
+                onclick={() => (params[f.name] = toggleTerm(String(params[f.name] ?? ""), t))}
+                >{t}</button>
+            {/each}
+          </div>
         </div>
       {:else if f.kind === "checkbox"}
         <div>
@@ -821,6 +852,36 @@
 
   .var-tools .tiny:hover {
     background: rgba(255, 255, 255, 0.12);
+  }
+
+  .terms-field {
+    grid-column: 1 / -1;
+  }
+
+  .term-tools {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin-top: 4px;
+  }
+
+  .term-tools .tiny {
+    padding: 3px 9px;
+    font-size: 12px;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--border-soft);
+    color: var(--text);
+    cursor: pointer;
+  }
+
+  .term-tools .tiny:hover {
+    background: rgba(255, 255, 255, 0.12);
+  }
+
+  .term-tools .tiny.on {
+    border-color: var(--accent);
+    color: var(--accent);
   }
 
   .var-check {

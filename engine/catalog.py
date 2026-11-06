@@ -331,7 +331,7 @@ def categorize_registry(registry: dict) -> list[dict]:
         ("Non-parametric", []),
         ("Categorical", []),
         ("Association & Regression", [
-            "Correlation", "Linear Regression", "Logistic Regression",
+            "Linear Models", "Correlation", "Linear Regression", "Logistic Regression",
             "GLM", "Curve Fitting", "Model Diagnostics",
         ]),
         ("Reliability & Agreement", [

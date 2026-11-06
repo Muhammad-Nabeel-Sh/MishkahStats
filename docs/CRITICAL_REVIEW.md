@@ -575,9 +575,20 @@ they're met.
   another machine, and reproduces identical numbers. The dossier is published.
 
 ### Phase 2: The core model builder (8–12 weeks)
-- [ ] Model specification object + Linear Models / GLM / Mixed / Survival dialogs
+- [~] Model specification object + Linear Models / GLM / Mixed / Survival dialogs
       with factors, interactions, contrasts, SS type, EMMs, post-hocs, blocks,
-      save-back (§3.1).
+      save-back (§3.1). *Done:* the shared specification (`r_scripts/model_spec.R`:
+      allow-listed term expressions, safe internal names, contrast codings whose
+      labels say what each coefficient means) and **Linear Models** (`r_linear_model`):
+      any factors and covariates, weights, interactions and nesting, Type I/II/III
+      SS, treatment/sum/Helmert/polynomial coding, partial η² (with CI) and ω²,
+      β and partial/semipartial r, robust SEs, EMMs with post-hocs, simple effects,
+      hierarchical blocks with ΔR², assumption checks, and save-back to the dataset
+      (seven per-row measures; undoable; logged). An "N used / excluded" line heads
+      the output. Every number is recomputed in numpy/scipy in the tests, and the
+      NIST Handbook two-way F values are reproduced. *Still to do:* GLM, Mixed and
+      Survival dialogs on this specification; custom (user-weighted) contrasts;
+      per-factor coding; golden files from SPSS.
 - [ ] Compatibility mode (SPSS/R/Stata defaults) and convention footnotes (§3.2).
 - [ ] Missing-data policy per analysis, "N excluded" reporting, MI as a dataset
       mode with automatic pooling (§3.3).

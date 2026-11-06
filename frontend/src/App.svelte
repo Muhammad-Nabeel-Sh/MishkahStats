@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import { currentPage, dataFloatOpen } from "./lib/stores";
   import type { Page } from "./lib/stores";
+  import { engineStartError } from "./lib/api";
   import { engineOnline, probeEngine, startHealthPolling } from "./lib/health";
   import { startOutputSync } from "./lib/outputSync";
   import SplashScreen from "./lib/components/SplashScreen.svelte";
@@ -147,11 +148,12 @@
   let minElapsed = $state(false);
   let forceReady = $state(false);
   const ready = $derived(($engineOnline !== null && minElapsed) || forceReady);
+  const startError = engineStartError();
   const splashStatus = $derived(
     $engineOnline === true
       ? "Ready — loading workspace…"
       : $engineOnline === false
-        ? "Engine offline — you can continue and retry later."
+        ? (startError ?? "Engine offline — you can continue and retry later.")
         : "Starting local analysis engine…",
   );
 
@@ -340,13 +342,17 @@
     <main>
       {#if $engineOnline === false}
         <div class="engine-banner" role="alert">
-          <span>
-            The local analysis engine is unreachable. Pages may show failed
-            requests until it comes back.
-          </span>
-          <button class="ghost small" onclick={retryEngine}
-            >Retry connection</button
-          >
+          {#if startError}
+            <span>{startError}</span>
+          {:else}
+            <span>
+              The local analysis engine is unreachable. Pages may show failed
+              requests until it comes back.
+            </span>
+            <button class="ghost small" onclick={retryEngine}
+              >Retry connection</button
+            >
+          {/if}
         </div>
       {/if}
       {#if $currentPage === "data"}
