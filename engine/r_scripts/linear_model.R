@@ -20,12 +20,45 @@
   sum(table(d[toks]) == 0L)
 }
 
+# Factor pairs in an aliased model where each level of `inner` occurs in only one
+# level of `outer` (Subject within Sex), so their effects cannot be separated.
+# The explanation names the likely design, because no SS type can fix this.
+.lm_nesting <- function(fit, spec) {
+  if (!anyNA(stats::coef(fit))) return(NULL)
+  labels <- attr(stats::terms(fit), "term.labels")
+  used <- spec$factors[vapply(spec$factors, function(nm) {
+    any(grepl(spec$map[[nm]], labels, fixed = TRUE))
+  }, logical(1L))]
+  pairs <- expand.grid(inner = used, outer = used, stringsAsFactors = FALSE)
+  pairs <- pairs[pairs$inner != pairs$outer, , drop = FALSE]
+  d <- fit$model
+  for (i in seq_len(nrow(pairs))) {
+    a <- d[[spec$map[[pairs$inner[[i]]]]]]
+    b <- d[[spec$map[[pairs$outer[[i]]]]]]
+    if (nlevels(a) > nlevels(b) && all(rowSums(table(a, b) > 0L) == 1L)) {
+      return(list(inner = pairs$inner[[i]], outer = pairs$outer[[i]]))
+    }
+  }
+  NULL
+}
+
+.lm_nesting_text <- function(n) {
+  sprintf(paste0("each level of '%s' occurs in only one level of '%s' (%s is nested within %s), so their ",
+                 "effects cannot be separated. If %s identifies people or units measured more than once, ",
+                 "use Linear Mixed Model (under Mixed Models) with %s as the random effect: Linear Models ",
+                 "would treat those measurements as independent. Otherwise keep only one of the two"),
+          n$inner, n$outer, n$inner, n$outer, n$inner, n$inner)
+}
+
 .lm_refuse_aliased <- function(fit, spec, ss_type) {
   bad <- names(stats::coef(fit))[is.na(stats::coef(fit))]
   if (!length(bad) || ss_type == "1") return(invisible())
   empty <- .lm_empty_cells(spec, fit$model)
-  why <- if (empty > 0L) {
-    sprintf("the design has %d empty cell(s), so its highest interaction cannot be estimated. Remove that interaction from the model terms, or use Type I SS", empty)
+  nesting <- .lm_nesting(fit, spec)
+  why <- if (!is.null(nesting)) {
+    paste0(.lm_nesting_text(nesting), ". Changing the SS type would not fix this")
+  } else if (empty > 0L) {
+    sprintf("the design has %d empty cell(s), so its highest interaction cannot be estimated. Remove that interaction from the model terms, or use Type I SS, whose tests depend on term order", empty)
   } else {
     sprintf("%s is a linear combination of the other terms. Remove it from the model", .ms_display(bad[[1L]], spec))
   }
@@ -349,6 +382,13 @@
       influence = list(max_cooks = max(cooks, na.rm = TRUE), n_cooks = sum(cooks > 4 / length(res), na.rm = TRUE),
                        max_leverage = max(hat), n_std3 = sum(abs(std) > 3, na.rm = TRUE))
     )
+    nesting <- .lm_nesting(fit_ss, spec)
+    if (!is.null(nesting)) {
+      out$nesting_warning <- paste0(
+        "**Do not interpret these tests for ", nesting$inner, " and ", nesting$outer, ":** ",
+        .lm_nesting_text(nesting),
+        ". In this Type I table, whichever is entered first absorbs the other's effect.")
+    }
     if (!identical(params$descriptives, FALSE)) out$descriptives <- .lm_descriptives(spec, d)
     if (!identical(params$assumptions, FALSE)) {
       out$assumptions <- .lm_assumptions(fit, spec, d, as.character(params$levene_center %||% "mean"))
