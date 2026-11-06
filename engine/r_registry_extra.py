@@ -44,6 +44,7 @@ DOMAIN_MODULES = [
     "multivar_methods",
     "nonlinear_methods",
     "linear_model_methods",
+    "glm_model_methods",
 ]
 
 # Catalog detail modules, merged in the same order.
@@ -59,6 +60,7 @@ DETAIL_MODULES = [
     "multivar_details",
     "nonlinear_details",
     "linear_model_details",
+    "glm_model_details",
 ]
 
 

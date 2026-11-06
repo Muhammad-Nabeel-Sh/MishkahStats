@@ -50,7 +50,7 @@
           n$inner, n$outer, n$inner, n$outer, n$inner, n$inner)
 }
 
-.lm_refuse_aliased <- function(fit, spec, ss_type) {
+.lm_refuse_aliased <- function(fit, spec, ss_type, what = "sums of squares") {
   bad <- names(stats::coef(fit))[is.na(stats::coef(fit))]
   if (!length(bad) || ss_type == "1") return(invisible())
   empty <- .lm_empty_cells(spec, fit$model)
@@ -58,12 +58,12 @@
   why <- if (!is.null(nesting)) {
     paste0(.lm_nesting_text(nesting), ". Changing the SS type would not fix this")
   } else if (empty > 0L) {
-    sprintf("the design has %d empty cell(s), so its highest interaction cannot be estimated. Remove that interaction from the model terms, or use Type I SS, whose tests depend on term order", empty)
+    sprintf("the design has %d empty cell(s), so its highest interaction cannot be estimated. Remove that interaction from the model terms, or use Type I, whose tests depend on term order", empty)
   } else {
     sprintf("%s is a linear combination of the other terms. Remove it from the model", .ms_display(bad[[1L]], spec))
   }
-  stop(sprintf("Type %s sums of squares are not defined here: %s.",
-               c("2" = "II", "3" = "III")[[ss_type]], why), call. = FALSE)
+  stop(sprintf("Type %s %s are not defined here: %s.",
+               c("2" = "II", "3" = "III")[[ss_type]], what, why), call. = FALSE)
 }
 
 .lm_anova_table <- function(fit_ss, spec, ss_type, conf) {
@@ -387,7 +387,7 @@
       out$nesting_warning <- paste0(
         "**Do not interpret these tests for ", nesting$inner, " and ", nesting$outer, ":** ",
         .lm_nesting_text(nesting),
-        ". In this Type I table, whichever is entered first absorbs the other's effect.")
+        ".", " In this Type I table, whichever is entered first absorbs the other's effect.")
     }
     if (!identical(params$descriptives, FALSE)) out$descriptives <- .lm_descriptives(spec, d)
     if (!identical(params$assumptions, FALSE)) {

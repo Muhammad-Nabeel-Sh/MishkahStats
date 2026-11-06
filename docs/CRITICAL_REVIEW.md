@@ -586,9 +586,20 @@ they're met.
       hierarchical blocks with ΔR², assumption checks, and save-back to the dataset
       (seven per-row measures; undoable; logged). An "N used / excluded" line heads
       the output. Every number is recomputed in numpy/scipy in the tests, and the
-      NIST Handbook two-way F values are reproduced. *Still to do:* GLM, Mixed and
-      Survival dialogs on this specification; custom (user-weighted) contrasts;
-      per-factor coding; golden files from SPSS.
+      NIST Handbook two-way F values are reproduced. **Generalized Linear Models**
+      (`r_generalized_linear_model`) use the same specification: binomial (logit,
+      probit, cloglog), Poisson, quasi-Poisson, negative binomial, Gamma and inverse
+      Gaussian, with exposure, Type I/II/III likelihood-ratio or Wald tests (explicit
+      model comparisons), odds and rate ratios, Wald or profile intervals, robust
+      SEs, marginal means on the response scale, blocks, pseudo-R², AUC, a
+      classification table, Hosmer–Lemeshow, separation and overdispersion warnings,
+      and save-back. Checked against statsmodels and Dobson's (1990) published
+      Poisson example. This found that `glm()`'s default stopping rule leaves slowly
+      converging fits about 5 digits short (inverse Gaussian), so the dialog uses a
+      tighter one. *Still to do:* Mixed and Survival dialogs; aggregated
+      (successes/trials) binomial outcomes; custom (user-weighted) contrasts;
+      per-factor coding; golden files from SPSS; checking the older GLM analyses
+      for the same stopping-rule problem.
 - [ ] Compatibility mode (SPSS/R/Stata defaults) and convention footnotes (§3.2).
 - [ ] Missing-data policy per analysis, "N excluded" reporting, MI as a dataset
       mode with automatic pooling (§3.3).
