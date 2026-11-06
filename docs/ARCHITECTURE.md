@@ -19,7 +19,7 @@ Frontend (Svelte 5 + TypeScript)
  └─ HTTP/JSON → FastAPI engine on localhost
 
 Engine (Python 3.14, FastAPI, uvicorn)
- ├─ TEST_REGISTRY (349 analyses) → analyze()
+ ├─ TEST_REGISTRY (350 analyses) → analyze()
  ├─ DuckDB dataset store (~/.statistics-desktop/datasets.duckdb)
  ├─ R bridge: pool of persistent Rscript workers (JSON lines)
  └─ script / pipeline / scheduler runners (isolated child processes)

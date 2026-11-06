@@ -603,14 +603,25 @@ they're met.
       likelihood-ratio tests of random terms, marginal means, BLUPs, singular-fit
       warnings and save-back. Balanced designs reproduce mixed ANOVA with exact df,
       standard errors match the GLS formula, and Bates et al.'s (2015) sleepstudy
-      results are reproduced. *Still to do:* a Survival dialog; generalized mixed
-      models on this specification; repeated-measures covariance structures
+      results are reproduced. **Survival Models** (`r_survival_model`) add Cox
+      regression: factors, covariates and interactions, strata, cluster-robust SEs,
+      weights, Efron, Breslow or exact ties, Type I/II/III likelihood-ratio or Wald
+      tests as explicit partial-likelihood comparisons, hazard ratios, pairwise hazard
+      ratios, a proportional-hazards check, concordance, Kaplan–Meier curves and
+      medians, log-rank tests, blocks and save-back. Checked against statsmodels, by
+      hand, and on the published Gehan and NCCTG lung results. *Still to do:*
+      left-truncated and time-varying data in this dialog; adjusted survival curves;
+      generalized mixed models on this specification; repeated-measures covariance structures
       (AR(1), unstructured); aggregated (successes/trials) binomial outcomes; custom
       (user-weighted) contrasts; per-factor coding; golden files from SPSS; finishing
       the stopping-rule fix for the older GLM analyses (branch
-      `fix-glm-stopping-accuracy`, partial and unmerged). **Known problems in the old
-      `r_linear_mixed` analysis:** it ignores the Kenward–Roger choice, computes Type
-      III without sum-to-zero coding, and runs code from typed random terms.
+      `fix-glm-stopping-accuracy`, partial and unmerged). The older mixed models
+      (`engine/r_scripts/mixed.R`) no longer run code from typed text, and their
+      Kenward–Roger and Type III options now do what they say. **Known open
+      problems elsewhere:** lavaan model text and column names containing a backtick
+      were reported to run code in other analyses (`r_sem`, `r_mediation`), with a
+      fix in progress; `r_mixed_slopes` shows a blank Slope column and garbled level
+      labels.
 - [ ] Compatibility mode (SPSS/R/Stata defaults) and convention footnotes (§3.2).
 - [ ] Missing-data policy per analysis, "N excluded" reporting, MI as a dataset
       mode with automatic pooling (§3.3).

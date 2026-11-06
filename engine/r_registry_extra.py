@@ -46,6 +46,7 @@ DOMAIN_MODULES = [
     "linear_model_methods",
     "glm_model_methods",
     "mixed_model_methods",
+    "survival_model_methods",
 ]
 
 # Catalog detail modules, merged in the same order.
@@ -63,6 +64,7 @@ DETAIL_MODULES = [
     "linear_model_details",
     "glm_model_details",
     "mixed_model_details",
+    "survival_model_details",
 ]
 
 
