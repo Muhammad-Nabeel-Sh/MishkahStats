@@ -90,7 +90,7 @@
     out <- gsub("\001", paste0(gsub("\\", "\\\\", nm, fixed = TRUE), " "), out, fixed = TRUE)
     out <- gsub(tok, nm, out, fixed = TRUE)
   }
-  for (nm in spec$covariates) out <- gsub(spec$map[[nm]], nm, out, fixed = TRUE)
+  for (nm in c(spec$covariates, spec$groups)) out <- gsub(spec$map[[nm]], nm, out, fixed = TRUE)
   gsub(":", " × ", out, fixed = TRUE)
 }
 
@@ -144,7 +144,13 @@
   if (y_name %in% c(factors, covariates)) {
     stop(sprintf("the response '%s' cannot also be a predictor", y_name), call. = FALSE)
   }
-  vars <- c(factors, covariates)
+  groups <- .role_names(params, "groups")  # mixed models: clusters for random effects
+  overlap <- intersect(groups, c(factors, covariates, y_name))
+  if (length(overlap)) {
+    stop(sprintf("'%s' is a grouping variable, so it cannot also be a fixed effect or the response. Use it in one role.",
+                 overlap[[1L]]), call. = FALSE)
+  }
+  vars <- c(factors, covariates, groups)
   map <- as.list(sprintf(".v%d.", seq_along(vars)))
   names(map) <- vars
 
@@ -161,7 +167,7 @@
     if (!is.numeric(v)) stop(sprintf("the covariate '%s' must be numeric", nm), call. = FALSE)
     d[[map[[nm]]]] <- v
   }
-  for (nm in factors) d[[map[[nm]]]] <- .as_column(params$data[[nm]])
+  for (nm in c(factors, groups)) d[[map[[nm]]]] <- .as_column(params$data[[nm]])
   w <- NULL
   if (length(weight)) {
     w <- suppressWarnings(as.numeric(.as_column(params$data[[weight]])))
@@ -199,6 +205,13 @@
     contrasts[[tok]] <- .ms_contrast(lv, coding)
     sum_contrasts[[tok]] <- .ms_contrast(lv, "sum")
   }
+  for (nm in groups) {
+    tok <- map[[nm]]
+    d[[tok]] <- factor(as.character(d[[tok]]))
+    if (nlevels(d[[tok]]) < 2L) {
+      stop(sprintf("the grouping variable '%s' has only one group in the complete cases", nm), call. = FALSE)
+    }
+  }
 
   default_terms <- function() {
     # All factor interactions, covariates as main effects (SPSS and jamovi's default).
@@ -224,11 +237,12 @@
     labels <- default_terms()
   }
   if (!length(labels)) stop("the model has no terms", call. = FALSE)
-  unused <- vars[!vapply(vars, function(nm) {
+  fixed_vars <- c(factors, covariates)
+  unused <- fixed_vars[!vapply(fixed_vars, function(nm) {
     any(grepl(map[[nm]], labels, fixed = TRUE))
   }, logical(1L))]
 
-  list(d = d, y_name = y_name, map = map, factors = factors, covariates = covariates,
+  list(d = d, y_name = y_name, map = map, factors = factors, covariates = covariates, groups = groups,
        weight = weight, exposure = exposure, labels = labels, blocks = blocks, block_text = block_text,
        intercept = !identical(params$intercept, FALSE), contrast = coding,
        contrasts = contrasts, sum_contrasts = sum_contrasts, kept = kept,

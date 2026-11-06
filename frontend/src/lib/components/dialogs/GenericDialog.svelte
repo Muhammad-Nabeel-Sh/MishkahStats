@@ -126,6 +126,7 @@
       vars.find((v) => pred(v) && !used.has(v.name));
 
     for (const f of spec.roles) {
+      if (f.auto === false) continue;
       if (f.kind === "variables" || f.kind === "variables_multi") {
         const want = f.min ?? (f.kind === "variables" ? 2 : 1);
         const cur = (params[f.name] as string[]) ?? [];
