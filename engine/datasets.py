@@ -915,6 +915,47 @@ class DatasetManager:
         self._bump_version(dataset_id)
         return self.meta(dataset_id)
 
+    def save_computed_columns(self, dataset_id: str, columns: list[dict], expect_version: int | None = None) -> list[dict]:
+        """Append an analysis's per-row results (residuals, ...) as new variables.
+
+        ``columns`` holds ``{"prefix", "label", "values"}``, with one value per row in
+        the order ``get_df`` returned them. Names follow SPSS (``RES_1``, then
+        ``RES_2``). Undoable like a spreadsheet edit. Refused when the dataset changed
+        since the analysis read it, because the rows might no longer line up.
+        """
+        import pandas as pd
+
+        with self._conn_lock:
+            self._validate_id(dataset_id)
+            if expect_version is not None and self.version(dataset_id) != expect_version:
+                raise ValueError("the dataset changed while the analysis ran")
+            n = self.conn.execute(f'SELECT COUNT(*) FROM "{dataset_id}"').fetchone()[0]
+            taken = {c.lower() for c in self._column_set(dataset_id)}
+            frame: dict[str, list] = {}
+            saved: list[dict] = []
+            k = 1
+            while any(f"{c['prefix']}_{k}".lower() in taken for c in columns):
+                k += 1
+            for c in columns:
+                if len(c["values"]) != n:
+                    raise ValueError(f"expected {n} values for {c['prefix']}, got {len(c['values'])}")
+                name = f"{c['prefix']}_{k}"
+                frame[name] = c["values"]
+                saved.append({"name": name, "label": c["label"]})
+            new = pd.DataFrame(frame, dtype="float64")
+            self.mark(dataset_id)
+            view = f"__save_{dataset_id}"
+            self.conn.register(view, new)
+            try:
+                self._rebuild(dataset_id, f'SELECT * FROM {{src}} POSITIONAL JOIN "{view}"')
+            finally:
+                self.conn.unregister(view)
+            self._sync_var_metadata(dataset_id, {s["name"]: {"label": s["label"], "measure": "scale"} for s in saved})
+            self._log_op(dataset_id, "save_columns",
+                         "SAVE " + ", ".join(f'{s["name"]} ("{s["label"]}")' for s in saved) + ".")
+            self._bump_version(dataset_id)
+        return saved
+
     def delete_dataset(self, dataset_id: str):
         self._validate_id(dataset_id)
         self.conn.execute(f'DROP TABLE "{dataset_id}"')

@@ -43,6 +43,7 @@ DOMAIN_MODULES = [
     "onesample_methods",
     "multivar_methods",
     "nonlinear_methods",
+    "linear_model_methods",
 ]
 
 # Catalog detail modules, merged in the same order.
@@ -57,6 +58,7 @@ DETAIL_MODULES = [
     "onesample_details",
     "multivar_details",
     "nonlinear_details",
+    "linear_model_details",
 ]
 
 

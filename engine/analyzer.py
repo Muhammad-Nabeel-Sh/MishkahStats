@@ -10,7 +10,7 @@ import json
 import threading
 from collections import OrderedDict
 
-from results import error_result
+from results import error_result, success as success_block, warning as warning_block
 import cancellation
 import guardrails
 import provenance
@@ -4632,6 +4632,9 @@ def analyze(test_id: str, dataset_id: str, params: dict, datasets) -> dict:
         # A Python analysis without check points cannot be interrupted; if its
         # job was cancelled meanwhile, the result is discarded, not reported.
         cancellation.check()
+        if "save_columns" in result:
+            with DATA_RW.write(), cancellation.shielded():
+                _save_columns(result, dataset_id, datasets)
 
     # Reproducibility log: record every fresh run (not cache hits) so it can be
     # replayed and exported as code (audit P0 #1).
@@ -4656,6 +4659,24 @@ def analyze(test_id: str, dataset_id: str, params: dict, datasets) -> dict:
             except Exception:  # pragma: no cover — logging must never fail a run
                 pass
     return result
+
+
+def _save_columns(result: dict, dataset_id: str, datasets) -> None:
+    """Add per-row results the user asked to keep (residuals, ...) to the dataset.
+
+    Result builders only describe them, so an analysis itself never changes data.
+    """
+    columns = result.pop("save_columns")
+    version = result.pop("_read_version", None)
+    try:
+        saved = datasets.save_computed_columns(dataset_id, columns, expect_version=version)
+    except ValueError as exc:
+        result["blocks"].append(warning_block(f"Nothing was saved to the dataset: {exc}. Run the analysis again."))
+        return
+    result["blocks"].append(success_block(
+        "Saved to the dataset: " + "; ".join(f"**{s['name']}** ({s['label']})" for s in saved)
+        + ". Excluded cases are blank; Undo in the Spreadsheet tab removes them."))
+    result["dataset_changed"] = True
 
 
 def _analyze_locked(test_id: str, dataset_id: str, params: dict, datasets, entry) -> dict:
@@ -4710,7 +4731,10 @@ def _analyze_locked(test_id: str, dataset_id: str, params: dict, datasets, entry
     provenance.finalize(result, entry, test_id=test_id, dataset_id=dataset_id,
                         dataset_version=version, params=params)
     result["cached"] = False
-    if not is_prep:
+    if "save_columns" in result:
+        # Saving happens once per run (see _save_columns), so never from a cache.
+        result["_read_version"] = version
+    elif not is_prep:
         with _CACHE_LOCK:
             _RESULT_CACHE[key] = result
             if len(_RESULT_CACHE) > _CACHE_MAX:
