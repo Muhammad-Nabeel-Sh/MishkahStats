@@ -234,6 +234,8 @@ def assemble(action: str, r: dict[str, Any], params: dict[str, Any]) -> dict:
         f"**{response} ~ {formula}**{'' if r.get('intercept') is not False else ' (no intercept)'}. "
         f"N used = {n} of {total}; excluded = {excluded} (listwise, missing in a selected variable"
         f"{' or zero weight' if _lst(r, 'weight') else ''})."))
+    if r.get("nesting_warning"):
+        blocks.append(warning(str(r["nesting_warning"])))
     unused = _lst(r, "unused")
     if unused:
         blocks.append(warning(f"Selected but not in the model terms: {', '.join(map(str, unused))}. "

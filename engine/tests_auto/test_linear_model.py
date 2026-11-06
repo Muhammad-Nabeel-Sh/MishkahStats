@@ -397,6 +397,53 @@ def test_empty_cells_refuse_type_iii_but_explain_why():
     assert "aliased" in _table(typed, "Coefficients")["footnote"]
 
 
+def _repeated_measures():
+    """Orthodont's shape: four measurements on each subject, subjects nested in sex."""
+    rng = np.random.default_rng(5)
+    rows = []
+    for i in range(12):
+        sex = "F" if i < 5 else "M"
+        for age in (8, 10, 12, 14):
+            rows.append((f"S{i:02d}", sex, age, 20 + 2 * (sex == "M") + 0.6 * (age - 8) + rng.normal(0, 1)))
+    return pd.DataFrame(rows, columns=["Subject", "Sex", "age", "distance"])
+
+
+@pytest.mark.parametrize("ss_type", ["2", "3"])
+@pytest.mark.parametrize("terms", ["", "Subject + Sex + age", "Sex/Subject + age"])
+def test_nested_factors_are_explained_not_sent_to_type_i(ss_type, terms):
+    res = _run(_repeated_measures(), dv="distance", factors=["Sex", "Subject"], covariates=["age"],
+               ss_type=ss_type, terms=terms)
+    msg = res["blocks"][0]["content"]
+    assert res["title"] == "Error"
+    assert "'Subject' occurs in only one level of 'Sex'" in msg
+    assert "Linear Mixed Model" in msg and "Changing the SS type would not fix this" in msg
+    assert "use Type I" not in msg and "empty cell" not in msg
+
+
+def test_type_i_on_nested_factors_warns_at_the_top():
+    res = _run(_repeated_measures(), dv="distance", factors=["Subject", "Sex"], covariates=["age"], ss_type="1")
+    assert res["title"] != "Error"
+    warned = [b["content"] for b in res["blocks"] if b.get("type") == "warning"]
+    assert any("Do not interpret these tests for Subject and Sex" in w and "absorbs" in w for w in warned)
+
+
+@pytest.mark.parametrize("params", [
+    {"factors": ["Subject"], "covariates": ["age"]},  # the advice: keep only one of the two
+    {"factors": ["Sex"], "covariates": ["age"]},
+])
+def test_following_the_advice_gives_a_clean_fit(params):
+    res = _run(_repeated_measures(), dv="distance", **params)
+    assert res["title"] != "Error"
+    assert not any("nested within" in b.get("content", "") for b in res["blocks"])
+
+
+def test_crossed_factors_with_a_gap_are_not_called_nested():
+    df = _data()
+    df = df[~((df["A"] == "a1") & (df["B"] == "b1"))]
+    res = _run(df, dv="y", factors=["A", "B"], ss_type="1")
+    assert not any("nested within" in b.get("content", "") for b in res["blocks"])
+
+
 @pytest.mark.parametrize("params, expected", [
     ({"factors": []}, "at least one factor or covariate"),
     ({"factors": ["A"], "covariates": ["A"]}, "both as a factor and as a covariate"),
