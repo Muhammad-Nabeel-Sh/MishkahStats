@@ -68,6 +68,8 @@ export interface SpecField {
     | "radio";
   numeric?: boolean;
   required?: boolean;
+  /** false: never pre-select a variable, because a wrong guess would give a wrong model. */
+  auto?: boolean;
   min?: number;
   max?: number;
   default?: unknown;
