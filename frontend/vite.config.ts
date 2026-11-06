@@ -2,11 +2,12 @@ import { defineConfig } from "vite";
 import { svelte } from "@sveltejs/vite-plugin-svelte";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { engineAutostart } from "./engine-autostart";
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
 
 export default defineConfig({
-  plugins: [svelte()],
+  plugins: [svelte(), engineAutostart(path.resolve(dir, "../engine"))],
   clearScreen: false,
   resolve: {
     alias: [

@@ -1,8 +1,9 @@
 """Statistics Desktop — Python analysis engine.
 
 FastAPI sidecar hosting DuckDB datasets + statistical computations.
-The chosen port is announced on stdout as "ENGINE_PORT=<port>" for the
-Tauri shell to read (use --auto-port to bind an OS-assigned port).
+Once the dataset store is open, the chosen port is announced on stdout as
+"ENGINE_PORT=<port>" for the Tauri shell to read (use --auto-port to bind an
+OS-assigned port); if it cannot be opened, "ENGINE_ERROR=<reason>" instead.
 
 Run standalone:  python main.py [--port 8765] [--data-dir PATH] [--legacy-dir PATH]
 """
@@ -11,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import os
+import re
 import socket
 from contextlib import asynccontextmanager
 
@@ -43,10 +45,36 @@ from routers import (
 )
 
 
-def create_app(data_dir=None, legacy_dir=None, token: str | None = None) -> FastAPI:
+def startup_error_message(exc: Exception) -> str:
+    """One line for the person using the app: what stopped the engine starting."""
+    text = str(exc)
+    if "used by another process" in text or "already open" in text or "Conflicting lock" in text:
+        holder = re.search(r"PID (\d+)", text)
+        who = f" (process {holder.group(1)})" if holder else ""
+        return (f"Another Statistics Desktop engine{who} has your datasets open, and only one can use "
+                "them at a time. Close it, then start the app again.")
+    first_line = text.strip().splitlines()[0] if text.strip() else type(exc).__name__
+    return f"The engine could not open your datasets: {first_line}"
+
+
+def create_app(data_dir=None, legacy_dir=None, token: str | None = None, announce_port: int | None = None) -> FastAPI:
+    """``announce_port``: print the startup handshake the desktop shell reads.
+
+    The port is announced only once the dataset store is open. An engine that
+    cannot open it prints ``ENGINE_ERROR=<reason>`` instead, so the shell never
+    points the app at a port nothing will ever listen on.
+    """
+
     @asynccontextmanager
     async def lifespan(app: FastAPI):
-        app.state.datasets = DatasetManager(data_dir=data_dir, legacy_dir=legacy_dir)
+        try:
+            app.state.datasets = DatasetManager(data_dir=data_dir, legacy_dir=legacy_dir)
+        except Exception as exc:
+            if announce_port is not None:
+                print(f"ENGINE_ERROR={startup_error_message(exc)}", flush=True)
+            raise
+        if announce_port is not None:
+            print(f"ENGINE_PORT={announce_port}", flush=True)
         from scheduler import Scheduler
 
         app.state.scheduler = Scheduler(app.state.datasets)
@@ -124,12 +152,11 @@ def main():
 
     token = take_token()
     port = bind_random_port() if args.auto_port else args.port
-    print(f"ENGINE_PORT={port}", flush=True)
     if token is None:
         print("engine: no STATSDESKTOP_TOKEN set; running in browser-dev mode "
               "(Origin/Host checks only)", flush=True)
 
-    app = create_app(data_dir=args.data_dir, legacy_dir=args.legacy_dir, token=token)
+    app = create_app(data_dir=args.data_dir, legacy_dir=args.legacy_dir, token=token, announce_port=port)
     uvicorn.run(app, host="127.0.0.1", port=port, log_level="warning")
 
 

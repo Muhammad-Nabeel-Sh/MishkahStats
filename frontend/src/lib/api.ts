@@ -20,9 +20,18 @@ export function engineBase(): string {
   return "http://127.0.0.1:8765";
 }
 
+/** Why the desktop shell's engine did not start; null if it did (or in the browser). */
+export function engineStartError(): string | null {
+  return window.__ENGINE_ERROR__ ?? null;
+}
+
 /** `fetch` for engine URLs: attaches the per-launch bearer token the engine
- * requires (engine/security.py). Every engine request must go through this. */
+ * requires (engine/security.py). Every engine request must go through this.
+ * If the shell's engine failed to start, requests fail with the reason rather
+ * than reaching whatever else may be listening on the browser-dev port. */
 export function engineFetch(url: string, init: RequestInit = {}): Promise<Response> {
+  const startError = engineStartError();
+  if (startError) return Promise.reject(new Error(startError));
   const token = window.__ENGINE__?.token;
   if (!token) return fetch(url, init);
   const headers = new Headers(init.headers);

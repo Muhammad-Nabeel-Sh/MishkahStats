@@ -44,7 +44,9 @@ What happens:
 2. Cargo compiles the Tauri shell (first run is slower; later runs are cached).
 3. A native **Statistics Desktop** window opens.
 4. The shell spawns `engine/.venv/Scripts/python.exe main.py --auto-port`,
-   reads `ENGINE_PORT=<port>` from stdout, and exposes it to the frontend.
+   reads `ENGINE_PORT=<port>` from stdout (printed once the dataset store is
+   open), and exposes it to the frontend. If the engine prints
+   `ENGINE_ERROR=<reason>` or exits instead, the app shows that reason.
 
 To produce an installer instead of a dev build:
 
@@ -60,18 +62,24 @@ npm run tauri build
 
 ---
 
-## Option A — Browser dev (engine + frontend separately)
+## Option A — Browser dev (one command)
 
-Use this when iterating on the frontend only.
+Needs no Rust or C++ tools.
 
 ```sh
-# Terminal 1 — engine (fixed port 8765)
-cd engine
-.venv\Scripts\python main.py --port 8765
-
-# Terminal 2 — frontend
 cd frontend
 npm run dev          # http://localhost:1420
+```
+
+The dev server also keeps the engine running on port 8765
+(`frontend/engine-autostart.ts`): it starts one if none answers, starts it again
+if it stops, and stops the engine it started when you stop the dev server. An
+engine you started yourself is left alone, so to run one by hand (for example
+with other flags), start it first:
+
+```sh
+cd engine
+.venv\Scripts\python main.py --port 8765
 ```
 
 In browser dev there is no injected `window.__ENGINE__`, so the frontend falls
@@ -203,13 +211,19 @@ Stop-Process -Id <PID> -Force
 engines are sharing the default data dir. Stop the standalone engine before
 starting the desktop shell (or give one of them a different `--data-dir`).
 
+**``linker `link.exe` not found``.** Rust needs the MSVC linker. Open Visual Studio
+Installer, choose Modify on your Build Tools, and add **Desktop development with
+C++** (VS Code does not provide it).
+
 **Desktop window doesn't open.** Check the Tauri/Cargo output in the terminal.
 Ensure the WebView2 runtime is installed on Windows. The first `cargo` build can
 take several minutes.
 
 **Frontend shows "engine unreachable".** The engine isn't running or the port
-changed. In browser dev, confirm `http://127.0.0.1:8765/health` responds; in the
-desktop shell, restart `npm run tauri dev`.
+changed. In browser dev, read the `[engine]` lines in the `npm run dev` terminal
+and confirm `http://127.0.0.1:8765/health` responds; in the desktop shell, restart
+`npm run tauri dev`. If the desktop shell's engine could not start at all, the
+banner gives the reason instead (usually another engine holding the dataset store).
 
 **R not detected.** Confirm `engine/r/<platform>/bin/Rscript` exists and
 `GET /api/r/health` returns `r_available: true`. Rebuild the bundle with the

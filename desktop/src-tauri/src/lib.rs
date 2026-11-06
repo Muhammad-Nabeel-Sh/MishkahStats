@@ -21,6 +21,8 @@ struct EngineConfig {
 
 struct EngineState {
     config: Mutex<Option<EngineConfig>>,
+    /// Why the engine did not start, shown in the app.
+    error: Mutex<Option<String>>,
     #[allow(dead_code)]
     child: Mutex<Option<Child>>,
 }
@@ -156,7 +158,8 @@ fn spawn_engine(layout: &EngineLayout, r_home: Option<String>) -> Result<(Child,
     let mut reader = BufReader::new(stdout);
     let mut line = String::new();
 
-    // Engine prints ENGINE_PORT=<port> first. Give up fast if the child dies
+    // Engine prints ENGINE_PORT=<port> once its dataset store is open, or
+    // ENGINE_ERROR=<reason> if it cannot open it. Give up fast if the child dies
     // (e.g., missing dependency) instead of hanging on an empty stdout.
     let start = Instant::now();
     let timeout = Duration::from_secs(30);
@@ -180,6 +183,11 @@ fn spawn_engine(layout: &EngineLayout, r_home: Option<String>) -> Result<(Child,
         if n == 0 {
             break; // stdout closed (engine died or never wrote a port line)
         }
+        if let Some(reason) = line.trim().strip_prefix("ENGINE_ERROR=") {
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(reason.to_string());
+        }
         if let Some(port) = line.trim().strip_prefix("ENGINE_PORT=") {
             return Ok((
                 child,
@@ -190,12 +198,19 @@ fn spawn_engine(layout: &EngineLayout, r_home: Option<String>) -> Result<(Child,
             ));
         }
     }
-    Err("engine did not announce a port".to_string())
+    let _ = child.kill();
+    let _ = child.wait();
+    Err("The analysis engine stopped while starting. Run the app from a terminal to see why.".to_string())
 }
 
 #[tauri::command]
 fn engine_config(state: State<'_, EngineState>) -> Option<EngineConfig> {
     state.config.lock().unwrap().clone()
+}
+
+#[tauri::command]
+fn engine_error(state: State<'_, EngineState>) -> Option<String> {
+    state.error.lock().unwrap().clone()
 }
 
 /// WebView2 reserves Ctrl+S/Ctrl+P/F12 etc. as browser accelerators and
@@ -227,6 +242,7 @@ pub fn run() {
     tauri::Builder::default()
         .manage(EngineState {
             config: Mutex::new(None),
+            error: Mutex::new(None),
             child: Mutex::new(None),
         })
         .setup(|app| {
@@ -244,11 +260,13 @@ pub fn run() {
                 }
                 Err(e) => {
                     eprintln!("engine spawn failed: {e}");
+                    let state: State<'_, EngineState> = handle.state();
+                    *state.error.lock().unwrap() = Some(e);
                 }
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![engine_config])
+        .invoke_handler(tauri::generate_handler![engine_config, engine_error])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
         .run(|app_handle, event| {
