@@ -238,13 +238,33 @@ def assemble(action: str, r: dict[str, Any], params: dict[str, Any]) -> dict[str
         rows = r.get("slopes", [])
         if rows:
             blocks.append(figure("Simple slopes", _slopes_figure(r)))
-            data = [[str(x.get("level")), _fx(x.get("slope"), 4),
-                     _fci(x.get("ci_low"), x.get("ci_high"), 4)] for x in rows]
+            data = [[str(x.get("level")), _fx(x.get("slope"), 4), _fx(x.get("se"), 4), _fx(x.get("df"), 1),
+                     _fx(x.get("t"), 3), _fp(x.get("p")), _fci(x.get("ci_low"), x.get("ci_high"), 4)] for x in rows]
+            msgs = r.get("df_method") or []
+            df_note = " ".join(str(m) for m in (msgs if isinstance(msgs, list) else [msgs]))
             blocks.append(table(f"Slopes of {r.get('trend_var')} by {r.get('spec')}", [
-                {"name": "Level", "type": "str"},
+                {"name": r.get("spec") or "Level", "type": "str"},
                 {"name": "Slope", "type": "float", "format": ".4f"},
+                {"name": "SE", "type": "float", "format": ".4f"},
+                {"name": "df", "type": "float", "format": ".1f"},
+                {"name": "t", "type": "float", "format": ".3f"},
+                {"name": "p", "type": "str"},
                 {"name": "95% CI", "type": "str"},
-            ], data))
+            ], data, footnote=(f"Each slope is the change in the outcome per unit of {r.get('trend_var')} within that "
+                               f"level, from a model with the {r.get('spec')} × {r.get('trend_var')} interaction "
+                               "added so the slopes can differ. The t tests whether a slope is 0. "
+                               + (df_note + "." if df_note else "")).strip()))
+            pairs = r.get("pairs") or []
+            if pairs:
+                blocks.append(table("Pairwise Differences in Slopes", [
+                    {"name": "Comparison", "type": "str"},
+                    {"name": "Difference", "type": "float", "format": ".4f"},
+                    {"name": "SE", "type": "float", "format": ".4f"},
+                    {"name": "df", "type": "float", "format": ".1f"},
+                    {"name": "t", "type": "float", "format": ".3f"},
+                    {"name": "p (Holm)", "type": "str"},
+                ], [[str(x.get("contrast")), _fx(x.get("estimate"), 4), _fx(x.get("se"), 4), _fx(x.get("df"), 1),
+                     _fx(x.get("t"), 3), _fp(x.get("p"))] for x in pairs]))
         citations = [CITATIONS["emmeans"], CITATIONS["lme4"]]
 
     elif action == "mixed_influence":

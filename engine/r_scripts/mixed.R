@@ -150,8 +150,9 @@
   re
 }
 
-.mixed_formula <- function(y, fixed, re) {
-  rhs <- if (length(fixed)) paste(.mixed_bq(fixed), collapse = " + ") else "1"
+# `extra` adds fixed terms built here from checked column names (an interaction).
+.mixed_formula <- function(y, fixed, re, extra = NULL) {
+  rhs <- if (length(fixed)) paste(c(.mixed_bq(fixed), extra), collapse = " + ") else "1"
   if (length(re)) rhs <- paste(rhs, paste(re, collapse = " + "), sep = " + ")
   f <- stats::as.formula(sprintf("%s ~ %s", .mixed_bq(y), rhs))
   environment(f) <- parent.frame()
@@ -484,14 +485,14 @@ mixed_ordinal <- function(params) {
 
 # ── estimated marginal means / contrasts / simple slopes ────────────────────
 
-.mixed_fit_lmer <- function(params) {
+.mixed_fit_lmer <- function(params, extra = NULL) {
   .need("lme4")
   y <- .mixed_y(params); fixed <- .mixed_fixed(params)
   random <- .mixed_random(params); re_terms <- .mixed_re_terms(params)
   groups <- .mixed_groups(params)
   re <- .mixed_re(random, groups, re_terms)
   df <- .frame_of(params, .mixed_cols(params, y, fixed, random, re_terms))
-  form <- .mixed_formula(y, fixed, re)
+  form <- .mixed_formula(y, fixed, re, extra)
   lme4::lmer(form, data = df)
 }
 
@@ -544,15 +545,30 @@ mixed_slopes <- function(params) {
   # emtrends reads var as an expression and evaluates it, so it must be a plain column.
   trend <- .mixed_fixed_choice(trend, .mixed_fixed(params), "slope variable")
   spec <- .mixed_fixed_choice(spec, .mixed_fixed(params), "factor")
-  fit <- .mixed_fit_lmer(params)
+  if (identical(trend, spec)) stop("the slope variable and the factor must differ")
+  # Slopes can differ between levels only if the model lets them: add the
+  # factor-by-slope interaction (main effects alone force equal slopes).
+  fit <- .mixed_fit_lmer(params, extra = paste(.mixed_bq(spec), .mixed_bq(trend), sep = ":"))
   tr <- emmeans::emtrends(fit, specs = spec, var = trend)
-  df <- as.data.frame(tr)
-  rows <- lapply(seq_len(nrow(df)), function(i) list(
-    level = paste(as.character(df[i, seq_len(ncol(df) - 3)]), collapse = " "),
-    slope = .safe(df[[trend]][i]), se = .safe(df$SE[i]),
-    ci_low = .safe(df$lower.CL[i]), ci_high = .safe(df$upper.CL[i])
+  tab <- as.data.frame(emmeans::test(tr))
+  ci <- as.data.frame(stats::confint(tr))
+  if (nrow(tab) < 2L) stop(sprintf("'%s' must be categorical to compare slopes across its levels", spec))
+  slope_col <- paste0(trend, ".trend")
+  rows <- lapply(seq_len(nrow(tab)), function(i) list(
+    level = as.character(tab[[spec]][i]),
+    slope = .safe(tab[[slope_col]][i]), se = .safe(tab$SE[i]), df = .safe(tab$df[i]),
+    t = .safe(tab$t.ratio[i]), p = .safe(tab$p.value[i]),
+    ci_low = .safe(ci$lower.CL[i]), ci_high = .safe(ci$upper.CL[i])
   ))
-  list(slopes = rows, trend_var = trend, spec = spec)
+  pr <- as.data.frame(graphics::pairs(tr, adjust = "holm"))
+  pairs_rows <- lapply(seq_len(nrow(pr)), function(i) list(
+    contrast = as.character(pr$contrast[i]), estimate = .safe(pr$estimate[i]), se = .safe(pr$SE[i]),
+    df = .safe(pr$df[i]), t = .safe(pr$t.ratio[i]), p = .safe(pr$p.value[i])
+  ))
+  df_method <- tryCatch(as.character(attr(summary(tr), "mesg")), error = function(e) character(0))
+  list(slopes = rows, pairs = pairs_rows, trend_var = trend, spec = spec,
+       df_method = df_method[grepl("Degrees-of-freedom", df_method)],
+       n = tryCatch(as.integer(stats::nobs(fit)), error = function(e) NA_integer_))
 }
 
 mixed_influence <- function(params) {

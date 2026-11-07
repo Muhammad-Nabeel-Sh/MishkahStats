@@ -251,6 +251,41 @@ def test_marginal_means_options_are_checked(params, expected):
     assert expected in res["blocks"][0]["content"]
 
 
+def test_simple_slopes_match_the_interaction_model():
+    """Slopes come from a model with group × t, so they differ by group, and equal the
+    fixed effects of statsmodels' REML fit of the same random-intercept model."""
+    import statsmodels.formula.api as smf
+
+    rng = np.random.default_rng(21)
+    rows = []
+    for s in range(30):
+        group = "ctl" if s < 15 else "trt"
+        u = rng.normal(0, 1)
+        for t in range(5):
+            rows.append((f"s{s:02d}", group, float(t), 1 + u + 0.5 * t + 0.4 * t * (group == "trt") + rng.normal(0, 0.5)))
+    df = pd.DataFrame(rows, columns=["subject", "group", "t", "y"])
+    res = TEST_REGISTRY["r_mixed_slopes"]["run"](df=df, dataset_id="d", y="y", fixed=["group", "t"],
+                                                 group=["subject"], spec="group", trend_var="t")
+    assert res["title"] != "Error", res["blocks"][0].get("content")
+    slopes = next(b for b in res["blocks"] if str(b.get("title", "")).startswith("Slopes of t"))
+    got = {row[0]: float(row[1]) for row in slopes["data"]}
+    fit = smf.mixedlm("y ~ group * t", df, groups=df["subject"]).fit(reml=True)
+    ctl = fit.fe_params["t"]
+    trt = ctl + fit.fe_params["group[T.trt]:t"]
+    assert got["ctl"] == pytest.approx(ctl, abs=1e-4)
+    assert got["trt"] == pytest.approx(trt, abs=1e-4)
+    assert all(row[2] not in ("", "—", None) for row in slopes["data"])
+    diff = next(b for b in res["blocks"] if b.get("title") == "Pairwise Differences in Slopes")
+    assert float(diff["data"][0][1]) == pytest.approx(ctl - trt, abs=1e-4)
+
+
+def test_simple_slopes_need_a_categorical_factor():
+    df = _longitudinal()
+    res = TEST_REGISTRY["r_mixed_slopes"]["run"](df=df, dataset_id="d", y="y", fixed=["group", "t"],
+                                                 group=["subject"], spec="t", trend_var="t")
+    assert res["title"] == "Error"
+
+
 def test_slopes_and_marginal_means_still_work():
     df = _longitudinal()
     slopes = TEST_REGISTRY["r_mixed_slopes"]["run"](df=df, dataset_id="d", y="y", fixed=["group", "t"], group=["subject"],
