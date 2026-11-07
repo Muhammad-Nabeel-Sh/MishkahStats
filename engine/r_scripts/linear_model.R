@@ -326,6 +326,31 @@
   out
 }
 
+# Multiple imputation: pooled coefficients, D1 term tests and pooled R² (model_mi.R).
+.lm_mi <- function(spec, params, alpha, robust) {
+  settings <- .mi_settings(params)
+  imputed <- .mi_impute(spec, settings)
+  env <- environment()
+  f <- .ms_formula(spec$labels, spec$intercept, env)
+  vcov_fn <- if (robust != "none") {
+    .need("sandwich")
+    function(fit) sandwich::vcovHC(fit, type = robust)
+  } else {
+    stats::vcov
+  }
+  pooled <- .mi_fit_pool(spec, imputed, function(dat, coding) .lm_fit(f, dat, coding), stats::coef, vcov_fn,
+                         stats::df.residual, alpha, r2 = spec$intercept)
+  if (stats::df.residual(pooled$fits[[1L]]) < 1L) {
+    stop("the model uses every observation, so no residual variance is left to test against", call. = FALSE)
+  }
+  list(response = spec$y_name, formula = paste(.ms_display(spec$labels, spec), collapse = " + "),
+       intercept = spec$intercept, contrast = spec$contrast, robust = robust, alpha = alpha,
+       weight = spec$weight, factors = spec$factors, covariates = spec$covariates, unused = spec$unused,
+       n = nrow(spec$d), n_total = spec$n_total, n_excluded = spec$n_excluded,
+       missing_mode = spec$missing_mode, missing_by_var = spec$missing_by_var,
+       mi = .mi_result(spec, settings, imputed, pooled, params))
+}
+
 .register_actions(list(
   linear_model = function(params) {
     spec <- .ms_build(params)
@@ -335,6 +360,7 @@
     if (!ss_type %in% c("1", "2", "3")) stop("SS type must be I, II or III", call. = FALSE)
     robust <- as.character(params$robust %||% "none")
     if (!robust %in% c("none", "HC0", "HC1", "HC2", "HC3", "HC4")) stop("unknown robust SE type", call. = FALSE)
+    if (spec$mi) return(.lm_mi(spec, params, alpha, robust))
 
     env <- environment()
     f <- .ms_formula(spec$labels, spec$intercept, env)
@@ -369,6 +395,7 @@
       ss_type = ss_type, contrast = spec$contrast, robust = robust, alpha = alpha,
       weight = spec$weight, factors = spec$factors, covariates = spec$covariates,
       unused = spec$unused, n = nrow(d), n_total = spec$n_total, n_excluded = spec$n_excluded,
+      missing_mode = spec$missing_mode, missing_by_var = spec$missing_by_var,
       anova = .lm_anova_table(fit_ss, spec, ss_type, 1 - 2 * alpha),
       model_ss = sst - sse, model_df = dfm, error_ss = sse, error_df = dfe, total_ss = sst,
       r2 = s$r.squared, adj_r2 = s$adj.r.squared, sigma = s$sigma,

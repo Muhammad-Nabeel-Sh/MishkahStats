@@ -13,6 +13,7 @@ from typing import Any
 import plotly.graph_objects as go
 
 from linear_model_methods import ADJUST, CONTRASTS, _lst
+from model_missing import MISSING_OPTIONS, listwise_blocks, mi_result
 from results import ci, figure, format_p_value, info, num, result, step, table, warning
 
 SS_LABELS = {"1": "Type I (sequential)", "2": "Type II (marginal to higher-order terms)",
@@ -159,11 +160,19 @@ def assemble(action: str, r: dict[str, Any], params: dict[str, Any]) -> dict:
     extra = ""
     if _lst(r, "strata"):
         extra += f" Stratified by {_lst(r, 'strata')[0]}: each stratum has its own baseline hazard, so no hazard ratio is estimated for it."
+    if r.get("mi"):
+        robust = f" Cluster-robust SEs by {_lst(r, 'cluster')[0]}." if _lst(r, "cluster") else ""
+        return mi_result(
+            "r_survival_model", f"Cox Regression — {time}",
+            f"**Surv({time}, {r.get('status')}) ~ {formula}**. Event: {r.get('status')} = {r.get('event')}; "
+            f"{r.get('n_events')} events. {TIES.get(str(r.get('ties')), r.get('ties'))} ties.{robust}{extra}",
+            r, "Hazard ratio")
     blocks.append(info(
         f"**Surv({time}, {r.get('status')}) ~ {formula}**. Event: {r.get('status')} = {r.get('event')}; censored: "
         f"{_censored_label(r)}. {r.get('n_events')} events in {r.get('n')} observations. N used = {r.get('n')} of "
         f"{r.get('n_total')}; excluded = {r.get('n_excluded') or 0} (listwise, missing in a selected variable"
         f"{' or zero weight' if _lst(r, 'weight') else ''}).{extra}"))
+    blocks.extend(listwise_blocks(r))
 
     events, n_params = r.get("n_events") or 0, r.get("n_params") or 0
     if n_params and events / n_params < 10:
@@ -278,6 +287,7 @@ SPECS = [{
          "kind": "text", "multiline": True, "rows": 3, "placeholder": "age + sex\nA*B"},
         {"name": "ph_test", "label": "Check proportional hazards", "kind": "checkbox", "default": True},
         {"name": "alpha", "label": "Alpha", "kind": "number", "default": 0.05, "min": 0.001, "max": 0.5, "step": 0.01},
+        *MISSING_OPTIONS,
         {"name": "save_linear", "label": "Save linear predictor", "kind": "checkbox", "default": False},
         {"name": "save_risk", "label": "Save relative risk score", "kind": "checkbox", "default": False},
         {"name": "save_martingale", "label": "Save martingale residuals", "kind": "checkbox", "default": False},

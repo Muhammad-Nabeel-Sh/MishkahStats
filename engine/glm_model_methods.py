@@ -12,6 +12,7 @@ from typing import Any
 import plotly.graph_objects as go
 
 from linear_model_methods import ADJUST, CONTRASTS, _lst
+from model_missing import MISSING_OPTIONS, listwise_blocks, mi_result
 from results import ci, figure, format_p_value, info, num, result, step, success, table, warning
 
 FAMILIES = {
@@ -276,9 +277,13 @@ def assemble(action: str, r: dict[str, Any], params: dict[str, Any]) -> dict:
         parts.append(f"Modelling the probability that {response} = {r.get('event')} (against {r.get('reference')}).")
     if _lst(r, "exposure"):
         parts.append(f"Offset: log({_lst(r, 'exposure')[0]}).")
+    if r.get("mi"):
+        return mi_result("r_generalized_linear_model", f"Generalized Linear Model — {response}", " ".join(parts), r,
+                         _ratio_name(r))
     parts.append(f"N used = {r.get('n')} of {r.get('n_total')}; excluded = {excluded} (listwise, missing in a selected "
                  f"variable{' or zero weight' if _lst(r, 'weight') else ''}).")
     blocks.append(info(" ".join(parts)))
+    blocks.extend(listwise_blocks(r))
 
     if r.get("nesting_warning"):
         blocks.append(warning(str(r["nesting_warning"])))
@@ -414,6 +419,7 @@ SPECS = [{
         {"name": "cutoff", "label": "Classification cutoff (binomial)", "kind": "number", "default": 0.5,
          "min": 0.001, "max": 0.999, "step": 0.05},
         {"name": "alpha", "label": "Alpha", "kind": "number", "default": 0.05, "min": 0.001, "max": 0.5, "step": 0.01},
+        *MISSING_OPTIONS,
         {"name": "save_fitted", "label": "Save predicted values", "kind": "checkbox", "default": False},
         {"name": "save_linear", "label": "Save linear predictor", "kind": "checkbox", "default": False},
         {"name": "save_deviance", "label": "Save deviance residuals", "kind": "checkbox", "default": False},
