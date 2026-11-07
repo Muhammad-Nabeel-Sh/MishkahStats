@@ -98,10 +98,17 @@ survival_cox_frailty <- function(params) {
   rhs <- paste(c(.bq(inp$preds), "frailty(.cluster)"), collapse = " + ")
   form <- stats::as.formula(paste("Surv(.time, .status) ~", rhs))
   fit <- survival::coxph(form, data = df)
-  s <- summary(fit)
+  # Read the fixed effects straight from the fit. summary() and print() on a
+  # frailty fit call survival's coxph.wtest from a place that cannot see it when
+  # there are few clusters (the non-sparse case), so they fail. With few clusters
+  # the cluster effects are also columns of coef/var; keep only unpenalised terms.
+  fixed <- unlist(fit$assign[fit$pterms == 0], use.names = FALSE)
+  beta <- fit$coefficients[fixed]
+  se <- sqrt(diag(fit$var)[fixed])
+  theta <- .safe(fit$history[[1]]$theta)
   list(
-    coefficients = .coef_rows(s$coefficients[, "coef"], s$coefficients[, "se(coef)"], rownames(s$coefficients)),
-    frailty_variance = .safe(fit$frailty),
+    coefficients = .coef_rows(beta, se, names(beta)),
+    frailty_variance = theta,
     k = length(inp$time), clusters = length(unique(cluster))
   )
 }
