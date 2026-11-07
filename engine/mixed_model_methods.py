@@ -173,8 +173,93 @@ def _emm_blocks(r: dict, level: str) -> list[dict]:
     return blocks
 
 
+COVARIANCE = {
+    "none": "None: independent residuals, correlation from random effects",
+    "us": "Unstructured (every variance and covariance free)",
+    "toep": "Toeplitz (one correlation per distance)",
+    "toeph": "Heterogeneous Toeplitz",
+    "ar1": "AR(1) (correlation decays with distance)",
+    "ar1h": "Heterogeneous AR(1)",
+    "ad": "Antedependence",
+    "adh": "Heterogeneous antedependence",
+    "cs": "Compound symmetry (all pairs equally correlated)",
+    "csh": "Heterogeneous compound symmetry",
+}
+
+
+def _assemble_marginal(r: dict[str, Any], level: str) -> dict:
+    """A residual covariance structure (mmrm): no random effects, a covariance matrix instead."""
+    response = str(r.get("response"))
+    fixed = str(r.get("fixed_formula"))
+    method = "REML" if r.get("reml") else "ML"
+    cov_name = COVARIANCE[str(r.get("covariance"))].split(" (")[0]
+    g = r.get("group_counts") or {}
+    blocks: list[dict[str, Any]] = [info(
+        f"**{response} ~ {fixed}**, {cov_name.lower()} residual covariance over {r.get('repeated')} within "
+        f"{_lst(r, 'groups')[0]}. {method} estimation. N used = {r.get('n')} of {r.get('n_total')} in "
+        f"{_lst(g, 'n')[0]} subjects; excluded = {r.get('n_excluded') or 0} (missing in a selected variable). "
+        "Subjects with missed visits keep their other observations, which is valid when data are missing at random.")]
+    blocks.extend(listwise_blocks(r))
+    notes = [str(n) for n in _lst(r, "notes")]
+    if notes:
+        blocks.append(warning("R reported: " + "; ".join(notes)))
+    unused = _lst(r, "unused")
+    if unused:
+        blocks.append(warning(f"Selected but not in the model terms: {', '.join(map(str, unused))}. "
+                              "Their missing values still exclude cases."))
+    blocks.append(_tests_block(r))
+    blocks.append(_coefficient_block(r, level))
+
+    cm = r.get("covariance_matrix") or {}
+    visits = [str(v) for v in _lst(cm, "visits")]
+    values, corr = _lst(cm, "values"), _lst(cm, "correlation")
+    k = len(visits)
+    if k and len(values) == k * k:
+        blocks.append(table(
+            f"Residual Covariance ({cov_name})",
+            [{"name": r.get("repeated") or "Visit", "type": "str"}] + [{"name": v, **_G} for v in visits],
+            [[visits[i]] + values[i * k:(i + 1) * k] for i in range(k)],
+            footnote="Variances on the diagonal, covariances off it."))
+        blocks.append(table(
+            "Residual Correlations",
+            [{"name": r.get("repeated") or "Visit", "type": "str"}] + [{"name": v, **_F} for v in visits],
+            [[visits[i]] + corr[i * k:(i + 1) * k] for i in range(k)]))
+
+    rows: list[list[Any]] = [["Observations (n)", r.get("n")], ["Subjects", _lst(g, "n")[0]],
+                             ["Observations per subject: minimum", _lst(g, "min")[0]],
+                             ["Observations per subject: maximum", _lst(g, "max")[0]],
+                             ["Covariance parameters", len(_lst(r, "theta"))],
+                             [f"{method} log-likelihood", r.get("log_lik")], [f"{method} deviance", r.get("deviance")],
+                             ["AIC", r.get("aic")], ["BIC", r.get("bic")]]
+    foot = "Compare covariance structures by AIC or BIC with the same fixed effects."
+    if r.get("reml"):
+        foot += " To compare models with different fixed effects, refit them with ML."
+    blocks.append(table("Model Fit", [{"name": "Statistic", "type": "str"}, {"name": "Value", **_G}], rows, footnote=foot))
+    blocks.extend(_emm_blocks(r, level))
+
+    steps = [
+        step(1, "Marginal model", r"y_i = X_i\beta + \varepsilon_i, \quad \varepsilon_i \sim N(0, \Sigma_i(\theta))",
+             subresult=f"{response} ~ {fixed}; Σ: {cov_name}"),
+        step(2, f"Estimate the covariance by {method}", r"\hat\theta = \arg\max_\theta \; \ell_{" + method + r"}(\theta)"),
+        step(3, "Fixed effects by generalized least squares",
+             r"\hat\beta = \Big(\sum_i X_i^\top \Sigma_i^{-1} X_i\Big)^{-1} \sum_i X_i^\top \Sigma_i^{-1} y_i"),
+        step(4, "Tests of fixed effects",
+             r"F = \frac{\hat\beta^\top L^\top (L \widehat{\operatorname{Var}}(\hat\beta) L^\top)^{-1} L \hat\beta}{\operatorname{rank}(L)}",
+             subresult=f"{DDF[str(r.get('ddf'))]}; {SS_LABELS[str(r.get('ss_type'))]}"),
+    ]
+    out = result("r_mixed_model", f"Mixed Model (MMRM) — {response}", blocks, steps=steps)
+    save = r.get("save") or {}
+    columns = [{"prefix": prefix, "label": f"{label} of {response}", "values": _lst(save, key)}
+               for key, (prefix, label) in SAVED.items() if key in save]
+    if columns:
+        out["save_columns"] = columns
+    return out
+
+
 def assemble(action: str, r: dict[str, Any], params: dict[str, Any]) -> dict:
     alpha = float(r.get("alpha") or 0.05)
+    if r.get("covariance"):
+        return _assemble_marginal(r, f"{100 * (1 - alpha):g}%")
     level = f"{100 * (1 - alpha):g}%"
     response = str(r.get("response"))
     fixed, random_part = str(r.get("fixed_formula")), str(r.get("random_formula"))
@@ -300,6 +385,8 @@ SPECS = [{
         {"name": "covariates", "label": "Fixed covariates (numeric)", "kind": "variables", "numeric": True, "min": 0},
         {"name": "groups", "label": "Grouping variables (subject, school, ...)", "kind": "variables", "min": 1, "auto": False},
         {"name": "random_slopes", "label": "Random slopes (also select them as fixed)", "kind": "variables", "min": 0},
+        {"name": "repeated", "label": "Repeated measure (visit, time; for a residual covariance structure)",
+         "kind": "variable", "auto": False},
         {"name": "weight", "label": "Weights (optional)", "kind": "variable", "numeric": True},
     ],
     "multi": ["factors", "covariates", "groups", "random_slopes"],
@@ -308,6 +395,8 @@ SPECS = [{
          "placeholder": "Blank: all factor interactions + covariates. E.g. A*B + x"},
         {"name": "random", "label": "Random terms (blank: an intercept per group, plus any slopes above)", "kind": "text",
          "placeholder": "(1 + age | subject), (1 | school/class)"},
+        {"name": "covariance", "label": "Residual covariance (repeated measures, as SPSS REPEATED / SAS MMRM)",
+         "kind": "select", "default": "none", "options": [{"value": k, "label": v} for k, v in COVARIANCE.items()]},
         {"name": "method", "label": "Estimation", "kind": "select", "default": "reml",
          "options": [{"value": "reml", "label": "REML (default; less biased variances)"},
                      {"value": "ml", "label": "ML (to compare fixed effects by likelihood)"}]},

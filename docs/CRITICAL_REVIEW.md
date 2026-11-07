@@ -700,9 +700,12 @@ they're met.
       and QIC, checked against statsmodels. The GLM dialog accepts **events out of
       trials**. The older regression analyses are now solved to their score equations
       (the stopping-rule fix). *Still to do:* left-truncated and time-varying data in the
-      Survival dialog; adjusted survival curves; repeated-measures covariance
-      structures (AR(1), unstructured) in Mixed Models; custom (user-weighted)
-      contrasts; per-factor coding; golden files from SPSS. The older mixed models
+      Survival dialog; adjusted survival curves; custom (user-weighted) contrasts;
+      per-factor coding; golden files from SPSS. Mixed Models also fit **residual
+      covariance structures** (MMRM: unstructured, Toeplitz, AR(1), antedependence,
+      compound symmetry and their heterogeneous forms, via mmrm with tight
+      tolerances), checked against nlme's REML fit and a hand-written REML
+      likelihood. The older mixed models
       (`engine/r_scripts/mixed.R`) no longer run code from typed text, and their
       Kenward–Roger and Type III options now do what they say. Lavaan model text and
       column names can no longer run code (`r_sem`, `r_mediation` and others), and

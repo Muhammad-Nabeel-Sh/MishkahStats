@@ -296,6 +296,7 @@
         by = if (length(by)) do.call(paste, c(lapply(by, function(t) as.character(pt[[t]])), sep = ", ")) else NULL,
         kind = if (length(kind)) kind[[1L]] else "difference",
         estimate = .glm_first_column(pt, c("odds.ratio", "ratio", "estimate")), se = pt$SE,
+        df = if (is.null(pt$df)) NULL else ifelse(is.finite(pt$df), pt$df, NA_real_),
         stat = .glm_first_column(pt, c("z.ratio", "t.ratio")), p = pt$p.value,
         low = .glm_first_column(pt, c("asymp.LCL", "lower.CL")),
         high = .glm_first_column(pt, c("asymp.UCL", "upper.CL")),

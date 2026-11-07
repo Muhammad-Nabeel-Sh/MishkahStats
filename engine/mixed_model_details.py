@@ -29,6 +29,9 @@ DETAILS: dict[str, dict] = {
             "- Choose random terms from the **design**: every unit sampled repeatedly gets a random intercept. "
             "If a predictor varies within units, consider its random slope too.\n"
             "- Use REML for reported estimates, and ML only to compare models with different fixed effects.\n"
+            "- For a clinical trial with fixed visits (an MMRM), choose a **residual covariance** structure "
+            "instead of random effects and put the visit in the Repeated role. Unstructured is the usual "
+            "primary analysis; compare simpler structures (AR(1), Toeplitz, compound symmetry) by AIC.\n"
             "- Use Satterthwaite or Kenward–Roger df. With few groups, prefer Kenward–Roger.\n"
             "- A *singular fit* means the random part is too complex for these data."
         ),

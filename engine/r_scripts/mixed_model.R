@@ -281,6 +281,161 @@
   })
 }
 
+# ── residual covariance structures (marginal models, mmrm) ──────────────────
+
+.MM_COVARIANCE <- c("us", "toep", "toeph", "ar1", "ar1h", "ad", "adh", "cs", "csh")
+
+# Visits in their natural order: numbers numerically, "VIS2" before "VIS10".
+.mm_visit_levels <- function(v) {
+  lv <- unique(as.character(v[!is.na(v)]))
+  num <- suppressWarnings(as.numeric(lv))
+  if (!anyNA(num)) return(lv[order(num)])
+  digits <- suppressWarnings(as.numeric(gsub("\\D+", "", lv)))
+  stems <- gsub("\\d+", "", lv)
+  lv[order(stems, ifelse(is.na(digits), Inf, digits), lv)]
+}
+
+# REML or ML by nlminb with tight tolerances: mmrm's default L-BFGS-B stops with
+# the log-likelihood about 1e-6 short of its maximum (estimates ~1e-4 off).
+.mm_mmrm_fit <- function(f, d, reml, method, weights) {
+  .need("mmrm")
+  run <- function(ctl) {
+    args <- list(formula = f, data = d, reml = reml, control = ctl)
+    if (weights) args$weights <- d$.w.
+    do.call(mmrm::mmrm, args)
+  }
+  tight <- mmrm::mmrm_control(method = method, optimizer = "nlminb",
+                              optimizer_control = list(rel.tol = 1e-14, iter.max = 1000, eval.max = 2000))
+  # Fall back to mmrm's own choice of optimizers if the tight run fails.
+  tryCatch(run(tight), error = function(e) {
+    warning("the tight optimiser did not converge, so mmrm's default optimisers were used; estimates may be ",
+            "accurate to only about 4 digits", call. = FALSE)
+    run(mmrm::mmrm_control(method = method))
+  })
+}
+
+# Simple-effect F tests with mmrm's own df for each level of `by` (emmeans gives
+# every level the same df for an mmrm fit). A full-rank set of contrasts
+# (each level against the first) gives the same F as all pairs.
+.mm_mmrm_simple <- function(emm, fit_ss, spec, d_ss, ddf) {
+  for (k in seq_along(emm)) {
+    e <- emm[[k]]
+    if (is.null(e$simple)) next
+    toks <- unlist(spec$map[e$main], use.names = FALSE)
+    by <- unlist(spec$map[e$by], use.names = FALSE)
+    g <- suppressMessages(emmeans::emmeans(fit_ss, specs = toks, by = by, data = d_ss))
+    ctr <- emmeans::contrast(g, "trt.vs.ctrl", adjust = "none")
+    L <- ctr@linfct
+    key <- do.call(paste, c(lapply(by, function(t) as.character(ctr@grid[[t]])), sep = ", "))
+    levels_by <- unique(key)
+    rows <- lapply(levels_by, function(v) {
+      r <- mmrm::df_md(fit_ss, L[key == v, , drop = FALSE])
+      c(df1 = r$num_df, df2 = r$denom_df, f = r$f_stat)
+    })
+    df1 <- vapply(rows, `[[`, 0, "df1")
+    df2 <- vapply(rows, `[[`, 0, "df2")
+    f <- vapply(rows, `[[`, 0, "f")
+    emm[[k]]$simple <- list(by = levels_by, df1 = df1, df2 = if (ddf == "asymptotic") rep(NA_real_, length(f)) else df2,
+                            f = f, p = if (ddf == "asymptotic") stats::pchisq(f * df1, df1, lower.tail = FALSE) else
+                              stats::pf(f, df1, df2, lower.tail = FALSE))
+  }
+  emm
+}
+
+.mm_mmrm <- function(params, spec, covariance, repeated, alpha, reml, ddf, ss_type) {
+  if (!covariance %in% .MM_COVARIANCE) stop("unknown covariance structure", call. = FALSE)
+  if (length(spec$groups) != 1L) {
+    stop("a residual covariance structure needs exactly one grouping variable: the subject", call. = FALSE)
+  }
+  if (nzchar(trimws(as.character(params[["random"]] %||% ""))) || length(.role_names(params, "random_slopes"))) {
+    stop(paste0("with a residual covariance structure, the structure models the correlation within subjects ",
+                "itself: leave the random terms and random slopes empty"), call. = FALSE)
+  }
+  if (ss_type == "1") stop("Type I tests are not available with a covariance structure; use Type II or III", call. = FALSE)
+  d <- spec$d
+  subject <- spec$map[[spec$groups[[1L]]]]
+  d$.visit. <- factor(as.character(d$.visit.), levels = .mm_visit_levels(d$.visit.))
+  if (anyDuplicated(paste(d[[subject]], d$.visit., sep = "\r"))) {
+    stop(sprintf("some subjects have two rows at the same value of '%s'; each subject needs one row per visit",
+                 repeated), call. = FALSE)
+  }
+  method <- if (ddf == "kenward-roger") "Kenward-Roger" else "Satterthwaite"
+  env <- environment()
+  f <- stats::as.formula(paste0(".y. ~ ", if (length(spec$labels)) paste(spec$labels, collapse = " + ") else "1",
+                                if (spec$intercept) "" else " - 1", " + ", covariance, "(.visit. | ", subject, ")"),
+                         env = env)
+  notes <- character(0)
+  fit_with <- function(contrasts) {
+    data <- .sm_with_contrasts(d, contrasts)
+    withCallingHandlers(
+      tryCatch(.mm_mmrm_fit(f, data, reml, method, !is.null(d$.w.)), error = function(e) {
+        stop(sprintf("the model could not be fitted: %s. A simpler covariance structure may help.",
+                     conditionMessage(e)), call. = FALSE)
+      }),
+      warning = function(w) {
+        notes <<- union(notes, conditionMessage(w))
+        invokeRestart("muffleWarning")
+      })
+  }
+  fit <- fit_with(spec$contrasts)
+  fit_ss <- fit_with(spec$sum_contrasts)
+
+  a <- as.data.frame(car::Anova(fit_ss, type = if (ss_type == "3") "III" else "II"))
+  a <- a[rownames(a) != "(Intercept)", , drop = FALSE]
+  tests <- list(term = .ms_display(rownames(a), spec), num_df = a[["Df"]])
+  if (ddf == "asymptotic") {
+    tests$stat <- a[["F"]] * a[["Df"]]
+    tests$p <- stats::pchisq(tests$stat, a[["Df"]], lower.tail = FALSE)
+  } else {
+    tests$stat <- a[["F"]]
+    tests$den_df <- a[["Res.Df"]]
+    tests$p <- a[["Pr(>F)"]]
+  }
+  tab <- as.data.frame(summary(fit)$coefficients)
+  b <- tab[["Estimate"]]
+  se <- tab[["Std. Error"]]
+  stat <- b / se
+  df <- if (ddf == "asymptotic") rep(Inf, length(b)) else tab[["df"]]
+  p <- if (ddf == "asymptotic") 2 * stats::pnorm(abs(stat), lower.tail = FALSE) else
+    2 * stats::pt(abs(stat), df, lower.tail = FALSE)
+  q <- stats::qt(1 - alpha / 2, df)
+  labels <- rownames(tab)
+  labels[labels == "(Intercept)"] <- "Intercept"
+  sigma <- as.matrix(mmrm::VarCorr(fit))
+  visits <- rownames(sigma) %||% levels(d$.visit.)
+  sizes <- table(d[[subject]])
+  ll <- as.numeric(stats::logLik(fit))
+  fitted <- stats::fitted(fit)
+  d_ss <- .sm_with_contrasts(d, spec$sum_contrasts)
+  out <- list(
+    response = spec$y_name, covariance = covariance, repeated = repeated, visits = visits,
+    fixed_formula = if (length(spec$labels)) paste(.ms_display(spec$labels, spec), collapse = " + ") else "1",
+    random_formula = sprintf("%s(%s | %s)", covariance, repeated, spec$groups[[1L]]),
+    intercept = spec$intercept, reml = reml, ddf = ddf, ss_type = ss_type, alpha = alpha, contrast = spec$contrast,
+    weight = spec$weight, factors = spec$factors, covariates = spec$covariates, groups = spec$groups,
+    unused = spec$unused, n = nrow(d), n_total = spec$n_total, n_excluded = spec$n_excluded,
+    missing_mode = spec$missing_mode, missing_by_var = spec$missing_by_var,
+    group_counts = list(name = spec$groups, n = length(sizes), min = as.integer(min(sizes)),
+                        mean = mean(as.numeric(sizes)), max = as.integer(max(sizes))),
+    notes = notes, converged = isTRUE(attr(fit, "converged") %||% TRUE),
+    tests = tests,
+    coefficients = list(term = .ms_display(labels, spec), b = b, se = se, df = ifelse(is.finite(df), df, NA_real_),
+                        stat = stat, p = p, low = b - q * se, high = b + q * se),
+    covariance_matrix = list(visits = visits, values = as.vector(t(sigma)),
+                             correlation = as.vector(t(stats::cov2cor(sigma)))),
+    theta = unname(mmrm::component(fit, "theta_est")),
+    log_lik = ll, deviance = -2 * ll, aic = stats::AIC(fit), bic = stats::BIC(fit),
+    emmeans = .glm_emmeans(fit_ss, spec, d_ss, as.character(params[["emm"]] %||% ""),
+                           as.character(params[["adjust"]] %||% "tukey"), alpha)
+  )
+  if (length(out$emmeans)) out$emmeans <- .mm_mmrm_simple(out$emmeans, fit_ss, spec, d_ss, ddf)
+  save <- list()
+  if (isTRUE(params[["save_marginal"]])) save$marginal <- .lm_pad(fitted, spec)
+  if (isTRUE(params[["save_marginal_residuals"]])) save$marginal_residuals <- .lm_pad(d$.y. - fitted, spec)
+  if (length(save)) out$save <- save
+  out
+}
+
 .register_actions(list(
   mixed_model = function(params) {
     .need("lme4")
@@ -290,7 +445,15 @@
                   "need no imputation here: the likelihood uses every observed measurement, which is valid when ",
                   "they are missing at random."), call. = FALSE)
     }
-    spec <- .ms_build(params)
+    covariance <- as.character(params[["covariance"]] %||% "none")
+    repeated <- .role_names(params, "repeated")
+    if (covariance != "none" && length(repeated) != 1L) {
+      stop("a residual covariance structure needs the repeated measure (visit or time) in the Repeated role",
+           call. = FALSE)
+    }
+    visit_column <- if (covariance != "none") function(p) list(.visit. = .as_column(p$data[[repeated]])) else NULL
+    spec <- .ms_build(params, extra_columns = visit_column,
+                      extra_labels = if (covariance != "none") c(.visit. = repeated) else NULL)
     if (!length(spec$groups)) stop("select at least one grouping variable, such as subject or school", call. = FALSE)
     d <- spec$d
     alpha <- .num(params$alpha, 0.05)
@@ -300,6 +463,7 @@
     if (ddf == "kenward-roger" && !reml) stop("Kenward-Roger needs REML estimation", call. = FALSE)
     ss_type <- as.character(params$ss_type %||% "3")
     if (!ss_type %in% c("1", "2", "3")) stop("the test type must be I, II or III", call. = FALSE)
+    if (covariance != "none") return(.mm_mmrm(params, spec, covariance, repeated, alpha, reml, ddf, ss_type))
 
     random <- .mm_random_terms(params, spec)
     env <- environment()
