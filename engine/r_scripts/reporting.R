@@ -118,6 +118,7 @@ reporting_univariate_regression <- function(params) {
   .need("survival")
   preds <- .role_names(params, "predictors")
   if (!length(preds)) stop("select at least one predictor")
+  .bq(preds)  # gtsummary builds its own formula from these names, without this check
   model_type <- params$model_type %||% "linear"
   df <- .frame_of(params, preds)
   Surv <- survival::Surv
@@ -149,7 +150,7 @@ reporting_regression_table <- function(params) {
   if (identical(model_type, "cox")) {
     df$.time <- .numvec(.vec(params, "time"))
     df$.status <- .numvec(.vec(params, "status"))
-    fit <- survival::coxph(.mk_formula("Surv(.time, .status)", preds), data = df)
+    fit <- survival::coxph(.mk_formula(quote(Surv(.time, .status)), preds), data = df)
   } else if (identical(model_type, "logistic")) {
     df$.outcome <- .numvec(.vec(params, "outcome"))
     fit <- stats::glm(.mk_formula(".outcome", preds), data = df, family = stats::binomial())

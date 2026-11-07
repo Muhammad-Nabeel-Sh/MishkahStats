@@ -6,8 +6,7 @@
 # Registered via r_migration (Python fallback preserved).
 
 .extreg_formula <- function(dv, preds, env = parent.frame()) {
-  f <- stats::as.formula(sprintf("`%s` ~ %s", dv,
-                                 paste(sprintf("`%s`", preds), collapse = " + ")))
+  f <- stats::as.formula(sprintf("%s ~ %s", .bq(dv), paste(.bq(preds), collapse = " + ")))
   environment(f) <- env
   f
 }
@@ -256,9 +255,9 @@
     }
     model <- params$model %||% "poisson"
     dist <- if (identical(model, "negbin")) "negbin" else "poisson"
-    rhs <- paste(sprintf("`%s`", preds), collapse = " + ")
-    zrhs <- if (length(infl)) paste(sprintf("`%s`", infl), collapse = " + ") else "1"
-    fstr <- sprintf("`%s` ~ %s | %s", dvn[[1]], rhs, zrhs)
+    rhs <- paste(.bq(preds), collapse = " + ")
+    zrhs <- if (length(infl)) paste(.bq(infl), collapse = " + ") else "1"
+    fstr <- sprintf("%s ~ %s | %s", .bq(dvn[[1]]), rhs, zrhs)
     fit <- pscl::zeroinfl(stats::as.formula(fstr), data = df, dist = dist, link = "logit")
     sm <- summary(fit)$coefficients
     cnt <- sm$count; zro <- sm$zero
@@ -279,13 +278,13 @@
       ll1 <- log(pi_hat * (y == 0) + (1 - pi_hat) * stats::dpois(y, mu_hat))
     }
     ll2 <- if (identical(dist, "negbin")) {
-      nb <- tryCatch(MASS::glm.nb(stats::as.formula(sprintf("`%s` ~ %s", dvn[[1]], rhs)),
+      nb <- tryCatch(MASS::glm.nb(stats::as.formula(sprintf("%s ~ %s", .bq(dvn[[1]]), rhs)),
                                   data = df),
                      error = function(e) NULL)
       if (is.null(nb)) NULL else stats::dnbinom(y, mu = stats::fitted(nb),
                                                 size = nb$theta, log = TRUE)
     } else {
-      base <- stats::glm(stats::as.formula(sprintf("`%s` ~ %s", dvn[[1]], rhs)),
+      base <- stats::glm(stats::as.formula(sprintf("%s ~ %s", .bq(dvn[[1]]), rhs)),
                          data = df, family = stats::poisson())
       stats::dpois(y, stats::fitted(base), log = TRUE)
     }

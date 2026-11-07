@@ -132,11 +132,49 @@ suppressWarnings(suppressMessages({
   as.data.frame(cols, stringsAsFactors = FALSE, check.names = FALSE)
 }
 
+# Column names come from the dataset, which may be someone else's, and R evaluates
+# the formulas built from them. Every column reaches a formula through .bq(), so
+# no name can leave its quotes. Refused rather than escaped: packages deparse and
+# re-read formulas internally, which could undo an escape.
+.bq <- function(names) {
+  names <- as.character(names)
+  bad <- grepl("[`\\\\]", names)
+  if (any(bad)) {
+    stop(sprintf(paste0("the column name '%s' contains a backtick or backslash, ",
+                        "which a model formula cannot use. Rename the column."),
+                 names[bad][[1L]]), call. = FALSE)
+  }
+  sprintf("`%s`", names)
+}
+
+# `response` is a column name, or a quoted call for a fixed left-hand side such as
+# quote(Surv(.time, .status)); it is never text to be read as code.
 .mk_formula <- function(response, preds) {
-  rhs <- if (length(preds)) paste(sprintf("`%s`", preds), collapse = " + ") else "1"
-  f <- stats::as.formula(paste(response, "~", rhs))
+  rhs <- if (length(preds)) paste(.bq(preds), collapse = " + ") else "1"
+  lhs <- if (is.language(response)) paste(deparse(response), collapse = " ") else .bq(response)
+  f <- stats::as.formula(paste(lhs, "~", rhs))
   environment(f) <- parent.frame()
   f
+}
+
+# Some packages read names back out of a formula without quoting them, which would run
+# a column called file.create("x") however it was quoted. Those fits get internal names
+# instead (.v1., .v2., as in model_spec.R), mapped back for display.
+.internal_names <- function(names) {
+  stats::setNames(sprintf(".v%d.", seq_along(names)), names)
+}
+
+.restore_names <- function(x, map) {
+  hits <- gregexpr("\\.v[0-9]+\\.", x)
+  regmatches(x, hits) <- lapply(regmatches(x, hits), function(tokens) {
+    known <- match(tokens, map)
+    ifelse(is.na(known), tokens, names(map)[known])
+  })
+  x
+}
+
+.with_names_in_errors <- function(map, expr) {
+  tryCatch(expr, error = function(e) stop(.restore_names(conditionMessage(e), map), call. = FALSE))
 }
 
 # ── action registry (populated by domain files) ─────────────────────────────

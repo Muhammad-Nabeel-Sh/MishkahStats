@@ -59,11 +59,11 @@
 }
 
 .mlm_formula <- function(response, preds) {
-  rhs <- if (length(preds)) paste(sprintf("`%s`", preds), collapse = " + ") else "1"
+  rhs <- if (length(preds)) paste(.bq(preds), collapse = " + ") else "1"
   lhs <- if (length(response) > 1) {
-    sprintf("cbind(%s)", paste(sprintf("`%s`", response), collapse = ", "))
+    sprintf("cbind(%s)", paste(.bq(response), collapse = ", "))
   } else {
-    sprintf("`%s`", response)
+    .bq(response)
   }
   f <- stats::as.formula(paste(lhs, "~", rhs))
   environment(f) <- parent.frame()
@@ -163,7 +163,7 @@ multivar_martingale_residuals <- function(params) {
   df$.time <- time
   df$.status <- status
   Surv <- survival::Surv
-  fit <- survival::coxph(.mk_formula("Surv(.time, .status)", preds), data = df)
+  fit <- survival::coxph(.mk_formula(quote(Surv(.time, .status)), preds), data = df)
 
   r <- as.numeric(stats::residuals(fit, type = "martingale"))
   lp <- as.numeric(stats::predict(fit, type = "lp"))
