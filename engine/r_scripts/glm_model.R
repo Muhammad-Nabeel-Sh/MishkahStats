@@ -87,6 +87,52 @@
   }
 }
 
+# Aggregated binomial data: the response counts events out of a number of trials.
+# The model is fitted to the proportion with the trials as prior weights, which
+# gives the binomial likelihood of the counts (as cbind(events, failures) does).
+.glm_trials <- function(params, family) {
+  trials <- .role_names(params, "trials")
+  if (length(trials) && family != "binomial") {
+    stop("a number of trials only applies to the binomial family", call. = FALSE)
+  }
+  if (length(trials) && length(.role_names(params, "weight"))) {
+    stop("with a number of trials, the trials are the weights; remove the weight variable", call. = FALSE)
+  }
+  trials
+}
+
+.glm_count_response <- function(y, name) {
+  if (!is.numeric(y)) stop(sprintf("with trials, the response '%s' must be a count of events", name), call. = FALSE)
+  ok <- !is.na(y)
+  if (any(y[ok] < 0) || any(y[ok] != round(y[ok]))) {
+    stop(sprintf("the event count '%s' must be whole numbers of 0 or more", name), call. = FALSE)
+  }
+  y
+}
+
+.glm_trials_column <- function(trials) {
+  function(p) {
+    n <- suppressWarnings(as.numeric(.as_column(p$data[[trials]])))
+    ok <- !is.na(n)
+    if (any(n[ok] < 1) || any(n[ok] != round(n[ok]))) {
+      stop(sprintf("the number of trials '%s' must be whole numbers of 1 or more", trials), call. = FALSE)
+    }
+    list(.n. = n)
+  }
+}
+
+.glm_as_proportion <- function(spec, trials) {
+  d <- spec$d
+  if (any(d$.y. > d$.n.)) {
+    stop(sprintf("some rows have more events in '%s' than trials in '%s'", spec$y_name, trials), call. = FALSE)
+  }
+  d$.y. <- d$.y. / d$.n.
+  d$.w. <- d$.n.
+  spec$d <- d
+  spec$trials <- trials
+  spec
+}
+
 .glm_refit_deviance <- function(fit, x) {
   r <- suppressWarnings(stats::glm.fit(
     x = x, y = fit$y, weights = fit$prior.weights, offset = fit$offset, family = stats::family(fit),
@@ -332,7 +378,7 @@
   }
   list(family = family, link = link, response = spec$y_name, intercept = spec$intercept,
        formula = paste(.ms_display(spec$labels, spec), collapse = " + "),
-       event = state$event, reference = state$reference, estimated = estimated,
+       event = state$event, reference = state$reference, trials = spec$trials, estimated = estimated,
        contrast = spec$contrast, robust = robust, alpha = alpha, weight = spec$weight, exposure = spec$exposure,
        factors = spec$factors, covariates = spec$covariates, unused = spec$unused,
        n = nrow(spec$d), n_total = spec$n_total, n_excluded = spec$n_excluded,
@@ -350,7 +396,12 @@
                    paste(.GLM_LINKS[[family]], collapse = ", ")), call. = FALSE)
     }
     state <- new.env(parent = emptyenv())
-    spec <- .ms_build(params, .glm_response(family, trimws(as.character(params$event %||% "")), state))
+    trials <- .glm_trials(params, family)
+    spec <- .ms_build(params, if (length(trials)) .glm_count_response else
+                        .glm_response(family, trimws(as.character(params$event %||% "")), state),
+                      extra_columns = if (length(trials)) .glm_trials_column(trials) else NULL,
+                      extra_labels = if (length(trials)) c(.n. = trials) else NULL)
+    if (length(trials)) spec <- .glm_as_proportion(spec, trials)
     if (length(spec$exposure) && link != "log") {
       stop("exposure enters as log(exposure), so it needs the log link", call. = FALSE)
     }
@@ -428,7 +479,7 @@
 
     out <- list(
       family = family, link = link, response = spec$y_name, formula = term_text, intercept = spec$intercept,
-      event = state$event, reference = state$reference, binary = binary, separated = separated,
+      event = state$event, reference = state$reference, trials = spec$trials, binary = binary, separated = separated,
       converged = isTRUE(fit$converged), notes = notes, ss_type = ss_type, test = test, estimated = estimated,
       contrast = spec$contrast, robust = robust, alpha = alpha, weight = spec$weight, exposure = spec$exposure,
       factors = spec$factors, covariates = spec$covariates, unused = spec$unused,

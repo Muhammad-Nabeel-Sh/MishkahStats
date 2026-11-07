@@ -273,7 +273,10 @@ def assemble(action: str, r: dict[str, Any], params: dict[str, Any]) -> dict:
     excluded = r.get("n_excluded") or 0
     parts = [f"**{response} ~ {formula}**{'' if r.get('intercept') is not False else ' (no intercept)'}. "
              f"{FAMILIES[family].split(' (')[0]} family, {link} link."]
-    if r.get("event") is not None:
+    if _lst(r, "trials"):
+        parts.append(f"Modelling the probability of an event per trial: {response} events out of "
+                     f"{_lst(r, 'trials')[0]} trials, the trials as binomial weights.")
+    elif r.get("event") is not None:
         parts.append(f"Modelling the probability that {response} = {r.get('event')} (against {r.get('reference')}).")
     if _lst(r, "exposure"):
         parts.append(f"Offset: log({_lst(r, 'exposure')[0]}).")
@@ -381,6 +384,8 @@ SPECS = [{
         {"name": "covariates", "label": "Covariates (numeric)", "kind": "variables", "numeric": True, "min": 0},
         {"name": "weight", "label": "Weights (optional)", "kind": "variable", "numeric": True},
         {"name": "exposure", "label": "Exposure, for rates (optional; enters as log)", "kind": "variable", "numeric": True},
+        {"name": "trials", "label": "Number of trials (binomial: Y counts events; optional)", "kind": "variable",
+         "numeric": True, "auto": False},
     ],
     "multi": ["factors", "covariates"],
     "options": [
