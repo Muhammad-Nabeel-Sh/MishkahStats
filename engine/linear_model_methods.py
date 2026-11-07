@@ -12,6 +12,7 @@ from typing import Any
 
 import plotly.graph_objects as go
 
+from model_missing import MISSING_OPTIONS, listwise_blocks, mi_result
 from results import ci, figure, format_p_value, info, num, result, step, table, warning
 
 SS_LABELS = {"1": "Type I (sequential)", "2": "Type II (marginal to higher-order terms)",
@@ -228,12 +229,15 @@ def assemble(action: str, r: dict[str, Any], params: dict[str, Any]) -> dict:
     eta_level = f"{100 * (1 - 2 * alpha):g}%"
     response, formula = str(r.get("response")), str(r.get("formula"))
     n, excluded, total = r.get("n"), r.get("n_excluded") or 0, r.get("n_total")
+    if r.get("mi"):
+        return mi_result("r_linear_model", f"Linear Model — {response}", f"**{response} ~ {formula}**.", r)
     blocks: list[dict[str, Any]] = []
 
     blocks.append(info(
         f"**{response} ~ {formula}**{'' if r.get('intercept') is not False else ' (no intercept)'}. "
         f"N used = {n} of {total}; excluded = {excluded} (listwise, missing in a selected variable"
         f"{' or zero weight' if _lst(r, 'weight') else ''})."))
+    blocks.extend(listwise_blocks(r))
     if r.get("nesting_warning"):
         blocks.append(warning(str(r["nesting_warning"])))
     unused = _lst(r, "unused")
@@ -361,6 +365,7 @@ SPECS = [{
         {"name": "descriptives", "label": "Descriptive statistics by cell", "kind": "checkbox", "default": True},
         {"name": "assumptions", "label": "Assumption checks", "kind": "checkbox", "default": True},
         {"name": "alpha", "label": "Alpha", "kind": "number", "default": 0.05, "min": 0.001, "max": 0.5, "step": 0.01},
+        *MISSING_OPTIONS,
         {"name": "save_fitted", "label": "Save fitted values", "kind": "checkbox", "default": False},
         {"name": "save_residuals", "label": "Save residuals", "kind": "checkbox", "default": False},
         {"name": "save_standardized", "label": "Save standardized residuals", "kind": "checkbox", "default": False},

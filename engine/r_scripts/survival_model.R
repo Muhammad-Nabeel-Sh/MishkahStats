@@ -206,6 +206,37 @@
   rows
 }
 
+# Multiple imputation (model_mi.R). The imputation model uses the event indicator
+# and the Nelson-Aalen cumulative hazard at each time, not the time itself
+# (White & Royston 2009); cluster ids are left out. Tests are Wald (D1), z-based.
+.sm_mi <- function(spec, params, out_base, strata_tok, cluster_tok, ties, alpha) {
+  settings <- .mi_settings(params)
+  d <- spec$d
+  base <- survival::basehaz(survival::coxph(survival::Surv(d$.y., d$.s.) ~ 1, control = .sm_control()), centered = FALSE)
+  hazard <- base$hazard[match(d$.y., base$time)]
+  hazard[d$.y. < min(base$time)] <- 0
+  imputed <- .mi_impute(spec, settings, aux = list(.H. = hazard), exclude = c(".y.", cluster_tok))
+  env <- environment()
+  notes <- character(0)
+  fit_fn <- function(dat, coding) {
+    withCallingHandlers(.sm_fit(spec$labels, .sm_with_contrasts(dat, coding), strata_tok, cluster_tok, ties, env),
+                        warning = function(w) {
+                          notes <<- union(notes, conditionMessage(w))
+                          invokeRestart("muffleWarning")
+                        })
+  }
+  assign_fn <- function(dat) {
+    des <- .sm_design(spec$labels, .sm_with_contrasts(dat, spec$sum_contrasts))
+    list(assign = des$assign, term_labels = attr(des$terms, "term.labels"))
+  }
+  # coxph's variance is the robust (sandwich) one when there is a cluster term.
+  pooled <- .mi_fit_pool(spec, imputed, fit_fn, stats::coef, stats::vcov, function(fit) Inf, alpha,
+                         assign_fn = assign_fn)
+  mi <- .mi_result(spec, settings, imputed, pooled, params)
+  mi$notes <- c(mi$notes, notes)
+  c(out_base, list(mi = mi))
+}
+
 .register_actions(list(
   survival_model = function(params) {
     .need("survival")
@@ -241,7 +272,8 @@
       y
     }
     params$intercept <- TRUE
-    spec <- .ms_build(params, time_check, group_roles = c("strata", "cluster"), extra_columns = event_column)
+    spec <- .ms_build(params, time_check, group_roles = c("strata", "cluster"), extra_columns = event_column,
+                      extra_labels = c(.s. = status_name))
     alpha <- .num(params$alpha, 0.05)
     ties <- as.character(params$ties %||% "efron")
     if (!ties %in% c("efron", "breslow", "exact")) stop("ties must be efron, breslow or exact", call. = FALSE)
@@ -257,6 +289,16 @@
     d0 <- spec$d
     n_events <- sum(d0$.s. == 1)
     if (n_events == 0L) stop("no events in the complete cases, so a hazard cannot be estimated", call. = FALSE)
+    if (spec$mi) {
+      base <- list(time = spec$y_name, status = status_name, event = state$event, censored = state$censored,
+                   formula = paste(.ms_display(spec$labels, spec), collapse = " + "),
+                   strata = strata_name, cluster = cluster_name, weight = spec$weight, factors = spec$factors,
+                   covariates = spec$covariates, unused = spec$unused, ties = ties, robust = robust,
+                   contrast = spec$contrast, alpha = alpha, n = nrow(d0), n_total = spec$n_total,
+                   n_excluded = spec$n_excluded, n_events = n_events,
+                   missing_mode = spec$missing_mode, missing_by_var = spec$missing_by_var)
+      return(.sm_mi(spec, params, base, strata_tok, cluster_tok, ties, alpha))
+    }
     d <- .sm_with_contrasts(d0, spec$contrasts)
     d_ss <- .sm_with_contrasts(d0, spec$sum_contrasts)
 
@@ -290,6 +332,7 @@
       covariates = spec$covariates, unused = spec$unused, ties = ties, ss_type = ss_type, test = test, robust = robust,
       contrast = spec$contrast, alpha = alpha, separated = separated, notes = notes,
       n = nrow(d0), n_total = spec$n_total, n_excluded = spec$n_excluded, n_events = n_events, n_params = n_params,
+      missing_mode = spec$missing_mode, missing_by_var = spec$missing_by_var,
       tests = tests,
       coefficients = .sm_coefficients(fit, spec, alpha),
       overall = list(lr = unname(s$logtest[["test"]]), lr_df = unname(s$logtest[["df"]]), lr_p = unname(s$logtest[["pvalue"]]),

@@ -300,6 +300,45 @@
   out
 }
 
+# Multiple imputation (model_mi.R). Tests use t and F with the residual df when
+# the dispersion is estimated, z and chi-square-like F otherwise.
+.glm_mi <- function(spec, params, family, link, state, alpha, robust, estimated) {
+  settings <- .mi_settings(params)
+  # log(exposure) predicts the counts, so it belongs in the imputation model.
+  aux <- if (length(spec$exposure)) list(.le. = log(spec$d$.e.)) else NULL
+  imputed <- .mi_impute(spec, settings, aux = aux, exclude = if (length(spec$exposure)) ".e." else character(0))
+  env <- environment()
+  f <- .ms_formula(spec$labels, spec$intercept, env, offset = length(spec$exposure) > 0L)
+  notes <- character(0)
+  fit_fn <- function(dat, coding) {
+    withCallingHandlers(.glm_fit(f, dat, family, link, coding), warning = function(w) {
+      notes <<- union(notes, conditionMessage(w))
+      invokeRestart("muffleWarning")
+    })
+  }
+  vcov_fn <- if (robust != "none") {
+    .need("sandwich")
+    function(fit) sandwich::vcovHC(fit, type = robust)
+  } else {
+    stats::vcov
+  }
+  dfcom_fn <- if (estimated) stats::df.residual else function(fit) Inf
+  pooled <- .mi_fit_pool(spec, imputed, fit_fn, stats::coef, vcov_fn, dfcom_fn, alpha)
+  mi <- .mi_result(spec, settings, imputed, pooled, params)
+  mi$notes <- c(mi$notes, notes)
+  if (family == "negbin") {
+    thetas <- vapply(pooled$fits, function(x) x$theta, numeric(1L))
+    mi$theta_range <- range(thetas)
+  }
+  list(family = family, link = link, response = spec$y_name, intercept = spec$intercept,
+       formula = paste(.ms_display(spec$labels, spec), collapse = " + "),
+       event = state$event, reference = state$reference, estimated = estimated,
+       contrast = spec$contrast, robust = robust, alpha = alpha, weight = spec$weight, exposure = spec$exposure,
+       factors = spec$factors, covariates = spec$covariates, unused = spec$unused,
+       n = nrow(spec$d), n_total = spec$n_total, n_excluded = spec$n_excluded,
+       missing_mode = spec$missing_mode, missing_by_var = spec$missing_by_var, mi = mi)
+}
+
 .register_actions(list(
   generalized_linear_model = function(params) {
     family <- as.character(params$family %||% "binomial")
@@ -324,6 +363,7 @@
     ci_method <- as.character(params$ci_method %||% "wald")
     estimated <- family %in% c("quasipoisson", "gamma", "inverse_gaussian")
     test <- if (estimated) "F" else if (ss_type == "1") "LR" else as.character(params$test %||% "LR")
+    if (spec$mi) return(.glm_mi(spec, params, family, link, state, alpha, robust, estimated))
 
     notes <- character(0)
     env <- environment()
@@ -393,6 +433,7 @@
       contrast = spec$contrast, robust = robust, alpha = alpha, weight = spec$weight, exposure = spec$exposure,
       factors = spec$factors, covariates = spec$covariates, unused = spec$unused,
       n = nrow(d), n_total = spec$n_total, n_excluded = spec$n_excluded,
+      missing_mode = spec$missing_mode, missing_by_var = spec$missing_by_var,
       tests = tests,
       deviance = stats::deviance(fit), null_deviance = fit$null.deviance, df_residual = dfe, df_null = df_null,
       pearson = pearson, dispersion = pearson / dfe, phi = phi, theta = fit$theta, theta_se = fit$SE.theta,

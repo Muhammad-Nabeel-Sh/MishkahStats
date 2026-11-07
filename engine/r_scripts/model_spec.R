@@ -127,8 +127,10 @@
 }
 
 # params -> list(d, y, map, factors, covariates, labels, blocks, intercept,
-#                contrasts, sum_contrasts, kept, n_total, n_excluded, w)
-.ms_build <- function(params, response_fn = NULL, group_roles = "groups", extra_columns = NULL) {
+#                contrasts, sum_contrasts, kept, n_total, n_excluded, w,
+#                missing_by_var, mi, imputable); see model_mi.R for missing = "mi".
+.ms_build <- function(params, response_fn = NULL, group_roles = "groups", extra_columns = NULL,
+                      extra_labels = NULL) {
   y_name <- .role_names(params, "dv")
   if (!length(y_name)) stop("select a response variable", call. = FALSE)
   factors <- .role_names(params, "factors")
@@ -186,9 +188,25 @@
   # complete, like the response.
   if (!is.null(extra_columns)) d <- c(d, extra_columns(params))
   d <- as.data.frame(d, stringsAsFactors = FALSE, check.names = FALSE)
-  kept <- stats::complete.cases(d) & vapply(d, function(v) {
-    if (is.numeric(v)) is.finite(v) else rep(TRUE, length(v))
-  }, logical(n_total)) |> apply(1L, all)
+  # Infinite or NaN numbers count as missing.
+  for (nm in names(d)) if (is.numeric(d[[nm]])) d[[nm]][!is.finite(d[[nm]])] <- NA
+
+  missing_mode <- as.character(params[["missing"]] %||% "listwise")
+  if (!missing_mode %in% c("listwise", "mi")) stop("missing data must be 'listwise' or 'mi'", call. = FALSE)
+  # Only fixed-effect predictors are imputed; everything else must be observed.
+  imputable <- if (missing_mode == "mi") unlist(map[c(factors, covariates)], use.names = FALSE) else character(0)
+  names_of <- c(.y. = y_name, if (length(map)) stats::setNames(names(map), unlist(map)), if (length(weight)) c(.w. = weight),
+                if (length(exposure)) c(.e. = exposure), extra_labels)
+  roles_of <- c(.y. = "response", if (length(factors)) stats::setNames(rep("factor", length(factors)), unlist(map[factors])),
+                if (length(covariates)) stats::setNames(rep("covariate", length(covariates)), unlist(map[covariates])),
+                if (length(groups)) stats::setNames(rep("grouping", length(groups)), unlist(map[groups])),
+                if (length(weight)) c(.w. = "weight (missing or zero)"), if (length(exposure)) c(.e. = "exposure"))
+  n_missing <- vapply(d, function(v) sum(is.na(v)), integer(1L))
+  missing_by_var <- list(
+    variable = unname(ifelse(names(d) %in% names(names_of), names_of[names(d)], names(d))),
+    role = unname(ifelse(names(d) %in% names(roles_of), roles_of[names(d)], "required")),
+    n_missing = unname(n_missing), imputed = unname(names(d) %in% imputable))
+  kept <- stats::complete.cases(d[, setdiff(names(d), imputable), drop = FALSE])
   d <- d[kept, , drop = FALSE]
   if (!nrow(d)) stop("no complete cases: every row has a missing value in a selected variable", call. = FALSE)
 
@@ -250,7 +268,10 @@
        weight = weight, exposure = exposure, labels = labels, blocks = blocks, block_text = block_text,
        intercept = !identical(params$intercept, FALSE), contrast = coding,
        contrasts = contrasts, sum_contrasts = sum_contrasts, kept = kept,
-       n_total = n_total, n_excluded = n_total - nrow(d), unused = unused)
+       n_total = n_total, n_excluded = n_total - nrow(d), unused = unused,
+       missing_mode = missing_mode, imputable = imputable, missing_by_var = missing_by_var,
+       # Imputation only runs when a predictor is actually missing in the rows kept.
+       mi = length(imputable) > 0L && anyNA(d[, imputable, drop = FALSE]))
 }
 
 # A formula for these term labels, sorted by degree as terms() sorts them.

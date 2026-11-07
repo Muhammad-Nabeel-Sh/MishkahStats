@@ -11,6 +11,7 @@ from typing import Any
 import plotly.graph_objects as go
 
 from linear_model_methods import ADJUST, CONTRASTS, _lst
+from model_missing import listwise_blocks
 from results import ci, figure, format_p_value, info, num, result, step, table, warning
 
 DDF = {"satterthwaite": "Satterthwaite", "kenward-roger": "Kenward–Roger", "asymptotic": "Asymptotic (z, χ²)"}
@@ -184,6 +185,7 @@ def assemble(action: str, r: dict[str, Any], params: dict[str, Any]) -> dict:
         f"{method} estimation. N used = {r.get('n')} of {r.get('n_total')}; excluded = {r.get('n_excluded') or 0} "
         f"(missing in a selected variable{' or zero weight' if _lst(r, 'weight') else ''}). Unlike repeated-measures "
         "ANOVA, a case with a missing value loses only that observation, not the whole subject."))
+    blocks.extend(listwise_blocks(r))
 
     if r.get("singular"):
         blocks.append(warning(

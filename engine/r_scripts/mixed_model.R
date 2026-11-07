@@ -284,6 +284,12 @@
 .register_actions(list(
   mixed_model = function(params) {
     .need("lme4")
+    if (identical(as.character(params[["missing"]] %||% "listwise"), "mi")) {
+      stop(paste0("multiple imputation is not available for mixed models yet: clustered data need a multilevel ",
+                  "imputation model, and a single-level one biases the variance components. Missing responses ",
+                  "need no imputation here: the likelihood uses every observed measurement, which is valid when ",
+                  "they are missing at random."), call. = FALSE)
+    }
     spec <- .ms_build(params)
     if (!length(spec$groups)) stop("select at least one grouping variable, such as subject or school", call. = FALSE)
     d <- spec$d
@@ -346,6 +352,7 @@
       intercept = spec$intercept, reml = reml, ddf = ddf, ss_type = ss_type, alpha = alpha, contrast = spec$contrast,
       weight = spec$weight, factors = spec$factors, covariates = spec$covariates, groups = spec$groups,
       unused = spec$unused, n = nrow(d), n_total = spec$n_total, n_excluded = spec$n_excluded,
+      missing_mode = spec$missing_mode, missing_by_var = spec$missing_by_var,
       group_counts = list(name = spec$groups, n = vapply(group_sizes, length, 0L),
                           min = vapply(group_sizes, function(t) as.integer(min(t)), 0L),
                           mean = vapply(group_sizes, function(t) mean(as.numeric(t)), 0),
