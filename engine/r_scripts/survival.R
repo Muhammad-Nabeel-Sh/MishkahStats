@@ -357,7 +357,8 @@ decision_curve <- function(params) {
     form <- .mk_formula(quote(Surv(.time, .status)), ".risk")
   } else {
     df$.outcome <- .numvec(.vec(params, "outcome"))
-    fit <- stats::glm(.mk_formula(".outcome", preds), data = df, family = stats::binomial())
+    fit <- stats::glm(.mk_formula(".outcome", preds), data = df, family = stats::binomial(),
+                      control = .glm_control("binomial"))
     df$.risk <- as.numeric(stats::predict(fit, type = "response"))
     form <- .mk_formula(".outcome", ".risk")
   }

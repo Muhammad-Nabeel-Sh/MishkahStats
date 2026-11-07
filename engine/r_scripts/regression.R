@@ -207,7 +207,8 @@
     d <- d[stats::complete.cases(d), , drop = FALSE]
     n <- nrow(d)
     if (n < 30) stop("need at least 30 complete observations")
-    fit <- stats::glm(.y ~ ., data = d, family = stats::binomial())
+    fit <- stats::glm(.y ~ ., data = d, family = stats::binomial(),
+                      control = .glm_control("binomial"))
     pred <- as.numeric(stats::fitted(fit))
 
     G <- 10L
@@ -243,7 +244,8 @@
     n <- nrow(d)
     if (n < 20) stop("need at least 20 observations for calibration assessment")
     y_bin <- d$y
-    fit <- stats::glm(y_bin ~ d$x, family = stats::binomial())
+    fit <- stats::glm(y_bin ~ d$x, family = stats::binomial(),
+                      control = .glm_control("binomial"))
     y_prob <- as.numeric(stats::fitted(fit))
 
     n_bins <- min(10L, max(3L, n %/% 10))

@@ -303,6 +303,23 @@
   ), extra)
 }
 
+# lme4's defaults leave 4-5 correct digits; these reach about 6.5. A tight PIRLS
+# tolerance can fail on hard data, so that case falls back to the defaults.
+.glmer_tight <- function(form, df, fam, contrasts = NULL) {
+  ctl <- lme4::glmerControl(optimizer = "bobyqa", tolPwrss = 1e-12,
+                            optCtrl = list(rhoend = 1e-10, maxfun = 1e5))
+  tryCatch(lme4::glmer(form, data = df, family = fam, control = ctl, contrasts = contrasts),
+           error = function(e) lme4::glmer(form, data = df, family = fam, contrasts = contrasts))
+}
+
+# nlminb on TMB's exact gradient, finished with Newton steps on that gradient.
+.tmb_optimizer <- function(start, objective, gradient, control) {
+  o <- stats::nlminb(start, objective, gradient, control = control)
+  par <- .newton_polish(gradient, o$par, steps = 3L)
+  names(par) <- names(o$par)
+  list(par = par, objective = objective(par), convergence = o$convergence, message = o$message)
+}
+
 # ── linear mixed model (Satterthwaite/KR p-values, Type III, robust SE) ─────
 
 mixed_linear <- function(params) {
@@ -365,7 +382,10 @@ mixed_glmm <- function(params) {
     .need("lme4")
     fam <- switch(family, binomial = stats::binomial(), poisson = stats::poisson(),
                   gaussian = stats::gaussian())
-    fit_with <- function(contrasts = NULL) lme4::glmer(form, data = df, family = fam, contrasts = contrasts)
+    fit_with <- function(contrasts = NULL) {
+      if (family == "gaussian") lme4::glmer(form, data = df, family = fam, contrasts = contrasts)
+      else .glmer_tight(form, df, fam, contrasts)
+    }
     mt <- sprintf("%s GLMM", family)
   } else {
     .need("glmmTMB")
@@ -381,7 +401,8 @@ mixed_glmm <- function(params) {
       tweedie = glmmTMB::tweedie(),
       stop(sprintf("unsupported family: %s", family))
     )
-    args <- list(form, data = df, family = fam)
+    args <- list(form, data = df, family = fam,
+                 control = glmmTMB::glmmTMBControl(optimizer = .tmb_optimizer))
     if (zi) args$ziformula <- ~1
     fit_with <- function(contrasts = NULL) {
       do.call(glmmTMB::glmmTMB, c(args, list(contrasts = contrasts)))
@@ -448,7 +469,9 @@ mixed_gee <- function(params) {
   fam <- switch(family, gaussian = stats::gaussian(), binomial = stats::binomial(),
                 poisson = stats::poisson(), stop(sprintf("unsupported family: %s", family)))
   fit <- geepack::geeglm(.mixed_formula(y, fixed, character(0)), data = df,
-                         id = df[[groups[[1]]]], family = fam, corstr = corstr)
+                         id = df[[groups[[1]]]], family = fam, corstr = corstr,
+                         # The default epsilon (1e-4) leaves as few as 4.5 correct digits.
+                         control = geepack::geese.control(epsilon = 1e-12, maxit = 500L))
   co <- summary(fit)$coefficients
   rows <- lapply(seq_len(nrow(co)), function(i) list(
     term = rownames(co)[i], estimate = as.numeric(co[i, "Estimate"]),
@@ -615,7 +638,7 @@ mixed_diagnostics <- function(params) {
   fit <- if (identical(family, "gaussian")) {
     lme4::lmer(form, data = df)
   } else {
-    lme4::glmer(form, data = df, family = switch(family,
+    .glmer_tight(form, df, switch(family,
       binomial = stats::binomial(), poisson = stats::poisson()))
   }
   out <- list(performance = .perf_rows(fit), model_type = family, n = nrow(df))
@@ -684,7 +707,8 @@ mixed_multiple_imputation <- function(params) {
                       paste(.mixed_bq(predictors), collapse = " + "))
     fit <- with(imp, survival::coxph(stats::as.formula(coxstr)))
   } else if (identical(model_type, "logistic")) {
-    fit <- with(imp, stats::glm(stats::as.formula(formstr), family = stats::binomial()))
+    fit <- with(imp, stats::glm(stats::as.formula(formstr), family = stats::binomial(),
+                                control = .glm_control("binomial")))
   } else {
     fit <- with(imp, stats::lm(stats::as.formula(formstr)))
   }

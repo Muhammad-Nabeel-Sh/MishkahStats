@@ -153,7 +153,8 @@ reporting_regression_table <- function(params) {
     fit <- survival::coxph(.mk_formula(quote(Surv(.time, .status)), preds), data = df)
   } else if (identical(model_type, "logistic")) {
     df$.outcome <- .numvec(.vec(params, "outcome"))
-    fit <- stats::glm(.mk_formula(".outcome", preds), data = df, family = stats::binomial())
+    fit <- stats::glm(.mk_formula(".outcome", preds), data = df, family = stats::binomial(),
+                      control = .glm_control("binomial"))
   } else {
     df$.outcome <- .numvec(.vec(params, "outcome"))
     fit <- stats::lm(.mk_formula(".outcome", preds), data = df)

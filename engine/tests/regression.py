@@ -16,6 +16,19 @@ from scipy.special import expit
 from results import figure, format_p_value, info, result, step, success, table, warning, num
 
 
+def newton_finish(model, res):
+    """Finish a statsmodels BFGS fit with Newton steps (BFGS leaves 3-6 correct digits).
+
+    Keeps ``res`` if Newton fails, does not converge or lowers the likelihood.
+    """
+    try:
+        out = model.fit(method="newton", start_params=res.params, maxiter=50, tol=1e-8, disp=False)
+    except Exception:
+        return res
+    good = out.mle_retvals.get("converged") and np.isfinite(out.llf) and out.llf >= res.llf - 1e-6
+    return out if good else res
+
+
 def _two_numeric(df, x_col, y_col):
     for col in (x_col, y_col):
         if col not in df.columns:
@@ -736,7 +749,7 @@ def ordinal_logistic(df, dataset_id, dv, predictor, alpha: float = 0.05, **_):
     if sub["y"].nunique() < 3:
         raise ValueError("Ordinal logistic regression needs 3+ ordered categories.")
     model = OrderedModel(sub["y"], sub[["x"]], distr="logit")
-    res = model.fit(method="bfgs", disp=False)
+    res = newton_finish(model, model.fit(method="bfgs", disp=False))
     beta = res.params.get("x", np.nan)
 
     blocks = [
@@ -877,7 +890,7 @@ def negative_binomial_regression(df, dataset_id, dv, predictor,
         raise ValueError("Count outcome must be non-negative.")
     X = sm.add_constant(sub["x"].to_numpy(dtype=float))
     model = sm.GLM(sub["y"].to_numpy(dtype=float), X,
-                   family=sm.families.NegativeBinomial()).fit()
+                   family=sm.families.NegativeBinomial()).fit(tol=1e-15, maxiter=500)
     beta0, beta1 = model.params[0], model.params[1]
     alpha_disp = float(model.scale)
 

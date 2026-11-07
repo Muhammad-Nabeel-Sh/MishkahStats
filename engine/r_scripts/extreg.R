@@ -39,6 +39,30 @@
   )
 }
 
+# Score of the zero-inflated models (log count link, logit inflation link), in
+# (count, zero[, theta]) order.
+.zi_score <- function(X, Z, y, negbin) function(th) {
+  q <- ncol(X); r <- ncol(Z)
+  mu <- exp(drop(X %*% th[seq_len(q)]))
+  pi <- stats::plogis(drop(Z %*% th[q + seq_len(r)]))
+  y0 <- y == 0
+  if (negbin) {
+    t <- th[q + r + 1L]
+    f0 <- (t / (t + mu))^t
+    p0 <- pi + (1 - pi) * f0
+    ub <- ifelse(y0, -(1 - pi) * f0 * t / (t + mu) * mu / p0, (y - mu) * t / (t + mu))
+    ut <- ifelse(y0, (1 - pi) * f0 * (log(t / (t + mu)) + 1 - t / (t + mu)) / p0,
+                 digamma(y + t) - digamma(t) + log(t) + 1 - log(mu + t) - (y + t) / (mu + t))
+  } else {
+    f0 <- exp(-mu)
+    p0 <- pi + (1 - pi) * f0
+    ub <- ifelse(y0, -(1 - pi) * f0 * mu / p0, y - mu)
+    ut <- NULL
+  }
+  ug <- ifelse(y0, pi * (1 - pi) * (1 - f0) / p0, -pi)
+  c(drop(crossprod(X, ub)), drop(crossprod(Z, ug)), if (negbin) sum(ut))
+}
+
 # Common design extraction: numeric outcome + numeric predictors, complete cases.
 .extreg_design <- function(params, min_pred = 1L) {
   dvn <- .role_names(params, "dv")
@@ -91,8 +115,10 @@
     }
     ga <- if (model == "ridge") 0 else if (model == "lasso") 1 else l1_ratio
     lam_scale <- if (model == "ridge") 2 / n else 1
+    # The default thresh (1e-7) can leave a correlated design wrong in the 2nd digit.
     fit <- glmnet::glmnet(Xs, y, family = "gaussian", alpha = ga,
-                          lambda = alpha * lam_scale, standardize = FALSE)
+                          lambda = alpha * lam_scale, standardize = FALSE,
+                          control = list(thresh = 1e-22, maxit = 1e7))
     cf <- as.numeric(stats::coef(fit))
     intercept <- cf[[1]]
     coefs <- cf[-1] / sdv
@@ -136,7 +162,9 @@
     norm <- params$norm %||% "huber"
     X <- cbind(1, d$X)
     colnames(X)[[1]] <- "(Intercept)"
-    fit <- MASS::rlm(X, d$y, psi = .extreg_psi(norm), method = "M", maxit = 50)
+    # rlm's default acc = 1e-4 leaves only about 4.5 correct digits.
+    fit <- MASS::rlm(X, d$y, psi = .extreg_psi(norm), method = "M", maxit = 1000,
+                     acc = 1e-12)
     co <- summary(fit)$coefficients
     terms <- rownames(co)
     terms[terms == "(Intercept)"] <- "const"
@@ -258,7 +286,18 @@
     rhs <- paste(.bq(preds), collapse = " + ")
     zrhs <- if (length(infl)) paste(.bq(infl), collapse = " + ") else "1"
     fstr <- sprintf("%s ~ %s | %s", .bq(dvn[[1]]), rhs, zrhs)
-    fit <- pscl::zeroinfl(stats::as.formula(fstr), data = df, dist = dist, link = "logit")
+    form <- stats::as.formula(fstr)
+    fit <- pscl::zeroinfl(form, data = df, dist = dist, link = "logit")
+    negbin <- identical(dist, "negbin")
+    nc <- length(fit$coefficients$count); nz <- length(fit$coefficients$zero)
+    th <- .newton_polish(
+      .zi_score(stats::model.matrix(fit, "count"), stats::model.matrix(fit, "zero"), y, negbin),
+      unname(c(fit$coefficients$count, fit$coefficients$zero, if (negbin) fit$theta)))
+    start <- list(count = th[seq_len(nc)], zero = th[nc + seq_len(nz)])
+    if (negbin) start$theta <- th[[nc + nz + 1L]]
+    # maxit = 0: no further optimisation, only the Hessian at the solved estimates.
+    fit <- pscl::zeroinfl(form, data = df, dist = dist, link = "logit",
+                          control = pscl::zeroinfl.control(start = start, maxit = 0L))
     sm <- summary(fit)$coefficients
     cnt <- sm$count; zro <- sm$zero
     cterms <- rownames(cnt); zterms <- rownames(zro)
@@ -279,13 +318,14 @@
     }
     ll2 <- if (identical(dist, "negbin")) {
       nb <- tryCatch(MASS::glm.nb(stats::as.formula(sprintf("%s ~ %s", .bq(dvn[[1]]), rhs)),
-                                  data = df),
+                                  data = df, control = .glm_control("negbin")),
                      error = function(e) NULL)
       if (is.null(nb)) NULL else stats::dnbinom(y, mu = stats::fitted(nb),
                                                 size = nb$theta, log = TRUE)
     } else {
       base <- stats::glm(stats::as.formula(sprintf("%s ~ %s", .bq(dvn[[1]]), rhs)),
-                         data = df, family = stats::poisson())
+                         data = df, family = stats::poisson(),
+                         control = .glm_control("poisson"))
       stats::dpois(y, stats::fitted(base), log = TRUE)
     }
     vuong_z <- NA_real_; vuong_p <- NA_real_

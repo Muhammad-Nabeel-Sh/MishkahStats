@@ -2,6 +2,59 @@
 # Mirrors the original Python block output; numbers from stats::glm, nnet::multinom
 # and MASS::polr / MASS::glm.nb. Registered via r_migration (Python fallback kept).
 
+# Fits here use .glm_control() from glm_model.R, the GLM dialog's stopping rule, so
+# both report the same numbers: R's default (1e-8) can leave estimates with only
+# 7-8 correct digits, because deviance is quadratic near the optimum.
+
+# Finish a fit with Newton steps on its analytic score. Quasi-Newton optimizers
+# (polr, zeroinfl, glmmTMB) stop on a small objective change, which leaves only
+# 4-7 correct digits. Keeps the input if a step does not shrink the correction.
+.newton_polish <- function(score, th, steps = 8L) {
+  size <- function(step) max(abs(step) / pmax(abs(th), 1e-8))
+  tryCatch({
+    best <- Inf
+    for (i in seq_len(steps)) {
+      U <- score(th)
+      h <- 1e-5 * pmax(abs(th), 1e-3)
+      J <- vapply(seq_along(th), function(j) {
+        e <- numeric(length(th)); e[j] <- h[j]
+        (score(th + e) - score(th - e)) / (2 * h[j])
+      }, numeric(length(th)))
+      D <- sqrt(pmax(abs(diag(J)), 1e-300))
+      step <- -qr.solve(J / outer(D, D), U / D, tol = 1e-30) / D
+      if (!all(is.finite(step)) || size(step) >= best) break
+      best <- size(step)
+      th <- th + step
+      if (best < 1e-14) break
+    }
+    th
+  }, error = function(e) th)
+}
+
+# Score of the multinomial logit: rows of coef(fit), first level as reference.
+.mn_score <- function(X, yi, K) function(th) {
+  B <- matrix(th, nrow = K - 1L, byrow = TRUE)
+  e <- cbind(0, X %*% t(B))
+  P <- exp(e - apply(e, 1L, max))
+  P <- P / rowSums(P)
+  Y <- outer(yi, seq_len(K), "==") * 1
+  as.vector(t(crossprod(X, (Y - P)[, -1L, drop = FALSE])))
+}
+
+# Score of the proportional-odds model, in polr's (beta, zeta) parameterisation.
+.polr_score <- function(X, yi, K) function(th) {
+  q <- ncol(X)
+  z <- c(-Inf, th[q + seq_len(K - 1L)], Inf)
+  eta <- drop(X %*% th[seq_len(q)])
+  a <- z[yi + 1L] - eta; l <- z[yi] - eta
+  p <- stats::plogis(a) - stats::plogis(l)
+  fa <- stats::dlogis(a); fl <- stats::dlogis(l)
+  c(-drop(crossprod(X, (fa - fl) / p)),
+    vapply(seq_len(K - 1L), function(k) {
+      sum(fa[yi == k] / p[yi == k]) - sum(fl[yi == k + 1L] / p[yi == k + 1L])
+    }, numeric(1)))
+}
+
 # Resolve a role name trying several spellings ("predictor" vs "predictors").
 .glm_role_names <- function(params, roles) {
   for (r in roles) {
@@ -42,7 +95,7 @@
     dat$.y <- y01
     alpha <- .num(params$alpha, 0.05)
     fit <- stats::glm(.mk_formula(".y", d$preds), data = dat,
-                      family = stats::binomial())
+                      family = stats::binomial(), control = .glm_control("binomial"))
     sm <- summary(fit)$coefficients
     est <- sm[, 1]; se <- sm[, 2]; z <- sm[, 3]; p <- sm[, 4]
     zq <- stats::qnorm(1 - alpha / 2)
@@ -51,7 +104,7 @@
       error = function(e) cbind(est - zq * se, est + zq * se)
     )
     null_fit <- stats::glm(.mk_formula(".y", character(0)), data = dat,
-                           family = stats::binomial())
+                           family = stats::binomial(), control = .glm_control("binomial"))
     ll_model <- as.numeric(stats::logLik(fit))
     ll_null <- as.numeric(stats::logLik(null_fit))
     probs <- unname(stats::fitted(fit))
@@ -87,14 +140,23 @@
     lv <- sort(unique(yv), method = "radix")
     if (length(lv) < 3) stop("multinomial logistic needs 3+ outcome categories")
     dat$.y <- factor(yv, levels = lv)
-    fit <- nnet::multinom(.mk_formula(".y", d$preds), data = dat, trace = FALSE,
-                          maxit = 1000, reltol = 1e-12)
+    form <- .mk_formula(".y", d$preds)
+    fit <- nnet::multinom(form, data = dat, trace = FALSE, maxit = 1000, reltol = 1e-14)
+    # BFGS stops at 6-9 correct digits; solve the score, then keep nnet's own object
+    # (maxit = 0: no further optimisation).
+    B <- .newton_polish(
+      .mn_score(stats::model.matrix(fit), as.integer(dat$.y), length(lv)),
+      as.vector(t(stats::coef(fit))))
+    # nnet's weights: by row, one row per level, with an unused first column.
+    W <- matrix(fit$wts, nrow = length(lv), byrow = TRUE)
+    W[-1L, -1L] <- matrix(B, nrow = length(lv) - 1L, byrow = TRUE)
+    fit <- nnet::multinom(form, data = dat, trace = FALSE, Wts = as.vector(t(W)), maxit = 0L)
     cm <- stats::coef(fit)
     se <- summary(fit)$standard.errors
     z <- cm / se
     p <- 2 * stats::pnorm(-abs(z))
     fit0 <- nnet::multinom(.mk_formula(".y", character(0)), data = dat,
-                           trace = FALSE, maxit = 1000, reltol = 1e-12)
+                           trace = FALSE, maxit = 1000, reltol = 1e-14)
     ll_model <- as.numeric(stats::logLik(fit))
     ll_null <- as.numeric(stats::logLik(fit0))
     lr <- 2 * (ll_model - ll_null)
@@ -126,7 +188,15 @@
     lv <- sort(unique(yv))
     if (length(lv) < 3) stop("ordinal logistic needs 3+ ordered categories")
     dat$.y <- factor(yv, levels = lv, ordered = TRUE)
-    fit <- MASS::polr(.mk_formula(".y", d$preds), data = dat, Hess = TRUE)
+    form <- .mk_formula(".y", d$preds)
+    fit <- MASS::polr(form, data = dat)
+    X <- stats::model.matrix(stats::delete.response(stats::terms(fit)), fit$model,
+                             contrasts.arg = fit$contrasts)[, -1L, drop = FALSE]
+    th <- .newton_polish(.polr_score(X, as.integer(fit$model[[1L]]), length(lv)),
+                         unname(c(fit$coefficients, fit$zeta)))
+    # maxit = 0: no further optimisation, only the Hessian at the solved estimates.
+    fit <- MASS::polr(form, data = dat, Hess = TRUE, start = th,
+                      control = list(maxit = 0L))
     ct <- stats::coef(summary(fit))
     beta <- fit$coefficients
     se <- ct[names(beta), "Std. Error"]
@@ -157,7 +227,7 @@
     if (any(y < 0, na.rm = TRUE)) stop("the count outcome must be non-negative")
     dat$.y <- y
     fit <- stats::glm(.mk_formula(".y", d$preds), data = dat,
-                      family = stats::poisson())
+                      family = stats::poisson(), control = .glm_control("poisson"))
     sm <- summary(fit)$coefficients
     est <- sm[, 1]; se <- sm[, 2]; z <- sm[, 3]; p <- sm[, 4]
     dfres <- fit$df.residual
@@ -188,7 +258,8 @@
     if (is.null(y)) stop("the count outcome must be numeric")
     if (any(y < 0, na.rm = TRUE)) stop("the count outcome must be non-negative")
     dat$.y <- y
-    fit <- MASS::glm.nb(.mk_formula(".y", d$preds), data = dat)
+    fit <- MASS::glm.nb(.mk_formula(".y", d$preds), data = dat,
+                        control = .glm_control("negbin"))
     sm <- summary(fit)$coefficients
     est <- sm[, 1]; se <- sm[, 2]; z <- sm[, 3]; p <- sm[, 4]
     theta <- unname(fit$theta)

@@ -15,6 +15,7 @@ from scipy.optimize import minimize
 import plotly.graph_objects as go
 
 from results import figure, format_p_value, info, result, step, success, table, warning
+from tests.regression import newton_finish
 
 
 def _design(df, dv, predictors):
@@ -228,7 +229,8 @@ def beta_regression(df, dataset_id, dv, predictors, **_):
     if (y <= 0).any() or (y >= 1).any():
         raise ValueError("Beta regression needs the outcome strictly between 0 and 1 "
                          "(proportions; transform with (y*(n-1)+0.5)/n if needed).")
-    res = BetaModel(y, X).fit()
+    beta_model = BetaModel(y, X)
+    res = newton_finish(beta_model, beta_model.fit(disp=False))
     rows = _param_rows(res, names)
     blocks = [
         _coef_table("Beta regression — mean model (logit link)", rows,
@@ -277,7 +279,7 @@ def zero_inflated_regression(df, dataset_id, dv, predictors, inflate=None,
         m = ZeroInflatedNegativeBinomialP(y, X, exog_infl=Z, inflation="logit")
     else:
         m = ZeroInflatedPoisson(y, X, exog_infl=Z, inflation="logit")
-    res = m.fit(disp=False)
+    res = newton_finish(m, m.fit(disp=False))
     rows = _param_rows(res)
     blocks = [
         table(
@@ -339,8 +341,34 @@ def tobit_regression(df, dataset_id, dv, predictors, lower: float = None,
         return -ll
 
     init = np.concatenate([beta0, [math.log(sigma0)]])
+    def negll_grad(theta):
+        beta = theta[:-1]
+        sigma = math.exp(theta[-1])
+        mu = X @ beta
+        g_mu = np.zeros(len(y))
+        g_ls = 0.0
+        if uncens.any():
+            z = (y[uncens] - mu[uncens]) / sigma
+            g_mu[uncens] = z / sigma
+            g_ls += float(np.sum(z ** 2 - 1))
+        if lower is not None and left.any():
+            z = (lower - mu[left]) / sigma
+            lam = np.exp(sps.norm.logpdf(z) - sps.norm.logcdf(z))
+            g_mu[left] = -lam / sigma
+            g_ls += float(np.sum(-lam * z))
+        if upper is not None and right.any():
+            z = (upper - mu[right]) / sigma
+            lam = np.exp(sps.norm.logpdf(z) - sps.norm.logsf(z))
+            g_mu[right] = lam / sigma
+            g_ls += float(np.sum(lam * z))
+        return -np.concatenate([X.T @ g_mu, [g_ls]])
+
     res = minimize(negll, init, method="L-BFGS-B")
-    theta = res.x
+    # L-BFGS-B on numeric gradients leaves 3-5 correct digits; finish on the exact
+    # gradient. res.hess_inv stays the first stage's, which has the curvature history.
+    finish = minimize(negll, res.x, jac=negll_grad, method="BFGS",
+                      options={"gtol": 1e-8, "maxiter": 2000})
+    theta = finish.x if finish.fun <= res.fun else res.x
     try:
         cov = np.asarray(res.hess_inv.todense())
         se = np.sqrt(np.clip(np.diag(cov), 0, None))
