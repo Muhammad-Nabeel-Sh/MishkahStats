@@ -267,14 +267,15 @@
   if (length(hit)) tab[[hit[[1L]]]] else rep(NA_real_, nrow(tab))
 }
 
-.glm_emmeans <- function(fit_ss, spec, d, text, adjust, alpha) {
+.glm_emmeans <- function(fit_ss, spec, d, text, adjust, alpha, df = NULL) {
   if (!nzchar(trimws(text))) return(NULL)
   .need("emmeans")
   level <- 1 - alpha
   lapply(.lm_emm_specs(text, spec), function(e) {
     toks <- unlist(spec$map[e$main], use.names = FALSE)
     by <- if (length(e$by)) unlist(spec$map[e$by], use.names = FALSE) else NULL
-    g <- suppressMessages(emmeans::emmeans(fit_ss, specs = toks, by = by, data = d))
+    g <- suppressMessages(if (is.null(df)) emmeans::emmeans(fit_ss, specs = toks, by = by, data = d) else
+      emmeans::emmeans(fit_ss, specs = toks, by = by, data = d, df = df))
     tab <- as.data.frame(summary(g, type = "response", level = level, infer = c(TRUE, FALSE)))
     levels_of <- lapply(c(toks, by), function(t) as.character(tab[[t]]))
     names(levels_of) <- c(e$main, e$by)

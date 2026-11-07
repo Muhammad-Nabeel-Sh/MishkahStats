@@ -466,10 +466,16 @@ mixed_gee <- function(params) {
   family <- params$family %||% "gaussian"
   corstr <- params$corstr %||% "exchangeable"
   df <- .frame_of(params, unique(c(y, fixed, groups)))
+  # geeglm reads clusters as runs of consecutive rows: unsorted data would split a
+  # subject into several clusters and give wrong robust SEs.
+  df <- df[order(as.character(df[[groups[[1]]]]), seq_len(nrow(df))), , drop = FALSE]
+  # geeglm turns the id into numbers with as.numeric(): text ids ("s01") become NA
+  # and every robust SE collapses to ~0 or NaN, silently. Pass integer codes.
+  cluster_id <- as.integer(factor(as.character(df[[groups[[1]]]])))
   fam <- switch(family, gaussian = stats::gaussian(), binomial = stats::binomial(),
                 poisson = stats::poisson(), stop(sprintf("unsupported family: %s", family)))
   fit <- geepack::geeglm(.mixed_formula(y, fixed, character(0)), data = df,
-                         id = df[[groups[[1]]]], family = fam, corstr = corstr,
+                         id = cluster_id, family = fam, corstr = corstr,
                          # The default epsilon (1e-4) leaves as few as 4.5 correct digits.
                          control = geepack::geese.control(epsilon = 1e-12, maxit = 500L))
   co <- summary(fit)$coefficients

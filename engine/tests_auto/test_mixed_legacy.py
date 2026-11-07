@@ -279,6 +279,24 @@ def test_simple_slopes_match_the_interaction_model():
     assert float(diff["data"][0][1]) == pytest.approx(ctl - trt, abs=1e-4)
 
 
+def test_gee_does_not_depend_on_row_order():
+    """geeglm treats each run of consecutive rows as a cluster; shuffled rows used to split subjects."""
+    df = _longitudinal()
+    kw = dict(y="y", fixed=["group", "t"], group="subject", corstr="exchangeable")
+    a = TEST_REGISTRY["r_gee"]["run"](df=df, dataset_id="d", **kw)
+    b = TEST_REGISTRY["r_gee"]["run"](df=df.sample(frac=1, random_state=4).reset_index(drop=True), dataset_id="d", **kw)
+    table_a = next(x for x in a["blocks"] if x.get("type") == "table")["data"]
+    table_b = next(x for x in b["blocks"] if x.get("type") == "table")["data"]
+    assert table_a == table_b
+    # Text ids ("s01") used to become NA inside geeglm, collapsing every SE to ~0.
+    import statsmodels.api as sm
+    import statsmodels.formula.api as smf
+    ref = smf.gee("y ~ group + t", "subject", df, cov_struct=sm.cov_struct.Exchangeable()).fit()
+    se = {row[0]: float(row[2]) for row in table_a}
+    assert se["t"] == pytest.approx(ref.bse["t"], rel=0.01)
+    assert se["groupb"] == pytest.approx(ref.bse["group[T.b]"], rel=0.01)
+
+
 def test_simple_slopes_need_a_categorical_factor():
     df = _longitudinal()
     res = TEST_REGISTRY["r_mixed_slopes"]["run"](df=df, dataset_id="d", y="y", fixed=["group", "t"],
