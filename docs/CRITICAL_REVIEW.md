@@ -689,20 +689,28 @@ they're met.
       tests as explicit partial-likelihood comparisons, hazard ratios, pairwise hazard
       ratios, a proportional-hazards check, concordance, Kaplan–Meier curves and
       medians, log-rank tests, blocks and save-back. Checked against statsmodels, by
-      hand, and on the published Gehan and NCCTG lung results. *Still to do:*
-      left-truncated and time-varying data in this dialog; adjusted survival curves;
-      generalized mixed models on this specification; repeated-measures covariance structures
-      (AR(1), unstructured); aggregated (successes/trials) binomial outcomes; custom
-      (user-weighted) contrasts; per-factor coding; golden files from SPSS; finishing
-      the stopping-rule fix for the older GLM analyses (branch
-      `fix-glm-stopping-accuracy`, partial and unmerged). The older mixed models
+      hand, and on the published Gehan and NCCTG lung results. **Generalized Mixed
+      Models** (`r_generalized_mixed_model`) add binomial (binary or events out of
+      trials), Poisson, negative binomial and Gamma mixed models, by Laplace or adaptive
+      quadrature, with Wald tests, ratios, variance components, random-term LR tests,
+      latent-scale ICC and Nakagawa R². They are checked against lme4's published cbpp fit
+      and an independent quadrature integration of the likelihood. **GEE**
+      (`r_gee_model`) adds population-averaged models with independence,
+      exchangeable, AR(1) or unstructured working correlations, sandwich or jackknife SEs
+      and QIC, checked against statsmodels. The GLM dialog accepts **events out of
+      trials**. The older regression analyses are now solved to their score equations
+      (the stopping-rule fix). *Still to do:* left-truncated and time-varying data in the
+      Survival dialog; adjusted survival curves; repeated-measures covariance
+      structures (AR(1), unstructured) in Mixed Models; custom (user-weighted)
+      contrasts; per-factor coding; golden files from SPSS. The older mixed models
       (`engine/r_scripts/mixed.R`) no longer run code from typed text, and their
       Kenward–Roger and Type III options now do what they say. Lavaan model text and
       column names can no longer run code (`r_sem`, `r_mediation` and others), and
       `r_cox_frailty` works again with 5 or fewer clusters (survival's own summary
       fails there) and reports the frailty variance rather than the cluster effects.
-      **Known open problem elsewhere:** `r_mixed_slopes` shows a blank Slope column
-      and garbled level labels.
+      `r_mixed_slopes` now shows the slopes, fits the interaction that lets them
+      differ, and compares them. The older `r_gee` passed text cluster ids to geeglm,
+      which turned them into NA and collapsed every robust SE to about 0; it is fixed.
 - [ ] Compatibility mode (SPSS/R/Stata defaults) and convention footnotes (§3.2).
 - [ ] Missing-data policy per analysis, "N excluded" reporting, MI as a dataset
       mode with automatic pooling (§3.3). *Progress:* every model-builder dialog
@@ -725,7 +733,7 @@ they're met.
 - [ ] MNAR sensitivity analysis for multiple imputation (delta adjustment and
       tipping point, as SAS PROC MI's MNAR statement), and multilevel imputation for
       Mixed Models (§3.3, §9.1).
-- [ ] Generalized estimating equations (GEE) on the specification (SAS GENMOD, §9.1).
+- [x] Generalized estimating equations (GEE) on the specification (SAS GENMOD, §9.1).
 - **Exit:** Field's *Discovering Statistics* SPSS chapters (regression, logistic,
   factorial ANOVA, ANCOVA, repeated measures, mixed) reproduce to the printed
   decimal places.
