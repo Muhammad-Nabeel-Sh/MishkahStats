@@ -3,7 +3,9 @@
 **Status:** review snapshot · 2026-10-23 · reviewer: Claude (code-level audit of `main` @ `bb6bf80`)
 
 This is a deliberately harsh review. The goal stated for the project is to become
-a *research standard* that competes with SPSS, Minitab, jamovi and JASP. That bar
+a *research standard* that competes with SPSS, Minitab, jamovi and JASP, and in its
+clinical, laboratory and industrial niches with MedCalc, GraphPad Prism, SAS and JMP
+(§9.1). That bar
 is not "has many features" — it is **"a reviewer, a regulator or a thesis
 committee will accept numbers produced by this tool without re-running them in R."**
 Everything below is judged against that bar.
@@ -466,6 +468,84 @@ loses on the axes that decide whether someone *can* use it for research (install
 core models, missing data, persistence, export). The roadmap fixes the losing
 axes without giving up the winning ones.
 
+*Update 2026-11-07:* Phase 2 has since added the model builder's Linear, Generalized
+Linear, Mixed and Survival Models dialogs, and multiple imputation with pooling in
+three of them. The first table above is the October snapshot. The next one shows the
+current state.
+
+### 9.1 Specialist and enterprise competitors: MedCalc, GraphPad Prism, SAS, JMP
+
+The first comparison covers general-purpose packages. Four more set the bar for the
+audiences this app targets. **MedCalc** for clinical and laboratory researchers,
+**GraphPad Prism** for bench scientists, **SAS** for regulated clinical trials and
+large institutions, and **JMP** for interactive exploration, industrial statistics
+and design of experiments. Feature claims come from each vendor's documentation as
+of mid-2026; check them again before quoting them publicly. Same legend as above;
+— means not assessed.
+
+| Capability | **Statistics Desktop** (now) | MedCalc | GraphPad Prism | SAS (SAS/STAT, Viya) | JMP / JMP Pro |
+|---|---|---|---|---|---|
+| Platforms | ◐ (dev build; Win/macOS/Linux planned) | ◐ (Windows only) | ● (Win, macOS) | ● (Win, Linux, cloud; macOS via browser) | ● (Win, macOS) |
+| Price / licence | free / AGPL-3.0 | $ perpetual | $$ subscription | $$$$ (free for academics online) | $$$ subscription (free student edition) |
+| One model dialog for many model types | ◐ (four dialogs on one specification) | ○ | ○ | ◐ (one procedure per model; tasks in Studio) | ● (Fit Model "personalities") |
+| General linear model, SS III, contrasts, EMMs | ● | ◐ | ◐ (ANOVA up to three-way; multiple regression) | ● (GLM, LSMEANS) | ● |
+| Mixed models (and repeated measures with missing data) | ● (lme4 + lmerTest) | ○ | ◐ (repeated-measures mixed-effects fit) | ● (MIXED, GLIMMIX, NLMIXED) | ● (Pro) |
+| Logistic, Poisson, negative binomial, Gamma | ● | ◐ (logistic, Poisson) | ◐ (simple logistic, Poisson) | ● (LOGISTIC, GENMOD, GEE) | ● |
+| Survival: Kaplan–Meier, Cox, competing risks | ● | ◐ (KM, Cox) | ◐ (KM, log-rank) | ● (LIFETEST, PHREG) | ● (incl. reliability and life distributions) |
+| Multiple imputation with pooling | ◐ (three model dialogs) | ○ | ○ | ● (MI, MIANALYZE, MNAR sensitivity) | ◐ (imputation; limited pooling) |
+| Nonlinear curve fitting (equation library, global fits, model comparison) | ◐ (custom and preset curves) | ◐ | ● (the core of the product) | ● (NLIN, NLMIXED) | ● (Nonlinear platform, Fit Curve) |
+| Dose–response, EC50, standard-curve interpolation | ◐ | ◐ | ● | ◐ (by code) | ● |
+| ROC: DeLong comparison, optimal cut-off, likelihood ratios | ◐ (ROC, compare, time-dependent) | ● | ◐ | ● (LOGISTIC ROC contrasts) | ◐ |
+| Method comparison: Bland–Altman, Passing–Bablok, Deming | ◐ (all three, basic options) | ● (incl. repeated measures, mountain plot) | ◐ (Bland–Altman) | ◐ (by code) | ◐ |
+| Reference intervals (CLSI EP28) | ○ | ● | ○ | ◐ (by code) | ○ |
+| Laboratory QC (Levey–Jennings, Westgard rules) | ○ | ● | ○ | ◐ (SAS/QC) | ◐ |
+| Sample size and power | ● (calculators) | ● | ◐ | ● (POWER, GLMPOWER) | ● (DOE power) |
+| Meta-analysis | ● | ● | ○ | ◐ (by code) | ○ |
+| Design of experiments (optimal, screening, mixture, RSM) | ◐ (basic designs) | ○ | ○ | ◐ (ADX, OPTEX) | ● (Custom Design, definitive screening) |
+| SPC, capability, measurement systems | ◐ (charts, capability, gage R&R) | ◐ | ○ | ● (SAS/QC) | ● |
+| Complex survey designs | ○ | ○ | ○ | ● (SURVEY* procedures) | ◐ |
+| SEM, CFA, IRT | ◐ (lavaan, mirt) | ○ | ○ | ● (CALIS, IRT) | ◐ (SEM platform) |
+| Predictive modelling (penalized, trees, validation) | ◐ | ○ | ○ | ● (Viya, HP procedures) | ● (Pro: validation column, model comparison) |
+| Interactive linked graphics (brushing across plots and data) | ○ | ○ | ○ | ○ | ● |
+| Graph-first, publication-ready figures | ◐ (Plotly) | ◐ | ● (live-linked to the data) | ◐ (ODS Graphics) | ● (Graph Builder) |
+| Results recompute when data change | ○ | ○ | ● | ○ (re-run the program) | ● |
+| Prediction profiler for fitted models | ○ | ○ | ○ | ◐ (EFFECTPLOT) | ● |
+| Reproducible code from the GUI | ◐ (prep log, scripts) | ○ | ◐ (Prism files, limited automation) | ● (code is the product; GUI tasks write code) | ● (every report can save its JSL script) |
+| Formatted output (Word, PDF, Excel) | ◐ | ◐ | ● | ● (ODS: RTF, PDF, Excel) | ● |
+| Regulatory use (FDA submissions, CDISC, audit trail) | ○ | ○ | — | ● (the industry reference) | ◐ |
+| Public validation evidence | ◐ (validation dossier, growing) | ◐ (reference examples) | ◐ (vendor) | ● (vendor validation and qualification) | ◐ (vendor) |
+| Step-by-step derivations and teaching layer | ● | ○ | ◐ (excellent guides; no derivations) | ○ | ◐ |
+| Summary-statistics input | ● | ● | ◐ | ○ | ○ |
+
+**What each one teaches us:**
+- **MedCalc** is the closest competitor for the clinical audience in §11. It wins with
+  depth in a few clinical-laboratory procedures: every ROC, agreement and
+  reference-interval option a reviewer could ask for, CLSI-conformant reports and
+  clear documentation. The app already has most of these analyses, but with fewer
+  options. Matching MedCalc procedure by procedure is the cheapest way to make the
+  clinical positioning credible.
+- **GraphPad Prism** shows that bench scientists choose by the **graph and the curve
+  fit**, not by the analysis count. Its strengths are typed data tables (XY with
+  replicates, grouped, survival), an equation library with global fitting and model
+  comparison, and analyses and graphs that recompute when a value changes. Its
+  "analysis checklists" do what the app's guardrails do; the guardrails should be at
+  least as clear.
+- **SAS** sets the standard for **regulated** work: a log of every step, procedures
+  whose defaults are documented and stable across releases, MI/MIANALYZE with MNAR
+  sensitivity analyses, survey procedures, CDISC and XPT transport files, and
+  installation qualification. Few users will switch from SAS. Its value here is
+  as the reference implementation to validate against, and as the defaults a
+  "SAS" compatibility mode should reproduce. These include Type III tests in GLM,
+  Breslow ties in PHREG, `PCTLDEF=5` percentiles, and LOGISTIC modelling the lower
+  response level unless told otherwise. SAS Studio also shows the right GUI pattern:
+  point-and-click tasks that write code you can read and keep.
+- **JMP** shows how good **interactive** statistics can be. Every graph and table is
+  linked, so selecting points in one highlights them everywhere. One Fit Model dialog
+  serves all model types, and the prediction profiler lets you explore any fitted
+  model. JMP also leads on optimal design of experiments, and every report can save
+  the script that reproduces it. The model builder already follows the Fit Model
+  idea. Linking, the profiler and "save script" are the next lessons.
+
 ---
 
 ## 10. Roadmap
@@ -617,18 +697,35 @@ they're met.
       the stopping-rule fix for the older GLM analyses (branch
       `fix-glm-stopping-accuracy`, partial and unmerged). The older mixed models
       (`engine/r_scripts/mixed.R`) no longer run code from typed text, and their
-      Kenward–Roger and Type III options now do what they say. **Known open
-      problems elsewhere:** lavaan model text and column names containing a backtick
-      were reported to run code in other analyses (`r_sem`, `r_mediation`), with a
-      fix in progress; `r_mixed_slopes` shows a blank Slope column and garbled level
-      labels.
+      Kenward–Roger and Type III options now do what they say. Lavaan model text and
+      column names can no longer run code (`r_sem`, `r_mediation` and others), and
+      `r_cox_frailty` works again with 5 or fewer clusters (survival's own summary
+      fails there) and reports the frailty variance rather than the cluster effects.
+      **Known open problem elsewhere:** `r_mixed_slopes` shows a blank Slope column
+      and garbled level labels.
 - [ ] Compatibility mode (SPSS/R/Stata defaults) and convention footnotes (§3.2).
 - [ ] Missing-data policy per analysis, "N excluded" reporting, MI as a dataset
-      mode with automatic pooling (§3.3).
+      mode with automatic pooling (§3.3). *Progress:* every model-builder dialog
+      shows missing values by variable and how each was handled. Linear, Generalized
+      Linear and Survival Models offer multiple imputation of predictors (`mice`,
+      `engine/r_scripts/model_mi.R`): Rubin's rules with Barnard–Rubin df, D1 term
+      tests (Reiter's small-sample df) and pooled R². Survival imputation uses the
+      event indicator and Nelson–Aalen hazard (White & Royston 2009). Pooled numbers
+      are recomputed independently in the tests. *Still to do:* multilevel imputation
+      for Mixed Models (refused with an explanation for now); interactions in the
+      imputation model; pooled marginal means, blocks and diagnostics; MI as a
+      dataset state shared by every analysis; per-variable user-missing definitions.
 - [ ] Split file / select cases / weights honoured by every analysis.
 - [ ] Runnable R syntax export for every analysis, verified in CI by executing the
       exported code in vanilla R and comparing numbers (§4.3).
 - [ ] Alias or retire the narrow regression/ANOVA ids to builder presets.
+- [ ] Add **SAS** to the compatibility mode: GLM Type III, PHREG Breslow ties,
+      `PCTLDEF=5` percentiles, LOGISTIC's response ordering, MIXED containment df
+      (named in the footnote even where the app does not offer it) (§9.1).
+- [ ] MNAR sensitivity analysis for multiple imputation (delta adjustment and
+      tipping point, as SAS PROC MI's MNAR statement), and multilevel imputation for
+      Mixed Models (§3.3, §9.1).
+- [ ] Generalized estimating equations (GEE) on the specification (SAS GENMOD, §9.1).
 - **Exit:** Field's *Discovering Statistics* SPSS chapters (regression, logistic,
   factorial ANOVA, ANCOVA, repeated measures, mixed) reproduce to the printed
   decimal places.
@@ -644,6 +741,40 @@ they're met.
 - **Exit:** a typical clinical paper's Table 1, regression table and KM figure go
   from raw `.sav` to a journal-ready Word document without leaving the app.
 
+### Phase 3b: Clinical-laboratory and curve-fitting depth (MedCalc and Prism parity, 6–8 weeks)
+These serve the audience in §11 directly. Most of the analyses exist already; this
+phase adds the options and reports reviewers expect (§9.1).
+- [ ] **ROC (MedCalc parity):** DeLong comparison of several paired or unpaired curves;
+      optimal cut-off by Youden or cost, with a bootstrap CI; criterion table with
+      sensitivity, specificity, likelihood ratios and predictive values at a chosen
+      prevalence; interval likelihood ratios; sample size for an AUC or for comparing
+      two.
+- [ ] **Method comparison (CLSI EP09):** Bland–Altman with repeated measurements per
+      subject, proportional bias and percentage or ratio scales; Passing–Bablok with
+      its CUSUM linearity test; Deming and weighted Deming with jackknife CIs; mountain
+      plot; one combined method-comparison report.
+- [ ] **Reference intervals (CLSI EP28-A3c):** nonparametric, robust and Box–Cox
+      parametric limits, with CIs for each limit; outlier screening (Tukey,
+      Dixon/Reed); partitioning (Harris–Boyd); age-related intervals; minimum sample
+      sizes.
+- [ ] **Laboratory QC:** Levey–Jennings charts with Westgard multirules and
+      sigma-metrics.
+- [ ] **Nonlinear regression (Prism parity):** an equation library (3/4/5-parameter
+      logistic dose–response, Michaelis–Menten, one- and two-phase exponential,
+      Gaussian, Boltzmann); constraints and shared parameters across data sets
+      (global fitting); comparing models by extra sum-of-squares F test and AICc;
+      weighting; robust fitting with ROUT outlier detection; interpolating unknowns
+      from a standard curve with CIs; replicates test for lack of fit; checks on
+      convergence and whether parameters can be identified.
+- [ ] **Typed data tables** (XY with replicates, grouped, column, survival, contingency)
+      as templates that pick the right analyses and graphs, with graphs and results
+      that **recompute when a value changes** (see "Live-updating results", §9).
+- [ ] Analysis checklists in each result, as clear as Prism's ("Are the residuals
+      Gaussian? Is the model plausible?"), drawn from the existing guardrails.
+- **Exit:** MedCalc's and Prism's own worked examples for ROC comparison,
+  Passing–Bablok, reference intervals and 4PL dose–response reproduce to the printed
+  decimals, and each has a golden test.
+
 ### Phase 4: Ecosystem & reach (ongoing)
 - [ ] Declarative analysis manifests → public module SDK → module library (§6.3, §8).
 - [ ] Bayesian toggle on core analyses (JASP parity) (§3.4).
@@ -651,6 +782,22 @@ they're met.
 - [ ] i18n (start with 3–5 languages), WCAG 2.1 AA.
 - [ ] Docs site, instructor course kits, JOSS paper.
 - [ ] Then, and only then: DOE/SPC/time-series depth from COMPETITIVE_AUDIT.
+- [ ] **Interactive exploration (JMP parity):** link the data grid and every graph so
+      that selecting points in one highlights them everywhere; drag-and-drop graph
+      builder; a prediction profiler for any model-builder fit (predicted response and
+      CI as each predictor moves, with desirability for several responses).
+- [ ] **"Save script" on every result (JMP, SAS Studio):** the R or Python code that
+      reproduces it, runnable outside the app, building on the R syntax export.
+- [ ] **Optimal design of experiments (JMP parity):** D- and I-optimal custom designs
+      under constraints, definitive screening, mixture and space-filling designs,
+      augmenting an existing design, and power for the design.
+- [ ] **Reliability:** life-distribution fitting (Weibull, lognormal, others) with
+      censoring, competing failure modes, degradation and warranty analyses.
+- [ ] **Regulated-use track (SAS parity, only if a sponsor needs it):** SAS XPT
+      import and export, CDISC SDTM/ADaM awareness, an append-only audit trail and
+      electronic signatures (21 CFR Part 11), installation and operational
+      qualification (IQ/OQ) scripts generated from the validation dossier, and locked
+      release builds with documented defaults.
 
 ---
 
@@ -668,6 +815,13 @@ validation dossier with runnable R syntax. Measure success by **citations in
 published papers and adoption in courses**, not by the analysis count in the
 README. Consider removing the "345 analyses" headline: experienced users read it
 as a sign of shallow dialogs.
+
+For this audience the most direct competitor is **MedCalc**, and for laboratory
+scientists it is **GraphPad Prism** (§9.1). Neither shows derivations, accepts
+being checked line by line against R, or covers mixed models, SEM or multiple
+imputation in depth. Phase 3b closes the procedure-level gaps where they are
+stronger today. **SAS** is the reference to validate against rather than a market to
+win, and **JMP** is the model for interactive exploration.
 
 ---
 
