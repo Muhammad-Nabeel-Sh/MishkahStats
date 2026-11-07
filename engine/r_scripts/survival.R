@@ -47,7 +47,7 @@ survival_cox_assumptions <- function(params) {
   df <- .frame_of(params, inp$preds)
   df$.time <- inp$time; df$.status <- inp$status
   Surv <- survival::Surv
-  fit <- survival::coxph(.mk_formula("Surv(.time, .status)", inp$preds), data = df)
+  fit <- survival::coxph(.mk_formula(quote(Surv(.time, .status)), inp$preds), data = df)
   zph <- survival::cox.zph(fit)
   tab <- zph$table
   rn <- rownames(tab)
@@ -77,7 +77,7 @@ survival_cox_time_varying <- function(params) {
   df <- .frame_of(params, preds)
   df$.start <- start; df$.stop <- stop_; df$.status <- status
   Surv <- survival::Surv
-  fit <- survival::coxph(.mk_formula("Surv(.start, .stop, .status)", preds), data = df)
+  fit <- survival::coxph(.mk_formula(quote(Surv(.start, .stop, .status)), preds), data = df)
   s <- summary(fit)
   list(
     coefficients = .coef_rows(s$coefficients[, "coef"], s$coefficients[, "se(coef)"], rownames(s$coefficients)),
@@ -95,7 +95,7 @@ survival_cox_frailty <- function(params) {
   df <- .frame_of(params, inp$preds)
   df$.time <- inp$time; df$.status <- inp$status; df$.cluster <- as.factor(cluster)
   Surv <- survival::Surv
-  rhs <- paste(c(sprintf("`%s`", inp$preds), "frailty(.cluster)"), collapse = " + ")
+  rhs <- paste(c(.bq(inp$preds), "frailty(.cluster)"), collapse = " + ")
   form <- stats::as.formula(paste("Surv(.time, .status) ~", rhs))
   fit <- survival::coxph(form, data = df)
   s <- summary(fit)
@@ -136,7 +136,7 @@ survival_cause_specific <- function(params) {
   df <- .frame_of(params, preds)
   df$.time <- time; df$.event <- as.integer(status == cause)
   Surv <- survival::Surv
-  fit <- survival::coxph(.mk_formula("Surv(.time, .event)", preds), data = df)
+  fit <- survival::coxph(.mk_formula(quote(Surv(.time, .event)), preds), data = df)
   s <- summary(fit)
   list(
     coefficients = .coef_rows(s$coefficients[, "coef"], s$coefficients[, "se(coef)"], rownames(s$coefficients)),
@@ -178,7 +178,7 @@ survival_aft <- function(params) {
   df <- .frame_of(params, inp$preds)
   df$.time <- inp$time; df$.status <- inp$status
   Surv <- survival::Surv
-  fit <- survival::survreg(.mk_formula("Surv(.time, .status)", inp$preds), data = df, dist = dist)
+  fit <- survival::survreg(.mk_formula(quote(Surv(.time, .status)), inp$preds), data = df, dist = dist)
   beta <- fit$coefficients
   se <- sqrt(diag(fit$var))[seq_along(beta)]
   list(
@@ -290,7 +290,7 @@ survival_curves <- function(params) {
   if (identical(model_type, "cox")) {
     df$.time <- .numvec(.vec(params, "time"))
     df$.status <- .numvec(.vec(params, "status"))
-    fit <- rms::cph(.mk_formula("Surv(.time, .status)", preds), data = df, x = TRUE, y = TRUE)
+    fit <- rms::cph(.mk_formula(quote(Surv(.time, .status)), preds), data = df, x = TRUE, y = TRUE)
   } else {
     df$.outcome <- .numvec(.vec(params, "outcome"))
     fit <- rms::lrm(.mk_formula(".outcome", preds), data = df, x = TRUE, y = TRUE)
@@ -343,11 +343,11 @@ decision_curve <- function(params) {
   if (identical(outcome_type, "survival")) {
     df$.time <- .numvec(.vec(params, "time"))
     df$.status <- .numvec(.vec(params, "status"))
-    fit <- survival::coxph(.mk_formula("Surv(.time, .status)", preds), data = df)
+    fit <- survival::coxph(.mk_formula(quote(Surv(.time, .status)), preds), data = df)
     time_point <- .num(params$time_point, stats::median(df$.time[df$.status == 1]))
     .need("riskRegression")
     df$.risk <- as.numeric(riskRegression::predictRisk(fit, newdata = df, times = time_point))
-    form <- .mk_formula("Surv(.time, .status)", ".risk")
+    form <- .mk_formula(quote(Surv(.time, .status)), ".risk")
   } else {
     df$.outcome <- .numvec(.vec(params, "outcome"))
     fit <- stats::glm(.mk_formula(".outcome", preds), data = df, family = stats::binomial())

@@ -66,7 +66,7 @@
 # the VIFs, so a deterministic dummy column is used.
 .diag_vif <- function(df, nms) {
   df$.dummy <- seq_len(nrow(df))
-  rhs <- paste(sprintf("`%s`", nms), collapse = " + ")
+  rhs <- paste(.bq(nms), collapse = " + ")
   fit <- stats::lm(stats::as.formula(paste(".dummy ~", rhs)), data = df)
   v <- as.numeric(car::vif(fit))
   names(v) <- nms

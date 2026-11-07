@@ -31,12 +31,12 @@
 
 # ── propensity-score matching (MatchIt) + balance (cobalt) ──────────────────
 
-.cobalt_balance <- function(obj) {
+.cobalt_balance <- function(obj, map) {
   b <- tryCatch(cobalt::bal.tab(obj, un = TRUE), error = function(e) NULL)
   if (is.null(b) || is.null(b$Balance)) return(list())
   bal <- as.data.frame(b$Balance)
   rows <- lapply(seq_len(nrow(bal)), function(i) list(
-    covariate = rownames(bal)[i],
+    covariate = .restore_names(rownames(bal)[i], map),
     smd_before = .safe(bal[["Diff.Un"]][i]),
     smd_after = .safe(bal[["Diff.Adj"]][i]),
     vr_before = .safe(bal[["V.Ratio.Un"]][i]),
@@ -56,21 +56,25 @@ causal_ps_match <- function(params) {
   estimand <- params$estimand %||% "ATT"
   caliper <- params$caliper
   df <- .frame_of(params, unique(c(treat, outcome, covs)))
-  args <- list(formula = .mk_formula(treat, covs), data = df, method = method,
+  # MatchIt and cobalt read names back out of the formula unquoted, so they only see internal names.
+  map <- .internal_names(names(df))
+  names(df) <- map[names(df)]
+  args <- list(formula = .mk_formula(map[[treat]], unname(map[covs])), data = df, method = method,
                distance = params$distance %||% "glm", estimand = estimand)
   if (identical(method, "nearest")) args$ratio <- ratio
   if (!is.null(caliper) && !identical(caliper, "") && !is.na(suppressWarnings(as.numeric(caliper)))) {
     args$caliper <- as.numeric(caliper)
   }
-  m <- do.call(MatchIt::matchit, args)
+  m <- .with_names_in_errors(map, do.call(MatchIt::matchit, args))
   md <- MatchIt::match.data(m)
   effect <- tryCatch(
-    estimatr::lm_robust(.mk_formula(outcome, treat), data = md, weights = weights),
+    estimatr::lm_robust(.mk_formula(map[[outcome]], map[[treat]]), data = md, weights = weights),
     error = function(e) NULL
   )
   coefs <- if (!is.null(effect)) .tidy_lmrobust(effect) else list()
+  coefs <- lapply(coefs, function(row) { row$term <- .restore_names(row$term, map); row })
   list(
-    balance = .cobalt_balance(m),
+    balance = .cobalt_balance(m, map),
     coefficients = coefs,
     n_total = nrow(df), n_matched = nrow(md),
     method = method, estimand = estimand, ratio = ratio
@@ -89,16 +93,22 @@ causal_ps_weight <- function(params) {
   method <- params$method %||% "glm"
   stabilize <- isTRUE(params$stabilize)
   df <- .frame_of(params, unique(c(treat, outcome, covs)))
-  w <- WeightIt::weightit(.mk_formula(treat, covs), data = df, method = method,
-                          estimand = estimand, stabilize = stabilize)
+  # WeightIt and cobalt read names back out of the formula unquoted, so they only see internal names.
+  map <- .internal_names(names(df))
+  names(df) <- map[names(df)]
+  w <- .with_names_in_errors(map, WeightIt::weightit(
+    .mk_formula(map[[treat]], unname(map[covs])), data = df, method = method,
+    estimand = estimand, stabilize = stabilize
+  ))
   df$.w <- w$weights
   effect <- tryCatch(
-    estimatr::lm_robust(.mk_formula(outcome, treat), data = df, weights = .w),
+    estimatr::lm_robust(.mk_formula(map[[outcome]], map[[treat]]), data = df, weights = .w),
     error = function(e) NULL
   )
   coefs <- if (!is.null(effect)) .tidy_lmrobust(effect) else list()
+  coefs <- lapply(coefs, function(row) { row$term <- .restore_names(row$term, map); row })
   list(
-    balance = .cobalt_balance(w),
+    balance = .cobalt_balance(w, map),
     coefficients = coefs,
     estimand = estimand, method = method, n = nrow(df),
     ess = tryCatch(sum(w$weights)^2 / sum(w$weights^2), error = function(e) NA_real_)
@@ -120,14 +130,14 @@ causal_aipw <- function(params) {
   X <- df[, covs, drop = FALSE]
   d <- data.frame(y = y, t = t, X, check.names = FALSE)
 
-  gfit <- stats::glm(stats::as.formula(paste("t ~", paste(sprintf("`%s`", covs), collapse = " + "))),
+  gfit <- stats::glm(stats::as.formula(paste("t ~", paste(.bq(covs), collapse = " + "))),
                      data = d, family = stats::binomial())
   g <- stats::fitted(gfit)
   g <- pmin(pmax(g, trim), 1 - trim)
   fam <- if (identical(outcome_type, "binary")) stats::binomial() else stats::gaussian()
-  m1 <- stats::glm(stats::as.formula(paste("y ~", paste(sprintf("`%s`", covs), collapse = " + "))),
+  m1 <- stats::glm(stats::as.formula(paste("y ~", paste(.bq(covs), collapse = " + "))),
                    data = d, subset = t == 1, family = fam)
-  m0 <- stats::glm(stats::as.formula(paste("y ~", paste(sprintf("`%s`", covs), collapse = " + "))),
+  m0 <- stats::glm(stats::as.formula(paste("y ~", paste(.bq(covs), collapse = " + "))),
                    data = d, subset = t == 0, family = fam)
   m1p <- stats::predict(m1, newdata = d, type = "response")
   m0p <- stats::predict(m0, newdata = d, type = "response")
@@ -154,9 +164,9 @@ causal_mediation <- function(params) {
   covs <- .causal_covs(params)
   boot <- as.integer(.num(params$boot, 500))
   df <- .frame_of(params, unique(c(treat, outcome, mediator, covs)))
-  rhs_cov <- if (length(covs)) paste(" +", paste(sprintf("`%s`", covs), collapse = " + ")) else ""
-  med_form <- stats::as.formula(sprintf("`%s` ~ `%s`%s", mediator, treat, rhs_cov))
-  out_form <- stats::as.formula(sprintf("`%s` ~ `%s` + `%s`%s", outcome, treat, mediator, rhs_cov))
+  rhs_cov <- if (length(covs)) paste(" +", paste(.bq(covs), collapse = " + ")) else ""
+  med_form <- stats::as.formula(sprintf("%s ~ %s%s", .bq(mediator), .bq(treat), rhs_cov))
+  out_form <- stats::as.formula(sprintf("%s ~ %s + %s%s", .bq(outcome), .bq(treat), .bq(mediator), rhs_cov))
   med_fit <- do.call(stats::lm, list(formula = med_form, data = df))
   out_fit <- do.call(stats::lm, list(formula = out_form, data = df))
   med <- mediation::mediate(med_fit, out_fit, treat = treat, mediator = mediator,
@@ -186,9 +196,9 @@ causal_did <- function(params) {
   group <- group[[1]]; time <- time[[1]]
   covs <- .causal_covs(params)
   df <- .frame_of(params, unique(c(outcome, group, time, covs)))
-  rhs <- sprintf("`%s` * `%s`", group, time)
-  if (length(covs)) rhs <- paste(rhs, "+", paste(sprintf("`%s`", covs), collapse = " + "))
-  fit <- estimatr::lm_robust(stats::as.formula(sprintf("`%s` ~ %s", outcome, rhs)), data = df)
+  rhs <- sprintf("%s * %s", .bq(group), .bq(time))
+  if (length(covs)) rhs <- paste(rhs, "+", paste(.bq(covs), collapse = " + "))
+  fit <- estimatr::lm_robust(stats::as.formula(sprintf("%s ~ %s", .bq(outcome), rhs)), data = df)
   rows <- .tidy_lmrobust(fit)
   did_row <- Filter(function(r) grepl(":", r$term), rows)
   did <- if (length(did_row)) did_row[[1]] else NULL

@@ -95,6 +95,87 @@ psych_item_analysis <- function(params) {
        converged = tryCatch(lavaan::lavInspect(fit, "converged"), error = function(e) NA))
 }
 
+# lavaan hands parts of its model text to R's evaluator: modifiers ("2*x", "start(1)*x")
+# while parsing, := == < > while fitting. The text may come from a shared project file,
+# so it is checked first. No statement may call anything outside the lists below, and
+# what lavaan reads as a constraint must be arithmetic on names.
+.LAVAAN_MODIFIERS <- c("efa", "fixed", "label", "start", "lower", "upper", "rv", "equal", "c", "rep")
+.LAVAAN_MATH <- c("abs", "sqrt", "exp", "log", "log10", "log2", "log1p", "expm1", "sin", "cos", "tan",
+                  "asin", "acos", "atan", "sinh", "cosh", "tanh", "pnorm", "dnorm", "qnorm", "plogis",
+                  "qlogis", "gamma", "lgamma", "min", "max", "sum", "prod", "mean")
+.LAVAAN_RESERVED <- c("function", "if", "else", "for", "while", "repeat", "break", "next")
+
+.lavaan_refuse <- function(what) {
+  stop(sprintf("the lavaan model cannot use %s. Allowed: lavaan operators, labels, numbers, + - * / ^ ( ), the modifiers %s and the functions %s.",
+               what, paste(setdiff(.LAVAAN_MODIFIERS, "rep"), collapse = ", "), paste(.LAVAAN_MATH, collapse = ", ")),
+       call. = FALSE)
+}
+
+# One side of a constraint or defined parameter, in the form lavaan will evaluate.
+.lavaan_expr_check <- function(e) {
+  if (is.numeric(e) || is.symbol(e)) return(invisible())
+  if (is.call(e) && is.symbol(e[[1L]]) && is.null(names(e))) {
+    fn <- as.character(e[[1L]])
+    nargs <- length(e) - 1L
+    if ((fn %in% c("+", "-") && nargs %in% 1:2) || (fn %in% c("*", "/", "^") && nargs == 2L) ||
+        (fn == "(" && nargs == 1L) || fn %in% .LAVAAN_MATH) {
+      for (a in as.list(e)[-1L]) .lavaan_expr_check(a)
+      return(invisible())
+    }
+    .lavaan_refuse(sprintf("'%s' in a constraint", fn))
+  }
+  .lavaan_refuse(sprintf("'%s' in a constraint", paste(deparse(e), collapse = " ")))
+}
+
+.lavaan_check <- function(model) {
+  # Strings and comments first, in one left-to-right pass as lavaan's tokenizer sees them.
+  pieces <- gregexpr("\"[^\"\n]*\"?|'[^'\r\n]*'?|[#!][^\r\n]*", model)
+  found <- regmatches(model, pieces)[[1L]]
+  is_comment <- grepl("^[#!]", found)
+  for (s in found[!is_comment]) {
+    if (nchar(s) < 2L || substr(s, nchar(s), nchar(s)) != substr(s, 1L, 1L)) .lavaan_refuse("an unclosed quote")
+    # Quoted text only names things (a label, an efa block, "f=~x2"), so nothing here can be code.
+    if (grepl("[^[:alnum:]_. =~*+:,-]", substr(s, 2L, nchar(s) - 1L))) {
+      .lavaan_refuse(sprintf("the quoted text %s", s))
+    }
+  }
+  regmatches(model, pieces) <- list(ifelse(is_comment, " ", "\"\""))
+
+  bad <- regmatches(model, regexpr("[^[:alnum:]_.[:space:]\"=~*+/^?|:,();<>-]", model))
+  if (length(bad)) .lavaan_refuse(sprintf("the character '%s'", bad))
+  # A lone = can rebind a function name; lavaan's own operators are the only legal uses.
+  if (grepl("=", gsub("=[[:space:]]*~|==|:=", "", model))) .lavaan_refuse("a single '='")
+
+  words <- regmatches(model, gregexpr("[[:alnum:]._]+", model))[[1L]]
+  reserved <- intersect(words, .LAVAAN_RESERVED)
+  if (length(reserved)) .lavaan_refuse(sprintf("the word '%s'", reserved[[1L]]))
+
+  # (f)(x) and "f"(x) call a value, whatever it is called.
+  if (grepl("[)\"][[:space:]]*\\(", model)) .lavaan_refuse("a call to anything but a named function")
+  calls <- regmatches(model, gregexpr("[[:alnum:]._]+[[:space:]]*\\(", model))[[1L]]
+  calls <- sub("[[:space:]]*\\($", "", calls)
+  unknown <- setdiff(calls, c(.LAVAAN_MODIFIERS, .LAVAAN_MATH))
+  if (length(unknown)) .lavaan_refuse(sprintf("the function '%s'", unknown[[1L]]))
+
+  # Inside a call, only values: operators there would reach R, not lavaan's parser.
+  ch <- strsplit(model, "", fixed = TRUE)[[1L]]
+  depth <- cumsum(ch == "(") - cumsum(ch == ")")
+  inner <- intersect(ch[depth > 0L], c("<", ">", "=", "~", "|", ":", ";", "?"))
+  if (any(depth < 0L) || depth[length(depth)] != 0L) .lavaan_refuse("unbalanced parentheses")
+  if (length(inner)) .lavaan_refuse(sprintf("'%s' inside parentheses", inner[[1L]]))
+
+  # Now safe to read: what lavaan will evaluate later is exactly this list.
+  parsed <- lavaan::lavParseModelString(model, warn = FALSE)
+  for (con in attr(parsed, "constraints")) {
+    for (side in c(con$lhs, con$rhs)) {
+      exprs <- tryCatch(parse(text = side, keep.source = FALSE),
+                        error = function(e) .lavaan_refuse(sprintf("the constraint text '%s'", side)))
+      for (e in exprs) .lavaan_expr_check(e)
+    }
+  }
+  invisible()
+}
+
 .psych_sem_fit <- function(params, type) {
   .need("lavaan")
   vars <- .role_names(params, "variables")
@@ -103,6 +184,7 @@ psych_item_analysis <- function(params) {
     stop("provide lavaan model syntax")
   }
   model <- paste(unlist(model), collapse = "\n")
+  .lavaan_check(model)
   df <- .frame_of(params, vars)
   estimator <- params$estimator %||% "ML"
   missing <- params$missing %||% "listwise"

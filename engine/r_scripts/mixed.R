@@ -23,14 +23,7 @@
 
 # A column name quoted for a formula. Refused rather than escaped: packages deparse
 # and re-read formulas internally, which could undo an escape.
-.mixed_bq <- function(names) {
-  bad <- grepl("[`\\\\]", names)
-  if (any(bad)) {
-    stop(sprintf("the column name '%s' contains a backtick or backslash, which a model formula cannot use. Rename the column.",
-                 names[bad][[1L]]), call. = FALSE)
-  }
-  sprintf("`%s`", names)
-}
+.mixed_bq <- function(names) .bq(names)
 
 .mixed_re_column <- function(e, cols) {
   if (!as.character(e) %in% cols) {
@@ -362,7 +355,9 @@ mixed_glmm <- function(params) {
   family <- params$family %||% "binomial"
   zi <- isTRUE(params$zero_inflated)
   df <- .frame_of(params, .mixed_cols(params, y, fixed, random, re_terms))
-  form <- .mixed_formula(y, fixed, re)
+  # glmer re-reads a binomial response's name unquoted, so the response is fitted as .y.
+  df$.y. <- df[[y]]
+  form <- .mixed_formula(".y.", fixed, re)
 
   lme4_fams <- c("binomial", "poisson", "gaussian")
   if (family %in% lme4_fams && !zi) {
