@@ -479,3 +479,13 @@ def test_large_dataset_uses_the_binary_path():
     assert _rows(_table(res, "Hazard Ratios"))["x"][1] == pytest.approx(0.5, abs=0.05)
     fig = next(b for b in res["blocks"] if b.get("title") == "Kaplan–Meier curves")
     assert len(fig["plotly"]["data"][0]["x"]) <= 1001
+
+
+def test_pairwise_hazard_ratios_with_clusters_use_the_robust_covariance():
+    df = _simulated()
+    df["site"] = np.arange(len(df)) % 25
+    res = _run(df, dv="time", status="event", factors=["A"], covariates=["x"], cluster="site", emm="A")
+    pair = _table(res, "Pairwise Hazard Ratios")["data"][0]
+    coef = _rows(_table(res, "Hazard Ratios"))["A [a2]"]
+    assert pair[1] == pytest.approx(1 / coef[5], rel=1e-10)
+    assert pair[3] == pytest.approx(-coef[3], rel=1e-10)  # the robust z

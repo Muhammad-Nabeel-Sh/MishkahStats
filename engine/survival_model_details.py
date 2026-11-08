@@ -28,6 +28,11 @@ DETAILS: dict[str, dict] = {
             "- Check the **proportional hazards** table and curves. If a hazard ratio changes over time, a single "
             "number can mislead: stratify on that variable or report time-specific effects.\n"
             "- Keep at least about 10 events per coefficient.\n"
+            "- For **delayed entry** (people who join the study after time zero) or a covariate that "
+            "**changes during follow-up**, give each row an entry and an exit time: one row per interval in which "
+            "the covariates are constant, with the status marking an event at the end of that interval. Add the "
+            "subject id so the curves count subjects and overlapping intervals are caught; with recurrent events, "
+            "also use it as the cluster for robust SEs.\n"
             "- Say how ties were handled, because packages differ: Efron here and in R, Breslow in SPSS."
         ),
         "core_assumptions": (

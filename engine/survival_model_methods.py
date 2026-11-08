@@ -104,12 +104,15 @@ def _km_blocks(r: dict, level: str) -> list[dict]:
     factors = " × ".join(map(str, _lst(r, "factors"))) or "Group"
     blocks: list[dict] = [table(
         "Kaplan–Meier Summary",
-        [{"name": factors, "type": "str"}, {"name": "n", "type": "int"}, {"name": "Events", "type": "int"},
+        [{"name": factors, "type": "str"}, {"name": str(km.get("n_label") or "n"), "type": "int"},
+         {"name": "Events", "type": "int"},
          {"name": "Median survival", **_G}, {"name": f"{level} CI", "type": "str"}],
         [[names[i], _lst(km, "n")[i], _lst(km, "events")[i], medians[i],
           ci(lows[i], highs[i], ".4g") if lows[i] is not None and highs[i] is not None else
           f"[{num(lows[i], '.4g')}, {num(highs[i], '.4g')}]"] for i in range(len(names))],
-        footnote="Unadjusted. A median shown as — was not reached; a limit shown as — is not bounded by the data.")]
+        footnote="Unadjusted. A median shown as — was not reached; a limit shown as — is not bounded by the data."
+        + (" With entry times, each risk set holds only the rows whose interval covers that time, so the curves are "
+           "conditional on having entered." if _lst(r, "entry") else ""))]
     if km.get("logrank"):
         lr = km["logrank"]
         blocks.append(info(f"Log-rank test (unadjusted): χ²({lr.get('df')}) = {num(lr.get('stat'), '.3f')}, "
@@ -152,12 +155,27 @@ def _hazard_ratio_blocks(r: dict, level: str) -> list[dict]:
     return blocks
 
 
+def _surv(r: dict) -> str:
+    entry = _lst(r, "entry")
+    return f"Surv({entry[0]}, {r.get('time')}, {r.get('status')})" if entry else f"Surv({r.get('time')}, {r.get('status')})"
+
+
+def _counts(r: dict) -> str:
+    rows = "rows" if _lst(r, "entry") else "observations"
+    subjects = f" from {r.get('n_subjects')} subjects ({_lst(r, 'id')[0]})" if r.get("n_subjects") else ""
+    return f"{r.get('n_events')} events in {r.get('n')} {rows}{subjects}"
+
+
 def assemble(action: str, r: dict[str, Any], params: dict[str, Any]) -> dict:
     alpha = float(r.get("alpha") or 0.05)
     level = f"{100 * (1 - alpha):g}%"
     time, formula = str(r.get("time")), str(r.get("formula"))
+    surv = _surv(r)
     blocks: list[dict[str, Any]] = []
     extra = ""
+    if _lst(r, "entry"):
+        extra += (f" Each row is an interval ({_lst(r, 'entry')[0]}, {time}]: it is in the risk set only inside it, which "
+                  "allows delayed entry and covariates that change over follow-up.")
     if _lst(r, "strata"):
         extra += f" Stratified by {_lst(r, 'strata')[0]}: each stratum has its own baseline hazard, so no hazard ratio is estimated for it."
     if r.get("mi"):
@@ -168,8 +186,8 @@ def assemble(action: str, r: dict[str, Any], params: dict[str, Any]) -> dict:
             f"{r.get('n_events')} events. {TIES.get(str(r.get('ties')), r.get('ties'))} ties.{robust}{extra}",
             r, "Hazard ratio")
     blocks.append(info(
-        f"**Surv({time}, {r.get('status')}) ~ {formula}**. Event: {r.get('status')} = {r.get('event')}; censored: "
-        f"{_censored_label(r)}. {r.get('n_events')} events in {r.get('n')} observations. N used = {r.get('n')} of "
+        f"**{surv} ~ {formula}**. Event: {r.get('status')} = {r.get('event')}; censored: "
+        f"{_censored_label(r)}. {_counts(r)}. N used = {r.get('n')} of "
         f"{r.get('n_total')}; excluded = {r.get('n_excluded') or 0} (listwise, missing in a selected variable"
         f"{' or zero weight' if _lst(r, 'weight') else ''}).{extra}"))
     blocks.extend(listwise_blocks(r))
@@ -231,9 +249,10 @@ def assemble(action: str, r: dict[str, Any], params: dict[str, Any]) -> dict:
             [[terms[i], _lst(vif, "gvif")[i], _lst(vif, "df")[i], _lst(vif, "adjusted")[i]] for i in range(len(terms))]))
 
     steps = [
-        step(1, "Model", r"h(t \mid x) = h_0(t) \exp(x^\top \beta)", subresult=f"Surv({time}, {r.get('status')}) ~ {formula}"),
+        step(1, "Model", r"h(t \mid x) = h_0(t) \exp(x^\top \beta)", subresult=f"{surv} ~ {formula}"),
         step(2, "Maximise the partial likelihood; the baseline hazard is left unspecified",
-             r"L(\beta) = \prod_{i:\,\text{event}} \frac{\exp(x_i^\top \beta)}{\sum_{j \in R(t_i)} \exp(x_j^\top \beta)}",
+             r"L(\beta) = \prod_{i:\,\text{event}} \frac{\exp(x_i^\top \beta)}{\sum_{j \in R(t_i)} \exp(x_j^\top \beta)}"
+             + (r", \quad R(t) = \{j : \text{entry}_j < t \le \text{exit}_j\}" if _lst(r, "entry") else ""),
              subresult=f"{TIES[str(r.get('ties'))]} ties; {r.get('n_events')} events"),
         step(3, "Hazard ratios", r"HR = e^{\hat\beta}, \quad CI = e^{\hat\beta \pm z_{1-\alpha/2} SE(\hat\beta)}"),
         step(4, "Tests of model effects", r"\chi^2 = 2\,[\ell(\text{with term}) - \ell(\text{without term})]",
@@ -255,12 +274,16 @@ SPECS = [{
     "category": "Survival Analysis",
     "sub": "Survival Analysis",
     "roles": [
-        {"name": "dv", "label": "Time to event or censoring", "kind": "variable", "numeric": True, "required": True, "auto": False},
+        {"name": "dv", "label": "Time to event or censoring (exit time)", "kind": "variable", "numeric": True,
+         "required": True, "auto": False},
+        {"name": "entry", "label": "Entry time (start of each interval; optional)", "kind": "variable", "numeric": True,
+         "auto": False},
         {"name": "status", "label": "Event status", "kind": "variable", "required": True, "auto": False},
         {"name": "factors", "label": "Factors (categorical)", "kind": "variables", "min": 0},
         {"name": "covariates", "label": "Covariates (numeric)", "kind": "variables", "numeric": True, "min": 0},
         {"name": "strata", "label": "Stratify by (optional)", "kind": "variable", "auto": False},
         {"name": "cluster", "label": "Cluster for robust SEs (optional)", "kind": "variable", "auto": False},
+        {"name": "id", "label": "Subject id (several rows per subject; optional)", "kind": "variable", "auto": False},
         {"name": "weight", "label": "Weights (optional)", "kind": "variable", "numeric": True, "auto": False},
     ],
     "multi": ["factors", "covariates"],

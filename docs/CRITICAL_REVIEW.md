@@ -699,8 +699,12 @@ they're met.
       exchangeable, AR(1) or unstructured working correlations, sandwich or jackknife SEs
       and QIC, checked against statsmodels. The GLM dialog accepts **events out of
       trials**. The older regression analyses are now solved to their score equations
-      (the stopping-rule fix). *Still to do:* left-truncated and time-varying data in the
-      Survival dialog; adjusted survival curves; custom (user-weighted) contrasts;
+      (the stopping-rule fix). The Survival dialog takes **entry times**: (entry, exit]
+      intervals for delayed entry and time-varying covariates, with a subject id for
+      subject counts and overlap checks, risk-set Kaplan–Meier curves and a log-rank
+      test for interval data. Checked against a hand-written partial likelihood on the
+      Stanford heart transplant data (statsmodels' PHReg uses closed risk sets, so it
+      differs). *Still to do:* adjusted survival curves; custom (user-weighted) contrasts;
       per-factor coding; golden files from SPSS. Mixed Models also fit **residual
       covariance structures** (MMRM: unstructured, Toeplitz, AR(1), antedependence,
       compound symmetry and their heterogeneous forms, via mmrm with tight
