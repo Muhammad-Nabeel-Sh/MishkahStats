@@ -15,6 +15,26 @@
     onchange: (c: Control, value: unknown) => void;
   } = $props();
 
+  // A half-typed or cleared number box must not be sent as 0: ignore it until
+  // it parses, and keep the value inside the control's own bounds.
+  function numberInput(c: Control, raw: string) {
+    if (raw.trim() === "") return;
+    let v = Number(raw);
+    if (!Number.isFinite(v)) return;
+    if (typeof c.min === "number") v = Math.max(c.min, v);
+    if (typeof c.max === "number") v = Math.min(c.max, v);
+    onchange(c, v);
+  }
+
+  // Controls tied to one choice of another control (e.g. the parameters of a
+  // single distribution) are hidden until that choice is made.
+  function visible(c: Control): boolean {
+    for (const [other, allowed] of Object.entries(c.show_if ?? {})) {
+      if (!allowed.map(String).includes(String(values[other] ?? ""))) return false;
+    }
+    return true;
+  }
+
   function labelize(name: string): string {
     return name.replace(/_/g, " ").replace(/\b\w/g, (m) => m.toUpperCase());
   }
@@ -22,7 +42,7 @@
 
 <div class="controls">
   <div class="opt-title">Controls</div>
-  {#each controls as c (c.name)}
+  {#each controls.filter(visible) as c (c.name)}
     {#if c.kind === "number"}
       <label class="ctl">
         <span class="ctl-label">{labelize(c.name)}</span>
@@ -32,9 +52,14 @@
           max={c.max}
           step={c.step ?? 1}
           value={String(values[c.name] ?? "")}
-          oninput={(e) =>
-            onchange(c, Number((e.target as HTMLInputElement).value))}
+          oninput={(e) => numberInput(c, (e.target as HTMLInputElement).value)}
+          onblur={(e) => {
+            (e.target as HTMLInputElement).value = String(values[c.name] ?? "");
+          }}
         />
+        {#if typeof c.min === "number" && typeof c.max === "number"}
+          <small class="range">{c.min} – {c.max}</small>
+        {/if}
         {#if c.help}<small><RichText text={c.help} /></small>{/if}
       </label>
     {:else if c.kind === "boolean"}
@@ -45,6 +70,16 @@
           checked={!!values[c.name]}
           onchange={(e) => onchange(c, (e.target as HTMLInputElement).checked)}
         />
+      </label>
+    {:else if c.kind === "text"}
+      <label class="ctl">
+        <span class="ctl-label">{labelize(c.name)}</span>
+        <input
+          type="text"
+          value={String(values[c.name] ?? "")}
+          oninput={(e) => onchange(c, (e.target as HTMLInputElement).value)}
+        />
+        {#if c.help}<small><RichText text={c.help} /></small>{/if}
       </label>
     {:else if c.kind === "select" || c.kind === "select_slider"}
       <label class="ctl">
@@ -106,6 +141,7 @@
     line-height: 1.35;
   }
   .ctl input[type="number"],
+  .ctl input[type="text"],
   .ctl select {
     width: 100%;
     padding: 6px 8px;

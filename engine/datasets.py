@@ -2373,6 +2373,23 @@ class DatasetManager:
             )
         return df
 
+    def get_df_sample(self, dataset_id: str, max_rows: int) -> "tuple[object, int]":
+        """Up to ``max_rows`` rows for a fast chart preview, plus the true row
+        count. Larger datasets are reduced to a repeatable random sample (not
+        the first rows, which would bias any sorted dataset)."""
+        max_rows = max(1, int(max_rows))
+        with self._conn_lock:
+            self._validate_id(dataset_id)
+            total = self.conn.execute(f'SELECT COUNT(*) FROM "{dataset_id}"').fetchone()[0]
+            if total <= max_rows:
+                df = self.conn.execute(f'SELECT * FROM "{dataset_id}"').fetchdf()
+            else:
+                df = self.conn.execute(
+                    f'SELECT * FROM "{dataset_id}" '
+                    f"USING SAMPLE reservoir({max_rows} ROWS) REPEATABLE (42)"
+                ).fetchdf()
+        return df, int(total)
+
     def window(self, dataset_id: str, limit: int = 100_000, offset: int = 0) -> dict:
         """Row window for the spreadsheet view (JSON; Arrow later if needed)."""
         with self._conn_lock:

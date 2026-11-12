@@ -24,6 +24,7 @@ import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 from scipy import stats as scipy_stats
 
+from graph_builder_extra import EXTRA_CHARTS, ChartError  # noqa: F401  (ChartError re-exported)
 from results import _sanitize_nan  # noqa: F401  (reused for JSON safety)
 
 # ── Chart taxonomy: grouped by analytical objective ──────────────────────
@@ -35,6 +36,7 @@ CHART_CATEGORIES = [
     "Composition",
     "Multivariate",
     "Time Series",
+    "Clinical / Diagnostic",
     "Quality / SPC",
 ]
 
@@ -71,6 +73,10 @@ CHARTS_BY_CATEGORY = {
     ],
 }
 
+# Charts defined in graph_builder_extra join the category they declare.
+for _name, _spec in EXTRA_CHARTS.items():
+    CHARTS_BY_CATEGORY.setdefault(_spec["category"], []).append(_name)
+
 GRAPH_TYPES = sum(CHARTS_BY_CATEGORY.values(), [])
 
 SCALE_OPTIONS = ["linear", "log", "ln", "square root", "reversed"]
@@ -92,8 +98,98 @@ COLORSCALES = ["Viridis", "Plasma", "Inferno", "Magma", "RdBu", "Blues", "Greens
 
 AGGREGATIONS = [None, "Mean", "Sum", "Count", "Median", "Min", "Max"]
 
-# Chart types that may pre-aggregate data.
-CAN_AGGREGATE = {"Bar Chart", "Line Plot", "Dot Plot", "Interval Plot"}
+# Chart types that may pre-aggregate data. Dot Plot and Interval Plot compute
+# their own group summaries from the raw rows, so pre-aggregating them would
+# leave one value per group and nothing to summarise.
+CAN_AGGREGATE = {"Bar Chart", "Line Plot"}
+
+MISSING_LABEL = "(missing)"
+
+# A numeric variable with at most this many distinct values is treated as a
+# set of groups (coded arms, sites, visits) when used for Color by / Facet by.
+MAX_NUMERIC_GROUPS = 12
+MAX_COLOR_GROUPS = 50
+MAX_FACETS = 12
+FACET_WRAP = 3
+# Charts that can shade by a continuous variable instead of grouping by it.
+CONTINUOUS_COLOR_CHARTS = {"Scatter Plot", "Bubble Plot", "3D Scatter Plot",
+                           "Parallel Coordinates", "Parallel Categories"}
+
+
+# Charts with a numeric x-y plane where a fitted curve is meaningful.
+TREND_CHARTS = {"Scatter Plot", "Line Plot", "Bubble Plot", "Area Chart", "Marginal Plot",
+                "Time Series Plot", "Run Chart"}
+# Charts without ordinary x/y axes: reference, mean and median lines are skipped.
+NON_CARTESIAN = {"Pie Chart", "Sunburst", "Treemap", "Radar / Spider Chart",
+                 "Parallel Coordinates", "Parallel Categories", "3D Scatter Plot",
+                 "Scatterplot Matrix (SPLOM)", "Correlation Heatmap", "Correlogram", "Heatmap"}
+REFLINE_CHARTS = set(GRAPH_TYPES) - NON_CARTESIAN - set(EXTRA_CHARTS) - {
+    "Ridgeline Plot", "Funnel Chart", "Waterfall Chart", "Pareto Chart", "Dot Plot"}
+
+
+def _numeric_cols(df) -> list:
+    """Every numeric column, whatever its width (int8..int64, float32/64)."""
+    return [c for c in df.columns
+            if pd.api.types.is_numeric_dtype(df[c]) and not pd.api.types.is_bool_dtype(df[c])]
+
+
+def _is_num(df, col) -> bool:
+    return (bool(col) and col in df.columns and pd.api.types.is_numeric_dtype(df[col])
+            and not pd.api.types.is_bool_dtype(df[col]))
+
+
+def _is_ordered_axis(df, col) -> bool:
+    return bool(col) and col in df.columns and (
+        _is_num(df, col) or pd.api.types.is_datetime64_any_dtype(df[col]))
+
+
+def _fill_missing(df, cols):
+    """Give missing category values an explicit level so hierarchical and
+    grouped charts keep those rows instead of crashing on None."""
+    cols = [c for c in dict.fromkeys(cols)
+            if c and c in df.columns and not _is_ordered_axis(df, c) and df[c].isna().any()]
+    if not cols:
+        return df
+    df = df.copy()
+    for c in cols:
+        df[c] = df[c].astype(object).where(df[c].notna(), MISSING_LABEL)
+    return df
+
+
+def _points_opt(value, default="outliers"):
+    """The UI sends the string "false"; Plotly needs the boolean."""
+    if value in (False, "false", "False", "none"):
+        return False
+    return value or default
+
+
+def _palette_color(palette, i, fallback=None):
+    return palette[i % len(palette)] if palette else fallback
+
+
+def _group_errors(df, x_col, y_col, color_col, eb_type):
+    """SE / SD / 95% CI half-width of ``y`` within every x (and colour) group,
+    computed from the raw observations. Groups with n < 2 have no estimate."""
+    keys = [x_col] + ([color_col] if color_col and color_col != x_col else [])
+    out = {}
+    try:
+        for key, grp in df.dropna(subset=[y_col]).groupby(keys, sort=False, dropna=False):
+            ys = grp[y_col]
+            if not isinstance(key, tuple):
+                key = (key,)
+            if len(ys) < 2:
+                continue
+            sd = float(ys.std())
+            if eb_type == "SD":
+                e = sd
+            elif eb_type == "SE":
+                e = sd / np.sqrt(len(ys))
+            else:
+                e = sd / np.sqrt(len(ys)) * scipy_stats.t.ppf(0.975, len(ys) - 1)
+            out[tuple(str(k) for k in key)] = float(e)
+    except Exception:
+        return {}
+    return out
 
 
 def _format_ticks(fig, axis, fmt):
@@ -102,7 +198,9 @@ def _format_ticks(fig, axis, fmt):
     if fmt == "comma":
         tickformat = ","
     elif fmt == "percent":
-        ticksuffix = "%"
+        ticksuffix = "%"  # values already on a 0-100 scale
+    elif fmt == "proportion":
+        tickformat = ".0%"  # values on a 0-1 scale: 0.25 -> 25%
     elif fmt == "scientific":
         tickformat = ".2e"
     (fig.update_xaxes if axis == "x" else fig.update_yaxes)(tickformat=tickformat, ticksuffix=ticksuffix)
@@ -199,14 +297,13 @@ def _apply_series_formatting(fig, opts):
     if not colors:
         return
     for trace in fig.data:
-        name = trace.name
-        if name in colors:
+        c = colors.get(trace.name)
+        if not c:
+            continue
+        # Lines carry both a line and a marker colour; set whichever exist.
+        for patch in (dict(marker=dict(color=c)), dict(line=dict(color=c))):
             try:
-                c = colors[name]
-                if hasattr(trace, "marker") and trace.marker is not None:
-                    trace.marker.color = c
-                elif hasattr(trace, "line") and trace.line is not None:
-                    trace.line.color = c
+                trace.update(patch)
             except Exception:
                 pass
 
@@ -235,26 +332,59 @@ def _apply_value_labels(fig, opts):
                 trace.update(textinfo="value+percent", insidetextorientation="horizontal")
                 continue
             if t in ("bar", "barpolar", "waterfall"):
-                trace.update(texttemplate=template, textposition="outside",
-                             textfont=dict(size=font_size))
+                bar_pos = "inside" if position in ("inside", "middle center") else "outside"
+                trace.update(texttemplate=template if show == "value" else "%{x}",
+                             textposition=bar_pos, textfont=dict(size=font_size))
             elif t in ("scatter", "scattergl", "line", "scatterpolar", "scatterternary", "scatter3d"):
                 mode = str(getattr(trace, "mode", None) or "")
                 parts = [p for p in mode.split("+") if p and p != "text"]
                 parts.append("text")
-                trace.update(mode="+".join(parts), texttemplate=template,
-                             textposition=position, textfont=dict(size=font_size))
+                # Point traces only know compass positions.
+                pt_pos = {"outside": "top center", "inside": "middle center"}.get(position, position)
+                trace.update(mode="+".join(parts),
+                             texttemplate=template if show == "value" else "%{x}",
+                             textposition=pt_pos, textfont=dict(size=font_size))
         except Exception:
             pass
 
 
-def _aggregate(df, x_col, y_col, agg, color_col=None):
+def _aggregate(df, y_col, agg, keys):
+    """Collapse ``y`` to one value per combination of ``keys`` (x, colour,
+    facet) so no grouping variable is lost."""
     if agg is None or agg == "None":
         return df
     if agg == "Count":
-        return df.groupby(x_col)[y_col].size().reset_index(name=y_col)
-    if color_col:
-        return df.groupby([x_col, color_col])[y_col].agg(agg.lower()).reset_index()
-    return df.groupby(x_col)[y_col].agg(agg.lower()).reset_index()
+        return df.groupby(keys, sort=False)[y_col].count().reset_index(name=y_col)
+    if not _is_num(df, y_col):
+        raise ChartError(f"Aggregation '{agg}' needs a numeric Y variable; '{y_col}' is not numeric.")
+    return df.groupby(keys, sort=False)[y_col].agg(agg.lower()).reset_index()
+
+
+def _group_label(v) -> str:
+    return f"{v:g}" if isinstance(v, (int, float, np.integer, np.floating)) else str(v)
+
+
+def _as_groups(df, col, role, allow_continuous, limit):
+    """Make ``col`` usable as a grouping variable for ``role``.
+
+    Low-cardinality numeric codes become labelled groups; a variable with too
+    many distinct values is rejected with a message the user can act on
+    (unless the chart can shade continuously by it).
+    """
+    n = int(df[col].nunique(dropna=True))
+    if _is_num(df, col):
+        if n <= MAX_NUMERIC_GROUPS:
+            df = df.copy()
+            df[col] = df[col].map(lambda v: None if pd.isna(v) else _group_label(v)).astype(object)
+            return df
+        if allow_continuous:
+            return df
+        raise ChartError(
+            f"{role} variable '{col}' has {n} distinct values. Choose a grouping variable "
+            f"with at most {MAX_NUMERIC_GROUPS} groups, or bin it first.")
+    if n > limit and not allow_continuous:
+        raise ChartError(f"{role} variable '{col}' has {n} distinct values (limit {limit}).")
+    return df
 
 
 def _placeholder_fig(message: str) -> go.Figure:
@@ -320,13 +450,13 @@ def _make_chart(df: pd.DataFrame, graph_type: str, mapping: dict, opts: dict) ->
         "Scatterplot Matrix (SPLOM)": (), "Hexbin Plot": ("x", "y"),
         "Correlation Heatmap": (), "Q-Q Plot": ("x",),
         "Parallel Coordinates": (), "Contour Plot": ("x", "y"),
-        "Dot Plot": ("x", "y"), "Ridgeline Plot": ("x", "y"),
+        "Dot Plot": ("x", "y"), "Ridgeline Plot": ("y",),
         "3D Scatter Plot": ("x", "y", "z"),
         "Sunburst": ("x",), "Treemap": ("x",),
         "Radar / Spider Chart": (), "Funnel Chart": ("x", "y"),
         "Parallel Categories": (), "Waterfall Chart": ("x", "y"),
         "Pareto Chart": ("x",),
-        "Individual Value Plot": ("x", "y"),
+        "Individual Value Plot": ("y",),
         "Interval Plot": ("x", "y"),
         "Dual Y-axis Combo": ("x", "y", "y2"),
         "Marginal Plot": ("x", "y"),
@@ -335,33 +465,94 @@ def _make_chart(df: pd.DataFrame, graph_type: str, mapping: dict, opts: dict) ->
         "Correlogram": (),
     }
 
+    extra = EXTRA_CHARTS.get(graph_type)
+    if extra:
+        _REQUIRES[graph_type] = tuple(extra["required"])
+    if graph_type not in _REQUIRES:
+        raise ChartError(f"Unknown chart type: {graph_type!r}")
+    for role, col in mapping.items():
+        if isinstance(col, str) and col and col not in df.columns:
+            raise ChartError(f"Could not build {graph_type}: variable '{col}' is not in the dataset.")
+
     required = _REQUIRES.get(graph_type, ())
-    missing = [{"x": "X variable", "y": "Y variable", "z": "Z variable", "y2": "Y2 variable"}.get(r, r) for r in required if not mapping.get(r)]
+    role_names = {"x": "X variable", "y": "Y variable", "z": "Z variable", "y2": "Y2 variable",
+                  "color": "Color by", **(extra["labels"] if extra else {})}
+    missing = [role_names.get(r, r) for r in required if not mapping.get(r)]
     if missing:
         return _placeholder_fig(f"Select {', '.join(missing)} to build chart")
 
+    # Missing category values become an explicit level (charts that group or
+    # nest by them would otherwise crash or silently drop the rows).
+    if color_col and color_col not in (x_col, y_col):
+        df = _as_groups(df, color_col, "Color by", graph_type in CONTINUOUS_COLOR_CHARTS, MAX_COLOR_GROUPS)
+    if facet_col and facet_col not in (x_col, y_col):
+        df = _as_groups(df, facet_col, "Facet by", False, MAX_FACETS)
+    df = _fill_missing(df, [x_col, color_col, facet_col])
+
+    # Many facets wrap onto rows instead of being squeezed into one strip.
+    n_facets = int(df[facet_col].nunique()) if facet_col else 0
+    facet_wrap = FACET_WRAP if n_facets > FACET_WRAP else 0
+    facet_rows = int(np.ceil(n_facets / FACET_WRAP)) if facet_wrap else 1
+    fig_height = 550 + 260 * (facet_rows - 1)
+
+    light = opts.get("theme") == "light"
+    ref_color = "#0077b6" if light else "cyan"
+    mean_color = "#2a9d8f" if light else "lime"
+    ink = "rgba(0,0,0,0.55)" if light else "rgba(255,255,255,0.2)"
+
+    # Marker sizes must be finite and non-negative.
+    if size_col and size_col in df.columns:
+        if _is_num(df, size_col):
+            df = df[df[size_col].notna() & (df[size_col] >= 0)]
+        else:
+            size_col = None
+
+    raw_df = df  # un-aggregated rows: error bars and overlays summarise these
+
+    # What each axis actually shows; branches override when it is not simply
+    # the X / Y variable (counts, swapped axes, theoretical quantiles, ...).
+    x_default, y_default = x_col or "", y_col or ""
+    own_title = None
+
     # Pre-aggregate data for chart types that support it
     agg = opts.get("aggregation")
-    if agg and agg != "None" and graph_type in CAN_AGGREGATE and x_col and y_col:
-        df = _aggregate(df, x_col, y_col, agg, color_col)
+    eff_agg = agg if (agg and agg != "None" and graph_type in CAN_AGGREGATE) else None
+    agg_keys = list(dict.fromkeys(c for c in (x_col, color_col, facet_col) if c and c != y_col))
+    if (eff_agg is None and graph_type in ("Bar Chart", "Stacked Bar Chart") and x_col
+            and _is_num(df, y_col) and df.duplicated(agg_keys).any()):
+        # Plotly would stack one segment per row. The bar it draws is the
+        # sum, so draw exactly that as a single bar and say so on the axis.
+        eff_agg = "Sum"
+    if eff_agg and x_col and y_col:
+        df = _aggregate(df, y_col, eff_agg, agg_keys)
+        y_default = f"{eff_agg} of {y_col}"
 
     fig = None
     palette = COLOR_PALETTES.get(opts.get("palette", "Plotly"))
 
     try:
-        if graph_type == "Scatter Plot":
-            fig = px.scatter(df, x=x_col, y=y_col, color=color_col, facet_col=facet_col,
+        if extra:
+            ctx = {"palette": palette, "light": light, "height": None}
+            roles = {"x": x_col, "y": y_col, "y2": y2_col, "z": z_col, "color": color_col}
+            fig, x_default, y_default, own_title = extra["build"](df, roles, opts, ctx)
+            if ctx["height"]:
+                fig_height = max(fig_height, int(ctx["height"])) if facet_rows > 1 else int(ctx["height"])
+        elif graph_type == "Scatter Plot":
+            fig = px.scatter(df, x=x_col, y=y_col, color=color_col, facet_col=facet_col, facet_col_wrap=facet_wrap,
                              size=size_col,
                              opacity=0.8, color_discrete_sequence=palette)
         elif graph_type == "Line Plot":
-            fig = px.line(df, x=x_col, y=y_col, color=color_col, facet_col=facet_col,
+            line_df = df.sort_values(x_col, kind="stable") if _is_ordered_axis(df, x_col) else df
+            fig = px.line(line_df, x=x_col, y=y_col, color=color_col, facet_col=facet_col, facet_col_wrap=facet_wrap,
                           markers=opts.get("show_markers", True), color_discrete_sequence=palette)
         elif graph_type == "Bar Chart":
-            fig = px.bar(df, x=x_col, y=y_col, color=color_col, facet_col=facet_col,
+            fig = px.bar(df, x=x_col, y=y_col, color=color_col, facet_col=facet_col, facet_col_wrap=facet_wrap,
                          barmode="group", text_auto=opts.get("show_values", False),
                          color_discrete_sequence=palette)
+            if not y_col:
+                y_default = "Count"
         elif graph_type == "Stacked Bar Chart":
-            fig = px.bar(df, x=x_col, y=y_col, color=color_col, facet_col=facet_col,
+            fig = px.bar(df, x=x_col, y=y_col, color=color_col, facet_col=facet_col, facet_col_wrap=facet_wrap,
                          barmode="stack", text_auto=opts.get("show_values", False),
                          color_discrete_sequence=palette)
         elif graph_type == "Histogram":
@@ -375,12 +566,23 @@ def _make_chart(df: pd.DataFrame, graph_type: str, mapping: dict, opts: dict) ->
             else:
                 fig = go.Figure()
             vals = df[x_col].dropna()
+            y_default = "Count"
+            dist_overlay = opts.get("dist_overlay", "none")
+            numeric_x = _is_num(df, x_col) and len(vals) > 1 and float(np.ptp(vals.values)) > 0
+            want_curve = dist_overlay in ("normal", "kde", "both") and numeric_x
+            # Explicit bins when a curve is overlaid: Plotly treats nbinsx as a
+            # maximum, so the curve can only be scaled to bars of known width.
+            xbins = None
+            if want_curve:
+                lo_v, hi_v = float(vals.min()), float(vals.max())
+                bin_width = (hi_v - lo_v) / max(int(nb), 1)
+                xbins = dict(start=lo_v, end=hi_v + bin_width * 1e-9, size=bin_width)
             if color_col:
                 groups = df.groupby(color_col)[x_col]
                 for i, (name, grp) in enumerate(groups):
                     c = palette[i % len(palette)] if palette else None
                     kw = dict(row=1, col=1) if is_subplot else {}
-                    fig.add_trace(go.Histogram(x=grp.dropna(), nbinsx=nb, name=str(name),
+                    fig.add_trace(go.Histogram(x=grp.dropna(), nbinsx=nb, xbins=xbins, name=str(name),
                                                marker_color=c, opacity=0.75), **kw)
                     if is_subplot:
                         if marginal == "rug":
@@ -399,7 +601,8 @@ def _make_chart(df: pd.DataFrame, graph_type: str, mapping: dict, opts: dict) ->
                 fig.update_layout(barmode=bm)
             else:
                 kw = dict(row=1, col=1) if is_subplot else {}
-                fig.add_trace(go.Histogram(x=vals, nbinsx=nb, marker_color=palette[0] if palette else None,
+                fig.add_trace(go.Histogram(x=vals, nbinsx=nb, xbins=xbins,
+                                           marker_color=palette[0] if palette else None,
                                            opacity=0.75), **kw)
                 if is_subplot:
                     if marginal == "rug":
@@ -419,29 +622,32 @@ def _make_chart(df: pd.DataFrame, graph_type: str, mapping: dict, opts: dict) ->
                 fig.update_xaxes(matches="x", row=2, col=1)
 
             # Distribution overlay (Normal / KDE)
-            dist_overlay = opts.get("dist_overlay", "none")
-            if dist_overlay != "none":
-                xv = vals.values
+            if want_curve:
+                xv = vals.values.astype(float)
                 x_lin = np.linspace(xv.min(), xv.max(), 200)
-                bin_width = np.ptp(xv) / nb
+                ckw = dict(row=1, col=1) if is_subplot else {}
                 if dist_overlay in ("normal", "both"):
-                    n = scipy_stats.norm.pdf(x_lin, xv.mean(), xv.std())
+                    n = scipy_stats.norm.pdf(x_lin, xv.mean(), xv.std(ddof=1))
                     fig.add_trace(go.Scatter(x=x_lin, y=n * len(xv) * bin_width, mode="lines",
-                                             name="Normal", line=dict(color="red", width=2, dash="dash")))
+                                             name="Normal", line=dict(color="red", width=2, dash="dash")), **ckw)
                 if dist_overlay in ("kde", "both"):
                     kde = scipy_stats.gaussian_kde(xv)
                     fig.add_trace(go.Scatter(x=x_lin, y=kde(x_lin) * len(xv) * bin_width, mode="lines",
-                                             name="KDE", line=dict(color="orange", width=2)))
+                                             name="KDE", line=dict(color="orange", width=2)), **ckw)
         elif graph_type == "Box Plot":
-            fig = px.box(df, x=x_col, y=y_col, color=color_col, facet_col=facet_col,
-                         points=opts.get("box_points", "outliers"), notched=opts.get("notched", False),
+            if not x_col and not y_col:
+                return _placeholder_fig("Select Y variable to build chart")
+            fig = px.box(df, x=x_col, y=y_col, color=color_col, facet_col=facet_col, facet_col_wrap=facet_wrap,
+                         points=_points_opt(opts.get("box_points")), notched=opts.get("notched", False),
                          color_discrete_sequence=palette)
         elif graph_type == "Violin Plot":
-            fig = px.violin(df, x=x_col, y=y_col, color=color_col, facet_col=facet_col,
-                            box=opts.get("show_box", True), points=opts.get("violin_points", "outliers"),
+            if not x_col and not y_col:
+                return _placeholder_fig("Select Y variable to build chart")
+            fig = px.violin(df, x=x_col, y=y_col, color=color_col, facet_col=facet_col, facet_col_wrap=facet_wrap,
+                            box=opts.get("show_box", True), points=_points_opt(opts.get("violin_points")),
                             color_discrete_sequence=palette)
         elif graph_type == "Density Plot":
-            fig = px.density_contour(df, x=x_col, y=y_col, color=color_col, facet_col=facet_col,
+            fig = px.density_contour(df, x=x_col, y=y_col, color=color_col, facet_col=facet_col, facet_col_wrap=facet_wrap,
                                      color_discrete_sequence=palette)
         elif graph_type == "Area Chart":
             # px.area draws each series in row order; unsorted x produces
@@ -451,7 +657,7 @@ def _make_chart(df: pd.DataFrame, graph_type: str, mapping: dict, opts: dict) ->
                 may_sort = pd.api.types.is_numeric_dtype(df[x_col]) or pd.api.types.is_datetime64_any_dtype(df[x_col])
                 if may_sort:
                     area_df = df.sort_values(x_col, kind="stable")
-            fig = px.area(area_df, x=x_col, y=y_col, color=color_col, facet_col=facet_col,
+            fig = px.area(area_df, x=x_col, y=y_col, color=color_col, facet_col=facet_col, facet_col_wrap=facet_wrap,
                           line_shape=opts.get("line_shape", "linear"), color_discrete_sequence=palette)
         elif graph_type == "Pie Chart":
             if y_col:
@@ -468,16 +674,21 @@ def _make_chart(df: pd.DataFrame, graph_type: str, mapping: dict, opts: dict) ->
             fig = px.imshow(ct.values, x=ct.columns, y=ct.index,
                             color_continuous_scale=opts.get("colorscale", "Viridis"),
                             text_auto=opts.get("show_values", False), aspect="auto")
-            fig.update_xaxes(title_text=y_col)
-            fig.update_yaxes(title_text=x_col)
+            # Columns of the crosstab (the Y variable) run along the x-axis.
+            x_default, y_default = y_col, x_col
         elif graph_type == "ECDF Plot":
-            fig = px.ecdf(df, x=x_col, color=color_col, facet_col=facet_col,
+            fig = px.ecdf(df, x=x_col, color=color_col, facet_col=facet_col, facet_col_wrap=facet_wrap,
                           markers=opts.get("show_markers", False), color_discrete_sequence=palette)
+            y_default = "Cumulative probability"
         elif graph_type == "Bubble Plot":
-            fig = px.scatter(df, x=x_col, y=y_col, size=size_col or df[y_col],
-                             color=color_col, facet_col=facet_col,
+            # Without a size variable every bubble is the same size (sizing by
+            # Y would double-encode it and fails for negative values).
+            fig = px.scatter(df, x=x_col, y=y_col, size=size_col,
+                             color=color_col, facet_col=facet_col, facet_col_wrap=facet_wrap,
                              size_max=opts.get("bubble_max_size", 40),
                              opacity=0.7, color_discrete_sequence=palette)
+            if not size_col:
+                fig.update_traces(marker=dict(size=max(6, opts.get("bubble_max_size", 40) / 3)))
         elif graph_type == "Scatterplot Matrix (SPLOM)":
             dims = opts.get("splom_dims", [x_col, y_col] if x_col and y_col else [])
             if len(dims) >= 2:
@@ -488,19 +699,24 @@ def _make_chart(df: pd.DataFrame, graph_type: str, mapping: dict, opts: dict) ->
                                      nbinsy=opts.get("hex_bins", 20),
                                      color_continuous_scale=opts.get("colorscale", "Viridis"))
         elif graph_type == "Correlation Heatmap":
-            num_df = df.select_dtypes(include=["float64", "int64"])
+            num_df = df[_numeric_cols(df)]
             if num_df.shape[1] > 1:
+                x_default = y_default = ""
                 corr = num_df.corr()
                 fig = px.imshow(corr.values, x=corr.columns, y=corr.index,
                                 color_continuous_scale=opts.get("colorscale", "RdBu"),
                                 text_auto=".2f", aspect="auto", zmin=-1, zmax=1)
         elif graph_type == "Q-Q Plot":
-            vals = df[x_col].dropna().values
+            if not _is_num(df, x_col):
+                return _placeholder_fig("Q-Q Plot needs a numeric X variable")
+            vals = df[x_col].dropna().values.astype(float)
             n = len(vals)
+            if n < 3:
+                return _placeholder_fig("Q-Q Plot needs at least 3 values")
             # Hazen plotting positions (i - 0.5)/n retain the distribution
             # tails instead of truncating at the 1st/99th percentiles.
             probs = (np.arange(1, n + 1) - 0.5) / n
-            theoretical = scipy_stats.norm.ppf(probs, vals.mean(), vals.std())
+            theoretical = scipy_stats.norm.ppf(probs, vals.mean(), vals.std(ddof=1))
             sorted_vals = np.sort(vals)
             r, _ = scipy_stats.pearsonr(theoretical, sorted_vals)
             fig = go.Figure()
@@ -511,15 +727,24 @@ def _make_chart(df: pd.DataFrame, graph_type: str, mapping: dict, opts: dict) ->
             lx = max(theoretical.max(), sorted_vals.max())
             fig.add_trace(go.Scatter(x=[lm, lx], y=[lm, lx], mode="lines", name="Expected",
                                      line=dict(color="red", dash="dash")))
-            fig.update_layout(title=f"Q-Q Plot (r={r:.4f})")
+            own_title = f"Q-Q Plot of {x_col} (r = {r:.4f})"
+            x_default, y_default = "Theoretical quantiles (normal)", f"Sample quantiles: {x_col}"
         elif graph_type == "Parallel Coordinates":
-            num_cols = df.select_dtypes(include=["float64", "int64"]).columns.tolist()
-            dims_list = opts.get("pc_dims", num_cols[:6])
+            num_cols = _numeric_cols(df)
+            dims_list = [d for d in (opts.get("pc_dims") or num_cols[:8]) if d in num_cols]
             if len(dims_list) >= 2:
-                fig = px.parallel_coordinates(df, dimensions=dims_list, color=color_col or dims_list[0],
+                # The line colour must be numeric; a categorical colour
+                # variable is encoded by its level order.
+                pc_df, pc_color = df, color_col or dims_list[0]
+                if color_col and not _is_num(df, color_col):
+                    pc_df = df.copy()
+                    pc_color = f"{color_col} (level)"
+                    pc_df[pc_color] = pd.factorize(df[color_col], sort=True)[0]
+                x_default = y_default = ""
+                fig = px.parallel_coordinates(pc_df, dimensions=dims_list, color=pc_color,
                                               color_continuous_scale=opts.get("colorscale", "Viridis"))
         elif graph_type == "Contour Plot":
-            fig = px.density_contour(df, x=x_col, y=y_col, color=color_col, facet_col=facet_col,
+            fig = px.density_contour(df, x=x_col, y=y_col, color=color_col, facet_col=facet_col, facet_col_wrap=facet_wrap,
                                      color_discrete_sequence=palette)
         elif graph_type == "Dot Plot":
             if y_col:
@@ -529,24 +754,44 @@ def _make_chart(df: pd.DataFrame, graph_type: str, mapping: dict, opts: dict) ->
                 fig.add_trace(go.Scatter(x=agg2[y_col], y=agg2[x_col], mode="markers",
                                          marker=dict(size=10, color=palette[0] if palette else "#4C78A8"),
                                          error_x=dict(type="data", array=err.values, visible=True)))
+                x_default, y_default = f"Mean of {y_col} (\u00b1 SE)", x_col
             else:
+                x_default, y_default = "Count", x_col
                 agg2 = df[x_col].value_counts().rename("count").reset_index()
                 agg2.columns = [x_col, "count"]
                 fig = px.scatter(agg2, x=agg2["count"], y=agg2[x_col], color_discrete_sequence=palette)
         elif graph_type == "Ridgeline Plot":
-            if color_col:
-                groups = df.groupby(color_col)
+            if not _is_num(df, y_col):
+                return _placeholder_fig("Ridgeline Plot needs a numeric Y variable")
+            # One ridge per level of the grouping variable (Color by, else a
+            # categorical X); a single ridge when neither is given.
+            group_col = color_col or (x_col if x_col and not _is_num(df, x_col) else None)
+            groups = list(df.groupby(group_col, sort=True)) if group_col else [(y_col, df)]
+            dens = []
+            for name, grp in groups:
+                vals2 = grp[y_col].dropna().values.astype(float)
+                if len(vals2) > 1 and float(np.ptp(vals2)) > 0:
+                    dens.append((str(name), vals2, scipy_stats.gaussian_kde(vals2)))
+            if dens:
+                lo_r = min(v.min() for _, v, _ in dens)
+                hi_r = max(v.max() for _, v, _ in dens)
+                pad = (hi_r - lo_r) * 0.1
+                xs = np.linspace(lo_r - pad, hi_r + pad, 300)
+                curves = [(name, k(xs)) for name, _, k in dens]
+                peak = max(ys.max() for _, ys in curves)
+                step = peak * 0.6
                 fig = go.Figure()
-                for i, (name, grp) in enumerate(groups):
-                    vals2 = grp[y_col].dropna()
-                    if len(vals2) > 1:
-                        kde = scipy_stats.gaussian_kde(vals2)
-                        xs = np.linspace(vals2.min(), vals2.max(), 200)
-                        ys = kde(xs)
-                        fig.add_trace(go.Scatter(x=xs, y=ys + i * ys.max() * 0.3, fill="tonexty",
-                                                 name=str(name), mode="lines",
-                                                 line=dict(color=palette[i % len(palette)] if palette else None)))
-                fig.update_yaxes(showticklabels=False)
+                for i, (name, ys) in enumerate(curves):
+                    base = i * step
+                    c = _palette_color(palette, i)
+                    fig.add_trace(go.Scatter(
+                        x=np.concatenate([xs, xs[::-1]]),
+                        y=np.concatenate([ys + base, np.full_like(xs, base)]),
+                        fill="toself", name=name, mode="lines", line=dict(color=c),
+                        hovertemplate=f"{name}<br>{y_col}=%{{x:.3g}}<extra></extra>"))
+                fig.update_yaxes(tickvals=[i * step for i in range(len(curves))],
+                                 ticktext=[name for name, _ in curves])
+                x_default, y_default = y_col, group_col or ""
         elif graph_type == "3D Scatter Plot":
             opacity = max(0.0, min(1.0, opts.get("opacity_3d", 0.8)))
             fig = px.scatter_3d(df, x=x_col, y=y_col, z=z_col, color=color_col,
@@ -595,7 +840,8 @@ def _make_chart(df: pd.DataFrame, graph_type: str, mapping: dict, opts: dict) ->
             if not dims_list:
                 dims_list = [c for c in [x_col, y_col, color_col] if c]
             if len(dims_list) >= 2:
-                color_cont = color_col if color_col and color_col in df.select_dtypes(include=["int64", "float64"]).columns else None
+                color_cont = color_col if _is_num(df, color_col) else None
+                x_default = y_default = ""
                 fig = px.parallel_categories(df, dimensions=dims_list, color=color_cont,
                                              color_continuous_scale=opts.get("colorscale", "Viridis"))
         elif graph_type == "Waterfall Chart":
@@ -603,12 +849,13 @@ def _make_chart(df: pd.DataFrame, graph_type: str, mapping: dict, opts: dict) ->
             fig = go.Figure()
             fig.add_trace(go.Waterfall(
                 name="", orientation="v",
-                measure=["relative"] * (len(agg2) - 1) + ["total"],
-                x=agg2[x_col].tolist(),
-                y=agg2[y_col].tolist(),
+                measure=["relative"] * len(agg2) + ["total"],
+                x=[str(v) for v in agg2[x_col].tolist()] + ["Total"],
+                y=agg2[y_col].tolist() + [None],
                 connector=dict(line=dict(color="rgb(63, 63, 63)")),
             ))
-            fig.update_layout(title=f"Waterfall: {y_col} by {x_col}")
+            own_title = f"Waterfall: {y_col} by {x_col}"
+            y_default = f"Sum of {y_col}"
 
         elif graph_type == "Pareto Chart":
             if y_col:
@@ -620,32 +867,35 @@ def _make_chart(df: pd.DataFrame, graph_type: str, mapping: dict, opts: dict) ->
             agg2 = agg2.sort_values("value", ascending=False).reset_index(drop=True)
             agg2["cum_pct"] = agg2["value"].cumsum() / agg2["value"].sum() * 100
             fig = make_subplots(specs=[[{"secondary_y": True}]])
-            fig.add_trace(go.Bar(x=agg2[x_col], y=agg2["value"], name="Count",
+            y_default = f"Sum of {y_col}" if y_col else "Count"
+            fig.add_trace(go.Bar(x=agg2[x_col], y=agg2["value"], name=y_default,
                                  marker_color=palette[0] if palette else "#4C78A8"), secondary_y=False)
             fig.add_trace(go.Scatter(x=agg2[x_col], y=agg2["cum_pct"], name="Cumulative %",
                                      mode="lines+markers", line=dict(color="red", width=2),
                                      marker=dict(size=6)), secondary_y=True)
-            fig.update_yaxes(title_text="Count", secondary_y=False)
             fig.update_yaxes(title_text="Cumulative %", secondary_y=True, range=[0, 105])
 
         elif graph_type == "Individual Value Plot":
+            if not _is_num(df, y_col):
+                return _placeholder_fig("Individual Value Plot needs a numeric Y variable")
             fig = go.Figure()
             rng = np.random.default_rng(42)
-            if color_col:
-                for name, grp in df.groupby(color_col):
-                    yv = grp[y_col].dropna()
-                    x_pos = np.full(len(yv), float(len(fig.data)), dtype=float) + rng.uniform(-0.3, 0.3, len(yv))
-                    fig.add_trace(go.Scatter(x=x_pos, y=yv, mode="markers",
-                                             name=str(name),
-                                             marker=dict(color=palette[len(fig.data) % len(palette)] if palette else None,
-                                                         size=5, opacity=0.7)))
+            # One jittered column per group: the X variable when given,
+            # otherwise the colour variable, otherwise a single column.
+            group_col = x_col if x_col and x_col != y_col else color_col
+            if group_col:
+                groups = [(str(k), g) for k, g in df.groupby(group_col, sort=True)]
             else:
-                x_pos = np.ones(len(df)) + np.random.default_rng(42).uniform(-0.3, 0.3, len(df))
-                fig.add_trace(go.Scatter(x=x_pos, y=df[y_col].dropna(),
-                                         mode="markers",
-                                         marker=dict(color=palette[0] if palette else "#4C78A8",
-                                                     size=5, opacity=0.7)))
-            fig.update_xaxes(showticklabels=False)
+                groups = [(y_col, df)]
+            for i, (name, grp) in enumerate(groups):
+                yv = grp[y_col].dropna()
+                x_pos = i + rng.uniform(-0.25, 0.25, len(yv))
+                fig.add_trace(go.Scatter(x=x_pos, y=yv.values, mode="markers", name=name,
+                                         marker=dict(color=_palette_color(palette, i, "#4C78A8"),
+                                                     size=5, opacity=0.7),
+                                         hovertemplate=f"{name}<br>{y_col}=%{{y}}<extra></extra>"))
+            fig.update_xaxes(tickvals=list(range(len(groups))), ticktext=[n for n, _ in groups])
+            x_default = group_col or ""
 
         elif graph_type == "Interval Plot":
             fig = go.Figure()
@@ -665,7 +915,7 @@ def _make_chart(df: pd.DataFrame, graph_type: str, mapping: dict, opts: dict) ->
                             legendgroup=str(c_val),
                         ))
             else:
-                for x_val in sorted(df[x_col].unique()):
+                for x_val in sorted(df[x_col].dropna().unique(), key=lambda v: (str(type(v)), v)):
                     yv = df.loc[df[x_col] == x_val, y_col].dropna()
                     if len(yv) > 1:
                         m, se = yv.mean(), yv.std() / np.sqrt(len(yv))
@@ -678,18 +928,21 @@ def _make_chart(df: pd.DataFrame, graph_type: str, mapping: dict, opts: dict) ->
                             marker=dict(size=8, color=palette[len(fig.data) % len(palette)] if palette else None),
                         ))
             fig.update_layout(showlegend=color_col is not None)
+            y_default = f"Mean of {y_col} (95% CI)"
 
         elif graph_type == "Dual Y-axis Combo":
             fig = make_subplots(specs=[[{"secondary_y": True}]])
             if color_col:
-                for name, grp in df.groupby(color_col):
+                for gi, (name, grp) in enumerate(df.groupby(color_col)):
+                    if _is_ordered_axis(df, x_col):
+                        grp = grp.sort_values(x_col, kind="stable")
+                    gc = _palette_color(palette, gi)
                     fig.add_trace(go.Bar(x=grp[x_col], y=grp[y_col], name=f"{y_col} ({name})",
-                                         marker_color=palette[0] if palette else None),
+                                         marker_color=gc, opacity=0.6, legendgroup=str(name)),
                                   secondary_y=False)
                     fig.add_trace(go.Scatter(x=grp[x_col], y=grp[y2_col], mode="lines+markers",
-                                             name=f"{y2_col} ({name})",
-                                             marker_color=palette[1] if palette else None,
-                                             line=dict(color=palette[1] if palette else None)),
+                                             name=f"{y2_col} ({name})", legendgroup=str(name),
+                                             marker_color=gc, line=dict(color=gc, dash="dot")),
                                   secondary_y=True)
             else:
                 fig.add_trace(go.Bar(x=df[x_col], y=df[y_col], name=y_col,
@@ -705,6 +958,8 @@ def _make_chart(df: pd.DataFrame, graph_type: str, mapping: dict, opts: dict) ->
 
         elif graph_type == "Marginal Plot":
             marginal = opts.get("marginal", "histogram")
+            if marginal not in ("histogram", "box", "violin", "rug"):
+                marginal = "histogram"
             fig = px.scatter(df, x=x_col, y=y_col, color=color_col,
                              marginal_x=marginal, marginal_y=marginal,
                              opacity=0.7, color_discrete_sequence=palette)
@@ -727,7 +982,6 @@ def _make_chart(df: pd.DataFrame, graph_type: str, mapping: dict, opts: dict) ->
                                          mode="lines+markers" if opts.get("show_markers", False) else "lines",
                                          marker_color=palette[0] if palette else None,
                                          line=dict(color=palette[0] if palette else "#4C78A8")))
-            fig.update_xaxes(title_text=x_col)
 
         elif graph_type == "Run Chart":
             fig = go.Figure()
@@ -745,11 +999,12 @@ def _make_chart(df: pd.DataFrame, graph_type: str, mapping: dict, opts: dict) ->
                                          line=dict(color=palette[0] if palette else "#4C78A8")))
             fig.add_hline(y=med, line_dash="dash", line_color="red",
                           annotation_text=f"Median={med:.2f}")
-            fig.update_xaxes(title_text=x_col or "Order")
+            x_default = x_col or "Order"
 
         elif graph_type == "Correlogram":
-            num_df = df.select_dtypes(include=["float64", "int64"])
+            num_df = df[_numeric_cols(df)]
             if num_df.shape[1] > 1:
+                x_default = y_default = ""
                 corr = num_df.corr()
                 names = corr.columns
                 fig = go.Figure()
@@ -770,10 +1025,12 @@ def _make_chart(df: pd.DataFrame, graph_type: str, mapping: dict, opts: dict) ->
                 fig.update_xaxes(tickvals=list(range(len(names))), ticktext=names)
                 fig.update_yaxes(tickvals=list(range(len(names))), ticktext=names,
                                  autorange="reversed")
-                fig.update_layout(height=500,
-                                  title="Correlogram")
+                own_title = "Correlogram"
+    except ChartError:
+        raise
     except Exception as e:
-        return _placeholder_fig(f"Chart error: {e}")
+        reason = str(e).strip().splitlines()[0] if str(e).strip() else type(e).__name__
+        raise ChartError(f"Could not build {graph_type}: {reason}") from e
 
     if fig is None:
         return _placeholder_fig("Select variables to build chart")
@@ -783,39 +1040,49 @@ def _make_chart(df: pd.DataFrame, graph_type: str, mapping: dict, opts: dict) ->
     title_text = opts.get("title", "")
     if opts.get("font_title_bold", True) and title_text:
         title_text = f"<b>{title_text}</b>"
+    if not title_text and own_title:
+        title_text = own_title  # the chart's own caption, unless the user set one
     full_title = f"{title_text}<br><sup>{subtitle}</sup>" if subtitle else title_text
+    legend_pos = opts.get("legend_position", "top")
+    legend_kw = {
+        "top": dict(orientation="h", x=0.5, xanchor="center", y=1.12, yanchor="bottom"),
+        "bottom": dict(orientation="h", x=0.5, xanchor="center", y=-0.15, yanchor="top"),
+        "left": dict(orientation="v", x=-0.12, xanchor="right", y=1, yanchor="top"),
+    }.get(legend_pos, dict(orientation="v", x=1.02, xanchor="left", y=1, yanchor="top"))
+    if opts.get("legend_title"):
+        legend_kw["title"] = dict(text=opts["legend_title"])
 
     font_title = dict(
         family=opts.get("font_title_family", "Arial"),
         size=opts.get("font_title_size", 18),
-        color=opts.get("font_title_color", "#FFFFFF"),
+        color=opts.get("font_title_color", "#111111" if light else "#FFFFFF"),
     )
     font_axis = dict(
         family=opts.get("font_axis_family", "Arial"),
         size=opts.get("font_axis_size", 13),
-        color=opts.get("font_axis_color", "#CCCCCC"),
+        color=opts.get("font_axis_color", "#222222" if light else "#CCCCCC"),
     )
     font_tick = dict(
         family=opts.get("font_tick_family", "Arial"),
         size=opts.get("font_tick_size", 11),
-        color=opts.get("font_tick_color", "#AAAAAA"),
+        color=opts.get("font_tick_color", "#333333" if light else "#AAAAAA"),
     )
     font_legend = dict(
         family=opts.get("font_legend_family", "Arial"),
         size=opts.get("font_legend_size", 11),
-        color=opts.get("font_legend_color", "#CCCCCC"),
+        color=opts.get("font_legend_color", "#222222" if light else "#CCCCCC"),
     )
     fig.update_layout(
         title=dict(text=full_title or None, font=font_title),
         xaxis=dict(
-            title=dict(text=opts.get("x_title", x_col or ""), font=font_axis),
+            title=dict(text=opts.get("x_title") or x_default, font=font_axis),
             tickfont=font_tick,
         ),
         yaxis=dict(
-            title=dict(text=opts.get("y_title", y_col or ""), font=font_axis),
+            title=dict(text=opts.get("y_title") or y_default, font=font_axis),
             tickfont=font_tick,
         ),
-        template="plotly_dark", height=550,
+        template="plotly_white" if light else "plotly_dark", height=fig_height,
         margin=dict(l=60, r=30, t=60, b=60),
         hovermode="x unified" if graph_type in ("Line Plot", "Area Chart", "ECDF Plot", "Run Chart") else "closest",
         hoverlabel=dict(
@@ -823,19 +1090,20 @@ def _make_chart(df: pd.DataFrame, graph_type: str, mapping: dict, opts: dict) ->
             bordercolor="#4d516a",
             font=dict(color="#ffffff", family="Arial", size=12),
         ),
-        showlegend=opts.get("legend_position", "top") != "none",
+        showlegend=legend_pos != "none",
         legend=dict(
-            title=dict(text=opts.get("legend_title", ""), font=font_legend),
             font=font_legend,
-            bgcolor="rgba(20,23,32,0.72)",
-            bordercolor="rgba(255,255,255,0.14)",
-            orientation="h" if opts.get("legend_position") in ("top", "bottom") else "v",
-            y=1.12 if opts.get("legend_position") == "top" else -0.15 if opts.get("legend_position") == "bottom" else 1,
-            x=0.5 if opts.get("legend_position") in ("top", "bottom") else 1.02,
-            xanchor="center" if opts.get("legend_position") in ("top", "bottom") else "left",
-            yanchor="bottom" if opts.get("legend_position") == "top" else "top",
+            title_font=font_legend,
+            bgcolor="rgba(255,255,255,0.85)" if light else "rgba(20,23,32,0.72)",
+            bordercolor="rgba(0,0,0,0.2)" if light else "rgba(255,255,255,0.14)",
+            **legend_kw,
         ),
     )
+
+    # Curve shape for the line-family charts (Area sets it at construction).
+    shape = opts.get("line_shape")
+    if shape and shape != "linear" and graph_type in ("Line Plot", "Time Series Plot", "Run Chart"):
+        fig.update_traces(line_shape=shape, selector=dict(type="scatter"))
 
     # Force per-trace hover labels to the same dark theme so unified/closest
     # hover never shows a mismatched (default light) second label.
@@ -870,8 +1138,8 @@ def _make_chart(df: pd.DataFrame, graph_type: str, mapping: dict, opts: dict) ->
         fig.update_yaxes(showgrid=False)
 
     if opts.get("zero_baseline", False):
-        fig.update_xaxes(zeroline=True, zerolinecolor="rgba(255,255,255,0.3)")
-        fig.update_yaxes(zeroline=True, zerolinecolor="rgba(255,255,255,0.3)")
+        fig.update_xaxes(zeroline=True, zerolinecolor=ink)
+        fig.update_yaxes(zeroline=True, zerolinecolor=ink)
 
     # Axis options
     if opts.get("tick_angle"):
@@ -884,8 +1152,8 @@ def _make_chart(df: pd.DataFrame, graph_type: str, mapping: dict, opts: dict) ->
         fig.update_xaxes(showline=False)
         fig.update_yaxes(showline=False)
     else:
-        fig.update_xaxes(showline=True, linewidth=opts.get("axis_line_width", 1), linecolor="rgba(255,255,255,0.2)")
-        fig.update_yaxes(showline=True, linewidth=opts.get("axis_line_width", 1), linecolor="rgba(255,255,255,0.2)")
+        fig.update_xaxes(showline=True, linewidth=opts.get("axis_line_width", 1), linecolor=ink)
+        fig.update_yaxes(showline=True, linewidth=opts.get("axis_line_width", 1), linecolor=ink)
 
     # ---- Overlays ----
     if opts.get("error_bars") and y_col and graph_type in ("Scatter Plot", "Line Plot", "Bar Chart", "Dot Plot"):
@@ -893,57 +1161,24 @@ def _make_chart(df: pd.DataFrame, graph_type: str, mapping: dict, opts: dict) ->
         eb_dir = opts.get("eb_direction", "both")
         sym = eb_dir == "both"
 
-        # Per-group error: compute SE/SD/CI separately for every x-axis
-        # category from the observations in *that* category. Applying one
-        # global variance to all bars/points (the old behaviour) is
-        # statistically invalid.
-        err_by_x: dict = {}
-        if df is not None and x_col and y_col in df.columns:
-            eff = df.dropna(subset=[y_col])
-            try:
-                for key, grp in eff.groupby(x_col, sort=False):
-                    ys = grp[y_col].dropna()
-                    if len(ys) < 2:
-                        err_by_x[key] = None  # insufficient data → fall back
-                        continue
-                    sd = float(ys.std())
-                    if eb_type == "SE":
-                        e = sd / np.sqrt(len(ys))
-                    elif eb_type == "SD":
-                        e = sd
-                    else:
-                        e = sd / np.sqrt(len(ys)) * scipy_stats.t.ppf(0.975, len(ys) - 1)
-                    err_by_x[key] = float(e)
-            except Exception:
-                err_by_x = {}
-
-        # Global estimate, kept only as a fallback for categories with a
-        # single observation (no within-group variance is estimable).
-        y_vals = df[y_col].dropna() if df is not None else pd.Series(dtype=float)
-        global_err = None
-        if len(y_vals) > 1:
-            if eb_type == "SE":
-                global_err = float(y_vals.std() / np.sqrt(len(y_vals)))
-            elif eb_type == "SD":
-                global_err = float(y_vals.std())
-            else:
-                global_err = float(y_vals.std() / np.sqrt(len(y_vals)) * scipy_stats.t.ppf(0.975, len(y_vals) - 1))
-
-        def _per_point_errors(xs):
-            out = []
-            for key in xs:
-                try:
-                    e = err_by_x.get(key)
-                except Exception:
-                    e = None
-                out.append(e if e is not None else (global_err if global_err is not None else 0.0))
-            return out
+        # Per-group error from the raw rows: SE/SD/CI of the observations in
+        # each x category (and colour group). Summarising the already
+        # aggregated frame, or spreading one global value over every bar, is
+        # statistically invalid. Points whose group has fewer than two
+        # observations get no bar: there is nothing to estimate.
+        errs_by_group = {}
+        if x_col and y_col in raw_df.columns and _is_num(raw_df, y_col):
+            errs_by_group = _group_errors(raw_df, x_col, y_col, color_col, eb_type)
+        has_color = bool(color_col and color_col != x_col)
 
         for trace in fig.data:
             try:
                 if trace.x is None or trace.y is None or not len(list(trace.y)):
                     continue
-                errs = _per_point_errors(list(trace.x))
+                keys = [(str(xv), str(trace.name)) if has_color else (str(xv),) for xv in list(trace.x)]
+                errs = [errs_by_group.get(k) for k in keys]
+                if not any(e is not None for e in errs):
+                    continue
                 upd = dict(type="data", array=errs, visible=True,
                            symmetric=sym, width=opts.get("eb_cap", 8))
                 if eb_dir == "plus":
@@ -955,9 +1190,11 @@ def _make_chart(df: pd.DataFrame, graph_type: str, mapping: dict, opts: dict) ->
             except Exception:
                 continue
 
-    if opts.get("regression_line") and graph_type == "Scatter Plot" and x_col and y_col:
-        clean = df[[x_col, y_col]].dropna()
-        if len(clean) > 1:
+    fit_ok = (graph_type in TREND_CHARTS and x_col != y_col
+              and _is_num(raw_df, x_col) and _is_num(raw_df, y_col))
+    if opts.get("regression_line") and graph_type == "Scatter Plot" and fit_ok:
+        clean = raw_df[[x_col, y_col]].dropna().astype(float)
+        if len(clean) > 2 and clean[x_col].nunique() > 1:
             xv, yv = clean[x_col].values, clean[y_col].values
             slope, intercept, r_val, _, _ = scipy_stats.linregress(xv, yv)
             x_line = np.linspace(xv.min(), xv.max(), 100)
@@ -965,9 +1202,9 @@ def _make_chart(df: pd.DataFrame, graph_type: str, mapping: dict, opts: dict) ->
                                      name=f"Regression (R\u00b2={r_val**2:.3f})",
                                      line=dict(color="red", width=2, dash="dash")))
 
-    if opts.get("trend_line") and x_col and y_col:
-        clean = df[[x_col, y_col]].dropna()
-        if len(clean) > 3:
+    if opts.get("trend_line") and fit_ok:
+        clean = raw_df[[x_col, y_col]].dropna().astype(float)
+        if len(clean) > 3 and clean[x_col].nunique() > 1:
             xv, yv = clean[x_col].values, clean[y_col].values
             ttype = opts.get("trend_type", "Polynomial")
             x_smooth = np.linspace(xv.min(), xv.max(), 200)
@@ -976,10 +1213,12 @@ def _make_chart(df: pd.DataFrame, graph_type: str, mapping: dict, opts: dict) ->
             name = "Trend"
             if ttype == "Polynomial":
                 from numpy.polynomial.polynomial import polyfit
-                deg = opts.get("trend_degree", 2)
-                coeffs = polyfit(xv, yv, deg)
+                deg = int(min(max(opts.get("trend_degree", 2) or 2, 1), 6, len(np.unique(xv)) - 1))
+                coeffs = polyfit(xv, yv, deg)  # ascending powers: c0 + c1*x + ...
                 y_smooth = sum(c * x_smooth ** i for i, c in enumerate(coeffs))
-                eq_str = f"y = " + " + ".join(f"{c:.3f}x^{i}" if i > 1 else f"{c:.3f}x" if i == 1 else f"{c:.3f}" for i, c in enumerate(reversed(coeffs)) if abs(c) > 1e-10)
+                terms = [(f"{c:.3f}x^{i}" if i > 1 else f"{c:.3f}x" if i == 1 else f"{c:.3f}")
+                         for i, c in reversed(list(enumerate(coeffs))) if abs(c) > 1e-10]
+                eq_str = "y = " + " + ".join(terms).replace("+ -", "- ")
                 name = f"Trend (deg {deg})"
             elif ttype == "Exponential":
                 pos_mask = yv > 0
@@ -1018,13 +1257,14 @@ def _make_chart(df: pd.DataFrame, graph_type: str, mapping: dict, opts: dict) ->
                 # Confidence band
                 if opts.get("trend_ci"):
                     residuals = yv - np.interp(xv, x_smooth, y_smooth)
-                    std_err = np.std(residuals)
+                    std_err = np.nanstd(residuals)
                     ci = 1.96 * std_err
                     fig.add_trace(go.Scatter(
                         x=np.concatenate([x_smooth, x_smooth[::-1]]),
                         y=np.concatenate([y_smooth + ci, y_smooth[::-1] - ci]),
                         fill="toself", fillcolor="rgba(255,165,0,0.15)",
-                        line=dict(color="rgba(255,165,0,0)"), name="95% CI", showlegend=True,
+                        line=dict(color="rgba(255,165,0,0)"), name="\u00b11.96 SD of residuals",
+                        showlegend=True, hoverinfo="skip",
                     ))
 
                 # Equation annotation
@@ -1036,23 +1276,24 @@ def _make_chart(df: pd.DataFrame, graph_type: str, mapping: dict, opts: dict) ->
                         bgcolor="rgba(0,0,0,0.5)", bordercolor="orange", borderwidth=1,
                     )
 
-    if opts.get("ref_line_x") is not None and isinstance(opts["ref_line_x"], (int, float)):
+    cartesian = graph_type not in NON_CARTESIAN
+    if cartesian and opts.get("ref_line_x") is not None and isinstance(opts["ref_line_x"], (int, float)):
         try:
-            fig.add_vline(x=opts["ref_line_x"], line_dash="dash", line_color="cyan",
+            fig.add_vline(x=opts["ref_line_x"], line_dash="dash", line_color=ref_color,
                           annotation_text=f"x={opts['ref_line_x']}")
         except ValueError:
             pass
-    if opts.get("ref_line_y") is not None and isinstance(opts["ref_line_y"], (int, float)):
+    if cartesian and opts.get("ref_line_y") is not None and isinstance(opts["ref_line_y"], (int, float)):
         try:
-            fig.add_hline(y=opts["ref_line_y"], line_dash="dash", line_color="cyan",
+            fig.add_hline(y=opts["ref_line_y"], line_dash="dash", line_color=ref_color,
                           annotation_text=f"y={opts['ref_line_y']}")
         except ValueError:
             pass
 
     if opts.get("mean_line"):
         use_col = y_col if y_col is not None else x_col
-        if use_col and pd.api.types.is_numeric_dtype(df[use_col]):
-            mv = df[use_col].dropna().mean()
+        if _is_num(raw_df, use_col) and graph_type in REFLINE_CHARTS:
+            mv = raw_df[use_col].dropna().mean()
             dir_ = opts.get("mean_line_dir", "auto")
             if dir_ == "auto":
                 use_h = y_col is not None
@@ -1060,15 +1301,15 @@ def _make_chart(df: pd.DataFrame, graph_type: str, mapping: dict, opts: dict) ->
                 use_h = dir_ == "horizontal"
             try:
                 if use_h:
-                    fig.add_hline(y=mv, line_dash="dot", line_color="lime", annotation_text=f"Mean={mv:.2f}")
+                    fig.add_hline(y=mv, line_dash="dot", line_color=mean_color, annotation_text=f"Mean={mv:.2f}")
                 else:
-                    fig.add_vline(x=mv, line_dash="dot", line_color="lime", annotation_text=f"Mean={mv:.2f}")
+                    fig.add_vline(x=mv, line_dash="dot", line_color=mean_color, annotation_text=f"Mean={mv:.2f}")
             except ValueError:
                 pass
     if opts.get("median_line"):
         use_col = y_col if y_col is not None else x_col
-        if use_col and pd.api.types.is_numeric_dtype(df[use_col]):
-            mv = df[use_col].dropna().median()
+        if _is_num(raw_df, use_col) and graph_type in REFLINE_CHARTS:
+            mv = raw_df[use_col].dropna().median()
             dir_ = opts.get("median_line_dir", "auto")
             if dir_ == "auto":
                 use_h = y_col is not None
@@ -1089,7 +1330,11 @@ def _make_chart(df: pd.DataFrame, graph_type: str, mapping: dict, opts: dict) ->
 
     # ---- Global formatting defaults ----
     if opts.get("fmt_opacity") is not None:
-        fig.update_traces(opacity=opts["fmt_opacity"])
+        for trace in fig.data:
+            try:  # not every trace type (parcoords, parcats) has an opacity
+                trace.update(opacity=opts["fmt_opacity"])
+            except Exception:
+                pass
     if opts.get("fmt_line_style") and opts["fmt_line_style"] != "solid":
         fig.update_traces(line=dict(dash=opts["fmt_line_style"]),
                           selector=dict(type='scatter'))
@@ -1142,8 +1387,10 @@ def _make_chart(df: pd.DataFrame, graph_type: str, mapping: dict, opts: dict) ->
             pass
 
     # Transparent panel backgrounds (house convention) + dark font base
+    # Light theme: an opaque white figure that exports cleanly for print.
+    bg = "#ffffff" if light else "rgba(0,0,0,0)"
     try:
-        fig.update_layout(paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)")
+        fig.update_layout(paper_bgcolor=bg, plot_bgcolor=bg)
     except Exception:
         pass
 
@@ -1158,6 +1405,15 @@ def make_chart(df: pd.DataFrame, graph_type: str, mapping: dict, opts: dict) -> 
     """
     fig = _make_chart(df, graph_type, mapping, opts)
     return _sanitize_nan(fig.to_dict())
+
+
+def get_chart_meta() -> dict[str, dict[str, Any]]:
+    """Roles and options of the registry-driven charts, so the page can lay
+    out their variable pickers and option controls without its own tables."""
+    return {
+        name: {k: spec[k] for k in ("required", "optional", "labels", "numeric", "hint", "options")}
+        for name, spec in EXTRA_CHARTS.items()
+    }
 
 
 def get_catalog() -> list[dict[str, Any]]:

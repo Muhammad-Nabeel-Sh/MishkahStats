@@ -41,6 +41,13 @@ def scatter_plot_graph(controls, dataset=None):
 
     np.random.seed(42)
     x, y = _gen_corr(n, r, noise, outlier=add_outlier)
+    # Measurement noise on y: the underlying relationship keeps the chosen
+    # correlation, the observed one is attenuated as noise grows.
+    if noise > 0:
+        jitter = np.random.normal(0, noise, n)
+        if add_outlier:
+            jitter[-1] = 0.0
+        y = y + jitter
     fig = go.Figure()
     fig.add_trace(
         go.Scatter(

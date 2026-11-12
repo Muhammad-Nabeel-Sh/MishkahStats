@@ -94,7 +94,7 @@ Navigation mirrors the app sidebar.
 
 ### Reporting
 
-- **Graph Builder** — 36 chart types with axes, palettes, overlays, annotations
+- **Graph Builder** — 56 chart types (incl. Kaplan-Meier, forest, ROC, Bland-Altman, SPC control charts) with axes, palettes, overlays, annotations
   and PNG/SVG/JPEG/HTML/CSV export.
 - **Graph Explorer** — 76 interactive teaching graphs in 10 categories.
 - **Publication Tables** — compose Table 1, cross-tab, regression and survival

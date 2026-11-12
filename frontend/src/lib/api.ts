@@ -589,8 +589,33 @@ export async function summaryCompute(
 // graph builder & explorer
 // ----------------------------------------------------------------------
 
+/** A chart-specific option described by the engine (rendered generically). */
+export interface BuilderChartOption {
+  key: string;
+  label: string;
+  kind: "number" | "boolean" | "select";
+  default: number | boolean | string | null;
+  min?: number;
+  max?: number;
+  step?: number | "any";
+  options?: string[];
+}
+
+/** Roles and options of a chart whose layout is defined by the engine. */
+export interface BuilderChartMeta {
+  required: string[];
+  optional: string[];
+  /** What each role means for this chart (e.g. x = "Time"). */
+  labels: Record<string, string>;
+  /** Roles that only accept numeric variables. */
+  numeric: string[];
+  hint: string;
+  options: BuilderChartOption[];
+}
+
 export interface BuilderCatalog {
   categories: { category: string; charts: string[] }[];
+  meta?: Record<string, BuilderChartMeta>;
 }
 
 export async function getBuilderCatalog(): Promise<BuilderCatalog> {
@@ -605,17 +630,30 @@ export interface BuilderRenderRequest {
   max_rows?: number;
 }
 
+export interface BuilderRenderResult {
+  plotly: { data: unknown[]; layout: Record<string, unknown> };
+  /** Present when a live preview was drawn from a random sample of the rows. */
+  sampled?: { shown: number; total: number };
+}
+
+/** With `max_rows` the engine draws a fast preview (sampling large datasets);
+ *  without it every row is charted. */
 export async function renderBuilderChart(
   body: BuilderRenderRequest,
   signal?: AbortSignal,
-): Promise<{ plotly: { data: unknown[]; layout: Record<string, unknown> } }> {
-  const res = await engineFetch(`${engineBase()}/api/graph/builder/render`, {
+): Promise<BuilderRenderResult> {
+  const path = body.max_rows ? "preview" : "render";
+  const res = await engineFetch(`${engineBase()}/api/graph/builder/${path}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
     signal,
   });
-  if (!res.ok) throw new Error(`render failed (${res.status}): ${await errDetail(res)}`);
+  // A 400 carries a message written for the user (which variable, why).
+  if (!res.ok) {
+    const detail = await errDetail(res);
+    throw new Error(res.status === 400 ? detail : `render failed (${res.status}): ${detail}`);
+  }
   return res.json();
 }
 
@@ -632,8 +670,10 @@ export interface ExplorerCatalog {
         max?: number;
         step?: number;
         default?: unknown;
-        options?: { value: string; label: string }[];
+        options?: (string | number)[];
         help?: string;
+        /** Only show this control while another control has one of these values. */
+        show_if?: Record<string, (string | number)[]>;
       }[];
       help: Record<string, string[]>;
     }[];

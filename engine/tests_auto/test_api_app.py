@@ -320,3 +320,22 @@ def test_schema_rejects_wrong_types(client):
         json={"left": 123, "right": "foo"},
     )
     assert r.status_code == 422
+
+def test_graph_builder_preview_samples_and_render_uses_all_rows(client):
+    rows = "\n".join(f"{i},{i % 7}" for i in range(500))
+    r = client.post("/api/datasets/import", files={"file": ("g.csv", "x,y\n" + rows, "text/csv")})
+    dataset_id = r.json()["id"]
+    body = {"dataset_id": dataset_id, "chart_type": "Scatter Plot", "mapping": {"x": "x", "y": "y"}, "opts": {}}
+    try:
+        pv = client.post("/api/graph/builder/preview", json={**body, "max_rows": 100})
+        assert pv.status_code == 200, pv.text
+        assert pv.json()["sampled"] == {"shown": 100, "total": 500}
+        full = client.post("/api/graph/builder/render", json=body)
+        assert full.status_code == 200, full.text
+        assert full.json().get("sampled") is None
+        small = client.post("/api/graph/builder/preview", json={**body, "max_rows": 1000})
+        assert small.json().get("sampled") is None
+        bad = client.post("/api/graph/builder/render", json={**body, "mapping": {"x": "nope", "y": "y"}})
+        assert bad.status_code == 400 and "Scatter Plot" in bad.json()["detail"]
+    finally:
+        client.delete(f"/api/datasets/{dataset_id}")

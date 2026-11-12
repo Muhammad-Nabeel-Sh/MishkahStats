@@ -25,6 +25,7 @@
   let abortCtrl = $state<AbortController | null>(null);
 
   let controlTimer: ReturnType<typeof setTimeout> | null = null;
+  let search = $state<string>("");
 
   function graphById(id: string) {
     for (const c of catalog?.categories ?? []) {
@@ -35,6 +36,7 @@
 
   function selectGraph(id: string) {
     activeGraphId = id;
+    prop = null; // a different graph: do not show the old one while loading
     const g = graphById(id);
     activeGraph = g;
     if (!g) {
@@ -45,7 +47,6 @@
     for (const c of g.controls) {
       controls[c.name] = c.default ?? defaultValue(c.kind);
     }
-    activeCategory = g.controls.length ? activeCategory : activeCategory;
     void render();
   }
 
@@ -105,8 +106,12 @@
     return {
       type: "figure",
       title: activeGraph?.name ?? "Graph",
+      // uirevision keeps the user's zoom/pan while controls change the data.
       plotly: prop
-        ? (prop.plotly as FigureBlockType["plotly"])
+        ? ({
+            data: prop.plotly.data,
+            layout: { ...prop.plotly.layout, uirevision: activeGraphId },
+          } as FigureBlockType["plotly"])
         : { data: [], layout: {} },
     };
   }
@@ -128,11 +133,20 @@
     return catalog?.categories ?? [];
   }
   function visibleGraphs() {
-    if (activeCategory) {
-      const c = cats().find((x) => x.category === activeCategory);
-      return c?.graphs ?? [];
-    }
-    return cats().flatMap((c) => c.graphs);
+    const pool = activeCategory
+      ? (cats().find((x) => x.category === activeCategory)?.graphs ?? [])
+      : cats().flatMap((c) => c.graphs);
+    const q = search.trim().toLowerCase();
+    return q ? pool.filter((g) => g.name.toLowerCase().includes(q)) : pool;
+  }
+  // The category the open graph belongs to (not the active filter tab).
+  function graphCategory(): string {
+    return cats().find((c) => c.graphs.some((g) => g.id === activeGraphId))?.category ?? "";
+  }
+  function resetControls() {
+    if (!activeGraph) return;
+    for (const c of activeGraph.controls) controls[c.name] = c.default ?? defaultValue(c.kind);
+    void render();
   }
 
   onMount(async () => {
@@ -162,7 +176,17 @@
         >
       {/each}
     </div>
+    <input
+      class="search"
+      type="search"
+      placeholder="Search graphs…"
+      aria-label="Search graphs"
+      bind:value={search}
+    />
     <div class="graph-list">
+      {#if !visibleGraphs().length}
+        <div class="empty">No graphs match “{search}”.</div>
+      {/if}
       {#each visibleGraphs() as g (g.id)}
         <button
           class="graph-card"
@@ -187,16 +211,22 @@
           <div class="heading">
             <div>
               <h4>{activeGraph.name}</h4>
-              <span class="cat">{activeCategory || "All graphs"}</span>
+              <span class="cat">{graphCategory()}</span>
             </div>
+            {#if activeGraph.controls.length}
+              <button class="reset" onclick={resetControls}>Reset controls</button>
+            {/if}
           </div>
           <div class="canvas">
-            {#if busy}
-              <div class="status">Rendering…</div>
-            {:else if error}
+            {#if error}
               <div class="status error">{error}</div>
             {:else if prop}
+              <!-- Keep the current figure on screen while a control change
+                   re-renders, instead of flashing a placeholder. -->
+              {#if busy}<div class="updating" aria-live="polite">Updating…</div>{/if}
               <FigureBlock block={figureBlock()} bare />
+            {:else if busy}
+              <div class="status">Rendering…</div>
             {:else}
               <div class="status muted">No graph selected.</div>
             {/if}
@@ -341,7 +371,34 @@
     flex-direction: column;
     gap: 12px;
   }
+  .search {
+    margin-bottom: 10px;
+    padding: 7px 9px;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid var(--border-soft);
+    color: var(--text);
+    font-size: 13px;
+  }
+  .empty {
+    padding: 10px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .reset {
+    padding: 6px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--border-soft);
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--text);
+    font-size: 12px;
+    cursor: pointer;
+  }
   .heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
     padding: 14px 18px;
     border-radius: 14px;
     background: rgba(30, 32, 42, 0.4);
@@ -391,6 +448,19 @@
     place-items: center;
     color: var(--muted);
     font-size: 14px;
+  }
+  .updating {
+    position: absolute;
+    top: 10px;
+    right: 14px;
+    z-index: 2;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: rgba(20, 23, 32, 0.85);
+    border: 1px solid var(--border-soft);
+    color: var(--muted);
+    font-size: 11px;
+    pointer-events: none;
   }
   .status.error {
     color: #ff6b6b;

@@ -37,23 +37,32 @@ def graph_explorer_render(
 
 # ── Graph Builder (charts on user data) ─────────────────────────────────────
 
-def _builder_dataframe(
-    datasets: DatasetManager,
-    dataset_id: str,
-    max_rows: int | None = None,
-):
-    """Load a dataset as a pandas DataFrame for the Builder (or 404/400 if
-    the dataset is too large / missing)."""
-    from datasets import MAX_IN_MEMORY_ROWS
-    if max_rows is None:
-        max_rows = MAX_IN_MEMORY_ROWS
-    return datasets.get_df(dataset_id, max_rows=max_rows)
+PREVIEW_ROWS = 20_000
+
+
+def _load(fn):
+    """Run a dataset read, turning a missing / oversized dataset into a clear
+    client error instead of a 500."""
+    try:
+        return fn()
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=f"Unknown dataset: {exc}")
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+def _build(df, body: GraphBuilderRequest) -> dict:
+    from graph_builder import make_chart
+    try:
+        return make_chart(df, body.chart_type, body.mapping, body.opts)
+    except Exception as exc:  # noqa: BLE001 — ChartError carries a user-facing message
+        raise HTTPException(status_code=400, detail=str(exc))
 
 
 @router.get("/api/graph/builder/catalog")
 def graph_builder_catalog():
-    from graph_builder import get_catalog
-    return {"categories": get_catalog()}
+    from graph_builder import get_catalog, get_chart_meta
+    return {"categories": get_catalog(), "meta": get_chart_meta()}
 
 
 @router.post("/api/graph/builder/render")
@@ -61,14 +70,11 @@ def graph_builder_render(
     body: GraphBuilderRequest,
     datasets: DatasetManager = Depends(get_datasets),
 ):
-    from graph_builder import make_chart
+    """Chart every row of the dataset."""
     if not body.dataset_id:
         raise HTTPException(status_code=400, detail="dataset_id is required")
-    df = _builder_dataframe(datasets, body.dataset_id)
-    try:
-        return {"plotly": make_chart(df, body.chart_type, body.mapping, body.opts)}
-    except Exception as exc:  # noqa: BLE001 — chart construction errors surface as figures
-        raise HTTPException(status_code=400, detail=str(exc))
+    df = _load(lambda: datasets.get_df(body.dataset_id))
+    return {"plotly": _build(df, body)}
 
 
 @router.post("/api/graph/builder/preview")
@@ -76,12 +82,13 @@ def graph_builder_preview(
     body: GraphBuilderPreviewRequest,
     datasets: DatasetManager = Depends(get_datasets),
 ):
-    """Same as render but caps the rows so live re-preview stays fast."""
-    from graph_builder import make_chart
+    """Same as render, but a large dataset is reduced to a random sample so
+    live re-preview stays fast. ``sampled`` reports when that happened."""
     if not body.dataset_id:
         raise HTTPException(status_code=400, detail="dataset_id is required")
-    df = _builder_dataframe(datasets, body.dataset_id, max_rows=body.max_rows)
-    try:
-        return {"plotly": make_chart(df, body.chart_type, body.mapping, body.opts)}
-    except Exception as exc:  # noqa: BLE001
-        raise HTTPException(status_code=400, detail=str(exc))
+    cap = body.max_rows or PREVIEW_ROWS
+    df, total = _load(lambda: datasets.get_df_sample(body.dataset_id, cap))
+    out = {"plotly": _build(df, body)}
+    if total > len(df):
+        out["sampled"] = {"shown": len(df), "total": total}
+    return out
