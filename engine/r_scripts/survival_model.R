@@ -34,7 +34,7 @@
   f <- stats::as.formula(paste(lhs, "~", .sm_rhs(labels, strata_tok, cluster_tok)), env = env)
   ctl <- .sm_control()
   if (is.null(d$.w.)) {
-    survival::coxph(f, data = d, ties = ties, control = ctl, model = TRUE)
+    survival::coxph(f, data = d, ties = ties, control = ctl, model = TRUE, x = TRUE, y = TRUE)
   } else {
     survival::coxph(f, data = d, weights = .w., ties = ties, control = ctl, model = TRUE)
   }
@@ -223,6 +223,83 @@
     if (length(by)) out$simple <- .lm_simple_effects(g, by, Inf)
     out
   })
+}
+
+# Adjusted survival curves by direct standardisation (the G-formula; Makuch 1982):
+# every subject's predicted curve with the factor set to each level in turn,
+# averaged over the sample, so each curve describes the whole sample as if it had
+# that level. Unlike curves at the mean covariates, these are averages of real
+# subjects' predictions. SEs and CIs at chosen times use riskRegression::ate
+# (influence functions; Ozenne, Scheike, Staerk & Gerds 2020).
+.sm_adjusted_times <- function(text, d) {
+  text <- trimws(as.character(text %||% ""))
+  if (nzchar(text)) {
+    parts <- trimws(unlist(strsplit(text, "[,; ]+")))
+    times <- suppressWarnings(as.numeric(parts[nzchar(parts)]))
+    if (!length(times) || anyNA(times) || any(times <= 0)) {
+      stop("the times for adjusted survival must be positive numbers separated by commas", call. = FALSE)
+    }
+    return(sort(unique(times)))
+  }
+  events <- d$.y.[d$.s. == 1]
+  unique(signif(stats::quantile(events, c(0.25, 0.5, 0.75), type = 1, names = FALSE), 3))
+}
+
+.sm_adjusted <- function(name, times_text, spec, d, fit, strata_tok, alpha, with_se, why_no_se) {
+  if (!name %in% spec$factors) {
+    stop(sprintf("adjusted curves are by a factor in the model; '%s' is not one (factors: %s)", name,
+                 paste(spec$factors, collapse = ", ")), call. = FALSE)
+  }
+  tok <- spec$map[[name]]
+  lv <- levels(d[[tok]])
+  bh <- survival::basehaz(fit, centered = FALSE)
+  st <- if (length(strata_tok)) as.character(d[[strata_tok]]) else rep("", nrow(d))
+  bh_st <- if (is.null(bh$strata)) rep("", nrow(bh)) else as.character(bh$strata)
+  grid <- sort(unique(d$.y.[d$.s. == 1]))
+  if (length(grid) > 1000L) grid <- grid[unique(round(seq(1, length(grid), length.out = 1000L)))]
+  times <- .sm_adjusted_times(times_text, d)
+  w <- if (is.null(d$.w.)) rep(1, nrow(d)) else d$.w.
+  # Cumulative baseline hazard of each stratum at time t (a step function from 0).
+  cumhaz <- function(s, t) {
+    h <- bh[bh_st == s, , drop = FALSE]
+    c(0, h$hazard)[findInterval(t, h$time) + 1L]
+  }
+  standardised <- function(lp, at) {
+    total <- numeric(length(at))
+    for (s in unique(st)) {
+      idx <- which(st == s)
+      H <- cumhaz(s, at)
+      for (chunk in split(idx, ceiling(seq_along(idx) / 2000L))) {
+        total <- total + as.vector(exp(-outer(H, exp(lp[chunk]))) %*% w[chunk])
+      }
+    }
+    total / sum(w)
+  }
+  curves <- lapply(lv, function(g) {
+    nd <- d
+    nd[[tok]] <- factor(g, levels = lv)
+    lp <- stats::predict(fit, newdata = nd, type = "lp", reference = "zero")
+    list(name = g, time = c(0, grid), surv = c(1, standardised(lp, grid)), at = standardised(lp, times))
+  })
+  out <- list(factor = name, levels = lv, times = times, curves = curves, se = with_se, why_no_se = why_no_se)
+  if (with_se) {
+    .need("riskRegression")
+    a <- suppressMessages(suppressWarnings(
+      riskRegression::ate(fit, treatment = tok, data = d, times = times, se = TRUE, band = FALSE, verbose = FALSE)))
+    a <- stats::confint(a, level = 1 - alpha)
+    m <- as.data.frame(a$meanRisk)
+    # ate reports risk, 1 - survival.
+    out$table <- list(time = m$time, level = as.character(m$treatment), surv = 1 - m$estimate, se = m$se,
+                      low = 1 - m$upper, high = 1 - m$lower)
+    dr <- as.data.frame(a$diffRisk)
+    dr <- dr[as.character(dr$A) == lv[[1L]], , drop = FALSE]
+    out$diff <- list(time = dr$time, level = as.character(dr$B), reference = lv[[1L]], diff = -dr$estimate,
+                     se = dr$se, low = -dr$upper, high = -dr$lower, p = dr$p.value)
+  } else {
+    out$table <- list(time = rep(times, length(lv)), level = rep(lv, each = length(times)),
+                      surv = unlist(lapply(curves, `[[`, "at")))
+  }
+  out
 }
 
 .sm_blocks <- function(spec, d, strata_tok, cluster_tok, ties, env) {
@@ -437,6 +514,17 @@
                                           .sm_fit(spec$labels, d_ss, strata_tok, character(0), ties, env)) else NULL),
       blocks = .sm_blocks(spec, d, strata_tok, cluster_tok, ties, env)
     )
+    adjusted_by <- trimws(as.character(params$adjusted %||% ""))
+    if (nzchar(adjusted_by)) {
+      if (length(entry_name)) {
+        out$notes <- c(out$notes, paste("Adjusted survival curves are not drawn with entry times: with covariates that",
+                                        "change over follow-up, a subject's curve depends on their future values."))
+      } else {
+        why <- if (robust) "clustered data" else if (length(spec$weight)) "case weights" else ""
+        out$adjusted <- .sm_adjusted(adjusted_by, params$adjusted_times, spec, d, fit, strata_tok, alpha,
+                                     with_se = !nzchar(why), why_no_se = why)
+      }
+    }
     if (!identical(params$ph_test, FALSE)) {
       z <- tryCatch(survival::cox.zph(fit_ss), error = function(e) e)
       if (inherits(z, "error")) {

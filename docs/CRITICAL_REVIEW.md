@@ -704,7 +704,11 @@ they're met.
       subject counts and overlap checks, risk-set Kaplan–Meier curves and a log-rank
       test for interval data. Checked against a hand-written partial likelihood on the
       Stanford heart transplant data (statsmodels' PHReg uses closed risk sets, so it
-      differs). *Still to do:* adjusted survival curves; custom (user-weighted) contrasts;
+      differs). It also draws **adjusted survival curves** by direct standardisation
+      (G-formula), with a table of adjusted survival and differences at chosen times and
+      influence-function SEs (riskRegression::ate). Checked against a hand
+      standardisation of statsmodels' fit, with and without strata, and a bootstrap of
+      the SEs. *Still to do:* custom (user-weighted) contrasts;
       per-factor coding; golden files from SPSS. Mixed Models also fit **residual
       covariance structures** (MMRM: unstructured, Toeplitz, AR(1), antedependence,
       compound symmetry and their heterogeneous forms, via mmrm with tight

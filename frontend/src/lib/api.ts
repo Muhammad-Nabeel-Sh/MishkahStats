@@ -3,6 +3,7 @@ import type {
   DatasetMeta,
   DatasetSummary,
   FinderCatalog,
+  FinderDefinition,
   FinderMatchResponse,
   Result,
   RunEntry,
@@ -514,12 +515,47 @@ export function getTestsGrouped(): Promise<TestGroup[]> {
   return getJSON("/api/tests/grouped");
 }
 
-export function getFinderCatalog(): Promise<FinderCatalog> {
-  return getJSON("/api/finder/catalog");
+const finderCatalogCache = new Map<string, Promise<FinderCatalog>>();
+
+export function getFinderCatalog(
+  force = false,
+  includeDetails = false,
+): Promise<FinderCatalog> {
+  const key = includeDetails ? "full" : "slim";
+  if (!force) {
+    const cached = finderCatalogCache.get(key);
+    if (cached) return cached;
+  }
+  const query = includeDetails ? "" : "?include_details=false";
+  const promise = getJSON<FinderCatalog>(
+    `/api/finder/catalog${query}`,
+  ).catch((e) => {
+    // Allow a retry after a failed start-up request.
+    finderCatalogCache.delete(key);
+    throw e;
+  });
+  finderCatalogCache.set(key, promise);
+  return promise;
+}
+
+const finderDefinitionCache = new Map<string, Promise<FinderDefinition>>();
+
+export function getFinderDefinition(testId: string): Promise<FinderDefinition> {
+  const cached = finderDefinitionCache.get(testId);
+  if (cached) return cached;
+  const promise = getJSON<FinderDefinition>(
+    `/api/finder/definition/${encodeURIComponent(testId)}`,
+  ).catch((e) => {
+    finderDefinitionCache.delete(testId);
+    throw e;
+  });
+  finderDefinitionCache.set(testId, promise);
+  return promise;
 }
 
 export async function finderMatch(input: {
   objective: string;
+  refinement?: string;
   dependent_var?: string;
   independent_var?: string;
   groups?: string;

@@ -128,6 +128,53 @@ def _km_blocks(r: dict, level: str) -> list[dict]:
     return blocks
 
 
+def _adjusted_blocks(r: dict, level: str) -> list[dict]:
+    a = r.get("adjusted")
+    if not a:
+        return []
+    factor = str(a.get("factor"))
+    how = (f"Direct standardisation (G-formula): each subject's predicted survival with {factor} set to each level, "
+           "averaged over the sample, so the curves compare levels in the same population.")
+    t = a.get("table") or {}
+    times, levels, surv = _lst(t, "time"), _lst(t, "level"), _lst(t, "surv")
+    blocks: list[dict] = []
+    if a.get("se"):
+        blocks.append(table(
+            f"Adjusted Survival by {factor}",
+            [{"name": "Time", **_G}, {"name": factor, "type": "str"}, {"name": "Survival", "type": "float", "format": ".4f"},
+             {"name": "SE", "type": "float", "format": ".4f"}, {"name": f"{level} CI", "type": "str"}],
+            [[times[i], levels[i], surv[i], _lst(t, "se")[i], ci(_lst(t, "low")[i], _lst(t, "high")[i], ".4f")]
+             for i in range(len(times))],
+            footnote=f"{how} SEs from influence functions (riskRegression::ate; Ozenne et al. 2020)."))
+        dd = a.get("diff") or {}
+        dt = _lst(dd, "time")
+        if dt:
+            blocks.append(table(
+                f"Adjusted Survival Differences (vs {dd.get('reference')})",
+                [{"name": "Time", **_G}, {"name": "Comparison", "type": "str"},
+                 {"name": "Difference", "type": "float", "format": ".4f"}, {"name": "SE", "type": "float", "format": ".4f"},
+                 {"name": f"{level} CI", "type": "str"}, {"name": "p", "type": "str"}],
+                [[dt[i], f"{_lst(dd, 'level')[i]} − {dd.get('reference')}", _lst(dd, "diff")[i], _lst(dd, "se")[i],
+                  ci(_lst(dd, "low")[i], _lst(dd, "high")[i], ".4f"), format_p_value(_lst(dd, "p")[i])]
+                 for i in range(len(dt))],
+                footnote="Difference in adjusted survival probability at each time; not adjusted for multiple times or levels."))
+    else:
+        blocks.append(table(
+            f"Adjusted Survival by {factor}",
+            [{"name": "Time", **_G}, {"name": factor, "type": "str"}, {"name": "Survival", "type": "float", "format": ".4f"}],
+            [[times[i], levels[i], surv[i]] for i in range(len(times))],
+            footnote=f"{how} No SEs with {a.get('why_no_se')}: the influence-function SEs assume independent, unweighted subjects."))
+    fig = go.Figure()
+    for curve in a.get("curves") or []:
+        fig.add_trace(go.Scatter(x=_lst(curve, "time"), y=_lst(curve, "surv"), mode="lines", name=str(curve.get("name")),
+                                 line=dict(shape="hv", width=2)))
+    fig.update_layout(template="plotly_dark", height=420, xaxis_title=str(r.get("time")),
+                      yaxis_title="Adjusted survival probability", yaxis_range=[0, 1.02],
+                      title=f"Adjusted survival curves by {factor}")
+    blocks.append(figure("Adjusted survival curves", fig))
+    return blocks
+
+
 def _hazard_ratio_blocks(r: dict, level: str) -> list[dict]:
     blocks: list[dict] = []
     for e in r.get("hazard_ratios") or []:
@@ -238,6 +285,7 @@ def assemble(action: str, r: dict[str, Any], params: dict[str, Any]) -> dict:
         if small:
             blocks.append(warning(f"The proportional hazards check flags: {', '.join(map(str, small))}. A single hazard ratio "
                                   "may not describe these effects over the whole follow-up."))
+    blocks.extend(_adjusted_blocks(r, level))
     blocks.extend(_km_blocks(r, level))
     vif = r.get("vif")
     if vif:
@@ -308,6 +356,10 @@ SPECS = [{
          "options": [{"value": k, "label": v} for k, v in ADJUST.items() if k != "skip"]},
         {"name": "blocks", "label": "Hierarchical blocks, one per line (instead of model terms)",
          "kind": "text", "multiline": True, "rows": 3, "placeholder": "age + sex\nA*B"},
+        {"name": "adjusted", "label": "Adjusted survival curves by (a factor)", "kind": "text",
+         "placeholder": "E.g. treatment: curves standardised over the other terms"},
+        {"name": "adjusted_times", "label": "Times for the adjusted survival table", "kind": "text",
+         "placeholder": "Blank: quartiles of the event times. E.g. 12, 24, 36"},
         {"name": "ph_test", "label": "Check proportional hazards", "kind": "checkbox", "default": True},
         {"name": "alpha", "label": "Alpha", "kind": "number", "default": 0.05, "min": 0.001, "max": 0.5, "step": 0.01},
         *MISSING_OPTIONS,

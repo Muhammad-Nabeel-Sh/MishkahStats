@@ -42,6 +42,15 @@ export type Block = CalloutBlock | TableBlock | FigureBlock | ImageBlock;
 
 export type Result = AnalysisResult & { cached?: boolean; dataset_changed?: boolean };
 
+export interface FinderDecision {
+  schema_version: string;
+  objective: string;
+  answers: Record<string, string>;
+  refinement: string | null;
+  test_id: string;
+  selected_at: string;
+}
+
 export interface RunEntry {
   id: string;
   ts: number;
@@ -50,6 +59,8 @@ export interface RunEntry {
   testId: string;
   params: Record<string, unknown>;
   result: Result;
+  /** Finder answers that led to this analysis, when launched from the wizard. */
+  finder?: FinderDecision;
 }
 
 export interface SpecField {
@@ -175,12 +186,13 @@ export interface CheckEntry {
 
 export interface FinderDefinition {
   name: string;
-  objective: string | string[] | null;
-  dependent_var: string | string[] | null;
-  independent_var: string | string[] | null;
-  groups: string | string[] | null;
-  relation: string | string[] | null;
-  distribution: string | string[] | null;
+  /** Present for findable entries; catalog-only entries omit the criteria. */
+  objective?: string | string[] | null;
+  dependent_var?: string | string[] | null;
+  independent_var?: string | string[] | null;
+  groups?: string | string[] | null;
+  relation?: string | string[] | null;
+  distribution?: string | string[] | null;
   explanation: string | null;
   example: string | null;
   formula: string | null;
@@ -218,6 +230,7 @@ export interface ObjectiveSchema {
   objective: string;
   fields: string[];
   fixed: Record<string, string>;
+  defaults: Record<string, string>;
   options: Record<string, string[]>;
   refinements: ObjectiveRefinement[];
   hints: ObjectiveHint[];
@@ -226,8 +239,11 @@ export interface ObjectiveSchema {
 export interface FinderCatalog {
   registry_categories: FinderCategory[];
   registry_titles: Record<string, string>;
+  field_labels: Record<string, string>;
   checks: Record<string, [string, string, string, string | null][]>;
-  registry_details: Record<string, FinderDefinition>;
+  registry_details?: Record<string, FinderDefinition>;
+  finder_status: Record<string, "findable" | "catalog_only">;
+  finder_catalog_only: Record<string, string>;
   objectives: ObjectiveSchema[];
 }
 
@@ -236,8 +252,22 @@ export interface ConditionalOption {
   tests: string[];
 }
 
+export interface FinderResult {
+  test_id: string;
+  name: string;
+  score: number;
+  rank: number;
+  reasons: string[];
+  caveats: string[];
+  guidance: string;
+  requires_r: boolean;
+}
+
 export interface FinderMatchResponse {
   matches: string[];
+  results: FinderResult[];
+  all_matches: string[];
+  refinement: string | null;
   conditional: {
     question: string;
     options: ConditionalOption[];

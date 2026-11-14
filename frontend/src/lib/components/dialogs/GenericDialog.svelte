@@ -9,7 +9,8 @@
     submitJob,
   } from "../../api";
   import type { PrepPreview } from "../../api";
-  import { currentPage, runs, openDatasetPicker } from "../../stores";
+  import { get } from "svelte/store";
+  import { currentPage, finderContext, runs, openDatasetPicker } from "../../stores";
   import type {
     DatasetMeta,
     SpecField,
@@ -381,6 +382,9 @@
           throw new Error(job.error ?? "Analysis failed.");
         }
       }
+      const decision = get(finderContext);
+      const finderDecision =
+        decision && decision.test_id === test.id ? decision : undefined;
       if (captureTarget === "report") {
         const n = addResultTablesToReport(result, `analyze:${test.id}`);
         if (n === 0) {
@@ -399,10 +403,12 @@
             testId: test.id,
             params: clean,
             result,
+            ...(finderDecision ? { finder: finderDecision } : {}),
           },
         ]);
         currentPage.set("output");
       }
+      if (finderDecision) finderContext.set(null);
       if ((isPrep || result.dataset_changed) && onPrepApplied) onPrepApplied();
     } catch (e) {
       if (!cancelled) error = String(e);

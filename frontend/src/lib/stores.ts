@@ -1,6 +1,6 @@
 import { writable } from "svelte/store";
 import type { CellFormat, NumberStyle } from "./tableUtils";
-import type { RunEntry } from "./types";
+import type { FinderDecision, RunEntry } from "./types";
 
 export type Page =
   | "data"
@@ -28,6 +28,8 @@ export const currentPage = writable<Page>("data");
 export const activeDatasetId = writable<string | null>(null);
 export const runs = writable<RunEntry[]>([]);
 export const pendingTestId = writable<string | null>(null);
+/** Provenance for an analysis launched from the Finder wizard. */
+export const finderContext = writable<FinderDecision | null>(null);
 export const catalogSearch = writable<string>("");
 
 /** Floating, page-persistent dataset viewer (opened from the Data View). */

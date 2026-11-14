@@ -4,6 +4,7 @@
   import { cachePng, plotlyPngCache } from "../plotlyCache";
   import { createFocusTrap } from "../focus-trap";
   import InlineText from "./InlineText.svelte";
+  import PublicationExportDialog from "./PublicationExportDialog.svelte";
 
   let {
     block,
@@ -42,6 +43,7 @@
   let menuOpen = $state(false);
   let copied = $state(false);
   let expanded = $state(false);
+  let publishing = $state(false);
 
   // Drag the modal by its title bar.
   function makeDrag(handle: HTMLElement, modal: HTMLElement): () => void {
@@ -454,6 +456,10 @@ fig.show()`;
               <button class="tiny" onclick={() => exportImage("svg", s)}>{s}×</button>
             {/each}
           </div>
+          <button class="menu-btn featured" title="White page, serif type, sized for print"
+            onclick={() => { publishing = true; menuOpen = false; }}>
+            Publication figure…
+          </button>
           <button class="menu-btn" onclick={exportHtml}>Export as HTML</button>
           <button class="menu-btn" onclick={exportCsv}>Download CSV</button>
           <button class="menu-btn" onclick={copyPython}>{copied ? "Copied ✓" : "Copy Python code"}</button>
@@ -486,6 +492,15 @@ fig.show()`;
       </div>
     {/if}
   </div>
+
+{#if publishing}
+  <PublicationExportDialog
+    data={block.plotly.data ?? []}
+    layout={block.plotly.layout ?? {}}
+    title={block.title ?? "figure"}
+    onclose={() => (publishing = false)}
+  />
+{/if}
 
 <style>
   .sr-only {
@@ -660,6 +675,10 @@ fig.show()`;
     background: rgba(255, 255, 255, 0.06);
     border: 1px solid var(--border-soft);
     color: var(--text);
+  }
+  .menu-btn.featured {
+    background: rgba(77, 163, 255, 0.16);
+    border-color: rgba(77, 163, 255, 0.45);
   }
   .menu-btn:hover {
     background: rgba(255, 255, 255, 0.12);

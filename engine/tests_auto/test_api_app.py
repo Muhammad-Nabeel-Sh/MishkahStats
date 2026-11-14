@@ -213,9 +213,10 @@ def test_registry_endpoints(client):
     grouped = client.get("/api/tests/grouped")
     assert grouped.status_code == 200
     assert client.get("/api/finder/catalog").status_code == 200
+    assert client.post("/api/finder/match", json={}).status_code == 422
     m = client.post(
         "/api/finder/match",
-        json={"objective": "compare means of two independent groups", "groups": "2"},
+        json={"objective": "Comparison", "groups": "2"},
     )
     assert m.status_code == 200 and "matches" in m.json()
 

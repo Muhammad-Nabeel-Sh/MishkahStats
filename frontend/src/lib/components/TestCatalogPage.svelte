@@ -1,10 +1,10 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { getFinderCatalog } from "../api";
+  import { getFinderCatalog, getFinderDefinition } from "../api";
   import { currentPage, pendingTestId, catalogSearch } from "../stores";
   import type { FinderCatalog, FinderDefinition } from "../types";
   import { CATALOG_COLORS as COLORS, CARD_ORDER } from "../sectionColors";
-  import RichText from "./RichText.svelte";
+  import TestDetail from "./TestDetail.svelte";
 
   let catalog = $state<FinderCatalog | null>(null);
   let error = $state("");
@@ -15,21 +15,28 @@
   let view = $state<"list" | "detail">("list");
   let detailName = $state<string | null>(null);
 
-  const detail = $derived.by((): FinderDefinition | null => {
-    const cat = catalog;
-    if (!cat || !detailName) return null;
-    return cat.registry_details[detailName] ?? null;
-  });
+  let detail = $state<FinderDefinition | null>(null);
+  let detailLoading = $state(false);
 
-  function openDetail(name: string | null) {
+  async function openDetail(name: string | null) {
     if (!name) return;
     detailName = name;
+    detail = null;
     view = "detail";
+    detailLoading = true;
+    try {
+      detail = await getFinderDefinition(name);
+    } catch (e) {
+      error = String(e);
+    } finally {
+      detailLoading = false;
+    }
   }
 
   function back() {
     view = "list";
     detailName = null;
+    detail = null;
   }
 
   function runInAnalyze(testId: string | null) {
@@ -93,7 +100,7 @@
         c.main,
         c.sub,
         c.tests
-          .filter((tid) => cat.registry_details?.[tid])
+          .filter((tid) => cat.finder_status?.[tid])
           .map((tid) => ({
             label: cat.registry_titles?.[tid] ?? tid,
             key: tid,
@@ -160,100 +167,19 @@
     <h3>{detail.name}</h3>
   </div>
 
-  <div class="detail-grid">
-    <div class="col">
-      {#if detail.core_assumptions}
-        <div class="sec sec-blue">
-          <h4 class="sec-title">Core Assumptions</h4>
-          <RichText text={detail.core_assumptions} />
-        </div>
-      {/if}
-      {#if detail.explanation}
-        <div class="sec sec-indigo">
-          <h4 class="sec-title">Explanation</h4>
-          <RichText text={detail.explanation} />
-        </div>
-      {/if}
-      {#if detail.formula}
-        <div class="sec sec-amber">
-          <h4 class="sec-title">Formulae</h4>
-          <RichText text={detail.formula} />
-        </div>
-      {/if}
-      {#if detail.decision_rules}
-        <div class="sec sec-teal">
-          <h4 class="sec-title">Decision Rules</h4>
-          <RichText text={detail.decision_rules} />
-        </div>
-      {/if}
-      {#if detail.interpretation}
-        <div class="sec sec-violet">
-          <h4 class="sec-title">Interpretation</h4>
-          <RichText text={detail.interpretation} />
-        </div>
-      {/if}
-      {#if detail.post_hoc}
-        <div class="sec sec-slate">
-          <h4 class="sec-title">Available Post-Hoc Tests</h4>
-          {#each String(detail.post_hoc).split(",") as m}
-            • {m.trim()}<br />
-          {/each}
-        </div>
-      {/if}
-      {#if (catalog.checks[detail.name] ?? []).length > 0}
-        <div class="sec sec-orange">
-          <h4 class="sec-title">Recommended Assumption Checks</h4>
-          <div class="check-list">
-            {#each catalog.checks[detail.name] as [diag, cat, desc, testId] (diag)}
-              <div class="check-item">
-                <div class="check-head">
-                  <b>{diag}</b>
-                  <span class="sub">{cat}</span>
-                  {#if testId}
-                    <button
-                      class="mini-run"
-                      onclick={() => runInAnalyze(testId as string)}
-                    >
-                      Run ▶
-                    </button>
-                  {:else}
-                    <span class="sub unported">not ported</span>
-                  {/if}
-                </div>
-                <p class="muted">{desc}</p>
-              </div>
-            {/each}
-          </div>
-        </div>
-      {/if}
-    </div>
-    <div class="col">
-      {#if detail.example}
-        <div class="sec sec-cyan">
-          <h4 class="sec-title">Example</h4>
-          <RichText text={detail.example} />
-        </div>
-      {/if}
-      {#if detail.realworld_apps}
-        <div class="sec sec-pink">
-          <h4 class="sec-title">Real-world Applications</h4>
-          <RichText text={detail.realworld_apps} />
-        </div>
-      {/if}
-      <div>
-        <h4 class="sec-title">Run Analysis</h4>
-        {#if detail.test_id}
-          <button onclick={() => runInAnalyze(detail.test_id)}>
-            Open in Analyze ▶
-          </button>
-        {:else}
-          <div class="sec sec-blue">
-            This test's interactive calculator isn't ported to the desktop app
-            yet.
-          </div>
-        {/if}
-      </div>
-    </div>
+  <TestDetail
+    {detail}
+    checks={catalog.checks[detail.test_id ?? detail.name] ?? []}
+    finderStatus={catalog.finder_status?.[detail.test_id ?? detail.name]}
+    finderReason={catalog.finder_catalog_only?.[detail.test_id ?? detail.name]}
+    onRun={runInAnalyze}
+  />
+{:else if view === "detail"}
+  <div class="detail-header">
+    <button class="secondary" onclick={back}>← Back to catalog</button>
+  </div>
+  <div class="sec sec-blue">
+    {detailLoading ? "Loading test details…" : "Test details are unavailable."}
   </div>
 {:else}
   <div class="catalog-search">

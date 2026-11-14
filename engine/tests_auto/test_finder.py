@@ -1,50 +1,111 @@
 """Tests for the objective-driven statistical test finder.
 
-Covers the audit fixes: objective-specific inputs, "any" as a wildcard,
-sentinel data values staying reachable, refinement options being a subset of
-the matched tests, and no wizard objective silently returning nothing.
+P0 contract:
+* every objective has usable defaults and returns at least one test;
+* an unknown/missing objective is never treated as a wildcard;
+* every wizard test is reachable from its own declared criteria;
+* every refinement token resolves to a runnable test on the same objective;
+* canonical recommendation scenarios are pinned explicitly;
+* the HTTP endpoint validates its inputs and applies fixed criteria.
+
+The old exhaustive 1,764-combination sweeps were removed: they were slow and
+mostly asserted non-emptiness.  Golden scenarios and direct criterion
+reachability catch the failures that matter without hiding them in a green
+matrix.
 """
 
-import itertools
+import pytest
+from fastapi.testclient import TestClient
 
+import finder
 from finder import (
     OBJECTIVE_ORDER,
     OBJECTIVE_SCHEMA,
     find_matching_tests,
     get_conditional,
     get_objective_schema,
+    rank_matches,
 )
-from finder_schema import (
-    CRITERIA_FIELDS,
-    DIST_OPTIONS,
-    DV_OPTIONS,
-    GROUP_OPTIONS,
-    IV_OPTIONS,
-    RELATION_OPTIONS,
-)
-from registry_details import REGISTRY_DETAILS
-
-_DOMAIN = {
-    "objective": OBJECTIVE_ORDER,
-    "dependent_var": DV_OPTIONS,
-    "independent_var": IV_OPTIONS,
-    "groups": GROUP_OPTIONS,
-    "relation": RELATION_OPTIONS,
-    "distribution": DIST_OPTIONS,
-}
+from finder_knowledge import FINDABLE_DETAILS
+from finder_schema import CRITERIA_FIELDS, FIELD_OPTIONS
 
 
 def _ui(objective="Comparison", **overrides):
-    ui = {
-        "objective": objective,
-        "dependent_var": "Continuous",
-        "independent_var": "None",
-        "groups": "1",
-        "relation": "Independent",
-        "distribution": "Normal",
-    }
+    """Start from the objective's real UI defaults, then apply overrides."""
+    schema = OBJECTIVE_SCHEMA[objective]
+    ui = dict(schema.get("defaults") or {})
+    ui.update(schema.get("fixed") or {})
+    ui["objective"] = objective
     ui.update(overrides)
     return ui
+
+
+# Canonical user journeys and a test that should be among the recommendations.
+# These are the regression net for "the finder recommends the right family",
+# not just "something came back".
+_GOLDEN = [
+    ("one-sample normal", "Comparison",
+     {"dependent_var": "Continuous", "independent_var": "None", "groups": "1",
+      "relation": "Independent", "distribution": "Normal"},
+     {"one_sample_ttest"}),
+    ("two independent groups, normal", "Comparison",
+     {"dependent_var": "Continuous", "independent_var": "Categorical",
+      "groups": "2", "relation": "Independent", "distribution": "Normal"},
+     {"independent_ttest", "welch_ttest"}),
+    ("two independent groups, non-normal", "Comparison",
+     {"dependent_var": "Continuous", "independent_var": "Categorical",
+      "groups": "2", "relation": "Independent", "distribution": "Non-normal"},
+     {"mann_whitney"}),
+    ("paired normal", "Comparison",
+     {"dependent_var": "Continuous", "independent_var": "Categorical",
+      "groups": "2", "relation": "Dependent", "distribution": "Normal"},
+     {"paired_ttest"}),
+    ("three-plus groups, normal", "Comparison",
+     {"dependent_var": "Continuous", "independent_var": "Categorical",
+      "groups": "More than 2", "relation": "Independent",
+      "distribution": "Normal"},
+     {"one_way_anova"}),
+    ("continuous association", "Association/Correlation",
+     {"dependent_var": "Continuous", "independent_var": "Continuous",
+      "distribution": "Normal"},
+     {"pearson_correlation"}),
+    ("simple regression", "Prediction",
+     {"dependent_var": "Continuous", "independent_var": "Continuous"},
+     {"simple_linear_regression"}),
+    ("diagnostic accuracy", "Diagnostic Accuracy",
+     {"dependent_var": "Binary/Dichotomous", "independent_var": "Continuous"},
+     {"roc_curve"}),
+    ("two-group survival", "Survival Analysis",
+     {"independent_var": "Categorical", "groups": "2"},
+     {"kaplan_meier", "log_rank"}),
+    ("repeated measures", "Multilevel / Longitudinal",
+     {"dependent_var": "Continuous", "independent_var": "Categorical",
+      "groups": "2", "relation": "Dependent", "distribution": "Normal"},
+     {"r_mmrm", "r_linear_mixed"}),
+    ("structure discovery", "Structure Discovery",
+     {"dependent_var": "Multiple Continuous"},
+     {"r_efa"}),
+    ("missing data", "Missing Data", {"relation": "Independent"},
+     {"r_missing_patterns"}),
+    ("quality control", "Quality / SPC", {"dependent_var": "Continuous"},
+     {"quality_xbar_r", "quality_imr"}),
+    ("bayesian one-sample", "Bayesian Inference",
+     {"dependent_var": "Continuous", "independent_var": "None"},
+     {"r_bayes_ttest"}),
+    ("specialist robust regression", "Prediction",
+     {"dependent_var": "Continuous", "independent_var": "Multiple Continuous"},
+     {"multiple_linear_regression"}),
+]
+
+
+def _surfaced(ui):
+    matches = find_matching_tests(ui)
+    surfaced = set(matches)
+    conditional = get_conditional(ui, matches)
+    if conditional:
+        for tests in conditional[1].values():
+            surfaced.update(tests)
+    return matches, surfaced
 
 
 def test_schema_is_well_formed():
@@ -57,16 +118,71 @@ def test_schema_is_well_formed():
         for field, value in schema["fixed"].items():
             assert field in schema["options"]
             assert value in schema["options"][field]
+            # A field the UI shows as fixed must not also be an editable field.
+            assert field not in schema["fields"], (
+                f"{name}.{field} is both fixed and asked")
+        for field, value in schema.get("defaults", {}).items():
+            assert field in schema["fields"], (
+                f"{name}.{field} has a default but is not asked")
+            assert value in schema["options"][field], (
+                f"{name}.{field} default {value!r} is not an option")
 
 
-def test_any_is_a_wildcard():
-    strict = _ui(dependent_var="Continuous", independent_var="Categorical",
-                 groups="2", relation="Independent", distribution="Normal")
-    loose = _ui(dependent_var="Continuous", independent_var="Categorical",
-                groups="any", relation="any", distribution="any")
-    assert find_matching_tests(strict)
-    assert find_matching_tests(loose)
-    assert len(find_matching_tests(loose)) >= len(find_matching_tests(strict))
+def test_every_objective_has_usable_defaults():
+    for objective in OBJECTIVE_ORDER:
+        ui = _ui(objective)
+        matches = find_matching_tests(ui)
+        assert matches, f"{objective} has no match from its UI defaults: {ui}"
+
+
+def test_golden_scenarios_surface_the_expected_test():
+    for label, objective, answers, expected in _GOLDEN:
+        ui = _ui(objective, **answers)
+        matches, surfaced = _surfaced(ui)
+        missing = expected - surfaced
+        assert not missing, (
+            f"{label}: expected {sorted(expected)} but finder surfaced "
+            f"{sorted(surfaced)} (matches={sorted(matches)})")
+
+
+def test_golden_scenarios_rank_the_expected_test_in_the_top_three():
+    for label, objective, answers, expected in _GOLDEN:
+        ui = _ui(objective, **answers)
+        ranked = rank_matches(ui, find_matching_tests(ui))
+        top_three = {item["test_id"] for item in ranked[:3]}
+        assert expected & top_three, (
+            f"{label}: expected one of {sorted(expected)} in top three, "
+            f"got {[item['test_id'] for item in ranked[:3]]}")
+
+
+def test_ranking_is_deterministic_and_explained():
+    ui = _ui(
+        "Comparison", dependent_var="Continuous",
+        independent_var="Categorical", groups="2",
+        relation="Independent", distribution="Normal")
+    ranked = rank_matches(ui, find_matching_tests(ui))
+    assert ranked
+    assert ranked[0]["test_id"] == "welch_ttest"
+    assert [item["rank"] for item in ranked] == list(range(1, len(ranked) + 1))
+    assert ranked[0]["reasons"]
+    assert ranked[0]["caveats"]
+    assert ranked[0]["requires_r"] is False
+
+
+def test_unsure_distribution_is_a_wildcard():
+    normal = _ui(
+        "Comparison", dependent_var="Continuous",
+        independent_var="Categorical", groups="2",
+        relation="Independent", distribution="Normal")
+    unsure = _ui(
+        "Comparison", dependent_var="Continuous",
+        independent_var="Categorical", groups="2",
+        relation="Independent", distribution="Unsure")
+    assert find_matching_tests(unsure)
+    assert len(find_matching_tests(unsure)) >= len(find_matching_tests(normal))
+    assert len(find_matching_tests(unsure)) == len(
+        find_matching_tests({k: v for k, v in unsure.items()
+                             if k != "distribution"}))
 
 
 def test_missing_fields_act_as_wildcard():
@@ -74,103 +190,156 @@ def test_missing_fields_act_as_wildcard():
     assert find_matching_tests({"objective": "Missing Data"})
 
 
-def test_every_objective_can_return_a_test():
-    for objective in OBJECTIVE_ORDER:
-        produced = False
-        for dv, iv, g, r, d in itertools.product(
-                DV_OPTIONS, IV_OPTIONS, GROUP_OPTIONS,
-                RELATION_OPTIONS, DIST_OPTIONS):
-            ui = {"objective": objective, "dependent_var": dv,
-                  "independent_var": iv, "groups": g, "relation": r,
-                  "distribution": d}
-            if find_matching_tests(ui):
-                produced = True
-                break
-        assert produced, f"objective never matched anything: {objective}"
+def test_unknown_or_missing_objective_is_not_a_wildcard():
+    assert find_matching_tests({}) == []
+    assert find_matching_tests({"objective": None}) == []
+    assert find_matching_tests({"objective": "Bogus"}) == []
+
+
+def test_any_is_a_wildcard():
+    strict = _ui(
+        "Comparison", dependent_var="Continuous",
+        independent_var="Categorical", groups="2", relation="Independent",
+        distribution="Normal")
+    loose = _ui(
+        "Comparison", dependent_var="Continuous",
+        independent_var="Categorical", groups="2", relation="any",
+        distribution="any")
+    assert find_matching_tests(strict)
+    assert find_matching_tests(loose)
+    assert len(find_matching_tests(loose)) >= len(find_matching_tests(strict))
+
+
+def _canonical_value(field, detail):
+    """Pick a wizard value that satisfies this detail's criterion, if any."""
+    raw = detail.get(field)
+    normalized = finder._normalize_rule_value(field, raw)
+    if normalized is None:
+        return None
+    candidates = normalized if isinstance(normalized, (list, tuple, set)) else [normalized]
+    for candidate in candidates:
+        if candidate in FIELD_OPTIONS[field]:
+            return candidate
+    return None
+
+
+def _input_for_detail(detail):
+    objective = detail.get("objective")
+    schema = OBJECTIVE_SCHEMA[objective]
+    ui = dict(schema.get("defaults") or {})
+    ui.update(schema.get("fixed") or {})
+    ui["objective"] = objective
+    for field in schema["fields"]:
+        value = _canonical_value(field, detail)
+        if value is not None:
+            ui[field] = value
+    return ui
+
+
+def test_every_wizard_test_is_reachable_from_its_own_criteria():
+    """No catalog detail with a wizard objective may be orphaned."""
+    orphans = []
+    for test_id, detail in FINDABLE_DETAILS.items():
+        ui = _input_for_detail(detail)
+        if test_id not in find_matching_tests(ui):
+            orphans.append((test_id, ui))
+    assert not orphans, "finder never surfaces: " + ", ".join(
+        f"{test_id} ({ui})" for test_id, ui in orphans)
+
+
+def test_refinement_tokens_are_runnable_and_on_objective():
+    """Every configured token must resolve to a live test of the same objective.
+
+    This catches the class of dead option where a refinement under one
+    objective points at a test that belongs to another objective (TOST under
+    Comparison, calibration under Diagnostic Accuracy, ...).
+    """
+    problems = []
+    for objective, schema in OBJECTIVE_SCHEMA.items():
+        for refinement in schema["refinements"]:
+            assert refinement["options"], refinement["question"]
+            for label, tokens in refinement["options"].items():
+                assert tokens, (objective, refinement["question"], label)
+                for token in tokens:
+                    test_id = finder._resolve_token(token)
+                    if test_id is None or test_id not in FINDABLE_DETAILS:
+                        problems.append((objective, label, token, "unresolved"))
+                        continue
+                    actual = FINDABLE_DETAILS[test_id].get("objective")
+                    if actual != objective:
+                        problems.append(
+                            (objective, label, token, f"belongs to {actual!r}"))
+    assert not problems, "bad refinement tokens: " + repr(problems)
 
 
 def test_refinement_options_are_a_subset_of_matches():
-    for objective in OBJECTIVE_ORDER:
-        for dv, iv, g, r, d in itertools.product(
-                DV_OPTIONS, IV_OPTIONS, GROUP_OPTIONS,
-                RELATION_OPTIONS, DIST_OPTIONS):
-            ui = {"objective": objective, "dependent_var": dv,
-                  "independent_var": iv, "groups": g, "relation": r,
-                  "distribution": d}
-            matches = set(find_matching_tests(ui))
-            conditional = get_conditional(ui, list(matches))
-            if not conditional:
-                continue
-            for _label, tests in conditional[1].items():
-                assert set(tests) <= matches, (objective, ui, tests)
+    for label, objective, answers, _expected in _GOLDEN:
+        ui = _ui(objective, **answers)
+        matches = set(find_matching_tests(ui))
+        conditional = get_conditional(ui, list(matches))
+        if not conditional:
+            continue
+        for option, tests in conditional[1].items():
+            assert set(tests) <= matches, (label, option, tests)
 
 
-def test_sentinel_definitions_are_reachable():
-    cases = {
-        "pca": _ui("Structure Discovery", dependent_var="Multiple Continuous"),
-        "factor_analysis": _ui("Structure Discovery",
-                               dependent_var="Multiple Continuous"),
-        "cluster_analysis": _ui("Structure Discovery",
-                                dependent_var="Multiple Continuous"),
-        "hierarchical_clustering": _ui("Structure Discovery",
-                                       dependent_var="Multiple Continuous"),
-        "bootstrap_ci": _ui(
-            "Prediction", dependent_var="Continuous", independent_var="None"),
-        "permutation_test": _ui(
-            "Comparison", dependent_var="Continuous",
-            independent_var="Categorical", groups="2"),
-    }
-    for test_id, ui in cases.items():
-        assert test_id in find_matching_tests(ui), (test_id, ui)
+def _guard_allows(detail, guard):
+    """True when this test's criteria can satisfy the refinement guard."""
+    for field, allowed in (guard or {}).items():
+        normalized = finder._normalize_rule_value(field, detail.get(field))
+        if normalized is None:
+            continue  # wildcard criterion
+        criteria = set(normalized) if isinstance(normalized, (list, tuple, set)) else {normalized}
+        wanted = set(allowed) if isinstance(allowed, (list, tuple, set)) else {allowed}
+        if not criteria & wanted:
+            return False
+    return True
+
+
+def test_refinement_options_are_compatible_with_their_guard():
+    """A question must not offer a test whose own criteria contradict it.
+
+    This is the cheap version of the exhaustive reachability sweep: it caught
+    the TOST-under-Comparison and Calibration-under-Diagnostic class of dead
+    options without running 1,764 combinations.
+    """
+    problems = []
+    for objective, schema in OBJECTIVE_SCHEMA.items():
+        for refinement in schema["refinements"]:
+            guard = refinement.get("when") or {}
+            for label, tokens in refinement["options"].items():
+                compatible = False
+                for token in tokens:
+                    test_id = finder._resolve_token(token)
+                    if test_id is None:
+                        continue
+                    if _guard_allows(FINDABLE_DETAILS[test_id], guard):
+                        compatible = True
+                        break
+                if not compatible:
+                    problems.append((objective, refinement["question"], label))
+    assert not problems, "refinement options contradict their guard: " + repr(problems)
+
+
+def test_refinement_options_do_not_cross_objectives():
+    for objective, schema in OBJECTIVE_SCHEMA.items():
+        for refinement in schema["refinements"]:
+            for label, tokens in refinement["options"].items():
+                for token in tokens:
+                    test_id = finder._resolve_token(token)
+                    assert test_id is not None, (objective, label, token)
+                    assert FINDABLE_DETAILS[test_id].get("objective") == objective, (
+                        objective, label, token)
 
 
 def test_diagnostics_do_not_leak_into_diagnostic_accuracy():
-    ui = _ui("Diagnostic Accuracy", dependent_var="Continuous",
-             independent_var="Multiple Continuous")
+    ui = _ui(
+        "Diagnostic Accuracy", dependent_var="Continuous",
+        independent_var="Multiple Continuous")
     matches = set(find_matching_tests(ui))
     for leaked in ("tolerance", "dfbetas", "mauchly_sphericity",
                    "robust_outliers_mcd"):
         assert leaked not in matches, (leaked, matches)
-
-
-def test_no_orphan_wizard_tests():
-    """Every registry detail with a wizard objective must be surfaced."""
-    wizard = {
-        test_id for test_id, detail in REGISTRY_DETAILS.items()
-        if detail.get("objective") in OBJECTIVE_ORDER
-    }
-    surfaced: set[str] = set()
-    for objective in OBJECTIVE_ORDER:
-        for dv, iv, g, r, d in itertools.product(
-                DV_OPTIONS, IV_OPTIONS, GROUP_OPTIONS,
-                RELATION_OPTIONS, DIST_OPTIONS):
-            ui = {"objective": objective, "dependent_var": dv,
-                  "independent_var": iv, "groups": g, "relation": r,
-                  "distribution": d}
-            surfaced.update(find_matching_tests(ui))
-            conditional = get_conditional(ui)
-            if conditional:
-                for tests in conditional[1].values():
-                    surfaced.update(tests)
-    orphan = sorted(wizard - surfaced)
-    assert not orphan, "finder never surfaces: " + ", ".join(orphan)
-
-
-def test_r_backed_tests_are_reachable_by_objective():
-    cases = {
-        "Causal Inference": "r_ps_match",
-        "Multilevel / Longitudinal": "r_linear_mixed",
-        "Missing Data": "r_missing_patterns",
-        "Structure Discovery": "r_efa",
-    }
-    for objective, expected in cases.items():
-        body_matches = find_matching_tests({"objective": objective})
-        conditional = get_conditional({"objective": objective})
-        found = set(body_matches)
-        if conditional:
-            for tests in conditional[1].values():
-                found.update(tests)
-        assert expected in found, (objective, expected)
 
 
 def test_comparison_hints_continuous_predictor():
@@ -190,78 +359,130 @@ def test_comparison_hints_continuous_predictor():
     assert all(h["message"].strip() for h in serialized["hints"])
 
 
-def test_finder_tokens_resolve_to_analyze():
-    """Every token the finder can emit must resolve to a runnable registry id.
-
-    Legacy definitions are returned by name, so they must map via
-    ``test_id_for_name``; R-backed analyses are returned by id directly. This
-    guarantees the Finder -> Analyze handoff never dead-ends.
-    """
-    from analyzer import TEST_REGISTRY
-    from finder import test_id_for_name
-
-    titles = {tid: entry["name"] for tid, entry in TEST_REGISTRY.items()}
-    tokens: set[str] = set()
-    for objective in OBJECTIVE_ORDER:
-        for dv, iv, g, r, d in itertools.product(
-                DV_OPTIONS, IV_OPTIONS, GROUP_OPTIONS,
-                RELATION_OPTIONS, DIST_OPTIONS):
-            ui = {"objective": objective, "dependent_var": dv,
-                  "independent_var": iv, "groups": g, "relation": r,
-                  "distribution": d}
-            tokens.update(find_matching_tests(ui))
-            conditional = get_conditional(ui)
-            if conditional:
-                for tests in conditional[1].values():
-                    tokens.update(tests)
-
-    unresolved: list[str] = []
-    for token in sorted(tokens):
-        if token in TEST_REGISTRY:
-            continue
-        resolved = test_id_for_name(token, titles)
-        if resolved is None or resolved not in TEST_REGISTRY:
-            unresolved.append(token)
-    assert not unresolved, (
-        "finder tokens with no runnable analyze test: " + ", ".join(unresolved))
-
-
-def test_catalog_endpoint_exposes_objectives():
-    from fastapi.testclient import TestClient
+@pytest.fixture(scope="module")
+def client(tmp_path_factory):
     from main import create_app
-    import tempfile
 
-    with tempfile.TemporaryDirectory() as tmp:
-        app = create_app(data_dir=tmp)
-        with TestClient(app, base_url="http://127.0.0.1") as client:
-            r = client.get("/api/finder/catalog")
-            assert r.status_code == 200
-            body = r.json()
-            assert [o["objective"] for o in body["objectives"]] == OBJECTIVE_ORDER
-            for objective in body["objectives"]:
-                assert "fields" in objective and "options" in objective
+    # The finder routes do not touch the dataset store, R, or the scheduler.
+    # Use TestClient without lifespan so this module does not pay the ~7 s
+    # engine warm-up cost just to exercise two pure endpoints.
+    data_dir = tmp_path_factory.mktemp("finder_api")
+    app = create_app(data_dir=str(data_dir))
+    yield TestClient(app, base_url="http://127.0.0.1")
 
 
-def test_match_endpoint_returns_refinement_subset():
-    from fastapi.testclient import TestClient
-    from main import create_app
-    import tempfile
+def test_catalog_endpoint_exposes_objectives(client):
+    r = client.get("/api/finder/catalog")
+    assert r.status_code == 200
+    body = r.json()
+    assert [o["objective"] for o in body["objectives"]] == OBJECTIVE_ORDER
+    for objective in body["objectives"]:
+        assert "fields" in objective and "options" in objective
+        assert "defaults" in objective and "fixed" in objective
 
-    with tempfile.TemporaryDirectory() as tmp:
-        app = create_app(data_dir=tmp)
-        with TestClient(app, base_url="http://127.0.0.1") as client:
-            r = client.post("/api/finder/match", json={
-                "objective": "Comparison",
-                "dependent_var": "Continuous",
-                "independent_var": "Categorical",
-                "groups": "2",
-                "relation": "Independent",
-                "distribution": "Normal",
-            })
-            assert r.status_code == 200
-            body = r.json()
-            assert body["matches"]
-            if body["conditional"]:
-                matches = set(body["matches"])
-                for opt in body["conditional"]["options"]:
-                    assert set(opt["tests"]) <= matches
+    slim = client.get("/api/finder/catalog?include_details=false")
+    assert slim.status_code == 200
+    assert "registry_details" not in slim.json()
+
+
+def test_definition_endpoint_lazy_loads_a_detail(client):
+    ok = client.get("/api/finder/definition/r_linear_model")
+    assert ok.status_code == 200
+    assert ok.json()["objective"] == "Prediction"
+    assert client.get("/api/finder/definition/does_not_exist").status_code == 404
+
+
+def test_match_endpoint_returns_refinement_subset(client):
+    r = client.post("/api/finder/match", json={
+        "objective": "Comparison",
+        "dependent_var": "Continuous",
+        "independent_var": "Categorical",
+        "groups": "2",
+        "relation": "Independent",
+        "distribution": "Normal",
+    })
+    assert r.status_code == 200
+    body = r.json()
+    assert body["matches"]
+    if body["conditional"]:
+        matches = set(body["matches"])
+        for opt in body["conditional"]["options"]:
+            assert set(opt["tests"]) <= matches
+
+
+def test_match_endpoint_returns_ranked_explained_results(client):
+    r = client.post("/api/finder/match", json={
+        "objective": "Comparison",
+        "dependent_var": "Continuous",
+        "independent_var": "Categorical",
+        "groups": "2",
+        "relation": "Independent",
+        "distribution": "Normal",
+    })
+    assert r.status_code == 200
+    body = r.json()
+    assert body["all_matches"] == body["matches"]
+    assert body["results"] and body["results"][0]["test_id"] == "welch_ttest"
+    first = body["results"][0]
+    assert first["rank"] == 1
+    assert first["reasons"]
+    assert first["caveats"]
+    assert first["guidance"]
+    assert first["requires_r"] is False
+    assert body["refinement"] is None
+
+
+def test_match_endpoint_applies_refinement_server_side(client):
+    base = {
+        "objective": "Comparison",
+        "dependent_var": "Continuous",
+        "independent_var": "Categorical",
+        "groups": "2",
+        "relation": "Independent",
+        "distribution": "Non-normal",
+    }
+    r = client.post("/api/finder/match", json=base)
+    assert r.status_code == 200
+    body = r.json()
+    assert body["conditional"]
+    option = body["conditional"]["options"][0]
+
+    refined = client.post("/api/finder/match", json={**base, "refinement": option["label"]})
+    assert refined.status_code == 200, refined.text
+    narrowed = refined.json()
+    assert narrowed["refinement"] == option["label"]
+    assert set(narrowed["matches"]) == set(option["tests"])
+    assert narrowed["all_matches"] == body["matches"]
+    assert {item["test_id"] for item in narrowed["results"]} == set(option["tests"])
+    assert len(narrowed["matches"]) <= len(narrowed["all_matches"])
+
+    bad = client.post("/api/finder/match", json={**base, "refinement": "no such option"})
+    assert bad.status_code == 422
+
+
+def test_match_endpoint_requires_a_known_objective(client):
+    assert client.post("/api/finder/match", json={}).status_code == 422
+    assert client.post(
+        "/api/finder/match", json={"objective": "Bogus"}).status_code == 422
+    assert client.post(
+        "/api/finder/match",
+        json={"objective": "Comparison", "distribution": "Bogus"},
+    ).status_code == 422
+
+
+def test_match_endpoint_enforces_fixed_fields(client):
+    conflict = client.post("/api/finder/match", json={
+        "objective": "Survival Analysis",
+        "dependent_var": "Continuous",
+        "independent_var": "Categorical",
+        "groups": "2",
+    })
+    assert conflict.status_code == 422, conflict.text
+
+    ok = client.post("/api/finder/match", json={
+        "objective": "Survival Analysis",
+        "independent_var": "Categorical",
+        "groups": "2",
+    })
+    assert ok.status_code == 200, ok.text
+    assert ok.json()["matches"]
