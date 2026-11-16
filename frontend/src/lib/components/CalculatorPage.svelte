@@ -1,7 +1,9 @@
 <script lang="ts">
   import { onDestroy, onMount } from "svelte";
   import { getCalculatorSpec, calculate, convertEffectSize } from "../api";
-  import type { Result, Block } from "../types";
+  import type { Result, Block, RunEntry } from "../types";
+  import { activeDatasetId, currentPage, runs } from "../stores";
+  import { addResultTablesToReport } from "../tableUtils";
   import FigureBlock from "./FigureBlock.svelte";
   import InlineText from "./InlineText.svelte";
   import RichText from "./RichText.svelte";
@@ -24,6 +26,21 @@
   let convResult = $state("");
   let convError = $state("");
   let convValue = $state<number | null>(null);
+
+  interface SavedScenario {
+    id: string;
+    label: string;
+    ts: number;
+    type: string;
+    mode: string;
+    values: Record<string, any>;
+    summary: { n?: number; power?: number; alpha?: number; status?: string };
+  }
+
+  const SCENARIO_KEY = "statsdesk.powerScenarios";
+  let scenarios = $state<SavedScenario[]>([]);
+  let compareId = $state<string | null>(null);
+  let scenarioMessage = $state("");
 
   const ADJUST_IDS = [
     "dropout_rate",
@@ -65,6 +82,78 @@
         ["p2", "p₂"],
       ],
     },
+    {
+      id: "rd_to_d",
+      label: "Risk difference → Cohen's d",
+      fields: [
+        ["rd", "Risk difference"],
+        ["p0", "Baseline risk"],
+      ],
+    },
+    {
+      id: "d_to_rd",
+      label: "Cohen's d → Risk difference",
+      fields: [
+        ["d", "Cohen's d"],
+        ["p0", "Baseline risk"],
+      ],
+    },
+    {
+      id: "or_to_rd",
+      label: "Odds ratio → Risk difference",
+      fields: [
+        ["or", "OR"],
+        ["p0", "Baseline risk"],
+      ],
+    },
+    {
+      id: "rd_to_or",
+      label: "Risk difference → Odds ratio",
+      fields: [
+        ["rd", "Risk difference"],
+        ["p0", "Baseline risk"],
+      ],
+    },
+    {
+      id: "or_to_rr",
+      label: "Odds ratio → Risk ratio",
+      fields: [
+        ["or", "OR"],
+        ["p0", "Baseline risk"],
+      ],
+    },
+    {
+      id: "rr_to_or",
+      label: "Risk ratio → Odds ratio",
+      fields: [
+        ["rr", "RR"],
+        ["p0", "Baseline risk"],
+      ],
+    },
+    {
+      id: "rr_to_rd",
+      label: "Risk ratio → Risk difference",
+      fields: [
+        ["rr", "RR"],
+        ["p0", "Baseline risk"],
+      ],
+    },
+    {
+      id: "rd_to_rr",
+      label: "Risk difference → Risk ratio",
+      fields: [
+        ["rd", "Risk difference"],
+        ["p0", "Baseline risk"],
+      ],
+    },
+    {
+      id: "rr_to_d",
+      label: "Risk ratio → Cohen's d",
+      fields: [
+        ["rr", "RR"],
+        ["p0", "Baseline risk"],
+      ],
+    },
   ];
 
   onMount(async () => {
@@ -75,6 +164,12 @@
         selectedType = types[0];
         initValues();
         initAdjustValues();
+      }
+      try {
+        const raw = localStorage.getItem(SCENARIO_KEY);
+        if (raw) scenarios = JSON.parse(raw) as SavedScenario[];
+      } catch {
+        scenarios = [];
       }
     } catch (e) {
       error = String(e);
@@ -514,6 +609,248 @@
     };
   });
 
+  function persistScenarios() {
+    try {
+      localStorage.setItem(SCENARIO_KEY, JSON.stringify(scenarios));
+    } catch {
+      scenarioMessage = "This browser cannot persist saved scenarios.";
+    }
+  }
+
+  function saveScenario() {
+    if (!resultSummary || !typeDef) return;
+    const scenario: SavedScenario = {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      label: `${typeDef.label} · ${selectedMode}`,
+      ts: Date.now(),
+      type: selectedType,
+      mode: selectedMode,
+      values: { ...values, type: selectedType, mode: selectedMode },
+      summary: resultSummary,
+    };
+    scenarios = [scenario, ...scenarios].slice(0, 20);
+    persistScenarios();
+    compareId = scenario.id;
+    scenarioMessage = "Scenario saved in this browser.";
+  }
+
+  function loadScenario(scenario: SavedScenario) {
+    stopActiveRun();
+    selectedType = scenario.type;
+    selectedMode = scenario.mode;
+    result = null;
+    error = "";
+    values = { ...scenario.values, type: scenario.type, mode: scenario.mode };
+    setTimeout(() => run(), 0);
+  }
+
+  function removeScenario(id: string) {
+    scenarios = scenarios.filter((s) => s.id !== id);
+    if (compareId === id) compareId = null;
+    persistScenarios();
+  }
+
+  const comparedScenario = $derived.by(() =>
+    scenarios.find((s) => s.id === compareId) ?? null,
+  );
+
+  const scenarioDiff = $derived.by(() => {
+    if (!comparedScenario || !resultSummary) return [];
+    const a = comparedScenario.summary;
+    const b = resultSummary;
+    const rows = [
+      ["N", a.n, b.n],
+      ["Power", a.power, b.power],
+      ["Alpha", a.alpha, b.alpha],
+      ["Status", a.status, b.status],
+    ];
+    return rows.filter(([, left, right]) => left !== right);
+  });
+
+  function sendToReporting() {
+    if (!result) return;
+    const n = addResultTablesToReport(
+      result,
+      `power:${selectedType}`,
+      `${typeDef?.label ?? selectedType} (${selectedMode})`,
+    );
+    if (n > 0) currentPage.set("reporting");
+  }
+
+  function sendToOutput() {
+    if (!result) return;
+    const entry: RunEntry = {
+      id: `power-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      ts: Date.now(),
+      title: `${typeDef?.label ?? selectedType} — ${selectedMode}`,
+      datasetId: $activeDatasetId ?? "",
+      testId: `power:${selectedType}`,
+      params: { ...values, type: selectedType, mode: selectedMode },
+      result,
+    };
+    runs.update((list) => [entry, ...list]);
+    currentPage.set("output");
+  }
+
+  function exportAllCsv() {
+    if (!allBlocks.length) return;
+    const escape = (value: unknown) =>
+      `"${String(value ?? "").replaceAll('"', '""')}"`;
+    const lines: string[] = [];
+    for (const block of allBlocks) {
+      if (block.type !== "table") continue;
+      lines.push(escape(block.title ?? "Table"));
+      lines.push(block.columns.map((c: any) => escape(c.name)).join(","));
+      for (const row of block.data) {
+        lines.push(row.map(escape).join(","));
+      }
+      lines.push("");
+    }
+    const blob = new Blob([lines.join("\r\n")], {
+      type: "text/csv;charset=utf-8",
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `power-${selectedType}-${selectedMode.replaceAll(" ", "-")}-all.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function printResult() {
+    window.print();
+  }
+
+  function numeric(value: unknown): number | null {
+    if (typeof value === "number" && Number.isFinite(value)) return value;
+    const match = String(value ?? "").match(/-?\d+(?:\.\d+)?/);
+    if (!match) return null;
+    const parsed = Number(match[0]);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+
+  function observedScale(label: string): string | null {
+    const text = label.toLowerCase().replaceAll("’", "'");
+    if (text.includes("cohen's d") || text.includes("hedges")) return "d";
+    if (text.includes("cohen's f")) return "f";
+    if (text.includes("eta") && text.includes("²")) return "eta2";
+    if (text.includes("odds ratio") || text.trim() === "or") return "OR";
+    if (text.includes("hazard ratio") || text.trim() === "hr") return "HR";
+    if (text.includes("auc") || text.includes("c-statistic")) return "AUC";
+    if (text.includes("kappa") || text.includes("κ")) return "kappa";
+    if (text.includes("risk difference")) return "RD";
+    if (text.trim() === "r" || text.includes("pearson r")) return "r";
+    return null;
+  }
+
+  const observedCandidates = $derived.by(() => {
+    const seen = new Set<string>();
+    const found: {
+      key: string;
+      label: string;
+      value: number;
+      scale: string;
+      source: string;
+    }[] = [];
+    for (const run of $runs) {
+      if ($activeDatasetId && run.datasetId && run.datasetId !== $activeDatasetId)
+        continue;
+      for (const block of run.result?.blocks ?? []) {
+        if (block.type !== "table") continue;
+        for (const row of block.data ?? []) {
+          const label = String(row?.[0] ?? "");
+          const scale = observedScale(label);
+          if (!scale) continue;
+          const value = numeric(row?.[1]);
+          if (value === null) continue;
+          const key = `${scale}:${value}:${run.id}`;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          found.push({
+            key,
+            label: label || scale,
+            value,
+            scale,
+            source: run.title,
+          });
+        }
+      }
+    }
+    return found.slice(0, 8);
+  });
+
+  function applyObserved(candidate: {
+    value: number;
+    scale: string;
+    label: string;
+  }) {
+    const set = (name: string, value: number) => {
+      values[name] = value;
+    };
+    let applied = false;
+    const v = candidate.value;
+    const scale = candidate.scale;
+    if (
+      ["one_mean", "paired", "two_means", "cluster_rct", "permutation_test"].includes(
+        selectedType,
+      )
+    ) {
+      if (scale === "d") {
+        set("effect_size", Math.abs(v));
+        applied = true;
+      } else if (scale === "r" && Math.abs(v) < 1) {
+        set("effect_size", 2 * Math.abs(v) / Math.sqrt(1 - v * v));
+        applied = true;
+      }
+    } else if (selectedType === "correlation" && scale === "r") {
+      set("effect_size", Math.abs(v));
+      applied = true;
+    } else if (selectedType === "logistic" && scale === "OR" && v > 0) {
+      set("or", v);
+      applied = true;
+    } else if (["logrank", "cox"].includes(selectedType) && scale === "HR" && v > 0) {
+      set("hr", v);
+      applied = true;
+    } else if (selectedType === "parametric_survival" && scale === "HR" && v > 0) {
+      set("hazard_ratio", v);
+      applied = true;
+    } else if (selectedType === "roc_auc" && scale === "AUC" && v > 0 && v < 1) {
+      set("auc", v);
+      applied = true;
+    } else if (selectedType === "kappa" && scale === "kappa" && v > 0 && v < 1) {
+      set("kappa", v);
+      applied = true;
+    } else if (["anova", "kruskal", "mixed_anova", "polynomial_regression"].includes(selectedType)) {
+      if (scale === "f") {
+        set("effect_size", Math.abs(v));
+        applied = true;
+      } else if (scale === "eta2" && v > 0 && v < 1) {
+        set("effect_size", Math.sqrt(v / (1 - v)));
+        applied = true;
+      }
+    } else if (selectedType === "twoway_anova" && scale === "f") {
+      const key = values.focus === "B" ? "f_b" : values.focus === "AB" ? "f_ab" : "f_a";
+      set(key, Math.abs(v));
+      applied = true;
+    } else if (selectedType === "two_prop" && scale === "RD") {
+      set("prop2", Math.max(0.001, Math.min(0.999, Number(values.prop1) + v)));
+      applied = true;
+    } else if (selectedType === "fisher" && scale === "RD") {
+      set("p2", Math.max(0.001, Math.min(0.999, Number(values.p1) + v)));
+      applied = true;
+    } else if (selectedType === "one_prop" && scale === "RD") {
+      set("prop_alt", Math.max(0.001, Math.min(0.999, Number(values.prop_null) + v)));
+      applied = true;
+    }
+    if (!applied) {
+      scenarioMessage = `Cannot apply ${candidate.label} (${scale}) to ${typeDef?.label ?? selectedType}.`;
+      return;
+    }
+    result = null;
+    scenarioMessage = `Applied ${candidate.label} = ${candidate.value.toFixed(4)} from “${candidate.source}”.`;
+    autoRun();
+  }
+
   const resultFormula = $derived(
     allBlocks.filter(
       (b: any) =>
@@ -695,6 +1032,29 @@
               Cancel
             </button>
           {/if}
+
+          {#if observedCandidates.length}
+            <details class="observed-panel">
+              <summary>Use observed effect ({observedCandidates.length})</summary>
+              {#each observedCandidates as candidate (candidate.key)}
+                <button
+                  class="observed-row"
+                  onclick={() => applyObserved(candidate)}
+                >
+                  <span>{candidate.label}</span>
+                  <strong>{candidate.value.toFixed(4)}</strong>
+                  <span class="muted">{candidate.scale}</span>
+                </button>
+              {/each}
+              <p class="param-help">
+                Found in recent analyses for the active dataset. Confirm the
+                direction and scale before applying.
+              </p>
+            </details>
+          {/if}
+          {#if scenarioMessage}
+            <p class="param-help">{scenarioMessage}</p>
+          {/if}
         {/if}
       </div>
 
@@ -812,10 +1172,67 @@
               </button>
             {/if}
             <button class="ghost-btn" onclick={exportSummaryCsv}>
-              Export summary CSV
+              Summary CSV
+            </button>
+            <button class="ghost-btn" onclick={exportAllCsv}>
+              All CSV
+            </button>
+            <button class="ghost-btn" onclick={printResult}>
+              Print / PDF
+            </button>
+            <button class="ghost-btn" onclick={sendToReporting}>
+              Send to Reporting
+            </button>
+            <button class="ghost-btn" onclick={sendToOutput}>
+              Send to Output
+            </button>
+            <button class="ghost-btn" onclick={saveScenario}>
+              Save scenario
             </button>
           </div>
         </div>
+      {/if}
+      {#if scenarios.length}
+        <details class="scenario-panel">
+          <summary>Saved scenarios ({scenarios.length})</summary>
+          <div class="scenario-list">
+            {#each scenarios as s (s.id)}
+              <div class="scenario-row">
+                <button class="scenario-load" onclick={() => loadScenario(s)}>
+                  {s.label}
+                  <span class="muted">
+                    N={s.summary.n ?? "—"} · power={s.summary.power != null
+                      ? (s.summary.power * 100).toFixed(1) + "%"
+                      : "—"}
+                  </span>
+                </button>
+                <button
+                  class="ghost-btn"
+                  class:active={compareId === s.id}
+                  onclick={() => (compareId = compareId === s.id ? null : s.id)}
+                >
+                  Compare
+                </button>
+                <button class="ghost-btn" onclick={() => removeScenario(s.id)}>
+                  Remove
+                </button>
+              </div>
+            {/each}
+          </div>
+          {#if comparedScenario}
+            <div class="scenario-diff">
+              <strong>Current vs {comparedScenario.label}</strong>
+              {#if scenarioDiff.length}
+                {#each scenarioDiff as [label, oldValue, newValue] (label)}
+                  <span>{label}: {oldValue ?? "—"} → {newValue ?? "—"}</span>
+                {/each}
+              {:else}
+                <span>No summary differences.</span>
+              {/if}
+            </div>
+          {/if}
+          {#if scenarioMessage}<p class="param-help">{scenarioMessage}</p>{/if}
+        </details>
       {/if}
       {#each resultFormula as block (block)}
         <div class="formula-hero"><RichText text={block.content} /></div>
@@ -1161,6 +1578,124 @@
   .ghost-btn:hover {
     color: var(--text);
     border-color: var(--accent);
+  }
+
+  .ghost-btn.active {
+    color: var(--text);
+    border-color: var(--accent);
+    background: rgba(0, 191, 255, 0.12);
+  }
+
+  .scenario-panel {
+    margin: 0 0 14px;
+    padding: 8px 12px;
+    border: 1px solid var(--border-soft);
+    border-radius: var(--radius);
+    background: rgba(255, 255, 255, 0.02);
+    font-size: 12px;
+  }
+
+  .scenario-panel summary {
+    cursor: pointer;
+    font-weight: 600;
+  }
+
+  .scenario-list {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin-top: 8px;
+  }
+
+  .observed-panel {
+    margin-top: 12px;
+    padding: 8px 10px;
+    border: 1px solid var(--border-soft);
+    border-radius: var(--radius);
+    font-size: 12px;
+  }
+
+  .observed-panel summary {
+    cursor: pointer;
+    font-weight: 600;
+  }
+
+  .observed-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    margin-top: 5px;
+    padding: 4px 6px;
+    border: 0;
+    border-radius: 5px;
+    background: transparent;
+    color: var(--text);
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .observed-row:hover {
+    background: rgba(255, 255, 255, 0.05);
+  }
+
+  .observed-row span:first-child {
+    flex: 1;
+  }
+
+  .scenario-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .scenario-load {
+    flex: 1;
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 4px 6px;
+    border: 0;
+    background: transparent;
+    color: var(--text);
+    text-align: left;
+    cursor: pointer;
+  }
+
+  .scenario-load:hover {
+    background: rgba(255, 255, 255, 0.05);
+    border-radius: 5px;
+  }
+
+  .scenario-diff {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 14px;
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px solid var(--border-soft);
+  }
+
+  @media print {
+    .type-panel,
+    .form-panel,
+    .verification-banner,
+    .result-actions,
+    .scenario-panel {
+      display: none !important;
+    }
+    .calc-grid,
+    .right-split,
+    .result-split {
+      display: block !important;
+    }
+    .result-panel {
+      margin: 0;
+    }
+    .sticky-summary {
+      position: static;
+      background: transparent;
+    }
   }
 
   .table-wrap {

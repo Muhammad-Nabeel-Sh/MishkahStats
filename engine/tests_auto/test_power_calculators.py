@@ -692,6 +692,22 @@ def test_validation_status_is_explicit_per_calculator():
         "fisher", method="Exact (two-sided)"))["meta"]["status"] == "ok"
 
 
+def test_effect_size_converter_supports_base_rate_measures():
+    from routers.calculators import effect_size_convert
+    from schemas import EffectSizeConvertRequest
+
+    def convert(name, params):
+        return effect_size_convert(
+            EffectSizeConvertRequest(conversion=name, params=params))
+
+    assert convert("or_to_rr", {"or": 2, "p0": 0.2})["label"] == "RR"
+    assert convert("rd_to_d", {"rd": 0.1, "p0": 0.2}) == {
+        "result": 0.25, "label": "d"}
+    assert convert("d_to_rd", {"d": 0.5, "p0": 0.2})["result"] == 0.2
+    assert convert("or_to_rd", {"or": 2, "p0": 0.2})["result"] == pytest.approx(0.1333)
+    assert convert("rr_to_or", {"rr": 1.8, "p0": 0.2})["result"] == pytest.approx(2.25)
+
+
 def test_simulation_seed_is_reproducible_and_reported():
     sim_params = {p["name"]: p for p in _TYPES["simulation"]["params"]}
     assert "Welch's t-test" in sim_params["dist_type"]["when"]["sim_test"]
