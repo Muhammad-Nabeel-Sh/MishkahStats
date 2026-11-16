@@ -753,6 +753,36 @@ export async function convertEffectSize(
   return res.json();
 }
 
+export interface ObservedEffect {
+  scale: string;
+  label: string;
+  value: number;
+  ci_low: number;
+  ci_high: number;
+  hedges_g: number;
+  n1: number;
+  n2: number;
+  group1: string;
+  group2: string;
+}
+
+export async function observedEffect(body: {
+  dataset_id: string;
+  dv: string;
+  group: string;
+  group1?: string | null;
+  group2?: string | null;
+  alpha?: number;
+}): Promise<ObservedEffect> {
+  const res = await engineFetch(`${engineBase()}/api/calculators/observed-effect`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(`observed effect failed (${res.status}): ${await errDetail(res)}`);
+  return res.json();
+}
+
 // ----------------------------------------------------------------------
 // distributions
 // ----------------------------------------------------------------------

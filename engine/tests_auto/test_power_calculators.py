@@ -164,7 +164,7 @@ def test_reference_apriori_values():
         "cox": 120,
         "equiv": 140,
         "twoway_anova": 162,     # main effect A, balanced 27/cell
-        "roc_auc": 48,
+        "roc_auc": 38,
         "kappa": 6,
         "cluster_rct": 280,
         "precision": 18,
@@ -456,6 +456,7 @@ def test_core_kernels_match_reference_values():
     assert core.cox_events_for_power(0.405465, 1.0, 0.2, 0.05, 0.8) == pytest.approx(59.6775, abs=0.01)
     assert core.tost_power("Mean", 0.0, 0.5, 0.0, 0.0, 1.0, 68, 68, 0.05) == pytest.approx(0.7908, abs=0.001)
     assert core.tost_n_for_power("Mean", 0.0, 0.5, 0.0, 0.0, 1.0, 0.05, 0.8) == pytest.approx(69.1978, abs=0.01)
+    assert core.roc_n_for_power(0.75, 0.5, 1.0, 0.05, 0.8) == pytest.approx(37.9531, abs=0.01)
 
 
 def test_core_sample_and_result_model_are_stable():
@@ -683,6 +684,7 @@ def test_sensitivity_hides_the_test_specific_solved_parameter():
 
 def test_validation_status_is_explicit_per_calculator():
     assert SPEC["types"]["one_mean"]["validation"] == "validated"
+    assert SPEC["types"]["roc_auc"]["validation"] == "validated"
     assert SPEC["types"]["rm_anova"]["validation"] == "approximate"
     assert SPEC["types"]["fisher"]["validation"] == "mixed"
     assert SPEC["types"]["precision"]["validation"] == "heuristic"
@@ -706,6 +708,30 @@ def test_effect_size_converter_supports_base_rate_measures():
     assert convert("d_to_rd", {"d": 0.5, "p0": 0.2})["result"] == 0.2
     assert convert("or_to_rd", {"or": 2, "p0": 0.2})["result"] == pytest.approx(0.1333)
     assert convert("rr_to_or", {"rr": 1.8, "p0": 0.2})["result"] == pytest.approx(2.25)
+
+
+def test_observed_effect_endpoint_returns_typed_effect_and_ci():
+    import pandas as pd
+    from routers.calculators import observed_effect
+    from schemas import ObservedEffectRequest
+
+    class FakeDatasets:
+        def get_df(self, dataset_id, columns):
+            return pd.DataFrame({
+                "outcome": [1.0, 2.0, 3.0, 4.0, 5.0, 6.0],
+                "arm": ["A", "A", "A", "B", "B", "B"],
+            })
+
+    result = observed_effect(
+        ObservedEffectRequest(
+            dataset_id="demo", dv="outcome", group="arm", alpha=0.05),
+        FakeDatasets(),
+    )
+    assert result["scale"] == "d"
+    assert result["n1"] == 3 and result["n2"] == 3
+    assert result["value"] == pytest.approx(-3.0, abs=0.01)
+    assert result["ci_low"] < result["value"] < result["ci_high"]
+    assert result["hedges_g"] == pytest.approx(result["value"] * 0.8, abs=0.01)
 
 
 def test_simulation_seed_is_reproducible_and_reported():

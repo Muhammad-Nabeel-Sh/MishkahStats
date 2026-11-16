@@ -3434,8 +3434,6 @@ _CAUTION_NOTES: dict[str, str] = {
                 "is under validation. Cross-check with simulation before use.",
     "kappa": "Kappa power uses a simplified variance approximation. The result "
              "depends on marginal agreement; validate with a dedicated method.",
-    "roc_auc": "ROC/AUC power uses a simplified variance that ignores correlation "
-               "between cases and controls. Validate for clustered or paired data.",
     "manova": "MANOVA power uses approximate df/NCP formulas and currently assumes "
               "a Pillai-type approximation unless noted. Validate against simulation.",
     "logistic": "Logistic power uses a Wald approximation and does not distinguish "

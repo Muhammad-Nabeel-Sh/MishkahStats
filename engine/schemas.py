@@ -153,6 +153,15 @@ class EffectSizeConvertRequest(BaseModel):
     params: dict[str, Any] = Field(default_factory=dict)
 
 
+class ObservedEffectRequest(BaseModel):
+    dataset_id: str = ""
+    dv: str = ""
+    group: str = ""
+    group1: str | None = None
+    group2: str | None = None
+    alpha: float = 0.05
+
+
 # ── study designs ───────────────────────────────────────────────────────────
 
 class BiasChecklistRequest(BaseModel):

@@ -14,6 +14,7 @@ suppressPackageStartupMessages({
   library(WebPower)
   library(TOSTER)
   library(exact2x2)
+  library(pROC)
   library(jsonlite)
 })
 
@@ -25,6 +26,7 @@ out_path <- if (length(args) >= 1) args[[1]] else {
 wp_version <- as.character(packageVersion("WebPower"))
 toster_version <- as.character(packageVersion("TOSTER"))
 exact2x2_version <- as.character(packageVersion("exact2x2"))
+proc_version <- as.character(packageVersion("pROC"))
 r_version <- paste(R.version$major, R.version$minor, sep = ".")
 
 ceil <- function(x) as.integer(ceiling(x - 1e-12))
@@ -96,6 +98,11 @@ fisher_fit <- suppressWarnings(exact2x2::ss2x2(
   p0 = 0.5, p1 = 0.3, power = 0.8, sig.level = 0.05,
   alternative = "two.sided"))
 fisher_ref <- fisher_fit$n0 + fisher_fit$n1
+
+# pROC's Obuchowski one-ROC-curve power calculation (kappa = controls/cases).
+roc_fit <- pROC::power.roc.test(
+  auc = 0.75, power = 0.8, kappa = 1, sig.level = 0.05)
+roc_ref <- roc_fit$ncases + roc_fit$ncontrols
 
 # Two-way ANOVA focus A: rows=3, cols=2, f_a=.25, df1=2, df2=N-6.
 twoway_ref <- solve_ncp_f_n(
@@ -256,6 +263,13 @@ cases <- list(
     n_total = fisher_ref, reference = fisher_ref,
     source = sprintf("exact2x2 %s::ss2x2(p0=.5, p1=.3, power=.8); n0=%d n1=%d",
                      exact2x2_version, fisher_fit$n0, fisher_fit$n1)
+  ),
+  list(
+    id = "roc_auc", mode = "A Priori",
+    params = list(auc = 0.75, null_auc = 0.5, ratio = 1,
+                  alpha = 0.05, power = 0.8),
+    n_total = round_up_two_arms(roc_ref), reference = roc_ref,
+    source = sprintf("pROC %s::power.roc.test(auc=.75, power=.8, kappa=1); Obuchowski variance", proc_version)
   )
 )
 

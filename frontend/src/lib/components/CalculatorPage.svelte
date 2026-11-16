@@ -1,7 +1,13 @@
 <script lang="ts">
   import { onDestroy, onMount } from "svelte";
-  import { getCalculatorSpec, calculate, convertEffectSize } from "../api";
-  import type { Result, Block, RunEntry } from "../types";
+  import {
+    getCalculatorSpec,
+    calculate,
+    convertEffectSize,
+    getVariables,
+    observedEffect,
+  } from "../api";
+  import type { Result, Block, RunEntry, VariableInfo } from "../types";
   import { activeDatasetId, currentPage, runs } from "../stores";
   import { addResultTablesToReport } from "../tableUtils";
   import FigureBlock from "./FigureBlock.svelte";
@@ -41,6 +47,13 @@
   let scenarios = $state<SavedScenario[]>([]);
   let compareId = $state<string | null>(null);
   let scenarioMessage = $state("");
+
+  let observedOpen = $state(false);
+  let observedVars = $state<VariableInfo[]>([]);
+  let observedDv = $state("");
+  let observedGroup = $state("");
+  let observedBusy = $state(false);
+  let observedError = $state("");
 
   const ADJUST_IDS = [
     "dropout_rate",
@@ -779,6 +792,59 @@
     return found.slice(0, 8);
   });
 
+  const observedNumericVars = $derived(
+    observedVars.filter((v) => v.measure === "scale"),
+  );
+  const observedGroupVars = $derived(
+    observedVars.filter((v) => v.measure !== "scale"),
+  );
+
+  async function openObservedForm() {
+    observedError = "";
+    if (!$activeDatasetId) {
+      scenarioMessage = "Select a dataset on the Data page first.";
+      return;
+    }
+    try {
+      observedVars = await getVariables($activeDatasetId);
+      observedDv =
+        observedVars.find((v) => v.measure === "scale")?.name ?? "";
+      observedGroup =
+        observedVars.find((v) => v.measure !== "scale")?.name ?? "";
+      observedOpen = true;
+    } catch (e) {
+      observedError = String(e);
+    }
+  }
+
+  async function computeObserved() {
+    if (!$activeDatasetId || !observedDv || !observedGroup) return;
+    observedBusy = true;
+    observedError = "";
+    try {
+      const effect = await observedEffect({
+        dataset_id: $activeDatasetId,
+        dv: observedDv,
+        group: observedGroup,
+        alpha: 0.05,
+      });
+      applyObserved({
+        value: effect.value,
+        scale: "d",
+        label: `Cohen's d (${effect.group1} vs ${effect.group2})`,
+      });
+      scenarioMessage =
+        `Observed ${effect.label} = ${effect.value.toFixed(3)} ` +
+        `(95% CI ${effect.ci_low.toFixed(3)} to ${effect.ci_high.toFixed(3)}; ` +
+        `n = ${effect.n1} vs ${effect.n2}).`;
+      observedOpen = false;
+    } catch (e) {
+      observedError = String(e);
+    } finally {
+      observedBusy = false;
+    }
+  }
+
   function applyObserved(candidate: {
     value: number;
     scale: string;
@@ -823,6 +889,9 @@
     } else if (["anova", "kruskal", "mixed_anova", "polynomial_regression"].includes(selectedType)) {
       if (scale === "f") {
         set("effect_size", Math.abs(v));
+        applied = true;
+      } else if (scale === "d" && selectedType === "anova") {
+        set("effect_size", Math.abs(v) / 2);
         applied = true;
       } else if (scale === "eta2" && v > 0 && v < 1) {
         set("effect_size", Math.sqrt(v / (1 - v)));
@@ -1031,6 +1100,36 @@
             <button class="calc-btn calc-cancel" onclick={cancelRun}>
               Cancel
             </button>
+          {/if}
+
+          <button class="ghost-btn observed-open" onclick={openObservedForm}>
+            Observed effect from dataset…
+          </button>
+          {#if observedOpen}
+            <div class="observed-form">
+              <label for="observed-dv">Outcome</label>
+              <select id="observed-dv" bind:value={observedDv}>
+                {#each observedNumericVars as v (v.name)}
+                  <option value={v.name}>{v.label || v.name}</option>
+                {/each}
+              </select>
+              <label for="observed-group">Group</label>
+              <select id="observed-group" bind:value={observedGroup}>
+                {#each observedGroupVars as v (v.name)}
+                  <option value={v.name}>{v.label || v.name}</option>
+                {/each}
+              </select>
+              <button
+                class="calc-btn"
+                onclick={computeObserved}
+                disabled={observedBusy || !observedDv || !observedGroup}
+              >
+                {observedBusy ? "Computing…" : "Use observed effect"}
+              </button>
+              {#if observedError}
+                <p class="param-error">{observedError}</p>
+              {/if}
+            </div>
           {/if}
 
           {#if observedCandidates.length}
@@ -1605,6 +1704,26 @@
     flex-direction: column;
     gap: 6px;
     margin-top: 8px;
+  }
+
+  .observed-open {
+    display: block;
+    width: 100%;
+    margin-top: 10px;
+  }
+
+  .observed-form {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-top: 8px;
+    padding: 8px 10px;
+    border: 1px solid var(--border-soft);
+    border-radius: var(--radius);
+  }
+
+  .observed-form select {
+    margin-bottom: 4px;
   }
 
   .observed-panel {

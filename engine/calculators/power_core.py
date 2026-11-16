@@ -904,10 +904,12 @@ def kappa_alpha(kappa: float, null_kappa: float, n: float,
 # ── ROC / AUC ────────────────────────────────────────────────────────────
 
 def roc_variance(auc: float, ratio: float) -> float:
-    if ratio <= 0:
+    """Obuchowski variance of the AUC (pROC's var_theta_obuchowski)."""
+    if ratio <= 0 or not (0.5 <= auc < 1):
         return 0.0
-    return (auc * (1.0 - auc)
-            + (ratio - 1.0) * (auc / (2.0 - auc) - auc * auc) / (1.0 + ratio))
+    a = norm.ppf(auc) * sqrt(2.0)
+    return float(0.0099 * exp(-a * a / 2.0)
+                 * ((5.0 * a * a + 8.0) + (a * a + 8.0) / ratio))
 
 
 def roc_power(auc: float, null_auc: float, ratio: float, n_total: float,
@@ -917,16 +919,22 @@ def roc_power(auc: float, null_auc: float, ratio: float, n_total: float,
     n_cases = n_total / (1.0 + ratio)
     if v <= 0 or delta <= 0 or n_cases <= 0:
         return 0.0
-    return float(norm.cdf(delta * sqrt(n_cases / v) - norm.ppf(1 - alpha / 2.0)))
+    z_alpha = norm.ppf(1.0 - alpha / 2.0)
+    v0 = 0.0792 * (1.0 + 1.0 / ratio)
+    z_beta = (delta * sqrt(n_cases) - z_alpha * sqrt(v0)) / sqrt(v)
+    return float(norm.cdf(z_beta))
 
 
 def roc_n_for_power(auc: float, null_auc: float, ratio: float, alpha: float,
                     power: float) -> float | None:
     v = roc_variance(auc, ratio)
     delta = auc - null_auc
-    if v <= 0 or delta <= 0:
+    if v <= 0 or delta <= 0 or ratio <= 0:
         return None
-    n_cases = ((norm.ppf(1 - alpha / 2.0) + norm.ppf(power)) ** 2) * v / (delta ** 2)
+    z_alpha = norm.ppf(1.0 - alpha / 2.0)
+    z_beta = norm.ppf(power)
+    v0 = 0.0792 * (1.0 + 1.0 / ratio)
+    n_cases = ((z_alpha * sqrt(v0) + z_beta * sqrt(v)) ** 2) / (delta ** 2)
     return n_cases * (1.0 + ratio)
 
 

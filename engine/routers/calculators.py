@@ -2,10 +2,15 @@
 
 import math
 
-from fastapi import APIRouter
+import numpy as np
+import pandas as pd
+from fastapi import APIRouter, Depends, HTTPException
+from scipy.stats import norm
 
 from calculators import calculate, get_spec, list_calculators
-from schemas import CalculatorRequest, EffectSizeConvertRequest
+from datasets import DatasetManager
+from routers.deps import get_datasets
+from schemas import CalculatorRequest, EffectSizeConvertRequest, ObservedEffectRequest
 
 router = APIRouter()
 
@@ -130,3 +135,69 @@ def effect_size_convert(body: EffectSizeConvertRequest):
             return {"error": f"Unknown conversion: {conversion}"}
     except Exception as e:
         return {"error": str(e)}
+
+
+@router.post("/api/calculators/observed-effect")
+def observed_effect(
+    body: ObservedEffectRequest,
+    datasets: DatasetManager = Depends(get_datasets),
+):
+    """Typed two-group standardized effect and CI from the active dataset.
+
+    This is intentionally a small, explicit analysis endpoint rather than a
+    table-label scraper: the caller names the outcome and grouping variables,
+    and receives a numeric effect with its scale and confidence interval.
+    """
+    if not body.dataset_id or not body.dv or not body.group:
+        raise HTTPException(
+            status_code=400,
+            detail="dataset_id, dv, and group are required.",
+        )
+    frame = datasets.get_df(body.dataset_id, [body.dv, body.group])
+    if body.dv not in frame.columns or body.group not in frame.columns:
+        raise HTTPException(status_code=400, detail="Selected variables are not in the dataset.")
+    sub = frame[[body.dv, body.group]].dropna()
+    if sub.empty:
+        raise HTTPException(status_code=400, detail="No complete cases for the selected variables.")
+    sub = sub.copy()
+    sub[body.dv] = pd.to_numeric(sub[body.dv], errors="coerce")
+    sub = sub.dropna(subset=[body.dv])
+    levels = [x for x in sub[body.group].unique().tolist()]
+    g1 = body.group1 if body.group1 in levels else None
+    g2 = body.group2 if body.group2 in levels else None
+    if g1 is None or g2 is None:
+        if len(levels) != 2:
+            raise HTTPException(
+                status_code=400,
+                detail="Select exactly two groups for the observed effect.",
+            )
+        g1, g2 = levels[0], levels[1]
+    a = sub.loc[sub[body.group] == g1, body.dv].to_numpy(dtype=float)
+    b = sub.loc[sub[body.group] == g2, body.dv].to_numpy(dtype=float)
+    n1, n2 = len(a), len(b)
+    if n1 < 2 or n2 < 2:
+        raise HTTPException(
+            status_code=400,
+            detail="Each group needs at least two complete observations.",
+        )
+    var1, var2 = np.var(a, ddof=1), np.var(b, ddof=1)
+    pooled = math.sqrt(((n1 - 1) * var1 + (n2 - 1) * var2) / (n1 + n2 - 2))
+    if not np.isfinite(pooled) or pooled <= 0:
+        raise HTTPException(status_code=400, detail="The pooled SD is zero or not finite.")
+    d = float((np.mean(a) - np.mean(b)) / pooled)
+    se_d = math.sqrt((n1 + n2) / (n1 * n2) + d * d / (2 * (n1 + n2)))
+    z = float(norm.ppf(1 - body.alpha / 2))
+    df_n = n1 + n2 - 2
+    hedges_g = d * (1 - 3 / (4 * df_n - 1)) if df_n > 1 else d
+    return {
+        "scale": "d",
+        "label": "Cohen's d",
+        "value": d,
+        "ci_low": d - z * se_d,
+        "ci_high": d + z * se_d,
+        "hedges_g": float(hedges_g),
+        "n1": n1,
+        "n2": n2,
+        "group1": str(g1),
+        "group2": str(g2),
+    }

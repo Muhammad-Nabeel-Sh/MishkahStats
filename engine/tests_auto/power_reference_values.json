@@ -294,6 +294,20 @@
       "n_total": 204,
       "reference": 204,
       "source": "exact2x2 1.7.0::ss2x2(p0=.5, p1=.3, power=.8); n0=102 n1=102"
+    },
+    {
+      "id": "roc_auc",
+      "mode": "A Priori",
+      "params": {
+        "auc": 0.75,
+        "null_auc": 0.5,
+        "ratio": 1,
+        "alpha": 0.05,
+        "power": 0.8
+      },
+      "n_total": 38,
+      "reference": 37.953754,
+      "source": "pROC 1.19.1::power.roc.test(auc=.75, power=.8, kappa=1); Obuchowski variance"
     }
   ]
 }
