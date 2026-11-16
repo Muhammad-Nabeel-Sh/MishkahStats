@@ -596,11 +596,13 @@ export function getCalculators(): Promise<any[]> {
 export async function calculate(
   calculatorId: string,
   params: Record<string, unknown>,
+  signal?: AbortSignal,
 ): Promise<Result> {
   const res = await engineFetch(`${engineBase()}/api/calculators/${calculatorId}/calculate`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(params),
+    signal,
   });
   if (!res.ok) throw new Error(`calculate failed (${res.status}): ${await errDetail(res)}`);
   return res.json();

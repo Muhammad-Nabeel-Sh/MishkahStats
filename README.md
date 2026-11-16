@@ -68,7 +68,8 @@ Navigation mirrors the app sidebar.
 
 ### Calculators
 
-- **Power & Sample Size** — 34 calculators with power curves.
+- **Power & Sample Size** — 34 calculators, with power curves and per-calculator
+  Validated / Approximate status badges.
 - **Distributions** — 26 interactive distributions, CLT simulator, overlays,
   random/patterned data, distribution fitting.
 - **Meta-Analysis** — R-backed evidence synthesis (`metafor`/`meta`/`netmeta`/

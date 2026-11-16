@@ -1,5 +1,11 @@
 # Power Analysis Module Audit
 
+> **Superseded — 16 November 2026.** This document is retained for history. It
+> predates the shared-kernel rewrite, the exact TOST/two-proportion options, the
+> full mode support, and the per-calculator validation badges. See
+> [docs/POWER_CALCULATOR_AUDIT.md](../../docs/POWER_CALCULATOR_AUDIT.md) for the
+> current audit and upgrade status.
+
 **File:** `engine/calculators/power.py` (~4300 lines, 29 test types)
 **Date:** 2026-08-29 (updated)
 **Auditor:** opencode

@@ -70,8 +70,8 @@ def effect_size_convert(body: EffectSizeConvertRequest):
         elif conversion == "prop_to_d":
             p1, p2 = params["p1"], params["p2"]
             from statsmodels.stats.proportion import proportion_effectsize
-            d = abs(proportion_effectsize(p2, p1))
-            return {"result": round(d, 4), "label": "d"}
+            h = abs(proportion_effectsize(p2, p1))
+            return {"result": round(h, 4), "label": "h"}
         else:
             return {"error": f"Unknown conversion: {conversion}"}
     except Exception as e:

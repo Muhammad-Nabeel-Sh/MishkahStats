@@ -12,6 +12,7 @@
 | [MISSING_TESTS.md](MISSING_TESTS.md) | Auto-generated coverage status and the remaining backlog |
 | [VALIDATION.md](VALIDATION.md) | Generated accuracy dossier: NIST StRD certified values vs the app's analyses |
 | [CRITICAL_REVIEW.md](CRITICAL_REVIEW.md) | Critical code-level review vs SPSS/Minitab/jamovi/JASP and the phased roadmap to research-grade |
+| [POWER_CALCULATOR_AUDIT.md](POWER_CALCULATOR_AUDIT.md) | Complete audit of the 34 power/sample-size calculators, defect register, reference values and upgrade plan |
 
 The root [README](../README.md) is the project overview and quick start.
 

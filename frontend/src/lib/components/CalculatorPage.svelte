@@ -14,6 +14,8 @@
   let selectedMode = $state("A Priori");
   let values = $state<Record<string, any>>({});
   let result = $state<Result | null>(null);
+  let runSeq = 0;
+  let activeController: AbortController | null = null;
 
   let convType = $state("d_to_r");
   let convParams = $state<Record<string, number>>({});
@@ -25,6 +27,7 @@
     "dropout_rate",
     "mc_method",
     "num_tests",
+    "cost_ratio",
     "cost_per_participant",
     "recruitment_rate",
   ];
@@ -54,7 +57,7 @@
     },
     {
       id: "prop_to_d",
-      label: "Proportions → Cohen's d",
+      label: "Proportions → Cohen's h",
       fields: [
         ["p1", "p₁"],
         ["p2", "p₂"],
@@ -77,6 +80,14 @@
   });
 
   const typeDef = $derived(spec?.types?.[selectedType] ?? null);
+
+  const availableModes = $derived(() => {
+    if (!typeDef) return [];
+    const allowed = typeDef.modes ?? Object.keys(spec?.modes ?? {});
+    return Object.entries(spec?.modes ?? {}).filter(([mid]) =>
+      allowed.includes(mid),
+    );
+  });
 
   const visibleParams = $derived(() => {
     if (!typeDef) return [];
@@ -105,9 +116,10 @@
   });
 
   function initValues() {
-    if (!typeDef) return;
+    const def = spec?.types?.[selectedType];
+    if (!def) return;
     const newVals: Record<string, any> = {};
-    for (const p of typeDef.params) {
+    for (const p of def.params) {
       newVals[p.name] = values[p.name] ?? p.default;
     }
     newVals["type"] = selectedType;
@@ -115,13 +127,26 @@
     values = newVals;
   }
 
+  function stopActiveRun() {
+    runSeq++;
+    activeController?.abort();
+    activeController = null;
+    loading = false;
+  }
+
   function selectType(tid: string) {
+    stopActiveRun();
     selectedType = tid;
     result = null;
+    const modes: string[] = spec?.types?.[tid]?.modes ?? [];
+    if (modes.length && !modes.includes(selectedMode)) {
+      selectedMode = modes[0];
+    }
     initValues();
   }
 
   function selectMode(mode: string) {
+    stopActiveRun();
     selectedMode = mode;
     values["mode"] = mode;
     result = null;
@@ -129,18 +154,41 @@
 
   async function run() {
     if (!selectedType) return;
+    for (const p of visibleParams()) {
+      if (p.kind !== "number") continue;
+      const v = values[p.name];
+      if (v === "" || v === null || v === undefined || Number.isNaN(Number(v))) {
+        error = `Enter a numeric value for "${p.label}".`;
+        return;
+      }
+    }
+    activeController?.abort();
+    const controller = new AbortController();
+    activeController = controller;
+    const seq = ++runSeq;
     loading = true;
     error = "";
     try {
       values["type"] = selectedType;
       values["mode"] = selectedMode;
       applyAdjustToRun();
-      result = await calculate("power", values);
+      const next = await calculate("power", values, controller.signal);
+      if (seq !== runSeq) return; // a newer request superseded this one
+      result = next;
     } catch (e) {
-      error = String(e);
+      if ((e as Error)?.name === "AbortError") return;
+      if (seq === runSeq) error = String(e);
     } finally {
-      loading = false;
+      if (seq === runSeq) {
+        loading = false;
+        activeController = null;
+      }
     }
+  }
+
+  function cancelRun() {
+    stopActiveRun();
+    error = "";
   }
 
   function renderValue(v: any): string {
@@ -194,7 +242,10 @@
       (p: any) =>
         ADJUST_IDS.includes(p.name) &&
         !["alpha", "power", "alternative"].includes(p.name) &&
-        !(p.name === "dropout_rate" && typeNames.has("dropout_rate")),
+        !(p.name === "dropout_rate" && typeNames.has("dropout_rate")) &&
+        !(p.name === "cost_ratio" && selectedMode !== "Compromise") &&
+        !(["mc_method", "num_tests"].includes(p.name) &&
+          ["precision", "pilot", "simulation"].includes(selectedType)),
     );
   });
 
@@ -295,7 +346,7 @@
     eta2_to_f: "f",
     r2_to_f2: "f\u00b2",
     means_to_d: "d",
-    prop_to_d: "d",
+    prop_to_d: "h",
   };
 
   const applyIsAvailable = $derived.by(() => {
@@ -369,9 +420,15 @@
 <h2>Power & Sample Size Calculator</h2>
 <p class="hint">
   Compute a priori, post-hoc, sensitivity, criterion, and compromise power
-  analyses for 28 statistical tests. Includes power curves, distribution plots,
-  and sensitivity tables.
+  analyses for 34 statistical tests. Includes power curves, distribution
+  plots, exact options, and sensitivity tables.
 </p>
+
+<div class="verification-banner">
+  <strong>Verify independently.</strong> Sample sizes and power values must be
+  checked against a trusted reference before use in a protocol, grant, or
+  clinical decision. Approximate calculators are labelled in their results.
+</div>
 
 {#if error}
   <div class="sec sec-error">{error}</div>
@@ -390,7 +447,16 @@
             class:active={selectedType === tid}
             onclick={() => selectType(tid)}
           >
-            {(tdef as any).label}
+            <span>{(tdef as any).label}</span>
+            {#if (tdef as any).validation !== "validated"}
+              <span class="validation-badge {(tdef as any).validation}">
+                {(tdef as any).validation === "approximate"
+                  ? "Approx."
+                  : (tdef as any).validation === "mixed"
+                    ? "Exact option"
+                    : "Heuristic"}
+              </span>
+            {/if}
           </button>
         {/each}
       </div>
@@ -399,7 +465,20 @@
     <div class="right-split">
       <div class="card form-panel">
         {#if typeDef}
-          <h3>{typeDef.label}</h3>
+          <h3>
+            {typeDef.label}
+            {#if (typeDef as any).validation}
+              <span class="validation-badge {(typeDef as any).validation}">
+                {(typeDef as any).validation === "validated"
+                  ? "Validated"
+                  : (typeDef as any).validation === "approximate"
+                    ? "Approximate"
+                    : (typeDef as any).validation === "mixed"
+                      ? "Exact option available"
+                      : "Heuristic"}
+              </span>
+            {/if}
+          </h3>
 
           <label for="calc-mode">Analysis Mode</label>
           <select
@@ -407,7 +486,7 @@
             onchange={(e) => selectMode((e.target as HTMLSelectElement).value)}
             value={selectedMode}
           >
-            {#each Object.entries(spec.modes) as [mid, mlabel] (mid)}
+            {#each availableModes() as [mid, mlabel] (mid)}
               <option value={mid}>{mlabel}</option>
             {/each}
           </select>
@@ -437,7 +516,7 @@
                   min={p.min}
                   max={p.max}
                   step={p.step}
-                  oninput={autoRun}
+                  onchange={autoRun}
                 />
                 <span class="slider-val"
                   >{values[p.name]?.toFixed?.(3) ?? values[p.name]}</span
@@ -462,6 +541,11 @@
           <button class="calc-btn" onclick={run} disabled={loading}>
             {loading ? "Computing…" : "Calculate"}
           </button>
+          {#if loading}
+            <button class="calc-btn calc-cancel" onclick={cancelRun}>
+              Cancel
+            </button>
+          {/if}
         {/if}
       </div>
 
@@ -569,6 +653,9 @@
               </div>
             {:else if block.type === "table"}
               <div class="table-wrap">
+                {#if block.title}
+                  <h4 class="table-title">{block.title}</h4>
+                {/if}
                 <table>
                   <thead>
                     <tr>
@@ -640,6 +727,25 @@
     border-top: 1px solid var(--border-soft);
   }
 
+  .verification-banner {
+    margin-top: 12px;
+    padding: 10px 14px;
+    border: 1px solid rgba(255, 180, 50, 0.45);
+    border-radius: var(--radius);
+    background: rgba(255, 180, 50, 0.10);
+    color: var(--text);
+    font-size: 13px;
+    line-height: 1.5;
+  }
+
+  .table-title {
+    margin: 0 0 6px;
+    font-size: 13px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+
   .result-split {
     display: grid;
     grid-template-columns: 1fr 1fr;
@@ -693,6 +799,10 @@
   .type-btn {
     background: transparent;
     text-align: left;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
     border-radius: var(--radius);
     padding: 7px 10px;
     color: var(--muted);
@@ -707,6 +817,42 @@
 
   .type-btn:hover {
     background: rgba(255, 255, 255, 0.05);
+  }
+
+  .validation-badge {
+    display: inline-block;
+    margin-left: 8px;
+    padding: 1px 6px;
+    border-radius: 999px;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+    vertical-align: middle;
+    white-space: nowrap;
+  }
+
+  .validation-badge.validated {
+    color: #7ee2a8;
+    border: 1px solid rgba(80, 200, 120, 0.4);
+    background: rgba(80, 200, 120, 0.1);
+  }
+
+  .validation-badge.approximate {
+    color: #ffd27a;
+    border: 1px solid rgba(255, 180, 50, 0.4);
+    background: rgba(255, 180, 50, 0.1);
+  }
+
+  .validation-badge.mixed {
+    color: #c7b3ff;
+    border: 1px solid rgba(160, 120, 255, 0.4);
+    background: rgba(160, 120, 255, 0.1);
+  }
+
+  .validation-badge.heuristic {
+    color: #9cc7ff;
+    border: 1px solid rgba(100, 160, 255, 0.4);
+    background: rgba(100, 160, 255, 0.1);
   }
 
   .form-panel {
@@ -741,6 +887,12 @@
   .calc-btn {
     margin-top: 16px;
     width: 100%;
+  }
+
+  .calc-cancel {
+    margin-top: 6px;
+    border-color: rgba(255, 120, 120, 0.5);
+    color: #ffb4b4;
   }
 
   .slider-row {
