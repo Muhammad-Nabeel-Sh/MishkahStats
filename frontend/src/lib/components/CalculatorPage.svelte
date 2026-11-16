@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onDestroy, onMount } from "svelte";
   import { getCalculatorSpec, calculate, convertEffectSize } from "../api";
   import type { Result, Block } from "../types";
   import FigureBlock from "./FigureBlock.svelte";
@@ -8,6 +8,7 @@
 
   let spec = $state<any>(null);
   let error = $state("");
+  let fieldErrors = $state<Record<string, string>>({});
   let loading = $state(false);
 
   let selectedType = $state("");
@@ -16,6 +17,7 @@
   let result = $state<Result | null>(null);
   let runSeq = 0;
   let activeController: AbortController | null = null;
+  let autoTimer: ReturnType<typeof setTimeout> | null = null;
 
   let convType = $state("d_to_r");
   let convParams = $state<Record<string, number>>({});
@@ -89,11 +91,23 @@
     );
   });
 
+  const modeSolveFor = $derived.by(() => {
+    let solved = typeDef?.solve_for?.[selectedMode] ?? "n_total";
+    if (selectedType === "twoway_anova" && selectedMode === "Sensitivity") {
+      solved =
+        values.focus === "B"
+          ? "f_b"
+          : values.focus === "AB"
+            ? "f_ab"
+            : "f_a";
+    }
+    return solved;
+  });
+
   const visibleParams = $derived(() => {
     if (!typeDef) return [];
-    const solveFor = typeDef.solve_for?.[selectedMode] ?? "n_total";
     return typeDef.params.filter((p: any) => {
-      if (p.name === solveFor || p.name === "mode" || p.name === "type")
+      if (p.name === modeSolveFor || p.name === "mode" || p.name === "type")
         return false;
       if (p.when) {
         for (const [dep, want] of Object.entries(p.when)) {
@@ -104,10 +118,6 @@
       return true;
     });
   });
-
-  const modeSolveFor = $derived(
-    typeDef?.solve_for?.[selectedMode] ?? "n_total",
-  );
 
   const solvedLabel = $derived(() => {
     if (!typeDef) return "";
@@ -127,12 +137,22 @@
     values = newVals;
   }
 
+  function clearAutoTimer() {
+    if (autoTimer !== null) {
+      clearTimeout(autoTimer);
+      autoTimer = null;
+    }
+  }
+
   function stopActiveRun() {
+    clearAutoTimer();
     runSeq++;
     activeController?.abort();
     activeController = null;
     loading = false;
   }
+
+  onDestroy(clearAutoTimer);
 
   function selectType(tid: string) {
     stopActiveRun();
@@ -152,15 +172,76 @@
     result = null;
   }
 
-  async function run() {
-    if (!selectedType) return;
+  function clearFieldError(name: string) {
+    if (!(name in fieldErrors)) return;
+    const next = { ...fieldErrors };
+    delete next[name];
+    fieldErrors = next;
+  }
+
+  function validateForm(): boolean {
+    const next: Record<string, string> = {};
+    const shown = new Set(visibleParams().map((p: any) => p.name));
+    const num = (name: string) => {
+      const value = values[name];
+      return value === "" || value === null || value === undefined
+        ? Number.NaN
+        : Number(value);
+    };
+    const add = (name: string, message: string) => {
+      if (shown.has(name)) next[name] = message;
+    };
+
     for (const p of visibleParams()) {
       if (p.kind !== "number") continue;
-      const v = values[p.name];
-      if (v === "" || v === null || v === undefined || Number.isNaN(Number(v))) {
-        error = `Enter a numeric value for "${p.label}".`;
-        return;
+      const value = num(p.name);
+      if (!Number.isFinite(value)) {
+        next[p.name] = "Enter a number.";
+      } else if (p.min !== undefined && value < p.min) {
+        next[p.name] = `Must be at least ${p.min}.`;
+      } else if (p.max !== undefined && value > p.max) {
+        next[p.name] = `Must be at most ${p.max}.`;
       }
+    }
+
+    if (values.prop_null !== undefined && values.prop_alt !== undefined &&
+        num("prop_null") === num("prop_alt")) {
+      add("prop_alt", "Alternative proportion must differ from the null proportion.");
+    }
+    if (values.prop1 !== undefined && values.prop2 !== undefined &&
+        num("prop1") === num("prop2")) {
+      add("prop2", "The two proportions must differ.");
+    }
+    if (values.p1 !== undefined && values.p2 !== undefined &&
+        num("p1") === num("p2")) {
+      add("p2", "The two proportions must differ.");
+    }
+    if (values.p0 !== undefined && values.p1 !== undefined &&
+        num("p0") === num("p1")) {
+      add("p1", "Alternative proportion must differ from the null proportion.");
+    }
+    if (values.kappa !== undefined && values.null_kappa !== undefined &&
+        num("kappa") <= num("null_kappa")) {
+      add("kappa", "Expected kappa must exceed the null kappa.");
+    }
+    if (values.auc !== undefined && values.null_auc !== undefined &&
+        num("auc") <= num("null_auc")) {
+      add("auc", "Expected AUC must exceed the null AUC.");
+    }
+    if (values.margin !== undefined && values.expected_diff !== undefined &&
+        num("margin") <= Math.abs(num("expected_diff"))) {
+      add("margin", "The equivalence margin must exceed the expected difference.");
+    }
+
+    fieldErrors = next;
+    return Object.keys(next).length === 0;
+  }
+
+  async function run() {
+    if (!selectedType) return;
+    if (!validateForm()) {
+      error = "Fix the highlighted fields before calculating.";
+      return;
     }
     activeController?.abort();
     const controller = new AbortController();
@@ -201,7 +282,12 @@
   }
 
   function autoRun() {
-    if (selectedType) run();
+    if (!selectedType) return;
+    clearAutoTimer();
+    autoTimer = setTimeout(() => {
+      autoTimer = null;
+      run();
+    }, 350);
   }
 
   function selectConv(id: string) {
@@ -372,6 +458,62 @@
 
   const allBlocks = $derived((result?.blocks ?? []) as any[]);
 
+  let copied = $state(false);
+
+  const protocolText = $derived.by(() => {
+    const block = allBlocks.find(
+      (b: any) =>
+        b.type === "text" &&
+        String(b.content ?? "").includes("**Sample Size Justification**"),
+    );
+    return block ? String(block.content ?? "") : "";
+  });
+
+  async function copyProtocol() {
+    if (!protocolText) return;
+    try {
+      await navigator.clipboard.writeText(protocolText);
+      copied = true;
+      setTimeout(() => (copied = false), 1600);
+    } catch {
+      copied = false;
+    }
+  }
+
+  function exportSummaryCsv() {
+    const tableBlock =
+      allBlocks.find(
+        (b: any) => b.type === "table" && b.title === "Summary",
+      ) ?? allBlocks.find((b: any) => b.type === "table");
+    if (!tableBlock) return;
+    const escape = (value: unknown) =>
+      `"${String(value ?? "").replaceAll('"', '""')}"`;
+    const lines = [
+      tableBlock.columns.map((c: any) => escape(c.name)).join(","),
+      ...tableBlock.data.map((row: any[]) => row.map(escape).join(",")),
+    ];
+    const blob = new Blob([lines.join("\r\n")], {
+      type: "text/csv;charset=utf-8",
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `power-${selectedType}-${selectedMode.replaceAll(" ", "-")}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+  }
+
+  const resultSummary = $derived.by(() => {
+    const meta = (result as any)?.meta;
+    if (!meta) return null;
+    return {
+      n: meta.sample?.n_total,
+      power: meta.achieved_power,
+      alpha: meta.alpha,
+      status: meta.status,
+    };
+  });
+
   const resultFormula = $derived(
     allBlocks.filter(
       (b: any) =>
@@ -431,7 +573,7 @@
 </div>
 
 {#if error}
-  <div class="sec sec-error">{error}</div>
+  <div class="sec sec-error" role="alert">{error}</div>
 {/if}
 
 {#if !spec}
@@ -516,6 +658,8 @@
                   min={p.min}
                   max={p.max}
                   step={p.step}
+                  aria-invalid={fieldErrors[p.name] ? "true" : undefined}
+                  oninput={() => clearFieldError(p.name)}
                   onchange={autoRun}
                 />
                 <span class="slider-val"
@@ -530,11 +674,16 @@
                 min={p.min}
                 max={p.max}
                 step={p.step}
+                aria-invalid={fieldErrors[p.name] ? "true" : undefined}
+                oninput={() => clearFieldError(p.name)}
                 onchange={autoRun}
               />
             {/if}
             {#if p.help}
               <p class="param-help"><RichText text={p.help} /></p>
+            {/if}
+            {#if fieldErrors[p.name]}
+              <p class="param-error">{fieldErrors[p.name]}</p>
             {/if}
           {/each}
 
@@ -639,8 +788,35 @@
   </div>
 
   {#if result}
-    <div class="result-panel">
+    <div class="result-panel" aria-live="polite" aria-busy={loading}>
       <h3>Results</h3>
+      {#if resultSummary}
+        <div class="sticky-summary">
+          <strong>{typeDef?.label ?? "Power result"}</strong>
+          {#if resultSummary.n !== null && resultSummary.n !== undefined}
+            <span>N = {renderValue(resultSummary.n)}</span>
+          {/if}
+          {#if resultSummary.power !== null && resultSummary.power !== undefined}
+            <span>Power = {(resultSummary.power * 100).toFixed(1)}%</span>
+          {/if}
+          {#if resultSummary.alpha !== null && resultSummary.alpha !== undefined}
+            <span>α = {renderValue(resultSummary.alpha)}</span>
+          {/if}
+          {#if resultSummary.status && resultSummary.status !== "ok"}
+            <span class="summary-status">{resultSummary.status}</span>
+          {/if}
+          <div class="result-actions">
+            {#if protocolText}
+              <button class="ghost-btn" onclick={copyProtocol}>
+                {copied ? "Copied" : "Copy protocol"}
+              </button>
+            {/if}
+            <button class="ghost-btn" onclick={exportSummaryCsv}>
+              Export summary CSV
+            </button>
+          </div>
+        </div>
+      {/if}
       {#each resultFormula as block (block)}
         <div class="formula-hero"><RichText text={block.content} /></div>
       {/each}
@@ -940,6 +1116,53 @@
     margin: 0 0 12px;
   }
 
+  .sticky-summary {
+    position: sticky;
+    top: 8px;
+    z-index: 20;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px 16px;
+    margin: 0 0 14px;
+    padding: 9px 14px;
+    border: 1px solid rgba(0, 191, 255, 0.35);
+    border-radius: var(--radius);
+    background: rgba(12, 20, 32, 0.94);
+    backdrop-filter: blur(8px);
+    font-size: 12.5px;
+  }
+
+  .sticky-summary strong {
+    color: var(--text);
+  }
+
+  .summary-status {
+    color: #ffd27a;
+    text-transform: capitalize;
+  }
+
+  .result-actions {
+    display: flex;
+    gap: 6px;
+    margin-left: auto;
+  }
+
+  .ghost-btn {
+    padding: 3px 8px;
+    border: 1px solid var(--border-soft);
+    border-radius: 6px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 11px;
+    cursor: pointer;
+  }
+
+  .ghost-btn:hover {
+    color: var(--text);
+    border-color: var(--accent);
+  }
+
   .table-wrap {
     overflow-x: auto;
     margin-bottom: 16px;
@@ -995,6 +1218,17 @@
     line-height: 1.4;
     color: var(--muted);
     font-style: italic;
+  }
+
+  .param-error {
+    margin: 3px 0 0;
+    font-size: 11.5px;
+    line-height: 1.4;
+    color: #ffb4b4;
+  }
+
+  input[aria-invalid="true"] {
+    border-color: rgba(255, 100, 100, 0.75);
   }
 
   .apply-btn {

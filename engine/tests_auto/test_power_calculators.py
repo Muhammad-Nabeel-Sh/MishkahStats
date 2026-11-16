@@ -660,6 +660,27 @@ def test_exact_fisher_auxiliary_sections_use_exact_enumeration():
     assert "Exact enumeration" in curve["plotly"]["layout"]["title"]["text"]
 
 
+def test_sensitivity_hides_the_test_specific_solved_parameter():
+    cases = {
+        "one_mean": "effect_size",
+        "one_prop": "prop_alt",
+        "two_prop": "prop2",
+        "logrank": "hr",
+        "cox": "hr",
+        "equiv": "margin",
+        "roc_auc": "auc",
+        "kappa": "kappa",
+        "friedman": "w",
+        "fisher": "p2",
+        "manova": "f2",
+        "binomial": "p1",
+        "parametric_survival": "hazard_ratio",
+        "precision": "half_width",
+    }
+    for tid, solved in cases.items():
+        assert SPEC["types"][tid]["solve_for"]["Sensitivity"] == solved, tid
+
+
 def test_validation_status_is_explicit_per_calculator():
     assert SPEC["types"]["one_mean"]["validation"] == "validated"
     assert SPEC["types"]["rm_anova"]["validation"] == "approximate"

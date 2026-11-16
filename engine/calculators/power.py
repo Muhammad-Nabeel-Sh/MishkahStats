@@ -624,13 +624,37 @@ _N_HELP = "The total number of participants (all groups combined) available for 
 _ALT_HELP = "Two-sided tests the possibility of an effect in either direction; one-sided tests only one direction."
 
 
-def _solve_for(mode):
-    """Map mode -> which param name is the solved output."""
-    return {
-        "A Priori": "n_total", "Post Hoc": "power",
-        "Sensitivity": "effect_size", "Criterion": "alpha",
-        "Compromise": "alpha",
-    }.get(mode)
+_SENSITIVITY_SOLVED = {
+    "one_prop": "prop_alt",
+    "two_prop": "prop2",
+    "logrank": "hr",
+    "cox": "hr",
+    "equiv": "margin",
+    "roc_auc": "auc",
+    "kappa": "kappa",
+    "friedman": "w",
+    "fisher": "p2",
+    "manova": "f2",
+    "binomial": "p1",
+    "parametric_survival": "hazard_ratio",
+    "precision": "half_width",
+    # Two-way ANOVA solves the f for the selected focus; the UI refines this
+    # from the focus selector.  A is the spec default.
+    "twoway_anova": "f_a",
+}
+
+
+def _solve_for(type_id, mode):
+    """Map test/mode -> the parameter hidden because it is solved."""
+    if mode == "A Priori":
+        return "n_total"
+    if mode == "Post Hoc":
+        return "power"
+    if mode == "Sensitivity":
+        return _SENSITIVITY_SOLVED.get(type_id, "effect_size")
+    if mode in ("Criterion", "Compromise"):
+        return "alpha"
+    return None
 
 
 # ── 1. One-sample t-test ──────────────────────────────────────────────────
@@ -3440,7 +3464,7 @@ def _build_spec():
             "label": tdef["label"],
             "params": tdef["params"],
             "modes": modes,
-            "solve_for": {m: _solve_for(m) for m in modes},
+            "solve_for": {m: _solve_for(tid, m) for m in modes},
             "validation": validation,
         }
     return {
@@ -3630,7 +3654,7 @@ def _attach_meta_from_summary(res, test_id, mode, params, alpha, target_power):
     if test_id == "two_prop" and params.get("method") == "Exact (Fisher)":
         status = "ok"
     meta = core.PowerResult(
-        test_id=test_id, mode=mode, solved_for=_solve_for(mode) or "",
+        test_id=test_id, mode=mode, solved_for=_solve_for(test_id, mode) or "",
         sample=core.Sample(n_total=n_total, n_pairs=n_pairs, n_events=n_events,
                            n_per_group=n_per_group),
         effect=effect, effect_scale=effect_scale, alpha=float(alpha),
@@ -3660,7 +3684,7 @@ def _attach_meta(res, test_id, mode, *, n_total=None, n_per_group=None,
     meta = core.PowerResult(
         test_id=test_id,
         mode=mode,
-        solved_for=_solve_for(mode) or "",
+        solved_for=_solve_for(test_id, mode) or "",
         sample=sample,
         effect=effect,
         effect_scale=effect_scale,
