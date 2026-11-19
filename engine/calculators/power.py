@@ -2199,66 +2199,73 @@ def _precision(mode, p):
     hw, cl = p["half_width"], p["conf_level"]
     ca = 1 - cl / 100
     ptype = p["param_type"]
+    deff = max(float(p.get("design_effect", 1.0)), 1.0)
+    pop = max(float(p.get("population_size", 0.0)), 0.0)
     if mode == "A Priori":
         if ptype == "Mean":
             sd = p["sd"]
-            n_total = int(np.ceil((norm.ppf(1 - ca / 2) * sd / hw) ** 2))
-            n_total = max(n_total, 3)
-            for _ in range(20):
-                from scipy.stats import t as t_dist
-                tv = t_dist.ppf(1 - ca / 2, df=n_total - 1)
-                nn = int(np.ceil((tv * sd / hw) ** 2))
-                nn = max(nn, 3)
-                if nn == n_total:
-                    break
-                n_total = nn
+            n_total = core.precision_n_mean(sd, hw, cl, deff, pop)
             expl = (f"Required N = {n_total} for estimating a mean with "
-                    f"{cl:.0f}% CI half-width = {hw:.2f}, \u03c3 = {sd:.2f}.")
+                    f"{cl:.0f}% CI half-width = {hw:.2f}, \u03c3 = {sd:.2f}, "
+                    f"DEFF = {deff:.2f}"
+                    + (f", finite population N = {int(pop)}" if pop else "") + ".")
         else:
             prop = p["prop"]
-            n_total = int(np.ceil(norm.ppf(1 - ca / 2) ** 2 * prop * (1 - prop) / hw ** 2))
-            n_total = max(n_total, 3)
+            n_total = core.precision_n_prop(prop, hw, cl, deff, pop)
             expl = (f"Required N = {n_total} for estimating a proportion with "
-                    f"{cl:.0f}% CI half-width = {hw:.2f}, p = {prop:.3f}.")
-        return _pack(mode, expl, None, {
+                    f"{cl:.0f}% CI half-width = {hw:.2f}, p = {prop:.3f}, "
+                    f"DEFF = {deff:.2f}"
+                    + (f", finite population N = {int(pop)}" if pop else "") + ".")
+        summary = {
             "Test": "Precision / CI Width", "N": n_total,
             "Parameter": ptype, "Half-width": hw,
+            "DEFF": round(deff, 3),
+            "Population N": int(pop) if pop else "\u2014",
             "Confidence level": f"{cl:.0f}%", "\u03b1": round(ca, 4),
-        })
+        }
     elif mode == "Post Hoc":
         n = p.get("n_total", 0)
+        n_total = n
         if ptype == "Mean":
             sd = p["sd"]
-            hw_actual = norm.ppf(1 - ca / 2) * sd / np.sqrt(n) if n > 0 else float("inf")
+            hw_actual = core.precision_halfwidth_mean(n, sd, cl, deff, pop)
         else:
             prop = p["prop"]
-            hw_actual = norm.ppf(1 - ca / 2) * np.sqrt(prop * (1 - prop) / n) if n > 0 else float("inf")
+            hw_actual = core.precision_halfwidth_prop(n, prop, cl, deff, pop)
         expl = (f"Achieved CI half-width = {hw_actual:.4f} for N = {n}, "
-                f"{cl:.0f}% confidence, {ptype.lower()}.")
-        return _pack(mode, expl, None, {
+                f"{cl:.0f}% confidence, {ptype.lower()}, DEFF = {deff:.2f}.")
+        summary = {
             "Test": "Precision / CI Width", "N": n, "Parameter": ptype,
-            "Achieved half-width": round(hw_actual, 4),
+            "Achieved half-width": round(hw_actual, 4), "DEFF": round(deff, 3),
             "Confidence level": f"{cl:.0f}%", "\u03b1": round(ca, 4),
-        })
+        }
     elif mode == "Sensitivity":
         n = p.get("n_total", 0)
+        n_total = n
         if ptype == "Mean":
             sd = p["sd"]
-            hw_min = norm.ppf(1 - ca / 2) * sd / np.sqrt(n) if n > 0 else float("inf")
+            hw_min = core.precision_halfwidth_mean(n, sd, cl, deff, pop)
         else:
             prop = p["prop"]
-            hw_min = norm.ppf(1 - ca / 2) * np.sqrt(prop * (1 - prop) / n) if n > 0 else float("inf")
+            hw_min = core.precision_halfwidth_prop(n, prop, cl, deff, pop)
         expl = (f"Min achievable CI half-width = {hw_min:.4f} for N = {n}, "
-                f"{cl:.0f}% confidence, {ptype.lower()}.")
-        return _pack(mode, expl, None, {
+                f"{cl:.0f}% confidence, {ptype.lower()}, DEFF = {deff:.2f}.")
+        summary = {
             "Test": "Precision / CI Width", "N": n, "Parameter": ptype,
-            "Min half-width": round(hw_min, 4),
+            "Min half-width": round(hw_min, 4), "DEFF": round(deff, 3),
             "Confidence level": f"{cl:.0f}%", "\u03b1": round(ca, 4),
-        })
+        }
     else:  # Criterion — not applicable for precision
         return _pack(mode, "Criterion mode is not applicable for precision analysis.", None, {
             "Test": "Precision / CI Width", "N": 0,
         })
+    res = _pack(mode, expl, None, summary)
+    return _attach_meta(
+        res, "precision", mode, n_total=n_total,
+        effect=hw, effect_scale="half-width", alpha=ca,
+        target_power=0.0, achieved_power=0.0,
+        assumptions=["confidence-interval precision; no power target",
+                     f"DEFF = {deff:.2f}"])
 
 
 _t("precision", label="Sample Size for Precision (CI Width)",
@@ -2277,6 +2284,12 @@ _t("precision", label="Sample Size for Precision (CI Width)",
            {"name": "prop", "label": "Proportion (p)", "kind": "number",
             "default": 0.5, "min": 0.001, "max": 0.999, "step": 0.01,
             "when": {"param_type": "Proportion"}},
+           {"name": "design_effect", "label": "Design effect (DEFF)", "kind": "number",
+            "default": 1.0, "min": 1.0, "max": 10.0, "step": 0.05,
+            "help": "1.0 for a simple random sample; larger for clustering or weighting."},
+           {"name": "population_size", "label": "Finite population N (0 = infinite)", "kind": "number",
+            "default": 0, "min": 0, "max": 1000000000, "step": 1,
+            "help": "Apply a finite-population correction when sampling a large fraction of a known population."},
            _N],
    compute=_precision)
 
@@ -3904,6 +3917,42 @@ def _power_curve_fig(type_id, params, n_total, alpha, power, alternative):
     return fig
 
 
+def _precision_curve_fig(params, n_total):
+    """CI half-width versus N for the precision calculator."""
+    import plotly.graph_objects as go
+
+    ptype = params.get("param_type", "Mean")
+    cl = float(params.get("conf_level", 95))
+    deff = float(params.get("design_effect", 1.0))
+    pop = float(params.get("population_size", 0.0))
+    n_min = max(3, int(n_total * 0.4))
+    n_max = max(n_min + 4, int(n_total * 2.0))
+    n_range = np.unique(np.round(np.linspace(n_min, n_max, 60)).astype(int))
+    if ptype == "Mean":
+        sd = float(params.get("sd", 1.0))
+        hw = [core.precision_halfwidth_mean(n, sd, cl, deff, pop) for n in n_range]
+        target = float(params.get("half_width", 0.5))
+        label = f"Mean CI half-width (SD = {sd:g})"
+    else:
+        prop = float(params.get("prop", 0.5))
+        hw = [core.precision_halfwidth_prop(n, prop, cl, deff, pop) for n in n_range]
+        target = float(params.get("half_width", 0.5))
+        label = f"Proportion CI half-width (p = {prop:g})"
+    fig = go.Figure()
+    fig.add_trace(go.Scatter(
+        x=n_range.tolist(), y=hw, mode="lines",
+        name=label, line=dict(color="#00BFFF", width=3)))
+    fig.add_hline(y=target, line_dash="dash", line_color="orange",
+                  annotation_text=f"Target half-width ({target:g})")
+    fig.add_vline(x=int(n_total), line_dash="dot", line_color="green",
+                  annotation_text=f"N = {int(n_total)}")
+    fig.update_layout(
+        template="plotly_dark", height=420,
+        xaxis_title="Sample Size (N)",
+        yaxis_title=f"{cl:.0f}% CI Half-Width")
+    return fig
+
+
 def _exact_fisher_curve_fig(params, n_total, alpha, power):
     """Reduced-grid exact Fisher power curve (enumeration is expensive)."""
     import plotly.graph_objects as go
@@ -4723,17 +4772,16 @@ def _solve_sensitivity_n(type_id, params, alpha, power, alternative):
                 params.get("alternative", "two-sided"))
         elif type_id == "precision":
             hw, cl = params["half_width"], params["conf_level"]
-            ca = 1 - cl / 100
+            deff = params.get("design_effect", 1.0)
+            pop = params.get("population_size", 0.0)
             if params["param_type"] == "Mean":
                 sd = params["sd"]
                 if sd > 0 and hw > 0:
-                    n_req = max((norm.ppf(1 - ca / 2) * sd / hw) ** 2, 3)
-                    return int(np.ceil(n_req))
+                    return core.precision_n_mean(sd, hw, cl, deff, pop)
             else:
                 prop = params["prop"]
-                z_hw = norm.ppf(1 - ca / 2)
                 if prop > 0 and hw > 0:
-                    return int(np.ceil((z_hw ** 2 * prop * (1 - prop)) / (hw ** 2)))
+                    return core.precision_n_prop(prop, hw, cl, deff, pop)
         elif type_id == "pilot":
             method = params["method"]
             if method == "Rule of thumb":
@@ -5049,6 +5097,15 @@ def _post_process(res, type_id, params, alpha, power_val, alternative,
                 res["blocks"].append(figure("Power Curve", fig))
         except Exception as exc:
             res["blocks"].append(warning(f"Power curve could not be rendered: {exc}"))
+
+    if type_id == "precision" and n_total >= 3:
+        try:
+            fig = _precision_curve_fig(params, n_total)
+            if fig:
+                res["blocks"].append(figure("CI Half-Width Curve", fig))
+        except Exception as exc:
+            res["blocks"].append(warning(
+                f"CI half-width curve could not be rendered: {exc}"))
 
     # ── Distribution plot (actual sampling family where available) ───────
     try:

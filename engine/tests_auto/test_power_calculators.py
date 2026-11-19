@@ -306,7 +306,17 @@ def test_precision_curve_is_not_rendered_as_a_power_curve():
     res = power_calculate(params_for("precision"))
     titles = [b.get("title") for b in res.get("blocks", []) if b.get("type") == "figure"]
     assert "Power Curve" not in titles
+    assert "CI Half-Width Curve" in titles
     assert "Distribution Plot (Null & Alternative)" not in titles
+
+
+def test_precision_supports_design_effect_and_finite_population():
+    res = power_calculate(params_for(
+        "precision", design_effect=2.0, population_size=500))
+    expected = core.precision_n_mean(1.0, 0.5, 95.0, 2.0, 500)
+    assert n_value(res) == expected
+    assert summary(res)["DEFF"] == "2.0"
+    assert summary(res)["Population N"] == "500"
 
 
 def test_distribution_plot_is_omitted_when_no_sampling_distribution_exists():

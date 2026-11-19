@@ -1205,7 +1205,17 @@ def permutation_alpha(d: float, n_total: float, power: float,
 
 # ── precision ────────────────────────────────────────────────────────────
 
-def precision_n_mean(sd: float, half_width: float, conf_level: float = 95.0) -> int:
+def _precision_adjust(n: float, design_effect: float = 1.0,
+                      population_size: float = 0.0) -> int:
+    n_eff = max(float(n) * max(design_effect, 1.0), 3.0)
+    if population_size and population_size > 1:
+        n_eff = n_eff / (1.0 + (n_eff - 1.0) / population_size)
+    return max(int(ceil(n_eff)), 3)
+
+
+def precision_n_mean(sd: float, half_width: float, conf_level: float = 95.0,
+                     design_effect: float = 1.0,
+                     population_size: float = 0.0) -> int:
     ca = 1.0 - conf_level / 100.0
     n = max(int(ceil((norm.ppf(1 - ca / 2.0) * sd / half_width) ** 2)), 3)
     for _ in range(50):
@@ -1214,23 +1224,37 @@ def precision_n_mean(sd: float, half_width: float, conf_level: float = 95.0) -> 
         if nn == n:
             break
         n = nn
-    return n
+    return _precision_adjust(n, design_effect, population_size)
 
 
-def precision_n_prop(p: float, half_width: float, conf_level: float = 95.0) -> int:
+def precision_n_prop(p: float, half_width: float, conf_level: float = 95.0,
+                     design_effect: float = 1.0,
+                     population_size: float = 0.0) -> int:
     ca = 1.0 - conf_level / 100.0
     z = norm.ppf(1 - ca / 2.0)
-    return max(int(ceil(z * z * p * (1.0 - p) / (half_width ** 2))), 3)
+    n = max(int(ceil(z * z * p * (1.0 - p) / (half_width ** 2))), 3)
+    return _precision_adjust(n, design_effect, population_size)
 
 
-def precision_halfwidth_mean(n: float, sd: float, conf_level: float = 95.0) -> float:
+def precision_halfwidth_mean(n: float, sd: float, conf_level: float = 95.0,
+                             design_effect: float = 1.0,
+                             population_size: float = 0.0) -> float:
     ca = 1.0 - conf_level / 100.0
-    return norm.ppf(1 - ca / 2.0) * sd / sqrt(n) if n > 0 else float("inf")
+    if n <= 0:
+        return float("inf")
+    fpc = max(0.0, 1.0 - (n / population_size if population_size else 0.0))
+    return norm.ppf(1 - ca / 2.0) * sd * sqrt(max(design_effect, 1.0) * fpc / n)
 
 
-def precision_halfwidth_prop(n: float, p: float, conf_level: float = 95.0) -> float:
+def precision_halfwidth_prop(n: float, p: float, conf_level: float = 95.0,
+                             design_effect: float = 1.0,
+                             population_size: float = 0.0) -> float:
     ca = 1.0 - conf_level / 100.0
-    return norm.ppf(1 - ca / 2.0) * sqrt(p * (1 - p) / n) if n > 0 else float("inf")
+    if n <= 0:
+        return float("inf")
+    fpc = max(0.0, 1.0 - (n / population_size if population_size else 0.0))
+    return norm.ppf(1 - ca / 2.0) * sqrt(
+        max(design_effect, 1.0) * fpc * p * (1.0 - p) / n)
 
 
 # ── validation helpers ───────────────────────────────────────────────────
