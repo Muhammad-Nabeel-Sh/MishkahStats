@@ -80,7 +80,7 @@ _NUMERIC_DUCK_TYPES = {
 # Internal bookkeeping tables that must never appear as user datasets.
 _META_TABLES = {
     "dataset_vars", "dataset_ops", "dataset_versions", "dataset_state", "run_history",
-    "pipelines", "schedules", "output_log",
+    "pipelines", "schedules", "output_log", "project_meta",
 }
 
 # Functions DuckDB catalogs as 'aggregate' but that only make sense over a
@@ -270,6 +270,10 @@ class DatasetManager:
                 version BIGINT
             )
             """
+        )
+        # Project-wide settings: notes, the autosave file.
+        self.conn.execute(
+            "CREATE TABLE IF NOT EXISTS project_meta (key VARCHAR PRIMARY KEY, value VARCHAR)"
         )
         self.conn.execute(
             """
@@ -2302,6 +2306,17 @@ class DatasetManager:
     # ------------------------------------------------------------------
     # dataset state (split file / weight, consumed by report tests)
     # ------------------------------------------------------------------
+
+    def get_project_meta(self, key: str) -> str:
+        with self._conn_lock:
+            row = self.conn.execute("SELECT value FROM project_meta WHERE key = ?", [key]).fetchone()
+        return row[0] if row else ""
+
+    def set_project_meta(self, key: str, value: str) -> None:
+        with self._conn_lock:
+            self.conn.execute(
+                "INSERT INTO project_meta (key, value) VALUES (?, ?) "
+                "ON CONFLICT (key) DO UPDATE SET value = excluded.value", [key, value or ""])
 
     def set_state(self, dataset_id: str, key: str, value: str) -> dict:
         self._validate_id(dataset_id)

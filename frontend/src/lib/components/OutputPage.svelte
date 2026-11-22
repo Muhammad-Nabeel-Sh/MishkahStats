@@ -1,6 +1,8 @@
 <script lang="ts">
   import { currentPage, runs, addReportSection, numberStyle, pendingParams, pendingTestId, activeDatasetId } from "../stores";
-  import { analysisCode, analyze, exportProject, importProject } from "../api";
+  import { analysisCode, analyze, exportProject, getAutosave, getProjectNotes, importProject, setAutosave,
+    setProjectNotes, verifyProject, type VerifyReport } from "../api";
+  import { onMount } from "svelte";
   import { adoptOutput, outputSyncError } from "../outputSync";
   import { plotlyPngCache } from "../plotlyCache";
   import type { Block, RunEntry } from "../types";
@@ -20,6 +22,59 @@
   let projectInput = $state<HTMLInputElement | null>(null);
   let confirmOpen = $state(false);
   let confirmOpenTimer: ReturnType<typeof setTimeout> | null = null;
+
+  // Project notes, autosave file and the reproducibility check.
+  let notes = $state("");
+  let notesSaved = $state(true);
+  let autosavePath = $state("");
+  let autosaveActive = $state<string | null>(null);
+  let verifying = $state(false);
+  let report = $state<VerifyReport | null>(null);
+  let notesTimer: ReturnType<typeof setTimeout> | null = null;
+
+  onMount(async () => {
+    try {
+      notes = await getProjectNotes();
+      autosaveActive = await getAutosave();
+      autosavePath = autosaveActive ?? "";
+    } catch {
+      /* the engine may still be starting; the fields stay empty */
+    }
+  });
+
+  function notesChanged() {
+    notesSaved = false;
+    if (notesTimer) clearTimeout(notesTimer);
+    notesTimer = setTimeout(async () => {
+      try {
+        await setProjectNotes(notes);
+        notesSaved = true;
+      } catch (e) {
+        projectMessage = { kind: "error", text: `Notes not saved: ${e}` };
+      }
+    }, 800);
+  }
+
+  async function applyAutosave(off = false) {
+    try {
+      autosaveActive = await setAutosave(off ? null : autosavePath.trim() || null);
+      projectMessage = { kind: "ok", text: autosaveActive ? `Autosaving to ${autosaveActive}.` : "Autosave off." };
+    } catch (e) {
+      projectMessage = { kind: "error", text: e instanceof Error ? e.message : String(e) };
+    }
+  }
+
+  async function runVerify() {
+    verifying = true;
+    report = null;
+    try {
+      report = await verifyProject();
+    } catch (e) {
+      projectMessage = { kind: "error", text: e instanceof Error ? e.message : String(e) };
+    } finally {
+      verifying = false;
+    }
+  }
 
   async function saveProject() {
     projectBusy = true;
@@ -62,6 +117,7 @@
     try {
       const res = await importProject(file);
       adoptOutput(res.entries);
+      notes = res.notes ?? "";
       const n = Object.keys(res.datasets).length;
       const missing = res.missing_builtin.length
         ? ` Missing bundled datasets: ${res.missing_builtin.join(", ")}.`
@@ -272,6 +328,43 @@
 </script>
 
 <h2>Output</h2>
+
+<details class="project-extras">
+  <summary>Project notes, autosave and reproducibility</summary>
+  <label class="block">
+    Notes (saved with the project{notesSaved ? "" : "; saving…"})
+    <textarea rows="3" bind:value={notes} oninput={notesChanged}
+      placeholder="Aims, decisions, what each analysis is for"></textarea>
+  </label>
+  <div class="row">
+    <label>
+      Autosave file
+      <input type="text" bind:value={autosavePath} placeholder="C:\Users\me\Documents\study.sdproj" />
+    </label>
+    <button class="ghost small" onclick={() => applyAutosave()} disabled={!autosavePath.trim()}>Autosave here</button>
+    {#if autosaveActive}
+      <button class="ghost small" onclick={() => applyAutosave(true)}>Stop autosave</button>
+    {/if}
+  </div>
+  <div class="row">
+    <button class="ghost small" onclick={runVerify} disabled={verifying || $runs.length === 0}>
+      {verifying ? "Re-running…" : "Verify: re-run every result"}
+    </button>
+    {#if report}
+      <span>
+        {report.counts.identical ?? 0} identical, {report.counts.same ?? 0} equal to 9 digits,
+        {report.counts.differs ?? 0} differ, {report.counts.error ?? 0} failed, {report.counts.skipped ?? 0} skipped.
+      </span>
+    {/if}
+  </div>
+  {#if report}
+    <ul class="verify">
+      {#each report.entries.filter((e) => e.status === "differs" || e.status === "error") as e}
+        <li class="sync-error">{e.title}: {e.status}{e.detail ? ` (${e.detail})` : ""}</li>
+      {/each}
+    </ul>
+  {/if}
+</details>
 
 <div class="project-bar">
   <button class="ghost small" onclick={saveProject} disabled={projectBusy || $runs.length === 0}>
@@ -534,4 +627,9 @@
     white-space: pre-wrap;
   }
   .open-in { margin: 0.5rem 0 0.75rem; }
+  .project-extras { margin: 0.5rem 0 1rem; }
+  .project-extras .row { display: flex; gap: 0.5rem; align-items: end; flex-wrap: wrap; margin-top: 0.5rem; }
+  .project-extras textarea, .project-extras input[type="text"] { width: 100%; min-width: 18rem; }
+  .project-extras .block { display: block; margin-top: 0.5rem; }
+  .verify { margin: 0.25rem 0 0 1rem; }
 </style>

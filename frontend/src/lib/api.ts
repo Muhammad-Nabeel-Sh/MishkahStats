@@ -1722,6 +1722,44 @@ export interface ProjectImportResult {
   missing_builtin: string[];
   entries: RunEntry[];
   manifest: { created?: string; app_version?: string; git_sha?: string | null };
+  notes?: string;
+}
+
+export interface VerifyReport {
+  entries: { id: string; title: string; status: "identical" | "same" | "differs" | "error" | "skipped";
+             max_rel_diff?: number; detail?: string | null }[];
+  counts: Record<string, number>;
+}
+
+/** Re-run every saved result and compare its numbers with the saved ones. */
+export async function verifyProject(): Promise<VerifyReport> {
+  const res = await engineFetch(`${engineBase()}/api/project/verify`, { method: "POST" });
+  if (!res.ok) throw new Error(await errDetail(res));
+  return res.json();
+}
+
+export function getProjectNotes(): Promise<string> {
+  return getJSON("/api/project/notes").then((r: unknown) => (r as { notes: string }).notes);
+}
+
+export async function setProjectNotes(notes: string): Promise<void> {
+  const res = await engineFetch(`${engineBase()}/api/project/notes`, {
+    method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ notes }),
+  });
+  if (!res.ok) throw new Error(await errDetail(res));
+}
+
+export function getAutosave(): Promise<string | null> {
+  return getJSON("/api/project/autosave").then((r: unknown) => (r as { path: string | null }).path);
+}
+
+/** Keep a .sdproj file at `path` up to date (null turns it off). */
+export async function setAutosave(path: string | null): Promise<string | null> {
+  const res = await engineFetch(`${engineBase()}/api/project/autosave`, {
+    method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ path }),
+  });
+  if (!res.ok) throw new Error(await errDetail(res));
+  return ((await res.json()) as { path: string | null }).path;
 }
 
 /** Download the current project (datasets used by the Output log + the log). */

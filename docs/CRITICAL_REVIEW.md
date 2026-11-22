@@ -587,8 +587,10 @@ they're met.
       the binary and JSON paths give identical results. Independent t-test via
       R: 100k rows 6.6 s → 1.4 s, 1M rows 72.6 s → 11.5 s. *Still to do:* the
       rest of the 1M-row time is computation and a Plotly figure carrying 1M
-      points (18 MB); large-data figures should send box statistics /
-      pre-binned histograms instead of raw values.
+      points (18 MB). *Done since:* figures over 20,000 values are drawn from
+      summaries (`engine/figure_reduce.py`: precomputed boxes, binned histograms that
+      keep `histnorm`, evenly thinned scatters, with a note under the plot); a
+      million-value box plot is now about 8 KB.
 - [x] **Real R package pinning.** The bundle is now built from Posit Package
       Manager's CRAN snapshot of 2026-10-27 (`manifest.json` → `cran_snapshot`)
       by `scripts/install_r_packages.R`; `engine/r/r-lock.json` records all 447
@@ -609,8 +611,11 @@ they're met.
       Fit* R² and residual SD at full precision instead of "to digits shown".
 - [x] Persistent Output log (saved in the engine, restored on start) and
       `.sdproj` v1 (datasets with variable metadata and prep log + the Output
-      log; bundled datasets by reference) (§4.1). *Still to do:* re-run-on-open
-      diff, notes, autosave to a chosen project file.
+      log; bundled datasets by reference) (§4.1). *Done since:* project notes; each
+      dataset's Select / Weight / Split settings; autosave to a chosen `.sdproj`
+      (atomic, a moment after each change); and *Verify*, which re-runs every saved
+      result and reports identical or differing numbers. A test reopens a project in
+      a fresh store and requires identical numbers, which is the exit criterion below.
 - [x] CI on Win/macOS/Linux **with R**. Full suite green (§7) on all three
       (`.github/workflows/ci.yml`): installs the locked R library from the
       snapshot and the locked Python packages (`engine/requirements.lock`,
