@@ -12,6 +12,7 @@ from collections import OrderedDict
 
 from results import error_result, success as success_block, warning as warning_block
 import cancellation
+import case_state
 import guardrails
 import provenance
 import grouping
@@ -185,6 +186,7 @@ from tests.preparation import (
     prep_scale_range,
     prep_select_vars,
     prep_sort,
+    prep_select_cases,
     prep_split_file,
     prep_standardize,
     prep_type_convert,
@@ -770,8 +772,14 @@ TEST_REGISTRY = {
     ),
     "prep_split_file": _prep_entry(
         "prep_split_file", "Split File / Group Processing",
-        roles=[{"name": "group", "label": "Grouping variable (empty = off)",
-                "kind": "variable", "required": False}],
+        roles=[{"name": "group", "label": "Grouping variables (empty = off)",
+                "kind": "variables_multi", "required": False, "min": 0}],
+        previewable=False,
+    ),
+    "prep_select_cases": _prep_entry(
+        "prep_select_cases", "Select Cases",
+        options=[{"name": "expr", "label": "Condition (SQL; empty = all cases)", "kind": "text",
+                  "placeholder": "e.g. age >= 18 AND sex = 'F'"}],
         previewable=False,
     ),
     "prep_weight": _prep_entry(
@@ -4686,8 +4694,11 @@ def _analyze_locked(test_id: str, dataset_id: str, params: dict, datasets, entry
     except KeyError as exc:
         return error_result(test_id, str(exc))
 
-    key = _cache_key(test_id, dataset_id, version, params)
     is_prep = entry.get("kind") == "prep"
+    # Select Cases / Weight Cases / Split File are dataset settings, not data, so
+    # they are part of what a cached result depends on.
+    state = case_state.read(datasets, dataset_id) if not is_prep else case_state.CaseState()
+    key = _cache_key(test_id, dataset_id, version, params) + "|" + state.key()
     # Preparation runs mutate the dataset: never serve them from cache.
     if not is_prep:
         with _CACHE_LOCK:
@@ -4708,7 +4719,7 @@ def _analyze_locked(test_id: str, dataset_id: str, params: dict, datasets, entry
                 df=df, dataset_id=dataset_id, manager=datasets, **params
             )
         else:
-            result = entry["run"](df=df, dataset_id=dataset_id, **params)
+            result = case_state.run(entry, test_id, df, dataset_id, params, state, datasets)
     except KeyError as exc:
         return error_result(test_id, str(exc))
     except ValueError as exc:

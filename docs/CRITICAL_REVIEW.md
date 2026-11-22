@@ -744,7 +744,14 @@ they're met.
       for Mixed Models (refused with an explanation for now); interactions in the
       imputation model; pooled marginal means, blocks and diagnostics; MI as a
       dataset state shared by every analysis; per-variable user-missing definitions.
-- [ ] Split file / select cases / weights honoured by every analysis.
+- [x] Split file / select cases / weights honoured by every analysis.
+      `engine/case_state.py`: Select Cases (a guarded SQL condition; the other rows
+      stay), Weight Cases (frequency weights by repeating rows, exact for counts;
+      fractional weights refused with a pointer to the models' own Weights role) and
+      Split File by several variables run for every analysis that reads the dataset,
+      with values saved back on the rows they came from. The result cache keys on
+      them. Before this, Split File and Weight Cases were stored but no analysis read
+      them, although their messages said otherwise.
 - [ ] Runnable R syntax export for every analysis, verified in CI by executing the
       exported code in vanilla R and comparing numbers (§4.3).
 - [ ] Alias or retire the narrow regression/ANOVA ids to builder presets.

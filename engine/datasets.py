@@ -2373,6 +2373,26 @@ class DatasetManager:
             )
         return df
 
+    def case_mask(self, dataset_id: str, expr: str) -> list[bool]:
+        """Select Cases: whether each row (in table order) satisfies a guarded SQL condition.
+
+        A missing (NULL) result counts as not selected, as in SPSS.
+        """
+        expr = (expr or "").strip()
+        if not expr:
+            raise ValueError("give a condition, e.g. age >= 18")
+        select_sql = f"SELECT COALESCE(CAST(({expr}) AS BOOLEAN), FALSE) AS keep FROM {{src}}"
+        with self._conn_lock:
+            self._validate_id(dataset_id)
+            try:
+                self._check_user_sql(dataset_id, select_sql)
+                rows = self.conn.execute(select_sql.replace("{src}", f'"{dataset_id}"')).fetchall()
+            except ValueError:
+                raise
+            except Exception as exc:  # DuckDB parse / binder errors
+                raise ValueError(f"could not use the condition '{expr}': {exc}") from exc
+        return [bool(r[0]) for r in rows]
+
     def get_df_sample(self, dataset_id: str, max_rows: int) -> "tuple[object, int]":
         """Up to ``max_rows`` rows for a fast chart preview, plus the true row
         count. Larger datasets are reduced to a repeatable random sample (not

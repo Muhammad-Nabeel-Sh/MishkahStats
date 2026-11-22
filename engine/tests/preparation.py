@@ -692,31 +692,48 @@ def prep_merge(manager, dataset_id, **params):
 
 
 def prep_split_file(manager, dataset_id, **params):
-    group = params.get("group")
+    group = params.get("group") or []
+    if isinstance(group, str):
+        group = [group]
+    group = [str(g) for g in group if g]
     if group:
-        manager.set_state(dataset_id, "split", group)
-        blocks = [success(f"Split file: subsequent reports will be grouped by '{group}'.")]
-        syntax = f"SPLIT FILE BY {group}."
+        manager.set_state(dataset_id, "split", ",".join(group))
+        blocks = [success(f"Split file: analyses now run separately for each group of {', '.join(group)}.")]
     else:
         manager.set_state(dataset_id, "split", "")
-        blocks = [success("Split file off: reports cover all cases.")]
-        syntax = "SPLIT FILE OFF."
-    blocks.append(info("Explore & Describe reports honor this setting."))
+        blocks = [success("Split file off: analyses cover all cases.")]
+    blocks.append(info("Every analysis of this dataset honours it until it is turned off."))
     return result("prep_split_file", "Split File", blocks,
                   dataset_id=dataset_id)
+
+
+def prep_select_cases(manager, dataset_id, **params):
+    expr = str(params.get("expr") or "").strip()
+    if expr:
+        try:
+            mask = manager.case_mask(dataset_id, expr)
+        except ValueError as exc:
+            return error_result("prep_select_cases", str(exc))
+        manager.set_state(dataset_id, "select", expr)
+        blocks = [success(f"Select cases: {sum(mask):,} of {len(mask):,} cases where {expr}. "
+                          "The other cases stay in the dataset.")]
+    else:
+        manager.set_state(dataset_id, "select", "")
+        blocks = [success("Select cases off: analyses use all cases.")]
+    blocks.append(info("Every analysis of this dataset honours it until it is turned off."))
+    return result("prep_select_cases", "Select Cases", blocks, dataset_id=dataset_id)
 
 
 def prep_weight(manager, dataset_id, **params):
     column = params.get("column")
     if column:
         manager.set_state(dataset_id, "weight", column)
-        blocks = [success(f"Weight cases by '{column}'.")]
-        syntax = f"WEIGHT BY {column}."
+        blocks = [success(f"Weight cases by '{column}': each case counts as many times as its weight "
+                          "(frequency weights, which must be whole numbers).")]
     else:
         manager.set_state(dataset_id, "weight", "")
         blocks = [success("Weight off.")]
-        syntax = "WEIGHT OFF."
-    blocks.append(info("Explore & Describe reports honor this setting."))
+    blocks.append(info("Every analysis of this dataset honours it until it is turned off."))
     return result("prep_weight", "Weight Cases", blocks,
                   dataset_id=dataset_id)
 
