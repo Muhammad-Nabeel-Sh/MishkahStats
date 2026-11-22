@@ -642,9 +642,12 @@ they're met.
       independence, two-way ANOVA, Fisher's exact, two-sample and one-sample t,
       CI of the mean, F-test for variances, Bartlett, Levene (median) and the χ²
       variance test; every published value is reproduced
-      (`engine/validation/reference.py`, in the dossier). *Still to do:* the
-      remaining analyses of the 30 most used, textbook examples (Agresti,
-      Hosmer–Lemeshow, Montgomery) and golden files from SPSS/Stata/SAS.
+      (`engine/validation/reference.py`, in the dossier). Textbook examples
+      (`engine/validation/textbook.py`): Montgomery's battery-life factorial,
+      Hosmer & Lemeshow's low birth weight logistic model and Agresti's aspirin
+      table, every printed value reproduced. *Still to do:* the remaining analyses
+      of the 30 most used, and golden files from SPSS/Stata/SAS (they need those
+      programs' output).
 - [x] Coverage gaps the dossier exposed, all closed: regression through the
       origin (intercept option; NIST NoInt1/2 at 14 digits), lag-1
       autocorrelation (opt-in in Summary Statistics; all 9 NIST datasets at the
