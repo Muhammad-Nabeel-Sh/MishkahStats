@@ -162,7 +162,10 @@
       scale = unname(fit$geese$gamma),
       qic = qic,
       emmeans = .glm_emmeans(fit_ss, spec, .sm_with_contrasts(d, spec$sum_contrasts), as.character(params[["emm"]] %||% ""),
-                             as.character(params[["adjust"]] %||% "tukey"), alpha, df = Inf)
+                             as.character(params[["adjust"]] %||% "tukey"), alpha, df = Inf),
+      planned = .ms_planned(fit_ss, spec, .sm_with_contrasts(d, spec$sum_contrasts), params[["planned"]], alpha, as.character(params[["planned_adjust"]] %||% "none"),
+                            df = Inf, exp_scale = .ms_ratio_link(fit_ss)),
+      coding = spec$coding
     )
     back <- function(x) {
       v <- rep(NA_real_, spec$n_total)

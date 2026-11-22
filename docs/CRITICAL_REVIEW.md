@@ -708,8 +708,12 @@ they're met.
       (G-formula), with a table of adjusted survival and differences at chosen times and
       influence-function SEs (riskRegression::ate). Checked against a hand
       standardisation of statsmodels' fit, with and without strata, and a bootstrap of
-      the SEs. *Still to do:* custom (user-weighted) contrasts;
-      per-factor coding; golden files from SPSS. Mixed Models also fit **residual
+      the SEs. Every dialog now takes **planned contrasts** (user weights on the
+      marginal means of a factor or of cells, with orthogonality and adjustment
+      reported, ratios for log and logit links, and SPSS ONEWAY's unequal-variance
+      version for one-way designs) and **per-factor coding**, with SPSS's simple,
+      difference and repeated codings added; each coding's coefficients are checked
+      against the comparison it names. *Still to do:* golden files from SPSS. Mixed Models also fit **residual
       covariance structures** (MMRM: unstructured, Toeplitz, AR(1), antedependence,
       compound symmetry and their heterogeneous forms, via mmrm with tight
       tolerances), checked against nlme's REML fit and a hand-written REML
@@ -722,7 +726,13 @@ they're met.
       `r_mixed_slopes` now shows the slopes, fits the interaction that lets them
       differ, and compares them. The older `r_gee` passed text cluster ids to geeglm,
       which turned them into NA and collapsed every robust SE to about 0; it is fixed.
-- [ ] Compatibility mode (SPSS/R/Stata defaults) and convention footnotes (§3.2).
+- [x] Compatibility mode (SPSS/R/Stata defaults) and convention footnotes (§3.2).
+      *Done:* every model-builder dialog has "Use the defaults of" SPSS, SAS, Stata or
+      R (`engine/model_compat.py`), which sets tests, ties, df, estimation and coding
+      to that package's procedure, says what it set, and names the conventions the
+      app cannot give (SAS MIXED's containment df, GLIMMIX's and GENLINMIXED's
+      pseudo-likelihood, GENMOD's score tests for GEE). Each preset is tested to equal
+      its settings chosen by hand.
 - [ ] Missing-data policy per analysis, "N excluded" reporting, MI as a dataset
       mode with automatic pooling (§3.3). *Progress:* every model-builder dialog
       shows missing values by variable and how each was handled. Linear, Generalized
@@ -738,9 +748,10 @@ they're met.
 - [ ] Runnable R syntax export for every analysis, verified in CI by executing the
       exported code in vanilla R and comparing numbers (§4.3).
 - [ ] Alias or retire the narrow regression/ANOVA ids to builder presets.
-- [ ] Add **SAS** to the compatibility mode: GLM Type III, PHREG Breslow ties,
+- [~] Add **SAS** to the compatibility mode: GLM Type III, PHREG Breslow ties,
       `PCTLDEF=5` percentiles, LOGISTIC's response ordering, MIXED containment df
-      (named in the footnote even where the app does not offer it) (§9.1).
+      (named in the footnote even where the app does not offer it) (§9.1). *Done:*
+      all but percentiles, which belong to descriptive statistics.
 - [ ] MNAR sensitivity analysis for multiple imputation (delta adjustment and
       tipping point, as SAS PROC MI's MNAR statement), and multilevel imputation for
       Mixed Models (§3.3, §9.1).

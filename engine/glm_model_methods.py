@@ -11,8 +11,9 @@ from typing import Any
 
 import plotly.graph_objects as go
 
-from linear_model_methods import ADJUST, CONTRASTS, _lst
+from linear_model_methods import ADJUST, CODING_OPTIONS, CONTRASTS, _lst, coding_note, planned_blocks
 from model_missing import MISSING_OPTIONS, listwise_blocks, mi_result
+import model_compat
 from results import ci, figure, format_p_value, info, num, result, step, success, table, warning
 
 FAMILIES = {
@@ -141,7 +142,7 @@ def _coefficient_block(r: dict, level: str) -> dict:
             row += [_exp(_lst(c, "b")[i]), ci(_exp(low[i]), _exp(high[i]), ".4f")]
         rows.append(row)
     interval = "profile-likelihood" if c.get("ci_used") == "profile" else "Wald"
-    notes = [f"Factor coding: {CONTRASTS.get(str(r.get('contrast')), r.get('contrast'))}.",
+    notes = [f"{coding_note(r)}",
              f"B is on the {r.get('link')} scale; {interval} intervals."]
     if r.get("robust") != "none":
         notes.append(f"{r.get('robust')} robust SEs; likelihood-ratio tests above are not robust.")
@@ -326,6 +327,7 @@ def assemble(action: str, r: dict[str, Any], params: dict[str, Any]) -> dict:
             footnote="Each block adds to the previous ones; all use the same cases. The tables here describe the final block."))
     blocks.append(_coefficient_block(r, level))
     blocks.extend(_emm_blocks(r, level))
+    blocks.extend(planned_blocks(r, level, _ratio_name(r)))
     blocks.extend(_binary_blocks(r))
 
     vif = r.get("vif")
@@ -411,6 +413,7 @@ SPECS = [{
                      {"value": "profile", "label": "Profile likelihood (better for small samples)"}]},
         {"name": "contrast", "label": "Factor coding in the coefficients table", "kind": "select",
          "default": "treatment", "options": [{"value": k, "label": v} for k, v in CONTRASTS.items()]},
+        *CODING_OPTIONS,
         {"name": "intercept", "label": "Include an intercept", "kind": "checkbox", "default": True},
         {"name": "emm", "label": "Estimated marginal means", "kind": "text",
          "placeholder": "A, A:B (cells), A | B (A within each B)"},
@@ -435,3 +438,7 @@ SPECS = [{
     ],
     "builder": assemble,
 }]
+
+# Compatibility mode: another package's defaults (model_compat.py).
+SPECS[0]["options"].insert(0, model_compat.OPTION)
+SPECS[0]["prepare"] = model_compat.prepare("glm", SPECS[0]["options"])

@@ -426,7 +426,9 @@
     theta = unname(mmrm::component(fit, "theta_est")),
     log_lik = ll, deviance = -2 * ll, aic = stats::AIC(fit), bic = stats::BIC(fit),
     emmeans = .glm_emmeans(fit_ss, spec, d_ss, as.character(params[["emm"]] %||% ""),
-                           as.character(params[["adjust"]] %||% "tukey"), alpha)
+                           as.character(params[["adjust"]] %||% "tukey"), alpha),
+    planned = .ms_planned(fit_ss, spec, d_ss, params[["planned"]], alpha, as.character(params[["planned_adjust"]] %||% "none")),
+    coding = spec$coding
   )
   if (length(out$emmeans)) out$emmeans <- .mm_mmrm_simple(out$emmeans, fit_ss, spec, d_ss, ddf)
   save <- list()
@@ -531,7 +533,11 @@
       log_lik = as.numeric(stats::logLik(fit)), deviance = -2 * as.numeric(stats::logLik(fit)),
       aic = stats::AIC(fit), bic = stats::BIC(fit), sigma = stats::sigma(fit),
       emmeans = .mm_emmeans(fit_ss, spec, d, as.character(params$emm %||% ""),
-                            as.character(params$adjust %||% "tukey"), alpha, ddf)
+                            as.character(params$adjust %||% "tukey"), alpha, ddf),
+      planned = .ms_planned(fit_ss, spec, d, params[["planned"]], alpha, as.character(params[["planned_adjust"]] %||% "none"),
+                            lmer.df = switch(ddf, "kenward-roger" = "kenward-roger", asymptotic = "asymptotic", "satterthwaite"),
+                            lmerTest.limit = nrow(d), pbkrtest.limit = nrow(d)),
+      coding = spec$coding
     )
     if (!identical(params$random_tests, FALSE)) {
       out$random_tests <- .mm_random_tests(fit, spec, d, env, fixed_rhs, NULL, spec$contrasts, reml)

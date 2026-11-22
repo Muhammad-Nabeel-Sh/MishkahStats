@@ -10,8 +10,9 @@ from typing import Any
 
 import plotly.graph_objects as go
 
-from linear_model_methods import ADJUST, CONTRASTS, _lst
+from linear_model_methods import ADJUST, CODING_OPTIONS, CONTRASTS, _lst, coding_note, planned_blocks
 from model_missing import listwise_blocks
+import model_compat
 from results import ci, figure, format_p_value, info, num, result, step, table, warning
 
 DDF = {"satterthwaite": "Satterthwaite", "kenward-roger": "Kenward–Roger", "asymptotic": "Asymptotic (z, χ²)"}
@@ -70,7 +71,7 @@ def _coefficient_block(r: dict, level: str) -> dict:
         row += [_lst(c, "stat")[i], format_p_value(_lst(c, "p")[i]), ci(_lst(c, "low")[i], _lst(c, "high")[i], ".4f")]
         rows.append(row)
     return table("Fixed Effects", head, rows,
-                 footnote=f"Factor coding: {CONTRASTS.get(str(r.get('contrast')), r.get('contrast'))}.")
+                 footnote=f"{coding_note(r)}")
 
 
 def _variance_blocks(r: dict, level: str) -> list[dict]:
@@ -236,6 +237,7 @@ def _assemble_marginal(r: dict[str, Any], level: str) -> dict:
         foot += " To compare models with different fixed effects, refit them with ML."
     blocks.append(table("Model Fit", [{"name": "Statistic", "type": "str"}, {"name": "Value", **_G}], rows, footnote=foot))
     blocks.extend(_emm_blocks(r, level))
+    blocks.extend(planned_blocks(r, level))
 
     steps = [
         step(1, "Marginal model", r"y_i = X_i\beta + \varepsilon_i, \quad \varepsilon_i \sim N(0, \Sigma_i(\theta))",
@@ -325,6 +327,7 @@ def assemble(action: str, r: dict[str, Any], params: dict[str, Any]) -> dict:
         foot += " To compare models with different fixed effects by AIC or BIC, refit them with ML."
     blocks.append(table("Model Fit", [{"name": "Statistic", "type": "str"}, {"name": "Value", **_G}], rows, footnote=foot))
     blocks.extend(_emm_blocks(r, level))
+    blocks.extend(planned_blocks(r, level))
 
     blups = r.get("blups")
     if blups:
@@ -409,6 +412,7 @@ SPECS = [{
                      {"value": "1", "label": "Type I (sequential; order matters)"}]},
         {"name": "contrast", "label": "Factor coding in the fixed-effects table", "kind": "select",
          "default": "treatment", "options": [{"value": k, "label": v} for k, v in CONTRASTS.items()]},
+        *CODING_OPTIONS,
         {"name": "intercept", "label": "Include a fixed intercept", "kind": "checkbox", "default": True},
         {"name": "emm", "label": "Estimated marginal means", "kind": "text",
          "placeholder": "A, A:B (cells), A | B (A within each B)"},
@@ -426,3 +430,7 @@ SPECS = [{
     ],
     "builder": assemble,
 }]
+
+# Compatibility mode: another package's defaults (model_compat.py).
+SPECS[0]["options"].insert(0, model_compat.OPTION)
+SPECS[0]["prepare"] = model_compat.prepare("mixed", SPECS[0]["options"])

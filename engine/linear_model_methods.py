@@ -8,11 +8,13 @@ hierarchical blocks and save-back. See ``engine/r_scripts/model_spec.R`` and
 
 from __future__ import annotations
 
+import math
 from typing import Any
 
 import plotly.graph_objects as go
 
 from model_missing import MISSING_OPTIONS, listwise_blocks, mi_result
+import model_compat
 from results import ci, figure, format_p_value, info, num, result, step, table, warning
 
 SS_LABELS = {"1": "Type I (sequential)", "2": "Type II (marginal to higher-order terms)",
@@ -21,7 +23,11 @@ CONTRASTS = {
     "treatment": "Treatment (first level is the reference)",
     "treatment_last": "Treatment (last level is the reference, as in SPSS)",
     "sum": "Sum / deviation (each level vs the grand mean)",
+    "simple": "Simple (each level vs the first; intercept at the grand mean)",
+    "simple_last": "Simple, last reference (SPSS SIMPLE)",
     "helmert": "Helmert (each level vs the mean of later levels)",
+    "difference": "Difference (each level vs the mean of earlier levels)",
+    "repeated": "Repeated (each level vs the next)",
     "polynomial": "Polynomial (ordered, equally spaced levels)",
 }
 ADJUST = {
@@ -80,6 +86,88 @@ def _anova_block(r: dict, level_pct: str) -> dict:
         rows, footnote=foot)
 
 
+def coding_note(r: dict) -> str:
+    """'Factor coding: ...' naming each factor's coding when they differ."""
+    default = str(r.get("contrast"))
+    coding = r.get("coding") or {}
+    factors, codings = _lst(coding, "factor"), [str(c) for c in _lst(coding, "coding")]
+    if factors and any(c != default for c in codings):
+        return "Factor coding: " + "; ".join(f"{f}: {CONTRASTS.get(c, c)}" for f, c in zip(factors, codings)) + "."
+    return f"Factor coding: {CONTRASTS.get(default, default)}."
+
+
+PLANNED_ADJUST = {"none": "None (planned, unadjusted)", "holm": "Holm", "bonferroni": "Bonferroni",
+                  "sidak": "Šidák", "fdr": "Benjamini–Hochberg (FDR)"}
+
+CODING_OPTIONS = [
+    {"name": "factor_coding", "label": "Coding for particular factors (overrides the coding above)", "kind": "text",
+     "placeholder": "E.g. Dose = polynomial; Group = helmert"},
+    {"name": "planned", "label": "Planned contrasts, one per line (weights for the levels in order)",
+     "kind": "text", "multiline": True, "rows": 3,
+     "placeholder": "Drug vs placebo = Group: -2 1 1\nGroup: 0 -1 1\nA:B: 1 -1 -1 1 (cells)"},
+    {"name": "planned_adjust", "label": "Adjustment for planned contrasts", "kind": "select", "default": "none",
+     "options": [{"value": k, "label": v} for k, v in PLANNED_ADJUST.items()]},
+]
+
+
+def _finite(x: Any) -> bool:
+    try:
+        return math.isfinite(float(x))
+    except (TypeError, ValueError):
+        return False
+
+
+def planned_blocks(r: dict, level: str, ratio_label: str | None = None) -> list[dict]:
+    """Tables of planned contrasts (weighted sums of marginal means); z when the df are infinite."""
+    blocks: list[dict] = []
+    for g in r.get("planned") or []:
+        stat = "t" if any(_finite(x) for x in _lst(g, "df")) else "z"
+        labels = _lst(g, "label")
+        cells = ", ".join(map(str, _lst(g, "cells")))
+        has_ratio = ratio_label and _lst(g, "ratio")
+        columns = [{"name": "Contrast", "type": "str"}, {"name": "Weights", "type": "str"},
+                   {"name": "Estimate", "type": "float", "format": ".5g"}, {"name": "SE", "type": "float", "format": ".5g"}]
+        if stat == "t":
+            columns.append({"name": "df", "type": "float", "format": ".4g"})
+        columns += [{"name": stat, "type": "float", "format": ".3f"}, {"name": "p", "type": "str"},
+                    {"name": f"{level} CI", "type": "str"}]
+        if has_ratio:
+            columns += [{"name": ratio_label, "type": "float", "format": ".5g"},
+                        {"name": f"{ratio_label} {level} CI", "type": "str"}]
+        rows = []
+        for i, label in enumerate(labels):
+            row = [label, _lst(g, "weights")[i], _lst(g, "estimate")[i], _lst(g, "se")[i]]
+            if stat == "t":
+                row.append(_lst(g, "df")[i])
+            row += [_lst(g, "stat")[i], format_p_value(_lst(g, "p")[i]), ci(_lst(g, "low")[i], _lst(g, "high")[i], ".4f")]
+            if has_ratio:
+                row += [_lst(g, "ratio")[i], ci(_lst(g, "ratio_low")[i], _lst(g, "ratio_high")[i], ".4f")]
+            rows.append(row)
+        notes = [f"Weights apply to: {cells}.",
+                 "Each contrast is a weighted sum of estimated marginal means (other factors averaged with equal weights)."]
+        if len(labels) > 1:
+            notes.append("The contrasts are orthogonal." if g.get("orthogonal") else
+                         "The contrasts are not orthogonal, so they overlap in what they test.")
+        adjust = str(g.get("adjust") or "none")
+        notes.append("p and CI unadjusted for multiple contrasts." if adjust == "none" else
+                     f"p adjusted by {PLANNED_ADJUST.get(adjust, adjust)}.")
+        welch = g.get("welch")
+        blocks.append(table(f"Planned Contrasts: {g.get('factor')}" + (" (assuming equal variances)" if welch else ""),
+                            columns, rows, footnote=" ".join(notes)))
+        if welch:
+            blocks.append(table(
+                f"Planned Contrasts: {g.get('factor')} (not assuming equal variances)",
+                [{"name": "Contrast", "type": "str"}, {"name": "Estimate", "type": "float", "format": ".5g"},
+                 {"name": "SE", "type": "float", "format": ".5g"}, {"name": "df", "type": "float", "format": ".4g"},
+                 {"name": "t", "type": "float", "format": ".3f"}, {"name": "p", "type": "str"},
+                 {"name": f"{level} CI", "type": "str"}],
+                [[labels[i], w.get("estimate"), w.get("se"), w.get("df"), w.get("t"), format_p_value(w.get("p")),
+                  ci(w.get("low"), w.get("high"), ".4f")] for i, w in enumerate(welch)],
+                footnote="Each group's own variance, with Welch–Satterthwaite df (SPSS ONEWAY's second row). "
+                         "Unadjusted for multiple contrasts."))
+    return blocks
+
+
 def _coefficient_block(r: dict, level: str) -> dict:
     c = r["coefficients"]
     terms = _lst(c, "term")
@@ -89,7 +177,7 @@ def _coefficient_block(r: dict, level: str) -> dict:
     rows = [[terms[i], _lst(c, "b")[i], _lst(c, "se")[i], betas[i], _lst(c, "t")[i], format_p_value(_lst(c, "p")[i]),
              ci(_lst(c, "low")[i], _lst(c, "high")[i], ".4f"), partial[i], semi[i]]
             for i in range(len(terms))]
-    notes = [f"Factor coding: {CONTRASTS.get(str(r.get('contrast')), r.get('contrast'))}."]
+    notes = [f"{coding_note(r)}"]
     if robust != "none":
         notes.append(f"{robust} heteroscedasticity-consistent SEs; the tests of model effects above are not robust.")
     notes.append("β = B × SD(x) / SD(y), one per design column.")
@@ -284,6 +372,7 @@ def assemble(action: str, r: dict[str, Any], params: dict[str, Any]) -> dict:
 
     blocks.append(_coefficient_block(r, level))
     blocks.extend(_emm_blocks(r, level))
+    blocks.extend(planned_blocks(r, level))
 
     vif = r.get("vif")
     if vif:
@@ -350,6 +439,7 @@ SPECS = [{
                      {"value": "1", "label": "Type I (sequential; order matters)"}]},
         {"name": "contrast", "label": "Factor coding in the coefficients table", "kind": "select",
          "default": "treatment", "options": [{"value": k, "label": v} for k, v in CONTRASTS.items()]},
+        *CODING_OPTIONS,
         {"name": "intercept", "label": "Include an intercept", "kind": "checkbox", "default": True},
         {"name": "emm", "label": "Estimated marginal means", "kind": "text",
          "placeholder": "A, A:B (cells), A | B (A within each B)"},
@@ -376,3 +466,7 @@ SPECS = [{
     ],
     "builder": assemble,
 }]
+
+# Compatibility mode: another package's defaults (model_compat.py).
+SPECS[0]["options"].insert(0, model_compat.OPTION)
+SPECS[0]["prepare"] = model_compat.prepare("linear", SPECS[0]["options"])

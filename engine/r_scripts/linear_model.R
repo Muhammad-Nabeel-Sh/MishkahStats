@@ -263,6 +263,35 @@
   })
 }
 
+# Planned contrasts, and for a one-way design without covariates or weights the
+# version that does not assume equal variances (SPSS ONEWAY's second row): each
+# group's own variance, with Welch-Satterthwaite df.
+.lm_planned <- function(fit_ss, spec, d, params, alpha) {
+  out <- .ms_planned(fit_ss, spec, d, params[["planned"]], alpha, as.character(params$planned_adjust %||% "none"))
+  if (is.null(out)) return(NULL)
+  one_way <- length(spec$labels) == 1L && length(spec$factors) == 1L && !length(spec$covariates) &&
+    is.null(d$.w.) && spec$labels == spec$map[[spec$factors]]
+  if (one_way) {
+    g <- d[[spec$map[[spec$factors]]]]
+    n <- tabulate(g, nlevels(g))
+    v <- tapply(d$.y., g, stats::var)
+    m <- tapply(d$.y., g, mean)
+    q <- stats::qt(1 - alpha / 2, 1)
+    specs <- .ms_planned_specs(params[["planned"]], spec, d)
+    w <- lapply(specs, `[[`, "weights")
+    out[[1L]]$welch <- lapply(w, function(c) {
+      terms <- c^2 * v / n
+      se <- sqrt(sum(terms))
+      df <- sum(terms)^2 / sum(terms^2 / (n - 1))
+      est <- sum(c * m)
+      q <- stats::qt(1 - alpha / 2, df)
+      list(estimate = est, se = se, df = df, t = est / se, p = 2 * stats::pt(abs(est / se), df, lower.tail = FALSE),
+           low = est - q * se, high = est + q * se)
+    })
+  }
+  out
+}
+
 .lm_assumptions <- function(fit, spec, d, center) {
   out <- list()
   toks <- unlist(spec$map[spec$factors], use.names = FALSE)
@@ -406,6 +435,8 @@
       blocks = .lm_blocks(spec, d, env, spec$contrasts),
       emmeans = .lm_emmeans(fit_ss, spec, d, as.character(params$emm %||% ""),
                             as.character(params$adjust %||% "tukey"), alpha),
+      planned = .lm_planned(fit_ss, spec, d, params, alpha),
+      coding = spec$coding,
       influence = list(max_cooks = max(cooks, na.rm = TRUE), n_cooks = sum(cooks > 4 / length(res), na.rm = TRUE),
                        max_leverage = max(hat), n_std3 = sum(abs(std) > 3, na.rm = TRUE))
     )

@@ -498,6 +498,8 @@
       blocks = .glm_blocks(spec, d, env, family, link, estimated),
       emmeans = .glm_emmeans(fit_ss, spec, d, as.character(params$emm %||% ""),
                              as.character(params$adjust %||% "tukey"), alpha),
+      planned = .ms_planned(fit_ss, spec, d, params[["planned"]], alpha, as.character(params[["planned_adjust"]] %||% "none"), exp_scale = .ms_ratio_link(fit_ss)),
+      coding = spec$coding,
       influence = list(max_cooks = max(cooks, na.rm = TRUE), n_cooks = sum(cooks > 4 / length(cooks), na.rm = TRUE),
                        max_leverage = max(hat), n_std3 = sum(abs(std) > 3, na.rm = TRUE))
     )

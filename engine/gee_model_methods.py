@@ -11,8 +11,9 @@ import math
 from typing import Any
 
 from glm_model_methods import FAMILIES as GLM_FAMILIES
-from linear_model_methods import ADJUST, CONTRASTS, _lst
+from linear_model_methods import ADJUST, CODING_OPTIONS, CONTRASTS, _lst, coding_note, planned_blocks
 from model_missing import listwise_blocks
+import model_compat
 from results import ci, format_p_value, info, result, step, table, warning
 
 FAMILIES = {"gaussian": "Normal (continuous outcome)",
@@ -110,8 +111,8 @@ def assemble(action: str, r: dict[str, Any], params: dict[str, Any]) -> dict:
         rows.append(row)
     blocks.append(table(
         "Coefficients", head, rows,
-        footnote=(f"{STD_ERR[str(r.get('std_err'))]} standard errors. Factor coding: "
-                  f"{CONTRASTS.get(str(r.get('contrast')), r.get('contrast'))}. These are population-averaged effects "
+        footnote=(f"{STD_ERR[str(r.get('std_err'))]} standard errors. "
+                  f"{coding_note(r)} These are population-averaged effects "
                   "(averaged over clusters), unlike a mixed model's subject-specific ones. A large gap between the "
                   "robust and model-based SEs suggests the working correlation is a poor fit.")))
 
@@ -162,6 +163,7 @@ def assemble(action: str, r: dict[str, Any], params: dict[str, Any]) -> dict:
                                             ci(_lst(pairs, "low")[i], _lst(pairs, "high")[i], ".4f")]
                  for i in range(len(contrasts))],
                 footnote=str(pairs.get("note") or "") or None))
+    blocks.extend(planned_blocks(r, level, _ratio_name(r)))
 
     steps = [
         step(1, "Marginal model", r"g(E[y_{ij}]) = x_{ij}^\top \beta", subresult=f"{response} ~ {formula}"),
@@ -215,6 +217,7 @@ SPECS = [{
          "placeholder": "Blank: all factor interactions + covariates. E.g. A*B + x"},
         {"name": "contrast", "label": "Factor coding in the coefficients table", "kind": "select",
          "default": "treatment", "options": [{"value": k, "label": v} for k, v in CONTRASTS.items()]},
+        *CODING_OPTIONS,
         {"name": "intercept", "label": "Include an intercept", "kind": "checkbox", "default": True},
         {"name": "emm", "label": "Estimated marginal means", "kind": "text",
          "placeholder": "A, A:B (cells), A | B (A within each B)"},
@@ -226,3 +229,7 @@ SPECS = [{
     ],
     "builder": assemble,
 }]
+
+# Compatibility mode: another package's defaults (model_compat.py).
+SPECS[0]["options"].insert(0, model_compat.OPTION)
+SPECS[0]["prepare"] = model_compat.prepare("gee", SPECS[0]["options"])

@@ -287,7 +287,9 @@
       sigma = if (family == "gamma") unname(stats::sigma(fit)) else NULL,
       log_lik = ll, deviance = -2 * ll, aic = stats::AIC(fit), bic = stats::BIC(fit),
       emmeans = .glm_emmeans(fit_ss, spec, d, as.character(params[["emm"]] %||% ""),
-                             as.character(params[["adjust"]] %||% "tukey"), alpha)
+                             as.character(params[["adjust"]] %||% "tukey"), alpha),
+      planned = .ms_planned(fit_ss, spec, d, params[["planned"]], alpha, as.character(params[["planned_adjust"]] %||% "none"), exp_scale = .ms_ratio_link(fit_ss)),
+      coding = spec$coding
     )
     if (!identical(params[["random_tests"]], FALSE)) {
       out$random_tests <- .gm_random_tests(fit, spec, d, env, fixed_rhs, family, link, spec$contrasts, nagq)

@@ -512,7 +512,11 @@
                                         as.character(params$adjust %||% "tukey"), alpha,
                                         refit = if (robust) function() suppressWarnings(
                                           .sm_fit(spec$labels, d_ss, strata_tok, character(0), ties, env)) else NULL),
-      blocks = .sm_blocks(spec, d, strata_tok, cluster_tok, ties, env)
+      blocks = .sm_blocks(spec, d, strata_tok, cluster_tok, ties, env),
+      # As for pairwise hazard ratios: emmeans gets the fit without cluster() and the robust covariance.
+      planned = .ms_planned(if (robust) suppressWarnings(.sm_fit(spec$labels, d_ss, strata_tok, character(0), ties, env)) else fit_ss,
+                            spec, d_ss, params[["planned"]], alpha, as.character(params[["planned_adjust"]] %||% "none"), exp_scale = TRUE, vcov. = stats::vcov(fit_ss)),
+      coding = spec$coding
     )
     adjusted_by <- trimws(as.character(params$adjusted %||% ""))
     if (nzchar(adjusted_by)) {

@@ -12,9 +12,10 @@ import math
 from typing import Any
 
 from glm_model_methods import FAMILIES as GLM_FAMILIES
-from linear_model_methods import ADJUST, CONTRASTS, _lst
+from linear_model_methods import ADJUST, CODING_OPTIONS, CONTRASTS, _lst, coding_note, planned_blocks
 from mixed_model_methods import _variance_blocks
 from model_missing import listwise_blocks
+import model_compat
 from results import ci, format_p_value, info, num, result, step, table, warning
 
 FAMILIES = {k: GLM_FAMILIES[k] for k in ("binomial", "poisson", "negbin", "gamma")}
@@ -76,7 +77,7 @@ def _coefficient_block(r: dict, level: str) -> dict:
         if ratio:
             row += ([None, ""] if term == "Intercept" else [_exp(b), ci(_exp(low), _exp(high), ".4f")])
         rows.append(row)
-    foot = (f"Factor coding: {CONTRASTS.get(str(r.get('contrast')), r.get('contrast'))}. Estimates are conditional "
+    foot = (f"{coding_note(r)} Estimates are conditional "
             "on the random effects (subject-specific), not population-averaged: for a population-averaged effect "
             "use generalized estimating equations.")
     return table("Fixed Effects", head, rows, footnote=foot)
@@ -203,6 +204,7 @@ def assemble(action: str, r: dict[str, Any], params: dict[str, Any]) -> dict:
         foot += " The latent-scale ICC uses π²/3 (logit) or 1 (probit) as the level-1 variance."
     blocks.append(table("Model Fit", [{"name": "Statistic", "type": "str"}, {"name": "Value", **_G}], rows, footnote=foot))
     blocks.extend(_emm_blocks(r, level))
+    blocks.extend(planned_blocks(r, level, _ratio_name(r)))
 
     steps = [
         step(1, "Model", r"g(E[y \mid u]) = X\beta + Zu, \quad u \sim N(0, G)",
@@ -259,6 +261,7 @@ SPECS = [{
          "options": [{"value": "3", "label": "Type III (SPSS default)"}, {"value": "2", "label": "Type II"}]},
         {"name": "contrast", "label": "Factor coding in the fixed-effects table", "kind": "select",
          "default": "treatment", "options": [{"value": k, "label": v} for k, v in CONTRASTS.items()]},
+        *CODING_OPTIONS,
         {"name": "intercept", "label": "Include a fixed intercept", "kind": "checkbox", "default": True},
         {"name": "emm", "label": "Estimated marginal means", "kind": "text",
          "placeholder": "A, A:B (cells), A | B (A within each B)"},
@@ -274,3 +277,7 @@ SPECS = [{
     ],
     "builder": assemble,
 }]
+
+# Compatibility mode: another package's defaults (model_compat.py).
+SPECS[0]["options"].insert(0, model_compat.OPTION)
+SPECS[0]["prepare"] = model_compat.prepare("glmm", SPECS[0]["options"])

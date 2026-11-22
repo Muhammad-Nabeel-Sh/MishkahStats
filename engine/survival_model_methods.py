@@ -12,8 +12,9 @@ from typing import Any
 
 import plotly.graph_objects as go
 
-from linear_model_methods import ADJUST, CONTRASTS, _lst
+from linear_model_methods import ADJUST, CODING_OPTIONS, CONTRASTS, _lst, coding_note, planned_blocks
 from model_missing import MISSING_OPTIONS, listwise_blocks, mi_result
+import model_compat
 from results import ci, figure, format_p_value, info, num, result, step, table, warning
 
 SS_LABELS = {"1": "Type I (sequential)", "2": "Type II (marginal to higher-order terms)",
@@ -67,7 +68,7 @@ def _coefficient_block(r: dict, level: str) -> dict:
         b, low, high = _lst(c, "b")[i], _lst(c, "low")[i], _lst(c, "high")[i]
         rows.append([term, b, _lst(c, "se")[i], _lst(c, "stat")[i], format_p_value(_lst(c, "p")[i]),
                      _exp(b), ci(_exp(low), _exp(high), ".4f")])
-    notes = [f"Factor coding: {CONTRASTS.get(str(r.get('contrast')), r.get('contrast'))}.",
+    notes = [f"{coding_note(r)}",
              f"{TIES[str(r.get('ties'))]} handling of tied event times."]
     if r.get("robust"):
         notes.append(f"Cluster-robust SEs by {_lst(r, 'cluster')[0]}.")
@@ -270,6 +271,7 @@ def assemble(action: str, r: dict[str, Any], params: dict[str, Any]) -> dict:
               b.get("aic"), b.get("bic")] for b in r["blocks"]],
             footnote="Each block adds to the previous ones; all use the same cases. The tables here describe the final block."))
     blocks.extend(_hazard_ratio_blocks(r, level))
+    blocks.extend(planned_blocks(r, level, "Hazard ratio"))
 
     ph = r.get("ph")
     if ph:
@@ -350,6 +352,7 @@ SPECS = [{
          "options": [{"value": "LR", "label": "Likelihood ratio"}, {"value": "Wald", "label": "Wald (SPSS)"}]},
         {"name": "contrast", "label": "Factor coding in the hazard ratio table", "kind": "select",
          "default": "treatment", "options": [{"value": k, "label": v} for k, v in CONTRASTS.items()]},
+        *CODING_OPTIONS,
         {"name": "emm", "label": "Pairwise hazard ratios", "kind": "text",
          "placeholder": "A, A:B (cells), A | B (A within each B)"},
         {"name": "adjust", "label": "Post-hoc adjustment", "kind": "select", "default": "holm",
@@ -370,3 +373,7 @@ SPECS = [{
     ],
     "builder": assemble,
 }]
+
+# Compatibility mode: another package's defaults (model_compat.py).
+SPECS[0]["options"].insert(0, model_compat.OPTION)
+SPECS[0]["prepare"] = model_compat.prepare("survival", SPECS[0]["options"])
