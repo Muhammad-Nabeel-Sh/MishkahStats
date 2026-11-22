@@ -996,14 +996,22 @@ class DatasetManager:
     # imports
     # ------------------------------------------------------------------
 
-    def import_file(self, raw: bytes, filename: str) -> dict:
+    def import_file(self, raw: bytes, filename: str, options: dict | None = None) -> dict:
+        """Import a data file. ``options`` (data_io.py): an Excel/ODS ``sheet`` and
+        ``range``, or a text file's ``delimiter``, ``decimal``, ``thousands``,
+        ``encoding``, ``missing`` and ``header``."""
+        import data_io
+
+        options = options or {}
         stem = sanitize_table_name(Path(filename).stem)
         ext = Path(filename).suffix.lower()
+        if ext and ext not in data_io.READABLE and ext != ".xls":
+            raise ValueError(f"cannot read {ext} files; readable: {', '.join(data_io.READABLE)}")
         with tempfile.NamedTemporaryFile(suffix=ext or ".csv", delete=False) as tmp:
             tmp.write(raw)
             tmp_path = tmp.name
         try:
-            if ext == ".sav":
+            if ext in (".sav", ".zsav"):
                 # Read the raw codes so the declared user-missing values can be
                 # recorded, then blank them exactly as SPSS does in analyses.
                 df, sav_meta = pyreadstat.read_sav(tmp_path, user_missing=True)
@@ -1023,16 +1031,22 @@ class DatasetManager:
                 self._sync_var_metadata(name, extra)
                 if user_missing:
                     self._store_user_missing(name, user_missing)
-            elif ext in (".xlsx", ".xlsm"):
-                df = pd.read_excel(tmp_path)
-                name = self._register_df(df, stem)
-                self._sync_var_metadata(name)
-            else:
+            elif ext in (".csv", ".tsv", ".txt", "") and not data_io.has_text_options(options) and ext != ".tsv":
                 name = self._next_free_name(stem)
                 self.conn.execute(
                     f'CREATE TABLE "{name}" AS SELECT * FROM read_csv_auto(?)', [tmp_path]
                 )
                 self._sync_var_metadata(name)
+            elif ext == ".xls":
+                raise ValueError("old .xls workbooks cannot be read; save the file as .xlsx")
+            else:
+                df, extra, user_missing = data_io.read(tmp_path, ext, options)
+                if df.empty and not len(df.columns):
+                    raise ValueError("the file has no data")
+                name = self._register_df(df, stem)
+                self._sync_var_metadata(name, extra or None)
+                if user_missing:
+                    self._store_user_missing(name, user_missing)
         finally:
             os.unlink(tmp_path)
         self._log_op(name, "import", f"GET FILE = '{filename}'.")
@@ -1045,6 +1059,10 @@ class DatasetManager:
 
     def _column_set(self, dataset_id: str) -> set[str]:
         return {row[0] for row in self._describe(dataset_id)}
+
+    def _columns(self, dataset_id: str) -> list[str]:
+        """The columns in table order (a rebuild must keep it; a set would shuffle it)."""
+        return [row[0] for row in self._describe(dataset_id)]
 
     def _col_type(self, dataset_id: str, column: str) -> str:
         for name, dtype, *_ in self._describe(dataset_id):
@@ -1075,7 +1093,7 @@ class DatasetManager:
             elif kind == "drop_columns":
                 cols = op.get("columns") or []
                 drop = {c for c in cols if c in self._column_set(dataset_id)}
-                keep = [c for c in self._column_set(dataset_id) if c not in drop]
+                keep = [c for c in self._columns(dataset_id) if c not in drop]
                 if not keep:
                     raise ValueError("Cannot drop all columns")
                 keep_sql = ", ".join(f'"{c}"' for c in keep)
@@ -1172,7 +1190,7 @@ class DatasetManager:
                     raise ValueError("recode requires non-empty 'mapping'")
                 case_sql = " ".join(cases)
                 if into_new:
-                    cols_sql = ", ".join(f'"{c}"' for c in self._column_set(dataset_id))
+                    cols_sql = ", ".join(f'"{c}"' for c in self._columns(dataset_id))
                     self._rebuild(
                         dataset_id,
                         f'SELECT {cols_sql}, CASE {case_sql} '
@@ -1206,7 +1224,7 @@ class DatasetManager:
                     raise ValueError("compute requires 'column' and 'expr'")
                 if column in self._column_set(dataset_id):
                     raise ValueError(f"Column already exists: {column} (drop it first)")
-                cols_sql = ", ".join(f'"{c}"' for c in self._column_set(dataset_id))
+                cols_sql = ", ".join(f'"{c}"' for c in self._columns(dataset_id))
                 select_sql = f"SELECT {cols_sql}, ({expr}) AS \"{column}\" FROM {{src}}"
                 self._check_user_sql(dataset_id, select_sql)
                 self._rebuild(dataset_id, select_sql)
@@ -1339,17 +1357,20 @@ class DatasetManager:
                 to = (op.get("to") or "").upper()
                 if column not in self._column_set(dataset_id):
                     raise ValueError(f"Unknown column: {column}")
-                if to not in ("DOUBLE", "VARCHAR", "DATE", "BIGINT", "BOOLEAN"):
+                if to not in ("DOUBLE", "VARCHAR", "DATE", "TIMESTAMP", "BIGINT", "BOOLEAN"):
                     raise ValueError(f"Bad target type: {to}")
+                fmt = (op.get("format") or "").strip()
+                if fmt and to not in ("DATE", "TIMESTAMP"):
+                    raise ValueError("a format applies to dates and times")
+                # Text written in a stated format (15/01/2024 with %d/%m/%Y); the
+                # format is a bound parameter, never part of the SQL text.
+                conv = (f'CAST(TRY_STRPTIME(CAST("{column}" AS VARCHAR), ?) AS {to})' if fmt
+                        else f'TRY_CAST("{column}" AS {to})')
+                bind = [fmt] if fmt else []
                 n_failed = self.conn.execute(
-                    f'SELECT COUNT(*) FROM "{dataset_id}" '
-                    f'WHERE "{column}" IS NOT NULL AND TRY_CAST("{column}" AS {to}) IS NULL'
+                    f'SELECT COUNT(*) FROM "{dataset_id}" WHERE "{column}" IS NOT NULL AND {conv} IS NULL', bind
                 ).fetchone()[0]
-                self._rebuild(
-                    dataset_id,
-                    f'SELECT * REPLACE (TRY_CAST("{column}" AS {to}) AS "{column}") '
-                    f"FROM {{src}}",
-                )
+                self._rebuild(dataset_id, f'SELECT * REPLACE ({conv} AS "{column}") FROM {{src}}', bind)
                 self._sync_var_metadata(dataset_id)
                 self._log_op(
                     dataset_id, "alter_type",
@@ -1587,7 +1608,7 @@ class DatasetManager:
                     seen.add(tgt)
                     exprs.append(f'CASE WHEN "{column}" = ? THEN 1 ELSE 0 END AS "{tgt}"')
                     params.append(v)
-                cols_sql = ", ".join(f'"{c}"' for c in self._column_set(dataset_id))
+                cols_sql = ", ".join(f'"{c}"' for c in self._columns(dataset_id))
                 self._rebuild(
                     dataset_id,
                     f'SELECT {cols_sql}, {", ".join(exprs)} FROM {{src}}',
@@ -1610,7 +1631,7 @@ class DatasetManager:
                     exprs.append(f'CASE WHEN "{c}" IS NULL THEN 1 ELSE 0 END AS "{tgt}"')
                 if not exprs:
                     raise ValueError("missing_indicator requires 'columns'")
-                cols_sql = ", ".join(f'"{c}"' for c in self._column_set(dataset_id))
+                cols_sql = ", ".join(f'"{c}"' for c in self._columns(dataset_id))
                 self._rebuild(
                     dataset_id,
                     f'SELECT {cols_sql}, {", ".join(exprs)} FROM {{src}}',
@@ -2722,6 +2743,15 @@ class DatasetManager:
         for stale in [k for k in self._summary_cache if k[0] == dataset_id and k != key]:
             self._summary_cache.pop(stale, None)
         return out
+
+    def export_dataset(self, dataset_id: str, fmt: str) -> tuple[bytes, list[str]]:
+        """The dataset as SPSS, Stata, Excel, Parquet or CSV, with its variable metadata."""
+        import data_io
+
+        df = self.get_df(dataset_id)
+        meta = {v["name"]: {"label": v.get("label"), "measure": v.get("measure"), "value_labels": v.get("value_labels")}
+                for v in self.meta(dataset_id).get("variables", [])}
+        return data_io.write(df, meta, fmt)
 
     def export_csv(self, dataset_id: str, columns: list[str] | None = None) -> str:
         """Whole-dataset CSV export (optionally a column subset)."""

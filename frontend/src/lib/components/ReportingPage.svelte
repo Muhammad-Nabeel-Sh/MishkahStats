@@ -208,8 +208,11 @@
       title: reportTitle,
       // Word/PowerPoint get the cells as displayed, in the chosen number style.
       sections: $reportSections.map((s) => {
+        if (s.image) {
+          return { title: s.title, text: s.note ?? "", image: s.image.png, width: s.image.widthIn, height: s.image.heightIn };
+        }
         const [columns, ...rows] = tableText(sectionTable(s), $numberStyle);
-        return { title: s.title, text: s.note ?? "", table: { columns, rows } };
+        return { title: s.title, text: s.note ?? "", footnote: s.footnote ?? "", table: { columns, rows } };
       }),
     };
   }
@@ -243,13 +246,17 @@
     const blocks: unknown[] = [];
     for (const s of $reportSections) {
       if (s.note) blocks.push({ type: "text", content: `**${s.title}** — ${s.note}` });
+      if (s.image) {
+        blocks.push({ type: "image", title: s.title, base64: s.image.png, mime: "image/png", caption: null });
+        continue;
+      }
       blocks.push({
         type: "table",
         title: s.title,
         columns: s.columns,
         data: s.rows,
         ...(s.cells ? { cells: s.cells } : {}),
-        footnote: null,
+        footnote: s.footnote ?? null,
         style: "apa",
       });
     }
@@ -296,18 +303,108 @@
       "</style></head><body>",
       `<h1>${esc(reportTitle)}</h1>`,
     ];
+    downloadText(`${reportFile()}.html`, reportHtml(false), "text/html");
+  }
+
+  function reportFile(): string {
+    return reportTitle.replace(/[^\w-]+/g, "_") || "report";
+  }
+
+  /** The report as HTML; `print` gives the white journal page used for PDF. */
+  function reportHtml(print: boolean): string {
+    const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    const style = print
+      ? "body{font-family:'Times New Roman',serif;color:#000;background:#fff;margin:2cm;font-size:11pt}" +
+        "h1{font-size:16pt}h2{font-size:12pt;margin:18pt 0 4pt}.note,.foot{font-size:9pt;color:#000}" +
+        "table{border-collapse:collapse;margin:4pt 0}th{border-top:1.5px solid #000;border-bottom:1px solid #000;" +
+        "text-align:left;padding:3pt 10pt 3pt 0}td{padding:2pt 10pt 2pt 0}tr:last-child td{border-bottom:1.5px solid #000}" +
+        "@media print{h2{break-after:avoid}table,img{break-inside:avoid}}"
+      : "body{font-family:sans-serif;background:#0e1117;color:#fafafa;padding:28px;font-size:14px}" +
+        "h1{margin:0 0 6px}h2{margin:26px 0 6px;font-size:16px}.note,.foot{color:#a3a8b8;font-size:13px;margin:0 0 10px}" +
+        "table{border-collapse:collapse;margin:8px 0 18px}th{text-align:left;border-bottom:2px solid #fafafa;" +
+        "padding:6px 14px 6px 0}td{border-bottom:1px solid #3c3f4a;padding:6px 14px 6px 0}";
+    const parts = [`<!doctype html><html lang='en'><head><meta charset='utf-8'><title>${esc(reportTitle)}</title>`,
+      `<style>${style}</style></head><body>`, `<h1>${esc(reportTitle)}</h1>`];
     for (const s of $reportSections) {
       parts.push(`<h2>${esc(s.title)}</h2>`);
       if (s.note) parts.push(`<p class="note">${esc(s.note)}</p>`);
+      if (s.image) {
+        parts.push(`<img alt="${esc(s.title)}" src="data:image/png;base64,${s.image.png}" ` +
+          `style="width:${s.image.widthIn}in;height:${s.image.heightIn}in">`);
+        continue;
+      }
       const [header, ...rows] = tableText(sectionTable(s), $numberStyle);
       parts.push("<table><tr>" + header.map((h) => `<th>${esc(h)}</th>`).join("") + "</tr>");
-      for (const row of rows) {
-        parts.push("<tr>" + row.map((cell) => `<td>${esc(cell)}</td>`).join("") + "</tr>");
-      }
+      for (const row of rows) parts.push("<tr>" + row.map((cell) => `<td>${esc(cell)}</td>`).join("") + "</tr>");
       parts.push("</table>");
+      if (s.footnote) parts.push(`<p class="foot"><em>Note.</em> ${esc(s.footnote)}</p>`);
     }
     parts.push("</body></html>");
-    downloadText(`${reportTitle.replace(/[^\w-]+/g, "_") || "report"}.html`, parts.join(""), "text/html");
+    return parts.join("");
+  }
+
+  function exportMarkdown() {
+    const cell = (c: string) => c.replace(/\|/g, "\\|").replace(/\n/g, " ");
+    const out = [`# ${reportTitle}`, ""];
+    for (const s of $reportSections) {
+      out.push(`## ${s.title}`, "");
+      if (s.note) out.push(s.note, "");
+      if (s.image) {
+        out.push(`![${s.title}](data:image/png;base64,${s.image.png})`, "");
+        continue;
+      }
+      const [header, ...rows] = tableText(sectionTable(s), $numberStyle);
+      out.push(`| ${header.map(cell).join(" | ")} |`, `|${header.map(() => " --- ").join("|")}|`);
+      for (const row of rows) out.push(`| ${row.map(cell).join(" | ")} |`);
+      out.push("");
+      if (s.footnote) out.push(`*Note.* ${s.footnote}`, "");
+    }
+    downloadText(`${reportFile()}.md`, out.join("\n"), "text/markdown");
+  }
+
+  function exportLatex() {
+    const tex = (c: string) => c.replace(/\\/g, "\\textbackslash{}").replace(/([&%$#_{}])/g, "\\$1")
+      .replace(/~/g, "\\textasciitilde{}").replace(/\^/g, "\\textasciicircum{}");
+    const out = ["% Needs \\usepackage{booktabs} and \\usepackage{graphicx}.", `\\section*{${tex(reportTitle)}}`, ""];
+    let fig = 0;
+    for (const s of $reportSections) {
+      if (s.image) {
+        fig += 1;
+        out.push("\\begin{figure}[htbp]", "  \\centering",
+          `  \\includegraphics[width=${s.image.widthIn.toFixed(2)}in]{figure-${fig}.png}`,
+          `  \\caption{${tex(s.title)}}`, "\\end{figure}", "");
+        continue;
+      }
+      const [header, ...rows] = tableText(sectionTable(s), $numberStyle);
+      out.push("\\begin{table}[htbp]", "  \\centering", `  \\caption{${tex(s.title)}}`,
+        `  \\begin{tabular}{l${"r".repeat(Math.max(0, header.length - 1))}}`, "    \\toprule",
+        `    ${header.map(tex).join(" & ")} \\\\`, "    \\midrule");
+      for (const row of rows) out.push(`    ${row.map(tex).join(" & ")} \\\\`);
+      out.push("    \\bottomrule", "  \\end{tabular}");
+      const foot = [s.note, s.footnote].filter(Boolean).join(" ");
+      if (foot) out.push(`  \\par\\smallskip\\footnotesize\\textit{Note.} ${tex(foot)}`);
+      out.push("\\end{table}", "");
+    }
+    downloadText(`${reportFile()}.tex`, out.join("\n"), "application/x-tex");
+    // The figures the .tex refers to, saved next to it.
+    let k = 0;
+    for (const s of $reportSections) {
+      if (!s.image) continue;
+      k += 1;
+      downloadBase64(`figure-${k}.png`, "image/png", s.image.png);
+    }
+  }
+
+  function printReport() {
+    const w = window.open("", "_blank");
+    if (!w) {
+      error = "The print window was blocked; export HTML and print it from the browser instead.";
+      return;
+    }
+    w.document.write(reportHtml(true));
+    w.document.close();
+    w.focus();
+    setTimeout(() => w.print(), 300);
   }
 
   function exportAllCsv() {
@@ -341,6 +438,10 @@
       <button class="ghost small" onclick={exportReportHtml} disabled={!$reportSections.length}>Export HTML</button>
       <button class="ghost small" onclick={() => exportReport("pptx")} disabled={busy || !$reportSections.length}>Export PowerPoint</button>
       <button class="primary small" onclick={() => exportReport("docx")} disabled={busy || !$reportSections.length}>Export Word</button>
+      <button class="ghost small" onclick={exportMarkdown} disabled={!$reportSections.length}>Markdown</button>
+      <button class="ghost small" onclick={exportLatex} disabled={!$reportSections.length}>LaTeX</button>
+      <button class="ghost small" onclick={printReport} disabled={!$reportSections.length}
+        title="A white journal page; choose Save as PDF in the print dialog">Print / PDF</button>
       <button class="ghost small" onclick={saveToOutput} disabled={!$reportSections.length}>Save to Output</button>
       <button class="ghost small" onclick={clearReport} disabled={!$reportSections.length}>Clear</button>
     </div>
@@ -586,6 +687,10 @@
               value={s.note ?? ""}
               oninput={(e) => updateReportSection(s.id, { note: e.currentTarget.value })}
             />
+            {#if s.image}
+              <img class="report-figure" alt={s.title} src={`data:image/png;base64,${s.image.png}`}
+                style={`width:${s.image.widthIn}in;max-width:100%`} />
+            {:else}
             <div class="table-scroll">
               <table class="block-table">
                 <thead>
@@ -606,6 +711,7 @@
                 </tbody>
               </table>
             </div>
+            {/if}
             <div class="section-foot muted">source: {s.source}</div>
           </div>
         {/each}

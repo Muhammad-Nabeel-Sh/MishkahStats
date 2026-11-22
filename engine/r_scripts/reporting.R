@@ -250,6 +250,28 @@ reporting_export_table <- function(params) {
 
 # ── Export a multi-section report to DOCX ───────────────────────────────────
 
+# A report figure: the PNG the app rendered at its print size (300 dpi).
+.report_png <- function(s) {
+  f <- tempfile(fileext = ".png")
+  writeBin(jsonlite::base64_dec(s$image), f)
+  f
+}
+
+# A journal-style table: rules above and below the header and at the foot only
+# (booktabs, as APA and most journals), the table's footnote underneath.
+.report_flextable <- function(s) {
+  ft <- flextable::flextable(.table_df(s$table$columns, s$table$rows))
+  ft <- flextable::theme_booktabs(ft)
+  ft <- flextable::fontsize(ft, size = 10, part = "all")
+  ft <- flextable::bold(ft, part = "header")
+  foot <- trimws(paste(c(if (!is.null(s$footnote) && nzchar(s$footnote)) paste("Note.", s$footnote)), collapse = " "))
+  if (nzchar(foot)) {
+    ft <- flextable::add_footer_lines(ft, foot)
+    ft <- flextable::fontsize(ft, size = 9, part = "footer")
+  }
+  flextable::autofit(ft)
+}
+
 reporting_export_report <- function(params) {
   .need("officer")
   .need("flextable")
@@ -266,9 +288,11 @@ reporting_export_report <- function(params) {
       if (!is.null(s$text) && nzchar(s$text)) {
         doc <- officer::body_add_par(doc, s$text)
       }
-      if (!is.null(s$table)) {
-        df <- .table_df(s$table$columns, s$table$rows)
-        doc <- flextable::body_add_flextable(doc, flextable::flextable(df))
+      if (!is.null(s$image)) {
+        doc <- officer::body_add_img(doc, src = .report_png(s), width = as.numeric(s$width %||% 6),
+                                     height = as.numeric(s$height %||% 4))
+      } else if (!is.null(s$table)) {
+        doc <- flextable::body_add_flextable(doc, .report_flextable(s))
       }
     }
     tmp <- tempfile(fileext = ".docx")
@@ -280,9 +304,12 @@ reporting_export_report <- function(params) {
     for (s in sections) {
       doc <- officer::add_slide(doc, layout = "Title and Content", master = "Office Theme")
       doc <- officer::ph_with(doc, s$title %||% "", location = officer::ph_location_type(type = "title"))
-      if (!is.null(s$table)) {
-        df <- .table_df(s$table$columns, s$table$rows)
-        doc <- officer::ph_with(doc, flextable::flextable(df),
+      if (!is.null(s$image)) {
+        doc <- officer::ph_with(doc, officer::external_img(.report_png(s), width = as.numeric(s$width %||% 6),
+                                                           height = as.numeric(s$height %||% 4)),
+                                location = officer::ph_location_type(type = "body"), use_loc_size = FALSE)
+      } else if (!is.null(s$table)) {
+        doc <- officer::ph_with(doc, .report_flextable(s),
                                 location = officer::ph_location_type(type = "body"))
       } else if (!is.null(s$text) && nzchar(s$text)) {
         doc <- officer::ph_with(doc, s$text, location = officer::ph_location_type(type = "body"))

@@ -91,6 +91,10 @@ export interface SpecField {
   placeholder?: string;
   multiline?: boolean;
   rows?: number;
+  /** A short hint under the field. */
+  help?: string;
+  /** A function library (Compute): clicking an example inserts it. */
+  functions?: { group: string; name: string; example: string; desc: string }[];
 }
 
 export interface TestSpec {

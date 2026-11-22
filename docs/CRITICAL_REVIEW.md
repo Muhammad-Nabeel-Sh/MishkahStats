@@ -799,13 +799,39 @@ they're met.
   decimal places.
 
 ### Phase 3: Publication & data parity (6–8 weeks)
-- [ ] Full Output → DOCX (native tables)/PDF/LaTeX/Markdown export; rich clipboard;
-      vector figures with journal themes (§4.2).
-- [ ] Import: Stata, SAS (sas7bdat/xpt), RDS, Parquet, ODS, Excel sheet/range picker,
-      CSV locale dialog. Export: SAV/DTA/XLSX/Parquet (§5).
-- [ ] Compute/Recode expression language with function library; date types.
-- [ ] Complex-samples design declaration via `survey` (§3.4).
-- [ ] Custom Tables (banners, nesting, significance letters).
+- [x] Full Output → DOCX (native tables)/PDF/LaTeX/Markdown export; rich clipboard;
+      vector figures with journal themes (§4.2). The Reporting page's document now
+      holds figures as well as tables (*Add to report* in the publication-figure
+      dialog: the print-sized figure at 300 dpi) and keeps each table's footnote; it
+      exports to Word and PowerPoint (booktabs tables, footnotes, embedded figures),
+      HTML, Markdown, LaTeX (booktabs, figures saved beside it) and PDF (a white
+      journal page through the print dialog). Tables copy as a formatted HTML table
+      as well as text. Figures already export as SVG with print styling. Word figures
+      are PNG: embedding SVG needs the `rsvg` package, which the locked R library
+      does not have.
+- [x] Import: Stata, SAS (sas7bdat/xpt), RDS, Parquet, ODS, Excel sheet/range picker,
+      CSV locale dialog. Export: SAV/DTA/XLSX/Parquet (§5). `engine/data_io.py`:
+      Stata, SAS, SPSS portable, R (through the bundled R and haven, factor levels as
+      value labels), Parquet (labels in its metadata), OpenDocument (read from the
+      file's XML), Excel with a sheet and cell range, and text with delimiter, decimal
+      mark, thousands separator, encoding and missing codes. Export keeps variable and
+      value labels (and SPSS measurement levels), renames invalid names and says so.
+      Each format is tested with files written by its own writer.
+- [x] Compute/Recode expression language with function library; date types. Compute
+      lists a 41-entry function library (row statistics that skip missing values as
+      SPSS MEAN does, missing-value tests, text, dates, LAG and windowed statistics),
+      every example run by a test. Type conversion adds date-times and a parse format
+      (`%d/%m/%Y`), bound as a parameter. Computing a variable no longer reorders the
+      dataset's columns (they were rebuilt from a set).
+- [x] Complex-samples design declaration via `survey` (§3.4). `r_complex_samples`:
+      weights, strata, clusters and finite population corrections; weighted means,
+      totals, proportions and design effects, subgroup means, Rao–Scott crosstabs and
+      design-based regression, checked against a by-hand Taylor linearisation and the
+      stratified cluster sandwich.
+- [x] Custom Tables (banners, nesting, significance letters). `custom_tables`: stacked
+      or nested rows, several banners, counts with column/row/total %, scale
+      summaries, and SPSS's column-proportion and column-mean letters (Bonferroni
+      within rows), checked against statsmodels' pooled z test and a pooled-variance t.
 - **Exit:** a typical clinical paper's Table 1, regression table and KM figure go
   from raw `.sav` to a journal-ready Word document without leaving the app.
 
@@ -821,12 +847,17 @@ phase adds the options and reports reviewers expect (§9.1).
       subject, proportional bias and percentage or ratio scales; Passing–Bablok with
       its CUSUM linearity test; Deming and weighted Deming with jackknife CIs; mountain
       plot; one combined method-comparison report.
-- [ ] **Reference intervals (CLSI EP28-A3c):** nonparametric, robust and Box–Cox
+- [~] **Reference intervals (CLSI EP28-A3c):** nonparametric, robust and Box–Cox
       parametric limits, with CIs for each limit; outlier screening (Tukey,
       Dixon/Reed); partitioning (Harris–Boyd); age-related intervals; minimum sample
-      sizes.
-- [ ] **Laboratory QC:** Levey–Jennings charts with Westgard multirules and
-      sigma-metrics.
+      sizes. *Done* (`reference_intervals`): nonparametric rank limits with binomial
+      90% CIs (matching CLSI's rank table), normal and Box–Cox parametric limits with
+      CIs, Dixon/Reed and Tukey screening, Harris–Boyd partitioning and the n ≥ 120
+      check. *Still to do:* the robust (Horn–Pesce) method and age-related intervals.
+- [x] **Laboratory QC:** Levey–Jennings charts with Westgard multirules and
+      sigma-metrics. `lab_qc`: 1-2s, 1-3s, 2-2s (across runs and across levels),
+      R-4s, 4-1s and 10-x on target or baseline mean and SD, and sigma metrics; each
+      rule is tested on a sequence built to break it.
 - [ ] **Nonlinear regression (Prism parity):** an equation library (3/4/5-parameter
       logistic dose–response, Michaelis–Menten, one- and two-phase exponential,
       Gaussian, Boltzmann); constraints and shared parameters across data sets

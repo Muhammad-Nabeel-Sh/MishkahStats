@@ -6,6 +6,7 @@
    */
   import Plotly from "plotly.js-dist-min";
   import { createFocusTrap } from "../focus-trap";
+  import { addReportSection } from "../stores";
   import {
     DEFAULT_PUBLICATION_SETTINGS,
     PUBLICATION_FONTS,
@@ -43,7 +44,7 @@
   }
 
   const s = $state<PublicationSettings>(loadSettings());
-  let busy = $state<"" | "png" | "svg" | "jpeg">("");
+  let busy = $state<"" | "png" | "svg" | "jpeg" | "report">("");
   let error = $state("");
   let previewEl = $state<HTMLDivElement | undefined>(undefined);
   let stageEl = $state<HTMLDivElement | undefined>(undefined);
@@ -178,6 +179,44 @@
     const out = new Uint8Array(bin.length);
     for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
     return out;
+  }
+
+  // A report section: the same print-sized figure as a 300-dpi PNG.
+  let addedToReport = $state(false);
+  async function addToReport() {
+    if (!valid || busy) return;
+    busy = "report";
+    error = "";
+    const holder = document.createElement("div");
+    holder.style.cssText = "position:fixed;left:-100000px;top:0;";
+    document.body.appendChild(holder);
+    try {
+      const fig = publicationFigure(data, layout, s);
+      const g = fig.geometry;
+      await Plotly.newPlot(holder, fig.data, fig.layout, { staticPlot: true });
+      const url = await Plotly.toImage(holder, { format: "png", width: g.cssWidth, height: g.cssHeight, scale: g.scale });
+      const bytes = setPngDpi(dataUrlBytes(url), s.dpi);
+      let bin = "";
+      for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+      addReportSection({
+        title: (title || "Figure").replace(/<[^>]*>/g, ""),
+        columns: [],
+        rows: [],
+        source: "figure",
+        image: { png: btoa(bin), widthIn: g.widthIn, heightIn: g.heightIn },
+      });
+      addedToReport = true;
+    } catch (e) {
+      error = `Could not add the figure: ${e instanceof Error ? e.message : String(e)}`;
+    } finally {
+      try {
+        Plotly.purge(holder);
+      } catch {
+        /* ignore */
+      }
+      holder.remove();
+      busy = "";
+    }
   }
 
   async function exportAs(format: "png" | "svg" | "jpeg") {
@@ -339,6 +378,10 @@
           </button>
           <button class="pub-ghost" disabled={!valid || !!busy || tooLarge} onclick={() => exportAs("jpeg")}>
             {busy === "jpeg" ? "Saving…" : "JPEG"}
+          </button>
+          <button class="pub-ghost" disabled={!valid || !!busy || tooLarge} onclick={addToReport}
+            title="Add this figure, at this size, to the Reporting page's document">
+            {busy === "report" ? "Adding…" : addedToReport ? "Added to report ✓" : "Add to report"}
           </button>
         </div>
         <p class="pub-note">

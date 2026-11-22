@@ -132,16 +132,20 @@ def _build_type_convert(params):
     if not column:
         raise ValueError("Select a variable.")
     type_map = {
-        "numeric": "DOUBLE", "text": "VARCHAR", "date": "DATE",
+        "numeric": "DOUBLE", "text": "VARCHAR", "date": "DATE", "datetime": "TIMESTAMP",
         "integer": "BIGINT", "boolean": "BOOLEAN",
     }
     duck = type_map.get(params.get("to") or "numeric")
     if not duck:
         raise ValueError(f"Unknown target type: {params.get('to')}")
+    fmt = (params.get("format") or "").strip()
+    op = {"op": "alter_type", "column": column, "to": duck}
+    if fmt:
+        op["format"] = fmt
     return (
-        [{"op": "alter_type", "column": column, "to": duck}],
+        [op],
         f"Variable '{column}' converted.",
-        f"ALTER TYPE {column} ({duck}).",
+        f"ALTER TYPE {column} ({duck}{', ' + fmt if fmt else ''}).",
     )
 
 

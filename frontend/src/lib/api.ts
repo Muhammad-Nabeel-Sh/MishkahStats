@@ -108,9 +108,22 @@ export function deleteDataset(datasetId: string): Promise<{ deleted: string }> {
   });
 }
 
-export async function importFile(file: File): Promise<DatasetMeta> {
+/** Import options: an Excel/ODS sheet and cell range, or a text file's locale. */
+export interface ImportOptions {
+  sheet?: string;
+  range?: string;
+  delimiter?: string;
+  decimal?: string;
+  thousands?: string;
+  encoding?: string;
+  missing?: string;
+  header?: boolean;
+}
+
+export async function importFile(file: File, options?: ImportOptions): Promise<DatasetMeta> {
   const form = new FormData();
   form.append("file", file);
+  if (options && Object.keys(options).length) form.append("options", JSON.stringify(options));
   const res = await engineFetch(`${engineBase()}/api/datasets/import`, {
     method: "POST",
     body: form,
@@ -155,6 +168,39 @@ export async function setGridState(
     }
   );
   if (!res.ok) throw new Error(await errDetail(res));
+}
+
+/** Sheet names of an Excel or OpenDocument file, for the import options. */
+export async function fileSheets(file: File): Promise<string[]> {
+  const form = new FormData();
+  form.append("file", file);
+  const res = await engineFetch(`${engineBase()}/api/datasets/sheets`, { method: "POST", body: form });
+  if (!res.ok) throw new Error(await errDetail(res));
+  return ((await res.json()) as { sheets: string[] }).sheets;
+}
+
+export const EXPORT_FORMATS = [
+  { value: "csv", label: "CSV", ext: "csv" },
+  { value: "sav", label: "SPSS (.sav)", ext: "sav" },
+  { value: "dta", label: "Stata (.dta)", ext: "dta" },
+  { value: "xlsx", label: "Excel (.xlsx)", ext: "xlsx" },
+  { value: "parquet", label: "Parquet", ext: "parquet" },
+] as const;
+
+/** Download the dataset in another program's format; returns notes (renamed variables). */
+export async function downloadDataset(datasetId: string, format: string): Promise<string> {
+  const res = await engineFetch(
+    `${engineBase()}/api/datasets/${encodeURIComponent(datasetId)}/export?format=${encodeURIComponent(format)}`
+  );
+  if (!res.ok) throw new Error(await errDetail(res));
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `${datasetId}.${EXPORT_FORMATS.find((f) => f.value === format)?.ext ?? format}`;
+  a.click();
+  URL.revokeObjectURL(url);
+  return decodeURIComponent(res.headers.get("X-Export-Notes") ?? "");
 }
 
 /** Download the whole dataset (or a column subset) as a CSV file. */

@@ -13,6 +13,7 @@ from collections import OrderedDict
 from results import error_result, success as success_block, warning as warning_block
 import cancellation
 import case_state
+import compute_functions as _compute_functions
 import model_aliases
 import guardrails
 import provenance
@@ -553,7 +554,9 @@ TEST_REGISTRY = {
         options=[{"name": "to", "label": "Convert to", "kind": "select",
                   "default": "numeric",
                   "options": [{"value": v, "label": v} for v in
-                              ("numeric", "text", "date", "integer", "boolean")]}],
+                              ("numeric", "text", "date", "datetime", "integer", "boolean")]},
+                 {"name": "format", "label": "Date format of the text (optional)", "kind": "text",
+                  "placeholder": "e.g. %d/%m/%Y or %m/%d/%Y %H:%M; blank: ISO 2024-01-15"}],
     ),
     "prep_compute": _prep_entry(
         "prep_compute", "Compute New Variable",
@@ -561,7 +564,8 @@ TEST_REGISTRY = {
             {"name": "column", "label": "New variable name", "kind": "text",
              "required": True},
             {"name": "expr", "label": "Expression (SQL)", "kind": "text",
-             "required": True, "placeholder": 'e.g. "x" + "y" or LN("x")'},
+             "required": True, "placeholder": 'e.g. list_avg([x, y, z]) or date_diff(\'day\', born, seen)',
+             "help": _compute_functions.help_text(), "functions": _compute_functions.FUNCTIONS},
         ],
     ),
     "prep_recode": _prep_entry(
@@ -4611,6 +4615,98 @@ def list_tests() -> list[dict]:
         }
         for test_id, entry in TEST_REGISTRY.items()
     ]
+
+
+from tests.custom_tables import custom_tables  # noqa: E402
+
+TEST_REGISTRY["custom_tables"] = {
+    "name": "Custom Tables (banners, nesting, significance letters)",
+    "category": "Descriptive Tables",
+    "group": "Explore & Describe",
+    "kind": "dataset",
+    "spec": {
+        "roles": [
+            {"name": "rows", "label": "Rows (categorical)", "kind": "variables", "required": False, "min": 0},
+            {"name": "columns", "label": "Columns / banner (categorical)", "kind": "variables", "required": True,
+             "min": 1},
+            {"name": "scale", "label": "Summaries (numeric: mean, SD, median)", "kind": "variables", "numeric": True,
+             "required": False, "min": 0},
+        ],
+        "levels": [],
+        "options": [
+            {"name": "nesting", "label": "Several row variables", "kind": "select", "default": "stacked",
+             "options": [{"value": "stacked", "label": "Stacked (one after another)"},
+                         {"value": "nested", "label": "Nested (each within the one before)"}]},
+            {"name": "percent", "label": "Percentages", "kind": "select", "default": "column",
+             "options": [{"value": "column", "label": "Column %"}, {"value": "row", "label": "Row %"},
+                         {"value": "total", "label": "% of table"}]},
+            {"name": "sig_test", "label": "Significance letters (compare columns)", "kind": "checkbox",
+             "default": True},
+            {"name": "adjust", "label": "Bonferroni adjustment (as SPSS)", "kind": "checkbox", "default": True},
+            {"name": "totals", "label": "Total column", "kind": "checkbox", "default": True},
+            dict(ALPHA_OPT),
+        ],
+    },
+    "run": custom_tables,
+}
+
+
+from tests.lab_qc import lab_qc  # noqa: E402
+from tests.reference_intervals import reference_intervals  # noqa: E402
+
+TEST_REGISTRY["lab_qc"] = {
+    "name": "Laboratory QC (Levey–Jennings, Westgard Rules, Sigma Metric)",
+    "category": "Method Comparison & Laboratory",
+    "group": "Advanced / Specialized",
+    "kind": "dataset",
+    "spec": {
+        "roles": [
+            {"name": "value", "label": "Control results (in time order)", "kind": "variable", "numeric": True,
+             "required": True},
+            {"name": "material", "label": "Control material / level (optional)", "kind": "variable", "required": False},
+            {"name": "run", "label": "Run (optional; for R-4s and 2-2s across levels)", "kind": "variable",
+             "required": False},
+        ],
+        "levels": [],
+        "options": [
+            {"name": "target_mean", "label": "Target mean (one material; blank: from the baseline)", "kind": "number"},
+            {"name": "target_sd", "label": "Target SD (one material; blank: from the baseline)", "kind": "number"},
+            {"name": "baseline", "label": "Baseline results for the mean and SD", "kind": "number", "default": 20,
+             "min": 2, "step": 1},
+            {"name": "tea", "label": "Allowable total error TEa, % (for the sigma metric)", "kind": "number"},
+            {"name": "bias", "label": "Bias, % (for the sigma metric)", "kind": "number"},
+        ],
+    },
+    "run": lab_qc,
+}
+
+TEST_REGISTRY["reference_intervals"] = {
+    "name": "Reference Intervals (CLSI EP28-A3c)",
+    "category": "Method Comparison & Laboratory",
+    "group": "Advanced / Specialized",
+    "kind": "dataset",
+    "spec": {
+        "roles": [
+            {"name": "value", "label": "Measurements of the reference sample", "kind": "variable", "numeric": True,
+             "required": True},
+            {"name": "group", "label": "Partition by (optional, e.g. sex)", "kind": "variable", "required": False},
+        ],
+        "levels": [],
+        "options": [
+            {"name": "method", "label": "Method", "kind": "select", "default": "nonparametric",
+             "options": [{"value": "nonparametric", "label": "Nonparametric (CLSI, n ≥ 120)"},
+                         {"value": "parametric", "label": "Parametric (normal)"},
+                         {"value": "boxcox", "label": "Parametric after Box–Cox"}]},
+            {"name": "coverage", "label": "Coverage", "kind": "number", "default": 0.95, "min": 0.5, "max": 0.999,
+             "step": 0.01},
+            {"name": "outliers", "label": "Outlier screen", "kind": "select", "default": "dixon",
+             "options": [{"value": "dixon", "label": "Dixon / Reed (CLSI)"}, {"value": "tukey", "label": "Tukey fences"},
+                         {"value": "none", "label": "None"}]},
+            {"name": "exclude_outliers", "label": "Leave flagged outliers out", "kind": "checkbox", "default": False},
+        ],
+    },
+    "run": reference_intervals,
+}
 
 
 def _cache_key(test_id: str, dataset_id: str, version: int, params: dict) -> str:

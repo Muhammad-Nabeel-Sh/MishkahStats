@@ -101,6 +101,10 @@ export interface ReportSection {
   rows: unknown[][];
   cells?: Record<string, CellFormat>;
   source: string;
+  /** The table's own footnote (conventions, adjustments), kept in exports. */
+  footnote?: string | null;
+  /** A figure section: a 300-dpi PNG (base64, no data: prefix) at its print size. */
+  image?: { png: string; widthIn: number; heightIn: number };
 }
 
 export const reportSections = writable<ReportSection[]>([]);
