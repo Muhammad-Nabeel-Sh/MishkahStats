@@ -126,6 +126,11 @@ def make_r_test(
                 data[name] = _column_ref(df, name)
 
         payload: dict[str, Any] = {"data": data, "roles": role_names}
+        for extra in ("var_labels", "value_order"):
+            if isinstance(params.get(extra), dict) and params[extra]:
+                # Plain JSON: {name: label} and {name: [labels in code order]}.
+                payload[extra] = {str(k): (list(map(str, v)) if isinstance(v, (list, tuple)) else str(v))
+                                  for k, v in params[extra].items()}
         for opt in option_list:
             if opt in params and params[opt] is not None:
                 payload[opt] = _jsonable(params[opt])

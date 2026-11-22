@@ -1180,7 +1180,7 @@
     </details>
     <button class="secondary small" onclick={copyView}>Copy</button>
     <button class="secondary small" onclick={resetView}>Reset view</button>
-    <select class="small" bind:value={exportFormat} aria-label="Export format">
+    <select class="small" style="width: auto; flex: 0 0 auto" bind:value={exportFormat} aria-label="Export format">
       {#each EXPORT_FORMATS as f}<option value={f.value}>{f.label}</option>{/each}
     </select>
     <button

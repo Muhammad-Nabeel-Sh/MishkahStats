@@ -4131,6 +4131,8 @@ def _register_r_tests() -> None:
             "category": category or group,
             "group": group,
             "kind": "r",
+            # Publication tables show value and variable labels (_with_labels).
+            "labels": group == "Reporting",
             "spec": {"roles": list(roles), "levels": [], "options": list(options)},
             "run": make_r_test(
                 action,
@@ -4709,6 +4711,51 @@ TEST_REGISTRY["reference_intervals"] = {
 }
 
 
+def _with_labels(df, params: dict, dataset_id: str, datasets):
+    """Publication tables show labels, not codes: value labels replace the codes
+    (in code order) and variable labels travel as ``var_labels``."""
+    try:
+        variables = datasets.meta(dataset_id).get("variables", [])
+    except Exception:  # pragma: no cover - a missing dataset fails later, with its own message
+        return df, params
+    df = df.copy()
+    order: dict[str, list[str]] = {}
+    labels: dict[str, str] = {}
+    # A model's response keeps its codes (an event status must stay 0/1); only the
+    # variables a table describes, and the predictors, are shown by their labels.
+    keep_codes = {params.get(k) for k in ("status", "time", "outcome") if isinstance(params.get(k), str)}
+    for v in variables:
+        name = v.get("name")
+        if name not in df.columns:
+            continue
+        if name in keep_codes:
+            if v.get("label"):
+                labels[name] = str(v["label"])
+            continue
+        if v.get("label"):
+            labels[name] = str(v["label"])
+        vl = v.get("value_labels") or {}
+        if vl:
+            def key(x):
+                try:
+                    f = float(x)
+                    return str(int(f)) if f.is_integer() else str(f)
+                except (TypeError, ValueError):
+                    return str(x)
+            # Keys may be stored as "1" or "1.0" (SPSS codes are doubles): compare them normalised.
+            lookup = {key(k): str(lab) for k, lab in vl.items()}
+            df[name] = df[name].map(lambda x: None if x is None or (isinstance(x, float) and x != x)
+                                    else lookup.get(key(x), str(x)))
+
+            def code_order(k):
+                try:
+                    return (0, float(k), "")
+                except ValueError:
+                    return (1, 0.0, str(k))
+            order[name] = [lookup[k] for k in sorted(lookup, key=code_order)]
+    return df, {**params, "var_labels": labels, "value_order": order}
+
+
 def _cache_key(test_id: str, dataset_id: str, version: int, params: dict) -> str:
     try:
         params_json = json.dumps(params, sort_keys=True, default=str)
@@ -4816,6 +4863,8 @@ def _analyze_locked(test_id: str, dataset_id: str, params: dict, datasets, entry
                 df=df, dataset_id=dataset_id, manager=datasets, **params
             )
         else:
+            if entry.get("labels"):
+                df, params = _with_labels(df, params, dataset_id, datasets)
             result = case_state.run(entry, test_id, df, dataset_id, params, state, datasets)
     except KeyError as exc:
         return error_result(test_id, str(exc))

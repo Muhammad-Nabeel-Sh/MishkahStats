@@ -53,3 +53,29 @@ def test_powerpoint_report_has_the_figure_slide():
     z = _unpack(r)
     assert any(n.startswith("ppt/media/") for n in z.namelist())
     assert sum(n.startswith("ppt/slides/slide") and n.endswith(".xml") for n in z.namelist()) == 4
+
+
+def test_table_one_from_a_sav_file_uses_its_labels(tmp_path):
+    import numpy as np
+    import pandas as pd
+    import pyreadstat
+
+    from analyzer import analyze
+    from datasets import DatasetManager
+
+    rng = np.random.default_rng(7)
+    df = pd.DataFrame({"arm": rng.choice([1.0, 2.0], 120), "sex": rng.choice([1.0, 2.0], 120),
+                       "age": rng.normal(60, 9, 120).round(0)})
+    path = tmp_path / "t.sav"
+    pyreadstat.write_sav(df, str(path), column_labels={"age": "Age (years)"},
+                         variable_value_labels={"arm": {1: "Placebo", 2: "Drug"}, "sex": {1: "Male", 2: "Female"}})
+    m = DatasetManager(data_dir=str(tmp_path / "data"))
+    ds = m.import_file(path.read_bytes(), "t.sav")["id"]
+    res = analyze("r_summary_table", ds, {"variables": ["sex", "age"], "strata": "arm", "add_p": True}, m)
+    block = res["blocks"][0]
+    names = [c["name"] for c in block["columns"]]
+    assert names[1].startswith("Placebo N = ") and names[2].startswith("Drug N = ")  # code order, not alphabetical
+    labels = [row[0] for row in block["data"]]
+    assert "Age (years)" in labels and "Male" in labels and "Female" in labels
+    p = next(row[-1] for row in block["data"] if row[0] == "Age (years)")
+    assert isinstance(p, float) and 0 < p < 1  # numeric, formatted by the app's number style

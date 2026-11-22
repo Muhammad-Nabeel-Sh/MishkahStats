@@ -9,7 +9,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from results import info, result, table
+from results import format_p_value, info, result, table
 
 ACTION_TITLES = {
     "summary_table": "Table 1 — Baseline Characteristics",
@@ -47,9 +47,18 @@ def _row_values(row: Any, cols: list[str]) -> list[Any]:
     return [row]
 
 
+def _p_cell(v: Any) -> Any:
+    try:
+        return format_p_value(float(v))
+    except (TypeError, ValueError):
+        return _cell(v) if v not in (None, "") else ""
+
+
 def _grid_block(action: str, r: dict[str, Any]) -> dict[str, Any]:
     cols = [str(c) for c in r.get("columns", [])]
-    rows = [[_cell(v) for v in _row_values(raw, cols)] for raw in r.get("rows", [])]
+    is_p = [c.strip().lower() in ("p-value", "p", "q-value", "q") for c in cols]
+    rows = [[(_p_cell(v) if is_p[i] else _cell(v)) for i, v in enumerate(_row_values(raw, cols))]
+            for raw in r.get("rows", [])]
     columns = [{"name": c, "type": "str"} for c in cols]
 
     footnote = None

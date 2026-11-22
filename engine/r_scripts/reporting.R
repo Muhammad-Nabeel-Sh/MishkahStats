@@ -16,7 +16,16 @@
 # Flatten a gtsummary/gt table into a plain grid using the underlying
 # table_body + header labels (version-tolerant, no gt HTML dependency).
 .gtsummary_grid <- function(x) {
-  body <- as.data.frame(x$table_body, stringsAsFactors = FALSE)
+  # gtsummary's own formatting for every cell (counts, %, estimates, CIs),
+  # except p and q values, which stay numeric so the app's number style
+  # (APA, AMA, NEJM) formats them.
+  shown <- tryCatch(as.data.frame(gtsummary::as_tibble(x, col_labels = FALSE), stringsAsFactors = FALSE),
+                    error = function(e) NULL)
+  raw <- as.data.frame(x$table_body, stringsAsFactors = FALSE)
+  body <- raw
+  if (!is.null(shown) && nrow(shown) == nrow(raw)) {
+    for (cn in setdiff(names(shown), c("p.value", "q.value"))) body[[cn]] <- shown[[cn]]
+  }
   hdr <- as.data.frame(x$table_styling$header, stringsAsFactors = FALSE)
   hdr <- hdr[hdr$column %in% names(body), , drop = FALSE]
   if ("hide" %in% names(hdr)) {
@@ -36,6 +45,19 @@
   list(columns = as.list(labels), rows = rows, n = nrow(body))
 }
 
+# Value labels (in code order) and variable labels, from the dataset; gtsummary
+# reads the "label" attribute of each column.
+.apply_labels <- function(df, params) {
+  order <- params$value_order %||% list()
+  for (nm in intersect(names(order), names(df))) {
+    lv <- unlist(order[[nm]])
+    df[[nm]] <- factor(as.character(df[[nm]]), levels = union(lv, sort(unique(stats::na.omit(as.character(df[[nm]]))))))
+  }
+  labs <- params$var_labels %||% list()
+  for (nm in intersect(names(labs), names(df))) attr(df[[nm]], "label") <- as.character(labs[[nm]])
+  df
+}
+
 # ── Table 1 / summary tables ────────────────────────────────────────────────
 
 reporting_summary_table <- function(params) {
@@ -43,10 +65,13 @@ reporting_summary_table <- function(params) {
   vars <- .role_names(params, "variables")
   if (!length(vars)) stop("select at least one variable")
   by_vals <- .vec(params, "strata")
-  df <- .frame_of(params, vars)
+  df <- .apply_labels(.frame_of(params, vars), params)
   by_name <- NULL
   if (!is.null(by_vals)) {
-    df[["..by"]] <- as.factor(by_vals)
+    strata <- .role_names(params, "strata")
+    order <- if (length(strata)) unlist((params$value_order %||% list())[[strata]]) else NULL
+    by_chr <- as.character(by_vals)
+    df[["..by"]] <- if (length(order)) factor(by_chr, levels = union(order, sort(unique(stats::na.omit(by_chr))))) else as.factor(by_chr)
     by_name <- "..by"
   }
   args <- list(data = df, include = vars, missing = params$missing %||% "ifany")
