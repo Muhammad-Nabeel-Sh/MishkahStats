@@ -24,8 +24,11 @@ def test_every_published_value_is_reproduced(checks):
 
 
 def test_every_case_is_checked(checks):
-    assert {c.dataset for c in checks} == {case.name for case in reference.CASES}
-    assert len(checks) == sum(len(case.expected) for case in reference.CASES)
+    from validation import textbook
+
+    cases = [*reference.CASES, *textbook.CASES]
+    assert {c.dataset for c in checks} == {case.name for case in cases}
+    assert len(checks) == sum(len(case.expected) for case in cases)
 
 
 def test_matching_rule_accepts_rounding_or_truncation_at_the_printed_digits():
