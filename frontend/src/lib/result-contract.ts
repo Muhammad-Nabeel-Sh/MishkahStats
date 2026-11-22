@@ -76,6 +76,14 @@ export interface AnalysisResult {
    */
   cautions?: Caution[];
   /**
+   * Code that refits this model outside the app
+   */
+  syntax?: {
+    language: string;
+    code: string;
+    [k: string]: unknown;
+  };
+  /**
    * The same model in a model-builder dialog, with its parameters
    */
   open_in?: {

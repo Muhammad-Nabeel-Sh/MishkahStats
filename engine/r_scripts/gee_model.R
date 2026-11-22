@@ -175,6 +175,7 @@
     save <- list()
     if (isTRUE(params[["save_fitted"]])) save$fitted <- back(stats::fitted(fit))
     if (isTRUE(params[["save_pearson"]])) save$pearson <- back(stats::residuals(fit, type = "pearson"))
+    out$syntax <- .syn_try(.syn_gee(params, spec, d, fit, family, link, corstr, std_err, cluster, order_name, state$event, trials))
     if (length(save)) out$save <- save
     out
   }

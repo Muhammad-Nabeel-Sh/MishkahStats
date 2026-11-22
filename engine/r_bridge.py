@@ -771,6 +771,7 @@ def r_source(action: str, params: dict[str, Any] | None = None) -> str:
         "}\n\n"
         f"payload <- jsonlite::fromJSON('{escaped}', simplifyVector = FALSE)\n\n"
         "# Source the canonical dispatcher (bundled with the app).\n"
+        f'options(statsdesktop.r_scripts = "{dispatch.rsplit("/", 1)[0]}")\n'
         f'source("{dispatch}")\n\n'
         "result <- dispatch_action(payload$action, payload$params)\n"
         "print(result)\n"

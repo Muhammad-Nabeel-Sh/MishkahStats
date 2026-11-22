@@ -546,6 +546,7 @@
     if (isTRUE(params[["save_risk"]])) save$risk <- .lm_pad(stats::predict(fit, type = "risk"), spec)
     if (isTRUE(params[["save_martingale"]])) save$martingale <- .lm_pad(stats::residuals(fit, type = "martingale"), spec)
     if (isTRUE(params[["save_deviance"]])) save$deviance <- .lm_pad(stats::residuals(fit, type = "deviance"), spec)
+    out$syntax <- .syn_try(.syn_survival(params, spec, d, fit, ties, ss_type, test, status_name, state$event, entry_name))
     if (length(save)) out$save <- save
     out
   }

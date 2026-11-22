@@ -17,6 +17,9 @@ suppressWarnings(suppressMessages({
 }))
 
 .script_dir <- local({
+  # A script that sources this file from elsewhere names the app's R folder.
+  given <- getOption("statsdesktop.r_scripts")
+  if (!is.null(given)) return(normalizePath(given, mustWork = TRUE))
   args <- commandArgs(trailingOnly = FALSE)
   file_arg <- grep("^--file=", args, value = TRUE)
   if (length(file_arg)) {

@@ -523,6 +523,7 @@
     if (isTRUE(params$save_standardized)) save$standardized <- .lm_pad(std, spec)
     if (isTRUE(params$save_leverage)) save$leverage <- .lm_pad(hat, spec)
     if (isTRUE(params$save_cooks)) save$cooks <- .lm_pad(cooks, spec)
+    out$syntax <- .syn_try(.syn_glm(params, spec, d, fit, family, link, ss_type, test, alpha, state$event, trials))
     if (length(save)) out$save <- save
     out
   }

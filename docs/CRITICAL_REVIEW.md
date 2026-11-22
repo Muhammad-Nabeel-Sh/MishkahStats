@@ -752,8 +752,18 @@ they're met.
       with values saved back on the rows they came from. The result cache keys on
       them. Before this, Split File and Weight Cases were stored but no analysis read
       them, although their messages said otherwise.
-- [ ] Runnable R syntax export for every analysis, verified in CI by executing the
-      exported code in vanilla R and comparing numbers (§4.3).
+- [x] Runnable R syntax export for every analysis, verified in CI by executing the
+      exported code in vanilla R and comparing numbers (§4.3). *Done:* every result
+      has *Copy code*. The model-builder dialogs write readable R
+      (`r_scripts/model_syntax.R`: `lm`, `glm`/`glm.nb`, `lmer`, `mmrm`, `coxph`,
+      `geeglm`, `glmer`/`glmmTMB`, with the app's levels and exact coding matrices,
+      complete cases and sorting), generated from the fitted model itself; other
+      R-backed analyses get a script that runs the app's own R code on the CSV, and
+      Python ones a Python script (`engine/syntax_export.py`). Tests run the scripts
+      in vanilla R and Python and require the app's coefficients, log-likelihoods and
+      statistics. Select Cases / Weight Cases / Split File are named in the code.
+      Sourcing `dispatch.R` from another script now finds the app's R folder (the
+      meta-analysis export could not before).
 - [x] Alias or retire the narrow regression/ANOVA ids to builder presets.
       Aliased (`engine/model_aliases.py`): one-way, two-way and ANCOVA, simple,
       multiple and polynomial regression, logistic, Poisson and negative binomial,

@@ -1,0 +1,131 @@
+"""Code that reproduces an analysis outside the app.
+
+* Model-builder dialogs write readable R (``r_scripts/model_syntax.R``): the same
+  model with ``lm``, ``glm``, ``lmer``, ``coxph``... on the dataset saved as CSV.
+* Other R-backed analyses get an R script that runs the app's own R code (the
+  bundled ``r_scripts`` folder) on the CSV, with the same settings.
+* Python analyses get a Python script that runs the app's engine on the CSV.
+
+The dataset's Select Cases, Weight Cases and Split File settings are written as
+a note at the top: apply them to the CSV first, or turn them off in the app.
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+ENGINE_DIR = Path(__file__).resolve().parent
+R_SCRIPTS = ENGINE_DIR / "r_scripts"
+
+
+def _case_note(state: Any, comment: str) -> str:
+    if state is None or not state.active:
+        return ""
+    parts = []
+    if state.select:
+        parts.append(f"Select Cases ({state.select})")
+    if state.weight:
+        parts.append(f"Weight Cases by {state.weight}")
+    if state.split:
+        parts.append(f"Split File by {', '.join(state.split)}")
+    return (f"{comment} Note: in the app, {', '.join(parts)} was on for this dataset. This code uses every row of\n"
+            f"{comment} data.csv, so keep only those cases (or repeat rows by their weight, or run per group) first.\n")
+
+
+def _jsonable(v: Any) -> Any:
+    if isinstance(v, (str, int, float, bool)) or v is None:
+        return v
+    if isinstance(v, (list, tuple)):
+        return [_jsonable(x) for x in v]
+    if isinstance(v, dict):
+        return {str(k): _jsonable(x) for k, x in v.items()}
+    return str(v)
+
+
+def _r_string(s: str) -> str:
+    return "'" + s.replace("\\", "\\\\").replace("'", "\\'") + "'"
+
+
+def _r_dispatch(entry: dict, test_id: str, params: dict) -> str:
+    call = entry["r_call"]
+    roles: dict[str, list[str]] = {}
+    for role in call["roles"]:
+        if params.get(role):
+            roles[role] = [str(params[role])]
+    for role in call["multi"]:
+        value = params.get(role)
+        if value:
+            roles[role] = [str(v) for v in ([value] if isinstance(value, str) else value)]
+    columns = sorted({c for names in roles.values() for c in names})
+    options = {o: _jsonable(params[o]) for o in call["options"] if params.get(o) is not None}
+    folder = str(R_SCRIPTS).replace("\\", "/")
+    return "\n".join([
+        f"# R code for: {entry.get('name', test_id)}",
+        "# Written by Statistics Desktop. It runs the app's own R code for this analysis on data.csv,",
+        "# so the numbers are the app's. Save the dataset next to this file as data.csv (Data > Export > CSV).",
+        f'app_r_scripts <- "{folder}"  # the R folder inside your Statistics Desktop installation',
+        "",
+        'data <- utils::read.csv("data.csv", check.names = FALSE, stringsAsFactors = FALSE)',
+        f"params <- jsonlite::fromJSON({_r_string(json.dumps(options))}, simplifyVector = FALSE)",
+        f"params$roles <- jsonlite::fromJSON({_r_string(json.dumps(roles))}, simplifyVector = FALSE)",
+        f"params$data <- as.list(data[{_r_string(json.dumps(columns))} |> jsonlite::fromJSON()])",
+        *[f"params$data[[{_r_string(role)}]] <- data[[{_r_string(str(params[role]))}]]  # as the app passes it"
+          for role in call["roles"] if params.get(role)],
+        "",
+        "options(statsdesktop.r_scripts = app_r_scripts)",
+        'source(file.path(app_r_scripts, "dispatch.R"))',
+        f'result <- dispatch_action("{call["action"]}", params)',
+        'if (!isTRUE(result$ok)) stop(paste(unlist(result$errors), collapse = "; "))',
+        "str(result$result, max.level = 2)",
+        "",
+    ])
+
+
+def _python(entry: dict, test_id: str, params: dict) -> str:
+    clean = {k: _jsonable(v) for k, v in params.items() if not str(k).startswith("_")}
+    return "\n".join([
+        f"# Python code for: {entry.get('name', test_id)}",
+        "# Written by Statistics Desktop. It runs the app's own engine on data.csv, so the numbers are the",
+        "# app's. Run it with the engine's Python; save the dataset next to this file as data.csv.",
+        "import json",
+        "import sys",
+        "",
+        f"sys.path.insert(0, {str(ENGINE_DIR)!r})  # the engine folder inside your installation",
+        "import pandas as pd",
+        "from analyzer import TEST_REGISTRY",
+        "",
+        'df = pd.read_csv("data.csv")',
+        f"params = json.loads({json.dumps(json.dumps(clean))})",
+        f'result = TEST_REGISTRY["{test_id}"]["run"](df=df, dataset_id=None, **params)',
+        'for block in result["blocks"]:',
+        '    if block.get("type") == "table":',
+        '        print(block.get("title"))',
+        '        for row in block.get("data") or []:',
+        "            print(\"  \", row)",
+        '    elif block.get("content"):',
+        '        print(block["content"])',
+        "",
+    ])
+
+
+def export(test_id: str, params: dict, registry: dict, result: dict | None = None, state: Any = None) -> dict:
+    """{'language', 'code', 'filename'} for an analysis and its settings."""
+    entry = registry.get(test_id)
+    if entry is None:
+        raise KeyError(f"Unknown test id: {test_id}")
+    if entry.get("kind") == "prep":
+        raise ValueError("data-preparation steps are recorded in the dataset's syntax log, not exported as code")
+    syntax = (result or {}).get("syntax")
+    if syntax and syntax.get("code"):
+        language, code = syntax.get("language", "r"), syntax["code"]
+    elif entry.get("r_call"):
+        language, code = "r", _r_dispatch(entry, test_id, params)
+    else:
+        language, code = "python", _python(entry, test_id, params)
+    note = _case_note(state, "#")
+    if note:
+        lines = code.split("\n")
+        code = "\n".join(lines[:1]) + "\n" + note + "\n".join(lines[1:])
+    return {"language": language, "code": code, "filename": f"{test_id}.{'R' if language == 'r' else 'py'}"}

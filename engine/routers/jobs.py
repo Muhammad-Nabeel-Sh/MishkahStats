@@ -64,3 +64,21 @@ def analyze_endpoint(spec: AnalyzeSpec, datasets: DatasetManager = Depends(get_d
     if spec.async_:
         return _submit(spec, datasets)
     return _sanitize_nan(analyze(spec.test_id, spec.dataset_id, spec.params or {}, datasets))
+
+
+@router.post("/api/analyze/code")
+def analyze_code(spec: AnalyzeSpec, datasets: DatasetManager = Depends(get_datasets)):
+    """Code that reproduces an analysis outside the app (see syntax_export.py)."""
+    import case_state
+    import syntax_export
+    from analyzer import TEST_REGISTRY
+
+    if not spec.test_id:
+        raise HTTPException(status_code=400, detail="test_id is required")
+    state = case_state.read(datasets, spec.dataset_id) if spec.dataset_id else None
+    try:
+        return syntax_export.export(spec.test_id, spec.params or {}, TEST_REGISTRY, state=state)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))

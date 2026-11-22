@@ -585,6 +585,21 @@ export async function analyze(spec: {
   return res.json();
 }
 
+/** Code that reproduces an analysis outside the app (R or Python). */
+export async function analysisCode(spec: {
+  test_id: string;
+  dataset_id: string;
+  params: Record<string, unknown>;
+}): Promise<{ language: string; code: string; filename: string }> {
+  const res = await engineFetch(`${engineBase()}/api/analyze/code`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(spec),
+  });
+  if (!res.ok) throw new Error(`code export failed (${res.status}): ${await errDetail(res)}`);
+  return res.json();
+}
+
 export function getCalculatorSpec(calculatorId: string): Promise<any> {
   return getJSON(`/api/calculators/${calculatorId}/spec`);
 }

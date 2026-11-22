@@ -98,6 +98,19 @@ def run(entry: dict, test_id: str, df: pd.DataFrame, dataset_id: str, params: di
     analysis: Callable[..., dict] = entry["run"]
     if not state.active or not _uses_columns(df, params):
         return analysis(df=df, dataset_id=dataset_id, **params)
+    out = _run(entry, test_id, df, dataset_id, params, state, datasets, analysis)
+    # Exported code runs on the whole CSV; say which settings it does not apply.
+    syntax = out.get("syntax") if isinstance(out, dict) else None
+    if syntax and syntax.get("code"):
+        from syntax_export import _case_note
+
+        lines = syntax["code"].split("\n")
+        syntax["code"] = "\n".join(lines[:1]) + "\n" + _case_note(state, "#") + "\n".join(lines[1:])
+    return out
+
+
+def _run(entry: dict, test_id: str, df: pd.DataFrame, dataset_id: str, params: dict, state: CaseState,
+         datasets: Any, analysis: Callable[..., dict]) -> dict:
 
     n_total = len(df)
     notes: list[str] = []

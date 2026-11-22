@@ -434,6 +434,7 @@
   save <- list()
   if (isTRUE(params[["save_marginal"]])) save$marginal <- .lm_pad(fitted, spec)
   if (isTRUE(params[["save_marginal_residuals"]])) save$marginal_residuals <- .lm_pad(d$.y. - fitted, spec)
+  out$syntax <- .syn_try(.syn_mmrm(spec, d, fit, reml, method, repeated, ss_type))
   if (length(save)) out$save <- save
   out
 }
@@ -570,6 +571,7 @@
     if (isTRUE(params$save_residuals)) save$residuals <- .lm_pad(residuals_conditional, spec)
     if (isTRUE(params$save_marginal_residuals)) save$marginal_residuals <- .lm_pad(d$.y. - fitted_marginal, spec)
     if (isTRUE(params$save_standardized)) save$standardized <- .lm_pad(std, spec)
+    out$syntax <- .syn_try(.syn_mixed(spec, d, fit, reml, ddf, ss_type))
     if (length(save)) out$save <- save
     out
   }

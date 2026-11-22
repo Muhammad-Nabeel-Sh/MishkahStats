@@ -23,6 +23,15 @@
       "items": { "$ref": "#/definitions/Caution" },
       "description": "Validity/assumption cautions with recommended fixes"
     },
+    "syntax": {
+      "type": "object",
+      "description": "Code that refits this model outside the app",
+      "required": ["language", "code"],
+      "properties": {
+        "language": { "type": "string" },
+        "code": { "type": "string" }
+      }
+    },
     "open_in": {
       "type": "object",
       "description": "The same model in a model-builder dialog, with its parameters",

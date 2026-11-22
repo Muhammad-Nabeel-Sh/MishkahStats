@@ -90,6 +90,9 @@ def build_entry(spec: dict[str, Any], make_r_test: Callable[..., Any]) -> dict[s
         multi_set = set(multi)
         single = [r["name"] for r in roles if r["name"] not in multi_set]
         entry["kind"] = "r"
+        # For exporting code that runs the same R action outside the app.
+        entry["r_call"] = {"action": spec["action"], "roles": single, "multi": multi,
+                           "options": [o["name"] for o in options]}
         entry["run"] = make_r_test(
             spec["action"],
             roles=single,

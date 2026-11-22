@@ -469,6 +469,7 @@
     if (isTRUE(params$save_deleted)) save$deleted <- .lm_pad(suppressWarnings(stats::rstudent(fit)), spec)
     if (isTRUE(params$save_leverage)) save$leverage <- .lm_pad(hat, spec)
     if (isTRUE(params$save_cooks)) save$cooks <- .lm_pad(cooks, spec)
+    out$syntax <- .syn_try(.syn_linear(spec, d, fit, ss_type, alpha))
     if (length(save)) out$save <- save
     out
   }

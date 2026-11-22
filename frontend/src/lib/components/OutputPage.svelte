@@ -1,6 +1,6 @@
 <script lang="ts">
   import { currentPage, runs, addReportSection, numberStyle, pendingParams, pendingTestId, activeDatasetId } from "../stores";
-  import { analyze, exportProject, importProject } from "../api";
+  import { analysisCode, analyze, exportProject, importProject } from "../api";
   import { adoptOutput, outputSyncError } from "../outputSync";
   import { plotlyPngCache } from "../plotlyCache";
   import type { Block, RunEntry } from "../types";
@@ -244,6 +244,22 @@
     URL.revokeObjectURL(url);
   }
 
+  // "Copy code": R (or Python) that reproduces the analysis outside the app.
+  let codeNote = $state<Record<string, string>>({});
+  async function copyCode(entry: RunEntry) {
+    try {
+      const own = entry.result.syntax;
+      const code = own?.code
+        ? own.code
+        : (await analysisCode({ test_id: entry.testId, dataset_id: entry.datasetId, params: entry.params })).code;
+      await navigator.clipboard.writeText(code);
+      codeNote[entry.id] = own?.code || code.startsWith("# R") ? "R code copied" : "Python code copied";
+    } catch (e) {
+      codeNote[entry.id] = `Could not copy code: ${e}`;
+    }
+    setTimeout(() => delete codeNote[entry.id], 4000);
+  }
+
   // "Open in model builder": the same model in the builder dialog, prefilled.
   function openInBuilder(entry: RunEntry) {
     const target = entry.result.open_in;
@@ -345,6 +361,12 @@
             <ValidityCautions cautions={entry.result.cautions ?? []} entry={entry} />
 
             <BlockRenderer blocks={entry.result.blocks} cacheKey={entry.id} />
+
+            <div class="open-in">
+              <button class="ghost small" onclick={() => copyCode(entry)}>
+                {codeNote[entry.id] ?? "Copy code"}
+              </button>
+            </div>
 
             {#if entry.result.open_in}
               <div class="open-in">

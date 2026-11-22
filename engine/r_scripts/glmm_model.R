@@ -301,6 +301,7 @@
       save$marginal <- .lm_pad(stats::predict(fit, type = "response", re.form = NA), spec)
     }
     if (isTRUE(params[["save_pearson"]])) save$pearson <- .lm_pad(pearson, spec)
+    out$syntax <- .syn_try(.syn_glmm(params, spec, d, fit, family, link, nagq, ss_type, state$event, trials))
     if (length(save)) out$save <- save
     out
   }

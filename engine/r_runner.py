@@ -141,9 +141,14 @@ def make_r_test(
                 raise
             return error_result(f"r_{action}", "; ".join(exc.errors))
 
-        if builder is not None:
-            return builder(action, r, dict(params))
-        return _default_builder(action, r, params)
+        out = builder(action, r, dict(params)) if builder is not None else _default_builder(action, r, params)
+        # Model-builder actions also write R code that refits their model outside the app.
+        code = r.get("syntax") if isinstance(r, dict) else None
+        if isinstance(code, list):
+            code = "".join(map(str, code))
+        if isinstance(code, str) and code and isinstance(out, dict) and out.get("title") != "Error":
+            out["syntax"] = {"language": "r", "code": code}
+        return out
 
     return run
 
