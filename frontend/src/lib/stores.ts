@@ -28,6 +28,8 @@ export const currentPage = writable<Page>("data");
 export const activeDatasetId = writable<string | null>(null);
 export const runs = writable<RunEntry[]>([]);
 export const pendingTestId = writable<string | null>(null);
+/** Values to fill into the next dialog opened for this test ("Open in model builder"). */
+export const pendingParams = writable<{ testId: string; params: Record<string, unknown> } | null>(null);
 /** Provenance for an analysis launched from the Finder wizard. */
 export const finderContext = writable<FinderDecision | null>(null);
 export const catalogSearch = writable<string>("");

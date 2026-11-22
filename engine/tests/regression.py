@@ -957,7 +957,6 @@ def negative_binomial_regression(df, dataset_id, dv, predictor,
 
 def cox_regression(df, dataset_id, time_col, event_col, predictor,
                    alpha: float = 0.05, **_):
-    from scipy.optimize import minimize_scalar
 
     sub = df[[time_col, event_col, predictor]].apply(pd.to_numeric,
                                                      errors="coerce").dropna()
@@ -969,17 +968,16 @@ def cox_regression(df, dataset_id, time_col, event_col, predictor,
     if not (np.all(t >= 0) and np.isin(np.unique(e), [0, 1]).all()):
         raise ValueError("Time must be non-negative and event must be 0/1.")
 
-    def _neg_pll(beta):
-        order = np.argsort(t)
-        ts, es, xs = t[order], e[order], x[order]
-        risk = np.exp(beta * xs)
-        total_risk = np.cumsum(risk[::-1])[::-1]
-        return -np.sum(es * (beta * xs - np.log(np.clip(total_risk, 1e-12, None))))
+    # Efron's handling of tied times, as R's coxph and the Survival Models dialog.
+    # (This used to sum risk over the sort order, so tied times were treated
+    # differently depending on their order in the data.)
+    import statsmodels.api as sm
 
-    cox_res = minimize_scalar(_neg_pll, bounds=(-5, 5), method="bounded")
-    beta = float(cox_res.x)
+    model = sm.PHReg(t, x[:, None], status=e, ties="efron")
+    fit = model.fit(disp=False)
+    beta = float(np.asarray(fit.params)[0])
     hr = np.exp(beta)
-    lr_stat = 2 * (_neg_pll(0) - _neg_pll(beta))
+    lr_stat = max(2 * (fit.llf - model.loglike(np.zeros(1))), 0.0)
     p = 1 - sps.chi2.cdf(lr_stat, 1)
 
     blocks = [
@@ -994,7 +992,7 @@ def cox_regression(df, dataset_id, time_col, event_col, predictor,
                 ["LR χ²", num(lr_stat, ".4f")],
                 ["p-value", format_p_value(p)],
             ],
-            footnote="Partial-likelihood fit of h(t) = h₀(t)·exp(βx).",
+            footnote="Partial-likelihood fit of h(t) = h₀(t)·exp(βx), with Efron's handling of tied times.",
         ),
     ]
     if p < alpha:
@@ -1002,15 +1000,16 @@ def cox_regression(df, dataset_id, time_col, event_col, predictor,
     else:
         blocks.append(info(f"No significant effect on survival (α = {alpha})."))
 
-    t_grid = np.linspace(0, np.percentile(t[e == 1], 95) * 1.2, 200)
+    # Breslow's estimate of the baseline cumulative hazard (at x = 0), so the
+    # curves are the model's, not an assumed constant hazard.
+    base_t, base_h, _ = fit.baseline_cumulative_hazard[0]
     low_x, high_x = np.percentile(x, 25), np.percentile(x, 75)
-    base_haz = e.sum() / t.sum()
     fig = go.Figure()
     for val, lbl, clr in ((low_x, f"Low {predictor} (Q1)", "#4C78A8"),
                           (high_x, f"High {predictor} (Q3)", "#E45756")):
-        surv = np.exp(-base_haz * np.exp(beta * val) * t_grid)
-        fig.add_trace(go.Scatter(x=t_grid, y=surv, mode="lines", name=lbl,
-                                 line=dict(color=clr, width=2.5)))
+        surv = np.exp(-np.asarray(base_h) * np.exp(beta * val))
+        fig.add_trace(go.Scatter(x=np.r_[0, base_t], y=np.r_[1, surv], mode="lines", name=lbl,
+                                 line=dict(color=clr, width=2.5, shape="hv")))
     fig.update_layout(template="plotly_dark", height=400, xaxis_title="Time",
                       yaxis_title="Survival probability",
                       title="Predicted survival by predictor level")

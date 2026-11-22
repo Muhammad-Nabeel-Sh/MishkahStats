@@ -13,6 +13,7 @@ from collections import OrderedDict
 from results import error_result, success as success_block, warning as warning_block
 import cancellation
 import case_state
+import model_aliases
 import guardrails
 import provenance
 import grouping
@@ -4732,6 +4733,7 @@ def _analyze_locked(test_id: str, dataset_id: str, params: dict, datasets, entry
         )
 
     if not is_prep:
+        model_aliases.attach(test_id, result, df, params, TEST_REGISTRY)
         try:
             cautions = guardrails.check(test_id, df, params)
             if cautions:

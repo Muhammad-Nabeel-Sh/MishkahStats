@@ -754,7 +754,14 @@ they're met.
       them, although their messages said otherwise.
 - [ ] Runnable R syntax export for every analysis, verified in CI by executing the
       exported code in vanilla R and comparing numbers (§4.3).
-- [ ] Alias or retire the narrow regression/ANOVA ids to builder presets.
+- [x] Alias or retire the narrow regression/ANOVA ids to builder presets.
+      Aliased (`engine/model_aliases.py`): one-way, two-way and ANCOVA, simple,
+      multiple and polynomial regression, logistic, Poisson and negative binomial,
+      Cox (also with time-varying covariates) and GEE keep their own output and offer
+      *Open in model builder* with their variables filled in. A test runs each one
+      and its builder preset and requires the same numbers; it found that the narrow
+      Cox regression summed risk sets in data order, so tied times changed the
+      answer, and drew its curves from a constant hazard. Both are fixed.
 - [~] Add **SAS** to the compatibility mode: GLM Type III, PHREG Breslow ties,
       `PCTLDEF=5` percentiles, LOGISTIC's response ordering, MIXED containment df
       (named in the footnote even where the app does not offer it) (§9.1). *Done:*

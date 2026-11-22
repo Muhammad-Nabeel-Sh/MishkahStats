@@ -75,6 +75,17 @@ export interface AnalysisResult {
    * Validity/assumption cautions with recommended fixes
    */
   cautions?: Caution[];
+  /**
+   * The same model in a model-builder dialog, with its parameters
+   */
+  open_in?: {
+    test_id: string;
+    name: string;
+    params: {
+      [k: string]: unknown;
+    };
+    [k: string]: unknown;
+  };
   provenance?: Provenance;
   [k: string]: unknown;
 }

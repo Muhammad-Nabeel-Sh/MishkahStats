@@ -10,7 +10,7 @@
   } from "../../api";
   import type { PrepPreview } from "../../api";
   import { get } from "svelte/store";
-  import { currentPage, finderContext, runs, openDatasetPicker } from "../../stores";
+  import { currentPage, finderContext, runs, openDatasetPicker, pendingParams } from "../../stores";
   import type {
     DatasetMeta,
     SpecField,
@@ -109,6 +109,13 @@
         }
         for (const f of spec.levels) {
           params[f.name] = null;
+        }
+        // "Open in model builder" hands over the narrow analysis's variables.
+        const handed = get(pendingParams);
+        if (handed && handed.testId === test.id) {
+          for (const [k, v] of Object.entries(handed.params)) params[k] = v;
+          pendingParams.set(null);
+          return;
         }
         void applySmartDefaults(m);
       })

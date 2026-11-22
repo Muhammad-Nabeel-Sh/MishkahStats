@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { currentPage, runs, addReportSection, numberStyle } from "../stores";
+  import { currentPage, runs, addReportSection, numberStyle, pendingParams, pendingTestId, activeDatasetId } from "../stores";
   import { analyze, exportProject, importProject } from "../api";
   import { adoptOutput, outputSyncError } from "../outputSync";
   import { plotlyPngCache } from "../plotlyCache";
@@ -243,6 +243,16 @@
     a.click();
     URL.revokeObjectURL(url);
   }
+
+  // "Open in model builder": the same model in the builder dialog, prefilled.
+  function openInBuilder(entry: RunEntry) {
+    const target = entry.result.open_in;
+    if (!target) return;
+    activeDatasetId.set(entry.datasetId);
+    pendingParams.set({ testId: target.test_id, params: target.params });
+    pendingTestId.set(target.test_id);
+    currentPage.set("analyze");
+  }
 </script>
 
 <h2>Output</h2>
@@ -335,6 +345,14 @@
             <ValidityCautions cautions={entry.result.cautions ?? []} entry={entry} />
 
             <BlockRenderer blocks={entry.result.blocks} cacheKey={entry.id} />
+
+            {#if entry.result.open_in}
+              <div class="open-in">
+                <button class="secondary small" onclick={() => openInBuilder(entry)}>
+                  Open in model builder: {entry.result.open_in.name}
+                </button>
+              </div>
+            {/if}
 
             {#if entry.result.steps?.length}
               <StepByStepPanel steps={entry.result.steps ?? null} />
@@ -493,4 +511,5 @@
     font-size: 13px;
     white-space: pre-wrap;
   }
+  .open-in { margin: 0.5rem 0 0.75rem; }
 </style>
