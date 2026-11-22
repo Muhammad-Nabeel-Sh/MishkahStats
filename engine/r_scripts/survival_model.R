@@ -329,6 +329,9 @@
 # (White & Royston 2009); cluster ids are left out. Tests are Wald (D1), z-based.
 .sm_mi <- function(spec, params, out_base, strata_tok, cluster_tok, ties, alpha) {
   settings <- .mi_settings(params)
+  if (identical(trimws(as.character(params[["mnar_variable"]] %||% "")), spec$y_name)) {
+    stop("survival times are not imputed; shift a predictor in the MNAR sensitivity analysis instead", call. = FALSE)
+  }
   d <- spec$d
   base <- survival::basehaz(survival::coxph(survival::Surv(d$.y., d$.s.) ~ 1, control = .sm_control()), centered = FALSE)
   hazard <- base$hazard[match(d$.y., base$time)]
@@ -351,6 +354,11 @@
   pooled <- .mi_fit_pool(spec, imputed, fit_fn, stats::coef, stats::vcov, function(fit) Inf, alpha,
                          assign_fn = assign_fn)
   mi <- .mi_result(spec, settings, imputed, pooled, params)
+  # emmeans cannot rebuild a fit with cluster(): those means are left out.
+  if (!length(cluster_tok)) mi <- c(mi, .mi_emmeans(pooled$fits, imputed$data, spec, params, alpha, Inf))
+  mi$sensitivity <- .mi_sensitivity(spec, settings, params, alpha, function(imp) {
+    .mi_fit_pool(spec, imp, fit_fn, stats::coef, stats::vcov, function(fit) Inf, alpha, assign_fn = assign_fn)$coefficients
+  }, aux = list(.H. = hazard), exclude = c(".y.", cluster_tok))
   mi$notes <- c(mi$notes, notes)
   c(out_base, list(mi = mi))
 }

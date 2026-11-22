@@ -373,6 +373,12 @@
   dfcom_fn <- if (estimated) stats::df.residual else function(fit) Inf
   pooled <- .mi_fit_pool(spec, imputed, fit_fn, stats::coef, vcov_fn, dfcom_fn, alpha)
   mi <- .mi_result(spec, settings, imputed, pooled, params)
+  inv <- if (link == "identity") NULL else stats::family(pooled$fits[[1L]])$linkinv
+  mi <- c(mi, .mi_emmeans(pooled$fits, imputed$data, spec, params, alpha, dfcom_fn(pooled$fits[[1L]]), inv_link = inv,
+                          vcov_fn = if (robust != "none") vcov_fn else NULL))
+  mi$sensitivity <- .mi_sensitivity(spec, settings, params, alpha, function(imp) {
+    .mi_fit_pool(spec, imp, fit_fn, stats::coef, vcov_fn, dfcom_fn, alpha)$coefficients
+  }, aux = aux, exclude = if (length(spec$exposure)) ".e." else character(0))
   mi$notes <- c(mi$notes, notes)
   if (family == "negbin") {
     thetas <- vapply(pooled$fits, function(x) x$theta, numeric(1L))

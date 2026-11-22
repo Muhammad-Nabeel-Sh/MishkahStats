@@ -255,22 +255,109 @@ def test_interactions_and_unpooled_options_are_flagged():
                save_residuals=True, missing="mi", imputations=5)
     text = _text(res)
     assert "Interactions" in text
-    assert "marginal means" in text and "saved columns" in text
+    assert "saved columns" in text
+    assert any(b.get("title") == "Pooled Estimated Marginal Means: g" for b in res["blocks"])
     assert "save_columns" not in res
 
 
-def test_mixed_models_refuse_imputation():
-    df = _data()
-    df["id"] = np.repeat(np.arange(60), 5)
-    import mixed_model_methods
-    assert "missing" not in {o["name"] for o in mixed_model_methods.SPECS[0]["options"]}
-    payload = {"data": {"y": df.y.fillna(0).tolist(), "x": df.x.fillna(0).tolist(), "id": df.id.tolist()},
-               "roles": {"dv": ["y"], "covariates": ["x"], "groups": ["id"]}, "missing": "mi"}
-    with pytest.raises(r_bridge.RComputationError, match="multilevel"):
-        r_bridge.run_r("mixed_model", payload)
+def _clustered(seed=51):
+    rng = np.random.default_rng(seed)
+    k, per = 40, 6
+    cl = np.repeat(np.arange(k), per)
+    xc = rng.normal(0, 1, k)[cl]
+    x = xc + rng.normal(0, 0.6, k * per)
+    y = 3 + 0.8 * x + rng.normal(0, 1, k)[cl] + rng.normal(0, 1, k * per)
+    full = pd.DataFrame({"id": cl, "x": x, "y": y, "arm": np.where(cl % 2, "t", "c")})
+    df = full.copy()
+    df.loc[rng.random(len(df)) < 0.25, "x"] = np.nan
+    return full, df
+
+
+def test_mixed_models_impute_within_clusters_and_pool_by_rubin():
+    full, df = _clustered()
+    res = _run("r_mixed_model", df, dv="y", covariates=["x"], factors=["arm"], groups=["id"], missing="mi",
+               imputations=10, mi_return_draws=True)
+    assert res["title"] != "Error", res["blocks"][0].get("content")
+    text = _text(res)
+    assert "Two-level imputation within id" in text
+    method = next(b for b in res["blocks"] if b.get("title") == "Imputation Model")["data"][0][2]
+    assert "2l.pan" in str(method) or "Two-level" in str(method)
+    coefs = {r[0]: r for r in next(b for b in res["blocks"] if b.get("title") == "Pooled Coefficients")["data"]}
+    complete = _run("r_mixed_model", full, dv="y", covariates=["x"], factors=["arm"], groups=["id"])
+    b_full = {r[0]: r[1] for r in next(b for b in complete["blocks"] if b.get("title") == "Fixed Effects")["data"]}
+    assert abs(coefs["x"][1] - b_full["x"]) < 3 * coefs["x"][2]
+    assert any(b.get("title") == "Variance Components (averaged over imputations)" for b in res["blocks"])
+
+
+def test_mixed_imputation_refuses_what_it_cannot_do():
+    _, df = _clustered()
+    df["grade"] = np.where(np.arange(len(df)) % 3 == 0, "a", np.where(np.arange(len(df)) % 3 == 1, "b", "c"))
+    df.loc[::7, "grade"] = None
+    res = _run("r_mixed_model", df, dv="y", factors=["grade"], groups=["id"], missing="mi", imputations=3)
+    assert "more than two categories" in res["blocks"][0]["content"]
+    df["visit"] = np.tile(np.arange(6), 40)
+    res = _run("r_mixed_model", df, dv="y", covariates=["x"], factors=["visit"], groups=["id"], repeated="visit",
+               covariance="ar1", missing="mi", imputations=3)
+    assert "residual covariance structure" in res["blocks"][0]["content"]
 
 
 @pytest.mark.parametrize("bad", [{"imputations": 1}, {"imputations": 500}, {"mi_iterations": 0}])
 def test_settings_are_checked(bad):
     res = _run("r_linear_model", _data(), dv="y", covariates=["x"], missing="mi", **bad)
     assert "must be between" in res["blocks"][0]["content"]
+
+
+def test_pooled_contrasts_and_pairwise_equal_the_pooled_coefficient():
+    # In an additive model a contrast of one factor's means is a fixed function of its coefficients,
+    # so under imputation it must pool exactly like the coefficient it equals.
+    rng = np.random.default_rng(31)
+    n = 150
+    g = rng.choice(["a", "b", "c"], n)
+    x = rng.normal(0, 1, n)
+    y = 1 + 0.7 * (g == "b") + 1.2 * (g == "c") + 0.5 * x + rng.normal(0, 1, n)
+    x[rng.random(n) < 0.25] = np.nan
+    df = pd.DataFrame({"g": g, "x": x, "y": y})
+    res = TEST_REGISTRY["r_linear_model"]["run"](df=df, dataset_id="d", dv="y", factors=["g"], covariates=["x"],
+                                                 terms="g + x", missing="mi", imputations=10, emm="g",
+                                                 adjust="none", planned="g: -1 0 1")
+    tables = {b.get("title"): b for b in res["blocks"] if b.get("type") == "table"}
+    coef = {r[0]: r for r in tables["Pooled Coefficients"]["data"]}["g [c]"]
+    planned = tables["Pooled Planned Contrasts: g"]["data"][0]
+    assert planned[2] == pytest.approx(coef[1], rel=1e-10)
+    assert planned[3] == pytest.approx(coef[2], rel=1e-10)
+    assert planned[4] == pytest.approx(coef[3], rel=1e-8)  # Barnard-Rubin df
+    pair = next(r for r in tables["Pooled Pairwise Comparisons: g"]["data"] if r[0] == "a - c")
+    assert pair[1] == pytest.approx(-coef[1], rel=1e-10)
+    means = tables["Pooled Estimated Marginal Means: g"]["data"]
+    assert [r[0] for r in means] == ["a", "b", "c"]
+
+
+def test_mnar_delta_shifts_the_imputed_response_exactly():
+    # Only the response is missing, so every delta uses the same draws (same seed) shifted by delta:
+    # the pooled coefficients move by exactly delta * (X'X)^-1 X'm, m marking the imputed rows.
+    rng = np.random.default_rng(41)
+    n = 120
+    x = rng.normal(0, 1, n)
+    y = 2 + 0.8 * x + rng.normal(0, 1, n)
+    miss = rng.random(n) < 0.3
+    y[miss] = np.nan
+    df = pd.DataFrame({"x": x, "y": y})
+    res = TEST_REGISTRY["r_linear_model"]["run"](df=df, dataset_id="d", dv="y", covariates=["x"], missing="mi",
+                                                 imputations=5, mnar_variable="y", mnar_deltas="1, -2")
+    assert res["title"] != "Error", res["blocks"][0].get("content")
+    t = next(b for b in res["blocks"] if str(b.get("title", "")).startswith("MNAR Sensitivity"))
+    b = {(r[0], r[1]): r[2] for r in t["data"]}
+    X = np.column_stack([np.ones(n), x])
+    move = np.linalg.solve(X.T @ X, X.T @ miss.astype(float))
+    for delta in (1.0, -2.0):
+        assert b[(delta, "Intercept")] - b[(0.0, "Intercept")] == pytest.approx(delta * move[0], abs=1e-9)
+        assert b[(delta, "x")] - b[(0.0, "x")] == pytest.approx(delta * move[1], abs=1e-9)
+    assert "N used = 120" in res["blocks"][0]["content"]  # rows missing the response are kept
+    assert any("Tipping points" in str(blk.get("content", "")) for blk in res["blocks"])
+
+
+def test_mnar_needs_a_numeric_variable_with_missing_values():
+    df = _data()
+    res = _run("r_linear_model", df, dv="y", factors=["g"], covariates=["x"], missing="mi", imputations=3,
+               mnar_variable="g")
+    assert "must be numeric" in res["blocks"][0]["content"]

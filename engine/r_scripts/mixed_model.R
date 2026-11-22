@@ -442,12 +442,6 @@
 .register_actions(list(
   mixed_model = function(params) {
     .need("lme4")
-    if (identical(as.character(params[["missing"]] %||% "listwise"), "mi")) {
-      stop(paste0("multiple imputation is not available for mixed models yet: clustered data need a multilevel ",
-                  "imputation model, and a single-level one biases the variance components. Missing responses ",
-                  "need no imputation here: the likelihood uses every observed measurement, which is valid when ",
-                  "they are missing at random."), call. = FALSE)
-    }
     covariance <- as.character(params[["covariance"]] %||% "none")
     repeated <- .role_names(params, "repeated")
     if (covariance != "none" && length(repeated) != 1L) {
@@ -466,12 +460,19 @@
     if (ddf == "kenward-roger" && !reml) stop("Kenward-Roger needs REML estimation", call. = FALSE)
     ss_type <- as.character(params$ss_type %||% "3")
     if (!ss_type %in% c("1", "2", "3")) stop("the test type must be I, II or III", call. = FALSE)
-    if (covariance != "none") return(.mm_mmrm(params, spec, covariance, repeated, alpha, reml, ddf, ss_type))
+    if (covariance != "none") {
+      if (spec$mi) {
+        stop(paste("multiple imputation is not available with a residual covariance structure: the model already uses",
+                   "every observed response, and only predictors would be imputed. Use listwise deletion."), call. = FALSE)
+      }
+      return(.mm_mmrm(params, spec, covariance, repeated, alpha, reml, ddf, ss_type))
+    }
 
     random <- .mm_random_terms(params, spec)
     env <- environment()
     fixed_rhs <- paste0(".y. ~ ", paste(spec$labels, collapse = " + "), if (spec$intercept) "" else " - 1")
     f <- stats::as.formula(paste(fixed_rhs, "+", random), env = env)
+    if (spec$mi) return(.mm_mi(spec, params, f, reml, alpha))
 
     notes <- character(0)
     quietly <- function(contrasts) {
@@ -576,3 +577,39 @@
     out
   }
 ))
+
+# Multiple imputation for linear mixed models: two-level imputation by the first
+# grouping variable (model_mi.R), the model fitted to each completed data set,
+# fixed effects pooled by Rubin's rules with Barnard-Rubin df from the residual
+# df, D1 term tests, and variance components averaged over imputations.
+.mm_mi <- function(spec, params, f, reml, alpha) {
+  settings <- .mi_settings(params)
+  cluster <- spec$map[[spec$groups[[1L]]]]
+  others <- setdiff(unlist(spec$map[spec$groups], use.names = FALSE), cluster)
+  imputed <- .mi_impute(spec, settings, exclude = others, multilevel = cluster)
+  notes <- character(0)
+  fit_fn <- function(dat, coding) {
+    withCallingHandlers(.mm_fit(f, dat, coding, reml), warning = function(w) {
+      notes <<- union(notes, conditionMessage(w))
+      invokeRestart("muffleWarning")
+    }, message = function(m) invokeRestart("muffleMessage"))
+  }
+  pooled <- .mi_fit_pool(spec, imputed, fit_fn, lme4::fixef, function(x) as.matrix(stats::vcov(x)),
+                         stats::df.residual, alpha)
+  vc <- lapply(pooled$fits, function(x) as.data.frame(lme4::VarCorr(x)))
+  keep <- is.na(vc[[1L]]$var2)
+  variance <- rowMeans(do.call(cbind, lapply(vc, function(v) v$vcov[keep])))
+  mi <- .mi_result(spec, settings, imputed, pooled, params)
+  mi$notes <- c(mi$notes, notes,
+                if (length(others)) sprintf("Imputed with a random intercept for %s only.", spec$groups[[1L]]))
+  mi$multilevel <- spec$groups[[1L]]
+  mi$variance <- list(group = .ms_display(ifelse(vc[[1L]]$grp[keep] == "Residual", "Residual", vc[[1L]]$grp[keep]), spec),
+                      term = .ms_display(ifelse(is.na(vc[[1L]]$var1[keep]), "", vc[[1L]]$var1[keep]), spec),
+                      variance = variance, sd = sqrt(variance))
+  list(response = spec$y_name, formula = paste(.ms_display(spec$labels, spec), collapse = " + "),
+       random = paste(.ms_display(lme4::findbars(f) |> vapply(function(b) paste(deparse(b), collapse = ""), ""), spec), collapse = " + "),
+       intercept = spec$intercept, contrast = spec$contrast, alpha = alpha, reml = reml,
+       factors = spec$factors, covariates = spec$covariates, groups = spec$groups, unused = spec$unused,
+       n = nrow(spec$d), n_total = spec$n_total, n_excluded = spec$n_excluded,
+       missing_mode = spec$missing_mode, missing_by_var = spec$missing_by_var, mi = mi)
+}

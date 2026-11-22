@@ -377,7 +377,13 @@
        weight = spec$weight, factors = spec$factors, covariates = spec$covariates, unused = spec$unused,
        n = nrow(spec$d), n_total = spec$n_total, n_excluded = spec$n_excluded,
        missing_mode = spec$missing_mode, missing_by_var = spec$missing_by_var,
-       mi = .mi_result(spec, settings, imputed, pooled, params))
+       mi = c(.mi_result(spec, settings, imputed, pooled, params),
+              .mi_emmeans(pooled$fits, imputed$data, spec, params, alpha, stats::df.residual(pooled$fits[[1L]]),
+                          vcov_fn = if (robust != "none") vcov_fn else NULL),
+              list(sensitivity = .mi_sensitivity(spec, settings, params, alpha, function(imp) {
+                .mi_fit_pool(spec, imp, function(dat, coding) .lm_fit(f, dat, coding), stats::coef, vcov_fn,
+                             stats::df.residual, alpha)$coefficients
+              }))))
 }
 
 .register_actions(list(

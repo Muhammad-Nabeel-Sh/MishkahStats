@@ -25,7 +25,7 @@
 # m completed copies of spec$d. `aux` adds columns used only to predict
 # (a survival model's cumulative hazard); `exclude` keeps columns out of the
 # imputation model (survival time, cluster ids) while leaving them in the data.
-.mi_impute <- function(spec, settings, aux = NULL, exclude = character(0)) {
+.mi_impute <- function(spec, settings, aux = NULL, exclude = character(0), shift = NULL, multilevel = NULL) {
   .need("mice")
   d <- spec$d
   imp_data <- d[, setdiff(names(d), exclude), drop = FALSE]
@@ -33,11 +33,38 @@
   method <- mice::make.method(imp_data)
   method[!names(method) %in% spec$imputable] <- ""
   predictors <- mice::make.predictorMatrix(imp_data)
+  if (!is.null(multilevel)) {
+    # Two-level imputation (clustered data): each incomplete variable gets a
+    # random intercept for the cluster, so the imputations keep the variance
+    # between clusters. Continuous: Schafer & Yucel's 2l.pan; binary: 2l.bin.
+    .need("pan")
+    imp_data[[multilevel]] <- as.integer(factor(as.character(imp_data[[multilevel]])))
+    for (tok in intersect(spec$imputable, names(imp_data))) {
+      v <- imp_data[[tok]]
+      if (!anyNA(v)) next
+      if (is.numeric(v)) {
+        method[[tok]] <- "2l.pan"
+      } else if (nlevels(factor(v)) == 2L) {
+        method[[tok]] <- "2l.bin"
+        imp_data[[tok]] <- factor(v)
+      } else {
+        stop(sprintf(paste0("'%s' has more than two categories; two-level imputation is available for numeric and ",
+                            "two-category variables"), .ms_display(tok, spec)), call. = FALSE)
+      }
+    }
+    predictors[, multilevel] <- 0L
+    predictors[nzchar(method), multilevel] <- -2L
+    predictors[multilevel, ] <- 0L
+  }
+  # Delta adjustment (van Buuren 2018, section 9.2): each imputed value of one
+  # variable is shifted by delta after it is drawn, inside the chained equations.
+  post <- mice::make.post(imp_data)
+  if (!is.null(shift)) post[[shift$token]] <- sprintf("imp[[j]][, i] <- imp[[j]][, i] + %s", format(shift$delta, digits = 17))
   notes <- character(0)
   imp <- withCallingHandlers(
     tryCatch(
       mice::mice(imp_data, m = settings$m, maxit = settings$maxit, seed = settings$seed, method = method,
-                 predictorMatrix = predictors, printFlag = FALSE),
+                 predictorMatrix = predictors, post = post, printFlag = FALSE),
       error = function(e) stop(sprintf("the imputation failed: %s", conditionMessage(e)), call. = FALSE)),
     warning = function(w) {
       notes <<- union(notes, conditionMessage(w))
@@ -189,7 +216,6 @@
 # The part of a result every family shares; `extra` adds family-specific notes.
 .mi_result <- function(spec, settings, imputed, pooled, params) {
   ignored <- c(
-    if (nzchar(trimws(as.character(params[["emm"]] %||% "")))) "marginal means and pairwise comparisons",
     if (!is.null(spec$blocks)) "hierarchical blocks",
     if (any(vapply(grep("^save_", names(params), value = TRUE), function(k) isTRUE(params[[k]]), logical(1L)))) "saved columns"
   )
@@ -202,4 +228,141 @@
     out$draws <- list(q = unname(pooled$draws$Q), u = lapply(pooled$draws$U, unname))
   }
   out
+}
+
+# ── marginal means and contrasts under multiple imputation ──────────────────
+# Each is a linear function of the coefficients, so it is computed in every
+# imputed data set and pooled by Rubin's rules like a coefficient, with its own
+# Barnard-Rubin df. Means are pooled on the model's linear-predictor scale and
+# then back-transformed (probabilities, rates). Tukey and Scheffe adjustments
+# have no pooled form, so pairwise p values are then Holm-adjusted instead.
+
+.mi_pool_grid <- function(grids, dfcom, alpha) {
+  Q <- do.call(rbind, lapply(grids, function(g) as.numeric(stats::predict(g, type = "link"))))
+  U <- lapply(grids, function(g) as.matrix(stats::vcov(g)))
+  .mi_rubin(Q, U, dfcom, alpha)
+}
+
+.mi_adjust <- function(p, method, groups) {
+  method <- if (method %in% c("tukey", "scheffe")) "holm" else method
+  out <- p
+  for (g in unique(groups)) {
+    idx <- which(groups == g)
+    out[idx] <- if (method == "sidak") 1 - (1 - p[idx])^length(idx) else stats::p.adjust(p[idx], method = method)
+  }
+  out
+}
+
+.mi_emmeans <- function(fits, data, spec, params, alpha, dfcom, inv_link = NULL, vcov_fn = NULL) {
+  text <- trimws(as.character(params[["emm"]] %||% ""))
+  planned_text <- trimws(as.character(params[["planned"]] %||% ""))
+  if (!nzchar(text) && !nzchar(planned_text)) return(NULL)
+  .need("emmeans")
+  adjust <- as.character(params[["adjust"]] %||% "tukey")
+  emm_of <- function(i, toks, by = NULL) {
+    suppressMessages(if (is.null(vcov_fn)) {
+      emmeans::emmeans(fits[[i]], specs = toks, by = by, data = data[[i]])
+    } else {
+      emmeans::emmeans(fits[[i]], specs = toks, by = by, data = data[[i]], vcov. = vcov_fn(fits[[i]]))
+    })
+  }
+  m <- length(fits)
+  out <- list()
+  if (nzchar(text)) {
+    out$emmeans <- lapply(.lm_emm_specs(text, spec), function(e) {
+      toks <- unlist(spec$map[e$main], use.names = FALSE)
+      by <- if (length(e$by)) unlist(spec$map[e$by], use.names = FALSE) else NULL
+      grids <- lapply(seq_len(m), emm_of, toks = toks, by = by)
+      pooled <- .mi_pool_grid(grids, dfcom, alpha)
+      grid <- grids[[1L]]@grid
+      back <- if (is.null(inv_link)) identity else inv_link
+      res <- list(spec = e$text, main = e$main, by = e$by,
+                  cell = do.call(paste, c(lapply(c(toks, by), function(t) as.character(grid[[t]])), sep = " / ")),
+                  emmean = back(pooled$b), se = pooled$se, df = pooled$df, low = back(pooled$low),
+                  high = back(pooled$high), scale = if (is.null(inv_link)) "response" else "back-transformed",
+                  fmi = pooled$fmi)
+      if (adjust != "skip" && length(pooled$b) > 1L) {
+        pairs <- lapply(grids, function(g) emmeans::contrast(g, "pairwise", adjust = "none"))
+        pp <- .mi_pool_grid(pairs, dfcom, alpha)
+        pg <- pairs[[1L]]@grid
+        label <- as.character(pg$contrast)
+        for (nm in c(e$main, e$by)) label <- gsub(spec$map[[nm]], paste0(nm, " "), label, fixed = TRUE)
+        within <- if (length(by)) do.call(paste, c(lapply(by, function(t) as.character(pg[[t]])), sep = ", ")) else rep("", length(label))
+        res$pairs <- list(contrast = label, within = if (length(by)) within else NULL, estimate = pp$b, se = pp$se,
+                          df = pp$df, stat = pp$stat, p = .mi_adjust(pp$p, adjust, within), low = pp$low, high = pp$high,
+                          adjust = if (adjust %in% c("tukey", "scheffe")) "holm" else adjust,
+                          replaced = adjust %in% c("tukey", "scheffe"))
+      }
+      res
+    })
+  }
+  if (nzchar(planned_text)) {
+    specs <- .ms_planned_specs(planned_text, spec, data[[1L]])
+    keys <- vapply(specs, function(s) paste(s$main, collapse = ":"), "")
+    padj <- as.character(params[["planned_adjust"]] %||% "none")
+    out$planned <- lapply(unique(keys), function(key) {
+      group <- specs[keys == key]
+      toks <- group[[1L]]$toks
+      method <- stats::setNames(lapply(group, `[[`, "weights"), vapply(group, `[[`, "", "label"))
+      grids <- lapply(seq_len(m), function(i) emmeans::contrast(emm_of(i, toks), method = method, adjust = "none"))
+      pp <- .mi_pool_grid(grids, dfcom, alpha)
+      w <- do.call(rbind, lapply(group, `[[`, "weights"))
+      cross <- w %*% t(w)
+      g1 <- emm_of(1L, toks)
+      list(factor = paste(group[[1L]]$main, collapse = " × "),
+           cells = do.call(paste, c(lapply(toks, function(t) as.character(g1@grid[[t]])), sep = " / ")),
+           label = names(method), weights = vapply(group, function(s) paste(format(s$weights, trim = TRUE), collapse = " "), ""),
+           estimate = pp$b, se = pp$se, df = pp$df, stat = pp$stat, p = .mi_adjust(pp$p, padj, rep("", length(pp$p))),
+           low = pp$low, high = pp$high, orthogonal = nrow(w) < 2L || all(abs(cross[upper.tri(cross)]) < 1e-10),
+           adjust = padj, fmi = pp$fmi)
+    })
+  }
+  out
+}
+
+
+# ── MNAR sensitivity: delta adjustment and the tipping point ────────────────
+# The main analysis assumes missing at random (delta = 0). Here the imputed
+# values of one numeric variable are shifted by each delta in turn (as SAS PROC
+# MI's MNAR ADJUST statement does), the model is pooled again, and each term's
+# estimate and p are reported by delta. The tipping point is the first delta at
+# which a term's conclusion at alpha changes from the one at delta = 0.
+.mi_sensitivity <- function(spec, settings, params, alpha, pool_coef, aux = NULL, exclude = character(0)) {
+  name <- trimws(as.character(params[["mnar_variable"]] %||% ""))
+  if (!nzchar(name)) return(NULL)
+  token <- if (identical(name, spec$y_name)) ".y." else spec$map[[name]]
+  v <- spec$d[[token]]
+  if (!is.numeric(v) || length(unique(v[!is.na(v)])) <= 2L) {
+    stop(sprintf("delta adjustment shifts numbers, so '%s' must be numeric with more than two values", name),
+         call. = FALSE)
+  }
+  if (!anyNA(v)) stop(sprintf("'%s' has no missing values to shift", name), call. = FALSE)
+  text <- trimws(as.character(params[["mnar_deltas"]] %||% ""))
+  deltas <- if (nzchar(text)) suppressWarnings(as.numeric(trimws(unlist(strsplit(text, "[,; ]+"))))) else numeric(0)
+  deltas <- deltas[!is.na(deltas)]
+  if (!length(deltas)) {
+    s <- stats::sd(v, na.rm = TRUE)
+    deltas <- signif(c(-1, -0.5, 0.5, 1) * s, 3)
+  }
+  deltas <- sort(unique(c(0, deltas)), method = "radix")
+  deltas <- deltas[order(abs(deltas), deltas)]
+  rows <- lapply(deltas, function(delta) {
+    imp <- .mi_impute(spec, settings, aux = aux, exclude = exclude,
+                      shift = if (delta == 0) NULL else list(token = token, delta = delta))
+    c(list(delta = delta), pool_coef(imp))
+  })
+  terms <- rows[[1L]]$term
+  sig0 <- rows[[1L]]$p < alpha
+  tipping <- lapply(seq_along(terms), function(k) {
+    hits <- vapply(rows, function(r) (r$p[[k]] < alpha) != sig0[[k]], logical(1L))
+    neg <- deltas < 0 & hits
+    pos <- deltas > 0 & hits
+    list(term = terms[[k]], significant_at_mar = sig0[[k]],
+         below = if (any(neg)) max(deltas[neg]) else NULL, above = if (any(pos)) min(deltas[pos]) else NULL)
+  })
+  list(variable = name, response = identical(token, ".y."), deltas = deltas,
+       table = list(delta = rep(deltas, each = length(terms)), term = rep(terms, length(deltas)),
+                    b = unlist(lapply(rows, `[[`, "b")), se = unlist(lapply(rows, `[[`, "se")),
+                    p = unlist(lapply(rows, `[[`, "p"))),
+       tipping = tipping, default_deltas = !nzchar(text))
 }

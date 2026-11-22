@@ -11,7 +11,7 @@ from typing import Any
 import plotly.graph_objects as go
 
 from linear_model_methods import ADJUST, CODING_OPTIONS, CONTRASTS, _lst, coding_note, planned_blocks
-from model_missing import listwise_blocks
+from model_missing import MISSING_OPTIONS, listwise_blocks, mi_result
 import model_compat
 from results import ci, figure, format_p_value, info, num, result, step, table, warning
 
@@ -263,6 +263,22 @@ def assemble(action: str, r: dict[str, Any], params: dict[str, Any]) -> dict:
     if r.get("covariance"):
         return _assemble_marginal(r, f"{100 * (1 - alpha):g}%")
     level = f"{100 * (1 - alpha):g}%"
+    if r.get("mi"):
+        out = mi_result(
+            "r_mixed_model", f"Linear Mixed Model — {r.get('response')}",
+            f"**{r.get('response')} ~ {r.get('formula')} + {r.get('random')}**. {'REML' if r.get('reml') else 'ML'} "
+            f"estimation. Two-level imputation within {r['mi'].get('multilevel')} (a random intercept in each "
+            "imputation model, so the imputed values keep the variation between groups).", r)
+        v = r["mi"].get("variance") or {}
+        groups = _lst(v, "group")
+        if groups:
+            out["blocks"].append(table(
+                "Variance Components (averaged over imputations)",
+                [{"name": "Group", "type": "str"}, {"name": "Term", "type": "str"}, {"name": "Variance", **_G},
+                 {"name": "SD", **_G}],
+                [[groups[i], _lst(v, "term")[i], _lst(v, "variance")[i], _lst(v, "sd")[i]] for i in range(len(groups))],
+                footnote="The mean of each variance over the imputed data sets; Rubin's rules do not give them SEs."))
+        return out
     response = str(r.get("response"))
     fixed, random_part = str(r.get("fixed_formula")), str(r.get("random_formula"))
     method = "REML" if r.get("reml") else "ML"
@@ -422,6 +438,7 @@ SPECS = [{
         {"name": "vc_ci", "label": "Profile intervals for random SDs (slower)", "kind": "checkbox", "default": False},
         {"name": "blups", "label": "List random effect estimates", "kind": "checkbox", "default": False},
         {"name": "alpha", "label": "Alpha", "kind": "number", "default": 0.05, "min": 0.001, "max": 0.5, "step": 0.01},
+        *[o for o in MISSING_OPTIONS if not o["name"].startswith("mnar_")],
         {"name": "save_fitted", "label": "Save conditional fitted values", "kind": "checkbox", "default": False},
         {"name": "save_marginal", "label": "Save marginal fitted values", "kind": "checkbox", "default": False},
         {"name": "save_residuals", "label": "Save conditional residuals", "kind": "checkbox", "default": False},

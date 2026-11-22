@@ -230,6 +230,16 @@
   if (!missing_mode %in% c("listwise", "mi")) stop("missing data must be 'listwise' or 'mi'", call. = FALSE)
   # Only fixed-effect predictors are imputed; everything else must be observed.
   imputable <- if (missing_mode == "mi") unlist(map[c(factors, covariates)], use.names = FALSE) else character(0)
+  # An MNAR sensitivity analysis of the response imputes the response too, and
+  # keeps those rows: their shifted values are what the analysis is about.
+  mnar <- trimws(as.character(params[["mnar_variable"]] %||% ""))
+  if (missing_mode == "mi" && nzchar(mnar)) {
+    if (identical(mnar, y_name)) {
+      imputable <- c(".y.", imputable)
+    } else if (!mnar %in% c(factors, covariates)) {
+      stop(sprintf("the MNAR variable '%s' must be the response or a selected predictor", mnar), call. = FALSE)
+    }
+  }
   names_of <- c(.y. = y_name, if (length(map)) stats::setNames(names(map), unlist(map)), if (length(weight)) c(.w. = weight),
                 if (length(exposure)) c(.e. = exposure), extra_labels)
   roles_of <- c(.y. = "response", if (length(factors)) stats::setNames(rep("factor", length(factors)), unlist(map[factors])),

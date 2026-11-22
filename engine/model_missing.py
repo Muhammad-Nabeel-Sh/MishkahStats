@@ -11,7 +11,7 @@ from __future__ import annotations
 import math
 from typing import Any
 
-from results import ci, format_p_value, info, result, step, table, warning
+from results import ci, format_p_value, info, num, result, step, table, warning
 
 _F2 = {"type": "float", "format": ".3f"}
 _G = {"type": "float", "format": ".5g"}
@@ -22,6 +22,8 @@ METHODS = {
     "polyreg": "Multinomial logistic regression",
     "polr": "Proportional-odds logistic regression",
     "norm": "Bayesian linear regression",
+    "2l.pan": "Two-level normal model with a cluster random intercept (2l.pan)",
+    "2l.bin": "Two-level logistic model with a cluster random intercept (2l.bin)",
 }
 
 MISSING_OPTIONS = [
@@ -33,6 +35,10 @@ MISSING_OPTIONS = [
     {"name": "mi_iterations", "label": "Imputation iterations", "kind": "number", "default": 10, "min": 1,
      "max": 200, "step": 1},
     {"name": "mi_seed", "label": "Imputation seed", "kind": "number", "default": 1, "step": 1},
+    {"name": "mnar_variable", "label": "MNAR sensitivity: variable whose imputed values are shifted (the response "
+     "or a numeric predictor)", "kind": "text", "placeholder": "Blank: none. E.g. the outcome"},
+    {"name": "mnar_deltas", "label": "MNAR sensitivity: shifts (δ) to try", "kind": "text",
+     "placeholder": "Blank: ±0.5 and ±1 SD. E.g. -2, -1, 1, 2"},
 ]
 
 
@@ -175,6 +181,9 @@ def mi_result(test_id: str, title: str, header: str, r: dict[str, Any], ratio_la
              ["Adjusted R²", adj.get("est"), ci(adj.get("lo 95"), adj.get("hi 95"), ".3f"), adj.get("fmi")]],
             footnote="Pooled on Fisher's z scale of √R² (Harel 2009)."))
 
+    blocks.extend(_pooled_emm_blocks(mi, level))
+    blocks.extend(_sensitivity_blocks(mi, alpha))
+
     steps = [
         step(1, "Impute", r"Y_{mis}^{(\ell)} \sim p(Y_{mis} \mid Y_{obs}), \quad \ell = 1, \dots, m",
              subresult=f"m = {m}"),
@@ -183,3 +192,87 @@ def mi_result(test_id: str, title: str, header: str, r: dict[str, Any], ratio_la
              r"\bar Q = \frac{1}{m}\sum_\ell \hat Q_\ell, \quad T = \bar U + \left(1 + \tfrac{1}{m}\right) B"),
     ]
     return result(test_id, title, blocks, steps=steps)
+
+
+def _pooled_emm_blocks(mi: dict, level: str) -> list[dict]:
+    """Pooled marginal means, pairwise comparisons and planned contrasts."""
+    blocks: list[dict] = []
+    t_cols = [{"name": "SE", **_G}, {"name": "df", "type": "float", "format": ".1f"}, {"name": "t", **_F2},
+              {"name": "p", "type": "str"}, {"name": f"{level} CI", "type": "str"}]
+    for e in mi.get("emmeans") or []:
+        cells = _lst(e, "cell")
+        back = e.get("scale") == "back-transformed"
+        blocks.append(table(
+            f"Pooled Estimated Marginal Means: {e.get('spec')}",
+            [{"name": "Cell", "type": "str"}, {"name": "Mean", **_G},
+             {"name": "SE (linear-predictor scale)" if back else "SE", **_G},
+             {"name": "df", "type": "float", "format": ".1f"}, {"name": f"{level} CI", "type": "str"}, {"name": "FMI", **_F2}],
+            [[cells[i], _lst(e, "emmean")[i], _lst(e, "se")[i], _lst(e, "df")[i],
+              ci(_lst(e, "low")[i], _lst(e, "high")[i], ".4f"), _lst(e, "fmi")[i]] for i in range(len(cells))],
+            footnote="Pooled by Rubin's rules in each cell" + (", on the linear-predictor scale and back-transformed"
+                                                              if back else "") + "."))
+        pairs = e.get("pairs")
+        if pairs:
+            labels = _lst(pairs, "contrast")
+            within = _lst(pairs, "within")
+            adjust = str(pairs.get("adjust"))
+            note = f"p adjusted by {adjust.capitalize()}" if adjust != "none" else "p unadjusted"
+            if pairs.get("replaced"):
+                note += " (Tukey and Scheffé have no pooled form, so Holm is used)"
+            blocks.append(table(
+                f"Pooled Pairwise Comparisons: {e.get('spec')}",
+                ([{"name": "Within", "type": "str"}] if within else []) + [{"name": "Comparison", "type": "str"},
+                                                                           {"name": "Difference", **_G}] + t_cols,
+                [([within[i]] if within else []) + [labels[i], _lst(pairs, "estimate")[i], _lst(pairs, "se")[i],
+                                                    _lst(pairs, "df")[i], _lst(pairs, "stat")[i],
+                                                    format_p_value(_lst(pairs, "p")[i]),
+                                                    ci(_lst(pairs, "low")[i], _lst(pairs, "high")[i], ".4f")]
+                 for i in range(len(labels))],
+                footnote=f"On the linear-predictor scale; {note}. CIs are unadjusted."))
+    for g in mi.get("planned") or []:
+        labels = _lst(g, "label")
+        adjust = str(g.get("adjust") or "none")
+        blocks.append(table(
+            f"Pooled Planned Contrasts: {g.get('factor')}",
+            [{"name": "Contrast", "type": "str"}, {"name": "Weights", "type": "str"}, {"name": "Estimate", **_G}] + t_cols,
+            [[labels[i], _lst(g, "weights")[i], _lst(g, "estimate")[i], _lst(g, "se")[i], _lst(g, "df")[i],
+              _lst(g, "stat")[i], format_p_value(_lst(g, "p")[i]), ci(_lst(g, "low")[i], _lst(g, "high")[i], ".4f")]
+             for i in range(len(labels))],
+            footnote=(f"Weights apply to: {', '.join(map(str, _lst(g, 'cells')))}. Pooled by Rubin's rules; "
+                      + ("p unadjusted." if adjust == "none" else f"p adjusted by {adjust}."))))
+    return blocks
+
+
+def _sensitivity_blocks(mi: dict, alpha: float) -> list[dict]:
+    """MNAR delta-adjustment table and tipping points."""
+    sens = mi.get("sensitivity")
+    if not sens:
+        return []
+    t = sens.get("table") or {}
+    deltas, terms = _lst(t, "delta"), _lst(t, "term")
+    var = sens.get("variable")
+    blocks = [table(
+        f"MNAR Sensitivity: imputed {var} shifted by δ",
+        [{"name": "δ", **_G}, {"name": "Term", "type": "str"}, {"name": "B", **_G}, {"name": "SE", **_G},
+         {"name": "p", "type": "str"}],
+        [[deltas[i], terms[i], _lst(t, "b")[i], _lst(t, "se")[i], format_p_value(_lst(t, "p")[i])]
+         for i in range(len(deltas))],
+        footnote=(f"Delta adjustment (van Buuren 2018, §9.2; SAS PROC MI's MNAR ADJUST): every imputed value of {var} "
+                  "is shifted by δ inside the chained equations, as if the missing values were systematically higher "
+                  "or lower than the observed ones predict; δ = 0 is the missing-at-random analysis above."
+                  + (" The shifts are ±0.5 and ±1 standard deviations of the observed values." if sens.get("default_deltas") else "")
+                  + (f" Rows missing {var} are imputed and kept, unlike the usual analysis." if sens.get("response") else "")))]
+    lines = []
+    for tp in sens.get("tipping") or []:
+        if tp.get("term") == "Intercept":
+            continue
+        state = "significant" if tp.get("significant_at_mar") else "not significant"
+        parts = [f"δ = {num(tp['below'], '.4g')}" if tp.get("below") is not None else None,
+                 f"δ = {num(tp['above'], '.4g')}" if tp.get("above") is not None else None]
+        flips = [p for p in parts if p]
+        lines.append(f"**{tp.get('term')}** ({state} at α = {alpha:g} under MAR): "
+                     + (f"the conclusion changes at {' and at '.join(flips)}." if flips else
+                        "the conclusion holds over every δ tried."))
+    if lines:
+        blocks.append(info("**Tipping points.** " + " ".join(lines)))
+    return blocks

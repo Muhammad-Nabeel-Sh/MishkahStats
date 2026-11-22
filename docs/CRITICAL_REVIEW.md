@@ -740,10 +740,13 @@ they're met.
       `engine/r_scripts/model_mi.R`): Rubin's rules with Barnard–Rubin df, D1 term
       tests (Reiter's small-sample df) and pooled R². Survival imputation uses the
       event indicator and Nelson–Aalen hazard (White & Royston 2009). Pooled numbers
-      are recomputed independently in the tests. *Still to do:* multilevel imputation
-      for Mixed Models (refused with an explanation for now); interactions in the
-      imputation model; pooled marginal means, blocks and diagnostics; MI as a
-      dataset state shared by every analysis; per-variable user-missing definitions.
+      are recomputed independently in the tests. Marginal means, pairwise comparisons
+      and planned contrasts are pooled too (each a linear function of the coefficients,
+      with its own Barnard–Rubin df; tested to equal the pooled coefficient they
+      equal). Mixed Models impute within clusters (two-level `2l.pan` / `2l.bin`).
+      *Still to do:* interactions in the imputation model (they are flagged as biased
+      toward zero); pooled blocks and diagnostics; MI as a dataset state shared by
+      every analysis.
 - [x] Split file / select cases / weights honoured by every analysis.
       `engine/case_state.py`: Select Cases (a guarded SQL condition; the other rows
       stay), Weight Cases (frequency weights by repeating rows, exact for counts;
@@ -776,9 +779,12 @@ they're met.
       `PCTLDEF=5` percentiles, LOGISTIC's response ordering, MIXED containment df
       (named in the footnote even where the app does not offer it) (§9.1). *Done:*
       all but percentiles, which belong to descriptive statistics.
-- [ ] MNAR sensitivity analysis for multiple imputation (delta adjustment and
+- [x] MNAR sensitivity analysis for multiple imputation (delta adjustment and
       tipping point, as SAS PROC MI's MNAR statement), and multilevel imputation for
-      Mixed Models (§3.3, §9.1).
+      Mixed Models (§3.3, §9.1). Delta adjustment shifts the imputed values of the
+      response or a numeric predictor inside the chained equations (mice's `post`),
+      re-pools for each δ and reports each term's tipping point; a test checks the
+      shift moves the coefficients by exactly δ(X′X)⁻¹X′m.
 - [x] Generalized estimating equations (GEE) on the specification (SAS GENMOD, §9.1).
 - **Exit:** Field's *Discovering Statistics* SPSS chapters (regression, logistic,
   factorial ANOVA, ANCOVA, repeated measures, mixed) reproduce to the printed
