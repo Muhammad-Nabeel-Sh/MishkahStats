@@ -80,7 +80,7 @@ _NUMERIC_DUCK_TYPES = {
 # Internal bookkeeping tables that must never appear as user datasets.
 _META_TABLES = {
     "dataset_vars", "dataset_ops", "dataset_versions", "dataset_state", "run_history",
-    "pipelines", "schedules", "output_log", "project_meta",
+    "pipelines", "schedules", "output_log", "project_meta", "audit_log",
 }
 
 # Functions DuckDB catalogs as 'aggregate' but that only make sense over a
@@ -754,6 +754,9 @@ class DatasetManager:
             "INSERT INTO dataset_ops (dataset_id, op, syntax) VALUES (?, ?, ?)",
             [dataset_id, op, syntax],
         )
+        import audit_trail
+
+        audit_trail.append(self.conn, f"data:{op}", syntax, dataset_id)
 
     def _rebuild(self, dataset_id: str, select_sql: str, params: list | None = None):
         """Atomically replace a table with the result of a SELECT.
@@ -2077,6 +2080,11 @@ class DatasetManager:
              source, status, duration_ms, seed, engine,
              json.dumps(provenance, default=str) if provenance else None],
         )
+        # The audit trail keeps every run (run_history below is trimmed).
+        import audit_trail
+
+        audit_trail.append(self.conn, f"run:{kind}", ref, dataset_id,
+                           {"run_id": rid, "title": title, "params": params or {}, "status": status, "engine": engine})
         # Keep the log bounded.
         try:
             self.conn.execute(

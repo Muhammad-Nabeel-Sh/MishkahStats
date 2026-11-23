@@ -23,7 +23,8 @@ export type Page =
   | "run_history"
   | "pipelines"
   | "scheduler"
-  | "tables";
+  | "tables"
+  | "modules";
 
 export const currentPage = writable<Page>("data");
 export const activeDatasetId = writable<string | null>(null);

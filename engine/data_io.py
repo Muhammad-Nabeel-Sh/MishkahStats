@@ -31,7 +31,7 @@ import pandas as pd
 
 READABLE = (".csv", ".tsv", ".txt", ".sav", ".zsav", ".por", ".dta", ".sas7bdat", ".xpt", ".rds", ".parquet",
             ".xlsx", ".xlsm", ".ods")
-WRITABLE = ("csv", "sav", "dta", "xlsx", "parquet")
+WRITABLE = ("csv", "sav", "dta", "xlsx", "parquet", "xpt")
 
 
 # ── metadata from pyreadstat ────────────────────────────────────────────────
@@ -312,6 +312,24 @@ def write(df: pd.DataFrame, meta: dict, fmt: str) -> tuple[bytes, list[str]]:
                     for c in df.columns]
             pd.DataFrame(rows).to_excel(xw, sheet_name="Variables", index=False)
         return buf.getvalue(), notes
+    if fmt == "xpt":
+        # SAS transport v5 (the FDA submission format): names of up to 8 characters,
+        # labels of up to 40; value labels need a SAS format catalogue, so they are dropped.
+        names = _safe_names(list(df.columns), 8)
+        renamed = [f"{a} → {b}" for a, b in names.items() if a != b]
+        if renamed:
+            notes.append("Renamed to valid SAS names (8 characters): " + ", ".join(renamed))
+        if any((meta.get(c) or {}).get("value_labels") for c in df.columns):
+            notes.append("Value labels are not stored in a transport file; keep them in a SAS format catalogue.")
+        out = df.rename(columns=names)
+        for c in out.columns:
+            if out[c].dtype == object:
+                out[c] = out[c].astype("string").astype(object).where(out[c].notna(), None)
+        labels = {names[c]: str((meta.get(c) or {}).get("label"))[:40] for c in df.columns if (meta.get(c) or {}).get("label")}
+        with tempfile.TemporaryDirectory() as tmp:
+            path = str(Path(tmp) / "data.xpt")
+            pyreadstat.write_xport(out, path, column_labels=labels or None, table_name="DATA")
+            return Path(path).read_bytes(), notes
     if fmt in ("sav", "dta"):
         limit = 64 if fmt == "sav" else 32
         names = _safe_names(list(df.columns), limit)

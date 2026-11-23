@@ -1,0 +1,30 @@
+# Documentation site: `pip install mkdocs-material` then `mkdocs serve` (or `mkdocs build`).
+site_name: Statistics Desktop
+site_description: A desktop statistics workbench with validated, reproducible results.
+repo_url: https://github.com/Muhammad-Nabeel-Sh/StatisticsDesktop
+docs_dir: docs
+theme:
+  name: material
+  features: [navigation.sections, search.highlight, content.code.copy]
+markdown_extensions:
+  - tables
+  - admonition
+  - toc:
+      permalink: true
+nav:
+  - Home: README.md
+  - User guide:
+      - Getting started: guide/getting-started.md
+      - The model builder: guide/model-builder.md
+      - Data, cases and formats: guide/data.md
+      - Reports and code: guide/reporting.md
+      - Writing an analysis module: guide/modules.md
+  - Course kit:
+      - Overview: course/README.md
+      - "Lab 1: comparing groups": course/lab1-comparing-groups.md
+      - "Lab 2: regression and its checks": course/lab2-regression.md
+      - "Lab 3: survival analysis": course/lab3-survival.md
+  - Validation: VALIDATION.md
+  - Architecture: ARCHITECTURE.md
+  - Running from source: RUNNING.md
+  - Roadmap and review: CRITICAL_REVIEW.md

@@ -129,3 +129,36 @@ def project_autosave_set(req: AutosaveRequest, datasets=Depends(get_datasets)):
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
     return {"path": path}
+
+
+class SignRequest(BaseModel):
+    ref: str
+    signer: str
+    meaning: str
+    comment: str = ""
+
+
+@router.get("/api/audit")
+def audit_list(limit: int = 500, datasets=Depends(get_datasets)):
+    """The audit trail, newest first, and whether its hash chain is intact."""
+    import audit_trail
+
+    return {"entries": audit_trail.entries(datasets.conn, limit), "verification": audit_trail.verify(datasets.conn)}
+
+
+@router.post("/api/audit/sign")
+def audit_sign(req: SignRequest, datasets=Depends(get_datasets)):
+    import audit_trail
+
+    try:
+        return audit_trail.sign(datasets.conn, req.ref, req.signer, req.meaning, req.comment)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@router.post("/api/qualification")
+def qualification_run():
+    """Installation and operational qualification report (qualification.py)."""
+    import qualification
+
+    return qualification.report()

@@ -14,6 +14,7 @@ from results import error_result, success as success_block, warning as warning_b
 import cancellation
 import case_state
 import checklists
+import bayes_toggle
 import compute_functions as _compute_functions
 import model_aliases
 import guardrails
@@ -4859,6 +4860,102 @@ TEST_REGISTRY["curve_fit_pro"] = {
 }
 
 
+from tests.life_data import degradation, life_data  # noqa: E402
+
+TEST_REGISTRY["life_data"] = {
+    "name": "Life Data Analysis (Weibull, lognormal; censoring; B10 life; warranty)",
+    "category": "Reliability",
+    "group": "Advanced / Specialized",
+    "kind": "dataset",
+    "spec": {
+        "roles": [
+            {"name": "time", "label": "Time to failure or censoring", "kind": "variable", "numeric": True,
+             "required": True},
+            {"name": "event", "label": "Failed (1) or censored (0); blank: all failed", "kind": "variable",
+             "required": False},
+            {"name": "mode", "label": "Failure mode (optional)", "kind": "variable", "required": False},
+        ],
+        "levels": [],
+        "options": [
+            {"name": "dist", "label": "Distribution", "kind": "select", "default": "weibull",
+             "options": [{"value": "weibull", "label": "Weibull"}, {"value": "lognormal", "label": "Lognormal"},
+                         {"value": "exponential", "label": "Exponential"},
+                         {"value": "loglogistic", "label": "Log-logistic"}]},
+            {"name": "percentiles", "label": "Percentiles (% failed)", "kind": "text", "default": "10, 50"},
+            {"name": "times", "label": "Reliability at times", "kind": "text", "placeholder": "e.g. 100, 500"},
+            {"name": "warranty", "label": "Warranty period (optional)", "kind": "number"},
+            {"name": "fleet", "label": "Units in the field (optional)", "kind": "number"},
+            dict(ALPHA_OPT),
+        ],
+    },
+    "run": life_data,
+}
+
+TEST_REGISTRY["degradation"] = {
+    "name": "Degradation Analysis (pseudo failure times)",
+    "category": "Reliability",
+    "group": "Advanced / Specialized",
+    "kind": "dataset",
+    "spec": {
+        "roles": [
+            {"name": "unit", "label": "Unit", "kind": "variable", "required": True},
+            {"name": "time", "label": "Time", "kind": "variable", "numeric": True, "required": True},
+            {"name": "value", "label": "Measured degradation", "kind": "variable", "numeric": True, "required": True},
+        ],
+        "levels": [],
+        "options": [
+            {"name": "threshold", "label": "Failure threshold", "kind": "number", "required": True},
+            {"name": "dist", "label": "Distribution of the failure times", "kind": "select", "default": "weibull",
+             "options": [{"value": "weibull", "label": "Weibull"}, {"value": "lognormal", "label": "Lognormal"}]},
+            dict(ALPHA_OPT),
+        ],
+    },
+    "run": degradation,
+}
+
+
+from tests.process_models import process  # noqa: E402
+
+TEST_REGISTRY["process"] = {
+    "name": "Mediation & Moderation (PROCESS models 1, 4, 6, 7, 14)",
+    "category": "Regression",
+    "group": "Advanced / Specialized",
+    "kind": "dataset",
+    "spec": {
+        "roles": [
+            {"name": "x", "label": "X (predictor)", "kind": "variable", "numeric": True, "required": True},
+            {"name": "y", "label": "Y (outcome)", "kind": "variable", "numeric": True, "required": True},
+            {"name": "mediators", "label": "Mediators M (in causal order for model 6)", "kind": "variables",
+             "numeric": True, "required": False, "min": 0},
+            {"name": "moderator", "label": "Moderator W (models 1, 7, 14)", "kind": "variable", "numeric": True,
+             "required": False},
+            {"name": "covariates", "label": "Covariates", "kind": "variables", "numeric": True, "required": False,
+             "min": 0},
+        ],
+        "levels": [],
+        "options": [
+            {"name": "model", "label": "Model", "kind": "select", "default": "4",
+             "options": [{"value": "1", "label": "1: moderation"}, {"value": "4", "label": "4: (parallel) mediation"},
+                         {"value": "6", "label": "6: serial mediation (2 mediators)"},
+                         {"value": "7", "label": "7: first-stage moderated mediation"},
+                         {"value": "14", "label": "14: second-stage moderated mediation"}]},
+            {"name": "n_boot", "label": "Bootstrap resamples", "kind": "number", "default": 5000, "min": 500,
+             "max": 50000, "step": 500},
+            {"name": "center", "label": "Mean-centre the variables in products", "kind": "checkbox", "default": False},
+            dict(ALPHA_OPT),
+        ],
+    },
+    "run": process,
+}
+
+bayes_toggle.add_options(TEST_REGISTRY)
+
+# Bundled analysis modules (module_sdk.py); installed ones load when the app starts.
+import module_sdk as _module_sdk  # noqa: E402
+
+_module_sdk.load_all(TEST_REGISTRY)
+
+
 def _cache_key(test_id: str, dataset_id: str, version: int, params: dict) -> str:
     try:
         params_json = json.dumps(params, sort_keys=True, default=str)
@@ -4983,6 +5080,7 @@ def _analyze_locked(test_id: str, dataset_id: str, params: dict, datasets, entry
     if not is_prep:
         model_aliases.attach(test_id, result, df, params, TEST_REGISTRY)
         checklists.attach(test_id, result)
+        bayes_toggle.attach(test_id, result, df, params, TEST_REGISTRY)
         try:
             cautions = guardrails.check(test_id, df, params)
             if cautions:

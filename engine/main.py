@@ -73,6 +73,12 @@ def create_app(data_dir=None, legacy_dir=None, token: str | None = None, announc
             if announce_port is not None:
                 print(f"ENGINE_ERROR={startup_error_message(exc)}", flush=True)
             raise
+        # Analysis modules: the bundled ones and those installed in the data folder.
+        import module_sdk
+        from analyzer import TEST_REGISTRY as _REG
+        from pathlib import Path as _Path
+
+        module_sdk.load_all(_REG, _Path(app.state.datasets.data_dir) / "modules")
         if announce_port is not None:
             print(f"ENGINE_PORT={announce_port}", flush=True)
         from scheduler import Scheduler
@@ -117,6 +123,9 @@ def create_app(data_dir=None, legacy_dir=None, token: str | None = None, announc
     app.include_router(report.router)
     app.include_router(scripts.router)
     app.include_router(automation.router)
+    from routers import modules as _modules
+
+    app.include_router(_modules.router)
 
     return app
 

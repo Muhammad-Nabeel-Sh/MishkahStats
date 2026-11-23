@@ -104,8 +104,17 @@
     y <- .numvec(.vec(params, "y"))
     it <- .num(params$iterations, 10000)
     rscale <- .num(params$rscale, 0.707)
+    paired <- isTRUE(params$paired)
+    # Missing values: dropped from each group, or by complete pairs when paired.
+    if (!is.null(y) && paired) {
+      keep <- is.finite(x) & is.finite(y)
+      x <- x[keep]
+      y <- y[keep]
+    } else {
+      x <- x[is.finite(x)]
+      if (!is.null(y)) y <- y[is.finite(y)]
+    }
     if (!is.null(y) && length(y) > 2) {
-      paired <- isTRUE(params$paired)
       bf <- if (paired) BayesFactor::ttestBF(x = x, y = y, paired = TRUE, rscale = rscale)
             else BayesFactor::ttestBF(x = x, y = y, rscale = rscale)
       test <- if (paired) "paired" else "two-sample"

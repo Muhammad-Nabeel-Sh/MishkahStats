@@ -185,6 +185,7 @@ export const EXPORT_FORMATS = [
   { value: "dta", label: "Stata (.dta)", ext: "dta" },
   { value: "xlsx", label: "Excel (.xlsx)", ext: "xlsx" },
   { value: "parquet", label: "Parquet", ext: "parquet" },
+  { value: "xpt", label: "SAS transport (.xpt)", ext: "xpt" },
 ] as const;
 
 /** Download the dataset in another program's format; returns notes (renamed variables). */

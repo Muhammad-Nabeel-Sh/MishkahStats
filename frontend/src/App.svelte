@@ -23,6 +23,7 @@
   import MetaAnalysisPage from "./lib/components/MetaAnalysisPage.svelte";
   import ReportingPage from "./lib/components/ReportingPage.svelte";
   import TablesPage from "./lib/components/TablesPage.svelte";
+  import ModulesPage from "./lib/components/ModulesPage.svelte";
   import TabulationPage from "./lib/components/TabulationPage.svelte";
   import ScriptPage from "./lib/components/ScriptPage.svelte";
   import RunHistoryPage from "./lib/components/RunHistoryPage.svelte";
@@ -65,6 +66,7 @@
           { id: "test_catalog", label: "Test Catalog" },
           { id: "glossary", label: "Glossary" },
           { id: "study_designs", label: "Study designs" },
+          { id: "modules", label: "Modules" },
         ],
       },
       {
@@ -90,6 +92,8 @@
   const icons: Record<Page, string> = {
     // Database cylinder — manage/import data.
     data: '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.66 3.58 3 8 3s8-1.34 8-3V5"/><path d="M4 12c0 1.66 3.58 3 8 3s8-1.34 8-3"/>',
+    // A puzzle piece — analysis modules.
+    modules: '<path d="M9 3h6v3a2 2 0 1 0 4 0V3h2v6h-3a2 2 0 1 0 0 4h3v8H3V3h6"/>',
     // A ruled table — typed data tables.
     tables: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/><path d="M9 4v16"/><path d="M15 4v16"/>',
     // Bar chart — run analyses.
@@ -191,6 +195,7 @@
   const ACCENTS: Record<Page, string> = {
     data: "#14b8a6",
     tables: "#0ea5e9",
+    modules: "#a855f7",
     analyze: "#4da3ff",
     output: "#22c55e",
     calculator: "#f59e0b",
@@ -390,6 +395,8 @@
         <ReportingPage />
       {:else if $currentPage === "tables"}
         <TablesPage />
+      {:else if $currentPage === "modules"}
+        <ModulesPage />
       {:else if $currentPage === "tabulation"}
         <TabulationPage />
       {:else if $currentPage === "script"}

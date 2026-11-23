@@ -166,12 +166,104 @@ def _ccd(params):
                      if alpha_type != "face" else "Central composite (face-centred)")
 
 
+def _evaluation(rows, factors, model):
+    from calculators import doe_optimal as opt
+
+    X = opt.model_matrix(np.asarray(rows, float), model)
+    names = opt.term_names(factors, model)
+    pw = opt.term_power(X, 1.0)
+    eff = opt.efficiencies(X)
+    return [table("Design evaluation (effect of 1 SD, α = 0.05)",
+                  [{"name": "Term", "type": "str"}, {"name": "Power", "type": "float", "format": ".3f"}],
+                  [[n, float(v)] for n, v in zip(names, pw)],
+                  footnote=(f"D-efficiency {eff['D-efficiency %']:.1f}%. Power of the t test for each model term "
+                            "when its coefficient equals the error SD (noncentral t with the design's (X'X)⁻¹)."))]
+
+
+def _parse_runs(text, k):
+    out = []
+    for part in str(text or "").replace("\n", ";").split(";"):
+        part = part.strip()
+        if not part:
+            continue
+        vals = [float(v) for v in part.replace(" ", ",").split(",") if v.strip()]
+        if len(vals) != k:
+            raise ValueError(f"each kept run needs {k} coded values: '{part}'")
+        out.append(vals)
+    return np.array(out, float) if out else None
+
+
+def _optimal(params):
+    from calculators import doe_optimal as opt
+
+    names = _factor_names(params)
+    model = params.get("model") or "quadratic"
+    crit = params.get("criterion") or "D"
+    fixed = _parse_runs(params.get("augment"), len(names))
+    new = opt.optimal_design(len(names), int(params.get("runs") or 12), model, crit, params.get("constraints") or "",
+                             names, fixed, seed=int(params.get("seed") or 20261009))
+    rows = ([list(r) for r in fixed] if fixed is not None else []) + [list(r) for r in new]
+    d = _finalize(rows, names, {**params, "randomize": params.get("randomize", True)},
+                  note=f"{crit}-optimal for a {model} model" + (f", augmenting {len(fixed)} runs" if fixed is not None else ""))
+    d["extra"] = _evaluation(rows, names, model)
+    return d
+
+
+def _dsd(params):
+    from calculators import doe_optimal as opt
+
+    names = _factor_names(params)
+    if len(names) < 3:
+        raise ValueError("definitive screening needs at least 3 factors")
+    rows = [list(r) for r in opt.definitive_screening(len(names))]
+    d = _finalize(rows, names, {**params, "center_points": 0},
+                  note="Definitive screening design (Jones & Nachtsheim 2011)")
+    d["extra"] = _evaluation(d["rows"], names, "linear")
+    return d
+
+
+def _mixture(params):
+    from calculators import doe_optimal as opt
+
+    names = _factor_names(params)
+    q = len(names)
+    if q < 2:
+        raise ValueError("a mixture needs at least 2 components")
+    z = opt.simplex_centroid(q) if params.get("mixture_design") == "centroid" else \
+        opt.simplex_lattice(q, int(params.get("degree") or 2))
+    lower = np.array([float(v) for v in str(params.get("lower") or "").replace(";", ",").split(",") if v.strip()]
+                     or [0.0] * q)
+    if len(lower) != q or lower.sum() >= 1:
+        raise ValueError(f"give {q} lower bounds that sum to less than 1")
+    rows = [list(r) for r in opt.pseudo_to_actual(z, lower)]
+    d = _finalize(rows, names, {**params, "center_points": 0},
+                  note=("Simplex-centroid" if params.get("mixture_design") == "centroid" else
+                        f"{{{q}, {int(params.get('degree') or 2)}}} simplex-lattice") + " mixture design")
+    d["format"] = ".4f"
+    return d
+
+
+def _space_filling(params):
+    from calculators import doe_optimal as opt
+
+    names = _factor_names(params)
+    rows = [list(r) for r in opt.maximin_lhs(int(params.get("runs") or 10), len(names),
+                                               seed=int(params.get("seed") or 20261009))]
+    d = _finalize(rows, names, {**params, "center_points": 0}, note="Maximin Latin hypercube")
+    d["format"] = ".4f"
+    return d
+
+
 _METHODS = {
     "full_factorial": _full_factorial,
     "fractional_factorial": _fractional,
     "plackett_burman": _plackett_burman,
     "box_behnken": _box_behnken,
     "ccd": _ccd,
+    "optimal": _optimal,
+    "definitive_screening": _dsd,
+    "mixture": _mixture,
+    "space_filling": _space_filling,
 }
 
 
@@ -248,6 +340,56 @@ SPEC: dict[str, Any] = {
                 *_COMMON,
             ],
         },
+        "optimal": {
+            "label": "Optimal (D or I; constraints; augment)",
+            "action": "optimal",
+            "params": [
+                _p("factors", "Factor names (comma-separated)", kind="text", default="A, B, C"),
+                _p("model", "Model", **_select("quadratic", [
+                    ("linear", "Main effects"), ("interaction", "Main effects + 2-way interactions"),
+                    ("quadratic", "Response surface (quadratic)")])),
+                _p("criterion", "Criterion", **_select("D", [
+                    ("D", "D-optimal (estimate the effects)"), ("I", "I-optimal (predict the response)")])),
+                _p("runs", "Number of new runs", **_num(12, 2, 200, 1)),
+                _p("constraints", "Constraints on coded factors (optional)", kind="text", default="",
+                   placeholder="e.g. A + B <= 1"),
+                _p("augment", "Existing runs to keep (coded; rows separated by ;)", kind="text", default="",
+                   placeholder="e.g. -1, -1, 0; 1, 1, 0"),
+                *_COMMON,
+            ],
+        },
+        "definitive_screening": {
+            "label": "Definitive screening design",
+            "action": "definitive_screening",
+            "params": [
+                _p("factors", "Factor names (comma-separated)", kind="text", default="A, B, C, D, E, F"),
+                _p("randomize", "Randomise run order", kind="checkbox", default=True),
+                _p("seed", "Random seed", **_num(20261009, 1, 1e9, 1)),
+            ],
+        },
+        "mixture": {
+            "label": "Mixture (simplex-lattice / centroid)",
+            "action": "mixture",
+            "params": [
+                _p("factors", "Component names (comma-separated)", kind="text", default="A, B, C"),
+                _p("mixture_design", "Design", **_select("lattice", [
+                    ("lattice", "Simplex-lattice"), ("centroid", "Simplex-centroid")])),
+                _p("degree", "Lattice degree m", **_num(2, 1, 6, 1)),
+                _p("lower", "Lower bounds (comma-separated; blank: 0)", kind="text", default=""),
+                _p("randomize", "Randomise run order", kind="checkbox", default=True),
+                _p("seed", "Random seed", **_num(20261009, 1, 1e9, 1)),
+            ],
+        },
+        "space_filling": {
+            "label": "Space filling (maximin Latin hypercube)",
+            "action": "space_filling",
+            "params": [
+                _p("factors", "Factor names (comma-separated)", kind="text", default="A, B, C"),
+                _p("runs", "Number of runs", **_num(10, 2, 500, 1)),
+                _p("randomize", "Randomise run order", kind="checkbox", default=False),
+                _p("seed", "Random seed", **_num(20261009, 1, 1e9, 1)),
+            ],
+        },
         "ccd": {
             "label": "Central composite (CCD)",
             "action": "ccd",
@@ -279,7 +421,7 @@ def doe_calculate(params: dict) -> dict:
     n_runs = len(rows)
 
     columns = [{"name": "Run", "type": "int"}]
-    columns += [{"name": f, "type": "float", "format": ".0f"} for f in factors]
+    columns += [{"name": f, "type": "float", "format": design.get("format", ".0f")} for f in factors]
     data = [[i + 1, *[float(v) for v in row]] for i, row in enumerate(rows)]
 
     summary = [["Design", design["note"]], ["Factors", str(len(factors))],
@@ -295,6 +437,7 @@ def doe_calculate(params: dict) -> dict:
               footnote="Coded factor levels (−1 / 0 / +1). Edit in the table or "
                        "export to CSV / create a dataset."),
         info(f"Generated {n_runs} runs for {len(factors)} factors: {design['note']}."),
+        *design.get("extra", []),
     ]
     return result("doe", "Design of Experiments", blocks, steps=[])
 
