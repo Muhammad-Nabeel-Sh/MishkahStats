@@ -2042,6 +2042,44 @@ _t("roc_auc", label="ROC / AUC Analysis",
            _N, _ALPHA, _POWER], compute=_roc_auc)
 
 
+def _roc_compare(mode, p):
+    a1, a2, r = p["auc"], p["auc2"], p.get("r", 0.0)
+    ratio, alpha, power = p.get("ratio", 1.0), p["alpha"], p["power"]
+    if mode == "A Priori":
+        raw = core.roc_compare_n(a1, a2, r, ratio, alpha, power)
+        n_cases = int(np.ceil(raw)) if raw is not None else 0
+        n_total = int(np.ceil(n_cases * (1 + ratio)))
+        pwr = core.roc_compare_power(a1, a2, r, ratio, n_cases, alpha) if n_cases else 0.0
+        expl = (f"Required N = {n_total} ({n_cases} cases, {n_total - n_cases} controls) to detect AUC "
+                f"{a1:.3f} vs {a2:.3f} (correlation r = {r:.2f}), α = {alpha}, power = {power}.")
+    else:
+        n_total = p.get("n_total", 0) or 0
+        n_cases = n_total / (1 + ratio)
+        pwr = core.roc_compare_power(a1, a2, r, ratio, n_cases, alpha)
+        expl = (f"Power to detect AUC {a1:.3f} vs {a2:.3f} with N = {n_total} (r = {r:.2f}), α = {alpha}: "
+                f"{pwr:.1%}." + ("" if mode == "Post Hoc" else " Only a priori and post hoc are available for this "
+                                 "comparison; this is the post hoc power."))
+    summary = {"Test": "Two ROC curves (AUC difference)", "AUC 1": a1, "AUC 2": a2, "r": r, "N": n_total,
+               "α": alpha, "Power": round(float(pwr), 4)}
+    res = _pack(mode, expl, None, summary)
+    return _attach_meta(res, "roc_compare", mode, n_total=n_total, effect=abs(a1 - a2), effect_scale="ΔAUC",
+                        alpha=alpha, target_power=power, achieved_power=pwr,
+                        assumptions=["binormal ROC model (Obuchowski & McClish 1997)",
+                                     f"correlation between the AUCs r = {r:.2f}"])
+
+
+_t("roc_compare", label="ROC: Compare Two AUCs",
+   params=[{"name": "auc", "label": "AUC of test 1", "kind": "number", "default": 0.75, "min": 0.501,
+            "max": 0.999, "step": 0.01},
+           {"name": "auc2", "label": "AUC of test 2", "kind": "number", "default": 0.85, "min": 0.501,
+            "max": 0.999, "step": 0.01},
+           {"name": "r", "label": "Correlation between the AUCs (0 = different patients)", "kind": "number",
+            "default": 0.5, "min": 0.0, "max": 0.95, "step": 0.05},
+           {"name": "ratio", "label": "Controls / Cases ratio", "kind": "number",
+            "default": 1.0, "min": 0.1, "max": 10, "step": 0.1},
+           _N, _ALPHA, _POWER], compute=_roc_compare)
+
+
 # ── 18. Kappa ─────────────────────────────────────────────────────────────
 
 def _kappa(mode, p):

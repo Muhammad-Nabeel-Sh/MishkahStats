@@ -84,6 +84,35 @@ def tukey_fences(x: np.ndarray) -> list[int]:
     return list(np.flatnonzero((x < q1 - 1.5 * iqr) | (x > q3 + 1.5 * iqr)))
 
 
+def biweight(x: np.ndarray, c_loc: float = 6.0, c_scale: float = 9.0, tol: float = 1e-10) -> tuple[float, float]:
+    """Tukey's biweight location (iterated from the median, tuning c_loc MADs) and
+    biweight midvariance scale (c_scale MADs) (Mosteller & Tukey 1977)."""
+    t = float(np.median(x))
+    mad = float(np.median(np.abs(x - t)))
+    if mad == 0:
+        return t, float(np.std(x, ddof=1))
+    for _ in range(100):
+        u = (x - t) / (c_loc * mad)
+        w = np.where(np.abs(u) < 1, (1 - u ** 2) ** 2, 0.0)
+        t_new = float(np.sum(w * x) / np.sum(w))
+        if abs(t_new - t) < tol * max(1.0, abs(t)):
+            t = t_new
+            break
+        t = t_new
+    u = (x - np.median(x)) / (c_scale * mad)
+    inside = np.abs(u) < 1
+    num = len(x) * np.sum(((x - np.median(x)) ** 2 * (1 - u ** 2) ** 4)[inside])
+    den = np.sum(((1 - u ** 2) * (1 - 5 * u ** 2))[inside]) ** 2
+    return t, float(math.sqrt(num / den))
+
+
+def _robust_limits(x: np.ndarray, coverage: float) -> tuple[float, float]:
+    t, s_ = biweight(x)
+    q = stats.t.ppf(1 - (1 - coverage) / 2, len(x) - 1)
+    half = q * s_ * math.sqrt(1 + 1 / len(x))
+    return t - half, t + half
+
+
 def _intervals(x: np.ndarray, method: str, coverage: float) -> dict[str, Any]:
     n = len(x)
     pl, pu = (1 - coverage) / 2, 1 - (1 - coverage) / 2
@@ -95,6 +124,14 @@ def _intervals(x: np.ndarray, method: str, coverage: float) -> dict[str, Any]:
         out["lower_ci"] = (float(xs[rl[0] - 1]), float(xs[rl[1] - 1])) if rl else (None, None)
         out["upper_ci"] = (float(xs[ru[0] - 1]), float(xs[ru[1] - 1])) if ru else (None, None)
         out["ranks"] = (rl, ru)
+        return out
+    if method == "robust":
+        lo, hi = _robust_limits(x, coverage)
+        rng = np.random.default_rng(20261124)
+        boot = np.array([_robust_limits(rng.choice(x, n), coverage) for _ in range(500)])
+        out.update(lower=lo, upper=hi,
+                   lower_ci=tuple(float(v) for v in np.percentile(boot[:, 0], [5, 95])),
+                   upper_ci=tuple(float(v) for v in np.percentile(boot[:, 1], [5, 95])))
         return out
     lam = None
     y = x
@@ -126,7 +163,25 @@ def harris_boyd(a: np.ndarray, b: np.ndarray) -> dict[str, Any]:
     return {"z": z, "z_crit": zstar, "sd_ratio": ratio, "partition": bool(z > zstar or ratio > 1.5)}
 
 
-def reference_intervals(df, dataset_id, value=None, group=None, method="nonparametric", coverage=0.95,
+def age_centiles(x: np.ndarray, age: np.ndarray, coverage: float, knots: int = 4) -> dict[str, Any]:
+    """Continuous reference centiles by age: quantile regression on a natural cubic spline of age."""
+    import patsy
+    import statsmodels.api as sm
+
+    basis = patsy.dmatrix(f"cr(age, df={knots})", {"age": age}, return_type="dataframe")
+    grid = np.linspace(np.percentile(age, 2), np.percentile(age, 98), 25)
+    gbasis = patsy.build_design_matrices([basis.design_info], {"age": grid}, return_type="dataframe")[0]
+    lo_p, hi_p = (1 - coverage) / 2, 1 - (1 - coverage) / 2
+    out = {"age": grid}
+    for name, q in (("lower", lo_p), ("median", 0.5), ("upper", hi_p)):
+        fit = sm.QuantReg(x, basis).fit(q=q, max_iter=5000)
+        out[name] = np.asarray(gbasis @ fit.params)
+    # Centiles must not cross; when sparse data make them, say so.
+    out["crossing"] = bool(np.any(out["lower"] > out["median"]) or np.any(out["median"] > out["upper"]))
+    return out
+
+
+def reference_intervals(df, dataset_id, value=None, group=None, age=None, method="nonparametric", coverage=0.95,
                         outliers="dixon", exclude_outliers=False, **_) -> dict:
     if not value or value not in df.columns:
         return error_result("reference_intervals", "Choose the measurements from the reference sample.")
@@ -160,6 +215,8 @@ def reference_intervals(df, dataset_id, value=None, group=None, method="nonparam
         rows.append([label, ri["n"], ri["lower"], ri["lower_ci"], ri["upper"], ri["upper_ci"]])
         fig.add_trace(go.Histogram(x=use, name=label, opacity=0.6))
     method_text = {"nonparametric": "Nonparametric (rank-based percentiles, CLSI)",
+                   "robust": ("Robust: Tukey biweight location and scale (c = 6 and 9 MADs; after Horn & Pesce), "
+                              "limits T ± t·S·√(1 + 1/n), 90% CIs by bootstrap"),
                    "parametric": "Parametric (normal)", "boxcox": "Parametric after a Box–Cox transformation"}[method]
     blocks.append(table(
         f"Reference Interval ({100 * coverage:g}%)",
@@ -193,6 +250,33 @@ def reference_intervals(df, dataset_id, value=None, group=None, method="nonparam
     fig.update_layout(template="plotly_dark", barmode="overlay", height=380, title="Reference sample",
                       xaxis_title=str(value), yaxis_title="Count")
     blocks.append(figure("Reference sample", fig))
+    if age:
+        a_all = pd.to_numeric(df[age], errors="coerce")
+        ok = x_all.notna() & a_all.notna()
+        if ok.sum() < 60:
+            notes_age = "Age-related intervals need at least 60 cases with an age."
+            blocks.append(warning(notes_age))
+        else:
+            cen = age_centiles(x_all[ok].to_numpy(float), a_all[ok].to_numpy(float), coverage)
+            blocks.append(table(
+                f"Age-Related Reference Limits ({100 * coverage:g}%)",
+                [{"name": str(age), "type": "float", "format": ".3g"},
+                 {"name": "Lower", "type": "float", "format": ".5g"}, {"name": "Median", "type": "float", "format": ".5g"},
+                 {"name": "Upper", "type": "float", "format": ".5g"}],
+                [[float(a_), float(l_), float(m_), float(u_)] for a_, l_, m_, u_ in
+                 zip(cen["age"][::3], cen["lower"][::3], cen["median"][::3], cen["upper"][::3])],
+                footnote="Quantile regression of each centile on a natural cubic spline of age (4 df), so the limits "
+                         "change smoothly with age instead of jumping between age bands."
+                         + (" The centiles cross somewhere: collect more data at that age." if cen["crossing"] else "")))
+            fig2 = go.Figure()
+            fig2.add_trace(go.Scatter(x=a_all[ok], y=x_all[ok], mode="markers", name="Reference sample",
+                                      marker=dict(size=5, opacity=0.5)))
+            for k, dash in (("lower", "dash"), ("median", "solid"), ("upper", "dash")):
+                fig2.add_trace(go.Scatter(x=cen["age"], y=cen[k], mode="lines", name=k.capitalize(),
+                                          line=dict(dash=dash)))
+            fig2.update_layout(template="plotly_dark", height=400, title="Reference limits by age",
+                               xaxis_title=str(age), yaxis_title=str(value))
+            blocks.append(figure("Reference limits by age", fig2))
     blocks.append(info("A reference interval needs a sample of healthy, representative individuals (CLSI EP28-A3c); "
                        "at least 120 per partition for the nonparametric method."))
     steps = [step(1, "Nonparametric limits by rank", r"r = p\,(n + 1), \quad p = 0.025, 0.975"),

@@ -13,6 +13,7 @@ from collections import OrderedDict
 from results import error_result, success as success_block, warning as warning_block
 import cancellation
 import case_state
+import checklists
 import compute_functions as _compute_functions
 import model_aliases
 import guardrails
@@ -4692,13 +4693,16 @@ TEST_REGISTRY["reference_intervals"] = {
             {"name": "value", "label": "Measurements of the reference sample", "kind": "variable", "numeric": True,
              "required": True},
             {"name": "group", "label": "Partition by (optional, e.g. sex)", "kind": "variable", "required": False},
+            {"name": "age", "label": "Age, for age-related limits (optional)", "kind": "variable", "numeric": True,
+             "required": False},
         ],
         "levels": [],
         "options": [
             {"name": "method", "label": "Method", "kind": "select", "default": "nonparametric",
              "options": [{"value": "nonparametric", "label": "Nonparametric (CLSI, n ≥ 120)"},
                          {"value": "parametric", "label": "Parametric (normal)"},
-                         {"value": "boxcox", "label": "Parametric after Box–Cox"}]},
+                         {"value": "boxcox", "label": "Parametric after Box–Cox"},
+                         {"value": "robust", "label": "Robust (biweight; small samples)"}]},
             {"name": "coverage", "label": "Coverage", "kind": "number", "default": 0.95, "min": 0.5, "max": 0.999,
              "step": 0.01},
             {"name": "outliers", "label": "Outlier screen", "kind": "select", "default": "dixon",
@@ -4754,6 +4758,105 @@ def _with_labels(df, params: dict, dataset_id: str, datasets):
                     return (1, 0.0, str(k))
             order[name] = [lookup[k] for k in sorted(lookup, key=code_order)]
     return df, {**params, "var_labels": labels, "value_order": order}
+
+
+from tests.method_compare_extra import method_comparison  # noqa: E402
+from tests.roc_extra import roc_criteria  # noqa: E402
+
+TEST_REGISTRY["method_comparison"] = {
+    "name": "Method Comparison Report (CLSI EP09: Bland–Altman, Passing–Bablok, Deming)",
+    "category": "Method Comparison & Laboratory",
+    "group": "Advanced / Specialized",
+    "kind": "dataset",
+    "spec": {
+        "roles": [
+            {"name": "col1", "label": "Reference method", "kind": "variable", "numeric": True, "required": True},
+            {"name": "col2", "label": "Test method", "kind": "variable", "numeric": True, "required": True},
+            {"name": "subject", "label": "Subject (several pairs per subject; optional)", "kind": "variable",
+             "required": False},
+        ],
+        "levels": [],
+        "options": [
+            {"name": "scale", "label": "Bland–Altman scale", "kind": "select", "default": "absolute",
+             "options": [{"value": "absolute", "label": "Differences"},
+                         {"value": "percent", "label": "Percentage of the mean"},
+                         {"value": "ratio", "label": "Ratios (log scale)"}]},
+            {"name": "lambda_ratio", "label": "Deming error-variance ratio λ (test / reference)", "kind": "number",
+             "default": 1.0, "min": 0.01, "max": 100, "step": 0.1},
+            {"name": "weighted", "label": "Weighted Deming (constant CV)", "kind": "checkbox", "default": False},
+            dict(ALPHA_OPT),
+        ],
+    },
+    "run": method_comparison,
+}
+
+TEST_REGISTRY["roc_criteria"] = {
+    "name": "ROC Criterion Analysis (cut-offs, likelihood ratios, predictive values)",
+    "category": "Diagnostic Accuracy",
+    "group": "Advanced / Specialized",
+    "kind": "dataset",
+    "spec": {
+        "roles": [
+            {"name": "dv", "label": "True condition (two values)", "kind": "variable", "required": True},
+            {"name": "score", "label": "Test result", "kind": "variable", "numeric": True, "required": True},
+        ],
+        "levels": [],
+        "options": [
+            {"name": "positive", "label": "Value meaning diseased (blank: the last in sort order)", "kind": "text"},
+            {"name": "direction", "label": "Positive when the result is", "kind": "select", "default": "higher",
+             "options": [{"value": "higher", "label": "Higher"}, {"value": "lower", "label": "Lower"}]},
+            {"name": "prevalence", "label": "Prevalence for predictive values (blank: the sample's)", "kind": "number"},
+            {"name": "method", "label": "Optimal cut-off by", "kind": "select", "default": "youden",
+             "options": [{"value": "youden", "label": "Youden index"}, {"value": "cost", "label": "Costs and prevalence"}]},
+            {"name": "cost_ratio", "label": "Cost of a false positive / a false negative", "kind": "number",
+             "default": 1.0, "min": 0.01, "step": 0.1},
+            {"name": "intervals", "label": "Intervals for likelihood ratios, one per line (low, high)", "kind": "text",
+             "multiline": True, "rows": 3, "placeholder": "0, 5 / 5, 10 / 10, 100 (one interval per line)"},
+            {"name": "n_boot", "label": "Bootstrap resamples (cut-off CI)", "kind": "number", "default": 1000,
+             "min": 100, "max": 10000, "step": 100},
+            dict(ALPHA_OPT),
+        ],
+    },
+    "run": roc_criteria,
+}
+
+
+from tests.curve_fit_pro import EQUATIONS as _CF_EQUATIONS, curve_fit_pro  # noqa: E402
+
+TEST_REGISTRY["curve_fit_pro"] = {
+    "name": "Curve Fitting (equation library, global fits, ROUT, interpolation)",
+    "category": "Nonlinear & Dose-Response",
+    "group": "Advanced / Specialized",
+    "kind": "dataset",
+    "spec": {
+        "roles": [
+            {"name": "x_col", "label": "X", "kind": "variable", "numeric": True, "required": True},
+            {"name": "y_col", "label": "Y", "kind": "variable", "numeric": True, "required": True},
+            {"name": "group", "label": "Data sets (optional; for global fits)", "kind": "variable", "required": False},
+        ],
+        "levels": [],
+        "options": [
+            {"name": "equation", "label": "Equation", "kind": "select", "default": "logistic4",
+             "options": [{"value": k, "label": v["label"]} for k, v in _CF_EQUATIONS.items()]},
+            {"name": "compare", "label": "Compare with (optional)", "kind": "select", "default": "",
+             "options": [{"value": "", "label": "No comparison"}]
+                        + [{"value": k, "label": v["label"]} for k, v in _CF_EQUATIONS.items()]},
+            {"name": "shared", "label": "Parameters shared across data sets", "kind": "text",
+             "placeholder": "e.g. Bottom, Top, HillSlope"},
+            {"name": "constraints", "label": "Constraints", "kind": "text", "placeholder": "e.g. Bottom = 0; HillSlope > 0"},
+            {"name": "weighting", "label": "Weighting", "kind": "select", "default": "none",
+             "options": [{"value": "none", "label": "None"}, {"value": "1/y2", "label": "Relative (1/Y²)"},
+                         {"value": "1/y", "label": "1/Y (Poisson)"}, {"value": "1/x2", "label": "1/X²"}]},
+            {"name": "outliers", "label": "Outliers", "kind": "select", "default": "none",
+             "options": [{"value": "none", "label": "Keep all points"}, {"value": "rout", "label": "Find and remove (ROUT)"}]},
+            {"name": "rout_q", "label": "ROUT Q (%)", "kind": "number", "default": 1.0, "min": 0.1, "max": 10, "step": 0.1},
+            {"name": "unknowns", "label": "Interpolate X for these Y values", "kind": "text",
+             "placeholder": "e.g. 0.25, 0.5, 1.2"},
+            dict(ALPHA_OPT),
+        ],
+    },
+    "run": curve_fit_pro,
+}
 
 
 def _cache_key(test_id: str, dataset_id: str, version: int, params: dict) -> str:
@@ -4879,6 +4982,7 @@ def _analyze_locked(test_id: str, dataset_id: str, params: dict, datasets, entry
 
     if not is_prep:
         model_aliases.attach(test_id, result, df, params, TEST_REGISTRY)
+        checklists.attach(test_id, result)
         try:
             cautions = guardrails.check(test_id, df, params)
             if cautions:

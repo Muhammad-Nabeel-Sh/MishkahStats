@@ -64,28 +64,71 @@ def _comparison_figure(x, y, label1, label2, slope, intercept, title):
 # Passing-Bablok
 # =========================
 
+def pb_fit(x, y, alpha: float = 0.05) -> dict:
+    """Passing & Bablok (1983): the shifted median of the pairwise slopes and its rank CI.
+
+    Slopes of exactly -1 are left out and the median is shifted by K, the number
+    of slopes below -1, which makes the estimate symmetric in the two methods
+    (b(y on x) = 1 / b(x on y)); a plain median (Theil-Sen) is not.
+    """
+    from scipy import stats as _st
+
+    n = len(x)
+    s = _pb_slopes(x, y)
+    s = np.sort(s[~np.isclose(s, -1.0, rtol=0, atol=1e-12)])
+    N = len(s)
+    if N == 0:
+        raise ValueError("All method-1 values are identical; slope is undefined.")
+    K = int(np.sum(s < -1))
+    if N % 2:
+        slope = float(s[(N + 1) // 2 + K - 1])
+    else:
+        slope = float(0.5 * (s[N // 2 + K - 1] + s[N // 2 + K]))
+    C = _st.norm.ppf(1 - alpha / 2) * np.sqrt(n * (n - 1) * (2 * n + 5) / 18)
+    M1 = int(round((N - C) / 2))
+    M2 = N - M1 + 1
+    lo_i, hi_i = M1 + K - 1, M2 + K - 1
+    s_lo = float(s[max(lo_i, 0)]) if 0 <= lo_i < N else float("nan")
+    s_hi = float(s[hi_i]) if 0 <= hi_i < N else float("nan")
+    intercept = float(np.median(y - slope * x))
+    i_lo = float(np.median(y - s_hi * x)) if np.isfinite(s_hi) else float("nan")
+    i_hi = float(np.median(y - s_lo * x)) if np.isfinite(s_lo) else float("nan")
+    return {"slope": slope, "intercept": intercept, "slope_ci": (s_lo, s_hi), "intercept_ci": (i_lo, i_hi),
+            "N": N, "K": K}
+
+
+def pb_cusum(x, y, slope: float, intercept: float) -> dict:
+    """Passing & Bablok's cusum test for linearity.
+
+    Points above the line score sqrt(L/l), points below -sqrt(l/L) (l above, L
+    below, points on the line left out), so the scores sum to zero with unit
+    variance. Ordered along the line, their cumulative sum behaves like a
+    Brownian bridge when the relation is linear, so max|cusum| / sqrt(l + L)
+    follows the Kolmogorov distribution (5% critical value 1.36).
+    """
+    from scipy import stats as _st
+
+    resid = y - (intercept + slope * x)
+    above, below = resid > 0, resid < 0
+    l, L = int(above.sum()), int(below.sum())
+    if l == 0 or L == 0:
+        return {"stat": float("nan"), "p": float("nan"), "n": l + L}
+    score = np.where(above, np.sqrt(L / l), np.where(below, -np.sqrt(l / L), 0.0))
+    keep = above | below
+    order = np.argsort((y + x / slope - intercept)[keep] if slope != 0 else x[keep], kind="mergesort")
+    cusum = np.cumsum(score[keep][order])
+    h = float(np.max(np.abs(cusum)) / np.sqrt(l + L))
+    return {"stat": h, "p": float(_st.kstwobign.sf(h)), "n": l + L, "cusum": cusum.tolist()}
+
+
 def passing_bablok(df, dataset_id, col1, col2, alpha: float = 0.05,
                    n_boot: int = 1000, **_):
     x, y, n = _paired(df, col1, col2)
-    slopes = _pb_slopes(x, y)
-    if slopes.size == 0:
-        raise ValueError("All method-1 values are identical; slope is undefined.")
-    slope = float(np.median(slopes))
-    intercept = float(np.median(y - slope * x))
-
-    rng = np.random.default_rng(_SEED)
-    boot_s = np.empty(n_boot)
-    boot_i = np.empty(n_boot)
-    for b in cancellation.checked(range(n_boot)):
-        idx = rng.integers(0, n, n)
-        xb, yb = x[idx], y[idx]
-        sb = _pb_slopes(xb, yb)
-        bs = float(np.median(sb)) if sb.size else slope
-        boot_s[b] = bs
-        boot_i[b] = float(np.median(yb - bs * xb))
-    lo_p, hi_p = 100 * alpha / 2, 100 * (1 - alpha / 2)
-    s_lo, s_hi = float(np.percentile(boot_s, lo_p)), float(np.percentile(boot_s, hi_p))
-    i_lo, i_hi = float(np.percentile(boot_i, lo_p)), float(np.percentile(boot_i, hi_p))
+    fit = pb_fit(x, y, alpha)
+    slope, intercept = fit["slope"], fit["intercept"]
+    s_lo, s_hi = fit["slope_ci"]
+    i_lo, i_hi = fit["intercept_ci"]
+    lin = pb_cusum(x, y, slope, intercept)
 
     prop_bias = not (s_lo <= 1.0 <= s_hi)
     const_bias = not (i_lo <= 0.0 <= i_hi)
@@ -100,9 +143,16 @@ def passing_bablok(df, dataset_id, col1, col2, alpha: float = 0.05,
                 ["Intercept", intercept, ci(i_lo, i_hi, ".4f")],
                 ["Paired observations", float(n), "—"],
             ],
-            footnote=(f"y = {col2} (test), x = {col1} (reference). "
-                      f"{n_boot} bootstrap resamples."),
+            footnote=(f"y = {col2} (test), x = {col1} (reference). Passing & Bablok (1983): shifted median of "
+                      f"the {fit['N']} pairwise slopes (K = {fit['K']} below −1), with the paper's rank-based "
+                      "confidence interval."),
         ),
+        table(
+            "Cusum Test for Linearity",
+            [{"name": "Statistic", "type": "str"}, {"name": "Value", "type": "float", "format": ".4f"}],
+            [["max|cusum| / √n", lin["stat"]], ["p", lin["p"]], ["Points off the line", float(lin["n"])]],
+            footnote="A small p means the relation is not linear, and Passing–Bablok regression does not apply "
+                     "(Passing & Bablok 1983)."),
     ]
     notes = []
     if prop_bias:
@@ -127,7 +177,7 @@ def passing_bablok(df, dataset_id, col1, col2, alpha: float = 0.05,
              rf"= {slope:.4f} \quad (x_i \neq x_j)"),
         step(3, "Intercept",
              rf"\beta_0 = \mathrm{{median}}_i\left(y_i - \beta_1 x_i\right) = {intercept:.4f}"),
-        step(4, "Bootstrap confidence interval",
+        step(4, "Rank-based confidence interval",
              rf"\beta_1 \in [{s_lo:.4f},\, {s_hi:.4f}], \quad "
              rf"\beta_0 \in [{i_lo:.4f},\, {i_hi:.4f}]"),
         step(5, "Interpretation",
@@ -192,7 +242,8 @@ def deming_regression(df, dataset_id, col1, col2, lambda_ratio: float = 1.0,
                 ["Intercept", intercept, se_a, ci(i_lo, i_hi, ".4f")],
                 ["Error-variance ratio λ", float(lambda_ratio), float("nan"), "—"],
             ],
-            footnote=(f"Errors-in-variables fit; λ = σ²(x)/σ²(y) = {lambda_ratio}. "
+            footnote=(f"Errors-in-variables fit; λ = error variance of {col2} / error variance of {col1} "
+                      f"= {lambda_ratio} (1 when both methods are equally precise). "
                       "Jackknife standard errors."),
         ),
     ]
@@ -211,7 +262,7 @@ def deming_regression(df, dataset_id, col1, col2, lambda_ratio: float = 1.0,
     steps = [
         step(1, "Model",
              rf"y_i = \beta_0 + \beta_1 x_i + \varepsilon_i, \quad "
-             rf"\lambda = \frac{{\sigma^2_x}}{{\sigma^2_y}} = {lambda_ratio}"),
+             rf"\lambda = \frac{{\sigma^2_{{\varepsilon,y}}}}{{\sigma^2_{{\varepsilon,x}}}} = {lambda_ratio}"),
         step(2, "Slope",
              rf"\beta_1 = \frac{{(S_{{yy}} - \lambda S_{{xx}}) + "
              rf"\sqrt{{(S_{{yy}} - \lambda S_{{xx}})^2 + 4\lambda S_{{xy}}^2}}}}{{2 S_{{xy}}}} "

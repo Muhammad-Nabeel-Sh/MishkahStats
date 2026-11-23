@@ -455,6 +455,15 @@
 
             <BlockRenderer blocks={entry.result.blocks} cacheKey={entry.id} />
 
+            {#if entry.result.checklist}
+              <details class="checklist">
+                <summary>{entry.result.checklist.title}</summary>
+                <ul>
+                  {#each entry.result.checklist.items as item}<li>{item}</li>{/each}
+                </ul>
+              </details>
+            {/if}
+
             <div class="open-in">
               <button class="ghost small" onclick={() => copyCode(entry)}>
                 {codeNote[entry.id] ?? "Copy code"}
@@ -632,4 +641,7 @@
   .project-extras textarea, .project-extras input[type="text"] { width: 100%; min-width: 18rem; }
   .project-extras .block { display: block; margin-top: 0.5rem; }
   .verify { margin: 0.25rem 0 0 1rem; }
+  .checklist { margin: 0.5rem 0; font-size: 0.9rem; }
+  .checklist summary { cursor: pointer; font-weight: 600; }
+  .checklist ul { margin: 0.35rem 0 0 1.2rem; }
 </style>

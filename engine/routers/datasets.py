@@ -5,6 +5,7 @@ the app-level handlers, so these routes no longer carry try/except blocks.
 """
 
 from fastapi import Form, APIRouter, Depends, HTTPException, UploadFile
+from pydantic import BaseModel
 from fastapi.responses import Response
 
 from datasets import DatasetManager
@@ -364,3 +365,21 @@ def datasets_data(
         content=payload,
         media_type="application/vnd.apache.arrow.stream",
     )
+
+class TypedTableRequest(BaseModel):
+    kind: str
+    name: str = ""
+    columns: list[str]
+    rows: list[list]
+    dataset_id: str | None = None
+
+
+@router.post("/api/tables/save")
+def tables_save(body: TypedTableRequest, datasets: DatasetManager = Depends(get_datasets)):
+    """A typed data table as a dataset, with the analyses that fit its type (typed_tables.py)."""
+    import typed_tables
+
+    try:
+        return typed_tables.save(datasets, body.kind, body.name, body.columns, body.rows, body.dataset_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))

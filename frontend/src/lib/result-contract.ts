@@ -84,6 +84,14 @@ export interface AnalysisResult {
     [k: string]: unknown;
   };
   /**
+   * Questions to ask before trusting the result
+   */
+  checklist?: {
+    title: string;
+    items: string[];
+    [k: string]: unknown;
+  };
+  /**
    * The same model in a model-builder dialog, with its parameters
    */
   open_in?: {

@@ -838,39 +838,54 @@ they're met.
 ### Phase 3b: Clinical-laboratory and curve-fitting depth (MedCalc and Prism parity, 6–8 weeks)
 These serve the audience in §11 directly. Most of the analyses exist already; this
 phase adds the options and reports reviewers expect (§9.1).
-- [ ] **ROC (MedCalc parity):** DeLong comparison of several paired or unpaired curves;
+- [x] **ROC (MedCalc parity):** DeLong comparison of several paired or unpaired curves;
       optimal cut-off by Youden or cost, with a bootstrap CI; criterion table with
       sensitivity, specificity, likelihood ratios and predictive values at a chosen
       prevalence; interval likelihood ratios; sample size for an AUC or for comparing
-      two.
-- [ ] **Method comparison (CLSI EP09):** Bland–Altman with repeated measurements per
+      two. DeLong comparison already existed (`r_roc_compare`); `roc_criteria` adds
+      the criterion table (exact CIs, likelihood ratios, predictive values at a chosen
+      prevalence), Youden or cost-based optima with bootstrap CIs and interval
+      likelihood ratios; the power calculator adds two correlated or independent AUCs
+      (Obuchowski & McClish).
+- [x] **Method comparison (CLSI EP09):** Bland–Altman with repeated measurements per
       subject, proportional bias and percentage or ratio scales; Passing–Bablok with
       its CUSUM linearity test; Deming and weighted Deming with jackknife CIs; mountain
-      plot; one combined method-comparison report.
-- [~] **Reference intervals (CLSI EP28-A3c):** nonparametric, robust and Box–Cox
+      plot; one combined method-comparison report. `method_comparison` does all of
+      these. Building it found that the existing Passing–Bablok was Theil–Sen (the plain
+      median of the slopes, without the K shift that makes it symmetric in the two
+      methods) with a bootstrap CI; it now follows the 1983 paper (shifted median, rank
+      CI, cusum test), and a test requires b(y on x) · b(x on y) = 1. Deming's λ was
+      labelled the wrong way round; the label is fixed.
+- [x] **Reference intervals (CLSI EP28-A3c):** nonparametric, robust and Box–Cox
       parametric limits, with CIs for each limit; outlier screening (Tukey,
       Dixon/Reed); partitioning (Harris–Boyd); age-related intervals; minimum sample
       sizes. *Done* (`reference_intervals`): nonparametric rank limits with binomial
       90% CIs (matching CLSI's rank table), normal and Box–Cox parametric limits with
       CIs, Dixon/Reed and Tukey screening, Harris–Boyd partitioning and the n ≥ 120
-      check. *Still to do:* the robust (Horn–Pesce) method and age-related intervals.
+      check; a robust method (Tukey biweight, bootstrap CIs; its constants are the
+      standard ones, not checked against CLSI's software) and age-related limits by
+      quantile regression on a spline of age.
 - [x] **Laboratory QC:** Levey–Jennings charts with Westgard multirules and
       sigma-metrics. `lab_qc`: 1-2s, 1-3s, 2-2s (across runs and across levels),
       R-4s, 4-1s and 10-x on target or baseline mean and SD, and sigma metrics; each
       rule is tested on a sequence built to break it.
-- [ ] **Nonlinear regression (Prism parity):** an equation library (3/4/5-parameter
+- [x] **Nonlinear regression (Prism parity):** an equation library (3/4/5-parameter
       logistic dose–response, Michaelis–Menten, one- and two-phase exponential,
       Gaussian, Boltzmann); constraints and shared parameters across data sets
       (global fitting); comparing models by extra sum-of-squares F test and AICc;
       weighting; robust fitting with ROUT outlier detection; interpolating unknowns
       from a standard curve with CIs; replicates test for lack of fit; checks on
-      convergence and whether parameters can be identified.
-- [ ] **Typed data tables** (XY with replicates, grouped, column, survival, contingency)
+      convergence and whether parameters can be identified. `curve_fit_pro` does all
+      of these (dependency per parameter, as Prism reports it), tested against scipy and
+      hand calculations.
+- [x] **Typed data tables** (XY with replicates, grouped, column, survival, contingency)
       as templates that pick the right analyses and graphs, with graphs and results
-      that **recompute when a value changes** (see "Live-updating results", §9).
-- [ ] Analysis checklists in each result, as clear as Prism's ("Are the residuals
+      that **recompute when a value changes** (see "Live-updating results", §9). The
+      Data Tables page (`typed_tables.py`).
+- [x] Analysis checklists in each result, as clear as Prism's ("Are the residuals
       Gaussian? Is the model plausible?"), drawn from the existing guardrails.
-- **Exit:** MedCalc's and Prism's own worked examples for ROC comparison,
+      `engine/checklists.py`, shown under each result.
+- **Exit (needs their outputs):** MedCalc's and Prism's own worked examples for ROC comparison,
   Passing–Bablok, reference intervals and 4PL dose–response reproduce to the printed
   decimals, and each has a golden test.
 

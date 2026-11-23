@@ -22,6 +22,7 @@
   import GraphExplorerPage from "./lib/components/GraphExplorerPage.svelte";
   import MetaAnalysisPage from "./lib/components/MetaAnalysisPage.svelte";
   import ReportingPage from "./lib/components/ReportingPage.svelte";
+  import TablesPage from "./lib/components/TablesPage.svelte";
   import TabulationPage from "./lib/components/TabulationPage.svelte";
   import ScriptPage from "./lib/components/ScriptPage.svelte";
   import RunHistoryPage from "./lib/components/RunHistoryPage.svelte";
@@ -37,6 +38,7 @@
         heading: "Workflow",
         items: [
           { id: "data", label: "Data" },
+          { id: "tables", label: "Data Tables" },
           { id: "analyze", label: "Analyze" },
           { id: "output", label: "Output" },
         ],
@@ -88,6 +90,8 @@
   const icons: Record<Page, string> = {
     // Database cylinder — manage/import data.
     data: '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.66 3.58 3 8 3s8-1.34 8-3V5"/><path d="M4 12c0 1.66 3.58 3 8 3s8-1.34 8-3"/>',
+    // A ruled table — typed data tables.
+    tables: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/><path d="M9 4v16"/><path d="M15 4v16"/>',
     // Bar chart — run analyses.
     analyze:
       '<path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M2 20h20"/>',
@@ -186,6 +190,7 @@
   // Per-item accent so the sidebar reads as a colourful icon rail.
   const ACCENTS: Record<Page, string> = {
     data: "#14b8a6",
+    tables: "#0ea5e9",
     analyze: "#4da3ff",
     output: "#22c55e",
     calculator: "#f59e0b",
@@ -383,6 +388,8 @@
         <MetaAnalysisPage />
       {:else if $currentPage === "reporting"}
         <ReportingPage />
+      {:else if $currentPage === "tables"}
+        <TablesPage />
       {:else if $currentPage === "tabulation"}
         <TabulationPage />
       {:else if $currentPage === "script"}

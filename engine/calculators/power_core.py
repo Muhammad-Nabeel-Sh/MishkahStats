@@ -938,6 +938,39 @@ def roc_n_for_power(auc: float, null_auc: float, ratio: float, alpha: float,
     return n_cases * (1.0 + ratio)
 
 
+def roc_compare_variances(auc1: float, auc2: float, r: float, ratio: float) -> tuple[float, float]:
+    """Per-case variances of AUC1 - AUC2 under H0 (both equal their mean) and H1
+    (Obuchowski & McClish 1997): V1 + V2 - 2 r sqrt(V1 V2); r is the correlation
+    between the two AUCs (0 for different patients, about 0.3 to 0.6 for two tests
+    on the same patients; Hanley & McNeil 1983)."""
+    v1, v2 = roc_variance(auc1, ratio), roc_variance(auc2, ratio)
+    v_h1 = v1 + v2 - 2.0 * r * sqrt(v1 * v2)
+    vbar = roc_variance((auc1 + auc2) / 2.0, ratio)
+    v_h0 = 2.0 * vbar * (1.0 - r)
+    return v_h0, v_h1
+
+
+def roc_compare_n(auc1: float, auc2: float, r: float, ratio: float, alpha: float, power: float) -> float | None:
+    """Cases needed to detect AUC1 != AUC2 (two-sided); total N = cases (1 + ratio)."""
+    delta = abs(auc1 - auc2)
+    if delta <= 0 or not (-1 < r < 1):
+        return None
+    v0, v1 = roc_compare_variances(auc1, auc2, r, ratio)
+    if v0 <= 0 or v1 <= 0:
+        return None
+    z_a, z_b = norm.ppf(1 - alpha / 2), norm.ppf(power)
+    return (z_a * sqrt(v0) + z_b * sqrt(v1)) ** 2 / delta ** 2
+
+
+def roc_compare_power(auc1: float, auc2: float, r: float, ratio: float, n_cases: float, alpha: float) -> float:
+    v0, v1 = roc_compare_variances(auc1, auc2, r, ratio)
+    delta = abs(auc1 - auc2)
+    if n_cases <= 0 or v1 <= 0 or delta <= 0:
+        return 0.0
+    z_a = norm.ppf(1 - alpha / 2)
+    return float(norm.cdf((delta * sqrt(n_cases) - z_a * sqrt(v0)) / sqrt(v1)))
+
+
 def roc_effect(n_total: float, null_auc: float, ratio: float, alpha: float,
                power: float) -> float | None:
     return solve_effect(

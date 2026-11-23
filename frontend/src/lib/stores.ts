@@ -22,7 +22,8 @@ export type Page =
   | "script"
   | "run_history"
   | "pipelines"
-  | "scheduler";
+  | "scheduler"
+  | "tables";
 
 export const currentPage = writable<Page>("data");
 export const activeDatasetId = writable<string | null>(null);
