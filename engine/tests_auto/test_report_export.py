@@ -79,3 +79,27 @@ def test_table_one_from_a_sav_file_uses_its_labels(tmp_path):
     assert "Age (years)" in labels and "Male" in labels and "Female" in labels
     p = next(row[-1] for row in block["data"] if row[0] == "Age (years)")
     assert isinstance(p, float) and 0 < p < 1  # numeric, formatted by the app's number style
+
+
+def test_regression_table_uses_code_order_and_variable_labels(tmp_path):
+    import numpy as np
+    import pandas as pd
+    import pyreadstat
+
+    from analyzer import analyze
+    from datasets import DatasetManager
+
+    rng = np.random.default_rng(8)
+    n = 200
+    df = pd.DataFrame({"arm": rng.choice([1.0, 2.0], n), "age": rng.normal(60, 9, n).round(0),
+                       "months": rng.exponential(20, n).round(1) + 0.5, "died": rng.choice([0.0, 1.0], n)})
+    path = tmp_path / "t.sav"
+    pyreadstat.write_sav(df, str(path), column_labels={"arm": "Treatment arm", "age": "Age (years)"},
+                         variable_value_labels={"arm": {1: "Placebo", 2: "Drug"}, "died": {0: "Censored", 1: "Died"}})
+    m = DatasetManager(data_dir=str(tmp_path / "data"))
+    ds = m.import_file(path.read_bytes(), "t.sav")["id"]
+    res = analyze("r_regression_table", ds, {"model_type": "cox", "predictors": ["arm", "age"], "time": "months",
+                                             "status": "died"}, m)
+    rows = [r[0] for r in res["blocks"][0]["data"]]
+    assert rows[:3] == ["Treatment arm", "Placebo", "Drug"]  # Placebo, the first code, is the reference
+    assert "Age (years)" in rows

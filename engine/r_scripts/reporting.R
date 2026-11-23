@@ -58,6 +58,24 @@
   df
 }
 
+# Columns named for gtsummary's formula, carrying the dataset's level order and
+# variable labels from the roles they came from.
+.labelled_pair <- function(params, cols, roles) {
+  order <- params$value_order %||% list()
+  labs <- params$var_labels %||% list()
+  out <- list()
+  for (nm in names(cols)) {
+    src <- .role_names(params, roles[[nm]])
+    v <- cols[[nm]]
+    lv <- if (length(src)) unlist(order[[src]]) else NULL
+    v <- if (is.numeric(v) && !length(lv)) v else
+      factor(as.character(v), levels = union(lv, sort(unique(stats::na.omit(as.character(v))))))
+    attr(v, "label") <- if (length(src)) as.character(labs[[src]] %||% src) else nm
+    out[[nm]] <- v
+  }
+  as.data.frame(out, stringsAsFactors = FALSE)
+}
+
 # ── Table 1 / summary tables ────────────────────────────────────────────────
 
 reporting_summary_table <- function(params) {
@@ -113,7 +131,7 @@ reporting_cross_table <- function(params) {
   row <- .vec(params, "row")
   col <- .vec(params, "column")
   if (is.null(row) || is.null(col)) stop("row and column are required")
-  df <- data.frame(row = as.factor(row), column = as.factor(col))
+  df <- .labelled_pair(params, list(row = row, column = col), c(row = "row", column = "column"))
   t <- gtsummary::tbl_cross(df, row = "row", col = "column",
                             percent = params$percent %||% "column")
   if (!identical(params$add_p, FALSE)) t <- gtsummary::add_p(t)
@@ -127,7 +145,8 @@ reporting_continuous_table <- function(params) {
   y <- .numvec(.vec(params, "outcome"))
   by <- .vec(params, "by")
   if (is.null(y) || is.null(by)) stop("outcome and grouping variable are required")
-  df <- data.frame(y = y, by = as.factor(by))
+  df <- .labelled_pair(params, list(y = y, by = by), c(y = "outcome", by = "by"))
+  df$y <- y
   t <- gtsummary::tbl_summary(
     df, by = "by", include = "y",
     statistic = list(y ~ "{mean} ({sd})")
@@ -145,7 +164,7 @@ reporting_univariate_regression <- function(params) {
   if (!length(preds)) stop("select at least one predictor")
   .bq(preds)  # gtsummary builds its own formula from these names, without this check
   model_type <- params$model_type %||% "linear"
-  df <- .frame_of(params, preds)
+  df <- .apply_labels(.frame_of(params, preds), params)
   Surv <- survival::Surv
   if (identical(model_type, "cox")) {
     df$.time <- .numvec(.vec(params, "time"))
@@ -170,7 +189,7 @@ reporting_regression_table <- function(params) {
   preds <- .role_names(params, "predictors")
   model_type <- params$model_type %||% "logistic"
   if (!length(preds)) stop("select at least one predictor")
-  df <- .frame_of(params, preds)
+  df <- .apply_labels(.frame_of(params, preds), params)
   Surv <- survival::Surv
   if (identical(model_type, "cox")) {
     df$.time <- .numvec(.vec(params, "time"))
