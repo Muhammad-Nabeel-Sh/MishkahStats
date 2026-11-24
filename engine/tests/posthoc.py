@@ -15,7 +15,7 @@ import numpy as np
 import plotly.graph_objects as go
 from scipy import stats as sps
 
-from results import figure, format_p_value, info, result, success, table
+from results import step, figure, format_p_value, info, result, success, table
 
 # =========================
 # HELPERS
@@ -488,6 +488,21 @@ def _ci_plot(pairwise_results, method, labels):
     return fig
 
 
+POST_HOC_NOTES = {
+    "fisher_lsd": "t = (ȳᵢ − ȳⱼ) / √(MSE (1/nᵢ + 1/nⱼ)) with the ANOVA error df; no adjustment for multiplicity",
+    "tukey_hsd": "q = |ȳᵢ − ȳⱼ| / √(MSE/2 · (1/nᵢ + 1/nⱼ)), referred to the studentized range distribution "
+                 "(Tukey–Kramer for unequal n); controls the family-wise error for all pairs",
+    "bonferroni": "each pair's t-test p-value is multiplied by m (capped at 1)",
+    "holm_bonferroni": "sorted p-values p₍ᵢ₎ are compared with α/(m − i + 1), stopping at the first that fails",
+    "sidak": "each p-value becomes 1 − (1 − p)^m",
+    "scheffe": "F = (ȳᵢ − ȳⱼ)² / (MSE (1/nᵢ + 1/nⱼ)(k − 1)), referred to F(k − 1, N − k); valid for any contrast",
+    "dunnett": "each group against the control, with the multivariate t distribution of the k − 1 comparisons",
+    "games_howell": "Welch t for each pair with Welch–Satterthwaite df, referred to the studentized range; for "
+                    "unequal variances",
+    "newman_keuls": "stepwise studentized range: the range of r ordered means uses q(r, df)",
+}
+
+
 def run_posthoc(method: str, groups: list[np.ndarray], labels: list[str],
                 alpha: float = 0.05, dataset_id: str | None = None,
                 test_id: str = "posthoc", title: str = "Post-hoc Tests",
@@ -536,7 +551,17 @@ def run_posthoc(method: str, groups: list[np.ndarray], labels: list[str],
     else:
         blocks.append(info("No pairwise comparison is significant after adjustment (α = 0.05)."))
 
-    return result(test_id, title, blocks, dataset_id=dataset_id)
+    k = len(groups)
+    m = k * (k - 1) // 2
+    steps = [
+        step(1, "Groups compared", subresult=", ".join(f"{l}: n = {len(g)}, mean = {np.mean(g):.4g}"
+                                                       for l, g in zip(labels, groups))),
+        step(2, "All pairwise comparisons", r"m = \binom{k}{2} = \frac{k(k-1)}{2}", subresult=f"k = {k}, m = {m}"),
+        step(3, f"Method: {name}", subresult=POST_HOC_NOTES.get(
+            name, "each pair's difference is tested with the method's control of error across the m pairs")),
+        step(4, "Decision", subresult=f"{n_sig} of {len(results)} pair(s) differ at α = {alpha}"),
+    ]
+    return result(test_id, title, blocks, dataset_id=dataset_id, steps=steps)
 
 
 def posthoc_between(df, dataset_id, dv, group, method: str = "tukey_hsd",

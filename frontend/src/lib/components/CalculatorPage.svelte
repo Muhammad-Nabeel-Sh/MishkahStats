@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tt } from "../i18n";
   import { onDestroy, onMount } from "svelte";
   import {
     getCalculatorSpec,
@@ -11,6 +12,7 @@
   import { activeDatasetId, currentPage, runs } from "../stores";
   import { addResultTablesToReport } from "../tableUtils";
   import FigureBlock from "./FigureBlock.svelte";
+  import StepByStepPanel from "./StepByStepPanel.svelte";
   import InlineText from "./InlineText.svelte";
   import RichText from "./RichText.svelte";
 
@@ -965,7 +967,7 @@
   }
 </script>
 
-<h2>Power & Sample Size Calculator</h2>
+<h2>{$tt("Power & Sample Size Calculator")}</h2>
 <p class="hint">
   Compute a priori, post-hoc, sensitivity, criterion, and compromise power
   analyses for 34 statistical tests. Includes power curves, distribution
@@ -1098,7 +1100,7 @@
           </button>
           {#if loading}
             <button class="calc-btn calc-cancel" onclick={cancelRun}>
-              Cancel
+              {$tt("Cancel")}
             </button>
           {/if}
 
@@ -1336,6 +1338,9 @@
       {#each resultFormula as block (block)}
         <div class="formula-hero"><RichText text={block.content} /></div>
       {/each}
+      {#if result?.steps?.length}
+        <StepByStepPanel steps={result.steps} />
+      {/if}
       <div class="result-split">
         <div class="result-col">
           {#each resultLeft as block, i (block)}
@@ -1611,7 +1616,7 @@
     width: 16px;
     height: 16px;
     border-radius: 50%;
-    background: var(--accent);
+    background: var(--accent-strong);
     cursor: pointer;
   }
 

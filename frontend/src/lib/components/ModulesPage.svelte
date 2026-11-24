@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tt } from "../i18n";
   // Analysis modules (engine/module_sdk.py): list, install from a .zip, remove.
   import { onMount } from "svelte";
   import { engineBase, engineFetch } from "../api";
@@ -37,7 +38,7 @@
   onMount(load);
 </script>
 
-<h2>Analysis Modules</h2>
+<h2>{$tt("Analysis Modules")}</h2>
 <p class="muted">
   Modules add analyses to the app: a folder with a <code>module.json</code> manifest and a Python file, zipped.
   They appear in the Analyze page under <strong>Modules</strong>. A module runs with the app's permissions, like an

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tt } from "../i18n";
   import { onMount } from "svelte";
   import {
     getDistributionsCatalog,
@@ -628,7 +629,7 @@
   });
 </script>
 
-<h2>Distributions</h2>
+<h2>{$tt("Distributions")}</h2>
 <p class="hint">
   Interactive probability distributions: explore shapes, moments and the
   statistics built on them. All computation runs on the local engine.
@@ -1478,7 +1479,7 @@
     <div class="col-controls">
       <div class="card">
         <h4 class="sec-title">Data</h4>
-        <label for="fit-ds">Dataset</label>
+        <label for="fit-ds">{$tt("Dataset")}</label>
         <select id="fit-ds" value={fitDataset} onchange={selectFitDataset}>
           {#each fitDatasets as d (d.id)}
             <option value={d.id}>{d.name ?? d.id}</option>
@@ -1706,7 +1707,7 @@
   }
 
   .nav-l1.active {
-    background: var(--accent);
+    background: var(--accent-strong);
     border-color: var(--accent);
     color: #fff;
     box-shadow: 0 4px 14px rgba(77, 163, 255, 0.25);
@@ -1815,7 +1816,7 @@
     width: 16px;
     height: 16px;
     border-radius: 50%;
-    background: var(--accent);
+    background: var(--accent-strong);
     cursor: pointer;
   }
 
@@ -1860,7 +1861,7 @@
   }
 
   .mode-toggle button.active {
-    background: var(--accent);
+    background: var(--accent-strong);
     color: #fff;
   }
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tt } from "../i18n";
   import { currentPage, runs, addReportSection, numberStyle, pendingParams, pendingTestId, activeDatasetId } from "../stores";
   import { analysisCode, analyze, exportProject, getAutosave, getProjectNotes, importProject, setAutosave,
     setProjectNotes, verifyProject, type VerifyReport } from "../api";
@@ -331,7 +332,7 @@
   }
 </script>
 
-<h2>Output</h2>
+<h2>{$tt("Output")}</h2>
 
 <details class="project-extras">
   <summary>Project notes, autosave and reproducibility</summary>
@@ -345,9 +346,9 @@
       Autosave file
       <input type="text" bind:value={autosavePath} placeholder="C:\Users\me\Documents\study.sdproj" />
     </label>
-    <button class="ghost small" onclick={() => applyAutosave()} disabled={!autosavePath.trim()}>Autosave here</button>
+    <button class="ghost small" onclick={() => applyAutosave()} disabled={!autosavePath.trim()}>{$tt("Autosave here")}</button>
     {#if autosaveActive}
-      <button class="ghost small" onclick={() => applyAutosave(true)}>Stop autosave</button>
+      <button class="ghost small" onclick={() => applyAutosave(true)}>{$tt("Stop autosave")}</button>
     {/if}
   </div>
   <div class="row">
@@ -408,7 +409,7 @@
     <div class="tree">
       <div class="tree-head">
         Runs ({$runs.length})
-        <button class="ghost small" onclick={exportHtml}>Export HTML</button>
+        <button class="ghost small" onclick={exportHtml}>{$tt("Export HTML")}</button>
       </div>
       {#each $runs as entry (entry.id)}
         <button
@@ -438,8 +439,8 @@
               {entry.datasetId} · {new Date(entry.ts).toLocaleString()}
             </span>
             <span class="spacer"></span>
-            <button class="ghost small" onclick={() => addRunTablesToReport(entry)}>Add to report</button>
-            <button class="ghost small" onclick={() => rerun(entry)}>Re-run</button>
+            <button class="ghost small" onclick={() => addRunTablesToReport(entry)}>{$tt("Add to report")}</button>
+            <button class="ghost small" onclick={() => rerun(entry)}>{$tt("Re-run")}</button>
             <button
               class="ghost small"
               onclick={() => (collapsed[entry.id] = !collapsed[entry.id])}
@@ -461,7 +462,7 @@
 
             {#if entry.testId === "r_linear_model" || entry.testId === "r_generalized_linear_model"}
               <details class="checklist" ontoggle={(e) => (profilerOpen[entry.id] = e.currentTarget.open)}>
-                <summary>Prediction profiler</summary>
+                <summary>{$tt("Prediction profiler")}</summary>
                 {#if profilerOpen[entry.id]}
                   <ProfilerPanel testId={entry.testId} datasetId={entry.datasetId} params={entry.params} />
                 {/if}
@@ -509,9 +510,9 @@
           {#snippet failed(error: unknown, reset: () => void)}
             <div class="run">
               <div class="result-head">
-                <strong>Render error</strong>
+                <strong>{$tt("Render error")}</strong>
                 <span class="spacer"></span>
-                <button class="ghost small" onclick={reset}>Retry render</button>
+                <button class="ghost small" onclick={reset}>{$tt("Retry render")}</button>
               </div>
               <div class="sec sec-error">This result contains a value that failed to render ({error instanceof Error ? error.message : String(error)}). Removing or re-running it clears the error.</div>
             </div>
@@ -523,20 +524,35 @@
 {/if}
 
 <style>
+  /* The run list and the results scroll separately; the pair fills the window
+     once the page has scrolled past the notes and project bar above it. */
   .output-layout {
     display: flex;
     gap: 18px;
-    align-items: flex-start;
+    align-items: stretch;
+    position: sticky;
+    top: 0;
+    height: calc(100vh - 52px);
+    min-height: 320px;
   }
 
   .tree {
     width: 250px;
     flex-shrink: 0;
-    position: sticky;
-    top: 0;
     display: flex;
     flex-direction: column;
     gap: 6px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-right: 4px;
+  }
+
+  .tree-head {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--bg);
+    padding-bottom: 4px;
   }
 
   .tree-head {
@@ -572,6 +588,15 @@
   .stream {
     flex: 1;
     min-width: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-right: 6px;
+  }
+
+  @media (max-width: 760px) {
+    .output-layout { flex-direction: column; height: auto; position: static; }
+    .tree { width: auto; max-height: 30vh; }
+    .stream { overflow: visible; }
   }
 
   .run {

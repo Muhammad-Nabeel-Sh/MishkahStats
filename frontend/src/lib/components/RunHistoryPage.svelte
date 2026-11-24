@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tt } from "../i18n";
   import { onMount } from "svelte";
   import {
     getRuns,
@@ -148,7 +149,7 @@
   }
 </script>
 
-<h2>Run history</h2>
+<h2>{$tt("Run history")}</h2>
 <p class="muted">
   Every analysis and script run is recorded so it can be replayed, exported as
   runnable code, exported as a recipe, or re-run as a <strong>batch</strong>.
@@ -199,7 +200,7 @@
         <th>Time</th>
         <th>Kind</th>
         <th>Run</th>
-        <th>Dataset</th>
+        <th>{$tt("Dataset")}</th>
         <th>Status</th>
         <th></th>
       </tr>
@@ -239,7 +240,7 @@
             <button class="ghost small" onclick={() => doReplay(rec)}>Replay</button>
             <button class="ghost small" onclick={() => showCode(rec)}>Code</button>
             <button class="ghost small" onclick={() => showRecipe(rec)}>Recipe</button>
-            <button class="ghost small danger" onclick={() => doDelete(rec)}>Delete</button>
+            <button class="ghost small danger" onclick={() => doDelete(rec)}>{$tt("Delete")}</button>
           </td>
         </tr>
       {/each}
@@ -255,7 +256,7 @@
         {batchResult.summary.ok} ok · {batchResult.summary.failed} failed ·
         {batchResult.summary.ran} of {batchResult.summary.total} run
       </span>
-      <button class="ghost small" onclick={() => (batchResult = null)}>Close</button>
+      <button class="ghost small" onclick={() => (batchResult = null)}>{$tt("Close")}</button>
     </div>
     {#each batchResult.results as env, i (i)}
       <details class="batch-item" open={batchResult.results.length <= 3}>
@@ -282,11 +283,11 @@
   <div class="panel">
     <div class="panel-head">
       <strong>Reproducible code</strong>
-      <button class="ghost small" onclick={() => (codeFor = null)}>Close</button>
+      <button class="ghost small" onclick={() => (codeFor = null)}>{$tt("Close")}</button>
     </div>
     <pre class="code">{codeText}</pre>
     <button class="secondary small" onclick={() => navigator.clipboard?.writeText(codeText)}>
-      Copy
+      {$tt("Copy")}
     </button>
   </div>
 {/if}
@@ -295,14 +296,14 @@
   <div class="panel">
     <div class="panel-head">
       <strong>Recipe (JSON)</strong>
-      <button class="ghost small" onclick={() => (recipeFor = null)}>Close</button>
+      <button class="ghost small" onclick={() => (recipeFor = null)}>{$tt("Close")}</button>
     </div>
     <pre class="code">{recipeText}</pre>
     <button class="secondary small" onclick={() => downloadText("recipe.json", recipeText)}>
       Download
     </button>
     <button class="secondary small" onclick={() => navigator.clipboard?.writeText(recipeText)}>
-      Copy
+      {$tt("Copy")}
     </button>
   </div>
 {/if}
@@ -311,7 +312,7 @@
   <div class="panel">
     <div class="panel-head">
       <strong>Replay: {replayTitle}</strong>
-      <button class="ghost small" onclick={() => (replayResult = null)}>Close</button>
+      <button class="ghost small" onclick={() => (replayResult = null)}>{$tt("Close")}</button>
     </div>
     {#if !replayResult.ok}
       <div class="sec sec-error">{replayResult.error}</div>

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tt } from "../../i18n";
   import {
     cancelJob,
     getJob,
@@ -505,10 +506,10 @@
   {#if summaryDef && !isPrep}
     <div class="tabs">
       <button class:active={tab === "data"} onclick={() => (tab = "data")}
-        >Dataset</button
+        >{$tt("Dataset")}</button
       >
       <button class:active={tab === "summary"} onclick={() => (tab = "summary")}
-        >Summary statistics</button
+        >{$tt("Summary statistics")}</button
       >
     </div>
   {/if}
@@ -549,8 +550,8 @@
                   bind:value={varSearch[f.name]}
                   aria-label="Search variables"
                 />
-                <button class="tiny" onclick={() => selectAll(f)}>All</button>
-                <button class="tiny" onclick={() => selectNone(f)}>None</button>
+                <button class="tiny" onclick={() => selectAll(f)}>{$tt("All")}</button>
+                <button class="tiny" onclick={() => selectNone(f)}>{$tt("None")}</button>
               </div>
             {/if}
             {#each varsFor(f).filter( (v) => filterVariable(f, v.name) ) as v (v.name)}
@@ -621,7 +622,7 @@
               >Full factorial</button>
             <button class="tiny" type="button"
               onclick={() => (params[f.name] = mainEffects(termRoles(f)[0], termRoles(f)[1]))}
-              >Main effects</button>
+              >{$tt("Main effects")}</button>
             {#each interactions([...termRoles(f)[0], ...termRoles(f)[1]]).slice(0, 24) as t (t)}
               <button class="tiny" type="button"
                 class:on={hasTerm(String(params[f.name] ?? ""), t)}
@@ -663,7 +664,7 @@
         <div>
           <label for={`f-${f.name}`}><InlineText text={labelFor(f)} /></label>
           <select id={`f-${f.name}`} bind:value={params[f.name]}>
-            <option value={null}>Select…</option>
+            <option value={null}>{$tt("Select…")}</option>
             {#each levelOptions[f.name] ?? [] as l (String(l))}
               <option value={l as string}>{String(l)}</option>
             {/each}
@@ -678,7 +679,7 @@
             onchange={(e) =>
               onRoleChange(f, (e.target as HTMLSelectElement).value)}
           >
-            <option value="">Select…</option>
+            <option value="">{$tt("Select…")}</option>
             {#each varsFor(f) as v (v.name)}
               <option value={v.name}>{v.label || v.name}</option>
             {/each}
@@ -722,7 +723,7 @@
   {#if isPrep && preview && preview.ok}
     <div class="preview-panel">
       <div class="preview-delta">
-        <strong>Preview</strong> — Rows: {preview.rows_before} → {preview.rows_after}
+        <strong>{$tt("Preview")}</strong> — Rows: {preview.rows_before} → {preview.rows_after}
         · Columns: {preview.columns_before} → {preview.columns_after}
       </div>
       {#if preview.head}
@@ -756,9 +757,9 @@
   <div style="margin-top: 16px">
     {#if isPrep && previewable !== false}
       {#if preview && preview.ok}
-        <button onclick={run} disabled={running}>Apply changes</button>
+        <button onclick={run} disabled={running}>{$tt("Apply changes")}</button>
         <button class="secondary" onclick={cancelPreview} disabled={running}
-          >Cancel</button
+          >{$tt("Cancel")}</button
         >
       {:else}
         <button onclick={doPreview} disabled={previewing || !canRun()}>
@@ -794,7 +795,7 @@
             : "Run analysis"}
         </button>
         {#if running}
-          <button class="secondary" onclick={cancelRun}>Cancel</button>
+          <button class="secondary" onclick={cancelRun}>{$tt("Cancel")}</button>
         {/if}
       {/if}
     {/if}

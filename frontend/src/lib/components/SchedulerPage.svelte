@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tt } from "../i18n";
   import { onMount } from "svelte";
   import {
     getSchedules,
@@ -168,7 +169,7 @@
   }
 </script>
 
-<h2>Scheduler</h2>
+<h2>{$tt("Scheduler")}</h2>
 <p class="muted">
   Run a saved pipeline or an inline recipe on an interval while the app is open.
   Each run is logged in the run history.
@@ -220,7 +221,7 @@
               <td class="actions">
                 {#if s.last_run_ts}
                   <button class="ghost small" onclick={() => viewOutput(s)}
-                    >Output</button
+                    >{$tt("Output")}</button
                   >
                 {/if}
                 <button class="ghost small" onclick={() => runNow(s)}
@@ -230,7 +231,7 @@
                   >Edit</button
                 >
                 <button class="ghost small danger" onclick={() => remove(s)}
-                  >Delete</button
+                  >{$tt("Delete")}</button
                 >
               </td>
             </tr>
@@ -286,7 +287,7 @@
       <span class="muted">
         {viewing.summary.ok} ok · {viewing.summary.failed} failed
       </span>
-      <button class="ghost small" onclick={() => (viewing = null)}>Close</button
+      <button class="ghost small" onclick={() => (viewing = null)}>{$tt("Close")}</button
       >
     </div>
     {#each viewing.results as env, i (i)}

@@ -28,6 +28,15 @@ worked illustrative example.
 | Missing data | `nhanes` | `mice` (CDC NHANES) | public domain |
 | Competing risks | `pbc`, `competing_risks` | `survival`; synthetic | GPL-2/3; generated |
 | Psychometrics | `holzinger_swineford`, `big5_personality` | `lavaan`; bundled | public classic / bundled |
+| Survey design (complex samples) | `survey_api_strat`, `survey_api_clus1` | `survey` (California API) | GPL-2/3 |
+| Time series | `air_passengers`, `nile_flow` | R `datasets` | GPL-2/3 |
+| Nonlinear and dose-response | `puromycin`, `dose_response_4pl` | R `datasets`; synthetic | GPL-2/3; CC0 |
+| Count regression and two-way ANOVA | `warpbreaks`, `quine_absence` | R `datasets`; `MASS` | GPL-2/3 |
+| Categorical (frequency table) | `ucb_admissions` | R `datasets` | GPL-2/3 |
+| Agreement (many raters) | `psych_diagnoses` | `irr` (Fleiss 1971) | GPL-2/3 |
+| Diagnostic accuracy (ROC) | `asah_biomarkers` | `pROC` | GPL-3 |
+| Method comparison, lab QC, reference intervals | `lab_method_comparison`, `lab_qc_controls`, `reference_interval_alt` | synthetic | CC0 |
+| Reliability (life data) | `bearing_life` | synthetic | CC0 |
 | IRT | `lsat6` | `mirt` (Thurstone) | public classic |
 | DIF | `dif_items` | synthetic | generated |
 | General / diagnostics | `breast_cancer`, `pima_diabetes`, `heart_disease` | UCI | CC BY 4.0 |

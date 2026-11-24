@@ -480,6 +480,26 @@
     refresh();
   }
 
+  // Drag a variable chip onto a role (JMP-style); the dropdowns stay for keyboard use.
+  let dragVar = $state("");
+  let dropRole = $state("");
+  let dropNote = $state("");
+  function fits(role: string, name: string): boolean {
+    return roleOptions(role).some((v) => v.name === name);
+  }
+  function onDrop(e: DragEvent, role: string) {
+    e.preventDefault();
+    const name = e.dataTransfer?.getData("text/plain") || dragVar;
+    dropRole = "";
+    if (!name) return;
+    if (!fits(role, name)) {
+      dropNote = `${name} cannot be used as ${roleLabel(role)}.`;
+      return;
+    }
+    dropNote = "";
+    setRole(role, name);
+  }
+
   function requiredRoles(): string[] {
     const meta = chartMeta();
     if (meta) return [...meta.required, ...meta.optional];
@@ -705,9 +725,33 @@ go.Figure(fig_dict).show()`;
         <p class="chart-hint">{chartMeta()?.hint}</p>
       {/if}
       <div class="section-title">Variables</div>
+      {#if requiredRoles().length}
+        <div class="var-chips" aria-label="Variables you can drag onto a role">
+          {#each variables as v (v.name)}
+            <span
+              class="var-chip"
+              class:num={isNumeric(v.type)}
+              draggable="true"
+              role="listitem"
+              title={`Drag ${v.name} onto a role`}
+              ondragstart={(e) => { dragVar = v.name; e.dataTransfer?.setData("text/plain", v.name); }}
+              ondragend={() => { dragVar = ""; dropRole = ""; }}
+            >{v.name}</span>
+          {/each}
+        </div>
+        {#if dropNote}<p class="chart-hint" role="status">{dropNote}</p>{/if}
+      {/if}
       {#each requiredRoles() as role}
         {@const req = reqRoles().includes(role)}
-        <div class="field">
+        <div
+          class="field drop-zone"
+          class:drop-ok={dropRole === role && fits(role, dragVar)}
+          class:drop-bad={dropRole === role && dragVar !== "" && !fits(role, dragVar)}
+          role="group"
+          ondragover={(e) => { e.preventDefault(); dropRole = role; }}
+          ondragleave={() => { if (dropRole === role) dropRole = ""; }}
+          ondrop={(e) => onDrop(e, role)}
+        >
           <label>{roleLabel(role)}{req ? " *" : ""}</label>
           <select
             value={roleValue(role)}
@@ -1586,4 +1630,11 @@ go.Figure(fig_dict).show()`;
     opacity: 0.5;
     cursor: not-allowed;
   }
+  .var-chips { display: flex; flex-wrap: wrap; gap: 4px; margin: 4px 0 8px; max-height: 120px; overflow: auto; }
+  .var-chip { font-size: 0.78rem; padding: 2px 8px; border-radius: 10px; border: 1px solid var(--border, #444);
+    cursor: grab; user-select: none; }
+  .var-chip.num { border-color: #4da3ff; }
+  .drop-zone { border: 1px dashed transparent; border-radius: 6px; }
+  .drop-zone.drop-ok { border-color: #21c354; }
+  .drop-zone.drop-bad { border-color: #e45756; }
 </style>

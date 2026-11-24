@@ -1338,6 +1338,655 @@
           "measure": "scale"
         }
       }
+    },
+    {
+      "id": "survey_api_strat",
+      "file": "survey_api_strat.csv",
+      "label": "California schools — stratified sample (apistrat)",
+      "description": "Stratified random sample of 200 California schools (strata: elementary, middle, high school), with sampling weights (pw) and finite population correction (fpc). Declare strata = stype, weights = pw, fpc = fpc in Complex Samples.",
+      "domain": "Survey design",
+      "tags": [
+        "survey",
+        "complex-samples",
+        "stratified",
+        "weights"
+      ],
+      "source": "California Department of Education API data (survey::apistrat)",
+      "source_url": "https://cran.r-project.org/package=survey",
+      "license": "GPL-2/3 (survey)",
+      "citation": "Lumley T. Complex Surveys: A Guide to Analysis Using R. Wiley; 2010.",
+      "recommended_for": [
+        "r_complex_samples"
+      ],
+      "variables": {
+        "cds": {
+          "label": "School code",
+          "measure": "nominal"
+        },
+        "stype": {
+          "label": "School type (E, M, H)",
+          "measure": "nominal"
+        },
+        "name": {
+          "label": "School name",
+          "measure": "nominal"
+        },
+        "dnum": {
+          "label": "District number",
+          "measure": "nominal"
+        },
+        "snum": {
+          "label": "School number",
+          "measure": "nominal"
+        },
+        "api00": {
+          "label": "Academic Performance Index 2000",
+          "measure": "scale"
+        },
+        "api99": {
+          "label": "Academic Performance Index 1999",
+          "measure": "scale"
+        },
+        "meals": {
+          "label": "% eligible for subsidised meals",
+          "measure": "scale"
+        },
+        "ell": {
+          "label": "% English language learners",
+          "measure": "scale"
+        },
+        "enroll": {
+          "label": "Enrolment",
+          "measure": "scale"
+        },
+        "pw": {
+          "label": "Sampling weight",
+          "measure": "scale"
+        },
+        "fpc": {
+          "label": "Population size in stratum (FPC)",
+          "measure": "scale"
+        }
+      }
+    },
+    {
+      "id": "survey_api_clus1",
+      "file": "survey_api_clus1.csv",
+      "label": "California schools — one-stage cluster sample (apiclus1)",
+      "description": "Cluster sample of 15 school districts with every school in each, with weights and FPC. Declare clusters = dnum, weights = pw, fpc = fpc in Complex Samples; compare its design effect with the stratified sample's.",
+      "domain": "Survey design",
+      "tags": [
+        "survey",
+        "complex-samples",
+        "cluster",
+        "weights"
+      ],
+      "source": "California Department of Education API data (survey::apiclus1)",
+      "source_url": "https://cran.r-project.org/package=survey",
+      "license": "GPL-2/3 (survey)",
+      "citation": "Lumley T. Complex Surveys: A Guide to Analysis Using R. Wiley; 2010.",
+      "recommended_for": [
+        "r_complex_samples"
+      ],
+      "variables": {
+        "cds": {
+          "label": "School code",
+          "measure": "nominal"
+        },
+        "stype": {
+          "label": "School type (E, M, H)",
+          "measure": "nominal"
+        },
+        "name": {
+          "label": "School name",
+          "measure": "nominal"
+        },
+        "dnum": {
+          "label": "District number (cluster)",
+          "measure": "nominal"
+        },
+        "snum": {
+          "label": "School number",
+          "measure": "nominal"
+        },
+        "api00": {
+          "label": "Academic Performance Index 2000",
+          "measure": "scale"
+        },
+        "api99": {
+          "label": "Academic Performance Index 1999",
+          "measure": "scale"
+        },
+        "meals": {
+          "label": "% eligible for subsidised meals",
+          "measure": "scale"
+        },
+        "ell": {
+          "label": "% English language learners",
+          "measure": "scale"
+        },
+        "enroll": {
+          "label": "Enrolment",
+          "measure": "scale"
+        },
+        "pw": {
+          "label": "Sampling weight",
+          "measure": "scale"
+        },
+        "fpc": {
+          "label": "Number of districts (FPC)",
+          "measure": "scale"
+        }
+      }
+    },
+    {
+      "id": "air_passengers",
+      "file": "air_passengers.csv",
+      "label": "Airline passengers, monthly 1949–1960",
+      "description": "Monthly international airline passengers (thousands): trend and multiplicative seasonality, the classic Box–Jenkins series for ARIMA, exponential smoothing, decomposition and spectral analysis.",
+      "domain": "Time series",
+      "tags": [
+        "time-series",
+        "seasonal",
+        "arima",
+        "forecasting"
+      ],
+      "source": "Box, Jenkins & Reinsel, Time Series Analysis (R datasets::AirPassengers)",
+      "source_url": "https://stat.ethz.ch/R-manual/R-devel/library/datasets/html/AirPassengers.html",
+      "license": "GPL-2/3 (R datasets)",
+      "citation": "Box GEP, Jenkins GM, Reinsel GC. Time Series Analysis. 1976.",
+      "recommended_for": [
+        "arima_forecast",
+        "exponential_smoothing",
+        "seasonal_decomposition",
+        "spectral_analysis"
+      ],
+      "variables": {
+        "month": {
+          "label": "Month",
+          "measure": "ordinal"
+        },
+        "t": {
+          "label": "Month number",
+          "measure": "scale"
+        },
+        "passengers": {
+          "label": "Passengers (thousands)",
+          "measure": "scale"
+        }
+      }
+    },
+    {
+      "id": "nile_flow",
+      "file": "nile_flow.csv",
+      "label": "Annual flow of the Nile, 1871–1970",
+      "description": "Annual flow at Aswan (10⁸ m³) with a well-known drop around 1898 (the first Aswan dam): change-point and trend tests, ARIMA.",
+      "domain": "Time series",
+      "tags": [
+        "time-series",
+        "change-point",
+        "trend"
+      ],
+      "source": "Cobb (1978) (R datasets::Nile)",
+      "source_url": "https://stat.ethz.ch/R-manual/R-devel/library/datasets/html/Nile.html",
+      "license": "GPL-2/3 (R datasets)",
+      "citation": "Cobb GW. The problem of the Nile. Biometrika. 1978;65:243-251.",
+      "recommended_for": [
+        "pettitt",
+        "mann_kendall",
+        "arima_forecast",
+        "adf",
+        "kpss"
+      ],
+      "variables": {
+        "year": {
+          "label": "Year",
+          "measure": "scale"
+        },
+        "flow": {
+          "label": "Annual flow (10^8 m^3)",
+          "measure": "scale"
+        }
+      }
+    },
+    {
+      "id": "puromycin",
+      "file": "puromycin.csv",
+      "label": "Puromycin enzyme kinetics",
+      "description": "Reaction velocity against substrate concentration for treated and untreated cells: Michaelis–Menten fits, global fitting with a shared Km, and model comparison.",
+      "domain": "Nonlinear & dose-response",
+      "tags": [
+        "nonlinear",
+        "michaelis-menten",
+        "global-fit"
+      ],
+      "source": "Treloar (1974), in Bates & Watts (R datasets::Puromycin)",
+      "source_url": "https://stat.ethz.ch/R-manual/R-devel/library/datasets/html/Puromycin.html",
+      "license": "GPL-2/3 (R datasets)",
+      "citation": "Bates DM, Watts DG. Nonlinear Regression Analysis and Its Applications. Wiley; 1988.",
+      "recommended_for": [
+        "curve_fit_pro",
+        "nonlinear_curve_fit"
+      ],
+      "variables": {
+        "conc": {
+          "label": "Substrate concentration (ppm)",
+          "measure": "scale"
+        },
+        "rate": {
+          "label": "Reaction velocity (counts/min²)",
+          "measure": "scale"
+        },
+        "state": {
+          "label": "Cells (treated or untreated)",
+          "measure": "nominal"
+        }
+      }
+    },
+    {
+      "id": "dose_response_4pl",
+      "file": "dose_response_4pl.csv",
+      "label": "Dose–response, two compounds (4PL)",
+      "description": "Eight concentrations × three replicates for two compounds following a four-parameter logistic curve: EC50 estimation, comparing EC50s, interpolating unknowns.",
+      "domain": "Nonlinear & dose-response",
+      "tags": [
+        "dose-response",
+        "4pl",
+        "ec50"
+      ],
+      "source": "Synthetic (Statistics Desktop)",
+      "source_url": "",
+      "license": "CC0 / public domain",
+      "citation": "",
+      "recommended_for": [
+        "dose_response",
+        "curve_fit_pro"
+      ],
+      "variables": {
+        "compound": {
+          "label": "Compound",
+          "measure": "nominal"
+        },
+        "concentration": {
+          "label": "Concentration (µM)",
+          "measure": "scale"
+        },
+        "replicate": {
+          "label": "Replicate",
+          "measure": "ordinal"
+        },
+        "response": {
+          "label": "Response (% of maximum)",
+          "measure": "scale"
+        }
+      }
+    },
+    {
+      "id": "warpbreaks",
+      "file": "warpbreaks.csv",
+      "label": "Warp breaks by wool and tension",
+      "description": "Breaks per loom by wool type and tension: two-way ANOVA, and count models (Poisson against negative binomial for overdispersion).",
+      "domain": "Regression & ANOVA",
+      "tags": [
+        "anova",
+        "count",
+        "poisson",
+        "two-way"
+      ],
+      "source": "Tippett (1950) (R datasets::warpbreaks)",
+      "source_url": "https://stat.ethz.ch/R-manual/R-devel/library/datasets/html/warpbreaks.html",
+      "license": "GPL-2/3 (R datasets)",
+      "citation": "Tippett LHC. Technological Applications of Statistics. 1950.",
+      "recommended_for": [
+        "two_way_anova",
+        "r_linear_model",
+        "poisson_regression",
+        "r_generalized_linear_model"
+      ],
+      "variables": {
+        "breaks": {
+          "label": "Number of warp breaks",
+          "measure": "scale"
+        },
+        "wool": {
+          "label": "Wool type",
+          "measure": "nominal"
+        },
+        "tension": {
+          "label": "Tension",
+          "measure": "ordinal"
+        }
+      }
+    },
+    {
+      "id": "quine_absence",
+      "file": "quine_absence.csv",
+      "label": "School absence of Australian children (quine)",
+      "description": "Days absent by ethnicity, sex, age group and learner status: overdispersed counts for negative binomial regression.",
+      "domain": "Regression & ANOVA",
+      "tags": [
+        "count",
+        "negative-binomial"
+      ],
+      "source": "Quine (1975), in Venables & Ripley (MASS::quine)",
+      "source_url": "https://cran.r-project.org/package=MASS",
+      "license": "GPL-2/3 (MASS)",
+      "citation": "Venables WN, Ripley BD. Modern Applied Statistics with S. 4th ed. Springer; 2002.",
+      "recommended_for": [
+        "negative_binomial_regression",
+        "r_generalized_linear_model"
+      ],
+      "variables": {
+        "Eth": {
+          "label": "Ethnicity (A = Aboriginal, N = not)",
+          "measure": "nominal"
+        },
+        "Sex": {
+          "label": "Sex",
+          "measure": "nominal"
+        },
+        "Age": {
+          "label": "Age group",
+          "measure": "ordinal"
+        },
+        "Lrn": {
+          "label": "Learner status (AL average, SL slow)",
+          "measure": "nominal"
+        },
+        "Days": {
+          "label": "Days absent",
+          "measure": "scale"
+        }
+      }
+    },
+    {
+      "id": "ucb_admissions",
+      "file": "ucb_admissions.csv",
+      "label": "UC Berkeley admissions 1973 (counts)",
+      "description": "Admissions by gender and department as a frequency table (use Weight Cases by count): Simpson's paradox, chi-square, Cochran–Mantel–Haenszel and log-linear models.",
+      "domain": "Categorical",
+      "tags": [
+        "categorical",
+        "contingency",
+        "simpson",
+        "cmh",
+        "frequency-weights"
+      ],
+      "source": "Bickel, Hammel & O'Connell (1975) (R datasets::UCBAdmissions)",
+      "source_url": "https://stat.ethz.ch/R-manual/R-devel/library/datasets/html/UCBAdmissions.html",
+      "license": "GPL-2/3 (R datasets)",
+      "citation": "Bickel PJ, Hammel EA, O'Connell JW. Sex bias in graduate admissions. Science. 1975;187:398-404.",
+      "recommended_for": [
+        "chi_square_independence",
+        "cmh_test",
+        "tab_odds_ratio",
+        "prep_weight"
+      ],
+      "variables": {
+        "admit": {
+          "label": "Admission",
+          "measure": "nominal"
+        },
+        "gender": {
+          "label": "Gender",
+          "measure": "nominal"
+        },
+        "dept": {
+          "label": "Department",
+          "measure": "nominal"
+        },
+        "count": {
+          "label": "Number of applicants",
+          "measure": "scale"
+        }
+      }
+    },
+    {
+      "id": "psych_diagnoses",
+      "file": "psych_diagnoses.csv",
+      "label": "Psychiatric diagnoses by six raters",
+      "description": "Thirty patients each diagnosed by six psychiatrists into five categories: Fleiss' kappa, Krippendorff's alpha and Gwet's AC1.",
+      "domain": "Agreement",
+      "tags": [
+        "agreement",
+        "kappa",
+        "raters"
+      ],
+      "source": "Fleiss (1971) (irr::diagnoses)",
+      "source_url": "https://cran.r-project.org/package=irr",
+      "license": "GPL-2/3 (irr)",
+      "citation": "Fleiss JL. Measuring nominal scale agreement among many raters. Psychol Bull. 1971;76:378-382.",
+      "recommended_for": [
+        "fleiss_kappa",
+        "krippendorff_alpha",
+        "gwets_ac1"
+      ],
+      "variables": {
+        "rater1": {
+          "label": "Rater 1",
+          "measure": "nominal"
+        },
+        "rater2": {
+          "label": "Rater 2",
+          "measure": "nominal"
+        },
+        "rater3": {
+          "label": "Rater 3",
+          "measure": "nominal"
+        },
+        "rater4": {
+          "label": "Rater 4",
+          "measure": "nominal"
+        },
+        "rater5": {
+          "label": "Rater 5",
+          "measure": "nominal"
+        },
+        "rater6": {
+          "label": "Rater 6",
+          "measure": "nominal"
+        }
+      }
+    },
+    {
+      "id": "asah_biomarkers",
+      "file": "asah_biomarkers.csv",
+      "label": "Aneurysmal subarachnoid haemorrhage biomarkers (aSAH)",
+      "description": "Outcome after subarachnoid haemorrhage with the S100β and NDKA biomarkers and WFNS grade: ROC curves, DeLong comparison, optimal cut-offs and likelihood ratios.",
+      "domain": "Diagnostic accuracy",
+      "tags": [
+        "roc",
+        "diagnostic",
+        "biomarker"
+      ],
+      "source": "Turck et al. (2010) (pROC::aSAH)",
+      "source_url": "https://cran.r-project.org/package=pROC",
+      "license": "GPL-3 (pROC)",
+      "citation": "Turck N, Vutskits L, Sanchez-Pena P, et al. Intensive Care Med. 2010;36:107-115.",
+      "recommended_for": [
+        "roc_curve",
+        "r_roc_compare",
+        "roc_criteria"
+      ],
+      "variables": {
+        "gos6": {
+          "label": "Glasgow outcome scale at 6 months",
+          "measure": "ordinal"
+        },
+        "outcome": {
+          "label": "Outcome (Good or Poor)",
+          "measure": "nominal"
+        },
+        "gender": {
+          "label": "Gender",
+          "measure": "nominal"
+        },
+        "age": {
+          "label": "Age (years)",
+          "measure": "scale"
+        },
+        "wfns": {
+          "label": "WFNS grade",
+          "measure": "ordinal"
+        },
+        "s100b": {
+          "label": "S100β (µg/L)",
+          "measure": "scale"
+        },
+        "ndka": {
+          "label": "NDKA (µg/L)",
+          "measure": "scale"
+        }
+      }
+    },
+    {
+      "id": "lab_method_comparison",
+      "file": "lab_method_comparison.csv",
+      "label": "Laboratory method comparison (80 samples, duplicates)",
+      "description": "A reference and a new method on 80 patient samples in duplicate, the new one with a small constant and proportional bias: Bland–Altman (with replicates), Passing–Bablok and Deming.",
+      "domain": "Method comparison & laboratory",
+      "tags": [
+        "method-comparison",
+        "bland-altman",
+        "passing-bablok"
+      ],
+      "source": "Synthetic (Statistics Desktop)",
+      "source_url": "",
+      "license": "CC0 / public domain",
+      "citation": "",
+      "recommended_for": [
+        "method_comparison",
+        "bland_altman",
+        "passing_bablok",
+        "deming_regression"
+      ],
+      "variables": {
+        "sample": {
+          "label": "Sample",
+          "measure": "nominal"
+        },
+        "replicate": {
+          "label": "Replicate",
+          "measure": "ordinal"
+        },
+        "reference": {
+          "label": "Reference method",
+          "measure": "scale"
+        },
+        "new_method": {
+          "label": "New method",
+          "measure": "scale"
+        }
+      }
+    },
+    {
+      "id": "lab_qc_controls",
+      "file": "lab_qc_controls.csv",
+      "label": "Laboratory QC, two control levels (40 runs)",
+      "description": "Low and high controls over 40 runs with a shift after run 30: Levey–Jennings charts and Westgard rules.",
+      "domain": "Method comparison & laboratory",
+      "tags": [
+        "qc",
+        "westgard"
+      ],
+      "source": "Synthetic (Statistics Desktop)",
+      "source_url": "",
+      "license": "CC0 / public domain",
+      "citation": "",
+      "recommended_for": [
+        "lab_qc"
+      ],
+      "variables": {
+        "run": {
+          "label": "Run",
+          "measure": "ordinal"
+        },
+        "level": {
+          "label": "Control level",
+          "measure": "nominal"
+        },
+        "value": {
+          "label": "Measured value",
+          "measure": "scale"
+        },
+        "target_mean": {
+          "label": "Target mean",
+          "measure": "scale"
+        },
+        "target_sd": {
+          "label": "Target SD",
+          "measure": "scale"
+        }
+      }
+    },
+    {
+      "id": "reference_interval_alt",
+      "file": "reference_interval_alt.csv",
+      "label": "Reference interval sample (ALT, 240 adults)",
+      "description": "A skewed analyte in 240 healthy adults that rises with age and differs by sex: nonparametric, parametric and robust reference limits, partitioning and age-related limits.",
+      "domain": "Method comparison & laboratory",
+      "tags": [
+        "reference-interval",
+        "clsi-ep28"
+      ],
+      "source": "Synthetic (Statistics Desktop)",
+      "source_url": "",
+      "license": "CC0 / public domain",
+      "citation": "",
+      "recommended_for": [
+        "reference_intervals"
+      ],
+      "variables": {
+        "age": {
+          "label": "Age (years)",
+          "measure": "scale"
+        },
+        "sex": {
+          "label": "Sex",
+          "measure": "nominal"
+        },
+        "alt": {
+          "label": "ALT (U/L)",
+          "measure": "scale"
+        }
+      }
+    },
+    {
+      "id": "bearing_life",
+      "file": "bearing_life.csv",
+      "label": "Bearing life test (60 units, censored)",
+      "description": "Hours to failure of 60 bearings, the test stopped at 1500 hours, with two failure modes: Weibull and lognormal life fits, B10 life, competing modes.",
+      "domain": "Reliability",
+      "tags": [
+        "reliability",
+        "weibull",
+        "censored"
+      ],
+      "source": "Synthetic (Statistics Desktop)",
+      "source_url": "",
+      "license": "CC0 / public domain",
+      "citation": "",
+      "recommended_for": [
+        "life_data"
+      ],
+      "variables": {
+        "unit": {
+          "label": "Unit",
+          "measure": "nominal"
+        },
+        "hours": {
+          "label": "Hours on test",
+          "measure": "scale"
+        },
+        "failed": {
+          "label": "Failed (1) or still running (0)",
+          "measure": "nominal"
+        },
+        "mode": {
+          "label": "Failure mode",
+          "measure": "nominal"
+        }
+      }
     }
   ]
 }

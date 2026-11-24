@@ -5904,3 +5904,69 @@ def _references_block(type_id):
 
 from calculators import register  # noqa: E402
 register("power", SPEC, power_calculate)
+
+
+# ── Step-by-step derivation for every calculator ─────────────────────────────
+_power_calculate_core = power_calculate
+
+_SOLVES = {
+    "A Priori": "the sample size that reaches the target power",
+    "Post Hoc": "the power at the given sample size",
+    "Sensitivity": "the smallest effect detectable with the given sample size and power",
+    "Criterion": "the significance level implied by the given sample size, effect and power",
+    "Compromise": "the α and power that balance the two error rates at the chosen cost ratio",
+}
+
+
+def power_calculate(params: dict) -> dict:  # noqa: F811 - wraps the core calculator
+    """The calculator's result with its derivation: what is solved, the inputs,
+    the formula, and the answer with the errors it implies."""
+    from results import step
+
+    res = _power_calculate_core(params)
+    if not isinstance(res, dict) or res.get("steps") or not res.get("blocks"):
+        return res
+    type_id, mode = params.get("type"), params.get("mode", "A Priori")
+    label = _TYPES.get(type_id, {}).get("label", type_id)
+    summary = {}
+    for b in res["blocks"]:
+        if b.get("type") == "table" and b.get("title") == "Summary":
+            summary = {str(r[0]): r[1] for r in b.get("data", [])}
+    formula = (_FORMULAS.get(type_id) or {}).get(mode)
+    if not formula:
+        for b in res["blocks"]:
+            c = str(b.get("content", ""))
+            if b.get("type") == "text" and "**Formula:**" in c:
+                formula = c.split("$$")[1] if c.count("$$") >= 2 else None
+    inputs = ", ".join(f"{k} = {v}" for k, v in summary.items() if k not in ("Test", "Power", "N", "n"))
+    meta = res.get("meta") or {}
+    sample = (meta.get("sample") or {}) if isinstance(meta.get("sample"), dict) else {}
+    achieved = meta.get("achieved_power")
+    alpha = params.get("alpha", 0.05)
+    steps = [
+        step(1, f"What is solved ({mode})", subresult=f"{label}: {_SOLVES.get(mode, mode)}."),
+        step(2, "Inputs", subresult=inputs or "as entered"),
+    ]
+    if formula:
+        steps.append(step(3, "Model", formula))
+    answer = []
+    if sample.get("n_total") is not None:
+        answer.append(f"N = {sample['n_total']}")
+    if achieved is not None:
+        try:
+            answer.append(f"power = {float(achieved):.4f}")
+        except (TypeError, ValueError):
+            pass
+    if "Power" in summary and not achieved:
+        answer.append(f"power = {summary['Power']}")
+    steps.append(step(len(steps) + 1, "Answer", subresult="; ".join(answer) or "see the summary table"))
+    if achieved is not None:
+        try:
+            steps.append(step(len(steps) + 1, "What the errors mean",
+                              r"\alpha = P(\text{reject } H_0 \mid H_0),\quad \beta = 1 - \text{power}",
+                              subresult=f"α = {alpha}; β = {1 - float(achieved):.4f}: the chance of missing an effect "
+                                        "of the size assumed"))
+        except (TypeError, ValueError):
+            pass
+    res["steps"] = steps
+    return res

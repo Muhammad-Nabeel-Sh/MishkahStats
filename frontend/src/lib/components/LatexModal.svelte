@@ -106,6 +106,7 @@
       style={positionStyle}
       role="dialog"
       aria-modal="true"
+      aria-label="LaTeX"
       tabindex="-1"
       onclick={(e) => e.stopPropagation()}
       onpointerdown={onPointerDown}

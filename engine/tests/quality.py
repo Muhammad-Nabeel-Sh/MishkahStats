@@ -462,11 +462,14 @@ def quality_ewma(df, dataset_id, measure, lam=0.2, L=3.0, mu0=None, sigma0=None,
     else:
         blocks.append(success("No rule violations."))
     steps = [
-        step(1, "EWMA statistic",
-             rf"z_i = \lambda x_i + (1-\lambda) z_{{i-1}}, \quad \lambda = {lam}"),
-        step(2, "Control limits",
-             rf"UCL/LCL = \mu_0 \pm L\sigma_0 \sqrt{{\frac{{\lambda}}{{2-\lambda}}"
-             rf"\left[1-(1-\lambda)^{{2i}}\right]}}"),
+        step(1, "Target and process sigma", subresult=f"μ₀ = {mu:.4f}, σ = {sd:.4f}"),
+        step(2, "Exponentially weighted moving average", r"z_i = \lambda x_i + (1 - \lambda) z_{i-1},\quad z_0 = \mu_0",
+             subresult=f"λ = {lam:g}; last z = {z[-1]:.4f}"),
+        step(3, "Time-varying control limits",
+             r"\mu_0 \pm L\sigma\sqrt{\frac{\lambda}{2-\lambda}\left[1 - (1-\lambda)^{2i}\right]}",
+             subresult=f"L = {L:g}; steady-state limits {mu - L * sd * np.sqrt(lam / (2 - lam)):.4f} to "
+                       f"{mu + L * sd * np.sqrt(lam / (2 - lam)):.4f}"),
+        step(4, "Signals", subresult=f"{len(viol)} rule violation(s)"),
     ]
     return result("quality_ewma", "EWMA Control Chart", blocks,
                   dataset_id=dataset_id, steps=steps)
@@ -650,12 +653,16 @@ def quality_pareto(df, dataset_id, category, weight=None, alpha=0.05, **_):
         ], [[labels[i], counts[i], cumulative[i]] for i in range(len(labels))]),
         figure("Pareto chart", pareto_figure(labels, counts, cumulative)),
     ]
-    return result("quality_pareto", "Pareto Chart", blocks,
-                  dataset_id=dataset_id, steps=[
-        step(1, "Count defects/weights per category", subresult=f"{len(labels)} categories."),
-        step(2, "Sort descending and compute cumulative %",
-             subresult="Vital few categories drive most of the total."),
-    ])
+    vital = int(np.searchsorted(cumulative, 80) + 1) if total > 0 else 0
+    steps = [
+        step(1, "Total per category, sorted from largest", subresult=", ".join(
+            f"{l}: {c:g}" for l, c in list(zip(labels, counts))[:8]) + (" …" if len(labels) > 8 else "")),
+        step(2, "Cumulative percentage", r"C_k = 100 \times \frac{\sum_{i \le k} n_i}{\sum_i n_i}",
+             subresult=", ".join(f"{c:.1f}%" for c in cumulative[:8])),
+        step(3, "The vital few (Pareto principle)", subresult=f"the first {vital} of {len(labels)} categories "
+                                                               "account for 80% of the total"),
+    ]
+    return result("quality_pareto", "Pareto Chart", blocks, dataset_id=dataset_id, steps=steps)
 
 
 # ── Gage R&R (measurement systems analysis) ─────────────────────────────────

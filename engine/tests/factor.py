@@ -19,6 +19,7 @@ from scipy import stats as sp_stats
 
 import cancellation
 from results import (
+    step,
     figure,
     info,
     result,
@@ -727,7 +728,34 @@ def factor_analysis(
     )
 
     var_list = " ".join(col_names)
+    a_txt = (f"Cronbach's α = {b_alpha:.3f} ({_alpha_interpretation(b_alpha)})"
+             if b_alpha is not None else "not computed")
+    steps = [
+        step(1, "Standardise the variables and form their correlation matrix",
+             r"z_{ij} = \frac{x_{ij} - \bar x_j}{s_j},\quad R = \frac{1}{n} Z^\top Z",
+             subresult=f"n = {n} complete cases, p = {p} variables"),
+        step(2, "Is the matrix factorable?",
+             r"KMO = \frac{\sum r_{ij}^2}{\sum r_{ij}^2 + \sum q_{ij}^2},\quad "
+             r"\chi^2 = -\left(n - 1 - \frac{2p + 5}{6}\right)\ln|R|",
+             subresult=f"KMO = {kmo_total:.3f} ({kmo_interp}); Bartlett χ²({bart_df:.0f}) = {chi2:.2f}, "
+                       f"p = {format_p_value(bart_p)}"),
+        step(3, "Eigen-decomposition of R", r"R = V \Lambda V^\top,\quad \text{share}_k = \lambda_k / p",
+             subresult="eigenvalues " + ", ".join(f"{e:.3f}" for e in eigenvalues[:min(p, 6)])
+                       + (" …" if p > 6 else "")),
+        step(4, "Number of factors", subresult=f"{criterion}: {n_fac} factor(s), explaining "
+                                               f"{cum_var[n_fac - 1]:.1f}% of the total variance"),
+        step(5, f"Extraction ({method_label})",
+             r"L = V_k \Lambda_k^{1/2} \text{ (components)};\ \text{principal axis iterates on } R - \operatorname{diag}(1 - h^2)",
+             subresult="communalities h² (sum of squared loadings): "
+                       + ", ".join(f"{col_names[i]} {communalities[i]:.2f}" for i in range(min(p, 6)))
+                       + (" …" if p > 6 else "")),
+        step(6, f"Rotation ({rot_label})",
+             subresult="varimax maximises the variance of the squared loadings within each factor (orthogonal); "
+                       "promax raises them to a power and lets the factors correlate (oblique)"),
+        step(7, "Internal consistency of the items",
+             r"\alpha = \frac{p}{p-1}\left(1 - \frac{\sum s_j^2}{s_T^2}\right)", subresult=a_txt),
+    ]
     return result(
         "factor_analysis", "Factor Analysis", blocks,
-        dataset_id=dataset_id,
+        dataset_id=dataset_id, steps=steps,
     )

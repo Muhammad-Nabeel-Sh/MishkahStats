@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tt } from "../i18n";
   import { onMount } from "svelte";
   import {
     activeDatasetId,
@@ -428,14 +429,14 @@
 <div class="reporting">
   <header class="head">
     <div class="title-block">
-      <h2>Publication Tables</h2>
+      <h2>{$tt("Publication Tables")}</h2>
       <input class="report-title" bind:value={reportTitle} aria-label="Report title" />
     </div>
     <div class="actions">
       <NumberStyleSelect />
       <button class="ghost small" onclick={() => openDatasetPicker("r_summary_table")}>Choose dataset</button>
       <button class="ghost small" onclick={exportAllCsv} disabled={!$reportSections.length}>Export CSVs</button>
-      <button class="ghost small" onclick={exportReportHtml} disabled={!$reportSections.length}>Export HTML</button>
+      <button class="ghost small" onclick={exportReportHtml} disabled={!$reportSections.length}>{$tt("Export HTML")}</button>
       <button class="ghost small" onclick={() => exportReport("pptx")} disabled={busy || !$reportSections.length}>Export PowerPoint</button>
       <button class="primary small" onclick={() => exportReport("docx")} disabled={busy || !$reportSections.length}>Export Word</button>
       <button class="ghost small" onclick={exportMarkdown} disabled={!$reportSections.length}>Markdown</button>
@@ -443,7 +444,7 @@
       <button class="ghost small" onclick={printReport} disabled={!$reportSections.length}
         title="A white journal page; choose Save as PDF in the print dialog">Print / PDF</button>
       <button class="ghost small" onclick={saveToOutput} disabled={!$reportSections.length}>Save to Output</button>
-      <button class="ghost small" onclick={clearReport} disabled={!$reportSections.length}>Clear</button>
+      <button class="ghost small" onclick={clearReport} disabled={!$reportSections.length}>{$tt("Clear")}</button>
     </div>
   </header>
 
@@ -514,7 +515,7 @@
                 <select bind:value={missingKind}>
                   <option value="ifany">If any</option>
                   <option value="always">Always</option>
-                  <option value="no">None</option>
+                  <option value="no">{$tt("None")}</option>
                 </select>
               </label>
             </div>
@@ -567,7 +568,7 @@
               </label>
             </div>
             <label class="field"><span>Group (optional)</span>
-              <select bind:value={groupVar}><option value="">None</option>
+              <select bind:value={groupVar}><option value="">{$tt("None")}</option>
                 {#each variables as v (v.name)}<option value={v.name}>{v.label || v.name}</option>{/each}
               </select>
             </label>
@@ -650,7 +651,7 @@
         <div class="dialog-wrap">
           <div class="dialog-head">
             <strong>Configure: {activeTest.name}</strong>
-            <button class="ghost small" onclick={() => (activeTest = null)}>Close</button>
+            <button class="ghost small" onclick={() => (activeTest = null)}>{$tt("Close")}</button>
           </div>
           <GenericDialog test={activeTest} datasetId={$activeDatasetId ?? ""} captureTarget="report" />
         </div>
@@ -662,7 +663,7 @@
           <p class="muted">
             Add tables from <strong>Curated</strong> (R tables), <strong>From analysis</strong>
             (any of the 179 tests), <strong>From output</strong>, or the
-            <strong>Add to report</strong> buttons on the Tabulation and Output pages.
+            <strong>{$tt("Add to report")}</strong> buttons on the Tabulation and Output pages.
           </p>
         </div>
       {:else}

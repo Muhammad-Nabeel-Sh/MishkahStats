@@ -25,7 +25,9 @@ from results import (
     success,
     error,
     num, ci,
+    step,
 )
+from scipy.stats import chi2
 
 # ── Shared display constants ──────────────────────────────────────────
 _PRIMARY = "#4C78A8"
@@ -152,7 +154,7 @@ def two_by_two_measures(
     nnt_direction = "treat" if rd > 0 else "harm" if rd < 0 else "—"
 
     # ── Statistical tests ──────────────────────────────────────────
-    chi2, p_chi2, _, _ = sps.chi2_contingency(np.array([[a, b], [c, d]]))
+    chi2, p_chi2, _, _ = sps.chi2_contingency(np.array([[a, b], [c, d]]), correction=False)
     fisher_or, fisher_p = sps.fisher_exact(np.array([[a, b], [c, d]]))
 
     # ── Figure: risk comparison ────────────────────────────────────
@@ -240,7 +242,27 @@ def two_by_two_measures(
         table("Effect Measures", measures_cols, measures_rows),
     ]
 
-    return result("epi:2x2", "2×2 Table Measures", blocks)
+    steps = [
+        step(1, "Risks in each group", r"R_1 = \frac{a}{a+b},\quad R_0 = \frac{c}{c+d}",
+             subresult=f"R₁ = {a}/{n_exp} = {risk_exp:.4f}; R₀ = {c}/{n_unexp} = {risk_unexp:.4f}"),
+        step(2, "Risk difference with a Wald CI",
+             r"RD = R_1 - R_0,\quad SE = \sqrt{\frac{R_1(1-R_1)}{a+b} + \frac{R_0(1-R_0)}{c+d}}",
+             subresult=f"RD = {rd:.4f}, SE = {rd_se:.4f}, CI {rd_lo:.4f} to {rd_hi:.4f}"),
+        step(3, "Relative risk, CI on the log scale",
+             r"RR = \frac{R_1}{R_0},\quad SE(\ln RR) = \sqrt{\frac1a - \frac1{a+b} + \frac1c - \frac1{c+d}},\quad "
+             r"e^{\ln RR \pm z\,SE}",
+             subresult=f"RR = {rr:.4f}, SE(ln RR) = {rr_se:.4f}, CI {rr_lo:.4f} to {rr_hi:.4f}"),
+        step(4, "Odds ratio, CI on the log scale (Woolf)",
+             r"OR = \frac{ad}{bc},\quad SE(\ln OR) = \sqrt{\frac1a + \frac1b + \frac1c + \frac1d}",
+             subresult=f"OR = {or_val:.4f}, SE(ln OR) = {or_se:.4f}, CI {or_lo:.4f} to {or_hi:.4f}"),
+        step(5, "Attributable measures",
+             r"AR\% = \frac{RD}{R_1},\quad PAF = \frac{p_e(RR-1)}{1 + p_e(RR-1)},\quad NNT = \frac{1}{|RD|}",
+             subresult=f"AR% = {ar_pct:.1f}%, p_e = {pe:.4f}, PAF = {paf:.4f}, NNT/NNH = {nnt:.1f}"),
+        step(6, "Tests of association",
+             r"\chi^2 = \sum \frac{(O - E)^2}{E} \text{ (Pearson, no continuity correction)}; \text{ Fisher's exact test}",
+             subresult=f"χ² = {chi2:.3f}, p = {p_chi2:.4g}; Fisher p = {fisher_p:.4g}"),
+    ]
+    return result("epi:2x2", "2×2 Table Measures", blocks, steps=steps)
 
 
 # =====================================================================
@@ -391,7 +413,21 @@ def diagnostic_accuracy(
         table("Prevalence-Adjusted Metrics", prev_cols, prev_rows),
     ]
 
-    return result("epi:diag", "Diagnostic Accuracy", blocks)
+    steps = [
+        step(1, "Sensitivity and specificity", r"Se = \frac{TP}{TP+FN},\quad Sp = \frac{TN}{TN+FP}",
+             subresult=f"Se = {tp}/{tp + fn} = {sens:.4f}; Sp = {tn}/{tn + fp} = {spec:.4f}"),
+        step(2, "Predictive values in this sample", r"PPV = \frac{TP}{TP+FP},\quad NPV = \frac{TN}{TN+FN}",
+             subresult=f"PPV = {ppv:.4f}; NPV = {npv:.4f}"),
+        step(3, "Likelihood ratios and the diagnostic odds ratio",
+             r"LR^+ = \frac{Se}{1-Sp},\quad LR^- = \frac{1-Se}{Sp},\quad DOR = \frac{LR^+}{LR^-}",
+             subresult=f"LR+ = {lr_plus:.3f}; LR− = {lr_minus:.3f}; DOR = {dor:.3f}"),
+        step(4, "Predictive values at the chosen prevalence (Bayes' theorem)",
+             r"PPV = \frac{Se\,\pi}{Se\,\pi + (1-Sp)(1-\pi)},\quad NPV = \frac{Sp(1-\pi)}{(1-Se)\pi + Sp(1-\pi)}",
+             subresult=f"π = {prev_adj:.4f}: PPV = {ppv_adj:.4f}, NPV = {npv_adj:.4f}"),
+        step(5, "Summary indices", r"J = Se + Sp - 1,\quad \text{accuracy} = \frac{TP+TN}{n}",
+             subresult=f"Youden J = {youden:.4f}; accuracy = {acc:.4f}; F1 = {f1:.4f}"),
+    ]
+    return result("epi:diag", "Diagnostic Accuracy", blocks, steps=steps)
 
 
 def prevalence_adjusted(
@@ -596,22 +632,27 @@ def stratified_analysis(
     else:
         confounding = "Minimal — crude OR and adjusted (MH) OR are similar"
 
-    # ── Breslow-Day test for homogeneity ───────────────────────────
-    # H0: all stratum-specific ORs are equal
-    bd_stat = 0.0
-    for s in stratum_data:
-        if not np.isfinite(s["or"]) or s["or"] <= 0:
-            continue
-        n1 = s["a"] + s["b"]  # exposed
-        n0 = s["c"] + s["d"]  # unexposed
-        m1 = n1 * (s["a"] + s["c"]) / (s["a"] + s["b"] + s["c"] + s["d"]) if s["n"] > 0 else 0
-        # Simplified Breslow-Day approximation
-        e_a = n1 * (s["a"] + s["c"]) / s["n"] if s["n"] > 0 else 0
-        var_a = n1 * (s["c"] + s["d"]) * (s["a"] + s["c"]) * (s["b"] + s["d"]) / (s["n"] ** 2 * (s["n"] - 1)) if s["n"] > 1 else 0
-        if var_a > 0:
-            bd_stat += (s["a"] - e_a) ** 2 / var_a
-    bd_df = len(stratum_data) - 1
-    bd_p = 1 - sps.chi2.cdf(bd_stat, bd_df) if bd_df > 0 else 1.0
+    # ── Breslow-Day homogeneity, CMH test and the MH odds ratio's CI ─────
+    # H0 (Breslow-Day): every stratum has the same OR. Each stratum's expected
+    # count under the common MH odds ratio solves a quadratic; statsmodels'
+    # StratifiedTable implements Breslow & Day (1980) and the Robins-Breslow-
+    # Greenland variance for the pooled OR.
+    from statsmodels.stats.contingency_tables import StratifiedTable
+
+    usable = [st_ for st_ in stratum_data if st_["n"] > 0]
+    st_tab = StratifiedTable([np.array([[st_["a"], st_["b"]], [st_["c"], st_["d"]]], dtype=float) for st_ in usable])
+    bd_df = len(usable) - 1
+    try:
+        bd = st_tab.test_equal_odds(adjust=False)
+        bd_stat, bd_p = float(bd.statistic), float(bd.pvalue)
+    except Exception:  # pragma: no cover - degenerate strata
+        bd_stat, bd_p = float("nan"), float("nan")
+    try:
+        mh_lo, mh_hi = (float(x) for x in st_tab.oddsratio_pooled_confint(alpha=alpha))
+    except Exception:  # pragma: no cover
+        mh_lo, mh_hi = float("nan"), float("nan")
+    cmh = st_tab.test_null_odds(correction=False)
+    cmh_stat, cmh_p = float(cmh.statistic), float(cmh.pvalue)
 
     # ── Figure: forest plot of stratum-specific ORs ────────────────
     y_labels = [f"Stratum {s['stratum']}" for s in stratum_data] + ["MH Pooled"]
@@ -678,12 +719,16 @@ def stratified_analysis(
     summary_rows = [
         ["Crude OR (unadjusted)", _fmt(crude_or, 3)],
         ["MH Pooled OR (adjusted)", _fmt(mh_or, 3)],
+        [f"{100 * (1 - alpha):g}% CI (Robins–Breslow–Greenland)", f"[{_fmt(mh_lo, 3)}, {_fmt(mh_hi, 3)}]"],
+        ["Cochran–Mantel–Haenszel χ² (H₀: OR = 1)", num(cmh_stat, ".3f")],
+        ["CMH p", format_p_value(cmh_p)],
         ["MH Pooled RR", _fmt(mh_rr, 3)],
         ["% Difference (crude vs adjusted)", f"{pct_diff:.1f}%"],
         ["Confounding Assessment", confounding],
         ["Breslow-Day χ²", num(bd_stat, ".3f")],
         ["Breslow-Day p", format_p_value(bd_p)],
-        ["Homogeneity", "Strata are homogeneous (p ≥ 0.05)" if bd_p >= 0.05 else "Strata are heterogeneous (p < 0.05) — use random effects"],
+        ["Homogeneity", "No evidence the stratum ORs differ (p ≥ 0.05)" if not bd_p < 0.05
+         else "The stratum ORs differ (p < 0.05): report them separately (effect modification)"],
         ["N strata", str(len(stratum_data))],
     ]
 
@@ -699,7 +744,25 @@ def stratified_analysis(
         table("Summary", summary_cols, summary_rows),
     ]
 
-    return result("epi:stratified", "Stratified Analysis & Confounding Assessment", blocks)
+    steps = [
+        step(1, "Odds ratio in each stratum", r"OR_k = \frac{a_k d_k}{b_k c_k}",
+             subresult=", ".join(f"stratum {st_['stratum']}: {_fmt(st_['or'], 3)}" for st_ in stratum_data)),
+        step(2, "Crude odds ratio (strata collapsed)", r"OR_{crude} = \frac{\sum a \sum d}{\sum b \sum c}",
+             subresult=f"{_fmt(crude_or, 4)}"),
+        step(3, "Mantel–Haenszel pooled odds ratio", r"OR_{MH} = \frac{\sum_k a_k d_k / n_k}{\sum_k b_k c_k / n_k}",
+             subresult=f"{num_mh:.4f} / {den_mh:.4f} = {_fmt(mh_or, 4)}; CI {_fmt(mh_lo, 3)} to {_fmt(mh_hi, 3)} "
+                       "(Robins–Breslow–Greenland variance)"),
+        step(4, "Confounding", r"\Delta = \frac{|OR_{crude} - OR_{MH}|}{OR_{MH}}",
+             subresult=f"{pct_diff:.1f}%: {confounding}"),
+        step(5, "Cochran–Mantel–Haenszel test of OR = 1",
+             r"\chi^2_{CMH} = \frac{\left(\sum_k (a_k - E[a_k])\right)^2}{\sum_k \operatorname{Var}(a_k)}",
+             subresult=f"χ² = {cmh_stat:.3f}, p = {format_p_value(cmh_p)}"),
+        step(6, "Breslow–Day test that the stratum ORs are equal",
+             r"\chi^2_{BD} = \sum_k \frac{(a_k - \tilde a_k)^2}{\operatorname{Var}(\tilde a_k)},\ "
+             r"\tilde a_k \text{ expected under } OR_{MH}",
+             subresult=f"χ²({bd_df}) = {bd_stat:.3f}, p = {format_p_value(bd_p)}"),
+    ]
+    return result("epi:stratified", "Stratified Analysis & Confounding Assessment", blocks, steps=steps)
 
 
 # =====================================================================
@@ -861,7 +924,12 @@ def e_value(
         table("E-value Analysis", meas_cols, meas_rows),
     ]
 
-    return result("epi:evalue", "E-value for Unmeasured Confounding", blocks)
+    steps = [
+        step(1, "Put the estimate on the risk-ratio scale above 1", r"RR^* = RR \text{ if } RR \ge 1,\ \text{else } 1/RR",
+             subresult=f"RR* = {rr:.4f}"),
+        step(2, "E-value (VanderWeele & Ding 2017)", r"E = RR^* + \sqrt{RR^*(RR^* - 1)}", subresult=f"E = {e_val:.4f}"),
+    ]
+    return result("epi:evalue", "E-value for Unmeasured Confounding", blocks, steps=steps)
 
 
 # =====================================================================
@@ -972,7 +1040,15 @@ def sample_size_cohort(
         table("Sample Size Parameters", params_cols, params_rows),
     ]
 
-    return result("epi:ss_cohort", "Sample Size — Cohort Study", blocks)
+    steps = [
+        step(1, "Risks to detect", r"R_1 = RR \times R_0", subresult=f"R₀ = {risk_unexposed:.4f}, R₁ = {risk_exposed:.4f}"),
+        step(2, "Pooled risk", r"\bar p = \frac{R_1 + k R_0}{1 + k}", subresult=f"p̄ = {p_bar:.4f} (k = {ratio:g})"),
+        step(3, "Sample size (Fleiss)",
+             r"n = \frac{\left(z_{1-\alpha/2}\sqrt{\bar p(1-\bar p)(1 + 1/k)} + z_{1-\beta}\sqrt{R_1(1-R_1) + R_0(1-R_0)/k}\right)^2}{(R_1 - R_0)^2}",
+             subresult=f"z_α = {z_alpha:.3f}, z_β = {z_beta:.3f}; n = {numer:.2f}/{denom:.5f} → {n_per_group}"),
+        step(4, "Total", subresult=f"{n_exposed} exposed + {n_unexposed} unexposed = {n_total}"),
+    ]
+    return result("epi:ss_cohort", "Sample Size — Cohort Study", blocks, steps=steps)
 
 
 def sample_size_case_control(
@@ -1050,7 +1126,16 @@ def sample_size_case_control(
         table("Sample Size Parameters", params_cols, params_rows),
     ]
 
-    return result("epi:ss_cc", "Sample Size — Case-Control Study", blocks)
+    steps = [
+        step(1, "Exposure among cases implied by the OR", r"p_1 = \frac{OR\,p_0}{1 + p_0(OR - 1)}",
+             subresult=f"p₀ = {p0:.4f}, p₁ = {p1:.4f}"),
+        step(2, "Pooled exposure", r"\bar p = \frac{p_1 + k p_0}{1 + k}", subresult=f"p̄ = {p_bar:.4f} (k = {ratio:g})"),
+        step(3, "Number of cases",
+             r"n = \frac{\left(z_{1-\alpha/2}\sqrt{\bar p(1-\bar p)(1 + 1/k)} + z_{1-\beta}\sqrt{p_1(1-p_1) + p_0(1-p_0)/k}\right)^2}{(p_1 - p_0)^2}",
+             subresult=f"n = {numer:.2f}/{denom:.5f} → {n_cases}"),
+        step(4, "Total", subresult=f"{n_cases} cases + {n_controls} controls = {n_total}"),
+    ]
+    return result("epi:ss_cc", "Sample Size — Case-Control Study", blocks, steps=steps)
 
 
 def sample_size_prevalence(
@@ -1107,7 +1192,13 @@ def sample_size_prevalence(
         table("Sample Size Parameters", params_cols, params_rows),
     ]
 
-    return result("epi:ss_prev", "Sample Size — Prevalence Survey", blocks)
+    steps = [
+        step(1, "Simple random sample", r"n = \frac{z_{1-\alpha/2}^2\,P(1-P)}{d^2}",
+             subresult=f"z = {z:.3f}: n = {n_srs:.2f}"),
+        step(2, "Design effect", r"n_{\text{design}} = \lceil n \times \text{DEFF} \rceil",
+             subresult=f"{n_srs:.2f} × {design_effect:g} → {n_deff}"),
+    ]
+    return result("epi:ss_prev", "Sample Size — Prevalence Survey", blocks, steps=steps)
 
 
 # =====================================================================
@@ -1181,7 +1272,17 @@ def cumulative_incidence(
             f"({rate*1000:.2f} per 1,000 person-units)"
         ))
 
-    return result("epi:cum_inc", "Cumulative Incidence", blocks)
+    steps = [
+        step(1, "Cumulative incidence (risk)", r"CI = \frac{\text{new cases}}{\text{population at risk}}",
+             subresult=f"{cases}/{pop} = {risk:.5f}"),
+        step(2, "Wald interval", r"SE = \sqrt{\frac{CI(1-CI)}{n}},\quad CI \pm z\,SE",
+             subresult=f"SE = {risk_se:.5f}; {risk_lo:.5f} to {risk_hi:.5f}"),
+        step(3, "Wilson score interval (better for small counts)",
+             r"\frac{x + z^2/2}{n + z^2} \pm \frac{z}{n + z^2}\sqrt{\frac{x(n-x)}{n} + \frac{z^2}{4}}",
+             subresult=f"{wilson_lo:.5f} to {wilson_hi:.5f}"),
+        step(4, "Average rate over the follow-up", r"\text{rate} = \frac{CI}{t}", subresult=f"{rate:.6g} per unit time"),
+    ]
+    return result("epi:cum_inc", "Cumulative Incidence", blocks, steps=steps)
 
 
 def incidence_rate(
@@ -1248,7 +1349,16 @@ def incidence_rate(
         ]),
     ]
 
-    return result("epi:inc_rate", "Incidence Rate (Incidence Density)", blocks)
+    steps = [
+        step(1, "Incidence rate", r"IR = \frac{\text{cases}}{\text{person-time}}",
+             subresult=f"{cases}/{pt:g} = {rate:.6g} = {rate * mult:.3f} per {mult:,.0f}"),
+        step(2, "Normal-approximation interval", r"SE = \frac{\sqrt{\text{cases}}}{PT},\quad IR \pm z\,SE",
+             subresult=f"{rate_lo * mult:.3f} to {rate_hi * mult:.3f} per {mult:,.0f}"),
+        step(3, "Exact Poisson interval",
+             r"\left[\frac{\chi^2_{\alpha/2}(2x)}{2\,PT},\ \frac{\chi^2_{1-\alpha/2}(2x+2)}{2\,PT}\right]",
+             subresult=f"{lo_pois * mult:.3f} to {hi_pois * mult:.3f} per {mult:,.0f}"),
+    ]
+    return result("epi:inc_rate", "Incidence Rate (Incidence Density)", blocks, steps=steps)
 
 
 def nnh(
@@ -1293,7 +1403,13 @@ def nnh(
         ]),
     ]
 
-    return result("epi:nnh", "Number Needed to Harm (NNH)", blocks)
+    steps = [
+        step(1, "Absolute risk difference", r"ARD = R_{exposed} - R_{unexposed}",
+             subresult=f"{re:.4f} − {ru:.4f} = {arr:.4f}"),
+        step(2, "Number needed", r"NNH = NNT = \frac{1}{|ARD|}",
+             subresult=f"1/{abs(arr):.4f} = {nnn:.2f} (round up)"),
+    ]
+    return result("epi:nnh", "Number Needed to Harm (NNH)", blocks, steps=steps)
 
 
 # =====================================================================
@@ -1364,91 +1480,113 @@ def smr_sir(
         ]),
     ]
 
-    return result("epi:smr", "Standardized Mortality/Morbidity Ratio (SMR/SIR)", blocks)
+    steps = [
+        step(1, "Standardized ratio", r"SMR = \frac{O}{E}", subresult=f"{observed}/{expected:g} = {smr:.4f}"),
+        step(2, "Exact Poisson interval",
+             r"\left[\frac{\chi^2_{\alpha/2}(2O)}{2E},\ \frac{\chi^2_{1-\alpha/2}(2O+2)}{2E}\right]",
+             subresult=f"{smr_lo:.4f} to {smr_hi:.4f}"),
+        step(3, "Normal approximation", r"SE(SMR) = \frac{SMR}{\sqrt{O}}",
+             subresult=f"SE = {smr_se:.4f}; {smr_norm_lo:.4f} to {smr_norm_hi:.4f}"),
+        step(4, "Exact Poisson test of O against E",
+             r"p = 2\min\{P(X \ge O),\ P(X \le O)\},\ X \sim \text{Poisson}(E)", subresult=f"p = {p_val_two:.4g}"),
+    ]
+    return result("epi:smr", "Standardized Mortality/Morbidity Ratio (SMR/SIR)", blocks, steps=steps)
 
 
 def directly_standardized_rate(
     observed_counts: list[int],
-    standard_rates: list[float],
-    standard_pop: list[int],
+    study_pop: list[float] | None = None,
+    standard_pop: list[int] | None = None,
     multiplier: float = 100000,
+    alpha: float = 0.05,
+    standard_rates: list[float] | None = None,
 ) -> dict[str, Any]:
     """
-    Directly Standardized Rate.
+    Directly standardized rate: the study population's stratum-specific rates
+    applied to a standard population's structure,
+
+        DSR = sum_i w_i r_i,  r_i = O_i / N_i,  w_i = P_i / sum P,
+
+    with the gamma confidence interval of Fay & Feuer (1997), which stays valid
+    for small counts.
 
     Parameters
     ----------
-    observed_counts : observed cases in each stratum of study population
-    standard_rates : rates in each stratum of the standard population
-    standard_pop : standard population counts per stratum
+    observed_counts : cases O_i in each stratum of the study population
+    study_pop : person-years or people N_i in each stratum of the study population
+    standard_pop : standard population P_i per stratum (e.g. WHO or census)
     multiplier : for display (100,000 = per 100k)
-
-    Returns
-    -------
-    Result dict with DSR, expected events, and stratum-specific contributions.
+    standard_rates : not used for direct standardization (indirect
+        standardization takes reference rates); kept so old requests get a
+        clear message.
     """
-    observed_counts = [int(x) for x in observed_counts]
-    standard_rates = [float(x) for x in standard_rates]
-    standard_pop = [int(x) for x in standard_pop]
+    title = "Directly Standardized Rate"
+    if not study_pop:
+        return result("epi:dsr", title, [error(
+            "Direct standardization needs each stratum's study population (people or person-years), so that "
+            "the study's own rates O_i/N_i can be applied to the standard population. Reference rates belong "
+            "to indirect standardization (the SMR).")])
+    O = [int(x) for x in observed_counts]
+    N = [float(x) for x in study_pop]
+    P = [float(x) for x in (standard_pop or [])]
     mult = float(multiplier)
-
-    n_strata = len(observed_counts)
-    if not (len(standard_rates) == n_strata and len(standard_pop) == n_strata):
-        return result("epi:dsr", "Directly Standardized Rate",
-                      [error("All input lists must have the same length.")])
-
-    total_std_pop = sum(standard_pop)
-    if total_std_pop == 0:
-        return result("epi:dsr", "Directly Standardized Rate", [error("Standard population is zero.")])
-
-    # Expected events if study population had standard rates
-    expected = [standard_rates[i] * standard_pop[i] for i in range(n_strata)]
-    total_expected = sum(expected)
-
-    # DSR = sum(observed) / total standard pop
-    total_observed = sum(observed_counts)
-    dsr = total_observed / total_std_pop if total_std_pop > 0 else 0
-
-    # Contributions per stratum
-    contrib = [(standard_rates[i] * standard_pop[i] / total_std_pop) for i in range(n_strata)]
-
-    # Figure
-    strata_labels = [f"Stratum {i+1}" for i in range(n_strata)]
+    k = len(O)
+    if not (len(N) == k and len(P) == k) or k == 0:
+        return result("epi:dsr", title, [error("Observed counts, study population and standard population "
+                                               "need one value per stratum each.")])
+    if any(n <= 0 for n in N) or sum(P) <= 0:
+        return result("epi:dsr", title, [error("Study populations must be positive and the standard "
+                                               "population must not be zero.")])
+    total_std = sum(P)
+    w = [P[i] / total_std for i in range(k)]
+    r = [O[i] / N[i] for i in range(k)]
+    dsr = sum(w[i] * r[i] for i in range(k))
+    crude = sum(O) / sum(N)
+    # Fay & Feuer gamma interval: y = DSR, v = sum (w_i / N_i)^2 O_i, wm = max w_i / N_i.
+    v = sum((w[i] / N[i]) ** 2 * O[i] for i in range(k))
+    wm = max(w[i] / N[i] for i in range(k))
+    if dsr > 0 and v > 0:
+        lo = v / (2 * dsr) * chi2.ppf(alpha / 2, 2 * dsr ** 2 / v)
+    else:
+        lo = 0.0
+    hi = (v + wm ** 2) / (2 * (dsr + wm)) * chi2.ppf(1 - alpha / 2, 2 * (dsr + wm) ** 2 / (v + wm ** 2))
+    labels = [f"Stratum {i + 1}" for i in range(k)]
     fig = go.Figure()
-    fig.add_trace(go.Bar(
-        name="Standard Rate Contribution",
-        x=strata_labels, y=[c * mult for c in contrib],
-        marker_color=_PRIMARY,
-    ))
-    _dark(fig, height=280, title="DSR Contribution by Stratum")
-
-    strata_cols = [
-        {"name": "Stratum", "type": "number", "format": "d"},
-        {"name": "Observed", "type": "number", "format": "d"},
-        {"name": "Std Rate", "type": "text"},
-        {"name": "Std Pop", "type": "number", "format": "d"},
-        {"name": "Expected", "type": "text"},
-        {"name": "Contribution", "type": "text"},
-    ]
-    strata_rows = []
-    for i in range(n_strata):
-        strata_rows.append([
-            i + 1, observed_counts[i],
-            num(standard_rates[i], ".6f"), standard_pop[i],
-            num(expected[i], ".2f"), num(contrib[i] * mult, ".4f"),
-        ])
-
+    fig.add_trace(go.Bar(name="Study rate", x=labels, y=[x * mult for x in r], marker_color=_PRIMARY))
+    fig.add_trace(go.Bar(name="Weighted contribution", x=labels, y=[w[i] * r[i] * mult for i in range(k)],
+                         marker_color=_ORANGE))
+    _dark(fig, height=280, title="Stratum rates and their contributions to the DSR")
+    rows = [[i + 1, O[i], num(N[i], ".0f"), num(r[i] * mult, ".3f"), num(P[i], ".0f"), num(w[i], ".4f"),
+             num(w[i] * r[i] * mult, ".3f")] for i in range(k)]
+    level = f"{100 * (1 - alpha):g}%"
     blocks = [
-        info(
-            f"**Directly Standardized Rate = {dsr * mult:.2f}** per {mult:,.0f}\n\n"
-            f"Total observed: {total_observed}, Total expected: {total_expected:.1f}\n"
-            f"Standard population: {total_std_pop:,}"
-        ),
-        figure("DSR Contribution by Stratum", fig),
-        table("Stratum Details", strata_cols, strata_rows),
+        info(f"**Directly standardized rate = {dsr * mult:.2f} per {mult:,.0f}** "
+             f"({level} CI {lo * mult:.2f} to {hi * mult:.2f}, Fay–Feuer gamma method). "
+             f"Crude rate {crude * mult:.2f} per {mult:,.0f}."),
+        figure("Stratum contributions", fig),
+        table("Stratum Details", [
+            {"name": "Stratum", "type": "number", "format": "d"}, {"name": "Observed O", "type": "number", "format": "d"},
+            {"name": "Study population N", "type": "text"}, {"name": f"Rate per {mult:,.0f}", "type": "text"},
+            {"name": "Standard population P", "type": "text"}, {"name": "Weight w = P/ΣP", "type": "text"},
+            {"name": f"w × rate per {mult:,.0f}", "type": "text"}], rows,
+            footnote="The DSR is the rate the study population would have with the standard population's age "
+                     "(or other) structure; compare DSRs only when they use the same standard."),
     ]
-
-    return result("epi:dsr", "Directly Standardized Rate", blocks)
+    steps = [
+        step(1, "Stratum-specific rates in the study population", r"r_i = \frac{O_i}{N_i}",
+             subresult=", ".join(f"r_{i + 1} = {O[i]}/{N[i]:g} = {r[i]:.6g}" for i in range(k))),
+        step(2, "Standard-population weights", r"w_i = \frac{P_i}{\sum_j P_j}",
+             subresult=", ".join(f"w_{i + 1} = {w[i]:.4f}" for i in range(k))),
+        step(3, "Weighted average of the rates", r"\text{DSR} = \sum_i w_i\, r_i",
+             subresult=f"{dsr:.6g} = {dsr * mult:.3f} per {mult:,.0f}"),
+        step(4, "Variance of the DSR (Poisson counts)", r"v = \sum_i \left(\frac{w_i}{N_i}\right)^2 O_i",
+             subresult=f"v = {v:.4g}"),
+        step(5, "Gamma confidence limits (Fay & Feuer 1997)",
+             r"L = \frac{v}{2\,\text{DSR}}\,\chi^2_{\alpha/2}\!\left(\frac{2\,\text{DSR}^2}{v}\right),\quad "
+             r"U = \frac{v + w_M^2}{2(\text{DSR} + w_M)}\,\chi^2_{1-\alpha/2}\!\left(\frac{2(\text{DSR} + w_M)^2}{v + w_M^2}\right)",
+             subresult=f"w_M = max w_i/N_i = {wm:.4g}; {level} CI {lo * mult:.3f} to {hi * mult:.3f} per {mult:,.0f}"),
+    ]
+    return result("epi:dsr", "Directly Standardized Rate", blocks, steps=steps)
 
 
 def indirectly_standardized_rate(
@@ -1523,7 +1661,15 @@ def indirectly_standardized_rate(
         ]),
     ]
 
-    return result("epi:isr", "Indirectly Standardized Rate (SMR-based)", blocks)
+    steps = [
+        step(1, "Expected cases from the reference rates", r"E = \sum_i \lambda_i^{ref} N_i",
+             subresult=f"E = {total_expected:.3f}"),
+        step(2, "Standardized ratio", r"SMR = \frac{\sum O_i}{E}", subresult=f"{total_observed}/{total_expected:.3f} = {smr:.4f}"),
+        step(3, "Exact Poisson interval",
+             r"\left[\frac{\chi^2_{0.025}(2O)}{2E},\ \frac{\chi^2_{0.975}(2O+2)}{2E}\right]",
+             subresult=f"{smr_lo:.4f} to {smr_hi:.4f}"),
+    ]
+    return result("epi:isr", "Indirectly Standardized Rate (SMR-based)", blocks, steps=steps)
 
 
 # =====================================================================
@@ -1608,7 +1754,16 @@ def rate_ratio(
         ]),
     ]
 
-    return result("epi:irr", "Rate Ratio (Incidence Rate Ratio)", blocks)
+    steps = [
+        step(1, "Rates in each group", r"\lambda_1 = \frac{x_1}{PT_1},\quad \lambda_0 = \frac{x_0}{PT_0}",
+             subresult=f"λ₁ = {cases_e}/{pt_e:g} = {rate_e:.6g}; λ₀ = {cases_u}/{pt_u:g} = {rate_u:.6g}"),
+        step(2, "Rate ratio, CI on the log scale", r"IRR = \frac{\lambda_1}{\lambda_0},\quad SE(\ln IRR) = \sqrt{\frac1{x_1} + \frac1{x_0}}",
+             subresult=f"IRR = {irr:.4f}, SE = {irr_se:.4f}, CI {irr_lo:.4f} to {irr_hi:.4f}"),
+        step(3, "Wald test", r"z = \frac{\ln IRR}{SE(\ln IRR)}", subresult=f"z = {z_stat:.3f}, p = {p_val:.4g}"),
+        step(4, "Rate difference", r"RD = \lambda_1 - \lambda_0,\quad SE = \sqrt{\frac{\lambda_1}{PT_1} + \frac{\lambda_0}{PT_0}}",
+             subresult=f"RD = {rd:.6g}, CI {rd_lo:.6g} to {rd_hi:.6g}"),
+    ]
+    return result("epi:irr", "Rate Ratio (Incidence Rate Ratio)", blocks, steps=steps)
 
 
 def rate_difference(
@@ -1668,7 +1823,14 @@ def rate_difference(
         ]),
     ]
 
-    return result("epi:rd", "Rate Difference (Attributable Rate)", blocks)
+    steps = [
+        step(1, "Rates in each group", r"\lambda_1 = \frac{x_1}{PT_1},\quad \lambda_0 = \frac{x_0}{PT_0}",
+             subresult=f"λ₁ = {rate_e:.6g}; λ₀ = {rate_u:.6g}"),
+        step(2, "Rate difference with a Wald CI", r"RD = \lambda_1 - \lambda_0,\quad SE = \sqrt{\frac{x_1}{PT_1^2} + \frac{x_0}{PT_0^2}}",
+             subresult=f"RD = {rd * mult:.4f} per {mult:,.0f}, CI {rd_lo * mult:.4f} to {rd_hi * mult:.4f}"),
+        step(3, "Number needed to harm (per unit person-time)", r"NNH = \frac{1}{|RD|}", subresult=f"{nnh_val:.1f}"),
+    ]
+    return result("epi:rd", "Rate Difference (Attributable Rate)", blocks, steps=steps)
 
 
 # =====================================================================
@@ -1738,7 +1900,15 @@ def prevalence_measures(
         ]),
     ]
 
-    return result("epi:prev", "Prevalence Measures", blocks)
+    steps = [
+        step(1, "Prevalence", r"P = \frac{\text{cases}}{N}", subresult=f"{cases}/{pop} = {prev:.5f}"),
+        step(2, "Wald interval", r"SE = \sqrt{\frac{P(1-P)}{N}}", subresult=f"SE = {prev_se:.5f}; {prev_lo:.5f} to {prev_hi:.5f}"),
+        step(3, "Wilson score interval", r"\frac{x + z^2/2}{N + z^2} \pm \frac{z}{N + z^2}\sqrt{\frac{x(N-x)}{N} + \frac{z^2}{4}}",
+             subresult=f"centre {center_w / pop:.5f}" if pop else ""),
+        step(4, "Prevalence odds", r"\text{odds} = \frac{x}{N-x},\quad SE(\ln \text{odds}) = \sqrt{\frac1x + \frac1{N-x}}",
+             subresult=f"odds = {prev_odds:.5f}"),
+    ]
+    return result("epi:prev", "Prevalence Measures", blocks, steps=steps)
 
 
 def prevalence_odds_ratio(
@@ -1809,7 +1979,16 @@ def prevalence_odds_ratio(
         ]),
     ]
 
-    return result("epi:por", "Prevalence Odds Ratio", blocks)
+    steps = [
+        step(1, "Prevalence in each group", r"P_1 = \frac{a}{a+b},\quad P_0 = \frac{c}{c+d}",
+             subresult=f"P₁ = {prev_exp:.4f}; P₀ = {prev_unexp:.4f}; PR = {pr:.4f}"),
+        step(2, "Prevalence odds ratio, CI on the log scale",
+             r"POR = \frac{ad}{bc},\quad SE(\ln POR) = \sqrt{\frac1a + \frac1b + \frac1c + \frac1d}",
+             subresult=f"POR = {por:.4f}, SE = {por_se:.4f}, CI {por_lo:.4f} to {por_hi:.4f}"),
+        step(3, "Chi-square test (with Yates' continuity correction)", r"\chi^2 = \sum \frac{(|O - E| - 0.5)^2}{E}",
+             subresult=f"χ² = {chi2:.3f}, p = {p_val:.4g}"),
+    ]
+    return result("epi:por", "Prevalence Odds Ratio", blocks, steps=steps)
 
 
 def prevalence_ratio(
@@ -1843,7 +2022,7 @@ def prevalence_ratio(
     # Log-scale CI using delta method
     if a > 0 and c > 0:
         pr_se = math.sqrt(1/a - 1/n1 + 1/c - 1/n0)
-        pr_lo, pr_hi = _ci_log_scale(pr, pr_se, alpha)
+        pr_lo, pr_hi = _ci_log_scale(pr, pr_se, sps.norm.ppf(1 - alpha / 2))
     else:
         pr_se = float("nan")
         pr_lo, pr_hi = float("nan"), float("nan")
@@ -1852,8 +2031,9 @@ def prevalence_ratio(
     if a > 0 and c > 0 and prev_unexp > 0:
         log_pr = math.log(pr)
         log_pr_se = math.sqrt((n1 - a)/(a * n1) + (n0 - c)/(c * n0))
-        pr_log_lo = math.exp(log_pr - 1.96 * log_pr_se)
-        pr_log_hi = math.exp(log_pr + 1.96 * log_pr_se)
+        z_pr = sps.norm.ppf(1 - alpha / 2)
+        pr_log_lo = math.exp(log_pr - z_pr * log_pr_se)
+        pr_log_hi = math.exp(log_pr + z_pr * log_pr_se)
     else:
         pr_log_lo, pr_log_hi = float("nan"), float("nan")
 
@@ -1884,7 +2064,15 @@ def prevalence_ratio(
         ]),
     ]
 
-    return result("epi:pr", "Prevalence Ratio", blocks)
+    steps = [
+        step(1, "Prevalence in each group", r"P_1 = \frac{a}{n_1},\quad P_0 = \frac{c}{n_0}",
+             subresult=f"P₁ = {a}/{n1} = {prev_exp:.4f}; P₀ = {c}/{n0} = {prev_unexp:.4f}"),
+        step(2, "Prevalence ratio", r"PR = \frac{P_1}{P_0}", subresult=f"{pr:.4f}"),
+        step(3, "CI on the log scale (delta method)",
+             r"SE(\ln PR) = \sqrt{\frac1a - \frac1{n_1} + \frac1c - \frac1{n_0}},\quad e^{\ln PR \pm z\,SE}",
+             subresult=f"SE = {pr_se:.4f}; CI {pr_lo:.4f} to {pr_hi:.4f}"),
+    ]
+    return result("epi:pr", "Prevalence Ratio", blocks, steps=steps)
 
 
 # =====================================================================
@@ -1958,7 +2146,15 @@ def attributable_fractions(
         ]),
     ]
 
-    return result("epi:af", "Attributable Fractions", blocks)
+    steps = [
+        step(1, "Risks", r"R_1 = \frac{a}{a+b},\ R_0 = \frac{c}{c+d},\ R_T = \frac{a+c}{n}",
+             subresult=f"R₁ = {risk_e:.4f}; R₀ = {risk_u:.4f}; R_T = {risk_t:.4f}; RR = {rr:.4f}"),
+        step(2, "Attributable fraction among the exposed", r"AF_e = \frac{R_1 - R_0}{R_1} = \frac{RR - 1}{RR}",
+             subresult=f"{af_e:.4f} (from the OR: 1 − 1/OR = {af_e_or:.4f})"),
+        step(3, "Population attributable fraction", r"PAF = \frac{R_T - R_0}{R_T}",
+             subresult=f"{af_p_alt:.4f} (p_e × AF_e = {pe:.4f} × {af_e:.4f} = {af_p:.4f})"),
+    ]
+    return result("epi:af", "Attributable Fractions", blocks, steps=steps)
 
 
 # =====================================================================
@@ -2021,7 +2217,14 @@ def impact_fraction(
         ]),
     ]
 
-    return result("epi:impact", "Impact Fraction", blocks)
+    steps = [
+        step(1, "Risk in the population", r"R_{pop} = p_e R_1 + (1-p_e) R_0", subresult=f"{risk_pop:.5f}"),
+        step(2, "Cases expected if nobody were exposed", r"E = \text{cases}\times\frac{R_0}{R_{pop}}",
+             subresult=f"{expected_cases:.2f}"),
+        step(3, "Preventable cases and the impact fraction", r"IF = \frac{\text{cases} - E}{\text{cases}}",
+             subresult=f"{preventable:.2f} preventable; IF = {impact:.4f}"),
+    ]
+    return result("epi:impact", "Impact Fraction", blocks, steps=steps)
 
 
 def multi_way_sensitivity(

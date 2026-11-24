@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tt } from "../i18n";
   import { onMount } from "svelte";
   import type { Block, FigureBlock as FigureBlockType, ImageBlock, TableBlock } from "../types";
   import { numberStyle } from "../stores";
@@ -444,7 +445,7 @@
 <div class="meta">
   <header class="head">
     <div>
-      <h2>Meta-Analysis</h2>
+      <h2>{$tt("Meta-Analysis")}</h2>
       <p class="muted">
         R-backed evidence synthesis powered by <code>metafor</code>. Enter
         study-level data, choose a model, and export a reproducible R script.
@@ -594,8 +595,8 @@
           ></textarea>
           {#if importError}<p class="revman-err">{importError}</p>{/if}
           <div class="actions">
-            <button class="primary small" onclick={doImport}>Import</button>
-            <button class="ghost small" onclick={() => (importOpen = false)}>Cancel</button>
+            <button class="primary small" onclick={doImport}>{$tt("Import")}</button>
+            <button class="ghost small" onclick={() => (importOpen = false)}>{$tt("Cancel")}</button>
           </div>
         </div>
       {/if}
@@ -737,7 +738,7 @@
     <section class="results">
       <div class="results-head">
         <h3>Reproducible R script</h3>
-        <button class="ghost small" onclick={() => (showScript = false)}>Close</button>
+        <button class="ghost small" onclick={() => (showScript = false)}>{$tt("Close")}</button>
       </div>
       <pre class="script">{scriptText}</pre>
     </section>

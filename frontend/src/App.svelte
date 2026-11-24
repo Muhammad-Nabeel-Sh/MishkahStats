@@ -581,7 +581,7 @@
 
   .nav-btn:hover .nav-icon {
     color: #fff;
-    background: var(--accent);
+    background: var(--accent-strong);
     box-shadow: 0 0 16px var(--accent-glow);
     transform: translateX(2px);
   }
@@ -608,7 +608,7 @@
     bottom: 22%;
     width: 3px;
     border-radius: 3px;
-    background: var(--accent);
+    background: var(--accent-strong);
     box-shadow: 0 0 10px var(--accent-glow);
   }
 

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { tt } from "../i18n";
   import "@finos/perspective-viewer-datagrid";
   import "@finos/perspective-viewer/dist/css/themes.css";
   import { init_client } from "@finos/perspective-viewer";
@@ -795,7 +796,7 @@
 <div class="card">
   <div style="display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap">
     <div style="flex: 1; min-width: 220px">
-      <label for="ds-select">Dataset</label>
+      <label for="ds-select">{$tt("Dataset")}</label>
       <button
         id="ds-select"
         class="dataset-btn"
@@ -835,8 +836,8 @@
           {:else}
             <label>Delimiter
               <select bind:value={importOpts.delimiter}>
-                <option value="">Detect (comma)</option><option value="semicolon">Semicolon</option>
-                <option value="tab">Tab</option><option value="pipe">Pipe</option><option value="space">Spaces</option>
+                <option value="">{$tt("Detect (comma)")}</option><option value="semicolon">{$tt("Semicolon")}</option>
+                <option value="tab">{$tt("Tab")}</option><option value="pipe">{$tt("Pipe")}</option><option value="space">{$tt("Spaces")}</option>
               </select>
             </label>
             <label>Decimal mark
@@ -844,8 +845,8 @@
             </label>
             <label>Thousands separator
               <select bind:value={importOpts.thousands}>
-                <option value="">None</option><option value=",">Comma</option><option value=".">Point</option>
-                <option value=" ">Space</option>
+                <option value="">{$tt("None")}</option><option value=",">{$tt("Comma")}</option><option value=".">{$tt("Point")}</option>
+                <option value=" ">{$tt("Space")}</option>
               </select>
             </label>
             <label>Encoding
@@ -859,27 +860,27 @@
             </label>
           {/if}
           <div style="display: flex; gap: 8px">
-            <button onclick={() => pendingFile && runImport(pendingFile, importOpts)} disabled={importBusy}>Import</button>
-            <button class="secondary" onclick={() => { pendingFile = null; pendingKind = null; }}>Cancel</button>
+            <button onclick={() => pendingFile && runImport(pendingFile, importOpts)} disabled={importBusy}>{$tt("Import")}</button>
+            <button class="secondary" onclick={() => { pendingFile = null; pendingKind = null; }}>{$tt("Cancel")}</button>
           </div>
         </div>
       {/if}
     </div>
     <div>
-      <label id="actions-label">Dataset actions</label>
+      <label id="actions-label">{$tt("Dataset actions")}</label>
       <div style="display: flex; gap: 8px" aria-labelledby="actions-label">
         <button class="secondary" onclick={onReset} disabled={!$activeDatasetId}
-          >Reset to original</button
+          >{$tt("Reset to original")}</button
         >
         <button
           class="secondary danger"
           onclick={openDeleteConfirm}
-          disabled={!$activeDatasetId}>Delete</button
+          disabled={!$activeDatasetId}>{$tt("Delete")}</button
         >
       </div>
     </div>
     <div>
-      <label id="transforms-label">Transforms</label>
+      <label id="transforms-label">{$tt("Transforms")}</label>
       <button
         class="secondary"
         aria-labelledby="transforms-label"
@@ -893,8 +894,8 @@
   {#if $selectedRows && $selectedRows.datasetId === $activeDatasetId}
     <div class="brush-banner" role="status">
       <span>{$selectedRows.rows.length.toLocaleString()} rows selected in a graph.</span>
-      <button class="btn" onclick={useBrushSelection}>Use as Select Cases</button>
-      <button class="btn ghost" onclick={() => selectedRows.set(null)}>Clear</button>
+      <button class="btn" onclick={useBrushSelection}>{$tt("Use as Select Cases")}</button>
+      <button class="btn ghost" onclick={() => selectedRows.set(null)}>{$tt("Clear")}</button>
       {#if brushNote}<span class="muted">{brushNote}</span>{/if}
     </div>
   {/if}
@@ -965,12 +966,12 @@
 
 {#if showTransforms}
   <div class="card">
-    <h3>Transform Tools</h3>
+    <h3>{$tt("Transform Tools")}</h3>
     <div
       style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px"
     >
       <div>
-        <label for="tf-filter">Filter cases (SQL WHERE expression)</label>
+        <label for="tf-filter">{$tt("Filter cases (SQL WHERE expression)")}</label>
         <input
           id="tf-filter"
           type="text"
@@ -978,7 +979,7 @@
           placeholder="species = 'setosa'"
         />
         <div style="margin-top: 8px">
-          <button onclick={onFilter}>Apply filter</button>
+          <button onclick={onFilter}>{$tt("Apply filter")}</button>
         </div>
       </div>
       <div>
@@ -989,7 +990,7 @@
           bind:value={computeName}
           placeholder="sepal_ratio"
         />
-        <label for="tf-cexpr">Expression</label>
+        <label for="tf-cexpr">{$tt("Expression")}</label>
         <input
           id="tf-cexpr"
           type="text"
@@ -997,18 +998,18 @@
           placeholder="sepal_length / sepal_width"
         />
         <div style="margin-top: 8px">
-          <button onclick={onCompute}>Compute</button>
+          <button onclick={onCompute}>{$tt("Compute")}</button>
         </div>
       </div>
       <div>
         <label for="tf-rcol">Recode — column</label>
         <select id="tf-rcol" bind:value={recodeColumn}>
-          <option value="">Select…</option>
+          <option value="">{$tt("Select…")}</option>
           {#each meta?.variables ?? [] as v (v.name)}
             <option value={v.name}>{v.name}</option>
           {/each}
         </select>
-        <label for="tf-rmap">Mapping (JSON)</label>
+        <label for="tf-rmap">{$tt("Mapping (JSON)")}</label>
         <input
           id="tf-rmap"
           type="text"
@@ -1016,11 +1017,11 @@
           placeholder={recodePlaceholder}
         />
         <div style="margin-top: 8px">
-          <button onclick={onRecode}>Recode</button>
+          <button onclick={onRecode}>{$tt("Recode")}</button>
         </div>
       </div>
       <div>
-        <label for="tf-drop">Drop columns (comma-separated)</label>
+        <label for="tf-drop">{$tt("Drop columns (comma-separated)")}</label>
         <input
           id="tf-drop"
           type="text"
@@ -1028,44 +1029,44 @@
           placeholder="col_a, col_b"
         />
         <div style="margin-top: 8px">
-          <button onclick={onDrop}>Drop</button>
+          <button onclick={onDrop}>{$tt("Drop")}</button>
         </div>
       </div>
       <div>
-        <label for="tf-sort">Sort by column</label>
+        <label for="tf-sort">{$tt("Sort by column")}</label>
         <div style="display: flex; gap: 8px">
           <select id="tf-sort" bind:value={sortColumn} style="flex: 1">
-            <option value="">Select…</option>
+            <option value="">{$tt("Select…")}</option>
             {#each numericVars as v (v.name)}
               <option value={v.name}>{v.name}</option>
             {/each}
           </select>
           <select bind:value={sortDir} style="width: 90px">
-            <option value="asc">Asc</option>
-            <option value="desc">Desc</option>
+            <option value="asc">{$tt("Asc")}</option>
+            <option value="desc">{$tt("Desc")}</option>
           </select>
         </div>
         <div style="margin-top: 8px">
-          <button onclick={onSort}>Sort</button>
+          <button onclick={onSort}>{$tt("Sort")}</button>
         </div>
       </div>
       <div>
         <label for="tf-mvcol">Missing values — column</label>
         <select id="tf-mvcol" bind:value={mvColumn}>
-          <option value="">Select…</option>
+          <option value="">{$tt("Select…")}</option>
           {#each meta?.variables ?? [] as v (v.name)}
             <option value={v.name}>{v.name}</option>
           {/each}
         </select>
-        <label for="tf-mvstrat">Action</label>
+        <label for="tf-mvstrat">{$tt("Action")}</label>
         <select id="tf-mvstrat" bind:value={mvStrategy}>
-          <option value="drop_rows">Drop rows with missing</option>
-          <option value="mean">Fill with mean</option>
-          <option value="median">Fill with median</option>
-          <option value="constant">Fill with constant</option>
+          <option value="drop_rows">{$tt("Drop rows with missing")}</option>
+          <option value="mean">{$tt("Fill with mean")}</option>
+          <option value="median">{$tt("Fill with median")}</option>
+          <option value="constant">{$tt("Fill with constant")}</option>
         </select>
         {#if mvStrategy === "constant"}
-          <label for="tf-mvconst">Constant</label>
+          <label for="tf-mvconst">{$tt("Constant")}</label>
           <input
             id="tf-mvconst"
             type="text"
@@ -1074,37 +1075,37 @@
           />
         {/if}
         <div style="margin-top: 8px">
-          <button onclick={onMissingValues}>Apply</button>
+          <button onclick={onMissingValues}>{$tt("Apply")}</button>
         </div>
       </div>
       <div>
-        <label for="tf-mright">Merge with dataset</label>
+        <label for="tf-mright">{$tt("Merge with dataset")}</label>
         <select id="tf-mright" value={mergeRight} onchange={onMergeRightChange}>
-          <option value="">Select…</option>
+          <option value="">{$tt("Select…")}</option>
           {#each datasets.filter((d) => d.id !== $activeDatasetId) as d (d.id)}
             <option value={d.id}>{d.label}</option>
           {/each}
         </select>
-        <label for="tf-mhow">Mode</label>
+        <label for="tf-mhow">{$tt("Mode")}</label>
         <select id="tf-mhow" bind:value={mergeHow}>
-          <option value="append">Append rows (union by name)</option>
-          <option value="join">Inner join</option>
+          <option value="append">{$tt("Append rows (union by name)")}</option>
+          <option value="join">{$tt("Inner join")}</option>
         </select>
         {#if mergeHow === "join"}
           <div style="display: flex; gap: 8px">
             <div style="flex: 1">
-              <label for="tf-mlo">This dataset column</label>
+              <label for="tf-mlo">{$tt("This dataset column")}</label>
               <select id="tf-mlo" bind:value={mergeLeftOn}>
-                <option value="">Select…</option>
+                <option value="">{$tt("Select…")}</option>
                 {#each meta?.variables ?? [] as v (v.name)}
                   <option value={v.name}>{v.name}</option>
                 {/each}
               </select>
             </div>
             <div style="flex: 1">
-              <label for="tf-mro">Other dataset column</label>
+              <label for="tf-mro">{$tt("Other dataset column")}</label>
               <select id="tf-mro" bind:value={mergeRightOn}>
-                <option value="">Select…</option>
+                <option value="">{$tt("Select…")}</option>
                 {#each mergeRightMeta?.variables ?? [] as v (v.name)}
                   <option value={v.name}>{v.name}</option>
                 {/each}
@@ -1112,7 +1113,7 @@
             </div>
           </div>
         {/if}
-        <label for="tf-mname">New dataset name (optional)</label>
+        <label for="tf-mname">{$tt("New dataset name (optional)")}</label>
         <input
           id="tf-mname"
           type="text"
@@ -1120,7 +1121,7 @@
           placeholder="merged_dataset"
         />
         <div style="margin-top: 8px">
-          <button onclick={onMerge}>Merge</button>
+          <button onclick={onMerge}>{$tt("Merge")}</button>
         </div>
       </div>
     </div>
@@ -1153,7 +1154,7 @@
     <span
       class="ro-badge secondary danger"
       title="The grid is read-only — edit values in the Spreadsheet tab"
-      >Read-only</span
+      >{$tt("Read-only")}</span
     >
     <span class="grow"></span>
     <select
@@ -1191,9 +1192,9 @@
       >
     </div>
     <details class="col-picker">
-      <summary class="secondary small">Columns</summary>
+      <summary class="secondary small">{$tt("Columns")}</summary>
       <div class="col-picker-menu">
-        <button class="ghost small" onclick={showAllColumns}>Show all</button>
+        <button class="ghost small" onclick={showAllColumns}>{$tt("Show all")}</button>
         {#each columnMeta as v (v.name)}
           <label class="col-opt">
             <input
@@ -1206,8 +1207,8 @@
         {/each}
       </div>
     </details>
-    <button class="secondary small" onclick={copyView}>Copy</button>
-    <button class="secondary small" onclick={resetView}>Reset view</button>
+    <button class="secondary small" onclick={copyView}>{$tt("Copy")}</button>
+    <button class="secondary small" onclick={resetView}>{$tt("Reset view")}</button>
     <select class="small" style="width: auto; flex: 0 0 auto" bind:value={exportFormat} aria-label="Export format">
       {#each EXPORT_FORMATS as f}<option value={f.value}>{f.label}</option>{/each}
     </select>
@@ -1270,9 +1271,9 @@
       tabindex="-1"
     >
       <div class="cols-head">
-        <h3 id="cols-title" style="margin: 0">Column summary</h3>
+        <h3 id="cols-title" style="margin: 0">{$tt("Column summary")}</h3>
         <button class="ghost small" onclick={() => (showColumns = false)}
-          >Close</button
+          >{$tt("Close")}</button
         >
       </div>
       <DatasetSummaryPanel
@@ -1298,11 +1299,11 @@
       tabindex="-1"
     >
       <div class="cols-head">
-        <h3 id="rd-title" style="margin: 0">Analysis readiness</h3>
-        <button class="ghost small" onclick={() => (showReadiness = false)}>Close</button>
+        <h3 id="rd-title" style="margin: 0">{$tt("Analysis readiness")}</h3>
+        <button class="ghost small" onclick={() => (showReadiness = false)}>{$tt("Close")}</button>
       </div>
       {#if readinessLoading}
-        <p class="hint">Scanning…</p>
+        <p class="hint">{$tt("Scanning…")}</p>
       {:else if readinessError}
         <div class="sec sec-error">{readinessError}</div>
       {:else if readiness}
@@ -1363,7 +1364,7 @@
       aria-labelledby="del-title"
       tabindex="-1"
     >
-      <h3 id="del-title">Delete dataset</h3>
+      <h3 id="del-title">{$tt("Delete dataset")}</h3>
       <p>
         This permanently deletes
         <strong
@@ -1382,7 +1383,7 @@
         <div class="sec sec-error">{deleteError}</div>
       {/if}
       <div class="del-actions">
-        <button class="secondary" onclick={closeDeleteConfirm}>Cancel</button>
+        <button class="secondary" onclick={closeDeleteConfirm}>{$tt("Cancel")}</button>
         <button
           bind:this={deleteEl}
           class="danger"
@@ -1537,7 +1538,7 @@
     font-size: 11px;
     text-transform: uppercase;
     letter-spacing: 0.06em;
-    background: var(--danger);
+    background: var(--danger-strong);
     border: 1px solid var(--border-soft);
     border-radius: 999px;
     padding: 2px 9px;
@@ -1547,7 +1548,7 @@
     font-size: 13px;
   }
   .edit {
-    background: var(--accent);
+    background: var(--accent-strong);
     color: var(--text);
   }
   .edit:hover {

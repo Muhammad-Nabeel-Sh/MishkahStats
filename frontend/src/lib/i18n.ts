@@ -254,3 +254,16 @@ export function translate(code: Locale, key: MessageKey): string {
 
 /** `$t("page.data")` in components. */
 export const t = derived(locale, (code) => (key: MessageKey) => translate(code, key));
+
+import { PHRASES } from "./i18n-phrases";
+
+const PHRASE_INDEX: Record<Locale, number> = { en: -1, es: 0, fr: 1, de: 2, pt: 3 };
+
+/** A phrase keyed by its English text, e.g. `$tt("Import")`; English when untranslated. */
+export function translatePhrase(code: Locale, english: string): string {
+  const i = PHRASE_INDEX[code];
+  if (i < 0) return english;
+  return PHRASES[english]?.[i] ?? english;
+}
+
+export const tt = derived(locale, (code) => (english: string) => translatePhrase(code, english));
