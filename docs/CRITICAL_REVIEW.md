@@ -890,24 +890,41 @@ phase adds the options and reports reviewers expect (§9.1).
   decimals, and each has a golden test.
 
 ### Phase 4: Ecosystem & reach (ongoing)
-- [ ] Declarative analysis manifests → public module SDK → module library (§6.3, §8).
-- [ ] Bayesian toggle on core analyses (JASP parity) (§3.4).
-- [ ] PROCESS-style mediation/moderation; reliability parity.
-- [ ] i18n (start with 3–5 languages), WCAG 2.1 AA.
-- [ ] Docs site, instructor course kits, JOSS paper.
-- [ ] Then, and only then: DOE/SPC/time-series depth from COMPETITIVE_AUDIT.
-- [ ] **Interactive exploration (JMP parity):** link the data grid and every graph so
+- [x] Declarative analysis manifests → public module SDK → module library (§6.3, §8).
+      `engine/module_sdk.py`, Modules page, a weighted-kappa example module.
+- [x] Bayesian toggle on core analyses (JASP parity) (§3.4). `engine/bayes_toggle.py`.
+- [x] PROCESS-style mediation/moderation; reliability parity. `tests/process_models.py`
+      (models 1, 4, 6, 7, 14, Johnson–Neyman), `tests/life_data.py`.
+- [~] i18n (start with 3–5 languages), WCAG 2.1 AA. The app chrome (navigation, page
+      names, engine status) is in English, Spanish, French, German and Portuguese
+      (`frontend/src/lib/i18n.ts`); page bodies and all statistical output stay in
+      English. WCAG basics: skip link, `lang` follows the language, visible focus ring,
+      reduced motion. A full AA audit (contrast, every dialog, screen-reader pass) and
+      native-speaker review of the translations are still to do.
+- [x] Docs site, instructor course kits, JOSS paper. `docs/guide` + `mkdocs.yml`,
+      `docs/course`, `paper/`. (Publishing them is the user's call.)
+- [x] Then, and only then: DOE/SPC/time-series depth from COMPETITIVE_AUDIT. Spectral
+      analysis with Fisher's g, cross-correlation with Granger tests, normal and
+      distribution-free tolerance intervals, short-run Z-MR charts, acceptance-sampling
+      plans with OC curves (power calculator). Zone charts, pre-control, Taguchi designs
+      and multi-response desirability remain open.
+- [~] **Interactive exploration (JMP parity):** link the data grid and every graph so
       that selecting points in one highlights them everywhere; drag-and-drop graph
       builder; a prediction profiler for any model-builder fit (predicted response and
       CI as each predictor moves, with desirability for several responses).
-- [ ] **"Save script" on every result (JMP, SAS Studio):** the R or Python code that
+      Done: Graph Builder scatter plots share a box/lasso selection, and the Data page
+      turns it into Select Cases; prediction profiler for Linear and Generalized Linear
+      Models. Open: drag-and-drop roles, desirability, brushing in other chart types.
+- [x] **"Save script" on every result (JMP, SAS Studio):** the R or Python code that
       reproduces it, runnable outside the app, building on the R syntax export.
-- [ ] **Optimal design of experiments (JMP parity):** D- and I-optimal custom designs
+- [x] **Optimal design of experiments (JMP parity):** D- and I-optimal custom designs
       under constraints, definitive screening, mixture and space-filling designs,
-      augmenting an existing design, and power for the design.
-- [ ] **Reliability:** life-distribution fitting (Weibull, lognormal, others) with
+      augmenting an existing design, and power for the design. `calculators/doe_optimal.py`.
+- [x] **Reliability:** life-distribution fitting (Weibull, lognormal, others) with
       censoring, competing failure modes, degradation and warranty analyses.
-- [ ] **Regulated-use track (SAS parity, only if a sponsor needs it):** SAS XPT
+- [~] **Regulated-use track (SAS parity, only if a sponsor needs it):** SAS XPT
+      export, audit trail with signatures and IQ/OQ are in (`audit_trail.py`,
+      `qualification.py`); CDISC awareness and locked release builds are not. SAS XPT
       import and export, CDISC SDTM/ADaM awareness, an append-only audit trail and
       electronic signatures (21 CFR Part 11), installation and operational
       qualification (IQ/OQ) scripts generated from the validation dossier, and locked

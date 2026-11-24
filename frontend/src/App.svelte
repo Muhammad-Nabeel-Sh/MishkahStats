@@ -32,59 +32,60 @@
   import DataFloatWindow from "./lib/components/DataFloatWindow.svelte";
   import LatexModal from "./lib/components/LatexModal.svelte";
   import DatasetPickerModal from "./lib/components/DatasetPickerModal.svelte";
+  import { LOCALES, locale, t, type MessageKey } from "./lib/i18n";
 
-  const navGroups: { heading: string; items: { id: Page; label: string }[] }[] =
+  const navGroups: { heading: MessageKey; items: { id: Page; label: MessageKey }[] }[] =
     [
       {
-        heading: "Workflow",
+        heading: "nav.workflow",
         items: [
-          { id: "data", label: "Data" },
-          { id: "tables", label: "Data Tables" },
-          { id: "analyze", label: "Analyze" },
-          { id: "output", label: "Output" },
+          { id: "data", label: "page.data" },
+          { id: "tables", label: "page.tables" },
+          { id: "analyze", label: "page.analyze" },
+          { id: "output", label: "page.output" },
         ],
       },
       {
-        heading: "Calculators",
+        heading: "nav.calculators",
         items: [
-          { id: "calculator", label: "Power & Sample Size" },
-          { id: "distributions", label: "Distributions" },
-          { id: "meta_analysis", label: "Meta-Analysis" },
+          { id: "calculator", label: "page.calculator" },
+          { id: "distributions", label: "page.distributions" },
+          { id: "meta_analysis", label: "page.meta_analysis" },
         ],
       },
       {
-        heading: "Design",
+        heading: "nav.design",
         items: [
-          { id: "trial_design", label: "Trial Design" },
-          { id: "doe", label: "Design of Experiments" },
+          { id: "trial_design", label: "page.trial_design" },
+          { id: "doe", label: "page.doe" },
         ],
       },
       {
-        heading: "Reference",
+        heading: "nav.reference",
         items: [
-          { id: "finder", label: "Test finder" },
-          { id: "test_catalog", label: "Test Catalog" },
-          { id: "glossary", label: "Glossary" },
-          { id: "study_designs", label: "Study designs" },
-          { id: "modules", label: "Modules" },
+          { id: "finder", label: "page.finder" },
+          { id: "test_catalog", label: "page.test_catalog" },
+          { id: "glossary", label: "page.glossary" },
+          { id: "study_designs", label: "page.study_designs" },
+          { id: "modules", label: "page.modules" },
         ],
       },
       {
-        heading: "Reporting",
+        heading: "nav.reporting",
         items: [
-          { id: "graph_builder", label: "Graph Builder" },
-          { id: "graph_explorer", label: "Graph Explorer" },
-          { id: "reporting", label: "Publication Tables" },
-          { id: "tabulation", label: "Tabulation" },
+          { id: "graph_builder", label: "page.graph_builder" },
+          { id: "graph_explorer", label: "page.graph_explorer" },
+          { id: "reporting", label: "page.reporting" },
+          { id: "tabulation", label: "page.tabulation" },
         ],
       },
       {
-        heading: "Automation",
+        heading: "nav.automation",
         items: [
-          { id: "script", label: "Script editor" },
-          { id: "pipelines", label: "Pipelines" },
-          { id: "run_history", label: "Run history" },
-          { id: "scheduler", label: "Scheduler" },
+          { id: "script", label: "page.script" },
+          { id: "pipelines", label: "page.pipelines" },
+          { id: "run_history", label: "page.run_history" },
+          { id: "scheduler", label: "page.scheduler" },
         ],
       },
     ];
@@ -266,18 +267,19 @@
 
 {#if ready}
   <div class="shell">
-    <aside role="navigation" aria-label="Primary">
+    <a class="skip-link" href="#main-content">{$t("app.skip")}</a>
+    <aside role="navigation" aria-label={$t("app.primary")}>
       <button
         class="brand"
         title="Statistics Desktop"
-        aria-label="Statistics Desktop — go to Data"
+        aria-label={$t("app.home")}
         onclick={() => currentPage.set("data")}
       >
         <Logo size={34} />
       </button>
       {#each navGroups as group (group.heading)}
         <div class="nav-heading">
-          <span>{group.heading}</span>
+          <span>{$t(group.heading)}</span>
         </div>
         <div class="nav-group">
           {#each group.items as item (item.id)}
@@ -285,11 +287,11 @@
               class:active={$currentPage === item.id}
               class="nav-btn"
               style={accentVars(item.id)}
-              aria-label={item.label}
+              aria-label={$t(item.label)}
               aria-current={$currentPage === item.id ? "page" : undefined}
-              onmouseenter={(e) => showTip(e, item.id, item.label)}
+              onmouseenter={(e) => showTip(e, item.id, $t(item.label))}
               onmouseleave={hideTip}
-              onfocus={(e) => showTip(e, item.id, item.label)}
+              onfocus={(e) => showTip(e, item.id, $t(item.label))}
               onblur={hideTip}
               onclick={() => currentPage.set(item.id)}
             >
@@ -308,6 +310,12 @@
         </div>
       {/each}
 
+      <label class="lang-pick" title={`${$t("app.language")}. ${$t("app.outputNote")}`}>
+        <span class="sr-only">{$t("app.language")}</span>
+        <select bind:value={$locale}>
+          {#each LOCALES as l (l.code)}<option value={l.code} lang={l.code}>{l.code.toUpperCase()} · {l.name}</option>{/each}
+        </select>
+      </label>
       <div class="side-footer">
         <span
           class="dot {$engineOnline === true
@@ -316,14 +324,14 @@
               ? 'off'
               : ''}"
           title={$engineOnline === true
-            ? "Engine online"
+            ? $t("engine.online")
             : $engineOnline === false
-              ? "Engine offline"
-              : "Checking engine…"}
+              ? $t("engine.offline")
+              : $t("engine.checking")}
         ></span>
         <span class="footer-text"
           >{$engineOnline === false
-            ? "Engine offline"
+            ? $t("engine.offline")
             : $engineOnline === true
               ? "Local models · online"
               : "Local models · v0.1"}</span
@@ -349,19 +357,14 @@
         <span class="tip-label">{tip.label}</span>
       </div>
     {/if}
-    <main>
+    <main id="main-content" tabindex="-1">
       {#if $engineOnline === false}
         <div class="engine-banner" role="alert">
           {#if startError}
             <span>{startError}</span>
           {:else}
-            <span>
-              The local analysis engine is unreachable. Pages may show failed
-              requests until it comes back.
-            </span>
-            <button class="ghost small" onclick={retryEngine}
-              >Retry connection</button
-            >
+            <span>{$t("engine.unreachable")}</span>
+            <button class="ghost small" onclick={retryEngine}>{$t("engine.retry")}</button>
           {/if}
         </div>
       {/if}
@@ -659,8 +662,47 @@
     }
   }
 
-  .side-footer {
+  .skip-link {
+    position: absolute;
+    left: 8px;
+    top: -48px;
+    z-index: 1000;
+    padding: 8px 12px;
+    border-radius: 6px;
+    background: var(--accent, #4da3ff);
+    color: #000;
+    font-weight: 600;
+    text-decoration: none;
+  }
+  .skip-link:focus {
+    top: 8px;
+  }
+  main:focus {
+    outline: none;
+  }
+  .lang-pick {
     margin-top: auto;
+    display: flex;
+    justify-content: center;
+  }
+  .lang-pick select {
+    width: 44px;
+    font-size: 11px;
+    padding: 2px;
+    background: transparent;
+    color: var(--muted);
+    border: 1px solid var(--border, #333);
+    border-radius: 4px;
+  }
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .side-footer {
     padding: 14px 0 0;
     display: flex;
     align-items: center;

@@ -234,6 +234,12 @@ from tests.timeseries import (
     exponential_smoothing,
     seasonal_decomposition,
 )
+from tests.spc_ts_extra import (
+    cross_correlation,
+    quality_short_run,
+    spectral_analysis,
+    tolerance_interval,
+)
 from tests.survival_extra import (
     actuarial_life_table,
     nelson_aalen,
@@ -2311,6 +2317,54 @@ TEST_REGISTRY = {
         },
         "run": exponential_smoothing,
     },
+    "spectral_analysis": {
+        "name": "Spectral Analysis (Periodogram)",
+        "category": "Time Series",
+        "group": "Advanced / Specialized",
+        "kind": "dataset",
+        "spec": {
+            "roles": [
+                {"name": "value", "label": "Series (numeric)", "kind": "variable",
+                 "numeric": True, "required": True},
+                {"name": "time_col", "label": "Time / order variable (optional)", "kind": "variable",
+                 "numeric": True, "required": False},
+            ],
+            "levels": [],
+            "options": [
+                {"name": "detrend", "label": "Remove before the transform", "kind": "select",
+                 "default": "linear", "options": [{"value": "linear", "label": "Linear trend"},
+                                                  {"value": "mean", "label": "Mean only"},
+                                                  {"value": "none", "label": "Nothing"}]},
+                {"name": "smooth", "label": "Daniell smoothing half-width (0 = raw)", "kind": "number",
+                 "default": 0, "min": 0, "max": 20, "step": 1},
+                dict(ALPHA_OPT),
+            ],
+        },
+        "run": spectral_analysis,
+    },
+    "cross_correlation": {
+        "name": "Cross-Correlation & Granger Causality",
+        "category": "Time Series",
+        "group": "Advanced / Specialized",
+        "kind": "dataset",
+        "spec": {
+            "roles": [
+                {"name": "x", "label": "Series X (numeric)", "kind": "variable", "numeric": True, "required": True},
+                {"name": "y", "label": "Series Y (numeric)", "kind": "variable", "numeric": True, "required": True},
+                {"name": "time_col", "label": "Time / order variable (optional)", "kind": "variable",
+                 "numeric": True, "required": False},
+            ],
+            "levels": [],
+            "options": [
+                {"name": "max_lag", "label": "Largest lag", "kind": "number", "default": 10, "min": 1,
+                 "max": 60, "step": 1},
+                {"name": "granger_lags", "label": "Lags in the Granger test", "kind": "number", "default": 2,
+                 "min": 1, "max": 12, "step": 1},
+                dict(ALPHA_OPT),
+            ],
+        },
+        "run": cross_correlation,
+    },
     "seasonal_decomposition": {
         "name": "Seasonal Decomposition",
         "category": "Time Series",
@@ -2996,6 +3050,49 @@ TEST_REGISTRY = {
                         dict(RULES_OPT)],
         },
         "run": quality_imr,
+    },
+    "quality_short_run": {
+        "name": "Short-Run Z-MR Chart",
+        "category": "Control Charts",
+        "group": "Quality & SPC",
+        "kind": "dataset",
+        "spec": {
+            "roles": [dict(QUALITY_MEASURE_ROLE),
+                      {"name": "part", "label": "Part / product column", "kind": "variable", "required": True}],
+            "levels": [],
+            "options": [
+                {"name": "sigma", "label": "Sigma estimate", "kind": "select", "default": "by_part",
+                 "options": [{"value": "by_part", "label": "By part (MR̄/d₂ within each part)"},
+                             {"value": "pooled", "label": "Pooled (one process sigma)"}]},
+                dict(RULES_OPT),
+            ],
+        },
+        "run": quality_short_run,
+    },
+    "tolerance_interval": {
+        "name": "Tolerance Interval",
+        "category": "Process Capability",
+        "group": "Quality & SPC",
+        "kind": "dataset",
+        "spec": {
+            "roles": [dict(QUALITY_MEASURE_ROLE)],
+            "levels": [],
+            "options": [
+                {"name": "coverage", "label": "Coverage (proportion of the population)", "kind": "number",
+                 "default": 0.95, "min": 0.5, "max": 0.9999, "step": 0.01},
+                {"name": "confidence", "label": "Confidence", "kind": "number",
+                 "default": 0.95, "min": 0.5, "max": 0.9999, "step": 0.01},
+                {"name": "sides", "label": "Interval", "kind": "select", "default": "two",
+                 "options": [{"value": "two", "label": "Two-sided"},
+                             {"value": "lower", "label": "Lower limit only"},
+                             {"value": "upper", "label": "Upper limit only"}]},
+                {"name": "method", "label": "Method", "kind": "select", "default": "normal",
+                 "options": [{"value": "normal", "label": "Normal (exact factors)"},
+                             {"value": "nonparametric", "label": "Distribution-free (order statistics)"}]},
+                dict(ALPHA_OPT),
+            ],
+        },
+        "run": tolerance_interval,
     },
     "quality_ewma": {
         "name": "EWMA Control Chart",

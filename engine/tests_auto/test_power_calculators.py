@@ -88,8 +88,8 @@ def warnings_text(res) -> str:
 # ── spec / mode support ───────────────────────────────────────────────────
 
 def test_spec_has_all_calculators_and_modes():
-    assert len(_TYPES) == 34
-    assert len(SPEC["types"]) == 34
+    assert len(_TYPES) == 36
+    assert len(SPEC["types"]) == 36
     for tid, tdef in SPEC["types"].items():
         assert tdef["modes"]
         assert "A Priori" in tdef["modes"]

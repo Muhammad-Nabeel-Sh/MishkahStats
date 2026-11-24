@@ -2080,6 +2080,101 @@ _t("roc_compare", label="ROC: Compare Two AUCs",
            _N, _ALPHA, _POWER], compute=_roc_compare)
 
 
+def acceptance_pa(n, c, p):
+    """Probability of accepting a lot with defect rate p under a single sampling plan
+    (inspect n, accept when at most c are defective); binomial (large-lot) model."""
+    from scipy import stats as _st
+    return float(_st.binom.cdf(c, int(n), p))
+
+
+def acceptance_plan(aql, ltpd, alpha, beta, c_max=200):
+    """Smallest single sampling plan (n, c) with P(accept | AQL) >= 1 - α and
+    P(accept | LTPD) <= β. For each c, n is the smallest meeting the consumer's
+    risk; the first c whose n also meets the producer's risk is returned."""
+    for c in range(c_max + 1):
+        lo, hi = c + 1, c + 1
+        while acceptance_pa(hi, c, ltpd) > beta:
+            hi *= 2
+            if hi > 10_000_000:
+                return None
+        while lo < hi:
+            mid = (lo + hi) // 2
+            if acceptance_pa(mid, c, ltpd) <= beta:
+                hi = mid
+            else:
+                lo = mid + 1
+        if acceptance_pa(lo, c, aql) >= 1 - alpha:
+            return lo, c
+    return None
+
+
+def _acceptance(mode, p):
+    aql, ltpd = p["aql"], p["ltpd"]
+    alpha, power = p["alpha"], p["power"]
+    beta = 1 - power
+    warn = []
+    if not 0 < aql < ltpd < 1:
+        res = _pack(mode, "The acceptable quality level must be below the lot tolerance percent defective.",
+                    None, {"AQL": aql, "LTPD": ltpd})
+        return _attach_meta(res, "acceptance", mode, n_total=0, effect=ltpd - aql, effect_scale="LTPD − AQL",
+                            alpha=alpha, target_power=power, achieved_power=0.0, status="error")
+    if mode == "A Priori":
+        plan = acceptance_plan(aql, ltpd, alpha, beta)
+        if plan is None:
+            n, c = 0, 0
+            warn.append("No plan with an acceptance number up to 200 meets both risks.")
+        else:
+            n, c = plan
+        expl = (f"Inspect n = {n} items per lot and accept the lot when at most c = {c} are defective. "
+                f"A lot at the AQL ({aql:.2%}) is accepted with probability {acceptance_pa(n, c, aql):.1%} "
+                f"(producer's risk ≤ {alpha:.0%}); a lot at the LTPD ({ltpd:.2%}) with probability "
+                f"{acceptance_pa(n, c, ltpd):.1%} (consumer's risk ≤ {beta:.0%}).")
+    else:
+        n = int(p.get("n_total", 0) or 0)
+        c = int(p.get("c", -1))
+        if c < 0:
+            c = next((cc for cc in range(n + 1) if acceptance_pa(n, cc, aql) >= 1 - alpha), n)
+        expl = (f"With n = {n} and c = {c}: P(accept) = {acceptance_pa(n, c, aql):.1%} at the AQL and "
+                f"{acceptance_pa(n, c, ltpd):.1%} at the LTPD, so the plan rejects a lot at the LTPD with "
+                f"probability {1 - acceptance_pa(n, c, ltpd):.1%}."
+                + ("" if mode == "Post Hoc" else " Only a priori and post hoc apply to a sampling plan; "
+                                                 "this is the post hoc evaluation."))
+    pwr = 1 - acceptance_pa(n, c, ltpd) if n else 0.0
+    pa_aql = acceptance_pa(n, c, aql) if n else 0.0
+    summary = {"Test": "Single sampling plan (binomial)", "AQL": aql, "LTPD": ltpd, "n": n,
+               "Acceptance number (c)": c, "P(accept | AQL)": round(pa_aql, 4),
+               "Producer's risk (α)": round(1 - pa_aql, 4), "Consumer's risk (β)": round(1 - pwr, 4),
+               "Power": round(float(pwr), 4)}
+    res = _pack(mode, expl, r"P_a(p) = \sum_{d=0}^{c} inom{n}{d} p^d (1-p)^{n-d}", summary)
+    if n:
+        import plotly.graph_objects as _go
+        grid = np.linspace(0, min(1.0, ltpd * 2.5), 101)
+        fig = _go.Figure(_go.Scatter(x=grid, y=[acceptance_pa(n, c, q) for q in grid], mode="lines",
+                                     name="P(accept)", line=dict(color="#4da3ff")))
+        for q, nm in ((aql, "AQL"), (ltpd, "LTPD")):
+            fig.add_vline(x=q, line_dash="dot", annotation_text=nm)
+        fig.update_layout(template="plotly_dark", height=340, xaxis_title="Lot fraction defective",
+                          yaxis_title="Probability of acceptance", xaxis_tickformat=".1%",
+                          title=f"Operating characteristic curve (n = {n}, c = {c})")
+        res["blocks"].append(figure("OC curve", fig))
+    for w in warn:
+        res["blocks"].append(warning(w))
+    return _attach_meta(res, "acceptance", mode, n_total=n, effect=ltpd - aql, effect_scale="LTPD − AQL",
+                        alpha=alpha, target_power=power, achieved_power=pwr,
+                        assumptions=["binomial model: lots much larger than the sample (n ≤ 10% of the lot)",
+                                     "α = producer's risk at the AQL; power = 1 − consumer's risk at the LTPD"])
+
+
+_t("acceptance", label="Acceptance Sampling Plan (AQL / LTPD)",
+   params=[{"name": "aql", "label": "Acceptable quality level (fraction defective)", "kind": "number",
+            "default": 0.01, "min": 0.0001, "max": 0.5, "step": 0.001},
+           {"name": "ltpd", "label": "Lot tolerance percent defective (fraction)", "kind": "number",
+            "default": 0.06, "min": 0.0002, "max": 0.9, "step": 0.005},
+           {"name": "c", "label": "Acceptance number for post hoc (−1 = smallest that meets α)", "kind": "number",
+            "default": -1, "min": -1, "max": 1000, "step": 1},
+           _N, _ALPHA, _POWER], compute=_acceptance)
+
+
 # ── 18. Kappa ─────────────────────────────────────────────────────────────
 
 def _kappa(mode, p):
@@ -3847,6 +3942,15 @@ def _compute_power_for_n(type_id, params, n, alpha):
         elif type_id == "roc_auc":
             return core.roc_power(
                 params["auc"], params["null_auc"], params.get("ratio", 1.0), n, alpha)
+        elif type_id == "roc_compare":
+            ratio = params.get("ratio", 1.0)
+            return core.roc_compare_power(params["auc"], params["auc2"], params.get("r", 0.0), ratio,
+                                          n / (1.0 + ratio), alpha)
+        elif type_id == "acceptance":
+            nn = int(round(n))
+            c = next((cc for cc in range(nn + 1)
+                      if acceptance_pa(nn, cc, params["aql"]) >= 1 - alpha), nn)
+            return 1 - acceptance_pa(nn, c, params["ltpd"])
         elif type_id == "kappa":
             return core.kappa_power(
                 params["kappa"], params["null_kappa"], n, alpha)
@@ -4729,6 +4833,13 @@ def _solve_sensitivity_n(type_id, params, alpha, power, alternative):
                 params["auc"], params["null_auc"], params.get("ratio", 1.0),
                 alpha, power)
             return int(np.ceil(raw)) if raw is not None else None
+        elif type_id == "roc_compare":
+            ratio = params.get("ratio", 1.0)
+            raw = core.roc_compare_n(params["auc"], params["auc2"], params.get("r", 0.0), ratio, alpha, power)
+            return int(np.ceil(np.ceil(raw) * (1 + ratio))) if raw is not None else None
+        elif type_id == "acceptance":
+            plan = acceptance_plan(params["aql"], params["ltpd"], alpha, 1 - power)
+            return plan[0] if plan else None
         elif type_id == "kappa":
             raw = core.kappa_n_for_power(
                 params["kappa"], params["null_kappa"], alpha, power)
