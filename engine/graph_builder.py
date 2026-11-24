@@ -538,8 +538,11 @@ def _make_chart(df: pd.DataFrame, graph_type: str, mapping: dict, opts: dict) ->
             if ctx["height"]:
                 fig_height = max(fig_height, int(ctx["height"])) if facet_rows > 1 else int(ctx["height"])
         elif graph_type == "Scatter Plot":
-            fig = px.scatter(df, x=x_col, y=y_col, color=color_col, facet_col=facet_col, facet_col_wrap=facet_wrap,
-                             size=size_col,
+            # Each point carries its dataset row, for linked selection across graphs and the data
+            # (customdata[0]); a sampled preview has no stable rows, so it carries none.
+            linked = df.assign(__row__=np.arange(len(df))) if not opts.get("_sampled") else df
+            fig = px.scatter(linked, x=x_col, y=y_col, color=color_col, facet_col=facet_col, facet_col_wrap=facet_wrap,
+                             size=size_col, custom_data=["__row__"] if "__row__" in linked else None,
                              opacity=0.8, color_discrete_sequence=palette)
         elif graph_type == "Line Plot":
             line_df = df.sort_values(x_col, kind="stable") if _is_ordered_axis(df, x_col) else df

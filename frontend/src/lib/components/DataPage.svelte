@@ -33,7 +33,9 @@
     variablesUpdated,
     openDatasetPicker,
     dataFloatOpen,
+    selectedRows,
   } from "../stores";
+  import { analyze } from "../api";
   import type {
     DatasetInfo,
     DatasetMeta,
@@ -220,6 +222,23 @@
       await loadPage();
     } finally {
       loadingId = null;
+    }
+  }
+
+  let brushNote = $state("");
+  // Graph selections carry table row positions (DuckDB rowid), so Select Cases can keep exactly those rows.
+  async function useBrushSelection() {
+    const sel = $selectedRows;
+    if (!sel) return;
+    brushNote = "";
+    try {
+      const rows = [...new Set(sel.rows)].sort((a, b) => a - b);
+      await analyze({ test_id: "prep_select_cases", dataset_id: sel.datasetId,
+        params: { expr: `rowid IN (${rows.join(",")})` } });
+      brushNote = "Select Cases is on for these rows.";
+      $datasetEdited = $datasetEdited + 1;
+    } catch (e) {
+      brushNote = e instanceof Error ? e.message : String(e);
     }
   }
 
@@ -870,6 +889,15 @@
       </button>
     </div>
   </div>
+
+  {#if $selectedRows && $selectedRows.datasetId === $activeDatasetId}
+    <div class="brush-banner" role="status">
+      <span>{$selectedRows.rows.length.toLocaleString()} rows selected in a graph.</span>
+      <button class="btn" onclick={useBrushSelection}>Use as Select Cases</button>
+      <button class="btn ghost" onclick={() => selectedRows.set(null)}>Clear</button>
+      {#if brushNote}<span class="muted">{brushNote}</span>{/if}
+    </div>
+  {/if}
 
   {#if activeInfo && (activeInfo.description || activeInfo.license || activeInfo.origin || activeInfo.tags?.length)}
     <div class="ds-provenance">
@@ -1650,4 +1678,6 @@
   .import-options { display: grid; gap: 6px; margin-top: 8px; padding: 8px; border: 1px solid var(--border, #444);
     border-radius: 6px; max-width: 26rem; }
   .import-options label { display: grid; gap: 2px; font-size: 0.85rem; }
+  .brush-banner { display: flex; gap: 10px; align-items: center; padding: 6px 10px; margin: 6px 0;
+    border: 1px solid var(--accent, #4da3ff); border-radius: 6px; font-size: 0.9rem; }
 </style>

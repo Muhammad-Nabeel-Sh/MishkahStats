@@ -99,6 +99,11 @@ def _jsonable(value: Any) -> Any:
             pass
     if isinstance(value, (str, int, float, bool)):
         return value
+    # Structured options (the profiler's settings) stay structured, not their repr.
+    if isinstance(value, dict):
+        return {str(k): _jsonable(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_jsonable(v) for v in value]
     return str(value)
 
 

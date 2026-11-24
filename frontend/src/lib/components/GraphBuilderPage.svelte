@@ -1278,7 +1278,10 @@ go.Figure(fig_dict).show()`;
                 {prop.sampled.total.toLocaleString()} rows. Click <b>Render</b> to chart every row.
               </div>
             {/if}
-            <FigureBlock block={figureBlock()} bare plain={opts.theme === "light"} pythonCode={makePythonCode()} />
+            <FigureBlock block={figureBlock()} bare plain={opts.theme === "light"} pythonCode={makePythonCode()}
+              linkDataset={prop.sampled ? undefined : datasetId} />
+            <p class="muted small">Box- or lasso-select points to select those rows in every linked graph and on the
+              Data page.</p>
           {:else if busy}
             <div class="loading">Rendering…</div>
           {:else}

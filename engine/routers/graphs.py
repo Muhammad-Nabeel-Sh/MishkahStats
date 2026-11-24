@@ -88,6 +88,8 @@ def graph_builder_preview(
         raise HTTPException(status_code=400, detail="dataset_id is required")
     cap = body.max_rows or PREVIEW_ROWS
     df, total = _load(lambda: datasets.get_df_sample(body.dataset_id, cap))
+    if total > len(df):
+        body.opts = {**(body.opts or {}), "_sampled": True}
     out = {"plotly": _build(df, body)}
     if total > len(df):
         out["sampled"] = {"shown": len(df), "total": total}

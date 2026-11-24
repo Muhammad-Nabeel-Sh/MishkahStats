@@ -30,6 +30,8 @@ export const currentPage = writable<Page>("data");
 export const activeDatasetId = writable<string | null>(null);
 export const runs = writable<RunEntry[]>([]);
 export const pendingTestId = writable<string | null>(null);
+/** Rows picked in a graph (box or lasso), shared by every linked graph and the Data page. */
+export const selectedRows = writable<{ datasetId: string; rows: number[] } | null>(null);
 /** Values to fill into the next dialog opened for this test ("Open in model builder"). */
 export const pendingParams = writable<{ testId: string; params: Record<string, unknown> } | null>(null);
 /** Provenance for an analysis launched from the Finder wizard. */

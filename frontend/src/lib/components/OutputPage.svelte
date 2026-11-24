@@ -12,6 +12,7 @@
   import NumberStyleSelect from "./NumberStyleSelect.svelte";
   import StepByStepPanel from "./StepByStepPanel.svelte";
   import ValidityCautions from "./ValidityCautions.svelte";
+  import ProfilerPanel from "./ProfilerPanel.svelte";
   import { provenanceLine } from "../provenance";
 
   let collapsed = $state<Record<string, boolean>>({});
@@ -300,6 +301,9 @@
     URL.revokeObjectURL(url);
   }
 
+  // The profiler refits the model, so it loads only when its panel is opened.
+  let profilerOpen = $state<Record<string, boolean>>({});
+
   // "Copy code": R (or Python) that reproduces the analysis outside the app.
   let codeNote = $state<Record<string, string>>({});
   async function copyCode(entry: RunEntry) {
@@ -454,6 +458,15 @@
             <ValidityCautions cautions={entry.result.cautions ?? []} entry={entry} />
 
             <BlockRenderer blocks={entry.result.blocks} cacheKey={entry.id} />
+
+            {#if entry.testId === "r_linear_model" || entry.testId === "r_generalized_linear_model"}
+              <details class="checklist" ontoggle={(e) => (profilerOpen[entry.id] = e.currentTarget.open)}>
+                <summary>Prediction profiler</summary>
+                {#if profilerOpen[entry.id]}
+                  <ProfilerPanel testId={entry.testId} datasetId={entry.datasetId} params={entry.params} />
+                {/if}
+              </details>
+            {/if}
 
             {#if entry.result.checklist}
               <details class="checklist">
