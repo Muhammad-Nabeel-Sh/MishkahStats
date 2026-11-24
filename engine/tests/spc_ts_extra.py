@@ -403,3 +403,179 @@ def quality_short_run(df, dataset_id, measure, part, sigma="by_part", rules=None
              subresult=f"MR̄(Z) = {mrbar:.4f}"),
     ]
     return result("quality_short_run", "Short-Run Z-MR Chart", blocks, dataset_id, steps=steps)
+
+
+# ── zone chart ───────────────────────────────────────────────────────────────
+ZONE_SCORES = (1, 2, 4, 8)  # within 1σ, 1–2σ, 2–3σ, beyond 3σ (Jaroszewski 1992)
+
+
+def zone_scores(x, center, sigma, scores=ZONE_SCORES):
+    """Cumulative zone score of each point (signed by side); it restarts when a point
+    falls on the other side of the centre line. A total of scores[-1] or more signals."""
+    out, side_prev, cum = [], 0, 0
+    for v in np.asarray(x, float):
+        z = (v - center) / sigma
+        side = 1 if z >= 0 else -1
+        s = scores[min(int(abs(z)), 3)]
+        cum = s if side != side_prev else cum + s
+        side_prev = side
+        out.append(cum * side)
+    return np.array(out)
+
+
+def quality_zone_chart(df, dataset_id, measure, subgroup=None, alpha=0.05, **_):
+    from quality_methods import c4
+    from tests.quality import _subgroups
+
+    if measure not in df.columns:
+        raise ValueError(f"Column not found: {measure}")
+    if subgroup and subgroup in df.columns:
+        groups = _subgroups(df, measure, subgroup)
+        x = np.array([g.mean() for g in groups])
+        n = int(np.median([len(g) for g in groups]))
+        sbar = float(np.mean([g.std(ddof=1) for g in groups]))
+        sigma = sbar / c4(n) / math.sqrt(n)
+        what = f"subgroup means (n = {n}; σ of the mean = s̄/c₄/√n)"
+    else:
+        x = pd.to_numeric(df[measure], errors="coerce").dropna().to_numpy(float)
+        if len(x) < 5:
+            raise ValueError("Need at least 5 observations.")
+        sigma = float(np.abs(np.diff(x)).mean() / d2[2])
+        what = "individual values (σ = MR̄/d₂)"
+    center = float(x.mean())
+    cum = zone_scores(x, center, sigma)
+    signals = [i + 1 for i, c in enumerate(cum) if abs(c) >= ZONE_SCORES[-1]]
+    fig = go.Figure()
+    for k, col in zip((1, 2, 3), ("rgba(33,195,84,0.10)", "rgba(245,158,11,0.10)", "rgba(228,87,86,0.12)")):
+        for sgn in (1, -1):
+            a, b = center + sgn * (k - 1) * sigma, center + sgn * k * sigma
+            fig.add_hrect(y0=min(a, b), y1=max(a, b), fillcolor=col, line_width=0)
+    fig.add_trace(go.Scatter(x=np.arange(1, len(x) + 1), y=x, mode="lines+markers+text", name=measure,
+                             text=[str(abs(int(c))) for c in cum], textposition="top center",
+                             marker=dict(color=["#e45756" if abs(c) >= 8 else "#4da3ff" for c in cum])))
+    fig.add_hline(y=center, line_color="#aaa")
+    fig.update_layout(template="plotly_dark", height=420, title="Zone chart (cumulative zone scores)",
+                      xaxis_title="Sample", yaxis_title=measure)
+    msg = (f"{len(signals)} signal(s) (cumulative score of 8 or more) at sample(s) "
+           f"{', '.join(map(str, signals[:20]))}." if signals else "No signals: the process appears in control.")
+    blocks = [
+        (warning if signals else success)(msg),
+        table("Zone chart", [{"name": "Zone", "type": "str"}, {"name": "Band (each side)", "type": "str"},
+                             {"name": "Score", "type": "int"}],
+              [["beyond 3σ", f"above {center + 3 * sigma:.4f} / below {center - 3 * sigma:.4f}", 8],
+               ["2σ to 3σ", f"{center + 2 * sigma:.4f} to {center + 3 * sigma:.4f}", 4],
+               ["1σ to 2σ", f"{center + sigma:.4f} to {center + 2 * sigma:.4f}", 2],
+               ["within 1σ", f"{center - sigma:.4f} to {center + sigma:.4f}", 1]],
+              footnote=(f"Charted: {what}; centre {center:.4f}, σ {sigma:.4f}. Scores add up while points stay "
+                        "on one side of the centre line and restart when one crosses it; a total of 8 signals "
+                        "(Jaroszewski 1992). The 1-2-4-8 scores approximate the Western Electric rules.")),
+        figure("Zone chart", fig),
+    ]
+    steps = [step(1, "Centre and σ", subresult=f"centre {center:.4f}, σ {sigma:.4f}"),
+             step(2, "Score each point by its zone", subresult="1 / 2 / 4 / 8 for within 1σ, 1–2σ, 2–3σ, beyond 3σ"),
+             step(3, "Accumulate on each side of the centre line; signal at 8",
+                  subresult=f"{len(signals)} signal(s)")]
+    return result("quality_zone_chart", "Zone Chart", blocks, dataset_id, steps=steps)
+
+
+# ── pre-control ──────────────────────────────────────────────────────────────
+def precontrol_zone(v, lsl, usl):
+    """green (middle half of the tolerance), yellow (outer quarters) or red (outside)."""
+    q = (usl - lsl) / 4
+    if v < lsl or v > usl:
+        return "red"
+    if lsl + q <= v <= usl - q:
+        return "green"
+    return "yellow"
+
+
+def _qualify(vals, start, lsl, usl, qualify):
+    """Index just after `qualify` consecutive greens from `start`, or None."""
+    run = 0
+    for j in range(start, len(vals)):
+        if precontrol_zone(vals[j], lsl, usl) == "green":
+            run += 1
+            if run == qualify:
+                return j + 1
+        else:
+            run = 0
+    return None
+
+
+def precontrol_run(values, lsl, usl, qualify=5):
+    """Shainin pre-control (Bhote 1991): qualify on `qualify` consecutive greens, then
+    judge consecutive pairs. Returns (unit index, decision) events."""
+    vals = list(map(float, values))
+    mid = (lsl + usl) / 2
+    events = []
+    i = _qualify(vals, 0, lsl, usl, qualify)
+    if i is None:
+        return events
+    events.append((i - 1, f"qualified: {qualify} consecutive greens; start running"))
+    while i + 1 < len(vals):
+        a, b = vals[i], vals[i + 1]
+        za, zb = precontrol_zone(a, lsl, usl), precontrol_zone(b, lsl, usl)
+        if "red" in (za, zb):
+            d = "stop: a red unit; find the cause and requalify"
+        elif za == zb == "yellow":
+            d = ("adjust: two yellows on the same side; recentre and requalify" if (a - mid) * (b - mid) > 0
+                 else "stop: yellows on opposite sides (too much variation); requalify")
+        else:
+            d = "continue"
+        events.append((i + 1, d))
+        if d == "continue":
+            i += 2
+            continue
+        nxt = _qualify(vals, i + 2, lsl, usl, qualify)
+        if nxt is None:
+            break
+        events.append((nxt - 1, f"qualified again: {qualify} consecutive greens"))
+        i = nxt
+    return events
+
+
+def quality_precontrol(df, dataset_id, measure, lsl=None, usl=None, **_):
+    if measure not in df.columns:
+        raise ValueError(f"Column not found: {measure}")
+    if lsl in (None, "") or usl in (None, "") or float(lsl) >= float(usl):
+        raise ValueError("Pre-control needs both specification limits, LSL below USL.")
+    lsl, usl = float(lsl), float(usl)
+    x = pd.to_numeric(df[measure], errors="coerce").dropna().to_numpy(float)
+    events = precontrol_run(x, lsl, usl)
+    zones = [precontrol_zone(v, lsl, usl) for v in x]
+    colors = {"green": "#21c354", "yellow": "#f59e0b", "red": "#e45756"}
+    q = (usl - lsl) / 4
+    fig = go.Figure()
+    fig.add_hrect(y0=lsl + q, y1=usl - q, fillcolor="rgba(33,195,84,0.12)", line_width=0)
+    fig.add_hrect(y0=lsl, y1=lsl + q, fillcolor="rgba(245,158,11,0.12)", line_width=0)
+    fig.add_hrect(y0=usl - q, y1=usl, fillcolor="rgba(245,158,11,0.12)", line_width=0)
+    fig.add_trace(go.Scatter(x=np.arange(1, len(x) + 1), y=x, mode="lines+markers", name=measure,
+                             marker=dict(color=[colors[z] for z in zones])))
+    for y0, nm in ((lsl, "LSL"), (usl, "USL")):
+        fig.add_hline(y=y0, line_color="#e45756", annotation_text=nm)
+    fig.update_layout(template="plotly_dark", height=400, title="Pre-control chart", xaxis_title="Unit",
+                      yaxis_title=measure)
+    counts = {z: zones.count(z) for z in ("green", "yellow", "red")}
+    actions = [e for e in events if e[1] != "continue"]
+    n_cont = sum(1 for e in events if e[1] == "continue")
+    blocks = [
+        info(f"Green zone {lsl + q:.4g} to {usl - q:.4g} (middle half of the tolerance); yellow zones out to the "
+             f"specification limits; red outside. {counts['green']} green, {counts['yellow']} yellow, "
+             f"{counts['red']} red units."),
+        table("Pre-control decisions", [{"name": "Unit", "type": "int"}, {"name": "Decision", "type": "str"}],
+              [[i + 1, d] for i, d in actions] or [[0, "never qualified: no 5 consecutive greens"]],
+              footnote=("Rules (Shainin; Bhote 1991): qualify on 5 consecutive greens, then sample two consecutive "
+                        "units. Green-green or green-yellow continue; two yellows on one side adjust; yellows on "
+                        "opposite sides or any red stop; requalify after an adjustment or a stop. "
+                        f"{n_cont} 'continue' pairs are not listed. Pre-control judges conformance to the "
+                        "specification, not statistical control.")),
+        figure("Pre-control chart", fig),
+    ]
+    steps = [
+        step(1, "Zones from the specification", rf"\text{{green}} = [{lsl + q:.4g},\ {usl - q:.4g}]",
+             subresult="the middle half of the tolerance; yellow out to the limits; red outside"),
+        step(2, "Qualify", subresult="5 consecutive greens"),
+        step(3, "Run on pairs of consecutive units",
+             subresult=f"{len(actions)} action(s), {n_cont} pair(s) continued"),
+    ]
+    return result("quality_precontrol", "Pre-Control", blocks, dataset_id, steps=steps)

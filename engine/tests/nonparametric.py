@@ -31,15 +31,26 @@ def _resolve_groups(sub, dv, group, group1, group2):
     return str(g1), str(g2), a, b, levels
 
 
+def _rank_method(method, n, ties):
+    """scipy method name and whether it is exact, following R's rule for "auto"."""
+    if method == "asymptotic" or ties:
+        return "asymptotic", False
+    if method == "exact" or n < 50:
+        return "exact", True
+    return "asymptotic", False
+
+
 def mann_whitney(df, dataset_id, dv, group, group1=None, group2=None,
-                 alpha: float = 0.05, tails: str = "two", **_):
+                 alpha: float = 0.05, tails: str = "two", method: str = "auto", **_):
     for col in (dv, group):
         if col not in df.columns:
             raise ValueError(f"Column not found: {col}")
     sub = df[[dv, group]].dropna()
     g1_name, g2_name, a, b, levels = _resolve_groups(sub, dv, group, group1, group2)
     alternative = "greater" if tails == "greater" else "less" if tails == "less" else "two-sided"
-    u_stat, p = sps.mannwhitneyu(a, b, alternative=alternative)
+    pooled = np.concatenate([a, b])
+    sm, is_exact = _rank_method(method, len(pooled), len(np.unique(pooled)) < len(pooled))
+    u_stat, p = sps.mannwhitneyu(a, b, alternative=alternative, method=sm)
     n1, n2 = len(a), len(b)
     rb = 1 - (2 * u_stat) / (n1 * n2)  # rank-biserial correlation
     med1, med2 = np.median(a), np.median(b)
@@ -61,6 +72,7 @@ def mann_whitney(df, dataset_id, dv, group, group1=None, group2=None,
             [
                 ["U", num(u_stat, ".4f")],
                 ["p-value", format_p_value(p)],
+                ["Method", "exact" if is_exact else "normal approximation (continuity-corrected)"],
                 ["Rank-biserial r", num(rb, ".3f")],
             ],
             footnote="Rank-biserial r: effect size (0 = no effect, ±1 = complete separation).",
@@ -345,7 +357,7 @@ def sign_test_one_sample(df, dataset_id, dv, theta: float = 0.0,
 
 
 def wilcoxon_paired(df, dataset_id, dv1, dv2, alpha: float = 0.05,
-                    tails: str = "two", **_):
+                    tails: str = "two", method: str = "auto", **_):
     for col in (dv1, dv2):
         if col not in df.columns:
             raise ValueError(f"Column not found: {col}")
@@ -356,7 +368,10 @@ def wilcoxon_paired(df, dataset_id, dv1, dv2, alpha: float = 0.05,
     if n < 5:
         raise ValueError("Need at least 5 paired observations.")
     alternative = "greater" if tails == "greater" else "less" if tails == "less" else "two-sided"
-    stat, p = sps.wilcoxon(a, b, alternative=alternative)
+    d = a - b
+    nz = np.abs(d[d != 0])
+    sm, is_exact = _rank_method(method, len(nz), len(np.unique(nz)) < len(nz) or (d == 0).any())
+    stat, p = sps.wilcoxon(a, b, alternative=alternative, method=sm)
     z_approx = (stat - n * (n + 1) / 4) / np.sqrt(n * (n + 1) * (2 * n + 1) / 24)
     r_ws = abs(z_approx) / np.sqrt(n)
 
@@ -377,6 +392,7 @@ def wilcoxon_paired(df, dataset_id, dv1, dv2, alpha: float = 0.05,
                 ["W", num(stat, ".4f")],
                 ["z (approx.)", num(z_approx, ".3f")],
                 ["p-value", format_p_value(p)],
+                ["Method", "exact" if is_exact else "normal approximation"],
                 ["Effect size r", num(r_ws, ".3f")],
             ],
             footnote="Effect size r = |z| / √n (approximation).",

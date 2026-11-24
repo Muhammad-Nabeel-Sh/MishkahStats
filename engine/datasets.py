@@ -2009,6 +2009,24 @@ class DatasetManager:
             join_sql += (
                 f' FROM "{left}" l JOIN "{right}" r ON l."{left_on}" = r."{right_on}"'
             )
+            # Key diagnostics, before the join: duplicate keys on each side decide the
+            # relationship, and unmatched keys are rows the inner join drops.
+            def dup(table, col):
+                return int(self.conn.execute(
+                    f'SELECT COALESCE(SUM(n - 1), 0) FROM (SELECT COUNT(*) AS n FROM "{table}" '
+                    f'WHERE "{col}" IS NOT NULL GROUP BY "{col}" HAVING COUNT(*) > 1)').fetchone()[0])
+
+            def unmatched(a, ca, b, cb):
+                return int(self.conn.execute(
+                    f'SELECT COUNT(*) FROM "{a}" x WHERE NOT EXISTS '
+                    f'(SELECT 1 FROM "{b}" y WHERE y."{cb}" = x."{ca}")').fetchone()[0])
+
+            dl, dr = dup(left, left_on), dup(right, right_on)
+            kind = {(False, False): "one-to-one", (True, False): "many-to-one",
+                    (False, True): "one-to-many", (True, True): "many-to-many"}[(dl > 0, dr > 0)]
+            diagnostics = {"relationship": kind, "duplicate_left": dl, "duplicate_right": dr,
+                           "unmatched_left": unmatched(left, left_on, right, right_on),
+                           "unmatched_right": unmatched(right, right_on, left, left_on)}
             self.conn.execute(f'CREATE TABLE "{result}" AS {join_sql}')
 
         self._sync_var_metadata(result)
@@ -2017,7 +2035,10 @@ class DatasetManager:
             f"MERGE {left} WITH {right} (MODE={how.upper()}) INTO {result}.",
         )
         self._snapshot_original(result)
-        return self.meta(result)
+        out = self.meta(result)
+        if how == "join":
+            out["merge_diagnostics"] = diagnostics
+        return out
 
     def version(self, dataset_id: str) -> int:
         """Monotonic version of dataset content (bumped by every mutation)."""
@@ -2757,7 +2778,9 @@ class DatasetManager:
         import data_io
 
         df = self.get_df(dataset_id)
-        meta = {v["name"]: {"label": v.get("label"), "measure": v.get("measure"), "value_labels": v.get("value_labels")}
+        um = self.user_missing(dataset_id)
+        meta = {v["name"]: {"label": v.get("label"), "measure": v.get("measure"), "value_labels": v.get("value_labels"),
+                            "user_missing": um.get(v["name"])}
                 for v in self.meta(dataset_id).get("variables", [])}
         return data_io.write(df, meta, fmt)
 

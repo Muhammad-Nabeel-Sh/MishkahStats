@@ -336,7 +336,8 @@
   base <- survival::basehaz(survival::coxph(survival::Surv(d$.y., d$.s.) ~ 1, control = .sm_control()), centered = FALSE)
   hazard <- base$hazard[match(d$.y., base$time)]
   hazard[d$.y. < min(base$time)] <- 0
-  imputed <- .mi_impute(spec, settings, aux = list(.H. = hazard), exclude = c(".y.", cluster_tok))
+  imputed <- .mi_impute(spec, settings, aux = list(.H. = hazard), exclude = c(".y.", cluster_tok),
+                        params = params)
   env <- environment()
   notes <- character(0)
   fit_fn <- function(dat, coding) {

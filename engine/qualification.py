@@ -54,13 +54,18 @@ def iq() -> dict:
     r_ver = provenance.r_version()
     manifest = code_manifest()
     combined = hashlib.sha256("".join(f"{k}:{v}\n" for k, v in manifest.items()).encode()).hexdigest()
+    import release_lock
+
+    defaults = release_lock.check()
     checks = [
         ("R version", r_lock["r_version"], r_ver, r_ver == r_lock["r_version"]),
+        ("Analysis defaults match release_defaults.json", defaults["expected"], defaults["found"], defaults["pass"]),
         ("R packages match r-lock.json", f"{len(r_lock['packages'])} packages", f"{len(r_diff)} differences", not r_diff),
         ("Python packages match requirements.lock", f"{len(py_lock)} packages", f"{len(py_diff)} differences", not py_diff),
     ]
     return {"checks": [dict(zip(("check", "expected", "found", "pass"), c)) for c in checks],
             "python_differences": py_diff, "r_differences": r_diff[:50], "code_files": len(manifest),
+            "default_differences": defaults["differences"],
             "code_hash": combined, "app_version": provenance.APP_VERSION, "git_sha": provenance.git_sha(),
             "platform": platform.platform(), "python": platform.python_version()}
 
@@ -86,6 +91,8 @@ def report() -> dict:
     lines += [f"| {c['check']} | {c['expected']} | {c['found']} | {'pass' if c['pass'] else 'FAIL'} |" for c in i["checks"]]
     lines += ["", f"Code manifest: {i['code_files']} files, SHA-256 of the manifest `{i['code_hash']}`. Compare it "
               "with the next qualification to show the code did not change.", ""]
+    if i.get("default_differences"):
+        lines += ["Analysis defaults that differ from the release lock:", *[f"- {d}" for d in i["default_differences"]], ""]
     if i["python_differences"]:
         lines += ["Python differences:", *[f"- {d}" for d in i["python_differences"]], ""]
     if i["r_differences"] and i["r_differences"] != []:

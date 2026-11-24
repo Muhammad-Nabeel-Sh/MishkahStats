@@ -361,3 +361,96 @@ def test_mnar_needs_a_numeric_variable_with_missing_values():
     res = _run("r_linear_model", df, dv="y", factors=["g"], covariates=["x"], missing="mi", imputations=3,
                mnar_variable="g")
     assert "must be numeric" in res["blocks"][0]["content"]
+
+
+def _interaction_data(seed=21, n=800):
+    rng = np.random.default_rng(seed)
+    df = pd.DataFrame({"x": rng.normal(size=n), "z": rng.normal(size=n), "g": rng.choice(["a", "b"], n)})
+    df["y"] = df.x + df.z + 1.0 * df.x * df.z + 1.2 * df.x * (df.g == "b") + rng.normal(0, 1, n)
+    df.loc[rng.choice(n, int(0.35 * n), replace=False), "x"] = np.nan
+    return df
+
+
+def _coef(r, pattern):
+    c = r["mi"]["coefficients"]
+    names = [str(t) for t in _lst(c.get("term") or c.get("name"))]
+    i = next(k for k, t in enumerate(names) if all(p in t for p in pattern))
+    return _lst(c["b"])[i]
+
+
+def test_numeric_interaction_is_imputed_compatibly_with_the_model():
+    rng = np.random.default_rng(21)
+    n = 800
+    df = pd.DataFrame({"x": rng.normal(size=n), "z": rng.normal(size=n)})
+    df["y"] = df.x + df.z + 1.0 * df.x * df.z + rng.normal(0, 1, n)
+    df.loc[rng.choice(n, n // 2, replace=False), "x"] = np.nan
+    kw = dict(dv="y", covariates=["x", "z"], terms="x*z", missing="mi", imputations=10)
+    main, _ = _raw("r_linear_model", df, mi_interactions="main", **kw)
+    auto, res = _raw("r_linear_model", df, **kw)
+    b_main, b_auto = _coef(main, ("x", "z")), _coef(auto, ("x", "z"))
+    # Main effects only attenuates the x:z coefficient (true value 1); SMC imputation does not.
+    assert b_main < 0.8
+    assert abs(b_auto - 1.0) < 0.1
+    assert auto["mi"]["interaction_handling"] == "smc"
+    assert "compatibly with this model" in _text(res)
+
+
+def test_interaction_with_a_complete_factor_imputes_within_groups():
+    df = _interaction_data(seed=22)
+    kw = dict(dv="y", factors=["g"], covariates=["x"], terms="g*x", missing="mi", imputations=10)
+    main, _ = _raw("r_linear_model", df, mi_interactions="main", **kw)
+    auto, res = _raw("r_linear_model", df, **kw)
+    b_main, b_auto = _coef(main, ("g", "x")), _coef(auto, ("g", "x"))
+    assert auto["mi"]["interaction_handling"] == "groups"
+    assert abs(b_auto - 1.2) < 0.15 < abs(b_main - 1.2)
+    assert "within each group of g" in _text(res)
+
+
+def test_logistic_interaction_is_imputed_compatibly_with_the_model():
+    # Averaged over three samples (one is too noisy): SMC is near the truth, main effects are biased low.
+    smc, main = [], []
+    for seed in (31, 32, 33):
+        rng = np.random.default_rng(seed)
+        n = 1500
+        df = pd.DataFrame({"x": rng.normal(size=n), "z": rng.normal(size=n)})
+        eta = -0.3 + 0.8 * df.x + 0.5 * df.z + 0.8 * df.x * df.z
+        df["y"] = (rng.random(n) < 1 / (1 + np.exp(-eta))).astype(int)
+        df.loc[rng.choice(n, n // 2, replace=False), "x"] = np.nan
+        kw = dict(dv="y", covariates=["x", "z"], terms="x*z", family="binomial", missing="mi", imputations=10)
+        a, _ = _raw("r_generalized_linear_model", df, **kw)
+        m, _ = _raw("r_generalized_linear_model", df, mi_interactions="main", **kw)
+        assert a["mi"]["interaction_handling"] == "smc"
+        smc.append(_coef(a, ("x", "z")))
+        main.append(_coef(m, ("x", "z")))
+    assert abs(np.mean(smc) - 0.8) < 0.12
+    assert np.mean(main) < np.mean(smc)
+
+
+def test_hierarchical_blocks_are_pooled():
+    df = _data()
+    r, res = _raw("r_linear_model", df, dv="y", factors=["g"], covariates=["x", "z"], blocks="x\nz + g",
+                  missing="mi", imputations=6)
+    mi = r["mi"]
+    rows = mi["blocks"]
+    assert [b["block"] for b in rows] == [1, 2]
+    # The last block's model is the full model: same pooled R², and its test of the
+    # added terms is the D1 test of z and g together in that model.
+    assert rows[1]["r2"] == pytest.approx(mi["r2"]["est"], rel=1e-10)
+    assert rows[1]["delta_r2"] == pytest.approx(rows[1]["r2"] - rows[0]["r2"], rel=1e-10)
+    q, u = mi["draws"]["q"], mi["draws"]["u"]
+    names = [str(t) for t in _lst(mi["coefficients"]["term"])]
+    cols = [i for i, t in enumerate(names) if t.startswith("z") or t.startswith("g")]
+    f, _ = _d1(q, u, cols)
+    assert rows[1]["f"] == pytest.approx(f, rel=1e-6)
+    assert rows[1]["df1"] == 3
+    assert "hierarchical blocks" not in str(mi.get("ignored"))
+    assert any(b.get("title") == "Pooled Hierarchical Blocks" for b in res["blocks"])
+
+
+def test_assumption_checks_are_run_on_every_imputation():
+    df = _data()
+    r, res = _raw("r_linear_model", df, dv="y", factors=["g"], covariates=["x", "z"], missing="mi", imputations=5)
+    dg = r["mi"]["diagnostics"]
+    assert dg["m"] == 5
+    assert 0 <= dg["shapiro_p"]["min"] <= dg["shapiro_p"]["median"] <= dg["shapiro_p"]["max"] <= 1
+    assert any(b.get("title") == "Assumption Checks Across Imputations" for b in res["blocks"])

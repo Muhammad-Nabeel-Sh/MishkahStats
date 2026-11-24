@@ -56,7 +56,20 @@ def _dark(fig, height=420, title=""):
     return fig
 
 
-def _describe_numeric(s: pd.Series) -> dict:
+# Percentile definitions (Hyndman & Fan 1996 types) and the packages that use them.
+PERCENTILE_METHODS = {
+    "r7": ("linear", "R, Excel, pandas (Hyndman–Fan type 7)"),
+    "spss": ("weibull", "SPSS HAVERAGE, Minitab (type 6)"),
+    "sas5": ("averaged_inverted_cdf", "SAS PCTLDEF=5, Stata (type 2)"),
+}
+
+
+def _pct(x, q, definition="r7"):
+    method = PERCENTILE_METHODS.get(definition, PERCENTILE_METHODS["r7"])[0]
+    return np.quantile(np.asarray(x, float), q, method=method)
+
+
+def _describe_numeric(s: pd.Series, definition: str = "r7") -> dict:
     """Single-variable descriptive statistics row."""
     x = s.dropna()
     n = len(x)
@@ -103,10 +116,10 @@ def _describe_numeric(s: pd.Series) -> dict:
         "Min": mn,
         "Max": mx,
         "Range": mx - mn,
-        "Q1": float(x.quantile(0.25)),
+        "Q1": float(_pct(x, 0.25, definition)),
         "Median": float(x.median()),
-        "Q3": float(x.quantile(0.75)),
-        "IQR": float(x.quantile(0.75) - x.quantile(0.25)),
+        "Q3": float(_pct(x, 0.75, definition)),
+        "IQR": float(_pct(x, 0.75, definition) - _pct(x, 0.25, definition)),
         "Skew": skew,
         "SE Skew": se_skew,
         "Kurtosis": kurt,
@@ -121,7 +134,7 @@ def _describe_numeric(s: pd.Series) -> dict:
     }
 
 
-def _describe_numeric_full(s: pd.Series) -> dict:
+def _describe_numeric_full(s: pd.Series, definition: str = "r7") -> dict:
     """Extended percentiles for a single variable."""
     x = s.dropna()
     n = len(x)
@@ -129,8 +142,8 @@ def _describe_numeric_full(s: pd.Series) -> dict:
         return {"P1": np.nan, "P5": np.nan, "P10": np.nan, "P25": np.nan,
                 "P50": np.nan, "P75": np.nan, "P90": np.nan, "P95": np.nan, "P99": np.nan}
     q = [0.01, 0.05, 0.10, 0.25, 0.50, 0.75, 0.90, 0.95, 0.99]
-    vals = x.quantile(q)
-    return {f"P{int(p*100)}": float(vals[p]) for p in q}
+    vals = _pct(x, q, definition)
+    return {f"P{int(p*100)}": float(v) for p, v in zip(q, vals)}
 
 
 def _freq_table(s: pd.Series, cum_pct: bool = True) -> tuple[list[list], list[dict]]:
@@ -256,6 +269,7 @@ def explore_summary(
     normality_test: bool = True,
     lag1_autocorrelation: bool = False,
     group_by: str | None = None,
+    percentile_def: str = "r7",
     **_,
 ) -> dict:
     """Summary statistics for one or more numeric variables."""
@@ -279,7 +293,7 @@ def explore_summary(
 
     for v in variables:
         s = _num_col(df, v)
-        row = _describe_numeric(s)
+        row = _describe_numeric(s, percentile_def)
         x = s.dropna()
         n = row["N"]
 
@@ -302,7 +316,7 @@ def explore_summary(
 
         # ── Percentiles ──
         if percentiles and n > 0:
-            pct = _describe_numeric_full(s)
+            pct = _describe_numeric_full(s, percentile_def)
             pct_rows.append([v] + list(pct.values()))
 
         # ── Normality tests ──
@@ -366,7 +380,9 @@ def explore_summary(
         cols3 = [{"name": "Variable", "type": "str"}]
         for k in pct_keys:
             cols3.append({"name": k, "type": "float", "format": ".4f"})
-        blocks.append(table("Percentiles", cols3, pct_rows))
+        blocks.append(table("Percentiles", cols3, pct_rows, footnote=(
+            "Percentile definition: " + PERCENTILE_METHODS.get(percentile_def, PERCENTILE_METHODS["r7"])[1]
+            + ". Quartiles and IQR use the same definition.")))
 
     # ── Build Table 4: Normality Tests ──
     if normality_test and norm_rows:

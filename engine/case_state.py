@@ -35,13 +35,15 @@ class CaseState:
     select: str = ""
     weight: str = ""
     split: list[str] = field(default_factory=list)
+    imputation: str = ""
 
     @property
     def active(self) -> bool:
-        return bool(self.select or self.weight or self.split)
+        return bool(self.select or self.weight or self.split or self.imputation)
 
     def key(self) -> str:
-        return f"select={self.select}|weight={self.weight}|split={','.join(self.split)}"
+        return (f"select={self.select}|weight={self.weight}|split={','.join(self.split)}"
+                + (f"|imputation={self.imputation}" if self.imputation else ""))
 
 
 def read(datasets: Any, dataset_id: str) -> CaseState:
@@ -56,7 +58,7 @@ def read(datasets: Any, dataset_id: str) -> CaseState:
             return ""
 
     split = [s.strip() for s in value("split").split(",") if s.strip()]
-    return CaseState(select=value("select"), weight=value("weight"), split=split)
+    return CaseState(select=value("select"), weight=value("weight"), split=split, imputation=value("imputation"))
 
 
 def _uses_columns(df: pd.DataFrame, params: dict) -> bool:
@@ -98,7 +100,10 @@ def run(entry: dict, test_id: str, df: pd.DataFrame, dataset_id: str, params: di
     analysis: Callable[..., dict] = entry["run"]
     if not state.active or not _uses_columns(df, params):
         return analysis(df=df, dataset_id=dataset_id, **params)
-    out = _run(entry, test_id, df, dataset_id, params, state, datasets, analysis)
+    if state.imputation and state.imputation in df.columns:
+        out = _run_imputed(entry, test_id, df, dataset_id, params, state, datasets, analysis)
+    else:
+        out = _run(entry, test_id, df, dataset_id, params, state, datasets, analysis)
     # Exported code runs on the whole CSV; say which settings it does not apply.
     syntax = out.get("syntax") if isinstance(out, dict) else None
     if syntax and syntax.get("code"):
@@ -106,6 +111,47 @@ def run(entry: dict, test_id: str, df: pd.DataFrame, dataset_id: str, params: di
 
         lines = syntax["code"].split("\n")
         syntax["code"] = "\n".join(lines[:1]) + "\n" + _case_note(state, "#") + "\n".join(lines[1:])
+    return out
+
+
+def _run_imputed(entry: dict, test_id: str, df: pd.DataFrame, dataset_id: str, params: dict, state: CaseState,
+                 datasets: Any, analysis: Callable[..., dict]) -> dict:
+    """A multiply imputed dataset: run on each imputation, then pool (``mi_pool``)."""
+    import mi_pool
+
+    col = state.imputation
+    work = df
+    notes = []
+    if state.select:
+        try:
+            mask = np.asarray(datasets.case_mask(dataset_id, state.select), dtype=bool)
+        except ValueError as exc:
+            return error_result(test_id, f"Select Cases: {exc}")
+        work = df[mask]
+        notes.append(f"Select Cases: {state.select}.")
+    if any(col in (v if isinstance(v, (list, tuple)) else [v]) for v in params.values()):
+        return error_result(test_id, f"{col} numbers the imputations; it cannot be an analysis variable.")
+    inner = CaseState(weight=state.weight, split=list(state.split))
+    levels = sorted(pd.unique(work[col].dropna()))
+    results = []
+    for level in levels:
+        sub = work[work[col] == level].drop(columns=[col]).reset_index(drop=True)
+        if inner.active:
+            results.append(_run(entry, test_id, sub, dataset_id, params, inner, datasets, analysis))
+        else:
+            try:
+                results.append(analysis(df=sub, dataset_id=dataset_id, **params))
+            except (KeyError, ValueError) as exc:
+                results.append(error_result(test_id, str(exc)))
+    if not results:
+        return error_result(test_id, "no imputations to analyse")
+    out = mi_pool.pool(results, len(results), col)
+    if any(r.get("save_columns") for r in results):
+        out["blocks"].append(warning("Nothing was saved to the dataset: each imputation would give different values."))
+    if notes:
+        out["blocks"].insert(0, info(" ".join(notes)))
+    if out.get("title") == "Error":
+        out["title"] = entry.get("name", test_id)
     return out
 
 

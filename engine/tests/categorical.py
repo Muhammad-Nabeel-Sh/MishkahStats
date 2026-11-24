@@ -295,17 +295,40 @@ def multinomial_test(df, dataset_id, dv, alpha: float = 0.05, **_):
                   dataset_id=dataset_id, steps=steps)
 
 
-def chi_square_gof(df, dataset_id, dv, alpha: float = 0.05, **_):
+def gof_proportions(spec, categories):
+    """Expected proportions from "a=9, b=3" (by category) or "9, 3, 3, 1" (in order); None if blank."""
+    spec = str(spec or "").strip()
+    if not spec:
+        return None
+    parts = [t.strip() for t in spec.replace(";", ",").split(",") if t.strip()]
+    if all("=" in t for t in parts):
+        given = {k.strip(): float(v) for k, v in (t.split("=", 1) for t in parts)}
+        missing = [c for c in categories if c not in given]
+        if missing:
+            raise ValueError(f"No expected proportion for: {', '.join(missing)}")
+        w = np.array([given[c] for c in categories], float)
+    else:
+        w = np.array([float(t) for t in parts], float)
+        if len(w) != len(categories):
+            raise ValueError(f"Give {len(categories)} expected proportions (one per category: "
+                             f"{', '.join(categories)}).")
+    if not np.all(np.isfinite(w)) or np.any(w <= 0):
+        raise ValueError("Expected proportions must be positive numbers.")
+    return w / w.sum()
+
+
+def chi_square_gof(df, dataset_id, dv, alpha: float = 0.05, expected=None, **_):
     if dv not in df.columns:
         raise ValueError(f"Column not found: {dv}")
     sub = df[[dv]].dropna()
-    vc = sub[dv].value_counts()
+    vc = sub[dv].astype(str).value_counts().sort_index()
     categories = [str(l) for l in vc.index]
     observed = vc.to_numpy(dtype=float)
     if len(observed) < 2:
         raise ValueError("Chi-Square GOF needs at least 2 categories.")
-    expected = np.full_like(observed, observed.mean())
-    chi2, p = sps.chisquare(observed)
+    prob = gof_proportions(expected, categories)
+    expected = observed.sum() * prob if prob is not None else np.full_like(observed, observed.mean())
+    chi2, p = sps.chisquare(observed, expected)
     n_gof = observed.sum()
     k_gof = len(observed)
     df_gof = k_gof - 1
@@ -327,7 +350,8 @@ def chi_square_gof(df, dataset_id, dv, alpha: float = 0.05, **_):
                 ["p-value", format_p_value(p)],
                 ["Cramér's V", num(cramer_v, ".4f")],
             ],
-            footnote="H₀: observed frequencies match a uniform distribution.",
+            footnote=("H₀: observed frequencies match the expected proportions given." if prob is not None
+                      else "H₀: observed frequencies match a uniform distribution."),
         ),
     ]
     if p < alpha:
@@ -585,12 +609,12 @@ def chi_square_independence(df, dataset_id, col1, col2, alpha: float = 0.05, **_
                   dataset_id=dataset_id, steps=steps)
 
 
-def mcnemar_test(df, dataset_id, col1, col2, alpha: float = 0.05, **_):
+def mcnemar_test(df, dataset_id, col1, col2, alpha: float = 0.05, correction: str = "yes", **_):
     from statsmodels.stats.contingency_tables import mcnemar
 
     table_m, rows, cols = _two_way_table(df, col1, col2)
     _require_2x2(table_m, "McNemar's Test")
-    res = mcnemar(table_m, exact=False, correction=True)
+    res = mcnemar(table_m, exact=False, correction=str(correction).lower() != "no")
     b_mc = table_m[0, 1]
     c_mc = table_m[1, 0]
     odds_ratio = b_mc / c_mc if c_mc > 0 else np.inf

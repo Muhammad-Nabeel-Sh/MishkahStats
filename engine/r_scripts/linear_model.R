@@ -358,7 +358,8 @@
 # Multiple imputation: pooled coefficients, D1 term tests and pooled R² (model_mi.R).
 .lm_mi <- function(spec, params, alpha, robust) {
   settings <- .mi_settings(params)
-  imputed <- .mi_impute(spec, settings)
+  smc <- if (!length(spec$weight)) list(kind = "lm") else NULL
+  imputed <- .mi_impute(spec, settings, params = params, smc = smc)
   env <- environment()
   f <- .ms_formula(spec$labels, spec$intercept, env)
   vcov_fn <- if (robust != "none") {
@@ -372,12 +373,19 @@
   if (stats::df.residual(pooled$fits[[1L]]) < 1L) {
     stop("the model uses every observation, so no residual variance is left to test against", call. = FALSE)
   }
+  blocks <- if (!is.null(spec$blocks) && length(spec$blocks) > 1L) .mi_blocks(spec, imputed, .lm_fit) else NULL
+  base <- .mi_result(spec, settings, imputed, pooled, params)
+  if (!is.null(blocks)) {
+    base$ignored <- setdiff(base$ignored, "hierarchical blocks")
+    base$blocks <- blocks
+  }
+  base$diagnostics <- tryCatch(.mi_lm_diagnostics(pooled$fits), error = function(e) NULL)
   list(response = spec$y_name, formula = paste(.ms_display(spec$labels, spec), collapse = " + "),
        intercept = spec$intercept, contrast = spec$contrast, robust = robust, alpha = alpha,
        weight = spec$weight, factors = spec$factors, covariates = spec$covariates, unused = spec$unused,
        n = nrow(spec$d), n_total = spec$n_total, n_excluded = spec$n_excluded,
        missing_mode = spec$missing_mode, missing_by_var = spec$missing_by_var,
-       mi = c(.mi_result(spec, settings, imputed, pooled, params),
+       mi = c(base,
               .mi_emmeans(pooled$fits, imputed$data, spec, params, alpha, stats::df.residual(pooled$fits[[1L]]),
                           vcov_fn = if (robust != "none") vcov_fn else NULL),
               list(sensitivity = .mi_sensitivity(spec, settings, params, alpha, function(imp) {

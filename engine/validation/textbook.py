@@ -13,7 +13,15 @@ package (``MASS::birthwt``), which is read from the bundled R.
   2000), Table 2.2: low birth weight on age, weight at last period, race and
   first-trimester physician visits.
 * Agresti, A. *An Introduction to Categorical Data Analysis*, 2nd ed. (Wiley,
-  2007), Table 2.3 / Section 2.2-2.3: myocardial infarction by aspirin or placebo.
+  2007), Table 2.3 / Section 2.2-2.3: myocardial infarction by aspirin or placebo, and
+  Table 8.1 / Section 8.1: approval of the President's performance in two surveys.
+* Fisher, R. A. *Statistical Methods for Research Workers* (Oliver & Boyd, 1925),
+  Section 24: Student's (1908) sleep data (Cushny & Peebles), paired t.
+* Hollander, M. & Wolfe, D. A. *Nonparametric Statistical Methods* (Wiley, 1973):
+  the signed-rank example of Section 3.1 (Hamilton depression scale, n = 9), the
+  rank-sum example of Section 4.1 (n = 10 and 5) and Kendall's tau in Section 8.1.
+* Mendel's (1866) dihybrid pea counts against the 9:3:3:1 ratio, as worked in
+  every introductory text (chi-square goodness of fit).
 """
 
 from __future__ import annotations
@@ -66,6 +74,49 @@ def _ci(title: str, name: str, end: int):
     return get
 
 
+FISHER = "Fisher, Statistical Methods for Research Workers (1925), Section 24"
+HW = "Hollander & Wolfe, Nonparametric Statistical Methods (1973)"
+MENDEL = "Mendel (1866), dihybrid cross 315 : 108 : 101 : 32"
+
+
+def _sleep() -> pd.DataFrame:
+    return pd.DataFrame({"drug1": [0.7, -1.6, -0.2, -1.2, -0.1, 3.4, 3.7, 0.8, 0.0, 2.0],
+                         "drug2": [1.9, 0.8, 1.1, 0.1, -0.1, 4.4, 5.5, 1.6, 4.6, 3.4]})
+
+
+def _hamilton() -> pd.DataFrame:
+    return pd.DataFrame({"first": [1.83, 0.50, 1.62, 2.48, 1.68, 1.88, 1.55, 3.06, 1.30],
+                         "second": [0.878, 0.647, 0.598, 2.05, 1.06, 1.29, 1.06, 3.14, 1.29]})
+
+
+def _ranksum() -> pd.DataFrame:
+    x = [0.80, 0.83, 1.89, 1.04, 1.45, 1.38, 1.91, 1.64, 0.73, 1.46]
+    y = [1.15, 0.88, 0.90, 0.74, 1.21]
+    return pd.DataFrame({"value": x + y, "group": ["x"] * 10 + ["y"] * 5})
+
+
+def _kendall() -> pd.DataFrame:
+    return pd.DataFrame({"x": [44.4, 45.9, 41.9, 53.3, 44.7, 44.1, 50.7, 45.2, 60.1],
+                         "y": [2.6, 3.1, 2.5, 5.0, 3.6, 4.0, 5.2, 2.8, 3.8]})
+
+
+def _approval() -> pd.DataFrame:
+    cells = [("approve", "approve", 794), ("approve", "disapprove", 150), ("disapprove", "approve", 86),
+             ("disapprove", "disapprove", 570)]
+    return pd.DataFrame([(a, b) for a, b, n in cells for _ in range(n)], columns=["first", "second"])
+
+
+def _mcnemar_z(res):
+    import math
+
+    return math.sqrt(float(metric("McNemar's Test", "χ²")(res)))
+
+
+def _peas() -> pd.DataFrame:
+    return pd.DataFrame({"phenotype": ["round yellow"] * 315 + ["wrinkled yellow"] * 101
+                         + ["round green"] * 108 + ["wrinkled green"] * 32})
+
+
 _ME = "Tests of Model Effects"
 _HL = "Coefficients"
 _OR = "Odds Ratio & Relative Risk"
@@ -95,4 +146,30 @@ CASES: list[Case] = [
           "relative risk": ("1.82", metric(_OR, "Relative Risk (RR)")),
           "difference of proportions": ("0.0077", metric(_OR, "Attributable Risk"))},
          note="Agresti reports placebo relative to aspirin, as the app's table orders them."),
+    Case("Paired t-test (Student's sleep data)", "Section 24", FISHER, "paired_ttest", _sleep,
+         {"dv1": "drug2", "dv2": "drug1"},
+         {"mean difference": ("1.58", metric("Paired Samples Test", "Mean difference")),
+          "t": ("4.06", metric("Paired Samples Test", "t")),
+          "df": ("9", metric("Paired Samples Test", "df"))}),
+    Case("Wilcoxon signed-rank test (Hamilton depression scale)", "Section 3.1", HW, "wilcoxon_paired",
+         _hamilton, {"dv1": "first", "dv2": "second", "tails": "greater"},
+         {"T+": ("40", metric("Wilcoxon Signed-Rank Test (paired)", "W")),
+          "exact one-sided P": ("0.020", metric("Wilcoxon Signed-Rank Test (paired)", "p-value"))}),
+    Case("Wilcoxon rank-sum / Mann–Whitney test", "Section 4.1", HW, "mann_whitney", _ranksum,
+         {"dv": "value", "group": "group", "tails": "greater"},
+         {"U": ("35", metric("Mann-Whitney U Test", "U")),
+          "exact one-sided P": ("0.127", metric("Mann-Whitney U Test", "p-value"))},
+         note="The book's W = 30 is the rank sum of the second sample; U = n₁n₂ + n₂(n₂ + 1)/2 − W = 50 + 15 − 30 = 35."),
+    Case("Kendall's tau", "Section 8.1", HW, "kendall_tau_b", _kendall, {"x_col": "x", "y_col": "y"},
+         {"tau": ("0.444", metric("Kendall's Tau-b", "τ-b (Kendall)"))},
+         note="The book's K = 16 concordant minus discordant pairs of 36; τ = 16/36."),
+    Case("McNemar's test (presidential approval, two surveys)", "Section 8.1", AGRESTI, "mcnemar_test", _approval,
+         {"col1": "first", "col2": "second", "correction": "no"},
+         {"z": ("4.17", _mcnemar_z)},
+         note="Agresti's z = (n12 − n21)/√(n12 + n21), the square root of the uncorrected McNemar χ²."),
+    Case("Chi-square goodness of fit (Mendel's peas, 9:3:3:1)", "Mendel 1866", MENDEL, "chi_square_gof", _peas,
+         {"dv": "phenotype",
+          "expected": "round yellow=9, wrinkled yellow=3, round green=3, wrinkled green=1"},
+         {"chi-square": ("0.47", metric("Test Result", "χ²")), "df": ("3", metric("Test Result", "df"))},
+         note="Counts 315 round yellow, 101 wrinkled yellow, 108 round green, 32 wrinkled green."),
 ]

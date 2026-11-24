@@ -340,7 +340,7 @@ def test_mann_whitney_r_matches_scipy():
     rng = np.random.default_rng(11)
     x = rng.normal(5, 1, 30); y = rng.normal(5.6, 1.4, 35)
     u, p = sps.mannwhitneyu(x, y, method="asymptotic")
-    r = r_bridge.run_r("mann_whitney", _payload_two(x, y, alpha=0.05, tails="two"))
+    r = r_bridge.run_r("mann_whitney", _payload_two(x, y, alpha=0.05, tails="two", method="asymptotic"))
     assert r["u"] == pytest.approx(u, rel=1e-9, abs=1e-9)
     assert r["p_value"] == pytest.approx(p, rel=1e-6, abs=1e-6)
 
@@ -369,7 +369,7 @@ def test_wilcoxon_paired_r_matches_scipy():
     st, p = sps.wilcoxon(a, b, method="asymptotic")
     r = r_bridge.run_r("wilcoxon_paired", {
         "data": {"dv1": list(a), "dv2": list(b)},
-        "roles": {"dv1": ["dv1"], "dv2": ["dv2"]}, "alpha": 0.05, "tails": "two"})
+        "roles": {"dv1": ["dv1"], "dv2": ["dv2"]}, "alpha": 0.05, "tails": "two", "method": "asymptotic"})
     assert r["w"] == pytest.approx(st, rel=1e-9, abs=1e-9)
     # R and scipy differ slightly in the tie-corrected variance of the normal
     # approximation, so the asymptotic p-values agree only to ~5%.
@@ -399,7 +399,7 @@ def test_one_sample_wilcoxon_r_matches_scipy():
     z_scipy = (st - n * (n + 1) / 4) / np.sqrt(n * (n + 1) * (2 * n + 1) / 24)
     r = r_bridge.run_r("one_sample_wilcoxon", {
         "data": {"dv": list(x)}, "roles": {"dv": ["dv"]},
-        "mu": 0.0, "alpha": 0.05, "tails": "two"})
+        "mu": 0.0, "alpha": 0.05, "tails": "two", "method": "asymptotic"})
     assert r["r"] == pytest.approx(abs(z_scipy) / np.sqrt(n), rel=1e-6)
     # Asymptotic p-values differ ~5% (continuity / tie-correction nuances).
     assert r["p_value"] == pytest.approx(p, rel=0.1)

@@ -195,6 +195,9 @@ from tests.preparation import (
     prep_standardize,
     prep_type_convert,
     prep_weight,
+    prep_multiple_imputation,
+    prep_define_missing,
+    prep_validate_data,
 )
 from tests.corr_extra import (
     canonical_correlation,
@@ -234,8 +237,11 @@ from tests.timeseries import (
     exponential_smoothing,
     seasonal_decomposition,
 )
+from tests.doe_extra import doe_desirability, taguchi_analysis
 from tests.spc_ts_extra import (
     cross_correlation,
+    quality_precontrol,
+    quality_zone_chart,
     quality_short_run,
     spectral_analysis,
     tolerance_interval,
@@ -303,6 +309,10 @@ ALPHA_OPT = {
     "name": "alpha", "label": "Alpha", "kind": "number",
     "default": 0.05, "min": 0.001, "max": 0.5, "step": 0.01,
 }
+RANK_METHOD_OPT = {"name": "method", "label": "p-value", "kind": "select", "default": "auto",
+                   "options": [{"value": "auto", "label": "Exact when n < 50 and no ties (as R)"},
+                               {"value": "exact", "label": "Exact"},
+                               {"value": "asymptotic", "label": "Normal approximation (as SPSS)"}]}
 TAILS_OPT = {
     "name": "tails", "label": "Alternative", "kind": "select", "default": "two",
     "options": [
@@ -795,6 +805,36 @@ TEST_REGISTRY = {
                   "placeholder": "e.g. age >= 18 AND sex = 'F'"}],
         previewable=False,
     ),
+    "prep_define_missing": _prep_entry(
+        "prep_define_missing", "Define Missing Values",
+        roles=[{"name": "columns", "label": "Variables", "kind": "variables", "required": True, "min": 1}],
+        options=[{"name": "codes", "label": "Codes that mean missing", "kind": "text",
+                  "placeholder": "e.g. 99, -9 or 90-99"}],
+        previewable=False,
+    ),
+    "prep_validate_data": _prep_entry(
+        "prep_validate_data", "Validate Data",
+        roles=[{"name": "ids", "label": "Case identifiers (optional)", "kind": "variables", "required": False}],
+        options=[{"name": "rules", "label": "Rules (optional)", "kind": "text",
+                  "placeholder": "age: 0-120; sex: F, M; id: required"}],
+        previewable=False,
+    ),
+    "prep_cdisc_check": _prep_entry(
+        "prep_cdisc_check", "CDISC Check (SDTM / ADaM)", run=__import__("cdisc").prep_cdisc_check,
+        previewable=False,
+    ),
+    "prep_multiple_imputation": _prep_entry(
+        "prep_multiple_imputation", "Multiple Imputation (new dataset)",
+        roles=[{"name": "variables", "label": "Variables to impute and to predict them (include the outcome)",
+                "kind": "variables", "required": True, "min": 2}],
+        options=[{"name": "m", "label": "Imputations (m)", "kind": "number", "default": 5, "min": 2, "max": 100,
+                  "step": 1},
+                 {"name": "maxit", "label": "Iterations", "kind": "number", "default": 10, "min": 1, "max": 100,
+                  "step": 1},
+                 {"name": "seed", "label": "Seed", "kind": "number", "default": 1, "step": 1},
+                 {"name": "new_dataset_name", "label": "New dataset name (blank: <name>_imputed)", "kind": "text"}],
+        previewable=False,
+    ),
     "prep_weight": _prep_entry(
         "prep_weight", "Weight Cases",
         roles=[{"name": "column", "label": "Weight variable (empty = off)",
@@ -819,6 +859,10 @@ TEST_REGISTRY = {
                  "kind": "checkbox", "default": True},
                 {"name": "percentiles", "label": "Percentiles (P1–P99)",
                  "kind": "checkbox", "default": True},
+                {"name": "percentile_def", "label": "Percentile definition", "kind": "select", "default": "r7",
+                 "options": [{"value": "r7", "label": "R / Excel (type 7)"},
+                             {"value": "spss", "label": "SPSS / Minitab (type 6)"},
+                             {"value": "sas5", "label": "SAS PCTLDEF=5 / Stata (type 2)"}]},
                 {"name": "ci_mean", "label": "95% CI of Mean",
                  "kind": "checkbox", "default": True},
                 {"name": "normality_test", "label": "Normality Tests (Shapiro-Wilk, K-S, A-D)",
@@ -1162,7 +1206,7 @@ TEST_REGISTRY = {
         "spec": {
             "roles": [DV_ROLE, GROUP_ROLE],
             "levels": [dict(f) for f in GROUP_LEVELS],
-            "options": [dict(ALPHA_OPT), dict(TAILS_OPT)],
+            "options": [dict(ALPHA_OPT), dict(TAILS_OPT), dict(RANK_METHOD_OPT)],
         },
         "run": mann_whitney,
     },
@@ -1189,7 +1233,7 @@ TEST_REGISTRY = {
             "options": [
                 {"name": "mu", "label": "Test value (μ₀)", "kind": "number",
                  "default": 0.0, "step": "any"},
-                dict(ALPHA_OPT), dict(TAILS_OPT),
+                dict(ALPHA_OPT), dict(TAILS_OPT), dict(RANK_METHOD_OPT),
             ],
         },
         "run": one_sample_wilcoxon,
@@ -1277,7 +1321,7 @@ TEST_REGISTRY = {
                  "numeric": True, "required": True},
             ],
             "levels": [],
-            "options": [dict(ALPHA_OPT), dict(TAILS_OPT)],
+            "options": [dict(ALPHA_OPT), dict(TAILS_OPT), dict(RANK_METHOD_OPT)],
         },
         "run": wilcoxon_paired,
     },
@@ -1627,7 +1671,10 @@ TEST_REGISTRY = {
         "spec": {
             "roles": [dict(CAT_ROLE)],
             "levels": [],
-            "options": [dict(ALPHA_OPT)],
+            "options": [
+                {"name": "expected", "label": "Expected proportions (blank = equal), e.g. 9,3,3,1 or a=0.5, b=0.5",
+                 "kind": "text", "default": ""},
+                dict(ALPHA_OPT)],
         },
         "run": chi_square_gof,
     },
@@ -1676,7 +1723,7 @@ TEST_REGISTRY = {
         "spec": {
             "roles": [dict(BIN_ROLE_1), dict(BIN_ROLE_2)],
             "levels": [],
-            "options": [dict(ALPHA_OPT)],
+            "options": [{"name": "correction", "label": "Continuity correction", "kind": "select", "default": "yes", "options": [{"value": "yes", "label": "Yes (R, SPSS chi-square)"}, {"value": "no", "label": "No (McNemar 1947, Agresti)"}]}, dict(ALPHA_OPT)],
         },
         "run": mcnemar_test,
     },
@@ -3050,6 +3097,75 @@ TEST_REGISTRY = {
                         dict(RULES_OPT)],
         },
         "run": quality_imr,
+    },
+    "quality_zone_chart": {
+        "name": "Zone Chart",
+        "category": "Control Charts",
+        "group": "Quality & SPC",
+        "kind": "dataset",
+        "spec": {
+            "roles": [dict(QUALITY_MEASURE_ROLE), dict(QUALITY_SUBGROUP_ROLE)],
+            "levels": [],
+            "options": [],
+        },
+        "run": quality_zone_chart,
+    },
+    "quality_precontrol": {
+        "name": "Pre-Control Chart",
+        "category": "Control Charts",
+        "group": "Quality & SPC",
+        "kind": "dataset",
+        "spec": {
+            "roles": [dict(QUALITY_MEASURE_ROLE)],
+            "levels": [],
+            "options": [dict(LSL_OPT), dict(USL_OPT)],
+        },
+        "run": quality_precontrol,
+    },
+    "taguchi_analysis": {
+        "name": "Taguchi Analysis (S/N Ratios)",
+        "category": "Design & Analysis",
+        "group": "Quality & SPC",
+        "kind": "dataset",
+        "spec": {
+            "roles": [
+                {"name": "factors", "label": "Factor columns", "kind": "variables", "required": True, "min": 1},
+                {"name": "responses", "label": "Response replicate columns (one per noise condition)",
+                 "kind": "variables", "numeric": True, "required": True, "min": 1},
+            ],
+            "levels": [],
+            "options": [
+                {"name": "sn", "label": "Signal-to-noise ratio", "kind": "select", "default": "larger",
+                 "options": [{"value": "larger", "label": "Larger is better"},
+                             {"value": "smaller", "label": "Smaller is better"},
+                             {"value": "nominal", "label": "Nominal is best"}]},
+            ],
+        },
+        "run": taguchi_analysis,
+    },
+    "doe_desirability": {
+        "name": "Desirability Optimisation (several responses)",
+        "category": "Design & Analysis",
+        "group": "Quality & SPC",
+        "kind": "dataset",
+        "spec": {
+            "roles": [
+                {"name": "factors", "label": "Factors (numeric)", "kind": "variables", "numeric": True,
+                 "required": True, "min": 1},
+                {"name": "responses", "label": "Responses", "kind": "variables", "numeric": True,
+                 "required": True, "min": 1},
+            ],
+            "levels": [],
+            "options": [
+                {"name": "goals", "label": "Goals, one per response", "kind": "text", "default": "",
+                 "placeholder": "yield: max 70 90; cost: min 10 20; ph: target 7 6.5 7.5 weight 2"},
+                {"name": "model", "label": "Model for each response", "kind": "select", "default": "quadratic",
+                 "options": [{"value": "linear", "label": "Main effects"},
+                             {"value": "interaction", "label": "Main effects + 2-way interactions"},
+                             {"value": "quadratic", "label": "Response surface (quadratic)"}]},
+            ],
+        },
+        "run": doe_desirability,
     },
     "quality_short_run": {
         "name": "Short-Run Z-MR Chart",

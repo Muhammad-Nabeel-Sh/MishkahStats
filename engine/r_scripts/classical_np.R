@@ -3,6 +3,26 @@
 # canonical implementations (stats::wilcox.test / kruskal.test / ks.test).
 # Registered through engine/r_migration.py (Python fallback preserved).
 
+# Exact p-values when R would use them (n < 50, no ties, no zero differences),
+# unless the dialog asks for one method. Returns the chosen test and both p-values.
+.np_wilcox <- function(params, ...) {
+  method <- .classical_chr(params$method, "auto")
+  asym <- suppressWarnings(stats::wilcox.test(..., exact = FALSE))
+  ex <- tryCatch(suppressWarnings(stats::wilcox.test(..., exact = TRUE)), error = function(e) NULL)
+  args <- list(...)
+  x <- args[[1]]; y <- if (length(args) > 1 && is.numeric(args[[2]])) args[[2]] else NULL
+  paired <- isTRUE(args$paired)
+  vals <- if (paired) x - y else if (is.null(y)) x else c(x, y)
+  n <- if (paired || is.null(y)) sum(vals != 0) else length(vals)
+  ties <- if (paired || is.null(y)) anyDuplicated(abs(vals[vals != 0])) > 0 || any(vals == 0)
+          else anyDuplicated(vals) > 0
+  can_exact <- !ties && !is.null(ex)
+  use_exact <- switch(method, exact = can_exact, asymptotic = FALSE, can_exact && n < 50)
+  list(test = if (use_exact) ex else asym, exact = use_exact,
+       p_exact = if (can_exact) ex$p.value else NA_real_, p_asymptotic = asym$p.value,
+       exact_unavailable = identical(method, "exact") && !can_exact)
+}
+
 .register_actions(list(
 
   # ── Mann-Whitney U ─────────────────────────────────────────────────────────
@@ -14,7 +34,8 @@
     alpha <- .num(params$alpha, 0.05)
     tails <- .classical_chr(params$tails, "two")
     alt <- switch(tails, greater = "greater", less = "less", "two.sided")
-    w <- suppressWarnings(stats::wilcox.test(a, b, alternative = alt, exact = FALSE))
+    ww <- .np_wilcox(params, a, b, alternative = alt)
+    w <- ww$test
     u <- unname(w$statistic)
     r <- rank(c(a, b))
     list(
@@ -24,6 +45,8 @@
       mean_rank2 = mean(r[(n1 + 1):(n1 + n2)]),
       u = u, p_value = w$p.value,
       rank_biserial = 1 - (2 * u) / (n1 * n2),
+      exact = ww$exact, p_exact = ww$p_exact, p_asymptotic = ww$p_asymptotic,
+      exact_unavailable = ww$exact_unavailable,
       values1 = a, values2 = b,
       method = "R stats::wilcox.test (Mann-Whitney)"
     )
@@ -68,8 +91,8 @@
     if (n < 5) stop("need at least 5 paired observations")
     tails <- .classical_chr(params$tails, "two")
     alt <- switch(tails, greater = "greater", less = "less", "two.sided")
-    w <- suppressWarnings(stats::wilcox.test(a, b, paired = TRUE,
-                                             alternative = alt, exact = FALSE))
+    ww <- .np_wilcox(params, a, b, paired = TRUE, alternative = alt)
+    w <- ww$test
     stat <- unname(w$statistic)
     z <- (stat - n * (n + 1) / 4) / sqrt(n * (n + 1) * (2 * n + 1) / 24)
     list(
@@ -77,6 +100,8 @@
       median2 = stats::median(b), mean2 = mean(b),
       median_diff = stats::median(b - a), mean_diff = mean(b - a),
       w = stat, z = z, p_value = w$p.value, r = abs(z) / sqrt(n),
+      exact = ww$exact, p_exact = ww$p_exact, p_asymptotic = ww$p_asymptotic,
+      exact_unavailable = ww$exact_unavailable,
       values1 = a, values2 = b,
       method = "R stats::wilcox.test (paired)"
     )
@@ -104,11 +129,14 @@
     mu <- .num(params$mu, 0)
     tails <- .classical_chr(params$tails, "two")
     alt <- switch(tails, greater = "greater", less = "less", "two.sided")
-    w <- suppressWarnings(stats::wilcox.test(x - mu, alternative = alt, exact = FALSE))
+    ww <- .np_wilcox(params, x - mu, alternative = alt)
+    w <- ww$test
     stat <- unname(w$statistic)
     z <- (stat - n * (n + 1) / 4) / sqrt(n * (n + 1) * (2 * n + 1) / 24)
     list(n = n, median = stats::median(x), mu = mu, w = stat, z = z,
          p_value = w$p.value, r = abs(z) / sqrt(n), values = x,
+         exact = ww$exact, p_exact = ww$p_exact, p_asymptotic = ww$p_asymptotic,
+         exact_unavailable = ww$exact_unavailable,
          method = "R stats::wilcox.test (one-sample)")
   },
 

@@ -127,6 +127,14 @@ REFLINE_CHARTS = set(GRAPH_TYPES) - NON_CARTESIAN - set(EXTRA_CHARTS) - {
     "Ridgeline Plot", "Funnel Chart", "Waterfall Chart", "Pareto Chart", "Dot Plot"}
 
 
+def _linked(df, opts):
+    """The rows with their table position (``__row__``) for linked brushing: the
+    index, which the chart's row filters keep. Sampled previews have no positions."""
+    if opts.get("_sampled") or opts.get("_no_link"):
+        return df
+    return df.assign(__row__=np.asarray(df.index, dtype=np.int64))
+
+
 def _numeric_cols(df) -> list:
     """Every numeric column, whatever its width (int8..int64, float32/64)."""
     return [c for c in df.columns
@@ -438,7 +446,7 @@ def _make_chart(df: pd.DataFrame, graph_type: str, mapping: dict, opts: dict) ->
 
     # Normalize object->numeric dtypes so Plotly Express wide-form calls never
     # trip over mixed-type columns (see _coerce_numeric).
-    df = _coerce_numeric(df)
+    df = _coerce_numeric(df).reset_index(drop=True)
 
     _REQUIRES = {
         "Scatter Plot": ("x", "y"), "Line Plot": ("x", "y"),
@@ -540,7 +548,7 @@ def _make_chart(df: pd.DataFrame, graph_type: str, mapping: dict, opts: dict) ->
         elif graph_type == "Scatter Plot":
             # Each point carries its dataset row, for linked selection across graphs and the data
             # (customdata[0]); a sampled preview has no stable rows, so it carries none.
-            linked = df.assign(__row__=np.arange(len(df))) if not opts.get("_sampled") else df
+            linked = _linked(df, opts)
             fig = px.scatter(linked, x=x_col, y=y_col, color=color_col, facet_col=facet_col, facet_col_wrap=facet_wrap,
                              size=size_col, custom_data=["__row__"] if "__row__" in linked else None,
                              opacity=0.8, color_discrete_sequence=palette)
@@ -686,8 +694,10 @@ def _make_chart(df: pd.DataFrame, graph_type: str, mapping: dict, opts: dict) ->
         elif graph_type == "Bubble Plot":
             # Without a size variable every bubble is the same size (sizing by
             # Y would double-encode it and fails for negative values).
-            fig = px.scatter(df, x=x_col, y=y_col, size=size_col,
+            linked = _linked(df, opts)
+            fig = px.scatter(linked, x=x_col, y=y_col, size=size_col,
                              color=color_col, facet_col=facet_col, facet_col_wrap=facet_wrap,
+                             custom_data=["__row__"] if "__row__" in linked else None,
                              size_max=opts.get("bubble_max_size", 40),
                              opacity=0.7, color_discrete_sequence=palette)
             if not size_col:
@@ -797,7 +807,9 @@ def _make_chart(df: pd.DataFrame, graph_type: str, mapping: dict, opts: dict) ->
                 x_default, y_default = y_col, group_col or ""
         elif graph_type == "3D Scatter Plot":
             opacity = max(0.0, min(1.0, opts.get("opacity_3d", 0.8)))
-            fig = px.scatter_3d(df, x=x_col, y=y_col, z=z_col, color=color_col,
+            linked = _linked(df, opts)
+            fig = px.scatter_3d(linked, x=x_col, y=y_col, z=z_col, color=color_col,
+                                custom_data=["__row__"] if "__row__" in linked else None,
                                 size=size_col, opacity=opacity,
                                 color_discrete_sequence=palette)
             fig.update_layout(scene=dict(
@@ -963,7 +975,9 @@ def _make_chart(df: pd.DataFrame, graph_type: str, mapping: dict, opts: dict) ->
             marginal = opts.get("marginal", "histogram")
             if marginal not in ("histogram", "box", "violin", "rug"):
                 marginal = "histogram"
-            fig = px.scatter(df, x=x_col, y=y_col, color=color_col,
+            linked = _linked(df, opts)
+            fig = px.scatter(linked, x=x_col, y=y_col, color=color_col,
+                             custom_data=["__row__"] if "__row__" in linked else None,
                              marginal_x=marginal, marginal_y=marginal,
                              opacity=0.7, color_discrete_sequence=palette)
 

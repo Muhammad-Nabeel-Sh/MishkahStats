@@ -30,6 +30,8 @@ def _case_note(state: Any, comment: str) -> str:
         parts.append(f"Weight Cases by {state.weight}")
     if state.split:
         parts.append(f"Split File by {', '.join(state.split)}")
+    if getattr(state, "imputation", ""):
+        parts.append(f"multiple imputation (one run per value of {state.imputation}, then pooled)")
     return (f"{comment} Note: in the app, {', '.join(parts)} was on for this dataset. This code uses every row of\n"
             f"{comment} data.csv, so keep only those cases (or repeat rows by their weight, or run per group) first.\n")
 

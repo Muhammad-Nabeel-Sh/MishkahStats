@@ -1,0 +1,2617 @@
+{
+ "analyses": {
+  "actuarial_life_table": {
+   "name": "Actuarial Life Table",
+   "options": {
+    "intervals": 10
+   }
+  },
+  "adf": {
+   "name": "Augmented Dickey-Fuller Test (Unit Root)",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "ancova": {
+   "name": "ANCOVA",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "anderson_darling": {
+   "name": "Anderson-Darling Test (Normality)",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "ansari_bradley_test": {
+   "name": "Ansari–Bradley Scale Test",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "arima_forecast": {
+   "name": "ARIMA / SARIMA Forecast",
+   "options": {
+    "D": 0,
+    "P": 0,
+    "Q": 0,
+    "alpha": 0.05,
+    "auto": false,
+    "d": 1,
+    "p": 1,
+    "q": 1,
+    "s": 0,
+    "steps": 10
+   }
+  },
+  "barnard_exact_test": {
+   "name": "Barnard's Exact Test",
+   "options": {
+    "alpha": 0.05,
+    "tails": "two"
+   }
+  },
+  "bartlett_sphericity": {
+   "name": "Bartlett's Test of Sphericity",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "bartlett_test": {
+   "name": "Bartlett's Test (Variance Homogeneity)",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "beta_regression": {
+   "name": "Beta Regression",
+   "options": {}
+  },
+  "binomial_test": {
+   "name": "Binomial Test",
+   "options": {
+    "alpha": 0.05,
+    "p0": 0.5,
+    "tails": "two"
+   }
+  },
+  "bland_altman": {
+   "name": "Bland-Altman Analysis",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "bootstrap_ci": {
+   "name": "Bootstrap Confidence Intervals",
+   "options": {
+    "alpha": 0.05,
+    "estimator": "mean",
+    "n_boot": 1000
+   }
+  },
+  "boschloo_exact_test": {
+   "name": "Boschloo's Exact Test",
+   "options": {
+    "alpha": 0.05,
+    "tails": "two"
+   }
+  },
+  "bowker_test": {
+   "name": "Bowker Symmetry Test",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "breslow_day": {
+   "name": "Breslow–Day Test",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "breusch_godfrey": {
+   "name": "Breusch-Godfrey Test (Serial Correlation)",
+   "options": {
+    "alpha": 0.05,
+    "lags": 2
+   }
+  },
+  "breusch_pagan": {
+   "name": "Breusch-Pagan Test (Heteroscedasticity)",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "brown_forsythe": {
+   "name": "Brown-Forsythe Test (Variance Homogeneity)",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "brunner_munzel": {
+   "name": "Brunner-Munzel Test",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "calibration": {
+   "name": "Calibration Assessment",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "canonical_correlation": {
+   "name": "Canonical Correlation",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "chi2_variance": {
+   "name": "χ² Test for Population Variance",
+   "options": {
+    "alpha": 0.05,
+    "sigma0": 1.0
+   }
+  },
+  "chi_square_2x2": {
+   "name": "Chi-Square Test (2×2)",
+   "options": {
+    "alpha": 0.05,
+    "bayesian": false
+   }
+  },
+  "chi_square_gof": {
+   "name": "Chi-Square Goodness-of-Fit Test",
+   "options": {
+    "alpha": 0.05,
+    "expected": ""
+   }
+  },
+  "chi_square_independence": {
+   "name": "Chi-Square Test of Independence",
+   "options": {
+    "alpha": 0.05,
+    "bayesian": false
+   }
+  },
+  "chow_test": {
+   "name": "Chow Test (Structural Break)",
+   "options": {
+    "alpha": 0.05,
+    "break_frac": 0.5
+   }
+  },
+  "cluster_analysis": {
+   "name": "Cluster Analysis (K-Means)",
+   "options": {
+    "k": 3
+   }
+  },
+  "cmh_test": {
+   "name": "Cochran-Mantel-Haenszel Test",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "cochran_armitage": {
+   "name": "Cochran–Armitage Trend Test",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "cochran_c": {
+   "name": "Cochran's C Test (Outlier Variance)",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "cochrans_q": {
+   "name": "Cochran's Q Test",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "cohens_kappa": {
+   "name": "Cohen's Kappa (Agreement Analysis)",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "condition_index": {
+   "name": "Condition Index (Multicollinearity)",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "cooks_distance": {
+   "name": "Cook's Distance (Influential Points)",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "cox_regression": {
+   "name": "Cox Proportional Hazards Regression",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "cross_correlation": {
+   "name": "Cross-Correlation & Granger Causality",
+   "options": {
+    "alpha": 0.05,
+    "granger_lags": 2,
+    "max_lag": 10
+   }
+  },
+  "cucconi_test": {
+   "name": "Cucconi Location–Scale Test",
+   "options": {
+    "alpha": 0.05,
+    "permutations": 1000,
+    "seed": 42
+   }
+  },
+  "curve_fit_pro": {
+   "name": "Curve Fitting (equation library, global fits, ROUT, interpolation)",
+   "options": {
+    "alpha": 0.05,
+    "compare": "",
+    "constraints": null,
+    "equation": "logistic4",
+    "outliers": "none",
+    "rout_q": 1.0,
+    "shared": null,
+    "unknowns": null,
+    "weighting": "none"
+   }
+  },
+  "custom_tables": {
+   "name": "Custom Tables (banners, nesting, significance letters)",
+   "options": {
+    "adjust": true,
+    "alpha": 0.05,
+    "nesting": "stacked",
+    "percent": "column",
+    "sig_test": true,
+    "totals": true
+   }
+  },
+  "dagostino": {
+   "name": "D'Agostino-Pearson Test (Normality)",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "degradation": {
+   "name": "Degradation Analysis (pseudo failure times)",
+   "options": {
+    "alpha": 0.05,
+    "dist": "weibull",
+    "threshold": null
+   }
+  },
+  "deming_regression": {
+   "name": "Deming Regression",
+   "options": {
+    "alpha": 0.05,
+    "lambda_ratio": 1.0
+   }
+  },
+  "dfbetas": {
+   "name": "DFBETAs (Influential Points)",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "dffits": {
+   "name": "DFFITS (Influential Points)",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "discriminant_analysis": {
+   "name": "Linear Discriminant Analysis",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "distance_correlation": {
+   "name": "Distance Correlation",
+   "options": {
+    "alpha": 0.05,
+    "permutations": 1000,
+    "seed": 42
+   }
+  },
+  "doe_desirability": {
+   "name": "Desirability Optimisation (several responses)",
+   "options": {
+    "goals": "",
+    "model": "quadratic"
+   }
+  },
+  "dose_response": {
+   "name": "Dose–Response (4PL / 5PL)",
+   "options": {
+    "alpha": 0.05,
+    "model": "4pl"
+   }
+  },
+  "durbin_watson": {
+   "name": "Durbin-Watson Test (Autocorrelation)",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "effect_size_generalized_eta": {
+   "name": "Effect Sizes (k Groups)",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "effect_sizes_two_group": {
+   "name": "Effect Sizes (Two Groups)",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "explore_boxplot": {
+   "name": "Boxplot",
+   "options": {
+    "group_by": null
+   }
+  },
+  "explore_corr_matrix": {
+   "name": "Correlation Matrix Heatmap",
+   "options": {
+    "method": "pearson"
+   }
+  },
+  "explore_crosstab": {
+   "name": "Crosstabulation",
+   "options": {
+    "col_pct": true,
+    "expected": false,
+    "row_pct": true,
+    "total_pct": false
+   }
+  },
+  "explore_frequencies": {
+   "name": "Frequencies",
+   "options": {
+    "bar_chart": true,
+    "cumulative_pct": true,
+    "pareto": false
+   }
+  },
+  "explore_histogram": {
+   "name": "Histogram (+ Normal Curve)",
+   "options": {
+    "group_by": null,
+    "n_bins": 0,
+    "overlay_normal": true
+   }
+  },
+  "explore_missing": {
+   "name": "Missing Values Profile",
+   "options": {}
+  },
+  "explore_numeric_bins": {
+   "name": "Frequencies (Numeric, Binned)",
+   "options": {
+    "n_bins": 10
+   }
+  },
+  "explore_qq": {
+   "name": "Q-Q Plot (Normal)",
+   "options": {}
+  },
+  "explore_scatter": {
+   "name": "Scatter / Scatter Matrix",
+   "options": {
+    "color_by": null
+   }
+  },
+  "explore_summary": {
+   "name": "Summary Statistics",
+   "options": {
+    "boxplot": true,
+    "ci_mean": true,
+    "histogram": true,
+    "lag1_autocorrelation": false,
+    "normality_test": true,
+    "percentile_def": "r7",
+    "percentiles": true,
+    "skew_kurtosis": true
+   }
+  },
+  "explore_summary_by_group": {
+   "name": "Descriptives by Group",
+   "options": {}
+  },
+  "explore_variable_overview": {
+   "name": "Data Dictionary / Variable Summary",
+   "options": {}
+  },
+  "explore_violin": {
+   "name": "Violin Plot",
+   "options": {
+    "group_by": null
+   }
+  },
+  "exponential_smoothing": {
+   "name": "Exponential Smoothing (Holt–Winters)",
+   "options": {
+    "alpha": 0.05,
+    "seasonal": "add",
+    "seasonal_periods": 12,
+    "steps": 10,
+    "trend": "add"
+   }
+  },
+  "f_test_variances": {
+   "name": "F-Test for Two Variances",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "factor_analysis": {
+   "name": "Factor Analysis (PCA / PAF)",
+   "options": {
+    "alpha": 0.05,
+    "criterion": "Eigenvalue > 1 (Kaiser)",
+    "method": "Principal Component Analysis (PCA)",
+    "n_factors": 3,
+    "rotation": "Varimax (Orthogonal)",
+    "show_biplot": true,
+    "suppress": true
+   }
+  },
+  "fagan": {
+   "name": "Fagan Nomogram (post-test probability)",
+   "options": {
+    "lr_negative": 0.2,
+    "lr_positive": 5.0,
+    "pretest": 0.2
+   }
+  },
+  "fisher_exact_test": {
+   "name": "Fisher's Exact Test",
+   "options": {
+    "alpha": 0.05,
+    "tails": "two"
+   }
+  },
+  "fisher_freeman_halton": {
+   "name": "Fisher–Freeman–Halton Exact Test (R×C)",
+   "options": {
+    "alpha": 0.05,
+    "seed": 42,
+    "sims": 2000
+   }
+  },
+  "fleiss_kappa": {
+   "name": "Fleiss' Kappa",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "fligner_killeen": {
+   "name": "Fligner-Killeen Test (Variance Homogeneity)",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "friedman": {
+   "name": "Friedman Test",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "g_test_gof": {
+   "name": "Goodness-of-Fit G-Test",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "grubbs": {
+   "name": "Grubbs' Test (Outlier Detection)",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "gwets_ac1": {
+   "name": "Gwet's AC1",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "hierarchical_clustering": {
+   "name": "Hierarchical Clustering",
+   "options": {
+    "alpha": 0.05,
+    "n_clusters": 3
+   }
+  },
+  "hosmer_lemeshow": {
+   "name": "Hosmer-Lemeshow Test",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "hotelling_t2": {
+   "name": "Hotelling's T-Squared",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "icc": {
+   "name": "Intraclass Correlation Coefficient (ICC)",
+   "options": {
+    "alpha": 0.05,
+    "icc_type": "ICC(1,1)"
+   }
+  },
+  "independent_ttest": {
+   "name": "Student's t-test (Independent)",
+   "options": {
+    "alpha": 0.05,
+    "bayesian": false,
+    "tails": "two"
+   }
+  },
+  "intra_rater_reliability": {
+   "name": "Intra-Rater Reliability (Test-Retest)",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "iqr_outliers": {
+   "name": "IQR Method (Outlier Detection)",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "jarque_bera": {
+   "name": "Jarque-Bera Test (Normality)",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "jonckheere_terpstra": {
+   "name": "Jonckheere-Terpstra Test",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "kaplan_meier": {
+   "name": "Kaplan-Meier Survival Analysis",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "kendall_tau_b": {
+   "name": "Kendall's Tau-b",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "klotz_test": {
+   "name": "Klotz Scale Test",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "kpss": {
+   "name": "KPSS Test (Stationarity)",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "krippendorff_alpha": {
+   "name": "Krippendorff's Alpha",
+   "options": {
+    "alpha": 0.05,
+    "level": "Nominal"
+   }
+  },
+  "kruskal_wallis": {
+   "name": "Kruskal-Wallis Test",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "ks_normality": {
+   "name": "Kolmogorov-Smirnov Test (Normality)",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "lab_qc": {
+   "name": "Laboratory QC (Levey–Jennings, Westgard Rules, Sigma Metric)",
+   "options": {
+    "baseline": 20,
+    "bias": null,
+    "target_mean": null,
+    "target_sd": null,
+    "tea": null
+   }
+  },
+  "lepage_test": {
+   "name": "Lepage Location–Scale Test",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "levene_test": {
+   "name": "Levene's Test (Variance Homogeneity)",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "leverage": {
+   "name": "Leverage (Influential Points)",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "life_data": {
+   "name": "Life Data Analysis (Weibull, lognormal; censoring; B10 life; warranty)",
+   "options": {
+    "alpha": 0.05,
+    "dist": "weibull",
+    "fleet": null,
+    "percentiles": "10, 50",
+    "times": null,
+    "warranty": null
+   }
+  },
+  "likelihood_ratio": {
+   "name": "Likelihood Ratio Analysis",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "lins_concordance": {
+   "name": "Lin's Concordance Correlation",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "ljung_box": {
+   "name": "Ljung-Box Test (Autocorrelation)",
+   "options": {
+    "alpha": 0.05,
+    "lags": 10
+   }
+  },
+  "loa_trend": {
+   "name": "Bland–Altman Limits of Agreement (Proportional Bias)",
+   "options": {
+    "conf": 0.95
+   }
+  },
+  "log_rank": {
+   "name": "Log-Rank Test",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "logistic_regression": {
+   "name": "Logistic Regression",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "mahalanobis": {
+   "name": "Mahalanobis Distance (Multivariate Outliers)",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "mann_kendall": {
+   "name": "Mann-Kendall Trend Test",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "mann_whitney": {
+   "name": "Mann-Whitney U Test",
+   "options": {
+    "alpha": 0.05,
+    "method": "auto",
+    "tails": "two"
+   }
+  },
+  "manova": {
+   "name": "MANOVA",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "mardia": {
+   "name": "Mardia's Test (Multivariate Normality)",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "mauchly_sphericity": {
+   "name": "Mauchly's Test of Sphericity",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "mcnemar_exact_test": {
+   "name": "Exact McNemar Test",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "mcnemar_test": {
+   "name": "McNemar's Test",
+   "options": {
+    "alpha": 0.05,
+    "correction": "yes"
+   }
+  },
+  "method_comparison": {
+   "name": "Method Comparison Report (CLSI EP09: Bland–Altman, Passing–Bablok, Deming)",
+   "options": {
+    "alpha": 0.05,
+    "lambda_ratio": 1.0,
+    "scale": "absolute",
+    "weighted": false
+   }
+  },
+  "mixed_anova": {
+   "name": "Mixed ANOVA (Between × Within)",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "mood_scale_test": {
+   "name": "Mood Scale Test",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "moods_median": {
+   "name": "Mood's Median Test",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "multinomial_logistic": {
+   "name": "Multinomial Logistic Regression",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "multinomial_test": {
+   "name": "Multinomial Test",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "multiple_linear_regression": {
+   "name": "Multiple Linear Regression",
+   "options": {
+    "alpha": 0.05,
+    "intercept": true
+   }
+  },
+  "negative_binomial_regression": {
+   "name": "Negative Binomial Regression",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "nelson_aalen": {
+   "name": "Nelson–Aalen Cumulative Hazard",
+   "options": {}
+  },
+  "non_inferiority": {
+   "name": "Non-Inferiority Test",
+   "options": {
+    "alpha": 0.05,
+    "margin": 1.0
+   }
+  },
+  "nonlinear_curve_fit": {
+   "name": "Nonlinear Curve Fit",
+   "options": {
+    "alpha": 0.05,
+    "model": "exponential_decay"
+   }
+  },
+  "nri_idi": {
+   "name": "NRI / IDI (reclassification)",
+   "options": {}
+  },
+  "one_sample_proportion": {
+   "name": "One-sample Proportion Test",
+   "options": {
+    "alpha": 0.05,
+    "p0": 0.5,
+    "tails": "two"
+   }
+  },
+  "one_sample_ttest": {
+   "name": "One-sample t-test",
+   "options": {
+    "alpha": 0.05,
+    "bayesian": false,
+    "mu": 0.0,
+    "tails": "two"
+   }
+  },
+  "one_sample_wilcoxon": {
+   "name": "One-sample Wilcoxon Signed-Rank Test",
+   "options": {
+    "alpha": 0.05,
+    "method": "auto",
+    "mu": 0.0,
+    "tails": "two"
+   }
+  },
+  "one_sample_z_test": {
+   "name": "One-sample z-test",
+   "options": {
+    "alpha": 0.05,
+    "mu": 0.0,
+    "sigma": 1.0,
+    "tails": "two"
+   }
+  },
+  "one_way_anova": {
+   "name": "One-way ANOVA",
+   "options": {
+    "alpha": 0.05,
+    "bayesian": false
+   }
+  },
+  "ordinal_logistic": {
+   "name": "Ordinal Logistic Regression",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "page_test": {
+   "name": "Page Test",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "paired_ttest": {
+   "name": "Paired t-test",
+   "options": {
+    "alpha": 0.05,
+    "bayesian": false,
+    "tails": "two"
+   }
+  },
+  "parametric_survival": {
+   "name": "Parametric Survival Model",
+   "options": {
+    "alpha": 0.05,
+    "model_type": "weibull"
+   }
+  },
+  "partial_correlation": {
+   "name": "Partial Correlation",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "passing_bablok": {
+   "name": "Passing-Bablok Regression",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "pca": {
+   "name": "PCA (Principal Component Analysis)",
+   "options": {
+    "n_components": 5
+   }
+  },
+  "pearson_correlation": {
+   "name": "Pearson Correlation",
+   "options": {
+    "alpha": 0.05,
+    "bayesian": false
+   }
+  },
+  "penalized_regression": {
+   "name": "Penalised Regression (Ridge / Lasso / Elastic-Net)",
+   "options": {
+    "alpha": 1.0,
+    "l1_ratio": 0.5,
+    "model": "ridge",
+    "standardize": true
+   }
+  },
+  "permutation_manova": {
+   "name": "Permutation MANOVA",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "permutation_test": {
+   "name": "Permutation Test",
+   "options": {
+    "alpha": 0.05,
+    "n_perm": 5000,
+    "stat": "mean_diff"
+   }
+  },
+  "pettitt": {
+   "name": "Pettitt Test (Change Point)",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "point_biserial": {
+   "name": "Point-Biserial Correlation",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "poisson_gof": {
+   "name": "Poisson Goodness-of-Fit Test",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "poisson_regression": {
+   "name": "Poisson Regression",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "polynomial_regression": {
+   "name": "Polynomial Regression",
+   "options": {
+    "alpha": 0.05,
+    "degree": "2"
+   }
+  },
+  "posthoc": {
+   "name": "Post-hoc Tests (Between Groups)",
+   "options": {
+    "alpha": 0.05,
+    "method": "tukey_hsd"
+   }
+  },
+  "posthoc_repeated": {
+   "name": "Post-hoc Tests (Repeated Measures)",
+   "options": {
+    "alpha": 0.05,
+    "method": "pairwise_paired"
+   }
+  },
+  "prediction_interval": {
+   "name": "Prediction Interval",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "prep_aggregate": {
+   "name": "Aggregate (Group Summary)",
+   "options": {
+    "new_dataset_name": null,
+    "statistic": "mean"
+   }
+  },
+  "prep_bin": {
+   "name": "Bin / Group into Intervals",
+   "options": {
+    "cutpoints": null,
+    "labels": null,
+    "n": 4,
+    "new_name": null,
+    "strategy": "Equal-width"
+   }
+  },
+  "prep_cdisc_check": {
+   "name": "CDISC Check (SDTM / ADaM)",
+   "options": {}
+  },
+  "prep_compute": {
+   "name": "Compute New Variable",
+   "options": {
+    "column": null,
+    "expr": null
+   }
+  },
+  "prep_define_missing": {
+   "name": "Define Missing Values",
+   "options": {
+    "codes": null
+   }
+  },
+  "prep_drop_missing": {
+   "name": "Drop Cases with Missing",
+   "options": {
+    "mode": "any"
+   }
+  },
+  "prep_drop_vars": {
+   "name": "Delete Variables",
+   "options": {}
+  },
+  "prep_dummy_code": {
+   "name": "Dummy-Code Indicator Variables",
+   "options": {
+    "prefix": null,
+    "reference": null
+   }
+  },
+  "prep_fill_missing": {
+   "name": "Replace Missing Values",
+   "options": {
+    "strategy": "mean",
+    "value": null
+   }
+  },
+  "prep_filter": {
+   "name": "Filter Cases",
+   "options": {
+    "expr": null
+   }
+  },
+  "prep_math_transform": {
+   "name": "Math Transform",
+   "options": {
+    "fn": "log",
+    "winsorize_pct": 0.05
+   }
+  },
+  "prep_merge": {
+   "name": "Merge / Append Datasets",
+   "options": {
+    "how": "append",
+    "left_on": null,
+    "name": null,
+    "right": null,
+    "right_on": null
+   }
+  },
+  "prep_missing_indicator": {
+   "name": "Create Missing-Value Indicators",
+   "options": {}
+  },
+  "prep_missing_profile": {
+   "name": "Missing Values Report",
+   "options": {}
+  },
+  "prep_multiple_imputation": {
+   "name": "Multiple Imputation (new dataset)",
+   "options": {
+    "m": 5,
+    "maxit": 10,
+    "new_dataset_name": null,
+    "seed": 1
+   }
+  },
+  "prep_pivot_longer": {
+   "name": "Restructure: Wide → Long",
+   "options": {
+    "names_to": "variable",
+    "new_dataset_name": null,
+    "output": "replace",
+    "values_to": "value"
+   }
+  },
+  "prep_pivot_wider": {
+   "name": "Restructure: Long → Wide",
+   "options": {
+    "new_dataset_name": null,
+    "output": "replace"
+   }
+  },
+  "prep_rank": {
+   "name": "Rank Cases",
+   "options": {
+    "direction": "asc",
+    "new_name": null,
+    "ties": "mean"
+   }
+  },
+  "prep_recode": {
+   "name": "Recode Values",
+   "options": {
+    "into_new": null,
+    "mapping": null
+   }
+  },
+  "prep_rename": {
+   "name": "Rename Variable(s)",
+   "options": {
+    "rename_map": null
+   }
+  },
+  "prep_scale_range": {
+   "name": "Rescale Range",
+   "options": {
+    "to": "01"
+   }
+  },
+  "prep_select_cases": {
+   "name": "Select Cases",
+   "options": {
+    "expr": null
+   }
+  },
+  "prep_select_vars": {
+   "name": "Select / Keep Variables",
+   "options": {}
+  },
+  "prep_sort": {
+   "name": "Sort Cases",
+   "options": {
+    "direction": "asc"
+   }
+  },
+  "prep_split_file": {
+   "name": "Split File / Group Processing",
+   "options": {}
+  },
+  "prep_standardize": {
+   "name": "Z-Score Standardize",
+   "options": {}
+  },
+  "prep_type_convert": {
+   "name": "Change Variable Type",
+   "options": {
+    "format": null,
+    "to": "numeric"
+   }
+  },
+  "prep_validate_data": {
+   "name": "Validate Data",
+   "options": {
+    "rules": null
+   }
+  },
+  "prep_weight": {
+   "name": "Weight Cases",
+   "options": {}
+  },
+  "process": {
+   "name": "Mediation & Moderation (PROCESS models 1, 4, 6, 7, 14)",
+   "options": {
+    "alpha": 0.05,
+    "center": false,
+    "model": "4",
+    "n_boot": 5000
+   }
+  },
+  "q_values": {
+   "name": "Q-Values (FDR)",
+   "options": {
+    "alpha": 0.05,
+    "lambda": 0.5
+   }
+  },
+  "quality_attribute_agreement": {
+   "name": "Attribute Agreement Analysis",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "quality_c_chart": {
+   "name": "c-Chart (Defect Count)",
+   "options": {
+    "rules": true
+   }
+  },
+  "quality_capability": {
+   "name": "Process Capability (Cp/Cpk/Pp/Ppk)",
+   "options": {
+    "lsl": null,
+    "method": "normal",
+    "target": null,
+    "usl": null
+   }
+  },
+  "quality_cusum": {
+   "name": "CUSUM Control Chart",
+   "options": {
+    "h": 5.0,
+    "k": 0.5
+   }
+  },
+  "quality_ewma": {
+   "name": "EWMA Control Chart",
+   "options": {
+    "L": 3.0,
+    "lam": 0.2,
+    "rules": true
+   }
+  },
+  "quality_factorial": {
+   "name": "Factorial Design Analysis",
+   "options": {
+    "alpha": 0.05,
+    "order": "two_way"
+   }
+  },
+  "quality_gage_linearity": {
+   "name": "Gage Linearity & Bias",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "quality_gage_rr": {
+   "name": "Gage R&R (Crossed ANOVA)",
+   "options": {
+    "k": 6.0,
+    "tolerance": null
+   }
+  },
+  "quality_hotelling_t2_chart": {
+   "name": "Hotelling T² Control Chart",
+   "options": {
+    "alpha": 0.05,
+    "baseline": null
+   }
+  },
+  "quality_imr": {
+   "name": "Individuals & Moving Range (I-MR) Chart",
+   "options": {
+    "lsl": null,
+    "rules": true,
+    "target": null,
+    "usl": null
+   }
+  },
+  "quality_mewma": {
+   "name": "Multivariate EWMA (MEWMA) Chart",
+   "options": {
+    "alpha": 0.05,
+    "lam": 0.1
+   }
+  },
+  "quality_np_chart": {
+   "name": "np-Chart (Number Defective)",
+   "options": {
+    "rules": true,
+    "size": 100
+   }
+  },
+  "quality_p_chart": {
+   "name": "p-Chart (Proportion Defective)",
+   "options": {
+    "rules": true,
+    "size": 100
+   }
+  },
+  "quality_pareto": {
+   "name": "Pareto Chart",
+   "options": {}
+  },
+  "quality_precontrol": {
+   "name": "Pre-Control Chart",
+   "options": {
+    "lsl": null,
+    "usl": null
+   }
+  },
+  "quality_rsm": {
+   "name": "Response Surface Analysis",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "quality_short_run": {
+   "name": "Short-Run Z-MR Chart",
+   "options": {
+    "rules": true,
+    "sigma": "by_part"
+   }
+  },
+  "quality_u_chart": {
+   "name": "u-Chart (Defects per Unit)",
+   "options": {
+    "rules": true,
+    "size": 1
+   }
+  },
+  "quality_xbar_r": {
+   "name": "X̄-R Control Chart",
+   "options": {
+    "lsl": null,
+    "rules": true,
+    "subgroup_size": 5,
+    "target": null,
+    "usl": null
+   }
+  },
+  "quality_xbar_s": {
+   "name": "X̄-S Control Chart",
+   "options": {
+    "lsl": null,
+    "rules": true,
+    "subgroup_size": 5,
+    "target": null,
+    "usl": null
+   }
+  },
+  "quality_zone_chart": {
+   "name": "Zone Chart",
+   "options": {}
+  },
+  "quantile_regression": {
+   "name": "Quantile Regression",
+   "options": {
+    "alpha": 0.05,
+    "quantile": 0.5
+   }
+  },
+  "r_aft": {
+   "name": "Accelerated Failure Time Model",
+   "options": {
+    "dist": "weibull"
+   }
+  },
+  "r_aipw": {
+   "name": "Doubly-Robust AIPW",
+   "options": {
+    "outcome_type": "continuous",
+    "trim": 0.01
+   }
+  },
+  "r_alexander_govern": {
+   "name": "Alexander–Govern Test",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "r_bangdiwala_b": {
+   "name": "Bangdiwala's B (Agreement Chart)",
+   "options": {
+    "conflev": 0.95
+   }
+  },
+  "r_bayes_anova": {
+   "name": "Bayesian ANOVA",
+   "options": {
+    "iterations": 10000
+   }
+  },
+  "r_bayes_contingency": {
+   "name": "Bayesian Contingency Table",
+   "options": {
+    "fixed_margin": "rows",
+    "iterations": 10000,
+    "sampling": "jointMulti"
+   }
+  },
+  "r_bayes_correlation": {
+   "name": "Bayesian Correlation",
+   "options": {
+    "iterations": 10000
+   }
+  },
+  "r_bayes_general": {
+   "name": "Bayesian General Linear Model",
+   "options": {
+    "iterations": 10000
+   }
+  },
+  "r_bayes_meta_ttest": {
+   "name": "Bayesian Meta-Analysis (t-tests)",
+   "options": {
+    "direction": "greater",
+    "iterations": 10000,
+    "n": "",
+    "rscale": 0.707,
+    "t": ""
+   }
+  },
+  "r_bayes_mixed": {
+   "name": "Bayesian Random-Effects Linear Model",
+   "options": {
+    "iterations": 10000,
+    "rscale": 0.354
+   }
+  },
+  "r_bayes_proportion": {
+   "name": "Bayesian Binomial Test",
+   "options": {
+    "iterations": 10000,
+    "n": 10,
+    "p": 0.5,
+    "successes": 1
+   }
+  },
+  "r_bayes_regression": {
+   "name": "Bayesian Linear Regression",
+   "options": {
+    "iterations": 10000
+   }
+  },
+  "r_bayes_regression_subsets": {
+   "name": "Bayesian All-Subsets Regression",
+   "options": {
+    "iterations": 10000
+   }
+  },
+  "r_bayes_ttest": {
+   "name": "Bayesian t-test",
+   "options": {
+    "iterations": 10000,
+    "mu": 0,
+    "paired": false,
+    "rscale": 0.707
+   }
+  },
+  "r_bayes_ttest_directional": {
+   "name": "Directional Bayesian t-test",
+   "options": {
+    "direction": "greater",
+    "iterations": 10000,
+    "mu": 0,
+    "paired": false,
+    "rscale": 0.707
+   }
+  },
+  "r_bhapkar": {
+   "name": "Bhapkar Test (Marginal Homogeneity)",
+   "options": {}
+  },
+  "r_brennan_prediger": {
+   "name": "Brennan–Prediger Coefficient",
+   "options": {
+    "conflev": 0.95,
+    "weights": "unweighted"
+   }
+  },
+  "r_brown_forsythe_anova": {
+   "name": "Brown–Forsythe (ANOVA) Test",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "r_buishand": {
+   "name": "Buishand Range Homogeneity Test",
+   "options": {
+    "n_boot": 20000
+   }
+  },
+  "r_bws_test": {
+   "name": "Baumgartner–Weiss–Schindler Test",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "r_cause_specific": {
+   "name": "Cause-Specific Hazard Model",
+   "options": {
+    "cause": 1
+   }
+  },
+  "r_cfa": {
+   "name": "Confirmatory Factor Analysis",
+   "options": {
+    "estimator": "ML",
+    "missing": "listwise",
+    "model": "F1 =~ x1 + x2 + x3\nF2 =~ x4 + x5 + x6"
+   }
+  },
+  "r_complex_samples": {
+   "name": "Complex Samples (Survey Design: Means, Proportions, Crosstabs, Regression)",
+   "options": {
+    "alpha": 0.05,
+    "family": "gaussian"
+   }
+  },
+  "r_conover_squared_ranks": {
+   "name": "Conover Squared-Ranks Test (Scale)",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "r_continuous_table": {
+   "name": "Continuous Outcome by Group",
+   "options": {
+    "add_p": false
+   }
+  },
+  "r_cox_assumptions": {
+   "name": "Cox PH Assumptions (Schoenfeld)",
+   "options": {}
+  },
+  "r_cox_frailty": {
+   "name": "Cox Frailty Model",
+   "options": {}
+  },
+  "r_cox_stuart": {
+   "name": "Cox–Stuart Trend Test",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "r_cox_time_varying": {
+   "name": "Cox Model with Time-Varying Covariates",
+   "options": {}
+  },
+  "r_cross_table": {
+   "name": "Cross-tabulation Table",
+   "options": {
+    "add_p": false,
+    "percent": "column"
+   }
+  },
+  "r_cvm_two_sample": {
+   "name": "Two-Sample Cramér–von Mises Test",
+   "options": {
+    "alpha": 0.05,
+    "nboot": 1000
+   }
+  },
+  "r_dag": {
+   "name": "Causal DAG (adjustment sets)",
+   "options": {
+    "dag": "dag { X -> Y; Z -> X; Z -> Y }",
+    "exposure": "X",
+    "outcome": "Y"
+   }
+  },
+  "r_decision_curve": {
+   "name": "Decision Curve Analysis",
+   "options": {
+    "outcome_type": "binary"
+   }
+  },
+  "r_did": {
+   "name": "Difference-in-Differences",
+   "options": {}
+  },
+  "r_dif": {
+   "name": "Differential Item Functioning",
+   "options": {
+    "method": "MH"
+   }
+  },
+  "r_durbin": {
+   "name": "Durbin Test (Balanced Incomplete Blocks)",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "r_efa": {
+   "name": "Exploratory Factor Analysis",
+   "options": {
+    "fm": "minres",
+    "nfactors": 1,
+    "parallel": false,
+    "polychoric": false,
+    "rotation": "oblimin"
+   }
+  },
+  "r_emmeans_compare": {
+   "name": "Estimated Marginal Means",
+   "options": {
+    "by": "",
+    "contrast": "pairwise",
+    "spec": ""
+   }
+  },
+  "r_epps_singleton": {
+   "name": "Epps–Singleton Test",
+   "options": {
+    "alpha": 0.05,
+    "nboot": 500
+   }
+  },
+  "r_exact_rxc": {
+   "name": "Exact Test for Contingency Tables",
+   "options": {}
+  },
+  "r_exact_wilcoxon": {
+   "name": "Exact Wilcoxon–Mann–Whitney Test",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "r_finegray": {
+   "name": "Fine-Gray Competing-Risks Regression",
+   "options": {
+    "cause": 1
+   }
+  },
+  "r_fligner_policello": {
+   "name": "Fligner–Policello Test",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "r_gee": {
+   "name": "Generalized Estimating Equations",
+   "options": {
+    "corstr": "exchangeable",
+    "family": "gaussian"
+   }
+  },
+  "r_gee_model": {
+   "name": "Generalized Estimating Equations (Population-Averaged GEE)",
+   "options": {
+    "adjust": "tukey",
+    "alpha": 0.05,
+    "compat": "app",
+    "contrast": "treatment",
+    "corstr": "exchangeable",
+    "emm": null,
+    "event": null,
+    "factor_coding": null,
+    "family": "gaussian",
+    "intercept": true,
+    "link": "auto",
+    "planned": null,
+    "planned_adjust": "none",
+    "save_fitted": false,
+    "save_pearson": false,
+    "std_err": "san.se",
+    "terms": null
+   }
+  },
+  "r_generalized_linear_model": {
+   "name": "Generalized Linear Models (Logistic, Poisson, Negative Binomial, Gamma)",
+   "options": {
+    "adjust": "tukey",
+    "alpha": 0.05,
+    "blocks": null,
+    "ci_method": "wald",
+    "compat": "app",
+    "contrast": "treatment",
+    "cutoff": 0.5,
+    "emm": null,
+    "event": null,
+    "factor_coding": null,
+    "family": "binomial",
+    "imputations": 20,
+    "intercept": true,
+    "link": "auto",
+    "mi_interactions": "auto",
+    "mi_iterations": 10,
+    "mi_seed": 1,
+    "missing": "listwise",
+    "mnar_deltas": null,
+    "mnar_variable": null,
+    "planned": null,
+    "planned_adjust": "none",
+    "robust": "none",
+    "save_cooks": false,
+    "save_deviance": false,
+    "save_fitted": false,
+    "save_leverage": false,
+    "save_linear": false,
+    "save_pearson": false,
+    "save_standardized": false,
+    "ss_type": "3",
+    "terms": null,
+    "test": "LR"
+   }
+  },
+  "r_generalized_mixed_model": {
+   "name": "Generalized Mixed Models (Logistic, Poisson, Negative Binomial)",
+   "options": {
+    "adjust": "tukey",
+    "alpha": 0.05,
+    "compat": "app",
+    "contrast": "treatment",
+    "emm": null,
+    "estimation": "laplace",
+    "event": null,
+    "factor_coding": null,
+    "family": "binomial",
+    "intercept": true,
+    "link": "auto",
+    "nagq": 15,
+    "planned": null,
+    "planned_adjust": "none",
+    "random": null,
+    "random_tests": true,
+    "save_fitted": false,
+    "save_marginal": false,
+    "save_pearson": false,
+    "ss_type": "3",
+    "terms": null,
+    "vc_ci": false
+   }
+  },
+  "r_glmm": {
+   "name": "Generalized Linear Mixed Model",
+   "options": {
+    "family": "binomial",
+    "re_terms": "",
+    "type3": false,
+    "zero_inflated": false
+   }
+  },
+  "r_goodman_kruskal_gamma": {
+   "name": "Goodman–Kruskal Gamma",
+   "options": {}
+  },
+  "r_growth": {
+   "name": "Latent Growth Curve",
+   "options": {
+    "estimator": "ML",
+    "missing": "listwise",
+    "model": "F1 =~ x1 + x2 + x3\nF2 =~ x4 + x5 + x6"
+   }
+  },
+  "r_gwet_ac2": {
+   "name": "Gwet's AC2 (Weighted Agreement)",
+   "options": {
+    "conflev": 0.95,
+    "n_boot": 2000,
+    "weights": "quadratic"
+   }
+  },
+  "r_icc_average": {
+   "name": "ICC — Average-Measures Reliability",
+   "options": {
+    "conflev": 0.95
+   }
+  },
+  "r_irt": {
+   "name": "Item Response Theory",
+   "options": {
+    "dim": 1,
+    "itemtype": "graded"
+   }
+  },
+  "r_item_analysis": {
+   "name": "Item Analysis",
+   "options": {}
+  },
+  "r_k_sample_ad": {
+   "name": "k-Sample Anderson–Darling Test",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "r_kendall_tau_c": {
+   "name": "Kendall's τ-c (Stuart's τ-c)",
+   "options": {}
+  },
+  "r_lehmacher": {
+   "name": "Lehmacher Test (Marginal Homogeneity)",
+   "options": {}
+  },
+  "r_linear_mixed": {
+   "name": "Linear Mixed Model",
+   "options": {
+    "p_method": "satterthwaite",
+    "re_terms": "",
+    "reml": true,
+    "robust": false,
+    "type3": false
+   }
+  },
+  "r_linear_model": {
+   "name": "Linear Models (ANOVA, ANCOVA, Regression)",
+   "options": {
+    "adjust": "tukey",
+    "alpha": 0.05,
+    "assumptions": true,
+    "blocks": null,
+    "compat": "app",
+    "contrast": "treatment",
+    "descriptives": true,
+    "emm": null,
+    "factor_coding": null,
+    "imputations": 20,
+    "intercept": true,
+    "levene_center": "mean",
+    "mi_interactions": "auto",
+    "mi_iterations": 10,
+    "mi_seed": 1,
+    "missing": "listwise",
+    "mnar_deltas": null,
+    "mnar_variable": null,
+    "planned": null,
+    "planned_adjust": "none",
+    "robust": "none",
+    "save_cooks": false,
+    "save_deleted": false,
+    "save_fitted": false,
+    "save_leverage": false,
+    "save_residuals": false,
+    "save_standardized": false,
+    "save_studentized": false,
+    "ss_type": "3",
+    "terms": null
+   }
+  },
+  "r_mancova": {
+   "name": "MANCOVA — Multivariate Analysis of Covariance",
+   "options": {}
+  },
+  "r_martingale_residuals": {
+   "name": "Cox Martingale Residuals",
+   "options": {}
+  },
+  "r_mediation": {
+   "name": "Causal Mediation",
+   "options": {
+    "boot": 500
+   }
+  },
+  "r_missing_patterns": {
+   "name": "Missing-Data Patterns",
+   "options": {}
+  },
+  "r_mixed_diagnostics": {
+   "name": "Mixed-Model Diagnostics",
+   "options": {
+    "family": "gaussian"
+   }
+  },
+  "r_mixed_influence": {
+   "name": "Cluster Influence",
+   "options": {}
+  },
+  "r_mixed_model": {
+   "name": "Mixed Models (Repeated Measures, Clustered Data)",
+   "options": {
+    "adjust": "tukey",
+    "alpha": 0.05,
+    "blups": false,
+    "compat": "app",
+    "contrast": "treatment",
+    "covariance": "none",
+    "ddf": "satterthwaite",
+    "emm": null,
+    "factor_coding": null,
+    "imputations": 20,
+    "intercept": true,
+    "method": "reml",
+    "mi_interactions": "auto",
+    "mi_iterations": 10,
+    "mi_seed": 1,
+    "missing": "listwise",
+    "planned": null,
+    "planned_adjust": "none",
+    "random": null,
+    "random_tests": true,
+    "save_fitted": false,
+    "save_marginal": false,
+    "save_marginal_residuals": false,
+    "save_residuals": false,
+    "save_standardized": false,
+    "ss_type": "3",
+    "terms": null,
+    "vc_ci": false
+   }
+  },
+  "r_mixed_slopes": {
+   "name": "Simple Slopes",
+   "options": {
+    "spec": "",
+    "trend_var": ""
+   }
+  },
+  "r_mmrm": {
+   "name": "Mixed Model for Repeated Measures",
+   "options": {
+    "cov_struct": "us"
+   }
+  },
+  "r_moses_test": {
+   "name": "Moses Test of Extreme Reactions",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "r_multiple_imputation": {
+   "name": "Multiple Imputation (pooled)",
+   "options": {
+    "m": 5,
+    "maxit": 5,
+    "model_type": "linear",
+    "seed": 123
+   }
+  },
+  "r_nonlinear_regression": {
+   "name": "Nonlinear Regression (Custom Model)",
+   "options": {
+    "algorithm": "lm",
+    "alpha": 0.05,
+    "ci_method": "wald",
+    "max_iter": 200,
+    "model": null,
+    "start": null,
+    "tolerance": 1e-05
+   }
+  },
+  "r_one_sample_hotelling": {
+   "name": "One-Sample Hotelling's T²",
+   "options": {
+    "mu": "0,0"
+   }
+  },
+  "r_ordinal_mixed": {
+   "name": "Ordinal Mixed Model",
+   "options": {
+    "link": "logit",
+    "re_terms": ""
+   }
+  },
+  "r_partial_auc": {
+   "name": "Partial AUC (FPR range)",
+   "options": {
+    "fpr_high": 0.2,
+    "fpr_low": 0.0
+   }
+  },
+  "r_penalized_cox": {
+   "name": "Penalized Cox (Elastic Net)",
+   "options": {
+    "alpha": 1,
+    "nfolds": 10
+   }
+  },
+  "r_phillips_perron": {
+   "name": "Phillips-Perron Unit-Root Test",
+   "options": {
+    "type": "Z(alpha)"
+   }
+  },
+  "r_pitman_morgan": {
+   "name": "Pitman–Morgan Test for Paired Variances",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "r_polychoric": {
+   "name": "Polychoric Correlation",
+   "options": {
+    "ml": "yes"
+   }
+  },
+  "r_polyserial": {
+   "name": "Polyserial Correlation",
+   "options": {
+    "ml": "yes"
+   }
+  },
+  "r_prediction_calibration": {
+   "name": "Calibration Curve",
+   "options": {
+    "B": 200,
+    "model_type": "logistic"
+   }
+  },
+  "r_prediction_validate": {
+   "name": "Prediction Model Validation",
+   "options": {
+    "B": 200,
+    "model_type": "logistic"
+   }
+  },
+  "r_ps_match": {
+   "name": "Propensity-Score Matching",
+   "options": {
+    "caliper": "",
+    "estimand": "ATT",
+    "method": "nearest",
+    "ratio": 1
+   }
+  },
+  "r_ps_weight": {
+   "name": "Propensity-Score Weighting",
+   "options": {
+    "estimand": "ATE",
+    "method": "glm",
+    "stabilize": false
+   }
+  },
+  "r_quade": {
+   "name": "Quade Test (Blocked)",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "r_rayleigh_test": {
+   "name": "Rayleigh Test of Circular Uniformity",
+   "options": {
+    "units": "degrees"
+   }
+  },
+  "r_regression_table": {
+   "name": "Regression Table",
+   "options": {
+    "model_type": "logistic"
+   }
+  },
+  "r_reliability": {
+   "name": "Reliability (omega / alpha)",
+   "options": {
+    "nfactors": 1
+   }
+  },
+  "r_rm_manova": {
+   "name": "Repeated-Measures MANOVA",
+   "options": {}
+  },
+  "r_rmst": {
+   "name": "Restricted Mean Survival Time",
+   "options": {
+    "tau": 0
+   }
+  },
+  "r_roc_compare": {
+   "name": "ROC Comparison (DeLong)",
+   "options": {}
+  },
+  "r_seasonal_mann_kendall": {
+   "name": "Seasonal Mann-Kendall Trend Test",
+   "options": {
+    "frequency": 12
+   }
+  },
+  "r_sem": {
+   "name": "Structural Equation Model",
+   "options": {
+    "estimator": "ML",
+    "missing": "listwise",
+    "model": "F1 =~ x1 + x2 + x3\nF2 =~ x4 + x5 + x6"
+   }
+  },
+  "r_siegel_tukey": {
+   "name": "Siegel–Tukey Test for Scale",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "r_skillings_mack": {
+   "name": "Skillings–Mack Test",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "r_snht": {
+   "name": "Standard Normal Homogeneity Test (SNHT)",
+   "options": {
+    "n_boot": 20000
+   }
+  },
+  "r_somers_d": {
+   "name": "Somers' D",
+   "options": {
+    "direction": "row"
+   }
+  },
+  "r_summary_table": {
+   "name": "Table 1 — Baseline Characteristics",
+   "options": {
+    "add_ci": false,
+    "add_difference": false,
+    "add_n": false,
+    "add_overall": false,
+    "add_p": false,
+    "add_q": false,
+    "missing": "ifany",
+    "test": "auto"
+   }
+  },
+  "r_survival_curves": {
+   "name": "Kaplan-Meier Curves (R)",
+   "options": {}
+  },
+  "r_survival_model": {
+   "name": "Survival Models (Cox Regression, Kaplan–Meier)",
+   "options": {
+    "adjust": "holm",
+    "adjusted": null,
+    "adjusted_times": null,
+    "alpha": 0.05,
+    "blocks": null,
+    "compat": "app",
+    "contrast": "treatment",
+    "emm": null,
+    "event": null,
+    "factor_coding": null,
+    "imputations": 20,
+    "mi_interactions": "auto",
+    "mi_iterations": 10,
+    "mi_seed": 1,
+    "missing": "listwise",
+    "mnar_deltas": null,
+    "mnar_variable": null,
+    "ph_test": true,
+    "planned": null,
+    "planned_adjust": "none",
+    "save_deviance": false,
+    "save_linear": false,
+    "save_martingale": false,
+    "save_risk": false,
+    "ss_type": "3",
+    "terms": null,
+    "test": "LR",
+    "ties": "efron"
+   }
+  },
+  "r_survival_table": {
+   "name": "Survival Summary Table",
+   "options": {}
+  },
+  "r_tarone_breslow_day": {
+   "name": "Breslow–Day Test with Tarone Correction",
+   "options": {}
+  },
+  "r_tdroc": {
+   "name": "Time-Dependent ROC / AUC",
+   "options": {
+    "cause": 1
+   }
+  },
+  "r_tetrachoric": {
+   "name": "Tetrachoric Correlation",
+   "options": {
+    "ml": "yes"
+   }
+  },
+  "r_theil_sen": {
+   "name": "Theil-Sen Slope Estimate",
+   "options": {
+    "conf_level": 0.95
+   }
+  },
+  "r_tost_one": {
+   "name": "TOST — One-Sample Equivalence",
+   "options": {
+    "alpha": 0.05,
+    "high": 0.5,
+    "low": -0.5,
+    "mu": 0
+   }
+  },
+  "r_tost_paired": {
+   "name": "TOST — Paired Equivalence",
+   "options": {
+    "alpha": 0.05,
+    "high": 0.5,
+    "low": -0.5
+   }
+  },
+  "r_tost_prop": {
+   "name": "TOST — Equivalence of Two Proportions",
+   "options": {
+    "alpha": 0.05,
+    "high": 0.1,
+    "low": -0.1,
+    "n1": 100,
+    "n2": 100,
+    "prop1": 0.4,
+    "prop2": 0.45
+   }
+  },
+  "r_univariate_regression": {
+   "name": "Univariate Regression (screening)",
+   "options": {
+    "model_type": "logistic"
+   }
+  },
+  "r_van_der_waerden": {
+   "name": "Van der Waerden Normal-Scores Test",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "r_watson_u2": {
+   "name": "Watson's U² Test of Circular Uniformity",
+   "options": {
+    "units": "degrees"
+   }
+  },
+  "r_woolf": {
+   "name": "Woolf Test (Homogeneity of Odds Ratios)",
+   "options": {}
+  },
+  "r_youden_index": {
+   "name": "Youden Index (optimal cutpoint)",
+   "options": {}
+  },
+  "r_yule_q": {
+   "name": "Yule's Q",
+   "options": {}
+  },
+  "r_yule_y": {
+   "name": "Yule's Y",
+   "options": {}
+  },
+  "r_zelen_test": {
+   "name": "Zelen's Exact Test (Homogeneity of Odds Ratios)",
+   "options": {}
+  },
+  "r_zhang_two_sample": {
+   "name": "Zhang Omnibus Two-Sample Tests",
+   "options": {
+    "alpha": 0.05,
+    "nboot": 1000
+   }
+  },
+  "rainbow_test": {
+   "name": "Rainbow Test (Linearity)",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "rank_epsilon_squared": {
+   "name": "Kruskal–Wallis Rank ε²",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "reference_intervals": {
+   "name": "Reference Intervals (CLSI EP28-A3c)",
+   "options": {
+    "coverage": 0.95,
+    "exclude_outliers": false,
+    "method": "nonparametric",
+    "outliers": "dixon"
+   }
+  },
+  "repeated_measures_anova": {
+   "name": "Repeated Measures ANOVA",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "reset_test": {
+   "name": "Ramsey RESET Test (Specification)",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "robust_outliers_mcd": {
+   "name": "Robust Outlier Detection (MCD)",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "robust_regression": {
+   "name": "Robust Regression (M-estimator)",
+   "options": {
+    "norm": "huber"
+   }
+  },
+  "roc_criteria": {
+   "name": "ROC Criterion Analysis (cut-offs, likelihood ratios, predictive values)",
+   "options": {
+    "alpha": 0.05,
+    "cost_ratio": 1.0,
+    "direction": "higher",
+    "intervals": null,
+    "method": "youden",
+    "n_boot": 1000,
+    "positive": null,
+    "prevalence": null
+   }
+  },
+  "roc_curve": {
+   "name": "ROC Curve Analysis",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "rosner": {
+   "name": "Rosner's Test (Multiple Outliers)",
+   "options": {
+    "alpha": 0.05,
+    "max_outliers": 3
+   }
+  },
+  "runs_test": {
+   "name": "Runs Test for Randomness",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "seasonal_decomposition": {
+   "name": "Seasonal Decomposition",
+   "options": {
+    "alpha": 0.05,
+    "model": "additive",
+    "period": 12
+   }
+  },
+  "sem_mdc": {
+   "name": "SEM & MDC (Measurement Error)",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "semipartial_correlation": {
+   "name": "Semi-partial (Part) Correlation",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "sensitivity_specificity": {
+   "name": "Sensitivity & Specificity Analysis",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "shapiro_wilk": {
+   "name": "Shapiro-Wilk Test (Normality)",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "sign_test_one_sample": {
+   "name": "Sign Test (One-sample)",
+   "options": {
+    "alpha": 0.05,
+    "theta": 0.0
+   }
+  },
+  "sign_test_paired": {
+   "name": "Sign Test (Paired)",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "simple_linear_regression": {
+   "name": "Simple Linear Regression",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "spearman_correlation": {
+   "name": "Spearman Rank Correlation",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "spectral_analysis": {
+   "name": "Spectral Analysis (Periodogram)",
+   "options": {
+    "alpha": 0.05,
+    "detrend": "linear",
+    "smooth": 0
+   }
+  },
+  "stuart_maxwell": {
+   "name": "Stuart-Maxwell Test",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "tab_agreement": {
+   "name": "Inter-Rater Agreement",
+   "options": {}
+  },
+  "tab_anova": {
+   "name": "One-Way ANOVA Table",
+   "options": {}
+  },
+  "tab_crosstab_2x2": {
+   "name": "2×2 Contingency Table",
+   "options": {
+    "show_deviations": true,
+    "show_expected": true,
+    "show_heatmap": true
+   }
+  },
+  "tab_crosstab_rxc": {
+   "name": "R×C Contingency Table",
+   "options": {
+    "show_col_pct": true,
+    "show_expected": true,
+    "show_heatmap": true,
+    "show_row_pct": true
+   }
+  },
+  "tab_cumulative_frequency": {
+   "name": "Cumulative Frequency Tables",
+   "options": {
+    "nbins": 10
+   }
+  },
+  "tab_diagnostic_accuracy": {
+   "name": "Diagnostic Accuracy",
+   "options": {
+    "cutoff": null
+   }
+  },
+  "tab_distribution_summary": {
+   "name": "Distribution Summary",
+   "options": {
+    "nbins": 10
+   }
+  },
+  "tab_effect_sizes": {
+   "name": "Effect Size Table",
+   "options": {}
+  },
+  "tab_frequency": {
+   "name": "Frequency Tables",
+   "options": {
+    "nbins": 10,
+    "show_cumulative": true
+   }
+  },
+  "tab_multiple_testing": {
+   "name": "Multiple Testing Correction",
+   "options": {
+    "corrections": "all"
+   }
+  },
+  "tab_odds_ratio": {
+   "name": "Odds Ratio & Relative Risk",
+   "options": {}
+  },
+  "tab_outliers": {
+   "name": "Outlier Detection",
+   "options": {
+    "method": "iqr",
+    "threshold": 1.5
+   }
+  },
+  "tab_pivot": {
+   "name": "Pivot Table",
+   "options": {
+    "aggfunc": "mean"
+   }
+  },
+  "tab_posthoc": {
+   "name": "Post-Hoc Comparisons",
+   "options": {
+    "method": "tukey"
+   }
+  },
+  "tab_proportion": {
+   "name": "Proportion Tables",
+   "options": {}
+  },
+  "tab_regression_coefficients": {
+   "name": "Regression Coefficients",
+   "options": {
+    "include_intercept": true
+   }
+  },
+  "tab_relative_frequency": {
+   "name": "Relative Frequency Tables",
+   "options": {
+    "nbins": 10
+   }
+  },
+  "taguchi_analysis": {
+   "name": "Taguchi Analysis (S/N Ratios)",
+   "options": {
+    "sn": "larger"
+   }
+  },
+  "tobit_regression": {
+   "name": "Tobit Regression (Censored)",
+   "options": {
+    "alpha": 0.05,
+    "lower": null,
+    "upper": null
+   }
+  },
+  "tolerance": {
+   "name": "Tolerance (Multicollinearity)",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "tolerance_interval": {
+   "name": "Tolerance Interval",
+   "options": {
+    "alpha": 0.05,
+    "confidence": 0.95,
+    "coverage": 0.95,
+    "method": "normal",
+    "sides": "two"
+   }
+  },
+  "tost_equivalence": {
+   "name": "Equivalence Test (TOST)",
+   "options": {
+    "alpha": 0.05,
+    "delta": 1.0
+   }
+  },
+  "transformation_explorer": {
+   "name": "Data Transformation Explorer",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "two_sample_ks": {
+   "name": "Two-Sample Kolmogorov-Smirnov Test",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "two_sample_proportion": {
+   "name": "Two-sample Proportion Test",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "two_way_anova": {
+   "name": "Two-way ANOVA",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "vif": {
+   "name": "Variance Inflation Factor (Multicollinearity)",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "von_neumann": {
+   "name": "von Neumann Ratio Test (Randomness)",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "weighted_kappa": {
+   "name": "Weighted Kappa",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "weighted_logrank": {
+   "name": "Weighted Log-Rank Test",
+   "options": {
+    "alpha": 0.05,
+    "gamma": 0,
+    "rho": 1,
+    "weights": "logrank"
+   }
+  },
+  "welch_anova": {
+   "name": "One-way Welch ANOVA",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "welch_ttest": {
+   "name": "Welch's t-test (Unequal Variances)",
+   "options": {
+    "alpha": 0.05,
+    "tails": "two"
+   }
+  },
+  "white_test": {
+   "name": "White's Test (Heteroscedasticity)",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "wilcoxon_paired": {
+   "name": "Wilcoxon Signed-Rank Test (paired)",
+   "options": {
+    "alpha": 0.05,
+    "method": "auto",
+    "tails": "two"
+   }
+  },
+  "yuen_ttest": {
+   "name": "Yuen's Trimmed t-test",
+   "options": {
+    "alpha": 0.05,
+    "trim": 0.2
+   }
+  },
+  "zero_inflated_regression": {
+   "name": "Zero-Inflated Regression",
+   "options": {
+    "model": "poisson"
+   }
+  }
+ },
+ "count": 375,
+ "sha256": "ec350418f07d752166ca1ecace9e1394c05890e1ffc4a04fbb46df4332b3dcb2"
+}

@@ -354,7 +354,10 @@
   settings <- .mi_settings(params)
   # log(exposure) predicts the counts, so it belongs in the imputation model.
   aux <- if (length(spec$exposure)) list(.le. = log(spec$d$.e.)) else NULL
-  imputed <- .mi_impute(spec, settings, aux = aux, exclude = if (length(spec$exposure)) ".e." else character(0))
+  smc <- if (family == "binomial" && link %in% c("auto", "logit") && !length(spec$exposure) &&
+              !length(spec$weight) && all(spec$d$.y. %in% c(0, 1))) list(kind = "glm") else NULL
+  imputed <- .mi_impute(spec, settings, aux = aux, exclude = if (length(spec$exposure)) ".e." else character(0),
+                        params = params, smc = smc)
   env <- environment()
   f <- .ms_formula(spec$labels, spec$intercept, env, offset = length(spec$exposure) > 0L)
   notes <- character(0)

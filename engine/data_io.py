@@ -347,9 +347,17 @@ def write(df: pd.DataFrame, meta: dict, fmt: str) -> tuple[bytes, list[str]]:
             if fmt == "sav":
                 measure = {names[c]: m for c in df.columns
                            if (m := (meta.get(c) or {}).get("measure")) in ("nominal", "ordinal", "scale")}
+                # Declared user-missing codes (MISSING VALUES); the data hold them as blanks.
+                missing = {}
+                for c in df.columns:
+                    ranges = (meta.get(c) or {}).get("user_missing") or []
+                    numeric = [r for r in ranges if not isinstance(r.get("lo"), str)]
+                    if numeric and pd.api.types.is_numeric_dtype(out[names[c]]):
+                        missing[names[c]] = [r["lo"] if r["lo"] == r["hi"] else {"lo": r["lo"], "hi": r["hi"]}
+                                             for r in numeric][:3]
                 pyreadstat.write_sav(out, path, column_labels=labels or None,
                                      variable_value_labels=_value_labels(meta, df, names, False) or None,
-                                     variable_measure=measure or None)
+                                     variable_measure=measure or None, missing_ranges=missing or None)
             else:
                 pyreadstat.write_dta(out, path, column_labels=labels or None,
                                      variable_value_labels=_value_labels(meta, df, names, True) or None)

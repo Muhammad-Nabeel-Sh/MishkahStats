@@ -254,7 +254,30 @@ def _space_filling(params):
     return d
 
 
+def _taguchi(params):
+    from calculators import taguchi
+
+    names = _factor_names(params)
+    levels = int(params.get("levels") or 2)
+    choice = str(params.get("array") or "auto")
+    name = taguchi.smallest(len(names), levels) if choice == "auto" else choice
+    m = taguchi.array(name)
+    lv = taguchi.ARRAYS[name][1]
+    if lv != levels:
+        raise ValueError(f"{name} is a {lv}-level array; choose {levels}-level or another array.")
+    if len(names) > m.shape[1]:
+        raise ValueError(f"{name} has {m.shape[1]} columns; {len(names)} factors need a larger array.")
+    rows = [list(map(float, r[: len(names)])) for r in m]
+    d = _finalize(rows, names, {**params, "center_points": 0},
+                  note=(f"Taguchi {name} orthogonal array ({m.shape[0]} runs, columns 1–{len(names)} of "
+                        f"{m.shape[1]}). Coded levels; Taguchi's 1/2/3 = coded + 2 for three levels. Equivalent to "
+                        "the printed tables up to the order of rows and columns. Run each row under the noise "
+                        "conditions (outer array) and analyse with Taguchi Analysis (S/N ratios)."))
+    return d
+
+
 _METHODS = {
+    "taguchi": _taguchi,
     "full_factorial": _full_factorial,
     "fractional_factorial": _fractional,
     "plackett_burman": _plackett_burman,
@@ -356,6 +379,21 @@ SPEC: dict[str, Any] = {
                 _p("augment", "Existing runs to keep (coded; rows separated by ;)", kind="text", default="",
                    placeholder="e.g. -1, -1, 0; 1, 1, 0"),
                 *_COMMON,
+            ],
+        },
+        "taguchi": {
+            "label": "Taguchi orthogonal array (L4–L27)",
+            "action": "taguchi",
+            "params": [
+                _p("factors", "Factor names (comma-separated)", kind="text", default="A, B, C, D"),
+                _p("levels", "Levels per factor", **_select("3", [("2", "2 levels"), ("3", "3 levels")])),
+                _p("array", "Array", **_select("auto", [("auto", "Smallest that fits"), ("L4", "L4 (2³)"),
+                                                         ("L8", "L8 (2⁷)"), ("L12", "L12 (2¹¹)"),
+                                                         ("L16", "L16 (2¹⁵)"), ("L9", "L9 (3⁴)"),
+                                                         ("L27", "L27 (3¹³)")])),
+                _p("replicates", "Replicates", **_num(1, 1, 10, 1)),
+                _p("randomize", "Randomise run order", kind="checkbox", default=False),
+                _p("seed", "Random seed", **_num(20261009, 1, 1e9, 1)),
             ],
         },
         "definitive_screening": {

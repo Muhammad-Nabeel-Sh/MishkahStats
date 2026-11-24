@@ -24,6 +24,7 @@ METHODS = {
     "norm": "Bayesian linear regression",
     "2l.pan": "Two-level normal model with a cluster random intercept (2l.pan)",
     "2l.bin": "Two-level logistic model with a cluster random intercept (2l.bin)",
+    "smc": "Substantive-model-compatible (jomo), with the model's interactions",
 }
 
 MISSING_OPTIONS = [
@@ -35,6 +36,9 @@ MISSING_OPTIONS = [
     {"name": "mi_iterations", "label": "Imputation iterations", "kind": "number", "default": 10, "min": 1,
      "max": 200, "step": 1},
     {"name": "mi_seed", "label": "Imputation seed", "kind": "number", "default": 1, "step": 1},
+    {"name": "mi_interactions", "label": "Interactions in the imputation model", "kind": "select", "default": "auto",
+     "options": [{"value": "auto", "label": "Carry them (within groups, or compatible with the model)"},
+                 {"value": "main", "label": "Main effects only"}]},
     {"name": "mnar_variable", "label": "MNAR sensitivity: variable whose imputed values are shifted (the response "
      "or a numeric predictor)", "kind": "text", "placeholder": "Blank: none. E.g. the outcome"},
     {"name": "mnar_deltas", "label": "MNAR sensitivity: shifts (δ) to try", "kind": "text",
@@ -103,7 +107,17 @@ def mi_result(test_id: str, title: str, header: str, r: dict[str, Any], ratio_la
     t = missing_table(r)
     if t:
         blocks.append(t)
-    if mi.get("interactions"):
+    handling = mi.get("interaction_handling")
+    if mi.get("interactions") and handling == "groups":
+        blocks.append(info(
+            f"**Interactions:** imputed separately within each group of {mi.get('imputed_by')}, so every "
+            "interaction with it is carried by the imputations (von Hippel 2009)."))
+    elif mi.get("interactions") and handling == "smc":
+        blocks.append(info(
+            "**Interactions:** imputed compatibly with this model, interactions included (substantive-model-"
+            "compatible imputation; Goldstein, Carpenter & Browne 2014, by jomo), so interaction estimates are not "
+            "biased toward zero. jomo describes these functions as beta software."))
+    elif mi.get("interactions"):
         blocks.append(warning(
             "**Interactions:** the imputation model has main effects only, so interaction terms are imputed as if "
             "they were zero and their estimates are biased toward zero. Treat interaction tests as conservative, "
@@ -170,6 +184,37 @@ def mi_result(test_id: str, title: str, header: str, r: dict[str, Any], ratio_la
                   "(1999) df" + ("" if finite else " (no complete-data df: the large-sample case)")
                   + ". FMI is the fraction of missing information.")))
 
+    dg = mi.get("diagnostics")
+    if dg:
+        def _rng(key, fmt):
+            d = dg.get(key) or {}
+            return f"{num(d.get('median'), fmt)} ({num(d.get('min'), fmt)} to {num(d.get('max'), fmt)})"
+        mm = dg.get("m")
+        blocks.append(table(
+            "Assumption Checks Across Imputations",
+            [{"name": "Check", "type": "str"}, {"name": "Median (range) over imputations", "type": "str"},
+             {"name": "Imputations flagged", "type": "str"}],
+            [["Shapiro–Wilk p (residual normality)", _rng("shapiro_p", ".4f"), f"{dg.get('m_shapiro')} of {mm}"],
+             ["Breusch–Pagan p (constant variance)", _rng("bp_p", ".4f"), f"{dg.get('m_bp')} of {mm}"],
+             ["Largest Cook's distance", _rng("max_cook", ".3f"), ""],
+             ["Cases with Cook's D > 4/n", _rng("n_cook", ".0f"), ""],
+             ["Largest leverage", _rng("max_leverage", ".3f"), ""]],
+            footnote=("Residual tests have no pooled form, so each is run on every imputed data set's fit "
+                      "(van Buuren 2018, §5.2). Flagged = p < 0.05.")))
+    mb = mi.get("blocks")
+    if mb:
+        mb = mb if isinstance(mb, list) else [mb]
+        blocks.append(table(
+            "Pooled Hierarchical Blocks",
+            [{"name": "Block", "type": "int"}, {"name": "Terms added", "type": "str"},
+             {"name": "R²", **_F2}, {"name": "ΔR²", **_F2}, {"name": "F (D1)", **_F2},
+             {"name": "df1", "type": "float", "format": ".0f"}, {"name": "df2", "type": "float", "format": ".1f"},
+             {"name": "p", "type": "str"}],
+            [[b.get("block"), b.get("added"), b.get("r2"), b.get("delta_r2"), b.get("f"), b.get("df1"),
+              b.get("df2"), format_p_value(b.get("p"))] for b in mb],
+            footnote=("Each block's model is fitted to every imputed data set. R² is pooled by Harel's (2009) "
+                      "Fisher-z method and ΔR² is the difference of pooled R² values; F tests the terms the block "
+                      "adds, jointly, by the D1 statistic in that block's model.")))
     r2 = mi.get("r2")
     if r2:
         adj = mi.get("adj_r2") or {}
