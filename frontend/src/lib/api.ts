@@ -562,6 +562,21 @@ export function getTestsGrouped(): Promise<TestGroup[]> {
   return getJSON("/api/tests/grouped");
 }
 
+export type ValidationTier = { tier: string; label: string; meaning: string; evidence?: string[] };
+export type ValidationTiers = {
+  counts: Record<string, number>;
+  labels: Record<string, string>;
+  meaning: Record<string, string>;
+  analyses: Record<string, ValidationTier>;
+};
+let tiersPromise: Promise<ValidationTiers> | null = null;
+
+/** Every analysis's validation tier (cached for the session). */
+export function getValidationTiers(): Promise<ValidationTiers> {
+  if (!tiersPromise) tiersPromise = getJSON<ValidationTiers>("/api/validation/tiers");
+  return tiersPromise;
+}
+
 const finderCatalogCache = new Map<string, Promise<FinderCatalog>>();
 
 export function getFinderCatalog(

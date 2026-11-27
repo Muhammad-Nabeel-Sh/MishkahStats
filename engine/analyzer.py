@@ -4829,6 +4829,7 @@ def list_tests() -> list[dict]:
             "spec": _normalize_spec(entry.get("spec")),
             "previewable": entry.get("previewable", True),
             "summary": test_id in _SUMMARY_SUPPORTED,
+            "validation": entry.get("validation"),
         }
         for test_id, entry in TEST_REGISTRY.items()
     ]
@@ -5294,6 +5295,10 @@ def _analyze_locked(test_id: str, dataset_id: str, params: dict, datasets, entry
         model_aliases.attach(test_id, result, df, params, TEST_REGISTRY)
         checklists.attach(test_id, result)
         bayes_toggle.attach(test_id, result, df, params, TEST_REGISTRY)
+        if isinstance(result, dict) and result.get("title") != "Error":
+            import validation_tiers
+
+            result["validation"] = validation_tiers.tier_of(test_id)
         try:
             cautions = guardrails.check(test_id, df, params)
             if cautions:
@@ -5313,3 +5318,14 @@ def _analyze_locked(test_id: str, dataset_id: str, params: dict, datasets, entry
             if len(_RESULT_CACHE) > _CACHE_MAX:
                 _RESULT_CACHE.popitem(last=False)
     return result
+
+
+# Each analysis's validation tier (validated / cross-checked / experimental),
+# from the evidence in this repository (engine/validation_tiers.py).
+def _attach_tiers():
+    import validation_tiers
+
+    validation_tiers.attach(TEST_REGISTRY)
+
+
+_attach_tiers()

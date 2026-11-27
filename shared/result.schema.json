@@ -41,6 +41,17 @@
         "items": { "type": "array", "items": { "type": "string" } }
       }
     },
+    "validation": {
+      "type": "object",
+      "description": "How well this analysis is checked (engine/validation_tiers.py)",
+      "required": ["tier", "label", "meaning"],
+      "properties": {
+        "tier": { "type": "string", "enum": ["validated", "cross-checked", "experimental"] },
+        "label": { "type": "string" },
+        "meaning": { "type": "string" },
+        "evidence": { "type": "array", "items": { "type": "string" } }
+      }
+    },
     "open_in": {
       "type": "object",
       "description": "The same model in a model-builder dialog, with its parameters",

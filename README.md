@@ -53,8 +53,8 @@ Navigation mirrors the app sidebar.
   non-destructive structural edits, undo/redo), and **Variable View**
   (labels/measures). A floating viewer stays open across pages.
   See [docs/DATA_VIEW.md](docs/DATA_VIEW.md).
-- **Analyze** — **345 analyses** — 214 dataset analyses (95 of them execute on R),
-  108 native R-backed tests, and 23 preparation ops — grouped into Data
+- **Analyze** — **347 analyses** plus 28 data-preparation steps, each labelled with its
+  validation tier (see below) — grouped into Data
   Preparation, Explore & Describe,
   Assumptions & Diagnostics, Compare Groups (parametric/non-parametric/
   categorical), Association & Regression, Reliability & Agreement, Prediction &
@@ -134,7 +134,8 @@ See [docs/VALIDITY_GUARDRAILS.md](docs/VALIDITY_GUARDRAILS.md).
 
 | Area | Count |
 |---|---|
-| Registered analyses | 345: 214 dataset analyses (95 R-standardized), 108 R-backed, 23 prep |
+| Registered analyses | 347 analyses and 28 data-preparation steps |
+| Validation tiers | 31 validated, 99 cross-checked, 217 experimental ([docs/VALIDATION_TIERS.md](docs/VALIDATION_TIERS.md)) |
 | R-standardized migrations | 95 (same ids/specs/contracts, Python fallback) |
 | Catalog detail pages | 289 |
 | Teaching graphs / chart types | 76 / 36 |
@@ -207,8 +208,23 @@ cross-validation per tier, preparation/reshape, scripting, pipelines, CLI and th
 API. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#9-verification).
 
 **Accuracy:** [docs/VALIDATION.md](docs/VALIDATION.md) reports every certified
-value of the 58 NIST Statistical Reference Datasets as computed by the app's own
-analyses (regenerate with `scripts/generate_validation_dossier.py`).
+value of the 58 NIST Statistical Reference Datasets and 25 published worked examples
+as computed by the app's own analyses (regenerate with
+`scripts/generate_validation_dossier.py`).
+
+**Validation tiers.** Every analysis shows how well it is checked, in its dialog, on
+each result and in the Test Catalog. The tier is derived from the evidence in this
+repository (`engine/validation_tiers.py`), so it cannot claim more than the tests show:
+
+| Tier | Analyses | Meaning |
+|---|---|---|
+| **Validated** | 31 | Reproduces values printed in a published reference. |
+| **Cross-checked** | 99 | An automated test compares its numbers with another calculation (another library, a formula or an equivalent model). |
+| **Experimental** | 217 | Not yet checked against an independent reference: check important results. |
+
+[docs/VALIDATION_TIERS.md](docs/VALIDATION_TIERS.md) lists each analysis with its
+evidence. Moving an analysis up a tier means adding a test, not changing a label.
+Reports of wrong results are welcome and are treated as the most serious kind of bug.
 
 ## Licence & citation
 

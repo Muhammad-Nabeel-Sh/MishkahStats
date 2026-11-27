@@ -111,7 +111,14 @@ sets summed in data order, rank tests reporting only the normal approximation fo
 small samples, and a goodness-of-fit test that could not take expected proportions.
 OQ reruns all of it on the installed software.
 
-Still to do: golden files from SPSS, Stata or SAS for the defaults that differ
+Every analysis now carries a **validation tier**, derived from this evidence
+(`engine/validation_tiers.py`, [VALIDATION_TIERS.md](VALIDATION_TIERS.md)) and shown in
+its dialog, on each result and in the Test Catalog: 31 validated (published
+values), 99 cross-checked (compared with another calculation in the
+tests) and 217 experimental. A test keeps the list in step with the evidence.
+
+Still to do: move the experimental analyses up a tier (most need one
+cross-check each); golden files from SPSS, Stata or SAS for the defaults that differ
 between packages, and MedCalc's and Prism's worked examples (they need those
 programs' output); publishing the dossier per release.
 

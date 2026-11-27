@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ValidationBadge from "../ValidationBadge.svelte";
   import { tt } from "../../i18n";
   import {
     cancelJob,
@@ -494,7 +495,7 @@
 
 <div class="card">
   <div class="dialog-title">
-    <h3>{test.name}</h3>
+    <h3>{test.name} <ValidationBadge validation={test.validation} /></h3>
     <button class="ghost small" onclick={() => openDatasetPicker(test.id)} title="Choose a dataset (recommended examples shown first)">
       Choose dataset
     </button>

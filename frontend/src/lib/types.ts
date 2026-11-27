@@ -117,6 +117,8 @@ export interface DatasetInfo {
   source_url?: string | null;
   citation?: string | null;
   recommended_for?: string[];
+  /** The engine marks one bundled example as the workspace default. */
+  default?: boolean;
 }
 
 export interface VariableInfo {
@@ -176,6 +178,8 @@ export interface TestInfo {
   /** Engine capability: this test can be run from summary statistics. */
   summary?: boolean;
   spec?: TestSpec;
+  /** How well the analysis is checked (engine/validation_tiers.py). */
+  validation?: { tier: string; label: string; meaning: string } | null;
 }
 
 // ----------------------------------------------------------------------

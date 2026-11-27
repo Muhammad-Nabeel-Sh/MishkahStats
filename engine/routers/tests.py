@@ -16,6 +16,17 @@ from schemas import FinderMatchRequest
 router = APIRouter()
 
 
+@router.get("/api/validation/tiers")
+def validation_tiers_list():
+    """Each analysis's validation tier and its evidence (docs/VALIDATION_TIERS.md)."""
+    import validation_tiers
+
+    data = validation_tiers.load()
+    return {"counts": data.get("counts", {}), "labels": validation_tiers.LABELS,
+            "meaning": validation_tiers.MEANING,
+            "analyses": {tid: validation_tiers.tier_of(tid) for tid in data.get("analyses", {})}}
+
+
 @router.get("/api/tests")
 def tests():
     return list_tests()

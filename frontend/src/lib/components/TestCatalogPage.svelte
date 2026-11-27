@@ -1,7 +1,8 @@
 <script lang="ts">
   import { tt } from "../i18n";
   import { onMount } from "svelte";
-  import { getFinderCatalog, getFinderDefinition } from "../api";
+  import { getFinderCatalog, getFinderDefinition, getValidationTiers, type ValidationTiers } from "../api";
+  import ValidationBadge from "./ValidationBadge.svelte";
   import { currentPage, pendingTestId, catalogSearch } from "../stores";
   import type { FinderCatalog, FinderDefinition } from "../types";
   import { CATALOG_COLORS as COLORS, CARD_ORDER } from "../sectionColors";
@@ -17,6 +18,8 @@
   let detailName = $state<string | null>(null);
 
   let detail = $state<FinderDefinition | null>(null);
+  let tiers = $state<ValidationTiers | null>(null);
+  getValidationTiers().then((t) => (tiers = t)).catch(() => {});
   let detailLoading = $state(false);
 
   async function openDetail(name: string | null) {
@@ -160,12 +163,26 @@
   <div class="sec sec-error">{error}</div>
 {/if}
 
+{#if tiers && view !== "detail"}
+  <p class="tier-summary">
+    How well each analysis is checked:
+    {#each ["validated", "cross-checked", "experimental"] as k}
+      <ValidationBadge validation={{ tier: k, label: tiers.labels[k], meaning: tiers.meaning[k] }} />
+      <span class="tier-count">{tiers.counts[k] ?? 0}</span>
+    {/each}
+    <span class="muted">· each analysis's page lists its evidence.</span>
+  </p>
+{/if}
+
 {#if !catalog}
   <div class="sec sec-blue">Loading test catalog…</div>
 {:else if view === "detail" && detail}
   <div class="detail-header">
     <button class="secondary" onclick={back}>← Back to catalog</button>
     <h3>{detail.name}</h3>
+    {#if tiers && detail.test_id}
+      <ValidationBadge validation={tiers.analyses[detail.test_id]} evidence />
+    {/if}
   </div>
 
   <TestDetail
@@ -468,4 +485,6 @@
   .muted {
     color: var(--muted);
   }
+  .tier-summary { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 0.88rem; }
+  .tier-count { margin-right: 8px; }
 </style>

@@ -92,6 +92,16 @@ export interface AnalysisResult {
     [k: string]: unknown;
   };
   /**
+   * How well this analysis is checked (engine/validation_tiers.py)
+   */
+  validation?: {
+    tier: "validated" | "cross-checked" | "experimental";
+    label: string;
+    meaning: string;
+    evidence?: string[];
+    [k: string]: unknown;
+  };
+  /**
    * The same model in a model-builder dialog, with its parameters
    */
   open_in?: {

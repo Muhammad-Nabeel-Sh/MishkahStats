@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ValidationBadge from "./ValidationBadge.svelte";
   import { tt } from "../i18n";
   import { currentPage, runs, addReportSection, numberStyle, pendingParams, pendingTestId, activeDatasetId } from "../stores";
   import { analysisCode, analyze, exportProject, getAutosave, getProjectNotes, importProject, setAutosave,
@@ -432,6 +433,7 @@
           <div id={`run-${entry.id}`} class="run">
           <div class="result-head">
             <strong><InlineText text={entry.result.title} /></strong>
+            <ValidationBadge validation={entry.result.validation} />
             {#if entry.result.cached}
               <span class="badge">cached</span>
             {/if}
@@ -494,6 +496,9 @@
 
             {#if entry.result.steps?.length}
               <StepByStepPanel steps={entry.result.steps ?? null} />
+            {/if}
+            {#if entry.result.validation}
+              <div class="validation-line"><ValidationBadge validation={entry.result.validation} evidence /></div>
             {/if}
 
             {#if entry.result.provenance}
@@ -682,4 +687,5 @@
   .checklist { margin: 0.5rem 0; font-size: 0.9rem; }
   .checklist summary { cursor: pointer; font-weight: 600; }
   .checklist ul { margin: 0.35rem 0 0 1.2rem; }
+  .validation-line { margin: 0.5rem 0; }
 </style>
