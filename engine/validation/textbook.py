@@ -77,6 +77,8 @@ def _ci(title: str, name: str, end: int):
 FISHER = "Fisher, Statistical Methods for Research Workers (1925), Section 24"
 HW = "Hollander & Wolfe, Nonparametric Statistical Methods (1973)"
 MENDEL = "Mendel (1866), dihybrid cross 315 : 108 : 101 : 32"
+FLEISS = "Fleiss (1971), Measuring nominal scale agreement among many raters, Psychol Bull 76:378-382"
+KRIPPENDORFF = "Krippendorff (2011), Computing Krippendorff's alpha-reliability (worked example)"
 
 
 def _sleep() -> pd.DataFrame:
@@ -98,6 +100,21 @@ def _ranksum() -> pd.DataFrame:
 def _kendall() -> pd.DataFrame:
     return pd.DataFrame({"x": [44.4, 45.9, 41.9, 53.3, 44.7, 44.1, 50.7, 45.2, 60.1],
                          "y": [2.6, 3.1, 2.5, 5.0, 3.6, 4.0, 5.2, 2.8, 3.8]})
+
+
+def _fleiss_diagnoses() -> pd.DataFrame:
+    """Fleiss (1971), Table 1: 30 patients, 6 psychiatrists, 5 diagnoses (irr::diagnoses)."""
+    from pathlib import Path
+
+    return pd.read_csv(Path(__file__).resolve().parents[1] / "data" / "datasets" / "psych_diagnoses.csv")
+
+
+def _krippendorff() -> pd.DataFrame:
+    """Krippendorff (2011), 'Computing Krippendorff's alpha-reliability': 4 coders, 12 units."""
+    nan = float("nan")
+    by_unit = [[1, 1, nan, 1], [2, 2, 3, 2], [3, 3, 3, 3], [3, 3, 3, 3], [2, 2, 2, 2], [1, 2, 3, 4],
+               [4, 4, 4, 4], [1, 1, 2, 1], [2, 2, 2, 2], [nan, 5, 5, 5], [nan, nan, 1, 1], [nan, nan, 3, nan]]
+    return pd.DataFrame(by_unit, columns=["A", "B", "C", "D"])
 
 
 def _approval() -> pd.DataFrame:
@@ -167,6 +184,13 @@ CASES: list[Case] = [
          {"col1": "first", "col2": "second", "correction": "no"},
          {"z": ("4.17", _mcnemar_z)},
          note="Agresti's z = (n12 − n21)/√(n12 + n21), the square root of the uncorrected McNemar χ²."),
+    Case("Fleiss' kappa (psychiatric diagnoses, 6 raters)", "Table 1", FLEISS, "fleiss_kappa", _fleiss_diagnoses,
+         {"variables": [f"rater{i}" for i in range(1, 7)]},
+         {"kappa": ("0.430", metric("Fleiss' Kappa", "κ"))}),
+    *[Case(f"Krippendorff's alpha, {lvl.lower()} (reliability data with missing values)", "Krippendorff 2011",
+           KRIPPENDORFF, "krippendorff_alpha", _krippendorff, {"variables": ["A", "B", "C", "D"], "level": lvl},
+           {"alpha": (val, metric("Krippendorff's Alpha", "α"))})
+      for lvl, val in (("Nominal", "0.743"), ("Ordinal", "0.815"), ("Interval", "0.849"))],
     Case("Chi-square goodness of fit (Mendel's peas, 9:3:3:1)", "Mendel 1866", MENDEL, "chi_square_gof", _peas,
          {"dv": "phenotype",
           "expected": "round yellow=9, wrinkled yellow=3, round green=3, wrinkled green=1"},

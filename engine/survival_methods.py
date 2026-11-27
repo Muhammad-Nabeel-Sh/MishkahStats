@@ -317,10 +317,12 @@ def assemble(action: str, r: dict[str, Any], params: dict[str, Any]) -> dict[str
         citations.append(CITATIONS["cox"])
 
     elif action == "rmst":
+        levels = r.get("arm_levels") or ["arm 0", "arm 1"]
+        levels = levels if isinstance(levels, list) else [levels]
         rows = [
-            ["Arm 0", _fx((r.get("arm0") or {}).get("rmst"), 2),
+            [str(levels[0]), _fx((r.get("arm0") or {}).get("rmst"), 2),
              _fci((r.get("arm0") or {}).get("lower"), (r.get("arm0") or {}).get("upper"), 2)],
-            ["Arm 1", _fx((r.get("arm1") or {}).get("rmst"), 2),
+            [str(levels[1]) if len(levels) > 1 else "arm 1", _fx((r.get("arm1") or {}).get("rmst"), 2),
              _fci((r.get("arm1") or {}).get("lower"), (r.get("arm1") or {}).get("upper"), 2)],
         ]
         blocks.append(table("Restricted mean survival time", [
@@ -329,7 +331,7 @@ def assemble(action: str, r: dict[str, Any], params: dict[str, Any]) -> dict[str
             {"name": "95% CI", "type": "str"},
         ], rows, footnote=f"Truncation time tau = {_fx(r.get('tau'), 1)}."))
         blocks.append(info(
-            f"Difference (arm 1 - arm 0) = {_fx(r.get('difference'), 3)} "
+            f"Difference ({levels[-1]} − {levels[0]}) = {_fx(r.get('difference'), 3)} "
             f"[{_fx(r.get('diff_lower'), 3)}, {_fx(r.get('diff_upper'), 3)}], {_fp(r.get('diff_p'))} · "
             f"Ratio = {_fx(r.get('ratio'), 3)} [{_fx(r.get('ratio_lower'), 3)}, "
             f"{_fx(r.get('ratio_upper'), 3)}], {_fp(r.get('ratio_p'))}."

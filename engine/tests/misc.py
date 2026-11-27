@@ -568,7 +568,7 @@ def pca_analysis(df, dataset_id=None, variables=None, n_components=5, **_):
     pca = SkPCA(n_components=n_comp)
     scores = pca.fit_transform(X_std)
 
-    eigvals = pca.explained_variance_
+    eigvals = pca.explained_variance_ * (n - 1) / n
     var_ratio = pca.explained_variance_ratio_
     cum_var = np.cumsum(var_ratio)
     loadings = pca.components_.T * np.sqrt(eigvals)

@@ -59,7 +59,9 @@ psych_reliability <- function(params) {
   list(
     omega_total = if (!is.null(om)) .safe(om$omega.tot) else NA_real_,
     omega_hierarchical = if (!is.null(om)) .safe(om$omega_h) else NA_real_,
-    alpha = if (!is.null(om)) .safe(om$alpha) else if (!is.null(al)) .safe(al$total$raw_alpha) else NA_real_,
+    # Cronbach's alpha from the covariances (psych::alpha's raw_alpha); omega()'s alpha is
+    # computed from the correlations, i.e. the standardized alpha.
+    alpha = if (!is.null(al)) .safe(al$total$raw_alpha) else if (!is.null(om)) .safe(om$alpha) else NA_real_,
     std_alpha = if (!is.null(al)) .safe(al$total$std.alpha) else NA_real_,
     n = nrow(df), n_items = ncol(df)
   )

@@ -196,20 +196,19 @@ def nelson_aalen(df, dataset_id, time_col, event_col, group=None,
                 cum += inc
                 xs.append(float(tj))
                 ys.append(cum)
-                rows.append([float(tj), n, d, round(inc, 4), round(cum, 4)])
+                rows.append([lbl, float(tj), n, d, round(inc, 4), round(cum, 4)])
         fig.add_trace(go.Scatter(x=xs, y=ys, mode="lines", line_shape="hv", name=lbl))
-        if item is None:
-            tables.append(rows[:20])
+        tables.extend(rows[:20])
 
     blocks = [
         table(
             "Nelson–Aalen cumulative hazard (events)",
-            [{"name": "Time", "type": "float", "format": ".2f"},
+            [{"name": "Group", "type": "str"}, {"name": "Time", "type": "float", "format": ".2f"},
              {"name": "At risk", "type": "int"}, {"name": "Events", "type": "int"},
              {"name": "d/n", "type": "float", "format": ".4f"},
              {"name": "Cumulative H", "type": "float", "format": ".4f"}],
-            tables[0] if tables else [],
-            footnote="Ĥ(t) = Σ d_j / n_j — the non-parametric cumulative hazard.",
+            tables,
+            footnote="Ĥ(t) = Σ d_j / n_j — the non-parametric cumulative hazard (first 20 event times per group).",
         ),
         figure("Cumulative hazard", fig),
     ]

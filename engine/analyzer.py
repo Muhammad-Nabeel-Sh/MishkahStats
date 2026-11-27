@@ -1524,8 +1524,8 @@ TEST_REGISTRY = {
         "kind": "dataset",
         "spec": {
             "roles": [
-                DV_ROLE, GROUP_ROLE,
-                {"name": "within_vars", "label": "Within-subjects columns (2+)",
+                GROUP_ROLE,
+                {"name": "within_vars", "label": "Within-subjects columns (2+), one per level",
                  "kind": "variables", "numeric": True, "required": True, "min": 2},
             ],
             "levels": [],

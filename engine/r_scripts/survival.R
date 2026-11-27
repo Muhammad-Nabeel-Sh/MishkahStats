@@ -155,12 +155,22 @@ survival_rmst <- function(params) {
   .need("survRM2")
   time <- .numvec(.vec(params, "time"))
   status <- .numvec(.vec(params, "status"))
-  arm <- .numvec(.vec(params, "arm"))
+  arm_raw <- .vec(params, "arm")
   tau <- .num(params$tau, NA_real_)
-  if (is.null(time) || is.null(status) || is.null(arm)) {
+  if (is.null(time) || is.null(status) || is.null(arm_raw)) {
     stop("time, status and arm are required")
   }
-  if (is.na(tau)) tau <- max(time)
+  # survRM2 wants arm coded 0/1: the first level (sorted) is arm 0.
+  arm_f <- factor(as.character(unlist(arm_raw)))
+  if (nlevels(arm_f) != 2L) stop("the arm variable needs exactly two groups")
+  arm <- as.integer(arm_f) - 1L
+  ok <- is.finite(time) & is.finite(status) & !is.na(arm)
+  time <- time[ok]; status <- status[ok]; arm <- arm[ok]
+  # tau must not exceed the shorter arm's largest follow-up time; 0 or blank means that time.
+  tau_max <- min(tapply(time, arm, max))
+  if (is.na(tau) || tau <= 0) tau <- tau_max
+  if (tau > tau_max) stop(sprintf("tau = %g is beyond the shorter arm's follow-up (%g); choose tau <= %g",
+                                  tau, tau_max, tau_max))
   res <- survRM2::rmst2(time, status, arm, tau = tau)
   a0 <- as.numeric(res$RMST.arm0$rmst)
   a1 <- as.numeric(res$RMST.arm1$rmst)
@@ -173,7 +183,7 @@ survival_rmst <- function(params) {
     diff_upper = as.numeric(dr[[3]]), diff_p = as.numeric(dr[[4]]),
     ratio = as.numeric(rr[[1]]), ratio_lower = as.numeric(rr[[2]]),
     ratio_upper = as.numeric(rr[[3]]), ratio_p = as.numeric(rr[[4]]),
-    tau = tau
+    tau = tau, arm_levels = levels(arm_f)
   )
 }
 

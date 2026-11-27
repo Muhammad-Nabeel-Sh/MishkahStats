@@ -108,14 +108,23 @@ required to the printed digits. Building it found and fixed real bugs: `lm()`
 dropping terms on Filip, cancellation in one-way ANOVA, loose nonlinear tolerances,
 Passing–Bablok implemented as Theil–Sen, Deming's λ labelled backwards, Cox risk
 sets summed in data order, rank tests reporting only the normal approximation for
-small samples, and a goodness-of-fit test that could not take expected proportions.
+small samples, and a goodness-of-fit test that could not take expected proportions. Cross-checking the most-used analyses
+(`engine/tests_auto/test_cross_checks_common.py`, against R and hand formulas) then found
+more: the TOST equivalence test used the wrong tail for both one-sided tests (equivalent
+data came out "not equivalent"); paired TOST tested standardized bounds while labelling
+them raw; Fleiss' kappa had a zero standard error; Cronbach's alpha was the standardized
+alpha; PCA eigenvalues were inflated by n/(n − 1); Krippendorff's alpha was wrong at every
+level (it now reproduces Krippendorff's 2011 worked example and handles missing ratings);
+the mixed ANOVA's sums of squares were wrong (negative SS, infinite F); and four analyses
+did not run from their dialogs at all (prediction interval, mixed ANOVA, RMST with text
+arms or the default τ, and grouped Nelson–Aalen, which showed an empty table).
 OQ reruns all of it on the installed software.
 
 Every analysis now carries a **validation tier**, derived from this evidence
 (`engine/validation_tiers.py`, [VALIDATION_TIERS.md](VALIDATION_TIERS.md)) and shown in
-its dialog, on each result and in the Test Catalog: 31 validated (published
-values), 99 cross-checked (compared with another calculation in the
-tests) and 217 experimental. A test keeps the list in step with the evidence.
+its dialog, on each result and in the Test Catalog: 33 validated (published
+values), 139 cross-checked (compared with another calculation in the
+tests) and 175 experimental. A test keeps the list in step with the evidence.
 
 Still to do: move the experimental analyses up a tier (most need one
 cross-check each); golden files from SPSS, Stata or SAS for the defaults that differ

@@ -135,7 +135,7 @@ See [docs/VALIDITY_GUARDRAILS.md](docs/VALIDITY_GUARDRAILS.md).
 | Area | Count |
 |---|---|
 | Registered analyses | 347 analyses and 28 data-preparation steps |
-| Validation tiers | 31 validated, 99 cross-checked, 217 experimental ([docs/VALIDATION_TIERS.md](docs/VALIDATION_TIERS.md)) |
+| Validation tiers | 33 validated, 139 cross-checked, 175 experimental ([docs/VALIDATION_TIERS.md](docs/VALIDATION_TIERS.md)) |
 | R-standardized migrations | 95 (same ids/specs/contracts, Python fallback) |
 | Catalog detail pages | 289 |
 | Teaching graphs / chart types | 76 / 36 |
@@ -218,9 +218,9 @@ repository (`engine/validation_tiers.py`), so it cannot claim more than the test
 
 | Tier | Analyses | Meaning |
 |---|---|---|
-| **Validated** | 31 | Reproduces values printed in a published reference. |
-| **Cross-checked** | 99 | An automated test compares its numbers with another calculation (another library, a formula or an equivalent model). |
-| **Experimental** | 217 | Not yet checked against an independent reference: check important results. |
+| **Validated** | 33 | Reproduces values printed in a published reference. |
+| **Cross-checked** | 139 | An automated test compares its numbers with another calculation (another library, a formula or an equivalent model). |
+| **Experimental** | 175 | Not yet checked against an independent reference: check important results. |
 
 [docs/VALIDATION_TIERS.md](docs/VALIDATION_TIERS.md) lists each analysis with its
 evidence. Moving an analysis up a tier means adding a test, not changing a label.
