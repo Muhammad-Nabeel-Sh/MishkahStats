@@ -171,8 +171,184 @@ def _points_opt(value, default="outliers"):
     return value or default
 
 
+# Charts that accept several (X, Y) column pairs as separate series via
+# ``mapping["series"]``. The pairs are stacked into one long frame with a
+# series column, so every other option applies unchanged.
+# The axes each series supplies, per chart: an (X, Y) pair for most charts,
+# an (X, Y, Z) triple for 3-D, and just a Y column for box and violin plots,
+# where the series themselves become the categories on the X axis.
+SERIES_AXES = {
+    "Scatter Plot": ["x", "y"],
+    "Line Plot": ["x", "y"],
+    "Area Chart": ["x", "y"],
+    "Bar Chart": ["x", "y"],
+    "Stacked Bar Chart": ["x", "y"],
+    "Bubble Plot": ["x", "y"],
+    "3D Scatter Plot": ["x", "y", "z"],
+    "Box Plot": ["y"],
+    "Violin Plot": ["y"],
+    "Time Series Plot": ["x", "y"],
+    "Run Chart": ["x", "y"],
+}
+SERIES_CHARTS = set(SERIES_AXES)
+MAX_SERIES = 30
+SERIES_COL = "Series"
+
+
+def _series_pairs(raw, axes=("x", "y")) -> list:
+    """The complete entries of ``mapping["series"]``: one dict per series with
+    a column for each of ``axes`` plus its ``name`` ("" when not given)."""
+    if not isinstance(raw, list):
+        return []
+    out = []
+    for item in raw:
+        if not isinstance(item, dict):
+            continue
+        cols = {a: item.get(a) for a in axes}
+        if all(isinstance(c, str) and c for c in cols.values()):
+            name = item.get("name")
+            out.append({**cols, "name": name.strip() if isinstance(name, str) else ""})
+    return out
+
+
+def _stack_series(df, pairs, carry, axes=("x", "y")):
+    """Stack several series (column pairs or triples) into one long frame.
+
+    Returns ``(frame, {axis: column name}, series_col, names)``. Each axis
+    column is named after the shared source column when every series uses the
+    same one, otherwise a generic name ("X", "Value" for a 2-D Y, "Y", "Z");
+    ``carry`` columns (colour, facet, size) ride along row by row. Rows missing
+    one of their own values are dropped from that series only.
+    """
+    if len(pairs) > MAX_SERIES:
+        raise ChartError(f"At most {MAX_SERIES} series can be drawn; {len(pairs)} were given.")
+    for p in pairs:
+        for a in axes:
+            if p[a] not in df.columns:
+                raise ChartError(f"Series variable '{p[a]}' is not in the dataset.")
+    three_d = "z" in axes
+    used = {a: list(dict.fromkeys(p[a] for p in pairs)) for a in axes}
+    if three_d:
+        # Every axis of a 3-D scatter is a number line.
+        for a in axes:
+            for col in used[a]:
+                if not _is_num(df, col):
+                    raise ChartError(f"Series {a.upper()} variable '{col}' is not numeric.")
+    else:
+        kinds = {("number" if _is_num(df, x) else "date" if pd.api.types.is_datetime64_any_dtype(df[x])
+                  else "category") for x in used.get("x", [])}
+        if len(kinds) > 1:
+            raise ChartError("Every series needs the same kind of X variable "
+                             f"(numbers, dates or categories); these mix {', '.join(sorted(kinds))}.")
+        for y in used["y"]:
+            if not _is_num(df, y):
+                raise ChartError(f"Series Y variable '{y}' is not numeric.")
+
+    generic = {"x": "X", "y": "Y" if three_d else "Value", "z": "Z"}
+    names_by_axis, taken = {}, set()
+    carry = [c for c in dict.fromkeys(carry) if c and c in df.columns]
+    for a in axes:
+        name = used[a][0] if len(used[a]) == 1 else generic[a]
+        while name in taken or (a != "x" and name in carry):
+            name += " "
+        names_by_axis[a] = name
+        taken.add(name)
+    taken |= set(carry)
+    series_col = SERIES_COL
+    while series_col in taken:
+        series_col += " "
+
+    varying = [a for a in axes if a != "y" and len(used[a]) > 1]
+    names, seen = [], {}
+    for p in pairs:
+        if p["name"]:
+            base = p["name"]
+        elif not varying:
+            base = p["y"]
+        elif three_d:
+            base = " / ".join(p[a] for a in axes)
+        else:
+            base = f"{p['y']} vs {p['x']}"
+        seen[base] = seen.get(base, 0) + 1
+        names.append(base if seen[base] == 1 else f"{base} ({seen[base]})")
+
+    # Each stacked row keeps its source row's index: linked brushing maps a
+    # point back to its dataset row through it.
+    parts = []
+    for p, name in zip(pairs, names):
+        part = pd.DataFrame({names_by_axis[a]: df[p[a]] for a in axes}, index=df.index)
+        for c in carry:
+            if c not in part.columns:
+                part[c] = df[c]
+        part[series_col] = name
+        parts.append(part.dropna(subset=list(names_by_axis.values())))
+    frame = pd.concat(parts)
+    frame[series_col] = frame[series_col].astype(object)
+    return frame, names_by_axis, series_col, names
+
+
+def _with_alpha(color, alpha):
+    """``color`` (hex or rgb()) as an rgba() string with the given opacity."""
+    if isinstance(color, str):
+        c = color.strip()
+        if c.startswith("#") and len(c) == 7:
+            r, g, b = (int(c[i:i + 2], 16) for i in (1, 3, 5))
+            return f"rgba({r},{g},{b},{alpha})"
+        if c.startswith("rgb(") and c.endswith(")"):
+            return "rgba(" + c[4:-1] + f",{alpha})"
+    return f"rgba(255,165,0,{alpha})"
+
+
 def _palette_color(palette, i, fallback=None):
     return palette[i % len(palette)] if palette else fallback
+
+
+# Line styles that tell series apart when colour shows Color by.
+LINE_DASHES = ["solid", "dash", "dot", "dashdot", "longdash", "longdashdot"]
+
+
+def _grouped_lines(fig, df, xvals, y_col, color_col, split_col, series_names, series_col,
+                   palette, mode):
+    """One line per Color by level, and per series within it (told apart by
+    line style), each drawn in X order. Series keep the order they were listed
+    in; other levels are sorted."""
+    def levels(col):
+        if not col:
+            return [None]
+        present = list(df.groupby(col, sort=True).groups)
+        if col == series_col and series_names:
+            return [n for n in series_names if n in set(present)]
+        return present
+
+    colors, splits = levels(color_col), levels(split_col)
+    for ci, c in enumerate(colors):
+        for si, s in enumerate(splits):
+            mask = pd.Series(True, index=df.index)
+            if c is not None:
+                mask &= df[color_col] == c
+            if s is not None:
+                mask &= df[split_col] == s
+            grp = df[mask]
+            if grp.empty:
+                continue
+            # Positional: the stacked series frame repeats source row labels.
+            xs = xvals[mask.to_numpy()]
+            ys = grp[y_col]
+            try:
+                pos = np.argsort(xs.to_numpy(), kind="stable")
+                xs, ys = xs.iloc[pos], ys.iloc[pos]
+            except TypeError:
+                pass  # mixed values: keep the data order
+            name = ", ".join(str(v) for v in (c, s) if v is not None) or None
+            color = _palette_color(palette, ci, "#4C78A8")
+            fig.add_trace(go.Scatter(
+                x=xs, y=ys, mode=mode, name=name,
+                legendgroup=None if c is None else str(c),
+                marker_color=color,
+                line=dict(color=color, dash=LINE_DASHES[si % len(LINE_DASHES)] if s is not None else None)))
+    if series_names:
+        title = ", ".join(str(c).rstrip() for c in (color_col, split_col) if c)
+        fig.update_layout(legend_title_text=title)
 
 
 def _group_errors(df, x_col, y_col, color_col, eb_type):
@@ -482,6 +658,27 @@ def _make_chart(df: pd.DataFrame, graph_type: str, mapping: dict, opts: dict) ->
         if isinstance(col, str) and col and col not in df.columns:
             raise ChartError(f"Could not build {graph_type}: variable '{col}' is not in the dataset.")
 
+    # Several (X, Y) column pairs drawn as separate series (wide data).
+    # Each series gets its own colour, unless Color by is set: then colour
+    # follows that variable and the series are told apart by marker shape.
+    series_names: list = []
+    series_col = None
+    if graph_type in SERIES_CHARTS and isinstance(mapping.get("series"), list):
+        axes = SERIES_AXES[graph_type]
+        pairs = _series_pairs(mapping["series"], axes)
+        if not pairs:
+            need = " and ".join(a.upper() for a in axes).replace(" and ", ", ", len(axes) - 2)
+            return _placeholder_fig(f"Choose {need} variables for at least one series")
+        df, cols, series_col, series_names = _stack_series(
+            df, pairs, [facet_col, size_col, color_col], axes)
+        # Y-only series (box, violin) are compared side by side: the series
+        # are the categories on X, and Color by can split each one further.
+        x_col = cols.get("x", series_col)
+        y_col, z_col = cols["y"], cols.get("z", z_col)
+        if not color_col:
+            color_col = series_col
+        mapping = {**mapping, **cols, "x": x_col, "color": color_col}
+
     required = _REQUIRES.get(graph_type, ())
     role_names = {"x": "X variable", "y": "Y variable", "z": "Z variable", "y2": "Y2 variable",
                   "color": "Color by", **(extra["labels"] if extra else {})}
@@ -520,12 +717,14 @@ def _make_chart(df: pd.DataFrame, graph_type: str, mapping: dict, opts: dict) ->
     # What each axis actually shows; branches override when it is not simply
     # the X / Y variable (counts, swapped axes, theoretical quantiles, ...).
     x_default, y_default = x_col or "", y_col or ""
+    if series_names:
+        x_default, y_default = x_col.rstrip(), y_col.rstrip()
     own_title = None
 
     # Pre-aggregate data for chart types that support it
     agg = opts.get("aggregation")
     eff_agg = agg if (agg and agg != "None" and graph_type in CAN_AGGREGATE) else None
-    agg_keys = list(dict.fromkeys(c for c in (x_col, color_col, facet_col) if c and c != y_col))
+    agg_keys = list(dict.fromkeys(c for c in (x_col, color_col, series_col, facet_col) if c and c != y_col))
     if (eff_agg is None and graph_type in ("Bar Chart", "Stacked Bar Chart") and x_col
             and _is_num(df, y_col) and df.duplicated(agg_keys).any()):
         # Plotly would stack one segment per row. The bar it draws is the
@@ -533,10 +732,13 @@ def _make_chart(df: pd.DataFrame, graph_type: str, mapping: dict, opts: dict) ->
         eff_agg = "Sum"
     if eff_agg and x_col and y_col:
         df = _aggregate(df, y_col, eff_agg, agg_keys)
-        y_default = f"{eff_agg} of {y_col}"
+        y_default = (f"{eff_agg} of value" if series_names and y_col.rstrip() == "Value"
+                     else f"{eff_agg} of {y_col.rstrip()}")
 
     fig = None
     palette = COLOR_PALETTES.get(opts.get("palette", "Plotly"))
+    split_series = series_col if series_col and series_col != color_col else None
+    series_order = {series_col: series_names} if series_col else None
 
     try:
         if extra:
@@ -551,19 +753,23 @@ def _make_chart(df: pd.DataFrame, graph_type: str, mapping: dict, opts: dict) ->
             linked = _linked(df, opts)
             fig = px.scatter(linked, x=x_col, y=y_col, color=color_col, facet_col=facet_col, facet_col_wrap=facet_wrap,
                              size=size_col, custom_data=["__row__"] if "__row__" in linked else None,
+                             symbol=split_series, category_orders=series_order,
                              opacity=0.8, color_discrete_sequence=palette)
         elif graph_type == "Line Plot":
             line_df = df.sort_values(x_col, kind="stable") if _is_ordered_axis(df, x_col) else df
             fig = px.line(line_df, x=x_col, y=y_col, color=color_col, facet_col=facet_col, facet_col_wrap=facet_wrap,
+                          line_dash=split_series, category_orders=series_order,
                           markers=opts.get("show_markers", True), color_discrete_sequence=palette)
         elif graph_type == "Bar Chart":
             fig = px.bar(df, x=x_col, y=y_col, color=color_col, facet_col=facet_col, facet_col_wrap=facet_wrap,
+                         pattern_shape=split_series, category_orders=series_order,
                          barmode="group", text_auto=opts.get("show_values", False),
                          color_discrete_sequence=palette)
             if not y_col:
                 y_default = "Count"
         elif graph_type == "Stacked Bar Chart":
             fig = px.bar(df, x=x_col, y=y_col, color=color_col, facet_col=facet_col, facet_col_wrap=facet_wrap,
+                         pattern_shape=split_series, category_orders=series_order,
                          barmode="stack", text_auto=opts.get("show_values", False),
                          color_discrete_sequence=palette)
         elif graph_type == "Histogram":
@@ -650,13 +856,19 @@ def _make_chart(df: pd.DataFrame, graph_type: str, mapping: dict, opts: dict) ->
                 return _placeholder_fig("Select Y variable to build chart")
             fig = px.box(df, x=x_col, y=y_col, color=color_col, facet_col=facet_col, facet_col_wrap=facet_wrap,
                          points=_points_opt(opts.get("box_points")), notched=opts.get("notched", False),
-                         color_discrete_sequence=palette)
+                         category_orders=series_order, color_discrete_sequence=palette)
+            if x_col and x_col == color_col:
+                # One box per X category: centre it instead of leaving room for
+                # the other colours' boxes in every slot.
+                fig.update_layout(boxmode="overlay")
         elif graph_type == "Violin Plot":
             if not x_col and not y_col:
                 return _placeholder_fig("Select Y variable to build chart")
             fig = px.violin(df, x=x_col, y=y_col, color=color_col, facet_col=facet_col, facet_col_wrap=facet_wrap,
                             box=opts.get("show_box", True), points=_points_opt(opts.get("violin_points")),
-                            color_discrete_sequence=palette)
+                            category_orders=series_order, color_discrete_sequence=palette)
+            if x_col and x_col == color_col:
+                fig.update_layout(violinmode="overlay")
         elif graph_type == "Density Plot":
             fig = px.density_contour(df, x=x_col, y=y_col, color=color_col, facet_col=facet_col, facet_col_wrap=facet_wrap,
                                      color_discrete_sequence=palette)
@@ -669,6 +881,7 @@ def _make_chart(df: pd.DataFrame, graph_type: str, mapping: dict, opts: dict) ->
                 if may_sort:
                     area_df = df.sort_values(x_col, kind="stable")
             fig = px.area(area_df, x=x_col, y=y_col, color=color_col, facet_col=facet_col, facet_col_wrap=facet_wrap,
+                          pattern_shape=split_series, category_orders=series_order,
                           line_shape=opts.get("line_shape", "linear"), color_discrete_sequence=palette)
         elif graph_type == "Pie Chart":
             if y_col:
@@ -697,6 +910,7 @@ def _make_chart(df: pd.DataFrame, graph_type: str, mapping: dict, opts: dict) ->
             linked = _linked(df, opts)
             fig = px.scatter(linked, x=x_col, y=y_col, size=size_col,
                              color=color_col, facet_col=facet_col, facet_col_wrap=facet_wrap,
+                             symbol=split_series, category_orders=series_order,
                              custom_data=["__row__"] if "__row__" in linked else None,
                              size_max=opts.get("bubble_max_size", 40),
                              opacity=0.7, color_discrete_sequence=palette)
@@ -810,10 +1024,11 @@ def _make_chart(df: pd.DataFrame, graph_type: str, mapping: dict, opts: dict) ->
             linked = _linked(df, opts)
             fig = px.scatter_3d(linked, x=x_col, y=y_col, z=z_col, color=color_col,
                                 custom_data=["__row__"] if "__row__" in linked else None,
+                                symbol=split_series, category_orders=series_order,
                                 size=size_col, opacity=opacity,
                                 color_discrete_sequence=palette)
             fig.update_layout(scene=dict(
-                xaxis_title=x_col, yaxis_title=y_col, zaxis_title=z_col,
+                xaxis_title=x_col.rstrip(), yaxis_title=y_col.rstrip(), zaxis_title=z_col.rstrip(),
             ))
         elif graph_type == "Sunburst":
             path = [x_col]
@@ -987,36 +1202,35 @@ def _make_chart(df: pd.DataFrame, graph_type: str, mapping: dict, opts: dict) ->
                 time_vals = pd.to_datetime(df[x_col])
             except Exception:
                 time_vals = df[x_col]
-            if color_col:
-                for name, grp in df.groupby(color_col):
-                    idx = grp.index
-                    fig.add_trace(go.Scatter(x=time_vals.loc[idx], y=grp[y_col],
-                                             mode="lines+markers" if opts.get("show_markers", False) else "lines",
-                                             name=str(name),
-                                             line=dict(color=palette[len(fig.data) % len(palette)] if palette else None)))
-            else:
-                fig.add_trace(go.Scatter(x=time_vals, y=df[y_col],
-                                         mode="lines+markers" if opts.get("show_markers", False) else "lines",
-                                         marker_color=palette[0] if palette else None,
-                                         line=dict(color=palette[0] if palette else "#4C78A8")))
+            _grouped_lines(fig, df, time_vals, y_col, color_col, split_series, series_names,
+                           series_col, palette,
+                           "lines+markers" if opts.get("show_markers", False) else "lines")
 
         elif graph_type == "Run Chart":
             fig = go.Figure()
-            med = df[y_col].median()
-            order = df[x_col] if x_col and x_col in df.columns else df.index
-            if color_col:
-                for name, grp in df.groupby(color_col):
-                    idx = grp.index
-                    fig.add_trace(go.Scatter(x=order.loc[idx], y=grp[y_col], mode="lines+markers",
-                                             name=str(name),
-                                             line=dict(color=palette[len(fig.data) % len(palette)] if palette else None)))
+            order = df[x_col] if x_col and x_col in df.columns else pd.Series(df.index, index=df.index)
+            _grouped_lines(fig, df, order, y_col, color_col, split_series, series_names,
+                           series_col, palette, "lines+markers")
+            if series_names:
+                # A run chart reads each series against its own centre line.
+                spots = ["top right", "bottom right", "top left", "bottom left"]
+                for i, name in enumerate(series_names):
+                    vals = df.loc[df[series_col] == name, y_col]
+                    if vals.empty:
+                        continue
+                    med = vals.median()
+                    own = color_col == series_col
+                    fig.add_hline(
+                        y=med, line_width=1.5,
+                        line_dash="dash" if own else LINE_DASHES[i % len(LINE_DASHES)],
+                        line_color=_palette_color(palette, i, "#4C78A8") if own else "#888888",
+                        annotation_text=f"{name} median={med:.2f}",
+                        annotation_position=spots[i % len(spots)])
             else:
-                fig.add_trace(go.Scatter(x=order, y=df[y_col], mode="lines+markers",
-                                         marker_color=palette[0] if palette else None,
-                                         line=dict(color=palette[0] if palette else "#4C78A8")))
-            fig.add_hline(y=med, line_dash="dash", line_color="red",
-                          annotation_text=f"Median={med:.2f}")
-            x_default = x_col or "Order"
+                med = df[y_col].median()
+                fig.add_hline(y=med, line_dash="dash", line_color="red",
+                              annotation_text=f"Median={med:.2f}")
+            x_default = (x_col.rstrip() if x_col else "") or "Order"
 
         elif graph_type == "Correlogram":
             num_df = df[_numeric_cols(df)]
@@ -1209,89 +1423,121 @@ def _make_chart(df: pd.DataFrame, graph_type: str, mapping: dict, opts: dict) ->
 
     fit_ok = (graph_type in TREND_CHARTS and x_col != y_col
               and _is_num(raw_df, x_col) and _is_num(raw_df, y_col))
-    if opts.get("regression_line") and graph_type == "Scatter Plot" and fit_ok:
-        clean = raw_df[[x_col, y_col]].dropna().astype(float)
-        if len(clean) > 2 and clean[x_col].nunique() > 1:
-            xv, yv = clean[x_col].values, clean[y_col].values
-            slope, intercept, r_val, _, _ = scipy_stats.linregress(xv, yv)
-            x_line = np.linspace(xv.min(), xv.max(), 100)
-            fig.add_trace(go.Scatter(x=x_line, y=slope * x_line + intercept, mode="lines",
-                                     name=f"Regression (R\u00b2={r_val**2:.3f})",
-                                     line=dict(color="red", width=2, dash="dash")))
 
-    if opts.get("trend_line") and fit_ok:
-        clean = raw_df[[x_col, y_col]].dropna().astype(float)
-        if len(clean) > 3 and clean[x_col].nunique() > 1:
-            xv, yv = clean[x_col].values, clean[y_col].values
-            ttype = opts.get("trend_type", "Polynomial")
-            x_smooth = np.linspace(xv.min(), xv.max(), 200)
-            y_smooth = None
-            eq_str = ""
-            name = "Trend"
-            if ttype == "Polynomial":
-                from numpy.polynomial.polynomial import polyfit
-                deg = int(min(max(opts.get("trend_degree", 2) or 2, 1), 6, len(np.unique(xv)) - 1))
-                coeffs = polyfit(xv, yv, deg)  # ascending powers: c0 + c1*x + ...
-                y_smooth = sum(c * x_smooth ** i for i, c in enumerate(coeffs))
-                terms = [(f"{c:.3f}x^{i}" if i > 1 else f"{c:.3f}x" if i == 1 else f"{c:.3f}")
-                         for i, c in reversed(list(enumerate(coeffs))) if abs(c) > 1e-10]
-                eq_str = "y = " + " + ".join(terms).replace("+ -", "- ")
-                name = f"Trend (deg {deg})"
-            elif ttype == "Exponential":
-                pos_mask = yv > 0
-                if pos_mask.sum() > 3:
-                    log_y = np.log(yv[pos_mask])
-                    a, b = np.polyfit(xv[pos_mask], log_y, 1)
-                    y_smooth = np.exp(b) * np.exp(a * x_smooth)
-                    eq_str = f"y = {np.exp(b):.3f} * e^({a:.3f}x)"
-                    name = "Exponential trend"
-            elif ttype == "Logarithmic":
-                pos_mask = xv > 0
-                if pos_mask.sum() > 3:
-                    log_x = np.log(xv[pos_mask])
-                    a, b = np.polyfit(log_x, yv[pos_mask], 1)
-                    x_pos = x_smooth[x_smooth > 0]
-                    y_smooth = a * np.log(x_pos) + b
-                    x_smooth = x_pos
-                    eq_str = f"y = {a:.3f} * ln(x) + {b:.3f}"
-                    name = "Logarithmic trend"
-            elif ttype == "Power":
-                pos_mask = (xv > 0) & (yv > 0)
-                if pos_mask.sum() > 3:
-                    log_x = np.log(xv[pos_mask])
-                    log_y = np.log(yv[pos_mask])
-                    a, b = np.polyfit(log_x, log_y, 1)
-                    x_pos = x_smooth[x_smooth > 0]
-                    y_smooth = np.exp(b) * x_pos ** a
-                    x_smooth = x_pos
-                    eq_str = f"y = {np.exp(b):.3f} * x^{a:.3f}"
-                    name = "Power trend"
+    def _fit_overlays(sub, label, index, color):
+        """Regression line and trend curve for one set of points. ``label``
+        names the series (None for an ordinary single-series chart)."""
+        prefix = f"{label}: " if label else ""
+        group = f"fit-{label}" if label else None
+        reg_color = color or "red"
+        trend_color = color or "orange"
+        if opts.get("regression_line") and graph_type == "Scatter Plot":
+            clean = sub[[x_col, y_col]].dropna().astype(float)
+            if len(clean) > 2 and clean[x_col].nunique() > 1:
+                xv, yv = clean[x_col].values, clean[y_col].values
+                slope, intercept, r_val, _, _ = scipy_stats.linregress(xv, yv)
+                x_line = np.linspace(xv.min(), xv.max(), 100)
+                fig.add_trace(go.Scatter(x=x_line, y=slope * x_line + intercept, mode="lines",
+                                         name=f"{prefix}Regression (R\u00b2={r_val**2:.3f})",
+                                         legendgroup=group, showlegend=True,
+                                         line=dict(color=reg_color, width=2, dash="dash")))
 
-            if y_smooth is not None:
-                fig.add_trace(go.Scatter(x=x_smooth, y=y_smooth, mode="lines",
-                                         name=name, line=dict(color="orange", width=2)))
+        if opts.get("trend_line"):
+            clean = sub[[x_col, y_col]].dropna().astype(float)
+            if len(clean) > 3 and clean[x_col].nunique() > 1:
+                xv, yv = clean[x_col].values, clean[y_col].values
+                ttype = opts.get("trend_type", "Polynomial")
+                x_smooth = np.linspace(xv.min(), xv.max(), 200)
+                y_smooth = None
+                eq_str = ""
+                name = "Trend"
+                if ttype == "Polynomial":
+                    from numpy.polynomial.polynomial import polyfit
+                    deg = int(min(max(opts.get("trend_degree", 2) or 2, 1), 6, len(np.unique(xv)) - 1))
+                    coeffs = polyfit(xv, yv, deg)  # ascending powers: c0 + c1*x + ...
+                    y_smooth = sum(c * x_smooth ** i for i, c in enumerate(coeffs))
+                    terms = [(f"{c:.3f}x^{i}" if i > 1 else f"{c:.3f}x" if i == 1 else f"{c:.3f}")
+                             for i, c in reversed(list(enumerate(coeffs))) if abs(c) > 1e-10]
+                    eq_str = "y = " + " + ".join(terms).replace("+ -", "- ")
+                    name = f"Trend (deg {deg})"
+                elif ttype == "Exponential":
+                    pos_mask = yv > 0
+                    if pos_mask.sum() > 3:
+                        log_y = np.log(yv[pos_mask])
+                        a, b = np.polyfit(xv[pos_mask], log_y, 1)
+                        y_smooth = np.exp(b) * np.exp(a * x_smooth)
+                        eq_str = f"y = {np.exp(b):.3f} * e^({a:.3f}x)"
+                        name = "Exponential trend"
+                elif ttype == "Logarithmic":
+                    pos_mask = xv > 0
+                    if pos_mask.sum() > 3:
+                        log_x = np.log(xv[pos_mask])
+                        a, b = np.polyfit(log_x, yv[pos_mask], 1)
+                        x_pos = x_smooth[x_smooth > 0]
+                        y_smooth = a * np.log(x_pos) + b
+                        x_smooth = x_pos
+                        eq_str = f"y = {a:.3f} * ln(x) + {b:.3f}"
+                        name = "Logarithmic trend"
+                elif ttype == "Power":
+                    pos_mask = (xv > 0) & (yv > 0)
+                    if pos_mask.sum() > 3:
+                        log_x = np.log(xv[pos_mask])
+                        log_y = np.log(yv[pos_mask])
+                        a, b = np.polyfit(log_x, log_y, 1)
+                        x_pos = x_smooth[x_smooth > 0]
+                        y_smooth = np.exp(b) * x_pos ** a
+                        x_smooth = x_pos
+                        eq_str = f"y = {np.exp(b):.3f} * x^{a:.3f}"
+                        name = "Power trend"
 
-                # Confidence band
-                if opts.get("trend_ci"):
-                    residuals = yv - np.interp(xv, x_smooth, y_smooth)
-                    std_err = np.nanstd(residuals)
-                    ci = 1.96 * std_err
-                    fig.add_trace(go.Scatter(
-                        x=np.concatenate([x_smooth, x_smooth[::-1]]),
-                        y=np.concatenate([y_smooth + ci, y_smooth[::-1] - ci]),
-                        fill="toself", fillcolor="rgba(255,165,0,0.15)",
-                        line=dict(color="rgba(255,165,0,0)"), name="\u00b11.96 SD of residuals",
-                        showlegend=True, hoverinfo="skip",
-                    ))
+                if y_smooth is not None:
+                    fig.add_trace(go.Scatter(x=x_smooth, y=y_smooth, mode="lines",
+                                             name=f"{prefix}{name}", legendgroup=group,
+                                             line=dict(color=trend_color, width=2)))
 
-                # Equation annotation
-                if opts.get("trend_eq") and eq_str:
-                    fig.add_annotation(
-                        xref="paper", yref="paper", x=0.98, y=0.05,
-                        text=eq_str, showarrow=False,
-                        font=dict(size=11, color="orange"),
-                        bgcolor="rgba(0,0,0,0.5)", bordercolor="orange", borderwidth=1,
-                    )
+                    # Confidence band
+                    if opts.get("trend_ci"):
+                        residuals = yv - np.interp(xv, x_smooth, y_smooth)
+                        std_err = np.nanstd(residuals)
+                        ci = 1.96 * std_err
+                        fig.add_trace(go.Scatter(
+                            x=np.concatenate([x_smooth, x_smooth[::-1]]),
+                            y=np.concatenate([y_smooth + ci, y_smooth[::-1] - ci]),
+                            fill="toself", fillcolor=_with_alpha(trend_color, 0.15),
+                            line=dict(color=_with_alpha(trend_color, 0)),
+                            name=f"{prefix}\u00b11.96 SD of residuals", legendgroup=group,
+                            showlegend=True, hoverinfo="skip",
+                        ))
+
+                    # Equation annotation
+                    if opts.get("trend_eq") and eq_str:
+                        fig.add_annotation(
+                            xref="paper", yref="paper", x=0.98, y=0.05 + 0.08 * index,
+                            text=f"{prefix}{eq_str}", showarrow=False,
+                            font=dict(size=11, color=trend_color),
+                            bgcolor="rgba(255,255,255,0.8)" if light else "rgba(0,0,0,0.5)",
+                            bordercolor=trend_color, borderwidth=1,
+                        )
+
+    if fit_ok and (opts.get("regression_line") or opts.get("trend_line")):
+        if series_names:
+            # One fit per series, drawn in that series' colour.
+            colors = {}
+            if color_col == series_col:
+                for t in fig.data:
+                    if t.name in series_names and t.name not in colors:
+                        line = getattr(t, "line", None)
+                        marker = getattr(t, "marker", None)
+                        c = getattr(marker, "color", None)
+                        if not isinstance(c, str) and line is not None:
+                            c = getattr(line, "color", None)
+                        colors[t.name] = c
+            for i, name in enumerate(series_names):
+                sub = raw_df[raw_df[series_col] == name]
+                c = colors.get(name)
+                _fit_overlays(sub, name, i, c if isinstance(c, str) else _palette_color(palette, i))
+        else:
+            _fit_overlays(raw_df, None, 0, None)
 
     cartesian = graph_type not in NON_CARTESIAN
     if cartesian and opts.get("ref_line_x") is not None and isinstance(opts["ref_line_x"], (int, float)):

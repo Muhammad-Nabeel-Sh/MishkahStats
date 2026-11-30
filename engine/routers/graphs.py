@@ -61,8 +61,12 @@ def _build(df, body: GraphBuilderRequest) -> dict:
 
 @router.get("/api/graph/builder/catalog")
 def graph_builder_catalog():
-    from graph_builder import get_catalog, get_chart_meta
-    return {"categories": get_catalog(), "meta": get_chart_meta()}
+    from graph_builder import SERIES_AXES, get_catalog, get_chart_meta
+    # series_charts / series_axes: charts that take several series and the
+    # axes each series supplies, so the page only offers "Several series"
+    # when the running engine supports it.
+    return {"categories": get_catalog(), "meta": get_chart_meta(),
+            "series_charts": sorted(SERIES_AXES), "series_axes": SERIES_AXES}
 
 
 @router.post("/api/graph/builder/render")

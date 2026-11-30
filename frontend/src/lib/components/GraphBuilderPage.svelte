@@ -9,6 +9,7 @@
     type BuilderCatalog,
     type BuilderChartMeta,
     type BuilderRenderResult,
+    type BuilderSeries,
   } from "../api";
   import type { DatasetInfo, VariableInfo as VI } from "../types";
   import FigureBlock from "./FigureBlock.svelte";
@@ -481,6 +482,172 @@
   }
 
   // Drag a variable chip onto a role (JMP-style); the dropdowns stay for keyboard use.
+  // Multi-series input: several column pairs (X, Y), or triples (X, Y, Z) for
+  // 3-D charts, each drawn as its own series (wide data such as x, y1, y2 or
+  // x1, y1, x2, y2). The engine stacks them into one frame, so colours,
+  // facets and fits work per series.
+  // The engine lists the charts that take series and the axes of each; an
+  // engine started before series support lists none, so the option is not
+  // offered against it.
+  type SeriesAxis = "x" | "y" | "z";
+  type SeriesRow = { x: string; y: string; z: string; name: string };
+  let seriesMode = $state(false);
+  const seriesRows = $state<SeriesRow[]>([]);
+  function seriesCapable(): boolean {
+    return (catalog?.series_charts ?? []).includes(chartType);
+  }
+  function seriesActive(): boolean {
+    return seriesMode && seriesCapable();
+  }
+  function seriesAxes(): SeriesAxis[] {
+    return catalog?.series_axes?.[chartType] ?? ["x", "y"];
+  }
+  // Axes that only take numbers: Y always; every axis of a 3-D chart.
+  function numericAxis(axis: SeriesAxis): boolean {
+    return axis === "y" || seriesAxes().includes("z");
+  }
+  function emptyRow(from?: SeriesRow): SeriesRow {
+    // A new series reuses the previous X (and Z): the common case is one X,
+    // many Ys.
+    return { x: from?.x ?? "", y: "", z: from?.z ?? "", name: "" };
+  }
+  function rowComplete(r: SeriesRow): boolean {
+    return seriesAxes().every((a) => r[a]);
+  }
+  function completeSeries(): BuilderSeries[] {
+    return seriesRows.filter(rowComplete).map((r) => {
+      const s: BuilderSeries = { x: r.x, y: r.y };
+      if (seriesAxes().includes("z")) s.z = r.z;
+      if (r.name.trim()) s.name = r.name.trim();
+      return s;
+    });
+  }
+  function numericVarNames(): string[] {
+    return variables.filter((v) => isNumeric(v.type)).map((v) => v.name);
+  }
+  function setSeriesMode(on: boolean) {
+    if (on === seriesMode) return;
+    seriesMode = on;
+    if (on) {
+      // Start from what is already chosen as X / Y (/ Z).
+      if (!seriesRows.length) {
+        seriesRows.push({ x: roleValue("x"), y: roleValue("y"), z: roleValue("z"), name: "" });
+      }
+    } else {
+      const first = seriesRows.find(rowComplete);
+      if (first && !roleValue("x") && !roleValue("y")) {
+        for (const ax of seriesAxes()) mapping[ax] = first[ax];
+      }
+    }
+    refresh();
+  }
+  function addSeries() {
+    seriesRows.push(emptyRow(seriesRows[seriesRows.length - 1]));
+  }
+  function removeSeries(i: number) {
+    seriesRows.splice(i, 1);
+    if (!seriesRows.length) seriesRows.push(emptyRow());
+    refresh();
+  }
+  function setSeriesField(i: number, field: SeriesAxis | "name", value: string) {
+    const row = seriesRows[i];
+    if (!row) return;
+    row[field] = value;
+    refresh();
+  }
+  // Every other numeric column becomes a Y series against the first series'
+  // X (and Z).
+  // The first series with every non-Y axis filled: the template for the rest.
+  function templateRow(): SeriesRow | undefined {
+    const fixed = seriesAxes().filter((a) => a !== "y");
+    return seriesRows.find((r) => fixed.every((a) => r[a]));
+  }
+  function addAllNumericSeries() {
+    const first = templateRow();
+    if (!first) return;
+    const fixed = seriesAxes().filter((a) => a !== "y");
+    const same = (r: SeriesRow) => fixed.every((a) => r[a] === first[a]);
+    const used = new Set(seriesRows.filter((r) => same(r) && r.y).map((r) => r.y));
+    for (let i = seriesRows.length - 1; i >= 0; i--) {
+      if (!seriesRows[i].y) seriesRows.splice(i, 1);
+    }
+    const skip = new Set(fixed.map((a) => first[a]));
+    for (const y of numericVarNames()) {
+      if (!skip.has(y) && !used.has(y)) seriesRows.push({ ...emptyRow(first), y });
+    }
+    refresh();
+  }
+  function canAddAllNumeric(): boolean {
+    return !!templateRow();
+  }
+  // How the series are told apart once Color by takes over the colour.
+  const SERIES_CUE: Record<string, string> = {
+    "Line Plot": "line style",
+    "Time Series Plot": "line style",
+    "Run Chart": "line style",
+    "Area Chart": "fill pattern",
+    "Bar Chart": "bar pattern",
+    "Stacked Bar Chart": "bar pattern",
+  };
+  function seriesHint(): string {
+    if (yOnlySeries()) {
+      return "Each series is one numeric column; the columns sit side by side on the X axis. "
+        + "Color by splits each column further. Leave a name blank to use the column name.";
+    }
+    const start = seriesAxes().includes("z")
+      ? "Each series takes its own X, Y and Z column. A new series starts with the previous X and Z;"
+      : "Each series pairs its own X and Y column. A new series starts with the previous X;";
+    const cue = SERIES_CUE[chartType] ?? "marker shape";
+    return `${start} leave a name blank to use the column name. With Color by set, colour shows `
+      + `that variable and each series gets its own ${cue}.`;
+  }
+  // Charts whose series are just Y columns, compared side by side.
+  function yOnlySeries(): boolean {
+    return seriesAxes().length === 1;
+  }
+  function seriesPlaceholder(i: number): string {
+    const row = seriesRows[i];
+    if (!row?.y) return `Series ${i + 1}`;
+    const done = seriesRows.filter(rowComplete);
+    const varying = seriesAxes().filter((a) => a !== "y" && new Set(done.map((r) => r[a])).size > 1);
+    if (!varying.length) return row.y;
+    return seriesAxes().includes("z") ? seriesAxes().map((a) => row[a]).join(" / ") : `${row.y} vs ${row.x}`;
+  }
+  function seriesOptions(axis: SeriesAxis): VI[] {
+    return numericAxis(axis) ? variables.filter((v) => isNumeric(v.type)) : variables;
+  }
+  function onSeriesDrop(e: DragEvent, i: number, field: SeriesAxis) {
+    e.preventDefault();
+    const name = e.dataTransfer?.getData("text/plain") || dragVar;
+    dropRole = "";
+    if (!name) return;
+    if (numericAxis(field) && !numericVarNames().includes(name)) {
+      dropNote = `${name} is not numeric, so it cannot be a series' ${field.toUpperCase()}.`;
+      return;
+    }
+    dropNote = "";
+    setSeriesField(i, field, name);
+  }
+  function seriesDropFits(field: SeriesAxis): boolean {
+    return !numericAxis(field) || numericVarNames().includes(dragVar);
+  }
+  /** The mapping sent to the engine (series replace the X, Y and Z roles). */
+  function sentMapping(): Record<string, string | string[] | BuilderSeries[]> {
+    const out: Record<string, string | string[] | BuilderSeries[]> = {};
+    for (const key of Object.keys(mapping)) {
+      const v = mapping[key];
+      if (v === undefined || v === "") continue;
+      out[key] = v;
+    }
+    if (seriesActive()) {
+      // The series supply these axes; for Y-only series the X axis is the
+      // series themselves.
+      for (const ax of [...seriesAxes(), "x"]) delete out[ax];
+      out.series = completeSeries();
+    }
+    return out;
+  }
+
   let dragVar = $state("");
   let dropRole = $state("");
   let dropNote = $state("");
@@ -501,6 +668,15 @@
   }
 
   function requiredRoles(): string[] {
+    if (seriesActive()) {
+      // X, Y and the colour come from the series; facet and size still apply.
+      // X and Y come from the series. Color by still applies: it colours the
+      // points and the series are then told apart by marker shape.
+      return seriesRolesBase().filter((r) => ![...seriesAxes(), "x"].includes(r as SeriesAxis));
+    }
+    return seriesRolesBase();
+  }
+  function seriesRolesBase(): string[] {
     const meta = chartMeta();
     if (meta) return [...meta.required, ...meta.optional];
     const req = REQUIRES[chartType.toLowerCase()] ?? [];
@@ -515,6 +691,7 @@
 
   function canRender(): boolean {
     if (!datasetId || !chartType) return false;
+    if (seriesActive()) return completeSeries().length > 0;
     const req = reqRoles();
     if (!req.every((r) => roleValue(r).trim() !== "")) return false;
     if (multiVar() && multiDims().length < 2) return false;
@@ -528,12 +705,7 @@
     error = "";
     busy = true;
     try {
-      const cleanMapping: Record<string, string | string[]> = {};
-      for (const key of Object.keys(mapping)) {
-        const v = mapping[key];
-        if (v === undefined || v === "") continue;
-        cleanMapping[key] = v;
-      }
+      const cleanMapping = sentMapping();
       const cleanOpts = sentOpts();
       const res = await renderBuilderChart({
         dataset_id: datasetId,
@@ -573,6 +745,8 @@
     try {
       variables = await getVariables(id);
       for (const k of Object.keys(mapping)) delete mapping[k];
+      seriesRows.splice(0, seriesRows.length);
+      if (seriesMode) seriesRows.push(emptyRow());
       seedMultiDims();
     } catch (e) {
       error = String(e);
@@ -619,7 +793,7 @@
       plotly: prop
         ? ({
             data: prop.plotly.data,
-            layout: { ...prop.plotly.layout, uirevision: `${chartType}|${JSON.stringify(mapping)}` },
+            layout: { ...prop.plotly.layout, uirevision: `${chartType}|${JSON.stringify(sentMapping())}` },
           } as FigureBlockType["plotly"])
         : { data: [], layout: {} },
     };
@@ -627,12 +801,7 @@
 
   function makePythonCode(): string {
     if (!chartType) return "";
-    const cleanMapping: Record<string, string | string[]> = {};
-    for (const key of Object.keys(mapping)) {
-      const v = mapping[key];
-      if (v === undefined || v === "") continue;
-      cleanMapping[key] = v;
-    }
+    const cleanMapping = sentMapping();
     const cleanOpts = sentOpts();
     const mappingStr = JSON.stringify(cleanMapping, null, 4);
     const optsStr = JSON.stringify(cleanOpts, null, 4);
@@ -740,6 +909,71 @@ go.Figure(fig_dict).show()`;
           {/each}
         </div>
         {#if dropNote}<p class="chart-hint" role="status">{dropNote}</p>{/if}
+      {/if}
+      {#if seriesCapable()}
+        <div class="series-toggle" role="radiogroup" aria-label="How the data is laid out">
+          <button type="button" role="radio" aria-checked={!seriesMode} class:on={!seriesMode}
+            onclick={() => setSeriesMode(false)}>One X / Y</button>
+          <button type="button" role="radio" aria-checked={seriesMode} class:on={seriesMode}
+            onclick={() => setSeriesMode(true)}>Several series</button>
+        </div>
+      {/if}
+      {#if seriesActive()}
+        <div class="series-list">
+          {#each seriesRows as row, i (i)}
+            <div class="series-card">
+              <div class="series-head">
+                <input
+                  type="text"
+                  class="series-name"
+                  aria-label={`Name of series ${i + 1}`}
+                  placeholder={seriesPlaceholder(i)}
+                  value={row.name}
+                  onchange={(e) => setSeriesField(i, "name", (e.target as HTMLInputElement).value)}
+                />
+                <button type="button" class="series-remove" aria-label={`Remove series ${i + 1}`}
+                  title="Remove this series" onclick={() => removeSeries(i)}>×</button>
+              </div>
+              <div class="series-pair" class:three={seriesAxes().length === 3} class:one={seriesAxes().length === 1}>
+                {#each seriesAxes() as field (field)}
+                  <div
+                    class="series-field drop-zone"
+                    class:drop-ok={dropRole === `s${i}${field}` && seriesDropFits(field)}
+                    class:drop-bad={dropRole === `s${i}${field}` && dragVar !== "" && !seriesDropFits(field)}
+                    role="group"
+                    ondragover={(e) => { e.preventDefault(); dropRole = `s${i}${field}`; }}
+                    ondragleave={() => { if (dropRole === `s${i}${field}`) dropRole = ""; }}
+                    ondrop={(e) => onSeriesDrop(e, i, field)}
+                  >
+                    <span class="series-axis">{field.toUpperCase()}</span>
+                    <select
+                      aria-label={`Series ${i + 1} ${field.toUpperCase()} variable`}
+                      value={row[field]}
+                      onchange={(e) => setSeriesField(i, field, (e.target as HTMLSelectElement).value)}
+                    >
+                      <option value="">—</option>
+                      {#each seriesOptions(field) as v (v.name)}
+                        <option value={v.name}>{v.name}</option>
+                      {/each}
+                    </select>
+                  </div>
+                {/each}
+              </div>
+            </div>
+          {/each}
+                    <div class="series-actions">
+            <button type="button" class="series-add" disabled={seriesRows.length >= 30} onclick={addSeries}>+ Add series</button>
+            <button type="button" class="link" disabled={!canAddAllNumeric()}
+              title={yOnlySeries()
+                ? "Add every other numeric column as a series"
+                : seriesAxes().includes("z")
+                ? "Add every other numeric column as a Y series with the first series' X and Z"
+                : "Add every other numeric column as a series against the first series' X"}
+              onclick={addAllNumericSeries}>{yOnlySeries() ? "All numeric columns"
+                : seriesAxes().includes("z") ? "All numeric as Y" : "All numeric vs X"}</button>
+          </div>
+          <p class="splom-hint">{seriesHint()}</p>
+        </div>
       {/if}
       {#each requiredRoles() as role}
         {@const req = reqRoles().includes(role)}
@@ -1402,6 +1636,126 @@ go.Figure(fig_dict).show()`;
   .splom-var span {
     font-size: 12px;
     color: var(--text);
+  }
+  .series-toggle {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
+    padding: 3px;
+    margin-bottom: 12px;
+    border-radius: 9px;
+    border: 1px solid var(--border-soft);
+    background: rgba(255, 255, 255, 0.03);
+  }
+  .series-toggle button {
+    padding: 6px 4px;
+    border: none;
+    border-radius: 7px;
+    background: transparent;
+    color: var(--muted);
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .series-toggle button.on {
+    background: rgba(77, 163, 255, 0.18);
+    color: var(--text);
+  }
+  .series-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .series-card {
+    padding: 8px;
+    border-radius: 9px;
+    border: 1px solid var(--border-soft);
+    background: rgba(255, 255, 255, 0.03);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .series-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .series-name {
+    flex: 1;
+    min-width: 0;
+    padding: 5px 8px;
+    border-radius: 7px;
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid var(--border-soft);
+    color: var(--text);
+    font-size: 12px;
+  }
+  .series-remove {
+    width: 26px;
+    height: 26px;
+    flex-shrink: 0;
+    border-radius: 7px;
+    border: 1px solid var(--border-soft);
+    background: transparent;
+    color: var(--muted);
+    font-size: 15px;
+    line-height: 1;
+    cursor: pointer;
+  }
+  .series-remove:hover {
+    color: #ff8080;
+    border-color: rgba(255, 128, 128, 0.5);
+  }
+  .series-pair {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+  /* X and Y side by side, Z on its own row: three selects do not fit the rail. */
+  .series-pair.three .series-field:last-child {
+    grid-column: 1 / -1;
+  }
+  .series-pair.one {
+    grid-template-columns: 1fr;
+  }
+  .series-field {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+    border-radius: 8px;
+  }
+  .series-axis {
+    font-size: 10px;
+    font-weight: 600;
+    color: var(--muted);
+    width: 10px;
+    flex-shrink: 0;
+  }
+  .series-field select {
+    min-width: 0;
+    padding: 5px 6px;
+    font-size: 12px;
+  }
+  .series-actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .series-add {
+    padding: 6px 10px;
+    border-radius: 8px;
+    border: 1px dashed rgba(77, 163, 255, 0.5);
+    background: rgba(77, 163, 255, 0.08);
+    color: var(--text);
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .series-add:disabled,
+  .series-actions .link:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
   }
   .splom-hint {
     margin: 6px 0 0;

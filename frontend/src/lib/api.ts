@@ -731,16 +731,29 @@ export interface BuilderChartMeta {
 export interface BuilderCatalog {
   categories: { category: string; charts: string[] }[];
   meta?: Record<string, BuilderChartMeta>;
+  /** Charts that accept several (X, Y) column pairs as separate series. */
+  series_charts?: string[];
+  /** The axes each series supplies, per chart (["x","y"] or ["x","y","z"]). */
+  series_axes?: Record<string, ("x" | "y" | "z")[]>;
 }
 
 export async function getBuilderCatalog(): Promise<BuilderCatalog> {
   return getJSON("/api/graph/builder/catalog");
 }
 
+/** One series of a multi-series chart: an X column, a Y column and a legend name. */
+export interface BuilderSeries {
+  x: string;
+  y: string;
+  /** Third axis, for charts whose series are (X, Y, Z) triples. */
+  z?: string;
+  name?: string;
+}
+
 export interface BuilderRenderRequest {
   dataset_id: string;
   chart_type: string;
-  mapping: Record<string, string | string[]>;
+  mapping: Record<string, string | string[] | BuilderSeries[]>;
   opts: Record<string, unknown>;
   max_rows?: number;
 }
