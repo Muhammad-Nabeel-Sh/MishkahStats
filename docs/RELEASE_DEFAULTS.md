@@ -1,6 +1,6 @@
 # Release defaults
 
-Every analysis and the default of each of its options in this release. Installation qualification recomputes this list from the installed engine and fails if it differs (SHA-256 `ec350418f07d752166ca1ecace9e1394c05890e1ffc4a04fbb46df4332b3dcb2`, 375 analyses).
+Every analysis and the default of each of its options in this release. Installation qualification recomputes this list from the installed engine and fails if it differs (SHA-256 `8f8f80b2486196c7d7aefb81950e9ba1663a9e4ffa85d18c633e40ff8174ab1f`, 375 analyses).
 
 Regenerate with `python -m release_lock --write` after a deliberate change.
 
@@ -150,7 +150,7 @@ Regenerate with `python -m release_lock --write` after a deliberate change.
 - **Poisson Regression** (`poisson_regression`): `alpha` = 0.05
 - **Polynomial Regression** (`polynomial_regression`): `degree` = "2", `alpha` = 0.05
 - **Post-hoc Tests (Between Groups)** (`posthoc`): `method` = "tukey_hsd", `alpha` = 0.05
-- **Post-hoc Tests (Repeated Measures)** (`posthoc_repeated`): `method` = "pairwise_paired", `alpha` = 0.05
+- **Post-hoc Tests (Repeated Measures)** (`posthoc_repeated`): `method` = "holm_paired", `alpha` = 0.05
 - **Prediction Interval** (`prediction_interval`): `alpha` = 0.05
 - **Aggregate (Group Summary)** (`prep_aggregate`): `statistic` = "mean", `new_dataset_name` = null
 - **Bin / Group into Intervals** (`prep_bin`): `new_name` = null, `strategy` = "Equal-width", `n` = 4, `cutpoints` = null, `labels` = null

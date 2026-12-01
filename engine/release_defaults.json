@@ -987,7 +987,7 @@
    "name": "Post-hoc Tests (Repeated Measures)",
    "options": {
     "alpha": 0.05,
-    "method": "pairwise_paired"
+    "method": "holm_paired"
    }
   },
   "prediction_interval": {
@@ -2613,5 +2613,5 @@
   }
  },
  "count": 375,
- "sha256": "ec350418f07d752166ca1ecace9e1394c05890e1ffc4a04fbb46df4332b3dcb2"
+ "sha256": "8f8f80b2486196c7d7aefb81950e9ba1663a9e4ffa85d18c633e40ff8174ab1f"
 }

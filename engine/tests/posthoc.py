@@ -29,8 +29,9 @@ def _apply_holm(p_values):
     adjusted = np.zeros(m)
     for i in range(m):
         adjusted[i] = np.clip(sorted_p[i] * (m - i), 0, 1)
-    for i in range(m - 2, -1, -1):
-        adjusted[i] = max(adjusted[i], adjusted[i + 1])
+    # Step-down: an adjusted p can never be smaller than the one before it.
+    for i in range(1, m):
+        adjusted[i] = max(adjusted[i], adjusted[i - 1])
     result_arr = np.zeros(m)
     result_arr[sorted_idx] = adjusted
     return result_arr.tolist()
@@ -76,7 +77,7 @@ def _raw_pairwise_t(groups):
         diff = means[i] - means[j]
         se = np.sqrt(pooled_var * (1 / n[i] + 1 / n[j]))
         t_stat = diff / se if se > 0 else 0
-        p = 2 * (1 - sps.t.cdf(abs(t_stat), df))
+        p = 2 * (sps.t.sf(abs(t_stat), df))
         cl = diff - sps.t.ppf(0.975, df) * se
         cu = diff + sps.t.ppf(0.975, df) * se
         results.append(_pairwise_result(labels[i], labels[j], i, j, diff, p, cl, cu))
@@ -113,22 +114,21 @@ def _sidak(groups):
 
 
 def _tukey_hsd(groups):
+    """Tukey HSD with the Tukey–Kramer standard error, so unequal group sizes are handled."""
     from scipy.stats import studentized_range
 
     n, means, vars_, pooled_var, df = _pooled_stats(groups)
     n_groups = len(groups)
     labels = [f"Group {i+1}" for i in range(n_groups)]
-    n_eff = sps.hmean(n) if np.all(n > 0) else n.min()
-    mse = pooled_var
+    q_crit = studentized_range.ppf(0.95, n_groups, df)
     results = []
     for (i, j) in combinations(range(n_groups), 2):
         diff = means[i] - means[j]
-        se = np.sqrt(mse / n_eff)
+        se = np.sqrt(pooled_var / 2 * (1 / n[i] + 1 / n[j]))
         q = abs(diff) / se if se > 0 else 0
-        p = 1 - studentized_range.cdf(q, n_groups, df)
-        cl = diff - studentized_range.ppf(0.95, n_groups, df) * se
-        cu = diff + studentized_range.ppf(0.95, n_groups, df) * se
-        results.append(_pairwise_result(labels[i], labels[j], i, j, diff, p, cl, cu))
+        p = studentized_range.sf(q, n_groups, df)
+        results.append(_pairwise_result(labels[i], labels[j], i, j, diff, p,
+                                        diff - q_crit * se, diff + q_crit * se))
     return results
 
 
@@ -142,7 +142,7 @@ def _scheffe(groups):
         diff = means[i] - means[j]
         se = np.sqrt(pooled_var * (1 / n[i] + 1 / n[j]))
         f_stat = (diff**2) / ((df_b) * se**2) if se > 0 else 0
-        p = 1 - sps.f.cdf(f_stat, df_b, df_w)
+        p = sps.f.sf(f_stat, df_b, df_w)
         crit = np.sqrt(df_b * sps.f.ppf(0.95, df_b, df_w))
         cl = diff - crit * se
         cu = diff + crit * se
@@ -151,25 +151,27 @@ def _scheffe(groups):
 
 
 def _dunnett(groups, control=0):
-    n, means, vars_, pooled_var, df = _pooled_stats(groups)
+    """Dunnett's many-to-one comparisons: two-sided p-values and simultaneous 95% CIs
+    from the multivariate t distribution (scipy.stats.dunnett)."""
     n_groups = len(groups)
     labels = [f"Group {i+1}" for i in range(n_groups)]
+    others = [j for j in range(n_groups) if j != control]
+    try:
+        res = sps.dunnett(*[groups[j] for j in others], control=groups[control], rng=np.random.default_rng(12345))
+    except TypeError:  # older scipy
+        res = sps.dunnett(*[groups[j] for j in others], control=groups[control],
+                          random_state=np.random.default_rng(12345))
+    ci = res.confidence_interval(0.95)
     results = []
-    for j in range(n_groups):
-        if j == control:
-            continue
-        diff = means[j] - means[control]
-        se = np.sqrt(pooled_var * (1 / n[j] + 1 / n[control]))
-        t_stat = diff / se if se > 0 else 0
-        p = 1 - sps.norm.cdf(abs(t_stat))
-        p = np.clip(p * (n_groups - 1), 0, 1)
-        cl = diff - sps.t.ppf(0.975, df) * se
-        cu = diff + sps.t.ppf(0.975, df) * se
-        results.append(_pairwise_result(labels[control], labels[j], control, j, diff, p, cl, cu))
+    for k, j in enumerate(others):
+        diff = float(np.mean(groups[j]) - np.mean(groups[control]))
+        results.append(_pairwise_result(labels[control], labels[j], control, j, diff,
+                                        float(res.pvalue[k]), float(ci.low[k]), float(ci.high[k])))
     return results
 
 
 def _games_howell(groups):
+    """Games–Howell: Welch standard errors and df, studentized-range p-values."""
     from scipy.stats import studentized_range
 
     n_groups = len(groups)
@@ -185,7 +187,7 @@ def _games_howell(groups):
         df_den = (vars_[i] / n[i])**2 / (n[i] - 1) + (vars_[j] / n[j])**2 / (n[j] - 1)
         df = df_num / df_den if df_den > 0 else 1
         t_stat = abs(diff) / se if se > 0 else 0
-        p = 2 * (1 - sps.t.cdf(t_stat, df))
+        p = studentized_range.sf(t_stat * np.sqrt(2), n_groups, df)
         q_crit = studentized_range.ppf(0.95, n_groups, df) / np.sqrt(2)
         cl = diff - q_crit * se
         cu = diff + q_crit * se
@@ -194,26 +196,24 @@ def _games_howell(groups):
 
 
 def _newman_keuls(groups):
-    """Stepwise studentized range (NK). Uses Tukey critical values (conservative)."""
+    """Student–Newman–Keuls: the studentized range over the number of means the pair
+    spans (Tukey–Kramer standard error)."""
     from scipy.stats import studentized_range
 
     n, means, _, pooled_var, df = _pooled_stats(groups)
     n_groups = len(groups)
-    n_eff = sps.hmean(n) if np.all(n > 0) else n.min()
-    mse = pooled_var
-    se = np.sqrt(mse / n_eff)
     labels = [f"Group {i+1}" for i in range(len(groups))]
     sorted_idx = np.argsort(means)
     rank = {int(sorted_idx[i]): i for i in range(n_groups)}
     results = []
     for (i, j) in combinations(range(n_groups), 2):
         diff = means[i] - means[j]
+        se = np.sqrt(pooled_var / 2 * (1 / n[i] + 1 / n[j]))
         step = abs(rank[i] - rank[j]) + 1
         q_crit = studentized_range.ppf(0.95, step, df)
-        p = 1 - studentized_range.cdf(abs(diff) / se if se > 0 else 0, step, df)
-        cl = diff - q_crit * se
-        cu = diff + q_crit * se
-        results.append(_pairwise_result(labels[i], labels[j], i, j, diff, p, cl, cu))
+        p = studentized_range.sf(abs(diff) / se if se > 0 else 0, step, df)
+        results.append(_pairwise_result(labels[i], labels[j], i, j, diff, p,
+                                        diff - q_crit * se, diff + q_crit * se))
     return results
 
 
@@ -227,7 +227,7 @@ def _paired_ttest(x, y):
     mean_d = d.mean()
     se_d = d.std(ddof=1) / np.sqrt(n)
     t_stat = mean_d / se_d if se_d > 0 else 0
-    p = 2 * (1 - sps.t.cdf(abs(t_stat), n - 1))
+    p = 2 * (sps.t.sf(abs(t_stat), n - 1))
     cl = mean_d - sps.t.ppf(0.975, n - 1) * se_d
     cu = mean_d + sps.t.ppf(0.975, n - 1) * se_d
     return mean_d, p, cl, cu
@@ -264,7 +264,14 @@ def _holm_paired(groups):
 # NON-PARAMETRIC — KRUSKAL-WALLIS
 # =========================
 
+def _holm_in_place(results):
+    for r, q in zip(results, _apply_holm([r["p"] for r in results])):
+        r["p"] = q
+    return results
+
+
 def _dunn_test(groups):
+    """Dunn's z-test on mean ranks (tie-corrected), Holm-adjusted."""
     n_groups = len(groups)
     labels = [f"Group {i+1}" for i in range(n_groups)]
     n = np.array([len(g) for g in groups])
@@ -279,13 +286,14 @@ def _dunn_test(groups):
     results = []
     for (i, j) in combinations(range(n_groups), 2):
         z = (mean_ranks[i] - mean_ranks[j]) / np.sqrt(var_overall * (1 / n[i] + 1 / n[j])) if var_overall > 0 else 0
-        p = 2 * (1 - sps.norm.cdf(abs(z)))
+        p = 2 * (sps.norm.sf(abs(z)))
         results.append(_pairwise_result(labels[i], labels[j], i, j,
                                         diff=mean_ranks[i] - mean_ranks[j], p=p, cl=0, cu=0))
-    return results
+    return _holm_in_place(results)
 
 
 def _conover_test(groups):
+    """Conover–Iman test after Kruskal–Wallis (t on mean ranks), Holm-adjusted."""
     n_groups = len(groups)
     labels = [f"Group {i+1}" for i in range(n_groups)]
     n = np.array([len(g) for g in groups])
@@ -294,34 +302,37 @@ def _conover_test(groups):
     idx = np.concatenate([np.full(n[i], i) for i in range(n_groups)])
     mean_ranks = np.array([all_ranks[idx == i].mean() for i in range(n_groups)])
     n_total = len(all_data)
-    grand_mean_rank = all_ranks.mean()
-    var_rank = np.sum((all_ranks - grand_mean_rank)**2) / (n_total - 1)
+    s2 = np.sum((all_ranks - all_ranks.mean())**2) / (n_total - 1)
+    h = float(sps.kruskal(*groups).statistic)  # tie-corrected Kruskal–Wallis H
+    df = n_total - n_groups
     results = []
     for (i, j) in combinations(range(n_groups), 2):
-        t_num = abs(mean_ranks[i] - mean_ranks[j])
-        t_den = np.sqrt(var_rank * (n_total - 1 - np.sum(mean_ranks**2 / n_total)) /
-                        (n_total - n_groups) * (1 / n[i] + 1 / n[j]))
-        t_stat = t_num / t_den if t_den > 0 else 0
-        df = n_total - n_groups
-        p = 2 * (1 - sps.t.cdf(t_stat, df))
+        t_den = np.sqrt(s2 * (n_total - 1 - h) / df * (1 / n[i] + 1 / n[j]))
+        t_stat = abs(mean_ranks[i] - mean_ranks[j]) / t_den if t_den > 0 else 0
+        p = 2 * (sps.t.sf(t_stat, df))
         results.append(_pairwise_result(labels[i], labels[j], i, j,
                                         diff=mean_ranks[i] - mean_ranks[j], p=p, cl=0, cu=0))
-    return results
+    return _holm_in_place(results)
 
 
 def _dscf(groups):
-    """Dwass-Steel-Critchlow-Fligner: pairwise MW with studentized range."""
+    """Dwass–Steel–Critchlow–Fligner: each pair's rank sum, standardised with the
+    tie-corrected variance, referred to the studentized range (k, ∞)."""
     from scipy.stats import studentized_range
 
     n_groups = len(groups)
     labels = [f"Group {i+1}" for i in range(n_groups)]
     results = []
     for (i, j) in combinations(range(n_groups), 2):
-        x, y = groups[i], groups[j]
-        u_stat, p_raw = sps.mannwhitneyu(x, y, alternative="two-sided")
-        z_val = sps.norm.ppf(1 - p_raw / 2)
-        q_val = z_val * np.sqrt(2)
-        p = 1 - studentized_range.cdf(q_val, n_groups, np.inf)
+        x, y = np.asarray(groups[i], float), np.asarray(groups[j], float)
+        ni, nj = len(x), len(y)
+        nn = ni + nj
+        r = sps.rankdata(np.r_[x, y])
+        w = r[:ni].sum()
+        t = np.unique(np.r_[x, y], return_counts=True)[1]
+        var = ni * nj / 12 * ((nn + 1) - np.sum(t**3 - t) / (nn * (nn - 1)))
+        q = np.sqrt(2) * abs(w - ni * (nn + 1) / 2) / np.sqrt(var) if var > 0 else 0
+        p = studentized_range.sf(q, n_groups, np.inf)
         results.append(_pairwise_result(labels[i], labels[j], i, j,
                                         diff=np.median(x) - np.median(y), p=p, cl=0, cu=0))
     return results
@@ -331,49 +342,47 @@ def _dscf(groups):
 # NON-PARAMETRIC — FRIEDMAN
 # =========================
 
+def _within_subject_ranks(groups):
+    """Ranks within each subject (row), as the Friedman test uses them."""
+    return np.apply_along_axis(sps.rankdata, 1, np.column_stack([np.asarray(g, float) for g in groups]))
+
+
 def _nemenyi_test(groups):
+    """Nemenyi test after Friedman: mean within-subject ranks, studentized range (k, ∞)."""
     from scipy.stats import studentized_range
 
     n_groups = len(groups)
     labels = [f"Time {i+1}" for i in range(n_groups)]
-    n = np.array([len(g) for g in groups])
-    all_data = np.concatenate(groups)
-    all_ranks = sps.rankdata(all_data)
-    idx = np.concatenate([np.full(n[i], i) for i in range(n_groups)])
-    mean_ranks = np.array([all_ranks[idx == i].mean() for i in range(n_groups)])
-    n_eff = sps.hmean(n) if np.all(n > 0) else n.min()
-    se = np.sqrt(n_groups * (n_groups + 1) / (12 * n_eff))
+    ranks = _within_subject_ranks(groups)
+    n_subj = ranks.shape[0]
+    mean_ranks = ranks.mean(axis=0)
+    se = np.sqrt(n_groups * (n_groups + 1) / (12 * n_subj))
     results = []
     for (i, j) in combinations(range(n_groups), 2):
         diff = mean_ranks[i] - mean_ranks[j]
-        q = abs(diff) / se if se > 0 else 0
-        p = 1 - studentized_range.cdf(q, n_groups, np.inf)
-        results.append(_pairwise_result(labels[i], labels[j], i, j,
-                                        diff=diff, p=p, cl=0, cu=0))
+        p = studentized_range.sf(abs(diff) / se, n_groups, np.inf)
+        results.append(_pairwise_result(labels[i], labels[j], i, j, diff=diff, p=p, cl=0, cu=0))
     return results
 
 
 def _conover_friedman(groups):
-    """Conover's test for Friedman: pairwise rank comparison with t-distribution."""
+    """Conover's test after Friedman (Conover 1999): t on within-subject rank sums,
+    Holm-adjusted."""
     n_groups = len(groups)
     labels = [f"Time {i+1}" for i in range(n_groups)]
-    n_subjects = len(groups[0])
-    ranks = np.array([sps.rankdata([g[i] for g in groups]) for i in range(n_subjects)])
-    mean_ranks = ranks.mean(axis=0)
-    grand_mean = (n_groups + 1) / 2
-    ss_total = np.sum((ranks - grand_mean)**2)
-    ss_subjects = n_groups * np.sum((ranks.mean(axis=1) - grand_mean)**2)
-    var_rank = (ss_total - ss_subjects) / ((n_subjects - 1) * (n_groups - 1))
+    ranks = _within_subject_ranks(groups)
+    n_subj = ranks.shape[0]
+    rsum = ranks.sum(axis=0)
+    a = np.sum(ranks**2)
+    df = (n_subj - 1) * (n_groups - 1)
+    se = np.sqrt(2 * (n_subj * a - np.sum(rsum**2)) / df)
     results = []
     for (i, j) in combinations(range(n_groups), 2):
-        diff = mean_ranks[i] - mean_ranks[j]
-        se = np.sqrt(2 * var_rank / n_subjects)
-        t_stat = abs(diff) / se if se > 0 else 0
-        df = (n_subjects - 1) * (n_groups - 1)
-        p = 2 * (1 - sps.t.cdf(t_stat, df))
+        t_stat = abs(rsum[i] - rsum[j]) / se if se > 0 else 0
+        p = 2 * sps.t.sf(t_stat, df)
         results.append(_pairwise_result(labels[i], labels[j], i, j,
-                                        diff=diff, p=p, cl=0, cu=0))
-    return results
+                                        diff=(rsum[i] - rsum[j]) / n_subj, p=p, cl=0, cu=0))
+    return _holm_in_place(results)
 
 
 def _wilcoxon_pairwise(groups):
@@ -403,7 +412,7 @@ def _wilcoxon_pairwise(groups):
 
 POST_HOC_METHODS = {
     # Parametric — ANOVA
-    "fisher_lsd": {"type": "parametric", "fn": _fisher_lsd, "ci": True, "context": "ANOVA"},
+    "fisher_lsd": {"type": "parametric", "fn": _fisher_lsd, "ci": True, "context": "ANOVA", "unadjusted": True},
     "tukey_hsd": {"type": "parametric", "fn": _tukey_hsd, "ci": True, "context": "ANOVA"},
     "bonferroni": {"type": "parametric", "fn": _bonferroni, "ci": True, "context": "ANOVA"},
     "holm_bonferroni": {"type": "parametric", "fn": _holm_bonferroni, "ci": True, "context": "ANOVA"},
@@ -413,7 +422,7 @@ POST_HOC_METHODS = {
     "games_howell": {"type": "parametric", "fn": _games_howell, "ci": True, "context": "ANOVA"},
     "newman_keuls": {"type": "parametric", "fn": _newman_keuls, "ci": True, "context": "ANOVA"},
     # Parametric — Repeated Measures
-    "pairwise_paired": {"type": "parametric", "fn": _pairwise_paired, "ci": True, "context": "Repeated"},
+    "pairwise_paired": {"type": "parametric", "fn": _pairwise_paired, "ci": True, "context": "Repeated", "unadjusted": True},
     "bonferroni_paired": {"type": "parametric", "fn": _bonferroni_paired, "ci": True, "context": "Repeated"},
     "holm_paired": {"type": "parametric", "fn": _holm_paired, "ci": True, "context": "Repeated"},
     # Nonparametric — Kruskal-Wallis
@@ -500,6 +509,18 @@ POST_HOC_NOTES = {
     "games_howell": "Welch t for each pair with Welch–Satterthwaite df, referred to the studentized range; for "
                     "unequal variances",
     "newman_keuls": "stepwise studentized range: the range of r ordered means uses q(r, df)",
+    "pairwise_paired": "paired t on each pair of conditions' differences; no adjustment for multiplicity",
+    "bonferroni_paired": "paired t on each pair's differences; each p-value is multiplied by m (capped at 1)",
+    "holm_paired": "paired t on each pair's differences; Holm's step-down adjustment across the m pairs",
+    "dunn": "z = (R̄ᵢ − R̄ⱼ) / √((N(N+1)/12 − Σ(t³−t)/(12(N−1)))(1/nᵢ + 1/nⱼ)) on the pooled ranks; Holm-adjusted",
+    "conover": "t = |R̄ᵢ − R̄ⱼ| / √(S²(N − 1 − H)/(N − k) · (1/nᵢ + 1/nⱼ)) with the Kruskal–Wallis H, df N − k; "
+               "Holm-adjusted",
+    "dscf": "each pair's rank sum, standardised (tie-corrected) and multiplied by √2, referred to the "
+            "studentized range q(k, ∞)",
+    "nemenyi": "mean within-subject ranks; q = |R̄ᵢ − R̄ⱼ| / √(k(k+1)/(12n)), referred to q(k, ∞)",
+    "conover_friedman": "t = |Rᵢ − Rⱼ| / √(2(nA − ΣRⱼ²)/((n−1)(k−1))) on within-subject rank sums (Conover 1999), "
+                        "Holm-adjusted",
+    "wilcoxon_bonferroni": "Wilcoxon signed-rank test on each pair; each p-value multiplied by m (capped at 1)",
 }
 
 
@@ -523,6 +544,7 @@ def run_posthoc(method: str, groups: list[np.ndarray], labels: list[str],
     n_sig = sum(1 for r in results if r["p"] < 0.05)
     name = next((k for k, v in POST_HOC_METHODS.items() if v is entry), method)
 
+    unadj = bool(entry.get("unadjusted"))
     blocks = [
         info(
             f"{name} post-hoc test on {len(results)} pairwise comparisons "
@@ -533,23 +555,29 @@ def run_posthoc(method: str, groups: list[np.ndarray], labels: list[str],
             "Pairwise Comparisons",
             [{"name": "Pair", "type": "str"},
              {"name": "Difference", "type": "float", "format": ".3f"},
-             {"name": "Adjusted p", "type": "str"},
+             {"name": "p (unadjusted)" if unadj else "Adjusted p", "type": "str"},
              {"name": "CI lower", "type": "float", "format": ".3f"},
              {"name": "CI upper", "type": "float", "format": ".3f"}],
             [[r["Pair"], r["Diff"], format_p_value(r["p"]), r["CI_low"], r["CI_high"]]
              for r in results],
-            footnote="Adjusted p-values control the family-wise error rate across comparisons." if entry["ci"] else None,
+            footnote=(("These p-values are not adjusted for multiple comparisons; with "
+                       f"{len(results)} comparisons the family-wise error rate exceeds α. "
+                       "Choose a Bonferroni, Holm or Tukey method to control it.") if unadj else
+                      "Adjusted p-values control the family-wise error rate across comparisons."
+                      if entry["ci"] else None),
         ),
         figure("Confidence Intervals",
                _ci_plot(results, name, [str(l) for l in labels])),
         figure("P-value Heatmap",
                _pairwise_heatmap(results, len(groups), [str(l) for l in labels],
-                                 f"{name} — Adjusted P-Values")),
+                                 f"{name} — {'Unadjusted' if unadj else 'Adjusted'} P-Values")),
     ]
     if n_sig > 0:
-        blocks.append(success(f"{n_sig} pairwise comparison(s) significant (adjusted p < 0.05)."))
+        blocks.append(success(f"{n_sig} pairwise comparison(s) significant "
+                              f"({'unadjusted' if unadj else 'adjusted'} p < 0.05)."))
     else:
-        blocks.append(info("No pairwise comparison is significant after adjustment (α = 0.05)."))
+        blocks.append(info("No pairwise comparison is significant"
+                           f"{'' if unadj else ' after adjustment'} (α = 0.05)."))
 
     k = len(groups)
     m = k * (k - 1) // 2
@@ -586,7 +614,7 @@ def posthoc_between(df, dataset_id, dv, group, method: str = "tukey_hsd",
                        title="Post-hoc Tests (Between Groups)")
 
 
-def posthoc_repeated(df, dataset_id, variables, method: str = "pairwise_paired",
+def posthoc_repeated(df, dataset_id, variables, method: str = "holm_paired",
                      alpha: float = 0.05, **_):
     if not variables or len(variables) < 3:
         raise ValueError("Repeated-measures post-hoc tests need at least 3 columns.")

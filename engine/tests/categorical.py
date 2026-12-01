@@ -399,21 +399,21 @@ def poisson_gof(df, dataset_id, dv, alpha: float = 0.05, **_):
     max_k = int(np.max(x))
     bins = np.arange(max_k + 1)
     observed = np.array([np.sum(x == k) for k in bins], dtype=float)
-    expected_raw = np.array([sps.poisson.pmf(k, lam) for k in bins]) * len(x)
-    # Pool sparse upper bins so no expected cell is tiny
-    while len(expected_raw) > 1 and expected_raw[-1] < 1.0:
+    # The top bin is the open tail P(X >= max) so the expected counts sum to n.
+    expected = np.array([sps.poisson.pmf(k, lam) for k in bins[:-1]]
+                        + [sps.poisson.sf(max_k - 1, lam)]) * len(x)
+    # Pool sparse upper bins so no expected cell is below 1.
+    while len(expected) > 2 and expected[-1] < 1.0:
         observed[-2] += observed[-1]
-        expected_raw[-2] += expected_raw[-1]
+        expected[-2] += expected[-1]
         observed = observed[:-1]
-        expected_raw = expected_raw[:-1]
-    expected = np.maximum(expected_raw, 0.5)
-    expected = expected * (observed.sum() / expected.sum())
-    chi2, p = sps.chisquare(observed, expected)
+        expected = expected[:-1]
     df_pois = max(1, len(observed) - 2)
+    chi2 = float(np.sum((observed - expected) ** 2 / expected))
+    p = float(sps.chi2.sf(chi2, df_pois))
     vmr = np.var(x) / lam if lam > 0 else 1.0
 
-    cat_labels = [str(int(bins[i])) for i in range(len(observed) - 1)] + [
-        f"≥{int(bins[len(observed) - 1])}" if len(observed) < len(bins) else str(int(bins[-1]))]
+    cat_labels = [str(int(bins[i])) for i in range(len(observed) - 1)] + [f"≥{int(bins[len(observed) - 1])}"]
 
     blocks = [
         table(
@@ -422,7 +422,7 @@ def poisson_gof(df, dataset_id, dv, alpha: float = 0.05, **_):
              {"name": "Expected", "type": "float", "format": ".2f"}],
             [[cat_labels[i], int(observed[i]), expected[i]]
              for i in range(len(observed))],
-            footnote=f"λ̂ = {lam:.3f} (sample mean). Upper bins pooled so expected ≥ 1.",
+            footnote=f"λ̂ = {lam:.3f} (sample mean). The last row is the upper tail; sparse upper bins are pooled so every expected count is ≥ 1.",
         ),
         table(
             "Test Result",

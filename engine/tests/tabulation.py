@@ -83,20 +83,32 @@ def tab_frequency(
             raise ValueError(f"Column not found: {v}")
 
     blocks = []
+    counts, labels, n, cum_pct = np.array([]), [], 0, np.array([0.0])
     for v in variables:
-        s = _num_col(df, v).dropna()
-        n = len(s)
-        if n == 0:
-            blocks.append(warning(f"No valid data for {v}."))
-            continue
-
-        counts, edges = np.histogram(s, bins=nbins)
-        labels = [f"{edges[i]:.2g} – {edges[i+1]:.2g}" for i in range(len(edges) - 1)]
+        raw = df[v].dropna()
+        numeric = pd.api.types.is_numeric_dtype(raw) and raw.nunique() > 12
+        if numeric:
+            s = _num_col(df, v).dropna()
+            n = len(s)
+            if n == 0:
+                blocks.append(warning(f"No valid data for {v}."))
+                continue
+            counts, edges = np.histogram(s, bins=nbins)
+            labels = [f"{edges[i]:.2g} – {edges[i+1]:.2g}" for i in range(len(edges) - 1)]
+        else:
+            # Categories (or a few distinct numbers): one row per value, in sorted order.
+            vc = raw.value_counts().sort_index()
+            n = int(vc.sum())
+            if n == 0:
+                blocks.append(warning(f"No valid data for {v}."))
+                continue
+            counts = vc.to_numpy()
+            labels = [str(x) for x in vc.index]
         cum = np.cumsum(counts)
         rel = counts / n
         cum_pct = cum / n * 100
 
-        cols = [{"name": "Class Interval", "type": "str"},
+        cols = [{"name": "Class Interval" if numeric else "Value", "type": "str"},
                 {"name": "Frequency", "type": "float", "format": "d"},
                 {"name": "Relative Freq", "type": "float", "format": ".4f"},
                 {"name": "Percentage", "type": "float", "format": ".1f"}]
@@ -133,8 +145,8 @@ def tab_frequency(
         f"Each class interval shows count, relative frequency, and percentage."
     ))
     steps = [
-        step(1, "Choose the number of class intervals",
-             rf"\text{{bins}} = {nbins}"),
+        step(1, "Class intervals or categories",
+             subresult=f"numeric variables: {nbins} equal-width intervals; categorical: one row per value"),
         step(2, "Count observations per interval",
              subresult=f"Variable: {v}, N = {n}",
              table={"columns": ["Class Interval", "Frequency"],
@@ -144,7 +156,8 @@ def tab_frequency(
         step(4, "Cumulative percentage",
              rf"F_i^{{\%}} = \frac{{\sum_{{j \leq i}} f_j}}{{N}} \times 100"),
         step(5, "Check the totals",
-             subresult=f"Total frequency = {int(counts.sum())}, final cumulative % = {cum_pct[-1]:.1f}%"),
+             subresult=(f"Total frequency = {int(counts.sum())}, final cumulative % = {cum_pct[-1]:.1f}%"
+                        if len(counts) else "no data")),
     ]
     return result("tab_frequency", "Frequency Tables", blocks, dataset_id=dataset_id, steps=steps)
 
@@ -507,7 +520,9 @@ def tab_crosstab_2x2(
         blocks.append(table("Observed vs Expected Comparison", dev_cols, dev_rows))
 
     # Statistics
-    chi2, p_chi2, dof, _ = sps.chi2_contingency(table_arr)
+    # Pearson's chi-square (no continuity correction), with Yates' corrected value alongside.
+    chi2, p_chi2, dof, _ = sps.chi2_contingency(table_arr, correction=False)
+    chi2_y, p_y, _, _ = sps.chi2_contingency(table_arr, correction=True)
     cramers_v = np.sqrt(chi2 / (n * min(2 - 1, 2 - 1))) if n > 0 else 0
     or_val = (a * d) / (b * c) if b > 0 and c > 0 else np.inf
     fisher_p = sps.fisher_exact(table_arr)[1] if n > 0 else np.nan
@@ -517,6 +532,8 @@ def tab_crosstab_2x2(
         ["χ² (Pearson)", num(chi2, ".4f")],
         ["df", str(int(dof))],
         ["p-value", format_p_value(p_chi2)],
+        ["χ² (Yates-corrected)", num(chi2_y, ".4f")],
+        ["Yates p-value", format_p_value(p_y)],
         ["Cramér's V", num(cramers_v, ".4f")],
         ["Odds Ratio", f"{or_val:.4f}" if or_val != np.inf else "∞"],
         ["Fisher's Exact p", format_p_value(fisher_p)],
@@ -643,7 +660,7 @@ def tab_crosstab_rxc(
         blocks.append(table("Expected Frequencies", exp_cols, exp_rows))
 
     # Statistics
-    chi2, p_chi2, dof, _ = sps.chi2_contingency(table_arr)
+    chi2, p_chi2, dof, _ = sps.chi2_contingency(table_arr, correction=False)
     min_dim = min(r, c)
     cramers_v = np.sqrt(chi2 / (n * (min_dim - 1))) if n > 0 and min_dim > 1 else 0
 
@@ -844,7 +861,10 @@ def tab_diagnostic_accuracy(
 
     # Optimal cutoff (Youden's J)
     youden_vals = tpr - fpr
-    opt_idx = np.argmax(youden_vals)
+    # roc_curve's first threshold is +inf (nothing called positive); a cutoff must be a
+    # value that classifies someone, so only the finite thresholds are candidates.
+    finite = np.flatnonzero(np.isfinite(thresholds))
+    opt_idx = int(finite[np.argmax(youden_vals[finite])])
     opt_cutoff = thresholds[opt_idx]
     opt_sens = tpr[opt_idx]
     opt_spec = 1 - fpr[opt_idx]
@@ -856,7 +876,8 @@ def tab_diagnostic_accuracy(
         ["Sensitivity at Optimal", num(opt_sens, ".4f")],
         ["Specificity at Optimal", num(opt_spec, ".4f")],
     ]
-    blocks.append(table("ROC Summary", opt_cols, opt_rows))
+    blocks.append(table("ROC Summary", opt_cols, opt_rows,
+                        footnote="A result is called positive when the test value is ≥ the cutoff."))
 
     blocks.append(info(
         f"ROC analysis: AUC = {roc_auc:.3f}. "
@@ -1396,7 +1417,7 @@ def tab_odds_ratio(
         ["95% CI for RR", ci(rr_lo, rr_hi, ".4f")],
         ["Attributable Risk", f"{a/(a+b) - c/(c+d):.4f}" if (a+b) > 0 and (c+d) > 0 else "—"],
         ["NNT", f"{1/(a/(a+b) - c/(c+d)):.1f}" if (a+b) > 0 and (c+d) > 0 and a/(a+b) > c/(c+d) else "—"],
-        ["χ²", num(chi2, ".3f")],
+        ["χ² (Yates-corrected)", num(chi2, ".3f")],
         ["p-value", format_p_value(p_val)],
         ["N", str(n)],
     ]

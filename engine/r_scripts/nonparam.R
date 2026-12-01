@@ -89,17 +89,39 @@
   },
 
   siegel_tukey = function(params) {
-    .need("DescTools")
+    # Computed here rather than with DescTools::SiegelTukeyTest: its ranking
+    # (0.99.60) matches values back through 15-digit text and silently drops
+    # those that do not round-trip, which loses most continuous data.
     s <- .np_two(params)
-    r <- DescTools::SiegelTukeyTest(s$x, s$y)
-    mr <- as.numeric(r$MeanRanks)
+    z <- c(s$x, s$y)
+    n <- length(z)
+    o <- order(z)
+    # Siegel & Tukey (1960): rank 1 to the smallest value, 2-3 to the two
+    # largest, 4-5 to the next two smallest, and so on alternately inwards.
+    pos <- numeric(n)
+    i <- 1L; j <- n; r <- 1L; turn <- 0L
+    while (i <= j) {
+      take <- if (turn == 0L) 1L else 2L
+      for (t in seq_len(take)) {
+        if (i > j) break
+        if (turn %% 2L == 0L) { pos[i] <- r; i <- i + 1L } else { pos[j] <- r; j <- j - 1L }
+        r <- r + 1L
+      }
+      turn <- turn + 1L
+    }
+    pos <- stats::ave(pos, z[o], FUN = mean)  # tied values share their mean rank
+    rk <- numeric(n)
+    rk[o] <- pos
+    rx <- rk[seq_along(s$x)]
+    ry <- rk[length(s$x) + seq_along(s$y)]
+    w <- suppressWarnings(stats::wilcox.test(rx, ry, correct = TRUE))
     list(
-      statistic = as.numeric(r$statistic), statistic_name = "ST",
-      p_value = as.numeric(r$p.value),
-      mean_rank_x = if (length(mr) >= 1) mr[[1]] else NA_real_,
-      mean_rank_y = if (length(mr) >= 2) mr[[2]] else NA_real_,
+      statistic = sum(rx), statistic_name = "ST",
+      W = as.numeric(w$statistic),
+      p_value = as.numeric(w$p.value),
+      mean_rank_x = mean(rx), mean_rank_y = mean(ry),
       n1 = length(s$x), n2 = length(s$y),
-      method = as.character(r$method)
+      method = "Siegel-Tukey test (Wilcoxon rank-sum on Siegel-Tukey ranks)"
     )
   },
 
@@ -195,10 +217,14 @@
     x <- x[is.finite(x)]
     if (length(x) < 5) stop("need at least 5 observations")
     r <- randtests::cox.stuart.test(x)
+    # randtests forms the two-sided p as 1 - pbinom(), which cancels to 0 for
+    # strong trends; binom.test gives the same p in full precision.
+    s_ <- as.numeric(r$statistic)
+    m_ <- as.numeric(r$parameter)
     list(
-      statistic = as.numeric(r$statistic), statistic_name = "S",
-      p_value = as.numeric(r$p.value),
-      n = as.numeric(r$parameter),
+      statistic = s_, statistic_name = "S",
+      p_value = stats::binom.test(s_, m_, 0.5)$p.value,
+      n = m_, n_obs = length(x),
       method = as.character(r$method)
     )
   },

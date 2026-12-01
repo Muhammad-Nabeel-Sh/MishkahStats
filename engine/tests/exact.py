@@ -113,38 +113,41 @@ def breslow_day(df, dataset_id, exposure, outcome, strata,
                 alpha: float = 0.05, **_):
     _require(df, exposure, outcome, strata)
     sub = df[[exposure, outcome, strata]].dropna()
+    # One orientation for every stratum: the higher (sorted) level is "exposed" /
+    # "case". Taking levels in order of appearance flipped some strata's tables.
+    lv_e = sorted(sub[exposure].unique().tolist(), key=lambda v: (str(type(v)), v))
+    lv_o = sorted(sub[outcome].unique().tolist(), key=lambda v: (str(type(v)), v))
+    if len(lv_e) != 2 or len(lv_o) != 2:
+        raise ValueError("Breslow–Day needs a binary exposure and a binary outcome.")
+    e2, e1 = lv_e
+    o2, o1 = lv_o
     rows = []
     cells = []
     for s, g in sub.groupby(strata):
-        lv_e = list(dict.fromkeys(g[exposure].tolist()))
-        lv_o = list(dict.fromkeys(g[outcome].tolist()))
-        if len(lv_e) != 2 or len(lv_o) != 2:
-            continue
-        e1, e2 = lv_e
-        o1, o2 = lv_o
         a = int(((g[exposure] == e1) & (g[outcome] == o1)).sum())
         b = int(((g[exposure] == e1) & (g[outcome] == o2)).sum())
         c = int(((g[exposure] == e2) & (g[outcome] == o1)).sum())
         d = int(((g[exposure] == e2) & (g[outcome] == o2)).sum())
-        if min(a, b, c, d) <= 0:
+        if (a + b) == 0 or (c + d) == 0 or (a + c) == 0 or (b + d) == 0:
             continue
         cells.append((a, b, c, d))
-        or_i = (a * d) / (b * c)
-        w = 1.0 / (1 / a + 1 / b + 1 / c + 1 / d)
+        or_i = (a * d) / (b * c) if b * c > 0 else float("inf")
         rows.append([str(s), a, b, c, d, or_i])
     if len(cells) < 2:
-        raise ValueError("Need at least two strata with all cells non-zero.")
+        raise ValueError("Need at least two strata with both exposure groups and both outcomes.")
 
     numer = sum(a * d / (a + b + c + d) for a, b, c, d in cells)
     den = sum(b * c / (a + b + c + d) for a, b, c, d in cells)
     mh = numer / den if den else np.nan
 
-    bd = 0.0
-    for (a, b, c, d), r in zip(cells, rows):
-        w = 1.0 / (1 / a + 1 / b + 1 / c + 1 / d)
-        bd += w * (math.log(r[5]) - math.log(mh)) ** 2
+    # Breslow & Day (1980): each stratum's expected exposed-case count under the
+    # common MH odds ratio (a root of a quadratic), compared with the observed one.
+    from statsmodels.stats.contingency_tables import StratifiedTable
+
+    st_tab = StratifiedTable([np.array([[a, b], [c, d]], dtype=float) for a, b, c, d in cells])
+    bdt = st_tab.test_equal_odds(adjust=False)
+    bd, pval = float(bdt.statistic), float(bdt.pvalue)
     dof = len(cells) - 1
-    pval = sps.chi2.sf(bd, dof)
 
     blocks = [
         table(
@@ -153,7 +156,8 @@ def breslow_day(df, dataset_id, exposure, outcome, strata,
              {"name": "b", "type": "int"}, {"name": "c", "type": "int"},
              {"name": "d", "type": "int"}, {"name": "OR", "type": "float", "format": ".3f"}],
             rows,
-            footnote="a = exposed & case, b = exposed & non-case, c = unexposed & case, d = unexposed & non-case.",
+            footnote=(f"a = exposed & case, b = exposed & non-case, c = unexposed & case, d = unexposed & non-case; "
+                      f"exposed = {exposure} {e1}, case = {outcome} {o1}."),
         ),
         table(
             "Breslow–Day test",
@@ -185,10 +189,11 @@ def breslow_day(df, dataset_id, exposure, outcome, strata,
     steps = [
         step(1, "Mantel–Haenszel common odds ratio",
              r"OR_{MH} = \frac{\sum a_i d_i / n_i}{\sum b_i c_i / n_i} = " + f"{mh:.4f}"),
-        step(2, "Per-stratum weights",
-             r"w_i = \left(\tfrac{1}{a_i}+\tfrac{1}{b_i}+\tfrac{1}{c_i}+\tfrac{1}{d_i}\right)^{-1}"),
+        step(2, "Expected exposed cases under the common odds ratio",
+             r"\frac{\tilde a_i(\tilde a_i - m_{1i} - n_{1i} + n_i)}{(n_{1i} - \tilde a_i)(m_{1i} - \tilde a_i)} = OR_{MH}"),
         step(3, "Breslow–Day statistic",
-             r"BD = \sum_i w_i \left(\ln OR_i - \ln OR_{MH}\right)^2 = " + f"{bd:.4f}"),
+             r"BD = \sum_i \frac{(a_i - \tilde a_i)^2}{\operatorname{Var}(\tilde a_i)} = " + f"{bd:.4f}",
+             subresult=f"χ²({dof}), p = {pval:.4g}"),
     ]
     return result("breslow_day", f"Breslow–Day — {outcome} by {exposure} across {strata}",
                   blocks, dataset_id, steps=steps)

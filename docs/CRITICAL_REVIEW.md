@@ -117,14 +117,38 @@ alpha; PCA eigenvalues were inflated by n/(n − 1); Krippendorff's alpha was wr
 level (it now reproduces Krippendorff's 2011 worked example and handles missing ratings);
 the mixed ANOVA's sums of squares were wrong (negative SS, infinite F); and four analyses
 did not run from their dialogs at all (prediction interval, mixed ANOVA, RMST with text
-arms or the default τ, and grouped Nelson–Aalen, which showed an empty table).
+arms or the default τ, and grouped Nelson–Aalen, which showed an empty table). A third
+batch (`test_cross_checks_batch3.py`, against PMCMRplus, DescTools, pROC, survival, MASS,
+polycor and scipy) found the most yet. In the post-hoc tests, Holm's adjustment ran its
+monotone step backwards, so every adjusted p became the largest one. Dunnett's test was
+a one-sided z with a Bonferroni factor rather than the multivariate t. Games–Howell
+reported unadjusted Welch p-values. Tukey used one harmonic-mean n instead of
+Tukey–Kramer. Dunn and Conover were unadjusted, although the column said "Adjusted p".
+Conover used Σ R̄²/N where the formula has the Kruskal–Wallis H. Nemenyi and Conover
+after Friedman ranked all values together instead of within subjects. p-values were
+computed as 1 − cdf, so they floored at 2.2e-16. The repeated-measures default applied
+no adjustment at all; it is now Holm, and the unadjusted methods are labelled as such.
+Other analyses were also wrong:
+- Breslow–Day flipped some strata's tables and did not compute the Breslow–Day statistic.
+- Jonckheere–Terpstra reported increasing trends as decreasing.
+- Siegel–Tukey, through a DescTools 0.99.60 bug, dropped most continuous values before
+  ranking (it is now computed directly).
+- Cox–Stuart reported p = 0.
+- The Poisson goodness-of-fit test left out the upper tail, rescaled every expected count
+  and used the wrong df.
+- The Tabulation 2×2 table reported Yates' χ² as Pearson's.
+- The diagnostic-accuracy cutoff came out as ∞.
+- The DeLong comparison printed both AUCs as "the difference".
+- The Tabulation frequency table crashed on categories.
+- The survival summary table was empty.
+
 OQ reruns all of it on the installed software.
 
 Every analysis now carries a **validation tier**, derived from this evidence
 (`engine/validation_tiers.py`, [VALIDATION_TIERS.md](VALIDATION_TIERS.md)) and shown in
 its dialog, on each result and in the Test Catalog: 33 validated (published
-values), 139 cross-checked (compared with another calculation in the
-tests) and 175 experimental. A test keeps the list in step with the evidence.
+values), 186 cross-checked (compared with another calculation in the
+tests) and 128 experimental. A test keeps the list in step with the evidence.
 
 Still to do: move the experimental analyses up a tier (most need one
 cross-check each); golden files from SPSS, Stata or SAS for the defaults that differ

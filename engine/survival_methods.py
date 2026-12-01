@@ -406,8 +406,15 @@ def assemble(action: str, r: dict[str, Any], params: dict[str, Any]) -> dict[str
             {"name": "AUC", "type": "float", "format": ".4f"},
             {"name": "95% CI", "type": "str"},
         ], rows))
-        blocks.append(info(f"Difference = {_fx(r.get('difference'), 4)}, "
-                           f"z = {_fx(r.get('z'), 3)}, {_fp(r.get('p'))} (DeLong)."))
+        dlo, dhi = _ci(r.get("diff_ci"))
+        blocks.append(table("DeLong test (paired)", [
+            {"name": "Quantity", "type": "str"}, {"name": "Value", "type": "str"},
+        ], [
+            ["AUC difference (marker 1 − marker 2)", _fx(r.get("difference"), 4)],
+            ["95% CI of the difference", _fci(dlo, dhi, 4)],
+            ["z", _fx(r.get("z"), 3)],
+            ["p-value", _fp(r.get("p"))],
+        ], footnote="DeLong, DeLong & Clarke-Pearson (1988): both markers measured on the same cases."))
         citations.append(CITATIONS["proc"])
 
     else:

@@ -49,7 +49,7 @@ _META: dict[str, dict[str, str]] = {
         "title": "Siegel–Tukey Test for Scale",
         "hyp": r"H_0: \frac{\sigma_1}{\sigma_2} = 1 \quad\text{vs}\quad "
                r"H_1: \frac{\sigma_1}{\sigma_2} \neq 1",
-        "formula": r"ST = \sum_i \operatorname{rank}_{\text{folded}}(|z_i|)",
+        "formula": r"ST = \sum_{i \in \text{sample 1}} R^{ST}_i,\quad R^{ST}: 1 \text{ to the smallest, } 2,3 \text{ to the two largest, } 4,5 \text{ to the next smallest, } \ldots",
     },
     "moses_test": {
         "title": "Moses Test of Extreme Reactions",
@@ -179,7 +179,7 @@ def _summary_rows(action: str, r: dict[str, Any]) -> list[list[str]]:
         rows += [["B statistic", _fmt(r.get("statistic"))], ["p-value", p]]
     elif action == "siegel_tukey":
         rows += [
-            ["ST statistic", _fmt(r.get("statistic"))],
+            ["ST statistic (rank sum, sample 1)", _fmt(r.get("statistic"))],
             ["Mean rank (sample 1)", _fmt(r.get("mean_rank_x"))],
             ["Mean rank (sample 2)", _fmt(r.get("mean_rank_y"))],
             ["p-value", p],
@@ -225,8 +225,9 @@ def _summary_rows(action: str, r: dict[str, Any]) -> list[list[str]]:
         ]
     elif action == "cox_stuart":
         rows += [
-            ["S statistic", _fmt(r.get("statistic"))],
-            ["n (series length)", _fmt(r.get("n"), 6)],
+            ["S statistic (pairs rising)", _fmt(r.get("statistic"))],
+            ["Pairs compared (non-tied)", _fmt(r.get("n"), 6)],
+            ["n (series length)", _fmt(r.get("n_obs"), 6)],
             ["p-value", p],
         ]
     elif action == "pitman_morgan":

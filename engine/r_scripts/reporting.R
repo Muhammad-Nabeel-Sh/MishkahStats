@@ -231,9 +231,11 @@ reporting_survival_table <- function(params) {
   times <- if (!is.null(times_raw) && length(times_raw) && !identical(times_raw, "")) {
     as.numeric(unlist(times_raw, use.names = FALSE))
   } else {
-    stats::median(time)
+    # gtsummary loses the statistic column for a time like 8.1739...; a rounded
+    # median follow-up keeps it (and reads better).
+    signif(stats::median(time), 2)
   }
-  t <- gtsummary::tbl_survfit(fit, times = times, label_header = "**{time}**")
+  t <- gtsummary::tbl_survfit(fit, times = times)
   .gtsummary_grid(t)
 }
 

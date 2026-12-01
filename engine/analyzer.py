@@ -479,7 +479,7 @@ PH_METHODS_BETWEEN = {
     "default": "tukey_hsd",
     "options": [
         {"value": "tukey_hsd", "label": "ANOVA · Tukey HSD"},
-        {"value": "fisher_lsd", "label": "ANOVA · Fisher LSD"},
+        {"value": "fisher_lsd", "label": "ANOVA · Fisher LSD (unadjusted)"},
         {"value": "bonferroni", "label": "ANOVA · Bonferroni"},
         {"value": "holm_bonferroni", "label": "ANOVA · Holm-Bonferroni"},
         {"value": "sidak", "label": "ANOVA · Šidák"},
@@ -494,9 +494,9 @@ PH_METHODS_BETWEEN = {
 }
 PH_METHODS_REPEATED = {
     "name": "method", "label": "Post-hoc method", "kind": "select",
-    "default": "pairwise_paired",
+    "default": "holm_paired",
     "options": [
-        {"value": "pairwise_paired", "label": "Repeated · Pairwise Paired t"},
+        {"value": "pairwise_paired", "label": "Repeated · Pairwise Paired t (unadjusted)"},
         {"value": "bonferroni_paired", "label": "Repeated · Paired t + Bonferroni"},
         {"value": "holm_paired", "label": "Repeated · Paired t + Holm"},
         {"value": "nemenyi", "label": "Friedman · Nemenyi"},

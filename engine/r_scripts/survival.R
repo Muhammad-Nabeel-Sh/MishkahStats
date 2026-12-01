@@ -420,10 +420,14 @@ roc_compare <- function(params) {
   r1 <- pROC::roc(outcome, m1, quiet = TRUE)
   r2 <- pROC::roc(outcome, m2, quiet = TRUE)
   test <- pROC::roc.test(r1, r2, method = "delong")
+  a1 <- as.numeric(pROC::auc(r1))
+  a2 <- as.numeric(pROC::auc(r2))
+  # test$estimate holds the two AUCs; the difference is computed here.
   list(
-    auc1 = as.numeric(pROC::auc(r1)), ci1 = as.numeric(pROC::ci.auc(r1)),
-    auc2 = as.numeric(pROC::auc(r2)), ci2 = as.numeric(pROC::ci.auc(r2)),
-    difference = as.numeric(test$estimate),
+    auc1 = a1, ci1 = as.numeric(pROC::ci.auc(r1)),
+    auc2 = a2, ci2 = as.numeric(pROC::ci.auc(r2)),
+    difference = a1 - a2,
+    diff_ci = if (!is.null(test$conf.int)) as.numeric(test$conf.int) else NULL,
     z = as.numeric(test$statistic),
     p = as.numeric(test$p.value)
   )

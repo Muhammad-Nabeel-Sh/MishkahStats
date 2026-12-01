@@ -72,10 +72,12 @@ DETAILS: dict[str, dict] = {
         "test_id": "r_siegel_tukey",
         "explanation": (
             "The **Siegel–Tukey** test compares the *variability* (scale) of two "
-            "independent samples. Observations are ranked by their folded "
-            "(distance-from-median) magnitude, giving extreme values low ranks."
+            "independent samples. The pooled values are ranked alternately from "
+            "both ends (1 to the smallest, 2 and 3 to the two largest, 4 and 5 to the "
+            "next two smallest, ...), so extreme values get low ranks; a Wilcoxon "
+            "rank-sum test on these ranks follows. It assumes the two medians are equal."
         ),
-        "formula": "$$ ST = \\sum_i \\operatorname{rank}_{\\text{folded}}(|z_i|) $$",
+        "formula": "$$ ST = \\sum_{i \\in 1} R^{ST}_i $$",
         "decision_rules": (
             "- Reject H₀ of equal variability when p < α.\n"
             "- Report the mean ranks of the two samples to see which is more "

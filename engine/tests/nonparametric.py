@@ -964,7 +964,8 @@ def jonckheere_terpstra(df, dataset_id, dv, group, alpha: float = 0.05, **_):
     if dv not in df.columns or group not in df.columns:
         raise ValueError("Column not found.")
     sub = df[[dv, group]].dropna()
-    levels = sub[group].unique().tolist()
+    # Groups in their natural (sorted) order, the order the trend is tested in.
+    levels = sorted(sub[group].unique().tolist(), key=lambda v: (str(type(v)), v))
     if len(levels) < 3:
         raise ValueError("Jonckheere-Terpstra needs at least 3 ordered groups.")
     groups = [sub[sub[group] == l][dv].to_numpy(dtype=float) for l in levels]
@@ -978,8 +979,10 @@ def jonckheere_terpstra(df, dataset_id, dv, group, alpha: float = 0.05, **_):
     J = 0.0
     for i in range(k):
         for j in range(i + 1, k):
-            u_stat, _ = sps.mannwhitneyu(groups[i], groups[j], alternative="less")
-            J += u_stat
+            # scipy's U counts pairs with groups[i] > groups[j]; J counts the opposite
+            # (later group larger), with ties as one half.
+            u_stat, _ = sps.mannwhitneyu(groups[i], groups[j])
+            J += len(groups[i]) * len(groups[j]) - u_stat
 
     e_j = (n_total**2 - sum(n_i**2 for n_i in ns)) / 4
     var_j = (n_total**2 * (2 * n_total + 3)
