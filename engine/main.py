@@ -21,6 +21,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 import job_queue
+import provenance
 import r_bridge
 from datasets import DatasetManager
 from routers.deps import install_exception_handlers
@@ -94,7 +95,7 @@ def create_app(data_dir=None, legacy_dir=None, token: str | None = None, announc
         app.state.scheduler.stop()
         app.state.datasets.conn.close()
 
-    app = FastAPI(title="Statistics Desktop Engine", version="0.1.0", lifespan=lifespan)
+    app = FastAPI(title="Statistics Desktop Engine", version=provenance.APP_VERSION, lifespan=lifespan)
     origins = allowed_origins()
     app.add_middleware(
         CORSMiddleware,

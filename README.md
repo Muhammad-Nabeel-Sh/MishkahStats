@@ -1,5 +1,9 @@
 # Statistics Desktop
 
+> **Public beta (0.9.0-beta.1).** Every analysis shows how well it is checked; please
+> report any result that differs from another package or a textbook — see
+> [CONTRIBUTING.md](CONTRIBUTING.md).
+
 A cross-platform desktop statistics workbench — an SPSS-like workflow
 (**Data → Analyze → Output**) built with **Tauri 2 + Svelte 5 + Python/FastAPI +
 DuckDB**, with a bundled R runtime for canonical implementations. Designed for
@@ -219,8 +223,8 @@ repository (`engine/validation_tiers.py`), so it cannot claim more than the test
 | Tier | Analyses | Meaning |
 |---|---|---|
 | **Validated** | 33 | Reproduces values printed in a published reference. |
-| **Cross-checked** | 139 | An automated test compares its numbers with another calculation (another library, a formula or an equivalent model). |
-| **Experimental** | 175 | Not yet checked against an independent reference: check important results. |
+| **Cross-checked** | 299 | An automated test compares its numbers with another calculation (another library, a formula or an equivalent model). |
+| **Experimental** | 15 | Not yet checked against an independent reference: check important results. |
 
 [docs/VALIDATION_TIERS.md](docs/VALIDATION_TIERS.md) lists each analysis with its
 evidence. Moving an analysis up a tier means adding a test, not changing a label.
@@ -237,6 +241,13 @@ family as jamovi and JASP). Bundled components keep their own licences; see
 If you use it in research, cite it via [CITATION.cff](CITATION.cff) (GitHub's
 "Cite this repository" button) and report the per-result provenance line
 (engine and package versions) shown under each analysis.
+
+## Contributing
+
+Contributions are welcome, and reports of wrong results most of all: see
+[CONTRIBUTING.md](CONTRIBUTING.md), the [Code of Conduct](CODE_OF_CONDUCT.md),
+[GOVERNANCE.md](GOVERNANCE.md) and, for vulnerabilities, [SECURITY.md](SECURITY.md).
+Changes by release: [CHANGELOG.md](CHANGELOG.md).
 
 ## Documentation
 

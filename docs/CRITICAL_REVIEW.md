@@ -374,10 +374,10 @@ VARSTOCASES with several variable groups; multiple-response sets.
 | Issue | Now |
 |---|---|
 | CI | Full suite was green on Windows, macOS and Linux with locked R and Python. GitHub Actions minutes are reserved for one final run, so recent work is verified with the local suite only. |
-| Suite | ~2,500 engine tests plus 67 frontend unit tests. |
+| Suite | ~2,800 engine tests (including cross-checks of 299 analyses against independent references) plus the frontend unit tests. |
 | Frontend tests | Still thin for the size of the UI; Playwright end-to-end tests through the Tauri driver are still to do. |
 | Licence, citation | AGPL-3.0-or-later, third-party notices, `CITATION.cff`, a JOSS paper draft in `paper/`. |
-| Versioning | Locked defaults per release (`release_defaults.json`, checked by IQ); semver of the app and the result contract still to do. |
+| Versioning | Semantic versioning from 0.9.0-beta.1 (app, engine, citation; the MSI carries 0.9.0); locked defaults per release (`release_defaults.json`, checked by IQ) and a changelog that lists changed defaults. A version of the result contract is still to do. |
 | Accessibility | Skip link, `lang` follows the interface language, visible focus ring, reduced motion, named modal dialogs, colour tokens at WCAG AA (4.5:1, enforced by a unit test), drag-and-drop with a keyboard alternative. A screen-reader pass and an audit of every dialog are still to do. |
 | Localisation | The interface chrome in English, Spanish, French, German and Portuguese; page bodies and all statistical output stay in English. Native-speaker review of the translations is still to do. |
 
@@ -390,8 +390,10 @@ VARSTOCASES with several variable groups; multiple-response sets.
 - **Validation dossier** per release (§2.4); IQ/OQ reports.
 - **Documentation**: a user guide (`docs/guide`, MkDocs) and a course kit with three
   labs and answers (`docs/course`).
-- Still to do: publish the site, dossier and paper; community channels, contribution
-  guide and governance.
+- Contribution guide, code of conduct, governance, security policy and issue forms
+  (a **Wrong result** report first) are in the repository.
+- Still to do: publish the site, dossier and paper; open community channels
+  (GitHub Discussions) at launch.
 
 ---
 
