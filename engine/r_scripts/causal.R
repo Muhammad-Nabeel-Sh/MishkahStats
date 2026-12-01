@@ -24,7 +24,7 @@
   if (is.null(td)) return(list())
   lapply(seq_len(nrow(td)), function(i) list(
     term = as.character(td$term[i]), estimate = .safe(td$estimate[i]),
-    se = .safe(td$std.error[i]), p = .safe(td$p.value[i]),
+    se = .safe(td$std.error[i]), t = .safe(td$statistic[i]), p = .safe(td$p.value[i]),
     ci_low = .safe(td$conf.low[i]), ci_high = .safe(td$conf.high[i])
   ))
 }

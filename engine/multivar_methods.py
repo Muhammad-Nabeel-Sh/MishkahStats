@@ -135,7 +135,9 @@ def _mancova(action: str, r: dict[str, Any]) -> dict:
     group_term = next((t for t in terms if str(t.get("term")) == group), None)
     if group_term is not None:
         p = _num_or_none(group_term.get("p"))
-        msg = (f"Grouping factor **{group}** is significantly associated with the "
+        verb = ("is significantly associated with" if p is not None and p < 0.05
+                else "is not significantly associated with")
+        msg = (f"Grouping factor **{group}** {verb} the "
                f"combined outcomes (Pillai = {_fmt(group_term.get('test_stat'))}, "
                f"F({_num_or_none(group_term.get('num_df')):.0f}, "
                f"{_num_or_none(group_term.get('den_df')):.0f}) = "
@@ -143,7 +145,7 @@ def _mancova(action: str, r: dict[str, Any]) -> dict:
         if p is not None and p < 0.05:
             blocks.append(success(msg))
         else:
-            blocks.append(warning(msg))
+            blocks.append(info(msg))
 
     blocks.append(info(
         f"Model: cbind({', '.join(dvs)}) ~ {group}"

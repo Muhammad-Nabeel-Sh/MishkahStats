@@ -167,13 +167,37 @@ survival, lmtest, scikit-learn and the published formulas) found more of the sam
   - Quade is now the standard F test.
 - **Display:** about two dozen sentences printed "p = p = …".
 
+A fifth batch (`test_cross_checks_batch5.py` and `test_cross_checks_prep.py`, against
+statsmodels, psych/`factanal`, `cmprsk`, `nls`, `hclust`/`kmeans`, scikit-learn and
+pandas) checked the data-preparation steps and the remaining tractable analyses:
+- **Data steps that turned missing values into numbers:** binning put a missing value in
+  the top bin, equal-count binning ranked missing values, ranking gave them ranks, and
+  dummy coding made them 0. "High" tie ranking reversed the whole order.
+- **Wrong results:**
+  - The response-surface stationary point dropped half of every interaction term, so the
+    optimum and its predicted response were wrong.
+  - k-means stopped at local optima (Lloyd's algorithm with 10 starts); it now uses 100
+    starts and Hartigan's transfers, and reaches R's optimum.
+  - The survival-curve risk table showed 0 at risk at time 0, and every later count
+    was one step behind.
+  - MANCOVA called a factor "significantly associated" at p = 0.77.
+  - A falling 4PL curve reported Bottom > Top.
+- **Missing output:** Factor Analysis crashed (a missing import). It now warns on Heywood
+  cases and fixes the sign of each factor. EFA showed no loadings, communality or
+  variance table.
+- **Display:** the DiD and weighting tables showed an empty z column (now t), RSM listed
+  internal term names, and the binned frequencies labelled the first bin "−∞".
+
+The data-preparation steps have no tier of their own (the tiers cover analyses), but
+all 28 are now compared with pandas, missing values included.
+
 OQ reruns all of it on the installed software.
 
 Every analysis now carries a **validation tier**, derived from this evidence
 (`engine/validation_tiers.py`, [VALIDATION_TIERS.md](VALIDATION_TIERS.md)) and shown in
 its dialog, on each result and in the Test Catalog: 33 validated (published
-values), 239 cross-checked (compared with another calculation in the
-tests) and 75 experimental. A test keeps the list in step with the evidence.
+values), 265 cross-checked (compared with another calculation in the
+tests) and 49 experimental. A test keeps the list in step with the evidence.
 
 Still to do: move the experimental analyses up a tier (most need one
 cross-check each); golden files from SPSS, Stata or SAS for the defaults that differ

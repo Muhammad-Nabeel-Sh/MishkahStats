@@ -36,8 +36,10 @@ psych_efa <- function(params) {
   }
   list(
     loadings = loadings,
+    communality = as.numeric(fit$communality),
+    ss_loadings = tryCatch(as.numeric(fit$Vaccounted["SS loadings", ]), error = function(e) NULL),
     factors = as.list(colnames(L)),
-    variance = tryCatch(as.list(as.data.frame(fit$Vaccounted)$Proportion),
+    variance = tryCatch(as.list(as.numeric(fit$Vaccounted["Proportion Var", ])),
                         error = function(e) list()),
     kmo = if (!is.null(kmo)) .safe(kmo$MSA) else NA_real_,
     bartlett = if (!is.null(bart)) list(chisq = .safe(bart$chisq), df = .safe(bart$df),

@@ -135,7 +135,7 @@ See [docs/VALIDITY_GUARDRAILS.md](docs/VALIDITY_GUARDRAILS.md).
 | Area | Count |
 |---|---|
 | Registered analyses | 347 analyses and 28 data-preparation steps |
-| Validation tiers | 33 validated, 239 cross-checked, 75 experimental ([docs/VALIDATION_TIERS.md](docs/VALIDATION_TIERS.md)) |
+| Validation tiers | 33 validated, 265 cross-checked, 49 experimental ([docs/VALIDATION_TIERS.md](docs/VALIDATION_TIERS.md)) |
 | R-standardized migrations | 95 (same ids/specs/contracts, Python fallback) |
 | Catalog detail pages | 289 |
 | Teaching graphs / chart types | 76 / 36 |

@@ -28,6 +28,7 @@ from results import (
     text,
     warning,
     num,
+    format_p_value,
 )
 
 
@@ -102,7 +103,7 @@ def _bartlett_sphericity(corr_matrix, n):
     det_corr = np.linalg.det(corr_matrix)
     chi2 = -((n - 1) - (2 * p + 5) / 6) * np.log(det_corr)
     df = p * (p - 1) // 2
-    p_val = 1 - sp_stats.chi2.cdf(chi2, df)
+    p_val = sp_stats.chi2.sf(chi2, df)
     return chi2, df, p_val
 
 
@@ -460,7 +461,7 @@ def factor_analysis(
             h2 = h2_init.copy()
             reduced = corr_matrix.copy()
             paf_failed = False
-            for iteration in range(50):
+            for iteration in range(1000):
                 np.fill_diagonal(reduced, h2)
                 try:
                     evals, evecs = np.linalg.eigh(reduced)
@@ -473,9 +474,10 @@ def factor_analysis(
                     np.maximum(evals[:n_fac], 0)
                 )
                 h2_new = np.sum(loadings**2, axis=1)
-                if np.max(np.abs(h2_new - h2)) < 1e-4:
-                    break
+                converged = np.max(np.abs(h2_new - h2)) < 1e-8
                 h2 = h2_new
+                if converged:
+                    break
                 np.fill_diagonal(reduced, 1)
             if paf_failed:
                 blocks.append(
@@ -485,6 +487,12 @@ def factor_analysis(
                 communalities = np.sum(loadings**2, axis=1)
             else:
                 communalities = h2
+                if np.any(h2 >= 0.999):
+                    bad = ", ".join(str(variables[i]) for i in np.flatnonzero(h2 >= 0.999))
+                    blocks.append(warning(
+                        f"Heywood case: the communality of {bad} reached 1 (uniqueness ≤ 0), so its "
+                        "loadings are not trustworthy. Try fewer factors, drop or combine the variable, "
+                        "or use maximum likelihood with bounds (Exploratory Factor Analysis)."))
         else:
             blocks.append(
                 warning("PAF could not invert the correlation matrix. Falling back to PCA loadings.")
@@ -503,6 +511,8 @@ def factor_analysis(
     else:
         loadings_rot = loadings.copy()
         rot_label = "Unrotated"
+    # A factor's sign is arbitrary; reflect each so its loadings sum to a positive number.
+    loadings_rot = loadings_rot * np.where(loadings_rot.sum(axis=0) < 0, -1.0, 1.0)
 
     method_label = method.split("(")[0].strip()
     blocks.append(text(f"**Extracting {n_fac} factors using {method_label}**"))

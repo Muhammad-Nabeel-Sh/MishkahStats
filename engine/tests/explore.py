@@ -719,7 +719,7 @@ def explore_numeric_bins(
         cnt = int(counts[i])
         pct = cnt / total * 100 if total else 0
         cum += pct
-        label = f"[{'−∞' if i == 0 else f'{lo:.2g}'}, {hi:.2g})"
+        label = f"[{lo:.3g}, {hi:.3g}" + ("]" if i == len(counts) - 1 else ")")  # numpy's last bin includes its upper edge
         rows.append([label, cnt, round(pct, 1), round(cum, 1)])
 
     cols = [
@@ -1131,7 +1131,8 @@ def explore_corr_matrix(
         {"name": v, "type": "float", "format": ".3f"} for v in variables
     ]
 
-    blocks = [table(f"Correlation Matrix ({method.title()})", cols, rows)]
+    blocks = [table(f"Correlation Matrix ({method.title()})", cols, rows,
+                    footnote=f"n = {len(sub)} complete cases (listwise deletion across the selected variables).")]
 
     # Heatmap
     fig = go.Figure(data=go.Heatmap(

@@ -262,11 +262,21 @@ survival_curves <- function(params) {
     n_risk = as.numeric(sf$n.risk[idx]),
     n_event = as.numeric(sf$n.event[idx])
   )
+  clean <- function(g) sub("^\\.group=", "", g)
   groups <- if (is.null(strata)) {
     list(extract(seq_along(sf$time), "Overall"))
   } else {
     lev <- levels(strata)
-    lapply(lev, function(g) extract(which(as.character(strata) == g), g))
+    lapply(lev, function(g) extract(which(as.character(strata) == g), clean(g)))
+  }
+  # Number at risk at fixed times: #(T >= t), as survfit gives it at any time.
+  grid <- round(max(time, na.rm = TRUE) * c(0, 0.2, 0.4, 0.6, 0.8, 1), 1)
+  st <- summary(fit, times = grid, extend = TRUE)
+  risk <- if (is.null(st$strata)) {
+    list(list(label = "Overall", n_risk = as.numeric(st$n.risk)))
+  } else {
+    lapply(levels(st$strata), function(g) list(
+      label = clean(g), n_risk = as.numeric(st$n.risk[as.character(st$strata) == g])))
   }
 
   tbl <- summary(fit)$table
@@ -276,7 +286,7 @@ survival_curves <- function(params) {
   } else {
     rn <- rownames(tbl)
     medians <- lapply(seq_len(nrow(tbl)), function(i) list(
-      label = rn[[i]], median = as.numeric(tbl[i, "median"]),
+      label = clean(rn[[i]]), median = as.numeric(tbl[i, "median"]),
       lower = as.numeric(tbl[i, "0.95LCL"]), upper = as.numeric(tbl[i, "0.95UCL"])
     ))
   }
@@ -288,7 +298,8 @@ survival_curves <- function(params) {
     logrank_p <- stats::pchisq(sd_$chisq, df = length(sd_$n) - 1, lower.tail = FALSE)
   }
 
-  list(groups = groups, medians = medians, logrank_p = logrank_p, k = length(time))
+  list(groups = groups, medians = medians, logrank_p = logrank_p, k = length(time),
+       risk_times = grid, risk = risk)
 }
 
 # ── clinical prediction models ──────────────────────────────────────────────

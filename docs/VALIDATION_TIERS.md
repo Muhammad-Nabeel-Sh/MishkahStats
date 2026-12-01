@@ -5,8 +5,8 @@ How well each analysis is checked, derived from the evidence in this repository 
 | Tier | Analyses | Meaning |
 |---|---|---|
 | **Validated** | 33 of 347 | Reproduces values printed in a published reference. |
-| **Cross-checked** | 239 of 347 | An automated test compares its numbers with another calculation (another library, a formula, or an equivalent model). |
-| **Experimental** | 75 of 347 | Not yet checked against an independent reference; check important results. |
+| **Cross-checked** | 265 of 347 | An automated test compares its numbers with another calculation (another library, a formula, or an equivalent model). |
+| **Experimental** | 49 of 347 | Not yet checked against an independent reference; check important results. |
 
 A result's tier describes the analysis, not your data: a validated analysis can still be the wrong one for a question, and an experimental one may be right. Reports of wrong results are welcome and are treated as the most serious kind of bug.
 
@@ -59,6 +59,7 @@ A result's tier describes the analysis, not your data: a validated analysis can 
 - **Beta Regression** (`beta_regression`): tests_auto/test_extreg_migration.py::test_beta_r_matches_python
 - **Binomial Test** (`binomial_test`): tests_auto/test_cross_checks_common.py::test_binomial_test_matches_scipy
 - **Bland-Altman Analysis** (`bland_altman`): tests_auto/test_cross_checks_common.py::test_bland_altman_matches_the_formula
+- **Bootstrap Confidence Intervals** (`bootstrap_ci`): tests_auto/test_cross_checks_batch5.py::test_bootstrap_ci_matches_scipy_percentile
 - **Boschloo's Exact Test** (`boschloo_exact_test`): tests_auto/test_r_migration.py::test_boschloo_r_matches_scipy
 - **Bowker Symmetry Test** (`bowker_test`): tests_auto/test_cross_checks_batch3.py::test_bowker_symmetry_matches_the_formula
 - **Breslow–Day Test** (`breslow_day`): tests_auto/test_cross_checks_batch3.py::test_breslow_day_woolf_and_tarone_match_r
@@ -69,6 +70,7 @@ A result's tier describes the analysis, not your data: a validated analysis can 
 - **Canonical Correlation** (`canonical_correlation`): tests_auto/test_regression_migration.py::test_canonical_correlation_r_matches_numpy
 - **Chi-Square Test (2×2)** (`chi_square_2x2`): tests_auto/test_r_migration.py::test_chi_square_2x2_r_matches_scipy
 - **Chow Test (Structural Break)** (`chow_test`): tests_auto/test_diag_indep_migration.py::test_chow_r_matches_pooled_segment_formula
+- **Cluster Analysis (K-Means)** (`cluster_analysis`): tests_auto/test_cross_checks_batch5.py::test_kmeans_reaches_rs_best_within_ss
 - **Cochran-Mantel-Haenszel Test** (`cmh_test`): tests_auto/test_r_migration.py::test_cmh_r_matches_statsmodels
 - **Cochran–Armitage Trend Test** (`cochran_armitage`): tests_auto/test_cross_checks_common.py::test_cochran_armitage_matches_the_formula
 - **Cochran's C Test (Outlier Variance)** (`cochran_c`): tests_auto/test_diag_norm_migration.py::test_cochran_c_r_matches_python_formula
@@ -89,18 +91,24 @@ A result's tier describes the analysis, not your data: a validated analysis can 
 - **Linear Discriminant Analysis** (`discriminant_analysis`): tests_auto/test_cross_checks_batch3.py::test_lda_matches_mass_lda
 - **Distance Correlation** (`distance_correlation`): tests_auto/test_corr_extra.py::test_distance_correlation_detects_nonlinear; tests_auto/test_r_migration.py::test_distance_r_matches_python
 - **Desirability Optimisation (several responses)** (`doe_desirability`): tests_auto/test_doe_spc_more.py::test_desirability_finds_a_known_optimum
+- **Dose–Response (4PL / 5PL)** (`dose_response`): tests_auto/test_cross_checks_batch5.py::test_four_parameter_logistic_matches_r_nls
 - **Durbin-Watson Test (Autocorrelation)** (`durbin_watson`): tests_auto/test_diag_indep_migration.py::test_durbin_watson_r_matches_statsmodels
 - **Effect Sizes (k Groups)** (`effect_size_generalized_eta`): tests_auto/test_cross_checks_common.py::test_k_group_effect_sizes_match_the_formulas
 - **Effect Sizes (Two Groups)** (`effect_sizes_two_group`): tests_auto/test_effects.py::test_two_group_effect_sizes
+- **Correlation Matrix Heatmap** (`explore_corr_matrix`): tests_auto/test_cross_checks_batch5.py::test_explore_correlation_matrix_matches_pandas
 - **Crosstabulation** (`explore_crosstab`): tests_auto/test_cross_checks_common.py::test_frequencies_and_crosstab_match_pandas
 - **Frequencies** (`explore_frequencies`): tests_auto/test_cross_checks_common.py::test_frequencies_and_crosstab_match_pandas
+- **Missing Values Profile** (`explore_missing`): tests_auto/test_cross_checks_batch5.py::test_explore_missing_profile_counts
+- **Frequencies (Numeric, Binned)** (`explore_numeric_bins`): tests_auto/test_cross_checks_batch5.py::test_explore_binned_frequencies_match_numpy
 - **Descriptives by Group** (`explore_summary_by_group`): tests_auto/test_cross_checks_common.py::test_descriptives_by_group_match_pandas
+- **Factor Analysis (PCA / PAF)** (`factor_analysis`): tests_auto/test_cross_checks_batch5.py::test_principal_axis_factoring_matches_psych
 - **Fagan Nomogram (post-test probability)** (`fagan`): tests_auto/test_cross_checks_batch4.py::test_fagan_nomogram_is_bayes_in_odds_form
 - **Fisher–Freeman–Halton Exact Test (R×C)** (`fisher_freeman_halton`): tests_auto/test_exact.py::test_ffh_enumerates_and_runs
 - **Fligner-Killeen Test (Variance Homogeneity)** (`fligner_killeen`): tests_auto/test_diag_norm_migration.py::test_fligner_killeen_r_matches_scipy
 - **Friedman Test** (`friedman`): tests_auto/test_r_migration.py::test_friedman_r_matches_scipy
 - **Goodness-of-Fit G-Test** (`g_test_gof`): tests_auto/test_r_migration.py::test_g_test_r_matches_formula
 - **Gwet's AC1** (`gwets_ac1`): tests_auto/test_cross_checks_common.py::test_gwet_ac1_matches_the_formula
+- **Hierarchical Clustering** (`hierarchical_clustering`): tests_auto/test_cross_checks_batch5.py::test_ward_clustering_matches_r_hclust
 - **Hosmer-Lemeshow Test** (`hosmer_lemeshow`): tests_auto/test_regression_migration.py::test_hosmer_lemeshow_r_matches_python_formula
 - **Hotelling's T-Squared** (`hotelling_t2`): tests_auto/test_cross_checks_batch3.py::test_hotelling_two_sample_matches_the_formula
 - **Intraclass Correlation Coefficient (ICC)** (`icc`): tests_auto/test_cross_checks_common.py::test_icc_matches_irr
@@ -138,6 +146,7 @@ A result's tier describes the analysis, not your data: a validated analysis can 
 - **Negative Binomial Regression** (`negative_binomial_regression`): tests_auto/test_glm_migration.py::test_negbin_r_matches_statsmodels
 - **Nelson–Aalen Cumulative Hazard** (`nelson_aalen`): tests_auto/test_cross_checks_common.py::test_nelson_aalen_matches_the_hand_cumulative_hazard
 - **Non-Inferiority Test** (`non_inferiority`): tests_auto/test_cross_checks_batch3.py::test_non_inferiority_matches_the_shifted_t_test
+- **Nonlinear Curve Fit** (`nonlinear_curve_fit`): tests_auto/test_cross_checks_batch5.py::test_exponential_decay_matches_r_nls
 - **NRI / IDI (reclassification)** (`nri_idi`): tests_auto/test_cross_checks_batch4.py::test_nri_and_idi_match_the_formulas
 - **One-sample Proportion Test** (`one_sample_proportion`): tests_auto/test_r_migration.py::test_one_prop_r_matches_scipy
 - **One-sample Wilcoxon Signed-Rank Test** (`one_sample_wilcoxon`): tests_auto/test_r_migration.py::test_one_sample_wilcoxon_r_matches_scipy
@@ -160,24 +169,30 @@ A result's tier describes the analysis, not your data: a validated analysis can 
 - **Post-hoc Tests (Between Groups)** (`posthoc`): tests_auto/test_cross_checks_batch3.py::test_between_group_post_hoc_methods_match_r; tests_auto/test_cross_checks_common.py::test_tukey_hsd_matches_r
 - **Post-hoc Tests (Repeated Measures)** (`posthoc_repeated`): tests_auto/test_cross_checks_batch3.py::test_paired_post_hoc_holm_is_the_default_and_matches_scipy; tests_auto/test_cross_checks_batch3.py::test_repeated_measures_post_hoc_methods_match_r
 - **Prediction Interval** (`prediction_interval`): tests_auto/test_cross_checks_common.py::test_prediction_interval_matches_statsmodels
+- **Missing Values Report** (`prep_missing_profile`): tests_auto/test_cross_checks_prep.py::test_drop_missing_indicator_and_profile
 - **Mediation & Moderation (PROCESS models 1, 4, 6, 7, 14)** (`process`): tests_auto/test_process_models.py::test_moderated_mediation_index; tests_auto/test_process_models.py::test_moderation_and_johnson_neyman; tests_auto/test_process_models.py::test_parallel_mediation_total_equals_direct_plus_indirect; +1 more
 - **Q-Values (FDR)** (`q_values`): tests_auto/test_cross_checks_common.py::test_q_values_bh_column_matches_statsmodels
+- **Attribute Agreement Analysis** (`quality_attribute_agreement`): tests_auto/test_cross_checks_batch5.py::test_attribute_agreement_kappas_match_sklearn
 - **c-Chart (Defect Count)** (`quality_c_chart`): tests_auto/test_quality.py::test_c_chart_limits_golden
 - **Process Capability (Cp/Cpk/Pp/Ppk)** (`quality_capability`): tests_auto/test_quality.py::test_capability_golden
 - **CUSUM Control Chart** (`quality_cusum`): tests_auto/test_cross_checks_batch3.py::test_cusum_signals_where_the_tabular_cusum_crosses_h
 - **EWMA Control Chart** (`quality_ewma`): tests_auto/test_cross_checks_batch4.py::test_ewma_chart_matches_the_recursion
 - **Factorial Design Analysis** (`quality_factorial`): tests_auto/test_quality.py::test_factorial_recovers_effects
+- **Gage Linearity & Bias** (`quality_gage_linearity`): tests_auto/test_cross_checks_batch5.py::test_gage_linearity_regresses_bias_on_the_reference
+- **Gage R&R (Crossed ANOVA)** (`quality_gage_rr`): tests_auto/test_cross_checks_batch5.py::test_gage_rr_matches_the_crossed_anova_components
 - **Hotelling T² Control Chart** (`quality_hotelling_t2_chart`): tests_auto/test_cross_checks_batch4.py::test_hotelling_t2_chart_uses_the_phase_one_beta_limit
 - **Individuals & Moving Range (I-MR) Chart** (`quality_imr`): tests_auto/test_quality.py::test_imr_limits_golden
 - **np-Chart (Number Defective)** (`quality_np_chart`): tests_auto/test_cross_checks_batch3.py::test_p_np_and_u_chart_limits_match_the_formulas
 - **p-Chart (Proportion Defective)** (`quality_p_chart`): tests_auto/test_cross_checks_batch3.py::test_p_np_and_u_chart_limits_match_the_formulas
 - **Pareto Chart** (`quality_pareto`): tests_auto/test_cross_checks_batch4.py::test_pareto_table_matches_the_weighted_counts
+- **Response Surface Analysis** (`quality_rsm`): tests_auto/test_cross_checks_batch5.py::test_response_surface_matches_statsmodels
 - **Short-Run Z-MR Chart** (`quality_short_run`): tests_auto/test_cross_checks_batch4.py::test_short_run_chart_targets_and_sigmas
 - **u-Chart (Defects per Unit)** (`quality_u_chart`): tests_auto/test_cross_checks_batch3.py::test_p_np_and_u_chart_limits_match_the_formulas
 - **X̄-R Control Chart** (`quality_xbar_r`): tests_auto/test_quality.py::test_xbar_r_limits_golden
 - **X̄-S Control Chart** (`quality_xbar_s`): tests_auto/test_quality.py::test_xbar_s_limits_golden
 - **Zone Chart** (`quality_zone_chart`): tests_auto/test_cross_checks_batch4.py::test_zone_chart_bands_match_the_individuals_sigma
 - **Quantile Regression** (`quantile_regression`): tests_auto/test_extreg_migration.py::test_quantile_r_matches_statsmodels
+- **Accelerated Failure Time Model** (`r_aft`): tests_auto/test_cross_checks_batch5.py::test_weibull_aft_matches_a_hand_maximum_likelihood
 - **Alexander–Govern Test** (`r_alexander_govern`): tests_auto/test_cross_checks_common.py::test_alexander_govern_matches_scipy
 - **Bangdiwala's B (Agreement Chart)** (`r_bangdiwala_b`): tests_auto/test_cross_checks_batch4.py::test_bangdiwala_b_matches_the_formula
 - **Bayesian t-test** (`r_bayes_ttest`): tests_auto/test_bayes_toggle.py::test_two_group_t_test_toggle_equals_the_bayesian_t_test
@@ -186,6 +201,7 @@ A result's tier describes the analysis, not your data: a validated analysis can 
 - **Brown–Forsythe (ANOVA) Test** (`r_brown_forsythe_anova`): tests_auto/test_cross_checks_common.py::test_brown_forsythe_anova_matches_the_formula
 - **Buishand Range Homogeneity Test** (`r_buishand`): tests_auto/test_cross_checks_batch4.py::test_buishand_and_snht_statistics_match_the_formulas
 - **Baumgartner–Weiss–Schindler Test** (`r_bws_test`): tests_auto/test_cross_checks_batch3.py::test_bws_statistic_matches_scipy
+- **Cause-Specific Hazard Model** (`r_cause_specific`): tests_auto/test_cross_checks_batch5.py::test_cause_specific_cox_matches_statsmodels
 - **Complex Samples (Survey Design: Means, Proportions, Crosstabs, Regression)** (`r_complex_samples`): tests_auto/test_complex_samples.py::test_design_based_regression_matches_the_cluster_sandwich; tests_auto/test_complex_samples.py::test_finite_population_correction_without_clusters; tests_auto/test_complex_samples.py::test_weighted_mean_and_total_with_linearised_ses
 - **Conover Squared-Ranks Test (Scale)** (`r_conover_squared_ranks`): tests_auto/test_cross_checks_batch4.py::test_conover_squared_ranks_matches_the_formula
 - **Continuous Outcome by Group** (`r_continuous_table`): tests_auto/test_cross_checks_batch4.py::test_continuous_table_matches_welch
@@ -193,9 +209,12 @@ A result's tier describes the analysis, not your data: a validated analysis can 
 - **Cox–Stuart Trend Test** (`r_cox_stuart`): tests_auto/test_cross_checks_batch3.py::test_cox_stuart_matches_the_sign_test
 - **Cross-tabulation Table** (`r_cross_table`): tests_auto/test_cross_checks_batch3.py::test_cross_table_uses_fisher_when_expected_counts_are_small
 - **Two-Sample Cramér–von Mises Test** (`r_cvm_two_sample`): tests_auto/test_cross_checks_batch4.py::test_cramer_von_mises_two_sample_matches_scipy
+- **Difference-in-Differences** (`r_did`): tests_auto/test_cross_checks_batch5.py::test_did_matches_ols_with_hc2
 - **Durbin Test (Balanced Incomplete Blocks)** (`r_durbin`): tests_auto/test_cross_checks_batch4.py::test_complete_block_rank_tests_reduce_to_friedman
+- **Exploratory Factor Analysis** (`r_efa`): tests_auto/test_cross_checks_batch5.py::test_ml_efa_matches_factanal
 - **Exact Test for Contingency Tables** (`r_exact_rxc`): tests_auto/test_cross_checks_batch4.py::test_exact_rxc_matches_full_enumeration
 - **Exact Wilcoxon–Mann–Whitney Test** (`r_exact_wilcoxon`): tests_auto/test_cross_checks_batch3.py::test_exact_wilcoxon_matches_scipy_exact
+- **Fine-Gray Competing-Risks Regression** (`r_finegray`): tests_auto/test_cross_checks_batch5.py::test_fine_gray_matches_cmprsk
 - **Fligner–Policello Test** (`r_fligner_policello`): tests_auto/test_cross_checks_batch4.py::test_fligner_policello_matches_the_placement_formula
 - **Generalized Estimating Equations** (`r_gee`): tests_auto/test_mixed_legacy.py::test_gee_does_not_depend_on_row_order
 - **Generalized Estimating Equations (Population-Averaged GEE)** (`r_gee_model`): tests_auto/test_gee_model.py::test_exchangeable_matches_statsmodels; tests_auto/test_gee_model.py::test_independence_matches_statsmodels; tests_auto/test_gee_model.py::test_row_order_does_not_matter; +2 more
@@ -207,12 +226,16 @@ A result's tier describes the analysis, not your data: a validated analysis can 
 - **Kendall's τ-c (Stuart's τ-c)** (`r_kendall_tau_c`): tests_auto/test_cross_checks_common.py::test_kendall_tau_c_matches_pair_counts
 - **Lehmacher Test (Marginal Homogeneity)** (`r_lehmacher`): tests_auto/test_cross_checks_batch4.py::test_bhapkar_and_lehmacher_match_the_formulas
 - **Linear Mixed Model** (`r_linear_mixed`): tests_auto/test_mixed_legacy.py::test_asymptotic_is_a_z_test_with_a_normal_interval; tests_auto/test_mixed_legacy.py::test_coefficients_match_the_mixed_model_dialog; tests_auto/test_mixed_legacy.py::test_kenward_roger_changes_the_df_and_the_inference; +5 more
+- **MANCOVA — Multivariate Analysis of Covariance** (`r_mancova`): tests_auto/test_cross_checks_batch5.py::test_mancova_pillai_matches_statsmodels
+- **Cox Martingale Residuals** (`r_martingale_residuals`): tests_auto/test_cross_checks_batch5.py::test_martingale_residuals_match_the_breslow_formula
 - **Missing-Data Patterns** (`r_missing_patterns`): tests_auto/test_cross_checks_batch4.py::test_missing_patterns_count_missing_values
 - **Simple Slopes** (`r_mixed_slopes`): tests_auto/test_mixed_legacy.py::test_simple_slopes_match_the_interaction_model
 - **One-Sample Hotelling's T²** (`r_one_sample_hotelling`): tests_auto/test_cross_checks_batch3.py::test_one_sample_hotelling_matches_the_formula
+- **Partial AUC (FPR range)** (`r_partial_auc`): tests_auto/test_cross_checks_batch5.py::test_partial_auc_matches_the_trapezoid_and_mcclish_correction
 - **Pitman–Morgan Test for Paired Variances** (`r_pitman_morgan`): tests_auto/test_cross_checks_batch4.py::test_pitman_morgan_matches_the_formula
 - **Polychoric Correlation** (`r_polychoric`): tests_auto/test_cross_checks_batch3.py::test_polychoric_matches_polycor
 - **Polyserial Correlation** (`r_polyserial`): tests_auto/test_cross_checks_batch4.py::test_polyserial_matches_polycor
+- **Propensity-Score Weighting** (`r_ps_weight`): tests_auto/test_cross_checks_batch5.py::test_ipw_ate_matches_the_hajek_estimator
 - **Quade Test (Blocked)** (`r_quade`): tests_auto/test_cross_checks_batch4.py::test_quade_matches_the_formula
 - **Rayleigh Test of Circular Uniformity** (`r_rayleigh_test`): tests_auto/test_cross_checks_batch3.py::test_rayleigh_test_matches_the_formula
 - **Regression Table** (`r_regression_table`): tests_auto/test_cross_checks_batch3.py::test_regression_table_matches_r_glm
@@ -225,12 +248,14 @@ A result's tier describes the analysis, not your data: a validated analysis can 
 - **Standard Normal Homogeneity Test (SNHT)** (`r_snht`): tests_auto/test_cross_checks_batch4.py::test_buishand_and_snht_statistics_match_the_formulas
 - **Somers' D** (`r_somers_d`): tests_auto/test_cross_checks_common.py::test_somers_d_matches_pair_counts
 - **Table 1 — Baseline Characteristics** (`r_summary_table`): tests_auto/test_cross_checks_batch3.py::test_summary_table_matches_the_underlying_tests
+- **Kaplan-Meier Curves (R)** (`r_survival_curves`): tests_auto/test_cross_checks_batch5.py::test_survival_curves_match_km_and_the_risk_set
 - **Survival Summary Table** (`r_survival_table`): tests_auto/test_cross_checks_batch3.py::test_survival_table_matches_r_survfit
 - **Breslow–Day Test with Tarone Correction** (`r_tarone_breslow_day`): tests_auto/test_cross_checks_batch3.py::test_breslow_day_woolf_and_tarone_match_r
 - **Tetrachoric Correlation** (`r_tetrachoric`): tests_auto/test_cross_checks_batch3.py::test_tetrachoric_matches_the_two_step_estimate
 - **Theil-Sen Slope Estimate** (`r_theil_sen`): tests_auto/test_cross_checks_batch3.py::test_theil_sen_and_mann_kendall_match_the_formulas
 - **TOST — One-Sample Equivalence** (`r_tost_one`): tests_auto/test_cross_checks_batch3.py::test_one_sample_tost_matches_the_t_formulas
 - **TOST — Paired Equivalence** (`r_tost_paired`): tests_auto/test_cross_checks_common.py::test_paired_tost_matches_two_one_sided_tests
+- **TOST — Equivalence of Two Proportions** (`r_tost_prop`): tests_auto/test_cross_checks_batch5.py::test_tost_for_two_proportions_matches_the_wald_formulas
 - **Van der Waerden Normal-Scores Test** (`r_van_der_waerden`): tests_auto/test_cross_checks_common.py::test_van_der_waerden_matches_the_formula
 - **Watson's U² Test of Circular Uniformity** (`r_watson_u2`): tests_auto/test_cross_checks_batch4.py::test_watson_u2_matches_the_formula
 - **Woolf Test (Homogeneity of Odds Ratios)** (`r_woolf`): tests_auto/test_cross_checks_batch3.py::test_breslow_day_woolf_and_tarone_match_r
@@ -273,6 +298,7 @@ A result's tier describes the analysis, not your data: a validated analysis can 
 - **Proportion Tables** (`tab_proportion`): tests_auto/test_cross_checks_batch3.py::test_tabulation_frequency_and_proportion_tables_count_categories
 - **Regression Coefficients** (`tab_regression_coefficients`): tests_auto/test_cross_checks_batch3.py::test_tabulation_anova_and_regression_match_scipy_and_statsmodels
 - **Relative Frequency Tables** (`tab_relative_frequency`): tests_auto/test_cross_checks_batch4.py::test_tabulation_relative_and_cumulative_frequencies
+- **Taguchi Analysis (S/N Ratios)** (`taguchi_analysis`): tests_auto/test_cross_checks_batch5.py::test_taguchi_signal_to_noise_ratios
 - **Tobit Regression (Censored)** (`tobit_regression`): tests_auto/test_extreg_migration.py::test_tobit_r_matches_python
 - **Tolerance (Multicollinearity)** (`tolerance`): tests_auto/test_diag_indep_migration.py::test_tolerance_r_matches_inverse_vif
 - **Equivalence Test (TOST)** (`tost_equivalence`): tests_auto/test_cross_checks_common.py::test_tost_matches_the_two_one_sided_tests
@@ -290,30 +316,15 @@ A result's tier describes the analysis, not your data: a validated analysis can 
 
 ## Experimental
 
-- **Bootstrap Confidence Intervals** (`bootstrap_ci`)
-- **Cluster Analysis (K-Means)** (`cluster_analysis`)
-- **Dose–Response (4PL / 5PL)** (`dose_response`)
 - **Boxplot** (`explore_boxplot`)
-- **Correlation Matrix Heatmap** (`explore_corr_matrix`)
 - **Histogram (+ Normal Curve)** (`explore_histogram`)
-- **Missing Values Profile** (`explore_missing`)
-- **Frequencies (Numeric, Binned)** (`explore_numeric_bins`)
 - **Q-Q Plot (Normal)** (`explore_qq`)
 - **Scatter / Scatter Matrix** (`explore_scatter`)
 - **Data Dictionary / Variable Summary** (`explore_variable_overview`)
 - **Violin Plot** (`explore_violin`)
 - **Exponential Smoothing (Holt–Winters)** (`exponential_smoothing`)
-- **Factor Analysis (PCA / PAF)** (`factor_analysis`)
-- **Hierarchical Clustering** (`hierarchical_clustering`)
-- **Nonlinear Curve Fit** (`nonlinear_curve_fit`)
-- **Missing Values Report** (`prep_missing_profile`)
-- **Attribute Agreement Analysis** (`quality_attribute_agreement`)
-- **Gage Linearity & Bias** (`quality_gage_linearity`)
-- **Gage R&R (Crossed ANOVA)** (`quality_gage_rr`)
 - **Multivariate EWMA (MEWMA) Chart** (`quality_mewma`)
 - **Pre-Control Chart** (`quality_precontrol`)
-- **Response Surface Analysis** (`quality_rsm`)
-- **Accelerated Failure Time Model** (`r_aft`)
 - **Doubly-Robust AIPW** (`r_aipw`)
 - **Bayesian ANOVA** (`r_bayes_anova`)
 - **Bayesian Contingency Table** (`r_bayes_contingency`)
@@ -325,23 +336,17 @@ A result's tier describes the analysis, not your data: a validated analysis can 
 - **Bayesian Linear Regression** (`r_bayes_regression`)
 - **Bayesian All-Subsets Regression** (`r_bayes_regression_subsets`)
 - **Directional Bayesian t-test** (`r_bayes_ttest_directional`)
-- **Cause-Specific Hazard Model** (`r_cause_specific`)
 - **Confirmatory Factor Analysis** (`r_cfa`)
 - **Cox PH Assumptions (Schoenfeld)** (`r_cox_assumptions`)
 - **Cox Model with Time-Varying Covariates** (`r_cox_time_varying`)
 - **Causal DAG (adjustment sets)** (`r_dag`)
 - **Decision Curve Analysis** (`r_decision_curve`)
-- **Difference-in-Differences** (`r_did`)
 - **Differential Item Functioning** (`r_dif`)
-- **Exploratory Factor Analysis** (`r_efa`)
 - **Estimated Marginal Means** (`r_emmeans_compare`)
 - **Epps–Singleton Test** (`r_epps_singleton`)
-- **Fine-Gray Competing-Risks Regression** (`r_finegray`)
 - **Generalized Linear Mixed Model** (`r_glmm`)
 - **Latent Growth Curve** (`r_growth`)
 - **Item Response Theory** (`r_irt`)
-- **MANCOVA — Multivariate Analysis of Covariance** (`r_mancova`)
-- **Cox Martingale Residuals** (`r_martingale_residuals`)
 - **Causal Mediation** (`r_mediation`)
 - **Mixed-Model Diagnostics** (`r_mixed_diagnostics`)
 - **Cluster Influence** (`r_mixed_influence`)
@@ -349,19 +354,14 @@ A result's tier describes the analysis, not your data: a validated analysis can 
 - **Moses Test of Extreme Reactions** (`r_moses_test`)
 - **Multiple Imputation (pooled)** (`r_multiple_imputation`)
 - **Ordinal Mixed Model** (`r_ordinal_mixed`)
-- **Partial AUC (FPR range)** (`r_partial_auc`)
 - **Penalized Cox (Elastic Net)** (`r_penalized_cox`)
 - **Phillips-Perron Unit-Root Test** (`r_phillips_perron`)
 - **Calibration Curve** (`r_prediction_calibration`)
 - **Prediction Model Validation** (`r_prediction_validate`)
 - **Propensity-Score Matching** (`r_ps_match`)
-- **Propensity-Score Weighting** (`r_ps_weight`)
 - **Repeated-Measures MANOVA** (`r_rm_manova`)
 - **Structural Equation Model** (`r_sem`)
-- **Kaplan-Meier Curves (R)** (`r_survival_curves`)
 - **Time-Dependent ROC / AUC** (`r_tdroc`)
-- **TOST — Equivalence of Two Proportions** (`r_tost_prop`)
 - **Univariate Regression (screening)** (`r_univariate_regression`)
 - **Zhang Omnibus Two-Sample Tests** (`r_zhang_two_sample`)
-- **Taguchi Analysis (S/N Ratios)** (`taguchi_analysis`)
 - **Data Transformation Explorer** (`transformation_explorer`)

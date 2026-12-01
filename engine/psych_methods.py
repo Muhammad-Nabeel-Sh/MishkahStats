@@ -110,6 +110,34 @@ def assemble(action: str, r: dict[str, Any], params: dict[str, Any]) -> dict[str
 
     if action == "efa":
         if r.get("loadings"):
+            facs = [str(f) for f in (r.get("factors") or [])]
+            h2 = r.get("communality") or []
+            h2 = h2 if isinstance(h2, list) else [h2]
+            rows = []
+            for i, it in enumerate(r["loadings"]):
+                vals = [_fx(it.get(f), 3) for f in facs]
+                c = h2[i] if i < len(h2) else None
+                rows.append([str(it.get("item"))] + vals + [_fx(c, 3), _fx(1 - c, 3) if c is not None else "—"])
+            blocks.append(table("Factor loadings", [{"name": "Item", "type": "str"}]
+                                + [{"name": f, "type": "float", "format": ".3f"} for f in facs]
+                                + [{"name": "h² (communality)", "type": "float", "format": ".3f"},
+                                   {"name": "u² (uniqueness)", "type": "float", "format": ".3f"}], rows,
+                                footnote=f"{r.get('fm')} extraction, {r.get('rotation')} rotation · n = {r.get('n')}."))
+            var = r.get("variance") or []
+            ss = r.get("ss_loadings") or []
+            if var:
+                var = var if isinstance(var, list) else [var]
+                ss = ss if isinstance(ss, list) else [ss]
+                cum = 0.0
+                vrows = []
+                for i, f in enumerate(facs):
+                    v = var[i] if i < len(var) else None
+                    cum += v or 0.0
+                    vrows.append([f, _fx(ss[i] if i < len(ss) else None, 3), _fx(v, 3), _fx(cum, 3)])
+                blocks.append(table("Variance explained", [
+                    {"name": "Factor", "type": "str"}, {"name": "SS loadings", "type": "float", "format": ".3f"},
+                    {"name": "Proportion", "type": "float", "format": ".3f"},
+                    {"name": "Cumulative", "type": "float", "format": ".3f"}], vrows))
             blocks.append(figure("Factor loadings", _loadings_heatmap(r, "Factor loadings")))
         if r.get("kmo") is not None:
             blocks.append(info(f"KMO = {_fx(r.get('kmo'), 3)}"

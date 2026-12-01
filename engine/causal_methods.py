@@ -35,6 +35,7 @@ CITATIONS = {
 
 def _coef_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [{"term": r.get("term"), "estimate": r.get("estimate"), "se": r.get("se"),
+             "z": r.get("t", r.get("z")),
              "p": r.get("p"), "ci_low": r.get("ci_low"), "ci_high": r.get("ci_high")}
             for r in rows]
 
@@ -90,7 +91,7 @@ def assemble(action: str, r: dict[str, Any], params: dict[str, Any]) -> dict[str
         coefs = _coef_rows(r.get("coefficients", []))
         if coefs:
             blocks.append(figure("Treatment effect", _coef_figure(coefs, "Treatment effect")))
-            blocks.append(_coef_table(coefs, "Treatment effect"))
+            blocks.append(_coef_table(coefs, "Treatment effect", stat="t"))
         if action == "ps_match":
             blocks.append(info(f"{r.get('method')} matching · estimand {r.get('estimand')} · "
                                f"{r.get('n_matched')} of {r.get('n_total')} units matched."))
@@ -132,9 +133,10 @@ def assemble(action: str, r: dict[str, Any], params: dict[str, Any]) -> dict[str
     elif action == "did":
         coefs = _coef_rows(r.get("coefficients", []))
         if coefs:
-            blocks.append(_coef_table(coefs, "DiD regression"))
+            blocks.append(_coef_table(coefs, "DiD regression", stat="t"))
+        dp = _fp(r.get("did_p"))
         blocks.append(info(f"Difference-in-differences estimate = {_fx(r.get('did_estimate'), 4)} "
-                           f"({r.get('did_term')}), {_fp(r.get('did_p'))}."))
+                           f"({r.get('did_term')}), {dp if str(dp).startswith('p') else 'p = ' + str(dp)}."))
         citations = [CITATIONS["estimatr"]]
 
     elif action == "dag":

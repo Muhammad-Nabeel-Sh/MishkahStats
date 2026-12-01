@@ -193,7 +193,8 @@ def test_rsm_stationary_point():
     text = " ".join(b.get("content", "") for b in res["blocks"]
                     if b.get("type") == "info")
     assert "Stationary point" in text
-    assert "0.78" in text and "0.75" in text
+    # Gradient zero of the fitted quadratic: [[-4, 1.5], [1.5, -4]] x = [-2, -3].
+    assert "A = 0.909" in text and "B = 1.091" in text
 
 
 

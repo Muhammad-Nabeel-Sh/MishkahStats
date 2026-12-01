@@ -1408,7 +1408,7 @@ class DatasetManager:
                     params.append(lab[-1])
                     self._rebuild(
                         dataset_id,
-                        f'SELECT *, CASE {case_sql} END AS "{new_column}" FROM {{src}}',
+                        f'SELECT *, CASE WHEN "{column}" IS NULL THEN NULL {case_sql} END AS "{new_column}" FROM {{src}}',
                         params,
                     )
                 elif strategy in ("equal_width", "equal_count"):
@@ -1435,17 +1435,19 @@ class DatasetManager:
                         params.append(lab[-1])
                         self._rebuild(
                             dataset_id,
-                            f'SELECT *, CASE {case_sql} END AS "{new_column}" FROM {{src}}',
+                            f'SELECT *, CASE WHEN "{column}" IS NULL THEN NULL {case_sql} END AS "{new_column}" FROM {{src}}',
                             params,
                         )
                     else:  # equal_count
-                        bucket = f'NTILE({n_bins}) OVER (ORDER BY "{column}")'
+                        # Missing values form their own partition and are blanked below,
+                        # so the n groups are counted over the observed values only.
+                        bucket = (f'CASE WHEN "{column}" IS NULL THEN NULL ELSE NTILE({n_bins}) OVER '
+                                  f'(PARTITION BY "{column}" IS NULL ORDER BY "{column}") END')
                         cases = []
                         for i, l in enumerate(lab, start=1):
                             cases.append(f"WHEN {i} THEN ?")
                             params.append(l)
-                        case_sql = " ".join(cases) + " ELSE ?"
-                        params.append(lab[-1])
+                        case_sql = " ".join(cases) + " ELSE NULL"
                         self._rebuild(
                             dataset_id,
                             f'SELECT *, CASE {bucket} {case_sql} END AS "{new_column}" FROM {{src}}',
@@ -1561,16 +1563,26 @@ class DatasetManager:
                 ties = op.get("ties") or "mean"
                 direction = op.get("direction") or "asc"
                 order = "ASC" if direction == "asc" else "DESC"
+                nn = f'"{column}" IS NULL'
                 if ties == "mean":
+                    # Mean of the positions a tied group occupies; missing values last, unranked.
                     sql = (
-                        f'SELECT * EXCLUDE (__rn), AVG(__rn) OVER (PARTITION BY "{column}") '
+                        f'SELECT * EXCLUDE (__rn), CASE WHEN {nn} THEN NULL ELSE '
+                        f'AVG(__rn) OVER (PARTITION BY "{column}") END '
                         f'AS "{new_column}" FROM (SELECT *, ROW_NUMBER() OVER '
-                        f'(ORDER BY "{column}" {order}) AS __rn FROM {{src}}) sub'
+                        f'(ORDER BY "{column}" {order} NULLS LAST) AS __rn FROM {{src}}) sub'
                     )
-                elif ties in ("low", "high"):
-                    rnk_order = order if ties == "low" else ("DESC" if order == "ASC" else "ASC")
+                elif ties == "low":
                     sql = (
-                        f'SELECT *, RANK() OVER (ORDER BY "{column}" {rnk_order}) '
+                        f'SELECT *, CASE WHEN {nn} THEN NULL ELSE '
+                        f'RANK() OVER (ORDER BY "{column}" {order} NULLS LAST) END '
+                        f'AS "{new_column}" FROM {{src}}'
+                    )
+                elif ties == "high":
+                    # Highest position of the tied group = values ranked at or before it.
+                    sql = (
+                        f'SELECT *, CASE WHEN {nn} THEN NULL ELSE '
+                        f'COUNT("{column}") OVER (ORDER BY "{column}" {order} NULLS LAST) END '
                         f'AS "{new_column}" FROM {{src}}'
                     )
                 else:
@@ -1609,7 +1621,7 @@ class DatasetManager:
                         tgt = f"{prefix}_{base}_{i}"
                         i += 1
                     seen.add(tgt)
-                    exprs.append(f'CASE WHEN "{column}" = ? THEN 1 ELSE 0 END AS "{tgt}"')
+                    exprs.append(f'CASE WHEN "{column}" IS NULL THEN NULL WHEN "{column}" = ? THEN 1 ELSE 0 END AS "{tgt}"')
                     params.append(v)
                 cols_sql = ", ".join(f'"{c}"' for c in self._columns(dataset_id))
                 self._rebuild(

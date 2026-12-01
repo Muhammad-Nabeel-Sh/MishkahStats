@@ -810,10 +810,10 @@ def _unsafe(term, safe):
     return term
 
 
-def _anova_table(anova, title="ANOVA"):
+def _anova_table(anova, title="ANOVA", safe=None):
     rows = []
     for term, row in anova.iterrows():
-        rows.append([str(term), f"{row['sum_sq']:.4f}", f"{row['df']:.0f}",
+        rows.append([_unsafe(str(term), safe) if safe else str(term), f"{row['sum_sq']:.4f}", f"{row['df']:.0f}",
                      f"{row['F']:.4f}" if np.isfinite(row.get("F", np.nan)) else "—",
                      format_p_value(row["PR(>F)"]) if np.isfinite(row.get("PR(>F)", np.nan)) else "—"])
     return table(title, [
@@ -862,7 +862,7 @@ def quality_factorial(df, dataset_id, response, factors, order="two_way",
         ], rows, footnote="Effect = 2 × coefficient for coded (−1 / +1) factors."),
         figure("Effects", effects_figure(list(clean.keys()),
                                          list(clean.values()), title="Effect sizes")),
-        _anova_table(anova, "Factorial ANOVA"),
+        _anova_table(anova, "Factorial ANOVA", safe),
     ]
     r2 = float(model.rsquared)
     adj = float(model.rsquared_adj)
@@ -904,7 +904,7 @@ def quality_rsm(df, dataset_id, response, factors, alpha=0.05, **_):
     coef = model.params
     rows = [[_unsafe(t, safe), num(coef[t], ".4f")] for t in coef.index]
     blocks = [
-        _anova_table(anova, "Response surface ANOVA"),
+        _anova_table(anova, "Response surface ANOVA", safe),
         table("Model coefficients", [
             {"name": "Term", "type": "str"}, {"name": "Estimate", "type": "str"},
         ], rows),
@@ -918,7 +918,10 @@ def quality_rsm(df, dataset_id, response, factors, alpha=0.05, **_):
     for i in range(k):
         for j in range(k):
             if i != j:
-                B[i, j] = coef.get(f"{safe[factors[i]]}:{safe[factors[j]]}", 0.0) / 2
+                # The model stores each interaction once (f0:f1), so look up both orders;
+                # B must be symmetric.
+                a_, b_ = safe[factors[min(i, j)]], safe[factors[max(i, j)]]
+                B[i, j] = coef.get(f"{a_}:{b_}", coef.get(f"{b_}:{a_}", 0.0)) / 2
     try:
         x_star = np.linalg.solve(2 * B, -b)
         pred = float(model.predict(pd.DataFrame(

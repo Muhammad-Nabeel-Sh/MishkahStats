@@ -633,6 +633,34 @@ def pca_analysis(df, dataset_id=None, variables=None, n_components=5, **_):
 # CLUSTER ANALYSIS (K-Means)
 # =========================
 
+def _hartigan_refine(X, labels, k, max_pass=100):
+    """Hartigan's single-point transfers after Lloyd's k-means (as R's default
+    Hartigan–Wong): move a point to another cluster whenever that lowers the total
+    within-cluster sum of squares, n_j/(n_j+1)·d_j² < n_i/(n_i−1)·d_i²."""
+    labels = np.asarray(labels).copy()
+    n_ = np.bincount(labels, minlength=k).astype(float)
+    c = np.array([X[labels == j].mean(axis=0) for j in range(k)])
+    for _ in range(max_pass):
+        moved = False
+        for i in range(len(X)):
+            a = labels[i]
+            if n_[a] <= 1:
+                continue
+            d2 = ((c - X[i]) ** 2).sum(axis=1)
+            cost = np.where(np.arange(k) == a, np.inf, n_ / (n_ + 1) * d2)
+            b = int(np.argmin(cost))
+            if cost[b] < n_[a] / (n_[a] - 1) * d2[a] - 1e-12:
+                c[a] = (c[a] * n_[a] - X[i]) / (n_[a] - 1)
+                c[b] = (c[b] * n_[b] + X[i]) / (n_[b] + 1)
+                n_[a] -= 1
+                n_[b] += 1
+                labels[i] = b
+                moved = True
+        if not moved:
+            break
+    return labels
+
+
 def cluster_analysis(df, dataset_id=None, variables=None, k=3, **_):
     from sklearn.cluster import KMeans
     from sklearn.preprocessing import StandardScaler
@@ -655,10 +683,11 @@ def cluster_analysis(df, dataset_id=None, variables=None, k=3, **_):
     scaler = StandardScaler()
     X_std = scaler.fit_transform(X)
 
-    km = KMeans(n_clusters=k, n_init=10, random_state=42)
-    labels = km.fit_predict(X_std)
-    centers = km.cluster_centers_
-    inertia = km.inertia_
+    # Many starts: k-means converges to local optima, and 10 starts often miss the best one.
+    km = KMeans(n_clusters=k, n_init=100, random_state=42)
+    labels = _hartigan_refine(X_std, km.fit_predict(X_std), k)
+    centers = np.array([X_std[labels == i].mean(axis=0) for i in range(k)])
+    inertia = float(sum(np.sum((X_std[labels == i] - centers[i]) ** 2) for i in range(k)))
 
     sizes = [int(np.sum(labels == i)) for i in range(k)]
     within_ss = []

@@ -195,6 +195,13 @@ def dose_response(df, dataset_id, x_col, y_col, model: str = "4pl",
     params = ["Bottom", "Top", "EC50", "Hill"] + (["Asymmetry"] if five else [])
     p0 = [y.min(), y.max(), float(np.median(x)), 1.0] + ([1.0] if five else [])
     popt, se, r2, rmse, dof, resid, aicc = _fit(fn, x, y, p0, len(params))
+    popt, se = np.array(popt, dtype=float), np.array(se, dtype=float)
+    if not five and popt[0] > popt[1]:
+        # A falling curve: the same 4PL with Bottom and Top swapped and the Hill slope
+        # negated, so Bottom is always the lower asymptote and Hill < 0 means falling.
+        popt[[0, 1]] = popt[[1, 0]]
+        se[[0, 1]] = se[[1, 0]]
+        popt[3] = -popt[3]
     tcrit = sps.t.ppf(1 - alpha / 2, dof)
     rows = [[p, float(popt[i]), float(se[i]), float(popt[i] - tcrit * se[i]),
              float(popt[i] + tcrit * se[i])] for i, p in enumerate(params)]
