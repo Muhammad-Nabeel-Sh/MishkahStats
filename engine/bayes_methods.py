@@ -149,10 +149,12 @@ def assemble(action: str, r: dict[str, Any], params: dict[str, Any]) -> dict:
         "Unlike a p-value, a BF can support H₀."
     )
     if action == "bayes_ttest_directional":
+        if r.get("bf_vs_complement") is not None:
+            bf_rows.insert(2, ["BF (interval vs its complement)", _fmt(r["bf_vs_complement"])])
         footnote = (
-            "This is an **interval-null** (one-sided) BF: the alternative is the "
-            "effect lying inside the stated interval, and BF₁₀ compares it with its "
-            "complement (not with a point null)."
+            "One-sided BF: BF₁₀ compares the effect lying in the stated interval with no "
+            "effect (δ = 0), as JASP's BF₊₀. The second row compares the interval with "
+            "its complement (e.g. δ > 0 against δ < 0)."
         )
 
     blocks = [table("Bayes factor", [

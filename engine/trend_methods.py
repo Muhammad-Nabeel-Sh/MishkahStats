@@ -168,7 +168,7 @@ def _phillips_perron(action: str, r: dict, params: dict) -> dict:
     ttype = str(r.get("type", "Z(alpha)"))
     bound = r.get("p_bound") or ""
     p_txt = ("p ≤ 0.01 (beyond the table)" if bound == "below" else
-             "p ≥ 0.10 (beyond the table)" if bound == "above" else format_p_value(p))
+             "p ≥ 0.99 (beyond the table)" if bound == "above" else format_p_value(p))
     rows = [
         ["Statistic type", ttype],
         ["PP statistic", _fmt(r.get("statistic"))],
@@ -183,7 +183,7 @@ def _phillips_perron(action: str, r: dict, params: dict) -> dict:
             rows,
             footnote="The null hypothesis is that the series contains a unit root "
                      "(is non-stationary). p is interpolated in the Dickey–Fuller table "
-                     "(Banerjee et al. 1993), which spans 0.01 to 0.10.",
+                     "(Banerjee et al. 1993), which spans 0.01 to 0.99 (coarsely between 0.10 and 0.90).",
         ),
     ]
     verdict = (

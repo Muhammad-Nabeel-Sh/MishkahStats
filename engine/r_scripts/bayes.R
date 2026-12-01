@@ -200,6 +200,9 @@
       test <- "one-sample (directional)"
     }
     res <- .bf_result(bf, it, index = 1)
+    # bf[1]: delta in the interval vs delta = 0; bf[2]: the complement vs delta = 0.
+    exb <- as.numeric(BayesFactor::extractBF(bf)$bf)
+    res$bf_vs_complement <- if (length(exb) >= 2 && exb[2] > 0) exb[1] / exb[2] else NA_real_
     c(list(test = test, n = length(x),
            method = "BayesFactor::ttestBF (interval null)",
            null_interval = ni, direction = paste(ni, collapse = ".."),

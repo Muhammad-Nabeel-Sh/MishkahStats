@@ -449,7 +449,10 @@ mixed_mmrm <- function(params) {
   rows <- lapply(seq_len(nrow(co)), function(i) list(
     term = rownames(co)[i], estimate = as.numeric(co[i, "Estimate"]),
     se = as.numeric(co[i, "Std. Error"]), statistic = as.numeric(co[i, "t value"]),
-    p = as.numeric(co[i, ncol(co)]), df = .safe(co[i, "df"])
+    p = as.numeric(co[i, ncol(co)]), df = .safe(co[i, "df"]),
+    # 95% CI with the Satterthwaite df mmrm uses for the test.
+    ci_low = as.numeric(co[i, "Estimate"] - stats::qt(0.975, co[i, "df"]) * co[i, "Std. Error"]),
+    ci_high = as.numeric(co[i, "Estimate"] + stats::qt(0.975, co[i, "df"]) * co[i, "Std. Error"])
   ))
   list(coefficients = rows, cov_struct = cs, n = nrow(df),
        subjects = length(unique(df[[subject]])))
@@ -544,8 +547,10 @@ mixed_emmeans <- function(params) {
     emmeans::emmeans(fit, specs = spec)
   }
   emm_df <- as.data.frame(emm)
+  # The factor columns are the ones before `emmean` (then SE, df and the CI).
+  fcols <- seq_len(match("emmean", names(emm_df)) - 1L)
   emm_rows <- lapply(seq_len(nrow(emm_df)), function(i) list(
-    level = paste(as.character(emm_df[i, seq_len(ncol(emm_df) - 2)]), collapse = " "),
+    level = paste(vapply(fcols, function(j) as.character(emm_df[[j]][i]), ""), collapse = " "),
     estimate = .safe(emm_df$emmean[i]), se = .safe(emm_df$SE[i]),
     ci_low = .safe(emm_df$lower.CL[i]), ci_high = .safe(emm_df$upper.CL[i])
   ))

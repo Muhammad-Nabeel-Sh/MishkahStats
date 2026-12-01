@@ -191,16 +191,45 @@ pandas) checked the data-preparation steps and the remaining tractable analyses:
 The data-preparation steps have no tier of their own (the tiers cover analyses), but
 all 28 are now compared with pandas, missing values included.
 
+A sixth batch (`test_cross_checks_batch6.py`) reached the specialised analyses:
+- **References used:**
+  - Bayes factors by numerical integration of the published likelihoods and priors
+    (JZS t, Zellner–Siow regression, Jeffreys' exact correlation, logistic-prior
+    binomial, Gunel–Dickey contingency).
+  - CFA and growth models by direct maximum likelihood.
+  - MMRM against `nlme::gls`, mixed models against statsmodels.
+  - Causal, clinical-prediction and DIF results by their formulas.
+- **Wrong labels or statistics:**
+  - The "Zhang" tests were ECDF distances, not Zhang's likelihood-ratio statistics; they
+    are renamed.
+  - The Epps–Singleton statistic is now the published one (it matches scipy).
+  - The directional Bayes t-test said its BF compared the interval with its complement;
+    it compares it with δ = 0. Both are now shown.
+  - The QQ plot used non-standard plotting positions.
+  - The Phillips–Perron table bound was 0.99, not 0.10.
+- **Broken output:**
+  - The decision curve drew one merged curve because its text columns became NA. It
+    now also has a net-benefit table, and calibration has a table.
+  - DAG adjustment sets printed "1" for { Z } and listed blocked paths as open.
+  - Marginal-means labels were numbers.
+  - Mixed-model, MMRM and imputation tables had empty test-statistic and CI columns.
+  - Mediation printed p = 0 for p < 2/B.
+
+15 analyses remain experimental. They are mostly simulation-based or have no
+independent reference beyond the R package itself: anovaBF and generalTestBF, Bayesian
+mixed models, GLMM and ordinal mixed models (Laplace), IRT, time-dependent ROC,
+penalized Cox, cox.zph, bootstrap calibration, matching, multiple imputation, and two
+plot-only views.
+
 OQ reruns all of it on the installed software.
 
 Every analysis now carries a **validation tier**, derived from this evidence
 (`engine/validation_tiers.py`, [VALIDATION_TIERS.md](VALIDATION_TIERS.md)) and shown in
 its dialog, on each result and in the Test Catalog: 33 validated (published
-values), 265 cross-checked (compared with another calculation in the
-tests) and 49 experimental. A test keeps the list in step with the evidence.
+values), 299 cross-checked (compared with another calculation in the
+tests) and 15 experimental. A test keeps the list in step with the evidence.
 
-Still to do: move the experimental analyses up a tier (most need one
-cross-check each); golden files from SPSS, Stata or SAS for the defaults that differ
+Still to do: the last 15 experimental analyses (above); golden files from SPSS, Stata or SAS for the defaults that differ
 between packages, and MedCalc's and Prism's worked examples (they need those
 programs' output); publishing the dossier per release.
 

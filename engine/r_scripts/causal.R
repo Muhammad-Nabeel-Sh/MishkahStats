@@ -221,12 +221,15 @@ causal_dag <- function(params) {
   outcome <- params$outcome %||% "Y"
   g <- dagitty::dagitty(dag)
   sets <- dagitty::adjustmentSets(g, exposure = exposure, outcome = outcome)
-  set_list <- lapply(sets, function(s) as.list(as.character(s)))
+  # unname(): a named list would arrive as an object keyed "1", "2", ...
+  set_list <- unname(lapply(sets, function(s) as.list(as.character(s))))
+  pp <- tryCatch(dagitty::paths(g, exposure, outcome), error = function(e) NULL)
   list(
     adjustment_sets = set_list,
     n_sets = length(set_list),
     exposure = exposure, outcome = outcome,
-    paths = tryCatch(as.list(as.character(dagitty::paths(g, exposure, outcome)$paths)), error = function(e) list())
+    paths = if (is.null(pp)) list() else as.list(as.character(pp$paths[pp$open])),
+    closed_paths = if (is.null(pp)) list() else as.list(as.character(pp$paths[!pp$open]))
   )
 }
 

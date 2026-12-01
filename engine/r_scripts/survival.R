@@ -383,11 +383,14 @@ decision_curve <- function(params) {
     df$.risk <- as.numeric(stats::predict(fit, type = "response"))
     form <- .mk_formula(".outcome", ".risk")
   }
-  res <- dcurves::dca(form, data = df, thresholds = seq(0.01, 0.99, by = 0.01))
+  res <- dcurves::dca(form, data = df, thresholds = seq(0.01, 0.99, by = 0.01),
+                      label = list(.risk = "Prediction model"))
   tidy <- as.data.frame(res$dca)
   list(
     columns = names(tidy),
-    table = lapply(tidy, function(x) if (is.factor(x)) as.character(x) else as.numeric(x)),
+    # Character columns (variable) must stay text: as.numeric() turned them all into NA,
+    # which merged the model, "treat all" and "treat none" curves into one.
+    table = lapply(tidy, function(x) if (is.numeric(x)) as.numeric(x) else as.character(x)),
     outcome_type = outcome_type,
     time_point = time_point
   )

@@ -2230,7 +2230,7 @@
    "options": {}
   },
   "r_zhang_two_sample": {
-   "name": "Zhang Omnibus Two-Sample Tests",
+   "name": "Omnibus ECDF Two-Sample Tests (CvM, AD, KL)",
    "options": {
     "alpha": 0.05,
     "nboot": 1000
@@ -2613,5 +2613,5 @@
   }
  },
  "count": 375,
- "sha256": "8f8f80b2486196c7d7aefb81950e9ba1663a9e4ffa85d18c633e40ff8174ab1f"
+ "sha256": "706f718602aa4a995e5d1ec237fcae879158f4d8c0257354c2fd196b96b54643"
 }

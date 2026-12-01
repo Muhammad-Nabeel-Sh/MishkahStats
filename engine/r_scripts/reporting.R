@@ -169,17 +169,20 @@ reporting_univariate_regression <- function(params) {
   preds <- .role_names(params, "predictors")
   if (!length(preds)) stop("select at least one predictor")
   .bq(preds)  # gtsummary builds its own formula from these names, without this check
-  model_type <- params$model_type %||% "linear"
+  model_type <- params$model_type %||% "logistic"  # the dialog's default
   df <- .apply_labels(.frame_of(params, preds), params)
   Surv <- survival::Surv
+  # Hazard and odds ratios, as in the multivariable regression table.
   if (identical(model_type, "cox")) {
     df$.time <- .numvec(.vec(params, "time"))
     df$.status <- .numvec(.vec(params, "status"))
-    t <- gtsummary::tbl_uvregression(df, y = Surv(.time, .status), method = survival::coxph)
+    t <- gtsummary::tbl_uvregression(df, y = Surv(.time, .status), method = survival::coxph,
+                                     exponentiate = TRUE)
   } else if (identical(model_type, "logistic")) {
     df$.outcome <- .numvec(.vec(params, "outcome"))
     t <- gtsummary::tbl_uvregression(df, y = .outcome, method = stats::glm,
-                                     method.args = list(family = stats::binomial()))
+                                     method.args = list(family = stats::binomial()),
+                                     exponentiate = TRUE)
   } else {
     df$.outcome <- .numvec(.vec(params, "outcome"))
     t <- gtsummary::tbl_uvregression(df, y = .outcome, method = stats::lm)

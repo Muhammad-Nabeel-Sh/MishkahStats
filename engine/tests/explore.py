@@ -969,7 +969,9 @@ def explore_qq(
         raise ValueError("Need at least 4 non-missing observations.")
 
     data = s.to_numpy(dtype=float)
-    theoretical = np.sort(sps.norm.ppf(np.linspace(0.005, 0.995, n)))
+    # Plotting positions as R's ppoints()/qqnorm(): (i − a)/(n + 1 − 2a), a = 3/8 for n ≤ 10, else 1/2.
+    a_ = 0.375 if n <= 10 else 0.5
+    theoretical = sps.norm.ppf((np.arange(1, n + 1) - a_) / (n + 1 - 2 * a_))
     sample = np.sort(data)
 
     fig = go.Figure()

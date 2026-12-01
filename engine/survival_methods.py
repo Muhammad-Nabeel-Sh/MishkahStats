@@ -382,10 +382,43 @@ def assemble(action: str, r: dict[str, Any], params: dict[str, Any]) -> dict[str
         citations.append(CITATIONS["rms"])
 
     elif action == "prediction_calibration":
+        pred = list(r.get("predicted") or [])
+        obs = list(r.get("observed") or [])
+        cor = list(r.get("corrected") or [])
+        if pred:
+            step_ = max(1, len(pred) // 10)
+            idx = list(range(0, len(pred), step_))
+            blocks.append(table("Calibration (predicted vs observed)", [
+                {"name": "Predicted risk", "type": "float", "format": ".3f"},
+                {"name": "Observed (apparent)", "type": "float", "format": ".3f"},
+                {"name": "Observed (bias-corrected)", "type": "float", "format": ".3f"},
+            ], [[_fx(pred[i], 4), _fx(obs[i], 4), _fx(cor[i], 4) if i < len(cor) else "—"] for i in idx],
+                footnote=(f"Smoothed (lowess) observed risk at each predicted risk; bias correction by "
+                          f"{r.get('B')} bootstrap repetitions (rms::calibrate). "
+                          f"Mean absolute error (corrected) = "
+                          f"{_fx(sum(abs(c - q) for c, q in zip(cor, pred) if c is not None and q is not None) / max(len(cor), 1), 4)}.")))
         blocks.append(figure("Calibration curve", _calibration_figure(r, "Calibration curve")))
         citations.append(CITATIONS["rms"])
 
     elif action == "decision_curve":
+        tbl = r.get("table", {}) or {}
+        thr, nb, var = tbl.get("threshold", []), tbl.get("net_benefit", []), tbl.get("variable", [])
+        lab = tbl.get("label", []) or var
+        names = list(dict.fromkeys(str(v) for v in var))
+        pick = [0.05, 0.1, 0.15, 0.2, 0.3, 0.4, 0.5]
+        rows = []
+        for t in pick:
+            row = [f"{t:.2f}"]
+            for nm in names:
+                v = next((nb[i] for i in range(len(thr)) if str(var[i]) == nm and abs(float(thr[i]) - t) < 1e-9), None)
+                row.append(_fx(v, 4))
+            rows.append(row)
+        if names:
+            labels = [str(next((lab[i] for i in range(len(var)) if str(var[i]) == nm), nm)) for nm in names]
+            blocks.append(table("Net benefit at selected thresholds", [{"name": "Threshold", "type": "str"}]
+                                + [{"name": l_, "type": "float", "format": ".4f"} for l_ in labels], rows,
+                                footnote="Net benefit = TP/n − FP/n · pt/(1 − pt); a model is useful where it "
+                                         "beats both 'treat all' and 'treat none'."))
         blocks.append(figure("Decision curve", _dca_figure(r, "Decision curve analysis")))
         if r.get("outcome_type") == "survival":
             blocks.append(info(f"Survival decision curve at time = {_fx(r.get('time_point'), 1)}."))

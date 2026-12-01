@@ -10,7 +10,7 @@ from typing import Any
 import plotly.graph_objects as go
 
 from meta_methods import _fci, _fp, _fx
-from results import figure, info, result, table
+from results import figure, info, result, table, warning
 from survival_methods import _coef_figure, _coef_table
 
 ACTION_TITLES = {
@@ -119,8 +119,17 @@ def assemble(action: str, r: dict[str, Any], params: dict[str, Any]) -> dict[str
         citations = [CITATIONS["causalweight"]]
 
     elif action == "mediation":
+        sims = max(int(r.get("boot") or 1000), 1)
+
+        def _mp(pv):
+            # mediation's p is 2·min(share of draws above 0, share below 0): 0 only says p < 2/sims.
+            try:
+                return f"< {2 / sims:.2g}" if float(pv) == 0 else _fp(pv)
+            except (TypeError, ValueError):
+                return _fp(pv)
+
         data = [[str(e.get("effect")), _fx(e.get("estimate"), 4),
-                 _fci(e.get("ci_low"), e.get("ci_high"), 4), _fp(e.get("p"))]
+                 _fci(e.get("ci_low"), e.get("ci_high"), 4), _mp(e.get("p"))]
                 for e in r.get("effects", [])]
         blocks.append(table("Causal mediation effects", [
             {"name": "Effect", "type": "str"},
@@ -143,8 +152,13 @@ def assemble(action: str, r: dict[str, Any], params: dict[str, Any]) -> dict[str
         for i, s in enumerate(r.get("adjustment_sets", []), start=1):
             vals = ", ".join(str(x) for x in s) or "(empty set — no adjustment needed)"
             blocks.append(info(f"Minimal adjustment set {i}: {vals}"))
+        if not r.get("adjustment_sets"):
+            blocks.append(warning("No adjustment set exists: the effect is not identifiable by covariate "
+                                  "adjustment in this DAG."))
         if r.get("paths"):
-            blocks.append(info("Open paths: " + "; ".join(str(p) for p in r["paths"])))
+            blocks.append(info("Open paths (unadjusted): " + "; ".join(str(p) for p in r["paths"])))
+        if r.get("closed_paths"):
+            blocks.append(info("Paths already blocked: " + "; ".join(str(p) for p in r["closed_paths"])))
         citations = [CITATIONS["dagitty"]]
 
     else:

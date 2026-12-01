@@ -82,7 +82,7 @@ _META: dict[str, dict[str, str]] = {
         "formula": r"W = \mathbf{d}'\!\left[\left(\tfrac{1}{m}+\tfrac{1}{n}\right)V\right]^{-1}\!\mathbf{d}",
     },
     "zhang_two_sample": {
-        "title": "Zhang Omnibus Two-Sample Tests",
+        "title": "Omnibus ECDF Two-Sample Tests (CvM, AD, KL)",
         "hyp": r"H_0: F = G \quad\text{vs}\quad H_1: F \neq G",
         "formula": r"Z = \frac{mn}{N^2}\sum_i w_i\,\big(F_m(z_i) - F_n(z_i)\big)^2",
     },
@@ -210,11 +210,11 @@ def _summary_rows(action: str, r: dict[str, Any]) -> list[list[str]]:
         ]
     elif action == "zhang_two_sample":
         rows += [
-            ["Z_C (Cramér–von Mises)", _fmt(r.get("zc"))],
+            ["CvM distance (mn/N² Σ (F₁ − F₂)²)", _fmt(r.get("zc"))],
             ["p (Z_C)", format_p_value(r.get("p_zc"))],
-            ["Z_A (Anderson–Darling)", _fmt(r.get("za"))],
+            ["AD-weighted distance", _fmt(r.get("za"))],
             ["p (Z_A)", format_p_value(r.get("p_za"))],
-            ["Z_K (likelihood ratio)", _fmt(r.get("zk"))],
+            ["Kullback–Leibler sum", _fmt(r.get("zk"))],
             ["p (Z_K)", format_p_value(r.get("p_zk"))],
         ]
     elif action == "exact_wilcoxon":
@@ -490,7 +490,7 @@ SPECS: list[dict[str, Any]] = [
         "builder": assemble,
     },
     {
-        "action": "zhang_two_sample", "name": "Zhang Omnibus Two-Sample Tests",
+        "action": "zhang_two_sample", "name": "Omnibus ECDF Two-Sample Tests (CvM, AD, KL)",
         "group": "Compare Groups", "category": "Non-parametric",
         "sub": "Non-parametric",
         "roles": [_role("x", "Sample 1 (numeric)"), _role("y", "Sample 2 (numeric)")],

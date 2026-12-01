@@ -1356,12 +1356,12 @@ R_REGISTRY_DETAILS: dict[str, dict] = {
         "name": "Directional Bayesian t-test",
         "test_id": "r_bayes_ttest_directional",
         "explanation": (
-            "A one-sided (interval-null) Bayes factor: instead of comparing an effect of "
-            "exactly 0 against *any* non-zero effect, it compares the effect lying inside a "
-            "direction interval (e.g. δ > 0) against its complement "
-            "(`BayesFactor::ttestBF`, `nullInterval`)."
+            "A one-sided Bayes factor: instead of comparing an effect of exactly 0 against "
+            "*any* non-zero effect, it compares an effect lying inside a direction interval "
+            "(e.g. δ > 0) against no effect, and also reports the interval against its "
+            "complement (`BayesFactor::ttestBF`, `nullInterval`)."
         ),
-        "formula": "$$ BF_{10} = \\frac{p(\\text{data}\\mid \\delta \\in (0,\\infty))}{p(\\text{data}\\mid \\delta \\in (-\\infty,0])} $$",
+        "formula": "$$ BF_{+0} = \\frac{p(\\text{data}\\mid \\delta \\in (0,\\infty))}{p(\\text{data}\\mid \\delta = 0)},\\quad BF_{+-} = \\frac{BF_{+0}}{BF_{-0}} $$",
         "decision_rules": (
             "- BF₁₀ > 3/10/30 ⇒ moderate/strong/very-strong evidence for the **directional** effect.\n"
             "- The reported BF is the interval-null BF, **not** the two-sided BF — label it as one-sided."

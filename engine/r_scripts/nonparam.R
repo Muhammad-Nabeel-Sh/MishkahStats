@@ -374,57 +374,54 @@
   },
 
   epps_singleton = function(params) {
-    # Empirical-characteristic-function test (Epps & Singleton 1983). The
-    # statistic is the quadratic form of the ECF differences at the standard
-    # grid t = (0.4, 0.8, 1.2, 1.6)/s, scaled by the pooled covariance of
-    # (cos, sin) at those points. p-value by permutation (distribution-free).
+    # Epps & Singleton (1986): the empirical characteristic functions of the two
+    # samples at t = (0.4, 0.8) / (IQR/2) of the pooled sample, compared through
+    # the covariance n/n1 S1 + n/n2 S2; W ~ chi-squared(rank) with the small-sample
+    # correction for n < 25 (as scipy.stats.epps_singleton_2samp). A permutation
+    # p-value is given as well.
     .need("MASS")
     s <- .np_two(params)
     x <- s$x; y <- s$y
     m <- length(x); n <- length(y); z <- c(x, y); N <- m + n
-    sp <- stats::sd(z)
-    if (!is.finite(sp) || sp <= 0) stop("zero pooled variance")
-    ts <- c(0.4, 0.8, 1.2, 1.6) / sp
+    sigma <- stats::IQR(z) / 2
+    if (!is.finite(sigma) || sigma <= 0) stop("the pooled sample has zero interquartile range")
+    ts <- c(0.4, 0.8) / sigma
     J <- length(ts)
-    ecf <- function(v) {
-      c(vapply(ts, function(t) mean(cos(t * v)), numeric(1)),
-        vapply(ts, function(t) mean(sin(t * v)), numeric(1)))
-    }
-    gz <- matrix(0, N, 2 * J)
-    for (j in seq_len(J)) {
-      gz[, j] <- cos(ts[j] * z)
-      gz[, J + j] <- sin(ts[j] * z)
-    }
-    Vinv <- MASS::ginv(stats::cov(gz))
-    scale <- 1 / m + 1 / n
+    gmat <- function(v) cbind(outer(v, ts, function(a, b) cos(a * b)), outer(v, ts, function(a, b) sin(a * b)))
+    covb <- function(g) { g0 <- sweep(g, 2, colMeans(g)); crossprod(g0) / nrow(g) }  # 1/n, as scipy
     stat_of <- function(a, b) {
-      d <- ecf(a) - ecf(b)
-      as.numeric(t(d) %*% Vinv %*% d) / scale
+      ga <- gmat(a); gb <- gmat(b)
+      S <- N / length(a) * covb(ga) + N / length(b) * covb(gb)
+      d <- colMeans(ga) - colMeans(gb)
+      list(w = N * as.numeric(t(d) %*% MASS::ginv(S) %*% d), rank = qr(S, tol = 1e-10)$rank)
     }
-    W <- stat_of(x, y)
+    st <- stat_of(x, y)
+    W <- st$w
+    if (max(m, n) < 25) W <- W / (1 + N^(-0.45) + 10.1 * (m^(-1.7) + n^(-1.7)))
     B <- as.integer(.num(params$nboot, 500))
     set.seed(20240101)
     ge <- 0L
     for (b in seq_len(B)) {
       idx <- sample.int(N, m)
-      Wb <- stat_of(z[idx], z[-idx])
+      Wb <- stat_of(z[idx], z[-idx])$w
+      if (max(m, n) < 25) Wb <- Wb / (1 + N^(-0.45) + 10.1 * (m^(-1.7) + n^(-1.7)))
       if (is.finite(Wb) && Wb >= W) ge <- ge + 1L
     }
-    df <- 2 * J
+    df <- st$rank
     list(
       statistic = W, statistic_name = "W", df = df,
       p_value = (1 + ge) / (B + 1),
       p_chi = stats::pchisq(W, df, lower.tail = FALSE),
       nboot = B, n1 = m, n2 = n,
       t_points = paste(signif(ts, 3), collapse = ", "),
-      method = "Epps-Singleton (empirical characteristic function)"
+      method = "Epps-Singleton (1986)"
     )
   },
 
   zhang_two_sample = function(params) {
-    # Zhang-type omnibus two-sample tests: a Cramer-von Mises (Z_C), an
-    # Anderson-Darling-weighted (Z_A) and a likelihood-ratio / KL (Z_K)
-    # statistic on the pooled ECDF differences, each calibrated by permutation.
+    # Omnibus ECDF tests: a Cramer-von Mises distance, an Anderson-Darling-
+    # weighted distance and a Kullback-Leibler sum on the ECDFs, each calibrated by
+    # permutation. (In the spirit of Zhang 2006, not his likelihood-ratio Z statistics.)
     s <- .np_two(params)
     x <- s$x; y <- s$y
     calc <- function(a, b) {
@@ -458,7 +455,7 @@
       zc = obs[["zc"]], za = obs[["za"]], zk = obs[["zk"]],
       p_zc = pvals[[1]], p_za = pvals[[2]], p_zk = pvals[[3]],
       nboot = B, n1 = m, n2 = N - m,
-      method = "Zhang-type omnibus two-sample tests (CvM / AD / likelihood-ratio, permutation)"
+      method = "Omnibus ECDF tests (CvM / AD-weighted / KL, permutation)"
     )
   }
 ))

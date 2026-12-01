@@ -1,6 +1,6 @@
 # Release defaults
 
-Every analysis and the default of each of its options in this release. Installation qualification recomputes this list from the installed engine and fails if it differs (SHA-256 `8f8f80b2486196c7d7aefb81950e9ba1663a9e4ffa85d18c633e40ff8174ab1f`, 375 analyses).
+Every analysis and the default of each of its options in this release. Installation qualification recomputes this list from the installed engine and fails if it differs (SHA-256 `706f718602aa4a995e5d1ec237fcae879158f4d8c0257354c2fd196b96b54643`, 375 analyses).
 
 Regenerate with `python -m release_lock --write` after a deliberate change.
 
@@ -320,7 +320,7 @@ Regenerate with `python -m release_lock --write` after a deliberate change.
 - **Yule's Q** (`r_yule_q`): no options
 - **Yule's Y** (`r_yule_y`): no options
 - **Zelen's Exact Test (Homogeneity of Odds Ratios)** (`r_zelen_test`): no options
-- **Zhang Omnibus Two-Sample Tests** (`r_zhang_two_sample`): `nboot` = 1000, `alpha` = 0.05
+- **Omnibus ECDF Two-Sample Tests (CvM, AD, KL)** (`r_zhang_two_sample`): `nboot` = 1000, `alpha` = 0.05
 - **Rainbow Test (Linearity)** (`rainbow_test`): `alpha` = 0.05
 - **Kruskal–Wallis Rank ε²** (`rank_epsilon_squared`): `alpha` = 0.05
 - **Reference Intervals (CLSI EP28-A3c)** (`reference_intervals`): `method` = "nonparametric", `coverage` = 0.95, `outliers` = "dixon", `exclude_outliers` = false

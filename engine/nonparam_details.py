@@ -502,11 +502,11 @@ DETAILS: dict[str, dict] = {
         ),
         "decision_rules": (
             "- Reject H₀: F = G when p < α.\n"
-            "- p-value by permutation; an asymptotic χ² (8 df) value is also shown."
+            "- p-value by permutation; the asymptotic χ² (4 df) value is also shown."
         ),
         "core_assumptions": (
             "- Two independent samples; no normality assumption.\n"
-            "- ECF evaluated at t = (0.4, 0.8, 1.2, 1.6)/s."
+            "- ECF evaluated at t = (0.4, 0.8)/(IQR/2) of the pooled sample (Epps & Singleton 1986)."
         ),
         "interpretation": (
             "A significant result means the two distributions differ in some "
@@ -517,12 +517,14 @@ DETAILS: dict[str, dict] = {
     },
     "r_zhang_two_sample": {
         **_TWO,
-        "name": "Zhang Omnibus Two-Sample Tests",
+        "name": "Omnibus ECDF Two-Sample Tests (CvM, AD, KL)",
         "test_id": "r_zhang_two_sample",
         "explanation": (
-            "Three omnibus two-sample statistics of the Zhang type, each "
-            "permutation-calibrated: **Z_C** (Cramér–von Mises), **Z_A** "
-            "(Anderson–Darling weighted) and **Z_K** (likelihood-ratio / KL). "
+            "Three omnibus two-sample statistics on the empirical distribution "
+            "functions, each permutation-calibrated: a Cramér–von Mises distance, an "
+            "Anderson–Darling-weighted distance and a Kullback–Leibler sum. They "
+            "follow the idea of Zhang (2006) but are not his likelihood-ratio "
+            "statistics Z_K, Z_A, Z_C. "
             "Together they give good power across shift, scale and shape "
             "alternatives."
         ),

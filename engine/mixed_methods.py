@@ -49,6 +49,9 @@ def _coef_rows(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
             "estimate": r.get("estimate"),
             "se": r.get("se"),
             "statistic": r.get("statistic"),
+            # Wald z (or t): estimate / SE. Also turns geepack's squared Wald into a signed z.
+            "z": (r["estimate"] / r["se"]) if isinstance(r.get("estimate"), (int, float))
+            and isinstance(r.get("se"), (int, float)) and r.get("se") else None,
             "p": r.get("p"),
             "ci_low": r.get("ci_low"),
             "ci_high": r.get("ci_high"),
@@ -229,7 +232,7 @@ def assemble(action: str, r: dict[str, Any], params: dict[str, Any]) -> dict[str
     elif action == "mmrm":
         rows = _coef_rows(r.get("coefficients", []))
         blocks.append(figure("Fixed effects", _coef_figure(rows, "MMRM fixed effects")))
-        blocks.append(_coef_table(rows, "MMRM fixed effects"))
+        blocks.append(_coef_table(rows, "MMRM fixed effects", stat="t"))
         blocks.append(info(f"Covariance structure: {r.get('cov_struct')} · "
                            f"{r.get('subjects')} subjects · n = {r.get('n')}."))
         citations = [CITATIONS["mmrm"]]
@@ -351,7 +354,7 @@ def assemble(action: str, r: dict[str, Any], params: dict[str, Any]) -> dict[str
         rows = _coef_rows(r.get("coefficients", []))
         if rows:
             blocks.append(figure("Pooled coefficients", _coef_figure(rows, "Pooled coefficients")))
-            blocks.append(_coef_table(rows, "Pooled coefficients (Rubin's rules)"))
+            blocks.append(_coef_table(rows, "Pooled coefficients (Rubin's rules)", stat="t"))
         blocks.append(info(f"{r.get('model_type')} model · m = {r.get('m')} imputations · "
                            f"n = {r.get('n')} · {r.get('missing_cells')} missing cells imputed."))
         blocks.append(warning("Pooled estimates assume the imputation model is compatible "
