@@ -205,7 +205,7 @@ def test_hotelling_t2_and_mewma():
         columns=["x1", "x2", "x3"])
     t2 = q.quality_hotelling_t2_chart(mv, "ds", variables=["x1", "x2", "x3"])
     assert any(b["type"] == "figure" for b in t2["blocks"])
-    assert float(_cells(t2, "Hotelling")["UCL"][0]) > 0
+    assert float(_cells(t2, "Hotelling")["UCL, baseline points (Phase I, beta)"][0]) > 0
 
     me = q.quality_mewma(mv, "ds", variables=["x1", "x2", "x3"], lam=0.1, n_sim=300)
     assert any(b["type"] == "figure" for b in me["blocks"])

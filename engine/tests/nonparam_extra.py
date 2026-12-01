@@ -60,8 +60,8 @@ def _mood_scores(r, N):
 
 
 def _klotz_scores(r, N):
-    p = (r - 0.375) / (N + 0.25)  # Blom's plotting positions
-    return sps.norm.ppf(p) ** 2
+    # Klotz (1962): squared van der Waerden scores.
+    return sps.norm.ppf(r / (N + 1)) ** 2
 
 
 def _scale_blocks(dv, g1, g2, a, b, scores, z, pval, W, E, var):
@@ -176,8 +176,8 @@ def klotz_test(df, dataset_id, dv, group, group1=None, group2=None,
     blocks.append(figure("Boxplots", _scale_figure(dv, g1, g2, a, b, z)))
     steps = [
         step(1, "Pool and rank the observations", subresult=f"N = {N}"),
-        step(2, "Normal scores (Blom)",
-             r"k_i = \left(\Phi^{-1}\!\left(\frac{r_i-0.375}{N+0.25}\right)\right)^2"),
+        step(2, "Squared normal scores (Klotz 1962)",
+             r"k_i = \left(\Phi^{-1}\!\left(\frac{r_i}{N+1}\right)\right)^2"),
         step(3, "Sum the scores in group 1", rf"K = {W:.2f}"),
         step(4, "Standardise",
              r"z = \frac{K - E(K)}{\sqrt{\mathrm{Var}(K)}} = " + (f"{z:.4f}" if np.isfinite(z) else "—")),
@@ -250,13 +250,17 @@ def cucconi_test(df, dataset_id, dv, group, group1=None, group2=None,
     N = len(pooled)
     n = len(a)
     ranks = sps.rankdata(pooled, method="average")
-    loc_scores = ranks
-    scale_scores = _mood_scores(ranks, N)
+    # Cucconi (1968), in Marozzi's (2009) notation: U from the squared ranks of
+    # group 1, V from its squared contrary ranks (N + 1 − R), and their correlation ρ.
+    den = math.sqrt(n * (N - n) * (N + 1) * (2 * N + 1) * (8 * N + 11) / 5)
+    rho = 2 * (N * N - 4) / ((2 * N + 1) * (8 * N + 11)) - 1
+    base = n * (N + 1) * (2 * N + 1)
 
     def c_statistic(sel_idx):
-        _, _, z_loc, _ = _rank_statistic_idx(loc_scores, sel_idx, N)
-        _, _, z_scale, _ = _rank_statistic_idx(scale_scores, sel_idx, N)
-        return z_loc**2 + z_scale**2
+        r1 = ranks[sel_idx]
+        u = (6 * np.sum(r1 ** 2) - base) / den
+        v = (6 * np.sum((N + 1 - r1) ** 2) - base) / den
+        return (u * u + v * v - 2 * rho * u * v) / (2 * (1 - rho * rho))
 
     c_obs = c_statistic(np.arange(n))
     rng = np.random.default_rng(seed)
@@ -273,7 +277,7 @@ def cucconi_test(df, dataset_id, dv, group, group1=None, group2=None,
             "Cucconi location–scale test",
             [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
             [
-                ["Cucconi statistic C (z_L² + z_M²)", num(c_obs, ".4f")],
+                ["Cucconi statistic C", num(c_obs, ".4f")],
                 ["Permutation p-value", format_p_value(pval)],
                 ["Permutations", f"{B:,}"],
             ],
@@ -287,10 +291,12 @@ def cucconi_test(df, dataset_id, dv, group, group1=None, group2=None,
     blocks.append(success(f"Groups differ in location/scale (p = {pval:.4f}).") if pval < alpha
                   else info(f"No significant location/scale difference (p = {pval:.4f})."))
     steps = [
-        step(1, "Location statistic", r"z_L = \text{standardised Wilcoxon rank sum}"),
-        step(2, "Scale statistic", r"z_M = \text{standardised Mood squared-rank sum}"),
-        step(3, "Cucconi statistic", r"C = z_L^2 + z_M^2 = " + f"{c_obs:.4f}"),
-        step(4, "Permutation p-value", subresult=f"p = {format_p_value(pval)} ({B:,} permutations)"),
+        step(1, "Squared ranks and squared contrary ranks of group 1",
+             r"U = \frac{6\sum R_i^2 - n_1(N+1)(2N+1)}{\sqrt{n_1 n_2 (N+1)(2N+1)(8N+11)/5}},\ "
+             r"V = \frac{6\sum (N+1-R_i)^2 - n_1(N+1)(2N+1)}{\sqrt{n_1 n_2 (N+1)(2N+1)(8N+11)/5}}"),
+        step(2, "Correlation of U and V", r"\rho = \frac{2(N^2-4)}{(2N+1)(8N+11)} - 1 = " + f"{rho:.4f}"),
+        step(3, "Cucconi statistic", r"C = \frac{U^2 + V^2 - 2\rho UV}{2(1-\rho^2)} = " + f"{c_obs:.4f}"),
+        step(4, "Permutation p-value", subresult=f"{format_p_value(pval)} ({B:,} permutations)"),
     ]
     return result("cucconi_test", f"Cucconi Location–Scale Test — {dv} by {group}",
                   blocks, dataset_id, steps=steps)

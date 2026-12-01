@@ -1,13 +1,15 @@
 {
  "counts": {
   "validated": 33,
-  "cross-checked": 186,
-  "experimental": 128
+  "cross-checked": 239,
+  "experimental": 75
  },
  "analyses": {
   "actuarial_life_table": {
-   "tier": "experimental",
-   "evidence": []
+   "tier": "cross-checked",
+   "evidence": [
+    "tests_auto/test_cross_checks_batch4.py::test_actuarial_life_table_matches_the_formulas"
+   ]
   },
   "adf": {
    "tier": "cross-checked",
@@ -34,8 +36,10 @@
    ]
   },
   "arima_forecast": {
-   "tier": "experimental",
-   "evidence": []
+   "tier": "cross-checked",
+   "evidence": [
+    "tests_auto/test_cross_checks_batch4.py::test_arima_matches_r_arima_ml"
+   ]
   },
   "barnard_exact_test": {
    "tier": "cross-checked",
@@ -214,12 +218,16 @@
    ]
   },
   "cross_correlation": {
-   "tier": "experimental",
-   "evidence": []
+   "tier": "cross-checked",
+   "evidence": [
+    "tests_auto/test_cross_checks_batch4.py::test_cross_correlation_and_granger_match_r"
+   ]
   },
   "cucconi_test": {
-   "tier": "experimental",
-   "evidence": []
+   "tier": "cross-checked",
+   "evidence": [
+    "tests_auto/test_cross_checks_batch4.py::test_cucconi_statistic_matches_marozzis_formula"
+   ]
   },
   "curve_fit_pro": {
    "tier": "cross-checked",
@@ -387,8 +395,10 @@
    "evidence": []
   },
   "fagan": {
-   "tier": "experimental",
-   "evidence": []
+   "tier": "cross-checked",
+   "evidence": [
+    "tests_auto/test_cross_checks_batch4.py::test_fagan_nomogram_is_bayes_in_odds_form"
+   ]
   },
   "fisher_exact_test": {
    "tier": "validated",
@@ -467,8 +477,10 @@
    ]
   },
   "intra_rater_reliability": {
-   "tier": "experimental",
-   "evidence": []
+   "tier": "cross-checked",
+   "evidence": [
+    "tests_auto/test_cross_checks_batch4.py::test_intra_rater_reliability_matches_scipy"
+   ]
   },
   "iqr_outliers": {
    "tier": "cross-checked",
@@ -501,8 +513,10 @@
    ]
   },
   "klotz_test": {
-   "tier": "experimental",
-   "evidence": []
+   "tier": "cross-checked",
+   "evidence": [
+    "tests_auto/test_cross_checks_batch4.py::test_klotz_matches_the_normal_scores_formula"
+   ]
   },
   "kpss": {
    "tier": "cross-checked",
@@ -537,8 +551,10 @@
    ]
   },
   "lepage_test": {
-   "tier": "experimental",
-   "evidence": []
+   "tier": "cross-checked",
+   "evidence": [
+    "tests_auto/test_cross_checks_batch4.py::test_lepage_matches_wilcoxon_and_ansari_bradley_scores"
+   ]
   },
   "levene_test": {
    "tier": "cross-checked",
@@ -577,8 +593,10 @@
    ]
   },
   "loa_trend": {
-   "tier": "experimental",
-   "evidence": []
+   "tier": "cross-checked",
+   "evidence": [
+    "tests_auto/test_cross_checks_batch4.py::test_loa_trend_regression_matches_scipy"
+   ]
   },
   "log_rank": {
    "tier": "cross-checked",
@@ -709,8 +727,10 @@
    "evidence": []
   },
   "nri_idi": {
-   "tier": "experimental",
-   "evidence": []
+   "tier": "cross-checked",
+   "evidence": [
+    "tests_auto/test_cross_checks_batch4.py::test_nri_and_idi_match_the_formulas"
+   ]
   },
   "one_sample_proportion": {
    "tier": "cross-checked",
@@ -764,8 +784,10 @@
    ]
   },
   "parametric_survival": {
-   "tier": "experimental",
-   "evidence": []
+   "tier": "cross-checked",
+   "evidence": [
+    "tests_auto/test_cross_checks_batch4.py::test_parametric_survival_matches_r_survreg"
+   ]
   },
   "partial_correlation": {
    "tier": "cross-checked",
@@ -800,12 +822,16 @@
    ]
   },
   "permutation_manova": {
-   "tier": "experimental",
-   "evidence": []
+   "tier": "cross-checked",
+   "evidence": [
+    "tests_auto/test_cross_checks_batch4.py::test_permutation_manova_pseudo_f_matches_vegan"
+   ]
   },
   "permutation_test": {
-   "tier": "experimental",
-   "evidence": []
+   "tier": "cross-checked",
+   "evidence": [
+    "tests_auto/test_cross_checks_batch4.py::test_permutation_test_matches_scipy"
+   ]
   },
   "pettitt": {
    "tier": "cross-checked",
@@ -893,12 +919,16 @@
    ]
   },
   "quality_cusum": {
-   "tier": "experimental",
-   "evidence": []
+   "tier": "cross-checked",
+   "evidence": [
+    "tests_auto/test_cross_checks_batch3.py::test_cusum_signals_where_the_tabular_cusum_crosses_h"
+   ]
   },
   "quality_ewma": {
-   "tier": "experimental",
-   "evidence": []
+   "tier": "cross-checked",
+   "evidence": [
+    "tests_auto/test_cross_checks_batch4.py::test_ewma_chart_matches_the_recursion"
+   ]
   },
   "quality_factorial": {
    "tier": "cross-checked",
@@ -915,8 +945,10 @@
    "evidence": []
   },
   "quality_hotelling_t2_chart": {
-   "tier": "experimental",
-   "evidence": []
+   "tier": "cross-checked",
+   "evidence": [
+    "tests_auto/test_cross_checks_batch4.py::test_hotelling_t2_chart_uses_the_phase_one_beta_limit"
+   ]
   },
   "quality_imr": {
    "tier": "cross-checked",
@@ -941,8 +973,10 @@
    ]
   },
   "quality_pareto": {
-   "tier": "experimental",
-   "evidence": []
+   "tier": "cross-checked",
+   "evidence": [
+    "tests_auto/test_cross_checks_batch4.py::test_pareto_table_matches_the_weighted_counts"
+   ]
   },
   "quality_precontrol": {
    "tier": "experimental",
@@ -953,8 +987,10 @@
    "evidence": []
   },
   "quality_short_run": {
-   "tier": "experimental",
-   "evidence": []
+   "tier": "cross-checked",
+   "evidence": [
+    "tests_auto/test_cross_checks_batch4.py::test_short_run_chart_targets_and_sigmas"
+   ]
   },
   "quality_u_chart": {
    "tier": "cross-checked",
@@ -975,8 +1011,10 @@
    ]
   },
   "quality_zone_chart": {
-   "tier": "experimental",
-   "evidence": []
+   "tier": "cross-checked",
+   "evidence": [
+    "tests_auto/test_cross_checks_batch4.py::test_zone_chart_bands_match_the_individuals_sigma"
+   ]
   },
   "quantile_regression": {
    "tier": "cross-checked",
@@ -999,8 +1037,10 @@
    ]
   },
   "r_bangdiwala_b": {
-   "tier": "experimental",
-   "evidence": []
+   "tier": "cross-checked",
+   "evidence": [
+    "tests_auto/test_cross_checks_batch4.py::test_bangdiwala_b_matches_the_formula"
+   ]
   },
   "r_bayes_anova": {
    "tier": "experimental",
@@ -1049,12 +1089,16 @@
    "evidence": []
   },
   "r_bhapkar": {
-   "tier": "experimental",
-   "evidence": []
+   "tier": "cross-checked",
+   "evidence": [
+    "tests_auto/test_cross_checks_batch4.py::test_bhapkar_and_lehmacher_match_the_formulas"
+   ]
   },
   "r_brennan_prediger": {
-   "tier": "experimental",
-   "evidence": []
+   "tier": "cross-checked",
+   "evidence": [
+    "tests_auto/test_cross_checks_batch4.py::test_brennan_prediger_and_gwet_ac2_match_irrcac"
+   ]
   },
   "r_brown_forsythe_anova": {
    "tier": "cross-checked",
@@ -1063,8 +1107,10 @@
    ]
   },
   "r_buishand": {
-   "tier": "experimental",
-   "evidence": []
+   "tier": "cross-checked",
+   "evidence": [
+    "tests_auto/test_cross_checks_batch4.py::test_buishand_and_snht_statistics_match_the_formulas"
+   ]
   },
   "r_bws_test": {
    "tier": "cross-checked",
@@ -1089,12 +1135,16 @@
    ]
   },
   "r_conover_squared_ranks": {
-   "tier": "experimental",
-   "evidence": []
+   "tier": "cross-checked",
+   "evidence": [
+    "tests_auto/test_cross_checks_batch4.py::test_conover_squared_ranks_matches_the_formula"
+   ]
   },
   "r_continuous_table": {
-   "tier": "experimental",
-   "evidence": []
+   "tier": "cross-checked",
+   "evidence": [
+    "tests_auto/test_cross_checks_batch4.py::test_continuous_table_matches_welch"
+   ]
   },
   "r_cox_assumptions": {
    "tier": "experimental",
@@ -1124,8 +1174,10 @@
    ]
   },
   "r_cvm_two_sample": {
-   "tier": "experimental",
-   "evidence": []
+   "tier": "cross-checked",
+   "evidence": [
+    "tests_auto/test_cross_checks_batch4.py::test_cramer_von_mises_two_sample_matches_scipy"
+   ]
   },
   "r_dag": {
    "tier": "experimental",
@@ -1144,8 +1196,10 @@
    "evidence": []
   },
   "r_durbin": {
-   "tier": "experimental",
-   "evidence": []
+   "tier": "cross-checked",
+   "evidence": [
+    "tests_auto/test_cross_checks_batch4.py::test_complete_block_rank_tests_reduce_to_friedman"
+   ]
   },
   "r_efa": {
    "tier": "experimental",
@@ -1160,8 +1214,10 @@
    "evidence": []
   },
   "r_exact_rxc": {
-   "tier": "experimental",
-   "evidence": []
+   "tier": "cross-checked",
+   "evidence": [
+    "tests_auto/test_cross_checks_batch4.py::test_exact_rxc_matches_full_enumeration"
+   ]
   },
   "r_exact_wilcoxon": {
    "tier": "cross-checked",
@@ -1174,8 +1230,10 @@
    "evidence": []
   },
   "r_fligner_policello": {
-   "tier": "experimental",
-   "evidence": []
+   "tier": "cross-checked",
+   "evidence": [
+    "tests_auto/test_cross_checks_batch4.py::test_fligner_policello_matches_the_placement_formula"
+   ]
   },
   "r_gee": {
    "tier": "cross-checked",
@@ -1221,20 +1279,26 @@
    "evidence": []
   },
   "r_gwet_ac2": {
-   "tier": "experimental",
-   "evidence": []
+   "tier": "cross-checked",
+   "evidence": [
+    "tests_auto/test_cross_checks_batch4.py::test_brennan_prediger_and_gwet_ac2_match_irrcac"
+   ]
   },
   "r_icc_average": {
-   "tier": "experimental",
-   "evidence": []
+   "tier": "cross-checked",
+   "evidence": [
+    "tests_auto/test_cross_checks_batch4.py::test_average_measures_icc_match_the_anova_formulas"
+   ]
   },
   "r_irt": {
    "tier": "experimental",
    "evidence": []
   },
   "r_item_analysis": {
-   "tier": "experimental",
-   "evidence": []
+   "tier": "cross-checked",
+   "evidence": [
+    "tests_auto/test_cross_checks_batch4.py::test_item_analysis_matches_alpha_and_corrected_item_total"
+   ]
   },
   "r_k_sample_ad": {
    "tier": "cross-checked",
@@ -1249,8 +1313,10 @@
    ]
   },
   "r_lehmacher": {
-   "tier": "experimental",
-   "evidence": []
+   "tier": "cross-checked",
+   "evidence": [
+    "tests_auto/test_cross_checks_batch4.py::test_bhapkar_and_lehmacher_match_the_formulas"
+   ]
   },
   "r_linear_mixed": {
    "tier": "cross-checked",
@@ -1284,8 +1350,10 @@
    "evidence": []
   },
   "r_missing_patterns": {
-   "tier": "experimental",
-   "evidence": []
+   "tier": "cross-checked",
+   "evidence": [
+    "tests_auto/test_cross_checks_batch4.py::test_missing_patterns_count_missing_values"
+   ]
   },
   "r_mixed_diagnostics": {
    "tier": "experimental",
@@ -1348,8 +1416,10 @@
    "evidence": []
   },
   "r_pitman_morgan": {
-   "tier": "experimental",
-   "evidence": []
+   "tier": "cross-checked",
+   "evidence": [
+    "tests_auto/test_cross_checks_batch4.py::test_pitman_morgan_matches_the_formula"
+   ]
   },
   "r_polychoric": {
    "tier": "cross-checked",
@@ -1358,8 +1428,10 @@
    ]
   },
   "r_polyserial": {
-   "tier": "experimental",
-   "evidence": []
+   "tier": "cross-checked",
+   "evidence": [
+    "tests_auto/test_cross_checks_batch4.py::test_polyserial_matches_polycor"
+   ]
   },
   "r_prediction_calibration": {
    "tier": "experimental",
@@ -1378,8 +1450,10 @@
    "evidence": []
   },
   "r_quade": {
-   "tier": "experimental",
-   "evidence": []
+   "tier": "cross-checked",
+   "evidence": [
+    "tests_auto/test_cross_checks_batch4.py::test_quade_matches_the_formula"
+   ]
   },
   "r_rayleigh_test": {
    "tier": "cross-checked",
@@ -1416,8 +1490,10 @@
    ]
   },
   "r_seasonal_mann_kendall": {
-   "tier": "experimental",
-   "evidence": []
+   "tier": "cross-checked",
+   "evidence": [
+    "tests_auto/test_cross_checks_batch4.py::test_seasonal_mann_kendall_matches_the_formula"
+   ]
   },
   "r_sem": {
    "tier": "experimental",
@@ -1430,12 +1506,16 @@
    ]
   },
   "r_skillings_mack": {
-   "tier": "experimental",
-   "evidence": []
+   "tier": "cross-checked",
+   "evidence": [
+    "tests_auto/test_cross_checks_batch4.py::test_complete_block_rank_tests_reduce_to_friedman"
+   ]
   },
   "r_snht": {
-   "tier": "experimental",
-   "evidence": []
+   "tier": "cross-checked",
+   "evidence": [
+    "tests_auto/test_cross_checks_batch4.py::test_buishand_and_snht_statistics_match_the_formulas"
+   ]
   },
   "r_somers_d": {
    "tier": "cross-checked",
@@ -1460,8 +1540,10 @@
    ]
   },
   "r_survival_table": {
-   "tier": "experimental",
-   "evidence": []
+   "tier": "cross-checked",
+   "evidence": [
+    "tests_auto/test_cross_checks_batch3.py::test_survival_table_matches_r_survfit"
+   ]
   },
   "r_tarone_breslow_day": {
    "tier": "cross-checked",
@@ -1512,8 +1594,10 @@
    ]
   },
   "r_watson_u2": {
-   "tier": "experimental",
-   "evidence": []
+   "tier": "cross-checked",
+   "evidence": [
+    "tests_auto/test_cross_checks_batch4.py::test_watson_u2_matches_the_formula"
+   ]
   },
   "r_woolf": {
    "tier": "cross-checked",
@@ -1534,12 +1618,16 @@
    ]
   },
   "r_yule_y": {
-   "tier": "experimental",
-   "evidence": []
+   "tier": "cross-checked",
+   "evidence": [
+    "tests_auto/test_cross_checks_batch4.py::test_yule_y_matches_the_formula"
+   ]
   },
   "r_zelen_test": {
-   "tier": "experimental",
-   "evidence": []
+   "tier": "cross-checked",
+   "evidence": [
+    "tests_auto/test_cross_checks_batch4.py::test_zelen_exact_test_matches_enumeration"
+   ]
   },
   "r_zhang_two_sample": {
    "tier": "experimental",
@@ -1618,8 +1706,10 @@
    ]
   },
   "sem_mdc": {
-   "tier": "experimental",
-   "evidence": []
+   "tier": "cross-checked",
+   "evidence": [
+    "tests_auto/test_cross_checks_batch4.py::test_sem_and_mdc_follow_from_the_icc"
+   ]
   },
   "semipartial_correlation": {
    "tier": "cross-checked",
@@ -1676,8 +1766,10 @@
    ]
   },
   "tab_agreement": {
-   "tier": "experimental",
-   "evidence": []
+   "tier": "cross-checked",
+   "evidence": [
+    "tests_auto/test_cross_checks_batch4.py::test_tabulation_agreement_kappa_matches_sklearn"
+   ]
   },
   "tab_anova": {
    "tier": "cross-checked",
@@ -1698,8 +1790,10 @@
    ]
   },
   "tab_cumulative_frequency": {
-   "tier": "experimental",
-   "evidence": []
+   "tier": "cross-checked",
+   "evidence": [
+    "tests_auto/test_cross_checks_batch4.py::test_tabulation_relative_and_cumulative_frequencies"
+   ]
   },
   "tab_diagnostic_accuracy": {
    "tier": "cross-checked",
@@ -1708,8 +1802,10 @@
    ]
   },
   "tab_distribution_summary": {
-   "tier": "experimental",
-   "evidence": []
+   "tier": "cross-checked",
+   "evidence": [
+    "tests_auto/test_cross_checks_batch4.py::test_tabulation_distribution_summary_shape_statistics"
+   ]
   },
   "tab_effect_sizes": {
    "tier": "cross-checked",
@@ -1736,16 +1832,22 @@
    ]
   },
   "tab_outliers": {
-   "tier": "experimental",
-   "evidence": []
+   "tier": "cross-checked",
+   "evidence": [
+    "tests_auto/test_cross_checks_batch4.py::test_tabulation_outliers_follow_the_iqr_rule"
+   ]
   },
   "tab_pivot": {
-   "tier": "experimental",
-   "evidence": []
+   "tier": "cross-checked",
+   "evidence": [
+    "tests_auto/test_cross_checks_batch4.py::test_tabulation_pivot_matches_pandas"
+   ]
   },
   "tab_posthoc": {
-   "tier": "experimental",
-   "evidence": []
+   "tier": "cross-checked",
+   "evidence": [
+    "tests_auto/test_cross_checks_batch4.py::test_tabulation_tukey_matches_r"
+   ]
   },
   "tab_proportion": {
    "tier": "cross-checked",
@@ -1760,8 +1862,10 @@
    ]
   },
   "tab_relative_frequency": {
-   "tier": "experimental",
-   "evidence": []
+   "tier": "cross-checked",
+   "evidence": [
+    "tests_auto/test_cross_checks_batch4.py::test_tabulation_relative_and_cumulative_frequencies"
+   ]
   },
   "taguchi_analysis": {
    "tier": "experimental",
@@ -1832,8 +1936,10 @@
    ]
   },
   "weighted_logrank": {
-   "tier": "experimental",
-   "evidence": []
+   "tier": "cross-checked",
+   "evidence": [
+    "tests_auto/test_cross_checks_batch4.py::test_weighted_logrank_matches_r_survdiff"
+   ]
   },
   "welch_anova": {
    "tier": "cross-checked",

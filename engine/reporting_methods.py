@@ -69,7 +69,7 @@ def _grid_block(action: str, r: dict[str, Any]) -> dict[str, Any]:
     elif action == "regression_table":
         footnote = f"{r.get('model_type')} model · n = {r.get('n')}."
     elif action == "continuous_table":
-        footnote = "Mean (SD) by group."
+        footnote = "Mean (SD) by group." + (f" p from the {r.get('test_used')}." if r.get("test_used") else "")
     elif action == "survival_table":
         footnote = "Kaplan-Meier survival probability at the reported time(s)."
 

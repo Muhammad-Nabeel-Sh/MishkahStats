@@ -1402,7 +1402,7 @@ def mixed_anova(df, dataset_id, dv=None, between=None, within_vars=None, alpha: 
     for p, what in ((p_group, f"'{between}' (between)"), (p_time, "the within-subject factor"),
                     (p_gt, "the interaction")):
         if p < alpha:
-            blocks.append(success(f"Significant effect of {what} (p = {format_p_value(p)})."))
+            blocks.append(success(f"Significant effect of {what} ({format_p_value(p)})."))
 
     fig = go.Figure()
     colors = px.colors.qualitative.Plotly

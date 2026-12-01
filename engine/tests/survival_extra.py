@@ -127,8 +127,10 @@ def weighted_logrank(df, dataset_id, time_col, event_col, group,
             [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
             [
                 ["Weight", _WEIGHT_LABELS.get(weights, weights)],
-                ["Statistic (Z)", num(Z, ".4f")],
-                ["χ²", f"{chi2:.4f}" if np.isfinite(chi2) else "—"],
+                [f"Weighted O − E for {g1} (U)", num(Z, ".4f")],
+                ["Variance of U (V)", num(V, ".4f")],
+                ["Z = U / √V", num(Z / np.sqrt(V), ".4f") if V > 0 else "—"],
+                ["χ² = Z²", f"{chi2:.4f}" if np.isfinite(chi2) else "—"],
                 ["p-value", format_p_value(pval) if np.isfinite(pval) else "—"],
             ],
             footnote="Different weights emphasise early (Gehan/FH ρ>0) or late (FH γ>0) differences.",
@@ -148,7 +150,7 @@ def weighted_logrank(df, dataset_id, time_col, event_col, group,
         step(2, "Variance of the weighted statistic",
              r"V = \sum_j w_j^2 \frac{n_{1j}(n_j-n_{1j})}{n_j^2}\cdot"
              r"\frac{d_j(n_j-d_j)}{n_j-1} = " + f"{V:.4f}"),
-        step(3, "Test statistic", r"\chi^2 = Z^2/V = " + (f"{chi2:.4f}" if np.isfinite(chi2) else "—")),
+        step(3, "Test statistic", r"\chi^2 = U^2/V = " + (f"{chi2:.4f}" if np.isfinite(chi2) else "—")),
     ]
     return result("weighted_logrank", f"Weighted Log-Rank — {time_col} by {group}",
                   blocks, dataset_id, steps=steps)

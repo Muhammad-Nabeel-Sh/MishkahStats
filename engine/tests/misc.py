@@ -1021,106 +1021,108 @@ def bootstrap_ci(df, dataset_id, variables, estimator: str = "mean",
 
 def parametric_survival(df, dataset_id, time_col, event_col, group=None,
                         model_type: str = "weibull", alpha: float = 0.05, **_):
-    try:
-        from lifelines import WeibullFitter, ExponentialFitter, LogNormalFitter, LogLogisticFitter
-    except ImportError:
-        raise ValueError("The 'lifelines' package is required for parametric survival models. "
-                         "Install it with: pip install lifelines")
+    """Weibull, exponential, log-normal or log-logistic model with right censoring, by
+    maximum likelihood (log T = mu + sigma W, as R's survreg); shares its fitting code
+    with Life Data Analysis."""
+    import math
+
+    from tests.life_data import _params_table, fit_dist, quantile, reliability
 
     for col in (time_col, event_col):
         if col not in df.columns:
             raise ValueError(f"Column not found: {col}")
-    sub = df[[time_col, event_col]].dropna()
-    sub = sub[sub[time_col] > 0]
+    dist_map = {"weibull": "weibull", "exponential": "exponential",
+                "log-normal": "lognormal", "lognormal": "lognormal",
+                "log-logistic": "loglogistic", "loglogistic": "loglogistic"}
+    if model_type not in dist_map:
+        raise ValueError(f"Unknown model type: {model_type}. Choose from weibull, exponential, "
+                         "log-normal, log-logistic.")
+    dist = dist_map[model_type]
+    label = {"weibull": "Weibull", "exponential": "Exponential", "lognormal": "Log-normal",
+             "loglogistic": "Log-logistic"}[dist]
+    cols = [time_col, event_col] + ([group] if group and group in df.columns else [])
+    sub = df[cols].dropna()
+    sub = sub[pd.to_numeric(sub[time_col], errors="coerce") > 0]
     if len(sub) < 10:
-        raise ValueError("Need at least 10 observations for parametric survival.")
-
+        raise ValueError("Need at least 10 observations with a positive time.")
     T = sub[time_col].to_numpy(dtype=float)
-    E = sub[event_col].to_numpy(dtype=float).astype(bool)
+    E = (pd.to_numeric(sub[event_col], errors="coerce").to_numpy() == 1).astype(int)
+    if E.sum() == 0:
+        raise ValueError("No events: a parametric survival model needs at least one observed event.")
 
-    fitter_map = {
-        "weibull": WeibullFitter,
-        "exponential": ExponentialFitter,
-        "log-normal": LogNormalFitter,
-        "log-logistic": LogLogisticFitter,
-    }
-    if model_type not in fitter_map:
-        raise ValueError(f"Unknown model type: {model_type}. Choose from {list(fitter_map.keys())}.")
+    def _mean(fit):
+        mu = fit["par"][0]
+        if dist == "exponential":
+            return math.exp(mu)
+        sig = math.exp(fit["par"][1])
+        if dist == "weibull":
+            return math.exp(mu) * math.gamma(1 + sig)
+        if dist == "lognormal":
+            return math.exp(mu + sig * sig / 2)
+        return math.exp(mu) * math.pi * sig / math.sin(math.pi * sig) if sig < 1 else float("inf")
 
-    fitter_cls = fitter_map[model_type]
-    fitter = fitter_cls()
-    fitter.fit(T, E, label=model_type.title())
-
-    med = fitter.median_survival_time_
-    mean = fitter.mean_survival_time_ if hasattr(fitter, "mean_survival_time_") else None
-
+    fit = fit_dist(T, E, dist)
+    med, med_lo, med_hi = quantile(fit, 0.5, alpha)
+    mean = _mean(fit)
+    pct = f"{1 - alpha:.0%}"
     blocks = [
-        table(f"Parametric Survival ({model_type.title()})",
+        table(f"Parametric Survival ({label})",
               [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
-              [["Model", model_type.title()],
+              [["Model", label],
                ["n", f"{len(sub)}"],
                ["Events", f"{int(E.sum())}"],
-               ["Median survival", f"{med:.4f}" if np.isfinite(med) else "Not reached"],
-               ["Mean survival", f"{mean:.4f}" if mean and np.isfinite(mean) else "—"],
-               ["AIC", num(fitter.AIC_, ".2f")],
-               ["Log-likelihood", num(fitter.log_likelihood_, ".2f")]]),
+               ["Median survival", f"{med:.4f}"],
+               [f"{pct} CI of the median", f"[{med_lo:.4f}, {med_hi:.4f}]"],
+               ["Mean survival", f"{mean:.4f}" if np.isfinite(mean) else "not finite (σ ≥ 1)"],
+               ["Log-likelihood", num(fit["loglik"], ".4f")],
+               ["AIC", num(fit["aic"], ".2f")]],
+              footnote="Maximum likelihood with right censoring; log T = μ + σW as in R's survreg. "
+                       "Median CI by the delta method on log t."),
+        table("Parameters", [{"name": "Parameter", "type": "str"}, {"name": "Estimate", "type": "float", "format": ".5g"},
+                             {"name": f"{pct} CI", "type": "str"}], _params_table(fit, alpha)),
     ]
 
-    if group and group in df.columns:
-        sub_g = df[[time_col, event_col, group]].dropna()
-        sub_g = sub_g[sub_g[time_col] > 0]
-        levels = sub_g[group].unique()
-        if len(levels) == 2:
-            fig = go.Figure()
-            colors = {str(levels[0]): "#4C78A8", str(levels[1]): "#E45756"}
-            for lev in levels:
-                mask = sub_g[group] == lev
-                T_g = sub_g.loc[mask, time_col].to_numpy(dtype=float)
-                E_g = sub_g.loc[mask, event_col].to_numpy(dtype=bool)
-                f_g = fitter_cls()
-                f_g.fit(T_g, E_g, label=str(lev))
-                sf = f_g.survival_function_
-                fig.add_trace(go.Scatter(
-                    x=sf.index, y=sf.iloc[:, 0].values, mode="lines",
-                    name=str(lev), line=dict(color=colors.get(str(lev), "#4C78A8"), width=2.5)))
-            fig.update_layout(template="plotly_dark", height=400,
-                              xaxis_title="Time", yaxis_title="Survival probability",
-                              title=f"{model_type.title()} Survival Curves by {group}")
-            blocks.append(figure("Survival curves", fig))
+    grid = np.linspace(0, float(T.max()) * 1.05, 200)[1:]
+    fig = go.Figure()
+    palette = ["#4C78A8", "#E45756", "#54A24B", "#F58518", "#B279A2", "#72B7B2"]
+    group_rows = []
+    if group and group in sub.columns:
+        for gi, lev in enumerate(pd.unique(sub[group])):
+            m = (sub[group] == lev).to_numpy()
+            if m.sum() < 3 or E[m].sum() == 0:
+                continue
+            fg = fit_dist(T[m], E[m], dist)
+            gm, glo, ghi = quantile(fg, 0.5, alpha)
+            group_rows.append([str(lev), int(m.sum()), int(E[m].sum()), gm, f"[{glo:.4g}, {ghi:.4g}]"])
+            fig.add_trace(go.Scatter(x=grid, y=reliability(fg, grid), mode="lines", name=str(lev),
+                                     line=dict(color=palette[gi % len(palette)], width=2.5)))
+        if group_rows:
+            blocks.append(table(f"Median survival by {group} (separate fits)",
+                                [{"name": group, "type": "str"}, {"name": "n", "type": "int"},
+                                 {"name": "Events", "type": "int"},
+                                 {"name": "Median", "type": "float", "format": ".4g"},
+                                 {"name": f"{pct} CI", "type": "str"}], group_rows))
     else:
-        sf = fitter.survival_function_
-        fig = go.Figure()
-        fig.add_trace(go.Scatter(
-            x=sf.index, y=sf.iloc[:, 0].values, mode="lines",
-            line=dict(color="#4C78A8", width=2.5), name=model_type.title()))
-        fig.update_layout(template="plotly_dark", height=380,
-                          xaxis_title="Time", yaxis_title="Survival probability",
-                          title=f"{model_type.title()} Survival Function")
-        blocks.append(figure("Survival function", fig))
+        fig.add_trace(go.Scatter(x=grid, y=reliability(fit, grid), mode="lines", name=label,
+                                 line=dict(color="#4C78A8", width=2.5)))
+    fig.update_layout(template="plotly_dark", height=400, xaxis_title="Time",
+                      yaxis_title="Survival probability", title=f"{label} survival function")
+    blocks.append(figure("Survival curves", fig))
 
-    try:
-        param_items = [[str(k), num(float(v), ".4f")] for k, v in fitter.params_.items()]
-    except Exception:
-        param_items = [["-", "-"]]
     steps = [
         step(1, "Objective",
-             subresult=f"Fit a {model_type.title()} parametric survival model to "
-                       f"{len(sub)} observations ({int(E.sum())} events)."),
-        step(2, "Maximize the likelihood",
-             r"L = \prod_{i=1}^{n} f(t_i)^{\delta_i} \, S(t_i)^{1-\delta_i}",
-             subresult="delta_i = 1 for observed events, 0 for censored observations."),
-        step(3, "Fitted distribution parameters", table={
+             subresult=f"Fit a {label} model to {len(sub)} observations ({int(E.sum())} events)."),
+        step(2, "Maximise the likelihood",
+             r"\ell = \sum_i \delta_i \log f(t_i) + (1-\delta_i) \log S(t_i),\quad \log T = \mu + \sigma W",
+             subresult="δᵢ = 1 for an observed event, 0 for a censored time."),
+        step(3, "Fitted parameters", table={
             "columns": ["Parameter", "Estimate"],
-            "data": param_items,
+            "data": [[r[0], num(r[1], ".5g")] for r in _params_table(fit, alpha)],
         }),
-        step(4, "Median survival time",
-             subresult=(f"Median = {med:.4f}" if np.isfinite(med) else "Median not reached.")),
+        step(4, "Median survival", r"t_{0.5} = \exp(\mu + \sigma\, w_{0.5})",
+             subresult=f"Median = {med:.4f} [{med_lo:.4f}, {med_hi:.4f}]"),
         step(5, "Goodness of fit",
-             rf"\text{{AIC}} = {fitter.AIC_:.2f}, \quad "
-             rf"\text{{Log-likelihood}} = {fitter.log_likelihood_:.2f}"),
-        step(6, "Conclusion",
-             subresult=f"{model_type.title()} model fitted; median survival "
-                       + (f"{med:.4f}." if np.isfinite(med) else "not reached.")),
+             rf"\text{{AIC}} = -2\ell + 2k = {fit['aic']:.2f}, \quad \ell = {fit['loglik']:.2f}"),
     ]
-    return result("parametric_survival", f"Parametric Survival ({model_type.title()})", blocks,
+    return result("parametric_survival", f"Parametric Survival ({label})", blocks,
                   dataset_id=dataset_id, steps=steps)

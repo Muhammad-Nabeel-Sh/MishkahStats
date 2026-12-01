@@ -444,7 +444,7 @@ def fisher_freeman_halton(df, dataset_id, row, column, sims: int = 2000,
         step(2, "Probability of a table with these margins",
              r"P = \frac{\prod_i r_i!\prod_j c_j!}{N!\prod_{ij} n_{ij}!}"),
         step(3, f"Sum over tables no more likely than observed ({method})",
-             subresult=f"exact p = {format_p_value(pval)}"),
+             subresult=f"exact {format_p_value(pval)}"),
     ]
     return result("fisher_freeman_halton", f"Fisher–Freeman–Halton — {row} × {column}",
                   blocks, dataset_id, steps=steps)

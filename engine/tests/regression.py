@@ -1211,7 +1211,7 @@ def polynomial_regression(df, dataset_id, dv, predictor, degree: int = 2,
                ["F p-value", format_p_value(p_f) if np.isfinite(p_f) else "—"]]),
     ]
     if np.isfinite(p_f) and p_f < alpha:
-        blocks.append(success(f"Polynomial model is significant (F p = {format_p_value(p_f)})."))
+        blocks.append(success(f"Polynomial model is significant (F {format_p_value(p_f)})."))
     else:
         blocks.append(info("Polynomial model is not statistically significant."))
 

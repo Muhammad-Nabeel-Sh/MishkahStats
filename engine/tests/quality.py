@@ -435,7 +435,9 @@ def quality_ewma(df, dataset_id, measure, lam=0.2, L=3.0, mu0=None, sigma0=None,
     if not (0 < lam <= 1):
         raise ValueError("λ must be in (0, 1].")
     mu = float(mu0) if mu0 is not None else float(x.mean())
-    sd = float(sigma0) if sigma0 is not None else float(x.std(ddof=1))
+    # Short-term σ from the average moving range (MR̄/d₂, d₂ = 1.128), so a shift in the
+    # process does not inflate the σ the chart is built on (Montgomery).
+    sd = float(sigma0) if sigma0 is not None else float(np.mean(np.abs(np.diff(x))) / 1.128)
     z = np.empty(len(x))
     prev = mu
     for i, xi in enumerate(x):
@@ -451,7 +453,7 @@ def quality_ewma(df, dataset_id, measure, lam=0.2, L=3.0, mu0=None, sigma0=None,
             ["λ", f"{lam}"], ["L", f"{L}"],
             ["μ₀", num(mu, ".4f")], ["σ₀", num(sd, ".4f")],
             ["Final EWMA", num(z[-1], ".4f")],
-        ]),
+        ], footnote="σ₀ = MR̄/d₂ unless given; limits μ₀ ± L σ₀ √(λ/(2−λ)(1−(1−λ)^{2i}))."),
         figure("EWMA chart", control_chart_figure(
             z, mu, float(ucl[-1]), float(lcl[-1]), title="EWMA control chart",
             ylabel="EWMA", sigma=float((ucl[-1] - mu) / 3),
@@ -479,7 +481,9 @@ def quality_cusum(df, dataset_id, measure, k=0.5, h=5.0, target=None, sigma0=Non
                   alpha=0.05, **_):
     x = _series(df, measure)
     mu = float(target) if target is not None else float(x.mean())
-    sd = float(sigma0) if sigma0 is not None else float(x.std(ddof=1))
+    # Short-term σ from the average moving range (MR̄/d₂, d₂ = 1.128), so a shift in the
+    # process does not inflate the σ the chart is built on (Montgomery).
+    sd = float(sigma0) if sigma0 is not None else float(np.mean(np.abs(np.diff(x))) / 1.128)
     k = float(k); h = float(h)
     cpos = np.zeros(len(x)); cneg = np.zeros(len(x))
     for i, xi in enumerate(x):
@@ -982,12 +986,14 @@ def quality_hotelling_t2_chart(df, dataset_id, variables, baseline=None,
     Sinv = np.linalg.pinv(S)
     d = X - mu
     t2 = np.einsum("ij,jk,ik->i", d, Sinv, d)
-    if b > p:
-        ucl = (p * (b - 1) * (b + 1) / (b * (b - p))) * sps.f.ppf(1 - alpha, p, b - p)
-    else:
-        ucl = sps.chi2.ppf(1 - alpha, p)
+    # Phase I (points that helped estimate the mean and covariance): the beta limit
+    # of Tracy, Young & Mason (1992). Phase II (later points): the F limit.
+    ucl1 = (b - 1) ** 2 / b * sps.beta.ppf(1 - alpha, p / 2, (b - p - 1) / 2) if b > p + 1 else np.nan
+    ucl2 = (p * (b - 1) * (b + 1) / (b * (b - p))) * sps.f.ppf(1 - alpha, p, b - p) if b > p else np.nan
+    limit = np.where(np.arange(n) < b, ucl1, ucl2)
+    ucl = float(ucl1 if b == n else ucl2)
     center = float(t2[:b].mean())
-    flagged = [i + 1 for i in range(n) if t2[i] > ucl]
+    flagged = [i + 1 for i in range(n) if t2[i] > limit[i]]
     viol = [{"rule": 1, "label": "T² above the control limit",
              "indices": flagged}] if flagged else []
 
@@ -998,9 +1004,11 @@ def quality_hotelling_t2_chart(df, dataset_id, variables, baseline=None,
             ["Variables", str(p)],
             ["Observations", str(n)],
             ["Baseline (m)", str(b)],
-            ["UCL", num(ucl, ".4f")],
+            ["UCL, baseline points (Phase I, beta)", num(ucl1, ".4f")],
+            ["UCL, later points (Phase II, F)", num(ucl2, ".4f") if b < n else "— (no later points)"],
             ["Out of control", str(len(flagged))],
-        ], footnote="Multivariate T² using the baseline mean vector and covariance."),
+        ], footnote="T² from the baseline mean vector and covariance. Points in the baseline are judged "
+                    "against the beta limit (Tracy, Young & Mason 1992); later points against the F limit."),
         figure("T² chart", control_chart_figure(
             t2, center, float(ucl), 0.0, title="Hotelling T² control chart",
             ylabel="T²", violations=viol, series_name="T²")),
@@ -1015,8 +1023,9 @@ def quality_hotelling_t2_chart(df, dataset_id, variables, baseline=None,
              subresult=f"from the first m = {b} observations (p = {p})."),
         step(2, "Hotelling T² statistic",
              r"T^2_i = (\mathbf{x}_i-\bar{\mathbf{x}})' \mathbf{S}^{-1} (\mathbf{x}_i-\bar{\mathbf{x}})"),
-        step(3, "Upper control limit",
-             rf"UCL = \frac{{p(m-1)(m+1)}}{{m(m-p)}} F_{{p,\,m-p,\,1-\alpha}} = {ucl:.4f}"),
+        step(3, "Upper control limits",
+             rf"UCL_{{I}} = \frac{{(m-1)^2}}{{m}} B_{{1-\alpha}}\!\left(\tfrac{{p}}{{2}}, \tfrac{{m-p-1}}{{2}}\right) = {ucl1:.4f},"
+             rf"\quad UCL_{{II}} = \frac{{p(m-1)(m+1)}}{{m(m-p)}} F_{{p,\,m-p,\,1-\alpha}} = {ucl2:.4f}"),
     ]
     return result("quality_hotelling_t2_chart", "Hotelling T² Control Chart",
                   blocks, dataset_id=dataset_id, steps=steps)

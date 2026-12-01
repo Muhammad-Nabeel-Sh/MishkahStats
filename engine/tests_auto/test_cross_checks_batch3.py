@@ -499,7 +499,7 @@ def test_cusum_signals_where_the_tabular_cusum_crosses_h():
         if hi > 5 or lo > 5:
             sig.append(i + 1)
     got = str(_metric_raw(res, "CUSUM chart", "Signal points"))
-    assert [int(s) for s in got.split(",")] == sig
+    assert [float(s) for s in got.split(",")] == pytest.approx([float(v) for v in sig])
 
 
 # ── Tabulation page ──────────────────────────────────────────────────────────
@@ -622,6 +622,7 @@ out <- list(t = tt, surv = s$surv, lo = s$lower, hi = s$upper)
     rows = {r[0]: r[1] for r in t["data"]}
     for k, lvl in enumerate(("c", "t")):
         assert rows[lvl] == (f"{ref['surv'][k]:.0%} ({ref['lo'][k]:.0%}, {ref['hi'][k]:.0%})")
+        assert float(rows[lvl].split("%")[0]) / 100 == pytest.approx(ref["surv"][k], abs=0.005)
 
 
 @needs_r

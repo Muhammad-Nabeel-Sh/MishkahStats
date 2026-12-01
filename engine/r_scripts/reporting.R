@@ -151,8 +151,14 @@ reporting_continuous_table <- function(params) {
     df, by = "by", include = "y",
     statistic = list(y ~ "{mean} ({sd})")
   )
-  if (!identical(params$add_p, FALSE)) t <- gtsummary::add_p(t)
-  .gtsummary_grid(t)
+  # The table shows means, so the p-value compares means: Welch's t-test for two
+  # groups, Welch's one-way ANOVA for more (gtsummary's default would be rank-based).
+  ng <- length(unique(stats::na.omit(df$by)))
+  welch <- if (ng > 2) "oneway.test" else "t.test"
+  if (!identical(params$add_p, FALSE)) t <- gtsummary::add_p(t, test = list(y ~ welch))
+  g <- .gtsummary_grid(t)
+  g$test_used <- if (ng > 2) "Welch one-way ANOVA" else "Welch t-test"
+  g
 }
 
 # ── Univariate (screening) regression ───────────────────────────────────────

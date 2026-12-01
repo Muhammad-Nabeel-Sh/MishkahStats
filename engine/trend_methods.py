@@ -166,11 +166,14 @@ def _phillips_perron(action: str, r: dict, params: dict) -> dict:
     p = r.get("p_value")
     stationary = p is not None and float(p) < 0.05
     ttype = str(r.get("type", "Z(alpha)"))
+    bound = r.get("p_bound") or ""
+    p_txt = ("p ≤ 0.01 (beyond the table)" if bound == "below" else
+             "p ≥ 0.10 (beyond the table)" if bound == "above" else format_p_value(p))
     rows = [
         ["Statistic type", ttype],
         ["PP statistic", _fmt(r.get("statistic"))],
         ["Truncation lag", str(r.get("lag"))],
-        ["p-value", format_p_value(p)],
+        ["p-value", p_txt],
         ["n", str(r.get("n"))],
     ]
     blocks = [
@@ -179,14 +182,15 @@ def _phillips_perron(action: str, r: dict, params: dict) -> dict:
             [{"name": "Quantity", "type": "str"}, {"name": "Value", "type": "str"}],
             rows,
             footnote="The null hypothesis is that the series contains a unit root "
-                     "(is non-stationary).",
+                     "(is non-stationary). p is interpolated in the Dickey–Fuller table "
+                     "(Banerjee et al. 1993), which spans 0.01 to 0.10.",
         ),
     ]
     verdict = (
-        f"**Reject the unit root** — the series is stationary, {format_p_value(p)}."
+        f"**Reject the unit root** — the series is stationary, {p_txt}."
         if stationary else
         f"**Fail to reject the unit root** — evidence of non-stationarity, "
-        f"{format_p_value(p)}. Consider differencing before modelling."
+        f"{p_txt}. Consider differencing before modelling."
     )
     blocks.append(success(verdict) if stationary else warning(verdict))
 
@@ -205,9 +209,13 @@ def _phillips_perron(action: str, r: dict, params: dict) -> dict:
 def _homogeneity(action: str, r: dict, params: dict, stat_label: str, stat_formula: str) -> dict:
     p = r.get("p_value")
     change = p is not None and float(p) < 0.05
+    m = r.get("n_boot")
+    # A Monte-Carlo p of 0 only says p < 1/M.
+    p_txt = (f"p < {1 / float(m):.2g} (no simulated series as extreme)"
+             if p is not None and float(p) == 0 and m else format_p_value(p))
     rows = [
         [stat_label, _fmt(r.get("statistic"))],
-        ["p-value", format_p_value(p)],
+        ["p-value", p_txt],
         ["Probable change point (K)", str(r.get("change_point"))],
         ["n", str(r.get("n"))],
         ["Bootstrap replicates (M)", str(r.get("n_boot"))],
@@ -223,10 +231,10 @@ def _homogeneity(action: str, r: dict, params: dict, stat_label: str, stat_formu
     ]
     verdict = (
         f"**Reject homogeneity** — a change point is indicated near position "
-        f"{r.get('change_point')}, {format_p_value(p)}."
+        f"{r.get('change_point')}, {p_txt}."
         if change else
         f"**No significant change point** — the series is consistent with "
-        f"homogeneity, {format_p_value(p)}."
+        f"homogeneity, {p_txt}."
     )
     blocks.append(warning(verdict) if change else success(verdict))
 
@@ -237,7 +245,7 @@ def _homogeneity(action: str, r: dict, params: dict, stat_label: str, stat_formu
              stat_formula,
              subresult=f"{stat_label} = {_fmt(r.get('statistic'))}"),
         step(3, "Monte-Carlo p-value and change point",
-             subresult=f"{format_p_value(p)}, K = {r.get('change_point')}"),
+             subresult=f"{p_txt}, K = {r.get('change_point')}"),
     ]
     return result(f"r_{action}", _TITLES[action], blocks, steps=steps)
 
@@ -246,7 +254,7 @@ def _buishand(action: str, r: dict, params: dict) -> dict:
     return _homogeneity(
         action, r, params,
         "R/√n",
-        r"\frac{R}{\sqrt{n}} = \frac{\max_k \left| \sum_{i=1}^{k}(x_i - \bar{x}) \right|}{s\sqrt{n}}",
+        r"\frac{R}{\sqrt{n}} = \frac{\max_k S_k - \min_k S_k}{s\sqrt{n}},\quad S_k = \sum_{i=1}^{k}(x_i - \bar{x})",
     )
 
 

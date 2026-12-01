@@ -738,7 +738,7 @@ def factor_analysis(
              r"KMO = \frac{\sum r_{ij}^2}{\sum r_{ij}^2 + \sum q_{ij}^2},\quad "
              r"\chi^2 = -\left(n - 1 - \frac{2p + 5}{6}\right)\ln|R|",
              subresult=f"KMO = {kmo_total:.3f} ({kmo_interp}); Bartlett χ²({bart_df:.0f}) = {chi2:.2f}, "
-                       f"p = {format_p_value(bart_p)}"),
+                       f"{format_p_value(bart_p)}"),
         step(3, "Eigen-decomposition of R", r"R = V \Lambda V^\top,\quad \text{share}_k = \lambda_k / p",
              subresult="eigenvalues " + ", ".join(f"{e:.3f}" for e in eigenvalues[:min(p, 6)])
                        + (" …" if p > 6 else "")),

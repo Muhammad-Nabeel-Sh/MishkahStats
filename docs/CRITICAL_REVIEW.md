@@ -142,13 +142,38 @@ Other analyses were also wrong:
 - The Tabulation frequency table crashed on categories.
 - The survival summary table was empty.
 
+A fourth batch (`test_cross_checks_batch4.py`, against irrCAC, vegan, polycor,
+survival, lmtest, scikit-learn and the published formulas) found more of the same kind:
+- **Statistics that were not what their names said:** Cucconi's test was a Wilcoxon +
+  Mood sum. Fligner–Policello used a Welch-type variant whose z was twice the 1981
+  statistic. Klotz used Blom's scores instead of Klotz's. The Tabulation "Tukey" was
+  Bonferroni with unadjusted z intervals. Gwet's AC2 used the unweighted chance
+  agreement (0.79 instead of irrCAC's 0.59).
+- **Analyses that did not run:** the exact r×c test failed on any table larger than
+  2×2; Parametric Survival needed a package the app does not ship (it now shares Life
+  Data's maximum-likelihood fits, checked against `survreg`); the relative and
+  cumulative frequency tables crashed on categories.
+- **Wrong or misleading numbers:**
+  - ARIMA was not the exact maximum-likelihood fit (it now matches R's
+    `arima(method = "ML")`), and its automatic order search compared AICs across
+    different differencing.
+  - The continuous-outcome table showed means with a rank-test p.
+  - The weighted log-rank "Z" was the unstandardised O − E.
+  - Zelen's p was read from text rounded to 3 decimals.
+  - Brennan–Prediger, AC2, Buishand and SNHT printed p = 0.
+  - Phillips–Perron hid that its p is a table bound.
+  - EWMA and CUSUM took σ from the overall SD (now MR̄/d₂).
+  - The Hotelling T² chart used the Phase II limit for its own baseline points.
+  - Quade is now the standard F test.
+- **Display:** about two dozen sentences printed "p = p = …".
+
 OQ reruns all of it on the installed software.
 
 Every analysis now carries a **validation tier**, derived from this evidence
 (`engine/validation_tiers.py`, [VALIDATION_TIERS.md](VALIDATION_TIERS.md)) and shown in
 its dialog, on each result and in the Test Catalog: 33 validated (published
-values), 186 cross-checked (compared with another calculation in the
-tests) and 128 experimental. A test keeps the list in step with the evidence.
+values), 239 cross-checked (compared with another calculation in the
+tests) and 75 experimental. A test keeps the list in step with the evidence.
 
 Still to do: move the experimental analyses up a tier (most need one
 cross-check each); golden files from SPSS, Stata or SAS for the defaults that differ

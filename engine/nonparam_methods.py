@@ -136,8 +136,8 @@ _META: dict[str, dict[str, str]] = {
         "title": "Quade Test (Blocked)",
         "hyp": r"H_0: \text{equal treatment effects} \quad\text{vs}\quad "
                r"H_1: \text{some treatments differ}",
-        "formula": r"Q = \frac{(k-1)\sum_i S_i^2}"
-                   r"{\sum_{j}\sum_i \left(R_{ij} - \frac{k+1}{2}\right)^2}",
+        "formula": r"F = \frac{(b-1)B}{A - B},\quad A = \sum_{ij} S_{ij}^2,\ B = \frac{1}{b}\sum_j S_j^2,\ "
+                   r"S_{ij} = Q_i\left(R_{ij} - \frac{k+1}{2}\right)",
     },
     "durbin": {
         "title": "Durbin Test (Balanced Incomplete Blocks)",
@@ -197,7 +197,7 @@ def _summary_rows(action: str, r: dict[str, Any]) -> list[list[str]]:
         ]
     elif action == "cvm_two_sample":
         rows += [
-            ["CvM statistic", _fmt(r.get("statistic"))],
+            ["CvM statistic Σ(F₁ − F₂)² over the pooled sample", _fmt(r.get("statistic"))],
             ["p-value (permutation)", p],
         ]
     elif action == "epps_singleton":
@@ -266,7 +266,13 @@ def _summary_rows(action: str, r: dict[str, Any]) -> list[list[str]]:
             ["p-value", p],
             ["k (samples)", _fmt(r.get("k"), 6)],
         ]
-    elif action in ("quade", "durbin", "skillings_mack"):
+    elif action == "quade":
+        rows += [
+            ["F statistic", _fmt(r.get("statistic"))],
+            ["df", f"{_fmt(r.get('df'), 6)}, {_fmt(r.get('df2'), 6)}"],
+            ["p-value", p],
+        ]
+    elif action in ("durbin", "skillings_mack"):
         rows += [
             ["χ² statistic", _fmt(r.get("statistic"))],
             ["df", _fmt(r.get("df"), 6)],

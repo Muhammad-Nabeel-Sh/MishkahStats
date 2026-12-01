@@ -84,10 +84,14 @@
     if (!is.character(type) || !type %in% c("Z(alpha)", "Z(t_alpha)")) {
       type <- "Z(alpha)"
     }
-    r <- tseries::pp.test(x, type = type)
+    r <- suppressWarnings(tseries::pp.test(x, type = type))
+    # tseries interpolates p in its table between 0.01 and 0.10 and returns the
+    # table end when the statistic lies beyond it.
+    pv <- .safe(r$p.value)
     list(
       statistic = .safe(r$statistic),
-      p_value = .safe(r$p.value),
+      p_value = pv,
+      p_bound = if (is.finite(pv) && pv <= 0.01) "below" else if (is.finite(pv) && pv >= 0.1) "above" else "",
       lag = .safe(r$parameter),
       type = type,
       n = length(x),
@@ -101,6 +105,7 @@
     x <- .trend_series(params, "x", min_n = 10)
     m <- round(.num(params$n_boot, 20000))
     if (!is.finite(m) || m < 100) m <- 100
+    set.seed(20240601)
     r <- trend::br.test(x, m = m)
     list(
       statistic = .safe(r$statistic),
@@ -118,6 +123,7 @@
     x <- .trend_series(params, "x", min_n = 10)
     m <- round(.num(params$n_boot, 20000))
     if (!is.finite(m) || m < 100) m <- 100
+    set.seed(20240601)
     r <- trend::snh.test(x, m = m)
     list(
       statistic = .safe(r$statistic),

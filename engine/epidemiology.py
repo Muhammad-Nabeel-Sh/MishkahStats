@@ -737,7 +737,7 @@ def stratified_analysis(
             f"**Crude OR = {crude_or:.3f}**, **MH Adjusted OR = {mh_or:.3f}**\n\n"
             f"{confounding}.\n\n"
             f"{'Strata are homogeneous' if bd_p >= 0.05 else '⚠️ Strata are heterogeneous — interaction may be present'} "
-            f"(Breslow-Day p = {format_p_value(bd_p)})."
+            f"(Breslow-Day {format_p_value(bd_p)})."
         ),
         figure("Forest Plot — Stratum-Specific ORs", fig),
         table("Stratum-Specific Measures", strata_cols, strata_rows),
@@ -756,11 +756,11 @@ def stratified_analysis(
              subresult=f"{pct_diff:.1f}%: {confounding}"),
         step(5, "Cochran–Mantel–Haenszel test of OR = 1",
              r"\chi^2_{CMH} = \frac{\left(\sum_k (a_k - E[a_k])\right)^2}{\sum_k \operatorname{Var}(a_k)}",
-             subresult=f"χ² = {cmh_stat:.3f}, p = {format_p_value(cmh_p)}"),
+             subresult=f"χ² = {cmh_stat:.3f}, {format_p_value(cmh_p)}"),
         step(6, "Breslow–Day test that the stratum ORs are equal",
              r"\chi^2_{BD} = \sum_k \frac{(a_k - \tilde a_k)^2}{\operatorname{Var}(\tilde a_k)},\ "
              r"\tilde a_k \text{ expected under } OR_{MH}",
-             subresult=f"χ²({bd_df}) = {bd_stat:.3f}, p = {format_p_value(bd_p)}"),
+             subresult=f"χ²({bd_df}) = {bd_stat:.3f}, {format_p_value(bd_p)}"),
     ]
     return result("epi:stratified", "Stratified Analysis & Confounding Assessment", blocks, steps=steps)
 

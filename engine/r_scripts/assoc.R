@@ -10,7 +10,7 @@
 #   bhapkar                Bhapkar test (marginal homogeneity, square table)
 #   lehmacher              Lehmacher test (per-category marginal homogeneity)
 #   woolf                  Woolf test (homogeneity of odds ratios over strata)
-#   exact_rxc              Exact test (Exact::exact.test; 2x2 in this build)
+#   exact_rxc              Exact test (Exact::exact.test for 2x2; Fisher network algorithm for r x c)
 #
 # Input conventions (registered via r_runner.make_r_test):
 #   * single-role columns arrive as params$data[[role]] (use .vec(params, role))
@@ -193,11 +193,27 @@
   },
 
   exact_rxc = function(params) {
-    .need("Exact")
     tab <- .assoc_table(params, c("row", "col"))
     if (!identical(dim(tab), c(2L, 2L))) {
-      stop("This build of the Exact package only supports 2x2 tables")
+      # r x c: Fisher's exact test (Mehta-Patel network algorithm); a Monte-Carlo
+      # p-value only when the exact enumeration does not fit in the workspace.
+      res <- tryCatch(stats::fisher.test(tab, workspace = 2e8),
+                      error = function(e) NULL)
+      mc <- is.null(res)
+      if (mc) {
+        set.seed(20240601)
+        res <- stats::fisher.test(tab, simulate.p.value = TRUE, B = 1e5)
+      }
+      return(list(
+        statistic = NA_real_, statistic_name = "exact",
+        p_value = as.numeric(res$p.value),
+        rows = nrow(tab), cols = ncol(tab), n = sum(tab),
+        table = unclass(tab), row_levels = rownames(tab), col_levels = colnames(tab),
+        method = if (mc) "Fisher's exact test (Monte-Carlo p, 100000 tables)"
+                 else "Fisher's exact test for r x c tables (network algorithm)"
+      ))
     }
+    .need("Exact")
     res <- Exact::exact.test(tab, to.plot = FALSE)
     c(.assoc_2x2(tab), list(
       statistic = as.numeric(res$statistic),
@@ -210,21 +226,41 @@
   },
 
   zelen_test = function(params) {
-    # Zelen's exact test for homogeneity of odds ratios across strata. NSM3
-    # prints the p-value rather than returning it, so capture its output.
-    .need("NSM3")
+    # Zelen's exact test for homogeneity of odds ratios across strata.
     tab <- .assoc_table(params, c("row", "col", "strata"))
     if (length(dim(tab)) != 3 || dim(tab)[1] != 2 || dim(tab)[2] != 2) {
       stop("Zelen's test requires a 2x2 table within each stratum")
     }
     z <- array(as.numeric(tab), dim = dim(tab))
-    out <- utils::capture.output(NSM3::zelen.test(z, r = 3))
-    pline <- grep("P =", out, value = TRUE)
-    p <- suppressWarnings(as.numeric(sub(".*P =\\s*", "", pline[[1]])))
+    # Zelen (1971), computed here as NSM3::zelen.test does but with the full
+    # p-value (NSM3 prints it rounded to 3 decimals) and a relative tolerance
+    # when comparing configuration probabilities. Given every stratum's margins
+    # and the total of the a-cells, each configuration of a-cells has
+    # probability proportional to the product of hypergeometric terms.
+    k <- dim(z)[3]
+    n1 <- z[1, 1, ] + z[1, 2, ]
+    m1 <- z[1, 1, ] + z[2, 1, ]
+    nn <- apply(z, 3, sum)
+    lo <- pmax(0, n1 + m1 - nn)
+    hi <- pmin(n1, m1)
+    total <- sum(z[1, 1, ])
+    logp <- function(a) sum(lchoose(n1, a) + lchoose(nn - n1, m1 - a) - lchoose(nn, m1))
+    probs <- numeric(0)
+    rec <- function(j, a, left) {
+      if (j > k) {
+        if (left == 0) probs[[length(probs) + 1L]] <<- logp(a)
+        return(invisible())
+      }
+      for (v in lo[j]:hi[j]) if (v <= left) rec(j + 1L, c(a, v), left - v)
+    }
+    rec(1L, integer(0), total)
+    lp_obs <- logp(z[1, 1, ])
+    pr <- exp(probs - max(probs))
+    p <- sum(pr[probs <= lp_obs + 1e-7]) / sum(pr)
     list(
       statistic = NA_real_, statistic_name = "exact",
       p_value = p, k = dim(tab)[3], n = sum(tab),
-      method = "Zelen's exact test for homogeneity of odds ratios (NSM3)"
+      method = "Zelen's exact test for homogeneity of odds ratios"
     )
   },
 

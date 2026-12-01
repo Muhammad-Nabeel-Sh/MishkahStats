@@ -13,8 +13,8 @@
 #   * the two-sample squared-ranks (Conover–Iman) test lives in coin
 #     (coin::conover_test); DescTools::ConoverTest is a post-hoc *multiple
 #     comparison* routine, not the two-sample scale test.
-#   * PMCMRplus has no omnibus quadeTest, so the Quade test is taken from
-#     coin::quade_test (requires a block variable).
+#   * The Quade test is Quade's (1979) F test from stats::quade.test
+#     (requires a block variable).
 #   * PMCMRplus::durbinTest / skillingsMackTest take (y, groups, blocks)
 #     vectors, not a formula.
 
@@ -163,11 +163,12 @@
     P <- vapply(x, function(xi) sum(y < xi) + 0.5 * sum(y == xi), numeric(1))
     Q <- vapply(y, function(yj) sum(x < yj) + 0.5 * sum(x == yj), numeric(1))
     Pbar <- mean(P); Qbar <- mean(Q)
-    VP <- if (m > 1) sum((P - Pbar)^2) / (m - 1) else NA_real_
-    VQ <- if (n > 1) sum((Q - Qbar)^2) / (n - 1) else NA_real_
-    denom <- sqrt(VP / m + VQ / n)
+    # Fligner & Policello (1981): U = (sum P - sum Q) / (2 sqrt(V1 + V2 + Pbar Qbar)),
+    # V1 = sum (P - Pbar)^2, V2 = sum (Q - Qbar)^2.
+    V1 <- sum((P - Pbar)^2); V2 <- sum((Q - Qbar)^2)
+    denom <- 2 * sqrt(V1 + V2 + Pbar * Qbar)
     if (!is.finite(denom) || denom <= 0) stop("zero variance in placements")
-    z <- (Pbar - Qbar) / denom
+    z <- (sum(P) - sum(Q)) / denom
     list(
       statistic = as.numeric(z), statistic_name = "Z",
       p_value = 2 * stats::pnorm(-abs(z)),
@@ -319,13 +320,15 @@
     .need("coin")
     d <- .np_frame(params, block = TRUE)
     if (nlevels(d$.g) < 3) stop("the Quade test needs at least three groups")
-    r <- coin::quade_test(.dv ~ .g | .b, data = d)
+    # Quade's (1979) F test, as stats::quade.test.
+    r <- stats::quade.test(d$.dv, d$.g, d$.b)
     k <- nlevels(d$.g)
     list(
-      statistic = .np_scalar(coin::statistic(r)), statistic_name = "chi-squared",
-      df = k - 1, p_value = .np_scalar(coin::pvalue(r)),
+      statistic = .np_scalar(r$statistic), statistic_name = "F",
+      df = .np_scalar(r$parameter[1]), df2 = .np_scalar(r$parameter[2]),
+      p_value = .np_scalar(r$p.value),
       n = nrow(d), n_groups = k, n_blocks = nlevels(d$.b),
-      method = as.character(r@method)
+      method = "Quade F test (stats::quade.test)"
     )
   },
 

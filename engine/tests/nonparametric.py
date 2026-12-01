@@ -680,7 +680,7 @@ def moods_median(df, dataset_id, dv, group, alpha: float = 0.05, **_):
 
 
 def permutation_manova(df, dataset_id, variables, group, alpha: float = 0.05,
-                       n_perms: int = 199, seed: int = 42, **_):
+                       n_perms: int = 999, seed: int = 42, **_):
     if not variables or len(variables) < 2:
         raise ValueError("Permutation MANOVA needs at least 2 dependent variables.")
     for col in variables + [group]:
@@ -690,8 +690,8 @@ def permutation_manova(df, dataset_id, variables, group, alpha: float = 0.05,
     levels = sub[group].unique().tolist()
     if len(levels) < 2:
         raise ValueError(f"Grouping variable '{group}' has fewer than 2 levels.")
+    levels = [l for l in levels if (sub[group] == l).sum() > 1]
     groups = [sub[sub[group] == l][variables].to_numpy(dtype=float) for l in levels]
-    groups = [g for g in groups if len(g) > 1]
     if len(groups) < 2:
         raise ValueError("Each group needs at least 2 complete observations.")
     ns = [len(g) for g in groups]
@@ -730,12 +730,14 @@ def permutation_manova(df, dataset_id, variables, group, alpha: float = 0.05,
             [
                 ["Pseudo-F", num(pseudo_f, ".4f")],
                 ["R²", num(r2, ".4f")],
-                ["Permutations", f"{n_perms + 1}"],
+                ["Permutations", f"{n_perms}"],
                 ["p-value (permutation)", format_p_value(p_perm)],
                 ["Groups", f"{k}"],
                 ["Dependent variables", f"{len(variables)}"],
             ],
-            footnote=f"Permutation test with {n_perms} shuffles of group labels (seed {seed}).",
+            footnote=(f"Pseudo-F on Euclidean distances between the raw variables (as PERMANOVA); "
+                      f"{n_perms} random shuffles of the group labels (seed {seed}), "
+                      f"p = (b + 1)/({n_perms} + 1) with b the shuffles whose F is at least the observed."),
         ),
     ]
     if p_perm < alpha:
@@ -1327,9 +1329,9 @@ def permutation_test(df, dataset_id, dv, group, group1=None, group2=None,
     ]
     if p_two < alpha:
         blocks.append(success(
-            f"Significant difference (p = {format_p_value(p_two)}). Reject H₀ at α = {alpha}."))
+            f"Significant difference ({format_p_value(p_two)}). Reject H₀ at α = {alpha}."))
     else:
-        blocks.append(info(f"No significant difference (p = {format_p_value(p_two)})."))
+        blocks.append(info(f"No significant difference ({format_p_value(p_two)})."))
 
     fig = go.Figure()
     fig.add_trace(go.Histogram(x=perm_stats, nbinsx=min(50, n_perm // 20),

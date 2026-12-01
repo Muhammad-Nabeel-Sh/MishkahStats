@@ -730,7 +730,7 @@ def intra_rater_reliability(df, dataset_id, col1, col2, alpha: float = 0.05, **_
     ]
     if abs(mean_diff) > 0 and p_t < alpha:
         blocks.append(warning(
-            f"Systematic bias detected (p = {format_p_value(p_t)}). "
+            f"Systematic bias detected ({format_p_value(p_t)}). "
             "The rater may show a consistent shift between test and retest."))
     elif pearson_r > 0.75:
         blocks.append(success(

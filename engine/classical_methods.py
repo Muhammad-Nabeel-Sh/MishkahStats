@@ -144,7 +144,7 @@ def _assemble_independent_ttest(r: dict[str, Any], params: dict[str, Any]) -> di
              rf"t = \frac{{\bar{{x}}_1 - \bar{{x}}_2}}{{SE}} = {_f(r.get('t_student'))}"),
         step(5, "Degrees of freedom", rf"df = n_1 + n_2 - 2 = {n1} + {n2} - 2 = {r.get('df_student')}"),
         step(6, "p-value",
-             rf"p = {format_p_value(p_s)}"),
+             rf"{format_p_value(p_s)}"),
         step(7, "Decision",
              subresult=(f"reject H₀ (p < {alpha})" if (p_s is not None and p_s < alpha)
                         else f"fail to reject H₀ (p ≥ {alpha})")),
@@ -2207,7 +2207,7 @@ def _assemble_distance(r: dict[str, Any], params: dict[str, Any]) -> dict:
         step(3, "Distance covariance and correlation",
              rf"\operatorname{{dCor}}^2 = {_f((dcor or 0) ** 2)}"),
         step(4, "Permutation test",
-             subresult=f"p = {format_p_value(p)} ({r.get('B')} permutations)"),
+             subresult=f"{format_p_value(p)} ({r.get('B')} permutations)"),
     ]
     return result("distance_correlation",
                   f"Distance Correlation — {params.get('x_col')} vs {params.get('y_col')}",
