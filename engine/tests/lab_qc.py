@@ -160,6 +160,6 @@ def lab_qc(df, dataset_id, value=None, material=None, run=None, target_mean=None
     blocks.append(figure("Levey–Jennings chart", fig))
     steps = [step(1, "Score each control result", r"z = (x - \mu_{target}) / \sigma_{target}"),
              step(2, "Apply the Westgard rules in time order",
-                  r"1_{3s},\ 2_{2s},\ R_{4s},\ 4_{1s},\ 10_{ar x} 	ext{ reject}; \ 1_{2s} 	ext{ warns}"),
+                  r"1_{3s},\ 2_{2s},\ R_{4s},\ 4_{1s},\ 10_{\bar x} \text{ reject}; \ 1_{2s} \text{ warns}"),
              step(3, "Sigma metric", r"\sigma = (TE_a - |bias|) / CV")]
     return result("lab_qc", "Laboratory Quality Control", blocks, dataset_id=dataset_id, steps=steps)

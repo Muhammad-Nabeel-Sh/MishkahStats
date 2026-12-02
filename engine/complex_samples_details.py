@@ -20,8 +20,8 @@ DETAILS: dict[str, dict] = {
             "errors (Taylor linearisation), as SPSS Complex Samples, Stata's svy and SAS's SURVEY procedures do."
         ),
         "formula": (
-            "$$ \hat{\bar Y} = \frac{\sum_i w_i y_i}{\sum_i w_i}, \qquad \hat V = \sum_h (1 - f_h) "
-            "\frac{n_h}{n_h - 1} \sum_i (z_{hi} - \bar z_h)^2 $$"
+            r"$$ \hat{\bar Y} = \frac{\sum_i w_i y_i}{\sum_i w_i}, \qquad \hat V = \sum_h (1 - f_h) "
+            r"\frac{n_h}{n_h - 1} \sum_i (z_{hi} - \bar z_h)^2 $$"
         ),
         "decision_rules": (
             "- Use the weights, strata and clusters the survey documents; most public surveys name them.\n"

@@ -2145,7 +2145,7 @@ def _acceptance(mode, p):
                "Acceptance number (c)": c, "P(accept | AQL)": round(pa_aql, 4),
                "Producer's risk (α)": round(1 - pa_aql, 4), "Consumer's risk (β)": round(1 - pwr, 4),
                "Power": round(float(pwr), 4)}
-    res = _pack(mode, expl, r"P_a(p) = \sum_{d=0}^{c} inom{n}{d} p^d (1-p)^{n-d}", summary)
+    res = _pack(mode, expl, r"P_a(p) = \sum_{d=0}^{c} \binom{n}{d} p^d (1-p)^{n-d}", summary)
     if n:
         import plotly.graph_objects as _go
         grid = np.linspace(0, min(1.0, ltpd * 2.5), 101)

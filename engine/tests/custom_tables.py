@@ -205,11 +205,11 @@ def custom_tables(df, dataset_id, rows=None, columns=None, scale=None, nesting="
     blocks.append(info("Significance letters compare columns within one banner variable at a time, as SPSS's "
                        "Custom Tables do. Missing values are left out of each table separately."))
     steps = [
-        step(1, "Cell counts and percentages", r"\%_{ij} = 100\, n_{ij} / n_{\cdot j} \quad (	ext{column \%})"),
+        step(1, "Cell counts and percentages", r"\%_{ij} = 100\, n_{ij} / n_{\cdot j} \quad (\text{column \%})"),
         step(2, "Compare column proportions (pooled z)",
-             r"z = rac{p_1 - p_2}{\sqrt{ar p (1 - ar p)(1/n_1 + 1/n_2)}}"),
+             r"z = \frac{p_1 - p_2}{\sqrt{\bar p (1 - \bar p)(1/n_1 + 1/n_2)}}"),
         step(3, "Compare column means (pooled variance)",
-             r"t = rac{ar y_1 - ar y_2}{\sqrt{s_p^2 (1/n_1 + 1/n_2)}}, \quad df = N - k"),
+             r"t = \frac{\bar y_1 - \bar y_2}{\sqrt{s_p^2 (1/n_1 + 1/n_2)}}, \quad df = N - k"),
         step(4, "Bonferroni within each row", r"p_{adj} = \min(1, p \cdot k(k-1)/2)"),
     ]
     return result("custom_tables", "Custom Tables", blocks, dataset_id=dataset_id, steps=steps)

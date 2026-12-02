@@ -281,10 +281,10 @@ def reference_intervals(df, dataset_id, value=None, group=None, age=None, method
                        "at least 120 per partition for the nonparametric method."))
     steps = [step(1, "Nonparametric limits by rank", r"r = p\,(n + 1), \quad p = 0.025, 0.975"),
              step(2, "90% CI of a limit from the binomial", r"P(X_{(j)} \le q_p \le X_{(k)}) = \sum_{i=j}^{k-1}"
-                  r"inom{n}{i} p^i (1-p)^{n-i} \ge 0.90"),
-             step(3, "Parametric limits", r"ar x \pm z_{0.975}\, s, \quad SE = s\sqrt{1/n + z^2/(2(n-1))}"),
-             step(4, "Partitioning (Harris–Boyd)", r"z = rac{|ar x_1 - ar x_2|}{\sqrt{s_1^2/n_1 + s_2^2/n_2}} "
-                  r"> 3\sqrt{ar n / 120}")]
+                  r"\binom{n}{i} p^i (1-p)^{n-i} \ge 0.90"),
+             step(3, "Parametric limits", r"\bar x \pm z_{0.975}\, s, \quad SE = s\sqrt{1/n + z^2/(2(n-1))}"),
+             step(4, "Partitioning (Harris–Boyd)", r"z = \frac{|\bar x_1 - \bar x_2|}{\sqrt{s_1^2/n_1 + s_2^2/n_2}} "
+                  r"> 3\sqrt{\bar n / 120}")]
     return result("reference_intervals", "Reference Intervals (CLSI EP28-A3c)", blocks, dataset_id=dataset_id,
                   steps=steps)
 
