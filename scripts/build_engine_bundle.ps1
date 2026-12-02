@@ -53,6 +53,11 @@ $engineTarget = Join-Path $stage "engine"
 if (-not (Test-Path (Join-Path $engineSrc ("r/" + $Platform)))) {
     throw "Bundled R runtime missing: engine/r/$Platform (run scripts/build_r_bundle.ps1 first)"
 }
+# Tauri's resource copy skips junctions and symbolic links without a warning, which
+# silently drops R from the installer.
+foreach ($d in Get-ChildItem (Join-Path $engineSrc "r") -Directory) {
+    if ($d.LinkType) { throw "engine/r/$($d.Name) is a $($d.LinkType); copy it instead (Tauri does not follow links)" }
+}
 
 Write-Host "==> Cleaning $stage"
 if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
@@ -110,6 +115,15 @@ if (-not $SkipInstaller) {
         npm run tauri -- build --config src-tauri/tauri.bundle.conf.json
         if ($LASTEXITCODE -ne 0) { throw "tauri build failed" }
     } finally { Pop-Location }
+    # The installer is made from the resources staged next to the release binary:
+    # check that R, Python and the engine all reached it.
+    $rel = Join-Path $tauriDir "target/release"
+    $rscript = if ($Platform -like "win-*") { "r/$Platform/bin/Rscript.exe" } else { "r/$Platform/bin/Rscript" }
+    $pyexe = if ($Platform -like "win-*") { "python/$Platform/python.exe" } else { "python/$Platform/bin/python3" }
+    foreach ($need in @($rscript, $pyexe, "engine/main.py", "engine/build_info.json")) {
+        if (-not (Test-Path (Join-Path $rel $need))) { throw "installer resources incomplete: $need missing" }
+    }
+    Write-Host "==> Installer resources verified (R, Python, engine)"
 }
 
 $size = (Get-ChildItem -Recurse -File $stage | Measure-Object -Property Length -Sum).Sum / 1MB
