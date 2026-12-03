@@ -32,7 +32,7 @@
   import DataFloatWindow from "./lib/components/DataFloatWindow.svelte";
   import LatexModal from "./lib/components/LatexModal.svelte";
   import DatasetPickerModal from "./lib/components/DatasetPickerModal.svelte";
-  import TitleBar from "./lib/components/TitleBar.svelte";
+  import WindowControls from "./lib/components/WindowControls.svelte";
 
   const navGroups: { heading: string; items: { id: Page; label: string }[] }[] = [
     {
@@ -88,10 +88,6 @@
       ],
     },
   ];
-
-  const pageLabel = $derived(
-    navGroups.flatMap((g) => g.items).find((i) => i.id === $currentPage)?.label ?? "",
-  );
 
   const icons: Record<Page, string> = {
     // Database cylinder — manage/import data.
@@ -259,7 +255,7 @@
   }
 </script>
 
-<TitleBar title={ready ? pageLabel : ""} />
+<WindowControls />
 
 {#if splashMounted}
   <SplashScreen
@@ -273,7 +269,8 @@
 {#if ready}
   <div class="shell">
     <a class="skip-link" href="#main-content">Skip to main content</a>
-    <aside role="navigation" aria-label="Primary">
+    <!-- In the desktop app the sidebar's empty space also moves the window. -->
+    <aside role="navigation" aria-label="Primary" data-tauri-drag-region>
       <button
         class="brand"
         title="Statistics Desktop"
@@ -283,10 +280,10 @@
         <Logo size={34} />
       </button>
       {#each navGroups as group (group.heading)}
-        <div class="nav-heading">
+        <div class="nav-heading" data-tauri-drag-region>
           <span>{group.heading}</span>
         </div>
-        <div class="nav-group">
+        <div class="nav-group" data-tauri-drag-region>
           {#each group.items as item (item.id)}
             <button
               class:active={$currentPage === item.id}
@@ -430,9 +427,14 @@
     width: 100%;
     height: 100%;
     overflow: hidden;
-    /* Room for the custom title bar (0 in a browser). */
-    box-sizing: border-box;
-    padding-top: var(--titlebar-h, 0px);
+  }
+
+  /* No rubber-band bounce when a scroll area reaches its end (WebView2 and
+     Chromium bounce on touchpads; the desktop app should feel native). */
+  :global(html),
+  :global(body),
+  :global(*) {
+    overscroll-behavior: none;
   }
 
   aside {
@@ -750,6 +752,7 @@
   main {
     flex: 1;
     overflow-y: auto;
-    padding: 26px 32px;
+    /* --chrome-top clears the window controls in the desktop app (0 in a browser). */
+    padding: calc(26px + var(--chrome-top, 0px)) 32px 26px;
   }
 </style>

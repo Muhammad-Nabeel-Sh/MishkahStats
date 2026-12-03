@@ -22,8 +22,9 @@ A desktop statistics workbench with an SPSS-like workflow (Data → Analyze → 
 - publication tables (Word, PowerPoint, HTML), a graph builder and reproducible code
   export for every result;
 - a bundled, version-pinned R runtime, so no separate R installation is needed;
-- a frameless window with its own title bar and window buttons, and the app logo
-  as the window, taskbar and installer icon.
+- a frameless window with no title bar: small minimise, maximise and close icons
+  in the top-right corner, and the app logo as the window, taskbar and installer
+  icon.
 
 ### Validation
 
