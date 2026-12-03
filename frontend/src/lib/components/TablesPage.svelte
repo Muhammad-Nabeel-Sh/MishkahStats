@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { tt } from "../i18n";
   // Typed data tables (Prism style): enter data in the layout its design suggests;
   // the table's type picks the analyses, which rerun whenever a value changes.
   import { analyze, engineBase, engineFetch } from "../api";
@@ -93,7 +92,7 @@
   });
 </script>
 
-<h2>{$tt("Data Tables")}</h2>
+<h2>Data Tables</h2>
 <p class="muted">Pick the table that matches your experiment; it chooses the analyses and reruns them as you type.</p>
 
 <div class="kinds">

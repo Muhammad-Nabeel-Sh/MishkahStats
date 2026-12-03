@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { tt } from "../i18n";
   import { onMount } from "svelte";
   import {
     finderMatch,
@@ -221,7 +220,7 @@
   }
 </script>
 
-<h2>{$tt("Statistical Test Finder")}</h2>
+<h2>Statistical Test Finder</h2>
 <p class="hint">
   Select your study characteristics to identify the appropriate statistical
   test.

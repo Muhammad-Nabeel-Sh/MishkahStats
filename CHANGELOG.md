@@ -21,7 +21,9 @@ A desktop statistics workbench with an SPSS-like workflow (Data → Analyze → 
   experiments;
 - publication tables (Word, PowerPoint, HTML), a graph builder and reproducible code
   export for every result;
-- a bundled, version-pinned R runtime, so no separate R installation is needed.
+- a bundled, version-pinned R runtime, so no separate R installation is needed;
+- a frameless window with its own title bar and window buttons, and the app logo
+  as the window, taskbar and installer icon.
 
 ### Validation
 
@@ -57,7 +59,6 @@ A desktop statistics workbench with an SPSS-like workflow (Data → Analyze → 
   them against another package.
 - Beta installers may not be code-signed yet; Windows SmartScreen and macOS Gatekeeper
   will warn. Check the published SHA-256 checksums.
-- Result text and statistical output are in English; the interface is also in
-  Spanish, French, German and Portuguese (machine-assisted, not yet reviewed by native
-  speakers).
+- The interface and all results are in English only. The earlier partial
+  translation (navigation and some buttons in four languages) was removed.
 - A screen-reader audit of every dialog is still to do.

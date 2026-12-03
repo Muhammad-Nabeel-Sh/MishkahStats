@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { tt } from "../i18n";
   import { onMount } from "svelte";
   import {
     getDatasets,
@@ -278,7 +277,7 @@
   }
 </script>
 
-<h2>{$tt("Pipelines")}</h2>
+<h2>Pipelines</h2>
 <p class="muted">
   Compose an ordered list of steps (data prep, analyses, scripts) and run them
   over a dataset. Prep steps run on a copy, so the source is never modified.
@@ -306,7 +305,7 @@
     <div class="row">
       <label>Name <input bind:value={name} /></label>
       <label>
-        {$tt("Dataset")}
+        Dataset
         <select bind:value={datasetId}>
           <option value="">— none —</option>
           {#each datasets as d (d.id)}
@@ -320,7 +319,7 @@
       </button>
       <button class="secondary" onclick={doSave}>Save</button>
       {#if currentId}
-        <button class="secondary danger" onclick={doDelete}>{$tt("Delete")}</button>
+        <button class="secondary danger" onclick={doDelete}>Delete</button>
       {/if}
       <button onclick={doRun} disabled={running || !steps.length}>
         {running ? "Running…" : "Run ▶"}
@@ -421,7 +420,7 @@
           Open output dataset ({runResult.output_dataset_id})
         </button>
       {/if}
-      <button class="ghost small" onclick={() => (runResult = null)}>{$tt("Close")}</button>
+      <button class="ghost small" onclick={() => (runResult = null)}>Close</button>
     </div>
     {#each runResult.results as env, i (i)}
       <details class="pipe-result" open={runResult.results.length <= 3}>

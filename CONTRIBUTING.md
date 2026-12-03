@@ -108,9 +108,10 @@ engine\r\win-x64\bin\Rscript.exe -e "invisible(parse('engine/r_scripts/your_file
 
 ## Translations
 
-The interface is available in English, Spanish, French, German and Portuguese. A
-review by a native speaker is very welcome: open a pull request against the strings in
-`frontend/src/lib/i18n.ts` and `frontend/src/lib/i18n-phrases.ts`.
+The interface is in English only. An earlier version translated the navigation and
+a few buttons into four languages, but left most of each page in English, so it was
+removed in 0.9.0. If you would like to help with proper localisation, open an
+issue first so the approach can be agreed.
 
 ## Licence of contributions
 

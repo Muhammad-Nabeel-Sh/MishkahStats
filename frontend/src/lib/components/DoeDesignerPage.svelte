@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { tt } from "../i18n";
   import { onMount } from "svelte";
   import { calculate, getCalculatorSpec, importFile } from "../api";
   import { activeDatasetId, currentPage } from "../stores";
@@ -118,7 +117,7 @@
   }
 </script>
 
-<h2>{$tt("Design of Experiments")}</h2>
+<h2>Design of Experiments</h2>
 <p class="hint">
   Generate factorial, fractional, Plackett-Burman, Box-Behnken and central
   composite run sheets — then download the CSV or create a dataset to analyse.

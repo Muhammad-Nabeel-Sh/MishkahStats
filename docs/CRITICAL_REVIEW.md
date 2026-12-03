@@ -365,7 +365,7 @@ VARSTOCASES with several variable groups; multiple-response sets.
 5. **Frontend bundle — open.** Pages are imported eagerly; code-splitting by page
    and lazy Plotly/Perspective/Univer would cut start-up time.
 6. **Content in code — open.** Glossary and catalog prose are still in code. The
-   interface chrome is translatable (§7); the content is not yet.
+   interface is English only (§7).
 
 ---
 
@@ -378,8 +378,8 @@ VARSTOCASES with several variable groups; multiple-response sets.
 | Frontend tests | Still thin for the size of the UI; Playwright end-to-end tests through the Tauri driver are still to do. |
 | Licence, citation | AGPL-3.0-or-later, third-party notices, `CITATION.cff`, a JOSS paper draft in `paper/`. |
 | Versioning | Semantic versioning from 0.9.0-beta.1 (app, engine, citation; the MSI carries 0.9.0); locked defaults per release (`release_defaults.json`, checked by IQ) and a changelog that lists changed defaults. A version of the result contract is still to do. |
-| Accessibility | Skip link, `lang` follows the interface language, visible focus ring, reduced motion, named modal dialogs, colour tokens at WCAG AA (4.5:1, enforced by a unit test), drag-and-drop with a keyboard alternative. A screen-reader pass and an audit of every dialog are still to do. |
-| Localisation | The interface chrome in English, Spanish, French, German and Portuguese; page bodies and all statistical output stay in English. Native-speaker review of the translations is still to do. |
+| Accessibility | Skip link, visible focus ring, reduced motion, named modal dialogs, colour tokens at WCAG AA (4.5:1, enforced by a unit test), drag-and-drop with a keyboard alternative. A screen-reader pass and an audit of every dialog are still to do. |
+| Localisation | English only. A partial translation of the navigation and some buttons (4 languages) was removed in 0.9.0 because most of each page stayed in English. |
 
 ---
 
@@ -426,7 +426,7 @@ Legend: ● strong · ◐ partial · ○ missing.
 | Validity guardrails and checklists | ● | ○ | ● | ○ | ○ |
 | Plugin ecosystem | ◐ (SDK; no public library yet) | ◐ | ○ | ● | ● |
 | Public validation evidence | ◐ (dossier built, not yet published) | ◐ | ◐ | ◐ | ◐ |
-| Localisation | ◐ (5 languages, chrome only) | ● | ● | ● | ● |
+| Localisation | ○ (English only) | ● | ● | ● | ● |
 
 ### 9.1 Specialist and enterprise competitors
 
@@ -518,9 +518,8 @@ being *trusted at a glance* is published evidence against the incumbents' own ou
 - [x] Module SDK and module library (§8).
 - [x] Bayesian toggle on core analyses.
 - [x] PROCESS models and reliability.
-- [x] i18n (5 languages for the interface chrome) and WCAG 2.1 AA basics, with
-      contrast enforced by a test. Remaining (not blocking): a screen-reader pass,
-      native-speaker review, translating page content (§6.6, §7).
+- [x] WCAG 2.1 AA basics, with contrast enforced by a test. Remaining (not
+      blocking): a screen-reader pass. The interface is English only (§7).
 - [x] User guide, course kit, JOSS paper draft (publishing is the user's call).
 - [x] DOE, SPC and time-series depth from COMPETITIVE_AUDIT (§3.4).
 - [x] Interactive exploration: linked brushing across point charts and the Data page,
@@ -541,8 +540,7 @@ being *trusted at a glance* is published evidence against the incumbents' own ou
 4. Publishing the dossier, documentation site and paper.
 
 ### Engineering debt (not blocking research use)
-Declarative manifests for the built-in registry; frontend code-splitting; content
-files for translation; live in-place result updates outside Data Tables; Playwright
+Declarative manifests for the built-in registry; frontend code-splitting; live in-place result updates outside Data Tables; Playwright
 end-to-end tests; semver of the result contract; server-side aggregation for very
 large data.
 
@@ -591,4 +589,4 @@ model for interactive exploration.
 | Projects and audit | `engine/project.py`, `engine/audit_trail.py`, `engine/qualification.py`, `engine/release_lock.py` |
 | CDISC and data checks | `engine/cdisc.py`, `engine/tests/preparation.py` |
 | DOE and SPC | `engine/calculators/doe*.py`, `engine/calculators/taguchi.py`, `engine/tests/quality.py`, `engine/tests/spc_ts_extra.py`, `engine/tests/doe_extra.py` |
-| Interface language and accessibility | `frontend/src/lib/i18n.ts`, `frontend/src/app.css`, `frontend/src/lib/contrast.test.ts` |
+| Accessibility | `frontend/src/app.css`, `frontend/src/lib/contrast.test.ts` |

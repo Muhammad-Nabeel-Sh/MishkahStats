@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { tt } from "../i18n";
   import { onDestroy, onMount } from "svelte";
   import {
     getCalculatorSpec,
@@ -967,7 +966,7 @@
   }
 </script>
 
-<h2>{$tt("Power & Sample Size Calculator")}</h2>
+<h2>Power & Sample Size Calculator</h2>
 <p class="hint">
   Compute a priori, post-hoc, sensitivity, criterion, and compromise power
   analyses for 34 statistical tests. Includes power curves, distribution
@@ -1100,7 +1099,7 @@
           </button>
           {#if loading}
             <button class="calc-btn calc-cancel" onclick={cancelRun}>
-              {$tt("Cancel")}
+              Cancel
             </button>
           {/if}
 

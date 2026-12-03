@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { tt } from "../i18n";
   import { onMount } from "svelte";
   import { calculate, getCalculatorSpec } from "../api";
   import type { Block, Result } from "../types";
@@ -80,7 +79,7 @@
   }
 </script>
 
-<h2>{$tt("Trial Design")}</h2>
+<h2>Trial Design</h2>
 <p class="hint">
   Group-sequential boundaries, prediction-model sample size, and
   cluster-randomised power — computed with the bundled R runtime

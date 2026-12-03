@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { tt } from "../i18n";
   import { onMount, onDestroy } from "svelte";
   import {
     getDatasets,
@@ -187,7 +186,7 @@ table(data.describe().T.reset_index(), title="Summary")
   });
 </script>
 
-<h2>{$tt("Script")}</h2>
+<h2>Script</h2>
 <p class="muted">
   Write Python or R against the active dataset. Python: <code>data</code>,
   <code>table()</code>, <code>figure()</code>, <code>analyze()</code>,
@@ -205,7 +204,7 @@ table(data.describe().T.reset_index(), title="Summary")
     </select>
   </label>
   <label>
-    {$tt("Dataset")}
+    Dataset
     <select bind:value={datasetId}>
       <option value="">— none —</option>
       {#each datasets as d (d.id)}

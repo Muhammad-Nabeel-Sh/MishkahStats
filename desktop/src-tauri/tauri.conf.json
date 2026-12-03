@@ -16,7 +16,9 @@
         "width": 1400,
         "height": 900,
         "minWidth": 1000,
-        "minHeight": 640
+        "minHeight": 640,
+        "decorations": false,
+        "shadow": true
       }
     ],
     "security": {
@@ -61,6 +63,9 @@
     "windows": {
       "wix": {
         "version": "0.9.0"
+      },
+      "nsis": {
+        "installerIcon": "icons/icon.ico"
       }
     },
     "icon": [

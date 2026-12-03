@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { tt } from "../i18n";
   import { onMount } from "svelte";
   import katex from "katex";
   import { latexModal } from "../latexModal.svelte";
@@ -1767,7 +1766,7 @@
   <!-- ── MAIN CONTENT ──────────────────────────────────────────────── -->
   <main class="glossary-main">
     <div class="glossary-header">
-      <h2>{$tt("Statistical Glossary")}</h2>
+      <h2>Statistical Glossary</h2>
       <p class="hint">
         {totalTermCount} terms across {SECTIONS.length} categories. Press <kbd>/</kbd> to search.
       </p>

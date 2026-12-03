@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { tt } from "../i18n";
   import { onMount, tick } from "svelte";
   import {
     getDatasets,
@@ -309,7 +308,7 @@
   );
 </script>
 
-<h2>{$tt("Statistical Workflow")}</h2>
+<h2>Statistical Workflow</h2>
 {#if error}
   <div class="sec sec-error">{error}</div>
 {/if}
@@ -332,9 +331,9 @@
     <span>
       Select a dataset on the Data page first — analyses need a loaded dataset.
     </span>
-    <button class="btn-sm" onclick={goToDataPage}>{$tt("Go to Data page")}</button>
+    <button class="btn-sm" onclick={goToDataPage}>Go to Data page</button>
     <button class="btn-sm ghost" onclick={dismissNoDatasetNotice}
-      >{$tt("Dismiss")}</button
+      >Dismiss</button
     >
   </div>
 {/if}
@@ -369,7 +368,7 @@
         <div class="wf-title-area">
           <span class="wf-title">{main}</span>
           {#if isStub}
-            <span class="wf-stub-tag">{$tt("Coming Soon")}</span>
+            <span class="wf-stub-tag">Coming Soon</span>
           {:else}
             <span class="wf-count"
               >{sec.totalCount} test{sec.totalCount !== 1 ? "s" : ""}</span
@@ -413,7 +412,7 @@
                   </table>
                 </div>
               {:else}
-                <p class="hint">{$tt("No dataset selected.")}</p>
+                <p class="hint">No dataset selected.</p>
               {/if}
             </details>
 
@@ -423,7 +422,7 @@
                 <div class="sec sec-error">{historyError}</div>
               {/if}
               {#if prepHistory.length === 0}
-                <p class="hint">{$tt("No preparation steps yet.")}</p>
+                <p class="hint">No preparation steps yet.</p>
               {:else}
                 <button class="secondary" onclick={undoLast} disabled={undoing}>
                   {undoing ? "Undoing…" : "Undo last prep"}
@@ -443,7 +442,7 @@
 
             <details class="sql-console" bind:open={sqlOpen}>
               <summary>
-                <span>{$tt("SQL console")}</span>
+                <span>SQL console</span>
                 <button
                   class="sql-help"
                   title="Available SQL functions"
@@ -581,7 +580,7 @@
       use:trapFocus
     >
       <div class="dialog-header">
-        <h3>{$tt("Available SQL functions")}</h3>
+        <h3>Available SQL functions</h3>
         <button
           class="dialog-close"
           onclick={closeFuncsModal}
@@ -590,18 +589,18 @@
       </div>
       <div class="dialog-body">
         {#if funcsLoading}
-          <p class="hint">{$tt("Loading functions…")}</p>
+          <p class="hint">Loading functions…</p>
         {:else if funcsError}
           <div class="sec sec-error">{funcsError}</div>
         {:else if funcs.length === 0}
-          <p class="hint">{$tt("No functions available.")}</p>
+          <p class="hint">No functions available.</p>
         {:else}
           <p class="hint">
             {funcs.length} functions available in SELECT statements ({"{src}"}
             is the active dataset).
           </p>
           <div class="sql-examples">
-            <h4 class="func-group-title">{$tt("Examples")}</h4>
+            <h4 class="func-group-title">Examples</h4>
             {#each SQL_EXAMPLES as ex (ex.title)}
               <div class="sql-example">
                 <span class="sql-example-title">{ex.title}</span>

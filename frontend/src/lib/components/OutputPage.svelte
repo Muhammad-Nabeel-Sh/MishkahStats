@@ -1,6 +1,5 @@
 <script lang="ts">
   import ValidationBadge from "./ValidationBadge.svelte";
-  import { tt } from "../i18n";
   import { currentPage, runs, addReportSection, numberStyle, pendingParams, pendingTestId, activeDatasetId } from "../stores";
   import { analysisCode, analyze, exportProject, getAutosave, getProjectNotes, importProject, setAutosave,
     setProjectNotes, verifyProject, type VerifyReport } from "../api";
@@ -333,7 +332,7 @@
   }
 </script>
 
-<h2>{$tt("Output")}</h2>
+<h2>Output</h2>
 
 <details class="project-extras">
   <summary>Project notes, autosave and reproducibility</summary>
@@ -347,9 +346,9 @@
       Autosave file
       <input type="text" bind:value={autosavePath} placeholder="C:\Users\me\Documents\study.sdproj" />
     </label>
-    <button class="ghost small" onclick={() => applyAutosave()} disabled={!autosavePath.trim()}>{$tt("Autosave here")}</button>
+    <button class="ghost small" onclick={() => applyAutosave()} disabled={!autosavePath.trim()}>Autosave here</button>
     {#if autosaveActive}
-      <button class="ghost small" onclick={() => applyAutosave(true)}>{$tt("Stop autosave")}</button>
+      <button class="ghost small" onclick={() => applyAutosave(true)}>Stop autosave</button>
     {/if}
   </div>
   <div class="row">
@@ -410,7 +409,7 @@
     <div class="tree">
       <div class="tree-head">
         Runs ({$runs.length})
-        <button class="ghost small" onclick={exportHtml}>{$tt("Export HTML")}</button>
+        <button class="ghost small" onclick={exportHtml}>Export HTML</button>
       </div>
       {#each $runs as entry (entry.id)}
         <button
@@ -441,8 +440,8 @@
               {entry.datasetId} · {new Date(entry.ts).toLocaleString()}
             </span>
             <span class="spacer"></span>
-            <button class="ghost small" onclick={() => addRunTablesToReport(entry)}>{$tt("Add to report")}</button>
-            <button class="ghost small" onclick={() => rerun(entry)}>{$tt("Re-run")}</button>
+            <button class="ghost small" onclick={() => addRunTablesToReport(entry)}>Add to report</button>
+            <button class="ghost small" onclick={() => rerun(entry)}>Re-run</button>
             <button
               class="ghost small"
               onclick={() => (collapsed[entry.id] = !collapsed[entry.id])}
@@ -464,7 +463,7 @@
 
             {#if entry.testId === "r_linear_model" || entry.testId === "r_generalized_linear_model"}
               <details class="checklist" ontoggle={(e) => (profilerOpen[entry.id] = e.currentTarget.open)}>
-                <summary>{$tt("Prediction profiler")}</summary>
+                <summary>Prediction profiler</summary>
                 {#if profilerOpen[entry.id]}
                   <ProfilerPanel testId={entry.testId} datasetId={entry.datasetId} params={entry.params} />
                 {/if}
@@ -515,9 +514,9 @@
           {#snippet failed(error: unknown, reset: () => void)}
             <div class="run">
               <div class="result-head">
-                <strong>{$tt("Render error")}</strong>
+                <strong>Render error</strong>
                 <span class="spacer"></span>
-                <button class="ghost small" onclick={reset}>{$tt("Retry render")}</button>
+                <button class="ghost small" onclick={reset}>Retry render</button>
               </div>
               <div class="sec sec-error">This result contains a value that failed to render ({error instanceof Error ? error.message : String(error)}). Removing or re-running it clears the error.</div>
             </div>

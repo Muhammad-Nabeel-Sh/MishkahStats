@@ -1,5 +1,4 @@
 <script lang="ts">
-  import { tt } from "../i18n";
   import { onMount } from "svelte";
   import { getFinderCatalog, getFinderDefinition, getValidationTiers, type ValidationTiers } from "../api";
   import ValidationBadge from "./ValidationBadge.svelte";
@@ -153,7 +152,7 @@
   });
 </script>
 
-<h2>{$tt("Test Catalog")}</h2>
+<h2>Test Catalog</h2>
 <p class="hint">
   All statistical tests with detailed explanation pages. Click a test name to
   view its page.
