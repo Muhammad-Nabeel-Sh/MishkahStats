@@ -93,6 +93,10 @@ robocopy $engineSrc $engineTarget /E /NFL /NDL /NJH /NJS /NP `
     /XD @excludeDirs /XF *.pyc *.duckdb *.duckdb.wal *.log | Out-Null
 if ($LASTEXITCODE -ge 8) { throw "robocopy failed ($LASTEXITCODE)" }
 $global:LASTEXITCODE = 0
+# Files the engine reads from the repository's shared/ folder at run time
+# (summary_input.py looks in engine/shared/ first).
+New-Item -ItemType Directory -Force (Join-Path $engineTarget "shared") | Out-Null
+Copy-Item (Join-Path $repoRoot "shared/summary_tests.json") (Join-Path $engineTarget "shared/")
 
 # Record the source revision: an installed app has no git checkout to ask.
 $sha = (git -C $repoRoot rev-parse --short HEAD).Trim()
@@ -103,7 +107,7 @@ if (git -C $repoRoot status --porcelain) { $sha += "-dirty" }
 Write-Host "==> Smoke test"
 Push-Location $engineTarget
 try {
-    & $py -I -c "import sys; sys.path.insert(0, '.'); import main, analyzer; print('engine OK:', len(analyzer.TEST_REGISTRY), 'analyses')"
+    & $py -I -c "import sys; sys.path.insert(0, '.'); import main, analyzer; n = len(analyzer.list_tests()); print('engine OK:', n, 'analyses listed')"
     if ($LASTEXITCODE -ne 0) { throw "staged engine failed to import" }
 } finally { Pop-Location }
 
@@ -120,7 +124,7 @@ if (-not $SkipInstaller) {
     $rel = Join-Path $tauriDir "target/release"
     $rscript = if ($Platform -like "win-*") { "r/$Platform/bin/Rscript.exe" } else { "r/$Platform/bin/Rscript" }
     $pyexe = if ($Platform -like "win-*") { "python/$Platform/python.exe" } else { "python/$Platform/bin/python3" }
-    foreach ($need in @($rscript, $pyexe, "engine/main.py", "engine/build_info.json")) {
+    foreach ($need in @($rscript, $pyexe, "engine/main.py", "engine/build_info.json", "engine/shared/summary_tests.json")) {
         if (-not (Test-Path (Join-Path $rel $need))) { throw "installer resources incomplete: $need missing" }
     }
     Write-Host "==> Installer resources verified (R, Python, engine)"

@@ -251,11 +251,21 @@ def _platform_key() -> str:
     return "linux-x64"
 
 
+def _strip_verbatim(path: str) -> str:
+    """``\\\\?\\C:\\x`` -> ``C:\\x``: R cannot start from an extended-length path
+    (R_HOME / Rscript), which an older desktop shell passed in."""
+    if path.startswith("\\\\?\\UNC\\"):
+        return "\\\\" + path[8:]
+    if path.startswith("\\\\?\\") and len(path) > 5 and path[5] == ":":
+        return path[4:]
+    return path
+
+
 def _bundle_root() -> Path | None:
     """Return the root of the bundled R runtime, if present."""
     env = os.environ.get("STATISTICS_R_HOME")
     if env and env.strip():
-        p = Path(env)
+        p = Path(_strip_verbatim(env.strip()))
         if p.is_dir():
             return p
     candidate = R_DIR / _platform_key()
