@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Statistics Desktop — an offline statistics workbench for researchers</title>
+<meta name="description" content="Import data, run 347 analyses and read every result with its derivation and validity checks. Power and sample size, study design, teaching tools and automation in one offline, open-source app.">
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@400;500&family=Source+Sans+3:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="vendor/katex/katex.min.css">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="site-head">
+  <a class="brand" href="#top" aria-label="Statistics Desktop home">
+    <img src="logo.svg" alt="" width="36" height="36">
+    <span>Statistics Desktop</span>
+  </a>
+  <nav aria-label="Sections">
+    <a href="#categories">Analyses</a>
+    <a href="#power">Power</a>
+    <a href="#learn">Learn</a>
+    <a href="#automation">Automation</a>
+    <a href="#accuracy">Accuracy</a>
+    <a class="btn btn-ghost" href="https://github.com/Muhammad-Nabeel-Sh/StatisticsDesktop">GitHub</a>
+  </nav>
+</header>
+
+<main id="main">
+
+<!-- ================= HERO ================= -->
+<section class="hero" id="top">
+  <div class="hero-copy">
+    <p class="beta">Public beta 0.9.0 — Windows installer; macOS and Linux from source</p>
+    <h1>Statistics you can check, on your own computer.</h1>
+    <p class="lede">Import a dataset, pick from 347 analyses and get tables, charts and a plain-language
+      interpretation — each with the step-by-step derivation and the assumption checks behind it.
+      Nothing leaves your machine.</p>
+    <div class="cta">
+      <a class="btn btn-primary" href="https://github.com/Muhammad-Nabeel-Sh/StatisticsDesktop/releases">Download the beta</a>
+      <a class="btn btn-ghost" href="#categories">See what it covers</a>
+    </div>
+  </div>
+
+  <div class="window" id="demo" aria-label="Interactive preview of Statistics Desktop, with all 22 modules">
+    <div class="win-bar">
+      <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span class="win-title" id="win-title">Data</span>
+      <span class="win-count" id="win-count"></span>
+      <button class="tour-toggle" id="tour-toggle" type="button" aria-pressed="true">Pause tour</button>
+    </div>
+    <div class="win-body">
+      <nav class="rail" id="rail" aria-label="App modules"></nav>
+      <div class="stage" id="stage">
+
+        <!-- Workflow ------------------------------------------------>
+        <section class="pane" data-pane="data" aria-label="Data">
+          <div class="glass ds-head">
+            <div class="ds-name"><strong>Clinical Example (synthetic)</strong><span>240 rows, 21 variables</span></div>
+            <div class="seg"><span class="seg-on">Data View</span><span>Spreadsheet</span><span>Variable View</span></div>
+          </div>
+          <div class="toolbar">
+            <span class="search-like">Search all columns…</span>
+            <span class="pill-red">Read-only</span>
+            <span class="tb-btn">Check data</span>
+            <span class="tb-btn tb-blue">Edit in Spreadsheet</span>
+          </div>
+          <div class="grid-wrap">
+            <table class="grid" id="data-grid">
+              <thead><tr><th>Treatment Group</th><th>Sex</th><th>Study Site</th><th class="num">Age (years)</th><th class="num">Outcome Score</th><th>Treatment Response</th><th>Disease Status</th><th class="num">Biomarker Level</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="pane" data-pane="tables" aria-label="Data Tables">
+          <h3 class="pane-h">Data Tables</h3>
+          <p class="out-meta">Pick the table that matches your experiment; its type chooses the analyses and reruns them as you type.</p>
+          <div class="seg wrap" aria-hidden="true"><span class="seg-on">Column</span><span>XY</span><span>Grouped</span><span>Contingency</span><span>Survival</span><span>Parts of whole</span><span>Multiple variables</span><span>Nested</span></div>
+          <div class="dt">
+            <table class="grid dt-grid" id="dt-grid">
+              <thead><tr><th>Row</th><th>Control</th><th>Treated</th></tr></thead>
+              <tbody></tbody>
+            </table>
+            <div class="glass dt-res" aria-live="polite">
+              <p class="small muted">Recompute as I type — edit any cell. The app runs descriptives, Student's t-test and Mann-Whitney U on a two-column table.</p>
+              <div id="dt-out"></div>
+            </div>
+          </div>
+        </section>
+
+        <section class="pane" data-pane="analyze" aria-label="Analyze">
+          <div class="toolbar"><h3 class="pane-h grow">Statistical Workflow</h3><span class="muted">376 tests</span></div>
+          <div class="toolbar"><span class="search-like">Search tests — e.g. Chi-square, ANOVA, Shapiro-Wilk…</span></div>
+          <ol class="wf" id="wf-mini"></ol>
+        </section>
+
+        <section class="pane" data-pane="output" aria-label="Output">
+          <div class="out-head">
+            <h3 class="pane-h">Welch's t-test (Unequal Variances)</h3>
+            <span class="tier tier-x">Cross-checked</span>
+          </div>
+          <p class="out-meta">Outcome Score, Treatment Group B against A, clinical_example</p>
+          <div class="glass res-table">
+            <table>
+              <caption>Group Statistics</caption>
+              <thead><tr><th>Group</th><th class="num">n</th><th class="num">Mean</th><th class="num">SD</th></tr></thead>
+              <tbody>
+                <tr><td>B</td><td class="num">57</td><td class="num">42.179</td><td class="num">7.286</td></tr>
+                <tr><td>A</td><td class="num">73</td><td class="num">30.059</td><td class="num">6.845</td></tr>
+              </tbody>
+            </table>
+            <table>
+              <caption>Welch's t-Test</caption>
+              <thead><tr><th>Metric</th><th class="num">Value</th></tr></thead>
+              <tbody>
+                <tr><td>Mean difference</td><td class="num">12.1202</td></tr>
+                <tr><td>95% CI of difference</td><td class="num">[9.6360, 14.6044]</td></tr>
+                <tr><td>t-statistic</td><td class="num">9.6627</td></tr>
+                <tr><td>Welch df</td><td class="num">116.68</td></tr>
+                <tr><td>p-value</td><td class="num">&lt; .001</td></tr>
+                <tr><td>Cohen's \(d\) [CI]</td><td class="num">1.721 [1.313, 2.124]</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="callout ok-callout"><p>Means differ significantly (\(p < 0.05\)). B is on average 12.120 higher than A — \(d = 1.72\) (large).</p></div>
+          <details class="steps" open>
+            <summary>Step-by-step</summary>
+            <ol>
+              <li>Standard error, unequal variances <span class="eq">\(\mathrm{SE} = \sqrt{s_1^2/n_1 + s_2^2/n_2}\)</span></li>
+              <li>t-statistic <span class="eq">\(t = (\bar{x}_1 - \bar{x}_2)\,/\,\mathrm{SE} = 9.6627\)</span></li>
+              <li>Welch–Satterthwaite df <span class="eq">\(\nu = 116.68\)</span></li>
+              <li>Effect size <span class="eq">\(d = 1.7212\)</span></li>
+            </ol>
+          </details>
+        </section>
+
+        <!-- Calculators --------------------------------------------->
+        <section class="pane" data-pane="power" aria-label="Power and Sample Size">
+          <div class="out-head"><h3 class="pane-h">Independent two-sample t-test</h3></div>
+          <p class="out-meta">A priori: find the sample size. Drag a slider.</p>
+          <div class="power">
+            <div class="glass controls">
+              <label>Cohen's \(d\) <output id="h-d-out">0.50</output><input type="range" id="h-d" min="0.2" max="1.2" step="0.01" value="0.5"></label>
+              <label>Power \((1 - \beta)\) <output id="h-pw-out">0.80</output><input type="range" id="h-pw" min="0.6" max="0.99" step="0.01" value="0.8"></label>
+            </div>
+            <div class="glass result-n"><span class="n-big" id="h-n">64</span><span>per group</span></div>
+          </div>
+          <svg class="curve" id="h-curve" viewBox="0 0 760 190" role="img" aria-label="Power against sample size per group"></svg>
+        </section>
+
+        <section class="pane" data-pane="dist" aria-label="Distributions">
+          <div class="out-head"><h3 class="pane-h">Student's t against the normal</h3></div>
+          <label class="inline-range">Degrees of freedom <output id="df-out">3</output>
+            <input type="range" id="df-in" min="1" max="40" step="1" value="3"></label>
+          <svg class="curve" id="dist-plot" viewBox="0 0 760 250" role="img" aria-label="t distribution overlaid on the standard normal"></svg>
+          <p class="legend"><span class="sw sw-t"></span>t distribution <span class="sw sw-n"></span>Standard normal <span class="muted" id="tail-note"></span></p>
+        </section>
+
+        <section class="pane" data-pane="meta" aria-label="Meta-Analysis">
+          <div class="out-head"><h3 class="pane-h">BCG vaccine and tuberculosis, 13 trials</h3></div>
+          <p class="out-meta">Risk ratio, random effects (DerSimonian–Laird). The app runs this in R with <code>metafor</code>.</p>
+          <svg class="forest" id="forest" viewBox="0 0 640 400" role="img" aria-label="Forest plot of 13 BCG vaccine trials"></svg>
+          <p class="out-meta" id="het"></p>
+        </section>
+
+        <!-- Design --------------------------------------------------->
+        <section class="pane" data-pane="trial" aria-label="Trial Design">
+          <div class="out-head"><h3 class="pane-h">Group-sequential design</h3></div>
+          <p class="out-meta">Efficacy boundaries on the z-scale for K equally spaced analyses, two-sided \(\alpha = 0.05\), no futility boundary.</p>
+          <div class="toolbar">
+            <div class="seg" role="group" aria-label="Boundary family" id="gs-family">
+              <button type="button" class="seg-btn seg-on" data-v="obf">O'Brien–Fleming</button>
+              <button type="button" class="seg-btn" data-v="pocock">Pocock</button>
+            </div>
+            <label class="inline-range tight">Analyses (K) <output id="gs-k-out">4</output><input type="range" id="gs-k" min="2" max="5" step="1" value="4"></label>
+          </div>
+          <svg class="curve" id="gs-plot" viewBox="0 0 760 260" role="img" aria-label="Group-sequential stopping boundaries"></svg>
+          <p class="small muted">Classic boundary constants (Jennison &amp; Turnbull). The app computes alpha-spending designs with R's <code>gsDesign</code>.</p>
+        </section>
+
+        <section class="pane" data-pane="doe" aria-label="Design of Experiments">
+          <div class="toolbar"><h3 class="pane-h grow">Full factorial \(2^3\)</h3><button type="button" class="tb-btn tb-blue" id="doe-shuffle">Randomise run order</button></div>
+          <p class="out-meta">Factors: Temperature, Pressure, Catalyst. 2 levels (\(-1\) / \(+1\)).</p>
+          <table class="grid" id="doe-grid">
+            <thead><tr><th>Run order</th><th>Std order</th><th class="num">Temperature</th><th class="num">Pressure</th><th class="num">Catalyst</th></tr></thead>
+            <tbody></tbody>
+          </table>
+          <p class="small muted">Also fractional, Plackett–Burman, Box–Behnken, central composite, optimal, Taguchi, definitive screening, mixture and space-filling designs.</p>
+        </section>
+
+        <!-- Reference ------------------------------------------------>
+        <section class="pane" data-pane="finder" aria-label="Test finder">
+          <h3 class="pane-h">Statistical Test Finder</h3>
+          <p class="out-meta">Select your study characteristics to identify the appropriate statistical test.</p>
+          <div class="chips small-chips" id="h-finder-chips" role="radiogroup" aria-label="Scenario"></div>
+          <div class="glass finder-out" id="h-finder-out" aria-live="polite"></div>
+        </section>
+
+        <section class="pane" data-pane="catalog" aria-label="Test Catalog">
+          <div class="out-head"><h3 class="pane-h">Mann-Whitney U Test</h3><span class="tier tier-v">Validated</span></div>
+          <p class="cat-p">Tests whether values in one of two independent groups tend to be larger than in the other. It reads as a difference in medians only when the two distributions have the same shape.</p>
+          <div class="cat-grid">
+            <div class="glass pad">
+              <h4>Formula</h4>
+              <div class="formula">\[U = \sum R_i - \frac{n_1(n_1+1)}{2}, \qquad z = \frac{U - \mu_U}{\sigma_U}\]</div>
+              <h4>Decision rule</h4>
+              <p class="small">Reject \(H_0\) (the two distributions are identical) if \(p < \alpha\).</p>
+            </div>
+            <div class="glass pad">
+              <h4>Assumptions</h4>
+              <ul class="small tight-list"><li>Ordinal or continuous outcome</li><li>Independent observations</li><li>Two unrelated groups</li><li>Similar shapes, only to interpret it as a shift in medians</li><li>No normality required</li></ul>
+            </div>
+          </div>
+          <p class="small muted">One of 291 catalog pages, each with explanation, example, formula, decision rules and interpretation.</p>
+        </section>
+
+        <section class="pane" data-pane="glossary" aria-label="Glossary">
+          <div class="toolbar"><h3 class="pane-h grow">Statistical Glossary</h3><span class="muted">191 terms, 18 sections</span></div>
+          <div class="toolbar"><span class="search-like">Press / to search</span></div>
+          <p class="az" aria-hidden="true">A B C D E F G H I J K L M N O P Q R S T U V W X Y Z</p>
+          <div class="terms" id="terms"></div>
+        </section>
+
+        <section class="pane" data-pane="study" aria-label="Study designs">
+          <h3 class="pane-h">Study Designs</h3>
+          <div class="seg wrap"><span>Design reference</span><span>Design Wizard</span><span>Bias Matrix</span><span>Bias Checklist</span><span class="seg-on">Epi Calculator</span></div>
+          <p class="out-meta">Exposure Status × Disease Status, clinical_example</p>
+          <dl class="epi-out" id="h-epi"></dl>
+        </section>
+
+        <section class="pane" data-pane="modules" aria-label="Modules">
+          <div class="toolbar"><h3 class="pane-h grow">Analysis Modules</h3><span class="tb-btn tb-blue">Install a module (.zip)</span></div>
+          <p class="out-meta">A module is a folder with a <code>module.json</code> manifest and a Python file, zipped. Its analyses appear on the Analyze page under Modules.</p>
+          <table class="grid">
+            <thead><tr><th>Module</th><th>Version</th><th>Author</th><th>Licence</th><th>Source</th></tr></thead>
+            <tbody><tr><td><strong>Weighted Kappa (example module)</strong><br><span class="muted small">Agreement between two raters on an ordinal scale, with linear or quadratic weights.</span></td><td>1.0.0</td><td>Statistics Desktop</td><td>AGPL-3.0-or-later</td><td>bundled</td></tr></tbody>
+          </table>
+        </section>
+
+        <!-- Reporting ------------------------------------------------>
+        <section class="pane" data-pane="graph" aria-label="Graph Builder">
+          <div class="toolbar"><h3 class="pane-h grow">Graph Builder</h3>
+            <div class="seg" role="group" aria-label="Chart type" id="gb-type">
+              <button type="button" class="seg-btn seg-on" data-v="box">Box plot</button>
+              <button type="button" class="seg-btn" data-v="strip">Strip plot</button>
+              <button type="button" class="seg-btn" data-v="mean">Mean \(\pm\) 95% CI</button>
+            </div>
+          </div>
+          <p class="out-meta">Outcome Score by Treatment Group A and B, clinical_example. Export PNG, SVG, JPEG, HTML or CSV.</p>
+          <svg class="curve" id="gb-plot" viewBox="0 0 760 290" role="img" aria-label="Outcome score by treatment group"></svg>
+        </section>
+
+        <section class="pane" data-pane="explorer" aria-label="Graph Explorer">
+          <h3 class="pane-h">Graph Explorer</h3>
+          <div class="chips small-chips static" id="gx-cats" aria-hidden="true"></div>
+          <p class="out-meta">Outcome Score, group A (\(n = 73\)), with the fitted normal curve.</p>
+          <label class="inline-range">Histogram bins <output id="gx-bins-out">12</output><input type="range" id="gx-bins" min="4" max="30" step="1" value="12"></label>
+          <svg class="curve" id="gx-plot" viewBox="0 0 760 220" role="img" aria-label="Histogram of outcome score in group A"></svg>
+        </section>
+
+        <section class="pane" data-pane="pubtables" aria-label="Publication Tables">
+          <div class="toolbar"><h3 class="pane-h grow">Table 1 — Baseline characteristics by treatment group</h3></div>
+          <table class="pub" id="pub-table"></table>
+          <p class="small muted">clinical_example. Number styles: APA 7, AMA (JAMA), NEJM. Export to Word, PowerPoint, HTML, LaTeX, Markdown or CSV.</p>
+        </section>
+
+        <section class="pane" data-pane="tabulation" aria-label="Tabulation">
+          <div class="toolbar"><h3 class="pane-h grow">Exposure Status × Disease Status</h3>
+            <div class="seg" role="group" aria-label="Show" id="tab-mode">
+              <button type="button" class="seg-btn seg-on" data-v="n">Counts</button>
+              <button type="button" class="seg-btn" data-v="row">Row %</button>
+            </div>
+          </div>
+          <table class="pub" id="tab-table"></table>
+          <div class="glass pad small" id="tab-stats"></div>
+        </section>
+
+        <!-- Automation ----------------------------------------------->
+        <section class="pane" data-pane="script" aria-label="Script editor">
+          <div class="toolbar"><h3 class="pane-h grow">Script</h3>
+            <div class="seg" role="group" aria-label="Language" id="h-lang">
+              <button type="button" class="seg-btn seg-on" data-v="py">Python</button>
+              <button type="button" class="seg-btn" data-v="r">R</button>
+            </div>
+          </div>
+          <pre class="code" id="h-code"></pre>
+          <div class="run-log" id="h-runlog"></div>
+        </section>
+
+        <section class="pane" data-pane="pipelines" aria-label="Pipelines">
+          <div class="toolbar"><h3 class="pane-h grow">Descriptive report</h3><span class="tb-btn">Presets… (12)</span><button type="button" class="tb-btn tb-blue" id="pl-run">Run ▶</button></div>
+          <p class="out-meta">Summarise every variable, test normality, and show a table. Preset dataset: iris. One of 12 presets; prep steps run on a copy, so the source is never modified.</p>
+          <ol class="pl" id="pl-steps"></ol>
+        </section>
+
+        <section class="pane" data-pane="history" aria-label="Run history">
+          <h3 class="pane-h">Run history</h3>
+          <p class="out-meta">Every analysis and script run is recorded so it can be replayed, exported as runnable code or a recipe, or re-run as a batch.</p>
+          <table class="grid" id="hist"></table>
+        </section>
+
+        <section class="pane" data-pane="scheduler" aria-label="Scheduler">
+          <h3 class="pane-h">Scheduler</h3>
+          <p class="out-meta">Run a saved pipeline or an inline recipe on an interval while the app is open. Each run is logged in the run history.</p>
+          <div class="glass pad sched">
+            <div><span class="muted">Name</span><strong>Hourly survival update</strong></div>
+            <div><span class="muted">Kind</span><strong>Pipeline: Survival report</strong></div>
+            <div><span class="muted">Interval</span><strong>Every 60 minutes</strong></div>
+            <div><span class="muted">Enabled</span><strong class="on-dot">Yes</strong></div>
+            <div><span class="muted">Next run in</span><strong id="sched-next">59:59</strong></div>
+          </div>
+        </section>
+
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ================= CATEGORIES ================= -->
+<section class="band" id="categories">
+  <div class="band-copy">
+    <h2>21 categories of tests, from data preparation to complex analyses</h2>
+    <p>The Analyze page groups 375 entries — 347 analyses and 28 data-preparation steps — into 21 categories,
+      ordered the way an analysis usually goes: prepare and describe the data, check assumptions, compare groups,
+      then model, predict and report. Each category has its own colour on the Analyze page and in the Test Catalog.</p>
+  </div>
+  <div class="spectrum" id="spectrum" role="list"></div>
+  <div class="spectrum-detail glass" id="spectrum-detail" aria-live="polite"></div>
+</section>
+
+<!-- ================= GUARDRAILS ================= -->
+<section class="split" id="guardrails">
+  <div>
+    <h2>It tells you when the test you picked is the wrong one</h2>
+    <p>Every result carries a validity panel worked out from your actual data and fit. When an assumption looks
+      doubtful it says what it found, why it matters and what to use instead — and, where it can, reruns the
+      alternative in one click.</p>
+    <p class="hint">Pick a situation to see the caution the app raises. The wording is the app's own.</p>
+    <div class="chips" role="radiogroup" aria-label="Data problem" id="chips"></div>
+  </div>
+  <div class="glass guard" id="guard" aria-live="polite"></div>
+</section>
+
+<!-- ================= POWER ================= -->
+<section id="power">
+  <h2>Power and sample size for 34 tests</h2>
+  <p>Plan a study before collecting data, or find the smallest effect a planned design could detect. The calculators
+    solve for the sample size (a priori), the power (post hoc), the detectable effect (sensitivity), \(\alpha\) (criterion)
+    or a balance of \(\alpha\) and \(\beta\) (compromise), and draw the power curve. Two more planners cover precision-based and
+    pilot-study sample sizes.</p>
+
+  <div class="pw-lab glass">
+    <div class="pw-controls">
+      <label class="field">Test
+        <select id="pw-test">
+          <option value="t2">Independent two-sample t-test</option>
+          <option value="t1">Paired-samples t-test</option>
+          <option value="p2">Two-sample proportion test</option>
+          <option value="r">Correlation (Pearson r)</option>
+        </select>
+      </label>
+      <div id="pw-effect"></div>
+      <label class="slider">Power \((1 - \beta)\) <output id="pw-out">0.80</output><input type="range" id="pw-in" min="0.6" max="0.99" step="0.01" value="0.8"></label>
+      <label class="slider">Significance (\(\alpha\), two-sided) <output id="a-out">0.05</output><input type="range" id="a-in" min="0.01" max="0.1" step="0.01" value="0.05"></label>
+    </div>
+    <div class="pw-result">
+      <p class="pw-answer"><span class="n-big" id="n-out">64</span> <span id="n-unit">participants per group</span></p>
+      <p class="muted" id="n-total">128 in total</p>
+      <svg class="curve" id="power-curve" viewBox="0 0 640 220" role="img" aria-label="Power curve against sample size"></svg>
+    </div>
+  </div>
+  <p class="small muted">This page uses normal-approximation formulas (two proportions without continuity correction; correlation via Fisher's z), so results can differ by one or two from exact methods. The app offers exact and simulation-based options and marks approximate calculators in their results.</p>
+
+  <h3 class="sub">Every calculator in the app</h3>
+  <ul class="calc-list" id="calc-list"></ul>
+</section>
+
+<!-- ================= LEARN ================= -->
+<section id="learn">
+  <h2>Learn statistics while you use it</h2>
+  <p>Reference and teaching tools sit next to the analyses, so the explanation is never more than a click away.</p>
+
+  <!-- Test finder -->
+  <div class="learn-row" id="finder">
+    <div class="learn-copy">
+      <h3 class="sub">Test Finder</h3>
+      <p>Describe your study — the goal, the outcome and predictor types, the number of groups, paired or not,
+        and whether the data look normal — and it ranks the tests that fit, with what each one checks.</p>
+      <p class="small muted">The top three matches the app's finder returns for each scenario.</p>
+    </div>
+    <div class="glass finder-lab">
+      <div class="finder-q" id="finder-q"></div>
+      <ol class="finder-res" id="finder-res" aria-live="polite"></ol>
+    </div>
+  </div>
+
+  <!-- Test catalog -->
+  <div class="learn-row flip">
+    <div class="learn-copy">
+      <h3 class="sub">Test Catalog</h3>
+      <p>291 pages, one per test: what it is for, a worked example, the formula, the decision rule, its assumptions
+        and how to read the result — plus how well the app's implementation is checked.</p>
+    </div>
+    <article class="glass catalog-card">
+      <header><strong>Mann-Whitney U Test</strong><span class="tier tier-v">Validated</span></header>
+      <p>Tests whether values in one of two independent groups tend to be larger than in the other. For ordinal outcomes, or continuous ones where a t-test's assumptions are doubtful.</p>
+      <p class="small"><em>Example:</em> pain scores of 30 patients on a new drug against 30 on placebo.</p>
+      <div class="formula">\[U = \sum R_i - \frac{n_1(n_1+1)}{2}, \qquad z = \frac{U - \mu_U}{\sigma_U}\]</div>
+      <p class="small"><strong>\(H_0\):</strong> the two distributions are identical. Reject when \(p < \alpha\). Ties get average ranks;
+        the p-value is exact for small samples without ties and normal-approximate otherwise. Read it as a shift in
+        medians only if the two groups have the same shape.</p>
+    </article>
+  </div>
+
+  <!-- Study designs -->
+  <div class="learn-row" id="study">
+    <div class="learn-copy">
+      <h3 class="sub">Study design finder and epidemiology calculator</h3>
+      <p>A design wizard recommends a study design for your question, a bias matrix and checklist show what each design
+        is exposed to, and a 28-function epidemiology calculator works out risks, odds and their intervals.</p>
+      <p class="small muted">The table starts with the Exposure × Disease counts from the bundled (synthetic) clinical dataset. Change any cell. Intervals are Wald-type on the log scale for ratios; \(\chi^2\) is Pearson\'s without continuity correction.</p>
+    </div>
+    <div class="glass epi">
+      <table class="epi-table">
+        <thead><tr><th></th><th>Diseased</th><th>Healthy</th></tr></thead>
+        <tbody>
+          <tr><th>Exposed</th><td><input id="epi-a" type="number" min="0" value="52" aria-label="Exposed and diseased"></td><td><input id="epi-b" type="number" min="0" value="64" aria-label="Exposed and healthy"></td></tr>
+          <tr><th>Unexposed</th><td><input id="epi-c" type="number" min="0" value="19" aria-label="Unexposed and diseased"></td><td><input id="epi-d" type="number" min="0" value="105" aria-label="Unexposed and healthy"></td></tr>
+        </tbody>
+      </table>
+      <dl class="epi-out" id="epi-out" aria-live="polite"></dl>
+    </div>
+  </div>
+
+  <!-- Distributions -->
+  <div class="learn-row flip" id="distributions">
+    <div class="learn-copy">
+      <h3 class="sub">Distributions and Graph Explorer</h3>
+      <p>26 interactive distributions with their moments and a probability calculator, a CLT simulator, overlays
+        and distribution fitting. Graph Explorer adds 76 teaching graphs in 10 categories, each with live controls.</p>
+    </div>
+    <div class="glass dist-lab">
+      <div class="dist-controls">
+        <div class="seg" role="group" aria-label="Distribution" id="dl-pick"></div>
+        <div id="dl-params"></div>
+      </div>
+      <svg class="curve" id="dl-plot" viewBox="0 0 640 230" role="img" aria-label="Distribution shape"></svg>
+      <p class="small" id="dl-moments"></p>
+    </div>
+  </div>
+
+  <p class="also">Also in the reference set: a <strong>Glossary</strong> of 191 terms in 18 sections, with formulas,
+    levels and favourites.</p>
+</section>
+
+<!-- ================= AUTOMATION ================= -->
+<section id="automation">
+  <h2>Automate it: scripts, pipelines and schedules</h2>
+  <p>Anything you do with the mouse can be repeated without it. Every run is recorded, and any run can be replayed
+    or exported as code.</p>
+
+  <div class="auto-grid">
+    <div class="auto-script">
+      <h3 class="sub">Script editor</h3>
+      <p>Python or R against the active dataset, with 166 worked examples. In Python, <code>analyze()</code> runs any of the app's
+        analyses, so results match the menus exactly; R scripts use base R and CRAN packages. Scripts run in an isolated
+        process you can cancel.</p>
+      <div class="seg" role="group" aria-label="Language" id="lang">
+        <button type="button" class="seg-btn seg-on" data-v="py">Python</button>
+        <button type="button" class="seg-btn" data-v="r">R</button>
+      </div>
+      <pre class="code" id="code"></pre>
+    </div>
+
+    <div class="auto-pipes">
+      <h3 class="sub">Pipelines</h3>
+      <p>An ordered list of preparation, analysis and script steps, saved and rerun on another dataset with the same columns. Twelve presets to start from:</p>
+      <div class="presets" id="presets"></div>
+    </div>
+  </div>
+
+  <div class="auto-row">
+    <div>
+      <h3 class="sub">Scheduler</h3>
+      <p>Run a saved pipeline or a recipe every few minutes while the app is open — useful for a dataset that keeps growing.
+        The last output of each schedule is kept.</p>
+    </div>
+    <div>
+      <h3 class="sub">Run history</h3>
+      <p>Every analysis and script is logged with its dataset and status. Replay it, export runnable code, export a recipe,
+        or re-run a selection as a batch.</p>
+    </div>
+    <div>
+      <h3 class="sub">Batch and command line</h3>
+      <p>From a source checkout, run scripts, recipes or batches headless, with an HTML or JSON report and an exit code for CI.</p>
+      <pre class="code mini">python main.py --run-script analysis.py --dataset clinical_example --out report.html</pre>
+    </div>
+  </div>
+</section>
+
+<!-- ================= ACCURACY ================= -->
+<section class="accuracy" id="accuracy">
+  <h2>Checked against certified answers, not just other software</h2>
+  <div class="acc-grid">
+    <div class="acc-lead">
+      <p>The validation dossier runs the same analyses you run in the app on all 58 NIST Statistical Reference
+        Datasets, whose results are certified to 15 significant digits, and on 25 published worked examples.
+        For 0.9.0-beta.1 it reports 913 checks with no failures.</p>
+      <p>Every analysis is labelled with how well it is checked — in its dialog, on each result and in the Test Catalog.
+        A tier describes the analysis, not your data: a validated analysis can still be the wrong one for your question.</p>
+    </div>
+    <dl class="facts">
+      <div><dt>58</dt><dd>NIST reference datasets</dd></div>
+      <div><dt>913</dt><dd>checks passed, 0 failed</dd></div>
+      <div><dt>122</dt><dd>pinned R packages, bundled</dd></div>
+    </dl>
+  </div>
+  <div class="tiers" aria-label="Validation tiers across 347 analyses">
+    <div class="tier-bar">
+      <span class="tb-v" style="flex:33"></span>
+      <span class="tb-x" style="flex:299"></span>
+      <span class="tb-e" style="flex:15"></span>
+    </div>
+    <ul class="tier-key">
+      <li><span class="tier tier-v">Validated</span> 33 analyses reproduce values printed in a published reference.</li>
+      <li><span class="tier tier-x">Cross-checked</span> 299 are compared by an automated test with another calculation: another library, a formula or an equivalent model.</li>
+      <li><span class="tier tier-e">Experimental</span> 15 are not yet checked against an independent reference; check important results.</li>
+    </ul>
+  </div>
+</section>
+
+<!-- ================= ALL MODULES ================= -->
+<section class="toolkit" id="toolkit">
+  <h2>All 22 modules, one window</h2>
+  <div class="tk" id="tk"></div>
+</section>
+
+<!-- ================= CLOSE ================= -->
+<section class="closing">
+  <img src="logo.svg" alt="" width="72" height="72">
+  <h2>Free, open source and fully offline</h2>
+  <p>Statistics Desktop is released under the GNU AGPL v3. Your data stays in a local DuckDB file;
+    R ships inside the app, so there is nothing else to install.</p>
+  <div class="cta center">
+    <a class="btn btn-primary" href="https://github.com/Muhammad-Nabeel-Sh/StatisticsDesktop/releases">Download the beta</a>
+    <a class="btn btn-ghost" href="https://github.com/Muhammad-Nabeel-Sh/StatisticsDesktop/blob/main/CONTRIBUTING.md">Report a result that looks wrong</a>
+  </div>
+</section>
+
+</main>
+
+<footer class="site-foot">
+  <span>Statistics Desktop 0.9.0-beta.1</span>
+  <span>Built with Tauri, Svelte, Python, DuckDB and R</span>
+  <a href="https://github.com/Muhammad-Nabeel-Sh/StatisticsDesktop">Source on GitHub</a>
+</footer>
+
+<script src="vendor/katex/katex.min.js"></script>
+<script src="vendor/katex/auto-render.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
