@@ -68,6 +68,21 @@ def test_manifest_lists_core_packages():
     assert {"metafor", "meta", "netmeta", "mada", "jsonlite"} <= names
 
 
+def test_installed_versions_covers_every_manifest_package():
+    """r_health() reports a manifest package as missing unless dispatch.R's
+    version scan asks for it, and the Meta-Analysis page then shows "R runtime
+    not available" on a complete install (elliptic and contfrac did this)."""
+    import re
+
+    manifest = json.loads((ENGINE_DIR / "r" / "manifest.json").read_text(encoding="utf-8"))
+    names = {p["name"] for p in manifest["packages"]}
+    src = (ENGINE_DIR / "r_scripts" / "dispatch.R").read_text(encoding="utf-8")
+    body = src[src.index(".scan_installed_versions <- function()"):]
+    body = body[:body.index("installed.packages()")]
+    wanted = set(re.findall(r'"([A-Za-z0-9.]+)"', body))
+    assert sorted(names - wanted) == []
+
+
 def test_convert_unknown_measure_is_400_or_503(client):
     r = client.post(
         "/api/meta/convert",

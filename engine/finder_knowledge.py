@@ -111,6 +111,9 @@ _OVERRIDES: dict[str, dict[str, Any]] = {
         "relation": "any",
         "distribution": "any",
     },
+    # Kaplan-Meier curves and the log-rank test handle any number of groups.
+    "kaplan_meier": {"groups": ["2", "More than 2"]},
+    "log_rank": {"groups": ["2", "More than 2"]},
     "r_survival_model": {
         "objective": "Survival Analysis",
         "dependent_var": "Time-to-event",
@@ -471,6 +474,18 @@ def _canonical_criteria(test_id: str, merged: dict) -> dict[str, Any]:
     return criteria
 
 
+def _survival_binary_is_categorical(criteria: dict[str, Any]) -> dict[str, Any]:
+    """In survival analysis a binary grouping (treatment vs control) is a
+    two-level categorical predictor.  Without this, answering "Binary" hid
+    Kaplan-Meier, log-rank and Cox and left only the wildcard entries."""
+    iv = criteria.get("independent_var")
+    values = iv if isinstance(iv, list) else [iv] if iv else []
+    if "Categorical" in values and "Binary/Dichotomous" not in values:
+        criteria = {**criteria,
+                    "independent_var": ["Binary/Dichotomous", *values]}
+    return criteria
+
+
 def _build() -> tuple[dict[str, TestSpec], dict[str, dict]]:
     specs: dict[str, TestSpec] = {}
     effective: dict[str, dict] = {}
@@ -491,6 +506,8 @@ def _build() -> tuple[dict[str, TestSpec], dict[str, dict]]:
         if objective in OBJECTIVE_ORDER:
             status: Status = "findable"
             criteria = _canonical_criteria(test_id, merged)
+            if objective == "Survival Analysis":
+                criteria = _survival_binary_is_categorical(criteria)
             reason = ""
         else:
             status = "catalog_only"

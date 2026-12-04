@@ -91,7 +91,7 @@ Navigation mirrors the app sidebar.
 ### Reference
 
 - **Test Finder** — objective-driven decision wizard returning registry test ids.
-- **Test Catalog** — 289 detail pages with assumptions, formulae, decision rules
+- **Test Catalog** — 291 detail pages with assumptions, formulae, decision rules
   and interpretation.
 - **Glossary** — ~200 terms, KaTeX formulas, cross-references, search/favourites.
 - **Study Designs** — design recommendation, bias matrix/checklist, and a 28-function
@@ -99,7 +99,7 @@ Navigation mirrors the app sidebar.
 
 ### Reporting
 
-- **Graph Builder** — 56 chart types (incl. Kaplan-Meier, forest, ROC, Bland-Altman, SPC control charts) with axes, palettes, overlays, annotations
+- **Graph Builder** — 57 chart types (incl. Kaplan-Meier, forest, ROC, Bland-Altman, SPC control charts) with axes, palettes, overlays, annotations
   and PNG/SVG/JPEG/HTML/CSV export.
 - **Graph Explorer** — 76 interactive teaching graphs in 10 categories.
 - **Publication Tables** — compose Table 1, cross-tab, regression and survival
@@ -141,7 +141,7 @@ See [docs/VALIDITY_GUARDRAILS.md](docs/VALIDITY_GUARDRAILS.md).
 | Registered analyses | 347 analyses and 28 data-preparation steps |
 | Validation tiers | 33 validated, 299 cross-checked, 15 experimental ([docs/VALIDATION_TIERS.md](docs/VALIDATION_TIERS.md)) |
 | R-standardized migrations | 95 (same ids/specs/contracts, Python fallback) |
-| Catalog detail pages | 289 |
+| Catalog detail pages | 291 |
 | Teaching graphs / chart types | 76 / 36 |
 | Power calculators | 34 |
 | Distributions | 26 |

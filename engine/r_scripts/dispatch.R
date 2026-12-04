@@ -268,7 +268,7 @@ for (.domain_file in .domain_files()) {
     "mediation", "CMAverse", "dagitty", "ggdag", "estimatr",
     "rpact", "gsDesign", "Superpower", "simr", "pmsampsize",
     "clusterPower", "WebPower", "powerSurvEpi", "samplesizeCMH", "swdpwr",
-    "BayesFactor", "hypergeo", "deSolve",
+    "BayesFactor", "hypergeo", "elliptic", "contfrac", "deSolve",
     # Extended nonparametrics / association / agreement / equivalence / trend.
     "SHT", "PMCMRplus", "onewaytests", "kSamples", "DescTools", "polycor",
     "randtests", "trend", "tseries", "circular", "irrCAC", "irr", "TOSTER",
