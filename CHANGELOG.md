@@ -6,7 +6,7 @@ All notable changes are listed here. The format follows
 every option of every analysis ([docs/RELEASE_DEFAULTS.md](docs/RELEASE_DEFAULTS.md));
 a change to a locked default is always listed under **Changed defaults**.
 
-## [0.9.0-beta.1] — unreleased
+## [0.9.0-beta.1] — 2026-12-04
 
 The first public beta.
 
