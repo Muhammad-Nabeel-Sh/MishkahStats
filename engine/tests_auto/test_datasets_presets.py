@@ -8,6 +8,7 @@ embedded presets.
 import json
 from pathlib import Path
 
+import pandas as pd
 import pytest
 
 from analyzer import TEST_REGISTRY
@@ -69,6 +70,19 @@ def test_meta_exposes_provenance(manager):
     meta = manager.meta("holzinger_swineford")
     assert meta["license"]
     assert "recommended_for" in meta
+
+
+def test_list_datasets_exposes_default(manager):
+    defaults = [d["id"] for d in manager.list_datasets() if d.get("default")]
+    assert defaults == ["clinical_example"]
+
+
+def test_register_dataframe_avoids_case_insensitive_name_collisions(manager):
+    df = pd.DataFrame({"x": [1, 2]})
+    first = manager.register_dataframe(df, "CaseCollision")
+    second = manager.register_dataframe(df, "casecollision")
+    assert first != second
+    assert first.casefold() != second.casefold()
 
 
 def test_recommended_dataset_mapping(manager):

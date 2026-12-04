@@ -5,7 +5,8 @@ Statistics Desktop works in three steps, shown down the left-hand rail:
 1. **Data**: import a file (CSV, Excel, OpenDocument, SPSS, Stata, SAS, R or Parquet), or open a bundled
    dataset. Value labels, variable labels and SPSS missing-value codes come with it.
    **Data Tables** offers Prism-style tables (column, XY, grouped, contingency, survival) whose type picks the
-   analyses, which rerun as you type.
+   analyses, which rerun as you type. Tables are kept in the project workspace, accept blocks pasted from
+   Excel/Sheets/Prism, and only become the active dataset when you press **Open in Data**.
 2. **Analyze**: choose an analysis from the catalogue, or let the **Test finder** suggest one from your design.
    Each dialog checks its inputs and explains what it needs.
 3. **Output**: every result keeps its tables, figures, step-by-step derivation, validity cautions, a checklist,

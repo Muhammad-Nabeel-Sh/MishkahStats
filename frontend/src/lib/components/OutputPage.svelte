@@ -15,6 +15,7 @@
   import ValidityCautions from "./ValidityCautions.svelte";
   import ProfilerPanel from "./ProfilerPanel.svelte";
   import { provenanceLine } from "../provenance";
+  import { clearTableWorkspaceCache } from "../tableWorkspace";
 
   let collapsed = $state<Record<string, boolean>>({});
 
@@ -118,6 +119,7 @@
     projectMessage = null;
     try {
       const res = await importProject(file);
+      clearTableWorkspaceCache();
       adoptOutput(res.entries);
       notes = res.notes ?? "";
       const n = Object.keys(res.datasets).length;

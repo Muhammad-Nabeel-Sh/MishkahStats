@@ -42,9 +42,11 @@ def export_project(manager, dataset_ids: list[str] | None = None) -> bytes:
     ``dataset_ids`` defaults to every dataset referenced by the Output log.
     """
     entries = manager.list_output()
+    typed_tables = manager.list_typed_tables()
     ids = list(dict.fromkeys(
-        dataset_ids if dataset_ids is not None
-        else [e["datasetId"] for e in entries if e.get("datasetId")]
+        (dataset_ids if dataset_ids is not None
+         else [e["datasetId"] for e in entries if e.get("datasetId")])
+        + [t["dataset_id"] for t in typed_tables if t.get("dataset_id")]
     ))
     known = {d["id"] for d in manager.list_datasets()}
     buf = io.BytesIO()
@@ -75,6 +77,7 @@ def export_project(manager, dataset_ids: list[str] | None = None) -> bytes:
             zf.writestr(f"datasets/{did}.json", json.dumps(info, default=str, indent=1))
             contents.append({"id": did, "builtin": builtin, "n": meta.get("n")})
         zf.writestr("output.json", json.dumps(entries, default=str))
+        zf.writestr("typed_tables.json", json.dumps(typed_tables, default=str))
         zf.writestr("notes.md", manager.get_project_meta("notes"))
         zf.writestr("manifest.json", json.dumps({
             "format": FORMAT,
@@ -87,6 +90,7 @@ def export_project(manager, dataset_ids: list[str] | None = None) -> bytes:
             "r_library": provenance.r_library(),
             "datasets": contents,
             "output_entries": len(entries),
+            "typed_tables": len(typed_tables),
         }, indent=1))
     return buf.getvalue()
 
@@ -137,11 +141,27 @@ def import_project(manager, raw: bytes) -> dict:
             states[new_id] = info.get("state") or {}
 
         entries = json.loads(zf.read("output.json")) if "output.json" in names else []
+        typed_tables = (
+            json.loads(zf.read("typed_tables.json"))
+            if "typed_tables.json" in names else []
+        )
         notes = zf.read("notes.md").decode("utf-8") if "notes.md" in names else ""
     for did, state in states.items():
         for key in CASE_KEYS:
             manager.set_state(did, key, state.get(key, ""))
     manager.set_project_meta("notes", notes)
+    # The project's data tables replace the current workspace tables; their
+    # analysis datasets are remapped exactly like Output entries.
+    manager.clear_typed_tables()
+    for table in typed_tables:
+        table = dict(table)
+        did = table.get("dataset_id")
+        table["dataset_id"] = id_map.get(did, did) if did else None
+        inner = table.get("table")
+        if isinstance(inner, dict) and inner.get("datasetId"):
+            inner_did = inner.get("datasetId")
+            inner["datasetId"] = id_map.get(inner_did, inner_did)
+        manager.upsert_typed_table(table)
     for e in entries:
         did = e.get("datasetId")
         if did in id_map:

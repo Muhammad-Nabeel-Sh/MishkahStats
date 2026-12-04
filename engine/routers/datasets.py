@@ -372,6 +372,45 @@ class TypedTableRequest(BaseModel):
     columns: list[str]
     rows: list[list]
     dataset_id: str | None = None
+    table_id: str | None = None
+    # Full editable definition (layout settings, replicates, chosen analyses,
+    # formats and widths). Stored server-side so it survives restarts/projects.
+    table: dict | None = None
+
+
+class TypedTableDefinition(BaseModel):
+    name: str = ""
+    table: dict
+    dataset_id: str | None = None
+
+
+@router.get("/api/tables")
+def tables_list(datasets: DatasetManager = Depends(get_datasets)):
+    """Saved Prism-style data tables in this workspace."""
+    return datasets.list_typed_tables()
+
+
+@router.put("/api/tables/{table_id}")
+def tables_upsert(
+    table_id: str,
+    body: TypedTableDefinition,
+    datasets: DatasetManager = Depends(get_datasets),
+):
+    """Create/update a table definition without recomputing its dataset.
+
+    Omitting ``dataset_id`` preserves the existing working dataset; the data
+    save endpoint is the only writer that changes it.
+    """
+    payload: dict = {"id": table_id, "name": body.name, "table": body.table}
+    if body.dataset_id is not None:
+        payload["dataset_id"] = body.dataset_id
+    return datasets.upsert_typed_table(payload)
+
+
+@router.delete("/api/tables/{table_id}")
+def tables_delete(table_id: str, datasets: DatasetManager = Depends(get_datasets)):
+    datasets.delete_typed_table(table_id)
+    return {"deleted": table_id}
 
 
 @router.post("/api/tables/save")
@@ -380,6 +419,18 @@ def tables_save(body: TypedTableRequest, datasets: DatasetManager = Depends(get_
     import typed_tables
 
     try:
-        return typed_tables.save(datasets, body.kind, body.name, body.columns, body.rows, body.dataset_id)
+        result = typed_tables.save(
+            datasets, body.kind, body.name, body.columns, body.rows, body.dataset_id
+        )
+        if body.table is not None:
+            table = dict(body.table)
+            table["datasetId"] = result["dataset"]["id"]
+            result["table"] = datasets.upsert_typed_table({
+                "id": body.table_id,
+                "name": body.name,
+                "table": table,
+                "dataset_id": result["dataset"]["id"],
+            })
+        return result
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))

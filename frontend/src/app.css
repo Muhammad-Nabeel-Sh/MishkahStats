@@ -1,5 +1,6 @@
 /* Streamlit dark-theme inspired palette */
 :root {
+  color-scheme: dark;
   --bg: #111111;
   --panel: #262730;
   --panel2: #2e303b;
@@ -93,8 +94,16 @@ input {
 }
 
 select,
+input:not([type]),
 input[type="number"],
 input[type="text"],
+input[type="email"],
+input[type="password"],
+input[type="url"],
+input[type="tel"],
+input[type="date"],
+input[type="time"],
+input[type="datetime-local"],
 input[type="file"] {
   background: rgba(38, 39, 48, 0.5);
   -webkit-backdrop-filter: blur(8px);
@@ -103,6 +112,7 @@ input[type="file"] {
   border-radius: var(--radius);
   padding: 6px 12px;
   width: 100%;
+  color: var(--text);
 }
 
 select option,

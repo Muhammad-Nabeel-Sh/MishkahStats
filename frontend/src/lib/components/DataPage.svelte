@@ -36,6 +36,8 @@
     selectedRows,
   } from "../stores";
   import { analyze } from "../api";
+  import { engineOnline } from "../health";
+  import { defaultDatasetId } from "../datasetSelect";
   import type {
     DatasetInfo,
     DatasetMeta,
@@ -175,15 +177,34 @@
     return viewerInit;
   }
 
-  onMount(async () => {
+  let initialLoadFailed = $state(false);
+
+  async function loadInitialData() {
+    error = "";
     try {
       await refreshDatasets();
-      if (datasets.length > 0 && !$activeDatasetId) {
-        $activeDatasetId = datasets[0].id;
+      if (!$activeDatasetId) {
+        const fallback = defaultDatasetId(datasets);
+        if (fallback) $activeDatasetId = fallback;
       }
       if ($activeDatasetId) await selectDataset($activeDatasetId);
+      initialLoadFailed = false;
     } catch (e) {
+      initialLoadFailed = true;
       error = String(e);
+    }
+  }
+
+  onMount(() => {
+    void loadInitialData();
+  });
+
+  // The splash gives the engine time to start, but if it is slower than the
+  // forced-ready timeout the page mounts offline. Retry as soon as health
+  // polling sees the engine instead of leaving an empty grid.
+  $effect(() => {
+    if ($engineOnline === true && initialLoadFailed) {
+      void loadInitialData();
     }
   });
 
@@ -318,12 +339,16 @@
 
   function resetView() {
     viewConfig = null;
+    pageSize = 10000;
+    pageOffset = 0;
+    hiddenCols = new Set();
     try {
       (viewerEl as any)?.restore?.({ plugin: "Datagrid" });
     } catch {
       /* ignore */
     }
     saveViewState();
+    void loadPage();
   }
 
   let loadingId = $state<string | null>(null);
@@ -561,6 +586,8 @@
       meta = null;
       summary = null;
       await refreshDatasets();
+      const next = defaultDatasetId(datasets);
+      if (next) await selectDataset(next);
       deleteArmed = false;
       deleteConfirm = "";
     } catch (err) {

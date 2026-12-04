@@ -5269,7 +5269,7 @@ def _analyze_locked(test_id: str, dataset_id: str, params: dict, datasets, entry
             return cached
 
     try:
-        df = datasets.get_df(dataset_id)
+        df = datasets.get_df(dataset_id) if is_prep else datasets.get_analysis_df(dataset_id)
         if is_prep:
             # Snapshot before mutating so "Undo last prep" can roll back.
             datasets.checkpoint(dataset_id)

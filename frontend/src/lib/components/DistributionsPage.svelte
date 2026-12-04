@@ -26,10 +26,10 @@
     GenerateResult,
     PatternedResult,
     FitResultEntry,
-    DatasetInfo,
   } from "../api";
-  import type { FigureBlock as FigureBlockType } from "../types";
+  import type { DatasetInfo, FigureBlock as FigureBlockType } from "../types";
   import { currentPage, catalogSearch, activeDatasetId } from "../stores";
+  import { defaultDatasetId } from "../datasetSelect";
   import FigureBlock from "./FigureBlock.svelte";
   import RichText from "./RichText.svelte";
   import InlineText from "./InlineText.svelte";
@@ -534,7 +534,7 @@
       if (fitDatasets.length > 0) {
         fitDataset = $activeDatasetId && fitDatasets.some((d) => d.id === $activeDatasetId)
           ? $activeDatasetId
-          : fitDatasets[0].id;
+          : (defaultDatasetId(fitDatasets) ?? fitDatasets[0].id);
         await loadFitColumns();
       }
     } catch (e) {
@@ -785,7 +785,7 @@
                 <thead>
                   <tr>
                     {#each plot.table.columns as c (c)}
-                      <th><InlineText text={c} /></th>
+                      <th><InlineText text={String(c)} /></th>
                     {/each}
                   </tr>
                 </thead>
@@ -793,7 +793,7 @@
                   {#each plot.table.rows as row, i (i)}
                     <tr>
                       {#each row as cell, j (j)}
-                        <td><InlineText text={cell} /></td>
+                        <td><InlineText text={String(cell ?? "")} /></td>
                       {/each}
                     </tr>
                   {/each}
@@ -1481,7 +1481,7 @@
         <label for="fit-ds">Dataset</label>
         <select id="fit-ds" value={fitDataset} onchange={selectFitDataset}>
           {#each fitDatasets as d (d.id)}
-            <option value={d.id}>{d.name ?? d.id}</option>
+            <option value={d.id}>{d.label ?? d.id}</option>
           {/each}
         </select>
         <label for="fit-col">Numeric column</label>

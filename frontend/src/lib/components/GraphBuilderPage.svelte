@@ -12,6 +12,7 @@
     type BuilderSeries,
   } from "../api";
   import type { DatasetInfo, VariableInfo as VI } from "../types";
+  import { activeDatasetId } from "../stores";
   import FigureBlock from "./FigureBlock.svelte";
 
   let datasets = $state<DatasetInfo[]>([]);
@@ -828,6 +829,11 @@ go.Figure(fig_dict).show()`;
   onMount(async () => {
     try {
       datasets = await getDatasets();
+      const preferred =
+        $activeDatasetId && datasets.some((d) => d.id === $activeDatasetId)
+          ? $activeDatasetId
+          : (datasets.find((d) => d.default) ?? datasets[0])?.id;
+      if (preferred && !datasetId) await pickDataset(preferred);
     } catch (e) {
       error = String(e);
     }

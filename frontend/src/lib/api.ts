@@ -74,6 +74,101 @@ export function getDatasets(): Promise<DatasetInfo[]> {
   return getJSON("/api/datasets");
 }
 
+// ----------------------------------------------------------------------
+// Prism-style data tables (stored in the engine/project)
+// ----------------------------------------------------------------------
+
+export interface TypedTableRecord {
+  id: string;
+  name: string;
+  datasetId: string | null;
+  table: Record<string, unknown>;
+  updatedAt?: string | null;
+}
+
+interface TypedTableWire {
+  id: string;
+  name: string;
+  dataset_id: string | null;
+  table: Record<string, unknown>;
+  updated_at?: string | null;
+}
+
+function typedTableFromWire(raw: TypedTableWire): TypedTableRecord {
+  return {
+    id: raw.id,
+    name: raw.name,
+    datasetId: raw.dataset_id,
+    table: raw.table ?? {},
+    updatedAt: raw.updated_at ?? null,
+  };
+}
+
+export async function getTypedTables(): Promise<TypedTableRecord[]> {
+  const rows = await getJSON<TypedTableWire[]>("/api/tables");
+  return rows.map(typedTableFromWire);
+}
+
+export async function putTypedTable(record: {
+  id: string;
+  name: string;
+  datasetId?: string | null;
+  table: Record<string, unknown>;
+}): Promise<TypedTableRecord> {
+  const body: Record<string, unknown> = {
+    name: record.name,
+    table: record.table,
+  };
+  if (record.datasetId) body.dataset_id = record.datasetId;
+  const res = await engineFetch(`${engineBase()}/api/tables/${encodeURIComponent(record.id)}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(await errDetail(res));
+  return typedTableFromWire(await res.json());
+}
+
+export async function deleteTypedTable(tableId: string): Promise<void> {
+  const res = await engineFetch(`${engineBase()}/api/tables/${encodeURIComponent(tableId)}`, {
+    method: "DELETE",
+  });
+  if (!res.ok) throw new Error(await errDetail(res));
+}
+
+export interface TypedTableSaveBody {
+  kind: string;
+  name: string;
+  columns: string[];
+  rows: string[][];
+  dataset_id?: string | null;
+  table_id?: string | null;
+  table?: Record<string, unknown> | null;
+}
+
+export interface TypedTableSaveResult {
+  dataset: DatasetMeta;
+  analyses: { test_id: string; params: Record<string, unknown>; title: string }[];
+  table?: TypedTableRecord;
+}
+
+export async function saveTypedTable(
+  body: TypedTableSaveBody,
+): Promise<TypedTableSaveResult> {
+  const res = await engineFetch(`${engineBase()}/api/tables/save`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(await errDetail(res));
+  const raw = await res.json();
+  return {
+    dataset: raw.dataset,
+    analyses: raw.analyses ?? [],
+    table: raw.table ? typedTableFromWire(raw.table) : undefined,
+  };
+}
+
 export interface RecommendedDataset {
   dataset_id: string;
   label: string;

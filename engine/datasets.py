@@ -80,7 +80,7 @@ _NUMERIC_DUCK_TYPES = {
 # Internal bookkeeping tables that must never appear as user datasets.
 _META_TABLES = {
     "dataset_vars", "dataset_ops", "dataset_versions", "dataset_state", "run_history",
-    "pipelines", "schedules", "output_log", "project_meta", "audit_log",
+    "pipelines", "schedules", "output_log", "project_meta", "audit_log", "typed_tables",
 }
 
 # Functions DuckDB catalogs as 'aggregate' but that only make sense over a
@@ -366,6 +366,22 @@ class DatasetManager:
             )
             """
         )
+        # Prism-style typed data tables: the complete editable table definition
+        # (layout, cells, replicate settings, chosen analyses, view options) is
+        # kept as JSON so the workspace survives restarts and travels in
+        # .sdproj files. The long-format analysis dataset is referenced by id.
+        self.conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS typed_tables (
+                id VARCHAR PRIMARY KEY,
+                name VARCHAR,
+                table_json VARCHAR,
+                dataset_id VARCHAR,
+                position BIGINT,
+                updated_ts TIMESTAMP DEFAULT current_timestamp
+            )
+            """
+        )
         # Write the schema migrations into the database file now. DuckDB 1.5
         # cannot replay an ALTER TABLE ... ADD COLUMN on a table with a
         # `DEFAULT current_timestamp` column from the WAL ("GetDefaultDatabase
@@ -634,10 +650,13 @@ class DatasetManager:
         return self.conn.execute(f'DESCRIBE "{dataset_id}"').fetchall()
 
     def _next_free_name(self, base: str) -> str:
-        existing = set(self._table_names())
+        # DuckDB identifiers are case-insensitive: "My_table" and "my_table"
+        # are the same table. Compare casefolded names so a differently-cased
+        # request gets a numbered id instead of a CREATE TABLE collision.
+        existing = {n.casefold() for n in self._table_names()}
         name = base
         i = 2
-        while name in existing:
+        while name.casefold() in existing:
             name = f"{base}_{i}"
             i += 1
         return name
@@ -800,6 +819,7 @@ class DatasetManager:
                     "n": n,
                     "n_vars": n_vars,
                     "source": "builtin" if name in self.builtin_names else "imported",
+                    "default": bool((self._registry.get(name) or {}).get("default")),
                     **self._provenance(name),
                 }
             )
@@ -985,14 +1005,50 @@ class DatasetManager:
             measure = var.get("measure")
             if measure is not None and measure not in ("nominal", "ordinal", "scale"):
                 raise ValueError(f"Bad measure level: {measure}")
+            assignments = ["label = COALESCE(?, label)", "measure = COALESCE(?, measure)"]
+            params: list = [label, measure]
+            value_labels = var.get("value_labels", None)
+            if "value_labels" in var:
+                if value_labels is not None and not isinstance(value_labels, dict):
+                    raise ValueError("value_labels must be an object of code -> label")
+                assignments.append("value_labels = ?")
+                params.append(json.dumps(value_labels) if value_labels else None)
+            params.extend([dataset_id, name])
             self.conn.execute(
-                "UPDATE dataset_vars SET label = COALESCE(?, label), "
-                "measure = COALESCE(?, measure) WHERE dataset_id = ? AND name = ?",
-                [label, measure, dataset_id, name],
+                "UPDATE dataset_vars SET " + ", ".join(assignments) +
+                " WHERE dataset_id = ? AND name = ?",
+                params,
             )
             if label:
                 self._log_op(dataset_id, "variable_label",
                              f'VARIABLE LABELS {name} "{label}".')
+            if value_labels:
+                pairs = ", ".join(f'{k} "{v}"' for k, v in value_labels.items())
+                self._log_op(dataset_id, "value_labels",
+                             f"VALUE LABELS {name} {pairs}.")
+        missing_updates = {
+            var.get("name"): var.get("user_missing")
+            for var in variables if "user_missing" in var
+        }
+        if missing_updates:
+            spec = self.user_missing(dataset_id)
+            for name, ranges in missing_updates.items():
+                if ranges:
+                    clean = []
+                    for r in ranges:
+                        lo = r.get("lo")
+                        hi = r.get("hi", lo)
+                        if lo is None:
+                            continue
+                        clean.append({"lo": lo, "hi": hi})
+                    if clean:
+                        spec[name] = clean
+                    else:
+                        spec.pop(name, None)
+                else:
+                    spec.pop(name, None)
+            self._store_user_missing(dataset_id, spec)
+        self._bump_version(dataset_id)
         return self.meta(dataset_id)
 
     # ------------------------------------------------------------------
@@ -2380,6 +2436,97 @@ class DatasetManager:
                 "INSERT INTO project_meta (key, value) VALUES (?, ?) "
                 "ON CONFLICT (key) DO UPDATE SET value = excluded.value", [key, value or ""])
 
+    # ------------------------------------------------------------------
+    # typed data tables (Prism-style workspace; part of the project file)
+    # ------------------------------------------------------------------
+
+    def _typed_table_row(self, row) -> dict:
+        table_id, name, table_json, dataset_id, position, updated_ts = row
+        try:
+            table = json.loads(table_json) if table_json else {}
+        except json.JSONDecodeError:
+            table = {}
+        return {
+            "id": table_id,
+            "name": name,
+            "dataset_id": dataset_id,
+            "table": table,
+            "position": position,
+            "updated_at": updated_ts.isoformat() if hasattr(updated_ts, "isoformat") else updated_ts,
+        }
+
+    def list_typed_tables(self) -> list[dict]:
+        with self._conn_lock:
+            rows = self.conn.execute(
+                "SELECT id, name, table_json, dataset_id, position, updated_ts "
+                "FROM typed_tables ORDER BY position NULLS LAST, updated_ts, name"
+            ).fetchall()
+        return [self._typed_table_row(r) for r in rows]
+
+    def get_typed_table(self, table_id: str) -> dict:
+        with self._conn_lock:
+            row = self.conn.execute(
+                "SELECT id, name, table_json, dataset_id, position, updated_ts "
+                "FROM typed_tables WHERE id = ?", [table_id]
+            ).fetchone()
+        if not row:
+            raise KeyError(f"Unknown data table: {table_id}")
+        return self._typed_table_row(row)
+
+    def upsert_typed_table(self, payload: dict) -> dict:
+        """Create or update a table definition without touching its dataset."""
+        table_id = str(payload.get("id") or "").strip()
+        if not table_id:
+            table_id = f"tt_{uuid.uuid4().hex[:12]}"
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", table_id):
+            raise ValueError("table id may contain letters, digits, _ and - only")
+        table = payload.get("table")
+        if not isinstance(table, dict):
+            raise ValueError("table must be a JSON object")
+        name = str(payload.get("name") or table.get("name") or "Table").strip()[:200] or "Table"
+        has_dataset_id = "dataset_id" in payload
+        dataset_id = payload.get("dataset_id") or table.get("datasetId")
+        if dataset_id is not None:
+            dataset_id = str(dataset_id)
+            if dataset_id and (not TABLE_RE.match(dataset_id) or dataset_id not in self._table_names()):
+                # Keep the definition; a deleted dataset is recreated on the next
+                # save. Do not block renames or project imports on it.
+                dataset_id = None
+        table_json = json.dumps(table, default=str)
+        with self._conn_lock:
+            existing = self.conn.execute(
+                "SELECT position, dataset_id FROM typed_tables WHERE id = ?", [table_id]
+            ).fetchone()
+            if existing:
+                # Metadata-only updates must not clear the working dataset known
+                # to the engine; only an explicit dataset_id (or project import)
+                # can change it.
+                if not has_dataset_id:
+                    dataset_id = existing[1]
+                self.conn.execute(
+                    "UPDATE typed_tables SET name = ?, table_json = ?, dataset_id = ?, "
+                    "updated_ts = current_timestamp WHERE id = ?",
+                    [name, table_json, dataset_id, table_id],
+                )
+            else:
+                pos = self.conn.execute(
+                    "SELECT COALESCE(MAX(position), 0) + 1 FROM typed_tables"
+                ).fetchone()[0]
+                self.conn.execute(
+                    "INSERT INTO typed_tables (id, name, table_json, dataset_id, position) "
+                    "VALUES (?, ?, ?, ?, ?)",
+                    [table_id, name, table_json, dataset_id, pos],
+                )
+        return self.get_typed_table(table_id)
+
+    def delete_typed_table(self, table_id: str) -> None:
+        with self._conn_lock:
+            self.conn.execute("DELETE FROM typed_tables WHERE id = ?", [table_id])
+
+    def clear_typed_tables(self) -> None:
+        with self._conn_lock:
+            self.conn.execute("DELETE FROM typed_tables")
+
     def set_state(self, dataset_id: str, key: str, value: str) -> dict:
         self._validate_id(dataset_id)
         self.conn.execute(
@@ -2419,6 +2566,36 @@ class DatasetManager:
             [dataset_id, key],
         ).fetchone()
         return row[0] if row else ""
+
+    def get_analysis_df(
+        self, dataset_id: str, columns: list[str] | None = None,
+        max_rows: int = MAX_IN_MEMORY_ROWS,
+    ):
+        """Data for analyses, with declared user-missing codes masked.
+
+        The stored values are left untouched (as SPSS does); only the analysis
+        view treats the declared codes as missing. Exports and the data grid keep
+        the raw values.
+        """
+        df = self.get_df(dataset_id, columns=columns, max_rows=max_rows)
+        for col, ranges in self.user_missing(dataset_id).items():
+            if col not in df.columns:
+                continue
+            series = df[col]
+            mask = None
+            for r in ranges:
+                lo, hi = r.get("lo"), r.get("hi", r.get("lo"))
+                if lo is None:
+                    continue
+                if isinstance(lo, str) or isinstance(hi, str):
+                    piece = series.isin({lo, hi})
+                else:
+                    num = pd.to_numeric(series, errors="coerce")
+                    piece = (num >= lo) & (num <= hi)
+                mask = piece if mask is None else (mask | piece)
+            if mask is not None:
+                df.loc[mask, col] = np.nan if pd.api.types.is_numeric_dtype(series) else None
+        return df
 
     # ------------------------------------------------------------------
     # data access
@@ -2609,10 +2786,10 @@ class DatasetManager:
             base = sanitize_table_name(str(col) if col not in (None, "") else "col")
             name = base
             i = 2
-            while name in seen:
+            while name.casefold() in seen:
                 name = f"{base}_{i}"
                 i += 1
-            seen.add(name)
+            seen.add(name.casefold())
             final_cols.append(name)
 
         old_vars = {v["name"]: v for v in self.meta(dataset_id)["variables"]}

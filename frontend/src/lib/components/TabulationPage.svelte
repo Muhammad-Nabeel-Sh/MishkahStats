@@ -2,6 +2,7 @@
   import { onMount } from "svelte";
   import { activeDatasetId, currentPage, runs, addReportSection, numberStyle } from "../stores";
   import { analyze, getDatasets, getVariables, runExplorer } from "../api";
+  import { defaultDatasetId } from "../datasetSelect";
   import { cellFormat, formatCell, tableToCsv, tableToSection, tableToTsv } from "../tableUtils";
   import type {
     Block,
@@ -419,8 +420,9 @@
   onMount(async () => {
     try {
       datasets = await getDatasets();
-      if ($activeDatasetId == null && datasets.length > 0) {
-        $activeDatasetId = datasets[0].id;
+      if ($activeDatasetId == null) {
+        const fallback = defaultDatasetId(datasets);
+        if (fallback) $activeDatasetId = fallback;
       }
     } catch (e) {
       error = String(e);

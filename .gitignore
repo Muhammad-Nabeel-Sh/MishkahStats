@@ -11,6 +11,9 @@ __pycache__/
 .devdata/
 .devdata*/
 .devbuild.log
+.e2e-data/
+playwright-report/
+test-results/
 .vs/
 
 # Bundled R runtime (built per-platform; see engine/r/manifest.json)

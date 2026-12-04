@@ -27,7 +27,31 @@ export type Page =
   | "modules";
 
 export const currentPage = writable<Page>("data");
-export const activeDatasetId = writable<string | null>(null);
+
+/**
+ * The dataset shared by the Data, Analyze and Output pages. Remembering it in
+ * this browser profile keeps a restart from silently opening a different
+ * dataset; pages still validate the id against the engine's dataset list.
+ */
+const ACTIVE_DATASET_KEY = "statsdesk.activeDatasetId";
+
+function loadActiveDatasetId(): string | null {
+  try {
+    return localStorage.getItem(ACTIVE_DATASET_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export const activeDatasetId = writable<string | null>(loadActiveDatasetId());
+activeDatasetId.subscribe((id) => {
+  try {
+    if (id) localStorage.setItem(ACTIVE_DATASET_KEY, id);
+    else localStorage.removeItem(ACTIVE_DATASET_KEY);
+  } catch {
+    /* storage unavailable: selection still lasts for this session */
+  }
+});
 export const runs = writable<RunEntry[]>([]);
 export const pendingTestId = writable<string | null>(null);
 /** Rows picked in a graph (box or lasso), shared by every linked graph and the Data page. */
