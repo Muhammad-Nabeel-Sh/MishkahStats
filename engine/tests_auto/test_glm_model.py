@@ -484,3 +484,41 @@ def test_large_dataset_uses_the_binary_path_and_thins_the_plot():
     assert len(res["save_columns"][0]["values"]) == 8000
     fig = next(b for b in res["blocks"] if b.get("title") == "Residuals vs linear predictor")
     assert len(fig["plotly"]["data"][0]["y"]) == 5000
+
+
+# ── aggregated binomial: events out of trials ───────────────────────────────
+
+def _cbpp():
+    from pathlib import Path
+    df = pd.read_csv(Path(__file__).parent / "data" / "cbpp.csv")
+    df["period"] = df["period"].astype(str)
+    return df
+
+
+def test_events_out_of_trials_match_a_two_column_binomial_fit():
+    df = _cbpp()
+    res = _run(df, dv="incidence", trials="size", factors=["period"], family="binomial")
+    X = pd.get_dummies(df["period"], drop_first=True, dtype=float)
+    X.insert(0, "const", 1.0)
+    fit = sm.GLM(np.column_stack([df.incidence, df["size"] - df.incidence]), X, family=sm.families.Binomial()).fit(
+        tol=1e-14)
+    rows = _rows(_table(res, "Coefficients"))
+    for term, name in [("Intercept", "const"), ("period [2]", "2"), ("period [4]", "4")]:
+        assert rows[term][1] == pytest.approx(fit.params[name], abs=1e-7)
+        assert rows[term][2] == pytest.approx(fit.bse[name], rel=1e-6)
+    assert "events out of size trials" in res["blocks"][0]["content"]
+    fit_tab = {r[0]: r for r in _table(res, "Model Fit")["data"]}
+    assert fit_tab["Residual deviance (df 52)"][1] == pytest.approx(fit.deviance, rel=1e-8)
+    assert fit_tab["Log-likelihood"][1] == pytest.approx(fit.llf, rel=1e-8)
+
+
+@pytest.mark.parametrize("change, expected", [
+    ({"family": "poisson"}, "only applies to the binomial"),
+    ({"weight": "size"}, "remove the weight variable"),
+    ({"dv": "size", "trials": "fewer"}, "more events"),
+])
+def test_trials_are_checked(change, expected):
+    params = dict(dv="incidence", trials="size", factors=["period"], family="binomial")
+    params.update(change)
+    df = _cbpp().assign(fewer=lambda d: np.maximum(d["size"] - 1, 1))
+    assert expected in _run(df, **params)["blocks"][0]["content"]

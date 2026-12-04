@@ -12,6 +12,7 @@
   } from "../api";
   import type { SyntaxEntry, SqlFunctionEntry } from "../api";
   import { activeDatasetId, currentPage, pendingTestId } from "../stores";
+  import { defaultDatasetId } from "../datasetSelect";
   import type { DatasetInfo, TestInfo } from "../types";
   import GenericDialog from "./dialogs/GenericDialog.svelte";
   import { trapFocus } from "../focus-trap";
@@ -249,8 +250,9 @@
         getTestsGrouped(),
         getDatasets(),
       ]);
-      if ($activeDatasetId == null && datasets.length > 0) {
-        $activeDatasetId = datasets[0].id;
+      if ($activeDatasetId == null) {
+        const fallback = defaultDatasetId(datasets);
+        if (fallback) $activeDatasetId = fallback;
       }
       // All sections collapsed by default for minimal DOM cost.
       const m = new Set(groups.map((g) => g.main));

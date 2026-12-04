@@ -1,0 +1,22 @@
+name: Feature request
+description: An analysis, option or workflow you need.
+title: "[Feature] "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What do you need to do?
+      description: The research task, not only the feature (for example "compare two diagnostic tests on the same patients").
+    validations:
+      required: true
+  - type: textarea
+    id: reference
+    attributes:
+      label: Reference
+      description: The package, function, paper or textbook that defines the method, so the result can be checked against it.
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: What you use now
+      description: How you do this today, in this app or another program.

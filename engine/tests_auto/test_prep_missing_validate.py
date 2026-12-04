@@ -1,0 +1,63 @@
+"""Define Missing Values and Validate Data (Data preparation)."""
+
+import io
+
+import numpy as np
+import pandas as pd
+import pyreadstat
+import pytest
+
+from analyzer import analyze
+from datasets import DatasetManager
+
+
+@pytest.fixture()
+def engine(tmp_path):
+    df = pd.DataFrame({"id": [1, 2, 2, 4, 5], "age": [34, 99, 150, 41, -9], "sex": ["F", "M", "X", "F", "M"]})
+    csv = tmp_path / "d.csv"
+    df.to_csv(csv, index=False)
+    m = DatasetManager(data_dir=str(tmp_path / "data"))
+    return m, m.import_file(csv.read_bytes(), "d.csv")["id"]
+
+
+def test_define_missing_blanks_codes_and_keeps_the_definition(engine, tmp_path):
+    m, ds = engine
+    res = analyze("prep_define_missing", ds, {"columns": ["age"], "codes": "99, -9"}, m)
+    assert res.get("title") != "Error", res
+    df = m.get_df(ds)
+    assert df.age.isna().sum() == 2 and df.age.dropna().tolist() == [34, 150, 41]
+    assert m.user_missing(ds)["age"] == [{"lo": 99.0, "hi": 99.0}, {"lo": -9.0, "hi": -9.0}]
+    raw, _ = m.export_dataset(ds, "sav")
+    path = tmp_path / "out.sav"
+    path.write_bytes(raw)
+    _, meta = pyreadstat.read_sav(str(path), user_missing=True)
+    assert sorted(r["lo"] for r in meta.missing_ranges["age"]) == [-9.0, 99.0]
+
+
+def test_validate_data_reports_duplicates_and_rule_violations(engine):
+    m, ds = engine
+    res = analyze("prep_validate_data", ds, {"ids": ["id"], "rules": "age: 0-120; sex: F, M"}, m)
+    rows = {r[0]: r[1:] for r in next(b for b in res["blocks"] if b.get("title") == "Validation")["data"]}
+    assert rows["Duplicate identifiers (id)"][0] == 1
+    age = next(k for k in rows if k.startswith("age"))
+    assert rows[age][0] == 2 and rows[age][1] == "3, 5"
+    sex = next(k for k in rows if k.startswith("sex"))
+    assert rows[sex][0] == 1 and rows[sex][1] == "3"
+    assert m.get_df(ds).shape == (5, 3)  # nothing changed
+
+
+def test_join_reports_key_diagnostics(tmp_path):
+    m = DatasetManager(data_dir=str(tmp_path / "data2"))
+    left = pd.DataFrame({"id": [1, 2, 2, 3], "x": [1, 2, 3, 4]})
+    right = pd.DataFrame({"id": [2, 2, 4], "y": [7, 8, 9]})
+    ids = []
+    for name, df in (("l.csv", left), ("r.csv", right)):
+        p = tmp_path / name
+        df.to_csv(p, index=False)
+        ids.append(m.import_file(p.read_bytes(), name)["id"])
+    res = analyze("prep_merge", ids[0], {"right": ids[1], "how": "join", "left_on": "id", "right_on": "id"}, m)
+    rows = {r[0]: r[1] for r in next(b for b in res["blocks"] if b.get("title") == "Key diagnostics")["data"]}
+    assert rows["Relationship"] == "many-to-many"
+    assert any("multiplied" in str(b.get("content")) for b in res["blocks"])
+    unmatched = [v for k, v in rows.items() if "no match" in k]
+    assert unmatched == ["2", "1"]  # left ids 1 and 3; right id 4

@@ -129,7 +129,9 @@ def _ttest(df: pd.DataFrame, params: dict, cautions: list[dict], test_id: str) -
         cautions.append(_caution(
             HIGH, "ttest.unequal_variance", "Unequal variances",
             f"Variance ratio ≈ {var_ratio:.1f}, n ratio ≈ {n_ratio:.1f}{lev_txt}.",
-            "Welch's t-test does not assume equal variances.",
+            "Consider Welch's t-test, which does not assume equal variances (it is shown alongside). Choosing the "
+            "test from a variance pre-test distorts the Type I error, so many recommend Welch's by default "
+            "(Zimmerman 2004; Delacre et al. 2017).",
             _rerun("welch_ttest", {"dv": dv, "group": group})))
 
     min_n = int(ns.min())
@@ -137,7 +139,9 @@ def _ttest(df: pd.DataFrame, params: dict, cautions: list[dict], test_id: str) -
         cautions.append(_caution(
             MEDIUM, "ttest.non_normal", "Non-normal with small groups",
             "At least one group departs from normality (Shapiro–Wilk p < .05) and the smallest group has n < 15.",
-            "A rank-based test avoids the normality assumption.",
+            "Consider a rank-based test, which avoids the normality assumption. Decide on the test before seeing "
+            "the data where you can: switching after a normality pre-test inflates the Type I error "
+            "(Rochon, Gondan & Kieser 2012).",
             _rerun("mann_whitney", {"dv": dv, "group": group})))
 
     outliers = sum(_iqr_outliers(a) for a in arrays)

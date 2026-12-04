@@ -76,6 +76,25 @@ fn engine_layout(resource_dir: Option<&Path>) -> EngineLayout {
     EngineLayout { dir, python, packaged }
 }
 
+/// Drop the Windows extended-length prefix (``\\?\C:\...`` -> ``C:\...``,
+/// ``\\?\UNC\server\share`` -> ``\\server\share``). Tauri's ``resource_dir``
+/// returns such paths, and they leak into the engine's ``sys.executable``, its
+/// working directory and ``STATISTICS_R_HOME``; Rscript then fails to start R
+/// ("The system cannot find the path specified").
+fn strip_verbatim(path: PathBuf) -> PathBuf {
+    let s = path.to_string_lossy();
+    if let Some(rest) = s.strip_prefix(r"\\?\UNC\") {
+        return PathBuf::from(format!(r"\\{rest}"));
+    }
+    if let Some(rest) = s.strip_prefix(r"\\?\") {
+        let b = rest.as_bytes();
+        if b.len() >= 2 && b[0].is_ascii_alphabetic() && b[1] == b':' {
+            return PathBuf::from(rest);
+        }
+    }
+    path
+}
+
 fn r_platform_key() -> &'static str {
     match (std::env::consts::OS, std::env::consts::ARCH) {
         ("windows", _) => "win-x64",
@@ -238,6 +257,22 @@ fn disable_browser_accelerators(app: &tauri::AppHandle) {
     }
 }
 
+#[cfg(test)]
+mod tests {
+    use super::strip_verbatim;
+    use std::path::PathBuf;
+
+    #[test]
+    fn strips_extended_length_prefixes() {
+        let p = |s: &str| PathBuf::from(s);
+        assert_eq!(strip_verbatim(p(r"\\?\C:\Users\a\Statistics Desktop")), p(r"C:\Users\a\Statistics Desktop"));
+        assert_eq!(strip_verbatim(p(r"\\?\UNC\server\share\app")), p(r"\\server\share\app"));
+        assert_eq!(strip_verbatim(p(r"C:\plain")), p(r"C:\plain"));
+        // Device paths that are not drive letters are left alone.
+        assert_eq!(strip_verbatim(p(r"\\?\Volume{abc}\x")), p(r"\\?\Volume{abc}\x"));
+    }
+}
+
 pub fn run() {
     tauri::Builder::default()
         .manage(EngineState {
@@ -249,7 +284,7 @@ pub fn run() {
             let handle = app.handle().clone();
             #[cfg(target_os = "windows")]
             disable_browser_accelerators(&handle);
-            let resource_dir = app.path().resource_dir().ok();
+            let resource_dir = app.path().resource_dir().ok().map(strip_verbatim);
             let layout = engine_layout(resource_dir.as_deref());
             let r_home = r_home(resource_dir.as_deref(), &layout.dir);
             match spawn_engine(&layout, r_home) {

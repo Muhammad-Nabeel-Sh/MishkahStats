@@ -1,6 +1,9 @@
 <script lang="ts">
-  import { currentPage, runs, addReportSection, numberStyle } from "../stores";
-  import { analyze, exportProject, importProject } from "../api";
+  import ValidationBadge from "./ValidationBadge.svelte";
+  import { currentPage, runs, addReportSection, numberStyle, pendingParams, pendingTestId, activeDatasetId } from "../stores";
+  import { analysisCode, analyze, exportProject, getAutosave, getProjectNotes, importProject, setAutosave,
+    setProjectNotes, verifyProject, type VerifyReport } from "../api";
+  import { onMount } from "svelte";
   import { adoptOutput, outputSyncError } from "../outputSync";
   import { plotlyPngCache } from "../plotlyCache";
   import type { Block, RunEntry } from "../types";
@@ -10,7 +13,9 @@
   import NumberStyleSelect from "./NumberStyleSelect.svelte";
   import StepByStepPanel from "./StepByStepPanel.svelte";
   import ValidityCautions from "./ValidityCautions.svelte";
+  import ProfilerPanel from "./ProfilerPanel.svelte";
   import { provenanceLine } from "../provenance";
+  import { clearTableWorkspaceCache } from "../tableWorkspace";
 
   let collapsed = $state<Record<string, boolean>>({});
 
@@ -20,6 +25,59 @@
   let projectInput = $state<HTMLInputElement | null>(null);
   let confirmOpen = $state(false);
   let confirmOpenTimer: ReturnType<typeof setTimeout> | null = null;
+
+  // Project notes, autosave file and the reproducibility check.
+  let notes = $state("");
+  let notesSaved = $state(true);
+  let autosavePath = $state("");
+  let autosaveActive = $state<string | null>(null);
+  let verifying = $state(false);
+  let report = $state<VerifyReport | null>(null);
+  let notesTimer: ReturnType<typeof setTimeout> | null = null;
+
+  onMount(async () => {
+    try {
+      notes = await getProjectNotes();
+      autosaveActive = await getAutosave();
+      autosavePath = autosaveActive ?? "";
+    } catch {
+      /* the engine may still be starting; the fields stay empty */
+    }
+  });
+
+  function notesChanged() {
+    notesSaved = false;
+    if (notesTimer) clearTimeout(notesTimer);
+    notesTimer = setTimeout(async () => {
+      try {
+        await setProjectNotes(notes);
+        notesSaved = true;
+      } catch (e) {
+        projectMessage = { kind: "error", text: `Notes not saved: ${e}` };
+      }
+    }, 800);
+  }
+
+  async function applyAutosave(off = false) {
+    try {
+      autosaveActive = await setAutosave(off ? null : autosavePath.trim() || null);
+      projectMessage = { kind: "ok", text: autosaveActive ? `Autosaving to ${autosaveActive}.` : "Autosave off." };
+    } catch (e) {
+      projectMessage = { kind: "error", text: e instanceof Error ? e.message : String(e) };
+    }
+  }
+
+  async function runVerify() {
+    verifying = true;
+    report = null;
+    try {
+      report = await verifyProject();
+    } catch (e) {
+      projectMessage = { kind: "error", text: e instanceof Error ? e.message : String(e) };
+    } finally {
+      verifying = false;
+    }
+  }
 
   async function saveProject() {
     projectBusy = true;
@@ -61,7 +119,9 @@
     projectMessage = null;
     try {
       const res = await importProject(file);
+      clearTableWorkspaceCache();
       adoptOutput(res.entries);
+      notes = res.notes ?? "";
       const n = Object.keys(res.datasets).length;
       const missing = res.missing_builtin.length
         ? ` Missing bundled datasets: ${res.missing_builtin.join(", ")}.`
@@ -243,9 +303,75 @@
     a.click();
     URL.revokeObjectURL(url);
   }
+
+  // The profiler refits the model, so it loads only when its panel is opened.
+  let profilerOpen = $state<Record<string, boolean>>({});
+
+  // "Copy code": R (or Python) that reproduces the analysis outside the app.
+  let codeNote = $state<Record<string, string>>({});
+  async function copyCode(entry: RunEntry) {
+    try {
+      const own = entry.result.syntax;
+      const code = own?.code
+        ? own.code
+        : (await analysisCode({ test_id: entry.testId, dataset_id: entry.datasetId, params: entry.params })).code;
+      await navigator.clipboard.writeText(code);
+      codeNote[entry.id] = own?.code || code.startsWith("# R") ? "R code copied" : "Python code copied";
+    } catch (e) {
+      codeNote[entry.id] = `Could not copy code: ${e}`;
+    }
+    setTimeout(() => delete codeNote[entry.id], 4000);
+  }
+
+  // "Open in model builder": the same model in the builder dialog, prefilled.
+  function openInBuilder(entry: RunEntry) {
+    const target = entry.result.open_in;
+    if (!target) return;
+    activeDatasetId.set(entry.datasetId);
+    pendingParams.set({ testId: target.test_id, params: target.params });
+    pendingTestId.set(target.test_id);
+    currentPage.set("analyze");
+  }
 </script>
 
 <h2>Output</h2>
+
+<details class="project-extras">
+  <summary>Project notes, autosave and reproducibility</summary>
+  <label class="block">
+    Notes (saved with the project{notesSaved ? "" : "; saving…"})
+    <textarea rows="3" bind:value={notes} oninput={notesChanged}
+      placeholder="Aims, decisions, what each analysis is for"></textarea>
+  </label>
+  <div class="row">
+    <label>
+      Autosave file
+      <input type="text" bind:value={autosavePath} placeholder="C:\Users\me\Documents\study.sdproj" />
+    </label>
+    <button class="ghost small" onclick={() => applyAutosave()} disabled={!autosavePath.trim()}>Autosave here</button>
+    {#if autosaveActive}
+      <button class="ghost small" onclick={() => applyAutosave(true)}>Stop autosave</button>
+    {/if}
+  </div>
+  <div class="row">
+    <button class="ghost small" onclick={runVerify} disabled={verifying || $runs.length === 0}>
+      {verifying ? "Re-running…" : "Verify: re-run every result"}
+    </button>
+    {#if report}
+      <span>
+        {report.counts.identical ?? 0} identical, {report.counts.same ?? 0} equal to 9 digits,
+        {report.counts.differs ?? 0} differ, {report.counts.error ?? 0} failed, {report.counts.skipped ?? 0} skipped.
+      </span>
+    {/if}
+  </div>
+  {#if report}
+    <ul class="verify">
+      {#each report.entries.filter((e) => e.status === "differs" || e.status === "error") as e}
+        <li class="sync-error">{e.title}: {e.status}{e.detail ? ` (${e.detail})` : ""}</li>
+      {/each}
+    </ul>
+  {/if}
+</details>
 
 <div class="project-bar">
   <button class="ghost small" onclick={saveProject} disabled={projectBusy || $runs.length === 0}>
@@ -308,6 +434,7 @@
           <div id={`run-${entry.id}`} class="run">
           <div class="result-head">
             <strong><InlineText text={entry.result.title} /></strong>
+            <ValidationBadge validation={entry.result.validation} />
             {#if entry.result.cached}
               <span class="badge">cached</span>
             {/if}
@@ -336,8 +463,43 @@
 
             <BlockRenderer blocks={entry.result.blocks} cacheKey={entry.id} />
 
+            {#if entry.testId === "r_linear_model" || entry.testId === "r_generalized_linear_model"}
+              <details class="checklist" ontoggle={(e) => (profilerOpen[entry.id] = e.currentTarget.open)}>
+                <summary>Prediction profiler</summary>
+                {#if profilerOpen[entry.id]}
+                  <ProfilerPanel testId={entry.testId} datasetId={entry.datasetId} params={entry.params} />
+                {/if}
+              </details>
+            {/if}
+
+            {#if entry.result.checklist}
+              <details class="checklist">
+                <summary>{entry.result.checklist.title}</summary>
+                <ul>
+                  {#each entry.result.checklist.items as item}<li>{item}</li>{/each}
+                </ul>
+              </details>
+            {/if}
+
+            <div class="open-in">
+              <button class="ghost small" onclick={() => copyCode(entry)}>
+                {codeNote[entry.id] ?? "Copy code"}
+              </button>
+            </div>
+
+            {#if entry.result.open_in}
+              <div class="open-in">
+                <button class="secondary small" onclick={() => openInBuilder(entry)}>
+                  Open in model builder: {entry.result.open_in.name}
+                </button>
+              </div>
+            {/if}
+
             {#if entry.result.steps?.length}
               <StepByStepPanel steps={entry.result.steps ?? null} />
+            {/if}
+            {#if entry.result.validation}
+              <div class="validation-line"><ValidationBadge validation={entry.result.validation} evidence /></div>
             {/if}
 
             {#if entry.result.provenance}
@@ -368,20 +530,35 @@
 {/if}
 
 <style>
+  /* The run list and the results scroll separately; the pair fills the window
+     once the page has scrolled past the notes and project bar above it. */
   .output-layout {
     display: flex;
     gap: 18px;
-    align-items: flex-start;
+    align-items: stretch;
+    position: sticky;
+    top: 0;
+    height: calc(100vh - 52px);
+    min-height: 320px;
   }
 
   .tree {
     width: 250px;
     flex-shrink: 0;
-    position: sticky;
-    top: 0;
     display: flex;
     flex-direction: column;
     gap: 6px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-right: 4px;
+  }
+
+  .tree-head {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--bg);
+    padding-bottom: 4px;
   }
 
   .tree-head {
@@ -417,6 +594,15 @@
   .stream {
     flex: 1;
     min-width: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding-right: 6px;
+  }
+
+  @media (max-width: 760px) {
+    .output-layout { flex-direction: column; height: auto; position: static; }
+    .tree { width: auto; max-height: 30vh; }
+    .stream { overflow: visible; }
   }
 
   .run {
@@ -493,4 +679,14 @@
     font-size: 13px;
     white-space: pre-wrap;
   }
+  .open-in { margin: 0.5rem 0 0.75rem; }
+  .project-extras { margin: 0.5rem 0 1rem; }
+  .project-extras .row { display: flex; gap: 0.5rem; align-items: end; flex-wrap: wrap; margin-top: 0.5rem; }
+  .project-extras textarea, .project-extras input[type="text"] { width: 100%; min-width: 18rem; }
+  .project-extras .block { display: block; margin-top: 0.5rem; }
+  .verify { margin: 0.25rem 0 0 1rem; }
+  .checklist { margin: 0.5rem 0; font-size: 0.9rem; }
+  .checklist summary { cursor: pointer; font-weight: 600; }
+  .checklist ul { margin: 0.35rem 0 0 1.2rem; }
+  .validation-line { margin: 0.5rem 0; }
 </style>

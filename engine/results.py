@@ -361,7 +361,10 @@ def figure(title: str, fig: go.Figure) -> dict[str, Any]:
     # colored by group.
     if not fig.layout.colorway:
         fig.update_layout(colorway=list(CHART_PALETTE))
-    return {"type": "figure", "title": title, "plotly": _sanitize_nan(fig.to_dict())}
+    from figure_reduce import reduce_figure
+
+    # Large datasets: summaries instead of every point (figure_reduce.py).
+    return {"type": "figure", "title": title, "plotly": _sanitize_nan(reduce_figure(fig.to_dict()))}
 
 
 def image(title: str, base64_data: str, mime: str = "image/png",

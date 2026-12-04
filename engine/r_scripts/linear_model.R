@@ -263,6 +263,35 @@
   })
 }
 
+# Planned contrasts, and for a one-way design without covariates or weights the
+# version that does not assume equal variances (SPSS ONEWAY's second row): each
+# group's own variance, with Welch-Satterthwaite df.
+.lm_planned <- function(fit_ss, spec, d, params, alpha) {
+  out <- .ms_planned(fit_ss, spec, d, params[["planned"]], alpha, as.character(params$planned_adjust %||% "none"))
+  if (is.null(out)) return(NULL)
+  one_way <- length(spec$labels) == 1L && length(spec$factors) == 1L && !length(spec$covariates) &&
+    is.null(d$.w.) && spec$labels == spec$map[[spec$factors]]
+  if (one_way) {
+    g <- d[[spec$map[[spec$factors]]]]
+    n <- tabulate(g, nlevels(g))
+    v <- tapply(d$.y., g, stats::var)
+    m <- tapply(d$.y., g, mean)
+    q <- stats::qt(1 - alpha / 2, 1)
+    specs <- .ms_planned_specs(params[["planned"]], spec, d)
+    w <- lapply(specs, `[[`, "weights")
+    out[[1L]]$welch <- lapply(w, function(c) {
+      terms <- c^2 * v / n
+      se <- sqrt(sum(terms))
+      df <- sum(terms)^2 / sum(terms^2 / (n - 1))
+      est <- sum(c * m)
+      q <- stats::qt(1 - alpha / 2, df)
+      list(estimate = est, se = se, df = df, t = est / se, p = 2 * stats::pt(abs(est / se), df, lower.tail = FALSE),
+           low = est - q * se, high = est + q * se)
+    })
+  }
+  out
+}
+
 .lm_assumptions <- function(fit, spec, d, center) {
   out <- list()
   toks <- unlist(spec$map[spec$factors], use.names = FALSE)
@@ -329,7 +358,8 @@
 # Multiple imputation: pooled coefficients, D1 term tests and pooled R² (model_mi.R).
 .lm_mi <- function(spec, params, alpha, robust) {
   settings <- .mi_settings(params)
-  imputed <- .mi_impute(spec, settings)
+  smc <- if (!length(spec$weight)) list(kind = "lm") else NULL
+  imputed <- .mi_impute(spec, settings, params = params, smc = smc)
   env <- environment()
   f <- .ms_formula(spec$labels, spec$intercept, env)
   vcov_fn <- if (robust != "none") {
@@ -343,12 +373,25 @@
   if (stats::df.residual(pooled$fits[[1L]]) < 1L) {
     stop("the model uses every observation, so no residual variance is left to test against", call. = FALSE)
   }
+  blocks <- if (!is.null(spec$blocks) && length(spec$blocks) > 1L) .mi_blocks(spec, imputed, .lm_fit) else NULL
+  base <- .mi_result(spec, settings, imputed, pooled, params)
+  if (!is.null(blocks)) {
+    base$ignored <- setdiff(base$ignored, "hierarchical blocks")
+    base$blocks <- blocks
+  }
+  base$diagnostics <- tryCatch(.mi_lm_diagnostics(pooled$fits), error = function(e) NULL)
   list(response = spec$y_name, formula = paste(.ms_display(spec$labels, spec), collapse = " + "),
        intercept = spec$intercept, contrast = spec$contrast, robust = robust, alpha = alpha,
        weight = spec$weight, factors = spec$factors, covariates = spec$covariates, unused = spec$unused,
        n = nrow(spec$d), n_total = spec$n_total, n_excluded = spec$n_excluded,
        missing_mode = spec$missing_mode, missing_by_var = spec$missing_by_var,
-       mi = .mi_result(spec, settings, imputed, pooled, params))
+       mi = c(base,
+              .mi_emmeans(pooled$fits, imputed$data, spec, params, alpha, stats::df.residual(pooled$fits[[1L]]),
+                          vcov_fn = if (robust != "none") vcov_fn else NULL),
+              list(sensitivity = .mi_sensitivity(spec, settings, params, alpha, function(imp) {
+                .mi_fit_pool(spec, imp, function(dat, coding) .lm_fit(f, dat, coding), stats::coef, vcov_fn,
+                             stats::df.residual, alpha)$coefficients
+              }))))
 }
 
 .register_actions(list(
@@ -406,6 +449,8 @@
       blocks = .lm_blocks(spec, d, env, spec$contrasts),
       emmeans = .lm_emmeans(fit_ss, spec, d, as.character(params$emm %||% ""),
                             as.character(params$adjust %||% "tukey"), alpha),
+      planned = .lm_planned(fit_ss, spec, d, params, alpha),
+      coding = spec$coding,
       influence = list(max_cooks = max(cooks, na.rm = TRUE), n_cooks = sum(cooks > 4 / length(res), na.rm = TRUE),
                        max_leverage = max(hat), n_std3 = sum(abs(std) > 3, na.rm = TRUE))
     )
@@ -438,6 +483,7 @@
     if (isTRUE(params$save_deleted)) save$deleted <- .lm_pad(suppressWarnings(stats::rstudent(fit)), spec)
     if (isTRUE(params$save_leverage)) save$leverage <- .lm_pad(hat, spec)
     if (isTRUE(params$save_cooks)) save$cooks <- .lm_pad(cooks, spec)
+    out$syntax <- .syn_try(.syn_linear(spec, d, fit, ss_type, alpha))
     if (length(save)) out$save <- save
     out
   }

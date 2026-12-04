@@ -28,6 +28,15 @@ DETAILS: dict[str, dict] = {
             "- Check the **proportional hazards** table and curves. If a hazard ratio changes over time, a single "
             "number can mislead: stratify on that variable or report time-specific effects.\n"
             "- Keep at least about 10 events per coefficient.\n"
+            "- Kaplan–Meier curves are unadjusted. To show groups after adjusting for the other terms, ask for "
+            "**adjusted survival curves** by that factor: every subject's predicted curve with the factor set to "
+            "each level, averaged over the sample (direct standardisation). These compare the levels in the same "
+            "population, unlike curves drawn at the mean covariates, which describe no real subject.\n"
+            "- For **delayed entry** (people who join the study after time zero) or a covariate that "
+            "**changes during follow-up**, give each row an entry and an exit time: one row per interval in which "
+            "the covariates are constant, with the status marking an event at the end of that interval. Add the "
+            "subject id so the curves count subjects and overlapping intervals are caught; with recurrent events, "
+            "also use it as the cluster for robust SEs.\n"
             "- Say how ties were handled, because packages differ: Efron here and in R, Breslow in SPSS."
         ),
         "core_assumptions": (

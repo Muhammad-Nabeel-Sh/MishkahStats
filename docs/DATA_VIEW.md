@@ -50,13 +50,23 @@ An editable grid (Univer) that writes changes back to the dataset.
 
 ## Variable View
 
-Edit each column's **label** and **measure** (nominal / ordinal / scale), and
-add or remove columns. Labels flow through to the Data View headers, the
-summary, and analysis dialogs.
+Edit each column's **label**, **measure** (nominal / ordinal / scale), **value
+labels** and **user-missing rules**, and add or remove columns. Labels flow
+through to the Data View headers, the summary, and analysis dialogs. Declared
+user-missing codes are masked for analyses but remain visible in the data grid
+and exports.
 
 ## Notes
 
 - The grid shows raw column names in the Spreadsheet tab (renaming there is a
   deliberate structural edit); the Data View shows labels.
+- Spreadsheet formula cells are evaluated by the grid and the **result value** is
+  what gets saved. Formulas are not persisted as live formulas; use **Compute
+  New Variable** (Data page transform tools) for a derived column whose
+  expression can be reproduced and exported.
+- Choosing a table on **Data Tables** does not change the dataset selected here.
+  Use that page's **Open in Data** button when you want the table's dataset to
+  become the active one. See [the data tables audit](DATA_TABLES_AUDIT.md) for
+  the full comparison with Prism and other packages.
 - Very large datasets: the Data View stays responsive through paging; the
   Spreadsheet loads a window at a time and virtualises rows.

@@ -32,10 +32,12 @@
     if (length(x) < 3) stop("need at least 3 paired observations")
     low <- .num(params$low, -0.5); high <- .num(params$high, 0.5)
     alpha <- .num(params$alpha, 0.05)
-    r <- suppressWarnings(TOSTER::TOSTpaired(
+    # Bounds in the variable's units, as the result reports them (TOSTpaired takes
+    # standardized dz bounds instead, which mislabelled the test).
+    r <- suppressWarnings(TOSTER::TOSTpaired.raw(
       n = length(x), m1 = mean(x), m2 = mean(y),
       sd1 = stats::sd(x), sd2 = stats::sd(y), r12 = stats::cor(x, y),
-      low_eqbound_dz = low, high_eqbound_dz = high, alpha = alpha,
+      low_eqbound = low, high_eqbound = high, alpha = alpha,
       plot = FALSE, verbose = FALSE))
     .equivalence_result("tost_paired", r, low, high, alpha,
       extra = list(method = "TOST (paired, TOSTER)", n = length(x)))

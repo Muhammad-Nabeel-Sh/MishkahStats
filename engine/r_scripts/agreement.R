@@ -56,11 +56,15 @@
 }
 
 # Flatten an irrCAC ``est`` data.frame row into a plain list.
-.est_row <- function(est) {
+.est_row <- function(est, n = NA_real_) {
   ci <- .parse_ci(est$conf.int)
+  cf <- .safe(est$coeff.val); se <- .safe(est$coeff.se)
+  # irrCAC reports 1 - pt(coeff/se, n - 1): one-sided, and 0 once it underflows.
+  p2 <- if (is.finite(cf) && is.finite(se) && se > 0 && is.finite(n))
+    2 * stats::pt(-abs(cf / se), n - 1) else .safe(est$p.value)
   list(
-    coeff = .safe(est$coeff.val), se = .safe(est$coeff.se),
-    ci_low = ci[1], ci_high = ci[2], p = .safe(est$p.value),
+    coeff = cf, se = se,
+    ci_low = ci[1], ci_high = ci[2], p = p2,
     pa = .safe(est$pa), pe = .safe(est$pe),
     w_name = as.character(est$w.name), n_obs = .safe(est$tot.obs)
   )
@@ -75,7 +79,7 @@ brennan_prediger <- function(params) {
   w <- .agreement_weights(.agreement_categ(m), wname)
   conflev <- .num(params$conflev, 0.95)
   bp <- irrCAC::bp.coeff.raw(m, weights = w, conflev = conflev)
-  c(.est_row(bp$est), list(
+  c(.est_row(bp$est, nrow(m)), list(
     method = "Brennan-Prediger (irrCAC::bp.coeff.raw)",
     weights = wname, conflev = conflev,
     n_subjects = nrow(m), n_raters = ncol(m)
@@ -169,11 +173,11 @@ bangdiwala_b <- function(params) {
 
 # ── 3. Gwet's AC2 (weighted agreement) ──────────────────────────────────────
 #
-# irrCAC only exports AC1 (gwet.ac1.raw); AC2 is implemented here with the
-# standard Gwet (2008) definition:
+# AC2 is Gwet's AC1 with agreement weights (Gwet 2014, ch. 4; irrCAC computes it
+# as gwet.ac1.raw(weights = ...)). Computed here for full precision:
 #     AC2 = (Pa - Pe) / (1 - Pe)
 #     Pa  = mean_i (1/(r(r-1))) sum_{j != l} w(c_ij, c_il)
-#     Pe  = (1/(q-1)) sum_k pi_k (1 - pi_k)      (weight-free chance agreement)
+#     Pe  = T_w / (q(q-1)) sum_k pi_k (1 - pi_k),   T_w = sum of all weights
 # The CI/SE come from a subject-level bootstrap.
 
 .gwet_ac2_idx <- function(idx, W, q) {
@@ -189,7 +193,7 @@ bangdiwala_b <- function(params) {
   Pa <- mean(a_i)
   nk <- as.numeric(table(factor(as.vector(idx), levels = seq_len(q))))
   pi_k <- nk / (n * r)
-  Pe <- sum(pi_k * (1 - pi_k)) / (q - 1)
+  Pe <- sum(W) / (q * (q - 1)) * sum(pi_k * (1 - pi_k))
   list(AC2 = (Pa - Pe) / (1 - Pe), Pa = Pa, Pe = Pe)
 }
 
@@ -219,7 +223,7 @@ gwet_ac2 <- function(params) {
   ci <- stats::quantile(boots, c((1 - conflev) / 2, 1 - (1 - conflev) / 2),
                         names = FALSE)
   p <- if (is.finite(se) && se > 0) {
-    2 * (1 - stats::pnorm(abs(core$AC2 / se)))
+    2 * stats::pnorm(-abs(core$AC2 / se))
   } else NA_real_
 
   # AC1 for comparison (irrCAC only ships AC1).
@@ -229,7 +233,7 @@ gwet_ac2 <- function(params) {
     ci_low = ci[1], ci_high = ci[2], p = p,
     ac1 = if (!is.null(ac1)) .safe(ac1$est$coeff.val) else NA_real_,
     weights = weights, conflev = conflev,
-    method = "Gwet's AC2 (custom; irrCAC has no AC2)",
+    method = "Gwet's AC2 (weighted AC1)",
     custom = TRUE, n_subjects = n, n_raters = ncol(m)
   )
 }

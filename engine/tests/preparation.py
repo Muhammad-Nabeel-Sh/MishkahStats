@@ -132,16 +132,20 @@ def _build_type_convert(params):
     if not column:
         raise ValueError("Select a variable.")
     type_map = {
-        "numeric": "DOUBLE", "text": "VARCHAR", "date": "DATE",
+        "numeric": "DOUBLE", "text": "VARCHAR", "date": "DATE", "datetime": "TIMESTAMP",
         "integer": "BIGINT", "boolean": "BOOLEAN",
     }
     duck = type_map.get(params.get("to") or "numeric")
     if not duck:
         raise ValueError(f"Unknown target type: {params.get('to')}")
+    fmt = (params.get("format") or "").strip()
+    op = {"op": "alter_type", "column": column, "to": duck}
+    if fmt:
+        op["format"] = fmt
     return (
-        [{"op": "alter_type", "column": column, "to": duck}],
+        [op],
         f"Variable '{column}' converted.",
-        f"ALTER TYPE {column} ({duck}).",
+        f"ALTER TYPE {column} ({duck}{', ' + fmt if fmt else ''}).",
     )
 
 
@@ -680,45 +684,278 @@ def prep_merge(manager, dataset_id, **params):
         )
     except (KeyError, ValueError) as exc:
         return error_result("prep_merge", str(exc))
-    return result(
-        "prep_merge", "Merge / Append Datasets",
-        [
-            success(f"Merged '{dataset_id}' with '{right}' → '{meta['id']}' "
-                    f"({meta['n']:,} rows)."),
-            info("Switch to the Data page to inspect the merged dataset."),
-        ],
-        dataset_id=dataset_id,
-    )
+    blocks = [success(f"Merged '{dataset_id}' with '{right}' → '{meta['id']}' ({meta['n']:,} rows).")]
+    dg = meta.get("merge_diagnostics")
+    if dg:
+        blocks.append(table("Key diagnostics", [{"name": "Check", "type": "str"}, {"name": "Value", "type": "str"}], [
+            ["Relationship", dg["relationship"]],
+            [f"Repeated keys in '{dataset_id}'", f"{dg['duplicate_left']:,}"],
+            [f"Repeated keys in '{right}'", f"{dg['duplicate_right']:,}"],
+            [f"Rows of '{dataset_id}' with no match (dropped)", f"{dg['unmatched_left']:,}"],
+            [f"Rows of '{right}' with no match (dropped)", f"{dg['unmatched_right']:,}"],
+        ], footnote="An inner join keeps only matched keys. Missing keys never match."))
+        if dg["relationship"] == "many-to-many":
+            blocks.append(warning("Both datasets repeat some keys, so those rows are multiplied (every pairing is "
+                                  "kept). This is rarely intended: check the key, or aggregate one side first."))
+    blocks.append(info("Switch to the Data page to inspect the merged dataset."))
+    return result("prep_merge", "Merge / Append Datasets", blocks, dataset_id=dataset_id)
 
 
 def prep_split_file(manager, dataset_id, **params):
-    group = params.get("group")
+    group = params.get("group") or []
+    if isinstance(group, str):
+        group = [group]
+    group = [str(g) for g in group if g]
     if group:
-        manager.set_state(dataset_id, "split", group)
-        blocks = [success(f"Split file: subsequent reports will be grouped by '{group}'.")]
-        syntax = f"SPLIT FILE BY {group}."
+        manager.set_state(dataset_id, "split", ",".join(group))
+        blocks = [success(f"Split file: analyses now run separately for each group of {', '.join(group)}.")]
     else:
         manager.set_state(dataset_id, "split", "")
-        blocks = [success("Split file off: reports cover all cases.")]
-        syntax = "SPLIT FILE OFF."
-    blocks.append(info("Explore & Describe reports honor this setting."))
+        blocks = [success("Split file off: analyses cover all cases.")]
+    blocks.append(info("Every analysis of this dataset honours it until it is turned off."))
     return result("prep_split_file", "Split File", blocks,
                   dataset_id=dataset_id)
+
+
+def prep_select_cases(manager, dataset_id, **params):
+    expr = str(params.get("expr") or "").strip()
+    if expr:
+        try:
+            mask = manager.case_mask(dataset_id, expr)
+        except ValueError as exc:
+            return error_result("prep_select_cases", str(exc))
+        manager.set_state(dataset_id, "select", expr)
+        blocks = [success(f"Select cases: {sum(mask):,} of {len(mask):,} cases where {expr}. "
+                          "The other cases stay in the dataset.")]
+    else:
+        manager.set_state(dataset_id, "select", "")
+        blocks = [success("Select cases off: analyses use all cases.")]
+    blocks.append(info("Every analysis of this dataset honours it until it is turned off."))
+    return result("prep_select_cases", "Select Cases", blocks, dataset_id=dataset_id)
 
 
 def prep_weight(manager, dataset_id, **params):
     column = params.get("column")
     if column:
         manager.set_state(dataset_id, "weight", column)
-        blocks = [success(f"Weight cases by '{column}'.")]
-        syntax = f"WEIGHT BY {column}."
+        blocks = [success(f"Weight cases by '{column}': each case counts as many times as its weight "
+                          "(frequency weights, which must be whole numbers).")]
     else:
         manager.set_state(dataset_id, "weight", "")
         blocks = [success("Weight off.")]
-        syntax = "WEIGHT OFF."
-    blocks.append(info("Explore & Describe reports honor this setting."))
+    blocks.append(info("Every analysis of this dataset honours it until it is turned off."))
     return result("prep_weight", "Weight Cases", blocks,
                   dataset_id=dataset_id)
+
+
+def _parse_codes(text):
+    """"99, -9, 90-99, 'NA'" -> [{"lo": .., "hi": ..}] (a single code has lo == hi)."""
+    import re
+
+    out = []
+    for part in [t.strip() for t in str(text or "").split(",") if t.strip()]:
+        m = re.fullmatch(r"(-?\d+(?:\.\d+)?)\s*(?:-|to|thru)\s*(-?\d+(?:\.\d+)?)", part)
+        if m:
+            lo, hi = float(m.group(1)), float(m.group(2))
+            if lo > hi:
+                raise ValueError(f"Range {part}: the low end is above the high end.")
+            out.append({"lo": lo, "hi": hi})
+            continue
+        try:
+            v = float(part)
+            out.append({"lo": v, "hi": v})
+        except ValueError:
+            out.append({"lo": part.strip("'\""), "hi": part.strip("'\"")})
+    if not out:
+        raise ValueError("Give the codes that mean missing, e.g. 99, -9 or 90-99.")
+    return out
+
+
+def prep_define_missing(manager, dataset_id, **params):
+    """Declare user-missing codes (SPSS MISSING VALUES): the codes are blanked in the
+    data, as in SPSS analyses, and the definition is kept so it shows in Variable View
+    and is written back on .sav export. Undo restores the codes."""
+    import pandas as pd
+
+    test_id = "prep_define_missing"
+    cols = params.get("columns") or []
+    cols = [cols] if isinstance(cols, str) else list(cols)
+    if not cols:
+        return error_result(test_id, "Choose the variables the codes apply to.")
+    try:
+        ranges = _parse_codes(params.get("codes"))
+    except ValueError as exc:
+        return error_result(test_id, str(exc))
+    df = manager.get_df(dataset_id).copy()
+    spec = manager.user_missing(dataset_id)
+    counts = []
+    for c in cols:
+        if c not in df.columns:
+            return error_result(test_id, f"Column not found: {c}")
+        s = df[c]
+        hit = pd.Series(False, index=s.index)
+        for r in ranges:
+            if isinstance(r["lo"], str):
+                hit |= s.astype(str) == r["lo"]
+            else:
+                num = pd.to_numeric(s, errors="coerce")
+                hit |= (num >= r["lo"]) & (num <= r["hi"])
+        counts.append([c, int(hit.sum())])
+        df.loc[hit, c] = None
+        spec[c] = ranges
+    manager.replace_dataframe(dataset_id, df, log="MISSING VALUES "
+                              + " ".join(cols) + " (" + ", ".join(
+                                  str(r["lo"]) if r["lo"] == r["hi"] else f"{r['lo']} THRU {r['hi']}"
+                                  for r in ranges) + ").")
+    manager._store_user_missing(dataset_id, spec)
+    blocks = [success(f"User-missing codes declared for {len(cols)} variable(s); matching values are now missing."),
+              table("Values set to missing", [{"name": "Variable", "type": "str"}, {"name": "Values", "type": "int"}],
+                    counts),
+              info("The definition shows in Variable View and is written back when you export to .sav. "
+                   "Undo restores the original codes.")]
+    return result(test_id, "Define Missing Values", blocks, dataset_id=dataset_id)
+
+
+def prep_validate_data(manager, dataset_id, **params):
+    """SPSS Validate Data: duplicate cases and identifiers, and rules on values.
+
+    Rules, one per variable, separated by semicolons: ``age: 0-120`` (a numeric
+    range), ``sex: F, M`` (allowed values), ``id: required``. Nothing is changed."""
+    import re
+
+    import pandas as pd
+
+    test_id = "prep_validate_data"
+    df = manager.get_df(dataset_id)
+    ids = params.get("ids") or []
+    ids = [ids] if isinstance(ids, str) else [c for c in ids if c in df.columns]
+    rows, details = [], []
+
+    def where(mask) -> str:
+        idx = list(mask[mask].index[:10] + 1)
+        more = int(mask.sum()) - len(idx)
+        return ", ".join(map(str, idx)) + (f" and {more} more" if more > 0 else "")
+
+    dup = df.duplicated(keep=False)
+    rows.append(["Duplicate cases (every value equal)", int(df.duplicated().sum()), where(dup) if dup.any() else ""])
+    if ids:
+        d = df.duplicated(subset=ids, keep=False)
+        rows.append([f"Duplicate identifiers ({', '.join(ids)})", int(df.duplicated(subset=ids).sum()),
+                     where(d) if d.any() else ""])
+        miss = df[ids].isna().any(axis=1)
+        rows.append([f"Missing identifier ({', '.join(ids)})", int(miss.sum()), where(miss) if miss.any() else ""])
+    for c in df.columns:
+        s = df[c]
+        if s.notna().sum() == 0:
+            details.append([c, "every value is missing"])
+        elif s.nunique(dropna=True) == 1:
+            details.append([c, "constant (one value)"])
+    for part in [t.strip() for t in str(params.get("rules") or "").split(";") if t.strip()]:
+        if ":" not in part:
+            return error_result(test_id, f"Write each rule as 'variable: rule' (got '{part}').")
+        col, rule = [t.strip() for t in part.split(":", 1)]
+        if col not in df.columns:
+            return error_result(test_id, f"Column not found: {col}")
+        s = df[col]
+        m = re.fullmatch(r"(-?\d+(?:\.\d+)?)\s*(?:-|to)\s*(-?\d+(?:\.\d+)?)", rule)
+        if rule.lower() == "required":
+            bad = s.isna()
+            label = f"{col}: required"
+        elif m:
+            lo, hi = float(m.group(1)), float(m.group(2))
+            num = pd.to_numeric(s, errors="coerce")
+            bad = s.notna() & ((num < lo) | (num > hi) | num.isna())
+            label = f"{col}: between {lo:g} and {hi:g}"
+        else:
+            allowed = {t.strip().strip("'\"") for t in rule.split(",") if t.strip()}
+            norm = s.map(lambda v: (f"{v:g}" if isinstance(v, float) else str(v)) if pd.notna(v) else None)
+            bad = norm.notna() & ~norm.isin(allowed)
+            label = f"{col}: one of {', '.join(sorted(allowed))}"
+        rows.append([label, int(bad.sum()), where(bad) if bad.any() else ""])
+    problems = sum(r[1] for r in rows)
+    blocks = [(warning if problems else success)(
+        f"{problems} problem(s) found in {len(df):,} cases." if problems else f"No problems found in {len(df):,} cases."),
+        table("Validation", [{"name": "Check", "type": "str"}, {"name": "Cases", "type": "int"},
+                             {"name": "Rows (first 10)", "type": "str"}], rows,
+              footnote="Row numbers count from 1 in the dataset's order. Nothing was changed.")]
+    if details:
+        blocks.append(table("Variables to look at", [{"name": "Variable", "type": "str"},
+                                                     {"name": "Note", "type": "str"}], details))
+    return result(test_id, "Validate Data", blocks, dataset_id=dataset_id)
+
+
+def prep_multiple_imputation(manager, dataset_id, **params):
+    """Impute the selected variables m times (mice) into a new stacked dataset.
+
+    The new dataset has every row m times, numbered by an ``Imputation_`` column,
+    with the missing values of the selected variables filled in. Its imputation
+    state makes every analysis run once per imputation and pool (``mi_pool``).
+    """
+    import pandas as pd
+
+    from mi_pool import IMPUTATION_COLUMN
+
+    test_id = "prep_multiple_imputation"
+    cols = params.get("variables") or []
+    cols = [cols] if isinstance(cols, str) else [str(c) for c in cols]
+    df = manager.get_df(dataset_id)
+    cols = [c for c in cols if c in df.columns]
+    if len(cols) < 2:
+        return error_result(test_id, "Select at least two variables: the ones to impute and those that predict them.")
+    if IMPUTATION_COLUMN in df.columns:
+        return error_result(test_id, f"This dataset is already imputed (it has {IMPUTATION_COLUMN}).")
+    m = int(params.get("m") or 5)
+    payload = {"columns": cols, "m": m, "maxit": int(params.get("maxit") or 10), "seed": int(params.get("seed") or 1),
+               "data": {c: [None if pd.isna(v) else (v.item() if hasattr(v, "item") else v) for v in df[c].tolist()]
+                        for c in cols}}
+    try:
+        r = r_bridge.run_r("dataset_impute", payload)
+    except r_bridge.RNotAvailable:
+        return error_result(test_id, "R runtime unavailable: multiple imputation needs mice.")
+    except r_bridge.RComputationError as exc:
+        return error_result(test_id, "; ".join(exc.errors))
+    imps = r.get("imputations") or []
+    imps = imps if isinstance(imps, list) else [imps]
+    copies = []
+    for i, filled in enumerate(imps, start=1):
+        copy = df.copy()
+        for name, values in (filled or {}).items():
+            values = values if isinstance(values, list) else [values]
+            if pd.api.types.is_numeric_dtype(df[name]):
+                copy[name] = pd.to_numeric(pd.Series(values), errors="coerce").to_numpy()
+            else:
+                copy[name] = pd.Series(values, dtype=object).to_numpy()
+        copy.insert(0, IMPUTATION_COLUMN, i)
+        copies.append(copy)
+    stacked = pd.concat(copies, ignore_index=True)
+    name = (params.get("new_dataset_name") or "").strip() or f"{dataset_id}_imputed"
+    target = manager.register_dataframe(stacked, name)
+    manager.set_state(target, "imputation", IMPUTATION_COLUMN)
+    variables = r.get("variables") or []
+    variables = variables if isinstance(variables, list) else [variables]
+    methods = r.get("methods") or []
+    methods = methods if isinstance(methods, list) else [methods]
+    counts = r.get("n_missing") or []
+    counts = counts if isinstance(counts, list) else [counts]
+    names = {"pmm": "Predictive mean matching", "logreg": "Logistic regression",
+             "polyreg": "Multinomial logistic regression", "polr": "Proportional-odds logistic regression"}
+    blocks = [
+        success(f"Created '{target}': {len(imps)} imputed copies of '{dataset_id}' ({len(stacked):,} rows), "
+                f"numbered by {IMPUTATION_COLUMN}."),
+        table("Imputed Variables", [{"name": "Variable", "type": "str"}, {"name": "Missing", "type": "int"},
+                                    {"name": "Method", "type": "str"}],
+              [[v, int(n), names.get(str(mt), str(mt))] for v, n, mt in zip(variables, counts, methods)],
+              footnote=(f"mice, {r.get('m')} imputations, {r.get('maxit')} iterations, seed {r.get('seed')}; "
+                        f"each imputed variable is predicted by all the other selected variables "
+                        f"({', '.join(cols)}). Include the outcome of later analyses here.")),
+        info(f"Every analysis of '{target}' runs once per imputation and is pooled: Rubin's rules where a table "
+             "gives an estimate with its standard error, otherwise the median and range over the imputations. "
+             "The model builder's own imputation option is the better choice for regression models: it imputes "
+             "compatibly with each model."),
+    ]
+    for note in (r.get("notes") or []):
+        blocks.append(info(f"R reported: {note}"))
+    return result(test_id, "Multiple Imputation", blocks, dataset_id=dataset_id)
 
 
 # ---------------------------------------------------------------------------

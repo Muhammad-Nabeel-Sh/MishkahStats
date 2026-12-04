@@ -19,6 +19,7 @@ from scipy import stats as sp_stats
 
 import cancellation
 from results import (
+    step,
     figure,
     info,
     result,
@@ -27,6 +28,7 @@ from results import (
     text,
     warning,
     num,
+    format_p_value,
 )
 
 
@@ -101,7 +103,7 @@ def _bartlett_sphericity(corr_matrix, n):
     det_corr = np.linalg.det(corr_matrix)
     chi2 = -((n - 1) - (2 * p + 5) / 6) * np.log(det_corr)
     df = p * (p - 1) // 2
-    p_val = 1 - sp_stats.chi2.cdf(chi2, df)
+    p_val = sp_stats.chi2.sf(chi2, df)
     return chi2, df, p_val
 
 
@@ -459,7 +461,7 @@ def factor_analysis(
             h2 = h2_init.copy()
             reduced = corr_matrix.copy()
             paf_failed = False
-            for iteration in range(50):
+            for iteration in range(1000):
                 np.fill_diagonal(reduced, h2)
                 try:
                     evals, evecs = np.linalg.eigh(reduced)
@@ -472,9 +474,10 @@ def factor_analysis(
                     np.maximum(evals[:n_fac], 0)
                 )
                 h2_new = np.sum(loadings**2, axis=1)
-                if np.max(np.abs(h2_new - h2)) < 1e-4:
-                    break
+                converged = np.max(np.abs(h2_new - h2)) < 1e-8
                 h2 = h2_new
+                if converged:
+                    break
                 np.fill_diagonal(reduced, 1)
             if paf_failed:
                 blocks.append(
@@ -484,6 +487,12 @@ def factor_analysis(
                 communalities = np.sum(loadings**2, axis=1)
             else:
                 communalities = h2
+                if np.any(h2 >= 0.999):
+                    bad = ", ".join(str(variables[i]) for i in np.flatnonzero(h2 >= 0.999))
+                    blocks.append(warning(
+                        f"Heywood case: the communality of {bad} reached 1 (uniqueness ≤ 0), so its "
+                        "loadings are not trustworthy. Try fewer factors, drop or combine the variable, "
+                        "or use maximum likelihood with bounds (Exploratory Factor Analysis)."))
         else:
             blocks.append(
                 warning("PAF could not invert the correlation matrix. Falling back to PCA loadings.")
@@ -502,6 +511,8 @@ def factor_analysis(
     else:
         loadings_rot = loadings.copy()
         rot_label = "Unrotated"
+    # A factor's sign is arbitrary; reflect each so its loadings sum to a positive number.
+    loadings_rot = loadings_rot * np.where(loadings_rot.sum(axis=0) < 0, -1.0, 1.0)
 
     method_label = method.split("(")[0].strip()
     blocks.append(text(f"**Extracting {n_fac} factors using {method_label}**"))
@@ -727,7 +738,34 @@ def factor_analysis(
     )
 
     var_list = " ".join(col_names)
+    a_txt = (f"Cronbach's α = {b_alpha:.3f} ({_alpha_interpretation(b_alpha)})"
+             if b_alpha is not None else "not computed")
+    steps = [
+        step(1, "Standardise the variables and form their correlation matrix",
+             r"z_{ij} = \frac{x_{ij} - \bar x_j}{s_j},\quad R = \frac{1}{n} Z^\top Z",
+             subresult=f"n = {n} complete cases, p = {p} variables"),
+        step(2, "Is the matrix factorable?",
+             r"KMO = \frac{\sum r_{ij}^2}{\sum r_{ij}^2 + \sum q_{ij}^2},\quad "
+             r"\chi^2 = -\left(n - 1 - \frac{2p + 5}{6}\right)\ln|R|",
+             subresult=f"KMO = {kmo_total:.3f} ({kmo_interp}); Bartlett χ²({bart_df:.0f}) = {chi2:.2f}, "
+                       f"{format_p_value(bart_p)}"),
+        step(3, "Eigen-decomposition of R", r"R = V \Lambda V^\top,\quad \text{share}_k = \lambda_k / p",
+             subresult="eigenvalues " + ", ".join(f"{e:.3f}" for e in eigenvalues[:min(p, 6)])
+                       + (" …" if p > 6 else "")),
+        step(4, "Number of factors", subresult=f"{criterion}: {n_fac} factor(s), explaining "
+                                               f"{cum_var[n_fac - 1]:.1f}% of the total variance"),
+        step(5, f"Extraction ({method_label})",
+             r"L = V_k \Lambda_k^{1/2} \text{ (components)};\ \text{principal axis iterates on } R - \operatorname{diag}(1 - h^2)",
+             subresult="communalities h² (sum of squared loadings): "
+                       + ", ".join(f"{col_names[i]} {communalities[i]:.2f}" for i in range(min(p, 6)))
+                       + (" …" if p > 6 else "")),
+        step(6, f"Rotation ({rot_label})",
+             subresult="varimax maximises the variance of the squared loadings within each factor (orthogonal); "
+                       "promax raises them to a power and lets the factors correlate (oblique)"),
+        step(7, "Internal consistency of the items",
+             r"\alpha = \frac{p}{p-1}\left(1 - \frac{\sum s_j^2}{s_T^2}\right)", subresult=a_txt),
+    ]
     return result(
         "factor_analysis", "Factor Analysis", blocks,
-        dataset_id=dataset_id,
+        dataset_id=dataset_id, steps=steps,
     )

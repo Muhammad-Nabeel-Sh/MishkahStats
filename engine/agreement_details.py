@@ -14,14 +14,14 @@ DETAILS: dict[str, dict] = {
         "distribution": "Non-normal",
         "explanation": (
             "The **Brennan–Prediger coefficient** is a chance-corrected "
-            "inter-rater agreement index. Unlike kappa, its expected agreement "
-            "is fixed by the marginal category distribution rather than "
-            "estimated from the raters' joint distribution, so it is less "
-            "sensitive to prevalence and to the high-agreement paradox."
+            "inter-rater agreement index. Unlike kappa, its chance agreement "
+            "does not depend on the raters' marginal distributions: it assumes "
+            "each of the q categories is equally likely by chance (P_e = 1/q), "
+            "so it is not affected by prevalence or by the high-agreement paradox."
         ),
         "formula": (
             "$$ \\hat{\\gamma} = \\frac{P_a - P_e}{1 - P_e}, \\quad "
-            "P_e = \\frac{1}{q}\\sum_{k=1}^{q}\\pi_k^{2} $$"
+            "P_e = \\frac{1}{q} \\ (\\text{weighted: } T_w/q^2) $$"
         ),
         "decision_rules": (
             "- γ̂ near 1 indicates strong agreement; values ≤ 0 indicate no "
@@ -99,13 +99,13 @@ DETAILS: dict[str, dict] = {
         "distribution": "Non-normal",
         "explanation": (
             "**Gwet's AC2** is the weighted (ordinal) counterpart of AC1. It "
-            "uses a weight-free chance-agreement term so that it stays stable "
+            "uses Gwet's chance-agreement term (scaled by the total weight) so it stays stable "
             "when agreement is high or one category is very common — the "
             "situations where weighted kappa collapses."
         ),
         "formula": (
             "$$ AC_2 = \\frac{P_a - P_e}{1 - P_e}, \\quad "
-            "P_e = \\frac{1}{q-1}\\sum_k \\pi_k(1-\\pi_k) $$"
+            "P_e = \\frac{T_w}{q(q-1)}\\sum_k \\pi_k(1-\\pi_k) $$"
         ),
         "decision_rules": (
             "- AC2 near 1 = strong weighted agreement.\n"

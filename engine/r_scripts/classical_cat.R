@@ -20,6 +20,27 @@
   if (length(v)) v[[1]] else NA_real_
 }
 
+# Expected proportions typed as "a=9, b=3" (by category) or "9, 3, 3, 1" (in the
+# categories' order); any positive weights, rescaled to sum to 1.
+.gof_props <- function(spec, cats) {
+  spec <- trimws(as.character(spec %||% ""))
+  if (!nzchar(spec)) return(NULL)
+  parts <- trimws(strsplit(spec, "[,;]")[[1]])
+  parts <- parts[nzchar(parts)]
+  if (all(grepl("=", parts, fixed = TRUE))) {
+    keys <- trimws(sub("=.*$", "", parts)); vals <- suppressWarnings(as.numeric(sub("^[^=]*=", "", parts)))
+    miss <- setdiff(cats, keys)
+    if (length(miss)) stop(paste0("no expected proportion for: ", paste(miss, collapse = ", ")))
+    w <- vals[match(cats, keys)]
+  } else {
+    w <- suppressWarnings(as.numeric(parts))
+    if (length(w) != length(cats))
+      stop(sprintf("give %d expected proportions (one per category: %s)", length(cats), paste(cats, collapse = ", ")))
+  }
+  if (any(!is.finite(w)) || any(w <= 0)) stop("expected proportions must be positive numbers")
+  w / sum(w)
+}
+
 .register_actions(list(
 
   # ── chi-square goodness-of-fit ─────────────────────────────────────────────
@@ -30,9 +51,12 @@
     tab <- table(factor(as.character(v)))
     obs <- as.numeric(tab)
     if (length(obs) < 2) stop("need at least 2 categories")
-    ch <- stats::chisq.test(obs)
     n <- sum(obs); k <- length(obs)
-    list(categories = names(tab), observed = obs, expected = rep(n / k, k),
+    prob <- .gof_props(params$expected, names(tab))
+    ch <- if (is.null(prob)) stats::chisq.test(obs) else stats::chisq.test(obs, p = prob)
+    list(categories = names(tab), observed = obs,
+         expected = if (is.null(prob)) rep(n / k, k) else n * prob,
+         custom_expected = !is.null(prob),
          chi2 = unname(ch$statistic), df = k - 1, p_value = ch$p.value,
          cramer_v = sqrt(unname(ch$statistic) / (n * (k - 1))),
          method = "R stats::chisq.test (GOF)")
@@ -68,13 +92,15 @@
   mcnemar_test = function(params) {
     tab <- .cat_table(params, c("col1", "col2"))
     if (!identical(dim(tab), c(2L, 2L))) stop("McNemar's test needs a 2x2 table")
-    ch <- stats::mcnemar.test(tab, correct = TRUE)
+    correct <- !identical(tolower(as.character(params$correction %||% "yes")), "no")
+    ch <- stats::mcnemar.test(tab, correct = correct)
     b <- as.numeric(tab[1, 2]); cc <- as.numeric(tab[2, 1])
     list(row_labels = rownames(tab), col_labels = colnames(tab),
          table = .cat_rows(tab), chi2 = unname(ch$statistic), p_value = ch$p.value,
          b = b, cc = cc,
          odds_ratio = if (cc > 0) b / cc else Inf,
-         method = "R stats::mcnemar.test (continuity-corrected)")
+         correct = correct,
+         method = if (correct) "R stats::mcnemar.test (continuity-corrected)" else "R stats::mcnemar.test (uncorrected)")
   },
 
   # ── Fisher's exact ─────────────────────────────────────────────────────────

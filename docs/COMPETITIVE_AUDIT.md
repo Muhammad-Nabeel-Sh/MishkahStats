@@ -1,6 +1,6 @@
 # Competitive Position
 
-**Status:** current snapshot · last updated 2026-10-19
+**Status:** current snapshot · last updated 2026-11-25
 
 Statistics Desktop is a free, open, cross-platform desktop statistics workbench
 (Tauri 2 + Svelte 5 + Python/FastAPI + DuckDB, with a bundled R runtime). This
@@ -14,6 +14,7 @@ jamovi, JASP and the Julia ecosystem, and what is still missing.
 | Registered analyses | **345** — 214 Python datasets, 108 R-backed, 23 data-preparation ops |
 | R standardization | 95 additional Python analyses migrated to R (same ids, Python fallback) |
 | Data engine | DuckDB: import CSV/Excel/SPSS/text, SQL, transforms, checkpoints, Arrow/CSV export |
+| Data tables | 8 Prism-style layouts with live configurable analyses, engine/project-backed library, replicate subcolumns, paste-in blocks; see [the data tables audit](DATA_TABLES_AUDIT.md) |
 | Output | Typed blocks, engine-authored step-by-step for every analysis, validity cautions |
 | Learning | Test Finder, Test Catalog (289 detail pages), Glossary (~200 terms), Study Designs + bias scoring |
 | Calculators | 34 power/sample-size, 26 distributions, 28 epidemiology functions |
@@ -46,6 +47,7 @@ jamovi, JASP and the Julia ecosystem, and what is still missing.
 | Area | App | Leader | Note |
 |---|---|---|---|
 | Survey / complex samples | ○ | SPSS | Only split-file and frequency weights; no design effects, strata, PSUs |
+| Data-table object model | ◐ | GraphPad Prism | No replicate subcolumns, parts-of-whole/multiple-variable/nested layouts, or table-level analysis picker; see the [data tables audit](DATA_TABLES_AUDIT.md) |
 | Plugin / module ecosystem | ○ | jamovi, JASP, Julia | No user-installable analysis modules |
 | Native PDF/LaTeX report export | ◐ | SPSS, Prism | R reporting exports DOCX/PDF/HTML/PPTX; the native Output log exports PNG/CSV, not a full PDF/LaTeX report |
 | Deep DOE | ◐ | Minitab | Factorial/fractional/PB/Box–Behnken/CCD + RSM; no mixtures, Taguchi, definitive screening, desirability |

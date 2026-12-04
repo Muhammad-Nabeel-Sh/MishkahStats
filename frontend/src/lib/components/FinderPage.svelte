@@ -1,37 +1,27 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { finderMatch, getFinderCatalog } from "../api";
-  import { currentPage, pendingTestId } from "../stores";
+  import {
+    finderMatch,
+    getFinderCatalog,
+    getFinderDefinition,
+    getMeta,
+  } from "../api";
+  import { buildFinderDecision, buildFinderPayload } from "../finder";
+  import {
+    activeDatasetId,
+    catalogSearch,
+    currentPage,
+    finderContext,
+    pendingTestId,
+  } from "../stores";
   import type {
     ConditionalOption,
     FinderCatalog,
     FinderDefinition,
     FinderMatchResponse,
   } from "../types";
-  import RichText from "./RichText.svelte";
+  import TestDetail from "./TestDetail.svelte";
   import type { ObjectiveSchema } from "../types";
-
-  const FIELD_ORDER = [
-    "dependent_var",
-    "independent_var",
-    "groups",
-    "relation",
-    "distribution",
-  ];
-  const FIELD_LABELS: Record<string, string> = {
-    dependent_var: "Dependent variable (outcome / Y)",
-    independent_var: "Independent variable (predictor / X)",
-    groups: "Number of groups / raters",
-    relation: "Relationship type",
-    distribution: "Distribution",
-  };
-  const FIELD_DEFAULTS: Record<string, string> = {
-    dependent_var: "Continuous",
-    independent_var: "None",
-    groups: "1",
-    relation: "Independent",
-    distribution: "Normal",
-  };
 
   let catalog = $state<FinderCatalog | null>(null);
   let error = $state("");
@@ -43,16 +33,14 @@
 
   let matchResult = $state<FinderMatchResponse | null>(null);
   let selectedOption = $state<string>("");
+  let finding = $state(false);
 
   const schema = $derived.by((): ObjectiveSchema | null => {
     return catalog?.objectives?.find((o) => o.objective === objective) ?? null;
   });
 
-  const fields = $derived.by((): string[] => {
-    const s = schema;
-    if (!s) return [];
-    return FIELD_ORDER.filter((f) => s.fields.includes(f));
-  });
+  // The server owns the field order and labels for each objective.
+  const fields = $derived(schema?.fields ?? []);
 
   function whenMatches(
     when: Record<string, string | string[]>,
@@ -60,7 +48,13 @@
   ): boolean {
     for (const [key, allowed] of Object.entries(when)) {
       const value = values[key];
-      if (value === undefined || value === "" || value === "any") continue;
+      if (
+        value === undefined ||
+        value === "" ||
+        value === "any" ||
+        value === "Unsure"
+      )
+        continue;
       if (Array.isArray(allowed)) {
         if (!allowed.includes(value)) return false;
       } else if (value !== allowed) {
@@ -82,7 +76,7 @@
     const next: Record<string, string> = {};
     if (!s) return next;
     for (const f of s.fields) {
-      next[f] = s.fixed?.[f] ?? FIELD_DEFAULTS[f] ?? s.options[f]?.[0] ?? "";
+      next[f] = s.fixed?.[f] ?? s.defaults?.[f] ?? s.options[f]?.[0] ?? "";
     }
     for (const [f, v] of Object.entries(s.fixed ?? {})) next[f] = v;
     return next;
@@ -100,6 +94,48 @@
     selectObjective((e.target as HTMLSelectElement).value);
   }
 
+  // A changed study characteristic invalidates the previous recommendation;
+  // showing stale results next to new answers is worse than asking for a rerun.
+  function invalidate() {
+    matchResult = null;
+    selectedOption = "";
+    error = "";
+  }
+
+  let prefillNote = $state("");
+
+  // Deliberately a type/inference helper, not an automatic analysis choice:
+  // the user still confirms the objective and sees the ranked matches.
+  async function prefillFromDataset() {
+    prefillNote = "";
+    const id = $activeDatasetId;
+    if (!id) {
+      prefillNote = "No active dataset. Load one on the Data page first.";
+      return;
+    }
+    try {
+      const meta = await getMeta(id);
+      const scale = meta.variables.find((v) => v.measure === "scale");
+      const categorical = meta.variables.find(
+        (v) => v.measure === "nominal" || v.measure === "ordinal",
+      );
+      const next = { ...answers };
+      if (!schema?.fixed?.dependent_var) {
+        if (scale) next.dependent_var = "Continuous";
+        else if (categorical) next.dependent_var = "Categorical";
+      }
+      if (scale) next.independent_var = "Continuous";
+      else if (categorical) next.independent_var = "Categorical";
+      if (next.independent_var && "groups" in next) next.groups = "2";
+      if ("distribution" in next) next.distribution = "Unsure";
+      answers = next;
+      invalidate();
+      prefillNote = `Prefilled types from ${meta.n.toLocaleString()} rows. Review them before finding a test.`;
+    } catch (e) {
+      prefillNote = String(e);
+    }
+  }
+
   onMount(async () => {
     try {
       catalog = await getFinderCatalog();
@@ -110,68 +146,75 @@
     }
   });
 
-  const detail = $derived.by((): FinderDefinition | null => {
-    const cat = catalog;
-    if (!cat || !detailName) return null;
-    return cat.registry_details[detailName] ?? null;
-  });
+  let detail = $state<FinderDefinition | null>(null);
+  let detailLoading = $state(false);
 
-  // Registry tests with an authored explanation page open the detail view;
-  // the rest jump straight into the Analyze section.
-  function openDetail(name: string | null) {
+  // Detail pages are loaded on demand; the catalog payload only carries the
+  // wizard schema, titles and finder status.
+  async function openDetail(name: string | null) {
     if (!name) return;
     detailName = name;
+    detail = null;
     view = "detail";
+    detailLoading = true;
+    try {
+      detail = await getFinderDefinition(name);
+    } catch (e) {
+      error = String(e);
+    } finally {
+      detailLoading = false;
+    }
   }
 
   function conditional(): ConditionalOption[] | null {
     return matchResult?.conditional?.options ?? null;
   }
 
-  // The finder now returns canonical registry test ids, so labels resolve
-  // directly against the registry titles (Finder, Catalog and Analyze agree).
-  function labelFor(id: string): string {
-    return catalog?.registry_titles?.[id] ?? id;
-  }
-
-  async function find() {
+  async function request(refinement: string | null) {
     error = "";
-    selectedOption = "";
+    matchResult = null;
+    finding = true;
     try {
-      const payload: {
-        objective: string;
-        dependent_var?: string;
-        independent_var?: string;
-        groups?: string;
-        relation?: string;
-        distribution?: string;
-      } = { objective };
-      for (const key of FIELD_ORDER) {
-        const value = answers[key];
-        if (value) (payload as Record<string, string>)[key] = value;
-      }
-      matchResult = await finderMatch(payload);
-      if (matchResult.conditional) {
-        selectedOption = matchResult.conditional.options[0]?.label ?? "";
-      }
+      matchResult = await finderMatch(
+        buildFinderPayload(objective, answers, refinement),
+      );
     } catch (e) {
       error = String(e);
+    } finally {
+      finding = false;
     }
   }
 
-  const shownTests = $derived<string[]>(
-    matchResult && conditional() && selectedOption
-      ? (conditional()!.find((o) => o.label === selectedOption)?.tests ?? [])
-      : (matchResult?.matches ?? []),
-  );
+  async function find() {
+    selectedOption = "";
+    await request(null);
+  }
+
+  async function chooseRefinement(label: string) {
+    selectedOption = label;
+    await request(label || null);
+  }
+
+  function openPowerCalculator() {
+    currentPage.set("calculator");
+  }
+
+  function browseRelated(search: string) {
+    catalogSearch.set(search);
+    currentPage.set("test_catalog");
+  }
 
   function back() {
     view = "finder";
     detailName = null;
+    detail = null;
   }
 
   function runInAnalyze(testId: string | null) {
     if (!testId) return;
+    finderContext.set(
+      buildFinderDecision(objective, answers, selectedOption, testId),
+    );
     pendingTestId.set(testId);
     currentPage.set("analyze");
   }
@@ -184,7 +227,7 @@
 </p>
 
 {#if error}
-  <div class="sec sec-error">{error}</div>
+  <div class="sec sec-error" role="alert">{error}</div>
 {/if}
 
 {#if !catalog}
@@ -195,100 +238,17 @@
     <h3>{detail.name}</h3>
   </div>
 
-  <div class="detail-grid">
-    <div class="col">
-      {#if detail.core_assumptions}
-        <div class="sec sec-blue">
-          <h4 class="sec-title">Core Assumptions</h4>
-          <RichText text={detail.core_assumptions} />
-        </div>
-      {/if}
-      {#if detail.explanation}
-        <div class="sec sec-indigo">
-          <h4 class="sec-title">Explanation</h4>
-          <RichText text={detail.explanation} />
-        </div>
-      {/if}
-      {#if detail.formula}
-        <div class="sec sec-amber">
-          <h4 class="sec-title">Formulae</h4>
-          <RichText text={detail.formula} />
-        </div>
-      {/if}
-      {#if detail.decision_rules}
-        <div class="sec sec-teal">
-          <h4 class="sec-title">Decision Rules</h4>
-          <RichText text={detail.decision_rules} />
-        </div>
-      {/if}
-      {#if detail.interpretation}
-        <div class="sec sec-violet">
-          <h4 class="sec-title">Interpretation</h4>
-          <RichText text={detail.interpretation} />
-        </div>
-      {/if}
-      {#if detail.post_hoc}
-        <div class="sec sec-slate">
-          <h4 class="sec-title">Available Post-Hoc Tests</h4>
-          {#each String(detail.post_hoc).split(",") as m}
-            • {m.trim()}<br />
-          {/each}
-        </div>
-      {/if}
-      {#if (catalog.checks[detail.test_id ?? detail.name] ?? []).length > 0}
-        <div class="sec sec-orange">
-          <h4 class="sec-title">Recommended Assumption Checks</h4>
-          <div class="check-list">
-            {#each catalog.checks[detail.test_id ?? detail.name] as [diag, cat, desc, testId] (diag)}
-              <div class="check-item">
-                <div class="check-head">
-                  <b>{diag}</b>
-                  <span class="sub">{cat}</span>
-                  {#if testId}
-                    <button
-                      class="mini-run"
-                      onclick={() => runInAnalyze(testId as string)}
-                    >
-                      Run ▶
-                    </button>
-                  {:else}
-                    <span class="sub unported">not ported</span>
-                  {/if}
-                </div>
-                <p class="muted">{desc}</p>
-              </div>
-            {/each}
-          </div>
-        </div>
-      {/if}
-    </div>
-    <div class="col">
-      {#if detail.example}
-        <div class="sec sec-cyan">
-          <h4 class="sec-title">Example</h4>
-          <RichText text={detail.example} />
-        </div>
-      {/if}
-      {#if detail.realworld_apps}
-        <div class="sec sec-pink">
-          <h4 class="sec-title">Real-world Applications</h4>
-          <RichText text={detail.realworld_apps} />
-        </div>
-      {/if}
-      <div>
-        <h4 class="sec-title">Run Analysis</h4>
-        {#if detail.test_id}
-          <button onclick={() => runInAnalyze(detail.test_id)}>
-            Open in Analyze ▶
-          </button>
-        {:else}
-          <div class="sec sec-blue">
-            This test's interactive calculator isn't ported to the desktop app
-            yet.
-          </div>
-        {/if}
-      </div>
-    </div>
+  <TestDetail
+    {detail}
+    checks={catalog.checks[detail.test_id ?? detail.name] ?? []}
+    onRun={runInAnalyze}
+  />
+{:else if view === "detail"}
+  <div class="detail-header">
+    <button class="secondary" onclick={back}>← Back to finder</button>
+  </div>
+  <div class="sec sec-blue">
+    {detailLoading ? "Loading test details…" : "Test details are unavailable."}
   </div>
 {:else}
   <div class="wizard-grid">
@@ -304,8 +264,8 @@
       {#if schema}
         <h3>2. Study Characteristics</h3>
         {#each fields as f (f)}
-          <label for={"f-" + f}>{FIELD_LABELS[f] ?? f}</label>
-          <select id={"f-" + f} bind:value={answers[f]}>
+          <label for={"f-" + f}>{catalog.field_labels?.[f] ?? f}</label>
+          <select id={"f-" + f} bind:value={answers[f]} onchange={invalidate}>
             {#each schema.options[f] ?? [] as o (o)}
               <option value={o}>{o}</option>
             {/each}
@@ -317,6 +277,12 @@
             {Object.values(schema.fixed).join(", ")}.
           </p>
         {/if}
+        <div class="prefill-row">
+          <button class="secondary" onclick={prefillFromDataset}>
+            Infer types from active dataset
+          </button>
+          {#if prefillNote}<span class="hint">{prefillNote}</span>{/if}
+        </div>
       {/if}
 
       {#each activeHints as h (h)}
@@ -324,31 +290,44 @@
       {/each}
 
       {#if conditional()}
-        <h3>3. Refine Test Selection</h3>
+        <h3>3. Refine Test Selection (optional)</h3>
         <p class="hint">{matchResult!.conditional!.question}</p>
+        <label class="radio-row">
+          <input
+            type="radio"
+            name="cond"
+            checked={selectedOption === ""}
+            disabled={finding}
+            onchange={() => chooseRefinement("")}
+          />
+          <span>All matches ({matchResult!.all_matches.length})</span>
+        </label>
         {#each conditional()! as opt (opt.label)}
           <label class="radio-row">
             <input
               type="radio"
               name="cond"
-              value={opt.label}
-              bind:group={selectedOption}
+              checked={selectedOption === opt.label}
+              disabled={finding}
+              onchange={() => chooseRefinement(opt.label)}
             />
             <span>{opt.label}</span>
           </label>
         {/each}
       {/if}
 
-      <button onclick={find} style="margin-top: 14px">Find My Test</button>
+      <button onclick={find} style="margin-top: 14px" disabled={finding}>
+        {finding ? "Finding…" : "Find My Test"}
+      </button>
     </div>
 
-    <div class="card">
+    <div class="card" aria-live="polite">
       <h3>Results</h3>
       {#if matchResult === null}
         <div class="sec sec-blue">
           Results will appear here once you click "Find My Test".
         </div>
-      {:else if shownTests.length === 0}
+      {:else if matchResult.results.length === 0}
         <div class="sec sec-amber">
           No matching statistical test found. Try adjusting your selections.
         </div>
@@ -356,20 +335,57 @@
           <div class="sec sec-blue hint-note">{h}</div>
         {/each}
       {:else}
-        <div class="sec sec-teal">Recommended Statistical Test(s):</div>
+        <div class="sec sec-teal">Ranked Recommendations:</div>
+        {#if conditional()}
+          <p class="hint">
+            {selectedOption
+              ? `Showing ${matchResult.matches.length} test(s) for “${selectedOption}” out of ${matchResult.all_matches.length} matches. Choose “All matches” to see the full ranked list.`
+              : `Showing all ${matchResult.all_matches.length} matches, best first. Refine below if you want a narrower recommendation.`}
+          </p>
+        {/if}
         <div class="result-list">
-          {#each shownTests as t (t)}
-            <button class="secondary result-btn" onclick={() => openDetail(t)}>
-              ▶ {labelFor(t)}
-            </button>
+          {#each matchResult.results as r (r.test_id)}
+            <div class="result-item">
+              <button
+                class="secondary result-btn"
+                onclick={() => openDetail(r.test_id)}
+              >
+                <span class="result-rank">{r.rank}.</span>
+                {r.name}
+                {#if r.requires_r}<span class="result-badge">R</span>{/if}
+              </button>
+              <div class="result-why">
+                {#each r.reasons as reason}
+                  <span class="why-item">✓ {reason}</span>
+                {/each}
+                {#each r.caveats as caveat}
+                  <span class="caveat-item">⚠ {caveat}</span>
+                {/each}
+                <span class="guidance-item">◎ {r.guidance}</span>
+              </div>
+            </div>
           {/each}
+        </div>
+        <div class="result-actions">
+          <button class="secondary" onclick={openPowerCalculator}>
+            Plan sample size / power →
+          </button>
+          {#if objective === "Quality / SPC"}
+            <button class="secondary" onclick={() => browseRelated("quality")}>
+              Browse Quality / SPC tests →
+            </button>
+          {:else if objective === "Bayesian Inference"}
+            <button class="secondary" onclick={() => browseRelated("bayesian")}>
+              Browse Bayesian tests →
+            </button>
+          {/if}
         </div>
         <div class="sec sec-blue screen-prompt">
           <b>Screening:</b> Before running, verify the assumptions below on your
           loaded dataset (available under the
           <em>Assumptions &amp; Diagnostics</em> section).
         </div>
-        {#each shownTests as t (t)}
+        {#each matchResult.matches as t (t)}
           {#if (catalog.checks[t] ?? []).length}
             <div class="screen-checks">
               {#each catalog.checks[t] as [diag, cat, desc, testId] (t + diag)}
@@ -444,6 +460,20 @@
     margin-top: 10px;
   }
 
+  .prefill-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 10px;
+  }
+
+  .result-actions {
+    display: flex;
+    gap: 8px;
+    margin-top: 10px;
+  }
+
   .screen-prompt {
     margin-top: 12px;
   }
@@ -467,8 +497,54 @@
     font-weight: 500;
   }
 
+  .result-item {
+    border: 1px solid var(--border-soft);
+    border-radius: var(--radius);
+    padding: 8px;
+  }
+
   .result-btn {
     text-align: left;
+    width: 100%;
+  }
+
+  .result-rank {
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+    margin-right: 4px;
+  }
+
+  .result-badge {
+    display: inline-block;
+    margin-left: 6px;
+    padding: 1px 6px;
+    border: 1px solid var(--border-soft);
+    border-radius: 999px;
+    font-size: 11px;
+    color: var(--muted);
+    vertical-align: middle;
+  }
+
+  .result-why {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    margin-top: 6px;
+    font-size: 13px;
+    color: var(--muted);
+  }
+
+  .why-item {
+    color: var(--text);
+    opacity: 0.85;
+  }
+
+  .caveat-item {
+    color: var(--amber);
+  }
+
+  .guidance-item {
+    color: var(--blue);
   }
 
   .detail-header {

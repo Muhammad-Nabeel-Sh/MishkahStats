@@ -1,0 +1,381 @@
+# Release defaults
+
+Every analysis and the default of each of its options in this release. Installation qualification recomputes this list from the installed engine and fails if it differs (SHA-256 `706f718602aa4a995e5d1ec237fcae879158f4d8c0257354c2fd196b96b54643`, 375 analyses).
+
+Regenerate with `python -m release_lock --write` after a deliberate change.
+
+- **Actuarial Life Table** (`actuarial_life_table`): `intervals` = 10
+- **Augmented Dickey-Fuller Test (Unit Root)** (`adf`): `alpha` = 0.05
+- **ANCOVA** (`ancova`): `alpha` = 0.05
+- **Anderson-Darling Test (Normality)** (`anderson_darling`): `alpha` = 0.05
+- **Ansari–Bradley Scale Test** (`ansari_bradley_test`): `alpha` = 0.05
+- **ARIMA / SARIMA Forecast** (`arima_forecast`): `auto` = false, `p` = 1, `d` = 1, `q` = 1, `P` = 0, `D` = 0, `Q` = 0, `s` = 0, `steps` = 10, `alpha` = 0.05
+- **Barnard's Exact Test** (`barnard_exact_test`): `alpha` = 0.05, `tails` = "two"
+- **Bartlett's Test of Sphericity** (`bartlett_sphericity`): `alpha` = 0.05
+- **Bartlett's Test (Variance Homogeneity)** (`bartlett_test`): `alpha` = 0.05
+- **Beta Regression** (`beta_regression`): no options
+- **Binomial Test** (`binomial_test`): `p0` = 0.5, `alpha` = 0.05, `tails` = "two"
+- **Bland-Altman Analysis** (`bland_altman`): `alpha` = 0.05
+- **Bootstrap Confidence Intervals** (`bootstrap_ci`): `estimator` = "mean", `n_boot` = 1000, `alpha` = 0.05
+- **Boschloo's Exact Test** (`boschloo_exact_test`): `alpha` = 0.05, `tails` = "two"
+- **Bowker Symmetry Test** (`bowker_test`): `alpha` = 0.05
+- **Breslow–Day Test** (`breslow_day`): `alpha` = 0.05
+- **Breusch-Godfrey Test (Serial Correlation)** (`breusch_godfrey`): `lags` = 2, `alpha` = 0.05
+- **Breusch-Pagan Test (Heteroscedasticity)** (`breusch_pagan`): `alpha` = 0.05
+- **Brown-Forsythe Test (Variance Homogeneity)** (`brown_forsythe`): `alpha` = 0.05
+- **Brunner-Munzel Test** (`brunner_munzel`): `alpha` = 0.05
+- **Calibration Assessment** (`calibration`): `alpha` = 0.05
+- **Canonical Correlation** (`canonical_correlation`): `alpha` = 0.05
+- **χ² Test for Population Variance** (`chi2_variance`): `sigma0` = 1.0, `alpha` = 0.05
+- **Chi-Square Test (2×2)** (`chi_square_2x2`): `alpha` = 0.05, `bayesian` = false
+- **Chi-Square Goodness-of-Fit Test** (`chi_square_gof`): `expected` = "", `alpha` = 0.05
+- **Chi-Square Test of Independence** (`chi_square_independence`): `alpha` = 0.05, `bayesian` = false
+- **Chow Test (Structural Break)** (`chow_test`): `break_frac` = 0.5, `alpha` = 0.05
+- **Cluster Analysis (K-Means)** (`cluster_analysis`): `k` = 3
+- **Cochran-Mantel-Haenszel Test** (`cmh_test`): `alpha` = 0.05
+- **Cochran–Armitage Trend Test** (`cochran_armitage`): `alpha` = 0.05
+- **Cochran's C Test (Outlier Variance)** (`cochran_c`): `alpha` = 0.05
+- **Cochran's Q Test** (`cochrans_q`): `alpha` = 0.05
+- **Cohen's Kappa (Agreement Analysis)** (`cohens_kappa`): `alpha` = 0.05
+- **Condition Index (Multicollinearity)** (`condition_index`): `alpha` = 0.05
+- **Cook's Distance (Influential Points)** (`cooks_distance`): `alpha` = 0.05
+- **Cox Proportional Hazards Regression** (`cox_regression`): `alpha` = 0.05
+- **Cross-Correlation & Granger Causality** (`cross_correlation`): `max_lag` = 10, `granger_lags` = 2, `alpha` = 0.05
+- **Cucconi Location–Scale Test** (`cucconi_test`): `permutations` = 1000, `seed` = 42, `alpha` = 0.05
+- **Curve Fitting (equation library, global fits, ROUT, interpolation)** (`curve_fit_pro`): `equation` = "logistic4", `compare` = "", `shared` = null, `constraints` = null, `weighting` = "none", `outliers` = "none", `rout_q` = 1.0, `unknowns` = null, `alpha` = 0.05
+- **Custom Tables (banners, nesting, significance letters)** (`custom_tables`): `nesting` = "stacked", `percent` = "column", `sig_test` = true, `adjust` = true, `totals` = true, `alpha` = 0.05
+- **D'Agostino-Pearson Test (Normality)** (`dagostino`): `alpha` = 0.05
+- **Degradation Analysis (pseudo failure times)** (`degradation`): `threshold` = null, `dist` = "weibull", `alpha` = 0.05
+- **Deming Regression** (`deming_regression`): `alpha` = 0.05, `lambda_ratio` = 1.0
+- **DFBETAs (Influential Points)** (`dfbetas`): `alpha` = 0.05
+- **DFFITS (Influential Points)** (`dffits`): `alpha` = 0.05
+- **Linear Discriminant Analysis** (`discriminant_analysis`): `alpha` = 0.05
+- **Distance Correlation** (`distance_correlation`): `permutations` = 1000, `seed` = 42, `alpha` = 0.05
+- **Desirability Optimisation (several responses)** (`doe_desirability`): `goals` = "", `model` = "quadratic"
+- **Dose–Response (4PL / 5PL)** (`dose_response`): `model` = "4pl", `alpha` = 0.05
+- **Durbin-Watson Test (Autocorrelation)** (`durbin_watson`): `alpha` = 0.05
+- **Effect Sizes (k Groups)** (`effect_size_generalized_eta`): `alpha` = 0.05
+- **Effect Sizes (Two Groups)** (`effect_sizes_two_group`): `alpha` = 0.05
+- **Boxplot** (`explore_boxplot`): `group_by` = null
+- **Correlation Matrix Heatmap** (`explore_corr_matrix`): `method` = "pearson"
+- **Crosstabulation** (`explore_crosstab`): `expected` = false, `row_pct` = true, `col_pct` = true, `total_pct` = false
+- **Frequencies** (`explore_frequencies`): `cumulative_pct` = true, `bar_chart` = true, `pareto` = false
+- **Histogram (+ Normal Curve)** (`explore_histogram`): `n_bins` = 0, `overlay_normal` = true, `group_by` = null
+- **Missing Values Profile** (`explore_missing`): no options
+- **Frequencies (Numeric, Binned)** (`explore_numeric_bins`): `n_bins` = 10
+- **Q-Q Plot (Normal)** (`explore_qq`): no options
+- **Scatter / Scatter Matrix** (`explore_scatter`): `color_by` = null
+- **Summary Statistics** (`explore_summary`): `skew_kurtosis` = true, `percentiles` = true, `percentile_def` = "r7", `ci_mean` = true, `normality_test` = true, `lag1_autocorrelation` = false, `histogram` = true, `boxplot` = true
+- **Descriptives by Group** (`explore_summary_by_group`): no options
+- **Data Dictionary / Variable Summary** (`explore_variable_overview`): no options
+- **Violin Plot** (`explore_violin`): `group_by` = null
+- **Exponential Smoothing (Holt–Winters)** (`exponential_smoothing`): `trend` = "add", `seasonal` = "add", `seasonal_periods` = 12, `steps` = 10, `alpha` = 0.05
+- **F-Test for Two Variances** (`f_test_variances`): `alpha` = 0.05
+- **Factor Analysis (PCA / PAF)** (`factor_analysis`): `method` = "Principal Component Analysis (PCA)", `criterion` = "Eigenvalue > 1 (Kaiser)", `rotation` = "Varimax (Orthogonal)", `n_factors` = 3, `suppress` = true, `show_biplot` = true, `alpha` = 0.05
+- **Fagan Nomogram (post-test probability)** (`fagan`): `pretest` = 0.2, `lr_positive` = 5.0, `lr_negative` = 0.2
+- **Fisher's Exact Test** (`fisher_exact_test`): `alpha` = 0.05, `tails` = "two"
+- **Fisher–Freeman–Halton Exact Test (R×C)** (`fisher_freeman_halton`): `sims` = 2000, `seed` = 42, `alpha` = 0.05
+- **Fleiss' Kappa** (`fleiss_kappa`): `alpha` = 0.05
+- **Fligner-Killeen Test (Variance Homogeneity)** (`fligner_killeen`): `alpha` = 0.05
+- **Friedman Test** (`friedman`): `alpha` = 0.05
+- **Goodness-of-Fit G-Test** (`g_test_gof`): `alpha` = 0.05
+- **Grubbs' Test (Outlier Detection)** (`grubbs`): `alpha` = 0.05
+- **Gwet's AC1** (`gwets_ac1`): `alpha` = 0.05
+- **Hierarchical Clustering** (`hierarchical_clustering`): `n_clusters` = 3, `alpha` = 0.05
+- **Hosmer-Lemeshow Test** (`hosmer_lemeshow`): `alpha` = 0.05
+- **Hotelling's T-Squared** (`hotelling_t2`): `alpha` = 0.05
+- **Intraclass Correlation Coefficient (ICC)** (`icc`): `icc_type` = "ICC(1,1)", `alpha` = 0.05
+- **Student's t-test (Independent)** (`independent_ttest`): `alpha` = 0.05, `tails` = "two", `bayesian` = false
+- **Intra-Rater Reliability (Test-Retest)** (`intra_rater_reliability`): `alpha` = 0.05
+- **IQR Method (Outlier Detection)** (`iqr_outliers`): `alpha` = 0.05
+- **Jarque-Bera Test (Normality)** (`jarque_bera`): `alpha` = 0.05
+- **Jonckheere-Terpstra Test** (`jonckheere_terpstra`): `alpha` = 0.05
+- **Kaplan-Meier Survival Analysis** (`kaplan_meier`): `alpha` = 0.05
+- **Kendall's Tau-b** (`kendall_tau_b`): `alpha` = 0.05
+- **Klotz Scale Test** (`klotz_test`): `alpha` = 0.05
+- **KPSS Test (Stationarity)** (`kpss`): `alpha` = 0.05
+- **Krippendorff's Alpha** (`krippendorff_alpha`): `level` = "Nominal", `alpha` = 0.05
+- **Kruskal-Wallis Test** (`kruskal_wallis`): `alpha` = 0.05
+- **Kolmogorov-Smirnov Test (Normality)** (`ks_normality`): `alpha` = 0.05
+- **Laboratory QC (Levey–Jennings, Westgard Rules, Sigma Metric)** (`lab_qc`): `target_mean` = null, `target_sd` = null, `baseline` = 20, `tea` = null, `bias` = null
+- **Lepage Location–Scale Test** (`lepage_test`): `alpha` = 0.05
+- **Levene's Test (Variance Homogeneity)** (`levene_test`): `alpha` = 0.05
+- **Leverage (Influential Points)** (`leverage`): `alpha` = 0.05
+- **Life Data Analysis (Weibull, lognormal; censoring; B10 life; warranty)** (`life_data`): `dist` = "weibull", `percentiles` = "10, 50", `times` = null, `warranty` = null, `fleet` = null, `alpha` = 0.05
+- **Likelihood Ratio Analysis** (`likelihood_ratio`): `alpha` = 0.05
+- **Lin's Concordance Correlation** (`lins_concordance`): `alpha` = 0.05
+- **Ljung-Box Test (Autocorrelation)** (`ljung_box`): `lags` = 10, `alpha` = 0.05
+- **Bland–Altman Limits of Agreement (Proportional Bias)** (`loa_trend`): `conf` = 0.95
+- **Log-Rank Test** (`log_rank`): `alpha` = 0.05
+- **Logistic Regression** (`logistic_regression`): `alpha` = 0.05
+- **Mahalanobis Distance (Multivariate Outliers)** (`mahalanobis`): `alpha` = 0.05
+- **Mann-Kendall Trend Test** (`mann_kendall`): `alpha` = 0.05
+- **Mann-Whitney U Test** (`mann_whitney`): `alpha` = 0.05, `tails` = "two", `method` = "auto"
+- **MANOVA** (`manova`): `alpha` = 0.05
+- **Mardia's Test (Multivariate Normality)** (`mardia`): `alpha` = 0.05
+- **Mauchly's Test of Sphericity** (`mauchly_sphericity`): `alpha` = 0.05
+- **Exact McNemar Test** (`mcnemar_exact_test`): `alpha` = 0.05
+- **McNemar's Test** (`mcnemar_test`): `correction` = "yes", `alpha` = 0.05
+- **Method Comparison Report (CLSI EP09: Bland–Altman, Passing–Bablok, Deming)** (`method_comparison`): `scale` = "absolute", `lambda_ratio` = 1.0, `weighted` = false, `alpha` = 0.05
+- **Mixed ANOVA (Between × Within)** (`mixed_anova`): `alpha` = 0.05
+- **Mood Scale Test** (`mood_scale_test`): `alpha` = 0.05
+- **Mood's Median Test** (`moods_median`): `alpha` = 0.05
+- **Multinomial Logistic Regression** (`multinomial_logistic`): `alpha` = 0.05
+- **Multinomial Test** (`multinomial_test`): `alpha` = 0.05
+- **Multiple Linear Regression** (`multiple_linear_regression`): `alpha` = 0.05, `intercept` = true
+- **Negative Binomial Regression** (`negative_binomial_regression`): `alpha` = 0.05
+- **Nelson–Aalen Cumulative Hazard** (`nelson_aalen`): no options
+- **Non-Inferiority Test** (`non_inferiority`): `margin` = 1.0, `alpha` = 0.05
+- **Nonlinear Curve Fit** (`nonlinear_curve_fit`): `model` = "exponential_decay", `alpha` = 0.05
+- **NRI / IDI (reclassification)** (`nri_idi`): no options
+- **One-sample Proportion Test** (`one_sample_proportion`): `p0` = 0.5, `alpha` = 0.05, `tails` = "two"
+- **One-sample t-test** (`one_sample_ttest`): `mu` = 0.0, `alpha` = 0.05, `tails` = "two", `bayesian` = false
+- **One-sample Wilcoxon Signed-Rank Test** (`one_sample_wilcoxon`): `mu` = 0.0, `alpha` = 0.05, `tails` = "two", `method` = "auto"
+- **One-sample z-test** (`one_sample_z_test`): `mu` = 0.0, `sigma` = 1.0, `alpha` = 0.05, `tails` = "two"
+- **One-way ANOVA** (`one_way_anova`): `alpha` = 0.05, `bayesian` = false
+- **Ordinal Logistic Regression** (`ordinal_logistic`): `alpha` = 0.05
+- **Page Test** (`page_test`): `alpha` = 0.05
+- **Paired t-test** (`paired_ttest`): `alpha` = 0.05, `tails` = "two", `bayesian` = false
+- **Parametric Survival Model** (`parametric_survival`): `model_type` = "weibull", `alpha` = 0.05
+- **Partial Correlation** (`partial_correlation`): `alpha` = 0.05
+- **Passing-Bablok Regression** (`passing_bablok`): `alpha` = 0.05
+- **PCA (Principal Component Analysis)** (`pca`): `n_components` = 5
+- **Pearson Correlation** (`pearson_correlation`): `alpha` = 0.05, `bayesian` = false
+- **Penalised Regression (Ridge / Lasso / Elastic-Net)** (`penalized_regression`): `model` = "ridge", `alpha` = 1.0, `l1_ratio` = 0.5, `standardize` = true
+- **Permutation MANOVA** (`permutation_manova`): `alpha` = 0.05
+- **Permutation Test** (`permutation_test`): `stat` = "mean_diff", `n_perm` = 5000, `alpha` = 0.05
+- **Pettitt Test (Change Point)** (`pettitt`): `alpha` = 0.05
+- **Point-Biserial Correlation** (`point_biserial`): `alpha` = 0.05
+- **Poisson Goodness-of-Fit Test** (`poisson_gof`): `alpha` = 0.05
+- **Poisson Regression** (`poisson_regression`): `alpha` = 0.05
+- **Polynomial Regression** (`polynomial_regression`): `degree` = "2", `alpha` = 0.05
+- **Post-hoc Tests (Between Groups)** (`posthoc`): `method` = "tukey_hsd", `alpha` = 0.05
+- **Post-hoc Tests (Repeated Measures)** (`posthoc_repeated`): `method` = "holm_paired", `alpha` = 0.05
+- **Prediction Interval** (`prediction_interval`): `alpha` = 0.05
+- **Aggregate (Group Summary)** (`prep_aggregate`): `statistic` = "mean", `new_dataset_name` = null
+- **Bin / Group into Intervals** (`prep_bin`): `new_name` = null, `strategy` = "Equal-width", `n` = 4, `cutpoints` = null, `labels` = null
+- **CDISC Check (SDTM / ADaM)** (`prep_cdisc_check`): no options
+- **Compute New Variable** (`prep_compute`): `column` = null, `expr` = null
+- **Define Missing Values** (`prep_define_missing`): `codes` = null
+- **Drop Cases with Missing** (`prep_drop_missing`): `mode` = "any"
+- **Delete Variables** (`prep_drop_vars`): no options
+- **Dummy-Code Indicator Variables** (`prep_dummy_code`): `prefix` = null, `reference` = null
+- **Replace Missing Values** (`prep_fill_missing`): `strategy` = "mean", `value` = null
+- **Filter Cases** (`prep_filter`): `expr` = null
+- **Math Transform** (`prep_math_transform`): `fn` = "log", `winsorize_pct` = 0.05
+- **Merge / Append Datasets** (`prep_merge`): `right` = null, `how` = "append", `left_on` = null, `right_on` = null, `name` = null
+- **Create Missing-Value Indicators** (`prep_missing_indicator`): no options
+- **Missing Values Report** (`prep_missing_profile`): no options
+- **Multiple Imputation (new dataset)** (`prep_multiple_imputation`): `m` = 5, `maxit` = 10, `seed` = 1, `new_dataset_name` = null
+- **Restructure: Wide → Long** (`prep_pivot_longer`): `names_to` = "variable", `values_to` = "value", `output` = "replace", `new_dataset_name` = null
+- **Restructure: Long → Wide** (`prep_pivot_wider`): `output` = "replace", `new_dataset_name` = null
+- **Rank Cases** (`prep_rank`): `new_name` = null, `ties` = "mean", `direction` = "asc"
+- **Recode Values** (`prep_recode`): `mapping` = null, `into_new` = null
+- **Rename Variable(s)** (`prep_rename`): `rename_map` = null
+- **Rescale Range** (`prep_scale_range`): `to` = "01"
+- **Select Cases** (`prep_select_cases`): `expr` = null
+- **Select / Keep Variables** (`prep_select_vars`): no options
+- **Sort Cases** (`prep_sort`): `direction` = "asc"
+- **Split File / Group Processing** (`prep_split_file`): no options
+- **Z-Score Standardize** (`prep_standardize`): no options
+- **Change Variable Type** (`prep_type_convert`): `to` = "numeric", `format` = null
+- **Validate Data** (`prep_validate_data`): `rules` = null
+- **Weight Cases** (`prep_weight`): no options
+- **Mediation & Moderation (PROCESS models 1, 4, 6, 7, 14)** (`process`): `model` = "4", `n_boot` = 5000, `center` = false, `alpha` = 0.05
+- **Q-Values (FDR)** (`q_values`): `alpha` = 0.05, `lambda` = 0.5
+- **Attribute Agreement Analysis** (`quality_attribute_agreement`): `alpha` = 0.05
+- **c-Chart (Defect Count)** (`quality_c_chart`): `rules` = true
+- **Process Capability (Cp/Cpk/Pp/Ppk)** (`quality_capability`): `lsl` = null, `usl` = null, `target` = null, `method` = "normal"
+- **CUSUM Control Chart** (`quality_cusum`): `k` = 0.5, `h` = 5.0
+- **EWMA Control Chart** (`quality_ewma`): `lam` = 0.2, `L` = 3.0, `rules` = true
+- **Factorial Design Analysis** (`quality_factorial`): `order` = "two_way", `alpha` = 0.05
+- **Gage Linearity & Bias** (`quality_gage_linearity`): `alpha` = 0.05
+- **Gage R&R (Crossed ANOVA)** (`quality_gage_rr`): `tolerance` = null, `k` = 6.0
+- **Hotelling T² Control Chart** (`quality_hotelling_t2_chart`): `baseline` = null, `alpha` = 0.05
+- **Individuals & Moving Range (I-MR) Chart** (`quality_imr`): `lsl` = null, `usl` = null, `target` = null, `rules` = true
+- **Multivariate EWMA (MEWMA) Chart** (`quality_mewma`): `lam` = 0.1, `alpha` = 0.05
+- **np-Chart (Number Defective)** (`quality_np_chart`): `size` = 100, `rules` = true
+- **p-Chart (Proportion Defective)** (`quality_p_chart`): `size` = 100, `rules` = true
+- **Pareto Chart** (`quality_pareto`): no options
+- **Pre-Control Chart** (`quality_precontrol`): `lsl` = null, `usl` = null
+- **Response Surface Analysis** (`quality_rsm`): `alpha` = 0.05
+- **Short-Run Z-MR Chart** (`quality_short_run`): `sigma` = "by_part", `rules` = true
+- **u-Chart (Defects per Unit)** (`quality_u_chart`): `size` = 1, `rules` = true
+- **X̄-R Control Chart** (`quality_xbar_r`): `subgroup_size` = 5, `lsl` = null, `usl` = null, `target` = null, `rules` = true
+- **X̄-S Control Chart** (`quality_xbar_s`): `subgroup_size` = 5, `lsl` = null, `usl` = null, `target` = null, `rules` = true
+- **Zone Chart** (`quality_zone_chart`): no options
+- **Quantile Regression** (`quantile_regression`): `quantile` = 0.5, `alpha` = 0.05
+- **Accelerated Failure Time Model** (`r_aft`): `dist` = "weibull"
+- **Doubly-Robust AIPW** (`r_aipw`): `outcome_type` = "continuous", `trim` = 0.01
+- **Alexander–Govern Test** (`r_alexander_govern`): `alpha` = 0.05
+- **Bangdiwala's B (Agreement Chart)** (`r_bangdiwala_b`): `conflev` = 0.95
+- **Bayesian ANOVA** (`r_bayes_anova`): `iterations` = 10000
+- **Bayesian Contingency Table** (`r_bayes_contingency`): `sampling` = "jointMulti", `fixed_margin` = "rows", `iterations` = 10000
+- **Bayesian Correlation** (`r_bayes_correlation`): `iterations` = 10000
+- **Bayesian General Linear Model** (`r_bayes_general`): `iterations` = 10000
+- **Bayesian Meta-Analysis (t-tests)** (`r_bayes_meta_ttest`): `t` = "", `n` = "", `direction` = "greater", `rscale` = 0.707, `iterations` = 10000
+- **Bayesian Random-Effects Linear Model** (`r_bayes_mixed`): `rscale` = 0.354, `iterations` = 10000
+- **Bayesian Binomial Test** (`r_bayes_proportion`): `successes` = 1, `n` = 10, `p` = 0.5, `iterations` = 10000
+- **Bayesian Linear Regression** (`r_bayes_regression`): `iterations` = 10000
+- **Bayesian All-Subsets Regression** (`r_bayes_regression_subsets`): `iterations` = 10000
+- **Bayesian t-test** (`r_bayes_ttest`): `paired` = false, `mu` = 0, `rscale` = 0.707, `iterations` = 10000
+- **Directional Bayesian t-test** (`r_bayes_ttest_directional`): `paired` = false, `mu` = 0, `direction` = "greater", `rscale` = 0.707, `iterations` = 10000
+- **Bhapkar Test (Marginal Homogeneity)** (`r_bhapkar`): no options
+- **Brennan–Prediger Coefficient** (`r_brennan_prediger`): `weights` = "unweighted", `conflev` = 0.95
+- **Brown–Forsythe (ANOVA) Test** (`r_brown_forsythe_anova`): `alpha` = 0.05
+- **Buishand Range Homogeneity Test** (`r_buishand`): `n_boot` = 20000
+- **Baumgartner–Weiss–Schindler Test** (`r_bws_test`): `alpha` = 0.05
+- **Cause-Specific Hazard Model** (`r_cause_specific`): `cause` = 1
+- **Confirmatory Factor Analysis** (`r_cfa`): `model` = "F1 =~ x1 + x2 + x3\nF2 =~ x4 + x5 + x6", `estimator` = "ML", `missing` = "listwise"
+- **Complex Samples (Survey Design: Means, Proportions, Crosstabs, Regression)** (`r_complex_samples`): `family` = "gaussian", `alpha` = 0.05
+- **Conover Squared-Ranks Test (Scale)** (`r_conover_squared_ranks`): `alpha` = 0.05
+- **Continuous Outcome by Group** (`r_continuous_table`): `add_p` = false
+- **Cox PH Assumptions (Schoenfeld)** (`r_cox_assumptions`): no options
+- **Cox Frailty Model** (`r_cox_frailty`): no options
+- **Cox–Stuart Trend Test** (`r_cox_stuart`): `alpha` = 0.05
+- **Cox Model with Time-Varying Covariates** (`r_cox_time_varying`): no options
+- **Cross-tabulation Table** (`r_cross_table`): `percent` = "column", `add_p` = false
+- **Two-Sample Cramér–von Mises Test** (`r_cvm_two_sample`): `nboot` = 1000, `alpha` = 0.05
+- **Causal DAG (adjustment sets)** (`r_dag`): `dag` = "dag { X -> Y; Z -> X; Z -> Y }", `exposure` = "X", `outcome` = "Y"
+- **Decision Curve Analysis** (`r_decision_curve`): `outcome_type` = "binary"
+- **Difference-in-Differences** (`r_did`): no options
+- **Differential Item Functioning** (`r_dif`): `method` = "MH"
+- **Durbin Test (Balanced Incomplete Blocks)** (`r_durbin`): `alpha` = 0.05
+- **Exploratory Factor Analysis** (`r_efa`): `nfactors` = 1, `rotation` = "oblimin", `fm` = "minres", `polychoric` = false, `parallel` = false
+- **Estimated Marginal Means** (`r_emmeans_compare`): `spec` = "", `by` = "", `contrast` = "pairwise"
+- **Epps–Singleton Test** (`r_epps_singleton`): `nboot` = 500, `alpha` = 0.05
+- **Exact Test for Contingency Tables** (`r_exact_rxc`): no options
+- **Exact Wilcoxon–Mann–Whitney Test** (`r_exact_wilcoxon`): `alpha` = 0.05
+- **Fine-Gray Competing-Risks Regression** (`r_finegray`): `cause` = 1
+- **Fligner–Policello Test** (`r_fligner_policello`): `alpha` = 0.05
+- **Generalized Estimating Equations** (`r_gee`): `family` = "gaussian", `corstr` = "exchangeable"
+- **Generalized Estimating Equations (Population-Averaged GEE)** (`r_gee_model`): `compat` = "app", `family` = "gaussian", `link` = "auto", `event` = null, `corstr` = "exchangeable", `std_err` = "san.se", `terms` = null, `contrast` = "treatment", `factor_coding` = null, `planned` = null, `planned_adjust` = "none", `intercept` = true, `emm` = null, `adjust` = "tukey", `alpha` = 0.05, `save_fitted` = false, `save_pearson` = false
+- **Generalized Linear Models (Logistic, Poisson, Negative Binomial, Gamma)** (`r_generalized_linear_model`): `compat` = "app", `family` = "binomial", `link` = "auto", `event` = null, `terms` = null, `ss_type` = "3", `test` = "LR", `ci_method` = "wald", `contrast` = "treatment", `factor_coding` = null, `planned` = null, `planned_adjust` = "none", `intercept` = true, `emm` = null, `adjust` = "tukey", `blocks` = null, `robust` = "none", `cutoff` = 0.5, `alpha` = 0.05, `missing` = "listwise", `imputations` = 20, `mi_iterations` = 10, `mi_seed` = 1, `mi_interactions` = "auto", `mnar_variable` = null, `mnar_deltas` = null, `save_fitted` = false, `save_linear` = false, `save_deviance` = false, `save_pearson` = false, `save_standardized` = false, `save_leverage` = false, `save_cooks` = false
+- **Generalized Mixed Models (Logistic, Poisson, Negative Binomial)** (`r_generalized_mixed_model`): `compat` = "app", `family` = "binomial", `link` = "auto", `event` = null, `terms` = null, `random` = null, `estimation` = "laplace", `nagq` = 15, `ss_type` = "3", `contrast` = "treatment", `factor_coding` = null, `planned` = null, `planned_adjust` = "none", `intercept` = true, `emm` = null, `adjust` = "tukey", `random_tests` = true, `vc_ci` = false, `alpha` = 0.05, `save_fitted` = false, `save_marginal` = false, `save_pearson` = false
+- **Generalized Linear Mixed Model** (`r_glmm`): `family` = "binomial", `zero_inflated` = false, `type3` = false, `re_terms` = ""
+- **Goodman–Kruskal Gamma** (`r_goodman_kruskal_gamma`): no options
+- **Latent Growth Curve** (`r_growth`): `model` = "F1 =~ x1 + x2 + x3\nF2 =~ x4 + x5 + x6", `estimator` = "ML", `missing` = "listwise"
+- **Gwet's AC2 (Weighted Agreement)** (`r_gwet_ac2`): `weights` = "quadratic", `conflev` = 0.95, `n_boot` = 2000
+- **ICC — Average-Measures Reliability** (`r_icc_average`): `conflev` = 0.95
+- **Item Response Theory** (`r_irt`): `itemtype` = "graded", `dim` = 1
+- **Item Analysis** (`r_item_analysis`): no options
+- **k-Sample Anderson–Darling Test** (`r_k_sample_ad`): `alpha` = 0.05
+- **Kendall's τ-c (Stuart's τ-c)** (`r_kendall_tau_c`): no options
+- **Lehmacher Test (Marginal Homogeneity)** (`r_lehmacher`): no options
+- **Linear Mixed Model** (`r_linear_mixed`): `reml` = true, `p_method` = "satterthwaite", `type3` = false, `robust` = false, `re_terms` = ""
+- **Linear Models (ANOVA, ANCOVA, Regression)** (`r_linear_model`): `compat` = "app", `terms` = null, `ss_type` = "3", `contrast` = "treatment", `factor_coding` = null, `planned` = null, `planned_adjust` = "none", `intercept` = true, `emm` = null, `adjust` = "tukey", `blocks` = null, `robust` = "none", `levene_center` = "mean", `descriptives` = true, `assumptions` = true, `alpha` = 0.05, `missing` = "listwise", `imputations` = 20, `mi_iterations` = 10, `mi_seed` = 1, `mi_interactions` = "auto", `mnar_variable` = null, `mnar_deltas` = null, `save_fitted` = false, `save_residuals` = false, `save_standardized` = false, `save_studentized` = false, `save_deleted` = false, `save_leverage` = false, `save_cooks` = false
+- **MANCOVA — Multivariate Analysis of Covariance** (`r_mancova`): no options
+- **Cox Martingale Residuals** (`r_martingale_residuals`): no options
+- **Causal Mediation** (`r_mediation`): `boot` = 500
+- **Missing-Data Patterns** (`r_missing_patterns`): no options
+- **Mixed-Model Diagnostics** (`r_mixed_diagnostics`): `family` = "gaussian"
+- **Cluster Influence** (`r_mixed_influence`): no options
+- **Mixed Models (Repeated Measures, Clustered Data)** (`r_mixed_model`): `compat` = "app", `terms` = null, `random` = null, `covariance` = "none", `method` = "reml", `ddf` = "satterthwaite", `ss_type` = "3", `contrast` = "treatment", `factor_coding` = null, `planned` = null, `planned_adjust` = "none", `intercept` = true, `emm` = null, `adjust` = "tukey", `random_tests` = true, `vc_ci` = false, `blups` = false, `alpha` = 0.05, `missing` = "listwise", `imputations` = 20, `mi_iterations` = 10, `mi_seed` = 1, `mi_interactions` = "auto", `save_fitted` = false, `save_marginal` = false, `save_residuals` = false, `save_marginal_residuals` = false, `save_standardized` = false
+- **Simple Slopes** (`r_mixed_slopes`): `trend_var` = "", `spec` = ""
+- **Mixed Model for Repeated Measures** (`r_mmrm`): `cov_struct` = "us"
+- **Moses Test of Extreme Reactions** (`r_moses_test`): `alpha` = 0.05
+- **Multiple Imputation (pooled)** (`r_multiple_imputation`): `model_type` = "linear", `m` = 5, `maxit` = 5, `seed` = 123
+- **Nonlinear Regression (Custom Model)** (`r_nonlinear_regression`): `model` = null, `start` = null, `algorithm` = "lm", `ci_method` = "wald", `max_iter` = 200, `tolerance` = 1e-05, `alpha` = 0.05
+- **One-Sample Hotelling's T²** (`r_one_sample_hotelling`): `mu` = "0,0"
+- **Ordinal Mixed Model** (`r_ordinal_mixed`): `link` = "logit", `re_terms` = ""
+- **Partial AUC (FPR range)** (`r_partial_auc`): `fpr_high` = 0.2, `fpr_low` = 0.0
+- **Penalized Cox (Elastic Net)** (`r_penalized_cox`): `alpha` = 1, `nfolds` = 10
+- **Phillips-Perron Unit-Root Test** (`r_phillips_perron`): `type` = "Z(alpha)"
+- **Pitman–Morgan Test for Paired Variances** (`r_pitman_morgan`): `alpha` = 0.05
+- **Polychoric Correlation** (`r_polychoric`): `ml` = "yes"
+- **Polyserial Correlation** (`r_polyserial`): `ml` = "yes"
+- **Calibration Curve** (`r_prediction_calibration`): `model_type` = "logistic", `B` = 200
+- **Prediction Model Validation** (`r_prediction_validate`): `model_type` = "logistic", `B` = 200
+- **Propensity-Score Matching** (`r_ps_match`): `method` = "nearest", `ratio` = 1, `caliper` = "", `estimand` = "ATT"
+- **Propensity-Score Weighting** (`r_ps_weight`): `estimand` = "ATE", `method` = "glm", `stabilize` = false
+- **Quade Test (Blocked)** (`r_quade`): `alpha` = 0.05
+- **Rayleigh Test of Circular Uniformity** (`r_rayleigh_test`): `units` = "degrees"
+- **Regression Table** (`r_regression_table`): `model_type` = "logistic"
+- **Reliability (omega / alpha)** (`r_reliability`): `nfactors` = 1
+- **Repeated-Measures MANOVA** (`r_rm_manova`): no options
+- **Restricted Mean Survival Time** (`r_rmst`): `tau` = 0
+- **ROC Comparison (DeLong)** (`r_roc_compare`): no options
+- **Seasonal Mann-Kendall Trend Test** (`r_seasonal_mann_kendall`): `frequency` = 12
+- **Structural Equation Model** (`r_sem`): `model` = "F1 =~ x1 + x2 + x3\nF2 =~ x4 + x5 + x6", `estimator` = "ML", `missing` = "listwise"
+- **Siegel–Tukey Test for Scale** (`r_siegel_tukey`): `alpha` = 0.05
+- **Skillings–Mack Test** (`r_skillings_mack`): `alpha` = 0.05
+- **Standard Normal Homogeneity Test (SNHT)** (`r_snht`): `n_boot` = 20000
+- **Somers' D** (`r_somers_d`): `direction` = "row"
+- **Table 1 — Baseline Characteristics** (`r_summary_table`): `test` = "auto", `missing` = "ifany", `add_p` = false, `add_overall` = false, `add_n` = false, `add_ci` = false, `add_difference` = false, `add_q` = false
+- **Kaplan-Meier Curves (R)** (`r_survival_curves`): no options
+- **Survival Models (Cox Regression, Kaplan–Meier)** (`r_survival_model`): `compat` = "app", `event` = null, `terms` = null, `ties` = "efron", `ss_type` = "3", `test` = "LR", `contrast` = "treatment", `factor_coding` = null, `planned` = null, `planned_adjust` = "none", `emm` = null, `adjust` = "holm", `blocks` = null, `adjusted` = null, `adjusted_times` = null, `ph_test` = true, `alpha` = 0.05, `missing` = "listwise", `imputations` = 20, `mi_iterations` = 10, `mi_seed` = 1, `mi_interactions` = "auto", `mnar_variable` = null, `mnar_deltas` = null, `save_linear` = false, `save_risk` = false, `save_martingale` = false, `save_deviance` = false
+- **Survival Summary Table** (`r_survival_table`): no options
+- **Breslow–Day Test with Tarone Correction** (`r_tarone_breslow_day`): no options
+- **Time-Dependent ROC / AUC** (`r_tdroc`): `cause` = 1
+- **Tetrachoric Correlation** (`r_tetrachoric`): `ml` = "yes"
+- **Theil-Sen Slope Estimate** (`r_theil_sen`): `conf_level` = 0.95
+- **TOST — One-Sample Equivalence** (`r_tost_one`): `mu` = 0, `low` = -0.5, `high` = 0.5, `alpha` = 0.05
+- **TOST — Paired Equivalence** (`r_tost_paired`): `low` = -0.5, `high` = 0.5, `alpha` = 0.05
+- **TOST — Equivalence of Two Proportions** (`r_tost_prop`): `prop1` = 0.4, `prop2` = 0.45, `n1` = 100, `n2` = 100, `low` = -0.1, `high` = 0.1, `alpha` = 0.05
+- **Univariate Regression (screening)** (`r_univariate_regression`): `model_type` = "logistic"
+- **Van der Waerden Normal-Scores Test** (`r_van_der_waerden`): `alpha` = 0.05
+- **Watson's U² Test of Circular Uniformity** (`r_watson_u2`): `units` = "degrees"
+- **Woolf Test (Homogeneity of Odds Ratios)** (`r_woolf`): no options
+- **Youden Index (optimal cutpoint)** (`r_youden_index`): no options
+- **Yule's Q** (`r_yule_q`): no options
+- **Yule's Y** (`r_yule_y`): no options
+- **Zelen's Exact Test (Homogeneity of Odds Ratios)** (`r_zelen_test`): no options
+- **Omnibus ECDF Two-Sample Tests (CvM, AD, KL)** (`r_zhang_two_sample`): `nboot` = 1000, `alpha` = 0.05
+- **Rainbow Test (Linearity)** (`rainbow_test`): `alpha` = 0.05
+- **Kruskal–Wallis Rank ε²** (`rank_epsilon_squared`): `alpha` = 0.05
+- **Reference Intervals (CLSI EP28-A3c)** (`reference_intervals`): `method` = "nonparametric", `coverage` = 0.95, `outliers` = "dixon", `exclude_outliers` = false
+- **Repeated Measures ANOVA** (`repeated_measures_anova`): `alpha` = 0.05
+- **Ramsey RESET Test (Specification)** (`reset_test`): `alpha` = 0.05
+- **Robust Outlier Detection (MCD)** (`robust_outliers_mcd`): `alpha` = 0.05
+- **Robust Regression (M-estimator)** (`robust_regression`): `norm` = "huber"
+- **ROC Criterion Analysis (cut-offs, likelihood ratios, predictive values)** (`roc_criteria`): `positive` = null, `direction` = "higher", `prevalence` = null, `method` = "youden", `cost_ratio` = 1.0, `intervals` = null, `n_boot` = 1000, `alpha` = 0.05
+- **ROC Curve Analysis** (`roc_curve`): `alpha` = 0.05
+- **Rosner's Test (Multiple Outliers)** (`rosner`): `max_outliers` = 3, `alpha` = 0.05
+- **Runs Test for Randomness** (`runs_test`): `alpha` = 0.05
+- **Seasonal Decomposition** (`seasonal_decomposition`): `period` = 12, `model` = "additive", `alpha` = 0.05
+- **SEM & MDC (Measurement Error)** (`sem_mdc`): `alpha` = 0.05
+- **Semi-partial (Part) Correlation** (`semipartial_correlation`): `alpha` = 0.05
+- **Sensitivity & Specificity Analysis** (`sensitivity_specificity`): `alpha` = 0.05
+- **Shapiro-Wilk Test (Normality)** (`shapiro_wilk`): `alpha` = 0.05
+- **Sign Test (One-sample)** (`sign_test_one_sample`): `theta` = 0.0, `alpha` = 0.05
+- **Sign Test (Paired)** (`sign_test_paired`): `alpha` = 0.05
+- **Simple Linear Regression** (`simple_linear_regression`): `alpha` = 0.05
+- **Spearman Rank Correlation** (`spearman_correlation`): `alpha` = 0.05
+- **Spectral Analysis (Periodogram)** (`spectral_analysis`): `detrend` = "linear", `smooth` = 0, `alpha` = 0.05
+- **Stuart-Maxwell Test** (`stuart_maxwell`): `alpha` = 0.05
+- **Inter-Rater Agreement** (`tab_agreement`): no options
+- **One-Way ANOVA Table** (`tab_anova`): no options
+- **2×2 Contingency Table** (`tab_crosstab_2x2`): `show_expected` = true, `show_heatmap` = true, `show_deviations` = true
+- **R×C Contingency Table** (`tab_crosstab_rxc`): `show_expected` = true, `show_heatmap` = true, `show_row_pct` = true, `show_col_pct` = true
+- **Cumulative Frequency Tables** (`tab_cumulative_frequency`): `nbins` = 10
+- **Diagnostic Accuracy** (`tab_diagnostic_accuracy`): `cutoff` = null
+- **Distribution Summary** (`tab_distribution_summary`): `nbins` = 10
+- **Effect Size Table** (`tab_effect_sizes`): no options
+- **Frequency Tables** (`tab_frequency`): `nbins` = 10, `show_cumulative` = true
+- **Multiple Testing Correction** (`tab_multiple_testing`): `corrections` = "all"
+- **Odds Ratio & Relative Risk** (`tab_odds_ratio`): no options
+- **Outlier Detection** (`tab_outliers`): `method` = "iqr", `threshold` = 1.5
+- **Pivot Table** (`tab_pivot`): `aggfunc` = "mean"
+- **Post-Hoc Comparisons** (`tab_posthoc`): `method` = "tukey"
+- **Proportion Tables** (`tab_proportion`): no options
+- **Regression Coefficients** (`tab_regression_coefficients`): `include_intercept` = true
+- **Relative Frequency Tables** (`tab_relative_frequency`): `nbins` = 10
+- **Taguchi Analysis (S/N Ratios)** (`taguchi_analysis`): `sn` = "larger"
+- **Tobit Regression (Censored)** (`tobit_regression`): `lower` = null, `upper` = null, `alpha` = 0.05
+- **Tolerance (Multicollinearity)** (`tolerance`): `alpha` = 0.05
+- **Tolerance Interval** (`tolerance_interval`): `coverage` = 0.95, `confidence` = 0.95, `sides` = "two", `method` = "normal", `alpha` = 0.05
+- **Equivalence Test (TOST)** (`tost_equivalence`): `delta` = 1.0, `alpha` = 0.05
+- **Data Transformation Explorer** (`transformation_explorer`): `alpha` = 0.05
+- **Two-Sample Kolmogorov-Smirnov Test** (`two_sample_ks`): `alpha` = 0.05
+- **Two-sample Proportion Test** (`two_sample_proportion`): `alpha` = 0.05
+- **Two-way ANOVA** (`two_way_anova`): `alpha` = 0.05
+- **Variance Inflation Factor (Multicollinearity)** (`vif`): `alpha` = 0.05
+- **von Neumann Ratio Test (Randomness)** (`von_neumann`): `alpha` = 0.05
+- **Weighted Kappa** (`weighted_kappa`): `alpha` = 0.05
+- **Weighted Log-Rank Test** (`weighted_logrank`): `weights` = "logrank", `rho` = 1, `gamma` = 0, `alpha` = 0.05
+- **One-way Welch ANOVA** (`welch_anova`): `alpha` = 0.05
+- **Welch's t-test (Unequal Variances)** (`welch_ttest`): `alpha` = 0.05, `tails` = "two"
+- **White's Test (Heteroscedasticity)** (`white_test`): `alpha` = 0.05
+- **Wilcoxon Signed-Rank Test (paired)** (`wilcoxon_paired`): `alpha` = 0.05, `tails` = "two", `method` = "auto"
+- **Yuen's Trimmed t-test** (`yuen_ttest`): `trim` = 0.2, `alpha` = 0.05
+- **Zero-Inflated Regression** (`zero_inflated_regression`): `model` = "poisson"

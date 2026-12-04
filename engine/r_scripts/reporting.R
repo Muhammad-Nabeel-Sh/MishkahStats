@@ -16,7 +16,16 @@
 # Flatten a gtsummary/gt table into a plain grid using the underlying
 # table_body + header labels (version-tolerant, no gt HTML dependency).
 .gtsummary_grid <- function(x) {
-  body <- as.data.frame(x$table_body, stringsAsFactors = FALSE)
+  # gtsummary's own formatting for every cell (counts, %, estimates, CIs),
+  # except p and q values, which stay numeric so the app's number style
+  # (APA, AMA, NEJM) formats them.
+  shown <- tryCatch(as.data.frame(gtsummary::as_tibble(x, col_labels = FALSE), stringsAsFactors = FALSE),
+                    error = function(e) NULL)
+  raw <- as.data.frame(x$table_body, stringsAsFactors = FALSE)
+  body <- raw
+  if (!is.null(shown) && nrow(shown) == nrow(raw)) {
+    for (cn in setdiff(names(shown), c("p.value", "q.value"))) body[[cn]] <- shown[[cn]]
+  }
   hdr <- as.data.frame(x$table_styling$header, stringsAsFactors = FALSE)
   hdr <- hdr[hdr$column %in% names(body), , drop = FALSE]
   if ("hide" %in% names(hdr)) {
@@ -36,6 +45,37 @@
   list(columns = as.list(labels), rows = rows, n = nrow(body))
 }
 
+# Value labels (in code order) and variable labels, from the dataset; gtsummary
+# reads the "label" attribute of each column.
+.apply_labels <- function(df, params) {
+  order <- params$value_order %||% list()
+  for (nm in intersect(names(order), names(df))) {
+    lv <- unlist(order[[nm]])
+    df[[nm]] <- factor(as.character(df[[nm]]), levels = union(lv, sort(unique(stats::na.omit(as.character(df[[nm]]))))))
+  }
+  labs <- params$var_labels %||% list()
+  for (nm in intersect(names(labs), names(df))) attr(df[[nm]], "label") <- as.character(labs[[nm]])
+  df
+}
+
+# Columns named for gtsummary's formula, carrying the dataset's level order and
+# variable labels from the roles they came from.
+.labelled_pair <- function(params, cols, roles) {
+  order <- params$value_order %||% list()
+  labs <- params$var_labels %||% list()
+  out <- list()
+  for (nm in names(cols)) {
+    src <- .role_names(params, roles[[nm]])
+    v <- cols[[nm]]
+    lv <- if (length(src)) unlist(order[[src]]) else NULL
+    v <- if (is.numeric(v) && !length(lv)) v else
+      factor(as.character(v), levels = union(lv, sort(unique(stats::na.omit(as.character(v))))))
+    attr(v, "label") <- if (length(src)) as.character(labs[[src]] %||% src) else nm
+    out[[nm]] <- v
+  }
+  as.data.frame(out, stringsAsFactors = FALSE)
+}
+
 # ── Table 1 / summary tables ────────────────────────────────────────────────
 
 reporting_summary_table <- function(params) {
@@ -43,10 +83,13 @@ reporting_summary_table <- function(params) {
   vars <- .role_names(params, "variables")
   if (!length(vars)) stop("select at least one variable")
   by_vals <- .vec(params, "strata")
-  df <- .frame_of(params, vars)
+  df <- .apply_labels(.frame_of(params, vars), params)
   by_name <- NULL
   if (!is.null(by_vals)) {
-    df[["..by"]] <- as.factor(by_vals)
+    strata <- .role_names(params, "strata")
+    order <- if (length(strata)) unlist((params$value_order %||% list())[[strata]]) else NULL
+    by_chr <- as.character(by_vals)
+    df[["..by"]] <- if (length(order)) factor(by_chr, levels = union(order, sort(unique(stats::na.omit(by_chr))))) else as.factor(by_chr)
     by_name <- "..by"
   }
   args <- list(data = df, include = vars, missing = params$missing %||% "ifany")
@@ -88,7 +131,7 @@ reporting_cross_table <- function(params) {
   row <- .vec(params, "row")
   col <- .vec(params, "column")
   if (is.null(row) || is.null(col)) stop("row and column are required")
-  df <- data.frame(row = as.factor(row), column = as.factor(col))
+  df <- .labelled_pair(params, list(row = row, column = col), c(row = "row", column = "column"))
   t <- gtsummary::tbl_cross(df, row = "row", col = "column",
                             percent = params$percent %||% "column")
   if (!identical(params$add_p, FALSE)) t <- gtsummary::add_p(t)
@@ -102,13 +145,20 @@ reporting_continuous_table <- function(params) {
   y <- .numvec(.vec(params, "outcome"))
   by <- .vec(params, "by")
   if (is.null(y) || is.null(by)) stop("outcome and grouping variable are required")
-  df <- data.frame(y = y, by = as.factor(by))
+  df <- .labelled_pair(params, list(y = y, by = by), c(y = "outcome", by = "by"))
+  df$y <- y
   t <- gtsummary::tbl_summary(
     df, by = "by", include = "y",
     statistic = list(y ~ "{mean} ({sd})")
   )
-  if (!identical(params$add_p, FALSE)) t <- gtsummary::add_p(t)
-  .gtsummary_grid(t)
+  # The table shows means, so the p-value compares means: Welch's t-test for two
+  # groups, Welch's one-way ANOVA for more (gtsummary's default would be rank-based).
+  ng <- length(unique(stats::na.omit(df$by)))
+  welch <- if (ng > 2) "oneway.test" else "t.test"
+  if (!identical(params$add_p, FALSE)) t <- gtsummary::add_p(t, test = list(y ~ welch))
+  g <- .gtsummary_grid(t)
+  g$test_used <- if (ng > 2) "Welch one-way ANOVA" else "Welch t-test"
+  g
 }
 
 # ── Univariate (screening) regression ───────────────────────────────────────
@@ -119,17 +169,20 @@ reporting_univariate_regression <- function(params) {
   preds <- .role_names(params, "predictors")
   if (!length(preds)) stop("select at least one predictor")
   .bq(preds)  # gtsummary builds its own formula from these names, without this check
-  model_type <- params$model_type %||% "linear"
-  df <- .frame_of(params, preds)
+  model_type <- params$model_type %||% "logistic"  # the dialog's default
+  df <- .apply_labels(.frame_of(params, preds), params)
   Surv <- survival::Surv
+  # Hazard and odds ratios, as in the multivariable regression table.
   if (identical(model_type, "cox")) {
     df$.time <- .numvec(.vec(params, "time"))
     df$.status <- .numvec(.vec(params, "status"))
-    t <- gtsummary::tbl_uvregression(df, y = Surv(.time, .status), method = survival::coxph)
+    t <- gtsummary::tbl_uvregression(df, y = Surv(.time, .status), method = survival::coxph,
+                                     exponentiate = TRUE)
   } else if (identical(model_type, "logistic")) {
     df$.outcome <- .numvec(.vec(params, "outcome"))
     t <- gtsummary::tbl_uvregression(df, y = .outcome, method = stats::glm,
-                                     method.args = list(family = stats::binomial()))
+                                     method.args = list(family = stats::binomial()),
+                                     exponentiate = TRUE)
   } else {
     df$.outcome <- .numvec(.vec(params, "outcome"))
     t <- gtsummary::tbl_uvregression(df, y = .outcome, method = stats::lm)
@@ -145,7 +198,7 @@ reporting_regression_table <- function(params) {
   preds <- .role_names(params, "predictors")
   model_type <- params$model_type %||% "logistic"
   if (!length(preds)) stop("select at least one predictor")
-  df <- .frame_of(params, preds)
+  df <- .apply_labels(.frame_of(params, preds), params)
   Surv <- survival::Surv
   if (identical(model_type, "cox")) {
     df$.time <- .numvec(.vec(params, "time"))
@@ -153,7 +206,8 @@ reporting_regression_table <- function(params) {
     fit <- survival::coxph(.mk_formula(quote(Surv(.time, .status)), preds), data = df)
   } else if (identical(model_type, "logistic")) {
     df$.outcome <- .numvec(.vec(params, "outcome"))
-    fit <- stats::glm(.mk_formula(".outcome", preds), data = df, family = stats::binomial())
+    fit <- stats::glm(.mk_formula(".outcome", preds), data = df, family = stats::binomial(),
+                      control = .glm_control("binomial"))
   } else {
     df$.outcome <- .numvec(.vec(params, "outcome"))
     fit <- stats::lm(.mk_formula(".outcome", preds), data = df)
@@ -186,9 +240,11 @@ reporting_survival_table <- function(params) {
   times <- if (!is.null(times_raw) && length(times_raw) && !identical(times_raw, "")) {
     as.numeric(unlist(times_raw, use.names = FALSE))
   } else {
-    stats::median(time)
+    # gtsummary loses the statistic column for a time like 8.1739...; a rounded
+    # median follow-up keeps it (and reads better).
+    signif(stats::median(time), 2)
   }
-  t <- gtsummary::tbl_survfit(fit, times = times, label_header = "**{time}**")
+  t <- gtsummary::tbl_survfit(fit, times = times)
   .gtsummary_grid(t)
 }
 
@@ -249,6 +305,28 @@ reporting_export_table <- function(params) {
 
 # ── Export a multi-section report to DOCX ───────────────────────────────────
 
+# A report figure: the PNG the app rendered at its print size (300 dpi).
+.report_png <- function(s) {
+  f <- tempfile(fileext = ".png")
+  writeBin(jsonlite::base64_dec(s$image), f)
+  f
+}
+
+# A journal-style table: rules above and below the header and at the foot only
+# (booktabs, as APA and most journals), the table's footnote underneath.
+.report_flextable <- function(s) {
+  ft <- flextable::flextable(.table_df(s$table$columns, s$table$rows))
+  ft <- flextable::theme_booktabs(ft)
+  ft <- flextable::fontsize(ft, size = 10, part = "all")
+  ft <- flextable::bold(ft, part = "header")
+  foot <- trimws(paste(c(if (!is.null(s$footnote) && nzchar(s$footnote)) paste("Note.", s$footnote)), collapse = " "))
+  if (nzchar(foot)) {
+    ft <- flextable::add_footer_lines(ft, foot)
+    ft <- flextable::fontsize(ft, size = 9, part = "footer")
+  }
+  flextable::autofit(ft)
+}
+
 reporting_export_report <- function(params) {
   .need("officer")
   .need("flextable")
@@ -265,9 +343,11 @@ reporting_export_report <- function(params) {
       if (!is.null(s$text) && nzchar(s$text)) {
         doc <- officer::body_add_par(doc, s$text)
       }
-      if (!is.null(s$table)) {
-        df <- .table_df(s$table$columns, s$table$rows)
-        doc <- flextable::body_add_flextable(doc, flextable::flextable(df))
+      if (!is.null(s$image)) {
+        doc <- officer::body_add_img(doc, src = .report_png(s), width = as.numeric(s$width %||% 6),
+                                     height = as.numeric(s$height %||% 4))
+      } else if (!is.null(s$table)) {
+        doc <- flextable::body_add_flextable(doc, .report_flextable(s))
       }
     }
     tmp <- tempfile(fileext = ".docx")
@@ -279,9 +359,12 @@ reporting_export_report <- function(params) {
     for (s in sections) {
       doc <- officer::add_slide(doc, layout = "Title and Content", master = "Office Theme")
       doc <- officer::ph_with(doc, s$title %||% "", location = officer::ph_location_type(type = "title"))
-      if (!is.null(s$table)) {
-        df <- .table_df(s$table$columns, s$table$rows)
-        doc <- officer::ph_with(doc, flextable::flextable(df),
+      if (!is.null(s$image)) {
+        doc <- officer::ph_with(doc, officer::external_img(.report_png(s), width = as.numeric(s$width %||% 6),
+                                                           height = as.numeric(s$height %||% 4)),
+                                location = officer::ph_location_type(type = "body"), use_loc_size = FALSE)
+      } else if (!is.null(s$table)) {
+        doc <- officer::ph_with(doc, .report_flextable(s),
                                 location = officer::ph_location_type(type = "body"))
       } else if (!is.null(s$text) && nzchar(s$text)) {
         doc <- officer::ph_with(doc, s$text, location = officer::ph_location_type(type = "body"))

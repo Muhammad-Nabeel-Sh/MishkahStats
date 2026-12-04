@@ -70,14 +70,22 @@ def _swarm_positions(values, size=0.3):
 
 
 def _gen_surv_data(n, hr, cens_frac):
-    np.random.seed(42)
-    t_ctrl = np.random.exponential(12, n)
-    t_trt = np.random.exponential(12 / hr, n)
+    """Two-arm exponential survival data with random (non-informative) censoring.
+
+    ``cens_frac`` is the expected share of subjects censored: each is censored
+    with that probability at a uniform point before their event time. Uses a
+    private generator so rendering never reseeds NumPy's global state.
+    """
+    rs = np.random.RandomState(42)
+    t_ctrl = rs.exponential(12, n)
+    t_trt = rs.exponential(12 / hr, n)
     times = np.concatenate([t_ctrl, t_trt])
     groups = np.array([0] * n + [1] * n)
-    cens = np.random.uniform(0, 25, 2 * n)
-    obs = np.minimum(times, cens)
-    event = (times <= cens).astype(int)
+    frac = min(max(float(cens_frac), 0.0), 1.0)
+    censored = rs.random_sample(2 * n) < frac
+    cens_time = rs.uniform(0, 1, 2 * n) * times
+    obs = np.where(censored, cens_time, times)
+    event = (~censored).astype(int)
     return obs, event, groups
 
 
@@ -196,8 +204,11 @@ def _gen_ph_data(n_groups, n_per_group, effect_size_label):
     for idx in range(m):
         pairs[idx]["p_bonf"] = min(pairs[idx]["p"] * m, 1.0)
     sidx = np.argsort([p["p"] for p in pairs])
+    # Holm step-down: adjusted p-values must be non-decreasing in rank order.
+    running = 0.0
     for rk, idx in enumerate(sidx):
-        pairs[idx]["p_holm"] = min(pairs[idx]["p"] * (m - rk), 1.0)
+        running = max(running, min(pairs[idx]["p"] * (m - rk), 1.0))
+        pairs[idx]["p_holm"] = running
     pmat = np.eye(n_groups)
     dmat = np.eye(n_groups)
     for p in pairs:

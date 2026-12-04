@@ -8,7 +8,12 @@
     variables,
   }: { datasetId: string; variables: VariableInfo[] } = $props();
 
-  let edits = $state<Record<string, { label: string; measure: string }>>({});
+  let edits = $state<
+    Record<
+      string,
+      { label: string; measure: string; value_labels: string; user_missing: string }
+    >
+  >({});
   let busy = $state(false);
   let error = $state("");
   let saved = $state(false);
@@ -46,10 +51,69 @@
     }
   });
 
+  function labelsText(value: Record<string, string> | null | undefined): string {
+    return value
+      ? Object.entries(value)
+          .map(([code, label]) => `${code} = ${label}`)
+          .join("; ")
+      : "";
+  }
+
+  function parseLabels(text: string): Record<string, string> | null {
+    const out: Record<string, string> = {};
+    for (const part of text.split(/[;\n]+/)) {
+      const piece = part.trim();
+      if (!piece) continue;
+      const at = piece.indexOf("=");
+      if (at < 0) continue;
+      const code = piece.slice(0, at).trim();
+      const label = piece.slice(at + 1).trim();
+      if (code && label) out[code] = label;
+    }
+    return Object.keys(out).length ? out : null;
+  }
+
+  function missingText(
+    ranges: { lo: number | string; hi: number | string }[] | null | undefined,
+  ): string {
+    return ranges
+      ? ranges
+          .map((r) => (r.lo === r.hi ? `${r.lo}` : `${r.lo}:${r.hi}`))
+          .join(", ")
+      : "";
+  }
+
+  function parseMissing(
+    text: string,
+  ): { lo: number | string; hi: number | string }[] | null {
+    const out: { lo: number | string; hi: number | string }[] = [];
+    for (const part of text.split(/[;,\n]+/)) {
+      const piece = part.trim();
+      if (!piece) continue;
+      const at = piece.indexOf(":");
+      if (at > 0) {
+        const loText = piece.slice(0, at).trim();
+        const hiText = piece.slice(at + 1).trim();
+        const lo = /^-?\d+(\.\d+)?$/.test(loText) ? Number(loText) : loText;
+        const hi = /^-?\d+(\.\d+)?$/.test(hiText) ? Number(hiText) : hiText;
+        if (loText && hiText) out.push({ lo, hi });
+      } else {
+        const value = /^-?\d+(\.\d+)?$/.test(piece) ? Number(piece) : piece;
+        out.push({ lo: value, hi: value });
+      }
+    }
+    return out.length ? out : null;
+  }
+
   function edit(name: string) {
     const v = variables.find((x) => x.name === name);
     if (v && !edits[name]) {
-      edits[name] = { label: v.label ?? name, measure: v.measure ?? "nominal" };
+      edits[name] = {
+        label: v.label ?? name,
+        measure: v.measure ?? "nominal",
+        value_labels: labelsText(v.value_labels),
+        user_missing: missingText(v.user_missing),
+      };
     }
   }
 
@@ -62,6 +126,8 @@
         name,
         label: e.label,
         measure: e.measure,
+        value_labels: parseLabels(e.value_labels),
+        user_missing: parseMissing(e.user_missing),
       }));
       await updateVariables(datasetId, payload);
       edits = {};
@@ -185,22 +251,33 @@
             </select>
           </td>
           <td>
-            {#if v.value_labels}
-              {Object.entries(v.value_labels).slice(0, 4).map(([k, lab]) => `${k} = ${lab}`).join(", ")}
-              {Object.keys(v.value_labels).length > 4 ? ", …" : ""}
-            {/if}
+            <input
+              type="text"
+              value={edits[v.name]?.value_labels ?? labelsText(v.value_labels)}
+              placeholder="1 = male; 2 = female"
+              aria-label={`Value labels for ${v.name}`}
+              onfocus={() => edit(v.name)}
+              oninput={(e) => {
+                edit(v.name);
+                edits[v.name].value_labels = (e.target as HTMLInputElement).value;
+              }}
+            />
           </td>
-          <td
-            title={v.user_missing?.length
-              ? "Declared user-missing codes (excluded from analyses, as in SPSS)"
-              : undefined}
-          >
-            {v.missing ?? ""}
-            {#if v.user_missing?.length}
-              <span class="user-missing">
-                ({v.user_missing.map((r) => (r.lo === r.hi ? `${r.lo}` : `${r.lo}–${r.hi}`)).join(", ")})
-              </span>
-            {/if}
+          <td title="Blank count, then declared user-missing codes (excluded from analyses, as in SPSS)">
+            <div class="missing-cell">
+              <span class="user-missing">{v.missing ?? ""}</span>
+              <input
+                type="text"
+                value={edits[v.name]?.user_missing ?? missingText(v.user_missing)}
+                placeholder="-99, 999 or 90:99"
+                aria-label={`User-missing codes for ${v.name}`}
+                onfocus={() => edit(v.name)}
+                oninput={(e) => {
+                  edit(v.name);
+                  edits[v.name].user_missing = (e.target as HTMLInputElement).value;
+                }}
+              />
+            </div>
           </td>
           <td>
             <button
@@ -221,6 +298,18 @@
   .user-missing {
     color: var(--muted);
     font-size: 0.85em;
+  }
+  .missing-cell {
+    display: grid;
+    gap: 3px;
+    min-width: 150px;
+  }
+  .missing-cell .user-missing {
+    font-variant-numeric: tabular-nums;
+  }
+  .missing-cell input {
+    padding: 3px 6px;
+    font-size: 12px;
   }
   .sr-only {
     position: absolute;

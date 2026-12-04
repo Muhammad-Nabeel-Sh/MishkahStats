@@ -1,0 +1,257 @@
+"""Multiply imputed datasets: run an analysis on each imputation and pool the results.
+
+A dataset made by *Multiple Imputation* (``prep_multiple_imputation``) stacks m
+completed copies with an ``Imputation_`` column, and its ``imputation`` state names
+that column. Every analysis of it then runs once per imputation (``case_state``) and
+the m results are combined table by table, as SPSS does for its supported procedures:
+
+* **Rubin's rules** (Rubin 1987) where a table gives an estimate and its standard
+  error in columns (coefficients, mean differences): the pooled estimate is the mean,
+  its variance is W̄ + (1 + 1/m)B, and the test statistic, df (Barnard & Rubin 1999
+  when the table has a complete-data df, else Rubin's), p-value and confidence limits
+  are recomputed from them.
+* Everything else numeric (test statistics without a standard error, p-values,
+  descriptive statistics) is shown as its **median and range over the imputations**.
+  The median p-value is a usable rule for tests with no pooled form (Eekhout, van de
+  Wiel & Heymans 2017), but it is labelled as such, not as a pooled test.
+
+Figures come from the first imputation.
+"""
+
+from __future__ import annotations
+
+import math
+import re
+from typing import Any
+
+import numpy as np
+from scipy import stats as sps
+
+from results import info, warning
+
+IMPUTATION_COLUMN = "Imputation_"
+
+_EST = {"b", "estimate", "coefficient", "coef.", "coef", "mean difference", "difference", "log odds",
+        "log hr", "effect", "β"}
+_SE = {"se", "std. error", "std. err.", "standard error", "se b", "se(b)", "s.e."}
+_STAT = {"t", "z", "t value", "z value", "wald z", "t-statistic", "z-statistic"}
+_P = {"p", "p-value", "p value", "sig.", "pr(>|t|)", "pr(>|z|)", "p (two-sided)"}
+_DF = {"df", "d.f."}
+
+
+def _num(v: Any) -> float | None:
+    if isinstance(v, bool):
+        return None
+    if isinstance(v, (int, float)):
+        return float(v) if math.isfinite(float(v)) else None
+    if isinstance(v, str):
+        t = v.strip().replace("−", "-").replace(",", "")
+        if t.startswith("<"):
+            return None
+        if re.fullmatch(r"[-+]?\d*\.?\d+(?:[eE][-+]?\d+)?", t):
+            return float(t)
+    return None
+
+
+def _norm(name: Any) -> str:
+    return str(name or "").strip().lower()
+
+
+def _find(cols: list[str], names: set[str]) -> int | None:
+    for i, c in enumerate(cols):
+        if _norm(c) in names:
+            return i
+    return None
+
+
+def rubin(q: np.ndarray, u: np.ndarray, dfcom: float | None = None) -> dict:
+    """Rubin's rules for one scalar: estimates ``q`` and squared standard errors ``u``."""
+    m = len(q)
+    qbar = float(np.mean(q))
+    ubar = float(np.mean(u))
+    b = float(np.var(q, ddof=1)) if m > 1 else 0.0
+    t = ubar + (1 + 1 / m) * b
+    lam = (1 + 1 / m) * b / t if t > 0 else 0.0
+    if lam <= 0:
+        df = dfcom if dfcom else math.inf
+    else:
+        df_old = (m - 1) / lam ** 2
+        if dfcom:
+            df_obs = (dfcom + 1) / (dfcom + 3) * dfcom * (1 - lam)
+            df = df_old * df_obs / (df_old + df_obs)
+        else:
+            df = df_old
+    return {"est": qbar, "se": math.sqrt(t), "df": df, "riv": (1 + 1 / m) * b / ubar if ubar > 0 else 0.0,
+            "fmi": lam}
+
+
+def _p_two(stat: float, df: float) -> float:
+    return float(2 * (sps.norm.sf(abs(stat)) if not math.isfinite(df) else sps.t.sf(abs(stat), df)))
+
+
+def _summary(values: list[float], fmt: str = ".4g") -> str:
+    lo, med, hi = min(values), float(np.median(values)), max(values)
+    if lo == hi:
+        return format(med, fmt)
+    return f"{format(med, fmt)} ({format(lo, fmt)} to {format(hi, fmt)})"
+
+
+def _pool_metric_table(tables: list[dict]) -> dict | None:
+    """A Metric/Value table with an estimate row and its SE row (e.g. a paired t-test)."""
+    labels = [str(r[0]).strip() for r in tables[0]["data"]]
+    low = [l.lower() for l in labels]
+    ie = next((i for i, l in enumerate(low) if l in _EST), None)
+    ise = next((i for i, l in enumerate(low) if l.startswith("se") or l.startswith("std. error")), None)
+    if ie is None or ise is None:
+        return None
+    q = [_num(t["data"][ie][1]) for t in tables]
+    se = [_num(t["data"][ise][1]) for t in tables]
+    if any(v is None for v in q + se):
+        return None
+    idf = next((i for i, l in enumerate(low) if l in _DF), None)
+    dfcom = _num(tables[0]["data"][idf][1]) if idf is not None else None
+    r = rubin(np.array(q), np.array(se) ** 2, dfcom)
+    stat = r["est"] / r["se"] if r["se"] > 0 else math.nan
+    out = _pool_summary_table(tables)
+    rows = out["data"]
+    rows[ie][1] = format(r["est"], ".6g")
+    rows[ise][1] = format(r["se"], ".6g")
+    for i, l in enumerate(low):
+        if l in _STAT:
+            rows[i][1] = format(stat, ".6g")
+        elif l in _DF:
+            rows[i][1] = format(r["df"], ".4g") if math.isfinite(r["df"]) else "∞"
+        elif l in _P:
+            rows[i][1] = format(_p_two(stat, r["df"]), ".4g")
+    out["title"] = f"{tables[0].get('title', '')} (pooled, Rubin's rules)"
+    out["footnote"] = (str(tables[0].get("footnote") or "") + " "
+                       + f"{labels[ie]}, its SE, the test, df and p are pooled over m = {len(tables)} imputations by "
+                         "Rubin's rules (df by Barnard & Rubin 1999); other rows are the median (min to max).").strip()
+    return out
+
+
+def _pool_rubin_table(tables: list[dict]) -> dict | None:
+    cols = [c["name"] for c in tables[0]["columns"]]
+    if [_norm(c) for c in cols] == ["metric", "value"]:
+        return _pool_metric_table(tables)
+    ie, ise = _find(cols, _EST), _find(cols, _SE)
+    if ie is None or ise is None:
+        return None
+    ist, ip, idf = _find(cols, _STAT), _find(cols, _P), _find(cols, _DF)
+    ilo = next((i for i, c in enumerate(cols) if re.search(r"\blower\b|\blow\b|ci low|lcl", _norm(c))), None)
+    ihi = next((i for i, c in enumerate(cols) if re.search(r"\bupper\b|\bhigh\b|ci high|ucl", _norm(c))), None)
+    m = len(tables)
+    rows = []
+    for r_i, row in enumerate(tables[0]["data"]):
+        q = [_num(t["data"][r_i][ie]) for t in tables]
+        s = [_num(t["data"][r_i][ise]) for t in tables]
+        new = list(row)
+        if any(v is None for v in q) or any(v is None for v in s):
+            rows.append(new)
+            continue
+        dfcom = _num(row[idf]) if idf is not None else None
+        r = rubin(np.array(q), np.array(s) ** 2, dfcom)
+        stat = r["est"] / r["se"] if r["se"] > 0 else math.nan
+        new[ie], new[ise] = r["est"], r["se"]
+        if ist is not None:
+            new[ist] = stat
+        if idf is not None:
+            new[idf] = r["df"] if math.isfinite(r["df"]) else "∞"
+        if ip is not None:
+            new[ip] = _p_two(stat, r["df"])
+        if ilo is not None and ihi is not None:
+            crit = sps.norm.ppf(0.975) if not math.isfinite(r["df"]) else sps.t.ppf(0.975, r["df"])
+            new[ilo], new[ihi] = r["est"] - crit * r["se"], r["est"] + crit * r["se"]
+        rows.append(new)
+    out = dict(tables[0])
+    out["data"] = rows
+    out["title"] = f"{tables[0].get('title', '')} (pooled, Rubin's rules)"
+    note = (f"Pooled over m = {m} imputations by Rubin's rules: estimate = mean; variance = W̄ + (1 + 1/m)B; "
+            + ("df by Barnard & Rubin (1999)" if idf is not None else "df by Rubin (1987)")
+            + "; test, p-value" + (" and confidence limits" if ilo is not None and ihi is not None else "")
+            + " recomputed from them.")
+    out["footnote"] = (str(tables[0].get("footnote") or "") + " " + note).strip()
+    return out
+
+
+def _pool_summary_table(tables: list[dict]) -> dict:
+    m = len(tables)
+    cols = [dict(c) for c in tables[0]["columns"]]
+    names = [c["name"] for c in cols]
+    rows = []
+    for r_i, row in enumerate(tables[0]["data"]):
+        new = list(row)
+        for c_i in range(len(row)):
+            vals = [_num(t["data"][r_i][c_i]) if r_i < len(t["data"]) and c_i < len(t["data"][r_i]) else None
+                    for t in tables]
+            if all(v is not None for v in vals):
+                new[c_i] = _summary(vals)
+            else:
+                texts = {str(t["data"][r_i][c_i]) for t in tables if r_i < len(t["data"])}
+                if len(texts) > 1:
+                    new[c_i] = "varies"
+        rows.append(new)
+    for c in cols:
+        c["type"] = "str"
+        c.pop("format", None)
+    pcol = any(_norm(n) in _P for n in names) or any(str(r[0]).strip().lower() in _P for r in tables[0]["data"])
+    out = dict(tables[0])
+    out["columns"] = cols
+    out["data"] = rows
+    out["title"] = f"{tables[0].get('title', '')} (median and range over {m} imputations)"
+    out["footnote"] = (str(tables[0].get("footnote") or "") + " "
+                       + f"Median (min to max) over m = {m} imputations; there is no pooled form for these values."
+                       + (" A median p-value is a usable rule for tests with no pooled form (Eekhout, van de Wiel "
+                          "& Heymans 2017), not a pooled test." if pcol else "")).strip()
+    return out
+
+
+def _same_shape(tables: list[dict]) -> bool:
+    first = tables[0]
+    cols = [c["name"] for c in first["columns"]]
+    return all([c["name"] for c in t["columns"]] == cols and len(t["data"]) == len(first["data"])
+               and [str(r[0]) for r in t["data"]] == [str(r[0]) for r in first["data"]] for t in tables)
+
+
+def pool(results: list[dict], m: int, column: str) -> dict:
+    """One result from m per-imputation results of the same analysis."""
+    ok = [r for r in results if r.get("title") != "Error" and r.get("blocks") is not None]
+    if not ok:
+        return results[0]
+    if len(ok) < len(results):
+        failed = len(results) - len(ok)
+    else:
+        failed = 0
+    base = {k: v for k, v in ok[0].items() if k not in ("blocks", "save_columns")}
+    by_title: dict[str, list[dict]] = {}
+    for r in ok:
+        for b in r["blocks"]:
+            if b.get("type") == "table":
+                by_title.setdefault(str(b.get("title")), []).append(b)
+    blocks: list[dict] = [info(
+        f"**Multiple imputation:** this dataset holds {m} imputed copies ({column}). The analysis ran on each "
+        "and is pooled below: Rubin's rules where a table gives an estimate with its standard error, otherwise "
+        "the median and range over the imputations. Figures are from imputation 1.")]
+    if failed:
+        blocks.append(warning(f"The analysis failed on {failed} of {m} imputations; the others are pooled."))
+    done: set[str] = set()
+    for b in ok[0]["blocks"]:
+        kind = b.get("type")
+        if kind == "table":
+            title = str(b.get("title"))
+            if title in done:
+                continue
+            done.add(title)
+            group = by_title.get(title, [])
+            if len(group) != len(ok) or not _same_shape(group):
+                blocks.append(dict(b, title=f"{title} (imputation 1; the tables differ between imputations)"))
+                continue
+            pooled = _pool_rubin_table(group)
+            blocks.append(pooled if pooled is not None else _pool_summary_table(group))
+        elif kind == "figure":
+            blocks.append(b)
+        elif kind in ("warning", "error"):
+            blocks.append(b)
+    base["blocks"] = blocks
+    base["mi_pooled"] = {"m": m, "column": column}
+    return base

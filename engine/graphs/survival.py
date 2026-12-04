@@ -243,11 +243,14 @@ def cox_ph_graph(controls, dataset=None):
         "Surgery",
     ][:k]
     log_hrs = np.random.uniform(-np.log(hr_range), np.log(hr_range), k)
-    ses = np.random.uniform(0.15, 0.4, k)
+    # Standard errors shrink with sqrt(n); 300 is the reference sample size.
+    ses = np.random.uniform(0.15, 0.4, k) * np.sqrt(300.0 / max(n, 1))
     hr = np.exp(log_hrs)
     lower = np.exp(log_hrs - 1.96 * ses)
     upper = np.exp(log_hrs + 1.96 * ses)
-    p_vals = np.random.uniform(0.001, 0.2, k)
+    # Wald p-values from the same estimate/SE as the interval, so the
+    # significance colour always agrees with whether the 95% CI crosses 1.
+    p_vals = 2 * stats.norm.sf(np.abs(log_hrs / ses))
     sig = p_vals < 0.05
     order = np.argsort(hr)
     fig = go.Figure()

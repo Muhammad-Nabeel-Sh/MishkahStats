@@ -1,6 +1,6 @@
 <script lang="ts">
   import { numberStyle } from "../stores";
-  import { cellFormat, formatCell, tableToCsv, tableToTsv } from "../tableUtils";
+  import { cellFormat, formatCell, tableText, tableToCsv, tableToTsv } from "../tableUtils";
   import type { Block, ImageBlock } from "../types";
   import FigureBlock from "./FigureBlock.svelte";
   import InlineText from "./InlineText.svelte";
@@ -69,7 +69,25 @@
   }
 
   async function copyTsv(b: Extract<Block, { type: "table" }>) {
-    await navigator.clipboard.writeText(tableToTsv(b, $numberStyle));
+    const tsv = tableToTsv(b, $numberStyle);
+    // Rich clipboard: Word, PowerPoint and Google Docs paste the HTML as a real
+    // table with journal rules; plain-text targets get the tab-separated text.
+    const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    const [header, ...rows] = tableText(b, $numberStyle);
+    const cell = "padding:2pt 8pt 2pt 0;font-family:'Times New Roman',serif;font-size:10pt";
+    const html =
+      `<table style="border-collapse:collapse"><caption style="text-align:left;font-weight:bold">${esc(b.title ?? "")}</caption>` +
+      `<tr>${header.map((h) => `<th style="${cell};text-align:left;border-top:1.5pt solid #000;border-bottom:0.75pt solid #000">${esc(h)}</th>`).join("")}</tr>` +
+      rows.map((r, i) => `<tr>${r.map((c) => `<td style="${cell}${i === rows.length - 1 ? ";border-bottom:1.5pt solid #000" : ""}">${esc(c)}</td>`).join("")}</tr>`).join("") +
+      `</table>${b.footnote ? `<p style="font-family:'Times New Roman',serif;font-size:9pt"><i>Note.</i> ${esc(b.footnote)}</p>` : ""}`;
+    try {
+      await navigator.clipboard.write([new ClipboardItem({
+        "text/html": new Blob([html], { type: "text/html" }),
+        "text/plain": new Blob([tsv], { type: "text/plain" }),
+      })]);
+    } catch {
+      await navigator.clipboard.writeText(tsv);
+    }
   }
   async function copyCsv(b: Extract<Block, { type: "table" }>) {
     await navigator.clipboard.writeText(tableToCsv(b));
@@ -91,11 +109,11 @@
             <div class="copy-menu">
               <button
                 class="copy-item"
-                title="Tab-separated, as shown: pastes into Word or Excel"
+                title="As shown: a formatted table in Word and PowerPoint, cells in Excel"
                 onclick={() => {
                   copyTsv(b);
                   copyOpen[j] = false;
-                }}>Copy as shown (TSV)</button
+                }}>Copy as shown</button
               >
               <button
                 class="copy-item"

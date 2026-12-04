@@ -144,7 +144,7 @@ def _assemble_independent_ttest(r: dict[str, Any], params: dict[str, Any]) -> di
              rf"t = \frac{{\bar{{x}}_1 - \bar{{x}}_2}}{{SE}} = {_f(r.get('t_student'))}"),
         step(5, "Degrees of freedom", rf"df = n_1 + n_2 - 2 = {n1} + {n2} - 2 = {r.get('df_student')}"),
         step(6, "p-value",
-             rf"p = {format_p_value(p_s)}"),
+             rf"{format_p_value(p_s)}"),
         step(7, "Decision",
              subresult=(f"reject H₀ (p < {alpha})" if (p_s is not None and p_s < alpha)
                         else f"fail to reject H₀ (p ≥ {alpha})")),
@@ -764,6 +764,24 @@ def _assemble_rm_anova(r: dict[str, Any], params: dict[str, Any]) -> dict:
     return result("repeated_measures_anova", "Repeated Measures ANOVA", blocks, steps=steps)
 
 
+def _p_rows(r: dict[str, Any]) -> list[list[str]]:
+    """p-value rows for a rank test: the p used, how it was computed, and the other one."""
+    rows = [["p-value", format_p_value(r.get("p_value"))]]
+    if r.get("exact"):
+        rows += [["Method", "exact"], ["p-value (normal approx.)", format_p_value(r.get("p_asymptotic"))]]
+    else:
+        rows.append(["Method", "normal approximation (continuity-corrected)"])
+        pe = r.get("p_exact")
+        if isinstance(pe, (int, float)) and pe == pe:
+            rows.append(["p-value (exact)", format_p_value(pe)])
+    return rows
+
+
+def _exact_note(r: dict[str, Any]) -> list:
+    return ([warning("An exact p-value is not available with tied values or zero differences; "
+                     "the normal approximation is shown.")] if r.get("exact_unavailable") else [])
+
+
 def _assemble_mann_whitney(r: dict[str, Any], params: dict[str, Any]) -> dict:
     alpha = float(params.get("alpha") or 0.05)
     g1, g2 = str(r.get("group1")), str(r.get("group2"))
@@ -779,10 +797,11 @@ def _assemble_mann_whitney(r: dict[str, Any], params: dict[str, Any]) -> dict:
         table(
             "Mann-Whitney U Test",
             [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
-            [["U", _f(r.get("u"))], ["p-value", format_p_value(r.get("p_value"))],
+            [["U", _f(r.get("u"))], *_p_rows(r),
              ["Rank-biserial r", _f(r.get("rank_biserial"), 3)]],
             footnote="Rank-biserial r: effect size (0 = no effect, ±1 = complete separation).",
         ),
+        *_exact_note(r),
     ]
     p = r.get("p_value")
     blocks.append(success(f"Distributions differ significantly (p < {alpha}).")
@@ -890,10 +909,11 @@ def _assemble_wilcoxon_paired(r: dict[str, Any], params: dict[str, Any]) -> dict
             "Wilcoxon Signed-Rank Test (paired)",
             [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
             [["W", _f(r.get("w"))], ["z (approx.)", _f(r.get("z"), 3)],
-             ["p-value", format_p_value(r.get("p_value"))],
+             *_p_rows(r),
              ["Effect size r", _f(r.get("r"), 3)]],
-            footnote="Effect size r = |z| / √n (approximation).",
+            footnote="W is the sum of the positive ranks. Effect size r = |z| / √n (approximation).",
         ),
+        *_exact_note(r),
     ]
     p = r.get("p_value")
     blocks.append(success(f"Medians differ significantly (p < {alpha}).")
@@ -998,10 +1018,11 @@ def _assemble_one_sample_wilcoxon(r: dict[str, Any], params: dict[str, Any]) -> 
         table(
             "Wilcoxon Signed-Rank Test (one-sample)",
             [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
-            [["W", _f(r.get("w"))], ["p-value", format_p_value(r.get("p_value"))],
+            [["W", _f(r.get("w"))], *_p_rows(r),
              ["Effect size r", _f(r.get("r"), 3)]],
             footnote="Effect size r = |z| / √n (approximation).",
         ),
+        *_exact_note(r),
     ]
     p = r.get("p_value")
     blocks.append(success(f"Median differs significantly from {mu:g} (p < {alpha}).")
@@ -1380,7 +1401,8 @@ def _assemble_chi_gof(r: dict[str, Any], params: dict[str, Any]) -> dict:
             [["χ²", _f(r.get("chi2"))], ["df", str(r.get("df"))],
              ["p-value", format_p_value(r.get("p_value"))],
              ["Cramér's V", _f(r.get("cramer_v"))]],
-            footnote="H₀: observed frequencies match a uniform distribution.",
+            footnote=("H₀: observed frequencies match the expected proportions given."
+                      if r.get("custom_expected") else "H₀: observed frequencies match a uniform distribution."),
         ),
     ]
     p = r.get("p_value")
@@ -1392,8 +1414,9 @@ def _assemble_chi_gof(r: dict[str, Any], params: dict[str, Any]) -> dict:
                              _obs_exp_bars(cats, obs, exp, "Observed vs expected")))
     steps = [
         step(1, "State the hypotheses",
-             r"H_0: \text{observed frequencies match the uniform distribution} \quad H_1: \text{they differ}"),
-        step(2, "Expected frequency", rf"E = N/k = {_f((sum(obs) / len(obs)) if obs else None)}"),
+             r"H_0: \text{observed frequencies match the expected proportions} \quad H_1: \text{they differ}"),
+        step(2, "Expected frequency",
+             r"E_i = N p_i" if r.get("custom_expected") else rf"E = N/k = {_f((sum(obs) / len(obs)) if obs else None)}"),
         step(3, "Chi-square statistic", rf"\chi^2 = \sum \frac{{(O-E)^2}}{{E}} = {_f(r.get('chi2'))}"),
         step(4, "Degrees of freedom", rf"df = k - 1 = {r.get('df')}"),
         step(5, "p-value", format_p_value(p)),
@@ -1517,7 +1540,9 @@ def _assemble_mcnemar(r: dict[str, Any], params: dict[str, Any]) -> dict:
              [f"b ({rl[0]}→{cl[1]})", str(int(r.get("b") or 0))],
              [f"c ({rl[1]}→{cl[0]})", str(int(r.get("cc") or 0))],
              ["Odds ratio (b/c)", or_txt]],
-            footnote="Tests marginal homogeneity of paired binary outcomes; χ² with continuity correction.",
+            footnote=("Tests marginal homogeneity of paired binary outcomes; χ² "
+                      + ("with Edwards' continuity correction (R, SPSS's chi-square)." if r.get("correct", True)
+                         else "without continuity correction (McNemar 1947; Agresti's z² = (b − c)²/(b + c)).")),
         ),
     ]
     p = r.get("p_value")
@@ -2182,7 +2207,7 @@ def _assemble_distance(r: dict[str, Any], params: dict[str, Any]) -> dict:
         step(3, "Distance covariance and correlation",
              rf"\operatorname{{dCor}}^2 = {_f((dcor or 0) ** 2)}"),
         step(4, "Permutation test",
-             subresult=f"p = {format_p_value(p)} ({r.get('B')} permutations)"),
+             subresult=f"{format_p_value(p)} ({r.get('B')} permutations)"),
     ]
     return result("distance_correlation",
                   f"Distance Correlation — {params.get('x_col')} vs {params.get('y_col')}",
@@ -2304,7 +2329,7 @@ MIGRATIONS: dict[str, dict[str, Any]] = {
     "mann_whitney": {
         "action": "mann_whitney",
         "roles": ["dv", "group"],
-        "options": ["group1", "group2", "alpha", "tails"],
+        "options": ["group1", "group2", "alpha", "tails", "method"],
         "builder": lambda action, r, params: _assemble_mann_whitney(r, params),
     },
     "kruskal_wallis": {
@@ -2316,7 +2341,7 @@ MIGRATIONS: dict[str, dict[str, Any]] = {
     "wilcoxon_paired": {
         "action": "wilcoxon_paired",
         "roles": ["dv1", "dv2"],
-        "options": ["alpha", "tails"],
+        "options": ["alpha", "tails", "method"],
         "builder": lambda action, r, params: _assemble_wilcoxon_paired(r, params),
     },
     "two_sample_ks": {
@@ -2328,7 +2353,7 @@ MIGRATIONS: dict[str, dict[str, Any]] = {
     "one_sample_wilcoxon": {
         "action": "one_sample_wilcoxon",
         "roles": ["dv"],
-        "options": ["mu", "alpha", "tails"],
+        "options": ["mu", "alpha", "tails", "method"],
         "builder": lambda action, r, params: _assemble_one_sample_wilcoxon(r, params),
     },
     "sign_test_one_sample": {
@@ -2371,7 +2396,7 @@ MIGRATIONS: dict[str, dict[str, Any]] = {
     "chi_square_gof": {
         "action": "chi_square_gof",
         "roles": ["dv"],
-        "options": ["alpha"],
+        "options": ["expected", "alpha"],
         "builder": lambda action, r, params: _assemble_chi_gof(r, params),
     },
     "chi_square_2x2": {
@@ -2389,7 +2414,7 @@ MIGRATIONS: dict[str, dict[str, Any]] = {
     "mcnemar_test": {
         "action": "mcnemar_test",
         "roles": ["col1", "col2"],
-        "options": ["alpha"],
+        "options": ["correction", "alpha"],
         "builder": lambda action, r, params: _assemble_mcnemar(r, params),
     },
     "fisher_exact_test": {

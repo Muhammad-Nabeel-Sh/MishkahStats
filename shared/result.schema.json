@@ -23,6 +23,45 @@
       "items": { "$ref": "#/definitions/Caution" },
       "description": "Validity/assumption cautions with recommended fixes"
     },
+    "syntax": {
+      "type": "object",
+      "description": "Code that refits this model outside the app",
+      "required": ["language", "code"],
+      "properties": {
+        "language": { "type": "string" },
+        "code": { "type": "string" }
+      }
+    },
+    "checklist": {
+      "type": "object",
+      "description": "Questions to ask before trusting the result",
+      "required": ["title", "items"],
+      "properties": {
+        "title": { "type": "string" },
+        "items": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "validation": {
+      "type": "object",
+      "description": "How well this analysis is checked (engine/validation_tiers.py)",
+      "required": ["tier", "label", "meaning"],
+      "properties": {
+        "tier": { "type": "string", "enum": ["validated", "cross-checked", "experimental"] },
+        "label": { "type": "string" },
+        "meaning": { "type": "string" },
+        "evidence": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "open_in": {
+      "type": "object",
+      "description": "The same model in a model-builder dialog, with its parameters",
+      "required": ["test_id", "name", "params"],
+      "properties": {
+        "test_id": { "type": "string" },
+        "name": { "type": "string" },
+        "params": { "type": "object" }
+      }
+    },
     "provenance": {
       "$ref": "#/definitions/Provenance",
       "description": "Which software produced the numbers (engine, versions, fallback)"

@@ -75,6 +75,43 @@ export interface AnalysisResult {
    * Validity/assumption cautions with recommended fixes
    */
   cautions?: Caution[];
+  /**
+   * Code that refits this model outside the app
+   */
+  syntax?: {
+    language: string;
+    code: string;
+    [k: string]: unknown;
+  };
+  /**
+   * Questions to ask before trusting the result
+   */
+  checklist?: {
+    title: string;
+    items: string[];
+    [k: string]: unknown;
+  };
+  /**
+   * How well this analysis is checked (engine/validation_tiers.py)
+   */
+  validation?: {
+    tier: "validated" | "cross-checked" | "experimental";
+    label: string;
+    meaning: string;
+    evidence?: string[];
+    [k: string]: unknown;
+  };
+  /**
+   * The same model in a model-builder dialog, with its parameters
+   */
+  open_in?: {
+    test_id: string;
+    name: string;
+    params: {
+      [k: string]: unknown;
+    };
+    [k: string]: unknown;
+  };
   provenance?: Provenance;
   [k: string]: unknown;
 }

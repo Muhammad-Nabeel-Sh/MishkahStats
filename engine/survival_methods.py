@@ -78,7 +78,8 @@ def _coef_figure(rows: list[dict[str, Any]], title: str) -> go.Figure:
     return fig
 
 
-def _coef_table(rows: list[dict[str, Any]], title: str = "Coefficient estimates") -> dict[str, Any]:
+def _coef_table(rows: list[dict[str, Any]], title: str = "Coefficient estimates",
+                stat: str = "z") -> dict[str, Any]:
     data = [[
         str(r.get("term")), _fx(r.get("estimate"), 4), _fx(r.get("se"), 4),
         _fx(r.get("z"), 2), _fp(r.get("p")),
@@ -88,7 +89,7 @@ def _coef_table(rows: list[dict[str, Any]], title: str = "Coefficient estimates"
         {"name": "Term", "type": "str"},
         {"name": "Estimate", "type": "float", "format": ".4f"},
         {"name": "SE", "type": "float", "format": ".4f"},
-        {"name": "z", "type": "float", "format": ".2f"},
+        {"name": stat, "type": "float", "format": ".2f"},
         {"name": "p", "type": "str"},
         {"name": "95% CI", "type": "str"},
     ], data)
@@ -131,7 +132,21 @@ def _rgba(hex_color: str, alpha: float) -> str:
     return f"rgba({r},{g},{b},{alpha})"
 
 
-def _risk_table(groups: list[dict[str, Any]], max_time: float) -> dict[str, Any]:
+def _risk_table(groups: list[dict[str, Any]], max_time: float,
+                risk_times: list | None = None, risk: list | None = None) -> dict[str, Any]:
+    if risk_times and risk:
+        # Computed by survfit at these times: #(T >= t) in each group.
+        columns = [{"name": "Time", "type": "float", "format": ".1f"}]
+        columns += [{"name": str(g.get("label")), "type": "str"} for g in risk]
+        rows = []
+        for i, t in enumerate(risk_times):
+            row: list[Any] = [t]
+            for g in risk:
+                nr = g.get("n_risk") or []
+                nr = nr if isinstance(nr, list) else [nr]
+                row.append(str(int(nr[i])) if i < len(nr) else "0")
+            rows.append(row)
+        return table("Number at risk", columns, rows)
     times = [round(max_time * f, 1) for f in (0.0, 0.2, 0.4, 0.6, 0.8, 1.0)]
     columns = [{"name": "Time", "type": "float", "format": ".1f"}]
     for g in groups:
@@ -317,10 +332,12 @@ def assemble(action: str, r: dict[str, Any], params: dict[str, Any]) -> dict[str
         citations.append(CITATIONS["cox"])
 
     elif action == "rmst":
+        levels = r.get("arm_levels") or ["arm 0", "arm 1"]
+        levels = levels if isinstance(levels, list) else [levels]
         rows = [
-            ["Arm 0", _fx((r.get("arm0") or {}).get("rmst"), 2),
+            [str(levels[0]), _fx((r.get("arm0") or {}).get("rmst"), 2),
              _fci((r.get("arm0") or {}).get("lower"), (r.get("arm0") or {}).get("upper"), 2)],
-            ["Arm 1", _fx((r.get("arm1") or {}).get("rmst"), 2),
+            [str(levels[1]) if len(levels) > 1 else "arm 1", _fx((r.get("arm1") or {}).get("rmst"), 2),
              _fci((r.get("arm1") or {}).get("lower"), (r.get("arm1") or {}).get("upper"), 2)],
         ]
         blocks.append(table("Restricted mean survival time", [
@@ -329,7 +346,7 @@ def assemble(action: str, r: dict[str, Any], params: dict[str, Any]) -> dict[str
             {"name": "95% CI", "type": "str"},
         ], rows, footnote=f"Truncation time tau = {_fx(r.get('tau'), 1)}."))
         blocks.append(info(
-            f"Difference (arm 1 - arm 0) = {_fx(r.get('difference'), 3)} "
+            f"Difference ({levels[-1]} − {levels[0]}) = {_fx(r.get('difference'), 3)} "
             f"[{_fx(r.get('diff_lower'), 3)}, {_fx(r.get('diff_upper'), 3)}], {_fp(r.get('diff_p'))} · "
             f"Ratio = {_fx(r.get('ratio'), 3)} [{_fx(r.get('ratio_lower'), 3)}, "
             f"{_fx(r.get('ratio_upper'), 3)}], {_fp(r.get('ratio_p'))}."
@@ -352,10 +369,11 @@ def assemble(action: str, r: dict[str, Any], params: dict[str, Any]) -> dict[str
         groups = r.get("groups", [])
         blocks.append(figure("Kaplan-Meier curves", _km_figure(groups, "Kaplan-Meier curves")))
         max_time = max((max(g.get("time", [0]) or [0]) for g in groups), default=0)
-        blocks.append(_risk_table(groups, max_time))
+        blocks.append(_risk_table(groups, max_time, r.get("risk_times"), r.get("risk")))
         blocks.append(_median_table(r.get("medians", [])))
         if r.get("logrank_p") is not None:
-            blocks.append(info(f"Log-rank test: {_fp(r.get('logrank_p'))}."))
+            blocks.append(info(f"Log-rank test: {_fp(r.get('logrank_p'))}." if str(_fp(r.get('logrank_p'))).startswith("p")
+                               else f"Log-rank test: p = {_fp(r.get('logrank_p'))}."))
 
     elif action == "prediction_validate":
         blocks.append(_indices_table(r))
@@ -364,10 +382,43 @@ def assemble(action: str, r: dict[str, Any], params: dict[str, Any]) -> dict[str
         citations.append(CITATIONS["rms"])
 
     elif action == "prediction_calibration":
+        pred = list(r.get("predicted") or [])
+        obs = list(r.get("observed") or [])
+        cor = list(r.get("corrected") or [])
+        if pred:
+            step_ = max(1, len(pred) // 10)
+            idx = list(range(0, len(pred), step_))
+            blocks.append(table("Calibration (predicted vs observed)", [
+                {"name": "Predicted risk", "type": "float", "format": ".3f"},
+                {"name": "Observed (apparent)", "type": "float", "format": ".3f"},
+                {"name": "Observed (bias-corrected)", "type": "float", "format": ".3f"},
+            ], [[_fx(pred[i], 4), _fx(obs[i], 4), _fx(cor[i], 4) if i < len(cor) else "—"] for i in idx],
+                footnote=(f"Smoothed (lowess) observed risk at each predicted risk; bias correction by "
+                          f"{r.get('B')} bootstrap repetitions (rms::calibrate). "
+                          f"Mean absolute error (corrected) = "
+                          f"{_fx(sum(abs(c - q) for c, q in zip(cor, pred) if c is not None and q is not None) / max(len(cor), 1), 4)}.")))
         blocks.append(figure("Calibration curve", _calibration_figure(r, "Calibration curve")))
         citations.append(CITATIONS["rms"])
 
     elif action == "decision_curve":
+        tbl = r.get("table", {}) or {}
+        thr, nb, var = tbl.get("threshold", []), tbl.get("net_benefit", []), tbl.get("variable", [])
+        lab = tbl.get("label", []) or var
+        names = list(dict.fromkeys(str(v) for v in var))
+        pick = [0.05, 0.1, 0.15, 0.2, 0.3, 0.4, 0.5]
+        rows = []
+        for t in pick:
+            row = [f"{t:.2f}"]
+            for nm in names:
+                v = next((nb[i] for i in range(len(thr)) if str(var[i]) == nm and abs(float(thr[i]) - t) < 1e-9), None)
+                row.append(_fx(v, 4))
+            rows.append(row)
+        if names:
+            labels = [str(next((lab[i] for i in range(len(var)) if str(var[i]) == nm), nm)) for nm in names]
+            blocks.append(table("Net benefit at selected thresholds", [{"name": "Threshold", "type": "str"}]
+                                + [{"name": l_, "type": "float", "format": ".4f"} for l_ in labels], rows,
+                                footnote="Net benefit = TP/n − FP/n · pt/(1 − pt); a model is useful where it "
+                                         "beats both 'treat all' and 'treat none'."))
         blocks.append(figure("Decision curve", _dca_figure(r, "Decision curve analysis")))
         if r.get("outcome_type") == "survival":
             blocks.append(info(f"Survival decision curve at time = {_fx(r.get('time_point'), 1)}."))
@@ -404,8 +455,15 @@ def assemble(action: str, r: dict[str, Any], params: dict[str, Any]) -> dict[str
             {"name": "AUC", "type": "float", "format": ".4f"},
             {"name": "95% CI", "type": "str"},
         ], rows))
-        blocks.append(info(f"Difference = {_fx(r.get('difference'), 4)}, "
-                           f"z = {_fx(r.get('z'), 3)}, {_fp(r.get('p'))} (DeLong)."))
+        dlo, dhi = _ci(r.get("diff_ci"))
+        blocks.append(table("DeLong test (paired)", [
+            {"name": "Quantity", "type": "str"}, {"name": "Value", "type": "str"},
+        ], [
+            ["AUC difference (marker 1 − marker 2)", _fx(r.get("difference"), 4)],
+            ["95% CI of the difference", _fci(dlo, dhi, 4)],
+            ["z", _fx(r.get("z"), 3)],
+            ["p-value", _fp(r.get("p"))],
+        ], footnote="DeLong, DeLong & Clarke-Pearson (1988): both markers measured on the same cases."))
         citations.append(CITATIONS["proc"])
 
     else:

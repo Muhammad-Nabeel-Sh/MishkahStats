@@ -155,12 +155,22 @@ survival_rmst <- function(params) {
   .need("survRM2")
   time <- .numvec(.vec(params, "time"))
   status <- .numvec(.vec(params, "status"))
-  arm <- .numvec(.vec(params, "arm"))
+  arm_raw <- .vec(params, "arm")
   tau <- .num(params$tau, NA_real_)
-  if (is.null(time) || is.null(status) || is.null(arm)) {
+  if (is.null(time) || is.null(status) || is.null(arm_raw)) {
     stop("time, status and arm are required")
   }
-  if (is.na(tau)) tau <- max(time)
+  # survRM2 wants arm coded 0/1: the first level (sorted) is arm 0.
+  arm_f <- factor(as.character(unlist(arm_raw)))
+  if (nlevels(arm_f) != 2L) stop("the arm variable needs exactly two groups")
+  arm <- as.integer(arm_f) - 1L
+  ok <- is.finite(time) & is.finite(status) & !is.na(arm)
+  time <- time[ok]; status <- status[ok]; arm <- arm[ok]
+  # tau must not exceed the shorter arm's largest follow-up time; 0 or blank means that time.
+  tau_max <- min(tapply(time, arm, max))
+  if (is.na(tau) || tau <= 0) tau <- tau_max
+  if (tau > tau_max) stop(sprintf("tau = %g is beyond the shorter arm's follow-up (%g); choose tau <= %g",
+                                  tau, tau_max, tau_max))
   res <- survRM2::rmst2(time, status, arm, tau = tau)
   a0 <- as.numeric(res$RMST.arm0$rmst)
   a1 <- as.numeric(res$RMST.arm1$rmst)
@@ -173,7 +183,7 @@ survival_rmst <- function(params) {
     diff_upper = as.numeric(dr[[3]]), diff_p = as.numeric(dr[[4]]),
     ratio = as.numeric(rr[[1]]), ratio_lower = as.numeric(rr[[2]]),
     ratio_upper = as.numeric(rr[[3]]), ratio_p = as.numeric(rr[[4]]),
-    tau = tau
+    tau = tau, arm_levels = levels(arm_f)
   )
 }
 
@@ -252,11 +262,21 @@ survival_curves <- function(params) {
     n_risk = as.numeric(sf$n.risk[idx]),
     n_event = as.numeric(sf$n.event[idx])
   )
+  clean <- function(g) sub("^\\.group=", "", g)
   groups <- if (is.null(strata)) {
     list(extract(seq_along(sf$time), "Overall"))
   } else {
     lev <- levels(strata)
-    lapply(lev, function(g) extract(which(as.character(strata) == g), g))
+    lapply(lev, function(g) extract(which(as.character(strata) == g), clean(g)))
+  }
+  # Number at risk at fixed times: #(T >= t), as survfit gives it at any time.
+  grid <- round(max(time, na.rm = TRUE) * c(0, 0.2, 0.4, 0.6, 0.8, 1), 1)
+  st <- summary(fit, times = grid, extend = TRUE)
+  risk <- if (is.null(st$strata)) {
+    list(list(label = "Overall", n_risk = as.numeric(st$n.risk)))
+  } else {
+    lapply(levels(st$strata), function(g) list(
+      label = clean(g), n_risk = as.numeric(st$n.risk[as.character(st$strata) == g])))
   }
 
   tbl <- summary(fit)$table
@@ -266,7 +286,7 @@ survival_curves <- function(params) {
   } else {
     rn <- rownames(tbl)
     medians <- lapply(seq_len(nrow(tbl)), function(i) list(
-      label = rn[[i]], median = as.numeric(tbl[i, "median"]),
+      label = clean(rn[[i]]), median = as.numeric(tbl[i, "median"]),
       lower = as.numeric(tbl[i, "0.95LCL"]), upper = as.numeric(tbl[i, "0.95UCL"])
     ))
   }
@@ -278,7 +298,8 @@ survival_curves <- function(params) {
     logrank_p <- stats::pchisq(sd_$chisq, df = length(sd_$n) - 1, lower.tail = FALSE)
   }
 
-  list(groups = groups, medians = medians, logrank_p = logrank_p, k = length(time))
+  list(groups = groups, medians = medians, logrank_p = logrank_p, k = length(time),
+       risk_times = grid, risk = risk)
 }
 
 # ── clinical prediction models ──────────────────────────────────────────────
@@ -357,15 +378,19 @@ decision_curve <- function(params) {
     form <- .mk_formula(quote(Surv(.time, .status)), ".risk")
   } else {
     df$.outcome <- .numvec(.vec(params, "outcome"))
-    fit <- stats::glm(.mk_formula(".outcome", preds), data = df, family = stats::binomial())
+    fit <- stats::glm(.mk_formula(".outcome", preds), data = df, family = stats::binomial(),
+                      control = .glm_control("binomial"))
     df$.risk <- as.numeric(stats::predict(fit, type = "response"))
     form <- .mk_formula(".outcome", ".risk")
   }
-  res <- dcurves::dca(form, data = df, thresholds = seq(0.01, 0.99, by = 0.01))
+  res <- dcurves::dca(form, data = df, thresholds = seq(0.01, 0.99, by = 0.01),
+                      label = list(.risk = "Prediction model"))
   tidy <- as.data.frame(res$dca)
   list(
     columns = names(tidy),
-    table = lapply(tidy, function(x) if (is.factor(x)) as.character(x) else as.numeric(x)),
+    # Character columns (variable) must stay text: as.numeric() turned them all into NA,
+    # which merged the model, "treat all" and "treat none" curves into one.
+    table = lapply(tidy, function(x) if (is.numeric(x)) as.numeric(x) else as.character(x)),
     outcome_type = outcome_type,
     time_point = time_point
   )
@@ -409,10 +434,14 @@ roc_compare <- function(params) {
   r1 <- pROC::roc(outcome, m1, quiet = TRUE)
   r2 <- pROC::roc(outcome, m2, quiet = TRUE)
   test <- pROC::roc.test(r1, r2, method = "delong")
+  a1 <- as.numeric(pROC::auc(r1))
+  a2 <- as.numeric(pROC::auc(r2))
+  # test$estimate holds the two AUCs; the difference is computed here.
   list(
-    auc1 = as.numeric(pROC::auc(r1)), ci1 = as.numeric(pROC::ci.auc(r1)),
-    auc2 = as.numeric(pROC::auc(r2)), ci2 = as.numeric(pROC::ci.auc(r2)),
-    difference = as.numeric(test$estimate),
+    auc1 = a1, ci1 = as.numeric(pROC::ci.auc(r1)),
+    auc2 = a2, ci2 = as.numeric(pROC::ci.auc(r2)),
+    difference = a1 - a2,
+    diff_ci = if (!is.null(test$conf.int)) as.numeric(test$conf.int) else NULL,
     z = as.numeric(test$statistic),
     p = as.numeric(test$p.value)
   )

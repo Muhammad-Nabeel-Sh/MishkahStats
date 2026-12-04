@@ -6,7 +6,17 @@ these schemas is behavior-preserving (unknown keys are still ignored).
 """
 
 from typing import Any
-from pydantic import BaseModel, ConfigDict, Field
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from finder_schema import (
+    DIST_OPTIONS,
+    DV_OPTIONS,
+    GROUP_OPTIONS,
+    IV_OPTIONS,
+    OBJECTIVE_SCHEMA,
+    RELATION_OPTIONS,
+)
 
 
 # ── datasets ────────────────────────────────────────────────────────────────
@@ -64,13 +74,68 @@ class ImportParserRequest(BaseModel):
 
 # ── finder ──────────────────────────────────────────────────────────────────
 
+_FINDER_OPTIONS = {
+    "dependent_var": DV_OPTIONS,
+    "independent_var": IV_OPTIONS,
+    "groups": GROUP_OPTIONS,
+    "relation": RELATION_OPTIONS,
+    "distribution": DIST_OPTIONS,
+}
+
+
 class FinderMatchRequest(BaseModel):
-    objective: str | None = None
+    """Validated answer set for the test-finder wizard.
+
+    ``objective`` is required: without it the matcher would otherwise treat
+    every test in the registry as a match.  Criteria are optional so partial
+    answer sets remain useful for API clients, but any value that is supplied
+    must exist in the wizard vocabulary.
+    """
+
+    objective: str = Field(min_length=1)
     dependent_var: str | None = None
     independent_var: str | None = None
     groups: str | None = None
     relation: str | None = None
     distribution: str | None = None
+    # Optional refinement option label; the server applies it to the match set
+    # so the final recommendation is reproducible outside the browser.
+    refinement: str | None = None
+
+    @field_validator("objective")
+    @classmethod
+    def _known_objective(cls, value: str) -> str:
+        if value not in OBJECTIVE_SCHEMA:
+            raise ValueError(f"unknown objective: {value!r}")
+        return value
+
+    @field_validator("dependent_var", "independent_var", "groups", "relation", "distribution")
+    @classmethod
+    def _known_option(cls, value: str | None, info) -> str | None:
+        if value is None:
+            return value
+        options = _FINDER_OPTIONS[info.field_name]
+        if value not in options:
+            raise ValueError(
+                f"{info.field_name} must be one of {options}, got {value!r}")
+        return value
+
+    @model_validator(mode="after")
+    def _apply_fixed(self):
+        fixed = OBJECTIVE_SCHEMA[self.objective].get("fixed") or {}
+        for field_name, expected in fixed.items():
+            actual = getattr(self, field_name)
+            if actual is None:
+                setattr(self, field_name, expected)
+            elif actual != expected:
+                raise ValueError(
+                    f"{field_name} is fixed to {expected!r} for objective "
+                    f"{self.objective!r}")
+        return self
+
+    def as_input(self) -> dict[str, Any]:
+        """Plain dict for ``finder.find_matching_tests``."""
+        return self.model_dump()
 
 
 # ── calculators ─────────────────────────────────────────────────────────────
@@ -86,6 +151,15 @@ class CalculatorRequest(BaseModel):
 class EffectSizeConvertRequest(BaseModel):
     conversion: str = ""
     params: dict[str, Any] = Field(default_factory=dict)
+
+
+class ObservedEffectRequest(BaseModel):
+    dataset_id: str = ""
+    dv: str = ""
+    group: str = ""
+    group1: str | None = None
+    group2: str | None = None
+    alpha: float = 0.05
 
 
 # ── study designs ───────────────────────────────────────────────────────────

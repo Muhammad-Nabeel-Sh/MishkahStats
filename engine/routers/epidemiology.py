@@ -172,9 +172,11 @@ class SMRRequest(BaseModel):
 
 class DSRRequest(BaseModel):
     observed_counts: List[int] = Field(default_factory=list)
+    study_pop: List[float] = Field(default_factory=list)
+    standard_pop: List[float] = Field(default_factory=list)
     standard_rates: List[float] = Field(default_factory=list)
-    standard_pop: List[int] = Field(default_factory=list)
     multiplier: float = 100000
+    alpha: float = 0.05
 
 
 class ISRRequest(BaseModel):
@@ -303,7 +305,8 @@ def epi_smr(body: SMRRequest):
 @router.post("/api/epi/dsr")
 def epi_dsr(body: DSRRequest):
     from epidemiology import directly_standardized_rate
-    return directly_standardized_rate(body.observed_counts, body.standard_rates, body.standard_pop, body.multiplier)
+    return directly_standardized_rate(body.observed_counts, body.study_pop, body.standard_pop, body.multiplier,
+                                      body.alpha)
 
 
 @router.post("/api/epi/isr")

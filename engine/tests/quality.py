@@ -435,7 +435,9 @@ def quality_ewma(df, dataset_id, measure, lam=0.2, L=3.0, mu0=None, sigma0=None,
     if not (0 < lam <= 1):
         raise ValueError("λ must be in (0, 1].")
     mu = float(mu0) if mu0 is not None else float(x.mean())
-    sd = float(sigma0) if sigma0 is not None else float(x.std(ddof=1))
+    # Short-term σ from the average moving range (MR̄/d₂, d₂ = 1.128), so a shift in the
+    # process does not inflate the σ the chart is built on (Montgomery).
+    sd = float(sigma0) if sigma0 is not None else float(np.mean(np.abs(np.diff(x))) / 1.128)
     z = np.empty(len(x))
     prev = mu
     for i, xi in enumerate(x):
@@ -451,7 +453,7 @@ def quality_ewma(df, dataset_id, measure, lam=0.2, L=3.0, mu0=None, sigma0=None,
             ["λ", f"{lam}"], ["L", f"{L}"],
             ["μ₀", num(mu, ".4f")], ["σ₀", num(sd, ".4f")],
             ["Final EWMA", num(z[-1], ".4f")],
-        ]),
+        ], footnote="σ₀ = MR̄/d₂ unless given; limits μ₀ ± L σ₀ √(λ/(2−λ)(1−(1−λ)^{2i}))."),
         figure("EWMA chart", control_chart_figure(
             z, mu, float(ucl[-1]), float(lcl[-1]), title="EWMA control chart",
             ylabel="EWMA", sigma=float((ucl[-1] - mu) / 3),
@@ -462,11 +464,14 @@ def quality_ewma(df, dataset_id, measure, lam=0.2, L=3.0, mu0=None, sigma0=None,
     else:
         blocks.append(success("No rule violations."))
     steps = [
-        step(1, "EWMA statistic",
-             rf"z_i = \lambda x_i + (1-\lambda) z_{{i-1}}, \quad \lambda = {lam}"),
-        step(2, "Control limits",
-             rf"UCL/LCL = \mu_0 \pm L\sigma_0 \sqrt{{\frac{{\lambda}}{{2-\lambda}}"
-             rf"\left[1-(1-\lambda)^{{2i}}\right]}}"),
+        step(1, "Target and process sigma", subresult=f"μ₀ = {mu:.4f}, σ = {sd:.4f}"),
+        step(2, "Exponentially weighted moving average", r"z_i = \lambda x_i + (1 - \lambda) z_{i-1},\quad z_0 = \mu_0",
+             subresult=f"λ = {lam:g}; last z = {z[-1]:.4f}"),
+        step(3, "Time-varying control limits",
+             r"\mu_0 \pm L\sigma\sqrt{\frac{\lambda}{2-\lambda}\left[1 - (1-\lambda)^{2i}\right]}",
+             subresult=f"L = {L:g}; steady-state limits {mu - L * sd * np.sqrt(lam / (2 - lam)):.4f} to "
+                       f"{mu + L * sd * np.sqrt(lam / (2 - lam)):.4f}"),
+        step(4, "Signals", subresult=f"{len(viol)} rule violation(s)"),
     ]
     return result("quality_ewma", "EWMA Control Chart", blocks,
                   dataset_id=dataset_id, steps=steps)
@@ -476,7 +481,9 @@ def quality_cusum(df, dataset_id, measure, k=0.5, h=5.0, target=None, sigma0=Non
                   alpha=0.05, **_):
     x = _series(df, measure)
     mu = float(target) if target is not None else float(x.mean())
-    sd = float(sigma0) if sigma0 is not None else float(x.std(ddof=1))
+    # Short-term σ from the average moving range (MR̄/d₂, d₂ = 1.128), so a shift in the
+    # process does not inflate the σ the chart is built on (Montgomery).
+    sd = float(sigma0) if sigma0 is not None else float(np.mean(np.abs(np.diff(x))) / 1.128)
     k = float(k); h = float(h)
     cpos = np.zeros(len(x)); cneg = np.zeros(len(x))
     for i, xi in enumerate(x):
@@ -650,12 +657,16 @@ def quality_pareto(df, dataset_id, category, weight=None, alpha=0.05, **_):
         ], [[labels[i], counts[i], cumulative[i]] for i in range(len(labels))]),
         figure("Pareto chart", pareto_figure(labels, counts, cumulative)),
     ]
-    return result("quality_pareto", "Pareto Chart", blocks,
-                  dataset_id=dataset_id, steps=[
-        step(1, "Count defects/weights per category", subresult=f"{len(labels)} categories."),
-        step(2, "Sort descending and compute cumulative %",
-             subresult="Vital few categories drive most of the total."),
-    ])
+    vital = int(np.searchsorted(cumulative, 80) + 1) if total > 0 else 0
+    steps = [
+        step(1, "Total per category, sorted from largest", subresult=", ".join(
+            f"{l}: {c:g}" for l, c in list(zip(labels, counts))[:8]) + (" …" if len(labels) > 8 else "")),
+        step(2, "Cumulative percentage", r"C_k = 100 \times \frac{\sum_{i \le k} n_i}{\sum_i n_i}",
+             subresult=", ".join(f"{c:.1f}%" for c in cumulative[:8])),
+        step(3, "The vital few (Pareto principle)", subresult=f"the first {vital} of {len(labels)} categories "
+                                                               "account for 80% of the total"),
+    ]
+    return result("quality_pareto", "Pareto Chart", blocks, dataset_id=dataset_id, steps=steps)
 
 
 # ── Gage R&R (measurement systems analysis) ─────────────────────────────────
@@ -799,10 +810,10 @@ def _unsafe(term, safe):
     return term
 
 
-def _anova_table(anova, title="ANOVA"):
+def _anova_table(anova, title="ANOVA", safe=None):
     rows = []
     for term, row in anova.iterrows():
-        rows.append([str(term), f"{row['sum_sq']:.4f}", f"{row['df']:.0f}",
+        rows.append([_unsafe(str(term), safe) if safe else str(term), f"{row['sum_sq']:.4f}", f"{row['df']:.0f}",
                      f"{row['F']:.4f}" if np.isfinite(row.get("F", np.nan)) else "—",
                      format_p_value(row["PR(>F)"]) if np.isfinite(row.get("PR(>F)", np.nan)) else "—"])
     return table(title, [
@@ -851,7 +862,7 @@ def quality_factorial(df, dataset_id, response, factors, order="two_way",
         ], rows, footnote="Effect = 2 × coefficient for coded (−1 / +1) factors."),
         figure("Effects", effects_figure(list(clean.keys()),
                                          list(clean.values()), title="Effect sizes")),
-        _anova_table(anova, "Factorial ANOVA"),
+        _anova_table(anova, "Factorial ANOVA", safe),
     ]
     r2 = float(model.rsquared)
     adj = float(model.rsquared_adj)
@@ -893,7 +904,7 @@ def quality_rsm(df, dataset_id, response, factors, alpha=0.05, **_):
     coef = model.params
     rows = [[_unsafe(t, safe), num(coef[t], ".4f")] for t in coef.index]
     blocks = [
-        _anova_table(anova, "Response surface ANOVA"),
+        _anova_table(anova, "Response surface ANOVA", safe),
         table("Model coefficients", [
             {"name": "Term", "type": "str"}, {"name": "Estimate", "type": "str"},
         ], rows),
@@ -907,7 +918,10 @@ def quality_rsm(df, dataset_id, response, factors, alpha=0.05, **_):
     for i in range(k):
         for j in range(k):
             if i != j:
-                B[i, j] = coef.get(f"{safe[factors[i]]}:{safe[factors[j]]}", 0.0) / 2
+                # The model stores each interaction once (f0:f1), so look up both orders;
+                # B must be symmetric.
+                a_, b_ = safe[factors[min(i, j)]], safe[factors[max(i, j)]]
+                B[i, j] = coef.get(f"{a_}:{b_}", coef.get(f"{b_}:{a_}", 0.0)) / 2
     try:
         x_star = np.linalg.solve(2 * B, -b)
         pred = float(model.predict(pd.DataFrame(
@@ -975,12 +989,14 @@ def quality_hotelling_t2_chart(df, dataset_id, variables, baseline=None,
     Sinv = np.linalg.pinv(S)
     d = X - mu
     t2 = np.einsum("ij,jk,ik->i", d, Sinv, d)
-    if b > p:
-        ucl = (p * (b - 1) * (b + 1) / (b * (b - p))) * sps.f.ppf(1 - alpha, p, b - p)
-    else:
-        ucl = sps.chi2.ppf(1 - alpha, p)
+    # Phase I (points that helped estimate the mean and covariance): the beta limit
+    # of Tracy, Young & Mason (1992). Phase II (later points): the F limit.
+    ucl1 = (b - 1) ** 2 / b * sps.beta.ppf(1 - alpha, p / 2, (b - p - 1) / 2) if b > p + 1 else np.nan
+    ucl2 = (p * (b - 1) * (b + 1) / (b * (b - p))) * sps.f.ppf(1 - alpha, p, b - p) if b > p else np.nan
+    limit = np.where(np.arange(n) < b, ucl1, ucl2)
+    ucl = float(ucl1 if b == n else ucl2)
     center = float(t2[:b].mean())
-    flagged = [i + 1 for i in range(n) if t2[i] > ucl]
+    flagged = [i + 1 for i in range(n) if t2[i] > limit[i]]
     viol = [{"rule": 1, "label": "T² above the control limit",
              "indices": flagged}] if flagged else []
 
@@ -991,9 +1007,11 @@ def quality_hotelling_t2_chart(df, dataset_id, variables, baseline=None,
             ["Variables", str(p)],
             ["Observations", str(n)],
             ["Baseline (m)", str(b)],
-            ["UCL", num(ucl, ".4f")],
+            ["UCL, baseline points (Phase I, beta)", num(ucl1, ".4f")],
+            ["UCL, later points (Phase II, F)", num(ucl2, ".4f") if b < n else "— (no later points)"],
             ["Out of control", str(len(flagged))],
-        ], footnote="Multivariate T² using the baseline mean vector and covariance."),
+        ], footnote="T² from the baseline mean vector and covariance. Points in the baseline are judged "
+                    "against the beta limit (Tracy, Young & Mason 1992); later points against the F limit."),
         figure("T² chart", control_chart_figure(
             t2, center, float(ucl), 0.0, title="Hotelling T² control chart",
             ylabel="T²", violations=viol, series_name="T²")),
@@ -1008,8 +1026,9 @@ def quality_hotelling_t2_chart(df, dataset_id, variables, baseline=None,
              subresult=f"from the first m = {b} observations (p = {p})."),
         step(2, "Hotelling T² statistic",
              r"T^2_i = (\mathbf{x}_i-\bar{\mathbf{x}})' \mathbf{S}^{-1} (\mathbf{x}_i-\bar{\mathbf{x}})"),
-        step(3, "Upper control limit",
-             rf"UCL = \frac{{p(m-1)(m+1)}}{{m(m-p)}} F_{{p,\,m-p,\,1-\alpha}} = {ucl:.4f}"),
+        step(3, "Upper control limits",
+             rf"UCL_{{I}} = \frac{{(m-1)^2}}{{m}} B_{{1-\alpha}}\!\left(\tfrac{{p}}{{2}}, \tfrac{{m-p-1}}{{2}}\right) = {ucl1:.4f},"
+             rf"\quad UCL_{{II}} = \frac{{p(m-1)(m+1)}}{{m(m-p)}} F_{{p,\,m-p,\,1-\alpha}} = {ucl2:.4f}"),
     ]
     return result("quality_hotelling_t2_chart", "Hotelling T² Control Chart",
                   blocks, dataset_id=dataset_id, steps=steps)

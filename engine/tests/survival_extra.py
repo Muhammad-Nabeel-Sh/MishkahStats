@@ -127,8 +127,10 @@ def weighted_logrank(df, dataset_id, time_col, event_col, group,
             [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
             [
                 ["Weight", _WEIGHT_LABELS.get(weights, weights)],
-                ["Statistic (Z)", num(Z, ".4f")],
-                ["χ²", f"{chi2:.4f}" if np.isfinite(chi2) else "—"],
+                [f"Weighted O − E for {g1} (U)", num(Z, ".4f")],
+                ["Variance of U (V)", num(V, ".4f")],
+                ["Z = U / √V", num(Z / np.sqrt(V), ".4f") if V > 0 else "—"],
+                ["χ² = Z²", f"{chi2:.4f}" if np.isfinite(chi2) else "—"],
                 ["p-value", format_p_value(pval) if np.isfinite(pval) else "—"],
             ],
             footnote="Different weights emphasise early (Gehan/FH ρ>0) or late (FH γ>0) differences.",
@@ -148,7 +150,7 @@ def weighted_logrank(df, dataset_id, time_col, event_col, group,
         step(2, "Variance of the weighted statistic",
              r"V = \sum_j w_j^2 \frac{n_{1j}(n_j-n_{1j})}{n_j^2}\cdot"
              r"\frac{d_j(n_j-d_j)}{n_j-1} = " + f"{V:.4f}"),
-        step(3, "Test statistic", r"\chi^2 = Z^2/V = " + (f"{chi2:.4f}" if np.isfinite(chi2) else "—")),
+        step(3, "Test statistic", r"\chi^2 = U^2/V = " + (f"{chi2:.4f}" if np.isfinite(chi2) else "—")),
     ]
     return result("weighted_logrank", f"Weighted Log-Rank — {time_col} by {group}",
                   blocks, dataset_id, steps=steps)
@@ -196,20 +198,19 @@ def nelson_aalen(df, dataset_id, time_col, event_col, group=None,
                 cum += inc
                 xs.append(float(tj))
                 ys.append(cum)
-                rows.append([float(tj), n, d, round(inc, 4), round(cum, 4)])
+                rows.append([lbl, float(tj), n, d, round(inc, 4), round(cum, 4)])
         fig.add_trace(go.Scatter(x=xs, y=ys, mode="lines", line_shape="hv", name=lbl))
-        if item is None:
-            tables.append(rows[:20])
+        tables.extend(rows[:20])
 
     blocks = [
         table(
             "Nelson–Aalen cumulative hazard (events)",
-            [{"name": "Time", "type": "float", "format": ".2f"},
+            [{"name": "Group", "type": "str"}, {"name": "Time", "type": "float", "format": ".2f"},
              {"name": "At risk", "type": "int"}, {"name": "Events", "type": "int"},
              {"name": "d/n", "type": "float", "format": ".4f"},
              {"name": "Cumulative H", "type": "float", "format": ".4f"}],
-            tables[0] if tables else [],
-            footnote="Ĥ(t) = Σ d_j / n_j — the non-parametric cumulative hazard.",
+            tables,
+            footnote="Ĥ(t) = Σ d_j / n_j — the non-parametric cumulative hazard (first 20 event times per group).",
         ),
         figure("Cumulative hazard", fig),
     ]

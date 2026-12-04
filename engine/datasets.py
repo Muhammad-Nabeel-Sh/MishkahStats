@@ -80,7 +80,7 @@ _NUMERIC_DUCK_TYPES = {
 # Internal bookkeeping tables that must never appear as user datasets.
 _META_TABLES = {
     "dataset_vars", "dataset_ops", "dataset_versions", "dataset_state", "run_history",
-    "pipelines", "schedules", "output_log",
+    "pipelines", "schedules", "output_log", "project_meta", "audit_log", "typed_tables",
 }
 
 # Functions DuckDB catalogs as 'aggregate' but that only make sense over a
@@ -271,6 +271,10 @@ class DatasetManager:
             )
             """
         )
+        # Project-wide settings: notes, the autosave file.
+        self.conn.execute(
+            "CREATE TABLE IF NOT EXISTS project_meta (key VARCHAR PRIMARY KEY, value VARCHAR)"
+        )
         self.conn.execute(
             """
             CREATE TABLE IF NOT EXISTS dataset_state (
@@ -359,6 +363,22 @@ class DatasetManager:
                 test_id VARCHAR,
                 params_json VARCHAR,
                 result_json VARCHAR
+            )
+            """
+        )
+        # Prism-style typed data tables: the complete editable table definition
+        # (layout, cells, replicate settings, chosen analyses, view options) is
+        # kept as JSON so the workspace survives restarts and travels in
+        # .sdproj files. The long-format analysis dataset is referenced by id.
+        self.conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS typed_tables (
+                id VARCHAR PRIMARY KEY,
+                name VARCHAR,
+                table_json VARCHAR,
+                dataset_id VARCHAR,
+                position BIGINT,
+                updated_ts TIMESTAMP DEFAULT current_timestamp
             )
             """
         )
@@ -630,10 +650,13 @@ class DatasetManager:
         return self.conn.execute(f'DESCRIBE "{dataset_id}"').fetchall()
 
     def _next_free_name(self, base: str) -> str:
-        existing = set(self._table_names())
+        # DuckDB identifiers are case-insensitive: "My_table" and "my_table"
+        # are the same table. Compare casefolded names so a differently-cased
+        # request gets a numbered id instead of a CREATE TABLE collision.
+        existing = {n.casefold() for n in self._table_names()}
         name = base
         i = 2
-        while name in existing:
+        while name.casefold() in existing:
             name = f"{base}_{i}"
             i += 1
         return name
@@ -750,6 +773,9 @@ class DatasetManager:
             "INSERT INTO dataset_ops (dataset_id, op, syntax) VALUES (?, ?, ?)",
             [dataset_id, op, syntax],
         )
+        import audit_trail
+
+        audit_trail.append(self.conn, f"data:{op}", syntax, dataset_id)
 
     def _rebuild(self, dataset_id: str, select_sql: str, params: list | None = None):
         """Atomically replace a table with the result of a SELECT.
@@ -793,6 +819,7 @@ class DatasetManager:
                     "n": n,
                     "n_vars": n_vars,
                     "source": "builtin" if name in self.builtin_names else "imported",
+                    "default": bool((self._registry.get(name) or {}).get("default")),
                     **self._provenance(name),
                 }
             )
@@ -978,28 +1005,72 @@ class DatasetManager:
             measure = var.get("measure")
             if measure is not None and measure not in ("nominal", "ordinal", "scale"):
                 raise ValueError(f"Bad measure level: {measure}")
+            assignments = ["label = COALESCE(?, label)", "measure = COALESCE(?, measure)"]
+            params: list = [label, measure]
+            value_labels = var.get("value_labels", None)
+            if "value_labels" in var:
+                if value_labels is not None and not isinstance(value_labels, dict):
+                    raise ValueError("value_labels must be an object of code -> label")
+                assignments.append("value_labels = ?")
+                params.append(json.dumps(value_labels) if value_labels else None)
+            params.extend([dataset_id, name])
             self.conn.execute(
-                "UPDATE dataset_vars SET label = COALESCE(?, label), "
-                "measure = COALESCE(?, measure) WHERE dataset_id = ? AND name = ?",
-                [label, measure, dataset_id, name],
+                "UPDATE dataset_vars SET " + ", ".join(assignments) +
+                " WHERE dataset_id = ? AND name = ?",
+                params,
             )
             if label:
                 self._log_op(dataset_id, "variable_label",
                              f'VARIABLE LABELS {name} "{label}".')
+            if value_labels:
+                pairs = ", ".join(f'{k} "{v}"' for k, v in value_labels.items())
+                self._log_op(dataset_id, "value_labels",
+                             f"VALUE LABELS {name} {pairs}.")
+        missing_updates = {
+            var.get("name"): var.get("user_missing")
+            for var in variables if "user_missing" in var
+        }
+        if missing_updates:
+            spec = self.user_missing(dataset_id)
+            for name, ranges in missing_updates.items():
+                if ranges:
+                    clean = []
+                    for r in ranges:
+                        lo = r.get("lo")
+                        hi = r.get("hi", lo)
+                        if lo is None:
+                            continue
+                        clean.append({"lo": lo, "hi": hi})
+                    if clean:
+                        spec[name] = clean
+                    else:
+                        spec.pop(name, None)
+                else:
+                    spec.pop(name, None)
+            self._store_user_missing(dataset_id, spec)
+        self._bump_version(dataset_id)
         return self.meta(dataset_id)
 
     # ------------------------------------------------------------------
     # imports
     # ------------------------------------------------------------------
 
-    def import_file(self, raw: bytes, filename: str) -> dict:
+    def import_file(self, raw: bytes, filename: str, options: dict | None = None) -> dict:
+        """Import a data file. ``options`` (data_io.py): an Excel/ODS ``sheet`` and
+        ``range``, or a text file's ``delimiter``, ``decimal``, ``thousands``,
+        ``encoding``, ``missing`` and ``header``."""
+        import data_io
+
+        options = options or {}
         stem = sanitize_table_name(Path(filename).stem)
         ext = Path(filename).suffix.lower()
+        if ext and ext not in data_io.READABLE and ext != ".xls":
+            raise ValueError(f"cannot read {ext} files; readable: {', '.join(data_io.READABLE)}")
         with tempfile.NamedTemporaryFile(suffix=ext or ".csv", delete=False) as tmp:
             tmp.write(raw)
             tmp_path = tmp.name
         try:
-            if ext == ".sav":
+            if ext in (".sav", ".zsav"):
                 # Read the raw codes so the declared user-missing values can be
                 # recorded, then blank them exactly as SPSS does in analyses.
                 df, sav_meta = pyreadstat.read_sav(tmp_path, user_missing=True)
@@ -1019,16 +1090,22 @@ class DatasetManager:
                 self._sync_var_metadata(name, extra)
                 if user_missing:
                     self._store_user_missing(name, user_missing)
-            elif ext in (".xlsx", ".xlsm"):
-                df = pd.read_excel(tmp_path)
-                name = self._register_df(df, stem)
-                self._sync_var_metadata(name)
-            else:
+            elif ext in (".csv", ".tsv", ".txt", "") and not data_io.has_text_options(options) and ext != ".tsv":
                 name = self._next_free_name(stem)
                 self.conn.execute(
                     f'CREATE TABLE "{name}" AS SELECT * FROM read_csv_auto(?)', [tmp_path]
                 )
                 self._sync_var_metadata(name)
+            elif ext == ".xls":
+                raise ValueError("old .xls workbooks cannot be read; save the file as .xlsx")
+            else:
+                df, extra, user_missing = data_io.read(tmp_path, ext, options)
+                if df.empty and not len(df.columns):
+                    raise ValueError("the file has no data")
+                name = self._register_df(df, stem)
+                self._sync_var_metadata(name, extra or None)
+                if user_missing:
+                    self._store_user_missing(name, user_missing)
         finally:
             os.unlink(tmp_path)
         self._log_op(name, "import", f"GET FILE = '{filename}'.")
@@ -1041,6 +1118,10 @@ class DatasetManager:
 
     def _column_set(self, dataset_id: str) -> set[str]:
         return {row[0] for row in self._describe(dataset_id)}
+
+    def _columns(self, dataset_id: str) -> list[str]:
+        """The columns in table order (a rebuild must keep it; a set would shuffle it)."""
+        return [row[0] for row in self._describe(dataset_id)]
 
     def _col_type(self, dataset_id: str, column: str) -> str:
         for name, dtype, *_ in self._describe(dataset_id):
@@ -1071,7 +1152,7 @@ class DatasetManager:
             elif kind == "drop_columns":
                 cols = op.get("columns") or []
                 drop = {c for c in cols if c in self._column_set(dataset_id)}
-                keep = [c for c in self._column_set(dataset_id) if c not in drop]
+                keep = [c for c in self._columns(dataset_id) if c not in drop]
                 if not keep:
                     raise ValueError("Cannot drop all columns")
                 keep_sql = ", ".join(f'"{c}"' for c in keep)
@@ -1168,7 +1249,7 @@ class DatasetManager:
                     raise ValueError("recode requires non-empty 'mapping'")
                 case_sql = " ".join(cases)
                 if into_new:
-                    cols_sql = ", ".join(f'"{c}"' for c in self._column_set(dataset_id))
+                    cols_sql = ", ".join(f'"{c}"' for c in self._columns(dataset_id))
                     self._rebuild(
                         dataset_id,
                         f'SELECT {cols_sql}, CASE {case_sql} '
@@ -1202,7 +1283,7 @@ class DatasetManager:
                     raise ValueError("compute requires 'column' and 'expr'")
                 if column in self._column_set(dataset_id):
                     raise ValueError(f"Column already exists: {column} (drop it first)")
-                cols_sql = ", ".join(f'"{c}"' for c in self._column_set(dataset_id))
+                cols_sql = ", ".join(f'"{c}"' for c in self._columns(dataset_id))
                 select_sql = f"SELECT {cols_sql}, ({expr}) AS \"{column}\" FROM {{src}}"
                 self._check_user_sql(dataset_id, select_sql)
                 self._rebuild(dataset_id, select_sql)
@@ -1298,9 +1379,13 @@ class DatasetManager:
                     clauses.append(f'"{col}" {direction.upper()}')
                 if not clauses:
                     raise ValueError("sort requires non-empty 'columns'")
+                # Stable sort: ties keep their current row order. Without the
+                # row-number tie-breaker DuckDB may return tied rows in any order.
                 self._rebuild(
                     dataset_id,
-                    f'SELECT * FROM {{src}} ORDER BY {", ".join(clauses)}',
+                    f'SELECT * EXCLUDE (__rn) FROM '
+                    f'(SELECT *, ROW_NUMBER() OVER () AS __rn FROM {{src}}) sub '
+                    f'ORDER BY {", ".join(clauses)}, __rn',
                 )
                 self._log_op(dataset_id, "sort", f"SORT CASES BY {', '.join(clauses)}.")
             elif kind == "rename":
@@ -1335,17 +1420,20 @@ class DatasetManager:
                 to = (op.get("to") or "").upper()
                 if column not in self._column_set(dataset_id):
                     raise ValueError(f"Unknown column: {column}")
-                if to not in ("DOUBLE", "VARCHAR", "DATE", "BIGINT", "BOOLEAN"):
+                if to not in ("DOUBLE", "VARCHAR", "DATE", "TIMESTAMP", "BIGINT", "BOOLEAN"):
                     raise ValueError(f"Bad target type: {to}")
+                fmt = (op.get("format") or "").strip()
+                if fmt and to not in ("DATE", "TIMESTAMP"):
+                    raise ValueError("a format applies to dates and times")
+                # Text written in a stated format (15/01/2024 with %d/%m/%Y); the
+                # format is a bound parameter, never part of the SQL text.
+                conv = (f'CAST(TRY_STRPTIME(CAST("{column}" AS VARCHAR), ?) AS {to})' if fmt
+                        else f'TRY_CAST("{column}" AS {to})')
+                bind = [fmt] if fmt else []
                 n_failed = self.conn.execute(
-                    f'SELECT COUNT(*) FROM "{dataset_id}" '
-                    f'WHERE "{column}" IS NOT NULL AND TRY_CAST("{column}" AS {to}) IS NULL'
+                    f'SELECT COUNT(*) FROM "{dataset_id}" WHERE "{column}" IS NOT NULL AND {conv} IS NULL', bind
                 ).fetchone()[0]
-                self._rebuild(
-                    dataset_id,
-                    f'SELECT * REPLACE (TRY_CAST("{column}" AS {to}) AS "{column}") '
-                    f"FROM {{src}}",
-                )
+                self._rebuild(dataset_id, f'SELECT * REPLACE ({conv} AS "{column}") FROM {{src}}', bind)
                 self._sync_var_metadata(dataset_id)
                 self._log_op(
                     dataset_id, "alter_type",
@@ -1380,7 +1468,7 @@ class DatasetManager:
                     params.append(lab[-1])
                     self._rebuild(
                         dataset_id,
-                        f'SELECT *, CASE {case_sql} END AS "{new_column}" FROM {{src}}',
+                        f'SELECT *, CASE WHEN "{column}" IS NULL THEN NULL {case_sql} END AS "{new_column}" FROM {{src}}',
                         params,
                     )
                 elif strategy in ("equal_width", "equal_count"):
@@ -1407,17 +1495,19 @@ class DatasetManager:
                         params.append(lab[-1])
                         self._rebuild(
                             dataset_id,
-                            f'SELECT *, CASE {case_sql} END AS "{new_column}" FROM {{src}}',
+                            f'SELECT *, CASE WHEN "{column}" IS NULL THEN NULL {case_sql} END AS "{new_column}" FROM {{src}}',
                             params,
                         )
                     else:  # equal_count
-                        bucket = f'NTILE({n_bins}) OVER (ORDER BY "{column}")'
+                        # Missing values form their own partition and are blanked below,
+                        # so the n groups are counted over the observed values only.
+                        bucket = (f'CASE WHEN "{column}" IS NULL THEN NULL ELSE NTILE({n_bins}) OVER '
+                                  f'(PARTITION BY "{column}" IS NULL ORDER BY "{column}") END')
                         cases = []
                         for i, l in enumerate(lab, start=1):
                             cases.append(f"WHEN {i} THEN ?")
                             params.append(l)
-                        case_sql = " ".join(cases) + " ELSE ?"
-                        params.append(lab[-1])
+                        case_sql = " ".join(cases) + " ELSE NULL"
                         self._rebuild(
                             dataset_id,
                             f'SELECT *, CASE {bucket} {case_sql} END AS "{new_column}" FROM {{src}}',
@@ -1533,16 +1623,26 @@ class DatasetManager:
                 ties = op.get("ties") or "mean"
                 direction = op.get("direction") or "asc"
                 order = "ASC" if direction == "asc" else "DESC"
+                nn = f'"{column}" IS NULL'
                 if ties == "mean":
+                    # Mean of the positions a tied group occupies; missing values last, unranked.
                     sql = (
-                        f'SELECT * EXCLUDE (__rn), AVG(__rn) OVER (PARTITION BY "{column}") '
+                        f'SELECT * EXCLUDE (__rn), CASE WHEN {nn} THEN NULL ELSE '
+                        f'AVG(__rn) OVER (PARTITION BY "{column}") END '
                         f'AS "{new_column}" FROM (SELECT *, ROW_NUMBER() OVER '
-                        f'(ORDER BY "{column}" {order}) AS __rn FROM {{src}}) sub'
+                        f'(ORDER BY "{column}" {order} NULLS LAST) AS __rn FROM {{src}}) sub'
                     )
-                elif ties in ("low", "high"):
-                    rnk_order = order if ties == "low" else ("DESC" if order == "ASC" else "ASC")
+                elif ties == "low":
                     sql = (
-                        f'SELECT *, RANK() OVER (ORDER BY "{column}" {rnk_order}) '
+                        f'SELECT *, CASE WHEN {nn} THEN NULL ELSE '
+                        f'RANK() OVER (ORDER BY "{column}" {order} NULLS LAST) END '
+                        f'AS "{new_column}" FROM {{src}}'
+                    )
+                elif ties == "high":
+                    # Highest position of the tied group = values ranked at or before it.
+                    sql = (
+                        f'SELECT *, CASE WHEN {nn} THEN NULL ELSE '
+                        f'COUNT("{column}") OVER (ORDER BY "{column}" {order} NULLS LAST) END '
                         f'AS "{new_column}" FROM {{src}}'
                     )
                 else:
@@ -1581,9 +1681,9 @@ class DatasetManager:
                         tgt = f"{prefix}_{base}_{i}"
                         i += 1
                     seen.add(tgt)
-                    exprs.append(f'CASE WHEN "{column}" = ? THEN 1 ELSE 0 END AS "{tgt}"')
+                    exprs.append(f'CASE WHEN "{column}" IS NULL THEN NULL WHEN "{column}" = ? THEN 1 ELSE 0 END AS "{tgt}"')
                     params.append(v)
-                cols_sql = ", ".join(f'"{c}"' for c in self._column_set(dataset_id))
+                cols_sql = ", ".join(f'"{c}"' for c in self._columns(dataset_id))
                 self._rebuild(
                     dataset_id,
                     f'SELECT {cols_sql}, {", ".join(exprs)} FROM {{src}}',
@@ -1606,7 +1706,7 @@ class DatasetManager:
                     exprs.append(f'CASE WHEN "{c}" IS NULL THEN 1 ELSE 0 END AS "{tgt}"')
                 if not exprs:
                     raise ValueError("missing_indicator requires 'columns'")
-                cols_sql = ", ".join(f'"{c}"' for c in self._column_set(dataset_id))
+                cols_sql = ", ".join(f'"{c}"' for c in self._columns(dataset_id))
                 self._rebuild(
                     dataset_id,
                     f'SELECT {cols_sql}, {", ".join(exprs)} FROM {{src}}',
@@ -1981,6 +2081,24 @@ class DatasetManager:
             join_sql += (
                 f' FROM "{left}" l JOIN "{right}" r ON l."{left_on}" = r."{right_on}"'
             )
+            # Key diagnostics, before the join: duplicate keys on each side decide the
+            # relationship, and unmatched keys are rows the inner join drops.
+            def dup(table, col):
+                return int(self.conn.execute(
+                    f'SELECT COALESCE(SUM(n - 1), 0) FROM (SELECT COUNT(*) AS n FROM "{table}" '
+                    f'WHERE "{col}" IS NOT NULL GROUP BY "{col}" HAVING COUNT(*) > 1)').fetchone()[0])
+
+            def unmatched(a, ca, b, cb):
+                return int(self.conn.execute(
+                    f'SELECT COUNT(*) FROM "{a}" x WHERE NOT EXISTS '
+                    f'(SELECT 1 FROM "{b}" y WHERE y."{cb}" = x."{ca}")').fetchone()[0])
+
+            dl, dr = dup(left, left_on), dup(right, right_on)
+            kind = {(False, False): "one-to-one", (True, False): "many-to-one",
+                    (False, True): "one-to-many", (True, True): "many-to-many"}[(dl > 0, dr > 0)]
+            diagnostics = {"relationship": kind, "duplicate_left": dl, "duplicate_right": dr,
+                           "unmatched_left": unmatched(left, left_on, right, right_on),
+                           "unmatched_right": unmatched(right, right_on, left, left_on)}
             self.conn.execute(f'CREATE TABLE "{result}" AS {join_sql}')
 
         self._sync_var_metadata(result)
@@ -1989,7 +2107,10 @@ class DatasetManager:
             f"MERGE {left} WITH {right} (MODE={how.upper()}) INTO {result}.",
         )
         self._snapshot_original(result)
-        return self.meta(result)
+        out = self.meta(result)
+        if how == "join":
+            out["merge_diagnostics"] = diagnostics
+        return out
 
     def version(self, dataset_id: str) -> int:
         """Monotonic version of dataset content (bumped by every mutation)."""
@@ -2052,6 +2173,11 @@ class DatasetManager:
              source, status, duration_ms, seed, engine,
              json.dumps(provenance, default=str) if provenance else None],
         )
+        # The audit trail keeps every run (run_history below is trimmed).
+        import audit_trail
+
+        audit_trail.append(self.conn, f"run:{kind}", ref, dataset_id,
+                           {"run_id": rid, "title": title, "params": params or {}, "status": status, "engine": engine})
         # Keep the log bounded.
         try:
             self.conn.execute(
@@ -2303,6 +2429,108 @@ class DatasetManager:
     # dataset state (split file / weight, consumed by report tests)
     # ------------------------------------------------------------------
 
+    def get_project_meta(self, key: str) -> str:
+        with self._conn_lock:
+            row = self.conn.execute("SELECT value FROM project_meta WHERE key = ?", [key]).fetchone()
+        return row[0] if row else ""
+
+    def set_project_meta(self, key: str, value: str) -> None:
+        with self._conn_lock:
+            self.conn.execute(
+                "INSERT INTO project_meta (key, value) VALUES (?, ?) "
+                "ON CONFLICT (key) DO UPDATE SET value = excluded.value", [key, value or ""])
+
+    # ------------------------------------------------------------------
+    # typed data tables (Prism-style workspace; part of the project file)
+    # ------------------------------------------------------------------
+
+    def _typed_table_row(self, row) -> dict:
+        table_id, name, table_json, dataset_id, position, updated_ts = row
+        try:
+            table = json.loads(table_json) if table_json else {}
+        except json.JSONDecodeError:
+            table = {}
+        return {
+            "id": table_id,
+            "name": name,
+            "dataset_id": dataset_id,
+            "table": table,
+            "position": position,
+            "updated_at": updated_ts.isoformat() if hasattr(updated_ts, "isoformat") else updated_ts,
+        }
+
+    def list_typed_tables(self) -> list[dict]:
+        with self._conn_lock:
+            rows = self.conn.execute(
+                "SELECT id, name, table_json, dataset_id, position, updated_ts "
+                "FROM typed_tables ORDER BY position NULLS LAST, updated_ts, name"
+            ).fetchall()
+        return [self._typed_table_row(r) for r in rows]
+
+    def get_typed_table(self, table_id: str) -> dict:
+        with self._conn_lock:
+            row = self.conn.execute(
+                "SELECT id, name, table_json, dataset_id, position, updated_ts "
+                "FROM typed_tables WHERE id = ?", [table_id]
+            ).fetchone()
+        if not row:
+            raise KeyError(f"Unknown data table: {table_id}")
+        return self._typed_table_row(row)
+
+    def upsert_typed_table(self, payload: dict) -> dict:
+        """Create or update a table definition without touching its dataset."""
+        table_id = str(payload.get("id") or "").strip()
+        if not table_id:
+            table_id = f"tt_{uuid.uuid4().hex[:12]}"
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", table_id):
+            raise ValueError("table id may contain letters, digits, _ and - only")
+        table = payload.get("table")
+        if not isinstance(table, dict):
+            raise ValueError("table must be a JSON object")
+        name = str(payload.get("name") or table.get("name") or "Table").strip()[:200] or "Table"
+        has_dataset_id = "dataset_id" in payload
+        dataset_id = payload.get("dataset_id") or table.get("datasetId")
+        if dataset_id is not None:
+            dataset_id = str(dataset_id)
+            if dataset_id and (not TABLE_RE.match(dataset_id) or dataset_id not in self._table_names()):
+                # Keep the definition; a deleted dataset is recreated on the next
+                # save. Do not block renames or project imports on it.
+                dataset_id = None
+        table_json = json.dumps(table, default=str)
+        with self._conn_lock:
+            existing = self.conn.execute(
+                "SELECT position, dataset_id FROM typed_tables WHERE id = ?", [table_id]
+            ).fetchone()
+            if existing:
+                # Metadata-only updates must not clear the working dataset known
+                # to the engine; only an explicit dataset_id (or project import)
+                # can change it.
+                if not has_dataset_id:
+                    dataset_id = existing[1]
+                self.conn.execute(
+                    "UPDATE typed_tables SET name = ?, table_json = ?, dataset_id = ?, "
+                    "updated_ts = current_timestamp WHERE id = ?",
+                    [name, table_json, dataset_id, table_id],
+                )
+            else:
+                pos = self.conn.execute(
+                    "SELECT COALESCE(MAX(position), 0) + 1 FROM typed_tables"
+                ).fetchone()[0]
+                self.conn.execute(
+                    "INSERT INTO typed_tables (id, name, table_json, dataset_id, position) "
+                    "VALUES (?, ?, ?, ?, ?)",
+                    [table_id, name, table_json, dataset_id, pos],
+                )
+        return self.get_typed_table(table_id)
+
+    def delete_typed_table(self, table_id: str) -> None:
+        with self._conn_lock:
+            self.conn.execute("DELETE FROM typed_tables WHERE id = ?", [table_id])
+
+    def clear_typed_tables(self) -> None:
+        with self._conn_lock:
+            self.conn.execute("DELETE FROM typed_tables")
+
     def set_state(self, dataset_id: str, key: str, value: str) -> dict:
         self._validate_id(dataset_id)
         self.conn.execute(
@@ -2343,6 +2571,36 @@ class DatasetManager:
         ).fetchone()
         return row[0] if row else ""
 
+    def get_analysis_df(
+        self, dataset_id: str, columns: list[str] | None = None,
+        max_rows: int = MAX_IN_MEMORY_ROWS,
+    ):
+        """Data for analyses, with declared user-missing codes masked.
+
+        The stored values are left untouched (as SPSS does); only the analysis
+        view treats the declared codes as missing. Exports and the data grid keep
+        the raw values.
+        """
+        df = self.get_df(dataset_id, columns=columns, max_rows=max_rows)
+        for col, ranges in self.user_missing(dataset_id).items():
+            if col not in df.columns:
+                continue
+            series = df[col]
+            mask = None
+            for r in ranges:
+                lo, hi = r.get("lo"), r.get("hi", r.get("lo"))
+                if lo is None:
+                    continue
+                if isinstance(lo, str) or isinstance(hi, str):
+                    piece = series.isin({lo, hi})
+                else:
+                    num = pd.to_numeric(series, errors="coerce")
+                    piece = (num >= lo) & (num <= hi)
+                mask = piece if mask is None else (mask | piece)
+            if mask is not None:
+                df.loc[mask, col] = np.nan if pd.api.types.is_numeric_dtype(series) else None
+        return df
+
     # ------------------------------------------------------------------
     # data access
     # ------------------------------------------------------------------
@@ -2372,6 +2630,43 @@ class DatasetManager:
                 "server-side aggregation lands in Phase 1."
             )
         return df
+
+    def case_mask(self, dataset_id: str, expr: str) -> list[bool]:
+        """Select Cases: whether each row (in table order) satisfies a guarded SQL condition.
+
+        A missing (NULL) result counts as not selected, as in SPSS.
+        """
+        expr = (expr or "").strip()
+        if not expr:
+            raise ValueError("give a condition, e.g. age >= 18")
+        select_sql = f"SELECT COALESCE(CAST(({expr}) AS BOOLEAN), FALSE) AS keep FROM {{src}}"
+        with self._conn_lock:
+            self._validate_id(dataset_id)
+            try:
+                self._check_user_sql(dataset_id, select_sql)
+                rows = self.conn.execute(select_sql.replace("{src}", f'"{dataset_id}"')).fetchall()
+            except ValueError:
+                raise
+            except Exception as exc:  # DuckDB parse / binder errors
+                raise ValueError(f"could not use the condition '{expr}': {exc}") from exc
+        return [bool(r[0]) for r in rows]
+
+    def get_df_sample(self, dataset_id: str, max_rows: int) -> "tuple[object, int]":
+        """Up to ``max_rows`` rows for a fast chart preview, plus the true row
+        count. Larger datasets are reduced to a repeatable random sample (not
+        the first rows, which would bias any sorted dataset)."""
+        max_rows = max(1, int(max_rows))
+        with self._conn_lock:
+            self._validate_id(dataset_id)
+            total = self.conn.execute(f'SELECT COUNT(*) FROM "{dataset_id}"').fetchone()[0]
+            if total <= max_rows:
+                df = self.conn.execute(f'SELECT * FROM "{dataset_id}"').fetchdf()
+            else:
+                df = self.conn.execute(
+                    f'SELECT * FROM "{dataset_id}" '
+                    f"USING SAMPLE reservoir({max_rows} ROWS) REPEATABLE (42)"
+                ).fetchdf()
+        return df, int(total)
 
     def window(self, dataset_id: str, limit: int = 100_000, offset: int = 0) -> dict:
         """Row window for the spreadsheet view (JSON; Arrow later if needed)."""
@@ -2495,10 +2790,10 @@ class DatasetManager:
             base = sanitize_table_name(str(col) if col not in (None, "") else "col")
             name = base
             i = 2
-            while name in seen:
+            while name.casefold() in seen:
                 name = f"{base}_{i}"
                 i += 1
-            seen.add(name)
+            seen.add(name.casefold())
             final_cols.append(name)
 
         old_vars = {v["name"]: v for v in self.meta(dataset_id)["variables"]}
@@ -2670,6 +2965,17 @@ class DatasetManager:
         for stale in [k for k in self._summary_cache if k[0] == dataset_id and k != key]:
             self._summary_cache.pop(stale, None)
         return out
+
+    def export_dataset(self, dataset_id: str, fmt: str) -> tuple[bytes, list[str]]:
+        """The dataset as SPSS, Stata, Excel, Parquet or CSV, with its variable metadata."""
+        import data_io
+
+        df = self.get_df(dataset_id)
+        um = self.user_missing(dataset_id)
+        meta = {v["name"]: {"label": v.get("label"), "measure": v.get("measure"), "value_labels": v.get("value_labels"),
+                            "user_missing": um.get(v["name"])}
+                for v in self.meta(dataset_id).get("variables", [])}
+        return data_io.write(df, meta, fmt)
 
     def export_csv(self, dataset_id: str, columns: list[str] | None = None) -> str:
         """Whole-dataset CSV export (optionally a column subset)."""

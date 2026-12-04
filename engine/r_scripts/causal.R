@@ -24,7 +24,7 @@
   if (is.null(td)) return(list())
   lapply(seq_len(nrow(td)), function(i) list(
     term = as.character(td$term[i]), estimate = .safe(td$estimate[i]),
-    se = .safe(td$std.error[i]), p = .safe(td$p.value[i]),
+    se = .safe(td$std.error[i]), t = .safe(td$statistic[i]), p = .safe(td$p.value[i]),
     ci_low = .safe(td$conf.low[i]), ci_high = .safe(td$conf.high[i])
   ))
 }
@@ -131,14 +131,14 @@ causal_aipw <- function(params) {
   d <- data.frame(y = y, t = t, X, check.names = FALSE)
 
   gfit <- stats::glm(stats::as.formula(paste("t ~", paste(.bq(covs), collapse = " + "))),
-                     data = d, family = stats::binomial())
+                     data = d, family = stats::binomial(), control = .glm_control("binomial"))
   g <- stats::fitted(gfit)
   g <- pmin(pmax(g, trim), 1 - trim)
   fam <- if (identical(outcome_type, "binary")) stats::binomial() else stats::gaussian()
   m1 <- stats::glm(stats::as.formula(paste("y ~", paste(.bq(covs), collapse = " + "))),
-                   data = d, subset = t == 1, family = fam)
+                   data = d, subset = t == 1, family = fam, control = .glm_control("outcome"))
   m0 <- stats::glm(stats::as.formula(paste("y ~", paste(.bq(covs), collapse = " + "))),
-                   data = d, subset = t == 0, family = fam)
+                   data = d, subset = t == 0, family = fam, control = .glm_control("outcome"))
   m1p <- stats::predict(m1, newdata = d, type = "response")
   m0p <- stats::predict(m0, newdata = d, type = "response")
   psi <- (m1p - m0p) + t * (y - m1p) / g - (1 - t) * (y - m0p) / (1 - g)
@@ -221,12 +221,15 @@ causal_dag <- function(params) {
   outcome <- params$outcome %||% "Y"
   g <- dagitty::dagitty(dag)
   sets <- dagitty::adjustmentSets(g, exposure = exposure, outcome = outcome)
-  set_list <- lapply(sets, function(s) as.list(as.character(s)))
+  # unname(): a named list would arrive as an object keyed "1", "2", ...
+  set_list <- unname(lapply(sets, function(s) as.list(as.character(s))))
+  pp <- tryCatch(dagitty::paths(g, exposure, outcome), error = function(e) NULL)
   list(
     adjustment_sets = set_list,
     n_sets = length(set_list),
     exposure = exposure, outcome = outcome,
-    paths = tryCatch(as.list(as.character(dagitty::paths(g, exposure, outcome)$paths)), error = function(e) list())
+    paths = if (is.null(pp)) list() else as.list(as.character(pp$paths[pp$open])),
+    closed_paths = if (is.null(pp)) list() else as.list(as.character(pp$paths[!pp$open]))
   )
 }
 

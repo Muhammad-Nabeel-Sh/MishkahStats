@@ -1,0 +1,28 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "frontend-dev",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "frontend",
+        "run",
+        "dev"
+      ],
+      "port": 1420
+    },
+    {
+      "name": "engine-dev",
+      "runtimeExecutable": "engine/.venv/Scripts/python.exe",
+      "runtimeArgs": [
+        "engine/main.py",
+        "--port",
+        "8765",
+        "--data-dir",
+        ".devdata/engine"
+      ],
+      "port": 8765
+    }
+  ]
+}

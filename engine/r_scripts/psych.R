@@ -36,8 +36,10 @@ psych_efa <- function(params) {
   }
   list(
     loadings = loadings,
+    communality = as.numeric(fit$communality),
+    ss_loadings = tryCatch(as.numeric(fit$Vaccounted["SS loadings", ]), error = function(e) NULL),
     factors = as.list(colnames(L)),
-    variance = tryCatch(as.list(as.data.frame(fit$Vaccounted)$Proportion),
+    variance = tryCatch(as.list(as.numeric(fit$Vaccounted["Proportion Var", ])),
                         error = function(e) list()),
     kmo = if (!is.null(kmo)) .safe(kmo$MSA) else NA_real_,
     bartlett = if (!is.null(bart)) list(chisq = .safe(bart$chisq), df = .safe(bart$df),
@@ -59,7 +61,9 @@ psych_reliability <- function(params) {
   list(
     omega_total = if (!is.null(om)) .safe(om$omega.tot) else NA_real_,
     omega_hierarchical = if (!is.null(om)) .safe(om$omega_h) else NA_real_,
-    alpha = if (!is.null(om)) .safe(om$alpha) else if (!is.null(al)) .safe(al$total$raw_alpha) else NA_real_,
+    # Cronbach's alpha from the covariances (psych::alpha's raw_alpha); omega()'s alpha is
+    # computed from the correlations, i.e. the standardized alpha.
+    alpha = if (!is.null(al)) .safe(al$total$raw_alpha) else if (!is.null(om)) .safe(om$alpha) else NA_real_,
     std_alpha = if (!is.null(al)) .safe(al$total$std.alpha) else NA_real_,
     n = nrow(df), n_items = ncol(df)
   )

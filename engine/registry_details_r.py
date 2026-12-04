@@ -155,9 +155,9 @@ R_REGISTRY_DETAILS: dict[str, dict] = {
         "test_id": "r_linear_mixed",
         "objective": "Multilevel / Longitudinal",
         "dependent_var": "Continuous",
-        "independent_var": "Multiple Continuous",
+        "independent_var": "any",
         "groups": "any",
-        "relation": "Independent",
+        "relation": "any",
         "distribution": "Normal",
         "explanation": (
             "A linear mixed-effects model (LMM) extends ordinary least squares to data "
@@ -241,10 +241,10 @@ R_REGISTRY_DETAILS: dict[str, dict] = {
         "name": "Generalized Linear Mixed Model",
         "test_id": "r_glmm",
         "objective": "Multilevel / Longitudinal",
-        "dependent_var": "Binary/Dichotomous",
-        "independent_var": "Multiple Continuous",
+        "dependent_var": ["Binary/Dichotomous", "Discrete"],
+        "independent_var": "any",
         "groups": "any",
-        "relation": "Independent",
+        "relation": "any",
         "distribution": "Non-normal",
         "explanation": (
             "A generalized linear mixed model (GLMM) combines a GLM **link function** "
@@ -321,8 +321,8 @@ R_REGISTRY_DETAILS: dict[str, dict] = {
         "test_id": "r_mmrm",
         "objective": "Multilevel / Longitudinal",
         "dependent_var": "Continuous",
-        "independent_var": "Categorical",
-        "groups": "More than 2",
+        "independent_var": "any",
+        "groups": "any",
         "relation": "Dependent",
         "distribution": "any",
         "explanation": (
@@ -399,10 +399,10 @@ R_REGISTRY_DETAILS: dict[str, dict] = {
         "name": "Generalized Estimating Equations (GEE)",
         "test_id": "r_gee",
         "objective": "Multilevel / Longitudinal",
-        "dependent_var": "Continuous",
-        "independent_var": "Multiple Continuous",
+        "dependent_var": ["Continuous", "Binary/Dichotomous", "Discrete", "Ordinal"],
+        "independent_var": "any",
         "groups": "any",
-        "relation": "Independent",
+        "relation": "any",
         "distribution": "any",
         "explanation": (
             "GEE estimates **population-average (marginal)** regression models for "
@@ -477,9 +477,9 @@ R_REGISTRY_DETAILS: dict[str, dict] = {
         "test_id": "r_ordinal_mixed",
         "objective": "Multilevel / Longitudinal",
         "dependent_var": "Ordinal",
-        "independent_var": "Multiple Continuous",
+        "independent_var": "any",
         "groups": "any",
-        "relation": "Independent",
+        "relation": "any",
         "distribution": "any",
         "explanation": (
             "A cumulative link mixed model (CLMM) fits **ordered categorical** "
@@ -550,7 +550,7 @@ R_REGISTRY_DETAILS: dict[str, dict] = {
         "dependent_var": "Continuous",
         "independent_var": "Categorical",
         "groups": "any",
-        "relation": "Independent",
+        "relation": "any",
         "distribution": "any",
         "explanation": (
             "Estimated marginal means (EMMs), also called **least-squares means**, are "
@@ -624,9 +624,9 @@ R_REGISTRY_DETAILS: dict[str, dict] = {
         "test_id": "r_mixed_slopes",
         "objective": "Multilevel / Longitudinal",
         "dependent_var": "Continuous",
-        "independent_var": "Multiple Continuous",
+        "independent_var": ["Continuous", "Multiple Continuous"],
         "groups": "any",
-        "relation": "Independent",
+        "relation": "any",
         "distribution": "any",
         "explanation": (
             "Simple slopes are the **conditional effect of a continuous predictor at "
@@ -693,10 +693,10 @@ R_REGISTRY_DETAILS: dict[str, dict] = {
         "name": "Cluster Influence (Cook's distance)",
         "test_id": "r_mixed_influence",
         "objective": "Multilevel / Longitudinal",
-        "dependent_var": "Continuous",
-        "independent_var": "Multiple Continuous",
+        "dependent_var": "any",
+        "independent_var": "any",
         "groups": "any",
-        "relation": "Independent",
+        "relation": "any",
         "distribution": "any",
         "explanation": (
             "In a mixed model, a single cluster (subject, site, school) can drive the "
@@ -765,10 +765,10 @@ R_REGISTRY_DETAILS: dict[str, dict] = {
         "name": "Mixed-Model Diagnostics",
         "test_id": "r_mixed_diagnostics",
         "objective": "Multilevel / Longitudinal",
-        "dependent_var": "Continuous",
-        "independent_var": "Multiple Continuous",
+        "dependent_var": "any",
+        "independent_var": "any",
         "groups": "any",
-        "relation": "Independent",
+        "relation": "any",
         "distribution": "any",
         "explanation": (
             "A consolidated check of a fitted mixed model. **Performance metrics** "
@@ -1356,12 +1356,12 @@ R_REGISTRY_DETAILS: dict[str, dict] = {
         "name": "Directional Bayesian t-test",
         "test_id": "r_bayes_ttest_directional",
         "explanation": (
-            "A one-sided (interval-null) Bayes factor: instead of comparing an effect of "
-            "exactly 0 against *any* non-zero effect, it compares the effect lying inside a "
-            "direction interval (e.g. δ > 0) against its complement "
-            "(`BayesFactor::ttestBF`, `nullInterval`)."
+            "A one-sided Bayes factor: instead of comparing an effect of exactly 0 against "
+            "*any* non-zero effect, it compares an effect lying inside a direction interval "
+            "(e.g. δ > 0) against no effect, and also reports the interval against its "
+            "complement (`BayesFactor::ttestBF`, `nullInterval`)."
         ),
-        "formula": "$$ BF_{10} = \\frac{p(\\text{data}\\mid \\delta \\in (0,\\infty))}{p(\\text{data}\\mid \\delta \\in (-\\infty,0])} $$",
+        "formula": "$$ BF_{+0} = \\frac{p(\\text{data}\\mid \\delta \\in (0,\\infty))}{p(\\text{data}\\mid \\delta = 0)},\\quad BF_{+-} = \\frac{BF_{+0}}{BF_{-0}} $$",
         "decision_rules": (
             "- BF₁₀ > 3/10/30 ⇒ moderate/strong/very-strong evidence for the **directional** effect.\n"
             "- The reported BF is the interval-null BF, **not** the two-sided BF — label it as one-sided."

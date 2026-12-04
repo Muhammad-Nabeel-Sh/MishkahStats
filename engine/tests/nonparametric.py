@@ -31,15 +31,26 @@ def _resolve_groups(sub, dv, group, group1, group2):
     return str(g1), str(g2), a, b, levels
 
 
+def _rank_method(method, n, ties):
+    """scipy method name and whether it is exact, following R's rule for "auto"."""
+    if method == "asymptotic" or ties:
+        return "asymptotic", False
+    if method == "exact" or n < 50:
+        return "exact", True
+    return "asymptotic", False
+
+
 def mann_whitney(df, dataset_id, dv, group, group1=None, group2=None,
-                 alpha: float = 0.05, tails: str = "two", **_):
+                 alpha: float = 0.05, tails: str = "two", method: str = "auto", **_):
     for col in (dv, group):
         if col not in df.columns:
             raise ValueError(f"Column not found: {col}")
     sub = df[[dv, group]].dropna()
     g1_name, g2_name, a, b, levels = _resolve_groups(sub, dv, group, group1, group2)
     alternative = "greater" if tails == "greater" else "less" if tails == "less" else "two-sided"
-    u_stat, p = sps.mannwhitneyu(a, b, alternative=alternative)
+    pooled = np.concatenate([a, b])
+    sm, is_exact = _rank_method(method, len(pooled), len(np.unique(pooled)) < len(pooled))
+    u_stat, p = sps.mannwhitneyu(a, b, alternative=alternative, method=sm)
     n1, n2 = len(a), len(b)
     rb = 1 - (2 * u_stat) / (n1 * n2)  # rank-biserial correlation
     med1, med2 = np.median(a), np.median(b)
@@ -61,6 +72,7 @@ def mann_whitney(df, dataset_id, dv, group, group1=None, group2=None,
             [
                 ["U", num(u_stat, ".4f")],
                 ["p-value", format_p_value(p)],
+                ["Method", "exact" if is_exact else "normal approximation (continuity-corrected)"],
                 ["Rank-biserial r", num(rb, ".3f")],
             ],
             footnote="Rank-biserial r: effect size (0 = no effect, ±1 = complete separation).",
@@ -345,7 +357,7 @@ def sign_test_one_sample(df, dataset_id, dv, theta: float = 0.0,
 
 
 def wilcoxon_paired(df, dataset_id, dv1, dv2, alpha: float = 0.05,
-                    tails: str = "two", **_):
+                    tails: str = "two", method: str = "auto", **_):
     for col in (dv1, dv2):
         if col not in df.columns:
             raise ValueError(f"Column not found: {col}")
@@ -356,7 +368,10 @@ def wilcoxon_paired(df, dataset_id, dv1, dv2, alpha: float = 0.05,
     if n < 5:
         raise ValueError("Need at least 5 paired observations.")
     alternative = "greater" if tails == "greater" else "less" if tails == "less" else "two-sided"
-    stat, p = sps.wilcoxon(a, b, alternative=alternative)
+    d = a - b
+    nz = np.abs(d[d != 0])
+    sm, is_exact = _rank_method(method, len(nz), len(np.unique(nz)) < len(nz) or (d == 0).any())
+    stat, p = sps.wilcoxon(a, b, alternative=alternative, method=sm)
     z_approx = (stat - n * (n + 1) / 4) / np.sqrt(n * (n + 1) * (2 * n + 1) / 24)
     r_ws = abs(z_approx) / np.sqrt(n)
 
@@ -377,6 +392,7 @@ def wilcoxon_paired(df, dataset_id, dv1, dv2, alpha: float = 0.05,
                 ["W", num(stat, ".4f")],
                 ["z (approx.)", num(z_approx, ".3f")],
                 ["p-value", format_p_value(p)],
+                ["Method", "exact" if is_exact else "normal approximation"],
                 ["Effect size r", num(r_ws, ".3f")],
             ],
             footnote="Effect size r = |z| / √n (approximation).",
@@ -664,7 +680,7 @@ def moods_median(df, dataset_id, dv, group, alpha: float = 0.05, **_):
 
 
 def permutation_manova(df, dataset_id, variables, group, alpha: float = 0.05,
-                       n_perms: int = 199, seed: int = 42, **_):
+                       n_perms: int = 999, seed: int = 42, **_):
     if not variables or len(variables) < 2:
         raise ValueError("Permutation MANOVA needs at least 2 dependent variables.")
     for col in variables + [group]:
@@ -674,8 +690,8 @@ def permutation_manova(df, dataset_id, variables, group, alpha: float = 0.05,
     levels = sub[group].unique().tolist()
     if len(levels) < 2:
         raise ValueError(f"Grouping variable '{group}' has fewer than 2 levels.")
+    levels = [l for l in levels if (sub[group] == l).sum() > 1]
     groups = [sub[sub[group] == l][variables].to_numpy(dtype=float) for l in levels]
-    groups = [g for g in groups if len(g) > 1]
     if len(groups) < 2:
         raise ValueError("Each group needs at least 2 complete observations.")
     ns = [len(g) for g in groups]
@@ -714,12 +730,14 @@ def permutation_manova(df, dataset_id, variables, group, alpha: float = 0.05,
             [
                 ["Pseudo-F", num(pseudo_f, ".4f")],
                 ["R²", num(r2, ".4f")],
-                ["Permutations", f"{n_perms + 1}"],
+                ["Permutations", f"{n_perms}"],
                 ["p-value (permutation)", format_p_value(p_perm)],
                 ["Groups", f"{k}"],
                 ["Dependent variables", f"{len(variables)}"],
             ],
-            footnote=f"Permutation test with {n_perms} shuffles of group labels (seed {seed}).",
+            footnote=(f"Pseudo-F on Euclidean distances between the raw variables (as PERMANOVA); "
+                      f"{n_perms} random shuffles of the group labels (seed {seed}), "
+                      f"p = (b + 1)/({n_perms} + 1) with b the shuffles whose F is at least the observed."),
         ),
     ]
     if p_perm < alpha:
@@ -948,7 +966,8 @@ def jonckheere_terpstra(df, dataset_id, dv, group, alpha: float = 0.05, **_):
     if dv not in df.columns or group not in df.columns:
         raise ValueError("Column not found.")
     sub = df[[dv, group]].dropna()
-    levels = sub[group].unique().tolist()
+    # Groups in their natural (sorted) order, the order the trend is tested in.
+    levels = sorted(sub[group].unique().tolist(), key=lambda v: (str(type(v)), v))
     if len(levels) < 3:
         raise ValueError("Jonckheere-Terpstra needs at least 3 ordered groups.")
     groups = [sub[sub[group] == l][dv].to_numpy(dtype=float) for l in levels]
@@ -962,8 +981,10 @@ def jonckheere_terpstra(df, dataset_id, dv, group, alpha: float = 0.05, **_):
     J = 0.0
     for i in range(k):
         for j in range(i + 1, k):
-            u_stat, _ = sps.mannwhitneyu(groups[i], groups[j], alternative="less")
-            J += u_stat
+            # scipy's U counts pairs with groups[i] > groups[j]; J counts the opposite
+            # (later group larger), with ties as one half.
+            u_stat, _ = sps.mannwhitneyu(groups[i], groups[j])
+            J += len(groups[i]) * len(groups[j]) - u_stat
 
     e_j = (n_total**2 - sum(n_i**2 for n_i in ns)) / 4
     var_j = (n_total**2 * (2 * n_total + 3)
@@ -1308,9 +1329,9 @@ def permutation_test(df, dataset_id, dv, group, group1=None, group2=None,
     ]
     if p_two < alpha:
         blocks.append(success(
-            f"Significant difference (p = {format_p_value(p_two)}). Reject H₀ at α = {alpha}."))
+            f"Significant difference ({format_p_value(p_two)}). Reject H₀ at α = {alpha}."))
     else:
-        blocks.append(info(f"No significant difference (p = {format_p_value(p_two)})."))
+        blocks.append(info(f"No significant difference ({format_p_value(p_two)})."))
 
     fig = go.Figure()
     fig.add_trace(go.Histogram(x=perm_stats, nbinsx=min(50, n_perm // 20),

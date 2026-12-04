@@ -107,33 +107,60 @@ def _rater_matrix(df, variables):
 
 def krippendorff_alpha(df, dataset_id, variables, level: str = "Nominal",
                        alpha: float = 0.05, **_):
-    sub, data, n_cat = _rater_matrix(df, variables)
-    n_subj, n_rat = data.shape
+    for col in variables:
+        if col not in df.columns:
+            raise ValueError(f"Column not found: {col}")
+    # Missing ratings are allowed (Krippendorff's alpha is built for them): a unit
+    # counts when at least two raters rated it.
+    sub = df[list(variables)]
+    sub = sub[sub.notna().sum(axis=1) >= 2]
+    if len(sub) < 3:
+        raise ValueError("Need at least 3 units rated by two or more raters.")
+    n_subj, n_rat = sub.shape
 
-    n_pairs = 0
-    total_distance = 0.0
-    for s in range(n_subj):
-        vals = data[s, :]
-        for i in range(n_rat):
-            for j in range(i + 1, n_rat):
-                n_pairs += 1
-                if level == "Nominal":
-                    d = 0.0 if vals[i] == vals[j] else 1.0
-                elif level == "Ordinal":
-                    d = float(abs(vals[i] - vals[j]))
-                else:
-                    d = float((vals[i] - vals[j]) ** 2)
-                total_distance += d
-
+    # Krippendorff (2011): the coincidence matrix o_ck counts, within each unit, every
+    # ordered pair of values from different raters, weighted 1/(m_u - 1); then
+    # D_o = sum o_ck d2(c,k) / n and D_e = sum n_c n_k d2(c,k) / (n (n - 1)).
+    # Codes in value order (the shared rater matrix numbers categories by first
+    # appearance, which is fine for nominal data but not for ordinal or interval).
+    raw = sub[list(variables)]
+    numeric = all(pd.api.types.is_numeric_dtype(raw[c]) for c in raw.columns)
+    present = raw.notna().to_numpy()
+    flat = raw.to_numpy(dtype=float) if numeric else raw.astype(str).to_numpy(dtype=object)
+    value_of = np.sort(pd.unique(flat[present].ravel()))
+    data = np.full(flat.shape, -1, dtype=int)                 # -1 marks a missing rating
+    data[present] = np.searchsorted(value_of, flat[present])
+    n_cat = len(value_of)
+    if not numeric:
+        if level == "Interval":
+            raise ValueError("Interval Krippendorff's alpha needs numeric ratings.")
+        value_of = np.arange(n_cat, dtype=float)
+    value_of = value_of.astype(float)
+    o = np.zeros((n_cat, n_cat))
+    for s_ in range(n_subj):
+        u = data[s_, :]
+        u = u[u >= 0]
+        m_u = len(u)
+        if m_u < 2:
+            continue
+        for a_ in range(m_u):
+            for b_ in range(m_u):
+                if a_ != b_:
+                    o[u[a_], u[b_]] += 1.0 / (m_u - 1)
+    n_c = o.sum(axis=1)
+    n_tot = n_c.sum()
     if level == "Nominal":
-        counts = np.bincount(data.ravel(), minlength=n_cat)
-        counts = counts / counts.sum()
-        de = n_pairs * (1 - np.sum(counts**2))
+        d2 = 1.0 - np.eye(n_cat)
     elif level == "Ordinal":
-        de = n_pairs * (n_cat**2 - 1) / (3 * n_cat)
+        d2 = np.zeros((n_cat, n_cat))
+        for c in range(n_cat):
+            for k_ in range(n_cat):
+                lo, hi = min(c, k_), max(c, k_)
+                d2[c, k_] = (n_c[lo:hi + 1].sum() - (n_c[c] + n_c[k_]) / 2) ** 2
     else:
-        de = n_pairs * np.var(data.ravel(), ddof=0) * 2
-
+        d2 = (value_of[:, None] - value_of[None, :]) ** 2
+    total_distance = float((o * d2).sum() / n_tot) if n_tot > 0 else 0.0           # D_o
+    de = float((np.outer(n_c, n_c) * d2).sum() / (n_tot * (n_tot - 1))) if n_tot > 1 else 0.0  # D_e
     alpha_k = 1 - total_distance / de if de > 0 else 0.0
     interp = ("Poor" if alpha_k < 0.4 else "Fair" if alpha_k < 0.6
               else "Good" if alpha_k < 0.75 else "Excellent")
@@ -145,39 +172,45 @@ def krippendorff_alpha(df, dataset_id, variables, level: str = "Nominal",
             [
                 ["α", num(alpha_k, ".4f")],
                 ["Interpretation", interp],
-                ["Observed disagreement", num(total_distance, ".1f")],
-                ["Expected disagreement", num(de, ".1f")],
+                ["Observed disagreement (D_o)", num(total_distance, ".4f")],
+                ["Expected disagreement (D_e)", num(de, ".4f")],
                 ["Subjects", f"{n_subj}"],
                 ["Raters", f"{n_rat}"],
+                ["Missing ratings", f"{int((~present).sum())}"],
                 ["Measurement level", level],
             ],
+            footnote=("Units rated by fewer than two raters are left out; missing ratings are otherwise "
+                      "allowed (Krippendorff 2011)."),
         ),
     ]
     blocks.append(success(f"Interpretation: {interp} reliability."))
 
+    shown = np.where(data >= 0, data + 1, np.nan)
     fig = go.Figure(data=go.Heatmap(
-        z=data, colorscale="Blues",
+        z=shown, colorscale="Blues",
         x=[f"R{r + 1}" for r in range(n_rat)],
         y=[f"S{s + 1}" for s in range(n_subj)],
-        text=data, texttemplate="%{text}", textfont={"size": 9}))
+        text=shown, texttemplate="%{text}", textfont={"size": 9}))
     fig.update_layout(template="plotly_dark", height=460,
                       xaxis_title="Rater", yaxis_title="Subject",
-                      title="Agreement matrix (subject × rater)")
+                      title="Agreement matrix (subject × rater; codes in value order)")
     blocks.append(figure("Agreement matrix", fig))
 
-    do = total_distance / n_pairs if n_pairs > 0 else 0.0
     steps = [
-        step(1, "Compute the observed disagreement",
-             rf"D_o = \frac{{1}}{{n}} \sum \delta_{{ij}}^2 = "
-             rf"\frac{{{total_distance:.1f}}}{{{n_pairs}}} = {do:.4f}"),
-        step(2, "Expected disagreement",
-             rf"D_e = {de:.1f}"),
-        step(3, "Compute Krippendorff's alpha",
+        step(1, "Coincidence matrix of pairable values",
+             r"o_{ck} = \sum_u \frac{\#\{(c, k) \text{ pairs from different raters in unit } u\}}{m_u - 1},\quad "
+             r"n_c = \sum_k o_{ck}",
+             subresult=f"n = {n_tot:.0f} pairable values, {n_cat} categories, {level.lower()} metric"),
+        step(2, "Observed disagreement", r"D_o = \frac{1}{n}\sum_{c,k} o_{ck}\,\delta^2_{ck}",
+             subresult=f"D_o = {total_distance:.4f}"),
+        step(3, "Expected disagreement", r"D_e = \frac{1}{n(n-1)}\sum_{c,k} n_c n_k\,\delta^2_{ck}",
+             subresult=f"D_e = {de:.4f}"),
+        step(4, "Compute Krippendorff's alpha",
              rf"\alpha = 1 - \frac{{D_o}}{{D_e}} = "
-             rf"1 - \frac{{{total_distance:.1f}}}{{{de:.1f}}} = {alpha_k:.4f}"),
-        step(4, "Design",
+             rf"1 - \frac{{{total_distance:.4f}}}{{{de:.4f}}} = {alpha_k:.4f}"),
+        step(5, "Design",
              subresult=f"{n_subj} subjects x {n_rat} raters; measurement level = {level}."),
-        step(5, "Interpretation",
+        step(6, "Interpretation",
              subresult=f"{interp} reliability."),
     ]
     return result("krippendorff_alpha", "Krippendorff's Alpha", blocks,
@@ -355,10 +388,14 @@ def fleiss_kappa(df, dataset_id, variables, alpha: float = 0.05, **_):
     P_e = (p_j**2).sum()
     kappa = (P_bar - P_e) / (1 - P_e) if P_e < 1 else 0.0
 
-    var_kappa = 2 / (n_subj * n_rat * (n_rat - 1)) * (
-        (P_bar - (2 * n_rat - 1) * P_e / (n_rat - 1)) / (1 - P_e)**2
-    ) if P_e < 1 else 0.0
-    se = np.sqrt(max(var_kappa, 0.0))
+    # Standard error under H0: kappa = 0 (Fleiss, Nee & Landis 1979), as irr::kappam.fleiss.
+    q_j = 1 - p_j
+    pq = float((p_j * q_j).sum())
+    if pq > 0:
+        se = (np.sqrt(2) / (pq * np.sqrt(n_subj * n_rat * (n_rat - 1)))
+              * np.sqrt(max(pq ** 2 - float((p_j * q_j * (q_j - p_j)).sum()), 0.0)))
+    else:
+        se = 0.0
     z = kappa / se if se > 0 else 0.0
     p = 2 * (1 - sps.norm.cdf(abs(z)))
 
@@ -693,7 +730,7 @@ def intra_rater_reliability(df, dataset_id, col1, col2, alpha: float = 0.05, **_
     ]
     if abs(mean_diff) > 0 and p_t < alpha:
         blocks.append(warning(
-            f"Systematic bias detected (p = {format_p_value(p_t)}). "
+            f"Systematic bias detected ({format_p_value(p_t)}). "
             "The rater may show a consistent shift between test and retest."))
     elif pearson_r > 0.75:
         blocks.append(success(

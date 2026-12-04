@@ -1,5 +1,9 @@
 # Statistics Desktop
 
+> **Public beta (0.9.0-beta.1).** Every analysis shows how well it is checked; please
+> report any result that differs from another package or a textbook — see
+> [CONTRIBUTING.md](CONTRIBUTING.md).
+
 A cross-platform desktop statistics workbench — an SPSS-like workflow
 (**Data → Analyze → Output**) built with **Tauri 2 + Svelte 5 + Python/FastAPI +
 DuckDB**, with a bundled R runtime for canonical implementations. Designed for
@@ -53,8 +57,8 @@ Navigation mirrors the app sidebar.
   non-destructive structural edits, undo/redo), and **Variable View**
   (labels/measures). A floating viewer stays open across pages.
   See [docs/DATA_VIEW.md](docs/DATA_VIEW.md).
-- **Analyze** — **345 analyses** — 214 dataset analyses (95 of them execute on R),
-  108 native R-backed tests, and 23 preparation ops — grouped into Data
+- **Analyze** — **347 analyses** plus 28 data-preparation steps, each labelled with its
+  validation tier (see below) — grouped into Data
   Preparation, Explore & Describe,
   Assumptions & Diagnostics, Compare Groups (parametric/non-parametric/
   categorical), Association & Regression, Reliability & Agreement, Prediction &
@@ -68,7 +72,8 @@ Navigation mirrors the app sidebar.
 
 ### Calculators
 
-- **Power & Sample Size** — 34 calculators with power curves.
+- **Power & Sample Size** — 34 calculators, with power curves and per-calculator
+  Validated / Approximate status badges.
 - **Distributions** — 26 interactive distributions, CLT simulator, overlays,
   random/patterned data, distribution fitting.
 - **Meta-Analysis** — R-backed evidence synthesis (`metafor`/`meta`/`netmeta`/
@@ -94,7 +99,7 @@ Navigation mirrors the app sidebar.
 
 ### Reporting
 
-- **Graph Builder** — 36 chart types with axes, palettes, overlays, annotations
+- **Graph Builder** — 56 chart types (incl. Kaplan-Meier, forest, ROC, Bland-Altman, SPC control charts) with axes, palettes, overlays, annotations
   and PNG/SVG/JPEG/HTML/CSV export.
 - **Graph Explorer** — 76 interactive teaching graphs in 10 categories.
 - **Publication Tables** — compose Table 1, cross-tab, regression and survival
@@ -133,7 +138,8 @@ See [docs/VALIDITY_GUARDRAILS.md](docs/VALIDITY_GUARDRAILS.md).
 
 | Area | Count |
 |---|---|
-| Registered analyses | 345: 214 dataset analyses (95 R-standardized), 108 R-backed, 23 prep |
+| Registered analyses | 347 analyses and 28 data-preparation steps |
+| Validation tiers | 33 validated, 299 cross-checked, 15 experimental ([docs/VALIDATION_TIERS.md](docs/VALIDATION_TIERS.md)) |
 | R-standardized migrations | 95 (same ids/specs/contracts, Python fallback) |
 | Catalog detail pages | 289 |
 | Teaching graphs / chart types | 76 / 36 |
@@ -206,8 +212,23 @@ cross-validation per tier, preparation/reshape, scripting, pipelines, CLI and th
 API. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#9-verification).
 
 **Accuracy:** [docs/VALIDATION.md](docs/VALIDATION.md) reports every certified
-value of the 58 NIST Statistical Reference Datasets as computed by the app's own
-analyses (regenerate with `scripts/generate_validation_dossier.py`).
+value of the 58 NIST Statistical Reference Datasets and 25 published worked examples
+as computed by the app's own analyses (regenerate with
+`scripts/generate_validation_dossier.py`).
+
+**Validation tiers.** Every analysis shows how well it is checked, in its dialog, on
+each result and in the Test Catalog. The tier is derived from the evidence in this
+repository (`engine/validation_tiers.py`), so it cannot claim more than the tests show:
+
+| Tier | Analyses | Meaning |
+|---|---|---|
+| **Validated** | 33 | Reproduces values printed in a published reference. |
+| **Cross-checked** | 299 | An automated test compares its numbers with another calculation (another library, a formula or an equivalent model). |
+| **Experimental** | 15 | Not yet checked against an independent reference: check important results. |
+
+[docs/VALIDATION_TIERS.md](docs/VALIDATION_TIERS.md) lists each analysis with its
+evidence. Moving an analysis up a tier means adding a test, not changing a label.
+Reports of wrong results are welcome and are treated as the most serious kind of bug.
 
 ## Licence & citation
 
@@ -220,6 +241,13 @@ family as jamovi and JASP). Bundled components keep their own licences; see
 If you use it in research, cite it via [CITATION.cff](CITATION.cff) (GitHub's
 "Cite this repository" button) and report the per-result provenance line
 (engine and package versions) shown under each analysis.
+
+## Contributing
+
+Contributions are welcome, and reports of wrong results most of all: see
+[CONTRIBUTING.md](CONTRIBUTING.md), the [Code of Conduct](CODE_OF_CONDUCT.md),
+[GOVERNANCE.md](GOVERNANCE.md) and, for vulnerabilities, [SECURITY.md](SECURITY.md).
+Changes by release: [CHANGELOG.md](CHANGELOG.md).
 
 ## Documentation
 

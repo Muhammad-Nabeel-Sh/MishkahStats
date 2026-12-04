@@ -16,6 +16,19 @@ from scipy.special import expit
 from results import figure, format_p_value, info, result, step, success, table, warning, num
 
 
+def newton_finish(model, res):
+    """Finish a statsmodels BFGS fit with Newton steps (BFGS leaves 3-6 correct digits).
+
+    Keeps ``res`` if Newton fails, does not converge or lowers the likelihood.
+    """
+    try:
+        out = model.fit(method="newton", start_params=res.params, maxiter=50, tol=1e-8, disp=False)
+    except Exception:
+        return res
+    good = out.mle_retvals.get("converged") and np.isfinite(out.llf) and out.llf >= res.llf - 1e-6
+    return out if good else res
+
+
 def _two_numeric(df, x_col, y_col):
     for col in (x_col, y_col):
         if col not in df.columns:
@@ -736,7 +749,7 @@ def ordinal_logistic(df, dataset_id, dv, predictor, alpha: float = 0.05, **_):
     if sub["y"].nunique() < 3:
         raise ValueError("Ordinal logistic regression needs 3+ ordered categories.")
     model = OrderedModel(sub["y"], sub[["x"]], distr="logit")
-    res = model.fit(method="bfgs", disp=False)
+    res = newton_finish(model, model.fit(method="bfgs", disp=False))
     beta = res.params.get("x", np.nan)
 
     blocks = [
@@ -877,7 +890,7 @@ def negative_binomial_regression(df, dataset_id, dv, predictor,
         raise ValueError("Count outcome must be non-negative.")
     X = sm.add_constant(sub["x"].to_numpy(dtype=float))
     model = sm.GLM(sub["y"].to_numpy(dtype=float), X,
-                   family=sm.families.NegativeBinomial()).fit()
+                   family=sm.families.NegativeBinomial()).fit(tol=1e-15, maxiter=500)
     beta0, beta1 = model.params[0], model.params[1]
     alpha_disp = float(model.scale)
 
@@ -944,7 +957,6 @@ def negative_binomial_regression(df, dataset_id, dv, predictor,
 
 def cox_regression(df, dataset_id, time_col, event_col, predictor,
                    alpha: float = 0.05, **_):
-    from scipy.optimize import minimize_scalar
 
     sub = df[[time_col, event_col, predictor]].apply(pd.to_numeric,
                                                      errors="coerce").dropna()
@@ -956,17 +968,16 @@ def cox_regression(df, dataset_id, time_col, event_col, predictor,
     if not (np.all(t >= 0) and np.isin(np.unique(e), [0, 1]).all()):
         raise ValueError("Time must be non-negative and event must be 0/1.")
 
-    def _neg_pll(beta):
-        order = np.argsort(t)
-        ts, es, xs = t[order], e[order], x[order]
-        risk = np.exp(beta * xs)
-        total_risk = np.cumsum(risk[::-1])[::-1]
-        return -np.sum(es * (beta * xs - np.log(np.clip(total_risk, 1e-12, None))))
+    # Efron's handling of tied times, as R's coxph and the Survival Models dialog.
+    # (This used to sum risk over the sort order, so tied times were treated
+    # differently depending on their order in the data.)
+    import statsmodels.api as sm
 
-    cox_res = minimize_scalar(_neg_pll, bounds=(-5, 5), method="bounded")
-    beta = float(cox_res.x)
+    model = sm.PHReg(t, x[:, None], status=e, ties="efron")
+    fit = model.fit(disp=False)
+    beta = float(np.asarray(fit.params)[0])
     hr = np.exp(beta)
-    lr_stat = 2 * (_neg_pll(0) - _neg_pll(beta))
+    lr_stat = max(2 * (fit.llf - model.loglike(np.zeros(1))), 0.0)
     p = 1 - sps.chi2.cdf(lr_stat, 1)
 
     blocks = [
@@ -981,7 +992,7 @@ def cox_regression(df, dataset_id, time_col, event_col, predictor,
                 ["LR χ²", num(lr_stat, ".4f")],
                 ["p-value", format_p_value(p)],
             ],
-            footnote="Partial-likelihood fit of h(t) = h₀(t)·exp(βx).",
+            footnote="Partial-likelihood fit of h(t) = h₀(t)·exp(βx), with Efron's handling of tied times.",
         ),
     ]
     if p < alpha:
@@ -989,15 +1000,16 @@ def cox_regression(df, dataset_id, time_col, event_col, predictor,
     else:
         blocks.append(info(f"No significant effect on survival (α = {alpha})."))
 
-    t_grid = np.linspace(0, np.percentile(t[e == 1], 95) * 1.2, 200)
+    # Breslow's estimate of the baseline cumulative hazard (at x = 0), so the
+    # curves are the model's, not an assumed constant hazard.
+    base_t, base_h, _ = fit.baseline_cumulative_hazard[0]
     low_x, high_x = np.percentile(x, 25), np.percentile(x, 75)
-    base_haz = e.sum() / t.sum()
     fig = go.Figure()
     for val, lbl, clr in ((low_x, f"Low {predictor} (Q1)", "#4C78A8"),
                           (high_x, f"High {predictor} (Q3)", "#E45756")):
-        surv = np.exp(-base_haz * np.exp(beta * val) * t_grid)
-        fig.add_trace(go.Scatter(x=t_grid, y=surv, mode="lines", name=lbl,
-                                 line=dict(color=clr, width=2.5)))
+        surv = np.exp(-np.asarray(base_h) * np.exp(beta * val))
+        fig.add_trace(go.Scatter(x=np.r_[0, base_t], y=np.r_[1, surv], mode="lines", name=lbl,
+                                 line=dict(color=clr, width=2.5, shape="hv")))
     fig.update_layout(template="plotly_dark", height=400, xaxis_title="Time",
                       yaxis_title="Survival probability",
                       title="Predicted survival by predictor level")
@@ -1199,7 +1211,7 @@ def polynomial_regression(df, dataset_id, dv, predictor, degree: int = 2,
                ["F p-value", format_p_value(p_f) if np.isfinite(p_f) else "—"]]),
     ]
     if np.isfinite(p_f) and p_f < alpha:
-        blocks.append(success(f"Polynomial model is significant (F p = {format_p_value(p_f)})."))
+        blocks.append(success(f"Polynomial model is significant (F {format_p_value(p_f)})."))
     else:
         blocks.append(info("Polynomial model is not statistically significant."))
 

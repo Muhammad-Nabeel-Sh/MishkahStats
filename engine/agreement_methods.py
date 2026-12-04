@@ -89,7 +89,7 @@ def assemble(action: str, r: dict[str, Any], params: dict[str, Any]) -> dict:
             ["Brennan–Prediger coefficient", _fmt(r.get("coeff"))],
             ["Standard error", _fmt(r.get("se"))],
             [f"{pct} CI", _ci(r.get("ci_low"), r.get("ci_high"))],
-            ["p (coefficient = 0)", format_p_value(r.get("p"))],
+            ["p (two-sided, coefficient = 0)", format_p_value(r.get("p"))],
             ["Observed agreement (Pa)", _fmt(r.get("pa"))],
             ["Expected agreement (Pe)", _fmt(r.get("pe"))],
             ["Weighting", str(r.get("weights", "unweighted"))],
@@ -100,13 +100,12 @@ def assemble(action: str, r: dict[str, Any], params: dict[str, Any]) -> dict:
                 "Brennan–Prediger coefficient",
                 [{"name": "Quantity", "type": "str"}, {"name": "Value", "type": "str"}],
                 rows,
-                footnote="Chance agreement uses the marginal category "
-                         "distribution (uniform chance-agreement model).",
+                footnote="Chance agreement assumes every category is equally likely: "
+                         "Pe = 1/q (weighted: T_w/q², T_w = sum of the weights).",
             ),
             info("The Brennan–Prediger coefficient is a chance-corrected "
-                 "agreement index whose expected agreement is fixed by the "
-                 "marginals rather than estimated from the raters' joint "
-                 "distribution."),
+                 "agreement index whose chance agreement does not depend on the "
+                 "raters' marginal distributions (uniform chance model)."),
         ]
         steps = [
             step(1, "Chance-corrected agreement",
@@ -167,7 +166,7 @@ def assemble(action: str, r: dict[str, Any], params: dict[str, Any]) -> dict:
             ["Gwet's AC2", _fmt(r.get("coeff"))],
             ["Standard error (bootstrap)", _fmt(r.get("se"))],
             [f"{pct} CI (percentile)", _ci(r.get("ci_low"), r.get("ci_high"))],
-            ["p (AC2 = 0)", format_p_value(r.get("p"))],
+            ["p (two-sided, AC2 = 0)", format_p_value(r.get("p"))],
             ["Observed agreement (Pa)", _fmt(r.get("pa"))],
             ["Chance agreement (Pe)", _fmt(r.get("pe"))],
             ["Gwet's AC1 (comparison)", _fmt(r.get("ac1"))],
@@ -179,9 +178,9 @@ def assemble(action: str, r: dict[str, Any], params: dict[str, Any]) -> dict:
                 "Gwet's AC2 (weighted agreement)",
                 [{"name": "Quantity", "type": "str"}, {"name": "Value", "type": "str"}],
                 rows,
-                footnote="AC2 uses the weight-free Gwet chance agreement "
-                         "Pe = (1/(q-1)) Σ π_k (1-π_k); SE/CI from a "
-                         "subject-level bootstrap.",
+                footnote="AC2 uses Gwet's weighted chance agreement "
+                         "Pe = T_w/(q(q−1)) Σ π_k (1−π_k), T_w = sum of the weights; "
+                         "SE/CI from a subject-level bootstrap.",
             ),
             info("AC2 is a weighted ordinal agreement coefficient that is "
                  "robust to the high-agreement / prevalence paradox that "
@@ -193,7 +192,7 @@ def assemble(action: str, r: dict[str, Any], params: dict[str, Any]) -> dict:
                  r"w(c_{ij}, c_{il})",
                  subresult=f"Pa = {_fmt(r.get('pa'))}"),
             step(2, "Gwet chance agreement",
-                 r"P_e = \frac{1}{q-1}\sum_k \pi_k (1 - \pi_k)",
+                 r"P_e = \frac{T_w}{q(q-1)}\sum_k \pi_k (1 - \pi_k)",
                  subresult=f"Pe = {_fmt(r.get('pe'))}"),
             step(3, "AC2",
                  r"AC_2 = \frac{P_a - P_e}{1 - P_e}",

@@ -242,7 +242,7 @@ def _assemble_multinomial(r: dict[str, Any], params: dict[str, Any]) -> dict:
                        "the predictor."),
         step(5, "Likelihood-ratio test",
              rf"\chi^2 = {_f(r.get('lr'))}, \quad df = {r.get('lr_df')}, \quad "
-             rf"p = {format_p_value(lr_p)}"),
+             rf"{format_p_value(lr_p)}"),
         _decision(lr_p, alpha),
     ])
     return result("multinomial_logistic", "Multinomial Logistic Regression",

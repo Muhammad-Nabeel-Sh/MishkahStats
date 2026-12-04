@@ -1,0 +1,318 @@
+/**
+ * Data-table workspace persistence.
+ *
+ * Definitions live in the engine (and therefore in `.sdproj`); the browser keeps
+ * a local copy only as an offline cache. This module also migrates tables that
+ * were previously stored in localStorage and offers to adopt the long-format
+ * datasets left by the old page.
+ */
+import {
+  getDatasets,
+  getMeta,
+  getTypedTables,
+  getWindow,
+  putTypedTable,
+} from "./api";
+import type { DatasetInfo } from "./types";
+import {
+  joinReplicates,
+  loadTableLibrary,
+  newTable,
+  saveTableLibrary,
+  tableDefinition,
+  tableFromRecord,
+  type StoredTable,
+  type TableKind,
+} from "./dataTables";
+
+export const LAST_TABLE_KEY = "statsdesk.dataTables.lastTable";
+export const LEGACY_DISMISSED_KEY = "statsdesk.dataTables.legacyDismissed";
+const SERVER_SEEN_KEY = "statsdesk.dataTables.serverSeen";
+
+export interface WorkspaceLoad {
+  tables: StoredTable[];
+  legacy: DatasetInfo[];
+  source: "server" | "local" | "empty";
+  warning?: string;
+}
+
+export function lastSelectedTable(): string | null {
+  try {
+    return localStorage.getItem(LAST_TABLE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function rememberSelectedTable(id: string | null): void {
+  try {
+    if (id) localStorage.setItem(LAST_TABLE_KEY, id);
+    else localStorage.removeItem(LAST_TABLE_KEY);
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+function legacyDismissed(): boolean {
+  try {
+    return localStorage.getItem(LEGACY_DISMISSED_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function serverSeen(): boolean {
+  try {
+    return localStorage.getItem(SERVER_SEEN_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function markServerSeen(): void {
+  try {
+    localStorage.setItem(SERVER_SEEN_KEY, "1");
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+export function dismissLegacy(): void {
+  try {
+    localStorage.setItem(LEGACY_DISMISSED_KEY, "1");
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+function fromLocal(): StoredTable[] {
+  return loadTableLibrary();
+}
+
+async function migrateLocal(
+  local: StoredTable[],
+): Promise<StoredTable[]> {
+  const migrated: StoredTable[] = [];
+  for (const table of local) {
+    try {
+      const rec = await putTypedTable({
+        id: table.id,
+        name: table.name,
+        datasetId: table.datasetId,
+        table: tableDefinition(table),
+      });
+      const parsed = tableFromRecord(rec);
+      if (parsed) migrated.push(parsed);
+    } catch {
+      /* keep the local table; the next visit retries */
+    }
+  }
+  return migrated;
+}
+
+export function legacyTables(datasets: DatasetInfo[]): DatasetInfo[] {
+  return datasets.filter(
+    (d) => d.source !== "builtin" && /^my_table(_\d+)?$/i.test(d.id),
+  );
+}
+
+export async function loadTableWorkspace(): Promise<WorkspaceLoad> {
+  let datasets: DatasetInfo[] = [];
+  try {
+    datasets = await getDatasets();
+  } catch {
+    /* legacy detection is best-effort */
+  }
+  const legacy = legacyDismissed() ? [] : legacyTables(datasets);
+
+  try {
+    const records = await getTypedTables();
+    if (records.length) {
+      markServerSeen();
+      const tables = records
+        .map((record) => tableFromRecord(record))
+        .filter((table): table is StoredTable => table !== null);
+      return { tables, legacy, source: "server" };
+    }
+    const local = fromLocal();
+    // Migrate the pre-server browser library once. Once the engine-backed
+    // workspace has been seen, an empty server list is authoritative.
+    if (local.length && !serverSeen()) {
+      const migrated = await migrateLocal(local);
+      if (migrated.length) {
+        markServerSeen();
+        return { tables: migrated, legacy, source: "server" };
+      }
+    }
+    markServerSeen();
+    return { tables: [], legacy, source: "empty" };
+  } catch (e) {
+    const local = fromLocal();
+    return {
+      tables: local,
+      legacy,
+      source: local.length ? "local" : "empty",
+      warning: `Saved tables are browser-local for now: ${e instanceof Error ? e.message : String(e)}`,
+    };
+  }
+}
+
+export async function persistTableDefinition(
+  table: StoredTable,
+): Promise<StoredTable | null> {
+  const rec = await putTypedTable({
+    id: table.id,
+    name: table.name,
+    datasetId: table.datasetId,
+    table: tableDefinition(table),
+  });
+  return tableFromRecord(rec);
+}
+
+/** Cache for offline use; server persistence stays authoritative. */
+export function cacheWorkspace(tables: StoredTable[]): void {
+  saveTableLibrary(tables);
+}
+
+/** Opening a project replaces the workspace tables; drop the old browser cache. */
+export function clearTableWorkspaceCache(): void {
+  saveTableLibrary([]);
+  rememberSelectedTable(null);
+}
+
+// ---------------------------------------------------------------------------
+// Adopt a dataset created by the old Data Tables page.
+// ---------------------------------------------------------------------------
+
+function uniqueLabels(values: string[]): string[] {
+  return Array.from(new Set(values));
+}
+
+export function buildFromLong(
+  kindGuess: TableKind,
+  columns: string[],
+  rows: (string | number | boolean | null)[][],
+): Pick<StoredTable, "kind" | "columns" | "rows" | "replicates" | "formats" | "widths"> {
+  const textRows = rows.map((row) => row.map((v) => (v == null ? "" : String(v))));
+  const has = (name: string) => columns.includes(name);
+
+  if (has("row_factor") && has("column_factor") && has("value")) {
+    const rowLabels = uniqueLabels(textRows.map((r) => r[0]));
+    const colLabels = uniqueLabels(textRows.map((r) => r[1]));
+    const cells = new Map<string, string[]>();
+    for (const row of textRows) {
+      const key = `${row[0]}\u0000${row[1]}`;
+      cells.set(key, [...(cells.get(key) ?? []), row[2]]);
+    }
+    let replicates = 1;
+    for (const values of cells.values()) replicates = Math.max(replicates, values.length);
+    const resultRows = rowLabels.map((label) => [
+      label,
+      ...colLabels.map((col) => joinReplicates(cells.get(`${label}\u0000${col}`) ?? [])),
+    ]);
+    const resultCols = ["", ...colLabels];
+    return {
+      kind: "grouped",
+      columns: resultCols,
+      rows: resultRows,
+      replicates,
+      formats: resultCols.map(() => "auto"),
+      widths: resultCols.map(() => 160),
+    };
+  }
+
+  if (has("row") && has("column")) {
+    const rowLabels = uniqueLabels(textRows.map((r) => r[0]));
+    const colLabels = uniqueLabels(textRows.map((r) => r[1]));
+    const counts = new Map<string, number>();
+    for (const row of textRows) {
+      const key = `${row[0]}\u0000${row[1]}`;
+      counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    const resultCols = ["", ...colLabels];
+    return {
+      kind: "contingency",
+      columns: resultCols,
+      rows: rowLabels.map((label) => [
+        label,
+        ...colLabels.map((col) => String(counts.get(`${label}\u0000${col}`) ?? 0)),
+      ]),
+      replicates: 1,
+      formats: resultCols.map(() => "auto"),
+      widths: resultCols.map(() => 160),
+    };
+  }
+
+  if (has("time") && has("event")) {
+    const resultCols = ["Time", "Event", "Group"];
+    return {
+      kind: "survival",
+      columns: resultCols,
+      rows: textRows.map((r) => [r[0], r[1], r[2] ?? "All"]),
+      replicates: 1,
+      formats: resultCols.map(() => "auto"),
+      widths: resultCols.map(() => 160),
+    };
+  }
+
+  if (has("X") && has("Y")) {
+    const resultCols = ["X", "Y"];
+    return {
+      kind: "xy",
+      columns: resultCols,
+      rows: textRows.map((r) => [r[0], r[1]]),
+      replicates: 1,
+      formats: resultCols.map(() => "auto"),
+      widths: resultCols.map(() => 160),
+    };
+  }
+
+  if (has("group") && has("value")) {
+    const groups = uniqueLabels(textRows.map((r) => r[0]));
+    const values = new Map<string, string[]>();
+    for (const row of textRows) {
+      values.set(row[0], [...(values.get(row[0]) ?? []), row[1]]);
+    }
+    const longest = Math.max(1, ...groups.map((g) => values.get(g)?.length ?? 0));
+    const resultRows = Array.from({ length: longest }, (_, i) =>
+      groups.map((g) => values.get(g)?.[i] ?? ""),
+    );
+    return {
+      kind: "column",
+      columns: groups.length ? groups : ["Value"],
+      rows: resultRows,
+      replicates: 1,
+      formats: (groups.length ? groups : ["Value"]).map(() => "auto"),
+      widths: (groups.length ? groups : ["Value"]).map(() => 160),
+    };
+  }
+
+  // Last resort: two columns as a column table, otherwise raw text.
+  const resultCols = columns.length >= 2 ? [columns[0], columns[1]] : ["Value"];
+  return {
+    kind: kindGuess === "column" || kindGuess === "parts" ? "column" : kindGuess,
+    columns: resultCols,
+    rows: textRows.map((r) => resultCols.map((_, i) => r[i] ?? "")),
+    replicates: 1,
+    formats: resultCols.map(() => "auto"),
+    widths: resultCols.map(() => 160),
+  };
+}
+
+export async function importLegacyTable(
+  datasetId: string,
+): Promise<StoredTable | null> {
+  const meta = await getMeta(datasetId);
+  const win = await getWindow(datasetId, 5000, 0);
+  const columns = win.columns.map((c) => String(c));
+  const built = buildFromLong("column", columns, win.rows);
+  const table = newTable(built.kind, meta.label || datasetId);
+  // Keep the legacy dataset untouched; the adopted table gets a fresh working
+  // dataset on its first save.
+  return {
+    ...table,
+    ...built,
+    datasetId: null,
+    updatedAt: Date.now(),
+  };
+}

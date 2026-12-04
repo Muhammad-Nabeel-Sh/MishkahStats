@@ -34,17 +34,62 @@
   stats::glm.control(epsilon = if (family == "negbin") 1e-12 else 1e-15, maxit = 500L)
 }
 
+# Above this theta (alpha = 1/theta below 1e-10) a negative binomial is the Poisson model.
+.NB_POISSON_THETA <- 1e10
+
+.NB_POISSON_NOTE <- paste(
+  "The counts are not overdispersed, so the negative binomial's theta is infinite",
+  "(alpha = 0) and the fit is the Poisson model.")
+
+# MASS::glm.nb, also when the counts are not overdispersed. Then theta's maximum-
+# likelihood estimate is infinite, and glm.nb either stops at some huge theta or fails
+# with "missing value where TRUE/FALSE needed", depending on the platform's floating
+# point. Both cases return the Poisson fit, its limit, as a "negbin" with theta = Inf,
+# so every platform reports the same numbers. Other failures are raised as before.
+.glm_nb <- function(f, d, contrasts = NULL) {
+  .need("MASS")
+  weighted <- !is.null(d$.w.)
+  fit <- tryCatch(
+    if (weighted) {
+      MASS::glm.nb(f, data = d, weights = .w., contrasts = contrasts, control = .glm_control("negbin"))
+    } else {
+      MASS::glm.nb(f, data = d, contrasts = contrasts, control = .glm_control("negbin"))
+    },
+    error = identity)
+  if (!inherits(fit, "error") && is.finite(fit$theta) && fit$theta < .NB_POISSON_THETA) return(fit)
+  pois <- tryCatch(suppressWarnings(
+    if (weighted) {
+      stats::glm(f, family = stats::poisson(), data = d, weights = .w., contrasts = contrasts,
+                 control = .glm_control("poisson"))
+    } else {
+      stats::glm(f, family = stats::poisson(), data = d, contrasts = contrasts, control = .glm_control("poisson"))
+    }), error = function(e) NULL)
+  # The log-likelihood's slope in alpha = 1/theta at alpha = 0 (the Poisson fit) is
+  # sum(w * ((y - mu)^2 - y)) / 2. Positive: it rises into alpha > 0, so theta is
+  # finite and a failure there is a real one. Otherwise alpha = 0 is the maximum.
+  overdispersed <- is.null(pois) || !pois$converged || {
+    mu <- stats::fitted(pois)
+    sum(pois$prior.weights * ((pois$y - mu)^2 - pois$y)) > 0
+  }
+  if (overdispersed) {
+    if (inherits(fit, "error")) stop(fit)
+    return(fit)
+  }
+  pois$theta <- Inf
+  pois$SE.theta <- NA_real_
+  pois$twologlik <- 2 * as.numeric(stats::logLik(pois))
+  pois$th.warn <- .NB_POISSON_NOTE
+  class(pois) <- c("negbin", class(pois))
+  warning(.NB_POISSON_NOTE, call. = FALSE)
+  pois
+}
+
 .glm_fit <- function(f, d, family, link, contrasts) {
   used <- contrasts[intersect(names(contrasts), all.vars(f))]
   if (!length(used)) used <- NULL
   ctl <- .glm_control(family)
   if (family == "negbin") {
-    .need("MASS")
-    if (is.null(d$.w.)) {
-      MASS::glm.nb(f, data = d, contrasts = used, control = ctl)
-    } else {
-      MASS::glm.nb(f, data = d, weights = .w., contrasts = used, control = ctl)
-    }
+    .glm_nb(f, d, used)
   } else {
     fam <- .glm_family(family, link)
     if (is.null(d$.w.)) {
@@ -85,6 +130,52 @@
     }
     y
   }
+}
+
+# Aggregated binomial data: the response counts events out of a number of trials.
+# The model is fitted to the proportion with the trials as prior weights, which
+# gives the binomial likelihood of the counts (as cbind(events, failures) does).
+.glm_trials <- function(params, family) {
+  trials <- .role_names(params, "trials")
+  if (length(trials) && family != "binomial") {
+    stop("a number of trials only applies to the binomial family", call. = FALSE)
+  }
+  if (length(trials) && length(.role_names(params, "weight"))) {
+    stop("with a number of trials, the trials are the weights; remove the weight variable", call. = FALSE)
+  }
+  trials
+}
+
+.glm_count_response <- function(y, name) {
+  if (!is.numeric(y)) stop(sprintf("with trials, the response '%s' must be a count of events", name), call. = FALSE)
+  ok <- !is.na(y)
+  if (any(y[ok] < 0) || any(y[ok] != round(y[ok]))) {
+    stop(sprintf("the event count '%s' must be whole numbers of 0 or more", name), call. = FALSE)
+  }
+  y
+}
+
+.glm_trials_column <- function(trials) {
+  function(p) {
+    n <- suppressWarnings(as.numeric(.as_column(p$data[[trials]])))
+    ok <- !is.na(n)
+    if (any(n[ok] < 1) || any(n[ok] != round(n[ok]))) {
+      stop(sprintf("the number of trials '%s' must be whole numbers of 1 or more", trials), call. = FALSE)
+    }
+    list(.n. = n)
+  }
+}
+
+.glm_as_proportion <- function(spec, trials) {
+  d <- spec$d
+  if (any(d$.y. > d$.n.)) {
+    stop(sprintf("some rows have more events in '%s' than trials in '%s'", spec$y_name, trials), call. = FALSE)
+  }
+  d$.y. <- d$.y. / d$.n.
+  d$.w. <- d$.n.
+  spec$d <- d
+  spec$trials <- trials
+  spec
 }
 
 .glm_refit_deviance <- function(fit, x) {
@@ -221,14 +312,15 @@
   if (length(hit)) tab[[hit[[1L]]]] else rep(NA_real_, nrow(tab))
 }
 
-.glm_emmeans <- function(fit_ss, spec, d, text, adjust, alpha) {
+.glm_emmeans <- function(fit_ss, spec, d, text, adjust, alpha, df = NULL) {
   if (!nzchar(trimws(text))) return(NULL)
   .need("emmeans")
   level <- 1 - alpha
   lapply(.lm_emm_specs(text, spec), function(e) {
     toks <- unlist(spec$map[e$main], use.names = FALSE)
     by <- if (length(e$by)) unlist(spec$map[e$by], use.names = FALSE) else NULL
-    g <- suppressMessages(emmeans::emmeans(fit_ss, specs = toks, by = by, data = d))
+    g <- suppressMessages(if (is.null(df)) emmeans::emmeans(fit_ss, specs = toks, by = by, data = d) else
+      emmeans::emmeans(fit_ss, specs = toks, by = by, data = d, df = df))
     tab <- as.data.frame(summary(g, type = "response", level = level, infer = c(TRUE, FALSE)))
     levels_of <- lapply(c(toks, by), function(t) as.character(tab[[t]]))
     names(levels_of) <- c(e$main, e$by)
@@ -249,6 +341,7 @@
         by = if (length(by)) do.call(paste, c(lapply(by, function(t) as.character(pt[[t]])), sep = ", ")) else NULL,
         kind = if (length(kind)) kind[[1L]] else "difference",
         estimate = .glm_first_column(pt, c("odds.ratio", "ratio", "estimate")), se = pt$SE,
+        df = if (is.null(pt$df)) NULL else ifelse(is.finite(pt$df), pt$df, NA_real_),
         stat = .glm_first_column(pt, c("z.ratio", "t.ratio")), p = pt$p.value,
         low = .glm_first_column(pt, c("asymp.LCL", "lower.CL")),
         high = .glm_first_column(pt, c("asymp.UCL", "upper.CL")),
@@ -306,7 +399,10 @@
   settings <- .mi_settings(params)
   # log(exposure) predicts the counts, so it belongs in the imputation model.
   aux <- if (length(spec$exposure)) list(.le. = log(spec$d$.e.)) else NULL
-  imputed <- .mi_impute(spec, settings, aux = aux, exclude = if (length(spec$exposure)) ".e." else character(0))
+  smc <- if (family == "binomial" && link %in% c("auto", "logit") && !length(spec$exposure) &&
+              !length(spec$weight) && all(spec$d$.y. %in% c(0, 1))) list(kind = "glm") else NULL
+  imputed <- .mi_impute(spec, settings, aux = aux, exclude = if (length(spec$exposure)) ".e." else character(0),
+                        params = params, smc = smc)
   env <- environment()
   f <- .ms_formula(spec$labels, spec$intercept, env, offset = length(spec$exposure) > 0L)
   notes <- character(0)
@@ -325,6 +421,12 @@
   dfcom_fn <- if (estimated) stats::df.residual else function(fit) Inf
   pooled <- .mi_fit_pool(spec, imputed, fit_fn, stats::coef, vcov_fn, dfcom_fn, alpha)
   mi <- .mi_result(spec, settings, imputed, pooled, params)
+  inv <- if (link == "identity") NULL else stats::family(pooled$fits[[1L]])$linkinv
+  mi <- c(mi, .mi_emmeans(pooled$fits, imputed$data, spec, params, alpha, dfcom_fn(pooled$fits[[1L]]), inv_link = inv,
+                          vcov_fn = if (robust != "none") vcov_fn else NULL))
+  mi$sensitivity <- .mi_sensitivity(spec, settings, params, alpha, function(imp) {
+    .mi_fit_pool(spec, imp, fit_fn, stats::coef, vcov_fn, dfcom_fn, alpha)$coefficients
+  }, aux = aux, exclude = if (length(spec$exposure)) ".e." else character(0))
   mi$notes <- c(mi$notes, notes)
   if (family == "negbin") {
     thetas <- vapply(pooled$fits, function(x) x$theta, numeric(1L))
@@ -332,7 +434,7 @@
   }
   list(family = family, link = link, response = spec$y_name, intercept = spec$intercept,
        formula = paste(.ms_display(spec$labels, spec), collapse = " + "),
-       event = state$event, reference = state$reference, estimated = estimated,
+       event = state$event, reference = state$reference, trials = spec$trials, estimated = estimated,
        contrast = spec$contrast, robust = robust, alpha = alpha, weight = spec$weight, exposure = spec$exposure,
        factors = spec$factors, covariates = spec$covariates, unused = spec$unused,
        n = nrow(spec$d), n_total = spec$n_total, n_excluded = spec$n_excluded,
@@ -350,7 +452,12 @@
                    paste(.GLM_LINKS[[family]], collapse = ", ")), call. = FALSE)
     }
     state <- new.env(parent = emptyenv())
-    spec <- .ms_build(params, .glm_response(family, trimws(as.character(params$event %||% "")), state))
+    trials <- .glm_trials(params, family)
+    spec <- .ms_build(params, if (length(trials)) .glm_count_response else
+                        .glm_response(family, trimws(as.character(params$event %||% "")), state),
+                      extra_columns = if (length(trials)) .glm_trials_column(trials) else NULL,
+                      extra_labels = if (length(trials)) c(.n. = trials) else NULL)
+    if (length(trials)) spec <- .glm_as_proportion(spec, trials)
     if (length(spec$exposure) && link != "log") {
       stop("exposure enters as log(exposure), so it needs the log link", call. = FALSE)
     }
@@ -428,7 +535,7 @@
 
     out <- list(
       family = family, link = link, response = spec$y_name, formula = term_text, intercept = spec$intercept,
-      event = state$event, reference = state$reference, binary = binary, separated = separated,
+      event = state$event, reference = state$reference, trials = spec$trials, binary = binary, separated = separated,
       converged = isTRUE(fit$converged), notes = notes, ss_type = ss_type, test = test, estimated = estimated,
       contrast = spec$contrast, robust = robust, alpha = alpha, weight = spec$weight, exposure = spec$exposure,
       factors = spec$factors, covariates = spec$covariates, unused = spec$unused,
@@ -445,6 +552,8 @@
       blocks = .glm_blocks(spec, d, env, family, link, estimated),
       emmeans = .glm_emmeans(fit_ss, spec, d, as.character(params$emm %||% ""),
                              as.character(params$adjust %||% "tukey"), alpha),
+      planned = .ms_planned(fit_ss, spec, d, params[["planned"]], alpha, as.character(params[["planned_adjust"]] %||% "none"), exp_scale = .ms_ratio_link(fit_ss)),
+      coding = spec$coding,
       influence = list(max_cooks = max(cooks, na.rm = TRUE), n_cooks = sum(cooks > 4 / length(cooks), na.rm = TRUE),
                        max_leverage = max(hat), n_std3 = sum(abs(std) > 3, na.rm = TRUE))
     )
@@ -468,6 +577,7 @@
     if (isTRUE(params$save_standardized)) save$standardized <- .lm_pad(std, spec)
     if (isTRUE(params$save_leverage)) save$leverage <- .lm_pad(hat, spec)
     if (isTRUE(params$save_cooks)) save$cooks <- .lm_pad(cooks, spec)
+    out$syntax <- .syn_try(.syn_glm(params, spec, d, fit, family, link, ss_type, test, alpha, state$event, trials))
     if (length(save)) out$save <- save
     out
   }

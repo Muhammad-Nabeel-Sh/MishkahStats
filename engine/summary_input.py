@@ -26,8 +26,14 @@ import pandas as pd
 import provenance
 
 # Single source of truth for which tests accept summary input, shared with the
-# frontend (`shared/summary_tests.json`).
-_MANIFEST = Path(__file__).resolve().parents[1] / "shared" / "summary_tests.json"
+# frontend (`shared/summary_tests.json`). An installed engine has no repository
+# around it, so the bundle carries a copy at engine/shared/ (build_engine_bundle.ps1).
+_HERE = Path(__file__).resolve().parent
+_MANIFEST = next(
+    (p for p in (_HERE / "shared" / "summary_tests.json", _HERE.parent / "shared" / "summary_tests.json")
+     if p.is_file()),
+    _HERE.parent / "shared" / "summary_tests.json",
+)
 SUPPORTED = set(json.loads(_MANIFEST.read_text(encoding="utf-8")))
 
 # Summary runs are deterministic in (test_id, params); cache them so repeated

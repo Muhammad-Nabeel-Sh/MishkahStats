@@ -193,7 +193,8 @@ def test_rsm_stationary_point():
     text = " ".join(b.get("content", "") for b in res["blocks"]
                     if b.get("type") == "info")
     assert "Stationary point" in text
-    assert "0.78" in text and "0.75" in text
+    # Gradient zero of the fitted quadratic: [[-4, 1.5], [1.5, -4]] x = [-2, -3].
+    assert "A = 0.909" in text and "B = 1.091" in text
 
 
 
@@ -205,7 +206,7 @@ def test_hotelling_t2_and_mewma():
         columns=["x1", "x2", "x3"])
     t2 = q.quality_hotelling_t2_chart(mv, "ds", variables=["x1", "x2", "x3"])
     assert any(b["type"] == "figure" for b in t2["blocks"])
-    assert float(_cells(t2, "Hotelling")["UCL"][0]) > 0
+    assert float(_cells(t2, "Hotelling")["UCL, baseline points (Phase I, beta)"][0]) > 0
 
     me = q.quality_mewma(mv, "ds", variables=["x1", "x2", "x3"], lam=0.1, n_sim=300)
     assert any(b["type"] == "figure" for b in me["blocks"])

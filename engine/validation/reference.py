@@ -342,4 +342,6 @@ def run_case(case: Case) -> list[strd.Check]:
 
 
 def run_all() -> list[strd.Check]:
-    return [c for case in CASES for c in run_case(case)]
+    from validation import textbook  # textbook worked examples, same rules
+
+    return [c for case in [*CASES, *textbook.CASES] for c in run_case(case)]

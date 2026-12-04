@@ -49,7 +49,7 @@ _META: dict[str, dict[str, str]] = {
         "title": "Siegel–Tukey Test for Scale",
         "hyp": r"H_0: \frac{\sigma_1}{\sigma_2} = 1 \quad\text{vs}\quad "
                r"H_1: \frac{\sigma_1}{\sigma_2} \neq 1",
-        "formula": r"ST = \sum_i \operatorname{rank}_{\text{folded}}(|z_i|)",
+        "formula": r"ST = \sum_{i \in \text{sample 1}} R^{ST}_i,\quad R^{ST}: 1 \text{ to the smallest, } 2,3 \text{ to the two largest, } 4,5 \text{ to the next smallest, } \ldots",
     },
     "moses_test": {
         "title": "Moses Test of Extreme Reactions",
@@ -82,7 +82,7 @@ _META: dict[str, dict[str, str]] = {
         "formula": r"W = \mathbf{d}'\!\left[\left(\tfrac{1}{m}+\tfrac{1}{n}\right)V\right]^{-1}\!\mathbf{d}",
     },
     "zhang_two_sample": {
-        "title": "Zhang Omnibus Two-Sample Tests",
+        "title": "Omnibus ECDF Two-Sample Tests (CvM, AD, KL)",
         "hyp": r"H_0: F = G \quad\text{vs}\quad H_1: F \neq G",
         "formula": r"Z = \frac{mn}{N^2}\sum_i w_i\,\big(F_m(z_i) - F_n(z_i)\big)^2",
     },
@@ -136,8 +136,8 @@ _META: dict[str, dict[str, str]] = {
         "title": "Quade Test (Blocked)",
         "hyp": r"H_0: \text{equal treatment effects} \quad\text{vs}\quad "
                r"H_1: \text{some treatments differ}",
-        "formula": r"Q = \frac{(k-1)\sum_i S_i^2}"
-                   r"{\sum_{j}\sum_i \left(R_{ij} - \frac{k+1}{2}\right)^2}",
+        "formula": r"F = \frac{(b-1)B}{A - B},\quad A = \sum_{ij} S_{ij}^2,\ B = \frac{1}{b}\sum_j S_j^2,\ "
+                   r"S_{ij} = Q_i\left(R_{ij} - \frac{k+1}{2}\right)",
     },
     "durbin": {
         "title": "Durbin Test (Balanced Incomplete Blocks)",
@@ -179,7 +179,7 @@ def _summary_rows(action: str, r: dict[str, Any]) -> list[list[str]]:
         rows += [["B statistic", _fmt(r.get("statistic"))], ["p-value", p]]
     elif action == "siegel_tukey":
         rows += [
-            ["ST statistic", _fmt(r.get("statistic"))],
+            ["ST statistic (rank sum, sample 1)", _fmt(r.get("statistic"))],
             ["Mean rank (sample 1)", _fmt(r.get("mean_rank_x"))],
             ["Mean rank (sample 2)", _fmt(r.get("mean_rank_y"))],
             ["p-value", p],
@@ -197,7 +197,7 @@ def _summary_rows(action: str, r: dict[str, Any]) -> list[list[str]]:
         ]
     elif action == "cvm_two_sample":
         rows += [
-            ["CvM statistic", _fmt(r.get("statistic"))],
+            ["CvM statistic Σ(F₁ − F₂)² over the pooled sample", _fmt(r.get("statistic"))],
             ["p-value (permutation)", p],
         ]
     elif action == "epps_singleton":
@@ -210,11 +210,11 @@ def _summary_rows(action: str, r: dict[str, Any]) -> list[list[str]]:
         ]
     elif action == "zhang_two_sample":
         rows += [
-            ["Z_C (Cramér–von Mises)", _fmt(r.get("zc"))],
+            ["CvM distance (mn/N² Σ (F₁ − F₂)²)", _fmt(r.get("zc"))],
             ["p (Z_C)", format_p_value(r.get("p_zc"))],
-            ["Z_A (Anderson–Darling)", _fmt(r.get("za"))],
+            ["AD-weighted distance", _fmt(r.get("za"))],
             ["p (Z_A)", format_p_value(r.get("p_za"))],
-            ["Z_K (likelihood ratio)", _fmt(r.get("zk"))],
+            ["Kullback–Leibler sum", _fmt(r.get("zk"))],
             ["p (Z_K)", format_p_value(r.get("p_zk"))],
         ]
     elif action == "exact_wilcoxon":
@@ -225,8 +225,9 @@ def _summary_rows(action: str, r: dict[str, Any]) -> list[list[str]]:
         ]
     elif action == "cox_stuart":
         rows += [
-            ["S statistic", _fmt(r.get("statistic"))],
-            ["n (series length)", _fmt(r.get("n"), 6)],
+            ["S statistic (pairs rising)", _fmt(r.get("statistic"))],
+            ["Pairs compared (non-tied)", _fmt(r.get("n"), 6)],
+            ["n (series length)", _fmt(r.get("n_obs"), 6)],
             ["p-value", p],
         ]
     elif action == "pitman_morgan":
@@ -265,7 +266,13 @@ def _summary_rows(action: str, r: dict[str, Any]) -> list[list[str]]:
             ["p-value", p],
             ["k (samples)", _fmt(r.get("k"), 6)],
         ]
-    elif action in ("quade", "durbin", "skillings_mack"):
+    elif action == "quade":
+        rows += [
+            ["F statistic", _fmt(r.get("statistic"))],
+            ["df", f"{_fmt(r.get('df'), 6)}, {_fmt(r.get('df2'), 6)}"],
+            ["p-value", p],
+        ]
+    elif action in ("durbin", "skillings_mack"):
         rows += [
             ["χ² statistic", _fmt(r.get("statistic"))],
             ["df", _fmt(r.get("df"), 6)],
@@ -483,7 +490,7 @@ SPECS: list[dict[str, Any]] = [
         "builder": assemble,
     },
     {
-        "action": "zhang_two_sample", "name": "Zhang Omnibus Two-Sample Tests",
+        "action": "zhang_two_sample", "name": "Omnibus ECDF Two-Sample Tests (CvM, AD, KL)",
         "group": "Compare Groups", "category": "Non-parametric",
         "sub": "Non-parametric",
         "roles": [_role("x", "Sample 1 (numeric)"), _role("y", "Sample 2 (numeric)")],

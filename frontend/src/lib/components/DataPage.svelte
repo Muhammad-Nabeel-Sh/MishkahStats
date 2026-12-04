@@ -16,6 +16,10 @@
     getSummary,
     getSyntax,
     importFile,
+    fileSheets,
+    downloadDataset,
+    EXPORT_FORMATS,
+    type ImportOptions,
     mergeDatasets,
     resetDataset,
     setGridState,
@@ -29,7 +33,11 @@
     variablesUpdated,
     openDatasetPicker,
     dataFloatOpen,
+    selectedRows,
   } from "../stores";
+  import { analyze } from "../api";
+  import { engineOnline } from "../health";
+  import { defaultDatasetId } from "../datasetSelect";
   import type {
     DatasetInfo,
     DatasetMeta,
@@ -169,15 +177,34 @@
     return viewerInit;
   }
 
-  onMount(async () => {
+  let initialLoadFailed = $state(false);
+
+  async function loadInitialData() {
+    error = "";
     try {
       await refreshDatasets();
-      if (datasets.length > 0 && !$activeDatasetId) {
-        $activeDatasetId = datasets[0].id;
+      if (!$activeDatasetId) {
+        const fallback = defaultDatasetId(datasets);
+        if (fallback) $activeDatasetId = fallback;
       }
       if ($activeDatasetId) await selectDataset($activeDatasetId);
+      initialLoadFailed = false;
     } catch (e) {
+      initialLoadFailed = true;
       error = String(e);
+    }
+  }
+
+  onMount(() => {
+    void loadInitialData();
+  });
+
+  // The splash gives the engine time to start, but if it is slower than the
+  // forced-ready timeout the page mounts offline. Retry as soon as health
+  // polling sees the engine instead of leaving an empty grid.
+  $effect(() => {
+    if ($engineOnline === true && initialLoadFailed) {
+      void loadInitialData();
     }
   });
 
@@ -216,6 +243,23 @@
       await loadPage();
     } finally {
       loadingId = null;
+    }
+  }
+
+  let brushNote = $state("");
+  // Graph selections carry table row positions (DuckDB rowid), so Select Cases can keep exactly those rows.
+  async function useBrushSelection() {
+    const sel = $selectedRows;
+    if (!sel) return;
+    brushNote = "";
+    try {
+      const rows = [...new Set(sel.rows)].sort((a, b) => a - b);
+      await analyze({ test_id: "prep_select_cases", dataset_id: sel.datasetId,
+        params: { expr: `rowid IN (${rows.join(",")})` } });
+      brushNote = "Select Cases is on for these rows.";
+      $datasetEdited = $datasetEdited + 1;
+    } catch (e) {
+      brushNote = e instanceof Error ? e.message : String(e);
     }
   }
 
@@ -273,8 +317,10 @@
     toolbarBusy = "export";
     error = "";
     try {
-      await downloadDatasetCsv($activeDatasetId);
-      status = "Dataset exported as CSV.";
+      const notes = exportFormat === "csv" ? (await downloadDatasetCsv($activeDatasetId), "") :
+        await downloadDataset($activeDatasetId, exportFormat);
+      const label = EXPORT_FORMATS.find((f) => f.value === exportFormat)?.label ?? exportFormat;
+      status = `Dataset exported as ${label}.${notes ? " " + notes : ""}`;
     } catch (e) {
       error = String(e);
     } finally {
@@ -293,12 +339,16 @@
 
   function resetView() {
     viewConfig = null;
+    pageSize = 10000;
+    pageOffset = 0;
+    hiddenCols = new Set();
     try {
       (viewerEl as any)?.restore?.({ plugin: "Datagrid" });
     } catch {
       /* ignore */
     }
     saveViewState();
+    void loadPage();
   }
 
   let loadingId = $state<string | null>(null);
@@ -472,23 +522,59 @@
     return () => el.removeEventListener("perspective-config-update", onCfg);
   });
 
+  // Spreadsheets and text files get options (sheet, range, locale) before importing.
+  let pendingFile = $state<File | null>(null);
+  let pendingKind = $state<"sheet" | "text" | null>(null);
+  let sheetNames = $state<string[]>([]);
+  let importOpts = $state<ImportOptions>({});
+
   async function onImport(e: Event) {
     const input = e.target as HTMLInputElement;
     const file = input.files?.[0];
+    input.value = "";
     if (!file) return;
+    const ext = file.name.toLowerCase().split(".").pop() ?? "";
+    error = "";
+    importOpts = {};
+    if (["xlsx", "xlsm", "ods"].includes(ext)) {
+      try {
+        sheetNames = await fileSheets(file);
+      } catch (err) {
+        error = String(err);
+        return;
+      }
+      if (sheetNames.length > 1 || ext !== "ods") {
+        pendingFile = file;
+        pendingKind = "sheet";
+        importOpts = { sheet: sheetNames[0] };
+        return;
+      }
+    } else if (["csv", "tsv", "txt"].includes(ext)) {
+      pendingFile = file;
+      pendingKind = "text";
+      return;
+    }
+    await runImport(file, {});
+  }
+
+  async function runImport(file: File, options: ImportOptions) {
     importBusy = true;
     error = "";
     try {
-      const m = await importFile(file);
+      const clean = Object.fromEntries(Object.entries(options).filter(([, v]) => v !== "" && v !== undefined));
+      const m = await importFile(file, clean);
+      pendingFile = null;
+      pendingKind = null;
       await refreshDatasets();
       await selectDataset(m.id);
     } catch (err) {
       error = String(err);
     } finally {
       importBusy = false;
-      input.value = "";
     }
   }
+
+  let exportFormat = $state("csv");
 
   async function onDelete() {
     if (!$activeDatasetId) return;
@@ -500,6 +586,8 @@
       meta = null;
       summary = null;
       await refreshDatasets();
+      const next = defaultDatasetId(datasets);
+      if (next) await selectDataset(next);
       deleteArmed = false;
       deleteConfirm = "";
     } catch (err) {
@@ -749,14 +837,60 @@
       </button>
     </div>
     <div>
-      <label for="import-file">Import CSV / XLSX / SAV</label>
+      <label for="import-file">Import data (CSV, Excel, ODS, SPSS, Stata, SAS, R, Parquet)</label>
       <input
         id="import-file"
         type="file"
-        accept=".csv,.xlsx,.xlsm,.sav"
+        accept=".csv,.tsv,.txt,.xlsx,.xlsm,.ods,.sav,.zsav,.por,.dta,.sas7bdat,.xpt,.rds,.parquet"
         onchange={onImport}
         disabled={importBusy}
       />
+      {#if pendingFile}
+        <div class="import-options">
+          <strong>{pendingFile.name}</strong>
+          {#if pendingKind === "sheet"}
+            <label>Sheet
+              <select bind:value={importOpts.sheet}>
+                {#each sheetNames as s}<option value={s}>{s}</option>{/each}
+              </select>
+            </label>
+            {#if !pendingFile.name.toLowerCase().endsWith(".ods")}
+              <label>Cell range (optional)
+                <input type="text" bind:value={importOpts.range} placeholder="A1:F200, first row = names" />
+              </label>
+            {/if}
+          {:else}
+            <label>Delimiter
+              <select bind:value={importOpts.delimiter}>
+                <option value="">Detect (comma)</option><option value="semicolon">Semicolon</option>
+                <option value="tab">Tab</option><option value="pipe">Pipe</option><option value="space">Spaces</option>
+              </select>
+            </label>
+            <label>Decimal mark
+              <select bind:value={importOpts.decimal}><option value="">Point (1.5)</option><option value=",">Comma (1,5)</option></select>
+            </label>
+            <label>Thousands separator
+              <select bind:value={importOpts.thousands}>
+                <option value="">None</option><option value=",">Comma</option><option value=".">Point</option>
+                <option value=" ">Space</option>
+              </select>
+            </label>
+            <label>Encoding
+              <select bind:value={importOpts.encoding}>
+                <option value="">UTF-8</option><option value="latin-1">Latin-1 (ISO-8859-1)</option>
+                <option value="cp1252">Windows-1252</option><option value="utf-16">UTF-16</option>
+              </select>
+            </label>
+            <label>Missing-value codes
+              <input type="text" bind:value={importOpts.missing} placeholder="e.g. -99, NA" />
+            </label>
+          {/if}
+          <div style="display: flex; gap: 8px">
+            <button onclick={() => pendingFile && runImport(pendingFile, importOpts)} disabled={importBusy}>Import</button>
+            <button class="secondary" onclick={() => { pendingFile = null; pendingKind = null; }}>Cancel</button>
+          </div>
+        </div>
+      {/if}
     </div>
     <div>
       <label id="actions-label">Dataset actions</label>
@@ -782,6 +916,15 @@
       </button>
     </div>
   </div>
+
+  {#if $selectedRows && $selectedRows.datasetId === $activeDatasetId}
+    <div class="brush-banner" role="status">
+      <span>{$selectedRows.rows.length.toLocaleString()} rows selected in a graph.</span>
+      <button class="btn" onclick={useBrushSelection}>Use as Select Cases</button>
+      <button class="btn ghost" onclick={() => selectedRows.set(null)}>Clear</button>
+      {#if brushNote}<span class="muted">{brushNote}</span>{/if}
+    </div>
+  {/if}
 
   {#if activeInfo && (activeInfo.description || activeInfo.license || activeInfo.origin || activeInfo.tags?.length)}
     <div class="ds-provenance">
@@ -1092,12 +1235,15 @@
     </details>
     <button class="secondary small" onclick={copyView}>Copy</button>
     <button class="secondary small" onclick={resetView}>Reset view</button>
+    <select class="small" style="width: auto; flex: 0 0 auto" bind:value={exportFormat} aria-label="Export format">
+      {#each EXPORT_FORMATS as f}<option value={f.value}>{f.label}</option>{/each}
+    </select>
     <button
       class="secondary small"
       onclick={exportCsv}
       disabled={!$activeDatasetId || toolbarBusy === "export"}
     >
-      {toolbarBusy === "export" ? "Exporting…" : "Export CSV"}
+      {toolbarBusy === "export" ? "Exporting…" : "Export"}
     </button>
     <button
       class="secondary small"
@@ -1418,7 +1564,7 @@
     font-size: 11px;
     text-transform: uppercase;
     letter-spacing: 0.06em;
-    background: var(--danger);
+    background: var(--danger-strong);
     border: 1px solid var(--border-soft);
     border-radius: 999px;
     padding: 2px 9px;
@@ -1428,7 +1574,7 @@
     font-size: 13px;
   }
   .edit {
-    background: var(--accent);
+    background: var(--accent-strong);
     color: var(--text);
   }
   .edit:hover {
@@ -1556,4 +1702,9 @@
   .rd-msg {
     font-size: 13px;
   }
+  .import-options { display: grid; gap: 6px; margin-top: 8px; padding: 8px; border: 1px solid var(--border, #444);
+    border-radius: 6px; max-width: 26rem; }
+  .import-options label { display: grid; gap: 2px; font-size: 0.85rem; }
+  .brush-banner { display: flex; gap: 10px; align-items: center; padding: 6px 10px; margin: 6px 0;
+    border: 1px solid var(--accent, #4da3ff); border-radius: 6px; font-size: 0.9rem; }
 </style>

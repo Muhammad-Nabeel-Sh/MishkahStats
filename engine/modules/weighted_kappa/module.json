@@ -1,0 +1,19 @@
+{
+  "id": "weighted_kappa",
+  "name": "Weighted Kappa (example module)",
+  "version": "1.0.0",
+  "author": "Statistics Desktop",
+  "license": "AGPL-3.0-or-later",
+  "description": "Agreement between two raters on an ordinal scale, with linear or quadratic weights. An example of the module format.",
+  "category": "Agreement",
+  "entry": "analysis.py:run",
+  "roles": [
+    {"name": "rater1", "label": "Rater 1", "kind": "variable", "required": true},
+    {"name": "rater2", "label": "Rater 2", "kind": "variable", "required": true}
+  ],
+  "options": [
+    {"name": "weights", "label": "Weights", "kind": "select", "default": "linear",
+     "options": [{"value": "linear", "label": "Linear"}, {"value": "quadratic", "label": "Quadratic"}]}
+  ],
+  "citations": ["Cohen J. Weighted kappa. Psychological Bulletin. 1968;70(4):213-220."]
+}

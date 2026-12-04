@@ -12,6 +12,11 @@ from collections import OrderedDict
 
 from results import error_result, success as success_block, warning as warning_block
 import cancellation
+import case_state
+import checklists
+import bayes_toggle
+import compute_functions as _compute_functions
+import model_aliases
 import guardrails
 import provenance
 import grouping
@@ -185,10 +190,14 @@ from tests.preparation import (
     prep_scale_range,
     prep_select_vars,
     prep_sort,
+    prep_select_cases,
     prep_split_file,
     prep_standardize,
     prep_type_convert,
     prep_weight,
+    prep_multiple_imputation,
+    prep_define_missing,
+    prep_validate_data,
 )
 from tests.corr_extra import (
     canonical_correlation,
@@ -227,6 +236,15 @@ from tests.timeseries import (
     arima_forecast,
     exponential_smoothing,
     seasonal_decomposition,
+)
+from tests.doe_extra import doe_desirability, taguchi_analysis
+from tests.spc_ts_extra import (
+    cross_correlation,
+    quality_precontrol,
+    quality_zone_chart,
+    quality_short_run,
+    spectral_analysis,
+    tolerance_interval,
 )
 from tests.survival_extra import (
     actuarial_life_table,
@@ -291,6 +309,10 @@ ALPHA_OPT = {
     "name": "alpha", "label": "Alpha", "kind": "number",
     "default": 0.05, "min": 0.001, "max": 0.5, "step": 0.01,
 }
+RANK_METHOD_OPT = {"name": "method", "label": "p-value", "kind": "select", "default": "auto",
+                   "options": [{"value": "auto", "label": "Exact when n < 50 and no ties (as R)"},
+                               {"value": "exact", "label": "Exact"},
+                               {"value": "asymptotic", "label": "Normal approximation (as SPSS)"}]}
 TAILS_OPT = {
     "name": "tails", "label": "Alternative", "kind": "select", "default": "two",
     "options": [
@@ -457,7 +479,7 @@ PH_METHODS_BETWEEN = {
     "default": "tukey_hsd",
     "options": [
         {"value": "tukey_hsd", "label": "ANOVA · Tukey HSD"},
-        {"value": "fisher_lsd", "label": "ANOVA · Fisher LSD"},
+        {"value": "fisher_lsd", "label": "ANOVA · Fisher LSD (unadjusted)"},
         {"value": "bonferroni", "label": "ANOVA · Bonferroni"},
         {"value": "holm_bonferroni", "label": "ANOVA · Holm-Bonferroni"},
         {"value": "sidak", "label": "ANOVA · Šidák"},
@@ -472,9 +494,9 @@ PH_METHODS_BETWEEN = {
 }
 PH_METHODS_REPEATED = {
     "name": "method", "label": "Post-hoc method", "kind": "select",
-    "default": "pairwise_paired",
+    "default": "holm_paired",
     "options": [
-        {"value": "pairwise_paired", "label": "Repeated · Pairwise Paired t"},
+        {"value": "pairwise_paired", "label": "Repeated · Pairwise Paired t (unadjusted)"},
         {"value": "bonferroni_paired", "label": "Repeated · Paired t + Bonferroni"},
         {"value": "holm_paired", "label": "Repeated · Paired t + Holm"},
         {"value": "nemenyi", "label": "Friedman · Nemenyi"},
@@ -550,7 +572,9 @@ TEST_REGISTRY = {
         options=[{"name": "to", "label": "Convert to", "kind": "select",
                   "default": "numeric",
                   "options": [{"value": v, "label": v} for v in
-                              ("numeric", "text", "date", "integer", "boolean")]}],
+                              ("numeric", "text", "date", "datetime", "integer", "boolean")]},
+                 {"name": "format", "label": "Date format of the text (optional)", "kind": "text",
+                  "placeholder": "e.g. %d/%m/%Y or %m/%d/%Y %H:%M; blank: ISO 2024-01-15"}],
     ),
     "prep_compute": _prep_entry(
         "prep_compute", "Compute New Variable",
@@ -558,7 +582,8 @@ TEST_REGISTRY = {
             {"name": "column", "label": "New variable name", "kind": "text",
              "required": True},
             {"name": "expr", "label": "Expression (SQL)", "kind": "text",
-             "required": True, "placeholder": 'e.g. "x" + "y" or LN("x")'},
+             "required": True, "placeholder": 'e.g. list_avg([x, y, z]) or date_diff(\'day\', born, seen)',
+             "help": _compute_functions.help_text(), "functions": _compute_functions.FUNCTIONS},
         ],
     ),
     "prep_recode": _prep_entry(
@@ -770,8 +795,44 @@ TEST_REGISTRY = {
     ),
     "prep_split_file": _prep_entry(
         "prep_split_file", "Split File / Group Processing",
-        roles=[{"name": "group", "label": "Grouping variable (empty = off)",
-                "kind": "variable", "required": False}],
+        roles=[{"name": "group", "label": "Grouping variables (empty = off)",
+                "kind": "variables_multi", "required": False, "min": 0}],
+        previewable=False,
+    ),
+    "prep_select_cases": _prep_entry(
+        "prep_select_cases", "Select Cases",
+        options=[{"name": "expr", "label": "Condition (SQL; empty = all cases)", "kind": "text",
+                  "placeholder": "e.g. age >= 18 AND sex = 'F'"}],
+        previewable=False,
+    ),
+    "prep_define_missing": _prep_entry(
+        "prep_define_missing", "Define Missing Values",
+        roles=[{"name": "columns", "label": "Variables", "kind": "variables", "required": True, "min": 1}],
+        options=[{"name": "codes", "label": "Codes that mean missing", "kind": "text",
+                  "placeholder": "e.g. 99, -9 or 90-99"}],
+        previewable=False,
+    ),
+    "prep_validate_data": _prep_entry(
+        "prep_validate_data", "Validate Data",
+        roles=[{"name": "ids", "label": "Case identifiers (optional)", "kind": "variables", "required": False}],
+        options=[{"name": "rules", "label": "Rules (optional)", "kind": "text",
+                  "placeholder": "age: 0-120; sex: F, M; id: required"}],
+        previewable=False,
+    ),
+    "prep_cdisc_check": _prep_entry(
+        "prep_cdisc_check", "CDISC Check (SDTM / ADaM)", run=__import__("cdisc").prep_cdisc_check,
+        previewable=False,
+    ),
+    "prep_multiple_imputation": _prep_entry(
+        "prep_multiple_imputation", "Multiple Imputation (new dataset)",
+        roles=[{"name": "variables", "label": "Variables to impute and to predict them (include the outcome)",
+                "kind": "variables", "required": True, "min": 2}],
+        options=[{"name": "m", "label": "Imputations (m)", "kind": "number", "default": 5, "min": 2, "max": 100,
+                  "step": 1},
+                 {"name": "maxit", "label": "Iterations", "kind": "number", "default": 10, "min": 1, "max": 100,
+                  "step": 1},
+                 {"name": "seed", "label": "Seed", "kind": "number", "default": 1, "step": 1},
+                 {"name": "new_dataset_name", "label": "New dataset name (blank: <name>_imputed)", "kind": "text"}],
         previewable=False,
     ),
     "prep_weight": _prep_entry(
@@ -798,6 +859,10 @@ TEST_REGISTRY = {
                  "kind": "checkbox", "default": True},
                 {"name": "percentiles", "label": "Percentiles (P1–P99)",
                  "kind": "checkbox", "default": True},
+                {"name": "percentile_def", "label": "Percentile definition", "kind": "select", "default": "r7",
+                 "options": [{"value": "r7", "label": "R / Excel (type 7)"},
+                             {"value": "spss", "label": "SPSS / Minitab (type 6)"},
+                             {"value": "sas5", "label": "SAS PCTLDEF=5 / Stata (type 2)"}]},
                 {"name": "ci_mean", "label": "95% CI of Mean",
                  "kind": "checkbox", "default": True},
                 {"name": "normality_test", "label": "Normality Tests (Shapiro-Wilk, K-S, A-D)",
@@ -1141,7 +1206,7 @@ TEST_REGISTRY = {
         "spec": {
             "roles": [DV_ROLE, GROUP_ROLE],
             "levels": [dict(f) for f in GROUP_LEVELS],
-            "options": [dict(ALPHA_OPT), dict(TAILS_OPT)],
+            "options": [dict(ALPHA_OPT), dict(TAILS_OPT), dict(RANK_METHOD_OPT)],
         },
         "run": mann_whitney,
     },
@@ -1168,7 +1233,7 @@ TEST_REGISTRY = {
             "options": [
                 {"name": "mu", "label": "Test value (μ₀)", "kind": "number",
                  "default": 0.0, "step": "any"},
-                dict(ALPHA_OPT), dict(TAILS_OPT),
+                dict(ALPHA_OPT), dict(TAILS_OPT), dict(RANK_METHOD_OPT),
             ],
         },
         "run": one_sample_wilcoxon,
@@ -1256,7 +1321,7 @@ TEST_REGISTRY = {
                  "numeric": True, "required": True},
             ],
             "levels": [],
-            "options": [dict(ALPHA_OPT), dict(TAILS_OPT)],
+            "options": [dict(ALPHA_OPT), dict(TAILS_OPT), dict(RANK_METHOD_OPT)],
         },
         "run": wilcoxon_paired,
     },
@@ -1459,8 +1524,8 @@ TEST_REGISTRY = {
         "kind": "dataset",
         "spec": {
             "roles": [
-                DV_ROLE, GROUP_ROLE,
-                {"name": "within_vars", "label": "Within-subjects columns (2+)",
+                GROUP_ROLE,
+                {"name": "within_vars", "label": "Within-subjects columns (2+), one per level",
                  "kind": "variables", "numeric": True, "required": True, "min": 2},
             ],
             "levels": [],
@@ -1606,7 +1671,10 @@ TEST_REGISTRY = {
         "spec": {
             "roles": [dict(CAT_ROLE)],
             "levels": [],
-            "options": [dict(ALPHA_OPT)],
+            "options": [
+                {"name": "expected", "label": "Expected proportions (blank = equal), e.g. 9,3,3,1 or a=0.5, b=0.5",
+                 "kind": "text", "default": ""},
+                dict(ALPHA_OPT)],
         },
         "run": chi_square_gof,
     },
@@ -1655,7 +1723,7 @@ TEST_REGISTRY = {
         "spec": {
             "roles": [dict(BIN_ROLE_1), dict(BIN_ROLE_2)],
             "levels": [],
-            "options": [dict(ALPHA_OPT)],
+            "options": [{"name": "correction", "label": "Continuity correction", "kind": "select", "default": "yes", "options": [{"value": "yes", "label": "Yes (R, SPSS chi-square)"}, {"value": "no", "label": "No (McNemar 1947, Agresti)"}]}, dict(ALPHA_OPT)],
         },
         "run": mcnemar_test,
     },
@@ -2295,6 +2363,54 @@ TEST_REGISTRY = {
             ],
         },
         "run": exponential_smoothing,
+    },
+    "spectral_analysis": {
+        "name": "Spectral Analysis (Periodogram)",
+        "category": "Time Series",
+        "group": "Advanced / Specialized",
+        "kind": "dataset",
+        "spec": {
+            "roles": [
+                {"name": "value", "label": "Series (numeric)", "kind": "variable",
+                 "numeric": True, "required": True},
+                {"name": "time_col", "label": "Time / order variable (optional)", "kind": "variable",
+                 "numeric": True, "required": False},
+            ],
+            "levels": [],
+            "options": [
+                {"name": "detrend", "label": "Remove before the transform", "kind": "select",
+                 "default": "linear", "options": [{"value": "linear", "label": "Linear trend"},
+                                                  {"value": "mean", "label": "Mean only"},
+                                                  {"value": "none", "label": "Nothing"}]},
+                {"name": "smooth", "label": "Daniell smoothing half-width (0 = raw)", "kind": "number",
+                 "default": 0, "min": 0, "max": 20, "step": 1},
+                dict(ALPHA_OPT),
+            ],
+        },
+        "run": spectral_analysis,
+    },
+    "cross_correlation": {
+        "name": "Cross-Correlation & Granger Causality",
+        "category": "Time Series",
+        "group": "Advanced / Specialized",
+        "kind": "dataset",
+        "spec": {
+            "roles": [
+                {"name": "x", "label": "Series X (numeric)", "kind": "variable", "numeric": True, "required": True},
+                {"name": "y", "label": "Series Y (numeric)", "kind": "variable", "numeric": True, "required": True},
+                {"name": "time_col", "label": "Time / order variable (optional)", "kind": "variable",
+                 "numeric": True, "required": False},
+            ],
+            "levels": [],
+            "options": [
+                {"name": "max_lag", "label": "Largest lag", "kind": "number", "default": 10, "min": 1,
+                 "max": 60, "step": 1},
+                {"name": "granger_lags", "label": "Lags in the Granger test", "kind": "number", "default": 2,
+                 "min": 1, "max": 12, "step": 1},
+                dict(ALPHA_OPT),
+            ],
+        },
+        "run": cross_correlation,
     },
     "seasonal_decomposition": {
         "name": "Seasonal Decomposition",
@@ -2981,6 +3097,118 @@ TEST_REGISTRY = {
                         dict(RULES_OPT)],
         },
         "run": quality_imr,
+    },
+    "quality_zone_chart": {
+        "name": "Zone Chart",
+        "category": "Control Charts",
+        "group": "Quality & SPC",
+        "kind": "dataset",
+        "spec": {
+            "roles": [dict(QUALITY_MEASURE_ROLE), dict(QUALITY_SUBGROUP_ROLE)],
+            "levels": [],
+            "options": [],
+        },
+        "run": quality_zone_chart,
+    },
+    "quality_precontrol": {
+        "name": "Pre-Control Chart",
+        "category": "Control Charts",
+        "group": "Quality & SPC",
+        "kind": "dataset",
+        "spec": {
+            "roles": [dict(QUALITY_MEASURE_ROLE)],
+            "levels": [],
+            "options": [dict(LSL_OPT), dict(USL_OPT)],
+        },
+        "run": quality_precontrol,
+    },
+    "taguchi_analysis": {
+        "name": "Taguchi Analysis (S/N Ratios)",
+        "category": "Design & Analysis",
+        "group": "Quality & SPC",
+        "kind": "dataset",
+        "spec": {
+            "roles": [
+                {"name": "factors", "label": "Factor columns", "kind": "variables", "required": True, "min": 1},
+                {"name": "responses", "label": "Response replicate columns (one per noise condition)",
+                 "kind": "variables", "numeric": True, "required": True, "min": 1},
+            ],
+            "levels": [],
+            "options": [
+                {"name": "sn", "label": "Signal-to-noise ratio", "kind": "select", "default": "larger",
+                 "options": [{"value": "larger", "label": "Larger is better"},
+                             {"value": "smaller", "label": "Smaller is better"},
+                             {"value": "nominal", "label": "Nominal is best"}]},
+            ],
+        },
+        "run": taguchi_analysis,
+    },
+    "doe_desirability": {
+        "name": "Desirability Optimisation (several responses)",
+        "category": "Design & Analysis",
+        "group": "Quality & SPC",
+        "kind": "dataset",
+        "spec": {
+            "roles": [
+                {"name": "factors", "label": "Factors (numeric)", "kind": "variables", "numeric": True,
+                 "required": True, "min": 1},
+                {"name": "responses", "label": "Responses", "kind": "variables", "numeric": True,
+                 "required": True, "min": 1},
+            ],
+            "levels": [],
+            "options": [
+                {"name": "goals", "label": "Goals, one per response", "kind": "text", "default": "",
+                 "placeholder": "yield: max 70 90; cost: min 10 20; ph: target 7 6.5 7.5 weight 2"},
+                {"name": "model", "label": "Model for each response", "kind": "select", "default": "quadratic",
+                 "options": [{"value": "linear", "label": "Main effects"},
+                             {"value": "interaction", "label": "Main effects + 2-way interactions"},
+                             {"value": "quadratic", "label": "Response surface (quadratic)"}]},
+            ],
+        },
+        "run": doe_desirability,
+    },
+    "quality_short_run": {
+        "name": "Short-Run Z-MR Chart",
+        "category": "Control Charts",
+        "group": "Quality & SPC",
+        "kind": "dataset",
+        "spec": {
+            "roles": [dict(QUALITY_MEASURE_ROLE),
+                      {"name": "part", "label": "Part / product column", "kind": "variable", "required": True}],
+            "levels": [],
+            "options": [
+                {"name": "sigma", "label": "Sigma estimate", "kind": "select", "default": "by_part",
+                 "options": [{"value": "by_part", "label": "By part (MR̄/d₂ within each part)"},
+                             {"value": "pooled", "label": "Pooled (one process sigma)"}]},
+                dict(RULES_OPT),
+            ],
+        },
+        "run": quality_short_run,
+    },
+    "tolerance_interval": {
+        "name": "Tolerance Interval",
+        "category": "Process Capability",
+        "group": "Quality & SPC",
+        "kind": "dataset",
+        "spec": {
+            "roles": [dict(QUALITY_MEASURE_ROLE)],
+            "levels": [],
+            "options": [
+                {"name": "coverage", "label": "Coverage (proportion of the population)", "kind": "number",
+                 "default": 0.95, "min": 0.5, "max": 0.9999, "step": 0.01},
+                {"name": "confidence", "label": "Confidence", "kind": "number",
+                 "default": 0.95, "min": 0.5, "max": 0.9999, "step": 0.01},
+                {"name": "sides", "label": "Interval", "kind": "select", "default": "two",
+                 "options": [{"value": "two", "label": "Two-sided"},
+                             {"value": "lower", "label": "Lower limit only"},
+                             {"value": "upper", "label": "Upper limit only"}]},
+                {"name": "method", "label": "Method", "kind": "select", "default": "normal",
+                 "options": [{"value": "normal", "label": "Normal (exact factors)"},
+                             {"value": "nonparametric", "label": "Distribution-free (order statistics)"}]},
+                dict(ALPHA_OPT),
+            ],
+        },
+        "run": tolerance_interval,
     },
     "quality_ewma": {
         "name": "EWMA Control Chart",
@@ -4118,6 +4346,8 @@ def _register_r_tests() -> None:
             "category": category or group,
             "group": group,
             "kind": "r",
+            # Publication tables show value and variable labels (_with_labels).
+            "labels": group == "Reporting",
             "spec": {"roles": list(roles), "levels": [], "options": list(options)},
             "run": make_r_test(
                 action,
@@ -4599,9 +4829,345 @@ def list_tests() -> list[dict]:
             "spec": _normalize_spec(entry.get("spec")),
             "previewable": entry.get("previewable", True),
             "summary": test_id in _SUMMARY_SUPPORTED,
+            "validation": entry.get("validation"),
         }
         for test_id, entry in TEST_REGISTRY.items()
     ]
+
+
+from tests.custom_tables import custom_tables  # noqa: E402
+
+TEST_REGISTRY["custom_tables"] = {
+    "name": "Custom Tables (banners, nesting, significance letters)",
+    "category": "Descriptive Tables",
+    "group": "Explore & Describe",
+    "kind": "dataset",
+    "spec": {
+        "roles": [
+            {"name": "rows", "label": "Rows (categorical)", "kind": "variables", "required": False, "min": 0},
+            {"name": "columns", "label": "Columns / banner (categorical)", "kind": "variables", "required": True,
+             "min": 1},
+            {"name": "scale", "label": "Summaries (numeric: mean, SD, median)", "kind": "variables", "numeric": True,
+             "required": False, "min": 0},
+        ],
+        "levels": [],
+        "options": [
+            {"name": "nesting", "label": "Several row variables", "kind": "select", "default": "stacked",
+             "options": [{"value": "stacked", "label": "Stacked (one after another)"},
+                         {"value": "nested", "label": "Nested (each within the one before)"}]},
+            {"name": "percent", "label": "Percentages", "kind": "select", "default": "column",
+             "options": [{"value": "column", "label": "Column %"}, {"value": "row", "label": "Row %"},
+                         {"value": "total", "label": "% of table"}]},
+            {"name": "sig_test", "label": "Significance letters (compare columns)", "kind": "checkbox",
+             "default": True},
+            {"name": "adjust", "label": "Bonferroni adjustment (as SPSS)", "kind": "checkbox", "default": True},
+            {"name": "totals", "label": "Total column", "kind": "checkbox", "default": True},
+            dict(ALPHA_OPT),
+        ],
+    },
+    "run": custom_tables,
+}
+
+
+from tests.lab_qc import lab_qc  # noqa: E402
+from tests.reference_intervals import reference_intervals  # noqa: E402
+
+TEST_REGISTRY["lab_qc"] = {
+    "name": "Laboratory QC (Levey–Jennings, Westgard Rules, Sigma Metric)",
+    "category": "Method Comparison & Laboratory",
+    "group": "Advanced / Specialized",
+    "kind": "dataset",
+    "spec": {
+        "roles": [
+            {"name": "value", "label": "Control results (in time order)", "kind": "variable", "numeric": True,
+             "required": True},
+            {"name": "material", "label": "Control material / level (optional)", "kind": "variable", "required": False},
+            {"name": "run", "label": "Run (optional; for R-4s and 2-2s across levels)", "kind": "variable",
+             "required": False},
+        ],
+        "levels": [],
+        "options": [
+            {"name": "target_mean", "label": "Target mean (one material; blank: from the baseline)", "kind": "number"},
+            {"name": "target_sd", "label": "Target SD (one material; blank: from the baseline)", "kind": "number"},
+            {"name": "baseline", "label": "Baseline results for the mean and SD", "kind": "number", "default": 20,
+             "min": 2, "step": 1},
+            {"name": "tea", "label": "Allowable total error TEa, % (for the sigma metric)", "kind": "number"},
+            {"name": "bias", "label": "Bias, % (for the sigma metric)", "kind": "number"},
+        ],
+    },
+    "run": lab_qc,
+}
+
+TEST_REGISTRY["reference_intervals"] = {
+    "name": "Reference Intervals (CLSI EP28-A3c)",
+    "category": "Method Comparison & Laboratory",
+    "group": "Advanced / Specialized",
+    "kind": "dataset",
+    "spec": {
+        "roles": [
+            {"name": "value", "label": "Measurements of the reference sample", "kind": "variable", "numeric": True,
+             "required": True},
+            {"name": "group", "label": "Partition by (optional, e.g. sex)", "kind": "variable", "required": False},
+            {"name": "age", "label": "Age, for age-related limits (optional)", "kind": "variable", "numeric": True,
+             "required": False},
+        ],
+        "levels": [],
+        "options": [
+            {"name": "method", "label": "Method", "kind": "select", "default": "nonparametric",
+             "options": [{"value": "nonparametric", "label": "Nonparametric (CLSI, n ≥ 120)"},
+                         {"value": "parametric", "label": "Parametric (normal)"},
+                         {"value": "boxcox", "label": "Parametric after Box–Cox"},
+                         {"value": "robust", "label": "Robust (biweight; small samples)"}]},
+            {"name": "coverage", "label": "Coverage", "kind": "number", "default": 0.95, "min": 0.5, "max": 0.999,
+             "step": 0.01},
+            {"name": "outliers", "label": "Outlier screen", "kind": "select", "default": "dixon",
+             "options": [{"value": "dixon", "label": "Dixon / Reed (CLSI)"}, {"value": "tukey", "label": "Tukey fences"},
+                         {"value": "none", "label": "None"}]},
+            {"name": "exclude_outliers", "label": "Leave flagged outliers out", "kind": "checkbox", "default": False},
+        ],
+    },
+    "run": reference_intervals,
+}
+
+
+def _with_labels(df, params: dict, dataset_id: str, datasets):
+    """Publication tables show labels, not codes: value labels replace the codes
+    (in code order) and variable labels travel as ``var_labels``."""
+    try:
+        variables = datasets.meta(dataset_id).get("variables", [])
+    except Exception:  # pragma: no cover - a missing dataset fails later, with its own message
+        return df, params
+    df = df.copy()
+    order: dict[str, list[str]] = {}
+    labels: dict[str, str] = {}
+    # A model's response keeps its codes (an event status must stay 0/1); only the
+    # variables a table describes, and the predictors, are shown by their labels.
+    keep_codes = {params.get(k) for k in ("status", "time", "outcome") if isinstance(params.get(k), str)}
+    for v in variables:
+        name = v.get("name")
+        if name not in df.columns:
+            continue
+        if name in keep_codes:
+            if v.get("label"):
+                labels[name] = str(v["label"])
+            continue
+        if v.get("label"):
+            labels[name] = str(v["label"])
+        vl = v.get("value_labels") or {}
+        if vl:
+            def key(x):
+                try:
+                    f = float(x)
+                    return str(int(f)) if f.is_integer() else str(f)
+                except (TypeError, ValueError):
+                    return str(x)
+            # Keys may be stored as "1" or "1.0" (SPSS codes are doubles): compare them normalised.
+            lookup = {key(k): str(lab) for k, lab in vl.items()}
+            df[name] = df[name].map(lambda x: None if x is None or (isinstance(x, float) and x != x)
+                                    else lookup.get(key(x), str(x)))
+
+            def code_order(k):
+                try:
+                    return (0, float(k), "")
+                except ValueError:
+                    return (1, 0.0, str(k))
+            order[name] = [lookup[k] for k in sorted(lookup, key=code_order)]
+    return df, {**params, "var_labels": labels, "value_order": order}
+
+
+from tests.method_compare_extra import method_comparison  # noqa: E402
+from tests.roc_extra import roc_criteria  # noqa: E402
+
+TEST_REGISTRY["method_comparison"] = {
+    "name": "Method Comparison Report (CLSI EP09: Bland–Altman, Passing–Bablok, Deming)",
+    "category": "Method Comparison & Laboratory",
+    "group": "Advanced / Specialized",
+    "kind": "dataset",
+    "spec": {
+        "roles": [
+            {"name": "col1", "label": "Reference method", "kind": "variable", "numeric": True, "required": True},
+            {"name": "col2", "label": "Test method", "kind": "variable", "numeric": True, "required": True},
+            {"name": "subject", "label": "Subject (several pairs per subject; optional)", "kind": "variable",
+             "required": False},
+        ],
+        "levels": [],
+        "options": [
+            {"name": "scale", "label": "Bland–Altman scale", "kind": "select", "default": "absolute",
+             "options": [{"value": "absolute", "label": "Differences"},
+                         {"value": "percent", "label": "Percentage of the mean"},
+                         {"value": "ratio", "label": "Ratios (log scale)"}]},
+            {"name": "lambda_ratio", "label": "Deming error-variance ratio λ (test / reference)", "kind": "number",
+             "default": 1.0, "min": 0.01, "max": 100, "step": 0.1},
+            {"name": "weighted", "label": "Weighted Deming (constant CV)", "kind": "checkbox", "default": False},
+            dict(ALPHA_OPT),
+        ],
+    },
+    "run": method_comparison,
+}
+
+TEST_REGISTRY["roc_criteria"] = {
+    "name": "ROC Criterion Analysis (cut-offs, likelihood ratios, predictive values)",
+    "category": "Diagnostic Accuracy",
+    "group": "Advanced / Specialized",
+    "kind": "dataset",
+    "spec": {
+        "roles": [
+            {"name": "dv", "label": "True condition (two values)", "kind": "variable", "required": True},
+            {"name": "score", "label": "Test result", "kind": "variable", "numeric": True, "required": True},
+        ],
+        "levels": [],
+        "options": [
+            {"name": "positive", "label": "Value meaning diseased (blank: the last in sort order)", "kind": "text"},
+            {"name": "direction", "label": "Positive when the result is", "kind": "select", "default": "higher",
+             "options": [{"value": "higher", "label": "Higher"}, {"value": "lower", "label": "Lower"}]},
+            {"name": "prevalence", "label": "Prevalence for predictive values (blank: the sample's)", "kind": "number"},
+            {"name": "method", "label": "Optimal cut-off by", "kind": "select", "default": "youden",
+             "options": [{"value": "youden", "label": "Youden index"}, {"value": "cost", "label": "Costs and prevalence"}]},
+            {"name": "cost_ratio", "label": "Cost of a false positive / a false negative", "kind": "number",
+             "default": 1.0, "min": 0.01, "step": 0.1},
+            {"name": "intervals", "label": "Intervals for likelihood ratios, one per line (low, high)", "kind": "text",
+             "multiline": True, "rows": 3, "placeholder": "0, 5 / 5, 10 / 10, 100 (one interval per line)"},
+            {"name": "n_boot", "label": "Bootstrap resamples (cut-off CI)", "kind": "number", "default": 1000,
+             "min": 100, "max": 10000, "step": 100},
+            dict(ALPHA_OPT),
+        ],
+    },
+    "run": roc_criteria,
+}
+
+
+from tests.curve_fit_pro import EQUATIONS as _CF_EQUATIONS, curve_fit_pro  # noqa: E402
+
+TEST_REGISTRY["curve_fit_pro"] = {
+    "name": "Curve Fitting (equation library, global fits, ROUT, interpolation)",
+    "category": "Nonlinear & Dose-Response",
+    "group": "Advanced / Specialized",
+    "kind": "dataset",
+    "spec": {
+        "roles": [
+            {"name": "x_col", "label": "X", "kind": "variable", "numeric": True, "required": True},
+            {"name": "y_col", "label": "Y", "kind": "variable", "numeric": True, "required": True},
+            {"name": "group", "label": "Data sets (optional; for global fits)", "kind": "variable", "required": False},
+        ],
+        "levels": [],
+        "options": [
+            {"name": "equation", "label": "Equation", "kind": "select", "default": "logistic4",
+             "options": [{"value": k, "label": v["label"]} for k, v in _CF_EQUATIONS.items()]},
+            {"name": "compare", "label": "Compare with (optional)", "kind": "select", "default": "",
+             "options": [{"value": "", "label": "No comparison"}]
+                        + [{"value": k, "label": v["label"]} for k, v in _CF_EQUATIONS.items()]},
+            {"name": "shared", "label": "Parameters shared across data sets", "kind": "text",
+             "placeholder": "e.g. Bottom, Top, HillSlope"},
+            {"name": "constraints", "label": "Constraints", "kind": "text", "placeholder": "e.g. Bottom = 0; HillSlope > 0"},
+            {"name": "weighting", "label": "Weighting", "kind": "select", "default": "none",
+             "options": [{"value": "none", "label": "None"}, {"value": "1/y2", "label": "Relative (1/Y²)"},
+                         {"value": "1/y", "label": "1/Y (Poisson)"}, {"value": "1/x2", "label": "1/X²"}]},
+            {"name": "outliers", "label": "Outliers", "kind": "select", "default": "none",
+             "options": [{"value": "none", "label": "Keep all points"}, {"value": "rout", "label": "Find and remove (ROUT)"}]},
+            {"name": "rout_q", "label": "ROUT Q (%)", "kind": "number", "default": 1.0, "min": 0.1, "max": 10, "step": 0.1},
+            {"name": "unknowns", "label": "Interpolate X for these Y values", "kind": "text",
+             "placeholder": "e.g. 0.25, 0.5, 1.2"},
+            dict(ALPHA_OPT),
+        ],
+    },
+    "run": curve_fit_pro,
+}
+
+
+from tests.life_data import degradation, life_data  # noqa: E402
+
+TEST_REGISTRY["life_data"] = {
+    "name": "Life Data Analysis (Weibull, lognormal; censoring; B10 life; warranty)",
+    "category": "Reliability",
+    "group": "Advanced / Specialized",
+    "kind": "dataset",
+    "spec": {
+        "roles": [
+            {"name": "time", "label": "Time to failure or censoring", "kind": "variable", "numeric": True,
+             "required": True},
+            {"name": "event", "label": "Failed (1) or censored (0); blank: all failed", "kind": "variable",
+             "required": False},
+            {"name": "mode", "label": "Failure mode (optional)", "kind": "variable", "required": False},
+        ],
+        "levels": [],
+        "options": [
+            {"name": "dist", "label": "Distribution", "kind": "select", "default": "weibull",
+             "options": [{"value": "weibull", "label": "Weibull"}, {"value": "lognormal", "label": "Lognormal"},
+                         {"value": "exponential", "label": "Exponential"},
+                         {"value": "loglogistic", "label": "Log-logistic"}]},
+            {"name": "percentiles", "label": "Percentiles (% failed)", "kind": "text", "default": "10, 50"},
+            {"name": "times", "label": "Reliability at times", "kind": "text", "placeholder": "e.g. 100, 500"},
+            {"name": "warranty", "label": "Warranty period (optional)", "kind": "number"},
+            {"name": "fleet", "label": "Units in the field (optional)", "kind": "number"},
+            dict(ALPHA_OPT),
+        ],
+    },
+    "run": life_data,
+}
+
+TEST_REGISTRY["degradation"] = {
+    "name": "Degradation Analysis (pseudo failure times)",
+    "category": "Reliability",
+    "group": "Advanced / Specialized",
+    "kind": "dataset",
+    "spec": {
+        "roles": [
+            {"name": "unit", "label": "Unit", "kind": "variable", "required": True},
+            {"name": "time", "label": "Time", "kind": "variable", "numeric": True, "required": True},
+            {"name": "value", "label": "Measured degradation", "kind": "variable", "numeric": True, "required": True},
+        ],
+        "levels": [],
+        "options": [
+            {"name": "threshold", "label": "Failure threshold", "kind": "number", "required": True},
+            {"name": "dist", "label": "Distribution of the failure times", "kind": "select", "default": "weibull",
+             "options": [{"value": "weibull", "label": "Weibull"}, {"value": "lognormal", "label": "Lognormal"}]},
+            dict(ALPHA_OPT),
+        ],
+    },
+    "run": degradation,
+}
+
+
+from tests.process_models import process  # noqa: E402
+
+TEST_REGISTRY["process"] = {
+    "name": "Mediation & Moderation (PROCESS models 1, 4, 6, 7, 14)",
+    "category": "Regression",
+    "group": "Advanced / Specialized",
+    "kind": "dataset",
+    "spec": {
+        "roles": [
+            {"name": "x", "label": "X (predictor)", "kind": "variable", "numeric": True, "required": True},
+            {"name": "y", "label": "Y (outcome)", "kind": "variable", "numeric": True, "required": True},
+            {"name": "mediators", "label": "Mediators M (in causal order for model 6)", "kind": "variables",
+             "numeric": True, "required": False, "min": 0},
+            {"name": "moderator", "label": "Moderator W (models 1, 7, 14)", "kind": "variable", "numeric": True,
+             "required": False},
+            {"name": "covariates", "label": "Covariates", "kind": "variables", "numeric": True, "required": False,
+             "min": 0},
+        ],
+        "levels": [],
+        "options": [
+            {"name": "model", "label": "Model", "kind": "select", "default": "4",
+             "options": [{"value": "1", "label": "1: moderation"}, {"value": "4", "label": "4: (parallel) mediation"},
+                         {"value": "6", "label": "6: serial mediation (2 mediators)"},
+                         {"value": "7", "label": "7: first-stage moderated mediation"},
+                         {"value": "14", "label": "14: second-stage moderated mediation"}]},
+            {"name": "n_boot", "label": "Bootstrap resamples", "kind": "number", "default": 5000, "min": 500,
+             "max": 50000, "step": 500},
+            {"name": "center", "label": "Mean-centre the variables in products", "kind": "checkbox", "default": False},
+            dict(ALPHA_OPT),
+        ],
+    },
+    "run": process,
+}
+
+bayes_toggle.add_options(TEST_REGISTRY)
+
+# Bundled analysis modules (module_sdk.py); installed ones load when the app starts.
+import module_sdk as _module_sdk  # noqa: E402
+
+_module_sdk.load_all(TEST_REGISTRY)
 
 
 def _cache_key(test_id: str, dataset_id: str, version: int, params: dict) -> str:
@@ -4686,8 +5252,11 @@ def _analyze_locked(test_id: str, dataset_id: str, params: dict, datasets, entry
     except KeyError as exc:
         return error_result(test_id, str(exc))
 
-    key = _cache_key(test_id, dataset_id, version, params)
     is_prep = entry.get("kind") == "prep"
+    # Select Cases / Weight Cases / Split File are dataset settings, not data, so
+    # they are part of what a cached result depends on.
+    state = case_state.read(datasets, dataset_id) if not is_prep else case_state.CaseState()
+    key = _cache_key(test_id, dataset_id, version, params) + "|" + state.key()
     # Preparation runs mutate the dataset: never serve them from cache.
     if not is_prep:
         with _CACHE_LOCK:
@@ -4700,7 +5269,7 @@ def _analyze_locked(test_id: str, dataset_id: str, params: dict, datasets, entry
             return cached
 
     try:
-        df = datasets.get_df(dataset_id)
+        df = datasets.get_df(dataset_id) if is_prep else datasets.get_analysis_df(dataset_id)
         if is_prep:
             # Snapshot before mutating so "Undo last prep" can roll back.
             datasets.checkpoint(dataset_id)
@@ -4708,7 +5277,9 @@ def _analyze_locked(test_id: str, dataset_id: str, params: dict, datasets, entry
                 df=df, dataset_id=dataset_id, manager=datasets, **params
             )
         else:
-            result = entry["run"](df=df, dataset_id=dataset_id, **params)
+            if entry.get("labels"):
+                df, params = _with_labels(df, params, dataset_id, datasets)
+            result = case_state.run(entry, test_id, df, dataset_id, params, state, datasets)
     except KeyError as exc:
         return error_result(test_id, str(exc))
     except ValueError as exc:
@@ -4721,6 +5292,13 @@ def _analyze_locked(test_id: str, dataset_id: str, params: dict, datasets, entry
         )
 
     if not is_prep:
+        model_aliases.attach(test_id, result, df, params, TEST_REGISTRY)
+        checklists.attach(test_id, result)
+        bayes_toggle.attach(test_id, result, df, params, TEST_REGISTRY)
+        if isinstance(result, dict) and result.get("title") != "Error":
+            import validation_tiers
+
+            result["validation"] = validation_tiers.tier_of(test_id)
         try:
             cautions = guardrails.check(test_id, df, params)
             if cautions:
@@ -4740,3 +5318,14 @@ def _analyze_locked(test_id: str, dataset_id: str, params: dict, datasets, entry
             if len(_RESULT_CACHE) > _CACHE_MAX:
                 _RESULT_CACHE.popitem(last=False)
     return result
+
+
+# Each analysis's validation tier (validated / cross-checked / experimental),
+# from the evidence in this repository (engine/validation_tiers.py).
+def _attach_tiers():
+    import validation_tiers
+
+    validation_tiers.attach(TEST_REGISTRY)
+
+
+_attach_tiers()

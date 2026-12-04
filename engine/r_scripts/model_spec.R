@@ -94,9 +94,44 @@
   gsub(":", " × ", out, fixed = TRUE)
 }
 
+# Coding columns whose coefficients are exactly the comparisons in `h` (one row
+# per comparison, each summing to zero), with the intercept at the unweighted
+# mean of the levels: invert the full hypothesis matrix.
+.ms_from_hypothesis <- function(h, names, levels) {
+  n <- ncol(h)
+  m <- solve(rbind(rep(1 / n, n), h))[, -1L, drop = FALSE]
+  colnames(m) <- names
+  rownames(m) <- levels
+  m
+}
+
+.MS_CODINGS <- c("treatment", "treatment_last", "sum", "simple", "simple_last", "helmert", "difference",
+                 "repeated", "polynomial")
+
 # Each coding's columns are named by what its coefficient means.
 .ms_contrast <- function(levels, coding) {
   n <- length(levels)
+  unit <- function(j) replace(numeric(n), j, 1)
+  rows <- function(f, idx) matrix(unlist(lapply(idx, f)), ncol = n, byrow = TRUE)
+  if (coding == "simple") {
+    # SPSS SIMPLE: each level against the reference, intercept at the grand mean.
+    return(.ms_from_hypothesis(rows(function(j) unit(j) - unit(1), 2:n),
+                               paste(levels[-1L], "vs", levels[[1L]]), levels))
+  }
+  if (coding == "simple_last") {
+    return(.ms_from_hypothesis(rows(function(j) unit(j) - unit(n), seq_len(n - 1L)),
+                               paste(levels[-n], "vs", levels[[n]]), levels))
+  }
+  if (coding == "difference") {
+    # SPSS DIFFERENCE (reverse Helmert): each level against the mean of the earlier ones.
+    return(.ms_from_hypothesis(rows(function(j) unit(j) - c(rep(1 / (j - 1), j - 1), numeric(n - j + 1)), 2:n),
+                               paste(levels[-1L], "vs earlier"), levels))
+  }
+  if (coding == "repeated") {
+    # SPSS REPEATED: each level against the next.
+    return(.ms_from_hypothesis(rows(function(j) unit(j) - unit(j + 1L), seq_len(n - 1L)),
+                               paste(levels[-n], "vs", levels[-1L]), levels))
+  }
   if (coding == "treatment") {
     m <- stats::contr.treatment(n)
     colnames(m) <- levels[-1L]
@@ -195,6 +230,16 @@
   if (!missing_mode %in% c("listwise", "mi")) stop("missing data must be 'listwise' or 'mi'", call. = FALSE)
   # Only fixed-effect predictors are imputed; everything else must be observed.
   imputable <- if (missing_mode == "mi") unlist(map[c(factors, covariates)], use.names = FALSE) else character(0)
+  # An MNAR sensitivity analysis of the response imputes the response too, and
+  # keeps those rows: their shifted values are what the analysis is about.
+  mnar <- trimws(as.character(params[["mnar_variable"]] %||% ""))
+  if (missing_mode == "mi" && nzchar(mnar)) {
+    if (identical(mnar, y_name)) {
+      imputable <- c(".y.", imputable)
+    } else if (!mnar %in% c(factors, covariates)) {
+      stop(sprintf("the MNAR variable '%s' must be the response or a selected predictor", mnar), call. = FALSE)
+    }
+  }
   names_of <- c(.y. = y_name, if (length(map)) stats::setNames(names(map), unlist(map)), if (length(weight)) c(.w. = weight),
                 if (length(exposure)) c(.e. = exposure), extra_labels)
   roles_of <- c(.y. = "response", if (length(factors)) stats::setNames(rep("factor", length(factors)), unlist(map[factors])),
@@ -211,6 +256,8 @@
   if (!nrow(d)) stop("no complete cases: every row has a missing value in a selected variable", call. = FALSE)
 
   coding <- as.character(params$contrast %||% "treatment")
+  if (!coding %in% .MS_CODINGS) stop(sprintf("unknown contrast coding '%s'", coding), call. = FALSE)
+  coding_of <- .ms_factor_coding(params$factor_coding, factors, coding)
   contrasts <- list()
   sum_contrasts <- list()
   for (nm in factors) {
@@ -224,7 +271,7 @@
       stop(sprintf("the factor '%s' has %d levels; should it be a covariate?", nm, length(lv)), call. = FALSE)
     }
     d[[tok]] <- factor(as.character(v), levels = lv)
-    contrasts[[tok]] <- .ms_contrast(lv, coding)
+    contrasts[[tok]] <- .ms_contrast(lv, coding_of[[nm]])
     sum_contrasts[[tok]] <- .ms_contrast(lv, "sum")
   }
   for (nm in groups) {
@@ -267,11 +314,114 @@
   list(d = d, y_name = y_name, map = map, factors = factors, covariates = covariates, groups = groups,
        weight = weight, exposure = exposure, labels = labels, blocks = blocks, block_text = block_text,
        intercept = !identical(params$intercept, FALSE), contrast = coding,
+       coding = if (length(factors)) list(factor = factors, coding = unname(unlist(coding_of[factors]))) else NULL,
        contrasts = contrasts, sum_contrasts = sum_contrasts, kept = kept,
        n_total = n_total, n_excluded = n_total - nrow(d), unused = unused,
        missing_mode = missing_mode, imputable = imputable, missing_by_var = missing_by_var,
        # Imputation only runs when a predictor is actually missing in the rows kept.
        mi = length(imputable) > 0L && anyNA(d[, imputable, drop = FALSE]))
+}
+
+# "Dose = polynomial; Group = helmert": a coding for some factors, the dialog's
+# coding for the rest.
+.ms_factor_coding <- function(text, factors, default) {
+  out <- stats::setNames(as.list(rep(default, length(factors))), factors)
+  text <- trimws(as.character(text %||% ""))
+  if (!nzchar(text)) return(out)
+  for (part in trimws(unlist(strsplit(text, "[;\r\n]+")))) {
+    if (!nzchar(part)) next
+    kv <- trimws(strsplit(part, "=", fixed = TRUE)[[1L]])
+    if (length(kv) != 2L) stop(sprintf("could not read the factor coding '%s'; use Factor = coding", part), call. = FALSE)
+    nm <- gsub("`", "", kv[[1L]], fixed = TRUE)
+    if (!nm %in% factors) stop(sprintf("'%s' in the factor coding is not a selected factor", nm), call. = FALSE)
+    if (!kv[[2L]] %in% .MS_CODINGS) {
+      stop(sprintf("'%s' is not a coding; use one of %s", kv[[2L]], paste(.MS_CODINGS, collapse = ", ")), call. = FALSE)
+    }
+    out[[nm]] <- kv[[2L]]
+  }
+  out
+}
+
+# Planned contrasts, one per line: "[label =] Group: 2 -1 -1" (weights for the
+# levels in order) or "A:B: 1 -1 -1 1" (weights for the cells, the first factor
+# varying fastest). Each is a weighted sum of estimated marginal means.
+.ms_planned_specs <- function(text, spec, d) {
+  lines <- trimws(unlist(strsplit(as.character(text %||% ""), "[\r\n;]+")))
+  lines <- lines[nzchar(lines)]
+  lapply(lines, function(original) {
+    line <- original
+    label <- NULL
+    eq <- regexpr("=", line, fixed = TRUE)
+    if (eq > 0) {
+      label <- trimws(substr(line, 1L, eq - 1L))
+      line <- trimws(substr(line, eq + 1L, nchar(line)))
+    }
+    colon <- regexpr(":[^:]*$", line)
+    if (colon < 0) stop(sprintf("could not read the planned contrast '%s'; use Factor: weights", original), call. = FALSE)
+    lhs <- trimws(substr(line, 1L, colon - 1L))
+    w_text <- trimws(substr(line, colon + 1L, nchar(line)))
+    main <- gsub("`", "", trimws(unlist(strsplit(gsub("\u00d7", ":", lhs, fixed = TRUE), "[:*]"))), fixed = TRUE)
+    bad <- setdiff(main, spec$factors)
+    if (length(bad)) stop(sprintf("'%s' in the planned contrasts is not a selected factor", bad[[1L]]), call. = FALSE)
+    pieces <- unlist(strsplit(w_text, "[, ]+"))
+    w <- suppressWarnings(as.numeric(pieces[nzchar(pieces)]))
+    if (!length(w) || anyNA(w)) stop(sprintf("the weights in '%s' must be numbers", original), call. = FALSE)
+    toks <- unlist(spec$map[main], use.names = FALSE)
+    k <- prod(vapply(toks, function(t) nlevels(d[[t]]), 1L))
+    if (length(w) != k) {
+      stop(sprintf("'%s' needs %d weights, one per %s; it has %d", original, k,
+                   if (length(main) > 1L) "cell" else "level", length(w)), call. = FALSE)
+    }
+    if (all(w == 0)) stop(sprintf("the weights in '%s' are all zero", original), call. = FALSE)
+    if (abs(sum(w)) > 1e-8 * max(abs(w))) {
+      stop(sprintf("the weights in '%s' sum to %s, not zero, so it is not a contrast", original, format(sum(w))),
+           call. = FALSE)
+    }
+    list(label = label %||% paste0(paste(main, collapse = " \u00d7 "), ": ", paste(format(w, trim = TRUE), collapse = " ")),
+         main = main, toks = toks, weights = w)
+  })
+}
+
+.ms_ratio_link <- function(fit) {
+  link <- tryCatch(stats::family(fit)$link, error = function(e) "")
+  isTRUE(link %in% c("log", "logit"))
+}
+
+# Estimates, tests and intervals for planned contrasts on the marginal means of
+# `fit`. `df` NULL uses the fit's own df (residual, Satterthwaite...); Inf is z.
+# `exp_scale` adds the exponentiated estimate (a ratio) for log and logit links.
+.ms_planned <- function(fit, spec, d, text, alpha, adjust = "none", df = NULL, exp_scale = FALSE, ...) {
+  if (!nzchar(trimws(as.character(text %||% "")))) return(NULL)
+  .need("emmeans")
+  specs <- .ms_planned_specs(text, spec, d)
+  keys <- vapply(specs, function(s) paste(s$main, collapse = ":"), "")
+  adj <- if (adjust %in% c("skip", "tukey")) "none" else adjust
+  first <- function(pt, cols) pt[[intersect(cols, names(pt))[[1L]]]]
+  lapply(unique(keys), function(key) {
+    group <- specs[keys == key]
+    toks <- group[[1L]]$toks
+    g <- suppressMessages(if (is.null(df)) {
+      emmeans::emmeans(fit, specs = toks, data = d, ...)
+    } else {
+      emmeans::emmeans(fit, specs = toks, data = d, df = df, ...)
+    })
+    cells <- do.call(paste, c(lapply(toks, function(t) as.character(g@grid[[t]])), sep = " / "))
+    method <- stats::setNames(lapply(group, `[[`, "weights"), vapply(group, `[[`, "", "label"))
+    sm <- summary(emmeans::contrast(g, method = method, adjust = adj), level = 1 - alpha, infer = c(TRUE, TRUE))
+    pt <- as.data.frame(sm)
+    w <- do.call(rbind, lapply(group, `[[`, "weights"))
+    cross <- w %*% t(w)
+    low <- first(pt, c("lower.CL", "asymp.LCL"))
+    high <- first(pt, c("upper.CL", "asymp.UCL"))
+    list(factor = paste(group[[1L]]$main, collapse = " \u00d7 "), cells = cells, label = names(method),
+         weights = vapply(group, function(s) paste(format(s$weights, trim = TRUE), collapse = " "), ""),
+         estimate = pt$estimate, se = pt$SE, df = pt$df, stat = first(pt, c("t.ratio", "z.ratio")),
+         p = pt$p.value, low = low, high = high,
+         ratio = if (exp_scale) exp(pt$estimate) else NULL,
+         ratio_low = if (exp_scale) exp(low) else NULL, ratio_high = if (exp_scale) exp(high) else NULL,
+         orthogonal = nrow(w) < 2L || all(abs(cross[upper.tri(cross)]) < 1e-10),
+         adjust = adj, note = paste(attr(sm, "mesg"), collapse = ". "))
+  })
 }
 
 # A formula for these term labels, sorted by degree as terms() sorts them.

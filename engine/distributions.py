@@ -1311,7 +1311,7 @@ DISTRIBUTIONS: dict[str, dict] = {
                 "default": 0.5,
             },
         ],
-        "formula": r"P(X = x) = p^x (1-p)^{1-x}, \quad x \in \{0, 1\}",
+        "formula": r"\begin{gathered} P(X = x) = p^x (1-p)^{1-x} \\ x \in \{0, 1\} \end{gathered}",
         "plot": _bernoulli,
     },
     "binomial": {
@@ -1336,7 +1336,7 @@ DISTRIBUTIONS: dict[str, dict] = {
                 "default": 0.3,
             },
         ],
-        "formula": r"P(X = k) = \binom{n}{k} p^k (1-p)^{n-k}, \quad k = 0, 1, \ldots, n",
+        "formula": r"\begin{gathered} P(X = k) = \binom{n}{k} p^k (1-p)^{n-k} \\ k = 0, 1, \ldots, n \end{gathered}",
         "plot": _binomial,
     },
     "poisson": {
@@ -1352,7 +1352,7 @@ DISTRIBUTIONS: dict[str, dict] = {
                 "default": 3.0,
             },
         ],
-        "formula": r"P(X = k) = \frac{\lambda^k e^{-\lambda}}{k!}, \quad k = 0, 1, 2, \ldots",
+        "formula": r"\begin{gathered} P(X = k) = \frac{\lambda^k e^{-\lambda}}{k!} \\ k = 0, 1, 2, \ldots \end{gathered}",
         "plot": _poisson,
     },
     "geometric": {
@@ -1368,7 +1368,7 @@ DISTRIBUTIONS: dict[str, dict] = {
                 "default": 0.2,
             },
         ],
-        "formula": r"P(X = k) = (1-p)^{k-1} p, \quad k = 1, 2, 3, \ldots",
+        "formula": r"\begin{gathered} P(X = k) = (1-p)^{k-1} p \\ k = 1, 2, 3, \ldots \end{gathered}",
         "plot": _geometric,
     },
     "negbinom": {
@@ -1393,7 +1393,7 @@ DISTRIBUTIONS: dict[str, dict] = {
                 "default": 0.3,
             },
         ],
-        "formula": r"P(X = k) = \binom{k+r-1}{r-1} p^r (1-p)^k, \quad k = 0, 1, 2, \ldots",
+        "formula": r"\begin{gathered} P(X = k) = \binom{k+r-1}{r-1} p^r (1-p)^k \\ k = 0, 1, 2, \ldots \end{gathered}",
         "plot": _negbinom,
     },
     "hypergeom": {
@@ -1454,7 +1454,7 @@ DISTRIBUTIONS: dict[str, dict] = {
                 "int": True,
             },
         ],
-        "formula": r"P(X = k) = \frac{1}{b - a + 1}, \quad k = a, a+1, \ldots, b",
+        "formula": r"\begin{gathered} P(X = k) = \frac{1}{b - a + 1} \\ k = a, a+1, \ldots, b \end{gathered}",
         "plot": _discrete_uniform,
     },
     "normal": {
@@ -1535,7 +1535,7 @@ DISTRIBUTIONS: dict[str, dict] = {
                 "int": True,
             },
         ],
-        "formula": r"f(x; k) = \frac{x^{k/2-1} e^{-x/2}}{2^{k/2} \Gamma(k/2)}, \quad x > 0",
+        "formula": r"\begin{gathered} f(x; k) = \frac{x^{k/2-1} e^{-x/2}}{2^{k/2} \Gamma(k/2)} \\ x > 0 \end{gathered}",
         "plot": _chi2,
     },
     "f": {
@@ -1585,7 +1585,7 @@ DISTRIBUTIONS: dict[str, dict] = {
                 "default": 0.0,
             },
         ],
-        "formula": r"f(x) = \lambda e^{-\lambda (x-\theta)}, \quad x \geq \theta",
+        "formula": r"\begin{gathered} f(x) = \lambda e^{-\lambda (x-\theta)} \\ x \geq \theta \end{gathered}",
         "plot": _exponential,
     },
     "gamma": {
@@ -1617,7 +1617,7 @@ DISTRIBUTIONS: dict[str, dict] = {
                 "default": 0.0,
             },
         ],
-        "formula": r"f(x; k, \theta) = \frac{(x-\tau)^{k-1} e^{-(x-\tau)/\theta}}{\theta^k \Gamma(k)}, \quad x > \tau",
+        "formula": r"\begin{gathered} f(x; k, \theta) = \frac{(x-\tau)^{k-1} e^{-(x-\tau)/\theta}}{\theta^k \Gamma(k)} \\ x > \tau \end{gathered}",
         "plot": _gamma,
     },
     "beta": {
@@ -1641,7 +1641,7 @@ DISTRIBUTIONS: dict[str, dict] = {
                 "default": 2.0,
             },
         ],
-        "formula": r"f(x; \alpha, \beta) = \frac{x^{\alpha-1}(1-x)^{\beta-1}}{B(\alpha, \beta)}, \quad 0 \leq x \leq 1",
+        "formula": r"\begin{gathered} f(x; \alpha, \beta) = \frac{x^{\alpha-1}(1-x)^{\beta-1}}{B(\alpha, \beta)} \\ 0 \leq x \leq 1 \end{gathered}",
         "plot": _beta,
     },
     "uniform_cont": {
@@ -1665,7 +1665,7 @@ DISTRIBUTIONS: dict[str, dict] = {
                 "default": 5.0,
             },
         ],
-        "formula": r"f(x) = \frac{1}{b - a}, \quad a \leq x \leq b",
+        "formula": r"\begin{gathered} f(x) = \frac{1}{b - a} \\ a \leq x \leq b \end{gathered}",
         "plot": _uniform_cont,
     },
     "lognormal": {
@@ -1697,7 +1697,7 @@ DISTRIBUTIONS: dict[str, dict] = {
                 "default": 0.0,
             },
         ],
-        "formula": r"f(x) = \frac{1}{(x-\theta)\sigma\sqrt{2\pi}} \exp\left(-\frac{(\ln (x-\theta) - \mu)^2}{2\sigma^2}\right), \quad x > \theta",
+        "formula": r"\begin{gathered} f(x) = \frac{1}{(x-\theta)\sigma\sqrt{2\pi}} \exp\left(-\frac{(\ln (x-\theta) - \mu)^2}{2\sigma^2}\right) \\ x > \theta \end{gathered}",
         "plot": _lognormal,
     },
     "weibull": {
@@ -1729,7 +1729,7 @@ DISTRIBUTIONS: dict[str, dict] = {
                 "default": 0.0,
             },
         ],
-        "formula": r"f(x; k, \lambda) = \frac{k}{\lambda}\left(\frac{x-\theta}{\lambda}\right)^{k-1} e^{-((x-\theta)/\lambda)^k}, \quad x \geq \theta",
+        "formula": r"\begin{gathered} f(x; k, \lambda) = \frac{k}{\lambda}\left(\frac{x-\theta}{\lambda}\right)^{k-1} e^{-((x-\theta)/\lambda)^k} \\ x \geq \theta \end{gathered}",
         "plot": _weibull,
     },
     "cauchy": {
@@ -1825,7 +1825,7 @@ DISTRIBUTIONS: dict[str, dict] = {
                 "default": 1.0,
             },
         ],
-        "formula": r"f(x) = \frac{(c/\lambda)(x/\lambda)^{c-1}}{\left(1+(x/\lambda)^c\right)^2}, \quad x > 0",
+        "formula": r"\begin{gathered} f(x) = \frac{(c/\lambda)(x/\lambda)^{c-1}}{\left(1+(x/\lambda)^c\right)^2} \\ x > 0 \end{gathered}",
         "plot": _loglogistic,
     },
     "gumbel_min": {
@@ -1897,7 +1897,7 @@ DISTRIBUTIONS: dict[str, dict] = {
                 "default": 1.0,
             },
         ],
-        "formula": r"f(x) = \frac{\alpha x_m^\alpha}{x^{\alpha+1}}, \quad x \geq x_m",
+        "formula": r"\begin{gathered} f(x) = \frac{\alpha x_m^\alpha}{x^{\alpha+1}} \\ x \geq x_m \end{gathered}",
         "plot": _pareto,
     },
     "triang": {

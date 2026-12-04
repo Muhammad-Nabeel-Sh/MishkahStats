@@ -126,6 +126,11 @@ def make_r_test(
                 data[name] = _column_ref(df, name)
 
         payload: dict[str, Any] = {"data": data, "roles": role_names}
+        for extra in ("var_labels", "value_order"):
+            if isinstance(params.get(extra), dict) and params[extra]:
+                # Plain JSON: {name: label} and {name: [labels in code order]}.
+                payload[extra] = {str(k): (list(map(str, v)) if isinstance(v, (list, tuple)) else str(v))
+                                  for k, v in params[extra].items()}
         for opt in option_list:
             if opt in params and params[opt] is not None:
                 payload[opt] = _jsonable(params[opt])
@@ -141,9 +146,14 @@ def make_r_test(
                 raise
             return error_result(f"r_{action}", "; ".join(exc.errors))
 
-        if builder is not None:
-            return builder(action, r, dict(params))
-        return _default_builder(action, r, params)
+        out = builder(action, r, dict(params)) if builder is not None else _default_builder(action, r, params)
+        # Model-builder actions also write R code that refits their model outside the app.
+        code = r.get("syntax") if isinstance(r, dict) else None
+        if isinstance(code, list):
+            code = "".join(map(str, code))
+        if isinstance(code, str) and code and isinstance(out, dict) and out.get("title") != "Error":
+            out["syntax"] = {"language": "r", "code": code}
+        return out
 
     return run
 

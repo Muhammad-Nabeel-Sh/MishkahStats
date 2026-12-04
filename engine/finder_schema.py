@@ -34,15 +34,28 @@ IV_OPTIONS = [
 ]
 GROUP_OPTIONS = ["1", "2", "More than 2"]
 RELATION_OPTIONS = ["Independent", "Dependent"]
-DIST_OPTIONS = ["Normal", "Non-normal"]
+DIST_OPTIONS = ["Normal", "Non-normal", "Unsure"]
 
-_FIELD_OPTIONS = {
+FIELD_OPTIONS = {
     "dependent_var": DV_OPTIONS,
     "independent_var": IV_OPTIONS,
     "groups": GROUP_OPTIONS,
     "relation": RELATION_OPTIONS,
     "distribution": DIST_OPTIONS,
 }
+
+# User-facing labels live with the field definitions so the frontend does not
+# carry a second copy of the wizard vocabulary.
+FIELD_LABELS = {
+    "dependent_var": "Dependent variable (outcome / Y)",
+    "independent_var": "Independent variable (predictor / X)",
+    "groups": "Number of groups / raters",
+    "relation": "Relationship type",
+    "distribution": "Distribution",
+}
+
+# Backwards-compatible private alias for older imports.
+_FIELD_OPTIONS = FIELD_OPTIONS
 
 
 def _entry(fields, refinements, fixed=None, hints=None):
@@ -54,7 +67,7 @@ def _entry(fields, refinements, fixed=None, hints=None):
     return {
         "fields": list(fields),
         "fixed": fixed,
-        "options": {f: _FIELD_OPTIONS[f] for f in option_fields},
+        "options": {f: FIELD_OPTIONS[f] for f in option_fields},
         "refinements": refinements,
         "hints": list(hints or []),
     }
@@ -116,8 +129,6 @@ _COMPARISON = [
                 ["Welch's t-test (Independent, Unequal Variances)"],
             "Compare means with severe outliers — Yuen's Trimmed t-test":
                 ["Yuen's Trimmed t-test"],
-            "Test equivalence within bounds — TOST":
-                ["Equivalence Test (TOST) - Two Independent Samples"],
             "Compare variances — F-Test for Two Variances":
                 ["F-Test for Two Variances"],
         },
@@ -211,8 +222,6 @@ _COMPARISON = [
         "options": {
             "Several outcomes, one grouping factor — MANOVA": ["MANOVA"],
             "Two groups, two+ outcomes — Hotelling's T²": ["Hotelling's T-Squared"],
-            "Non-normal outcomes — Permutation MANOVA":
-                ["Permutation MANOVA or Non-Parametric MANOVA"],
         },
     },
 ]
@@ -238,15 +247,6 @@ _CORRELATION = [
                 ["Chi-Square Test of Independence"],
             "Stratified / controlling a third variable — CMH Test":
                 ["Cochran-Mantel-Haenszel Test"],
-        },
-    },
-    {
-        "when": {"dependent_var": "Continuous", "independent_var": "Continuous"},
-        "question": "How is the continuous predictor measured?",
-        "options": {
-            "Both variables continuous — Pearson Correlation": ["Pearson Correlation"],
-            "Binary predictor, continuous outcome — Point-Biserial":
-                ["Point-Biserial Correlation"],
         },
     },
 ]
@@ -297,24 +297,12 @@ _PREDICTION = [
 # ─────────────────────────── Diagnostic Accuracy ───────────────────────────
 _DIAGNOSTIC = [
     {
-        "when": {"independent_var": "Continuous"},
-        "question": "What do you want to report?",
-        "options": {
-            "Discrimination across thresholds — ROC Curve Analysis":
-                ["ROC Curve Analysis"],
-            "Agreement between predicted and observed risk — Calibration":
-                ["Calibration Assessment"],
-        },
-    },
-    {
         "when": {"independent_var": ["Binary/Dichotomous", "Categorical"]},
         "question": "What do you want to report?",
         "options": {
             "Sensitivity / Specificity / PPV / NPV":
                 ["Sensitivity & Specificity Analysis"],
             "Likelihood ratios (LR+ / LR-)": ["Likelihood Ratio Analysis"],
-            "Goodness-of-fit of a logistic model — Hosmer-Lemeshow":
-                ["Hosmer-Lemeshow Test"],
         },
     },
 ]
@@ -364,8 +352,6 @@ _STRUCTURE = [
             "Confirmatory factor analysis": ["r_cfa"],
             "Structural equation model (mediation / latent paths)": ["r_sem"],
             "Latent growth curve": ["r_growth"],
-            "Scale reliability (McDonald's ω / Cronbach's α)": ["r_reliability"],
-            "Item analysis (item-total, α-if-deleted)": ["r_item_analysis"],
             "Principal component analysis": ["PCA"],
             "Cluster analysis": ["Cluster Analysis", "Hierarchical Clustering"],
         },
@@ -448,11 +434,8 @@ _EQUIVALENCE = [
 _CAUSAL = [
     {
         "when": {"independent_var": ["Continuous", "Multiple Continuous"]},
-        "question": "Which causal-inference method?",
+        "question": "Which causal-inference method for a continuous exposure?",
         "options": {
-            "Propensity-score matching (ATT)": ["r_ps_match"],
-            "Propensity-score weighting / overlap weights": ["r_ps_weight"],
-            "Doubly-robust AIPW": ["r_aipw"],
             "Causal mediation (natural indirect effect)": ["r_mediation"],
             "DAG — minimal sufficient adjustment set": ["r_dag"],
         },
@@ -527,7 +510,6 @@ _MULTILEVEL = [
         "question": "What is your multilevel goal?",
         "options": {
             "Linear mixed model (continuous outcome)": ["r_linear_mixed"],
-            "Generalized linear mixed model": ["r_glmm"],
             "GEE — population-average effects": ["r_gee"],
         },
     },
@@ -551,6 +533,100 @@ _MISSING = [
             "Describe missing-data patterns (MCAR test, upset plot)":
                 ["r_missing_patterns"],
             "Multiple imputation with pooled estimates": ["r_multiple_imputation"],
+        },
+    },
+]
+
+# ───────────────────────── Quality / SPC ───────────────────────────────────
+_QUALITY = [
+    {
+        "when": {"dependent_var": "Continuous"},
+        "question": "Which quality / SPC analysis?",
+        "options": {
+            "Control chart (X̄-R / X̄-S / I-MR / EWMA / CUSUM)": [
+                "quality_xbar_r", "quality_xbar_s", "quality_imr",
+                "quality_ewma", "quality_cusum",
+            ],
+            "Process capability (Cp / Cpk / Pp / Ppk)": ["quality_capability"],
+            "Design of experiments (factorial / response surface)": [
+                "quality_factorial", "quality_rsm",
+            ],
+            "Measurement systems analysis (Gage R&R / linearity)": [
+                "quality_gage_rr", "quality_gage_linearity",
+            ],
+        },
+    },
+    {
+        "when": {"dependent_var": "Categorical"},
+        "question": "Which attribute quality analysis?",
+        "options": {
+            "Attribute control chart (p / np)": [
+                "quality_p_chart", "quality_np_chart",
+            ],
+            "Pareto analysis": ["quality_pareto"],
+            "Attribute agreement analysis": ["quality_attribute_agreement"],
+        },
+    },
+    {
+        "when": {"dependent_var": "Discrete"},
+        "question": "Which count control chart?",
+        "options": {
+            "Count control chart (c / u)": ["quality_c_chart", "quality_u_chart"],
+        },
+    },
+    {
+        "when": {"dependent_var": "Multiple Continuous"},
+        "question": "Which multivariate quality chart?",
+        "options": {
+            "Multivariate control chart (Hotelling / MEWMA)": [
+                "quality_hotelling_t2_chart", "quality_mewma",
+            ],
+        },
+    },
+]
+
+# ─────────────────────────── Bayesian Inference ────────────────────────────
+_BAYESIAN = [
+    {
+        "when": {"dependent_var": "Continuous", "independent_var": "None"},
+        "question": "Which one-sample Bayesian analysis?",
+        "options": {
+            "Bayesian t-test": ["r_bayes_ttest"],
+            "Directional Bayesian t-test": ["r_bayes_ttest_directional"],
+        },
+    },
+    {
+        "when": {"dependent_var": "Continuous",
+                 "independent_var": "Categorical"},
+        "question": "Which grouped Bayesian model?",
+        "options": {
+            "Bayesian ANOVA": ["r_bayes_anova"],
+            "Bayesian mixed model": ["r_bayes_mixed"],
+        },
+    },
+    {
+        "when": {"dependent_var": "Continuous",
+                 "independent_var": ["Continuous", "Multiple Continuous"]},
+        "question": "Which continuous-outcome Bayesian model?",
+        "options": {
+            "Bayesian regression": ["r_bayes_regression", "r_bayes_general"],
+            "All-subsets regression": ["r_bayes_regression_subsets"],
+            "Bayesian correlation": ["r_bayes_correlation"],
+        },
+    },
+    {
+        "when": {"dependent_var": ["Binary/Dichotomous", "Categorical"]},
+        "question": "Which Bayesian categorical analysis?",
+        "options": {
+            "Binomial proportion": ["r_bayes_proportion"],
+            "Contingency table": ["r_bayes_contingency"],
+        },
+    },
+    {
+        "when": {},
+        "question": "Choose a Bayesian analysis",
+        "options": {
+            "Bayesian general linear model": ["r_bayes_general"],
         },
     },
 ]
@@ -581,7 +657,7 @@ OBJECTIVE_SCHEMA: dict[str, dict] = {
     "Diagnostic Accuracy": _entry(
         ["dependent_var", "independent_var"], _DIAGNOSTIC),
     "Survival Analysis": _entry(
-        ["dependent_var", "independent_var", "groups"], _SURVIVAL,
+        ["independent_var", "groups"], _SURVIVAL,
         fixed={"dependent_var": "Time-to-event"}),
     "Structure Discovery": _entry(
         ["dependent_var"], _STRUCTURE),
@@ -598,14 +674,75 @@ OBJECTIVE_SCHEMA: dict[str, dict] = {
         ["dependent_var", "independent_var", "groups", "relation"], _MULTILEVEL),
     "Missing Data": _entry(
         ["relation"], _MISSING),
+    "Quality / SPC": _entry(
+        ["dependent_var"], _QUALITY),
+    "Bayesian Inference": _entry(
+        ["dependent_var", "independent_var"], _BAYESIAN),
 }
+
+# Sensible starting answers for each objective.  These are deliberately
+# objective-specific: the global defaults ("Continuous / None / 1 / ...") are
+# only meaningful for a one-sample comparison and produced empty result sets
+# for Association, Diagnostic Accuracy, Survival, Structure Discovery and
+# Multilevel.  ``fixed`` criteria always win over a default.
+_OBJECTIVE_DEFAULTS: dict[str, dict[str, str]] = {
+    "Comparison": {
+        "dependent_var": "Continuous", "independent_var": "None",
+        "groups": "1", "relation": "Independent", "distribution": "Normal",
+    },
+    "Association/Correlation": {
+        "dependent_var": "Continuous", "independent_var": "Continuous",
+        "distribution": "Normal",
+    },
+    "Prediction": {
+        "dependent_var": "Continuous", "independent_var": "Continuous",
+    },
+    "Diagnostic Accuracy": {
+        "dependent_var": "Binary/Dichotomous", "independent_var": "Continuous",
+    },
+    "Survival Analysis": {
+        "independent_var": "Categorical", "groups": "2",
+    },
+    "Structure Discovery": {
+        "dependent_var": "Multiple Continuous",
+    },
+    "Agreement / Reliability": {
+        "dependent_var": "Continuous",
+    },
+    "Trend / Time Series": {
+        "dependent_var": "Continuous",
+    },
+    "Equivalence / Non-inferiority": {
+        "groups": "2", "relation": "Independent",
+    },
+    "Causal Inference": {
+        "dependent_var": "Continuous", "independent_var": "Binary/Dichotomous",
+        "groups": "2", "relation": "Independent",
+    },
+    "Multilevel / Longitudinal": {
+        "dependent_var": "Continuous", "independent_var": "Categorical",
+        "groups": "2", "relation": "Dependent",
+    },
+    "Missing Data": {
+        "relation": "Independent",
+    },
+    "Quality / SPC": {
+        "dependent_var": "Continuous",
+    },
+    "Bayesian Inference": {
+        "dependent_var": "Continuous", "independent_var": "None",
+    },
+}
+
+for _name, _schema in OBJECTIVE_SCHEMA.items():
+    _schema["defaults"] = dict(_OBJECTIVE_DEFAULTS.get(_name, {}))
 
 OBJECTIVE_ORDER = list(OBJECTIVE_SCHEMA.keys())
 
 
 def _values_match(user_val, allowed) -> bool:
     """True when ``user_val`` is unspecified (wildcard) or within ``allowed``."""
-    if user_val is None or user_val == "any":
+    if user_val is None or user_val in ("any", "Unsure"):
         return True
     if isinstance(allowed, (list, tuple, set)):
         return user_val in allowed

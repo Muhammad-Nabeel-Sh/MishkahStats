@@ -300,7 +300,7 @@ def _assemble_polynomial(r: dict[str, Any], params: dict[str, Any]) -> dict:
         ),
     ]
     if f_p is not None and f_p < alpha:
-        blocks.append(success(f"Polynomial model is significant (F p = {format_p_value(f_p)})."))
+        blocks.append(success(f"Polynomial model is significant (F {format_p_value(f_p)})."))
     else:
         blocks.append(info("Polynomial model is not statistically significant."))
 

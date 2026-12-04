@@ -90,7 +90,7 @@ def _assemble_grubbs(r: dict[str, Any], params: dict[str, Any]) -> dict:
         step(4, "Compute the critical value",
              rf"G_{{crit}} = \frac{{n-1}}{{\sqrt{{n}}}} \sqrt{{\frac{{t^2}}{{n - 2 + t^2}}}} = {_f(g_crit, 5)}, \quad t = {_f(r.get('t_crit'))}"),
         step(5, "Find the p-value",
-             rf"p = {format_p_value(p_val)}, \quad df = n - 2 = {n - 2}"),
+             rf"{format_p_value(p_val)}, \quad df = n - 2 = {n - 2}"),
         step(6, "Decision",
              (rf"G = {_f(g, 5)} > G_{{crit}} = {_f(g_crit, 5)} \rightarrow \text{{outlier detected.}}"
               if is_outlier else
@@ -645,12 +645,12 @@ def _assemble_chi2_variance(r: dict[str, Any], params: dict[str, Any]) -> dict:
         step(3, "Form the chi-square statistic",
              rf"\chi^2 = \frac{{(n-1)s^2}}{{\sigma_0^2}} = {_f(stat)}",
              subresult=f"df = n - 1 = {n - 1}."),
-        step(4, "Find the p-value", rf"p = {format_p_value(p)}"),
+        step(4, "Find the p-value", rf"{format_p_value(p)}"),
         step(5, "Compute the confidence interval for σ²",
              rf"\left[\frac{{(n-1)s^2}}{{\chi^2_{{1-\alpha/2}}}}, \frac{{(n-1)s^2}}{{\chi^2_{{\alpha/2}}}}\right] = [{_f(ci_lo)}, {_f(ci_hi)}]"),
         step(6, "Decision",
-             (rf"p = {format_p_value(p)} < \alpha = {alpha} \rightarrow \text{{reject }} H_0." if (p is not None and p < alpha)
-              else rf"p = {format_p_value(p)} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0.")),
+             (rf"{format_p_value(p)} < \alpha = {alpha} \rightarrow \text{{reject }} H_0." if (p is not None and p < alpha)
+              else rf"{format_p_value(p)} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0.")),
     ]
     return result("chi2_variance", "χ² Test for a Population Variance", blocks,
                   steps=steps)
@@ -695,8 +695,8 @@ def _assemble_bartlett_sphericity(r: dict[str, Any], params: dict[str, Any]) -> 
         step(4, "Degrees of freedom", rf"df = \frac{{p(p-1)}}{{2}} = {int(df_b)}"),
         step(5, "Find the p-value", rf"p = P(\chi^2_{{{int(df_b)}}} > {_f(stat)}) = {format_p_value(p_val)}"),
         step(6, "Decision",
-             (rf"p = {format_p_value(p_val)} < \alpha = {alpha} \rightarrow \text{{reject }} H_0 \text{{ (factor analysis appropriate).}}" if (p_val is not None and p_val < alpha)
-              else rf"p = {format_p_value(p_val)} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0.")),
+             (rf"{format_p_value(p_val)} < \alpha = {alpha} \rightarrow \text{{reject }} H_0 \text{{ (factor analysis appropriate).}}" if (p_val is not None and p_val < alpha)
+              else rf"{format_p_value(p_val)} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0.")),
     ]
     return result("bartlett_sphericity", "Bartlett's Test of Sphericity", blocks,
                   steps=steps)
@@ -724,11 +724,11 @@ def _assemble_mauchly(r: dict[str, Any], params: dict[str, Any]) -> dict:
     ]
     if p_m is not None and p_m < alpha:
         blocks.append(warning(
-            f"Sphericity violated (p = {format_p_value(p_m)}). "
+            f"Sphericity violated ({format_p_value(p_m)}). "
             "Use Greenhouse-Geisser or Huynh-Feldt corrected degrees of freedom."))
     else:
         blocks.append(success(
-            f"Sphericity assumed (p = {format_p_value(p_m)}). No correction needed."))
+            f"Sphericity assumed ({format_p_value(p_m)}). No correction needed."))
 
     steps = [
         step(1, "State the hypotheses",
@@ -739,12 +739,12 @@ def _assemble_mauchly(r: dict[str, Any], params: dict[str, Any]) -> dict:
         step(3, "Form the chi-square statistic",
              rf"\chi^2 = -(n-1)\left[p\ln\left(\frac{{\operatorname{{tr}}(S)}}{{p}}\right) - \ln|S|\right] = {_f(chi2)}"),
         step(4, "Degrees of freedom and p-value",
-             rf"df = \frac{{p(p-1)(p+1)}}{{6}} - 1 = {df_m:.0f}, \qquad p = {format_p_value(p_m)}"),
+             rf"df = \frac{{p(p-1)(p+1)}}{{6}} - 1 = {df_m:.0f}, \qquad {format_p_value(p_m)}"),
         step(5, "Greenhouse-Geisser epsilon",
              rf"\varepsilon = {_f(eps_gg)}, \qquad \varepsilon_{{\min}} = {_f(eps_lower)}"),
         step(6, "Decision",
-             (rf"p = {format_p_value(p_m)} < \alpha = {alpha} \rightarrow \text{{reject }} H_0 \text{{ (use corrected df).}}" if (p_m is not None and p_m < alpha)
-              else rf"p = {format_p_value(p_m)} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0 \text{{ (sphericity assumed).}}")),
+             (rf"{format_p_value(p_m)} < \alpha = {alpha} \rightarrow \text{{reject }} H_0 \text{{ (use corrected df).}}" if (p_m is not None and p_m < alpha)
+              else rf"{format_p_value(p_m)} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0 \text{{ (sphericity assumed).}}")),
     ]
     return result("mauchly_sphericity", "Mauchly's Test of Sphericity", blocks,
                   steps=steps)

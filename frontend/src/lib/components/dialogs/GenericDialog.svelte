@@ -1,4 +1,5 @@
 <script lang="ts">
+  import ValidationBadge from "../ValidationBadge.svelte";
   import {
     cancelJob,
     getJob,
@@ -9,7 +10,8 @@
     submitJob,
   } from "../../api";
   import type { PrepPreview } from "../../api";
-  import { currentPage, runs, openDatasetPicker } from "../../stores";
+  import { get } from "svelte/store";
+  import { currentPage, finderContext, runs, openDatasetPicker, pendingParams } from "../../stores";
   import type {
     DatasetMeta,
     SpecField,
@@ -108,6 +110,13 @@
         }
         for (const f of spec.levels) {
           params[f.name] = null;
+        }
+        // "Open in model builder" hands over the narrow analysis's variables.
+        const handed = get(pendingParams);
+        if (handed && handed.testId === test.id) {
+          for (const [k, v] of Object.entries(handed.params)) params[k] = v;
+          pendingParams.set(null);
+          return;
         }
         void applySmartDefaults(m);
       })
@@ -381,6 +390,9 @@
           throw new Error(job.error ?? "Analysis failed.");
         }
       }
+      const decision = get(finderContext);
+      const finderDecision =
+        decision && decision.test_id === test.id ? decision : undefined;
       if (captureTarget === "report") {
         const n = addResultTablesToReport(result, `analyze:${test.id}`);
         if (n === 0) {
@@ -399,10 +411,12 @@
             testId: test.id,
             params: clean,
             result,
+            ...(finderDecision ? { finder: finderDecision } : {}),
           },
         ]);
         currentPage.set("output");
       }
+      if (finderDecision) finderContext.set(null);
       if ((isPrep || result.dataset_changed) && onPrepApplied) onPrepApplied();
     } catch (e) {
       if (!cancelled) error = String(e);
@@ -480,7 +494,7 @@
 
 <div class="card">
   <div class="dialog-title">
-    <h3>{test.name}</h3>
+    <h3>{test.name} <ValidationBadge validation={test.validation} /></h3>
     <button class="ghost small" onclick={() => openDatasetPicker(test.id)} title="Choose a dataset (recommended examples shown first)">
       Choose dataset
     </button>
@@ -576,6 +590,21 @@
               placeholder={f.placeholder ?? ""}
               bind:value={params[f.name] as string}
             />
+          {/if}
+          {#if f.help}<p class="field-help">{f.help}</p>{/if}
+          {#if f.functions?.length}
+            <details class="function-library">
+              <summary>Function library ({f.functions.length})</summary>
+              {#each [...new Set(f.functions.map((fn) => fn.group))] as group}
+                <div class="fn-group">{group}</div>
+                {#each f.functions.filter((fn) => fn.group === group) as fn}
+                  <button type="button" class="fn-item" title={fn.desc}
+                    onclick={() => (params[f.name] = `${params[f.name] ? params[f.name] + " " : ""}${fn.example}`)}>
+                    <code>{fn.example}</code><span>{fn.desc}</span>
+                  </button>
+                {/each}
+              {/each}
+            </details>
           {/if}
         </div>
       {:else if f.kind === "terms"}
@@ -966,4 +995,10 @@
     justify-content: space-between;
     gap: 10px;
   }
+  .field-help { font-size: 0.8rem; opacity: 0.8; margin: 4px 0 0; }
+  .function-library { margin-top: 6px; max-height: 18rem; overflow: auto; }
+  .fn-group { font-weight: 600; margin: 8px 0 2px; font-size: 0.85rem; }
+  .fn-item { display: grid; grid-template-columns: minmax(10rem, 45%) 1fr; gap: 8px; width: 100%; text-align: left;
+    background: none; border: 0; padding: 2px 4px; cursor: pointer; font-size: 0.8rem; color: inherit; }
+  .fn-item:hover { background: rgba(127, 127, 127, 0.15); }
 </style>

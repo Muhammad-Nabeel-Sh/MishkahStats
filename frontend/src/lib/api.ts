@@ -3,6 +3,7 @@ import type {
   DatasetMeta,
   DatasetSummary,
   FinderCatalog,
+  FinderDefinition,
   FinderMatchResponse,
   Result,
   RunEntry,
@@ -73,6 +74,101 @@ export function getDatasets(): Promise<DatasetInfo[]> {
   return getJSON("/api/datasets");
 }
 
+// ----------------------------------------------------------------------
+// Prism-style data tables (stored in the engine/project)
+// ----------------------------------------------------------------------
+
+export interface TypedTableRecord {
+  id: string;
+  name: string;
+  datasetId: string | null;
+  table: Record<string, unknown>;
+  updatedAt?: string | null;
+}
+
+interface TypedTableWire {
+  id: string;
+  name: string;
+  dataset_id: string | null;
+  table: Record<string, unknown>;
+  updated_at?: string | null;
+}
+
+function typedTableFromWire(raw: TypedTableWire): TypedTableRecord {
+  return {
+    id: raw.id,
+    name: raw.name,
+    datasetId: raw.dataset_id,
+    table: raw.table ?? {},
+    updatedAt: raw.updated_at ?? null,
+  };
+}
+
+export async function getTypedTables(): Promise<TypedTableRecord[]> {
+  const rows = await getJSON<TypedTableWire[]>("/api/tables");
+  return rows.map(typedTableFromWire);
+}
+
+export async function putTypedTable(record: {
+  id: string;
+  name: string;
+  datasetId?: string | null;
+  table: Record<string, unknown>;
+}): Promise<TypedTableRecord> {
+  const body: Record<string, unknown> = {
+    name: record.name,
+    table: record.table,
+  };
+  if (record.datasetId) body.dataset_id = record.datasetId;
+  const res = await engineFetch(`${engineBase()}/api/tables/${encodeURIComponent(record.id)}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(await errDetail(res));
+  return typedTableFromWire(await res.json());
+}
+
+export async function deleteTypedTable(tableId: string): Promise<void> {
+  const res = await engineFetch(`${engineBase()}/api/tables/${encodeURIComponent(tableId)}`, {
+    method: "DELETE",
+  });
+  if (!res.ok) throw new Error(await errDetail(res));
+}
+
+export interface TypedTableSaveBody {
+  kind: string;
+  name: string;
+  columns: string[];
+  rows: string[][];
+  dataset_id?: string | null;
+  table_id?: string | null;
+  table?: Record<string, unknown> | null;
+}
+
+export interface TypedTableSaveResult {
+  dataset: DatasetMeta;
+  analyses: { test_id: string; params: Record<string, unknown>; title: string }[];
+  table?: TypedTableRecord;
+}
+
+export async function saveTypedTable(
+  body: TypedTableSaveBody,
+): Promise<TypedTableSaveResult> {
+  const res = await engineFetch(`${engineBase()}/api/tables/save`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(await errDetail(res));
+  const raw = await res.json();
+  return {
+    dataset: raw.dataset,
+    analyses: raw.analyses ?? [],
+    table: raw.table ? typedTableFromWire(raw.table) : undefined,
+  };
+}
+
 export interface RecommendedDataset {
   dataset_id: string;
   label: string;
@@ -107,9 +203,22 @@ export function deleteDataset(datasetId: string): Promise<{ deleted: string }> {
   });
 }
 
-export async function importFile(file: File): Promise<DatasetMeta> {
+/** Import options: an Excel/ODS sheet and cell range, or a text file's locale. */
+export interface ImportOptions {
+  sheet?: string;
+  range?: string;
+  delimiter?: string;
+  decimal?: string;
+  thousands?: string;
+  encoding?: string;
+  missing?: string;
+  header?: boolean;
+}
+
+export async function importFile(file: File, options?: ImportOptions): Promise<DatasetMeta> {
   const form = new FormData();
   form.append("file", file);
+  if (options && Object.keys(options).length) form.append("options", JSON.stringify(options));
   const res = await engineFetch(`${engineBase()}/api/datasets/import`, {
     method: "POST",
     body: form,
@@ -154,6 +263,40 @@ export async function setGridState(
     }
   );
   if (!res.ok) throw new Error(await errDetail(res));
+}
+
+/** Sheet names of an Excel or OpenDocument file, for the import options. */
+export async function fileSheets(file: File): Promise<string[]> {
+  const form = new FormData();
+  form.append("file", file);
+  const res = await engineFetch(`${engineBase()}/api/datasets/sheets`, { method: "POST", body: form });
+  if (!res.ok) throw new Error(await errDetail(res));
+  return ((await res.json()) as { sheets: string[] }).sheets;
+}
+
+export const EXPORT_FORMATS = [
+  { value: "csv", label: "CSV", ext: "csv" },
+  { value: "sav", label: "SPSS (.sav)", ext: "sav" },
+  { value: "dta", label: "Stata (.dta)", ext: "dta" },
+  { value: "xlsx", label: "Excel (.xlsx)", ext: "xlsx" },
+  { value: "parquet", label: "Parquet", ext: "parquet" },
+  { value: "xpt", label: "SAS transport (.xpt)", ext: "xpt" },
+] as const;
+
+/** Download the dataset in another program's format; returns notes (renamed variables). */
+export async function downloadDataset(datasetId: string, format: string): Promise<string> {
+  const res = await engineFetch(
+    `${engineBase()}/api/datasets/${encodeURIComponent(datasetId)}/export?format=${encodeURIComponent(format)}`
+  );
+  if (!res.ok) throw new Error(await errDetail(res));
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `${datasetId}.${EXPORT_FORMATS.find((f) => f.value === format)?.ext ?? format}`;
+  a.click();
+  URL.revokeObjectURL(url);
+  return decodeURIComponent(res.headers.get("X-Export-Notes") ?? "");
 }
 
 /** Download the whole dataset (or a column subset) as a CSV file. */
@@ -514,12 +657,62 @@ export function getTestsGrouped(): Promise<TestGroup[]> {
   return getJSON("/api/tests/grouped");
 }
 
-export function getFinderCatalog(): Promise<FinderCatalog> {
-  return getJSON("/api/finder/catalog");
+export type ValidationTier = { tier: string; label: string; meaning: string; evidence?: string[] };
+export type ValidationTiers = {
+  counts: Record<string, number>;
+  labels: Record<string, string>;
+  meaning: Record<string, string>;
+  analyses: Record<string, ValidationTier>;
+};
+let tiersPromise: Promise<ValidationTiers> | null = null;
+
+/** Every analysis's validation tier (cached for the session). */
+export function getValidationTiers(): Promise<ValidationTiers> {
+  if (!tiersPromise) tiersPromise = getJSON<ValidationTiers>("/api/validation/tiers");
+  return tiersPromise;
+}
+
+const finderCatalogCache = new Map<string, Promise<FinderCatalog>>();
+
+export function getFinderCatalog(
+  force = false,
+  includeDetails = false,
+): Promise<FinderCatalog> {
+  const key = includeDetails ? "full" : "slim";
+  if (!force) {
+    const cached = finderCatalogCache.get(key);
+    if (cached) return cached;
+  }
+  const query = includeDetails ? "" : "?include_details=false";
+  const promise = getJSON<FinderCatalog>(
+    `/api/finder/catalog${query}`,
+  ).catch((e) => {
+    // Allow a retry after a failed start-up request.
+    finderCatalogCache.delete(key);
+    throw e;
+  });
+  finderCatalogCache.set(key, promise);
+  return promise;
+}
+
+const finderDefinitionCache = new Map<string, Promise<FinderDefinition>>();
+
+export function getFinderDefinition(testId: string): Promise<FinderDefinition> {
+  const cached = finderDefinitionCache.get(testId);
+  if (cached) return cached;
+  const promise = getJSON<FinderDefinition>(
+    `/api/finder/definition/${encodeURIComponent(testId)}`,
+  ).catch((e) => {
+    finderDefinitionCache.delete(testId);
+    throw e;
+  });
+  finderDefinitionCache.set(testId, promise);
+  return promise;
 }
 
 export async function finderMatch(input: {
   objective: string;
+  refinement?: string;
   dependent_var?: string;
   independent_var?: string;
   groups?: string;
@@ -549,6 +742,21 @@ export async function analyze(spec: {
   return res.json();
 }
 
+/** Code that reproduces an analysis outside the app (R or Python). */
+export async function analysisCode(spec: {
+  test_id: string;
+  dataset_id: string;
+  params: Record<string, unknown>;
+}): Promise<{ language: string; code: string; filename: string }> {
+  const res = await engineFetch(`${engineBase()}/api/analyze/code`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(spec),
+  });
+  if (!res.ok) throw new Error(`code export failed (${res.status}): ${await errDetail(res)}`);
+  return res.json();
+}
+
 export function getCalculatorSpec(calculatorId: string): Promise<any> {
   return getJSON(`/api/calculators/${calculatorId}/spec`);
 }
@@ -560,11 +768,13 @@ export function getCalculators(): Promise<any[]> {
 export async function calculate(
   calculatorId: string,
   params: Record<string, unknown>,
+  signal?: AbortSignal,
 ): Promise<Result> {
   const res = await engineFetch(`${engineBase()}/api/calculators/${calculatorId}/calculate`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(params),
+    signal,
   });
   if (!res.ok) throw new Error(`calculate failed (${res.status}): ${await errDetail(res)}`);
   return res.json();
@@ -589,33 +799,84 @@ export async function summaryCompute(
 // graph builder & explorer
 // ----------------------------------------------------------------------
 
+/** A chart-specific option described by the engine (rendered generically). */
+export interface BuilderChartOption {
+  key: string;
+  label: string;
+  kind: "number" | "boolean" | "select";
+  default: number | boolean | string | null;
+  min?: number;
+  max?: number;
+  step?: number | "any";
+  options?: string[];
+}
+
+/** Roles and options of a chart whose layout is defined by the engine. */
+export interface BuilderChartMeta {
+  required: string[];
+  optional: string[];
+  /** What each role means for this chart (e.g. x = "Time"). */
+  labels: Record<string, string>;
+  /** Roles that only accept numeric variables. */
+  numeric: string[];
+  hint: string;
+  options: BuilderChartOption[];
+}
+
 export interface BuilderCatalog {
   categories: { category: string; charts: string[] }[];
+  meta?: Record<string, BuilderChartMeta>;
+  /** Charts that accept several (X, Y) column pairs as separate series. */
+  series_charts?: string[];
+  /** The axes each series supplies, per chart (["x","y"] or ["x","y","z"]). */
+  series_axes?: Record<string, ("x" | "y" | "z")[]>;
 }
 
 export async function getBuilderCatalog(): Promise<BuilderCatalog> {
   return getJSON("/api/graph/builder/catalog");
 }
 
+/** One series of a multi-series chart: an X column, a Y column and a legend name. */
+export interface BuilderSeries {
+  x: string;
+  y: string;
+  /** Third axis, for charts whose series are (X, Y, Z) triples. */
+  z?: string;
+  name?: string;
+}
+
 export interface BuilderRenderRequest {
   dataset_id: string;
   chart_type: string;
-  mapping: Record<string, string | string[]>;
+  mapping: Record<string, string | string[] | BuilderSeries[]>;
   opts: Record<string, unknown>;
   max_rows?: number;
 }
 
+export interface BuilderRenderResult {
+  plotly: { data: unknown[]; layout: Record<string, unknown> };
+  /** Present when a live preview was drawn from a random sample of the rows. */
+  sampled?: { shown: number; total: number };
+}
+
+/** With `max_rows` the engine draws a fast preview (sampling large datasets);
+ *  without it every row is charted. */
 export async function renderBuilderChart(
   body: BuilderRenderRequest,
   signal?: AbortSignal,
-): Promise<{ plotly: { data: unknown[]; layout: Record<string, unknown> } }> {
-  const res = await engineFetch(`${engineBase()}/api/graph/builder/render`, {
+): Promise<BuilderRenderResult> {
+  const path = body.max_rows ? "preview" : "render";
+  const res = await engineFetch(`${engineBase()}/api/graph/builder/${path}`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
     signal,
   });
-  if (!res.ok) throw new Error(`render failed (${res.status}): ${await errDetail(res)}`);
+  // A 400 carries a message written for the user (which variable, why).
+  if (!res.ok) {
+    const detail = await errDetail(res);
+    throw new Error(res.status === 400 ? detail : `render failed (${res.status}): ${detail}`);
+  }
   return res.json();
 }
 
@@ -632,8 +893,10 @@ export interface ExplorerCatalog {
         max?: number;
         step?: number;
         default?: unknown;
-        options?: { value: string; label: string }[];
+        options?: (string | number)[];
         help?: string;
+        /** Only show this control while another control has one of these values. */
+        show_if?: Record<string, (string | number)[]>;
       }[];
       help: Record<string, string[]>;
     }[];
@@ -672,6 +935,36 @@ export async function convertEffectSize(
     body: JSON.stringify({ conversion, params }),
   });
   if (!res.ok) throw new Error(`convert failed (${res.status}): ${await errDetail(res)}`);
+  return res.json();
+}
+
+export interface ObservedEffect {
+  scale: string;
+  label: string;
+  value: number;
+  ci_low: number;
+  ci_high: number;
+  hedges_g: number;
+  n1: number;
+  n2: number;
+  group1: string;
+  group2: string;
+}
+
+export async function observedEffect(body: {
+  dataset_id: string;
+  dv: string;
+  group: string;
+  group1?: string | null;
+  group2?: string | null;
+  alpha?: number;
+}): Promise<ObservedEffect> {
+  const res = await engineFetch(`${engineBase()}/api/calculators/observed-effect`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(`observed effect failed (${res.status}): ${await errDetail(res)}`);
   return res.json();
 }
 
@@ -1599,6 +1892,44 @@ export interface ProjectImportResult {
   missing_builtin: string[];
   entries: RunEntry[];
   manifest: { created?: string; app_version?: string; git_sha?: string | null };
+  notes?: string;
+}
+
+export interface VerifyReport {
+  entries: { id: string; title: string; status: "identical" | "same" | "differs" | "error" | "skipped";
+             max_rel_diff?: number; detail?: string | null }[];
+  counts: Record<string, number>;
+}
+
+/** Re-run every saved result and compare its numbers with the saved ones. */
+export async function verifyProject(): Promise<VerifyReport> {
+  const res = await engineFetch(`${engineBase()}/api/project/verify`, { method: "POST" });
+  if (!res.ok) throw new Error(await errDetail(res));
+  return res.json();
+}
+
+export function getProjectNotes(): Promise<string> {
+  return getJSON("/api/project/notes").then((r: unknown) => (r as { notes: string }).notes);
+}
+
+export async function setProjectNotes(notes: string): Promise<void> {
+  const res = await engineFetch(`${engineBase()}/api/project/notes`, {
+    method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ notes }),
+  });
+  if (!res.ok) throw new Error(await errDetail(res));
+}
+
+export function getAutosave(): Promise<string | null> {
+  return getJSON("/api/project/autosave").then((r: unknown) => (r as { path: string | null }).path);
+}
+
+/** Keep a .sdproj file at `path` up to date (null turns it off). */
+export async function setAutosave(path: string | null): Promise<string | null> {
+  const res = await engineFetch(`${engineBase()}/api/project/autosave`, {
+    method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ path }),
+  });
+  if (!res.ok) throw new Error(await errDetail(res));
+  return ((await res.json()) as { path: string | null }).path;
 }
 
 /** Download the current project (datasets used by the Output log + the log). */

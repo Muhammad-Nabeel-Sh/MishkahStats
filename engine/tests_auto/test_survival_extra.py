@@ -27,7 +27,7 @@ def test_weighted_logrank_detects_difference():
     res = weighted_logrank(_surv_df(), "ds", "t", "e", "g")
     assert res["steps"]
     cells = _cells(res, "Weighted log-rank test")
-    chi2 = float(cells["χ²"][0])
+    chi2 = float(cells["χ² = Z²"][0])
     assert chi2 > 6  # clear survival difference
 
 
@@ -36,7 +36,7 @@ def test_weighted_logrank_variants_run():
         res = weighted_logrank(_surv_df(), "ds", "t", "e", "g", weights=w)
         assert res["blocks"]
         cells = _cells(res, "Weighted log-rank test")
-        assert float(cells["χ²"][0]) > 0
+        assert float(cells["χ² = Z²"][0]) > 0
 
 
 def test_nelson_aalen_runs():

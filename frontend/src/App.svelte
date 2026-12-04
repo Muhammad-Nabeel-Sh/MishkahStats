@@ -22,6 +22,8 @@
   import GraphExplorerPage from "./lib/components/GraphExplorerPage.svelte";
   import MetaAnalysisPage from "./lib/components/MetaAnalysisPage.svelte";
   import ReportingPage from "./lib/components/ReportingPage.svelte";
+  import TablesPage from "./lib/components/TablesPage.svelte";
+  import ModulesPage from "./lib/components/ModulesPage.svelte";
   import TabulationPage from "./lib/components/TabulationPage.svelte";
   import ScriptPage from "./lib/components/ScriptPage.svelte";
   import RunHistoryPage from "./lib/components/RunHistoryPage.svelte";
@@ -30,64 +32,70 @@
   import DataFloatWindow from "./lib/components/DataFloatWindow.svelte";
   import LatexModal from "./lib/components/LatexModal.svelte";
   import DatasetPickerModal from "./lib/components/DatasetPickerModal.svelte";
+  import WindowControls from "./lib/components/WindowControls.svelte";
 
-  const navGroups: { heading: string; items: { id: Page; label: string }[] }[] =
-    [
-      {
-        heading: "Workflow",
-        items: [
-          { id: "data", label: "Data" },
-          { id: "analyze", label: "Analyze" },
-          { id: "output", label: "Output" },
-        ],
-      },
-      {
-        heading: "Calculators",
-        items: [
-          { id: "calculator", label: "Power & Sample Size" },
-          { id: "distributions", label: "Distributions" },
-          { id: "meta_analysis", label: "Meta-Analysis" },
-        ],
-      },
-      {
-        heading: "Design",
-        items: [
-          { id: "trial_design", label: "Trial Design" },
-          { id: "doe", label: "Design of Experiments" },
-        ],
-      },
-      {
-        heading: "Reference",
-        items: [
-          { id: "finder", label: "Test finder" },
-          { id: "test_catalog", label: "Test Catalog" },
-          { id: "glossary", label: "Glossary" },
-          { id: "study_designs", label: "Study designs" },
-        ],
-      },
-      {
-        heading: "Reporting",
-        items: [
-          { id: "graph_builder", label: "Graph Builder" },
-          { id: "graph_explorer", label: "Graph Explorer" },
-          { id: "reporting", label: "Publication Tables" },
-          { id: "tabulation", label: "Tabulation" },
-        ],
-      },
-      {
-        heading: "Automation",
-        items: [
-          { id: "script", label: "Script editor" },
-          { id: "pipelines", label: "Pipelines" },
-          { id: "run_history", label: "Run history" },
-          { id: "scheduler", label: "Scheduler" },
-        ],
-      },
-    ];
+  const navGroups: { heading: string; items: { id: Page; label: string }[] }[] = [
+    {
+      heading: "Workflow",
+      items: [
+        { id: "data", label: "Data" },
+        { id: "tables", label: "Data Tables" },
+        { id: "analyze", label: "Analyze" },
+        { id: "output", label: "Output" },
+      ],
+    },
+    {
+      heading: "Calculators",
+      items: [
+        { id: "calculator", label: "Power & Sample Size" },
+        { id: "distributions", label: "Distributions" },
+        { id: "meta_analysis", label: "Meta-Analysis" },
+      ],
+    },
+    {
+      heading: "Design",
+      items: [
+        { id: "trial_design", label: "Trial Design" },
+        { id: "doe", label: "Design of Experiments" },
+      ],
+    },
+    {
+      heading: "Reference",
+      items: [
+        { id: "finder", label: "Test finder" },
+        { id: "test_catalog", label: "Test Catalog" },
+        { id: "glossary", label: "Glossary" },
+        { id: "study_designs", label: "Study designs" },
+        { id: "modules", label: "Modules" },
+      ],
+    },
+    {
+      heading: "Reporting",
+      items: [
+        { id: "graph_builder", label: "Graph Builder" },
+        { id: "graph_explorer", label: "Graph Explorer" },
+        { id: "reporting", label: "Publication Tables" },
+        { id: "tabulation", label: "Tabulation" },
+      ],
+    },
+    {
+      heading: "Automation",
+      items: [
+        { id: "script", label: "Script editor" },
+        { id: "pipelines", label: "Pipelines" },
+        { id: "run_history", label: "Run history" },
+        { id: "scheduler", label: "Scheduler" },
+      ],
+    },
+  ];
 
   const icons: Record<Page, string> = {
     // Database cylinder — manage/import data.
     data: '<ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 1.66 3.58 3 8 3s8-1.34 8-3V5"/><path d="M4 12c0 1.66 3.58 3 8 3s8-1.34 8-3"/>',
+    // A puzzle piece — analysis modules.
+    modules: '<path d="M9 3h6v3a2 2 0 1 0 4 0V3h2v6h-3a2 2 0 1 0 0 4h3v8H3V3h6"/>',
+    // A ruled table — typed data tables.
+    tables: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18"/><path d="M9 4v16"/><path d="M15 4v16"/>',
     // Bar chart — run analyses.
     analyze:
       '<path d="M4 20V10"/><path d="M10 20V4"/><path d="M16 20v-7"/><path d="M2 20h20"/>',
@@ -186,6 +194,8 @@
   // Per-item accent so the sidebar reads as a colourful icon rail.
   const ACCENTS: Record<Page, string> = {
     data: "#14b8a6",
+    tables: "#0ea5e9",
+    modules: "#a855f7",
     analyze: "#4da3ff",
     output: "#22c55e",
     calculator: "#f59e0b",
@@ -245,6 +255,8 @@
   }
 </script>
 
+<WindowControls />
+
 {#if splashMounted}
   <SplashScreen
     hidden={splashGone}
@@ -256,7 +268,9 @@
 
 {#if ready}
   <div class="shell">
-    <aside role="navigation" aria-label="Primary">
+    <a class="skip-link" href="#main-content">Skip to main content</a>
+    <!-- In the desktop app the sidebar's empty space also moves the window. -->
+    <aside role="navigation" aria-label="Primary" data-tauri-drag-region>
       <button
         class="brand"
         title="Statistics Desktop"
@@ -266,10 +280,10 @@
         <Logo size={34} />
       </button>
       {#each navGroups as group (group.heading)}
-        <div class="nav-heading">
+        <div class="nav-heading" data-tauri-drag-region>
           <span>{group.heading}</span>
         </div>
-        <div class="nav-group">
+        <div class="nav-group" data-tauri-drag-region>
           {#each group.items as item (item.id)}
             <button
               class:active={$currentPage === item.id}
@@ -339,19 +353,14 @@
         <span class="tip-label">{tip.label}</span>
       </div>
     {/if}
-    <main>
+    <main id="main-content" tabindex="-1">
       {#if $engineOnline === false}
         <div class="engine-banner" role="alert">
           {#if startError}
             <span>{startError}</span>
           {:else}
-            <span>
-              The local analysis engine is unreachable. Pages may show failed
-              requests until it comes back.
-            </span>
-            <button class="ghost small" onclick={retryEngine}
-              >Retry connection</button
-            >
+            <span>The local analysis engine is unreachable. Pages may show failed requests until it comes back.</span>
+            <button class="ghost small" onclick={retryEngine}>Retry connection</button>
           {/if}
         </div>
       {/if}
@@ -383,6 +392,10 @@
         <MetaAnalysisPage />
       {:else if $currentPage === "reporting"}
         <ReportingPage />
+      {:else if $currentPage === "tables"}
+        <TablesPage />
+      {:else if $currentPage === "modules"}
+        <ModulesPage />
       {:else if $currentPage === "tabulation"}
         <TabulationPage />
       {:else if $currentPage === "script"}
@@ -414,6 +427,14 @@
     width: 100%;
     height: 100%;
     overflow: hidden;
+  }
+
+  /* No rubber-band bounce when a scroll area reaches its end (WebView2 and
+     Chromium bounce on touchpads; the desktop app should feel native). */
+  :global(html),
+  :global(body),
+  :global(*) {
+    overscroll-behavior: none;
   }
 
   aside {
@@ -564,7 +585,7 @@
 
   .nav-btn:hover .nav-icon {
     color: #fff;
-    background: var(--accent);
+    background: var(--accent-strong);
     box-shadow: 0 0 16px var(--accent-glow);
     transform: translateX(2px);
   }
@@ -591,7 +612,7 @@
     bottom: 22%;
     width: 3px;
     border-radius: 3px;
-    background: var(--accent);
+    background: var(--accent-strong);
     box-shadow: 0 0 10px var(--accent-glow);
   }
 
@@ -645,6 +666,24 @@
     }
   }
 
+  .skip-link {
+    position: absolute;
+    left: 8px;
+    top: -48px;
+    z-index: 1000;
+    padding: 8px 12px;
+    border-radius: 6px;
+    background: var(--accent, #4da3ff);
+    color: #000;
+    font-weight: 600;
+    text-decoration: none;
+  }
+  .skip-link:focus {
+    top: 8px;
+  }
+  main:focus {
+    outline: none;
+  }
   .side-footer {
     margin-top: auto;
     padding: 14px 0 0;
@@ -713,6 +752,7 @@
   main {
     flex: 1;
     overflow-y: auto;
-    padding: 26px 32px;
+    /* --chrome-top clears the window controls in the desktop app (0 in a browser). */
+    padding: calc(26px + var(--chrome-top, 0px)) 32px 26px;
   }
 </style>

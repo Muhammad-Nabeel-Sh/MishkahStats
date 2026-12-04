@@ -178,6 +178,7 @@ export function tableToSection(b: TableLike, source: string, note?: string) {
     rows: b.data,
     cells: b.cells ?? undefined,
     source,
+    footnote: (b as { footnote?: string | null }).footnote ?? null,
   };
 }
 

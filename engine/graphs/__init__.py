@@ -24,6 +24,10 @@ synthetic data — no Streamlit, no session state, no I/O.
 
 from __future__ import annotations
 
+import threading
+
+import numpy as np
+
 from results import _sanitize_nan
 
 from . import distribution
@@ -51,6 +55,8 @@ _CATEGORY_MODULES = [
 ]
 
 CATEGORIES = [c for c, _ in _CATEGORY_MODULES]
+
+_RENDER_LOCK = threading.Lock()
 
 
 def _build_registry():
@@ -91,7 +97,16 @@ def render_graph(graph_id: str, controls: dict, dataset=None) -> dict:
     is unknown; the widget's own ``render`` handles bad-control fallbacks.
     """
     name, spec = GRAPHS_BY_ID[graph_id]
-    result = spec["render"](controls or {}, dataset)
+    # The widgets seed and draw from NumPy's *global* generator. Requests run
+    # on a thread pool, so serialise renders (two at once would interleave
+    # draws and break determinism) and put the global state back afterwards
+    # so a render never reseeds the generator for the rest of the engine.
+    with _RENDER_LOCK:
+        state = np.random.get_state()
+        try:
+            result = spec["render"](controls or {}, dataset)
+        finally:
+            np.random.set_state(state)
     # ``render`` returns either a go.Figure or a dict (already serialized).
     import plotly.graph_objects as go
     if isinstance(result, go.Figure):

@@ -3,6 +3,7 @@
   import RichText from "./RichText.svelte";
   import InlineText from "./InlineText.svelte";
   import FigureBlock from "./FigureBlock.svelte";
+  import StepByStepPanel from "./StepByStepPanel.svelte";
   import { engineBase, engineFetch } from "../api";
   import type { FigureBlock as FigureBlockType } from "../types";
 
@@ -112,7 +113,7 @@
   let smrExp = $state(30);
   // DSR
   let dsrObs = $state("10,25,40");
-  let dsrRates = $state("0.001,0.002,0.003");
+  let dsrStudyPop = $state("20000,15000,10000");
   let dsrPop = $state("10000,8000,6000");
   // ISR
   let isrObs = $state("10,25,40");
@@ -401,7 +402,7 @@
       } else if (epiSub === "smr") {
         res = await apiPost<any>("/api/epi/smr", { observed: smrObs, expected: smrExp, alpha: epiAlpha });
       } else if (epiSub === "dsr") {
-        res = await apiPost<any>("/api/epi/dsr", { observed_counts: dsrObs.split(",").map(Number), standard_rates: dsrRates.split(",").map(Number), standard_pop: dsrPop.split(",").map(Number) });
+        res = await apiPost<any>("/api/epi/dsr", { observed_counts: dsrObs.split(",").map(Number), study_pop: dsrStudyPop.split(",").map(Number), standard_pop: dsrPop.split(",").map(Number) });
       } else if (epiSub === "isr") {
         res = await apiPost<any>("/api/epi/isr", { observed_counts: isrObs.split(",").map(Number), reference_rates: isrRef.split(",").map(Number), study_pop: isrStudyPop.split(",").map(Number) });
       } else if (epiSub === "rateRatio") {
@@ -957,9 +958,9 @@
         </div>
       {:else if epiSub === "dsr"}
         <div class="epi-grid">
-          <div><label>Observed Counts (comma-sep)</label><input type="text" bind:value={dsrObs} /></div>
-          <div><label>Standard Rates (comma-sep)</label><input type="text" bind:value={dsrRates} /></div>
-          <div><label>Standard Pop (comma-sep)</label><input type="text" bind:value={dsrPop} /></div>
+          <div><label>Observed cases per stratum (comma-sep)</label><input type="text" bind:value={dsrObs} /></div>
+          <div><label>Study population per stratum (people or person-years)</label><input type="text" bind:value={dsrStudyPop} /></div>
+          <div><label>Standard population per stratum</label><input type="text" bind:value={dsrPop} /></div>
         </div>
       {:else if epiSub === "isr"}
         <div class="epi-grid">
@@ -1069,6 +1070,9 @@
             <FigureBlock block={block} cacheKey="epi-{epiSub}" />
           {/if}
         {/each}
+        {#if epiResult.steps?.length}
+          <StepByStepPanel steps={epiResult.steps} />
+        {/if}
       {/if}
     {:else if section === "detail" && selectedDesign}
       <!-- ── DESIGN DETAIL ───────────────────────────────────────── -->

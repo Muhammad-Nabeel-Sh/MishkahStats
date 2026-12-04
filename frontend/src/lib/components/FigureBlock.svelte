@@ -3,7 +3,9 @@
   import type { FigureBlock } from "../types";
   import { cachePng, plotlyPngCache } from "../plotlyCache";
   import { createFocusTrap } from "../focus-trap";
+  import { selectedRows } from "../stores";
   import InlineText from "./InlineText.svelte";
+  import PublicationExportDialog from "./PublicationExportDialog.svelte";
 
   let {
     block,
@@ -11,12 +13,15 @@
     bare = false,
     plain = false,
     pythonCode,
+    linkDataset,
   }: {
     block: FigureBlock;
     cacheKey?: string;
     bare?: boolean;
     plain?: boolean;
     pythonCode?: string;
+    /** Points carry dataset rows (customdata[0]): selecting them selects those rows everywhere. */
+    linkDataset?: string;
   } = $props();
 
   let el = $state<HTMLDivElement | undefined>(undefined);
@@ -42,6 +47,7 @@
   let menuOpen = $state(false);
   let copied = $state(false);
   let expanded = $state(false);
+  let publishing = $state(false);
 
   // Drag the modal by its title bar.
   function makeDrag(handle: HTMLElement, modal: HTMLElement): () => void {
@@ -239,7 +245,34 @@
     Plotly.react(el, parsed.d, layout, {
       responsive: true,
       displaylogo: false,
+    }).then(() => {
+      if (!linkDataset || !el) return;
+      const node = el as unknown as { on: (ev: string, fn: (e: unknown) => void) => void; removeAllListeners?: (ev: string) => void };
+      node.removeAllListeners?.("plotly_selected");
+      node.removeAllListeners?.("plotly_deselect");
+      node.on("plotly_selected", (e) => {
+        const pts = (e as { points?: { customdata?: unknown[] }[] } | undefined)?.points ?? [];
+        const rows = pts.map((pt) => Number(pt.customdata?.[0])).filter((r) => Number.isFinite(r));
+        selectedRows.set(rows.length ? { datasetId: linkDataset, rows } : null);
+      });
+      node.on("plotly_deselect", () => selectedRows.set(null));
+      applySelection($selectedRows);
     });
+  });
+
+  // Highlight the shared selection in this figure (only for the same dataset).
+  function applySelection(sel: { datasetId: string; rows: number[] } | null) {
+    if (!el || !linkDataset) return;
+    const data = (el as unknown as { data?: { customdata?: unknown[][] }[] }).data ?? [];
+    const pick = sel && sel.datasetId === linkDataset ? new Set(sel.rows) : null;
+    const selected = data.map((t) => (pick && t.customdata
+      ? t.customdata.map((c, i) => (pick.has(Number(c?.[0])) ? i : -1)).filter((i) => i >= 0)
+      : null));
+    Plotly.restyle(el, { selectedpoints: selected } as never);
+  }
+
+  $effect(() => {
+    applySelection($selectedRows);
   });
 
   function safeTitle(): string {
@@ -454,6 +487,10 @@ fig.show()`;
               <button class="tiny" onclick={() => exportImage("svg", s)}>{s}×</button>
             {/each}
           </div>
+          <button class="menu-btn featured" title="White page, serif type, sized for print"
+            onclick={() => { publishing = true; menuOpen = false; }}>
+            Publication figure…
+          </button>
           <button class="menu-btn" onclick={exportHtml}>Export as HTML</button>
           <button class="menu-btn" onclick={exportCsv}>Download CSV</button>
           <button class="menu-btn" onclick={copyPython}>{copied ? "Copied ✓" : "Copy Python code"}</button>
@@ -486,6 +523,15 @@ fig.show()`;
       </div>
     {/if}
   </div>
+
+{#if publishing}
+  <PublicationExportDialog
+    data={block.plotly.data ?? []}
+    layout={block.plotly.layout ?? {}}
+    title={block.title ?? "figure"}
+    onclose={() => (publishing = false)}
+  />
+{/if}
 
 <style>
   .sr-only {
@@ -660,6 +706,10 @@ fig.show()`;
     background: rgba(255, 255, 255, 0.06);
     border: 1px solid var(--border-soft);
     color: var(--text);
+  }
+  .menu-btn.featured {
+    background: rgba(77, 163, 255, 0.16);
+    border-color: rgba(77, 163, 255, 0.45);
   }
   .menu-btn:hover {
     background: rgba(255, 255, 255, 0.12);

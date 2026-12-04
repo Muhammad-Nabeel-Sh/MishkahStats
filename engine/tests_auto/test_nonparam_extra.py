@@ -63,7 +63,7 @@ def test_lepage_detects_shift():
 def test_cucconi_detects_shift():
     res = cucconi_test(_loc_df(), "ds", "v", "g", permutations=400)
     cells = _cells(res, "Cucconi location")
-    c = float(cells["Cucconi statistic C (z_L² + z_M²)"][0])
+    c = float(cells["Cucconi statistic C"][0])
     assert c > 0
 
 

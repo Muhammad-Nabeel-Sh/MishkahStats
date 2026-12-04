@@ -4,7 +4,8 @@ Bare KeyError/ValueError from the DatasetManager are converted to 404/400 by
 the app-level handlers, so these routes no longer carry try/except blocks.
 """
 
-from fastapi import APIRouter, Depends, HTTPException, UploadFile
+from fastapi import Form, APIRouter, Depends, HTTPException, UploadFile
+from pydantic import BaseModel
 from fastapi.responses import Response
 
 from datasets import DatasetManager
@@ -49,11 +50,29 @@ def datasets_readiness(dataset_id: str, datasets: DatasetManager = Depends(get_d
 @router.post("/api/datasets/import")
 async def datasets_import(
     file: UploadFile,
+    options: str | None = Form(None),
     datasets: DatasetManager = Depends(get_datasets),
 ):
+    """Import a data file; ``options`` is JSON (sheet, range, delimiter, decimal, ...)."""
+    import json
+
     raw = await file.read()
     try:
-        return datasets.import_file(raw, file.filename or "import.csv")
+        opts = json.loads(options) if options else {}
+        if not isinstance(opts, dict):
+            raise ValueError("options must be a JSON object")
+        return datasets.import_file(raw, file.filename or "import.csv", opts)
+    except Exception as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@router.post("/api/datasets/sheets")
+async def datasets_sheets(file: UploadFile):
+    """Sheet names of an Excel or OpenDocument file."""
+    import data_io
+
+    try:
+        return {"sheets": data_io.sheets(await file.read(), file.filename or "")}
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc))
 
@@ -283,9 +302,23 @@ def datasets_export(
     columns: str | None = None,
     datasets: DatasetManager = Depends(get_datasets),
 ):
-    """Download the whole dataset (or a column subset) as CSV."""
-    if format.lower() != "csv":
-        raise HTTPException(status_code=400, detail="Only CSV export is supported.")
+    """Download the dataset as CSV (optionally a column subset), SPSS, Stata, Excel or Parquet."""
+    from urllib.parse import quote
+
+    fmt = format.lower()
+    if fmt != "csv":
+        try:
+            payload, notes = datasets.export_dataset(dataset_id, fmt)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+        media = {"sav": "application/x-spss-sav", "dta": "application/x-stata-dta",
+                 "xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                 "parquet": "application/vnd.apache.parquet"}.get(fmt, "application/octet-stream")
+        return Response(content=payload, media_type=media, headers={
+            "Content-Disposition": f'attachment; filename="{dataset_id}.{fmt}"',
+            "X-Export-Notes": quote(" ".join(notes)),
+            "Access-Control-Expose-Headers": "X-Export-Notes",
+        })
     cols = [c.strip() for c in columns.split(",")] if columns else None
     payload = datasets.export_csv(dataset_id, cols)
     return Response(
@@ -332,3 +365,72 @@ def datasets_data(
         content=payload,
         media_type="application/vnd.apache.arrow.stream",
     )
+
+class TypedTableRequest(BaseModel):
+    kind: str
+    name: str = ""
+    columns: list[str]
+    rows: list[list]
+    dataset_id: str | None = None
+    table_id: str | None = None
+    # Full editable definition (layout settings, replicates, chosen analyses,
+    # formats and widths). Stored server-side so it survives restarts/projects.
+    table: dict | None = None
+
+
+class TypedTableDefinition(BaseModel):
+    name: str = ""
+    table: dict
+    dataset_id: str | None = None
+
+
+@router.get("/api/tables")
+def tables_list(datasets: DatasetManager = Depends(get_datasets)):
+    """Saved Prism-style data tables in this workspace."""
+    return datasets.list_typed_tables()
+
+
+@router.put("/api/tables/{table_id}")
+def tables_upsert(
+    table_id: str,
+    body: TypedTableDefinition,
+    datasets: DatasetManager = Depends(get_datasets),
+):
+    """Create/update a table definition without recomputing its dataset.
+
+    Omitting ``dataset_id`` preserves the existing working dataset; the data
+    save endpoint is the only writer that changes it.
+    """
+    payload: dict = {"id": table_id, "name": body.name, "table": body.table}
+    if body.dataset_id is not None:
+        payload["dataset_id"] = body.dataset_id
+    return datasets.upsert_typed_table(payload)
+
+
+@router.delete("/api/tables/{table_id}")
+def tables_delete(table_id: str, datasets: DatasetManager = Depends(get_datasets)):
+    datasets.delete_typed_table(table_id)
+    return {"deleted": table_id}
+
+
+@router.post("/api/tables/save")
+def tables_save(body: TypedTableRequest, datasets: DatasetManager = Depends(get_datasets)):
+    """A typed data table as a dataset, with the analyses that fit its type (typed_tables.py)."""
+    import typed_tables
+
+    try:
+        result = typed_tables.save(
+            datasets, body.kind, body.name, body.columns, body.rows, body.dataset_id
+        )
+        if body.table is not None:
+            table = dict(body.table)
+            table["datasetId"] = result["dataset"]["id"]
+            result["table"] = datasets.upsert_typed_table({
+                "id": body.table_id,
+                "name": body.name,
+                "table": table,
+                "dataset_id": result["dataset"]["id"],
+            })
+        return result
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))

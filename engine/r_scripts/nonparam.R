@@ -13,8 +13,8 @@
 #   * the two-sample squared-ranks (Conover–Iman) test lives in coin
 #     (coin::conover_test); DescTools::ConoverTest is a post-hoc *multiple
 #     comparison* routine, not the two-sample scale test.
-#   * PMCMRplus has no omnibus quadeTest, so the Quade test is taken from
-#     coin::quade_test (requires a block variable).
+#   * The Quade test is Quade's (1979) F test from stats::quade.test
+#     (requires a block variable).
 #   * PMCMRplus::durbinTest / skillingsMackTest take (y, groups, blocks)
 #     vectors, not a formula.
 
@@ -89,17 +89,39 @@
   },
 
   siegel_tukey = function(params) {
-    .need("DescTools")
+    # Computed here rather than with DescTools::SiegelTukeyTest: its ranking
+    # (0.99.60) matches values back through 15-digit text and silently drops
+    # those that do not round-trip, which loses most continuous data.
     s <- .np_two(params)
-    r <- DescTools::SiegelTukeyTest(s$x, s$y)
-    mr <- as.numeric(r$MeanRanks)
+    z <- c(s$x, s$y)
+    n <- length(z)
+    o <- order(z)
+    # Siegel & Tukey (1960): rank 1 to the smallest value, 2-3 to the two
+    # largest, 4-5 to the next two smallest, and so on alternately inwards.
+    pos <- numeric(n)
+    i <- 1L; j <- n; r <- 1L; turn <- 0L
+    while (i <= j) {
+      take <- if (turn == 0L) 1L else 2L
+      for (t in seq_len(take)) {
+        if (i > j) break
+        if (turn %% 2L == 0L) { pos[i] <- r; i <- i + 1L } else { pos[j] <- r; j <- j - 1L }
+        r <- r + 1L
+      }
+      turn <- turn + 1L
+    }
+    pos <- stats::ave(pos, z[o], FUN = mean)  # tied values share their mean rank
+    rk <- numeric(n)
+    rk[o] <- pos
+    rx <- rk[seq_along(s$x)]
+    ry <- rk[length(s$x) + seq_along(s$y)]
+    w <- suppressWarnings(stats::wilcox.test(rx, ry, correct = TRUE))
     list(
-      statistic = as.numeric(r$statistic), statistic_name = "ST",
-      p_value = as.numeric(r$p.value),
-      mean_rank_x = if (length(mr) >= 1) mr[[1]] else NA_real_,
-      mean_rank_y = if (length(mr) >= 2) mr[[2]] else NA_real_,
+      statistic = sum(rx), statistic_name = "ST",
+      W = as.numeric(w$statistic),
+      p_value = as.numeric(w$p.value),
+      mean_rank_x = mean(rx), mean_rank_y = mean(ry),
       n1 = length(s$x), n2 = length(s$y),
-      method = as.character(r$method)
+      method = "Siegel-Tukey test (Wilcoxon rank-sum on Siegel-Tukey ranks)"
     )
   },
 
@@ -141,11 +163,12 @@
     P <- vapply(x, function(xi) sum(y < xi) + 0.5 * sum(y == xi), numeric(1))
     Q <- vapply(y, function(yj) sum(x < yj) + 0.5 * sum(x == yj), numeric(1))
     Pbar <- mean(P); Qbar <- mean(Q)
-    VP <- if (m > 1) sum((P - Pbar)^2) / (m - 1) else NA_real_
-    VQ <- if (n > 1) sum((Q - Qbar)^2) / (n - 1) else NA_real_
-    denom <- sqrt(VP / m + VQ / n)
+    # Fligner & Policello (1981): U = (sum P - sum Q) / (2 sqrt(V1 + V2 + Pbar Qbar)),
+    # V1 = sum (P - Pbar)^2, V2 = sum (Q - Qbar)^2.
+    V1 <- sum((P - Pbar)^2); V2 <- sum((Q - Qbar)^2)
+    denom <- 2 * sqrt(V1 + V2 + Pbar * Qbar)
     if (!is.finite(denom) || denom <= 0) stop("zero variance in placements")
-    z <- (Pbar - Qbar) / denom
+    z <- (sum(P) - sum(Q)) / denom
     list(
       statistic = as.numeric(z), statistic_name = "Z",
       p_value = 2 * stats::pnorm(-abs(z)),
@@ -195,10 +218,14 @@
     x <- x[is.finite(x)]
     if (length(x) < 5) stop("need at least 5 observations")
     r <- randtests::cox.stuart.test(x)
+    # randtests forms the two-sided p as 1 - pbinom(), which cancels to 0 for
+    # strong trends; binom.test gives the same p in full precision.
+    s_ <- as.numeric(r$statistic)
+    m_ <- as.numeric(r$parameter)
     list(
-      statistic = as.numeric(r$statistic), statistic_name = "S",
-      p_value = as.numeric(r$p.value),
-      n = as.numeric(r$parameter),
+      statistic = s_, statistic_name = "S",
+      p_value = stats::binom.test(s_, m_, 0.5)$p.value,
+      n = m_, n_obs = length(x),
       method = as.character(r$method)
     )
   },
@@ -293,13 +320,15 @@
     .need("coin")
     d <- .np_frame(params, block = TRUE)
     if (nlevels(d$.g) < 3) stop("the Quade test needs at least three groups")
-    r <- coin::quade_test(.dv ~ .g | .b, data = d)
+    # Quade's (1979) F test, as stats::quade.test.
+    r <- stats::quade.test(d$.dv, d$.g, d$.b)
     k <- nlevels(d$.g)
     list(
-      statistic = .np_scalar(coin::statistic(r)), statistic_name = "chi-squared",
-      df = k - 1, p_value = .np_scalar(coin::pvalue(r)),
+      statistic = .np_scalar(r$statistic), statistic_name = "F",
+      df = .np_scalar(r$parameter[1]), df2 = .np_scalar(r$parameter[2]),
+      p_value = .np_scalar(r$p.value),
       n = nrow(d), n_groups = k, n_blocks = nlevels(d$.b),
-      method = as.character(r@method)
+      method = "Quade F test (stats::quade.test)"
     )
   },
 
@@ -345,57 +374,54 @@
   },
 
   epps_singleton = function(params) {
-    # Empirical-characteristic-function test (Epps & Singleton 1983). The
-    # statistic is the quadratic form of the ECF differences at the standard
-    # grid t = (0.4, 0.8, 1.2, 1.6)/s, scaled by the pooled covariance of
-    # (cos, sin) at those points. p-value by permutation (distribution-free).
+    # Epps & Singleton (1986): the empirical characteristic functions of the two
+    # samples at t = (0.4, 0.8) / (IQR/2) of the pooled sample, compared through
+    # the covariance n/n1 S1 + n/n2 S2; W ~ chi-squared(rank) with the small-sample
+    # correction for n < 25 (as scipy.stats.epps_singleton_2samp). A permutation
+    # p-value is given as well.
     .need("MASS")
     s <- .np_two(params)
     x <- s$x; y <- s$y
     m <- length(x); n <- length(y); z <- c(x, y); N <- m + n
-    sp <- stats::sd(z)
-    if (!is.finite(sp) || sp <= 0) stop("zero pooled variance")
-    ts <- c(0.4, 0.8, 1.2, 1.6) / sp
+    sigma <- stats::IQR(z) / 2
+    if (!is.finite(sigma) || sigma <= 0) stop("the pooled sample has zero interquartile range")
+    ts <- c(0.4, 0.8) / sigma
     J <- length(ts)
-    ecf <- function(v) {
-      c(vapply(ts, function(t) mean(cos(t * v)), numeric(1)),
-        vapply(ts, function(t) mean(sin(t * v)), numeric(1)))
-    }
-    gz <- matrix(0, N, 2 * J)
-    for (j in seq_len(J)) {
-      gz[, j] <- cos(ts[j] * z)
-      gz[, J + j] <- sin(ts[j] * z)
-    }
-    Vinv <- MASS::ginv(stats::cov(gz))
-    scale <- 1 / m + 1 / n
+    gmat <- function(v) cbind(outer(v, ts, function(a, b) cos(a * b)), outer(v, ts, function(a, b) sin(a * b)))
+    covb <- function(g) { g0 <- sweep(g, 2, colMeans(g)); crossprod(g0) / nrow(g) }  # 1/n, as scipy
     stat_of <- function(a, b) {
-      d <- ecf(a) - ecf(b)
-      as.numeric(t(d) %*% Vinv %*% d) / scale
+      ga <- gmat(a); gb <- gmat(b)
+      S <- N / length(a) * covb(ga) + N / length(b) * covb(gb)
+      d <- colMeans(ga) - colMeans(gb)
+      list(w = N * as.numeric(t(d) %*% MASS::ginv(S) %*% d), rank = qr(S, tol = 1e-10)$rank)
     }
-    W <- stat_of(x, y)
+    st <- stat_of(x, y)
+    W <- st$w
+    if (max(m, n) < 25) W <- W / (1 + N^(-0.45) + 10.1 * (m^(-1.7) + n^(-1.7)))
     B <- as.integer(.num(params$nboot, 500))
     set.seed(20240101)
     ge <- 0L
     for (b in seq_len(B)) {
       idx <- sample.int(N, m)
-      Wb <- stat_of(z[idx], z[-idx])
+      Wb <- stat_of(z[idx], z[-idx])$w
+      if (max(m, n) < 25) Wb <- Wb / (1 + N^(-0.45) + 10.1 * (m^(-1.7) + n^(-1.7)))
       if (is.finite(Wb) && Wb >= W) ge <- ge + 1L
     }
-    df <- 2 * J
+    df <- st$rank
     list(
       statistic = W, statistic_name = "W", df = df,
       p_value = (1 + ge) / (B + 1),
       p_chi = stats::pchisq(W, df, lower.tail = FALSE),
       nboot = B, n1 = m, n2 = n,
       t_points = paste(signif(ts, 3), collapse = ", "),
-      method = "Epps-Singleton (empirical characteristic function)"
+      method = "Epps-Singleton (1986)"
     )
   },
 
   zhang_two_sample = function(params) {
-    # Zhang-type omnibus two-sample tests: a Cramer-von Mises (Z_C), an
-    # Anderson-Darling-weighted (Z_A) and a likelihood-ratio / KL (Z_K)
-    # statistic on the pooled ECDF differences, each calibrated by permutation.
+    # Omnibus ECDF tests: a Cramer-von Mises distance, an Anderson-Darling-
+    # weighted distance and a Kullback-Leibler sum on the ECDFs, each calibrated by
+    # permutation. (In the spirit of Zhang 2006, not his likelihood-ratio Z statistics.)
     s <- .np_two(params)
     x <- s$x; y <- s$y
     calc <- function(a, b) {
@@ -429,7 +455,7 @@
       zc = obs[["zc"]], za = obs[["za"]], zk = obs[["zk"]],
       p_zc = pvals[[1]], p_za = pvals[[2]], p_zk = pvals[[3]],
       nboot = B, n1 = m, n2 = N - m,
-      method = "Zhang-type omnibus two-sample tests (CvM / AD / likelihood-ratio, permutation)"
+      method = "Omnibus ECDF tests (CvM / AD-weighted / KL, permutation)"
     )
   }
 ))

@@ -104,8 +104,17 @@
     y <- .numvec(.vec(params, "y"))
     it <- .num(params$iterations, 10000)
     rscale <- .num(params$rscale, 0.707)
+    paired <- isTRUE(params$paired)
+    # Missing values: dropped from each group, or by complete pairs when paired.
+    if (!is.null(y) && paired) {
+      keep <- is.finite(x) & is.finite(y)
+      x <- x[keep]
+      y <- y[keep]
+    } else {
+      x <- x[is.finite(x)]
+      if (!is.null(y)) y <- y[is.finite(y)]
+    }
     if (!is.null(y) && length(y) > 2) {
-      paired <- isTRUE(params$paired)
       bf <- if (paired) BayesFactor::ttestBF(x = x, y = y, paired = TRUE, rscale = rscale)
             else BayesFactor::ttestBF(x = x, y = y, rscale = rscale)
       test <- if (paired) "paired" else "two-sample"
@@ -191,6 +200,9 @@
       test <- "one-sample (directional)"
     }
     res <- .bf_result(bf, it, index = 1)
+    # bf[1]: delta in the interval vs delta = 0; bf[2]: the complement vs delta = 0.
+    exb <- as.numeric(BayesFactor::extractBF(bf)$bf)
+    res$bf_vs_complement <- if (length(exb) >= 2 && exb[2] > 0) exb[1] / exb[2] else NA_real_
     c(list(test = test, n = length(x),
            method = "BayesFactor::ttestBF (interval null)",
            null_interval = ni, direction = paste(ni, collapse = ".."),

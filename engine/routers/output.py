@@ -37,22 +37,30 @@ def output_list(datasets=Depends(get_datasets)):
 
 @router.put("/api/output/{entry_id}")
 def output_upsert(entry_id: str, req: OutputEntryRequest, datasets=Depends(get_datasets)):
-    return datasets.upsert_output({**req.entry, "id": entry_id}, req.position)
+    out = datasets.upsert_output({**req.entry, "id": entry_id}, req.position)
+    project.autosave(datasets)
+    return out
 
 
 @router.delete("/api/output/{entry_id}")
 def output_delete(entry_id: str, datasets=Depends(get_datasets)):
-    return {"deleted": datasets.delete_output(entry_id)}
+    out = {"deleted": datasets.delete_output(entry_id)}
+    project.autosave(datasets)
+    return out
 
 
 @router.post("/api/output/order")
 def output_order(req: OutputOrderRequest, datasets=Depends(get_datasets)):
-    return {"ordered": datasets.order_output(req.ids)}
+    out = {"ordered": datasets.order_output(req.ids)}
+    project.autosave(datasets)
+    return out
 
 
 @router.post("/api/output/clear")
 def output_clear(datasets=Depends(get_datasets)):
-    return {"cleared": datasets.clear_output()}
+    out = {"cleared": datasets.clear_output()}
+    project.autosave(datasets)
+    return out
 
 
 # ── project files (.sdproj) ─────────────────────────────────────────────────
@@ -78,3 +86,79 @@ async def project_import(file: UploadFile, datasets=Depends(get_datasets)):
         return project.import_project(datasets, raw)
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+
+
+class NotesRequest(BaseModel):
+    notes: str
+
+
+class AutosaveRequest(BaseModel):
+    path: str | None = None
+
+
+@router.get("/api/project/notes")
+def project_notes(datasets=Depends(get_datasets)):
+    return {"notes": datasets.get_project_meta("notes")}
+
+
+@router.put("/api/project/notes")
+def project_set_notes(req: NotesRequest, datasets=Depends(get_datasets)):
+    datasets.set_project_meta("notes", req.notes)
+    project.autosave(datasets)
+    return {"notes": req.notes}
+
+
+@router.post("/api/project/verify")
+def project_verify(datasets=Depends(get_datasets)):
+    """Re-run every saved result and compare its numbers (reproducibility check)."""
+    from analyzer import analyze
+
+    return project.verify_project(datasets, analyze)
+
+
+@router.get("/api/project/autosave")
+def project_autosave_get(datasets=Depends(get_datasets)):
+    return {"path": datasets.get_project_meta("autosave_path") or None}
+
+
+@router.put("/api/project/autosave")
+def project_autosave_set(req: AutosaveRequest, datasets=Depends(get_datasets)):
+    """Keep a project file up to date at ``path`` (``.sdproj``); null turns it off."""
+    try:
+        path = project.set_autosave(datasets, req.path)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+    return {"path": path}
+
+
+class SignRequest(BaseModel):
+    ref: str
+    signer: str
+    meaning: str
+    comment: str = ""
+
+
+@router.get("/api/audit")
+def audit_list(limit: int = 500, datasets=Depends(get_datasets)):
+    """The audit trail, newest first, and whether its hash chain is intact."""
+    import audit_trail
+
+    return {"entries": audit_trail.entries(datasets.conn, limit), "verification": audit_trail.verify(datasets.conn)}
+
+
+@router.post("/api/audit/sign")
+def audit_sign(req: SignRequest, datasets=Depends(get_datasets)):
+    import audit_trail
+
+    try:
+        return audit_trail.sign(datasets.conn, req.ref, req.signer, req.meaning, req.comment)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
+
+
+@router.post("/api/qualification")
+def qualification_run():
+    """Installation and operational qualification report (qualification.py)."""
+    import qualification
+
+    return qualification.report()

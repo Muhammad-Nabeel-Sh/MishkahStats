@@ -1328,76 +1328,56 @@ def repeated_measures_anova(df, dataset_id, variables, alpha: float = 0.05, **_)
 # MIXED ANOVA (Between × Within)
 # =========================
 
-def mixed_anova(df, dataset_id, dv, between, within_vars, alpha: float = 0.05, **_):
-    if not within_vars or len(within_vars) < 2:
+def mixed_anova(df, dataset_id, dv=None, between=None, within_vars=None, alpha: float = 0.05, group=None, **_):
+    """Split-plot (between × within) ANOVA on wide data: one row per subject, one
+    column per within-subject level. Sums of squares as in aov(y ~ g * time +
+    Error(subject / time)); sphericity is assumed (use Mixed Models or Repeated
+    Measures ANOVA for corrections)."""
+    between = between or group  # the dialog's role is group
+    within_vars = list(within_vars or [])
+    if len(within_vars) < 2:
         raise ValueError("Mixed ANOVA needs at least 2 within-subject columns.")
-    for col in [dv, between, *within_vars]:
+    if not between:
+        raise ValueError("Choose the between-subjects factor.")
+    for col in [between, *within_vars]:
         if col not in df.columns:
             raise ValueError(f"Column not found: {col}")
-
-    sub = df[[dv, between, *within_vars]].dropna()
-    levels = sub[between].unique().tolist()
+    sub = df[[between, *within_vars]].dropna()
+    Y = sub[within_vars].apply(pd.to_numeric, errors="coerce").to_numpy(dtype=float)
+    keep = np.isfinite(Y).all(axis=1)
+    Y, gvals = Y[keep], sub[between].astype(str).to_numpy()[keep]
+    levels = list(dict.fromkeys(gvals))
     if len(levels) < 2:
         raise ValueError("Between factor needs at least 2 levels.")
-    n_groups = len(levels)
-    k = len(within_vars)
+    a, k, N = len(levels), len(within_vars), len(Y)
+    if N - a < 1:
+        raise ValueError("Each group needs at least one subject, with more subjects than groups.")
+    grand = Y.mean()
+    subj_mean = Y.mean(axis=1)
+    time_mean = Y.mean(axis=0)
+    n_g = np.array([(gvals == g).sum() for g in levels])
+    g_mean = np.array([Y[gvals == g].mean() for g in levels])
+    gt_mean = np.array([Y[gvals == g].mean(axis=0) for g in levels])
 
-    # Compute ANOVA table using classical decomposition
-    # Between-subjects factor
-    group_means = {}
-    for lev in levels:
-        mask = sub[between] == lev
-        group_means[lev] = sub.loc[mask, within_vars].to_numpy(dtype=float)
-
-    grand = sub[dv].mean()
-    all_data = sub[within_vars].to_numpy(dtype=float)
-    n_total = len(sub)
-    n_per_group = {lev: int((sub[between] == lev).sum()) for lev in levels}
-
-    # Within-subjects means
-    within_means = all_data.mean(axis=0)
-    ss_within_factor = n_total * np.sum((within_means - grand) ** 2)
-
-    # Between-subjects means
-    between_means = []
-    for lev in levels:
-        between_means.append(group_means[lev].mean())
-    between_means = np.array(between_means)
-    ss_between_factor = sum(n_per_group[lev] * (between_means[i] - grand) ** 2
-                           for i, lev in enumerate(levels))
-
-    # Subject nesting within groups
-    ss_subjects = sum(
-        k * np.sum((group_means[lev].mean(axis=1) - between_means[i]) ** 2)
-        for i, lev in enumerate(levels))
-    df_subjects = n_total - n_groups
-
-    # Interaction
-    ss_total = np.sum((all_data - grand) ** 2)
-    ss_error_within = ss_total - ss_between_factor - ss_within_factor - ss_subjects
-    df_error_within = (n_total - n_groups) * (k - 1)
-
-    ms_between = ss_between_factor / (n_groups - 1)
-    ms_within = ss_within_factor / (k - 1)
-    ms_interaction = ss_error_within / df_error_within if df_error_within > 0 else np.inf
-    ms_subjects = ss_subjects / df_subjects if df_subjects > 0 else np.inf
-
-    f_between = ms_between / ms_subjects if ms_subjects > 0 else np.inf
-    f_within = ms_within / ms_interaction if ms_interaction > 0 else np.inf
-    f_interaction = ms_interaction / ms_subjects if ms_subjects > 0 else np.inf
-
-    p_between = 1 - sps.f.cdf(f_between, n_groups - 1, df_subjects) if np.isfinite(f_between) else 0.0
-    p_within = 1 - sps.f.cdf(f_within, k - 1, df_error_within) if np.isfinite(f_within) else 0.0
-    p_interaction = 1 - sps.f.cdf(f_interaction, (n_groups - 1) * (k - 1), df_subjects) if np.isfinite(f_interaction) else 0.0
-
-    eta2_between = ss_between_factor / (ss_between_factor + ss_subjects) if (ss_between_factor + ss_subjects) > 0 else np.nan
-    eta2_within = ss_within_factor / (ss_within_factor + ss_error_within) if (ss_within_factor + ss_error_within) > 0 else np.nan
-
-    # Group × time means for profile plot
-    profile_data = {}
-    for lev in levels:
-        mask = sub[between] == lev
-        profile_data[lev] = sub.loc[mask, within_vars].mean(axis=0).to_numpy()
+    ss_group = k * float((n_g * (g_mean - grand) ** 2).sum())
+    ss_subj = k * float(((subj_mean - grand) ** 2).sum()) - ss_group          # subjects within groups
+    ss_time = N * float(((time_mean - grand) ** 2).sum())
+    ss_gt = float((n_g[:, None] * (gt_mean - g_mean[:, None] - time_mean[None, :] + grand) ** 2).sum())
+    ss_within = float(((Y - subj_mean[:, None]) ** 2).sum())
+    ss_err = ss_within - ss_time - ss_gt                                      # time × subjects within groups
+    df_group, df_subj = a - 1, N - a
+    df_time, df_gt, df_err = k - 1, (a - 1) * (k - 1), (N - a) * (k - 1)
+    ms = {"g": ss_group / df_group, "s": ss_subj / df_subj, "t": ss_time / df_time,
+          "gt": ss_gt / df_gt, "e": ss_err / df_err if df_err > 0 else np.nan}
+    f_group = ms["g"] / ms["s"] if ms["s"] > 0 else np.nan
+    f_time = ms["t"] / ms["e"] if ms["e"] > 0 else np.nan
+    f_gt = ms["gt"] / ms["e"] if ms["e"] > 0 else np.nan
+    p_group = float(sps.f.sf(f_group, df_group, df_subj))
+    p_time = float(sps.f.sf(f_time, df_time, df_err))
+    p_gt = float(sps.f.sf(f_gt, df_gt, df_err))
+    pe = lambda ss, err: ss / (ss + err) if (ss + err) > 0 else np.nan  # noqa: E731 - partial eta squared
+    eta_g, eta_t, eta_gt = pe(ss_group, ss_subj), pe(ss_time, ss_err), pe(ss_gt, ss_err)
+    within_label = "Within (" + ", ".join(within_vars) + ")"
 
     blocks = [
         table("Mixed ANOVA",
@@ -1406,83 +1386,53 @@ def mixed_anova(df, dataset_id, dv, between, within_vars, alpha: float = 0.05, *
                {"name": "MS", "type": "float", "format": ".4f"},
                {"name": "F", "type": "float", "format": ".3f"},
                {"name": "p-value", "type": "str"},
-               {"name": "η²", "type": "float", "format": ".4f"}],
+               {"name": "Partial η²", "type": "float", "format": ".4f"}],
               [
-                  [f"{between} (between)", ss_between_factor, n_groups - 1, ms_between, f_between, format_p_value(p_between), eta2_between],
-                  [f"{', '.join(within_vars)} (within)", ss_within_factor, k - 1, ms_within, f_within, format_p_value(p_within), eta2_within],
-                  [f"Interaction", ss_error_within, (n_groups - 1) * (k - 1), ms_interaction, f_interaction, format_p_value(p_interaction), np.nan],
-                  ["Subjects (nested)", ss_subjects, df_subjects, ms_subjects, np.nan, "—", np.nan],
+                  [f"{between} (between)", ss_group, df_group, ms["g"], f_group, format_p_value(p_group), eta_g],
+                  ["Subjects within groups (error)", ss_subj, df_subj, ms["s"], np.nan, "—", np.nan],
+                  [within_label, ss_time, df_time, ms["t"], f_time, format_p_value(p_time), eta_t],
+                  [f"{between} × within", ss_gt, df_gt, ms["gt"], f_gt, format_p_value(p_gt), eta_gt],
+                  ["Within × subjects (error)", ss_err, df_err, ms["e"], np.nan, "—", np.nan],
               ],
-              footnote=f"n = {n_total} total, {n_groups} groups, {k} within-subjects levels."),
+              footnote=(f"{N} subjects in {a} groups, {k} within-subject levels. The between effect is tested "
+                        "against subjects within groups; the within effect and the interaction against the "
+                        "within × subjects error. Sphericity is assumed: Repeated Measures ANOVA or Mixed Models "
+                        "give Greenhouse–Geisser corrections or model the covariance.")),
     ]
-
-    if p_between < alpha:
-        blocks.append(success(f"Significant between-subjects effect of '{between}' (p = {format_p_value(p_between)})."))
-    if p_within < alpha:
-        blocks.append(success(f"Significant within-subjects effect (p = {format_p_value(p_within)})."))
-    if p_interaction < alpha:
-        blocks.append(warning(f"Significant interaction effect (p = {format_p_value(p_interaction)}). "
-                              "The effect of the within factor depends on the between factor."))
+    for p, what in ((p_group, f"'{between}' (between)"), (p_time, "the within-subject factor"),
+                    (p_gt, "the interaction")):
+        if p < alpha:
+            blocks.append(success(f"Significant effect of {what} ({format_p_value(p)})."))
 
     fig = go.Figure()
     colors = px.colors.qualitative.Plotly
     for i, lev in enumerate(levels):
-        fig.add_trace(go.Scatter(
-            x=within_vars, y=profile_data[lev], mode="lines+markers",
-            name=str(lev), line=dict(color=colors[i % len(colors)], width=2.5),
-            marker=dict(size=8)))
-    fig.update_layout(template="plotly_dark", height=420,
-                      xaxis_title="Within-subjects factor",
-                      yaxis_title="Mean",
-                      title=f"Interaction Plot ({between} × within)")
+        fig.add_trace(go.Scatter(x=within_vars, y=gt_mean[i], mode="lines+markers", name=str(lev),
+                                 line=dict(color=colors[i % len(colors)], width=2.5), marker=dict(size=8)))
+    fig.update_layout(template="plotly_dark", height=420, xaxis_title="Within-subjects factor",
+                      yaxis_title="Mean", title=f"Interaction Plot ({between} × within)")
     blocks.append(figure("Profile plot", fig))
 
     steps = [
         step(1, "State the hypotheses",
-             r"H_0: \text{no between effect, no within effect, and no interaction} "
-             r"\quad \text{vs} \quad H_1: \text{at least one effect exists}"),
-        step(2, "Group and within-factor means",
-             subresult="; ".join(f"{str(lev)}: {between_means[i]:.3f}"
-                                 for i, lev in enumerate(levels))
-             + " | within: " + ", ".join(f"{v}={within_means[j]:.3f}"
-                                         for j, v in enumerate(within_vars))),
-        step(3, "Partition the sums of squares",
-             rf"SS_B = {ss_between_factor:.4f}, \quad SS_W = {ss_within_factor:.4f}, \quad "
-             rf"SS_{{subj}} = {ss_subjects:.4f}, \quad SS_I = {ss_error_within:.4f}"),
-        step(4, "Degrees of freedom",
-             rf"df_B = {n_groups - 1}, \quad df_W = {k - 1}, \quad "
-             rf"df_{{subj}} = {df_subjects}, \quad df_I = {df_error_within}"),
-        step(5, "Mean squares and F-statistics",
-             rf"MS_B = {ms_between:.4f}, \; MS_W = {ms_within:.4f}, \; "
-             rf"MS_{{subj}} = {ms_subjects:.4f}, \; MS_I = {ms_interaction:.4f}"),
-        step(6, "Effect tests", table={
-            "columns": ["Source", "F", "df", "p-value"],
-            "data": [
-                [f"{between} (between)", num(f_between, ".4f"), f"{n_groups - 1}",
-                 num(p_between, ".6f")],
-                [f"{', '.join(within_vars)} (within)", num(f_within, ".4f"), f"{k - 1}",
-                 num(p_within, ".6f")],
-                ["Interaction", num(f_interaction, ".4f"),
-                 f"{(n_groups - 1) * (k - 1)}", num(p_interaction, ".6f")],
-            ],
-        }),
+             r"H_0: \text{no between effect, no within effect, no interaction}"),
+        step(2, "Means", subresult="groups: " + "; ".join(f"{lev} {g_mean[i]:.3f} (n = {n_g[i]})"
+                                                           for i, lev in enumerate(levels))
+             + " | levels: " + ", ".join(f"{v} {time_mean[j]:.3f}" for j, v in enumerate(within_vars))),
+        step(3, "Between-subjects sums of squares",
+             r"SS_A = k\sum_g n_g(\bar y_g - \bar y)^2,\quad SS_{S(A)} = k\sum_s(\bar y_s - \bar y)^2 - SS_A",
+             subresult=f"SS_A = {ss_group:.4f}, SS_S(A) = {ss_subj:.4f}"),
+        step(4, "Within-subjects sums of squares",
+             r"SS_B = N\sum_t(\bar y_t - \bar y)^2,\quad SS_{AB} = \sum_g n_g\sum_t(\bar y_{gt} - \bar y_g - \bar y_t + \bar y)^2,"
+             r"\quad SS_{B\times S(A)} = \sum(y - \bar y_s)^2 - SS_B - SS_{AB}",
+             subresult=f"SS_B = {ss_time:.4f}, SS_AB = {ss_gt:.4f}, SS_error = {ss_err:.4f}"),
+        step(5, "F tests, each against its own error term",
+             r"F_A = \frac{MS_A}{MS_{S(A)}},\quad F_B = \frac{MS_B}{MS_{B\times S(A)}},\quad F_{AB} = \frac{MS_{AB}}{MS_{B\times S(A)}}",
+             subresult=f"F_A({df_group}, {df_subj}) = {f_group:.3f}; F_B({df_time}, {df_err}) = {f_time:.3f}; "
+                       f"F_AB({df_gt}, {df_err}) = {f_gt:.3f}"),
+        step(6, "Effect sizes", r"\eta^2_p = \frac{SS_{effect}}{SS_{effect} + SS_{error}}",
+             subresult=f"between {eta_g:.4f}, within {eta_t:.4f}, interaction {eta_gt:.4f}"),
     ]
-    sig = []
-    if p_between < alpha:
-        sig.append(f"{between} (between)")
-    if p_within < alpha:
-        sig.append("within factor")
-    if p_interaction < alpha:
-        sig.append("interaction")
-    if sig:
-        steps.append(step(7, "Decision",
-                          rf"\text{{Significant effects }} (p < {alpha}): "
-                          rf"\text{{{', '.join(sig)}}}."))
-    else:
-        steps.append(step(7, "Decision",
-                          rf"\text{{No significant effects }} (\alpha = {alpha})."))
-    steps.append(step(8, "Effect sizes (eta squared)",
-                      rf"\eta^2_B = {eta2_between:.4f}, \quad \eta^2_W = {eta2_within:.4f}"))
     return result("mixed_anova", "Mixed ANOVA (Between × Within)", blocks,
                   dataset_id=dataset_id, steps=steps)
 
@@ -1648,11 +1598,14 @@ def tost_equivalence(df, dataset_id, dv, group, group1=None, group2=None,
 
     t_lower = (diff + delta) / se
     t_upper = (diff - delta) / se
-    p_lower = sps.t.cdf(t_lower, df_t)
-    p_upper = 1 - sps.t.cdf(t_upper, df_t)
+    # H1 (lower): diff > -delta, an upper-tail test; H1 (upper): diff < delta, a lower-tail test.
+    p_lower = sps.t.sf(t_lower, df_t)
+    p_upper = sps.t.cdf(t_upper, df_t)
     p_tost = max(p_lower, p_upper)
 
-    t_crit = sps.t.ppf(0.95, df_t)
+    # Equivalence at level alpha matches the (1 - 2 alpha) confidence interval inside the bounds.
+    t_crit = sps.t.ppf(1 - alpha, df_t)
+    ci_label = f"{100 * (1 - 2 * alpha):g}% CI"
     ci_low, ci_high = diff - t_crit * se, diff + t_crit * se
     within_bounds = ci_low >= -delta and ci_high <= delta
 
@@ -1678,19 +1631,19 @@ def tost_equivalence(df, dataset_id, dv, group, group1=None, group2=None,
                 ["t upper", num(t_upper, ".4f")],
                 ["p upper", num(p_upper, ".4f")],
                 ["TOST p-value", format_p_value(p_tost)],
-                ["90% CI", ci(ci_low, ci_high, ".4f")],
+                [ci_label, ci(ci_low, ci_high, ".4f")],
                 ["Reference t-test p", format_p_value(p_ref)],
             ],
-            footnote="TOST: equivalence concluded when the 90% CI falls entirely within [−Δ, Δ] (TOST p < 0.05).",
+            footnote=f"TOST: equivalence concluded when the {ci_label} falls entirely within [−Δ, Δ] (TOST p < {alpha}).",
         ),
     ]
     if within_bounds:
         blocks.append(success(
-            f"The 90% CI [{ci_low:.3f}, {ci_high:.3f}] falls entirely within "
+            f"The {ci_label} [{ci_low:.3f}, {ci_high:.3f}] falls entirely within "
             f"[−{delta:g}, {delta:g}] → equivalence concluded."))
     else:
         blocks.append(warning(
-            f"The 90% CI [{ci_low:.3f}, {ci_high:.3f}] extends outside "
+            f"The {ci_label} [{ci_low:.3f}, {ci_high:.3f}] extends outside "
             f"[−{delta:g}, {delta:g}] → cannot conclude equivalence."))
 
     fig = go.Figure()
@@ -1701,10 +1654,10 @@ def tost_equivalence(df, dataset_id, dv, group, group1=None, group2=None,
     fig.add_vline(x=delta, line_dash="dash", line_color="#21c354",
                   annotation_text=f"+Δ = {delta:g}")
     fig.add_vrect(x0=ci_low, x1=ci_high, fillcolor="rgba(0,255,0,0.1)", line_width=0,
-                  annotation_text="90% CI")
+                  annotation_text=ci_label)
     fig.add_vline(x=0, line_color="gray", opacity=0.4)
     fig.update_layout(template="plotly_dark", height=320, xaxis_title="Mean difference",
-                      title="Equivalence bounds and 90% CI", margin=dict(t=40, b=10))
+                      title=f"Equivalence bounds and {ci_label}", margin=dict(t=40, b=10))
     blocks.append(figure("Equivalence plot", fig))
 
     steps = [
@@ -1719,17 +1672,17 @@ def tost_equivalence(df, dataset_id, dv, group, group1=None, group2=None,
              rf"t_L = \frac{{(\bar{{x}}_1-\bar{{x}}_2)+\Delta}}{{SE}} = {t_lower:.4f}, \quad "
              rf"t_U = \frac{{(\bar{{x}}_1-\bar{{x}}_2)-\Delta}}{{SE}} = {t_upper:.4f}"),
         step(5, "One-sided p-values and TOST p-value",
-             rf"p_L = {p_lower:.6f}, \quad p_U = {p_upper:.6f}, \quad "
+             rf"p_L = P(T > t_L) = {p_lower:.6f}, \quad p_U = P(T < t_U) = {p_upper:.6f}, \quad "
              rf"p_{{TOST}} = \max(p_L, p_U) = {p_tost:.6f}"),
-        step(6, "90% confidence interval",
-             rf"CI_{{90}} = (\bar{{x}}_1-\bar{{x}}_2) \pm t_{{0.95,{df_t}}}\,SE = [{ci_low:.4f}, {ci_high:.4f}]"),
+        step(6, ci_label,
+             rf"(\bar{{x}}_1-\bar{{x}}_2) \pm t_{{1-\alpha,{df_t}}}\,SE = [{ci_low:.4f}, {ci_high:.4f}]"),
     ]
     if within_bounds:
         steps.append(step(7, "Decision",
-                          rf"CI_{{90}} \subset [-\Delta, \Delta] \rightarrow \text{{conclude equivalence}}."))
+                          rf"CI \subset [-\Delta, \Delta] \rightarrow \text{{conclude equivalence}}."))
     else:
         steps.append(step(7, "Decision",
-                          rf"CI_{{90}} \not\subset [-\Delta, \Delta] \rightarrow \text{{cannot conclude equivalence}}."))
+                          rf"CI \not\subset [-\Delta, \Delta] \rightarrow \text{{cannot conclude equivalence}}."))
     return result("tost_equivalence", "Equivalence Test (TOST)", blocks,
                   dataset_id=dataset_id, steps=steps)
 
@@ -1947,7 +1900,10 @@ def hotelling_t2(df, dataset_id, variables, group, group1=None, group2=None,
 # PREDICTION INTERVALS
 # =========================
 
-def prediction_interval(df, dataset_id, dv, predictor, alpha: float = 0.05, **_):
+def prediction_interval(df, dataset_id, dv, predictor=None, alpha: float = 0.05, x_col=None, **_):
+    predictor = predictor or x_col  # the dialog's role is x_col
+    if not predictor:
+        raise ValueError("Choose the predictor (X).")
     import statsmodels.api as sm
 
     for col in (dv, predictor):

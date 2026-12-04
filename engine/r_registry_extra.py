@@ -46,7 +46,10 @@ DOMAIN_MODULES = [
     "linear_model_methods",
     "glm_model_methods",
     "mixed_model_methods",
+    "glmm_model_methods",
+    "gee_model_methods",
     "survival_model_methods",
+    "complex_samples_methods",
 ]
 
 # Catalog detail modules, merged in the same order.
@@ -64,7 +67,10 @@ DETAIL_MODULES = [
     "linear_model_details",
     "glm_model_details",
     "mixed_model_details",
+    "glmm_model_details",
+    "gee_model_details",
     "survival_model_details",
+    "complex_samples_details",
 ]
 
 
@@ -86,6 +92,9 @@ def build_entry(spec: dict[str, Any], make_r_test: Callable[..., Any]) -> dict[s
         multi_set = set(multi)
         single = [r["name"] for r in roles if r["name"] not in multi_set]
         entry["kind"] = "r"
+        # For exporting code that runs the same R action outside the app.
+        entry["r_call"] = {"action": spec["action"], "roles": single, "multi": multi,
+                           "options": [o["name"] for o in options]}
         entry["run"] = make_r_test(
             spec["action"],
             roles=single,
@@ -93,9 +102,32 @@ def build_entry(spec: dict[str, Any], make_r_test: Callable[..., Any]) -> dict[s
             options=[o["name"] for o in options],
             builder=spec["builder"],
         )
+    prepare = spec.get("prepare")
+    if prepare is not None:
+        entry["run"] = _with_prepare(entry["run"], prepare)
     if spec.get("sub"):
         entry["sub"] = spec["sub"]
     return entry
+
+
+def _with_prepare(run: Callable[..., Any], prepare: Callable[[dict], dict]) -> Callable[..., Any]:
+    """Adjust the params first (compatibility mode), then say so under the result's header."""
+    from model_compat import note_block
+
+    def wrapped(df: Any, dataset_id: Any = None, **params: Any) -> Any:
+        try:
+            params = prepare(params)
+        except ValueError as exc:
+            from results import error_result
+
+            return error_result("model_builder", str(exc))
+        out = run(df, dataset_id, **params)
+        note = note_block(params)
+        if note is not None and isinstance(out, dict) and out.get("title") != "Error" and out.get("blocks"):
+            out["blocks"].insert(1, note)
+        return out
+
+    return wrapped
 
 
 def register_all(registry: dict, make_r_test: Callable[..., Any]) -> list[str]:

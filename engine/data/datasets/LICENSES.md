@@ -29,3 +29,29 @@ To regenerate, run `python scripts/fetch_datasets.py`.
 | `us_arrests.csv` | Public domain (US crime statistics) | McNeil DR. Interactive Data Analysis. Wiley; 1977. | https://stat.ethz.ch/R-manual/R-devel/library/datasets/html/USArrests.html |
 | `veteran.csv` | GPL-2/3 (survival) | Kalbfleisch JD, Prentice RL. The Statistical Analysis of Failure Time Data. Wiley; 1980. | https://cran.r-project.org/package=survival |
 | `yusuf_meta.csv` | GPL-2/3 (metadat) | Yusuf S, Peto R, Lewis J, Collins R, Sleight P. Beta blockade during and after myocardial infarction. Prog Cardiovasc Dis. 1985;27(5):335-371. | https://wviechtb.github.io/metadat/ |
+| `big5_personality.csv` | Bundled teaching example | — | Bundled example |
+| `spc_subgroups.csv` | CC0 / public domain | — | Synthetic (Statistics Desktop) |
+| `spc_individuals.csv` | CC0 / public domain | — | Synthetic (Statistics Desktop) |
+| `spc_attribute.csv` | CC0 / public domain | — | Synthetic (Statistics Desktop) |
+| `spc_defects.csv` | CC0 / public domain | — | Synthetic (Statistics Desktop) |
+| `spc_multivariate.csv` | CC0 / public domain | — | Synthetic (Statistics Desktop) |
+| `gage_rr.csv` | CC0 / public domain | — | Synthetic (Statistics Desktop) |
+| `gage_linearity.csv` | CC0 / public domain | — | Synthetic (Statistics Desktop) |
+| `attribute_agreement.csv` | CC0 / public domain | — | Synthetic (Statistics Desktop) |
+| `doe_factorial.csv` | CC0 / public domain | — | Synthetic (Statistics Desktop) |
+| `doe_rsm.csv` | CC0 / public domain | — | Synthetic (Statistics Desktop) |
+| `survey_api_strat.csv` | GPL-2/3 (survey) | Lumley T. Complex Surveys: A Guide to Analysis Using R. Wiley; 2010. | https://cran.r-project.org/package=survey |
+| `survey_api_clus1.csv` | GPL-2/3 (survey) | Lumley T. Complex Surveys: A Guide to Analysis Using R. Wiley; 2010. | https://cran.r-project.org/package=survey |
+| `air_passengers.csv` | GPL-2/3 (R datasets) | Box GEP, Jenkins GM, Reinsel GC. Time Series Analysis. 1976. | https://stat.ethz.ch/R-manual/R-devel/library/datasets/html/AirPassengers.html |
+| `nile_flow.csv` | GPL-2/3 (R datasets) | Cobb GW. The problem of the Nile. Biometrika. 1978;65:243-251. | https://stat.ethz.ch/R-manual/R-devel/library/datasets/html/Nile.html |
+| `puromycin.csv` | GPL-2/3 (R datasets) | Bates DM, Watts DG. Nonlinear Regression Analysis and Its Applications. Wiley; 1988. | https://stat.ethz.ch/R-manual/R-devel/library/datasets/html/Puromycin.html |
+| `dose_response_4pl.csv` | CC0 / public domain | — | Synthetic (Statistics Desktop) |
+| `warpbreaks.csv` | GPL-2/3 (R datasets) | Tippett LHC. Technological Applications of Statistics. 1950. | https://stat.ethz.ch/R-manual/R-devel/library/datasets/html/warpbreaks.html |
+| `quine_absence.csv` | GPL-2/3 (MASS) | Venables WN, Ripley BD. Modern Applied Statistics with S. 4th ed. Springer; 2002. | https://cran.r-project.org/package=MASS |
+| `ucb_admissions.csv` | GPL-2/3 (R datasets) | Bickel PJ, Hammel EA, O'Connell JW. Sex bias in graduate admissions. Science. 1975;187:398-404. | https://stat.ethz.ch/R-manual/R-devel/library/datasets/html/UCBAdmissions.html |
+| `psych_diagnoses.csv` | GPL-2/3 (irr) | Fleiss JL. Measuring nominal scale agreement among many raters. Psychol Bull. 1971;76:378-382. | https://cran.r-project.org/package=irr |
+| `asah_biomarkers.csv` | GPL-3 (pROC) | Turck N, Vutskits L, Sanchez-Pena P, et al. Intensive Care Med. 2010;36:107-115. | https://cran.r-project.org/package=pROC |
+| `lab_method_comparison.csv` | CC0 / public domain | — | Synthetic (Statistics Desktop) |
+| `lab_qc_controls.csv` | CC0 / public domain | — | Synthetic (Statistics Desktop) |
+| `reference_interval_alt.csv` | CC0 / public domain | — | Synthetic (Statistics Desktop) |
+| `bearing_life.csv` | CC0 / public domain | — | Synthetic (Statistics Desktop) |

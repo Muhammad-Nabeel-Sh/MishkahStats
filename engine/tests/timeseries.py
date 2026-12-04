@@ -42,31 +42,46 @@ def arima_forecast(df, dataset_id, value, time_col=None, p: int = 1, d: int = 1,
 
     order = (int(p), int(d), int(q))
     seasonal_order = (int(P), int(D), int(Q), int(s))
+    from statsmodels.tsa.arima.model import ARIMA
+
     if auto:
+        # d first, by KPSS (H0: level-stationary), as auto.arima does; AICs are only
+        # comparable between models fitted to the same (equally differenced) series.
+        from statsmodels.tsa.stattools import kpss
+
+        import warnings as _w
+        with _w.catch_warnings():
+            _w.simplefilter("ignore")
+            dd = 0 if kpss(y, regression="c", nlags="auto")[1] > 0.05 else 1
         best = None
         for pp in range(3):
-            for dd in range(2):
-                for qq in range(3):
-                    try:
-                        m = SARIMAX(y, order=(pp, dd, qq), enforce_stationarity=False,
-                                    enforce_invertibility=False).fit(disp=False)
-                        if best is None or m.aic < best[1]:
-                            best = ((pp, dd, qq), m.aic)
-                    except Exception:
-                        continue
+            for qq in range(3):
+                try:
+                    m = ARIMA(y, order=(pp, dd, qq), trend="c" if dd == 0 else "n").fit()
+                    if best is None or m.aic < best[1]:
+                        best = ((pp, dd, qq), m.aic)
+                except Exception:
+                    continue
         if best is not None:
             order = best[0]
 
-    model = SARIMAX(y, order=order, seasonal_order=seasonal_order,
-                    enforce_stationarity=False, enforce_invertibility=False)
-    res = model.fit(disp=False)
+    # Exact maximum likelihood (state space with stationary initialisation), as R's
+    # arima(method = "ML"); a constant only when the series is not differenced.
+    has_diff = order[1] > 0 or seasonal_order[1] > 0
+    model = ARIMA(y, order=order, seasonal_order=seasonal_order, trend="n" if has_diff else "c")
+    import warnings as _w2
+    with _w2.catch_warnings():
+        _w2.simplefilter("ignore")
+        res = model.fit()
     fc = res.get_forecast(steps=steps)
     mean = np.asarray(fc.predicted_mean)
     ci = np.asarray(fc.conf_int(alpha=alpha))
     lo = ci[:, 0]
     hi = ci[:, 1]
 
-    lb = acorr_ljungbox(res.resid, lags=[10], return_df=True)
+    # The first d (+ seasonal) residuals are start-up values of the differenced model.
+    lb = acorr_ljungbox(np.asarray(res.resid)[order[1] + seasonal_order[1] * max(seasonal_order[3], 1):], lags=[10], return_df=True,
+                        model_df=order[0] + order[2] + seasonal_order[0] + seasonal_order[2])
     lb_p = float(lb["lb_pvalue"].iloc[0])
 
     names = list(getattr(res.model, "param_names", []))

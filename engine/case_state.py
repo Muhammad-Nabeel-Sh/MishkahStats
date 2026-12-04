@@ -1,0 +1,251 @@
+"""Select Cases, Weight Cases and Split File, honoured by every analysis.
+
+These are settings on a dataset (``dataset_state``), as in SPSS, not changes to
+it. Every analysis that reads the dataset's columns runs on:
+
+* **Select Cases**: only the rows where the expression is true (a guarded SQL
+  condition evaluated by DuckDB); the other rows stay in the dataset.
+* **Weight Cases**: frequency weights. Each case counts as many times as its
+  weight, which is exact for whole-number counts and is done by repeating rows,
+  so every analysis treats them alike. Fractional weights are refused (they are
+  not counts); a model's own Weights role takes precision weights instead. Cases
+  with a missing, zero or negative weight are left out, as SPSS does.
+* **Split File**: the analysis is run once for each combination of the split
+  variables' values (missing is a group of its own), with a heading per group.
+
+Values an analysis saves back to the dataset are put on the rows they came from;
+under Weight Cases nothing is saved, because a repeated row is not a case.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Any, Callable
+
+import numpy as np
+import pandas as pd
+
+from results import error_result, info, warning
+
+MAX_WEIGHTED_ROWS = 5_000_000
+
+
+@dataclass
+class CaseState:
+    select: str = ""
+    weight: str = ""
+    split: list[str] = field(default_factory=list)
+    imputation: str = ""
+
+    @property
+    def active(self) -> bool:
+        return bool(self.select or self.weight or self.split or self.imputation)
+
+    def key(self) -> str:
+        return (f"select={self.select}|weight={self.weight}|split={','.join(self.split)}"
+                + (f"|imputation={self.imputation}" if self.imputation else ""))
+
+
+def read(datasets: Any, dataset_id: str) -> CaseState:
+    get = getattr(datasets, "get_state", None)
+    if not callable(get):
+        return CaseState()
+
+    def value(key: str) -> str:
+        try:
+            return str(get(dataset_id, key) or "").strip()
+        except Exception:  # no state stored
+            return ""
+
+    split = [s.strip() for s in value("split").split(",") if s.strip()]
+    return CaseState(select=value("select"), weight=value("weight"), split=split, imputation=value("imputation"))
+
+
+def _uses_columns(df: pd.DataFrame, params: dict) -> bool:
+    """Whether an analysis reads this dataset at all (calculators do not)."""
+    columns = set(map(str, df.columns))
+
+    def walk(v: Any) -> bool:
+        if isinstance(v, str):
+            return v in columns
+        if isinstance(v, (list, tuple)):
+            return any(walk(x) for x in v)
+        if isinstance(v, dict):
+            return any(walk(x) for x in v.values())
+        return False
+
+    return any(walk(v) for k, v in params.items() if not str(k).startswith("_"))
+
+
+def _group_label(names: list[str], values: tuple) -> str:
+    def show(v: Any) -> str:
+        return "missing" if v is None or (isinstance(v, float) and np.isnan(v)) or v is pd.NA else str(v)
+
+    return ", ".join(f"{n} = {show(v)}" for n, v in zip(names, values))
+
+
+def _place(result: dict, positions: np.ndarray, n_total: int) -> None:
+    """Map saved per-row values from the analysed rows back to dataset rows."""
+    for col in result.get("save_columns") or []:
+        values = list(col.get("values") or [])
+        full: list[Any] = [None] * n_total
+        for pos, v in zip(positions, values):
+            full[int(pos)] = v
+        col["values"] = full
+
+
+def run(entry: dict, test_id: str, df: pd.DataFrame, dataset_id: str, params: dict, state: CaseState,
+        datasets: Any) -> dict:
+    """Run one analysis under the dataset's case settings."""
+    analysis: Callable[..., dict] = entry["run"]
+    if not state.active or not _uses_columns(df, params):
+        return analysis(df=df, dataset_id=dataset_id, **params)
+    if state.imputation and state.imputation in df.columns:
+        out = _run_imputed(entry, test_id, df, dataset_id, params, state, datasets, analysis)
+    else:
+        out = _run(entry, test_id, df, dataset_id, params, state, datasets, analysis)
+    # Exported code runs on the whole CSV; say which settings it does not apply.
+    syntax = out.get("syntax") if isinstance(out, dict) else None
+    if syntax and syntax.get("code"):
+        from syntax_export import _case_note
+
+        lines = syntax["code"].split("\n")
+        syntax["code"] = "\n".join(lines[:1]) + "\n" + _case_note(state, "#") + "\n".join(lines[1:])
+    return out
+
+
+def _run_imputed(entry: dict, test_id: str, df: pd.DataFrame, dataset_id: str, params: dict, state: CaseState,
+                 datasets: Any, analysis: Callable[..., dict]) -> dict:
+    """A multiply imputed dataset: run on each imputation, then pool (``mi_pool``)."""
+    import mi_pool
+
+    col = state.imputation
+    work = df
+    notes = []
+    if state.select:
+        try:
+            mask = np.asarray(datasets.case_mask(dataset_id, state.select), dtype=bool)
+        except ValueError as exc:
+            return error_result(test_id, f"Select Cases: {exc}")
+        work = df[mask]
+        notes.append(f"Select Cases: {state.select}.")
+    if any(col in (v if isinstance(v, (list, tuple)) else [v]) for v in params.values()):
+        return error_result(test_id, f"{col} numbers the imputations; it cannot be an analysis variable.")
+    inner = CaseState(weight=state.weight, split=list(state.split))
+    levels = sorted(pd.unique(work[col].dropna()))
+    results = []
+    for level in levels:
+        sub = work[work[col] == level].drop(columns=[col]).reset_index(drop=True)
+        if inner.active:
+            results.append(_run(entry, test_id, sub, dataset_id, params, inner, datasets, analysis))
+        else:
+            try:
+                results.append(analysis(df=sub, dataset_id=dataset_id, **params))
+            except (KeyError, ValueError) as exc:
+                results.append(error_result(test_id, str(exc)))
+    if not results:
+        return error_result(test_id, "no imputations to analyse")
+    out = mi_pool.pool(results, len(results), col)
+    if any(r.get("save_columns") for r in results):
+        out["blocks"].append(warning("Nothing was saved to the dataset: each imputation would give different values."))
+    if notes:
+        out["blocks"].insert(0, info(" ".join(notes)))
+    if out.get("title") == "Error":
+        out["title"] = entry.get("name", test_id)
+    return out
+
+
+def _run(entry: dict, test_id: str, df: pd.DataFrame, dataset_id: str, params: dict, state: CaseState,
+         datasets: Any, analysis: Callable[..., dict]) -> dict:
+
+    n_total = len(df)
+    notes: list[str] = []
+    positions = np.arange(n_total)
+    if state.select:
+        try:
+            mask = np.asarray(datasets.case_mask(dataset_id, state.select), dtype=bool)
+        except ValueError as exc:
+            return error_result(test_id, f"Select Cases: {exc}")
+        positions = positions[mask]
+        notes.append(f"Select Cases: {state.select} ({len(positions):,} of {n_total:,} cases).")
+        if not len(positions):
+            return error_result(test_id, f"Select Cases keeps no cases: {state.select}")
+
+    work = df.iloc[positions].reset_index(drop=True)
+    weighted = False
+    if state.weight:
+        if state.weight not in work.columns:
+            return error_result(test_id, f"the weight variable '{state.weight}' is not in the dataset; turn Weight Cases off")
+        w = pd.to_numeric(work[state.weight], errors="coerce").to_numpy(dtype=float)
+        keep = np.isfinite(w) & (w > 0)
+        if not np.all(np.isclose(w[keep], np.round(w[keep]))):
+            return error_result(test_id, (
+                f"Weight Cases uses '{state.weight}' as frequency weights (how many cases each row stands for), "
+                "so it needs whole numbers. For fractional sampling or precision weights, turn Weight Cases off and "
+                "use the analysis's own Weights role where it has one."))
+        counts = np.round(w[keep]).astype(int)
+        if counts.sum() > MAX_WEIGHTED_ROWS:
+            return error_result(test_id, f"the weights add up to {counts.sum():,} cases, more than {MAX_WEIGHTED_ROWS:,}")
+        dropped = int((~keep).sum())
+        rows = np.repeat(np.flatnonzero(keep), counts)
+        work = work.iloc[rows].reset_index(drop=True)
+        positions = positions[rows]
+        weighted = True
+        notes.append(f"Weight Cases by {state.weight}: {len(work):,} weighted cases from {int(keep.sum()):,} rows"
+                     + (f"; {dropped:,} rows with a missing, zero or negative weight left out." if dropped else "."))
+
+    def one(data: pd.DataFrame, where: np.ndarray) -> dict:
+        try:
+            out = analysis(df=data, dataset_id=dataset_id, **params)
+        except (KeyError, ValueError) as exc:
+            return error_result(test_id, str(exc))
+        if weighted and out.get("save_columns"):
+            out.pop("save_columns")
+            out.setdefault("blocks", []).append(warning(
+                "Nothing was saved to the dataset: with Weight Cases on, each row is repeated, so per-row values "
+                "cannot be put back on one case. Turn Weight Cases off to save them."))
+        elif out.get("save_columns"):
+            _place(out, where, n_total)
+        return out
+
+    if not state.split:
+        out = one(work, positions)
+        if out.get("blocks") is not None and out.get("title") != "Error":
+            out["blocks"].insert(0, info(" ".join(notes)))
+        return out
+
+    missing = [c for c in state.split if c not in work.columns]
+    if missing:
+        return error_result(test_id, f"the split variable '{missing[0]}' is not in the dataset; turn Split File off")
+    keys = work[state.split].astype(object).where(work[state.split].notna(), None)
+    groups: dict[tuple, list[int]] = {}
+    for i, row in enumerate(keys.itertuples(index=False, name=None)):
+        groups.setdefault(row, []).append(i)
+
+    def order(k: tuple) -> tuple:
+        return tuple((v is None, str(type(v)), v if v is not None else 0) for v in k)
+
+    combined: dict[str, Any] | None = None
+    blocks: list[dict] = []
+    saves: dict[str, dict] = {}
+    for k in sorted(groups, key=order):
+        idx = np.asarray(groups[k])
+        out = one(work.iloc[idx].reset_index(drop=True), positions[idx])
+        if combined is None:
+            combined = {key: v for key, v in out.items() if key not in ("blocks", "save_columns")}
+        blocks.append(info(f"**Split File: {_group_label(state.split, k)}** ({len(idx):,} cases)"))
+        blocks.extend(out.get("blocks") or [])
+        for col in out.get("save_columns") or []:
+            name = str(col.get("prefix")) + "|" + str(col.get("label"))
+            if name not in saves:
+                saves[name] = dict(col)
+            else:
+                saves[name]["values"] = [a if a is not None else b for a, b in zip(saves[name]["values"], col["values"])]
+    assert combined is not None
+    notes.append(f"Split File by {', '.join(state.split)}: {len(groups)} groups.")
+    combined["blocks"] = [info(" ".join(notes))] + blocks
+    if combined.get("title") == "Error":
+        combined["title"] = entry.get("name", test_id)
+    if saves:
+        combined["save_columns"] = list(saves.values())
+    return combined

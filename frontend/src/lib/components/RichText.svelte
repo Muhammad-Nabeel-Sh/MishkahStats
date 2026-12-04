@@ -154,6 +154,15 @@
     border-radius: 6px;
     cursor: zoom-in;
     transition: background 0.12s ease;
+    /* Long formulae scroll inside their box instead of spilling over the page
+       (clicking still opens them full size). */
+    max-width: 100%;
+    overflow-x: auto;
+    overflow-y: hidden;
+  }
+
+  .latex-block :global(.katex-display > .katex) {
+    max-width: 100%;
   }
 
   .latex-block:hover {

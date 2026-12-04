@@ -1,6 +1,6 @@
 import { writable } from "svelte/store";
 import type { CellFormat, NumberStyle } from "./tableUtils";
-import type { RunEntry } from "./types";
+import type { FinderDecision, RunEntry } from "./types";
 
 export type Page =
   | "data"
@@ -22,12 +22,44 @@ export type Page =
   | "script"
   | "run_history"
   | "pipelines"
-  | "scheduler";
+  | "scheduler"
+  | "tables"
+  | "modules";
 
 export const currentPage = writable<Page>("data");
-export const activeDatasetId = writable<string | null>(null);
+
+/**
+ * The dataset shared by the Data, Analyze and Output pages. Remembering it in
+ * this browser profile keeps a restart from silently opening a different
+ * dataset; pages still validate the id against the engine's dataset list.
+ */
+const ACTIVE_DATASET_KEY = "statsdesk.activeDatasetId";
+
+function loadActiveDatasetId(): string | null {
+  try {
+    return localStorage.getItem(ACTIVE_DATASET_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export const activeDatasetId = writable<string | null>(loadActiveDatasetId());
+activeDatasetId.subscribe((id) => {
+  try {
+    if (id) localStorage.setItem(ACTIVE_DATASET_KEY, id);
+    else localStorage.removeItem(ACTIVE_DATASET_KEY);
+  } catch {
+    /* storage unavailable: selection still lasts for this session */
+  }
+});
 export const runs = writable<RunEntry[]>([]);
 export const pendingTestId = writable<string | null>(null);
+/** Rows picked in a graph (box or lasso), shared by every linked graph and the Data page. */
+export const selectedRows = writable<{ datasetId: string; rows: number[] } | null>(null);
+/** Values to fill into the next dialog opened for this test ("Open in model builder"). */
+export const pendingParams = writable<{ testId: string; params: Record<string, unknown> } | null>(null);
+/** Provenance for an analysis launched from the Finder wizard. */
+export const finderContext = writable<FinderDecision | null>(null);
 export const catalogSearch = writable<string>("");
 
 /** Floating, page-persistent dataset viewer (opened from the Data View). */
@@ -97,6 +129,10 @@ export interface ReportSection {
   rows: unknown[][];
   cells?: Record<string, CellFormat>;
   source: string;
+  /** The table's own footnote (conventions, adjustments), kept in exports. */
+  footnote?: string | null;
+  /** A figure section: a 300-dpi PNG (base64, no data: prefix) at its print size. */
+  image?: { png: string; widthIn: number; heightIn: number };
 }
 
 export const reportSections = writable<ReportSection[]>([]);

@@ -1943,11 +1943,11 @@ def mauchly_sphericity(df, dataset_id, variables, alpha: float = 0.05, **_):
     ]
     if p_m < alpha:
         blocks.append(warning(
-            f"Sphericity violated (p = {format_p_value(p_m)}). "
+            f"Sphericity violated ({format_p_value(p_m)}). "
             "Use Greenhouse-Geisser or Huynh-Feldt corrected degrees of freedom."))
     else:
         blocks.append(success(
-            f"Sphericity assumed (p = {format_p_value(p_m)}). No correction needed."))
+            f"Sphericity assumed ({format_p_value(p_m)}). No correction needed."))
 
     steps = [
         step(1, "State the hypotheses",

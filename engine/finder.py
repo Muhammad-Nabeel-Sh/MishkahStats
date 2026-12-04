@@ -1,13 +1,12 @@
 """Statistical Test Finder.
 
 Single source of truth for the finder wizard: it matches the user's answers
-against ``REGISTRY_DETAILS`` criteria (which carry the migrated legacy
-definition metadata) and returns canonical registry ``test_id`` tokens.  Pure
-data + logic, exposed through FastAPI endpoints:
+against the canonical ``FINDABLE_DETAILS`` produced by ``finder_knowledge``
+and returns registry ``test_id`` tokens.  Pure data + logic, exposed through
+FastAPI endpoints:
 
   GET  /api/finder/catalog     -> registry taxonomy + detail pages
   POST /api/finder/match       -> matching test ids + conditional refinement
-  GET  /api/finder/definition  -> single definition detail (via ?name=)
 
 Data file: data/recommended_checks.json (keyed by display name, re-keyed to
 test ids at load time).  ``data/test_definitions.json`` is retained only as the
@@ -26,34 +25,29 @@ from catalog import categorize_registry  # noqa: E402,F401  (re-exported)
 
 from finder_schema import (
     CRITERIA_FIELDS,
+    FIELD_LABELS,
+    FIELD_OPTIONS,
     OBJECTIVE_ORDER,
     OBJECTIVE_SCHEMA,
     refinement_applies,
 )
-from registry_details import REGISTRY_DETAILS
+from finder_knowledge import (
+    EFFECTIVE_DETAILS,
+    FINDABLE_DETAILS,
+    SPECS,
+    TEST_PRIORITY,
+)
 
 _DATA_DIR = Path(__file__).resolve().parent / "data"
 
-# Canonical enum values.  Any rule criterion that is not one of these (or a
-# list thereof) is treated as a wildcard.  This neutralises the descriptive
-# sentinels used in the legacy data ("Not applicable", "any (distribution-free)",
-# "Any (distance-based, descriptive)", "None", ...).
+# Canonical enum values, derived from the wizard schema so there is only one
+# list of allowed values.  Any rule criterion that is not one of these (or a
+# list thereof) is treated as a wildcard.  The knowledge layer validates the
+# data at import time; this runtime guard keeps legacy tolerance for `any`.
 _ENUM_VALUES = {
-    # Objectives are validated by exact comparison against the user's choice,
-    # and a few data-only objectives (e.g. "Assumptions & Diagnostics") exist
-    # that the wizard never offers; do not restrict this field.
+    # Objectives are validated by exact comparison against the user's choice.
     "objective": None,
-    "dependent_var": {
-        "Binary/Dichotomous", "Categorical", "Ordinal", "Discrete",
-        "Continuous", "Multiple Continuous", "Time-to-event",
-    },
-    "independent_var": {
-        "None", "Binary/Dichotomous", "Categorical", "Ordinal", "Discrete",
-        "Continuous", "Multiple Continuous",
-    },
-    "groups": {"1", "2", "More than 2"},
-    "relation": {"Independent", "Dependent"},
-    "distribution": {"Normal", "Non-normal"},
+    **{field: set(values) for field, values in FIELD_OPTIONS.items()},
 }
 
 _LEGACY_ALIASES = {
@@ -123,13 +117,13 @@ _cache: dict = {}
 def _name_to_id() -> dict[str, str]:
     """casefolded display name -> registry test id.
 
-    Built from ``REGISTRY_DETAILS`` (which now carries every legacy definition's
-    text and criteria, migrated by ``scripts/migrate_legacy_definitions.py``)
-    plus the handful of legacy aliases whose names differ from the registry.
+    Built from the effective detail pages (including knowledge-layer
+    overrides) plus the handful of legacy aliases whose names differ from the
+    registry.
     """
     if "name_to_id" not in _cache:
         mapping: dict[str, str] = {}
-        for test_id, detail in REGISTRY_DETAILS.items():
+        for test_id, detail in EFFECTIVE_DETAILS.items():
             name = detail.get("name")
             if name:
                 mapping.setdefault(name.casefold(), test_id)
@@ -165,7 +159,9 @@ def _normalize_rule_value(key: str, value):
 
 
 def _is_wildcard(value) -> bool:
-    return value is None or value == "any"
+    # "Unsure" is the wizard's explicit uncertainty answer and behaves like a
+    # wildcard for matching; it never silently selects only one branch.
+    return value is None or value in ("any", "Unsure")
 
 
 def matches_rule(user_input: dict, rule: dict, active_fields=None) -> bool:
@@ -194,25 +190,38 @@ def matches_rule(user_input: dict, rule: dict, active_fields=None) -> bool:
     return True
 
 
-def _active_fields(objective: str | None) -> list[str]:
-    schema = OBJECTIVE_SCHEMA.get(objective or "")
-    return schema["fields"] if schema else CRITERIA_FIELDS
+def _schema_for(user_input: dict) -> dict | None:
+    """The authored schema for the requested objective, if any.
+
+    A missing or unknown objective is not a wildcard: returning every test in
+    the registry is never a useful finder answer (and used to make an empty
+    request look like a successful 195-test match).
+    """
+    return OBJECTIVE_SCHEMA.get(user_input.get("objective") or "")
+
+
+def _with_fixed(user_input: dict, schema: dict) -> dict:
+    """Return a copy with the objective's fixed criteria applied."""
+    merged = dict(user_input)
+    merged.update(schema.get("fixed") or {})
+    return merged
 
 
 def find_matching_tests(user_input: dict) -> list[str]:
     """Return the registry test ids matching the wizard answers.
 
-    Matching runs against ``REGISTRY_DETAILS`` criteria (which now include the
-    migrated legacy definitions), so the finder, catalog, and Analyze page all
-    speak the same ``test_id`` vocabulary.  Only the criteria relevant to the
-    selected objective are evaluated.
+    Matching runs against the canonical findable-test metadata, so the finder,
+    catalog, and Analyze page all speak the same ``test_id`` vocabulary.  Only
+    the criteria relevant to the selected objective are evaluated.
     """
-    active = _active_fields(user_input.get("objective"))
+    schema = _schema_for(user_input)
+    if schema is None:
+        return []
+    user_input = _with_fixed(user_input, schema)
+    active = schema["fields"]
 
     matches: list[str] = []
-    for test_id, detail in REGISTRY_DETAILS.items():
-        if "objective" not in detail:
-            continue
+    for test_id, detail in FINDABLE_DETAILS.items():
         if matches_rule(user_input, detail, active):
             matches.append(test_id)
 
@@ -225,9 +234,143 @@ def find_matching_tests(user_input: dict) -> list[str]:
     return unique
 
 
+def _exact_criteria(user_input: dict, detail: dict, active: list[str]) -> int:
+    """How many non-wildcard criteria this test matches exactly."""
+    exact = 0
+    for field in active:
+        if field == "objective":
+            continue
+        rule = _normalize_rule_value(field, detail.get(field))
+        if rule is None:
+            continue
+        user_val = user_input.get(field)
+        if _is_wildcard(user_val):
+            continue
+        if isinstance(rule, list):
+            exact += int(user_val in rule)
+        else:
+            exact += int(user_val == rule)
+    return exact
+
+
+_ESTIMATION_GUIDANCE = {
+    "Comparison": (
+        "Report the effect size (e.g. Cohen's d, Hedges' g, or rank-biserial r) "
+        "with a 95% confidence interval, not only the p-value."
+    ),
+    "Association/Correlation": (
+        "Report the correlation/association estimate (r, r², or the appropriate "
+        "rank measure) with a 95% confidence interval."
+    ),
+    "Prediction": (
+        "Report the model's key coefficients and an R² or pseudo-R² measure with "
+        "confidence intervals; do not rely on significance alone."
+    ),
+    "Diagnostic Accuracy": (
+        "Report sensitivity, specificity, predictive values, and their confidence "
+        "intervals alongside the discrimination statistic."
+    ),
+    "Survival Analysis": (
+        "Report the hazard ratio or survival difference with a 95% confidence "
+        "interval and the number at risk."
+    ),
+    "Structure Discovery": (
+        "Report the factor/component solution, explained variance, and loading "
+        "uncertainty rather than only fit p-values."
+    ),
+    "Agreement / Reliability": (
+        "Report the agreement/reliability coefficient with a 95% confidence "
+        "interval and a Bland–Altman or disagreement summary where relevant."
+    ),
+    "Trend / Time Series": (
+        "Report the trend estimate (slope or Sen's slope) with a confidence "
+        "interval and the autocorrelation diagnostics."
+    ),
+    "Equivalence / Non-inferiority": (
+        "Report the effect estimate and its confidence interval against the "
+        "pre-specified equivalence or non-inferiority margin."
+    ),
+    "Causal Inference": (
+        "Report the causal effect with a 95% confidence interval and the "
+        "identification assumptions (exchangeability, positivity, consistency)."
+    ),
+    "Multilevel / Longitudinal": (
+        "Report fixed effects with confidence intervals, random-effect variance "
+        "components, and the ICC where relevant."
+    ),
+    "Missing Data": (
+        "Report the missing-data pattern, the imputation model, and pooled "
+        "estimates with confidence intervals."
+    ),
+    "Quality / SPC": (
+        "Report the process statistic or capability index with its confidence "
+        "interval and the chart's control limits."
+    ),
+    "Bayesian Inference": (
+        "Report the posterior estimate with a credible interval and the Bayes "
+        "factor or prior sensitivity where relevant."
+    ),
+}
+
+
+def rank_matches(user_input: dict, matches: list[str]) -> list[dict]:
+    """Rank matched tests and explain why each was surfaced.
+
+    The score is intentionally small and deterministic: exact criteria
+    dominate, with a curated preference bonus for the everyday default method
+    in each family.  Eligibility is always decided before ranking, so a
+    priority score can never introduce an ineligible test.
+    """
+    schema = _schema_for(user_input)
+    if schema is None:
+        return []
+    normalized = _with_fixed(user_input, schema)
+    active = schema["fields"]
+    results: list[dict] = []
+    for test_id in matches:
+        detail = FINDABLE_DETAILS.get(test_id)
+        if detail is None:
+            continue
+        exact = _exact_criteria(normalized, detail, active)
+        score = 100 + exact * 10 + TEST_PRIORITY.get(test_id, 0)
+        reasons = [f"Objective: {normalized.get('objective')}"]
+        caveats: list[str] = []
+        for field in active:
+            if field == "objective":
+                continue
+            label = FIELD_LABELS.get(field, field)
+            rule = _normalize_rule_value(field, detail.get(field))
+            if rule is None:
+                caveats.append(f"{label} is not constrained by this test")
+                continue
+            user_val = normalized.get(field)
+            if not _is_wildcard(user_val):
+                reasons.append(f"{label}: {user_val}")
+        requires_r = test_id.startswith("r_")
+        if requires_r:
+            caveats.append("Requires the R runtime")
+        caveats.append("Verify the test's assumptions before running")
+        results.append({
+            "test_id": test_id,
+            "name": detail.get("name", test_id),
+            "score": score,
+            "rank": 0,
+            "reasons": reasons,
+            "caveats": caveats,
+            "guidance": _ESTIMATION_GUIDANCE.get(
+                normalized.get("objective"),
+                "Report the estimate with a 95% confidence interval."),
+            "requires_r": requires_r,
+        })
+    results.sort(key=lambda item: (-item["score"], item["test_id"]))
+    for rank, item in enumerate(results, start=1):
+        item["rank"] = rank
+    return results
+
+
 def _resolve_token(token: str) -> str | None:
     """Resolve a refinement token (registry id or legacy display name)."""
-    if token in REGISTRY_DETAILS:
+    if token in FINDABLE_DETAILS:
         return token
     return test_id_for_name(token)
 
@@ -239,9 +382,10 @@ def get_conditional(user_input: dict, matches: list[str] | None = None):
     Each option's tests are intersected with the rule-matched set, so the
     refinement only narrows the result and never introduces unrelated tests.
     """
-    schema = OBJECTIVE_SCHEMA.get(user_input.get("objective") or "")
+    schema = _schema_for(user_input)
     if not schema:
         return None
+    user_input = _with_fixed(user_input, schema)
     if matches is None:
         matches = find_matching_tests(user_input)
     available = set(matches)
@@ -274,6 +418,7 @@ def get_objective_schema() -> list[dict]:
             "objective": name,
             "fields": schema["fields"],
             "fixed": schema["fixed"],
+            "defaults": schema.get("defaults") or {},
             "options": schema["options"],
             "refinements": [
                 {
@@ -306,7 +451,17 @@ def test_id_for_name(name: str, registry_titles: dict[str, str] | None = None) -
     return None
 
 
-def get_catalog(registry_titles: dict[str, str], registry: dict | None = None) -> dict:
+def get_definition(test_id: str) -> dict | None:
+    """One effective detail page, for lazy loading from the catalog."""
+    return EFFECTIVE_DETAILS.get(test_id)
+
+
+def get_catalog(
+    registry_titles: dict[str, str],
+    registry: dict | None = None,
+    *,
+    include_details: bool = True,
+) -> dict:
     """Everything the finder / catalog pages need in one payload.
 
     The catalog is built purely from the registry taxonomy — the legacy
@@ -322,10 +477,18 @@ def get_catalog(registry_titles: dict[str, str], registry: dict | None = None) -
             [diag, cat, desc, _CHECK_TO_TEST_ID.get(diag)]
             for diag, cat, desc in entries
         ]
-    return {
+    payload = {
         "registry_categories": categorize_registry(registry) if registry else [],
         "registry_titles": registry_titles,
+        "field_labels": FIELD_LABELS,
         "checks": checks,
-        "registry_details": REGISTRY_DETAILS,
+        "finder_status": {tid: spec.status for tid, spec in SPECS.items()},
+        "finder_catalog_only": {
+            tid: spec.reason
+            for tid, spec in SPECS.items() if not spec.findable
+        },
         "objectives": get_objective_schema(),
     }
+    if include_details:
+        payload["registry_details"] = EFFECTIVE_DETAILS
+    return payload

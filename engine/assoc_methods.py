@@ -359,6 +359,38 @@ def _assemble_exact(action: str, r: dict[str, Any], params: dict[str, Any]) -> d
     def _s(x):
         return str(x) if x is not None else "—"
 
+    if r.get("rows") is not None:  # r x c: Fisher's exact test
+        tab = r.get("table") or []
+        rlv = [str(v) for v in (r.get("row_levels") or [])]
+        clv = [str(v) for v in (r.get("col_levels") or [])]
+        try:
+            sig = float(p) < 0.05
+        except (TypeError, ValueError):
+            sig = False
+        blocks = [
+            table(f"{r.get('rows')}×{r.get('cols')} contingency table",
+                  [{"name": "", "type": "str"}] + [{"name": c_, "type": "str"} for c_ in clv],
+                  [[rlv[i] if i < len(rlv) else str(i + 1)] + [_s(v) for v in row] for i, row in enumerate(tab)]),
+            table("Exact test for the contingency table",
+                  [{"name": "Quantity", "type": "str"}, {"name": "Value", "type": "str"}],
+                  [["p-value (exact)", format_p_value(p)], ["Method", str(r.get("method"))],
+                   ["n", _s(r.get("n"))]],
+                  footnote="The p-value sums the probabilities of all tables with these margins that are "
+                           "no more probable than the observed one (Freeman–Halton extension of Fisher's test)."),
+        ]
+        verdict = ("**Significant association** — the two variables are not independent." if sig else
+                   "**No significant association** — no evidence against independence.")
+        blocks.append(success(verdict) if sig else warning(verdict))
+        steps = [
+            step(1, "Hypotheses", r"H_0: \text{the row and column variables are independent}"),
+            step(2, "Exact p-value",
+                 r"p = \sum_{T:\,P(T) \le P(T_{obs})} P(T),\quad P(T) = \frac{\prod_i r_i!\,\prod_j c_j!}{n!\,\prod_{ij} n_{ij}!}",
+                 subresult=format_p_value(p)),
+            step(3, "Decision",
+                 subresult=f"{format_p_value(p)} — {'reject' if sig else 'retain'} H_0 at α = 0.05"),
+        ]
+        return result("r_exact_rxc", "Exact Test for Contingency Tables", blocks, steps=steps)
+
     a, b, c, d = r.get("a"), r.get("b"), r.get("c"), r.get("d")
     blocks = [
         table(
@@ -382,7 +414,7 @@ def _assemble_exact(action: str, r: dict[str, Any], params: dict[str, Any]) -> d
                 ["Method", str(r.get("method", "Exact test"))],
                 ["n", _s(r.get("n"))],
             ],
-            footnote="Exact (non-asymptotic) inference; this Exact build handles 2×2 tables.",
+            footnote="Exact (non-asymptotic) unconditional test for the 2×2 table (Exact package).",
         ),
     ]
     try:

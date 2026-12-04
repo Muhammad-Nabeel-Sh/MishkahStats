@@ -10,8 +10,9 @@ from typing import Any
 
 import plotly.graph_objects as go
 
-from linear_model_methods import ADJUST, CONTRASTS, _lst
-from model_missing import listwise_blocks
+from linear_model_methods import ADJUST, CODING_OPTIONS, CONTRASTS, _lst, coding_note, planned_blocks
+from model_missing import MISSING_OPTIONS, listwise_blocks, mi_result
+import model_compat
 from results import ci, figure, format_p_value, info, num, result, step, table, warning
 
 DDF = {"satterthwaite": "Satterthwaite", "kenward-roger": "Kenward–Roger", "asymptotic": "Asymptotic (z, χ²)"}
@@ -70,7 +71,7 @@ def _coefficient_block(r: dict, level: str) -> dict:
         row += [_lst(c, "stat")[i], format_p_value(_lst(c, "p")[i]), ci(_lst(c, "low")[i], _lst(c, "high")[i], ".4f")]
         rows.append(row)
     return table("Fixed Effects", head, rows,
-                 footnote=f"Factor coding: {CONTRASTS.get(str(r.get('contrast')), r.get('contrast'))}.")
+                 footnote=f"{coding_note(r)}")
 
 
 def _variance_blocks(r: dict, level: str) -> list[dict]:
@@ -173,9 +174,111 @@ def _emm_blocks(r: dict, level: str) -> list[dict]:
     return blocks
 
 
+COVARIANCE = {
+    "none": "None: independent residuals, correlation from random effects",
+    "us": "Unstructured (every variance and covariance free)",
+    "toep": "Toeplitz (one correlation per distance)",
+    "toeph": "Heterogeneous Toeplitz",
+    "ar1": "AR(1) (correlation decays with distance)",
+    "ar1h": "Heterogeneous AR(1)",
+    "ad": "Antedependence",
+    "adh": "Heterogeneous antedependence",
+    "cs": "Compound symmetry (all pairs equally correlated)",
+    "csh": "Heterogeneous compound symmetry",
+}
+
+
+def _assemble_marginal(r: dict[str, Any], level: str) -> dict:
+    """A residual covariance structure (mmrm): no random effects, a covariance matrix instead."""
+    response = str(r.get("response"))
+    fixed = str(r.get("fixed_formula"))
+    method = "REML" if r.get("reml") else "ML"
+    cov_name = COVARIANCE[str(r.get("covariance"))].split(" (")[0]
+    g = r.get("group_counts") or {}
+    blocks: list[dict[str, Any]] = [info(
+        f"**{response} ~ {fixed}**, {cov_name.lower()} residual covariance over {r.get('repeated')} within "
+        f"{_lst(r, 'groups')[0]}. {method} estimation. N used = {r.get('n')} of {r.get('n_total')} in "
+        f"{_lst(g, 'n')[0]} subjects; excluded = {r.get('n_excluded') or 0} (missing in a selected variable). "
+        "Subjects with missed visits keep their other observations, which is valid when data are missing at random.")]
+    blocks.extend(listwise_blocks(r))
+    notes = [str(n) for n in _lst(r, "notes")]
+    if notes:
+        blocks.append(warning("R reported: " + "; ".join(notes)))
+    unused = _lst(r, "unused")
+    if unused:
+        blocks.append(warning(f"Selected but not in the model terms: {', '.join(map(str, unused))}. "
+                              "Their missing values still exclude cases."))
+    blocks.append(_tests_block(r))
+    blocks.append(_coefficient_block(r, level))
+
+    cm = r.get("covariance_matrix") or {}
+    visits = [str(v) for v in _lst(cm, "visits")]
+    values, corr = _lst(cm, "values"), _lst(cm, "correlation")
+    k = len(visits)
+    if k and len(values) == k * k:
+        blocks.append(table(
+            f"Residual Covariance ({cov_name})",
+            [{"name": r.get("repeated") or "Visit", "type": "str"}] + [{"name": v, **_G} for v in visits],
+            [[visits[i]] + values[i * k:(i + 1) * k] for i in range(k)],
+            footnote="Variances on the diagonal, covariances off it."))
+        blocks.append(table(
+            "Residual Correlations",
+            [{"name": r.get("repeated") or "Visit", "type": "str"}] + [{"name": v, **_F} for v in visits],
+            [[visits[i]] + corr[i * k:(i + 1) * k] for i in range(k)]))
+
+    rows: list[list[Any]] = [["Observations (n)", r.get("n")], ["Subjects", _lst(g, "n")[0]],
+                             ["Observations per subject: minimum", _lst(g, "min")[0]],
+                             ["Observations per subject: maximum", _lst(g, "max")[0]],
+                             ["Covariance parameters", len(_lst(r, "theta"))],
+                             [f"{method} log-likelihood", r.get("log_lik")], [f"{method} deviance", r.get("deviance")],
+                             ["AIC", r.get("aic")], ["BIC", r.get("bic")]]
+    foot = "Compare covariance structures by AIC or BIC with the same fixed effects."
+    if r.get("reml"):
+        foot += " To compare models with different fixed effects, refit them with ML."
+    blocks.append(table("Model Fit", [{"name": "Statistic", "type": "str"}, {"name": "Value", **_G}], rows, footnote=foot))
+    blocks.extend(_emm_blocks(r, level))
+    blocks.extend(planned_blocks(r, level))
+
+    steps = [
+        step(1, "Marginal model", r"y_i = X_i\beta + \varepsilon_i, \quad \varepsilon_i \sim N(0, \Sigma_i(\theta))",
+             subresult=f"{response} ~ {fixed}; Σ: {cov_name}"),
+        step(2, f"Estimate the covariance by {method}", r"\hat\theta = \arg\max_\theta \; \ell_{" + method + r"}(\theta)"),
+        step(3, "Fixed effects by generalized least squares",
+             r"\hat\beta = \Big(\sum_i X_i^\top \Sigma_i^{-1} X_i\Big)^{-1} \sum_i X_i^\top \Sigma_i^{-1} y_i"),
+        step(4, "Tests of fixed effects",
+             r"F = \frac{\hat\beta^\top L^\top (L \widehat{\operatorname{Var}}(\hat\beta) L^\top)^{-1} L \hat\beta}{\operatorname{rank}(L)}",
+             subresult=f"{DDF[str(r.get('ddf'))]}; {SS_LABELS[str(r.get('ss_type'))]}"),
+    ]
+    out = result("r_mixed_model", f"Mixed Model (MMRM) — {response}", blocks, steps=steps)
+    save = r.get("save") or {}
+    columns = [{"prefix": prefix, "label": f"{label} of {response}", "values": _lst(save, key)}
+               for key, (prefix, label) in SAVED.items() if key in save]
+    if columns:
+        out["save_columns"] = columns
+    return out
+
+
 def assemble(action: str, r: dict[str, Any], params: dict[str, Any]) -> dict:
     alpha = float(r.get("alpha") or 0.05)
+    if r.get("covariance"):
+        return _assemble_marginal(r, f"{100 * (1 - alpha):g}%")
     level = f"{100 * (1 - alpha):g}%"
+    if r.get("mi"):
+        out = mi_result(
+            "r_mixed_model", f"Linear Mixed Model — {r.get('response')}",
+            f"**{r.get('response')} ~ {r.get('formula')} + {r.get('random')}**. {'REML' if r.get('reml') else 'ML'} "
+            f"estimation. Two-level imputation within {r['mi'].get('multilevel')} (a random intercept in each "
+            "imputation model, so the imputed values keep the variation between groups).", r)
+        v = r["mi"].get("variance") or {}
+        groups = _lst(v, "group")
+        if groups:
+            out["blocks"].append(table(
+                "Variance Components (averaged over imputations)",
+                [{"name": "Group", "type": "str"}, {"name": "Term", "type": "str"}, {"name": "Variance", **_G},
+                 {"name": "SD", **_G}],
+                [[groups[i], _lst(v, "term")[i], _lst(v, "variance")[i], _lst(v, "sd")[i]] for i in range(len(groups))],
+                footnote="The mean of each variance over the imputed data sets; Rubin's rules do not give them SEs."))
+        return out
     response = str(r.get("response"))
     fixed, random_part = str(r.get("fixed_formula")), str(r.get("random_formula"))
     method = "REML" if r.get("reml") else "ML"
@@ -240,6 +343,7 @@ def assemble(action: str, r: dict[str, Any], params: dict[str, Any]) -> dict:
         foot += " To compare models with different fixed effects by AIC or BIC, refit them with ML."
     blocks.append(table("Model Fit", [{"name": "Statistic", "type": "str"}, {"name": "Value", **_G}], rows, footnote=foot))
     blocks.extend(_emm_blocks(r, level))
+    blocks.extend(planned_blocks(r, level))
 
     blups = r.get("blups")
     if blups:
@@ -300,6 +404,8 @@ SPECS = [{
         {"name": "covariates", "label": "Fixed covariates (numeric)", "kind": "variables", "numeric": True, "min": 0},
         {"name": "groups", "label": "Grouping variables (subject, school, ...)", "kind": "variables", "min": 1, "auto": False},
         {"name": "random_slopes", "label": "Random slopes (also select them as fixed)", "kind": "variables", "min": 0},
+        {"name": "repeated", "label": "Repeated measure (visit, time; for a residual covariance structure)",
+         "kind": "variable", "auto": False},
         {"name": "weight", "label": "Weights (optional)", "kind": "variable", "numeric": True},
     ],
     "multi": ["factors", "covariates", "groups", "random_slopes"],
@@ -308,6 +414,8 @@ SPECS = [{
          "placeholder": "Blank: all factor interactions + covariates. E.g. A*B + x"},
         {"name": "random", "label": "Random terms (blank: an intercept per group, plus any slopes above)", "kind": "text",
          "placeholder": "(1 + age | subject), (1 | school/class)"},
+        {"name": "covariance", "label": "Residual covariance (repeated measures, as SPSS REPEATED / SAS MMRM)",
+         "kind": "select", "default": "none", "options": [{"value": k, "label": v} for k, v in COVARIANCE.items()]},
         {"name": "method", "label": "Estimation", "kind": "select", "default": "reml",
          "options": [{"value": "reml", "label": "REML (default; less biased variances)"},
                      {"value": "ml", "label": "ML (to compare fixed effects by likelihood)"}]},
@@ -320,6 +428,7 @@ SPECS = [{
                      {"value": "1", "label": "Type I (sequential; order matters)"}]},
         {"name": "contrast", "label": "Factor coding in the fixed-effects table", "kind": "select",
          "default": "treatment", "options": [{"value": k, "label": v} for k, v in CONTRASTS.items()]},
+        *CODING_OPTIONS,
         {"name": "intercept", "label": "Include a fixed intercept", "kind": "checkbox", "default": True},
         {"name": "emm", "label": "Estimated marginal means", "kind": "text",
          "placeholder": "A, A:B (cells), A | B (A within each B)"},
@@ -329,6 +438,7 @@ SPECS = [{
         {"name": "vc_ci", "label": "Profile intervals for random SDs (slower)", "kind": "checkbox", "default": False},
         {"name": "blups", "label": "List random effect estimates", "kind": "checkbox", "default": False},
         {"name": "alpha", "label": "Alpha", "kind": "number", "default": 0.05, "min": 0.001, "max": 0.5, "step": 0.01},
+        *[o for o in MISSING_OPTIONS if not o["name"].startswith("mnar_")],
         {"name": "save_fitted", "label": "Save conditional fitted values", "kind": "checkbox", "default": False},
         {"name": "save_marginal", "label": "Save marginal fitted values", "kind": "checkbox", "default": False},
         {"name": "save_residuals", "label": "Save conditional residuals", "kind": "checkbox", "default": False},
@@ -337,3 +447,7 @@ SPECS = [{
     ],
     "builder": assemble,
 }]
+
+# Compatibility mode: another package's defaults (model_compat.py).
+SPECS[0]["options"].insert(0, model_compat.OPTION)
+SPECS[0]["prepare"] = model_compat.prepare("mixed", SPECS[0]["options"])

@@ -2198,7 +2198,7 @@
   }
 
   .filter-active {
-    background: var(--accent);
+    background: var(--accent-strong);
     color: #fff;
     border-color: var(--accent);
   }

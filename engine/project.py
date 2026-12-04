@@ -7,6 +7,11 @@ A project is a zip archive::
     datasets/<id>.json         variables (label, measure, value labels,
                                user-missing codes) and the preparation log
     output.json                Output page entries (full result contract)
+    notes.md                   the project's notes
+
+A dataset's Select Cases, Weight Cases and Split File settings are saved with it.
+``verify_project`` re-runs every saved result and compares its numbers, so a
+reopened project can show that it reproduces.
 
 Bundled datasets ship with the app, so they are recorded by id only. Opening a
 project registers each dataset under its own id when free (otherwise the next
@@ -28,6 +33,7 @@ import provenance
 
 FORMAT = "statistics-desktop-project"
 FORMAT_VERSION = 1
+CASE_KEYS = ("select", "weight", "split")
 
 
 def export_project(manager, dataset_ids: list[str] | None = None) -> bytes:
@@ -36,9 +42,11 @@ def export_project(manager, dataset_ids: list[str] | None = None) -> bytes:
     ``dataset_ids`` defaults to every dataset referenced by the Output log.
     """
     entries = manager.list_output()
+    typed_tables = manager.list_typed_tables()
     ids = list(dict.fromkeys(
-        dataset_ids if dataset_ids is not None
-        else [e["datasetId"] for e in entries if e.get("datasetId")]
+        (dataset_ids if dataset_ids is not None
+         else [e["datasetId"] for e in entries if e.get("datasetId")])
+        + [t["dataset_id"] for t in typed_tables if t.get("dataset_id")]
     ))
     known = {d["id"] for d in manager.list_datasets()}
     buf = io.BytesIO()
@@ -60,6 +68,7 @@ def export_project(manager, dataset_ids: list[str] | None = None) -> bytes:
                     for v in meta.get("variables", [])
                 ],
                 "syntax": [e["syntax"] for e in manager.syntax_log(did)],
+                "state": {k: manager.get_state(did, k) for k in CASE_KEYS if manager.get_state(did, k)},
             }
             if not builtin:
                 pq = io.BytesIO()
@@ -68,6 +77,8 @@ def export_project(manager, dataset_ids: list[str] | None = None) -> bytes:
             zf.writestr(f"datasets/{did}.json", json.dumps(info, default=str, indent=1))
             contents.append({"id": did, "builtin": builtin, "n": meta.get("n")})
         zf.writestr("output.json", json.dumps(entries, default=str))
+        zf.writestr("typed_tables.json", json.dumps(typed_tables, default=str))
+        zf.writestr("notes.md", manager.get_project_meta("notes"))
         zf.writestr("manifest.json", json.dumps({
             "format": FORMAT,
             "format_version": FORMAT_VERSION,
@@ -79,6 +90,7 @@ def export_project(manager, dataset_ids: list[str] | None = None) -> bytes:
             "r_library": provenance.r_library(),
             "datasets": contents,
             "output_entries": len(entries),
+            "typed_tables": len(typed_tables),
         }, indent=1))
     return buf.getvalue()
 
@@ -100,6 +112,7 @@ def import_project(manager, raw: bytes) -> dict:
             raise ValueError("This project was saved by a newer version of Statistics Desktop")
 
         known = {d["id"] for d in manager.list_datasets()}
+        states: dict[str, dict] = {}
         id_map: dict[str, str] = {}
         missing: list[str] = []
         for item in manifest.get("datasets", []):
@@ -108,6 +121,7 @@ def import_project(manager, raw: bytes) -> dict:
             if info.get("builtin"):
                 if did in known:
                     id_map[did] = did
+                    states[did] = info.get("state") or {}
                 else:
                     missing.append(did)
                 continue
@@ -124,8 +138,30 @@ def import_project(manager, raw: bytes) -> dict:
                 syntax=info.get("syntax") or [],
             )
             id_map[did] = new_id
+            states[new_id] = info.get("state") or {}
 
         entries = json.loads(zf.read("output.json")) if "output.json" in names else []
+        typed_tables = (
+            json.loads(zf.read("typed_tables.json"))
+            if "typed_tables.json" in names else []
+        )
+        notes = zf.read("notes.md").decode("utf-8") if "notes.md" in names else ""
+    for did, state in states.items():
+        for key in CASE_KEYS:
+            manager.set_state(did, key, state.get(key, ""))
+    manager.set_project_meta("notes", notes)
+    # The project's data tables replace the current workspace tables; their
+    # analysis datasets are remapped exactly like Output entries.
+    manager.clear_typed_tables()
+    for table in typed_tables:
+        table = dict(table)
+        did = table.get("dataset_id")
+        table["dataset_id"] = id_map.get(did, did) if did else None
+        inner = table.get("table")
+        if isinstance(inner, dict) and inner.get("datasetId"):
+            inner_did = inner.get("datasetId")
+            inner["datasetId"] = id_map.get(inner_did, inner_did)
+        manager.upsert_typed_table(table)
     for e in entries:
         did = e.get("datasetId")
         if did in id_map:
@@ -140,4 +176,128 @@ def import_project(manager, raw: bytes) -> dict:
         "missing_builtin": missing,
         "entries": manager.list_output(),
         "manifest": {k: manifest.get(k) for k in ("created", "app_version", "git_sha")},
+        "notes": notes,
     }
+
+
+def _numbers(result: dict) -> list[float]:
+    """Every number in a result's tables, in order (what 'the same numbers' means)."""
+    out: list[float] = []
+    for block in result.get("blocks") or []:
+        for row in block.get("data") or []:
+            for cell in row:
+                if isinstance(cell, bool):
+                    continue
+                if isinstance(cell, (int, float)):
+                    out.append(float(cell))
+                elif isinstance(cell, list) and all(isinstance(c, (int, float)) for c in cell):
+                    out.extend(float(c) for c in cell)
+    return out
+
+
+def verify_project(manager, analyze, rel_tol: float = 1e-9) -> dict:
+    """Re-run every saved analysis and compare its numbers with the saved ones.
+
+    Entries that change data (preparation steps, saving columns) are not re-run.
+    """
+    import math
+
+    rows = []
+    for e in manager.list_output():
+        test_id, did, params = e.get("testId"), e.get("datasetId"), e.get("params") or {}
+        title = e.get("title") or test_id
+        if not test_id or not did or str(test_id).startswith("prep_"):
+            rows.append({"id": e.get("id"), "title": title, "status": "skipped", "detail": "not an analysis"})
+            continue
+        if any(str(k).startswith("save_") and v for k, v in params.items()):
+            rows.append({"id": e.get("id"), "title": title, "status": "skipped",
+                         "detail": "saves columns to the dataset, so it is not re-run"})
+            continue
+        saved = _numbers(e.get("result") or {})
+        try:
+            fresh = analyze(test_id, did, params, manager)
+        except Exception as exc:  # pragma: no cover - analyze reports errors as results
+            rows.append({"id": e.get("id"), "title": title, "status": "error", "detail": str(exc)})
+            continue
+        if (fresh.get("blocks") or [{}])[0].get("type") == "error":
+            rows.append({"id": e.get("id"), "title": title, "status": "error",
+                         "detail": str(fresh["blocks"][0].get("content"))[:300]})
+            continue
+        now = _numbers(fresh)
+        if len(now) != len(saved):
+            rows.append({"id": e.get("id"), "title": title, "status": "differs",
+                         "detail": f"{len(saved)} numbers saved, {len(now)} now"})
+            continue
+        worst, where = 0.0, None
+        for i, (a, b) in enumerate(zip(saved, now)):
+            if math.isnan(a) and math.isnan(b):
+                continue
+            diff = abs(a - b) / max(abs(a), abs(b), 1e-300) if a != b else 0.0
+            if diff > worst:
+                worst, where = diff, i
+        status = "identical" if worst == 0 else ("same" if worst <= rel_tol else "differs")
+        rows.append({"id": e.get("id"), "title": title, "status": status, "max_rel_diff": worst,
+                     "detail": None if where is None else f"largest change at number {where + 1}"})
+    counts = {s: sum(r["status"] == s for r in rows) for s in ("identical", "same", "differs", "error", "skipped")}
+    return {"entries": rows, "counts": counts}
+
+
+
+# ── autosave ────────────────────────────────────────────────────────────────
+
+_AUTOSAVE_LOCK = __import__("threading").Lock()
+_AUTOSAVE_TIMER: list = [None]
+AUTOSAVE_DELAY = 2.0
+
+
+def set_autosave(manager, path: str | None) -> str | None:
+    """Choose (or clear) the project file kept up to date; writes it once now."""
+    from pathlib import Path
+
+    if not path:
+        manager.set_project_meta("autosave_path", "")
+        return None
+    target = Path(path).expanduser()
+    if target.suffix.lower() != ".sdproj":
+        raise ValueError("the autosave file must end in .sdproj")
+    if not target.parent.is_dir():
+        raise ValueError(f"the folder {target.parent} does not exist")
+    manager.set_project_meta("autosave_path", str(target))
+    write_autosave(manager)
+    return str(target)
+
+
+def write_autosave(manager) -> None:
+    """Write the project to the autosave file, atomically (a crash never leaves half a file)."""
+    import os
+    from pathlib import Path
+
+    path = manager.get_project_meta("autosave_path")
+    if not path:
+        return
+    target = Path(path)
+    tmp = target.with_suffix(".sdproj.tmp")
+    tmp.write_bytes(export_project(manager))
+    os.replace(tmp, target)
+
+
+def autosave(manager) -> None:
+    """Schedule a write a moment after the last change, so bursts of edits write once."""
+    import threading
+
+    if not manager.get_project_meta("autosave_path"):
+        return
+    with _AUTOSAVE_LOCK:
+        if _AUTOSAVE_TIMER[0] is not None:
+            _AUTOSAVE_TIMER[0].cancel()
+        timer = threading.Timer(AUTOSAVE_DELAY, lambda: _safe_write(manager))
+        timer.daemon = True
+        _AUTOSAVE_TIMER[0] = timer
+        timer.start()
+
+
+def _safe_write(manager) -> None:
+    try:
+        write_autosave(manager)
+    except Exception:  # an autosave failure must never break the app; the next change retries
+        pass

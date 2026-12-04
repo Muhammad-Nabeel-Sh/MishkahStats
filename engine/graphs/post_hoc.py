@@ -16,6 +16,8 @@ import pandas as pd
 import plotly.graph_objects as go
 import plotly.express as px
 
+from scipy import stats
+
 from .shared import finalize_figure, _gen_ph_data, _assign_cld
 
 
@@ -246,6 +248,10 @@ def estimation_graph(controls, dataset=None):
     m0, m1 = data["gm"][0], data["gm"][1]
     se0 = g0.std(ddof=1) / math.sqrt(npg)
     se1 = g1.std(ddof=1) / math.sqrt(npg)
+    # alpha sets the confidence level of every interval drawn: 100(1 - alpha)%.
+    level = 100 * (1 - alpha)
+    t_grp = stats.t.ppf(1 - alpha / 2, npg - 1)
+    t_diff = stats.t.ppf(1 - alpha / 2, 2 * npg - 2)
     xs0 = np.random.default_rng(42).uniform(-0.2, 0.2, npg)
     xs1 = np.random.default_rng(43).uniform(-0.2, 0.2, npg)
     fig = go.Figure()
@@ -265,11 +271,11 @@ def estimation_graph(controls, dataset=None):
             line=dict(color=col, width=3), showlegend=False,
         ))
         fig.add_trace(go.Scatter(
-            x=[xc, xc], y=[mc - 1.96 * sec, mc + 1.96 * sec], mode="lines",
+            x=[xc, xc], y=[mc - t_grp * sec, mc + t_grp * sec], mode="lines",
             line=dict(color=col, width=2), showlegend=False,
         ))
     md = pair["md"]
-    md_lo, md_hi = pair["ci_lo"], pair["ci_hi"]
+    md_lo, md_hi = md - t_diff * pair["se"], md + t_diff * pair["se"]
     fig.add_trace(go.Scatter(
         x=[2], y=[md], mode="markers",
         marker=dict(size=14, color="#00CC96", symbol="diamond"),
@@ -281,7 +287,7 @@ def estimation_graph(controls, dataset=None):
     fig.add_hline(y=0, line_dash="dash", line_color="gray", opacity=0.5)
     fig.update_layout(
         template="plotly_dark", height=400,
-        title=f"Estimation Plot: MD = {md:.3f} [{md_lo:.3f}, {md_hi:.3f}]",
+        title=f"Estimation Plot: MD = {md:.3f}, {level:g}% CI [{md_lo:.3f}, {md_hi:.3f}]",
         xaxis=dict(tickvals=[0, 1, 2], ticktext=[label_a, label_b, "Mean Diff"], range=[-0.5, 2.5]),
         yaxis_title="Value",
         margin=dict(l=10, r=10, t=40, b=10),

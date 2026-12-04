@@ -1,0 +1,53 @@
+name: Wrong result
+description: An analysis gives a number that differs from another package, a textbook or a hand calculation.
+title: "[Wrong result] "
+labels: ["wrong result"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you: a wrong result is the most serious kind of bug, and these reports are answered first.
+        The **Reproduce** code under the result contains the analysis and its options; please paste it below.
+  - type: input
+    id: analysis
+    attributes:
+      label: Analysis
+      description: The analysis name as shown in the app, and its validation tier (validated, cross-checked or experimental).
+      placeholder: "Post-hoc Tests (Between Groups), cross-checked"
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Reproduce code or options
+      description: The Reproduce code under the result, or the options you chose.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: data
+    attributes:
+      label: Data
+      description: Attach the data or a small example that shows the problem (remove anything confidential).
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected result and its source
+      description: The number you expected and where it comes from (package and version, textbook and page, or the calculation).
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Result in Statistics Desktop
+    validations:
+      required: true
+  - type: input
+    id: provenance
+    attributes:
+      label: Provenance line
+      description: The line under the result with the app, engine and package versions.
+    validations:
+      required: true
