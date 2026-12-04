@@ -258,8 +258,8 @@
     if (is.null(y)) stop("the count outcome must be numeric")
     if (any(y < 0, na.rm = TRUE)) stop("the count outcome must be non-negative")
     dat$.y <- y
-    fit <- MASS::glm.nb(.mk_formula(".y", d$preds), data = dat,
-                        control = .glm_control("negbin"))
+    # .glm_nb (glm_model.R): the Poisson limit when the counts are not overdispersed.
+    fit <- suppressWarnings(.glm_nb(.mk_formula(".y", d$preds), dat))
     sm <- summary(fit)$coefficients
     est <- sm[, 1]; se <- sm[, 2]; z <- sm[, 3]; p <- sm[, 4]
     theta <- unname(fit$theta)

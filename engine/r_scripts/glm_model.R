@@ -34,17 +34,62 @@
   stats::glm.control(epsilon = if (family == "negbin") 1e-12 else 1e-15, maxit = 500L)
 }
 
+# Above this theta (alpha = 1/theta below 1e-10) a negative binomial is the Poisson model.
+.NB_POISSON_THETA <- 1e10
+
+.NB_POISSON_NOTE <- paste(
+  "The counts are not overdispersed, so the negative binomial's theta is infinite",
+  "(alpha = 0) and the fit is the Poisson model.")
+
+# MASS::glm.nb, also when the counts are not overdispersed. Then theta's maximum-
+# likelihood estimate is infinite, and glm.nb either stops at some huge theta or fails
+# with "missing value where TRUE/FALSE needed", depending on the platform's floating
+# point. Both cases return the Poisson fit, its limit, as a "negbin" with theta = Inf,
+# so every platform reports the same numbers. Other failures are raised as before.
+.glm_nb <- function(f, d, contrasts = NULL) {
+  .need("MASS")
+  weighted <- !is.null(d$.w.)
+  fit <- tryCatch(
+    if (weighted) {
+      MASS::glm.nb(f, data = d, weights = .w., contrasts = contrasts, control = .glm_control("negbin"))
+    } else {
+      MASS::glm.nb(f, data = d, contrasts = contrasts, control = .glm_control("negbin"))
+    },
+    error = identity)
+  if (!inherits(fit, "error") && is.finite(fit$theta) && fit$theta < .NB_POISSON_THETA) return(fit)
+  pois <- tryCatch(suppressWarnings(
+    if (weighted) {
+      stats::glm(f, family = stats::poisson(), data = d, weights = .w., contrasts = contrasts,
+                 control = .glm_control("poisson"))
+    } else {
+      stats::glm(f, family = stats::poisson(), data = d, contrasts = contrasts, control = .glm_control("poisson"))
+    }), error = function(e) NULL)
+  # The log-likelihood's slope in alpha = 1/theta at alpha = 0 (the Poisson fit) is
+  # sum(w * ((y - mu)^2 - y)) / 2. Positive: it rises into alpha > 0, so theta is
+  # finite and a failure there is a real one. Otherwise alpha = 0 is the maximum.
+  overdispersed <- is.null(pois) || !pois$converged || {
+    mu <- stats::fitted(pois)
+    sum(pois$prior.weights * ((pois$y - mu)^2 - pois$y)) > 0
+  }
+  if (overdispersed) {
+    if (inherits(fit, "error")) stop(fit)
+    return(fit)
+  }
+  pois$theta <- Inf
+  pois$SE.theta <- NA_real_
+  pois$twologlik <- 2 * as.numeric(stats::logLik(pois))
+  pois$th.warn <- .NB_POISSON_NOTE
+  class(pois) <- c("negbin", class(pois))
+  warning(.NB_POISSON_NOTE, call. = FALSE)
+  pois
+}
+
 .glm_fit <- function(f, d, family, link, contrasts) {
   used <- contrasts[intersect(names(contrasts), all.vars(f))]
   if (!length(used)) used <- NULL
   ctl <- .glm_control(family)
   if (family == "negbin") {
-    .need("MASS")
-    if (is.null(d$.w.)) {
-      MASS::glm.nb(f, data = d, contrasts = used, control = ctl)
-    } else {
-      MASS::glm.nb(f, data = d, weights = .w., contrasts = used, control = ctl)
-    }
+    .glm_nb(f, d, used)
   } else {
     fam <- .glm_family(family, link)
     if (is.null(d$.w.)) {

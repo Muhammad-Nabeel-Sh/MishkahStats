@@ -1379,9 +1379,13 @@ class DatasetManager:
                     clauses.append(f'"{col}" {direction.upper()}')
                 if not clauses:
                     raise ValueError("sort requires non-empty 'columns'")
+                # Stable sort: ties keep their current row order. Without the
+                # row-number tie-breaker DuckDB may return tied rows in any order.
                 self._rebuild(
                     dataset_id,
-                    f'SELECT * FROM {{src}} ORDER BY {", ".join(clauses)}',
+                    f'SELECT * EXCLUDE (__rn) FROM '
+                    f'(SELECT *, ROW_NUMBER() OVER () AS __rn FROM {{src}}) sub '
+                    f'ORDER BY {", ".join(clauses)}, __rn',
                 )
                 self._log_op(dataset_id, "sort", f"SORT CASES BY {', '.join(clauses)}.")
             elif kind == "rename":

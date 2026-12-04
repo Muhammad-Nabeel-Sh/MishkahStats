@@ -287,7 +287,15 @@ def test_gee_does_not_depend_on_row_order():
     b = TEST_REGISTRY["r_gee"]["run"](df=df.sample(frac=1, random_state=4).reset_index(drop=True), dataset_id="d", **kw)
     table_a = next(x for x in a["blocks"] if x.get("type") == "table")["data"]
     table_b = next(x for x in b["blocks"] if x.get("type") == "table")["data"]
-    assert table_a == table_b
+    # Same fit either way; floating-point summation order may move the last digit.
+    assert len(table_a) == len(table_b)
+    for row_a, row_b in zip(table_a, table_b):
+        assert len(row_a) == len(row_b)
+        for cell_a, cell_b in zip(row_a, row_b):
+            if isinstance(cell_a, (int, float)) and isinstance(cell_b, (int, float)):
+                assert cell_a == pytest.approx(cell_b, rel=1e-9, abs=1e-12)
+            else:
+                assert cell_a == cell_b
     # Text ids ("s01") used to become NA inside geeglm, collapsing every SE to ~0.
     import statsmodels.api as sm
     import statsmodels.formula.api as smf

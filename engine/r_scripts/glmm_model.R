@@ -43,9 +43,7 @@
   used <- contrasts[intersect(names(contrasts), all.vars(f))]
   if (!length(used)) used <- NULL
   if (family == "negbin") {
-    .need("MASS")
-    if (is.null(d$.w.)) MASS::glm.nb(f, data = d, contrasts = used, control = .glm_control("negbin"))
-    else MASS::glm.nb(f, data = d, contrasts = used, weights = .w., control = .glm_control("negbin"))
+    suppressWarnings(.glm_nb(f, d, used))
   } else {
     fam <- .glm_family(family, link)
     if (is.null(d$.w.)) stats::glm(f, data = d, family = fam, contrasts = used, control = .glm_control(family))

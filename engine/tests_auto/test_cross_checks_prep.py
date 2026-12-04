@@ -79,7 +79,8 @@ def test_select_drop_rename_and_sort(manager):
     _num_eq(out.z, base.y.to_numpy(float))
     _, out, _ = _run(manager, "prep_sort", columns=["y"], direction="desc")
     _num_eq(out.y, np.sort(base.y.to_numpy())[::-1])
-    _num_eq(out.id, base.sort_values("y", ascending=False).id.to_numpy(float))
+    # The sort is stable: tied values of y keep their original order.
+    _num_eq(out.id, base.sort_values("y", ascending=False, kind="stable").id.to_numpy(float))
 
 
 def test_compute_type_convert_and_recode(manager):
