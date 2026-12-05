@@ -16,7 +16,7 @@ from typing import Any, Callable
 
 from results import info
 
-SYSTEMS = {"app": "Statistics Desktop (recommended settings)", "spss": "SPSS", "sas": "SAS", "stata": "Stata",
+SYSTEMS = {"app": "Mishkah Stats (recommended settings)", "spss": "SPSS", "sas": "SAS", "stata": "Stata",
            "r": "R"}
 
 OPTION = {"name": "compat", "label": "Use the defaults of", "kind": "select", "default": "app",

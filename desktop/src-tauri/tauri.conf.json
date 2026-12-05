@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "Statistics Desktop",
+  "productName": "Mishkah Stats",
   "version": "0.9.0-beta.1",
   "identifier": "com.statistics.desktop",
   "build": {
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "Statistics Desktop",
+        "title": "Mishkah Stats",
         "width": 1400,
         "height": 900,
         "minWidth": 1000,

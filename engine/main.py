@@ -1,4 +1,4 @@
-"""Statistics Desktop — Python analysis engine.
+"""Mishkah Stats — Python analysis engine.
 
 FastAPI sidecar hosting DuckDB datasets + statistical computations.
 Once the dataset store is open, the chosen port is announced on stdout as
@@ -52,7 +52,7 @@ def startup_error_message(exc: Exception) -> str:
     if "used by another process" in text or "already open" in text or "Conflicting lock" in text:
         holder = re.search(r"PID (\d+)", text)
         who = f" (process {holder.group(1)})" if holder else ""
-        return (f"Another Statistics Desktop engine{who} has your datasets open, and only one can use "
+        return (f"Another Mishkah Stats engine{who} has your datasets open, and only one can use "
                 "them at a time. Close it, then start the app again.")
     first_line = text.strip().splitlines()[0] if text.strip() else type(exc).__name__
     return f"The engine could not open your datasets: {first_line}"
@@ -95,7 +95,7 @@ def create_app(data_dir=None, legacy_dir=None, token: str | None = None, announc
         app.state.scheduler.stop()
         app.state.datasets.conn.close()
 
-    app = FastAPI(title="Statistics Desktop Engine", version=provenance.APP_VERSION, lifespan=lifespan)
+    app = FastAPI(title="Mishkah Stats Engine", version=provenance.APP_VERSION, lifespan=lifespan)
     origins = allowed_origins()
     app.add_middleware(
         CORSMiddleware,
@@ -138,11 +138,11 @@ def bind_random_port() -> int:
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Statistics Desktop engine")
+    parser = argparse.ArgumentParser(description="Mishkah Stats engine")
     parser.add_argument("--port", type=int, default=int(os.environ.get("ENGINE_PORT", "8765")))
     parser.add_argument("--auto-port", action="store_true", help="bind an OS-assigned port and announce it")
-    parser.add_argument("--data-dir", default=os.environ.get("STATSDESKTOP_DATA_DIR"))
-    parser.add_argument("--legacy-dir", default=os.environ.get("STATSDESKTOP_LEGACY_DATASETS"))
+    parser.add_argument("--data-dir", default=os.environ.get("MISHKAH_DATA_DIR") or os.environ.get("STATSDESKTOP_DATA_DIR"))
+    parser.add_argument("--legacy-dir", default=os.environ.get("MISHKAH_LEGACY_DATASETS") or os.environ.get("STATSDESKTOP_LEGACY_DATASETS"))
     # Headless automation (no server): run a script / recipe / batch and exit.
     parser.add_argument("--run-script", metavar="PATH", help="run a Python or R script file and exit")
     parser.add_argument("--run-recipe", metavar="PATH", help="run a recipe JSON file (or list) and exit")
@@ -163,7 +163,7 @@ def main():
     token = take_token()
     port = bind_random_port() if args.auto_port else args.port
     if token is None:
-        print("engine: no STATSDESKTOP_TOKEN set; running in browser-dev mode "
+        print("engine: no MISHKAH_TOKEN set; running in browser-dev mode "
               "(Origin/Host checks only)", flush=True)
 
     app = create_app(data_dir=args.data_dir, legacy_dir=args.legacy_dir, token=token, announce_port=port)

@@ -20,7 +20,7 @@ Frontend (Svelte 5 + TypeScript)
 
 Engine (Python 3.14, FastAPI, uvicorn)
  ├─ TEST_REGISTRY (352 analyses) → analyze()
- ├─ DuckDB dataset store (~/.statistics-desktop/datasets.duckdb)
+ ├─ DuckDB dataset store (~/.mishkah-stats/datasets.duckdb)
  ├─ R bridge: pool of persistent Rscript workers (JSON lines)
  └─ script / pipeline / scheduler runners (isolated child processes)
 ```
@@ -176,7 +176,7 @@ a model from a shared project file cannot run code.
   load at start-up, then each add / edit / removal / reorder is sent as it
   happens. Entries hold the full result contract, so they render without
   re-running anything.
-- **Project files** (`.sdproj`, `engine/project.py`) are zip archives:
+- **Project files** (`.mishkah`, `engine/project.py`) are zip archives:
   `manifest.json` (format version, app version, git SHA, Python packages, R
   library), `datasets/<id>.parquet` plus `datasets/<id>.json` (variables,
   value labels, user-missing codes, prep syntax log) and `output.json`.

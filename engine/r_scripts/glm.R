@@ -1,4 +1,4 @@
-# Statistics Desktop — generalized linear models migrated from Python to R.
+# Mishkah Stats — generalized linear models migrated from Python to R.
 # Mirrors the original Python block output; numbers from stats::glm, nnet::multinom
 # and MASS::polr / MASS::glm.nb. Registered via r_migration (Python fallback kept).
 

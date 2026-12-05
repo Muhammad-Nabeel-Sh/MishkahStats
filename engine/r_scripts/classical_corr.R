@@ -1,4 +1,4 @@
-# Statistics Desktop — classical correlation tests migrated from Python to R.
+# Mishkah Stats — classical correlation tests migrated from Python to R.
 # Mirrors the original Python block output; numbers from stats::cor.test.
 # Registered via r_migration (Python fallback preserved).
 

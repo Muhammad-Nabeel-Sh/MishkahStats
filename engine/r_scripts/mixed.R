@@ -1,4 +1,4 @@
-# Statistics Desktop — mixed models, GEE, and missing-data handlers.
+# Mishkah Stats — mixed models, GEE, and missing-data handlers.
 #
 # Packages: lme4, lmerTest, glmmTMB, nlme, geepack, ordinal, emmeans, mmrm,
 # performance, DHARMa, clubSandwich, influence.ME, effectsize, mice, naniar,

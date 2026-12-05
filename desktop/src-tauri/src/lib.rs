@@ -1,4 +1,4 @@
-// Statistics Desktop — Tauri shell.
+// Mishkah Stats — Tauri shell.
 // Spawns the Python engine sidecar, reads the port it announces on stdout,
 // exposes it to the frontend via the `engine_config` command.
 
@@ -53,7 +53,7 @@ fn engine_layout(resource_dir: Option<&Path>) -> EngineLayout {
     let dir = env_path("STATISTICS_ENGINE_DIR")
         .or(packaged_dir)
         .unwrap_or_else(|| {
-            // Dev fallback: desktop/src-tauri -> desktop -> StatisticsDesktop -> engine.
+            // Dev fallback: desktop/src-tauri -> desktop -> repository root -> engine.
             // A compile-time path, so it is only used when nothing is bundled.
             let dev = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../engine");
             if dev.is_dir() { dev } else { PathBuf::from("engine") }
@@ -148,7 +148,7 @@ fn spawn_engine(layout: &EngineLayout, r_home: Option<String>) -> Result<(Child,
     cmd.args(["main.py", "--auto-port"])
         .current_dir(&layout.dir)
         // Passed by environment, not argv, so it is not visible in process lists.
-        .env("STATSDESKTOP_TOKEN", &token)
+        .env("MISHKAH_TOKEN", &token)
         .stdout(Stdio::piped())
         .stderr(Stdio::inherit());
     if let Some(home) = r_home {
@@ -265,7 +265,7 @@ mod tests {
     #[test]
     fn strips_extended_length_prefixes() {
         let p = |s: &str| PathBuf::from(s);
-        assert_eq!(strip_verbatim(p(r"\\?\C:\Users\a\Statistics Desktop")), p(r"C:\Users\a\Statistics Desktop"));
+        assert_eq!(strip_verbatim(p(r"\\?\C:\Users\a\Mishkah Stats")), p(r"C:\Users\a\Mishkah Stats"));
         assert_eq!(strip_verbatim(p(r"\\?\UNC\server\share\app")), p(r"\\server\share\app"));
         assert_eq!(strip_verbatim(p(r"C:\plain")), p(r"C:\plain"));
         // Device paths that are not drive letters are left alone.

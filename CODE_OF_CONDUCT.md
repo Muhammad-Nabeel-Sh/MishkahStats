@@ -1,6 +1,6 @@
 # Code of Conduct
 
-Statistics Desktop is built by and for people who analyse data: students, researchers,
+Mishkah Stats is built by and for people who analyse data: students, researchers,
 clinicians, engineers and teachers, with very different levels of experience. We want
 everyone to be able to ask a question, report a mistake or propose a change without
 fear of being belittled.

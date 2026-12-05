@@ -1,4 +1,4 @@
-# Statistics Desktop - Survival Models on the shared model specification.
+# Mishkah Stats - Survival Models on the shared model specification.
 #
 # Cox proportional hazards regression. Effect tests are explicit comparisons of
 # partial likelihoods on the design matrix (.sm_lr_table), so what each type

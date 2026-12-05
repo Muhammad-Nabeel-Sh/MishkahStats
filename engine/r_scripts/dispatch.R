@@ -1,4 +1,4 @@
-# Statistics Desktop — R action dispatcher.
+# Mishkah Stats — R action dispatcher.
 #
 # Reads a JSON request from stdin:  {"action": "...", "params": {...}}
 # Writes a JSON envelope to stdout: {"ok": bool, "action": "...", "result": ...,
@@ -12,13 +12,13 @@
 
 suppressWarnings(suppressMessages({
   if (!requireNamespace("jsonlite", quietly = TRUE)) {
-    stop("Package 'jsonlite' is required to run the Statistics Desktop R bridge.")
+    stop("Package 'jsonlite' is required to run the Mishkah Stats R bridge.")
   }
 }))
 
 .script_dir <- local({
   # A script that sources this file from elsewhere names the app's R folder.
-  given <- getOption("statsdesktop.r_scripts")
+  given <- getOption("mishkah.r_scripts", getOption("statsdesktop.r_scripts"))  # old name still read
   if (!is.null(given)) return(normalizePath(given, mustWork = TRUE))
   args <- commandArgs(trailingOnly = FALSE)
   file_arg <- grep("^--file=", args, value = TRUE)

@@ -1,10 +1,10 @@
 cff-version: 1.2.0
 message: >-
-  If you use Statistics Desktop in your research, please cite it as below,
+  If you use Mishkah Stats in your research, please cite it as below,
   and report the version and the per-result provenance (engine and package
   versions) shown under each analysis.
 type: software
-title: "Statistics Desktop"
+title: "Mishkah Stats"
 abstract: >-
   A cross-platform desktop statistics workbench (Data → Analyze → Output) with
   a Python/DuckDB engine and a bundled, version-pinned R runtime. Every analysis
@@ -12,8 +12,8 @@ abstract: >-
   software provenance; it covers general, clinical, survival, psychometric,
   causal, Bayesian, quality/SPC and meta-analytic methods.
 authors:
-  - given-names: Muhammad
-    family-names: Nabeel
+  - given-names: Muhammad Nabeel
+    family-names: Shaesha
 repository-code: "https://github.com/Muhammad-Nabeel-Sh/StatisticsDesktop"
 license: AGPL-3.0-or-later
 version: 0.9.0-beta.1

@@ -187,7 +187,7 @@ def download_uci() -> None:
     for spec in UCI:
         target = OUT_DIR / spec["name"]
         try:
-            req = urllib.request.Request(spec["url"], headers={"User-Agent": "StatisticsDesktop/1.0"})
+            req = urllib.request.Request(spec["url"], headers={"User-Agent": "MishkahStats/1.0"})
             with urllib.request.urlopen(req, timeout=60) as resp:
                 raw = resp.read().decode("utf-8", "replace")
         except Exception as exc:  # noqa: BLE001

@@ -200,7 +200,8 @@ def read(path: str, ext: str, options: dict | None = None) -> tuple[pd.DataFrame
         try:
             import pyarrow.parquet as pq
 
-            raw = (pq.read_schema(path).metadata or {}).get(b"statistics_desktop")
+            md = pq.read_schema(path).metadata or {}
+            raw = md.get(b"mishkah_stats") or md.get(b"statistics_desktop")  # old key still read
             if raw:
                 meta = json.loads(raw)
         except Exception:  # metadata is a convenience; the data are what matter
@@ -298,7 +299,7 @@ def write(df: pd.DataFrame, meta: dict, fmt: str) -> tuple[bytes, list[str]]:
 
         table = pa.Table.from_pandas(df, preserve_index=False)
         table = table.replace_schema_metadata({**(table.schema.metadata or {}),
-                                               b"statistics_desktop": json.dumps(meta, default=str).encode()})
+                                               b"mishkah_stats": json.dumps(meta, default=str).encode()})
         buf = io.BytesIO()
         pq.write_table(table, buf)
         return buf.getvalue(), notes

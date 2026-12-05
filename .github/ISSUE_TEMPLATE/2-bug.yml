@@ -24,7 +24,7 @@ body:
     id: version
     attributes:
       label: Version
-      description: Shown in the provenance line under any result ("Statistics Desktop 0.9.0-beta.1 ...").
+      description: Shown in the provenance line under any result ("Mishkah Stats 0.9.0-beta.1 ...").
       placeholder: "0.9.0-beta.1"
     validations:
       required: true

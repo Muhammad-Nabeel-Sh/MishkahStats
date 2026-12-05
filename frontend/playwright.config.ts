@@ -35,9 +35,9 @@ export default defineConfig({
           ...process.env,
           // Keep the throwaway DuckDB store outside the Vite workspace: a
           // watched, locked .duckdb file crashes the file watcher on Windows.
-          STATSDESKTOP_DATA_DIR: path.resolve(
+          MISHKAH_DATA_DIR: path.resolve(
             process.env.PW_DATA_DIR ??
-              path.join(os.tmpdir(), "statistics-desktop-e2e"),
+              path.join(os.tmpdir(), "mishkah-stats-e2e"),
           ),
         },
       },

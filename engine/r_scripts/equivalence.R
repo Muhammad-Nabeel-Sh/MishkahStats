@@ -1,4 +1,4 @@
-# Statistics Desktop — equivalence / TOST handlers (TOSTER).
+# Mishkah Stats — equivalence / TOST handlers (TOSTER).
 #
 # Input conventions (registered via r_runner.make_r_test):
 #   * single-role columns arrive as params$data[[role]] (use .vec(params, role))

@@ -1,4 +1,4 @@
-# Statistics Desktop — reporting / publication table handlers.
+# Mishkah Stats — reporting / publication table handlers.
 #
 # Publication tables are built with gtsummary and exported with flextable +
 # officer. Shared helpers live in dispatch.R. File-returning actions emit

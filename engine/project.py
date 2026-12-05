@@ -1,4 +1,4 @@
-"""Project files (``.sdproj``): datasets + variable metadata + the Output log.
+"""Project files (``.mishkah``): datasets + variable metadata + the Output log.
 
 A project is a zip archive::
 
@@ -31,13 +31,16 @@ import pandas as pd
 
 import provenance
 
-FORMAT = "statistics-desktop-project"
+FORMAT = "mishkah-stats-project"
+# Projects saved before the app was renamed (Statistics Desktop, .sdproj) still open.
+OLD_FORMATS = ("statistics-desktop-project",)
+EXTENSIONS = (".mishkah", ".sdproj")
 FORMAT_VERSION = 1
 CASE_KEYS = ("select", "weight", "split")
 
 
 def export_project(manager, dataset_ids: list[str] | None = None) -> bytes:
-    """Build a ``.sdproj`` archive and return its bytes.
+    """Build a ``.mishkah`` archive and return its bytes.
 
     ``dataset_ids`` defaults to every dataset referenced by the Output log.
     """
@@ -96,20 +99,20 @@ def export_project(manager, dataset_ids: list[str] | None = None) -> bytes:
 
 
 def import_project(manager, raw: bytes) -> dict:
-    """Open a ``.sdproj``: register its datasets and replace the Output log."""
+    """Open a ``.mishkah``: register its datasets and replace the Output log."""
     try:
         zf = zipfile.ZipFile(io.BytesIO(raw))
     except zipfile.BadZipFile as exc:
-        raise ValueError("Not a Statistics Desktop project file (.sdproj)") from exc
+        raise ValueError("Not a Mishkah Stats project file (.mishkah)") from exc
     with zf:
         names = set(zf.namelist())
         if "manifest.json" not in names:
-            raise ValueError("Not a Statistics Desktop project file: manifest.json missing")
+            raise ValueError("Not a Mishkah Stats project file: manifest.json missing")
         manifest = json.loads(zf.read("manifest.json"))
-        if manifest.get("format") != FORMAT:
-            raise ValueError("Not a Statistics Desktop project file")
+        if manifest.get("format") not in (FORMAT, *OLD_FORMATS):
+            raise ValueError("Not a Mishkah Stats project file")
         if int(manifest.get("format_version", 0)) > FORMAT_VERSION:
-            raise ValueError("This project was saved by a newer version of Statistics Desktop")
+            raise ValueError("This project was saved by a newer version of Mishkah Stats")
 
         known = {d["id"] for d in manager.list_datasets()}
         states: dict[str, dict] = {}
@@ -258,8 +261,8 @@ def set_autosave(manager, path: str | None) -> str | None:
         manager.set_project_meta("autosave_path", "")
         return None
     target = Path(path).expanduser()
-    if target.suffix.lower() != ".sdproj":
-        raise ValueError("the autosave file must end in .sdproj")
+    if target.suffix.lower() not in EXTENSIONS:
+        raise ValueError("the autosave file must end in .mishkah")
     if not target.parent.is_dir():
         raise ValueError(f"the folder {target.parent} does not exist")
     manager.set_project_meta("autosave_path", str(target))
@@ -276,7 +279,7 @@ def write_autosave(manager) -> None:
     if not path:
         return
     target = Path(path)
-    tmp = target.with_suffix(".sdproj.tmp")
+    tmp = target.with_suffix(target.suffix + ".tmp")
     tmp.write_bytes(export_project(manager))
     os.replace(tmp, target)
 

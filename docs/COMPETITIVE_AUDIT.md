@@ -2,7 +2,7 @@
 
 **Status:** current snapshot · last updated 2026-11-25
 
-Statistics Desktop is a free, open, cross-platform desktop statistics workbench
+Mishkah Stats is a free, open, cross-platform desktop statistics workbench
 (Tauri 2 + Svelte 5 + Python/FastAPI + DuckDB, with a bundled R runtime). This
 page records where it stands against SPSS, Minitab, MedCalc, GraphPad Prism,
 jamovi, JASP and the Julia ecosystem, and what is still missing.

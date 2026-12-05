@@ -1,4 +1,4 @@
-# Statistics Desktop - Complex Samples: analyses that honour a survey design.
+# Mishkah Stats - Complex Samples: analyses that honour a survey design.
 #
 # A design declares sampling weights, strata, primary sampling units (clusters,
 # optionally a second stage) and finite-population corrections (survey::svydesign).

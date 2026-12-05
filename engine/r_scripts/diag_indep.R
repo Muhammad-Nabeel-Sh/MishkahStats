@@ -1,4 +1,4 @@
-# Statistics Desktop — independence / autocorrelation / collinearity diagnostics
+# Mishkah Stats — independence / autocorrelation / collinearity diagnostics
 # migrated from Python to R.
 #
 # Mirrors the original Python block output in ``engine/tests/diagnostics.py``;

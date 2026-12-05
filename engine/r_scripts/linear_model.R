@@ -1,4 +1,4 @@
-# Statistics Desktop - Linear Models (ANOVA / ANCOVA / regression in one dialog).
+# Mishkah Stats - Linear Models (ANOVA / ANCOVA / regression in one dialog).
 #
 # See model_spec.R for the specification. SS and estimated marginal means come
 # from a sum-to-zero fit (Type III needs it; Type I/II and EMMs do not depend on

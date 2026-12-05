@@ -1,4 +1,4 @@
-# Statistics Desktop — survival analysis + clinical prediction handlers.
+# Mishkah Stats — survival analysis + clinical prediction handlers.
 #
 # Packages: survival, survminer, cmprsk, riskRegression, survRM2, timeROC,
 # rms, glmnet, dcurves, pROC, prodlim. Shared helpers live in dispatch.R.

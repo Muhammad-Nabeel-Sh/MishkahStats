@@ -1,4 +1,4 @@
-/* Statistics Desktop showcase — interactive parts. No dependencies.
+/* Mishkah Stats showcase — interactive parts. No dependencies.
    Figures marked "real" come from the app itself (bundled Clinical Example
    dataset, the engine's test finder, the Power page's calculator list). */
 (() => {
@@ -15,6 +15,21 @@
     if (parent) parent.appendChild(e);
     return e;
   };
+
+  /* ================= Mobile menu ================= */
+  {
+    const head = document.querySelector(".site-head"), btn = document.getElementById("menu-btn"), nav = document.getElementById("site-nav");
+    const setOpen = (open, focusBtn) => {
+      head.classList.toggle("open", open);
+      btn.setAttribute("aria-expanded", String(open));
+      if (open) nav.querySelector("a").focus();
+      else if (focusBtn) btn.focus();
+    };
+    btn.addEventListener("click", () => setOpen(btn.getAttribute("aria-expanded") !== "true"));
+    nav.addEventListener("click", (e) => { if (e.target.closest("a")) setOpen(false); });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape" && head.classList.contains("open")) setOpen(false, true); });
+    document.addEventListener("click", (e) => { if (head.classList.contains("open") && !head.contains(e.target)) setOpen(false); });
+  }
 
   /* ================= Maths ================= */
   function qnorm(p) { // Acklam
@@ -40,76 +55,14 @@
     for (const gj of g) ser += gj / ++y;
     return -tmp + Math.log(2.5066282746310005 * ser / x);
   }
-  function betacf(a, b, x) {
-    let qab = a + b, qap = a + 1, qam = a - 1, c = 1, d = 1 - qab * x / qap;
-    if (Math.abs(d) < 1e-30) d = 1e-30;
-    d = 1 / d; let h = d;
-    for (let m = 1; m <= 200; m++) {
-      const m2 = 2 * m;
-      let aa = m * (b - m) * x / ((qam + m2) * (a + m2));
-      d = 1 + aa * d; if (Math.abs(d) < 1e-30) d = 1e-30; c = 1 + aa / c; if (Math.abs(c) < 1e-30) c = 1e-30; d = 1 / d; h *= d * c;
-      aa = -(a + m) * (qab + m) * x / ((a + m2) * (qap + m2));
-      d = 1 + aa * d; if (Math.abs(d) < 1e-30) d = 1e-30; c = 1 + aa / c; if (Math.abs(c) < 1e-30) c = 1e-30; d = 1 / d;
-      const del = d * c; h *= del; if (Math.abs(del - 1) < 3e-12) break;
-    }
-    return h;
-  }
-  function ibeta(x, a, b) {
-    if (x <= 0) return 0; if (x >= 1) return 1;
-    const bt = Math.exp(lgamma(a + b) - lgamma(a) - lgamma(b) + a * Math.log(x) + b * Math.log(1 - x));
-    return x < (a + 1) / (a + b + 2) ? bt * betacf(a, b, x) / a : 1 - bt * betacf(b, a, 1 - x) / b;
-  }
-  const pt2 = (t, v) => ibeta(v / (v + t * t), v / 2, 0.5); // two-sided p for Student t
   const pchisq1 = (x) => 2 * (1 - pnorm(Math.sqrt(x)));      // upper tail, 1 df
-  const qt975 = (v) => { // t quantile for a two-sided 95% interval, by bisection on pt2
-    let lo = 1.9, hi = 13;
-    for (let i = 0; i < 60; i++) { const m = (lo + hi) / 2; if (pt2(m, v) > 0.05) lo = m; else hi = m; }
-    return (lo + hi) / 2;
-  };
-  // Mann-Whitney U, two-sided: exact when there are no ties and n1 + n2 < 50 (the app's rule,
-  // which follows R), otherwise the continuity-corrected normal approximation with a tie correction.
-  function mannWhitney(x, y) {
-    const all = [...x.map((v) => [v, 0]), ...y.map((v) => [v, 1])].sort((a, b) => a[0] - b[0]);
-    const ranks = new Array(all.length);
-    let ties = false, tieTerm = 0;
-    for (let i = 0; i < all.length;) {
-      let j = i; while (j + 1 < all.length && all[j + 1][0] === all[i][0]) j++;
-      const t = j - i + 1; if (t > 1) { ties = true; tieTerm += t ** 3 - t; }
-      for (let k = i; k <= j; k++) ranks[k] = (i + j) / 2 + 1;
-      i = j + 1;
-    }
-    const n1 = x.length, n2 = y.length, N = n1 + n2;
-    const r1 = all.reduce((s, a, i) => s + (a[1] === 0 ? ranks[i] : 0), 0);
-    const U = r1 - n1 * (n1 + 1) / 2, mu = n1 * n2 / 2;
-    if (!ties && N < 50) {
-      // Count arrangements by U with the standard recursion f(n1, n2, u).
-      const memo = new Map();
-      const f = (a, b, u) => {
-        if (u < 0) return 0; if (a === 0 || b === 0) return u === 0 ? 1 : 0;
-        const k = a + "," + b + "," + u; if (memo.has(k)) return memo.get(k);
-        const v = f(a - 1, b, u - b) + f(a, b - 1, u); memo.set(k, v); return v;
-      };
-      const total = Math.exp(lchoose(N, n1));
-      const lowU = Math.min(U, n1 * n2 - U);
-      let cdf = 0; for (let u = 0; u <= Math.floor(lowU); u++) cdf += f(n1, n2, u);
-      return { U, p: Math.min(1, 2 * cdf / total), exact: true };
-    }
-    const sigma = Math.sqrt(n1 * n2 / 12 * ((N + 1) - tieTerm / (N * (N - 1))));
-    const z = (Math.abs(U - mu) - 0.5) / sigma;
-    return { U, p: Math.min(1, 2 * (1 - pnorm(Math.max(0, z)))), exact: false };
-  }
   const dnorm = (x, m = 0, s = 1) => Math.exp(-((x - m) ** 2) / (2 * s * s)) / (s * Math.sqrt(2 * Math.PI));
   const dt = (x, v) => Math.exp(lgamma((v + 1) / 2) - lgamma(v / 2)) / Math.sqrt(v * Math.PI) * Math.pow(1 + x * x / v, -(v + 1) / 2);
   const dchisq = (x, k) => x <= 0 ? 0 : Math.exp((k / 2 - 1) * Math.log(x) - x / 2 - (k / 2) * Math.log(2) - lgamma(k / 2));
   const lchoose = (n, k) => lgamma(n + 1) - lgamma(k + 1) - lgamma(n - k + 1);
   const dbinom = (k, n, p) => Math.exp(lchoose(n, k) + k * Math.log(p) + (n - k) * Math.log(1 - p));
   const dpois = (k, l) => Math.exp(k * Math.log(l) - l - lgamma(k + 1));
-  const mean = (a) => a.reduce((s, x) => s + x, 0) / a.length;
-  const sd = (a) => { const m = mean(a); return Math.sqrt(a.reduce((s, x) => s + (x - m) ** 2, 0) / (a.length - 1)); };
-  const quant = (a, q) => { const s = [...a].sort((x, y) => x - y); const i = (s.length - 1) * q; const lo = Math.floor(i); return s[lo] + (s[Math.ceil(i)] - s[lo]) * (i - lo); };
   const fmtP = (p) => p < 0.001 ? "< .001" : p.toFixed(3).replace(/^0/, "");
-  // p as a LaTeX relation: "p < .001" or "p = .023".
-  const texP = (p) => { const f = fmtP(p); return f.startsWith("<") ? `p ${f}` : `p = ${f}`; };
 
   /* ---- Maths: KaTeX renders \( … \) and \[ … \] wherever the page shows them,
      including text this script writes later (calculators, tables, sliders). ---- */
@@ -122,10 +75,6 @@
   const typeset = (root) => {
     if (window.renderMathInElement && root && !(root.closest && root.closest("svg"))) renderMathInElement(root, TEX_OPTS);
   };
-
-  /* ================= Real data from the bundled Clinical Example ================= */
-  const SCORE_B = [37.6, 44.47, 45.93, 41.35, 51.23, 43.7, 57.5, 46.42, 53.83, 47.13, 45.99, 43.63, 33.59, 38.65, 37.22, 39.87, 42.44, 47.12, 42.12, 45.71, 44.26, 36.47, 46.42, 28.68, 43.07, 37.12, 46.39, 31.37, 46.22, 20.54, 44.97, 48.42, 40.76, 45.38, 45.94, 46.36, 31.71, 36.24, 28.28, 39.58, 55.8, 50.31, 48.05, 43.4, 43.85, 37.62, 33.98, 55.25, 42.63, 48.16, 46.27, 31.55, 47.13, 39.63, 40.94, 36.86, 29.09];
-  const SCORE_A = [22.67, 27.11, 39.14, 25.12, 25.21, 22.91, 34.8, 23.81, 29.31, 35.89, 20.77, 27.65, 23.35, 28.15, 30.97, 27.98, 27.76, 46.4, 26.23, 29.78, 26.32, 33.46, 21.22, 33, 33.02, 34.95, 39.6, 28.4, 32.58, 29.85, 22.96, 37.29, 24.99, 13.62, 32.62, 30.37, 26.61, 17.5, 37.38, 35.4, 36.41, 16.43, 30.49, 32.36, 21.01, 32.38, 32.69, 27.8, 29.87, 16.71, 33.92, 36.63, 21.62, 34.18, 36.6, 36.74, 39.07, 32.81, 30.37, 28.49, 36.5, 18.52, 30.54, 28.81, 41.81, 38.2, 23.11, 32.65, 36.62, 38.77, 17.94, 38.48, 39.61];
 
   /* ================= Icons (from frontend/src/App.svelte) ================= */
   const ICON = {
@@ -193,41 +142,82 @@
   ];
   const ORDER = GROUPS.flatMap(([g, items]) => items.map(([id, label, c]) => ({ id, label, c, group: g })));
 
-  /* ================= App window ================= */
-  const rail = $("#rail");
-  GROUPS.forEach(([g, items], gi) => {
-    if (gi) rail.insertAdjacentHTML("beforeend", '<span class="rail-sep" aria-hidden="true"></span>');
-    for (const [id, label, c] of items) {
-      const b = document.createElement("button");
-      b.type = "button";
-      b.dataset.page = id;
-      b.style.setProperty("--c", c);
-      b.setAttribute("aria-label", label);
-      b.innerHTML = `<span class="ic">${svgIcon(id)}</span><span class="tip">${label}</span>`;
-      b.addEventListener("click", () => { stopTour(); show(id); });
-      rail.appendChild(b);
-    }
-  });
+  /* ================= App window: the real app, page by page =================
+     hero/<page>.html are snapshots of the running app (its own markup, engine
+     output and charts), and hero/app.css is the CSS those pages use. They are
+     shown at the app's 1280 × 800 size inside a shadow root, scaled to fit. */
+  const frame = $("#app-frame");
+  const shadow = frame.attachShadow({ mode: "open" });
+  const APP_W = 1280, APP_H = 800;
+  const pageCache = new Map();
+  const getPage = (id) => {
+    if (!pageCache.has(id)) pageCache.set(id, fetch(`hero/${id}.html`).then((r) => r.ok ? r.text() : Promise.reject(r.status)));
+    return pageCache.get(id);
+  };
+  const cssText = fetch("hero/app.css").then((r) => r.text()).then((css) =>
+    // The app's breakpoints are for its own window, so they follow the frame, not the page.
+    css.replace(/@media\s*([^{]*(?:max|min)-(?:width|height)[^{]*)\{/g, "@container $1{"));
+  shadow.innerHTML = `<style>
+    :host { display: block; position: relative; overflow: hidden; height: calc(var(--s, 1) * ${APP_H}px); }
+    .sd-frame { position: absolute; inset: 0 auto auto 0; width: ${APP_W}px; height: ${APP_H}px; overflow: hidden;
+      transform: scale(var(--s, 1)); transform-origin: 0 0; container-type: size; }
+    .sd-root, .sd-body { width: 100%; height: 100%; margin: 0; }
+    .modebar-container, .skip-link { display: none !important; }
+    .loading { display: grid; place-items: center; height: 100%; color: #8b90a0; font: 16px "Source Sans 3", sans-serif; }
+  </style><style id="app-css"></style><div class="sd-frame"><div class="sd-root"><div class="sd-body" id="page"></div></div></div>`;
+  cssText.then((css) => { shadow.getElementById("app-css").textContent = css; });
+  const pageEl = shadow.getElementById("page");
+  const fit = () => frame.style.setProperty("--s", String(frame.clientWidth / APP_W));
+  new ResizeObserver(fit).observe(frame);
+  fit();
 
-  const onShow = {};
-  let current = null;
-  function show(id) {
+  const byLabel = Object.fromEntries(ORDER.map((p) => [p.label, p.id]));
+  // The app's sidebar is part of every page: its buttons switch pages, as in the app.
+  shadow.addEventListener("click", (e) => {
+    const nav = e.target.closest("aside button[aria-label]");
+    if (nav) {
+      e.preventDefault();
+      const id = nav.classList.contains("brand") ? "data" : byLabel[nav.getAttribute("aria-label")];
+      if (id) { stopTour(); show(id); }
+      return;
+    }
+    // Everything else is a picture of the app: links and forms go nowhere.
+    if (e.target.closest("a, button, form")) e.preventDefault();
+  });
+  shadow.addEventListener("submit", (e) => e.preventDefault());
+
+  let current = null, showSeq = 0;
+  async function show(id) {
     if (id === current) return;
     current = id;
+    const seq = ++showSeq;
     const i = ORDER.findIndex((p) => p.id === id);
     const p = ORDER[i];
     $("#win-title").textContent = p.label;
     $("#win-count").textContent = `${p.group}, ${i + 1} of ${ORDER.length}`;
-    $$("button", rail).forEach((b) => {
-      if (b.dataset.page === id) {
-        b.setAttribute("aria-current", "page");
-        // Keep the active icon visible inside the rail without scrolling the page.
-        const top = b.offsetTop - rail.clientHeight / 2 + b.clientHeight / 2;
-        rail.scrollTo({ top, behavior: reduceMotion ? "auto" : "smooth" });
-      } else b.removeAttribute("aria-current");
+    frame.setAttribute("aria-label", `Mishkah Stats, ${p.label} page`);
+    let html;
+    try { html = await getPage(id); } catch { html = `<div class="loading">This page could not be loaded.</div>`; }
+    await cssText;
+    if (seq !== showSeq) return;
+    if (pageEl.setHTMLUnsafe) pageEl.setHTMLUnsafe(html); else pageEl.innerHTML = html;
+    // Only the app's sidebar works in the preview, so only it stays in the tab order.
+    const FOCUSABLE = "a[href], button, input, select, textarea, summary, [tabindex], [contenteditable]";
+    const untab = (root) => root.querySelectorAll("*").forEach((el) => {
+      if (el.matches(FOCUSABLE) && !el.closest("aside")) {
+        el.setAttribute("tabindex", "-1");
+        if (el.isContentEditable) el.setAttribute("contenteditable", "false");
+      }
+      if (el.shadowRoot) untab(el.shadowRoot);
     });
-    $$(".pane").forEach((el) => el.classList.toggle("on", el.dataset.pane === id));
-    onShow[id]?.();
+    untab(pageEl);
+    // Scroll positions the snapshot recorded (scrollTop,scrollLeft).
+    pageEl.querySelectorAll("[data-scroll]").forEach((el) => {
+      const [t, l] = el.dataset.scroll.split(",").map(Number);
+      el.scrollTop = t || 0; el.scrollLeft = l || 0;
+    });
+    // Fetch the next page ahead of the tour.
+    getPage(ORDER[(i + 1) % ORDER.length].id).catch(() => {});
   }
 
   const tourBtn = $("#tour-toggle");
@@ -248,8 +238,8 @@
     tourBtn.textContent = "Play tour";
   }
   tourBtn.addEventListener("click", () => (tourTimer ? stopTour() : startTour()));
-  $("#stage").addEventListener("input", stopTour);
-  $("#stage").addEventListener("click", (e) => { if (e.target.closest("button")) stopTour(); });
+  // Clicking or typing inside the app stops the tour, so it doesn't move away mid-read.
+  ["pointerdown", "keydown"].forEach((ev) => frame.addEventListener(ev, stopTour, { passive: true }));
 
   // Segmented controls: one active button per group.
   function seg(container, onChange) {
@@ -259,41 +249,6 @@
     }));
     $$(".seg-btn", container).forEach((x) => x.setAttribute("aria-pressed", String(x.classList.contains("seg-on"))));
   }
-
-  /* ---- Data ---- */
-  const ROWS = [
-    ["D", "F", "Clinic B", 49, 60.5, "Success", "Healthy", 15.38], ["B", "M", "Clinic A", 63, 37.6, "Fail", "Healthy", 9.25],
-    ["D", "F", "Clinic C", 79, 68.06, "Success", "Healthy", 13.65], ["D", "F", "Clinic C", 64, 62.34, "Success", "Healthy", 18.24],
-    ["A", "M", "Clinic B", 58, 22.67, "Fail", "Diseased", 29.84], ["D", "M", "Clinic B", 26, 81.59, "Success", "Healthy", 22.79],
-    ["D", "F", "Clinic C", 34, 74.8, "Success", "Diseased", 29.07], ["B", "F", "Clinic C", 47, 44.47, "Success", "Healthy", 15.18],
-    ["B", "F", "Clinic A", 77, 45.93, "Fail", "Diseased", 38.25], ["B", "M", "Clinic B", 53, 41.35, "Success", "Diseased", 26.6],
-  ];
-  $("#data-grid tbody").innerHTML = ROWS.map((r) =>
-    `<tr>${r.map((v, i) => [3, 4, 7].includes(i) ? `<td class="num">${v.toFixed(2)}</td>` : `<td>${v}</td>`).join("")}</tr>`).join("");
-
-  /* ---- Data Tables: live Welch t-test as you type ---- */
-  const DT = [[4.1, 5.6], [3.9, 6.0], [4.4, 5.1], [4.0, 5.8]]; // the app's Column-table template
-  $("#dt-grid tbody").innerHTML = DT.map((r, i) => `<tr><td class="muted">${i + 1}</td>${r.map((v, j) =>
-    `<td><input type="number" step="0.1" value="${v}" aria-label="${j ? "Treated" : "Control"} row ${i + 1}"></td>`).join("")}</tr>`).join("");
-  function dtCompute() {
-    const cols = [[], []];
-    $$("#dt-grid tbody tr").forEach((tr) => $$("input", tr).forEach((inp, j) => { const v = parseFloat(inp.value); if (Number.isFinite(v)) cols[j].push(v); }));
-    const [x, y] = cols;
-    if (x.length < 2 || y.length < 2) { $("#dt-out").innerHTML = '<p class="small">Enter at least two values per column.</p>'; return; }
-    const n1 = x.length, n2 = y.length, mx = mean(x), my = mean(y);
-    const sp2 = ((n1 - 1) * sd(x) ** 2 + (n2 - 1) * sd(y) ** 2) / (n1 + n2 - 2);
-    const df = n1 + n2 - 2, se = Math.sqrt(sp2 * (1 / n1 + 1 / n2));
-    const diff = my - mx, t = diff / se, p = sp2 > 0 ? pt2(t, df) : NaN, h = qt975(df) * se;
-    const mw = mannWhitney(x, y);
-    $("#dt-out").innerHTML = `
-      <div class="kv"><span>Control, mean (SD), n</span><strong>${mx.toFixed(2)} (${sd(x).toFixed(2)}), ${n1}</strong></div>
-      <div class="kv"><span>Treated, mean (SD), n</span><strong>${my.toFixed(2)} (${sd(y).toFixed(2)}), ${n2}</strong></div>
-      <div class="kv"><span>Difference [95% CI]</span><strong>${diff.toFixed(2)} [${(diff - h).toFixed(2)}, ${(diff + h).toFixed(2)}]</strong></div>
-      <div class="kv"><span>Student's \\(t(${df})\\), \\(p\\)</span><strong>${t.toFixed(2)}, ${fmtP(p)}</strong></div>
-      <div class="kv"><span>Mann-Whitney \\(U\\), \\(p\\) (${mw.exact ? "exact" : "normal approx."})</span><strong>${mw.U.toFixed(1).replace(/\.0$/, "")}, ${fmtP(mw.p)}</strong></div>`;
-  }
-  $("#dt-grid").addEventListener("input", dtCompute);
-  dtCompute();
 
   /* ---- 21 categories (counts as shown on the app's Analyze page) ---- */
   const CATS = [ // examples are real entries of each category (engine/catalog.py)
@@ -319,15 +274,12 @@
     ["Advanced / Specialized", "#6366f1", 46, "Survival analysis, time series and laboratory methods.", ["Kaplan-Meier Survival Analysis", "Cox Proportional Hazards Regression", "Fine-Gray Competing-Risks Regression", "ARIMA / SARIMA Forecast"]],
     ["Quality & SPC", "#84cc16", 24, "Control charts, capability and measurement-system analysis.", ["\\(\\bar{X}\\)-R Control Chart", "CUSUM Control Chart", "Gage R&R (Crossed ANOVA)", "Process Capability (Cp/Cpk/Pp/Ppk)"]],
   ];
-  $("#wf-mini").innerHTML = CATS.map(([n, c, k], i) =>
-    `<li style="--c:${c}"><span class="n">${i + 1}</span><span class="wf-name">${n}</span><span class="cnt">${k} tests</span></li>`).join("");
 
   const spectrum = $("#spectrum"), detail = $("#spectrum-detail");
   CATS.forEach(([name, c], i) => {
     const b = document.createElement("button");
     b.type = "button";
     b.style.setProperty("--c", c);
-    b.setAttribute("role", "listitem");
     b.setAttribute("aria-label", `Category ${i + 1}: ${name}`);
     b.setAttribute("aria-pressed", "false");
     b.textContent = i + 1;
@@ -362,129 +314,6 @@
       el("circle", { cx: x(n), cy: y(powFn(n)), r: 5, fill: "#fff" }, svg);
     }
   }
-  function heroPower() {
-    const d = +$("#h-d").value, pw = +$("#h-pw").value;
-    $("#h-d-out").textContent = d.toFixed(2);
-    $("#h-pw-out").textContent = pw.toFixed(2);
-    const n = nT2(d, pw, 0.05);
-    $("#h-n").textContent = n;
-    curve($("#h-curve"), { W: 760, H: 190, nMax: Math.max(40, Math.ceil(n * 2 / 10) * 10), n, target: pw, powFn: (k) => powT2(k, d, 0.05), color: "#f59e0b" });
-  }
-  ["#h-d", "#h-pw"].forEach((s) => $(s).addEventListener("input", heroPower));
-  heroPower();
-
-  /* ---- Distributions (hero) ---- */
-  function drawT() {
-    const v = +$("#df-in").value;
-    $("#df-out").textContent = v;
-    const svg = $("#dist-plot"); svg.innerHTML = "";
-    const W = 760, H = 250, B = 24, T = 10, xr = 4.5;
-    const x = (z) => ((z + xr) / (2 * xr)) * W, y = (p) => T + (1 - p / 0.42) * (H - T - B);
-    el("line", { x1: 0, x2: W, y1: y(0), y2: y(0), stroke: "rgba(255,255,255,.2)" }, svg);
-    [-4, -2, 0, 2, 4].forEach((z) => el("text", { x: x(z), y: H - 6, "text-anchor": "middle" }, svg, z));
-    const path = (f) => { let s = ""; for (let z = -xr; z <= xr + 1e-9; z += 0.05) s += `${s ? "L" : "M"}${x(z).toFixed(1)},${y(f(z)).toFixed(1)}`; return s; };
-    for (const sg of [-1, 1]) {
-      let s = `M${x(sg * 1.96)},${y(0)}`;
-      for (let z = 1.96; z <= xr; z += 0.05) s += `L${x(sg * z).toFixed(1)},${y(dt(sg * z, v)).toFixed(1)}`;
-      el("path", { d: s + `L${x(sg * xr)},${y(0)}Z`, fill: "rgba(14,165,233,.28)" }, svg);
-    }
-    el("path", { d: path((z) => dnorm(z)), fill: "none", stroke: "#a3a8b8", "stroke-width": 2, "stroke-dasharray": "5 4" }, svg);
-    el("path", { d: path((z) => dt(z, v)), fill: "none", stroke: "#0ea5e9", "stroke-width": 2.5 }, svg);
-    $("#tail-note").innerHTML = `Area beyond \\(\\pm 1.96\\): ${(pt2(1.96, v) * 100).toFixed(1)}% (normal: 5.0%)`;
-  }
-  $("#df-in").addEventListener("input", drawT);
-  drawT();
-
-  /* ---- Meta-analysis: the BCG trials (metafor's dat.bcg) ---- */
-  const BCG = [ // author year, vaccinated TB+, TB-, control TB+, TB-
-    ["Aronson 1948", 4, 119, 11, 128], ["Ferguson & Simes 1949", 6, 300, 29, 274], ["Rosenthal et al 1960", 3, 228, 11, 209],
-    ["Hart & Sutherland 1977", 62, 13536, 248, 12619], ["Frimodt-Moller et al 1973", 33, 5036, 47, 5761], ["Stein & Aronson 1953", 180, 1361, 372, 1079],
-    ["Vandiviere et al 1973", 8, 2537, 10, 619], ["TPT Madras 1980", 505, 87886, 499, 87892], ["Coetzee & Berjak 1968", 29, 7470, 45, 7232],
-    ["Rosenthal et al 1961", 17, 1699, 65, 1600], ["Comstock et al 1974", 186, 50448, 141, 27197], ["Comstock & Webster 1969", 5, 2493, 3, 2338],
-    ["Comstock et al 1976", 27, 16886, 29, 17825],
-  ];
-  (function forest() {
-    const ys = BCG.map(([, a, b, c, d]) => Math.log((a / (a + b)) / (c / (c + d))));
-    const vs = BCG.map(([, a, b, c, d]) => 1 / a - 1 / (a + b) + 1 / c - 1 / (c + d));
-    const w = vs.map((v) => 1 / v), sw = w.reduce((s, x) => s + x, 0);
-    const fe = ys.reduce((s, y, i) => s + w[i] * y, 0) / sw;
-    const Q = ys.reduce((s, y, i) => s + w[i] * (y - fe) ** 2, 0), df = ys.length - 1;
-    const tau2 = Math.max(0, (Q - df) / (sw - w.reduce((s, x) => s + x * x, 0) / sw));
-    const wr = vs.map((v) => 1 / (v + tau2)), swr = wr.reduce((s, x) => s + x, 0);
-    const re = ys.reduce((s, y, i) => s + wr[i] * y, 0) / swr, se = Math.sqrt(1 / swr);
-    const I2 = Math.max(0, (Q - df) / Q) * 100;
-    const svg = $("#forest");
-    const rowH = 24, top = 14, xL = 200, xR = 470, lo = Math.log(0.05), hi = Math.log(4);
-    const X = (v) => xL + ((Math.min(hi, Math.max(lo, v)) - lo) / (hi - lo)) * (xR - xL);
-    const maxW = Math.max(...wr);
-    BCG.forEach((s, i) => {
-      const yy = top + i * rowH + 10, ci = 1.959964 * Math.sqrt(vs[i]);
-      el("text", { x: 4, y: yy + 4 }, svg, s[0]);
-      el("line", { x1: X(ys[i] - ci), x2: X(ys[i] + ci), y1: yy, y2: yy, stroke: "#cfd6ff", "stroke-width": 1.5 }, svg);
-      const sz = 4 + 8 * Math.sqrt(wr[i] / maxW);
-      el("rect", { x: X(ys[i]) - sz / 2, y: yy - sz / 2, width: sz, height: sz, fill: "#a855f7" }, svg);
-      el("text", { x: xR + 14, y: yy + 4 }, svg, `${Math.exp(ys[i]).toFixed(2)} [${Math.exp(ys[i] - ci).toFixed(2)}, ${Math.exp(ys[i] + ci).toFixed(2)}]`);
-    });
-    const yP = top + BCG.length * rowH + 16, l = re - 1.959964 * se, u = re + 1.959964 * se;
-    el("path", { d: `M${X(l)},${yP} L${X(re)},${yP - 8} L${X(u)},${yP} L${X(re)},${yP + 8}Z`, fill: "#f0abfc" }, svg);
-    el("text", { x: 4, y: yP + 4, class: "strong" }, svg, "Random effects");
-    el("text", { x: xR + 14, y: yP + 4, class: "strong" }, svg, `${Math.exp(re).toFixed(2)} [${Math.exp(l).toFixed(2)}, ${Math.exp(u).toFixed(2)}]`);
-    el("line", { x1: X(0), x2: X(0), y1: 4, y2: yP + 16, stroke: "rgba(255,255,255,.35)" }, svg);
-    const axY = yP + 30;
-    el("line", { x1: xL, x2: xR, y1: axY - 10, y2: axY - 10, stroke: "rgba(255,255,255,.2)" }, svg);
-    [0.1, 0.25, 0.5, 1, 2].forEach((v) => el("text", { x: X(Math.log(v)), y: axY + 4, "text-anchor": "middle" }, svg, v));
-    el("text", { x: X(0) - 6, y: axY + 22, "text-anchor": "end" }, svg, "Favours vaccine");
-    el("text", { x: X(0) + 6, y: axY + 22 }, svg, "Favours control");
-    $("#het").innerHTML = `Heterogeneity: \\(\\tau^2 = ${tau2.toFixed(3)}\\), \\(I^2 = ${I2.toFixed(0)}\\%\\), \\(Q = ${Q.toFixed(1)}\\) on ${df} df`;
-  })();
-
-  /* ---- Trial design: group-sequential boundaries ---- */
-  const GS_C = { obf: { 2: 1.977, 3: 2.004, 4: 2.024, 5: 2.040 }, pocock: { 2: 2.178, 3: 2.289, 4: 2.361, 5: 2.413 } };
-  let gsFam = "obf";
-  function drawGS() {
-    const K = +$("#gs-k").value;
-    $("#gs-k-out").textContent = K;
-    const c = GS_C[gsFam][K];
-    const zs = Array.from({ length: K }, (_, i) => (gsFam === "obf" ? c * Math.sqrt(K / (i + 1)) : c));
-    const svg = $("#gs-plot"); svg.innerHTML = "";
-    const W = 760, H = 260, L = 50, R = 30, T = 12, B = 30, zMax = 6;
-    const x = (f) => L + f * (W - L - R), y = (z) => T + ((zMax - z) / (2 * zMax)) * (H - T - B);
-    el("rect", { x: L, y: T, width: W - L - R, height: H - T - B, fill: "rgba(255,255,255,.02)" }, svg);
-    el("line", { x1: L, x2: W - R, y1: y(0), y2: y(0), stroke: "rgba(255,255,255,.2)" }, svg);
-    [-4, -2, 0, 2, 4].forEach((z) => el("text", { x: L - 8, y: y(z) + 4, "text-anchor": "end" }, svg, z));
-    for (const sg of [1, -1]) {
-      let d = "";
-      zs.forEach((z, i) => { d += `${i ? "L" : "M"}${x((i + 1) / K)},${y(sg * Math.min(z, zMax))}`; });
-      el("path", { d, fill: "none", stroke: "#fb7185", "stroke-width": 2.5 }, svg);
-    }
-    zs.forEach((z, i) => {
-      const fx = x((i + 1) / K);
-      for (const sg of [1, -1]) el("circle", { cx: fx, cy: y(sg * Math.min(z, zMax)), r: 5, fill: "#fff" }, svg);
-      el("text", { x: fx, y: y(Math.min(z, zMax)) - 10, "text-anchor": "middle" }, svg, `±${z.toFixed(2)}`);
-      el("text", { x: fx, y: H - 8, "text-anchor": "middle" }, svg, `${Math.round(((i + 1) / K) * 100)}% of information`);
-    });
-    el("text", { x: L + 6, y: y(5.3) }, svg, "Crossing: reject the null hypothesis, treatment better");
-    el("text", { x: L + 6, y: y(-5.0) }, svg, "Crossing: reject the null hypothesis, treatment worse");
-    el("text", { x: W - R, y: H - 8 + 0, "text-anchor": "end", class: "axis-note" }, svg, "");
-    el("text", { x: 4, y: T + 10 }, svg, "z");
-  }
-  seg($("#gs-family"), (v) => { gsFam = v; drawGS(); });
-  $("#gs-k").addEventListener("input", drawGS);
-  drawGS();
-
-  /* ---- DOE: 2^3 run sheet ---- */
-  const DOE = Array.from({ length: 8 }, (_, i) => [i + 1, i & 1 ? 1 : -1, i & 2 ? 1 : -1, i & 4 ? 1 : -1]);
-  function drawDOE(order) {
-    $("#doe-grid tbody").innerHTML = order.map((r, i) =>
-      `<tr><td>${i + 1}</td><td class="muted">${r[0]}</td>${r.slice(1).map((v) => `<td class="num lvl ${v > 0 ? "hi" : "lo"}">${v > 0 ? "+1" : "−1"}</td>`).join("")}</tr>`).join("");
-  }
-  $("#doe-shuffle").addEventListener("click", () => {
-    const o = [...DOE];
-    for (let i = o.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [o[i], o[j]] = [o[j], o[i]]; }
-    drawDOE(o);
-  });
-  drawDOE(DOE);
-
   /* ---- Test finder (real answers from the engine's finder) ---- */
   const FINDER = [
     { q: "Compare two groups", a: [["Goal", "Comparison"], ["Outcome", "Continuous"], ["Predictor", "Binary"], ["Groups", "2, independent"], ["Distribution", "Normal"]],
@@ -518,12 +347,6 @@
     }
     pick(initial);
   }
-  // Hero version.
-  chipGroup($("#h-finder-chips"), FINDER.slice(0, 4).map((f) => f.q), (i) => {
-    const f = FINDER[i];
-    $("#h-finder-out").innerHTML = `<p class="small muted">${f.a.map(([k, v]) => `${k}: <strong>${v}</strong>`).join("; ")}</p>
-      <ol class="ranked">${f.r.slice(0, 3).map((t) => `<li>${esc(t)}</li>`).join("")}</ol>`;
-  });
   // Section version.
   const fq = $("#finder-q");
   fq.innerHTML = '<div class="chips" role="radiogroup" aria-label="Study scenario"></div><dl class="answers"></dl>';
@@ -532,85 +355,6 @@
     $(".answers", fq).innerHTML = f.a.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join("");
     $("#finder-res").innerHTML = f.r.slice(0, 3).map((t, j) => `<li><span class="rank">${j + 1}</span>${esc(t)}${j === 0 ? '<span class="best">Best match</span>' : ""}</li>`).join("");
   });
-
-  /* ---- Glossary ---- */
-  const TERMS = [
-    ["Mean", "Basic", "The sum of the values divided by how many there are.", "\\bar{x} = \\dfrac{\\sum x_i}{n}"],
-    ["Median", "Basic", "The middle value once the data are sorted; half lie above it."],
-    ["Standard Deviation (SD)", "Basic", "How spread out the values are around their mean.", "s = \\sqrt{\\dfrac{\\sum (x_i - \\bar{x})^2}{n - 1}}"],
-    ["Standard Error (SE)", "Intermediate", "The standard deviation of an estimate across repeated samples. For a mean:", "\\mathrm{SE} = \\dfrac{s}{\\sqrt{n}}"],
-    ["Forest Plot", "Advanced", "Each study's estimate and interval on one axis, with the pooled result below."],
-  ];
-  $("#terms").innerHTML = TERMS.map(([t, lvl, d, f]) => `<div class="term"><div><strong>${t}</strong><span class="lvl lvl-${lvl.toLowerCase()}">${lvl}</span></div><p>${d}</p>${f ? `<div class="eq">\\(${f}\\)</div>` : ""}</div>`).join("");
-
-  /* ---- Graph Builder: real Outcome Score, groups A and B ---- */
-  let gbType = "box";
-  function drawGB() {
-    const svg = $("#gb-plot"); svg.innerHTML = "";
-    const W = 760, H = 290, L = 50, T = 14, B = 30, lo = 10, hi = 60;
-    const y = (v) => T + ((hi - v) / (hi - lo)) * (H - T - B);
-    [10, 20, 30, 40, 50, 60].forEach((v) => {
-      el("line", { x1: L, x2: W - 20, y1: y(v), y2: y(v), stroke: "rgba(255,255,255,.07)" }, svg);
-      el("text", { x: L - 8, y: y(v) + 4, "text-anchor": "end" }, svg, v);
-    });
-    const groups = [["A", SCORE_A, "#E45756", 260], ["B", SCORE_B, "#4C78A8", 520]];
-    for (const [name, a, col, cx] of groups) {
-      el("text", { x: cx, y: H - 8, "text-anchor": "middle" }, svg, `Group ${name} (n = ${a.length})`);
-      if (gbType === "box") {
-        const q1 = quant(a, 0.25), q2 = quant(a, 0.5), q3 = quant(a, 0.75), iqr = q3 - q1;
-        const wl = Math.min(...a.filter((v) => v >= q1 - 1.5 * iqr)), wh = Math.max(...a.filter((v) => v <= q3 + 1.5 * iqr));
-        el("line", { x1: cx, x2: cx, y1: y(wh), y2: y(wl), stroke: col, "stroke-width": 2 }, svg);
-        el("rect", { x: cx - 50, y: y(q3), width: 100, height: y(q1) - y(q3), fill: col, "fill-opacity": 0.35, stroke: col, "stroke-width": 2, rx: 3 }, svg);
-        el("line", { x1: cx - 50, x2: cx + 50, y1: y(q2), y2: y(q2), stroke: "#fff", "stroke-width": 2.5 }, svg);
-        a.filter((v) => v < wl || v > wh).forEach((v) => el("circle", { cx, cy: y(v), r: 3.5, fill: "none", stroke: col, "stroke-width": 1.5 }, svg));
-      } else if (gbType === "strip") {
-        a.forEach((v, i) => el("circle", { cx: cx + (((i * 37) % 61) - 30) * 1.6, cy: y(v), r: 4, fill: col, "fill-opacity": 0.75 }, svg));
-      } else {
-        const m = mean(a), h = qt975(a.length - 1) * sd(a) / Math.sqrt(a.length);
-        el("line", { x1: cx, x2: cx, y1: y(m + h), y2: y(m - h), stroke: col, "stroke-width": 2.5 }, svg);
-        [m + h, m - h].forEach((v) => el("line", { x1: cx - 14, x2: cx + 14, y1: y(v), y2: y(v), stroke: col, "stroke-width": 2.5 }, svg));
-        el("circle", { cx, cy: y(m), r: 7, fill: "#fff" }, svg);
-        el("text", { x: cx + 22, y: y(m) + 4 }, svg, `${m.toFixed(2)} [${(m - h).toFixed(2)}, ${(m + h).toFixed(2)}]`);
-      }
-    }
-  }
-  seg($("#gb-type"), (v) => { gbType = v; drawGB(); });
-  drawGB();
-
-  /* ---- Graph Explorer: categories (real counts) + histogram ---- */
-  $("#gx-cats").innerHTML = [["All", 76], ["Distribution", 15], ["Comparison", 13], ["Correlation", 6], ["Regression", 10], ["Diagnostic accuracy", 5], ["Agreement", 3], ["Multivariate", 6], ["Survival", 6], ["Meta-analysis", 5], ["Post-hoc", 7]]
-    .map(([n, k], i) => `<span class="chip-static${i === 1 ? " on" : ""}">${n} (${k})</span>`).join("");
-  function drawHist() {
-    const bins = +$("#gx-bins").value;
-    $("#gx-bins-out").textContent = bins;
-    const all = SCORE_A, lo = 10, hi = 50, w = (hi - lo) / bins;
-    const counts = Array(bins).fill(0);
-    all.forEach((v) => counts[Math.min(bins - 1, Math.floor((v - lo) / w))]++);
-    const svg = $("#gx-plot"); svg.innerHTML = "";
-    const W = 760, H = 220, L = 34, B = 24, T = 8, cMax = Math.max(...counts);
-    const x = (v) => L + ((v - lo) / (hi - lo)) * (W - L - 10), y = (c) => T + (1 - c / cMax) * (H - T - B);
-    counts.forEach((c, i) => el("rect", { x: x(lo + i * w) + 1, y: y(c), width: Math.max(1, x(lo + w) - x(lo) - 2), height: y(0) - y(c), fill: "#ec4899", "fill-opacity": 0.75, rx: 2 }, svg));
-    // Normal curve scaled to counts.
-    const m = mean(all), s = sd(all);
-    let d = ""; for (let v = lo; v <= hi; v += 0.5) d += `${d ? "L" : "M"}${x(v).toFixed(1)},${y(dnorm(v, m, s) * all.length * w).toFixed(1)}`;
-    el("path", { d, fill: "none", stroke: "#fff", "stroke-width": 2 }, svg);
-    [10, 20, 30, 40, 50].forEach((v) => el("text", { x: x(v), y: H - 6, "text-anchor": "middle" }, svg, v));
-  }
-  $("#gx-bins").addEventListener("input", drawHist);
-  drawHist();
-
-  /* ---- Publication Tables: real Table 1 by treatment group ---- */
-  const T1 = { // computed from clinical_example
-    n: [73, 57, 55, 55, 240],
-    rows: [
-      ["Age (years), mean (SD)", ["46.6 (18.4)", "46.3 (18.2)", "46.4 (19.1)", "52.6 (18.3)", "47.9 (18.6)"]],
-      ["Female, n (%)", ["37 (50.7)", "22 (38.6)", "30 (54.5)", "34 (61.8)", "123 (51.3)"]],
-      ["Systolic BP (mmHg), mean (SD)", ["122.9 (8.9)", "120.6 (11.1)", "122.0 (9.9)", "123.5 (10.0)", "122.3 (9.9)"]],
-    ],
-  };
-  // No p-value column: CONSORT advises against significance tests of baseline differences between randomised groups.
-  $("#pub-table").innerHTML = `<thead><tr><th>Characteristic</th>${["A", "B", "C", "D"].map((g, i) => `<th class="num">Group ${g}<br><span class="muted">n = ${T1.n[i]}</span></th>`).join("")}<th class="num">Overall<br><span class="muted">N = 240</span></th></tr></thead>
-    <tbody>${T1.rows.map(([l, v]) => `<tr><td>${l}</td>${v.map((x) => `<td class="num">${x}</td>`).join("")}</tr>`).join("")}</tbody>`;
 
   /* ---- 2×2 statistics shared by Tabulation and the epidemiology calculator ---- */
   function twoByTwo(a, b, c, d) {
@@ -622,20 +366,6 @@
     const z = 1.959964;
     return { r1, r0, rr, rrL: rr * Math.exp(-z * seRR), rrU: rr * Math.exp(z * seRR), or, orL: or * Math.exp(-z * seOR), orU: or * Math.exp(z * seOR), rd, rdL: rd - z * seRD, rdU: rd + z * seRD, chi, p: pchisq1(chi) };
   }
-  let tabMode = "n";
-  function drawTab() {
-    const [a, b, c, d] = [52, 64, 19, 105];
-    const cell = (v, row) => tabMode === "n" ? v : `${((v / row) * 100).toFixed(1)}%`;
-    $("#tab-table").innerHTML = `<thead><tr><th></th><th class="num">Diseased</th><th class="num">Healthy</th><th class="num">Total</th></tr></thead><tbody>
-      <tr><td>Exposed</td><td class="num">${cell(a, a + b)}</td><td class="num">${cell(b, a + b)}</td><td class="num">${tabMode === "n" ? a + b : "100%"}</td></tr>
-      <tr><td>Unexposed</td><td class="num">${cell(c, c + d)}</td><td class="num">${cell(d, c + d)}</td><td class="num">${tabMode === "n" ? c + d : "100%"}</td></tr>
-      <tr class="tot"><td>Total</td><td class="num">${a + c}</td><td class="num">${b + d}</td><td class="num">240</td></tr></tbody>`;
-    const s = twoByTwo(a, b, c, d);
-    $("#tab-stats").innerHTML = `Pearson \\(\\chi^2(1) = ${s.chi.toFixed(2)}\\), \\(${texP(s.p)}\\) &nbsp; Odds ratio ${s.or.toFixed(2)} [95% CI ${s.orL.toFixed(2)}, ${s.orU.toFixed(2)}] &nbsp; Risk ratio ${s.rr.toFixed(2)} [95% CI ${s.rrL.toFixed(2)}, ${s.rrU.toFixed(2)}]`;
-  }
-  seg($("#tab-mode"), (v) => { tabMode = v; drawTab(); });
-  drawTab();
-
   /* ---- Scripts (hero + automation section) ---- */
   // Both scripts were run against clinical_example (Python in the app's script runner,
   // R with the bundled R) and give the same answer: B − A = 11.76, 95% CI 8.61 to 14.92,
@@ -664,45 +394,8 @@ sd_table(data.frame(
 ), title = <span class="s">"Welch t-test, B minus A"</span>)
 sd_save(<span class="s">"clinical_40plus"</span>, older)`,
   };
-  const RUNLOG = {
-    py: `<span class="ok">Finished</span> Welch's t-test added to Output: \\(B - A = 11.76\\) (95% CI 8.61 to 14.92), \\(t(71.6) = 7.43\\), \\(p < .001\\). Saved <code>clinical_40plus</code> (77 rows).`,
-    r: `<span class="ok">Finished</span> Table added to Output: difference 11.76, CI 8.61 to 14.92, \\(t = 7.43\\), \\(\\text{df} = 71.6\\), \\(p < 0.001\\). Saved <code>clinical_40plus</code> (77 rows).`,
-  };
-  $("#h-code").innerHTML = `<code>${CODE.py}</code>`;
   $("#code").innerHTML = `<code>${CODE.py}</code>`;
-  $("#h-runlog").innerHTML = RUNLOG.py;
-  seg($("#h-lang"), (v) => { $("#h-code").innerHTML = `<code>${CODE[v]}</code>`; $("#h-runlog").innerHTML = RUNLOG[v]; });
   seg($("#lang"), (v) => { $("#code").innerHTML = `<code>${CODE[v]}</code>`; });
-
-  /* ---- Pipelines (the "Descriptive report" preset) ---- */
-  const PL = [["Analysis", "Summary"], ["Analysis", "Normality (Sepal.Length)"], ["Script", "Table"]];
-  function drawPL(doneUpTo = -1, running = -1) {
-    $("#pl-steps").innerHTML = PL.map(([k, n], i) =>
-      `<li class="${i <= doneUpTo ? "done" : ""}${i === running ? " running" : ""}"><span class="kind">${k}</span><strong>${n}</strong><span class="st">${i <= doneUpTo ? "done" : i === running ? "running…" : "queued"}</span></li>`).join("");
-  }
-  let plTimer = null;
-  function runPL() {
-    clearTimeout(plTimer);
-    let i = 0;
-    const step = () => { drawPL(i - 1, i); if (i < PL.length) { i++; plTimer = setTimeout(step, reduceMotion ? 0 : 700); } else drawPL(PL.length - 1); };
-    step();
-  }
-  $("#pl-run").addEventListener("click", runPL);
-  drawPL();
-  onShow.pipelines = () => { drawPL(); setTimeout(runPL, 500); };
-
-  /* ---- Run history (rows as they appear in the app) ---- */
-  $("#hist").innerHTML = `<thead><tr><th>Time</th><th>Kind</th><th>Run</th><th>Dataset</th><th>Status</th><th></th></tr></thead><tbody>${[
-    ["9:25 PM", "Analysis", "Mann-Whitney U Test", "my_table", "done"],
-    ["9:25 PM", "Analysis", "Student's t-test (Independent)", "my_table", "done"],
-    ["9:25 PM", "Analysis", "Descriptives by Group", "my_table", "done"],
-    ["11:40 PM", "Script", "Script · 1.13 s", "iris", "done"],
-    ["11:39 PM", "Script", "Script · 1.15 s", "reference_interval_alt", "error"],
-  ].map(([t, k, r, d, s]) => `<tr><td class="muted">${t}</td><td><span class="kind">${k}</span></td><td>${r}</td><td>${d}</td><td class="${s === "error" ? "err" : "okc"}">${s}</td><td class="small muted">Replay · Code · Recipe</td></tr>`).join("")}</tbody>`;
-
-  /* ---- Scheduler countdown ---- */
-  let left = 3599;
-  setInterval(() => { left = left > 0 ? left - 1 : 3599; $("#sched-next").textContent = `${String(Math.floor(left / 60)).padStart(2, "0")}:${String(left % 60).padStart(2, "0")}`; }, 1000);
 
   /* ================= Power section ================= */
   const PW = {
@@ -739,12 +432,20 @@ sd_save(<span class="s">"clinical_40plus"</span>, older)`,
       const e2 = +$("#e2").value;
       $("#e2-out").textContent = e2.toFixed(2);
       e = [e, e2];
-      if (Math.abs(e[0] - e[1]) < 0.01) { $("#n-out").textContent = "—"; $("#n-total").textContent = "The two proportions must differ."; $("#power-curve").innerHTML = ""; return; }
+      if (Math.abs(e[0] - e[1]) < 0.01) { $("#n-out").textContent = "—"; $("#n-total").textContent = "The two proportions must differ."; $("#pw-assume").textContent = ""; $("#power-curve").innerHTML = ""; return; }
     }
     const n = cfg.n(e, pw, a);
     $("#n-out").textContent = n.toLocaleString();
     $("#n-unit").textContent = cfg.unit;
     $("#n-total").textContent = cfg.groups === 2 ? `${(2 * n).toLocaleString()} in total` : " ";
+    // The assumptions behind the number, next to it.
+    const f2 = (x) => x.toFixed(2), common = `two-sided α = ${f2(a)}, power = ${f2(pw)}`;
+    $("#pw-assume").textContent = "Assumes " + {
+      t2: `Cohen's d = ${f2(e)}, ${common}, equal group sizes and a common standard deviation.`,
+      t1: `Cohen's d of the differences = ${f2(e)}, ${common}.`,
+      p2: `proportions ${Array.isArray(e) ? e.map(f2).join(" and ") : ""}, ${common}, equal group sizes, no continuity correction.`,
+      r: `r = ${f2(e)}, ${common}, tested against r = 0 (Fisher's z).`,
+    }[pwKey];
     curve($("#power-curve"), { W: 640, H: 220, nMax: Math.max(40, Math.ceil(n * 2 / 10) * 10), n, target: pw, powFn: (k) => cfg.pow(k, e, a), color: "#f59e0b" });
   }
   $("#pw-test").addEventListener("change", (ev) => { pwKey = ev.target.value; buildEffect(); drawPower(); });
@@ -790,7 +491,11 @@ sd_save(<span class="s">"clinical_40plus"</span>, older)`,
       <div class="row"><span>Triggered when</span><strong>${c.check}</strong></div>
       <div class="callout"><strong>${c.title}</strong><p>${c.note}</p></div>
       <div class="row"><span>Suggested</span><strong>${c.rec}</strong></div>
-      <p style="margin:18px 0 0">${c.rerun ? '<span class="runbtn">Run recommended test</span>' : '<span class="muted small">Advice only: run the suggested model from Analyze.</span>'}</p>`;
+      <p style="margin:18px 0 0" id="guard-act">${c.rerun ? '<button type="button" class="runbtn" id="guard-run">Run recommended test</button>' : '<span class="muted small">Advice only: run the suggested model from Analyze.</span>'}</p>`;
+    const run = $("#guard-run");
+    if (run) run.addEventListener("click", () => {
+      $("#guard-act").innerHTML = `<span class="rerun-done">Rerun as ${c.rec}</span><span class="muted small">In the app this runs ${c.rec} on the same dataset and variables, and checks the new result in the same way.</span>`;
+    });
   });
 
   /* ================= Epidemiology calculator ================= */
@@ -810,16 +515,6 @@ sd_save(<span class="s">"clinical_40plus"</span>, older)`,
       <div><dt>Pearson \\(\\chi^2(1)\\), \\(p\\)</dt><dd>${s.chi.toFixed(2)}, ${fmtP(s.p)}</dd></div>`;
     return s;
   }
-  (function heroEpi() {
-    const s = twoByTwo(52, 64, 19, 105);
-    $("#h-epi").innerHTML = `
-      <div><dt>Risk, exposed (52 / 116)</dt><dd>${(s.r1 * 100).toFixed(1)}%</dd></div>
-      <div><dt>Risk, unexposed (19 / 124)</dt><dd>${(s.r0 * 100).toFixed(1)}%</dd></div>
-      <div><dt>Risk ratio [95% CI]</dt><dd>${s.rr.toFixed(2)} [${s.rrL.toFixed(2)}, ${s.rrU.toFixed(2)}]</dd></div>
-      <div><dt>Odds ratio [95% CI]</dt><dd>${s.or.toFixed(2)} [${s.orL.toFixed(2)}, ${s.orU.toFixed(2)}]</dd></div>
-      <div><dt>Risk difference [95% CI]</dt><dd>${(s.rd * 100).toFixed(1)}% [${(s.rdL * 100).toFixed(1)}, ${(s.rdU * 100).toFixed(1)}]</dd></div>`;
-  })();
-  $$(".epi input").forEach((i) => i.addEventListener("input", drawEpi));
   drawEpi();
 
   /* ================= Distribution lab ================= */
@@ -835,12 +530,15 @@ sd_save(<span class="s">"clinical_40plus"</span>, older)`,
     pois: { name: "Poisson", params: [["\\lambda", 0.5, 20, 0.1, 4]], cont: false,
       range: ([l]) => [0, Math.ceil(l + 5 * Math.sqrt(l) + 3)], f: (k, [l]) => dpois(k, l), mom: ([l]) => [l, l] },
   };
+  // Plain names for the sliders, since their visible labels are maths.
+  const PNAME = { "\\mu": "mean (mu)", "\\sigma": "standard deviation (sigma)", "\\nu": "degrees of freedom (nu)",
+    k: "degrees of freedom (k)", n: "number of trials (n)", p: "probability of success (p)", "\\lambda": "rate (lambda)" };
   let dlKey = "normal";
   $("#dl-pick").innerHTML = Object.entries(DL).map(([k, d], i) => `<button type="button" class="seg-btn${i === 0 ? " seg-on" : ""}" data-v="${k}">${d.name}</button>`).join("");
   seg($("#dl-pick"), (v) => { dlKey = v; buildDL(); });
   function buildDL() {
     $("#dl-params").innerHTML = DL[dlKey].params.map(([n, mn, mx, st, v], i) =>
-      `<label class="slider">\\(${n}\\) <output id="dlp${i}-out">${v}</output><input type="range" id="dlp${i}" min="${mn}" max="${mx}" step="${st}" value="${v}"></label>`).join("");
+      `<label class="slider">\\(${n}\\) <output id="dlp${i}-out">${v}</output><input type="range" id="dlp${i}" min="${mn}" max="${mx}" step="${st}" value="${v}" aria-label="${DL[dlKey].name}: ${PNAME[n] || n}"></label>`).join("");
     $$("#dl-params input").forEach((i) => i.addEventListener("input", drawDL));
     drawDL();
   }
@@ -884,25 +582,6 @@ sd_save(<span class="s">"clinical_40plus"</span>, older)`,
     show(b.dataset.go);
     $("#demo").scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "center" });
   });
-
-  /* ================= Rail tooltip (outside the scrolling rail, so it isn't clipped) ================= */
-  const tip = document.createElement("span");
-  tip.className = "rail-tip";
-  tip.setAttribute("aria-hidden", "true");
-  $(".win-body").appendChild(tip);
-  const showTip = (b) => {
-    const r = b.getBoundingClientRect(), base = $(".win-body").getBoundingClientRect();
-    tip.textContent = b.getAttribute("aria-label");
-    tip.style.top = `${r.top - base.top + r.height / 2}px`;
-    tip.classList.add("on");
-  };
-  $$("button", rail).forEach((b) => {
-    b.addEventListener("mouseenter", () => showTip(b));
-    b.addEventListener("focus", () => showTip(b));
-    b.addEventListener("mouseleave", () => tip.classList.remove("on"));
-    b.addEventListener("blur", () => tip.classList.remove("on"));
-  });
-  rail.addEventListener("scroll", () => tip.classList.remove("on"));
 
   /* ================= Pipeline presets (the app's 12) ================= */
   const PRESETS = [

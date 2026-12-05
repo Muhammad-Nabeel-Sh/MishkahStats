@@ -1,4 +1,4 @@
-# Statistics Desktop — trend / time-series / circular handlers.
+# Mishkah Stats — trend / time-series / circular handlers.
 #
 # Input conventions (registered via r_runner.make_r_test):
 #   * single-role columns arrive as params$data[[role]] (use .vec(params, role))

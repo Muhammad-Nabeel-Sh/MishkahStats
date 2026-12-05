@@ -1,4 +1,4 @@
-# Statistics Desktop
+# Mishkah Stats
 
 > **Public beta (0.9.0-beta.1).** Every analysis shows how well it is checked; please
 > report any result that differs from another package or a textbook — see
@@ -68,7 +68,7 @@ Navigation mirrors the app sidebar.
 - **Output** — scrollable log of results with typed blocks (tables, figures,
   callouts), validity cautions, step-by-step, PNG export, and a LaTeX zoom modal.
   The log is saved automatically and survives restarts; **Save/Open project**
-  writes a `.sdproj` file with the datasets it uses and the full log.
+  writes a `.mishkah` file with the datasets it uses and the full log.
 
 ### Calculators
 
@@ -91,7 +91,7 @@ Navigation mirrors the app sidebar.
 ### Reference
 
 - **Test Finder** — objective-driven decision wizard returning registry test ids.
-- **Test Catalog** — 291 detail pages with assumptions, formulae, decision rules
+- **Test Catalog** — 297 detail pages with assumptions, formulae, decision rules
   and interpretation.
 - **Glossary** — ~200 terms, KaTeX formulas, cross-references, search/favourites.
 - **Study Designs** — design recommendation, bias matrix/checklist, and a 28-function
@@ -141,7 +141,7 @@ See [docs/VALIDITY_GUARDRAILS.md](docs/VALIDITY_GUARDRAILS.md).
 | Registered analyses | 347 analyses and 28 data-preparation steps |
 | Validation tiers | 33 validated, 299 cross-checked, 15 experimental ([docs/VALIDATION_TIERS.md](docs/VALIDATION_TIERS.md)) |
 | R-standardized migrations | 95 (same ids/specs/contracts, Python fallback) |
-| Catalog detail pages | 291 |
+| Catalog detail pages | 297 |
 | Teaching graphs / chart types | 76 / 36 |
 | Power calculators | 34 |
 | Distributions | 26 |
@@ -212,7 +212,7 @@ cross-validation per tier, preparation/reshape, scripting, pipelines, CLI and th
 API. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#9-verification).
 
 **Accuracy:** [docs/VALIDATION.md](docs/VALIDATION.md) reports every certified
-value of the 58 NIST Statistical Reference Datasets and 25 published worked examples
+value of 61 NIST Statistical Reference Datasets (831 values) and 29 published worked examples (116 values)
 as computed by the app's own analyses (regenerate with
 `scripts/generate_validation_dossier.py`).
 
@@ -232,7 +232,7 @@ Reports of wrong results are welcome and are treated as the most serious kind of
 
 ## Licence & citation
 
-Statistics Desktop is free software under the
+Mishkah Stats is free software under the
 [GNU Affero General Public License v3.0 or later](LICENSE) (the same licence
 family as jamovi and JASP). Bundled components keep their own licences; see
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) (regenerate with

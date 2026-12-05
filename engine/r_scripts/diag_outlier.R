@@ -1,4 +1,4 @@
-# Statistics Desktop — outlier / influence / sphericity diagnostics migrated
+# Mishkah Stats — outlier / influence / sphericity diagnostics migrated
 # from Python to R.  Mirrors the original Python block layout in
 # ``engine/tests/diagnostics.py``; the numbers now come from R's canonical
 # implementations (outliers, robustbase, psych, stats).  Registered via

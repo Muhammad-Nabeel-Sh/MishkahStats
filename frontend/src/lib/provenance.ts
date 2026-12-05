@@ -15,6 +15,6 @@ export function provenanceLine(p: Provenance | undefined | null): string {
   }
   if (p.fallback_reason) parts.push(`fallback: ${p.fallback_reason}`);
   if (p.seed != null) parts.push(`seed ${p.seed}`);
-  parts.push(`Statistics Desktop ${p.app_version}${p.git_sha ? ` (${p.git_sha})` : ""}`);
+  parts.push(`Mishkah Stats ${p.app_version}${p.git_sha ? ` (${p.git_sha})` : ""}`);
   return parts.join(" · ");
 }

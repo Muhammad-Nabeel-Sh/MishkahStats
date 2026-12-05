@@ -1,4 +1,4 @@
-# Statistics Desktop — user scripting (R console).
+# Mishkah Stats — user scripting (R console).
 #
 # Registers a single ``run_script`` action that evaluates user R source in an
 # environment with a small SDK, collecting result blocks that the Python runner

@@ -3,12 +3,44 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Statistics Desktop — an offline statistics workbench for researchers</title>
+<title>Mishkah Stats: the open statistics workbench</title>
 <meta name="description" content="Import data, run 347 analyses and read every result with its derivation and validity checks. Power and sample size, study design, teaching tools and automation in one offline, open-source app.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Mishkah Stats">
+<meta property="og:title" content="Mishkah Stats: the open statistics workbench">
+<meta property="og:description" content="Import data, run 347 analyses and read every result with its derivation and validity checks. Power and sample size, study design, teaching tools and automation in one offline, open-source app.">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="Mishkah Stats: the open statistics workbench">
+<meta name="twitter:description" content="Import data, run 347 analyses and read every result with its derivation and validity checks. Power and sample size, study design, teaching tools and automation in one offline, open-source app.">
+<!-- Once the site has its address, add: <link rel="canonical">, og:url, og:image (og-image.png, 1200×630)
+     and twitter:card "summary_large_image". Those need absolute URLs. See README.md. -->
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "Mishkah Stats",
+  "alternateName": "Statistics Desktop",
+  "description": "Import data, run 347 analyses and read every result with its derivation and validity checks. Power and sample size, study design, teaching tools and automation in one offline, open-source app.",
+  "applicationCategory": "ScienceApplication",
+  "operatingSystem": "Windows (x64)",
+  "softwareVersion": "0.9.0-beta.1",
+  "license": "https://www.gnu.org/licenses/agpl-3.0.html",
+  "isAccessibleForFree": true,
+  "offers": {
+    "@type": "Offer",
+    "price": "0",
+    "priceCurrency": "USD"
+  },
+  "downloadUrl": "https://github.com/Muhammad-Nabeel-Sh/StatisticsDesktop/releases/tag/v0.9.0-beta.1",
+  "codeRepository": "https://github.com/Muhammad-Nabeel-Sh/StatisticsDesktop",
+  "author": {
+    "@type": "Person",
+    "name": "Muhammad Nabeel Shaesha",
+    "url": "https://github.com/Muhammad-Nabeel-Sh"
+  }
+}
+</script>
 <link rel="icon" href="logo.svg" type="image/svg+xml">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@400;500&family=Source+Sans+3:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="vendor/katex/katex.min.css">
 <link rel="stylesheet" href="styles.css">
 </head>
@@ -17,16 +49,22 @@
 <a class="skip" href="#main">Skip to content</a>
 
 <header class="site-head">
-  <a class="brand" href="#top" aria-label="Statistics Desktop home">
+  <a class="brand" href="#top" aria-label="Mishkah Stats home">
     <img src="logo.svg" alt="" width="36" height="36">
-    <span>Statistics Desktop</span>
+    <span>Mishkah Stats</span>
   </a>
-  <nav aria-label="Sections">
+  <button type="button" class="menu-btn" id="menu-btn" aria-expanded="false" aria-controls="site-nav">
+    <svg width="20" height="20" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+    <span>Menu</span>
+  </button>
+  <nav aria-label="Sections" id="site-nav">
     <a href="#categories">Analyses</a>
     <a href="#power">Power</a>
     <a href="#learn">Learn</a>
     <a href="#automation">Automation</a>
     <a href="#accuracy">Accuracy</a>
+    <a href="#name">The name</a>
+    <a href="#about">About</a>
     <a class="btn btn-ghost" href="https://github.com/Muhammad-Nabeel-Sh/StatisticsDesktop">GitHub</a>
   </nav>
 </header>
@@ -35,19 +73,69 @@
 
 <!-- ================= HERO ================= -->
 <section class="hero" id="top">
+  <div class="hero-top">
   <div class="hero-copy">
-    <p class="beta">Public beta 0.9.0 — Windows installer; macOS and Linux from source</p>
-    <h1>Statistics you can check, on your own computer.</h1>
-    <p class="lede">Import a dataset, pick from 347 analyses and get tables, charts and a plain-language
+    <p class="beta">Public beta 0.9.0</p>
+    <h1>Statistics that show their working.</h1>
+    <p class="lede">Mishkah Stats is an open statistics workbench. Import a dataset, pick from 347 analyses and get tables, charts and a plain-language
       interpretation — each with the step-by-step derivation and the assumption checks behind it.
       Nothing leaves your machine.</p>
     <div class="cta">
-      <a class="btn btn-primary" href="https://github.com/Muhammad-Nabeel-Sh/StatisticsDesktop/releases">Download the beta</a>
+      <a class="btn btn-primary" href="https://github.com/Muhammad-Nabeel-Sh/StatisticsDesktop/releases/tag/v0.9.0-beta.1">Download 0.9.0 beta</a>
       <a class="btn btn-ghost" href="#categories">See what it covers</a>
     </div>
+    <p class="dl-note">Windows x64 installer, about 720 MB: R and its packages ship inside.
+      <a href="https://github.com/Muhammad-Nabeel-Sh/StatisticsDesktop/releases/tag/v0.9.0-beta.1">Release notes and SHA-256 checksums</a></p>
+  </div>
+  <div class="hero-mark" aria-hidden="true">
+    <svg viewBox="0 0 320 400" fill="none">
+      <defs>
+        <linearGradient id="hm-wall" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#262a37"/><stop offset="1" stop-color="#14161e"/>
+        </linearGradient>
+        <radialGradient id="hm-glow" cx="160" cy="150" r="150" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stop-color="#ffc45c" stop-opacity="0.55"/>
+          <stop offset="0.45" stop-color="#ffa421" stop-opacity="0.14"/>
+          <stop offset="1" stop-color="#ffa421" stop-opacity="0"/>
+        </radialGradient>
+        <linearGradient id="hm-curve" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0" stop-color="#4da3ff"/><stop offset="0.5" stop-color="#8a7bff"/><stop offset="1" stop-color="#21c354"/>
+        </linearGradient>
+        <linearGradient id="hm-area" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="#7a7bff" stop-opacity="0.45"/><stop offset="1" stop-color="#4da3ff" stop-opacity="0"/>
+        </linearGradient>
+        <radialGradient id="hm-flame" cx="0.5" cy="0.62" r="0.6">
+          <stop offset="0" stop-color="#fff6dc"/><stop offset="0.55" stop-color="#ffc45c"/><stop offset="1" stop-color="#ff9a1f"/>
+        </radialGradient>
+        <filter id="hm-blur" x="-1" y="-1" width="3" height="3"><feGaussianBlur stdDeviation="9"/></filter>
+      </defs>
+      <!-- the niche -->
+      <path d="M20 352 V170 A140 140 0 0 1 300 170 V352 Z" fill="url(#hm-wall)" stroke="#ffc45c" stroke-opacity="0.22" stroke-width="1.5"/>
+      <path d="M34 352 V172 A126 126 0 0 1 286 172 V352" stroke="#ffffff" stroke-opacity="0.05" stroke-width="2"/>
+      <path d="M20 352 V170 A140 140 0 0 1 300 170 V352 Z" fill="url(#hm-glow)"/>
+      <!-- histogram -->
+      <g fill="#ffffff" fill-opacity="0.12">
+        <rect x="68" y="284" width="27" height="46" rx="10"/>
+        <rect x="114" y="257" width="27" height="73" rx="10"/>
+        <rect x="160" y="234" width="27" height="96" rx="10"/>
+        <rect x="206" y="270" width="27" height="60" rx="10"/>
+      </g>
+      <!-- the curve -->
+      <path d="M50 330 C 96 330, 105 150, 160 150 C 215 150, 224 330, 270 330 Z" fill="url(#hm-area)"/>
+      <path d="M50 330 C 96 330, 105 150, 160 150 C 215 150, 224 330, 270 330" stroke="url(#hm-curve)" stroke-width="9" stroke-linecap="round"/>
+      <!-- the lamp at the peak -->
+      <circle cx="160" cy="130" r="20" fill="#ffb347" opacity="0.6" filter="url(#hm-blur)"/>
+      <path d="M160 108 C 168 120, 171 128, 171 134 A 11 11 0 0 1 149 134 C 149 128, 152 120, 160 108 Z" fill="url(#hm-flame)"/>
+      <circle cx="160" cy="150" r="8" fill="url(#hm-curve)"/>
+      <circle cx="160" cy="150" r="3" fill="#ffffff"/>
+      <!-- the sill -->
+      <rect x="6" y="352" width="308" height="14" rx="4" fill="#2b2f3d" stroke="#ffffff" stroke-opacity="0.08"/>
+    </svg>
+  </div>
   </div>
 
-  <div class="window" id="demo" aria-label="Interactive preview of Statistics Desktop, with all 22 modules">
+  <a class="skip-preview" href="#categories">Skip the app preview</a>
+  <div class="window" id="demo" aria-label="Interactive preview of Mishkah Stats, with all 22 workspaces">
     <div class="win-bar">
       <span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>
       <span class="win-title" id="win-title">Data</span>
@@ -55,269 +143,7 @@
       <button class="tour-toggle" id="tour-toggle" type="button" aria-pressed="true">Pause tour</button>
     </div>
     <div class="win-body">
-      <nav class="rail" id="rail" aria-label="App modules"></nav>
-      <div class="stage" id="stage">
-
-        <!-- Workflow ------------------------------------------------>
-        <section class="pane" data-pane="data" aria-label="Data">
-          <div class="glass ds-head">
-            <div class="ds-name"><strong>Clinical Example (synthetic)</strong><span>240 rows, 21 variables</span></div>
-            <div class="seg"><span class="seg-on">Data View</span><span>Spreadsheet</span><span>Variable View</span></div>
-          </div>
-          <div class="toolbar">
-            <span class="search-like">Search all columns…</span>
-            <span class="pill-red">Read-only</span>
-            <span class="tb-btn">Check data</span>
-            <span class="tb-btn tb-blue">Edit in Spreadsheet</span>
-          </div>
-          <div class="grid-wrap">
-            <table class="grid" id="data-grid">
-              <thead><tr><th>Treatment Group</th><th>Sex</th><th>Study Site</th><th class="num">Age (years)</th><th class="num">Outcome Score</th><th>Treatment Response</th><th>Disease Status</th><th class="num">Biomarker Level</th></tr></thead>
-              <tbody></tbody>
-            </table>
-          </div>
-        </section>
-
-        <section class="pane" data-pane="tables" aria-label="Data Tables">
-          <h3 class="pane-h">Data Tables</h3>
-          <p class="out-meta">Pick the table that matches your experiment; its type chooses the analyses and reruns them as you type.</p>
-          <div class="seg wrap" aria-hidden="true"><span class="seg-on">Column</span><span>XY</span><span>Grouped</span><span>Contingency</span><span>Survival</span><span>Parts of whole</span><span>Multiple variables</span><span>Nested</span></div>
-          <div class="dt">
-            <table class="grid dt-grid" id="dt-grid">
-              <thead><tr><th>Row</th><th>Control</th><th>Treated</th></tr></thead>
-              <tbody></tbody>
-            </table>
-            <div class="glass dt-res" aria-live="polite">
-              <p class="small muted">Recompute as I type — edit any cell. The app runs descriptives, Student's t-test and Mann-Whitney U on a two-column table.</p>
-              <div id="dt-out"></div>
-            </div>
-          </div>
-        </section>
-
-        <section class="pane" data-pane="analyze" aria-label="Analyze">
-          <div class="toolbar"><h3 class="pane-h grow">Statistical Workflow</h3><span class="muted">376 tests</span></div>
-          <div class="toolbar"><span class="search-like">Search tests — e.g. Chi-square, ANOVA, Shapiro-Wilk…</span></div>
-          <ol class="wf" id="wf-mini"></ol>
-        </section>
-
-        <section class="pane" data-pane="output" aria-label="Output">
-          <div class="out-head">
-            <h3 class="pane-h">Welch's t-test (Unequal Variances)</h3>
-            <span class="tier tier-x">Cross-checked</span>
-          </div>
-          <p class="out-meta">Outcome Score, Treatment Group B against A, clinical_example</p>
-          <div class="glass res-table">
-            <table>
-              <caption>Group Statistics</caption>
-              <thead><tr><th>Group</th><th class="num">n</th><th class="num">Mean</th><th class="num">SD</th></tr></thead>
-              <tbody>
-                <tr><td>B</td><td class="num">57</td><td class="num">42.179</td><td class="num">7.286</td></tr>
-                <tr><td>A</td><td class="num">73</td><td class="num">30.059</td><td class="num">6.845</td></tr>
-              </tbody>
-            </table>
-            <table>
-              <caption>Welch's t-Test</caption>
-              <thead><tr><th>Metric</th><th class="num">Value</th></tr></thead>
-              <tbody>
-                <tr><td>Mean difference</td><td class="num">12.1202</td></tr>
-                <tr><td>95% CI of difference</td><td class="num">[9.6360, 14.6044]</td></tr>
-                <tr><td>t-statistic</td><td class="num">9.6627</td></tr>
-                <tr><td>Welch df</td><td class="num">116.68</td></tr>
-                <tr><td>p-value</td><td class="num">&lt; .001</td></tr>
-                <tr><td>Cohen's \(d\) [CI]</td><td class="num">1.721 [1.313, 2.124]</td></tr>
-              </tbody>
-            </table>
-          </div>
-          <div class="callout ok-callout"><p>Means differ significantly (\(p < 0.05\)). B is on average 12.120 higher than A — \(d = 1.72\) (large).</p></div>
-          <details class="steps" open>
-            <summary>Step-by-step</summary>
-            <ol>
-              <li>Standard error, unequal variances <span class="eq">\(\mathrm{SE} = \sqrt{s_1^2/n_1 + s_2^2/n_2}\)</span></li>
-              <li>t-statistic <span class="eq">\(t = (\bar{x}_1 - \bar{x}_2)\,/\,\mathrm{SE} = 9.6627\)</span></li>
-              <li>Welch–Satterthwaite df <span class="eq">\(\nu = 116.68\)</span></li>
-              <li>Effect size <span class="eq">\(d = 1.7212\)</span></li>
-            </ol>
-          </details>
-        </section>
-
-        <!-- Calculators --------------------------------------------->
-        <section class="pane" data-pane="power" aria-label="Power and Sample Size">
-          <div class="out-head"><h3 class="pane-h">Independent two-sample t-test</h3></div>
-          <p class="out-meta">A priori: find the sample size. Drag a slider.</p>
-          <div class="power">
-            <div class="glass controls">
-              <label>Cohen's \(d\) <output id="h-d-out">0.50</output><input type="range" id="h-d" min="0.2" max="1.2" step="0.01" value="0.5"></label>
-              <label>Power \((1 - \beta)\) <output id="h-pw-out">0.80</output><input type="range" id="h-pw" min="0.6" max="0.99" step="0.01" value="0.8"></label>
-            </div>
-            <div class="glass result-n"><span class="n-big" id="h-n">64</span><span>per group</span></div>
-          </div>
-          <svg class="curve" id="h-curve" viewBox="0 0 760 190" role="img" aria-label="Power against sample size per group"></svg>
-        </section>
-
-        <section class="pane" data-pane="dist" aria-label="Distributions">
-          <div class="out-head"><h3 class="pane-h">Student's t against the normal</h3></div>
-          <label class="inline-range">Degrees of freedom <output id="df-out">3</output>
-            <input type="range" id="df-in" min="1" max="40" step="1" value="3"></label>
-          <svg class="curve" id="dist-plot" viewBox="0 0 760 250" role="img" aria-label="t distribution overlaid on the standard normal"></svg>
-          <p class="legend"><span class="sw sw-t"></span>t distribution <span class="sw sw-n"></span>Standard normal <span class="muted" id="tail-note"></span></p>
-        </section>
-
-        <section class="pane" data-pane="meta" aria-label="Meta-Analysis">
-          <div class="out-head"><h3 class="pane-h">BCG vaccine and tuberculosis, 13 trials</h3></div>
-          <p class="out-meta">Risk ratio, random effects (DerSimonian–Laird). The app runs this in R with <code>metafor</code>.</p>
-          <svg class="forest" id="forest" viewBox="0 0 640 400" role="img" aria-label="Forest plot of 13 BCG vaccine trials"></svg>
-          <p class="out-meta" id="het"></p>
-        </section>
-
-        <!-- Design --------------------------------------------------->
-        <section class="pane" data-pane="trial" aria-label="Trial Design">
-          <div class="out-head"><h3 class="pane-h">Group-sequential design</h3></div>
-          <p class="out-meta">Efficacy boundaries on the z-scale for K equally spaced analyses, two-sided \(\alpha = 0.05\), no futility boundary.</p>
-          <div class="toolbar">
-            <div class="seg" role="group" aria-label="Boundary family" id="gs-family">
-              <button type="button" class="seg-btn seg-on" data-v="obf">O'Brien–Fleming</button>
-              <button type="button" class="seg-btn" data-v="pocock">Pocock</button>
-            </div>
-            <label class="inline-range tight">Analyses (K) <output id="gs-k-out">4</output><input type="range" id="gs-k" min="2" max="5" step="1" value="4"></label>
-          </div>
-          <svg class="curve" id="gs-plot" viewBox="0 0 760 260" role="img" aria-label="Group-sequential stopping boundaries"></svg>
-          <p class="small muted">Classic boundary constants (Jennison &amp; Turnbull). The app computes alpha-spending designs with R's <code>gsDesign</code>.</p>
-        </section>
-
-        <section class="pane" data-pane="doe" aria-label="Design of Experiments">
-          <div class="toolbar"><h3 class="pane-h grow">Full factorial \(2^3\)</h3><button type="button" class="tb-btn tb-blue" id="doe-shuffle">Randomise run order</button></div>
-          <p class="out-meta">Factors: Temperature, Pressure, Catalyst. 2 levels (\(-1\) / \(+1\)).</p>
-          <table class="grid" id="doe-grid">
-            <thead><tr><th>Run order</th><th>Std order</th><th class="num">Temperature</th><th class="num">Pressure</th><th class="num">Catalyst</th></tr></thead>
-            <tbody></tbody>
-          </table>
-          <p class="small muted">Also fractional, Plackett–Burman, Box–Behnken, central composite, optimal, Taguchi, definitive screening, mixture and space-filling designs.</p>
-        </section>
-
-        <!-- Reference ------------------------------------------------>
-        <section class="pane" data-pane="finder" aria-label="Test finder">
-          <h3 class="pane-h">Statistical Test Finder</h3>
-          <p class="out-meta">Select your study characteristics to identify the appropriate statistical test.</p>
-          <div class="chips small-chips" id="h-finder-chips" role="radiogroup" aria-label="Scenario"></div>
-          <div class="glass finder-out" id="h-finder-out" aria-live="polite"></div>
-        </section>
-
-        <section class="pane" data-pane="catalog" aria-label="Test Catalog">
-          <div class="out-head"><h3 class="pane-h">Mann-Whitney U Test</h3><span class="tier tier-v">Validated</span></div>
-          <p class="cat-p">Tests whether values in one of two independent groups tend to be larger than in the other. It reads as a difference in medians only when the two distributions have the same shape.</p>
-          <div class="cat-grid">
-            <div class="glass pad">
-              <h4>Formula</h4>
-              <div class="formula">\[U = \sum R_i - \frac{n_1(n_1+1)}{2}, \qquad z = \frac{U - \mu_U}{\sigma_U}\]</div>
-              <h4>Decision rule</h4>
-              <p class="small">Reject \(H_0\) (the two distributions are identical) if \(p < \alpha\).</p>
-            </div>
-            <div class="glass pad">
-              <h4>Assumptions</h4>
-              <ul class="small tight-list"><li>Ordinal or continuous outcome</li><li>Independent observations</li><li>Two unrelated groups</li><li>Similar shapes, only to interpret it as a shift in medians</li><li>No normality required</li></ul>
-            </div>
-          </div>
-          <p class="small muted">One of 291 catalog pages, each with explanation, example, formula, decision rules and interpretation.</p>
-        </section>
-
-        <section class="pane" data-pane="glossary" aria-label="Glossary">
-          <div class="toolbar"><h3 class="pane-h grow">Statistical Glossary</h3><span class="muted">191 terms, 18 sections</span></div>
-          <div class="toolbar"><span class="search-like">Press / to search</span></div>
-          <p class="az" aria-hidden="true">A B C D E F G H I J K L M N O P Q R S T U V W X Y Z</p>
-          <div class="terms" id="terms"></div>
-        </section>
-
-        <section class="pane" data-pane="study" aria-label="Study designs">
-          <h3 class="pane-h">Study Designs</h3>
-          <div class="seg wrap"><span>Design reference</span><span>Design Wizard</span><span>Bias Matrix</span><span>Bias Checklist</span><span class="seg-on">Epi Calculator</span></div>
-          <p class="out-meta">Exposure Status × Disease Status, clinical_example</p>
-          <dl class="epi-out" id="h-epi"></dl>
-        </section>
-
-        <section class="pane" data-pane="modules" aria-label="Modules">
-          <div class="toolbar"><h3 class="pane-h grow">Analysis Modules</h3><span class="tb-btn tb-blue">Install a module (.zip)</span></div>
-          <p class="out-meta">A module is a folder with a <code>module.json</code> manifest and a Python file, zipped. Its analyses appear on the Analyze page under Modules.</p>
-          <table class="grid">
-            <thead><tr><th>Module</th><th>Version</th><th>Author</th><th>Licence</th><th>Source</th></tr></thead>
-            <tbody><tr><td><strong>Weighted Kappa (example module)</strong><br><span class="muted small">Agreement between two raters on an ordinal scale, with linear or quadratic weights.</span></td><td>1.0.0</td><td>Statistics Desktop</td><td>AGPL-3.0-or-later</td><td>bundled</td></tr></tbody>
-          </table>
-        </section>
-
-        <!-- Reporting ------------------------------------------------>
-        <section class="pane" data-pane="graph" aria-label="Graph Builder">
-          <div class="toolbar"><h3 class="pane-h grow">Graph Builder</h3>
-            <div class="seg" role="group" aria-label="Chart type" id="gb-type">
-              <button type="button" class="seg-btn seg-on" data-v="box">Box plot</button>
-              <button type="button" class="seg-btn" data-v="strip">Strip plot</button>
-              <button type="button" class="seg-btn" data-v="mean">Mean \(\pm\) 95% CI</button>
-            </div>
-          </div>
-          <p class="out-meta">Outcome Score by Treatment Group A and B, clinical_example. Export PNG, SVG, JPEG, HTML or CSV.</p>
-          <svg class="curve" id="gb-plot" viewBox="0 0 760 290" role="img" aria-label="Outcome score by treatment group"></svg>
-        </section>
-
-        <section class="pane" data-pane="explorer" aria-label="Graph Explorer">
-          <h3 class="pane-h">Graph Explorer</h3>
-          <div class="chips small-chips static" id="gx-cats" aria-hidden="true"></div>
-          <p class="out-meta">Outcome Score, group A (\(n = 73\)), with the fitted normal curve.</p>
-          <label class="inline-range">Histogram bins <output id="gx-bins-out">12</output><input type="range" id="gx-bins" min="4" max="30" step="1" value="12"></label>
-          <svg class="curve" id="gx-plot" viewBox="0 0 760 220" role="img" aria-label="Histogram of outcome score in group A"></svg>
-        </section>
-
-        <section class="pane" data-pane="pubtables" aria-label="Publication Tables">
-          <div class="toolbar"><h3 class="pane-h grow">Table 1 — Baseline characteristics by treatment group</h3></div>
-          <table class="pub" id="pub-table"></table>
-          <p class="small muted">clinical_example. Number styles: APA 7, AMA (JAMA), NEJM. Export to Word, PowerPoint, HTML, LaTeX, Markdown or CSV.</p>
-        </section>
-
-        <section class="pane" data-pane="tabulation" aria-label="Tabulation">
-          <div class="toolbar"><h3 class="pane-h grow">Exposure Status × Disease Status</h3>
-            <div class="seg" role="group" aria-label="Show" id="tab-mode">
-              <button type="button" class="seg-btn seg-on" data-v="n">Counts</button>
-              <button type="button" class="seg-btn" data-v="row">Row %</button>
-            </div>
-          </div>
-          <table class="pub" id="tab-table"></table>
-          <div class="glass pad small" id="tab-stats"></div>
-        </section>
-
-        <!-- Automation ----------------------------------------------->
-        <section class="pane" data-pane="script" aria-label="Script editor">
-          <div class="toolbar"><h3 class="pane-h grow">Script</h3>
-            <div class="seg" role="group" aria-label="Language" id="h-lang">
-              <button type="button" class="seg-btn seg-on" data-v="py">Python</button>
-              <button type="button" class="seg-btn" data-v="r">R</button>
-            </div>
-          </div>
-          <pre class="code" id="h-code"></pre>
-          <div class="run-log" id="h-runlog"></div>
-        </section>
-
-        <section class="pane" data-pane="pipelines" aria-label="Pipelines">
-          <div class="toolbar"><h3 class="pane-h grow">Descriptive report</h3><span class="tb-btn">Presets… (12)</span><button type="button" class="tb-btn tb-blue" id="pl-run">Run ▶</button></div>
-          <p class="out-meta">Summarise every variable, test normality, and show a table. Preset dataset: iris. One of 12 presets; prep steps run on a copy, so the source is never modified.</p>
-          <ol class="pl" id="pl-steps"></ol>
-        </section>
-
-        <section class="pane" data-pane="history" aria-label="Run history">
-          <h3 class="pane-h">Run history</h3>
-          <p class="out-meta">Every analysis and script run is recorded so it can be replayed, exported as runnable code or a recipe, or re-run as a batch.</p>
-          <table class="grid" id="hist"></table>
-        </section>
-
-        <section class="pane" data-pane="scheduler" aria-label="Scheduler">
-          <h3 class="pane-h">Scheduler</h3>
-          <p class="out-meta">Run a saved pipeline or an inline recipe on an interval while the app is open. Each run is logged in the run history.</p>
-          <div class="glass pad sched">
-            <div><span class="muted">Name</span><strong>Hourly survival update</strong></div>
-            <div><span class="muted">Kind</span><strong>Pipeline: Survival report</strong></div>
-            <div><span class="muted">Interval</span><strong>Every 60 minutes</strong></div>
-            <div><span class="muted">Enabled</span><strong class="on-dot">Yes</strong></div>
-            <div><span class="muted">Next run in</span><strong id="sched-next">59:59</strong></div>
-          </div>
-        </section>
-
-      </div>
+      <div class="app-frame" id="app-frame" role="group" aria-label="Mishkah Stats, Data page"></div>
     </div>
   </div>
 </section>
@@ -329,8 +155,10 @@
     <p>The Analyze page groups 375 entries — 347 analyses and 28 data-preparation steps — into 21 categories,
       ordered the way an analysis usually goes: prepare and describe the data, check assumptions, compare groups,
       then model, predict and report. Each category has its own colour on the Analyze page and in the Test Catalog.</p>
+    <p class="small muted">The counts are for what ships with the app. Add-on analyses you install as modules
+      appear in a Modules category of their own and are not counted here.</p>
   </div>
-  <div class="spectrum" id="spectrum" role="list"></div>
+  <div class="spectrum" id="spectrum" role="group" aria-label="Test categories"></div>
   <div class="spectrum-detail glass" id="spectrum-detail" aria-live="polite"></div>
 </section>
 
@@ -338,9 +166,11 @@
 <section class="split" id="guardrails">
   <div>
     <h2>It tells you when the test you picked is the wrong one</h2>
-    <p>Every result carries a validity panel worked out from your actual data and fit. When an assumption looks
-      doubtful it says what it found, why it matters and what to use instead — and, where it can, reruns the
-      alternative in one click.</p>
+    <p>Every analysis checks the data it used for very small samples, heavy missingness and constant variables.
+      The most common ones (t-tests, ANOVA, chi-square, correlation, linear, logistic and Poisson regression,
+      proportion tests and the Cox model) also check their own assumptions on your actual data and fit. When an
+      assumption looks doubtful the result says what it found, why it matters and what to use instead — and,
+      where it can, reruns the alternative in one click.</p>
     <p class="hint">Pick a situation to see the caution the app raises. The wording is the app's own.</p>
     <div class="chips" role="radiogroup" aria-label="Data problem" id="chips"></div>
   </div>
@@ -357,7 +187,7 @@
 
   <div class="pw-lab glass">
     <div class="pw-controls">
-      <label class="field">Test
+      <label class="field">Test (4 of the 34 in the app)
         <select id="pw-test">
           <option value="t2">Independent two-sample t-test</option>
           <option value="t1">Paired-samples t-test</option>
@@ -370,8 +200,9 @@
       <label class="slider">Significance (\(\alpha\), two-sided) <output id="a-out">0.05</output><input type="range" id="a-in" min="0.01" max="0.1" step="0.01" value="0.05"></label>
     </div>
     <div class="pw-result">
-      <p class="pw-answer"><span class="n-big" id="n-out">64</span> <span id="n-unit">participants per group</span></p>
+      <p class="pw-answer" aria-live="polite" aria-atomic="true"><span class="n-big" id="n-out">64</span> <span id="n-unit">participants per group</span></p>
       <p class="muted" id="n-total">128 in total</p>
+      <p class="small muted" id="pw-assume"></p>
       <svg class="curve" id="power-curve" viewBox="0 0 640 220" role="img" aria-label="Power curve against sample size"></svg>
     </div>
   </div>
@@ -404,7 +235,7 @@
   <div class="learn-row flip">
     <div class="learn-copy">
       <h3 class="sub">Test Catalog</h3>
-      <p>291 pages, one per test: what it is for, a worked example, the formula, the decision rule, its assumptions
+      <p>297 reference pages, one for each of 297 of the 347 analyses: what the test is for, a worked example, the formula, the decision rule, its assumptions
         and how to read the result — plus how well the app's implementation is checked.</p>
     </div>
     <article class="glass catalog-card">
@@ -424,7 +255,7 @@
       <h3 class="sub">Study design finder and epidemiology calculator</h3>
       <p>A design wizard recommends a study design for your question, a bias matrix and checklist show what each design
         is exposed to, and a 28-function epidemiology calculator works out risks, odds and their intervals.</p>
-      <p class="small muted">The table starts with the Exposure × Disease counts from the bundled (synthetic) clinical dataset. Change any cell. Intervals are Wald-type on the log scale for ratios; \(\chi^2\) is Pearson\'s without continuity correction.</p>
+      <p class="small muted">The table starts with the Exposure × Disease counts from the bundled (synthetic) clinical dataset. Change any cell. Intervals are Wald-type on the log scale for ratios; \(\chi^2\) is Pearson's without continuity correction. This is the 2×2 part of the calculator only.</p>
     </div>
     <div class="glass epi">
       <table class="epi-table">
@@ -447,6 +278,7 @@
     </div>
     <div class="glass dist-lab">
       <div class="dist-controls">
+        <p class="small muted" style="margin:0 0 8px">5 of the 26 distributions in the app</p>
         <div class="seg" role="group" aria-label="Distribution" id="dl-pick"></div>
         <div id="dl-params"></div>
       </div>
@@ -499,7 +331,8 @@
     <div>
       <h3 class="sub">Batch and command line</h3>
       <p>From a source checkout, run scripts, recipes or batches headless, with an HTML or JSON report and an exit code for CI.</p>
-      <pre class="code mini">python main.py --run-script analysis.py --dataset clinical_example --out report.html</pre>
+      <pre class="code mini">cd engine
+python main.py --run-script analysis.py --dataset clinical_example --out report.html</pre>
     </div>
   </div>
 </section>
@@ -509,14 +342,18 @@
   <h2>Checked against certified answers, not just other software</h2>
   <div class="acc-grid">
     <div class="acc-lead">
-      <p>The validation dossier runs the same analyses you run in the app on all 58 NIST Statistical Reference
-        Datasets, whose results are certified to 15 significant digits, and on 25 published worked examples.
-        For 0.9.0-beta.1 it reports 913 checks with no failures.</p>
+      <p>The validation dossier runs the same analyses you run in the app on 61 NIST Statistical Reference
+        Datasets (831 certified values, computed to 15 significant digits) and on 29 published worked examples
+        (116 published values). For 0.9.0-beta.1 it reports 913 checks passed and no failures. Where a nonlinear
+        fit started far from the solution does not converge, the app says so; those 34 cases are listed in the
+        dossier, not counted as passes.</p>
+      <p><a href="https://github.com/Muhammad-Nabeel-Sh/StatisticsDesktop/blob/main/docs/VALIDATION.md">Read the validation dossier</a>
+        <span class="muted">(generated 4 December 2026 for 0.9.0-beta.1)</span></p>
       <p>Every analysis is labelled with how well it is checked — in its dialog, on each result and in the Test Catalog.
         A tier describes the analysis, not your data: a validated analysis can still be the wrong one for your question.</p>
     </div>
     <dl class="facts">
-      <div><dt>58</dt><dd>NIST reference datasets</dd></div>
+      <div><dt>61</dt><dd>NIST reference datasets</dd></div>
       <div><dt>913</dt><dd>checks passed, 0 failed</dd></div>
       <div><dt>122</dt><dd>pinned R packages, bundled</dd></div>
     </dl>
@@ -535,28 +372,82 @@
   </div>
 </section>
 
-<!-- ================= ALL MODULES ================= -->
+<!-- ================= ALL WORKSPACES ================= -->
 <section class="toolkit" id="toolkit">
-  <h2>All 22 modules, one window</h2>
+  <h2>All 22 workspaces, one window</h2>
   <div class="tk" id="tk"></div>
+</section>
+
+<!-- ================= NAME ================= -->
+<section class="name-story" id="name">
+  <div class="niche" aria-hidden="true">
+    <span class="niche-lamp"></span>
+    <span class="niche-word" lang="ar" dir="rtl">مشكاة</span>
+  </div>
+  <div class="name-text">
+    <h2>Why it is called Mishkah</h2>
+    <p class="name-say"><span lang="ar" dir="rtl">مشكاة</span>, <i>mishkāh</i>, said MISH-kah</p>
+    <p>A mishkah is the small niche built into a wall to hold a lamp. Before electric light, houses and
+      mosques had them: a recess that shelters the flame from draughts and throws its light back into
+      the room, so one small lamp lights more than it could on its own.</p>
+    <p>The word is best known from the Verse of Light in the Qur'an (Surah an-Nur, 24:35), which compares
+      God's light to a lamp set in a niche, the lamp inside a glass that shines like a brilliant star.
+      It also gives its name to <i>Mishkat al-Masabih</i>, &ldquo;the niche of lamps&rdquo;, a classic
+      collection of hadith.</p>
+    <p>That is the job this app tries to do. The light is in your data: the app does not make it, it
+      holds it steady and points it where you need to see. Every result comes with the derivation and
+      the assumption checks behind it, so you can see how it was reached, and everything runs on your
+      own computer, out of the wind.</p>
+    <p class="name-tag">Mishkah Stats: the open statistics workbench.</p>
+  </div>
+</section>
+
+<!-- ================= AUTHOR ================= -->
+<section class="author" id="about">
+  <h2>Who makes it</h2>
+  <div class="author-grid">
+    <div class="glass author-card">
+      <span class="author-avatar" aria-hidden="true">MN</span>
+      <div>
+        <p class="author-name">Muhammad Nabeel Shaesha</p>
+        <p class="muted">Author and maintainer</p>
+        <a href="https://github.com/Muhammad-Nabeel-Sh">github.com/Muhammad-Nabeel-Sh</a>
+      </div>
+    </div>
+    <div class="author-text">
+      <p>Mishkah Stats is designed, written and maintained by Muhammad Nabeel Shaesha. To cite it,
+        use <a href="https://github.com/Muhammad-Nabeel-Sh/StatisticsDesktop/blob/main/CITATION.cff">CITATION.cff</a>
+        in the repository.</p>
+      <p>It was built with the help of AI coding assistants: <strong>Claude</strong> (Anthropic) and
+        <strong>OpenCode</strong>. They were used to write and review code. The results do not rest on them: each
+        analysis's page shows how it was checked (against published reference values or an independent
+        calculation), and the ones not yet checked are labelled Experimental.
+        <a href="#accuracy">How results are checked</a>.</p>
+      <p>The app does the arithmetic and points out problems it can detect; it is not a substitute for statistical
+        judgement. Choosing the right analysis for a question, and reading the result in context, stay with you.</p>
+    </div>
+  </div>
 </section>
 
 <!-- ================= CLOSE ================= -->
 <section class="closing">
   <img src="logo.svg" alt="" width="72" height="72">
   <h2>Free, open source and fully offline</h2>
-  <p>Statistics Desktop is released under the GNU AGPL v3. Your data stays in a local DuckDB file;
+  <p>Mishkah Stats is released under the GNU AGPL v3. Your data stays in a local DuckDB file;
     R ships inside the app, so there is nothing else to install.</p>
   <div class="cta center">
-    <a class="btn btn-primary" href="https://github.com/Muhammad-Nabeel-Sh/StatisticsDesktop/releases">Download the beta</a>
-    <a class="btn btn-ghost" href="https://github.com/Muhammad-Nabeel-Sh/StatisticsDesktop/blob/main/CONTRIBUTING.md">Report a result that looks wrong</a>
+    <a class="btn btn-primary" href="https://github.com/Muhammad-Nabeel-Sh/StatisticsDesktop/releases/tag/v0.9.0-beta.1">Download 0.9.0 beta</a>
+    <a class="btn btn-ghost" href="https://github.com/Muhammad-Nabeel-Sh/StatisticsDesktop/issues/new/choose">Report an issue</a>
   </div>
+  <p class="dl-note center">Windows x64 installer, about 720 MB: R and its packages ship inside.
+      <a href="https://github.com/Muhammad-Nabeel-Sh/StatisticsDesktop/releases/tag/v0.9.0-beta.1">Release notes and SHA-256 checksums</a></p>
 </section>
 
 </main>
 
 <footer class="site-foot">
-  <span>Statistics Desktop 0.9.0-beta.1</span>
+  <span>Mishkah Stats 0.9.0-beta.1: the open statistics workbench</span>
+  <span>By Muhammad Nabeel Shaesha, with Claude and OpenCode</span>
   <span>Built with Tauri, Svelte, Python, DuckDB and R</span>
   <a href="https://github.com/Muhammad-Nabeel-Sh/StatisticsDesktop">Source on GitHub</a>
 </footer>

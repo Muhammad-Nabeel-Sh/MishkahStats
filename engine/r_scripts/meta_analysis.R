@@ -1,4 +1,4 @@
-# Statistics Desktop — meta-analysis action handlers.
+# Mishkah Stats — meta-analysis action handlers.
 #
 # All heavy lifting uses metafor; `meta`, `netmeta`, `mada` etc. are added by
 # later phases. Functions here return plain R lists that jsonlite serializes.

@@ -44,7 +44,7 @@ def _seed_random(seed) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Statistics Desktop script runner")
+    parser = argparse.ArgumentParser(description="Mishkah Stats script runner")
     parser.add_argument("--spec", required=True)
     args = parser.parse_args()
 

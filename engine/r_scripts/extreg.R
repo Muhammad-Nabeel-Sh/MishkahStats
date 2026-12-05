@@ -1,4 +1,4 @@
-# Statistics Desktop — extended regression tests migrated from Python to R.
+# Mishkah Stats — extended regression tests migrated from Python to R.
 # Mirrors the original Python block output (engine/tests/extended_reg.py); the
 # numbers now come from R's canonical implementations:
 #   glmnet (penalised), MASS::rlm (robust), quantreg::rq (quantile),

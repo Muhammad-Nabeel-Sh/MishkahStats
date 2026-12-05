@@ -1,4 +1,4 @@
-# Statistics Desktop — regression / calibration tests migrated from Python to R.
+# Mishkah Stats — regression / calibration tests migrated from Python to R.
 # Mirrors the original Python block output; numbers come from stats::lm,
 # stats::glm and stats::cancor.  Registered via r_migration (Python fallback
 # preserved).

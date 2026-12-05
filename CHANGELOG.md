@@ -6,6 +6,19 @@ All notable changes are listed here. The format follows
 every option of every analysis ([docs/RELEASE_DEFAULTS.md](docs/RELEASE_DEFAULTS.md));
 a change to a locked default is always listed under **Changed defaults**.
 
+## [Unreleased]
+
+### Changed
+
+- The app is now called **Mishkah Stats** (it was Statistics Desktop), with a new logo and start-up screen.
+  Nothing you made with 0.9.0-beta.1 is lost:
+  - Projects are saved as `.mishkah` files; `.sdproj` files still open.
+  - Datasets stay in `~/.statistics-desktop` if that folder holds them; new installs use `~/.mishkah-stats`.
+  - The environment variables are now `MISHKAH_DATA_DIR`, `MISHKAH_LEGACY_DATASETS`, `MISHKAH_TOKEN` and
+    `MISHKAH_ALLOWED_ORIGINS`; the old `STATSDESKTOP_*` names still work.
+  - Exported R scripts set `options(mishkah.r_scripts = ...)`; scripts exported earlier still run.
+  - The installer installs Mishkah Stats as a new program; uninstall Statistics Desktop afterwards.
+
 ## [0.9.0-beta.1] — 2026-12-04
 
 The first public beta.

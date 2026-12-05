@@ -1,4 +1,4 @@
-# Statistics Desktop — one-sample Hotelling T^2 handler.
+# Mishkah Stats — one-sample Hotelling T^2 handler.
 #
 # Input conventions (registered via r_runner.make_r_test):
 #   * the multi-column role "variables" arrives as params$roles$variables

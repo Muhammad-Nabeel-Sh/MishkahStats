@@ -387,7 +387,7 @@ export function normalizeTable(raw: unknown): StoredTable | null {
   };
 }
 
-/** Serializable definition sent to the engine and stored in `.sdproj`. */
+/** Serializable definition sent to the engine and stored in `.mishkah`. */
 export function tableDefinition(
   table: StoredTable,
 ): Record<string, unknown> {

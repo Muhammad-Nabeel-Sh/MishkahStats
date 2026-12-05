@@ -46,7 +46,7 @@ def test_a_reopened_project_reproduces_identical_numbers(tmp_path):
         c.put("/api/project/notes", json={"notes": "Primary analysis, pre-registered."})
         raw = c.get("/api/project/export").content
     with _client(tmp_path / "dst") as c:
-        r = c.post("/api/project/import", files={"file": ("p.sdproj", raw)})
+        r = c.post("/api/project/import", files={"file": ("p.mishkah", raw)})
         assert r.status_code == 200 and r.json()["notes"] == "Primary analysis, pre-registered."
         report = c.post("/api/project/verify").json()
         statuses = [e["status"] for e in report["entries"]]
@@ -70,7 +70,7 @@ def test_case_settings_travel_with_the_project(tmp_path):
         m.set_state(did, "split", "g")
         raw = c.get("/api/project/export").content
     with _client(tmp_path / "dst") as c:
-        new = c.post("/api/project/import", files={"file": ("p.sdproj", raw)}).json()["datasets"][did]
+        new = c.post("/api/project/import", files={"file": ("p.mishkah", raw)}).json()["datasets"][did]
         m = c.app.state.datasets
         assert m.get_state(new, "select") == "x > 0" and m.get_state(new, "split") == "g"
         assert m.get_state(new, "weight") == ""
@@ -78,7 +78,7 @@ def test_case_settings_travel_with_the_project(tmp_path):
 
 def test_autosave_keeps_the_chosen_file_current(tmp_path, monkeypatch):
     monkeypatch.setattr(project, "AUTOSAVE_DELAY", 0.0)
-    target = tmp_path / "work.sdproj"
+    target = tmp_path / "work.mishkah"
     with _client(tmp_path / "store") as c:
         assert c.put("/api/project/autosave", json={"path": str(target.with_suffix(".zip"))}).status_code == 400
         assert c.put("/api/project/autosave", json={"path": str(target)}).json()["path"] == str(target)

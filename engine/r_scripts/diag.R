@@ -1,4 +1,4 @@
-# Statistics Desktop — diagnostic accuracy extras (pROC).
+# Mishkah Stats — diagnostic accuracy extras (pROC).
 #
 # Input conventions (registered via r_runner.make_r_test):
 #   * single-role columns arrive as params$data[[role]] (use .vec(params, role))

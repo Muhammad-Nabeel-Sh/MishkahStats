@@ -18,7 +18,7 @@
   import StepByStepPanel from "./StepByStepPanel.svelte";
   import ScriptExamplesModal from "./ScriptExamplesModal.svelte";
 
-  const WELCOME = `# Statistics Desktop script editor
+  const WELCOME = `# Mishkah Stats script editor
 # 'data' is the active dataset (a pandas DataFrame).
 show(data.head())
 table(data.describe().T.reset_index(), title="Summary")

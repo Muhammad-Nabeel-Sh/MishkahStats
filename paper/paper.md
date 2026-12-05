@@ -1,5 +1,5 @@
 ---
-title: 'Statistics Desktop: a validated, reproducible statistics workbench for the desktop'
+title: 'Mishkah Stats: a validated, reproducible statistics workbench for the desktop'
 tags:
   - statistics
   - biostatistics
@@ -7,7 +7,8 @@ tags:
   - R
   - Python
 authors:
-  - name: Muhammad Nabeel
+  - given-names: Muhammad Nabeel
+    surname: Shaesha
     affiliation: 1
 affiliations:
   - name: Independent researcher
@@ -18,7 +19,7 @@ bibliography: paper.bib
 
 # Summary
 
-Statistics Desktop is a cross-platform desktop application for statistical analysis, in the tradition of
+Mishkah Stats is a cross-platform desktop application for statistical analysis, in the tradition of
 SPSS, JASP and GraphPad Prism, whose numbers come from open, version-pinned software: a Python engine
 (pandas, statsmodels, SciPy, DuckDB) and a bundled R runtime [@R]. Users import data (SPSS, Stata, SAS, R,
 Excel, Parquet and text files), choose an analysis from dialogs, and receive results that carry their own
@@ -34,7 +35,7 @@ domain. Researchers in clinical and laboratory sciences in particular combine me
 tool offers together: general and generalised linear models with modern coding and missing-data handling,
 mixed models for repeated measures, survival analysis with time-varying covariates, method comparison and
 reference intervals [@clsi_ep09; @clsi_ep28], dose-response curve fitting, complex survey designs [@survey]
-and publication-ready tables [@gtsummary]. Statistics Desktop brings these into one application whose
+and publication-ready tables [@gtsummary]. Mishkah Stats brings these into one application whose
 results are reproducible by construction: each analysis records its provenance, can be exported as code, and
 is tested against independent computations.
 

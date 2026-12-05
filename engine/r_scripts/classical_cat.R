@@ -1,4 +1,4 @@
-# Statistics Desktop — classical categorical tests migrated from Python to R.
+# Mishkah Stats — classical categorical tests migrated from Python to R.
 # Mirrors the original Python block output; numbers from stats::chisq.test /
 # mcnemar.test / fisher.test / mantelhaen.test. Registered via r_migration.
 

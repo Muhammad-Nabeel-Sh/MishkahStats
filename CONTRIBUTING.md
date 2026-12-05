@@ -1,6 +1,6 @@
-# Contributing to Statistics Desktop
+# Contributing to Mishkah Stats
 
-Thank you for helping. Statistics Desktop is a free, open-source statistics workbench
+Thank you for helping. Mishkah Stats is a free, open-source statistics workbench
 for research, so the most valuable contributions are the ones that make its results
 more trustworthy: a report of a wrong number, a test that checks an analysis against an
 independent reference, or a fix with that test attached.
@@ -115,7 +115,7 @@ issue first so the approach can be agreed.
 
 ## Licence of contributions
 
-Statistics Desktop is licensed under the GNU Affero General Public License v3.0 or later.
+Mishkah Stats is licensed under the GNU Affero General Public License v3.0 or later.
 By submitting a contribution you agree that it is licensed under the same terms
 (inbound = outbound); there is no separate contributor agreement. Do not submit code you
 cannot license this way, and keep the licences of anything you copy.

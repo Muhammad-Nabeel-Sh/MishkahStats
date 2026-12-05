@@ -11,5 +11,5 @@ instructor (computed with the app; your numbers should match to the decimals sho
 | [2](lab2-regression.md) | Multiple regression and its diagnostics | `mtcars` |
 | [3](lab3-survival.md) | Kaplan–Meier curves and Cox regression | `lung` (NCCTG) |
 
-Suggested use: students work in pairs, then save the session as a project (`.sdproj`) and hand it in.
+Suggested use: students work in pairs, then save the session as a project (`.mishkah`) and hand it in.
 The instructor opens it and presses **Verify** on the Output page to see that every result reproduces.

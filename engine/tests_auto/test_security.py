@@ -94,3 +94,14 @@ def test_take_token_clears_environment(monkeypatch):
     import os
 
     assert TOKEN_ENV not in os.environ
+
+
+def test_take_token_reads_the_name_used_before_the_rename(monkeypatch):
+    import os
+
+    from security import OLD_TOKEN_ENV
+
+    monkeypatch.delenv(TOKEN_ENV, raising=False)
+    monkeypatch.setenv(OLD_TOKEN_ENV, "xyz")
+    assert take_token() == "xyz"
+    assert OLD_TOKEN_ENV not in os.environ

@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Build the bundled R runtime for Statistics Desktop.
+    Build the bundled R runtime for Mishkah Stats.
 
 .DESCRIPTION
     Copies a local R installation into engine/r/<platform>/ and installs the

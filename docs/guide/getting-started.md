@@ -1,6 +1,6 @@
 # Getting started
 
-Statistics Desktop works in three steps, shown down the left-hand rail:
+Mishkah Stats works in three steps, shown down the left-hand rail:
 
 1. **Data**: import a file (CSV, Excel, OpenDocument, SPSS, Stata, SAS, R or Parquet), or open a bundled
    dataset. Value labels, variable labels and SPSS missing-value codes come with it.
@@ -14,7 +14,7 @@ Statistics Desktop works in three steps, shown down the left-hand rail:
 
 ## Reproducing a session
 
-Save the session as a project (`.sdproj`, on the Output page): it holds the datasets, their settings and
+Save the session as a project (`.mishkah`, on the Output page): it holds the datasets, their settings and
 the results. On another computer, open it and press **Verify**: every result is rerun and compared with the
 saved numbers. Autosave keeps a project file up to date as you work.
 

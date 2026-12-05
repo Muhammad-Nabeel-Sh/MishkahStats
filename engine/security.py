@@ -5,7 +5,7 @@ The engine listens on 127.0.0.1 and exposes endpoints that run arbitrary code
 not be able to reach it. Three checks run on every request:
 
 1. **Bearer token.** The Tauri shell generates a random token per launch and
-   passes it in ``STATSDESKTOP_TOKEN``. When set, every request must carry
+   passes it in ``MISHKAH_TOKEN``. When set, every request must carry
    ``Authorization: Bearer <token>``. The variable is removed from the process
    environment after it is read, so script/R child processes never inherit it.
 2. **Origin allow-list.** Browsers attach ``Origin`` to cross-origin requests,
@@ -27,8 +27,11 @@ import os
 from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-TOKEN_ENV = "STATSDESKTOP_TOKEN"
-ORIGINS_ENV = "STATSDESKTOP_ALLOWED_ORIGINS"
+TOKEN_ENV = "MISHKAH_TOKEN"
+ORIGINS_ENV = "MISHKAH_ALLOWED_ORIGINS"
+# Names used before the app was renamed (Statistics Desktop); still read.
+OLD_TOKEN_ENV = "STATSDESKTOP_TOKEN"
+OLD_ORIGINS_ENV = "STATSDESKTOP_ALLOWED_ORIGINS"
 
 # Tauri webview origins (Windows/Android use http://tauri.localhost, macOS/Linux
 # use tauri://localhost) and the Vite dev server.
@@ -46,11 +49,13 @@ _ALLOWED_HOSTS = {"127.0.0.1", "localhost", "[::1]"}
 def take_token() -> str | None:
     """Read the launch token and drop it from the environment."""
     token = os.environ.pop(TOKEN_ENV, None)
+    old = os.environ.pop(OLD_TOKEN_ENV, None)
+    token = token or old
     return token.strip() if token and token.strip() else None
 
 
 def allowed_origins() -> list[str]:
-    extra = [o.strip() for o in os.environ.get(ORIGINS_ENV, "").split(",") if o.strip()]
+    extra = [o.strip() for o in (os.environ.get(ORIGINS_ENV) or os.environ.get(OLD_ORIGINS_ENV, "")).split(",") if o.strip()]
     return [*DEFAULT_ORIGINS, *extra]
 
 

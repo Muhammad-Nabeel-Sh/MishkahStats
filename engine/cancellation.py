@@ -73,7 +73,7 @@ class CancelToken:
 
 
 _current: contextvars.ContextVar[CancelToken | None] = contextvars.ContextVar(
-    "statsdesktop_cancel_token", default=None)
+    "mishkah_cancel_token", default=None)
 
 
 def current() -> CancelToken | None:

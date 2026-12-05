@@ -1,4 +1,4 @@
-# Statistics Desktop - the model specification shared by the model builders.
+# Mishkah Stats - the model specification shared by the model builders.
 #
 # A specification is: a response, factors, covariates, optional weights, a
 # term expression ("A*B + x", "A + B + A:B", "(A+B+C)^2", "A/B", "I(x^2)"),

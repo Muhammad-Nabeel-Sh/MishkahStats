@@ -85,7 +85,7 @@ def report() -> dict:
     ok = all(c["pass"] for c in i["checks"]) and not o["failed"]
     stamp = datetime.now(timezone.utc).isoformat(timespec="seconds")
     lines = [f"# Installation and Operational Qualification", "",
-             f"Statistics Desktop {i['app_version']} ({i['git_sha'] or 'no git'}), {i['platform']}, Python {i['python']}. "
+             f"Mishkah Stats {i['app_version']} ({i['git_sha'] or 'no git'}), {i['platform']}, Python {i['python']}. "
              f"Run {stamp}.", "", f"**Result: {'PASS' if ok else 'FAIL'}**", "", "## Installation qualification", "",
              "| Check | Expected | Found | Result |", "|---|---|---|---|"]
     lines += [f"| {c['check']} | {c['expected']} | {c['found']} | {'pass' if c['pass'] else 'FAIL'} |" for c in i["checks"]]

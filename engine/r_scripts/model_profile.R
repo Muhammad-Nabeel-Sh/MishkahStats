@@ -1,4 +1,4 @@
-# Statistics Desktop - prediction profiler for the Linear and Generalized Linear
+# Mishkah Stats - prediction profiler for the Linear and Generalized Linear
 # Models dialogs (JMP's Prediction Profiler).
 #
 # For each predictor, the predicted response and its confidence interval as that

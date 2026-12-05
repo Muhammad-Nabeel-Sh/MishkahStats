@@ -1,4 +1,4 @@
-# Statistics Desktop — latent correlation handlers (polychoric / tetrachoric /
+# Mishkah Stats — latent correlation handlers (polychoric / tetrachoric /
 # polyserial) via the polycor package.
 #
 # Input conventions (registered via r_runner.make_r_test):

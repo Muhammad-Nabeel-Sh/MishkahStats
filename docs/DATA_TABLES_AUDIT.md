@@ -20,7 +20,7 @@ gaps remain.
 | Phase | Outcome |
 |---|---|
 | 0 · Protect the fixes | **Done**: model, migration and engine regression tests plus Playwright E2E coverage for active-dataset stability, contrast, paste, validation, replicates and configuration. |
-| 1 · Engine/project persistence | **Done**: `typed_tables` store, CRUD endpoints, `.sdproj` round-trip, browser-cache fallback, legacy import/cleanup banner. |
+| 1 · Engine/project persistence | **Done**: `typed_tables` store, CRUD endpoints, `.mishkah` round-trip, browser-cache fallback, legacy import/cleanup banner. |
 | 2 · Replicate subcolumns and analysis choice | **Done**: 1–10 replicate subcolumns for grouped and XY tables with mean/SD/SEM/n summary; analysis picker with persisted per-test parameter dialogs; custom analyses via Analyze. |
 | 3 · Grid mechanics and formatting | **Done**: arrows/Shift selection, marquee drag, copy/cut, fill down/right and drag-fill handle, table-local undo/redo, per-column formats, resizable widths and per-cell bold/italic/underline/alignment. |
 | 4 · More layouts and metadata | **Done**: eight layouts including Nested; editable value labels and user-missing rules; formulas documented. Formal nested inference is delegated to Analyze/mixed models. |
@@ -81,7 +81,7 @@ white field background, while `color: inherit` gave the text the app's light
 - Eight Prism-style layouts: **Column**, **XY**, **Grouped**, **Contingency**,
   **Survival**, **Parts of whole**, **Multiple variables** and **Nested**.
 - The named table library is stored in the **engine**, so definitions survive
-  restarts, travel in `.sdproj` project files, and are not limited by browser
+  restarts, travel in `.mishkah` project files, and are not limited by browser
   localStorage. The browser keeps an offline cache only.
 - Existing browser-local tables are migrated to the engine once; legacy
   `my_table_*` datasets are surfaced in a banner where they can be imported into
@@ -125,12 +125,12 @@ white field background, while `color: inherit` gave the text the app's light
 
 Legend: ● strong · ◐ partial · ○ missing.
 
-| Capability | Statistics Desktop | GraphPad Prism | SPSS | Minitab | jamovi / JASP |
+| Capability | Mishkah Stats | GraphPad Prism | SPSS | Minitab | jamovi / JASP |
 |---|---|---|---|---|---|
 | Prism-style typed data table layouts | ● 8 (column, XY, grouped, contingency, survival, parts of whole, multiple variables, nested) | ● 8 | ○ (Data Editor is a flat sheet) | ◐ (worksheet columns; layouts are user-made) | ○ (flat spreadsheet) |
 | Replicate subcolumns / automatic mean, SD, SEM, N per group | ● grouped and XY tables have 1–10 replicate subcolumns; grouped has a mean/SD/SEM/n summary | ● | ○ | ◐ | ○ |
 | Multi-table workspace | ● named engine-backed library; one working dataset per table | ● data tables and sheets in a project | ● multiple data files | ● multiple worksheets | ● multiple data sets |
-| Table definitions survive app restart | ● engine store and `.sdproj`; browser cache is a fallback | ● project file | ● data file/project | ● project | ● project |
+| Table definitions survive app restart | ● engine store and `.mishkah`; browser cache is a fallback | ● project file | ● data file/project | ● project | ● project |
 | Cell paste from Excel | ● tab/CSV blocks, grows grid, decimal-comma-safe | ● | ● | ● | ● |
 | Keyboard grid navigation | ● arrows, Shift+arrows, marquee drag, fill handle, Ctrl+C/X, Ctrl+D/R, Ctrl+Z/Y | ● | ● | ● | ● |
 | Formula / computed columns that stay live | ◐ Compute creates a reproducible variable; Univer formulas save their result value, not the formula | ◐ (analysis transforms, not sheet formulas) | ◐ | ● column formulas | ● computed variables |
@@ -145,7 +145,7 @@ Legend: ● strong · ◐ partial · ○ missing.
 | Export | ● CSV, SPSS, Stata, Excel, Parquet, XPT from the dataset | ● | ● | ● | ● |
 | Graphs from a table | ● one-click Graph Builder hand-off with the table's dataset preselected | ● | ◐ | ● | ◐ |
 | Publication table hand-off | ● Add tables to report, native Word/PowerPoint/HTML/LaTeX/PDF export | ● | ◐ | ◐ | ◐ |
-| Project persistence of table definitions | ● definitions and analysis datasets are included in `.sdproj` | ● | ● | ● | ● |
+| Project persistence of table definitions | ● definitions and analysis datasets are included in `.mishkah` | ● | ● | ● | ● |
 | Accessibility | ● labelled grid, focus ring, invalid-cell aria state, keyboard move/resize, live regions | ◐ | ◐ | ◐ | ◐ |
 
 ### 3.1 Interpretation

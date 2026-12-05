@@ -65,9 +65,9 @@ def _r_dispatch(entry: dict, test_id: str, params: dict) -> str:
     folder = str(R_SCRIPTS).replace("\\", "/")
     return "\n".join([
         f"# R code for: {entry.get('name', test_id)}",
-        "# Written by Statistics Desktop. It runs the app's own R code for this analysis on data.csv,",
+        "# Written by Mishkah Stats. It runs the app's own R code for this analysis on data.csv,",
         "# so the numbers are the app's. Save the dataset next to this file as data.csv (Data > Export > CSV).",
-        f'app_r_scripts <- "{folder}"  # the R folder inside your Statistics Desktop installation',
+        f'app_r_scripts <- "{folder}"  # the R folder inside your Mishkah Stats installation',
         "",
         'data <- utils::read.csv("data.csv", check.names = FALSE, stringsAsFactors = FALSE)',
         f"params <- jsonlite::fromJSON({_r_string(json.dumps(options))}, simplifyVector = FALSE)",
@@ -76,7 +76,7 @@ def _r_dispatch(entry: dict, test_id: str, params: dict) -> str:
         *[f"params$data[[{_r_string(role)}]] <- data[[{_r_string(str(params[role]))}]]  # as the app passes it"
           for role in call["roles"] if params.get(role)],
         "",
-        "options(statsdesktop.r_scripts = app_r_scripts)",
+        "options(mishkah.r_scripts = app_r_scripts)",
         'source(file.path(app_r_scripts, "dispatch.R"))',
         f'result <- dispatch_action("{call["action"]}", params)',
         'if (!isTRUE(result$ok)) stop(paste(unlist(result$errors), collapse = "; "))',
@@ -89,7 +89,7 @@ def _python(entry: dict, test_id: str, params: dict) -> str:
     clean = {k: _jsonable(v) for k, v in params.items() if not str(k).startswith("_")}
     return "\n".join([
         f"# Python code for: {entry.get('name', test_id)}",
-        "# Written by Statistics Desktop. It runs the app's own engine on data.csv, so the numbers are the",
+        "# Written by Mishkah Stats. It runs the app's own engine on data.csv, so the numbers are the",
         "# app's. Run it with the engine's Python; save the dataset next to this file as data.csv.",
         "import json",
         "import sys",
