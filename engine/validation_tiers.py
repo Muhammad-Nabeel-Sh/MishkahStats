@@ -59,7 +59,7 @@ NOT_EVIDENCE = re.compile(
     r"qualification|r_pool|r_runner|r_scripts|r_transfer|registry_specs|report_export|result_contract|scripts|"
     r"security|sql_guard|steps_.*|store_wal|syntax_export|model_syntax|table_cells|text_cannot_run_code|"
     r"typed_tables.*|variable_labels|spss_missing|data_io|prep_.*|dataset_mi|validation_reference|"
-    r"validation_strd|power_calculators|trial_design)\.py$")
+    r"validation_strd|power_calculators|trial_design|website_numbers)\.py$")
 NUMERIC = re.compile(r"pytest\.approx|assert_allclose|np\.isclose|math\.isclose|abs\([^)]*\)\s*<")
 
 

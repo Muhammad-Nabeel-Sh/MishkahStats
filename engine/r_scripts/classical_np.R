@@ -1,4 +1,4 @@
-# Statistics Desktop — classical nonparametric tests migrated from Python to R.
+# Mishkah Stats — classical nonparametric tests migrated from Python to R.
 # Mirrors the block output of the original Python tests; numbers come from R's
 # canonical implementations (stats::wilcox.test / kruskal.test / ks.test).
 # Registered through engine/r_migration.py (Python fallback preserved).

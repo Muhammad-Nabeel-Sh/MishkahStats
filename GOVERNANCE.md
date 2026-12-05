@@ -2,7 +2,7 @@
 
 ## Who decides
 
-Statistics Desktop is currently maintained by its author. The maintainer reviews and
+Mishkah Stats is currently maintained by its author. The maintainer reviews and
 merges pull requests, decides the roadmap and makes releases. As regular contributors
 join, they can be invited to become maintainers with merge rights; this document will
 then describe how maintainers decide together.

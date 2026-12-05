@@ -1,4 +1,4 @@
-# Statistics Desktop — causal inference handlers.
+# Mishkah Stats — causal inference handlers.
 #
 # Packages: MatchIt, WeightIt, cobalt, mediation, causalweight, dagitty,
 # estimatr, survey, sandwich. Shared helpers live in dispatch.R.

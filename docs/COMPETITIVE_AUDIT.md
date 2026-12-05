@@ -2,7 +2,7 @@
 
 **Status:** current snapshot · last updated 2026-11-25
 
-Statistics Desktop is a free, open, cross-platform desktop statistics workbench
+Mishkah Stats is a free, open, cross-platform desktop statistics workbench
 (Tauri 2 + Svelte 5 + Python/FastAPI + DuckDB, with a bundled R runtime). This
 page records where it stands against SPSS, Minitab, MedCalc, GraphPad Prism,
 jamovi, JASP and the Julia ecosystem, and what is still missing.
@@ -16,7 +16,7 @@ jamovi, JASP and the Julia ecosystem, and what is still missing.
 | Data engine | DuckDB: import CSV/Excel/SPSS/text, SQL, transforms, checkpoints, Arrow/CSV export |
 | Data tables | 8 Prism-style layouts with live configurable analyses, engine/project-backed library, replicate subcolumns, paste-in blocks; see [the data tables audit](DATA_TABLES_AUDIT.md) |
 | Output | Typed blocks, engine-authored step-by-step for every analysis, validity cautions |
-| Learning | Test Finder, Test Catalog (289 detail pages), Glossary (~200 terms), Study Designs + bias scoring |
+| Learning | Test Finder, Test Catalog (297 detail pages), Glossary (~200 terms), Study Designs + bias scoring |
 | Calculators | 34 power/sample-size, 26 distributions, 28 epidemiology functions |
 | Graphs | 76 teaching graphs + 36-chart builder |
 | Advanced models | Mixed/GEE/MMRM, SEM/CFA/IRT, causal inference, meta-analysis, Bayesian, survival/clinical prediction |

@@ -23,7 +23,7 @@ async function engineAnswers(): Promise<boolean> {
 
 export function engineAutostart(engineDir: string): Plugin {
   return {
-    name: "statistics-desktop:engine-autostart",
+    name: "mishkah-stats:engine-autostart",
     apply: "serve",
     configureServer(server) {
       if (process.env.VITEST || process.env.TAURI_ENV_PLATFORM) return;

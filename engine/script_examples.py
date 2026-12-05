@@ -20,7 +20,7 @@ PYTHON_EXAMPLES: list[dict] = [
         "category": "Getting started",
         "language": "python",
         "dataset": None,
-        "source": '''text("Hello from the Statistics Desktop script editor!")
+        "source": '''text("Hello from the Mishkah Stats script editor!")
 info("`data` is the active dataset, `table()`/`figure()` emit blocks, "
      "`analyze()` runs any built-in test.")
 for i in range(1, 4):

@@ -1,4 +1,4 @@
-# Statistics Desktop — Bayesian inference (R-backed via BayesFactor).
+# Mishkah Stats — Bayesian inference (R-backed via BayesFactor).
 #
 # Registers Bayes-factor + posterior actions: t-test, ANOVA, linear regression,
 # correlation, and a binomial proportion. Each returns the BF10/BF01 and a

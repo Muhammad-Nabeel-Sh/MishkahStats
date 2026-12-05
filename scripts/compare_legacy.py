@@ -1,6 +1,6 @@
 """Golden comparison: engine Independent Samples t-test vs direct scipy reference.
 
-Usage (from StatisticsDesktop root):
+Usage (from the repository root):
   engine\\.venv\\Scripts\\python.exe scripts\\compare_legacy.py
 
 Compares engine/tests/parametric.py::_ttest_stats against an independent

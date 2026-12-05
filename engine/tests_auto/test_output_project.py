@@ -1,4 +1,4 @@
-"""Persistent Output log and .sdproj project files (routers/output.py, project.py)."""
+"""Persistent Output log and .mishkah project files (routers/output.py, project.py)."""
 
 import io
 import json
@@ -50,7 +50,7 @@ def test_project_round_trip_into_fresh_store(tmp_path):
         c.put("/api/output/b", json={"entry": _entry(2, "mtcars")})  # bundled dataset
         resp = c.get("/api/project/export")
         assert resp.status_code == 200
-        assert resp.headers["content-disposition"].endswith('.sdproj"')
+        assert resp.headers["content-disposition"].endswith('.mishkah"')
         raw = resp.content
 
     names = set(zipfile.ZipFile(io.BytesIO(raw)).namelist())
@@ -58,10 +58,10 @@ def test_project_round_trip_into_fresh_store(tmp_path):
             "datasets/mtcars.json"} <= names
     assert "datasets/mtcars.parquet" not in names  # bundled: by reference only
     manifest = json.loads(zipfile.ZipFile(io.BytesIO(raw)).read("manifest.json"))
-    assert manifest["format"] == "statistics-desktop-project" and manifest["output_entries"] == 2
+    assert manifest["format"] == "mishkah-stats-project" and manifest["output_entries"] == 2
 
     with _client(dst) as c:
-        r = c.post("/api/project/import", files={"file": ("p.sdproj", raw, "application/zip")})
+        r = c.post("/api/project/import", files={"file": ("p.mishkah", raw, "application/zip")})
         assert r.status_code == 200, r.text
         body = r.json()
         new_id = body["datasets"][did]
@@ -83,7 +83,7 @@ def test_import_into_store_with_same_dataset_id_gets_new_id(tmp_path):
         did = m.register_dataframe(pd.DataFrame({"x": [1, 2]}), "dup")
         c.put("/api/output/a", json={"entry": _entry(1, did)})
         raw = c.get("/api/project/export").content
-        body = c.post("/api/project/import", files={"file": ("p.sdproj", raw)}).json()
+        body = c.post("/api/project/import", files={"file": ("p.mishkah", raw)}).json()
         assert body["datasets"][did] != did  # the existing dataset is left untouched
         assert body["entries"][0]["datasetId"] == body["datasets"][did]
 
@@ -91,5 +91,39 @@ def test_import_into_store_with_same_dataset_id_gets_new_id(tmp_path):
 @pytest.mark.parametrize("payload", [b"not a zip", b"PK\x05\x06" + b"\0" * 18])
 def test_import_rejects_non_projects(tmp_path, payload):
     with _client(tmp_path) as c:
-        r = c.post("/api/project/import", files={"file": ("x.sdproj", payload)})
+        r = c.post("/api/project/import", files={"file": ("x.mishkah", payload)})
         assert r.status_code == 400
+
+
+def test_projects_saved_before_the_rename_still_open(tmp_path):
+    """0.9.0-beta.1 wrote .sdproj files with the format "statistics-desktop-project"."""
+    with _client(tmp_path / "a") as c:
+        did = c.app.state.datasets.register_dataframe(pd.DataFrame({"x": [1.0, 2.0]}), "old")
+        c.put("/api/output/a", json={"entry": _entry(1, did)})
+        raw = c.get("/api/project/export").content
+    src = zipfile.ZipFile(io.BytesIO(raw))
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as out:
+        for name in src.namelist():
+            data = src.read(name)
+            if name == "manifest.json":
+                m = json.loads(data)
+                m["format"] = "statistics-desktop-project"
+                data = json.dumps(m).encode()
+            out.writestr(name, data)
+    with _client(tmp_path / "b") as c:
+        r = c.post("/api/project/import", files={"file": ("old.sdproj", buf.getvalue())})
+        assert r.status_code == 200, r.text
+        assert c.put("/api/project/autosave", json={"path": str(tmp_path / "keep.sdproj")}).status_code == 200
+
+
+def test_data_folder_from_before_the_rename_is_kept(tmp_path, monkeypatch):
+    import datasets
+
+    monkeypatch.setattr(datasets.Path, "home", classmethod(lambda cls: tmp_path))
+    assert datasets.default_data_dir() == tmp_path / ".mishkah-stats"
+    (tmp_path / ".statistics-desktop").mkdir()
+    (tmp_path / ".statistics-desktop" / "datasets.duckdb").write_bytes(b"")
+    assert datasets.default_data_dir() == tmp_path / ".statistics-desktop"
+    (tmp_path / ".mishkah-stats").mkdir()
+    assert datasets.default_data_dir() == tmp_path / ".mishkah-stats"

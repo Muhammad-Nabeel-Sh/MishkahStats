@@ -273,8 +273,8 @@
     <aside role="navigation" aria-label="Primary" data-tauri-drag-region>
       <button
         class="brand"
-        title="Statistics Desktop"
-        aria-label="Statistics Desktop — go to Data"
+        title="Mishkah Stats"
+        aria-label="Mishkah Stats — go to Data"
         onclick={() => currentPage.set("data")}
       >
         <Logo size={34} />

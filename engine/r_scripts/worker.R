@@ -1,4 +1,4 @@
-# Statistics Desktop — persistent R worker.
+# Mishkah Stats — persistent R worker.
 #
 # Loads the dispatcher and every domain file once, then serves requests until
 # stdin closes. Protocol (one JSON document per line, UTF-8):

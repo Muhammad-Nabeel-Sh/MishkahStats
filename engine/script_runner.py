@@ -448,7 +448,7 @@ def active_runs() -> list[str]:
 
 # ── code export ─────────────────────────────────────────────────────────────
 
-_PREAMBLE = '''"""Runnable script exported by Statistics Desktop.
+_PREAMBLE = '''"""Runnable script exported by Mishkah Stats.
 
 Run it standalone with the app's engine environment, or paste it into the
 in-app Script editor. The statsdesk SDK (engine/scripting/statsdesk.py)

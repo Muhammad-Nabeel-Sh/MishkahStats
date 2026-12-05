@@ -1,4 +1,4 @@
-# Statistics Desktop - Generalized Mixed Models on the shared model specification.
+# Mishkah Stats - Generalized Mixed Models on the shared model specification.
 #
 # Binomial (logit, probit, cloglog), Poisson and Gamma mixed models with lme4's
 # glmer; negative binomial with glmmTMB. Maximum likelihood by the Laplace

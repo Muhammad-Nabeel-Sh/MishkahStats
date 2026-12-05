@@ -1,4 +1,4 @@
-# Install Statistics Desktop's R packages from a dated CRAN snapshot.
+# Install Mishkah Stats' R packages from a dated CRAN snapshot.
 #
 #   Rscript --vanilla scripts/install_r_packages.R <manifest.json> <library dir> <mode> <lock.json>
 #

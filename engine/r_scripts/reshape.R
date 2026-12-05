@@ -1,4 +1,4 @@
-# Statistics Desktop — long <-> wide reshaping via tidyr.
+# Mishkah Stats — long <-> wide reshaping via tidyr.
 #
 # Called by the Data Preparation recipes (engine/tests/preparation.py). The
 # whole dataset arrives as params$data (keyed by column name) with params$columns

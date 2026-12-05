@@ -26,7 +26,7 @@ other packages' printed outputs (§10, "Blocked").
 | 1 | **Breadth, shallow core.** 345 fixed-shape dialogs; regression, logistic and factorial ANOVA weaker than jamovi's free core. | **A real model builder.** Linear, Generalized Linear, Mixed, Generalized Mixed, Survival and GEE models on one specification: factors, interactions, nesting, contrasts, SS I/II/III, EMMs, blocks, robust SEs, save-back, a prediction profiler and SPSS/SAS/Stata/R compatibility presets. 375 built-in analyses; the narrow ids are aliases of builder presets. |
 | 2 | **Not shippable.** No auth, open CORS, arbitrary code execution reachable from any web page; Python not bundled. | **Safe; not yet installable.** Per-launch bearer token, strict CORS and Host checks, guarded SQL. The engine bundle script and launcher exist, but the bundle has not been built, tested on a clean machine or signed, and macOS has no bundle. |
 | 3 | **Numbers can't be audited.** Silent R→Python fallback, no versions recorded, circular tests. | **Auditable.** Every result carries provenance (engine, packages, versions, seed); fallbacks are visible. A validation dossier checks all 58 NIST StRD datasets and 25 published worked examples. Golden files from SPSS, Stata or SAS are still missing. |
-| 4 | **Results don't persist.** In-memory output log, no project file. | **Persistent and reproducible.** `.sdproj` projects with notes, autosave, re-run-and-compare on open, runnable R or Python code for every result, an append-only hash-chained audit trail with signatures. |
+| 4 | **Results don't persist.** In-memory output log, no project file. | **Persistent and reproducible.** `.mishkah` projects with notes, autosave, re-run-and-compare on open, runnable R or Python code for every result, an append-only hash-chained audit trail with signatures. |
 | 5 | **Slow architecture.** Rscript per call (~4.5 s), one global lock, JSON transport. | **Fast enough.** Persistent R worker pool (warm t-test on 10k rows ~0.14 s), concurrent job queue with cancellation, binary column transport. |
 | 6 | **Teaching layer stands out.** | **Still the wedge**, now with analysis checklists, a course kit and a user guide. |
 
@@ -101,7 +101,7 @@ Was: tests compared the engine with the library it calls.
 
 Now ([VALIDATION.md](VALIDATION.md)): every certified value of the 58 NIST StRD
 datasets (nonlinear models from both NIST starting points), 16 NIST/SEMATECH
-e-Handbook examples computed by Dataplot, and 9 textbook examples (Montgomery,
+e-Handbook examples computed by Dataplot, and 13 textbook examples (among them Montgomery,
 Hosmer & Lemeshow, Agresti ×2, Fisher's analysis of Student's sleep data, Hollander
 & Wolfe ×3, Mendel's peas), each run through the analysis a user would run and
 required to the printed digits. Building it found and fixed real bugs: `lm()`
@@ -234,7 +234,7 @@ between packages, and MedCalc's and Prism's worked examples (they need those
 programs' output); publishing the dossier per release.
 
 ### 2.5 Results and sessions — **resolved**
-The Output log is saved in the engine and restored on start; `.sdproj` projects hold
+The Output log is saved in the engine and restored on start; `.mishkah` projects hold
 datasets, results, analysis specs and notes; opening a project can re-run every
 analysis and report any number that changed (`project.verify_project`).
 
@@ -314,7 +314,7 @@ configurable.
 
 ## 4. Output, reporting and reproducibility — **resolved**
 
-- **Project file**: `.sdproj` (datasets, results, analysis specs, notes), autosave,
+- **Project file**: `.mishkah` (datasets, results, analysis specs, notes), autosave,
   re-run on open with a diff of changed numbers. (A recent-files list is not there yet.)
 - **Publication output**: raw cells with render-time number styles; the whole report
   to Word and PowerPoint (native tables, footnotes, figures), HTML, Markdown, LaTeX
@@ -401,7 +401,7 @@ VARSTOCASES with several variable groups; multiple-response sets.
 
 Legend: ● strong · ◐ partial · ○ missing.
 
-| Capability | **Statistics Desktop** | SPSS | Minitab | jamovi | JASP |
+| Capability | **Mishkah Stats** | SPSS | Minitab | jamovi | JASP |
 |---|---|---|---|---|---|
 | Install & run on Win/macOS/Linux | ◐ (dev build; bundles not yet built or signed) | ● | ◐ | ● | ● |
 | Price / licence | free / AGPL-3.0 | $$$ | $$$ | free / AGPL | free / AGPL |
@@ -430,7 +430,7 @@ Legend: ● strong · ◐ partial · ○ missing.
 
 ### 9.1 Specialist and enterprise competitors
 
-| Capability | **Statistics Desktop** | MedCalc | GraphPad Prism | SAS | JMP / JMP Pro |
+| Capability | **Mishkah Stats** | MedCalc | GraphPad Prism | SAS | JMP / JMP Pro |
 |---|---|---|---|---|---|
 | One model dialog for many model types | ● (six dialogs on one specification) | ○ | ○ | ◐ | ● |
 | Mixed models, MMRM | ● | ○ | ◐ | ● | ● |
@@ -471,13 +471,13 @@ being *trusted at a glance* is published evidence against the incumbents' own ou
 ### Phase 1: Foundations for trust
 - [x] Persistent R worker pool; concurrent job queue with cancellation (§6).
 - [x] Validation dossier: NIST StRD (58 datasets) and published worked examples (§2.4).
-- [x] Textbook and cross-package fixtures for the most-used analyses: 25 worked
+- [x] Textbook and cross-package fixtures for the most-used analyses: 29 worked
       examples (NIST/SEMATECH, Montgomery, Hosmer & Lemeshow, Agresti, Fisher,
       Hollander & Wolfe, Mendel) on top of the 58 StRD datasets. **Blocked:** golden
       files from SPSS, Stata or SAS.
 - [x] Coverage gaps the dossier exposed (regression through the origin, lag-1
       autocorrelation, custom nonlinear regression to ≥ 10 digits on every NIST model).
-- [x] Output persistence and `.sdproj` projects with re-run-and-compare (§2.5).
+- [x] Output persistence and `.mishkah` projects with re-run-and-compare (§2.5).
 - **Exit:** a session saved, reopened elsewhere, reproduces identical numbers (met by
   `verify_project`); the dossier is published (**blocked** on the user's decision).
 

@@ -1,7 +1,7 @@
 /**
  * Data-table workspace persistence.
  *
- * Definitions live in the engine (and therefore in `.sdproj`); the browser keeps
+ * Definitions live in the engine (and therefore in `.mishkah`); the browser keeps
  * a local copy only as an offline cache. This module also migrates tables that
  * were previously stored in localStorage and offers to adopt the long-format
  * datasets left by the old page.

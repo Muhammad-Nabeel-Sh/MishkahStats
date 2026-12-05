@@ -205,12 +205,22 @@ class _ThreadSafeConn:
             return self._conn.close()
 
 
+def default_data_dir() -> Path:
+    """~/.mishkah-stats, or the folder used before the app was renamed
+    (~/.statistics-desktop) when that one holds data and the new one does not,
+    so datasets saved by 0.9.0-beta.1 stay where they are."""
+    new, old = Path.home() / ".mishkah-stats", Path.home() / ".statistics-desktop"
+    if not new.exists() and (old / "datasets.duckdb").exists():
+        return old
+    return new
+
+
 class DatasetManager:
     def __init__(self, data_dir: str | os.PathLike | None = None, legacy_dir=None):
         if data_dir is None:
-            data_dir = os.environ.get("STATSDESKTOP_DATA_DIR")
+            data_dir = os.environ.get("MISHKAH_DATA_DIR") or os.environ.get("STATSDESKTOP_DATA_DIR")
         if data_dir is None:
-            data_dir = Path.home() / ".statistics-desktop"
+            data_dir = default_data_dir()
         self.data_dir = Path(data_dir)
         self.data_dir.mkdir(parents=True, exist_ok=True)
         # A single shared DuckDB connection must never be touched by two
@@ -225,7 +235,7 @@ class DatasetManager:
             _connect_store(self.data_dir / "datasets.duckdb"), self._conn_lock
         )
         if legacy_dir is None:
-            legacy_dir = os.environ.get("STATSDESKTOP_LEGACY_DATASETS")
+            legacy_dir = os.environ.get("MISHKAH_LEGACY_DATASETS") or os.environ.get("STATSDESKTOP_LEGACY_DATASETS")
         self.legacy_dir = Path(legacy_dir) if legacy_dir else DEFAULT_LEGACY_DATASETS
         self.builtin_names: set[str] = set()
         self._checkpoints: dict[str, list[str]] = {}
@@ -369,7 +379,7 @@ class DatasetManager:
         # Prism-style typed data tables: the complete editable table definition
         # (layout, cells, replicate settings, chosen analyses, view options) is
         # kept as JSON so the workspace survives restarts and travels in
-        # .sdproj files. The long-format analysis dataset is referenced by id.
+        # .mishkah files. The long-format analysis dataset is referenced by id.
         self.conn.execute(
             """
             CREATE TABLE IF NOT EXISTS typed_tables (

@@ -1,4 +1,4 @@
-# Statistics Desktop — extended non-parametric handlers.
+# Mishkah Stats — extended non-parametric handlers.
 #
 # Input conventions (registered via r_runner.make_r_test):
 #   * single-role columns arrive as params$data[[role]] (use .vec(params, role))

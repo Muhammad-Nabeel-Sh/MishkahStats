@@ -4,7 +4,7 @@ import { checkEngineHealth, engineFetch, engineStartError } from "./api";
 afterEach(() => vi.unstubAllGlobals());
 
 describe("when the desktop shell's engine did not start", () => {
-  const reason = "Another Statistics Desktop engine has your datasets open.";
+  const reason = "Another Mishkah Stats engine has your datasets open.";
 
   it("fails requests with the reason and never reaches the browser-dev port", async () => {
     const fetchSpy = vi.fn();

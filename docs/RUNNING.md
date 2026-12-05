@@ -1,4 +1,4 @@
-# Running Statistics Desktop
+# Running Mishkah Stats
 
 Three ways to run the app. The **full desktop shell** is the normal way to use
 it; the browser dev flow is for quick frontend iteration.
@@ -42,7 +42,7 @@ What happens:
 1. `beforeDevCommand` runs `npm run dev --prefix ../frontend` (Vite on
    `http://localhost:1420`).
 2. Cargo compiles the Tauri shell (first run is slower; later runs are cached).
-3. A native **Statistics Desktop** window opens.
+3. A native **Mishkah Stats** window opens.
 4. The shell spawns `engine/.venv/Scripts/python.exe main.py --auto-port`,
    reads `ENGINE_PORT=<port>` from stdout (printed once the dataset store is
    open), and exposes it to the frontend. If the engine prints
@@ -56,7 +56,7 @@ npm run tauri build
 ```
 
 > Important: the desktop shell's engine uses the default DuckDB at
-> `~/.statistics-desktop/datasets.duckdb`. If a standalone engine is already
+> `~/.mishkah-stats/datasets.duckdb`. If a standalone engine is already
 > running on the default data dir, stop it first (see Troubleshooting) or it
 > will fail to acquire the DuckDB lock.
 
@@ -124,11 +124,11 @@ testing, but that build only runs on a machine that has this repository's
 ### Engine security
 
 The shell generates a random token per launch and passes it to the engine in
-`STATSDESKTOP_TOKEN`; every request must send `Authorization: Bearer <token>`.
+`MISHKAH_TOKEN`; every request must send `Authorization: Bearer <token>`.
 The engine also rejects foreign `Origin`s and non-loopback `Host` headers
 (`engine/security.py`). Running the engine by hand (`python main.py`) without a
 token is browser-dev mode: only the Vite origin `http://localhost:1420` is
-allowed. Add origins with `STATSDESKTOP_ALLOWED_ORIGINS` (comma-separated).
+allowed. Add origins with `MISHKAH_ALLOWED_ORIGINS` (comma-separated).
 
 ---
 

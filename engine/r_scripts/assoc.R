@@ -1,4 +1,4 @@
-# Statistics Desktop — ordinal association / stratified categorical handlers.
+# Mishkah Stats — ordinal association / stratified categorical handlers.
 #
 # Ordinal association (DescTools):
 #   goodman_kruskal_gamma  Goodman-Kruskal gamma (two ordinal columns)

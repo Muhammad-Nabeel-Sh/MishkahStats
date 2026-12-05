@@ -1,4 +1,4 @@
-# Statistics Desktop — normality & variance-homogeneity diagnostics migrated
+# Mishkah Stats — normality & variance-homogeneity diagnostics migrated
 # from Python to R (canonical reference implementations).
 #
 # Each handler mirrors the block output of the original Python test in

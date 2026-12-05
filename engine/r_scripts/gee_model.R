@@ -1,4 +1,4 @@
-# Statistics Desktop - Generalized Estimating Equations on the shared specification.
+# Mishkah Stats - Generalized Estimating Equations on the shared specification.
 #
 # Population-averaged models for clustered or repeated outcomes (geepack): a
 # marginal GLM whose correlation within clusters is a nuisance, with sandwich

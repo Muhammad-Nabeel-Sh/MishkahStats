@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build the bundled R runtime for Statistics Desktop (macOS / Linux).
+# Build the bundled R runtime for Mishkah Stats (macOS / Linux).
 #
 # Copies a local R installation into engine/r/<platform>/ and installs the
 # packages from engine/r/manifest.json into its library/ from the dated CRAN

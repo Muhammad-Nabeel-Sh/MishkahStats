@@ -1,4 +1,4 @@
-# Statistics Desktop - trial design handlers (Phase R7).
+# Mishkah Stats - trial design handlers (Phase R7).
 #
 # Packages: gsDesign (group-sequential boundaries), pmsampsize (prediction-model
 # sample size), WebPower (cluster / stepped-wedge / longitudinal power), rpact

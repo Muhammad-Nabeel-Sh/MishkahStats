@@ -1,4 +1,4 @@
-# Statistics Desktop - Generalized Linear Models on the shared model specification.
+# Mishkah Stats - Generalized Linear Models on the shared model specification.
 #
 # Effect tests are explicit model comparisons on the design matrix (.glm_lr_table)
 # rather than car's refits, so what each type compares is visible here and tests

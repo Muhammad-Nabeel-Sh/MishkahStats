@@ -1,4 +1,4 @@
-# Statistics Desktop — psychometrics / SEM / IRT handlers.
+# Mishkah Stats — psychometrics / SEM / IRT handlers.
 #
 # Packages: psych, lavaan, semTools, mirt, ltm, eRm, difR, lordif, GPArotation.
 # Shared helpers live in dispatch.R.

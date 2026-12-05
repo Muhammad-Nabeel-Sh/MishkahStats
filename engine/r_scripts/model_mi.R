@@ -1,4 +1,4 @@
-# Statistics Desktop - multiple imputation for the model builder.
+# Mishkah Stats - multiple imputation for the model builder.
 #
 # With missing = "mi", .ms_build keeps rows whose response (and weight, exposure,
 # survival status, grouping variables) is observed and leaves missing factors and

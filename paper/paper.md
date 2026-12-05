@@ -1,5 +1,5 @@
 ---
-title: 'Statistics Desktop: a validated, reproducible statistics workbench for the desktop'
+title: 'Mishkah Stats: a validated, reproducible statistics workbench for the desktop'
 tags:
   - statistics
   - biostatistics
@@ -7,19 +7,21 @@ tags:
   - R
   - Python
 authors:
-  - name: Muhammad Nabeel
+  - given-names: Muhammad Nabeel
+    surname: Shaesha
     affiliation: 1
 affiliations:
   - name: Independent researcher
     index: 1
-date: 24 November 2026
+date: 5 December 2026
 bibliography: paper.bib
 ---
 
 # Summary
 
-Statistics Desktop is a cross-platform desktop application for statistical analysis, in the tradition of
-SPSS, JASP and GraphPad Prism, whose numbers come from open, version-pinned software: a Python engine
+Mishkah Stats ("mishkah" is the Arabic word for a niche that holds a lamp) is a cross-platform desktop
+application for statistical analysis, in the tradition of SPSS, JASP and GraphPad Prism, whose numbers come
+from open, version-pinned software: a Python engine
 (pandas, statsmodels, SciPy, DuckDB) and a bundled R runtime [@R]. Users import data (SPSS, Stata, SAS, R,
 Excel, Parquet and text files), choose an analysis from dialogs, and receive results that carry their own
 step-by-step derivation, validity cautions, an analysis checklist and the exact software versions that
@@ -34,7 +36,7 @@ domain. Researchers in clinical and laboratory sciences in particular combine me
 tool offers together: general and generalised linear models with modern coding and missing-data handling,
 mixed models for repeated measures, survival analysis with time-varying covariates, method comparison and
 reference intervals [@clsi_ep09; @clsi_ep28], dose-response curve fitting, complex survey designs [@survey]
-and publication-ready tables [@gtsummary]. Statistics Desktop brings these into one application whose
+and publication-ready tables [@gtsummary]. Mishkah Stats brings these into one application whose
 results are reproducible by construction: each analysis records its provenance, can be exported as code, and
 is tested against independent computations.
 
@@ -47,9 +49,12 @@ compatibility mode that reproduces the defaults of SPSS, SAS, Stata or R. Analys
 persistent R workers; datasets live in DuckDB. Third-party analyses can be added as modules described by a
 manifest.
 
-Validation is part of the test suite rather than a separate exercise. All 58 NIST Statistical Reference
-Datasets are reproduced [@nist_strd], together with published worked examples from the NIST/SEMATECH
-e-Handbook and textbooks [@montgomery; @hosmer; @agresti]. Each model is checked against an independent
+The application offers 347 analyses and 28 data-preparation steps. Validation is part of the test suite
+rather than a separate exercise. All 58 NIST Statistical Reference Datasets are reproduced (831 certified
+values) [@nist_strd], together with 29 published worked examples from the NIST/SEMATECH e-Handbook and
+textbooks [@montgomery; @hosmer; @agresti]. Each analysis carries a validation tier derived from this
+evidence and shown with every result: 33 reproduce published values, 299 are cross-checked against an
+independent calculation, and 15 are labelled experimental. Each model is checked against an independent
 implementation (statsmodels, nlme, survreg, hand-written likelihoods) or a published result, and exported
 R code is executed in vanilla R in the tests and required to give the application's numbers. Developing these
 checks found and fixed real errors, among them a Passing–Bablok implementation that was in fact Theil–Sen

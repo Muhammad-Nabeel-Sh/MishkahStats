@@ -73,8 +73,12 @@ BIAS_SUGGESTIONS: Dict[str, str] = {
 }
 
 LEVEL_LABELS: Dict[int, str] = {
-    1: "I — RCT / Experimental",
-    2: "II — Quasi-Experimental",
+    # Level II holds randomised designs other than the parallel-group RCT (crossover,
+    # factorial, cluster, stepped-wedge, non-inferiority, N-of-1) alongside
+    # quasi-experiments and prospective cohorts, so it must not be labelled
+    # "quasi-experimental" alone.
+    1: "I — RCTs, systematic reviews and meta-analyses",
+    2: "II — Other randomised designs, quasi-experiments and prospective cohorts",
     3: "III — Observational (Analytic)",
     4: "IV — Observational (Descriptive)",
     5: "V — Case Reports / Expert Opinion",

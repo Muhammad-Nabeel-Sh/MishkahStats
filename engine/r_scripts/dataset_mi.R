@@ -1,4 +1,4 @@
-# Statistics Desktop - multiple imputation of a dataset (SPSS's Multiple Imputation >
+# Mishkah Stats - multiple imputation of a dataset (SPSS's Multiple Imputation >
 # Impute Missing Data Values). The selected variables are imputed m times by chained
 # equations (mice: predictive mean matching for numbers, logistic, multinomial or
 # proportional-odds regression for factors), each using all the others. The engine

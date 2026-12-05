@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Statistics Desktop is in public beta. Security fixes go into the latest release only.
+Mishkah Stats is in public beta. Security fixes go into the latest release only.
 
 | Version | Supported |
 |---|---|
@@ -21,7 +21,7 @@ date with you. We credit reporters in the release notes unless you prefer otherw
 
 ## What is in scope
 
-Statistics Desktop runs entirely on your computer. The parts that matter most are:
+Mishkah Stats runs entirely on your computer. The parts that matter most are:
 
 - **The local engine.** The desktop shell starts a Python engine that listens on
   `127.0.0.1` and can run Python, R and SQL. Every request must carry a random
@@ -33,7 +33,7 @@ Statistics Desktop runs entirely on your computer. The parts that matter most ar
   (`engine/sql_guard.py` and the R bridge). A way to run arbitrary code through
   them is a vulnerability.
 - **Opening files.** Data files (CSV, Excel, SPSS, Stata, SAS, XPT, Parquet),
-  projects (`.sdproj`) and installable modules. A file that runs code or reads or
+  projects (`.mishkah`) and installable modules. A file that runs code or reads or
   writes outside what the user chose is a vulnerability. Modules run code by design:
   install only modules you trust.
 - **Scripts.** The scripting console runs the code you type, by design.

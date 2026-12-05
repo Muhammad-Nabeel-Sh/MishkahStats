@@ -19,7 +19,7 @@
 
   let collapsed = $state<Record<string, boolean>>({});
 
-  // ── project files (.sdproj): datasets used by the log + the log itself ──
+  // ── project files (.mishkah): datasets used by the log + the log itself ──
   let projectBusy = $state(false);
   let projectMessage = $state<{ kind: "ok" | "error"; text: string } | null>(null);
   let projectInput = $state<HTMLInputElement | null>(null);
@@ -346,7 +346,7 @@
   <div class="row">
     <label>
       Autosave file
-      <input type="text" bind:value={autosavePath} placeholder="C:\Users\me\Documents\study.sdproj" />
+      <input type="text" bind:value={autosavePath} placeholder="C:\Users\me\Documents\study.mishkah" />
     </label>
     <button class="ghost small" onclick={() => applyAutosave()} disabled={!autosavePath.trim()}>Autosave here</button>
     {#if autosaveActive}
@@ -387,7 +387,7 @@
   <input
     bind:this={projectInput}
     type="file"
-    accept=".sdproj"
+    accept=".mishkah,.sdproj"
     class="sr-only"
     tabindex="-1"
     onchange={openProject}

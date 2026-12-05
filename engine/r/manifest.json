@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "description": "Pinned R runtime + packages bundled with Statistics Desktop. Covers evidence synthesis, survival/clinical prediction, and later-phase domains. Build each platform bundle from this manifest via scripts/build_r_bundle.*. The engine locates Rscript through STATISTICS_R_HOME or this directory.",
+  "description": "Pinned R runtime + packages bundled with Mishkah Stats. Covers evidence synthesis, survival/clinical prediction, and later-phase domains. Build each platform bundle from this manifest via scripts/build_r_bundle.*. The engine locates Rscript through STATISTICS_R_HOME or this directory.",
   "cran_snapshot": {
     "date": "2026-10-27",
     "url": "https://packagemanager.posit.co/cran/2026-10-27",

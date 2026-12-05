@@ -2,7 +2,7 @@
   "id": "weighted_kappa",
   "name": "Weighted Kappa (example module)",
   "version": "1.0.0",
-  "author": "Statistics Desktop",
+  "author": "Mishkah Stats",
   "license": "AGPL-3.0-or-later",
   "description": "Agreement between two raters on an ordinal scale, with linear or quadratic weights. An example of the module format.",
   "category": "Agreement",

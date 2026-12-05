@@ -1860,7 +1860,7 @@ export function getReadiness(datasetId: string): Promise<Readiness> {
 }
 
 // ----------------------------------------------------------------------
-// output log (persisted) and project files (.sdproj)
+// output log (persisted) and project files (.mishkah)
 // ----------------------------------------------------------------------
 
 export function getOutputEntries(): Promise<{ entries: RunEntry[] }> {
@@ -1923,7 +1923,7 @@ export function getAutosave(): Promise<string | null> {
   return getJSON("/api/project/autosave").then((r: unknown) => (r as { path: string | null }).path);
 }
 
-/** Keep a .sdproj file at `path` up to date (null turns it off). */
+/** Keep a .mishkah file at `path` up to date (null turns it off). */
 export async function setAutosave(path: string | null): Promise<string | null> {
   const res = await engineFetch(`${engineBase()}/api/project/autosave`, {
     method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ path }),
@@ -1937,7 +1937,7 @@ export async function exportProject(): Promise<{ blob: Blob; filename: string }>
   const res = await engineFetch(`${engineBase()}/api/project/export`);
   if (!res.ok) throw new Error(`Saving the project failed (${res.status}): ${await errDetail(res)}`);
   const disposition = res.headers.get("Content-Disposition") ?? "";
-  const filename = /filename="([^"]+)"/.exec(disposition)?.[1] ?? "analysis.sdproj";
+  const filename = /filename="([^"]+)"/.exec(disposition)?.[1] ?? "analysis.mishkah";
   return { blob: await res.blob(), filename };
 }
 

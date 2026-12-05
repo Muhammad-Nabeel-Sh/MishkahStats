@@ -63,7 +63,7 @@ def output_clear(datasets=Depends(get_datasets)):
     return out
 
 
-# ── project files (.sdproj) ─────────────────────────────────────────────────
+# ── project files (.mishkah) ─────────────────────────────────────────────────
 
 @router.get("/api/project/export")
 def project_export(dataset_ids: str | None = None, datasets=Depends(get_datasets)):
@@ -74,7 +74,7 @@ def project_export(dataset_ids: str | None = None, datasets=Depends(get_datasets
     return Response(
         content=payload,
         media_type="application/zip",
-        headers={"Content-Disposition": f'attachment; filename="analysis-{stamp}.sdproj"'},
+        headers={"Content-Disposition": f'attachment; filename="analysis-{stamp}.mishkah"'},
     )
 
 
@@ -123,7 +123,7 @@ def project_autosave_get(datasets=Depends(get_datasets)):
 
 @router.put("/api/project/autosave")
 def project_autosave_set(req: AutosaveRequest, datasets=Depends(get_datasets)):
-    """Keep a project file up to date at ``path`` (``.sdproj``); null turns it off."""
+    """Keep a project file up to date at ``path`` (``.mishkah``); null turns it off."""
     try:
         path = project.set_autosave(datasets, req.path)
     except ValueError as exc:

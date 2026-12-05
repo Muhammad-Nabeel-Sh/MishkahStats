@@ -1,4 +1,4 @@
-# Statistics Desktop — nonlinear regression with a user-typed model (stats::nls).
+# Mishkah Stats — nonlinear regression with a user-typed model (stats::nls).
 #
 # The model expression and the parameter names come from the user, and may
 # come from a shared project file, so they are parsed and checked against an

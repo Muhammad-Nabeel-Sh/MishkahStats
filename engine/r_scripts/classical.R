@@ -1,4 +1,4 @@
-# Statistics Desktop — classical tests migrated from Python to R (canonical
+# Mishkah Stats — classical tests migrated from Python to R (canonical
 # reference implementations). Each handler mirrors the block output of the
 # original Python test so the UI is unchanged; only the numbers come from R.
 #

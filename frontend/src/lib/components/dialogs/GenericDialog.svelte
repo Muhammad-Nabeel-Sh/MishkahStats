@@ -68,7 +68,11 @@
 
   const spec = $derived<TestSpec>({
     roles: Array.isArray(test.spec?.roles) ? test.spec!.roles : [],
-    levels: Array.isArray(test.spec?.levels) ? test.spec!.levels : [],
+    // The engine's level fields (GROUP_LEVELS) carry no "kind"; without one
+    // they fell through to the column picker and listed variables, not levels.
+    levels: Array.isArray(test.spec?.levels)
+      ? test.spec!.levels.map((f) => ({ ...f, kind: f.kind ?? "levels" }))
+      : [],
     options: Array.isArray(test.spec?.options) ? test.spec!.options : [],
   });
   const allFields = $derived<SpecField[]>([
@@ -200,7 +204,8 @@
 
   async function onRoleChange(f: SpecField, value: string) {
     params[f.name] = value || undefined;
-    for (const lf of spec.levels) {
+    const linked = spec.levels.filter((lf) => lf.from === f.name);
+    for (const lf of linked) {
       if (lf.from === f.name) {
         levelOptions[lf.name] = [];
         params[lf.name] = null;
@@ -208,7 +213,10 @@
           try {
             const res = await getLevels(datasetId, value);
             levelOptions[lf.name] = res.levels;
-            params[lf.name] = res.levels[0] ?? null;
+            // Group 1 gets the first level, group 2 the second, so the
+            // default comparison is never a level against itself.
+            const i = Math.min(linked.indexOf(lf), res.levels.length - 1);
+            params[lf.name] = res.levels[Math.max(i, 0)] ?? null;
           } catch (e) {
             error = String(e);
           }

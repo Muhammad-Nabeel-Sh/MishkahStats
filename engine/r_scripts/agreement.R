@@ -1,4 +1,4 @@
-# Statistics Desktop — inter-rater agreement / reliability handlers.
+# Mishkah Stats — inter-rater agreement / reliability handlers.
 #
 # Packages: irrCAC (Brennan-Prediger, Bangdiwala, Gwet AC1), irr (ICC),
 # psych (ICC cross-check).

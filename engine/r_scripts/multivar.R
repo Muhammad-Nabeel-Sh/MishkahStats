@@ -1,4 +1,4 @@
-# Statistics Desktop — multivariate (MANCOVA / repeated-measures MANOVA) and
+# Mishkah Stats — multivariate (MANCOVA / repeated-measures MANOVA) and
 # Cox martingale-residual handlers.
 #
 # Packages: car (multivariate linear models), survival (Cox model).

@@ -1,4 +1,4 @@
-# Statistics Desktop - Mixed Models on the shared model specification.
+# Mishkah Stats - Mixed Models on the shared model specification.
 #
 # Linear mixed models with lmerTest. Tests of fixed effects always come from a
 # sum-to-zero fit, the only coding for which Type III is meaningful, with the

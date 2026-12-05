@@ -1,4 +1,4 @@
-# Statistics Desktop - runnable R code for the model builder's analyses.
+# Mishkah Stats - runnable R code for the model builder's analyses.
 #
 # Each model-builder action ends by writing the R code that refits its model
 # outside the app: read the dataset from a CSV file, drop the cases the app
@@ -54,7 +54,7 @@
   vars <- unique(c(spec$y_name, spec$factors, spec$covariates, spec$groups, spec$weight, spec$exposure, columns))
   lines <- c(
     sprintf("# R code for: %s", title),
-    "# Written by Statistics Desktop. It refits the same model outside the app.",
+    "# Written by Mishkah Stats. It refits the same model outside the app.",
     "# Save the dataset next to this file as data.csv (Data > Export > CSV), or change the path below.",
     if (length(packages)) sprintf("# Packages: %s.", paste(packages, collapse = ", ")),
     "",

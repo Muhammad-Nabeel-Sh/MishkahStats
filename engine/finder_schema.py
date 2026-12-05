@@ -310,7 +310,7 @@ _DIAGNOSTIC = [
 # ─────────────────────────────── Survival ──────────────────────────────────
 _SURVIVAL = [
     {
-        "when": {"independent_var": "Categorical"},
+        "when": {"independent_var": ["Binary/Dichotomous", "Categorical"]},
         "question": "Do you need to adjust for covariates?",
         "options": {
             "No — estimate survival curves (Kaplan-Meier)":

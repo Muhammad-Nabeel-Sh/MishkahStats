@@ -84,7 +84,7 @@ def blocks_to_html(blocks: list[dict], *, _state: dict | None = None, style: str
     return "".join(parts)
 
 
-def render_html(payload: dict, title: str = "Statistics Desktop report") -> str:
+def render_html(payload: dict, title: str = "Mishkah Stats report") -> str:
     results = payload.get("results") or [payload]
     summary = payload.get("summary")
     state = {"plotlyjs": False}
