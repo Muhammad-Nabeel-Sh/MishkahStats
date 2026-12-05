@@ -136,6 +136,10 @@ EOF
   # The installer is made from the resources staged next to the release binary:
   # check that R, Python and the engine all reached it.
   REL="$TAURI_DIR/target/release"
+  # macOS puts them inside the .app instead.
+  if [[ "$(uname -s)" == Darwin ]]; then
+    REL="$(ls -d "$TAURI_DIR"/target/release/bundle/macos/*.app | head -1)/Contents/Resources"
+  fi
   for need in "r/$PLATFORM/bin/Rscript" "python/$PLATFORM/bin/python3" \
               engine/main.py engine/build_info.json engine/shared/summary_tests.json; do
     [[ -e "$REL/$need" ]] || { echo "installer resources incomplete: $need missing" >&2; exit 1; }
