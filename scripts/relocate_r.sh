@@ -35,6 +35,10 @@ sed_inplace() { if [[ "$(uname -s)" == Darwin ]]; then sed -i '' "$@"; else sed 
 RSCRIPT_SH="$TARGET/bin/R"
 [[ -f "$RSCRIPT_SH" ]] || { echo "not an R home: $TARGET (bin/R missing)" >&2; exit 1; }
 sed_inplace 's|^R_HOME_DIR=.*|R_HOME_DIR="$(cd "$(dirname "$0")/.." \&\& pwd -P)"|' "$RSCRIPT_SH"
+# On Linux, bin/R then checks whether R_HOME_DIR is the folder R was installed
+# in and, if so, switches to <prefix>/lib64/R or <prefix>/lib/R when that exists:
+# the build machine's R. Turn that check off.
+sed_inplace 's|^if test "${R_HOME_DIR}" = .*; then$|if false; then|' "$RSCRIPT_SH"
 for o in "${ORIGINS[@]}"; do
   sed_inplace "s|$o|\${R_HOME_DIR}|g" "$RSCRIPT_SH"
 done

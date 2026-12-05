@@ -103,7 +103,8 @@ echo "==> Smoke test"
 ( cd "$ENGINE_TARGET" && "$PY" -I -c "import sys; sys.path.insert(0, '.'); import main, analyzer; n = len(analyzer.list_tests()); print('engine OK:', n, 'analyses listed')" )
 RHOME="$ENGINE_SRC/r/$PLATFORM" R_HOME="$ENGINE_SRC/r/$PLATFORM" \
   R_LIBS="$ENGINE_SRC/r/$PLATFORM/library" R_LIBS_USER="$ENGINE_SRC/r/$PLATFORM/library" \
-  "$ENGINE_SRC/r/$PLATFORM/bin/Rscript" --vanilla -e 'cat("R OK:", R.home(), "\n"); library(jsonlite)'
+  "$ENGINE_SRC/r/$PLATFORM/bin/Rscript" --vanilla -e 'cat("R OK:", R.home(), "\n"); library(jsonlite)
+    if (normalizePath(R.home()) != normalizePath(Sys.getenv("RHOME"))) stop("Rscript started the R in ", R.home(), ", not the bundled one")'
 
 # Linux: the .deb must pull in the system libraries R and Python load.
 if [[ "$(uname -s)" == Linux ]]; then

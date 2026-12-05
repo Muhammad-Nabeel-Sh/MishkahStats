@@ -36,7 +36,9 @@ while IFS= read -r -d '' f; do
     inside=0
     for b in "${BUNDLED[@]}"; do [[ "$real" == "$b"/* ]] && inside=1; done
     [[ "$inside" == 1 ]] || LIBS["$path"]=1
-  done < <(LD_LIBRARY_PATH="${LIBPATH#:}" ldd "$f" 2>/dev/null || true)
+  # The file's own folder too: a package's libraries can load others shipped
+  # beside them (RcppParallel's TBB).
+  done < <(LD_LIBRARY_PATH="$(dirname "$f")$LIBPATH" ldd "$f" 2>/dev/null || true)
 done < <(find "$@" -type f \( -name '*.so' -o -name '*.so.*' -o -perm -u+x \) -print0)
 [[ "$missing" == 0 ]] || { echo "some libraries are missing on this machine; install them and rerun" >&2; exit 1; }
 
