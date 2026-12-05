@@ -101,7 +101,7 @@ Was: tests compared the engine with the library it calls.
 
 Now ([VALIDATION.md](VALIDATION.md)): every certified value of the 58 NIST StRD
 datasets (nonlinear models from both NIST starting points), 16 NIST/SEMATECH
-e-Handbook examples computed by Dataplot, and 9 textbook examples (Montgomery,
+e-Handbook examples computed by Dataplot, and 13 textbook examples (among them Montgomery,
 Hosmer & Lemeshow, Agresti ×2, Fisher's analysis of Student's sleep data, Hollander
 & Wolfe ×3, Mendel's peas), each run through the analysis a user would run and
 required to the printed digits. Building it found and fixed real bugs: `lm()`
@@ -471,7 +471,7 @@ being *trusted at a glance* is published evidence against the incumbents' own ou
 ### Phase 1: Foundations for trust
 - [x] Persistent R worker pool; concurrent job queue with cancellation (§6).
 - [x] Validation dossier: NIST StRD (58 datasets) and published worked examples (§2.4).
-- [x] Textbook and cross-package fixtures for the most-used analyses: 25 worked
+- [x] Textbook and cross-package fixtures for the most-used analyses: 29 worked
       examples (NIST/SEMATECH, Montgomery, Hosmer & Lemeshow, Agresti, Fisher,
       Hollander & Wolfe, Mendel) on top of the 58 StRD datasets. **Blocked:** golden
       files from SPSS, Stata or SAS.

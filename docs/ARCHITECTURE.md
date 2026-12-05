@@ -19,7 +19,7 @@ Frontend (Svelte 5 + TypeScript)
  └─ HTTP/JSON → FastAPI engine on localhost
 
 Engine (Python 3.14, FastAPI, uvicorn)
- ├─ TEST_REGISTRY (352 analyses) → analyze()
+ ├─ TEST_REGISTRY (347 analyses, 28 data-preparation steps) → analyze()
  ├─ DuckDB dataset store (~/.mishkah-stats/datasets.duckdb)
  ├─ R bridge: pool of persistent Rscript workers (JSON lines)
  └─ script / pipeline / scheduler runners (isolated child processes)
@@ -137,7 +137,7 @@ and JSON give identical results (1M-row t-test: 72.6 s → 11.5 s).
 - The bundled runtime lives in `engine/r/<platform>/` (122 pinned packages,
   transitively ~477 library directories) and is found via `STATISTICS_R_HOME`
   (set by the Tauri launcher). No system R install is required.
-- **108 analyses are R-backed** (`"kind": "r"`), covering survival/clinical
+- **116 analyses are R-backed** (`"kind": "r"`), covering survival/clinical
   prediction, mixed models/GEE, psychometrics/SEM/IRT, causal inference,
   reporting, Bayesian, meta-analytic extras, extended non-parametrics,
   association/trend/agreement/equivalence, and diagnostics.

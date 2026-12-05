@@ -10,6 +10,12 @@ DuckDB**, with a bundled R runtime for canonical implementations. Designed for
 medical and scientific researchers, with dedicated clinical, survival, quality and
 evidence-synthesis modules alongside a full general-purpose statistics engine.
 
+**The name.** *Mishkah* (مشكاة) is Arabic for a niche in a wall that holds a lamp
+and sends its light into the room. The logo is that niche, with a bell curve
+and the lamp at its peak. The app was called Statistics Desktop until December
+2026; projects, data folders and settings from that version still work (see
+[CHANGELOG.md](CHANGELOG.md)).
+
 ## Quick start
 
 ```sh
@@ -212,7 +218,7 @@ cross-validation per tier, preparation/reshape, scripting, pipelines, CLI and th
 API. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#9-verification).
 
 **Accuracy:** [docs/VALIDATION.md](docs/VALIDATION.md) reports every certified
-value of 61 NIST Statistical Reference Datasets (831 values) and 29 published worked examples (116 values)
+value of 58 NIST Statistical Reference Datasets (831 values) and 29 published worked examples (116 values)
 as computed by the app's own analyses (regenerate with
 `scripts/generate_validation_dossier.py`).
 

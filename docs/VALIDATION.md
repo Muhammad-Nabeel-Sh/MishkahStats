@@ -36,7 +36,7 @@ wrong answer as converged; every converged fit must meet the bar.
 | ✅ pass | 913 |
 | ⚠️ no convergence (reported) | 34 |
 
-**0 failures** across 61 NIST StRD datasets (831 certified values) and 29 published examples (116 published values).
+**0 failures** across 58 NIST StRD datasets (831 certified values) and 29 published examples (116 published values).
 
 | Suite | Dataset | Difficulty | Analysis | Min LRE | Result |
 |---|---|---|---|---|---|

@@ -112,7 +112,9 @@ def main() -> int:
     for key in ("pass", "display", "nonconv", "unsupported", "fail", "error"):
         if totals[key]:
             lines.append(f"| {STATUS[key]} | {totals[key]} |")
-    lines += ["", f"**{failures} failures** across {len(by_dataset)} NIST StRD datasets "
+    # A dataset can be checked by more than one analysis (DanWood, Misra1d and Rat42 also
+    # run through the built-in curve fits); count each dataset once.
+    lines += ["", f"**{failures} failures** across {len({n for _, n in by_dataset})} NIST StRD datasets "
               f"({len(checks)} certified values) and {len(by_case)} published examples "
               f"({len(refs)} published values).", ""]
 

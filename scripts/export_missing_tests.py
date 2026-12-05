@@ -65,8 +65,12 @@ PART_A: list[tuple[str, str, str]] = [
 
 
 def build_status_block() -> str:
-    total = len(TEST_REGISTRY)
-    r_backed = sum(1 for t in TEST_REGISTRY if t.startswith("r_"))
+    # Built-in analyses only, counted as the README and website count them:
+    # no data-preparation steps and no add-on modules.
+    kinds = [e.get("kind") for e in TEST_REGISTRY.values()
+             if not e.get("module") and e.get("kind") in ("dataset", "r")]
+    total = len(kinds)
+    r_backed = kinds.count("r")
     python = total - r_backed
 
     lines = [

@@ -13,14 +13,15 @@ authors:
 affiliations:
   - name: Independent researcher
     index: 1
-date: 24 November 2026
+date: 5 December 2026
 bibliography: paper.bib
 ---
 
 # Summary
 
-Mishkah Stats is a cross-platform desktop application for statistical analysis, in the tradition of
-SPSS, JASP and GraphPad Prism, whose numbers come from open, version-pinned software: a Python engine
+Mishkah Stats ("mishkah" is the Arabic word for a niche that holds a lamp) is a cross-platform desktop
+application for statistical analysis, in the tradition of SPSS, JASP and GraphPad Prism, whose numbers come
+from open, version-pinned software: a Python engine
 (pandas, statsmodels, SciPy, DuckDB) and a bundled R runtime [@R]. Users import data (SPSS, Stata, SAS, R,
 Excel, Parquet and text files), choose an analysis from dialogs, and receive results that carry their own
 step-by-step derivation, validity cautions, an analysis checklist and the exact software versions that
@@ -48,9 +49,12 @@ compatibility mode that reproduces the defaults of SPSS, SAS, Stata or R. Analys
 persistent R workers; datasets live in DuckDB. Third-party analyses can be added as modules described by a
 manifest.
 
-Validation is part of the test suite rather than a separate exercise. All 58 NIST Statistical Reference
-Datasets are reproduced [@nist_strd], together with published worked examples from the NIST/SEMATECH
-e-Handbook and textbooks [@montgomery; @hosmer; @agresti]. Each model is checked against an independent
+The application offers 347 analyses and 28 data-preparation steps. Validation is part of the test suite
+rather than a separate exercise. All 58 NIST Statistical Reference Datasets are reproduced (831 certified
+values) [@nist_strd], together with 29 published worked examples from the NIST/SEMATECH e-Handbook and
+textbooks [@montgomery; @hosmer; @agresti]. Each analysis carries a validation tier derived from this
+evidence and shown with every result: 33 reproduce published values, 299 are cross-checked against an
+independent calculation, and 15 are labelled experimental. Each model is checked against an independent
 implementation (statsmodels, nlme, survreg, hand-written likelihoods) or a published result, and exported
 R code is executed in vanilla R in the tests and required to give the application's numbers. Developing these
 checks found and fixed real errors, among them a Passing–Bablok implementation that was in fact Theil–Sen

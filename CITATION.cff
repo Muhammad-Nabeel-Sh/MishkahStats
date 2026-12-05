@@ -10,13 +10,16 @@ abstract: >-
   a Python/DuckDB engine and a bundled, version-pinned R runtime. Every analysis
   reports engine-authored step-by-step derivations, validity cautions and
   software provenance; it covers general, clinical, survival, psychometric,
-  causal, Bayesian, quality/SPC and meta-analytic methods.
+  causal, Bayesian, quality/SPC and meta-analytic methods. Its numbers are
+  checked against the NIST Statistical Reference Datasets and published worked
+  examples. Mishkah Stats was called Statistics Desktop before December 2026.
 authors:
   - given-names: Muhammad Nabeel
     family-names: Shaesha
 repository-code: "https://github.com/Muhammad-Nabeel-Sh/StatisticsDesktop"
 license: AGPL-3.0-or-later
 version: 0.9.0-beta.1
+date-released: 2026-12-04
 keywords:
   - statistics
   - biostatistics
