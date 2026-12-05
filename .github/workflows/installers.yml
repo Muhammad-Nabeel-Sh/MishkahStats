@@ -1,7 +1,8 @@
 name: Installers
 
 # Builds the macOS and Linux installers on GitHub's runners. Run it by hand
-# (Actions → Installers → Run workflow); each job uploads its installer and a
+# (Actions → Installers → Run workflow), or let a pull request that changes the
+# installer build start it; each job uploads its installer and a
 # SHA-256 file as an artifact to attach to the GitHub release. The Windows
 # installer is built locally with scripts/build_engine_bundle.ps1.
 #
@@ -11,6 +12,15 @@ name: Installers
 
 on:
   workflow_dispatch:
+  # Also when a pull request changes how the installers are built.
+  pull_request:
+    paths:
+      - .github/workflows/installers.yml
+      - scripts/build_engine_bundle.sh
+      - scripts/build_r_bundle.sh
+      - scripts/relocate_r.sh
+      - scripts/linux_deb_depends.sh
+      - desktop/src-tauri/tauri.bundle.conf.json
 
 permissions:
   contents: read

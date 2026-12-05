@@ -116,7 +116,7 @@ resource folders next to the app binary:
 ### macOS and Linux installers
 
 The **Installers** workflow (`.github/workflows/installers.yml`, run by hand from
-the Actions tab) builds them on GitHub's runners: a `.dmg` for Apple silicon
+the Actions tab, and on pull requests that change the installer build) builds them on GitHub's runners: a `.dmg` for Apple silicon
 (`macos-arm64`) and for Intel Macs (`macos-x64`), and a `.deb` for Ubuntu 24.04
 (`linux-x64`). Each job uploads the installer and its SHA-256 as an artifact.
 Before uploading, it hides the runner's own R and checks that the bundled R starts
