@@ -51,7 +51,9 @@ ENGINE_TARGET="$STAGE/engine"
   echo "Bundled R runtime missing: engine/r/$PLATFORM (run scripts/build_r_bundle.sh first)" >&2; exit 1; }
 # Tauri's resource copy skips symbolic links without a warning.
 if [[ -n "$(find "$ENGINE_SRC/r/$PLATFORM" -type l -print -quit)" ]]; then
-  echo "engine/r/$PLATFORM contains symbolic links; rebuild it with scripts/build_r_bundle.sh" >&2; exit 1
+  echo "engine/r/$PLATFORM contains symbolic links; rebuild it with scripts/build_r_bundle.sh:" >&2
+  find "$ENGINE_SRC/r/$PLATFORM" -type l | head -10 >&2
+  exit 1
 fi
 
 echo "==> Cleaning $STAGE"

@@ -18,6 +18,7 @@ test-results/
 
 # Bundled R runtime (built per-platform; see engine/r/manifest.json)
 engine/r/*/
+!engine/r/licenses/
 
 # Release staging (scripts/build_engine_bundle.ps1)
 desktop/src-tauri/bundle-resources/

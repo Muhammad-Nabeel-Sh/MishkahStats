@@ -62,6 +62,21 @@ if [[ "$MODE" == "write" ]]; then
   python3 "$REPO_ROOT/scripts/sync_r_manifest.py"
 fi
 
+# Installed packages can bring their own symbolic links; Tauri would leave them
+# out of the installer. Replace each with a copy of what it points to (a link
+# inside a copied folder is copied again, so repeat until none are left).
+while links="$(find "$TARGET" -type l)"; [[ -n "$links" ]]; do
+  while IFS= read -r l; do
+    if [[ -e "$l" ]]; then
+      echo "  replacing link with a copy: ${l#$TARGET/} -> $(readlink "$l")"
+      cp -RL "$l" "$l.copy" && rm "$l" && mv "$l.copy" "$l"
+    else
+      echo "  removing broken link: ${l#$TARGET/} -> $(readlink "$l")"
+      rm "$l"
+    fi
+  done <<<"$links"
+done
+
 # Make the copy run from inside the app bundle (bin/R, and on macOS the
 # libraries' install names); fails if any path to the original is left.
 bash "$REPO_ROOT/scripts/relocate_r.sh" "$TARGET" "$R_HOME_SRC"
