@@ -34,7 +34,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-14
+          - os: macos-15
             platform: macos-arm64
             python: aarch64-apple-darwin
             python_sha256: 4fc4f7f83df874d623ae6aa700d6024a10bc7c401ef35df8b1117778616ec420
