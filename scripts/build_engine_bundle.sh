@@ -132,6 +132,9 @@ EOF
   # Linux: the generated overlay lists the system libraries R and Python need
   # (scripts/linux_deb_depends.sh).
   [[ -f "$TAURI_DIR/tauri.linux-deps.conf.json" ]] && CONFIGS+=(--config src-tauri/tauri.linux-deps.conf.json)
+  # Linux: only the .deb, whose dependencies are declared above (an AppImage or
+  # .rpm would need its own).
+  [[ "$(uname -s)" == Linux ]] && CONFIGS+=(--bundles deb)
   ( cd "$REPO_ROOT/desktop" && npm run tauri -- build "${CONFIGS[@]}" )
   # The installer is made from the resources staged next to the release binary:
   # check that R, Python and the engine all reached it.
