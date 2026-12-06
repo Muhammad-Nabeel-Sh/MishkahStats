@@ -175,4 +175,130 @@ describe("updates", () => {
     expect(get(u.noticeVisible)).toBe(false);
     expect(get(u.updateState).phase).toBe("available");
   });
+
+  async function ready(update = fakeUpdate()) {
+    checkMock.mockResolvedValue(update);
+    const u = await load();
+    await u.checkForUpdates({ userInitiated: true });
+    return { u, update };
+  }
+
+  it("restart before download does nothing", async () => {
+    const { u, update } = await ready();
+    await u.restartToUpdate();
+    expect(calls).not.toContain("invoke:stop_engine");
+    expect(update.install).not.toHaveBeenCalled();
+  });
+
+  it("restart after a failed download does nothing", async () => {
+    const { u, update } = await ready(
+      fakeUpdate({ download: vi.fn(async () => { throw new Error("x"); }) }),
+    );
+    await u.downloadUpdate();
+    await u.restartToUpdate();
+    expect(calls).not.toContain("invoke:stop_engine");
+    expect(update.install).not.toHaveBeenCalled();
+  });
+
+  it("concurrent restarts install once", async () => {
+    const { u, update } = await ready();
+    await u.downloadUpdate();
+    await Promise.all([u.restartToUpdate(), u.restartToUpdate()]);
+    expect(calls.filter((c) => c === "invoke:stop_engine")).toHaveLength(1);
+    expect(update.install).toHaveBeenCalledTimes(1);
+    expect(relaunchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("check during a download is ignored and the download still finishes", async () => {
+    let release!: () => void;
+    const { u, update } = await ready(
+      fakeUpdate({ download: vi.fn(() => new Promise<void>((r) => (release = r))) }),
+    );
+    const d = u.downloadUpdate();
+    await new Promise((r) => setTimeout(r, 0));
+    checkMock.mockClear();
+    await u.checkForUpdates({ userInitiated: true });
+    expect(checkMock).not.toHaveBeenCalled();
+    release();
+    await d;
+    expect(get(u.updateState).phase).toBe("ready");
+    expect(update.download).toHaveBeenCalledTimes(1);
+  });
+
+  it("concurrent downloads run once", async () => {
+    const { u, update } = await ready();
+    await Promise.all([u.downloadUpdate(), u.downloadUpdate()]);
+    await u.downloadUpdate();
+    expect(update.download).toHaveBeenCalledTimes(1);
+  });
+
+  it("concurrent checks run once", async () => {
+    const { u } = await ready();
+    checkMock.mockClear();
+    await Promise.all([
+      u.checkForUpdates({ userInitiated: true }),
+      u.checkForUpdates({ userInitiated: true }),
+    ]);
+    expect(checkMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("stop_engine failure shows an error and skips install", async () => {
+    const { u, update } = await ready();
+    await u.downloadUpdate();
+    invokeMock.mockImplementationOnce(async () => { throw new Error("no"); });
+    await u.restartToUpdate();
+    expect(update.install).not.toHaveBeenCalled();
+    expect(get(u.updateState).phase).toBe("error");
+    expect(get(u.updateState).error).toContain("Restart Mishkah Stats");
+  });
+
+  it("relaunch failure asks for a manual restart", async () => {
+    const { u } = await ready();
+    await u.downloadUpdate();
+    relaunchMock.mockRejectedValueOnce(new Error("no"));
+    await u.restartToUpdate();
+    expect(get(u.updateState).phase).toBe("error");
+    expect(get(u.updateState).error).toContain("restart Mishkah Stats manually");
+  });
+
+  it("notice shows download errors but not check errors", async () => {
+    const { u } = await ready(
+      fakeUpdate({ download: vi.fn(async () => { throw new Error("x"); }) }),
+    );
+    await u.downloadUpdate();
+    expect(get(u.updateState).phase).toBe("error");
+    expect(get(u.noticeVisible)).toBe(true);
+    u.dismissNotice();
+    expect(get(u.noticeVisible)).toBe(false);
+
+    checkMock.mockRejectedValue(new Error("offline"));
+    const v = await load();
+    await v.checkForUpdates({ userInitiated: true });
+    expect(get(v.updateState).phase).toBe("error");
+    expect(get(v.noticeVisible)).toBe(false);
+  });
+
+  it("a failed re-check keeps an available update", async () => {
+    const { u } = await ready();
+    checkMock.mockRejectedValue(new Error("offline"));
+    await u.checkForUpdates({ userInitiated: true });
+    expect(get(u.updateState).phase).toBe("available");
+    expect(get(u.updateState).version).toBe("0.9.0-beta.4");
+  });
+
+  it("auto check on -> check() called once; cancel prevents it", async () => {
+    checkMock.mockResolvedValue(null);
+    const u = await load();
+    u.autoCheckEnabled.set(true);
+    const stop = u.startAutoCheck(0);
+    await new Promise((r) => setTimeout(r, 10));
+    stop();
+    expect(checkMock).toHaveBeenCalledTimes(1);
+
+    checkMock.mockClear();
+    const cancel = u.startAutoCheck(5);
+    cancel();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(checkMock).not.toHaveBeenCalled();
+  });
 });

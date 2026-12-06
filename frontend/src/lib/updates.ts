@@ -43,9 +43,12 @@ autoCheckEnabled.subscribe((on) => {
 
 const dismissed = writable(false);
 
-/** The start-up notice shows while an update is pending, until "Later". */
+/** The start-up notice shows while an update is pending (or its download or
+ * install failed), until "Later". A failed check has no version: no notice. */
 export const noticeVisible = derived([updateState, dismissed], ([$s, $d]) => {
-  return !$d && ($s.phase === "available" || $s.phase === "downloading" || $s.phase === "ready");
+  if ($d) return false;
+  if ($s.phase === "error") return $s.version !== undefined;
+  return $s.phase === "available" || $s.phase === "downloading" || $s.phase === "ready";
 });
 
 export function dismissNotice(): void {
@@ -53,19 +56,45 @@ export function dismissNotice(): void {
 }
 
 let pending: Update | null = null;
+let downloaded = false;
+let installing = false;
 let installKind: string | undefined;
+let checkPromise: Promise<void> | null = null;
+let downloadPromise: Promise<void> | null = null;
+
+function currentPhase(): UpdateState["phase"] {
+  let phase: UpdateState["phase"] = "idle";
+  updateState.subscribe((s) => (phase = s.phase))();
+  return phase;
+}
 
 async function readInstallKind(): Promise<string> {
   if (installKind === undefined) installKind = await invoke<string>("install_kind");
   return installKind;
 }
 
-export async function checkForUpdates(opts: { userInitiated: boolean }): Promise<void> {
-  if (!inDesktopApp()) return;
-  updateState.set({ phase: "checking" });
+export function checkForUpdates(opts: { userInitiated: boolean }): Promise<void> {
+  if (!inDesktopApp()) return Promise.resolve();
+  if (checkPromise) return checkPromise;
+  const phase = currentPhase();
+  // Never replace an update that is downloading, downloaded or installing.
+  if (installing || phase === "downloading" || phase === "ready") return Promise.resolve();
+  checkPromise = doCheck(opts).finally(() => {
+    checkPromise = null;
+  });
+  return checkPromise;
+}
+
+async function doCheck(opts: { userInitiated: boolean }): Promise<void> {
+  let previous: UpdateState | undefined;
+  updateState.update((s) => {
+    previous = s;
+    return { phase: "checking" };
+  });
   try {
     const kind = await readInstallKind();
     const update = await check();
+    downloaded = false;
     if (!update) {
       pending = null;
       updateState.set({ phase: "none", installKind: kind });
@@ -79,7 +108,9 @@ export async function checkForUpdates(opts: { userInitiated: boolean }): Promise
       installKind: kind,
     });
   } catch {
-    if (opts.userInitiated) {
+    if (previous?.phase === "available" && pending) {
+      updateState.set(previous); // keep the update we already know about
+    } else if (opts.userInitiated) {
       updateState.set({
         phase: "error",
         error: "Couldn't check for updates. Check your internet connection and try again.",
@@ -90,7 +121,16 @@ export async function checkForUpdates(opts: { userInitiated: boolean }): Promise
   }
 }
 
-export async function downloadUpdate(): Promise<void> {
+export function downloadUpdate(): Promise<void> {
+  if (downloadPromise) return downloadPromise;
+  if (downloaded) return Promise.resolve();
+  downloadPromise = doDownload().finally(() => {
+    downloadPromise = null;
+  });
+  return downloadPromise;
+}
+
+async function doDownload(): Promise<void> {
   const update = pending;
   if (!update) throw new Error("No update is available to download.");
   const kind = await readInstallKind();
@@ -107,6 +147,7 @@ export async function downloadUpdate(): Promise<void> {
       else if (e.event === "Progress") received += e.data.chunkLength;
       updateState.set({ phase: "downloading", ...base, received, total });
     });
+    downloaded = true;
     updateState.set({ phase: "ready", ...base, received, total });
   } catch {
     updateState.set({
@@ -121,21 +162,33 @@ export async function downloadUpdate(): Promise<void> {
 
 export async function restartToUpdate(): Promise<void> {
   const update = pending;
-  if (!update) throw new Error("No downloaded update to install.");
-  // Only now, with the download finished, stop the engine so the installer
-  // can replace its files.
-  await invoke("stop_engine");
+  if (!update || !downloaded || installing || currentPhase() !== "ready") return;
+  installing = true;
+  const fail = (error: string) => updateState.update((s) => ({ ...s, phase: "error", error }));
   try {
-    await update.install();
-  } catch {
-    updateState.update((s) => ({
-      ...s,
-      phase: "error",
-      error: "The update couldn't be installed. Restart Mishkah Stats to try again.",
-    }));
-    return;
+    // Only now, with the download finished, stop the engine so the installer
+    // can replace its files.
+    try {
+      await invoke("stop_engine");
+    } catch {
+      fail("Couldn't stop the analysis engine, so the update was not installed. Restart Mishkah Stats and try again.");
+      return;
+    }
+    try {
+      await update.install();
+    } catch {
+      downloaded = false;
+      fail("The update couldn't be installed. Restart Mishkah Stats to try again.");
+      return;
+    }
+    try {
+      await relaunch();
+    } catch {
+      fail("The update is installed. Please restart Mishkah Stats manually.");
+    }
+  } finally {
+    installing = false;
   }
-  await relaunch();
 }
 
 /** Checks once shortly after start-up, if the user hasn't turned that off. */
