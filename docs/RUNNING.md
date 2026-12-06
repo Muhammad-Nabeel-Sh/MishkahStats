@@ -149,6 +149,11 @@ What differs from Windows:
   Open. Set `APPLE_CERTIFICATE`, `APPLE_SIGNING_IDENTITY` and the notarization
   variables that Tauri documents to sign and notarize it.
 
+For a release, do not build installers by hand: push a tag and let CI build them
+(see [Releasing and updates](#releasing-and-updates)). The commands above are for
+testing an installer on your own machine. A build without the signing key works
+but produces no updater files.
+
 A full interpreter is shipped instead of a frozen executable because the script
 runner starts user code with `sys.executable`. At launch the shell
 (`lib.rs::engine_layout`) prefers `STATISTICS_ENGINE_DIR` / `STATISTICS_PYTHON`,
@@ -157,6 +162,51 @@ then the packaged resources, then the dev tree (`engine/.venv`).
 Plain `npm run tauri build` (without the overlay) still works for local
 testing, but that build only runs on a machine that has this repository's
 `engine/.venv`.
+
+### Releasing and updates
+
+The app checks for updates itself (about 5 seconds after start-up; it can be
+switched off in the About screen). The address it checks is
+`https://github.com/Muhammad-Nabeel-Sh/MishkahStats/releases/download/updater/latest.json`.
+Updates are signed, and the app installs only what was signed with the project's key.
+
+To make a release:
+
+1. **Bump the versions.** Set the same version in `desktop/src-tauri/tauri.conf.json`,
+   `desktop/src-tauri/Cargo.toml`, `desktop/package.json`, `frontend/package.json`
+   and `engine/provenance.py` (`APP_VERSION`). The test in `engine/tests_auto`
+   fails until they match. Also set `bundle.windows.wix.version` in
+   `tauri.conf.json` to the MSI version, which must grow with each release; it is
+   worked out by `msi_version` in `scripts/release_versions.py`: `0.9.<N>` for
+   `0.9.0-beta.N`, `0.9.100` for `0.9.0`, and X.Y.Z unchanged for X of 1 or more.
+   `CITATION.cff` changes only at release time.
+2. **Tag and push.** Create the tag `vX` (for example `v0.9.0-beta.3`) and push it.
+   The **Installers** workflow builds the installers for Windows x64, macOS (Apple
+   silicon and Intel) and Linux (`.deb`), signs the updater files, and creates a
+   **draft pre-release** with `MishkahStats_<version>_<arch>.<ext>`, their `.sig`
+   files and `SHA256SUMS.txt`.
+3. **Check the draft.** Open it on GitHub and make sure every installer, `.sig`
+   file and `SHA256SUMS.txt` is there.
+4. **Publish it.** Publishing the draft starts the `update-manifest.yml` workflow.
+5. **`latest.json` updates itself.** The workflow writes it to the fixed release
+   tagged `updater` (created on the first run). Do not delete that release.
+
+Windows `.exe` (NSIS), macOS and Linux `.deb` installs then update in one click;
+`.msi` installs show a notice with a link to the release page instead.
+
+#### The signing key
+
+The key is a minisign key made with `npx tauri signer generate`. The private key
+is kept at `$HOME\.mishkah-updater.key` on the maintainer's machine, with the
+public key beside it (`.key.pub`). Only the public key is in the repository
+(`plugins.updater.pubkey` in `desktop/src-tauri/tauri.conf.json`). CI reads the
+private key and its password from the GitHub secrets `TAURI_SIGNING_PRIVATE_KEY`
+and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Never put the private key in the
+repository, and back it up somewhere safe.
+
+**If the private key is lost, installed apps can never accept another update.**
+Users would have to download and install a new version by hand, and a new key
+pair would have to be made and its public key shipped in that version.
 
 ### Engine security
 

@@ -13,6 +13,17 @@ a change to a locked default is always listed under **Changed defaults**.
 - The window can be moved by dragging anywhere along the top of the app, and double-clicking there maximises
   or restores it. The band stays in place when a page scrolls. The start-up screen can be dragged too.
 
+### Added
+
+- Update checks. About 5 seconds after start-up the app checks whether a newer version is out. This is on by
+  default and can be switched off in the About screen; a failed check at start-up is silent. A notice
+  "Mishkah Stats <version> is available" offers **Update** or **Later**, then **Restart to update** once the
+  download has finished. Nothing downloads or restarts without a click.
+- One-click updates for the Windows `.exe` installer, macOS and the Linux `.deb` (Linux asks for your password
+  through the system prompt). Updates are signed, and the app installs only updates signed with the project's key.
+- `.msi` installs show the update notice with a link to the release page instead of updating in place.
+- An About screen, opened by clicking the logo: version, engine and R details, links, and **Check for updates**.
+
 ## [0.9.0-beta.2] — 2026-12-06
 
 ### Changed
