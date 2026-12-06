@@ -127,7 +127,8 @@ and `.msi`; for macOS, on Apple silicon (`macos-arm64`) and Intel (`macos-x64`),
 `.dmg` and a `.app.tar.gz` (used for updates); and for Ubuntu 24.04 (`linux-x64`) a
 `.deb`. Each job uploads its installers and SHA-256 as artifacts. On a tag, the
 workflow also creates the draft pre-release (see below). Runs without the signing
-key (pull requests, forks) still build but make no updater files.
+key (pull requests from forks) still build but make no updater files; same-repo
+branches and manual runs do get the secrets.
 Before uploading, it hides the runner's own R and checks that the bundled R starts
 and has every locked package.
 
@@ -184,7 +185,11 @@ To make a release:
    worked out by `msi_version` in `scripts/release_versions.py`: `0.9.<N>` for
    `0.9.0-beta.N`, `0.9.100` for `0.9.0`, and X.Y.Z unchanged for X of 1 or more.
    `CITATION.cff` changes only at release time.
-2. **Tag and push.** Create the tag `vX` (for example `v0.9.0-beta.3`) and push it.
+2. **Merge to `main`, then tag and push.** Merge the release branch to `main`
+   first: the publish workflow (`update-manifest.yml`) runs from the default branch.
+   Then create the tag `vX` (for example `v0.9.0-beta.3`) and push it. A tag run
+   stops early if the updater public key in `tauri.conf.json` is still the
+   placeholder, and the Linux job checks the signing key against it.
    The **Installers** workflow builds the installers for Windows x64, macOS (Apple
    silicon and Intel) and Linux (`.deb`), signs the updater files, and creates a
    **draft pre-release** with `MishkahStats_<version>_<arch>.<ext>`, their `.sig`

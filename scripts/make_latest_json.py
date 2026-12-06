@@ -29,7 +29,8 @@ def make_latest_json(version, tag, repo, assets, pub_date):
     platforms = {}
     for name, sig in assets.items():
         for suffix, key in PLATFORMS.items():
-            if name.endswith(suffix):
+            # Exact name, so a tag that disagrees with the built version fails.
+            if name == f"MishkahStats_{version}{suffix}":
                 platforms[key] = {
                     "signature": sig,
                     "url": f"https://github.com/{repo}/releases/download/{tag}/{name}",

@@ -124,3 +124,14 @@ def test_installers_workflow_builds_and_signs_all():
     assert release["permissions"]["contents"] == "write"
     assert "startsWith(github.ref, 'refs/tags/v')" in release["if"]
     assert release["needs"] == "installer"
+
+
+def test_installers_workflow_guards_the_updater_key_on_tags():
+    """A tag run refuses the placeholder public key and proves the CI private key
+    matches the shipped public key by verifying the .deb's signature."""
+    text = (REPO / ".github" / "workflows" / "installers.yml").read_text(encoding="utf-8")
+    assert "REPLACE_WITH_MINISIGN_PUBLIC_KEY" in text
+    assert "startsWith(github.ref, 'refs/tags/v')" in text
+    assert "minisign -V" in text
+    assert "base64 -d" in text
+    assert "pull requests from forks" in text.lower()

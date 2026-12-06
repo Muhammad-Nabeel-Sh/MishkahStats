@@ -47,6 +47,12 @@ def test_missing_platform_fails():
         mlj.make_latest_json(V, TAG, REPO, _assets("linux-x86_64-deb"), "x")
 
 
+def test_assets_of_another_version_fail():
+    old = {n.replace(V, "0.9.0-beta.3"): sig for n, sig in _assets().items()}
+    with pytest.raises(ValueError, match="no signed asset for"):
+        mlj.make_latest_json(V, TAG, REPO, old, "x")
+
+
 def test_version_from_tag():
     assert mlj.version_from_tag("v0.9.0-beta.4") == "0.9.0-beta.4"
     with pytest.raises(ValueError):

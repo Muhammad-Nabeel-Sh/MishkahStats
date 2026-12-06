@@ -7,8 +7,10 @@ name: Installers
 # mishkah-stats-<platform>, with the files named MishkahStats_<version>_<arch>.<ext>.
 #
 # Updater packages are signed with the repository secrets TAURI_SIGNING_PRIVATE_KEY
-# and TAURI_SIGNING_PRIVATE_KEY_PASSWORD. Pull requests do not get secrets, so
-# their builds have no updater packages and no .sig files. A v* tag also drafts a
+# and TAURI_SIGNING_PRIVATE_KEY_PASSWORD. Pull requests from forks do not get
+# secrets, so their builds have no updater packages and no .sig files (same-repo
+# branches and manual runs do get them). A tag run refuses the placeholder public
+# key and checks the signing key against the shipped one. A v* tag also drafts a
 # GitHub pre-release holding every artifact.
 #
 # Each job bundles the locked R library (engine/r/r-lock.json) and a pinned,
@@ -67,6 +69,17 @@ jobs:
       PYTHONIOENCODING: utf-8
     steps:
       - uses: actions/checkout@v4
+
+      - name: Refuse the placeholder updater key (tags)
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          py=python3; command -v python3 >/dev/null || py=python
+          key="$($py -c "import json;print(json.load(open('desktop/src-tauri/tauri.conf.json'))['plugins']['updater']['pubkey'])")"
+          if [ "$key" = REPLACE_WITH_MINISIGN_PUBLIC_KEY ]; then
+            echo "::error::plugins.updater.pubkey in tauri.conf.json is still REPLACE_WITH_MINISIGN_PUBLIC_KEY. Put the real public key there before tagging a release."
+            exit 1
+          fi
 
       - uses: actions/setup-node@v4
         with:
@@ -208,6 +221,17 @@ jobs:
           ls -la
           cat "SHA256SUMS-${{ matrix.platform }}.txt"
           { echo "### ${{ matrix.platform }}"; echo '```'; ls -l; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Check the signing key matches the shipped public key (Linux, tags)
+        if: runner.os == 'Linux' && startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        run: |
+          sudo apt-get install -y minisign
+          # Tauri stores both the public key and the signature base64-encoded.
+          python3 -c "import json;print(json.load(open('desktop/src-tauri/tauri.conf.json'))['plugins']['updater']['pubkey'])" | base64 -d > "$RUNNER_TEMP/updater.pub"
+          deb="$(ls dist/*.deb | head -1)"
+          base64 -d "$deb.sig" > "$RUNNER_TEMP/deb.minisig"
+          minisign -V -p "$RUNNER_TEMP/updater.pub" -x "$RUNNER_TEMP/deb.minisig" -m "$deb"             || { echo "::error::The CI signing key does not match plugins.updater.pubkey in tauri.conf.json."; exit 1; }
 
       - name: Install the .deb (Linux)
         if: runner.os == 'Linux'
