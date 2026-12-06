@@ -100,3 +100,23 @@ def test_updater_is_configured():
     caps = json.loads((tauri / "capabilities" / "default.json").read_text(encoding="utf-8"))
     assert "updater:default" in caps["permissions"]
     assert "process:allow-restart" in caps["permissions"]
+
+
+def test_installers_workflow_builds_and_signs_all():
+    """Every platform's installer is built in CI, with updater packages signed from
+    the repository's secrets, and a tag drafts the release."""
+    import yaml
+
+    wf = yaml.safe_load((REPO / ".github" / "workflows" / "installers.yml").read_text(encoding="utf-8"))
+    triggers = wf.get("on", wf.get(True))  # PyYAML reads a bare `on` as True
+    assert triggers["push"]["tags"] == ["v*"]
+    job = wf["jobs"]["installer"]
+    assert {m["platform"] for m in job["strategy"]["matrix"]["include"]} == {
+        "win-x64", "macos-arm64", "macos-x64", "linux-x64"}
+    build = next(s for s in job["steps"] if "build_engine_bundle" in s.get("run", ""))
+    assert build["env"]["TAURI_SIGNING_PRIVATE_KEY"] == "${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}"
+    assert build["env"]["TAURI_SIGNING_PRIVATE_KEY_PASSWORD"] == "${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}"
+    release = wf["jobs"]["release"]
+    assert release["permissions"]["contents"] == "write"
+    assert "startsWith(github.ref, 'refs/tags/v')" in release["if"]
+    assert release["needs"] == "installer"

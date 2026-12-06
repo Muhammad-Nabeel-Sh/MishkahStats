@@ -127,9 +127,19 @@ if (-not $SkipInstaller) {
     # Without a byte-order mark, which Windows PowerShell's utf8 would add.
     [IO.File]::WriteAllText((Join-Path $tauriDir "tauri.r-resources.conf.json"),
         (@{ bundle = @{ resources = $rResources } } | ConvertTo-Json -Depth 5))
+    $configs = @("--config", "src-tauri/tauri.bundle.conf.json", "--config", "src-tauri/tauri.r-resources.conf.json")
+    # Updater packages are signed with TAURI_SIGNING_PRIVATE_KEY. Without it (pull
+    # requests, forks, a local build) Tauri would refuse to build them, so build
+    # the installers alone. A file, not inline JSON: npm.cmd mangles the quotes.
+    $noUpdater = Join-Path $tauriDir "tauri.no-updater.conf.json"
+    if ([string]::IsNullOrEmpty($env:TAURI_SIGNING_PRIVATE_KEY)) {
+        Write-Host "==> TAURI_SIGNING_PRIVATE_KEY is not set: building without updater packages"
+        [IO.File]::WriteAllText($noUpdater, '{"bundle":{"createUpdaterArtifacts":false}}')
+        $configs += @("--config", "src-tauri/tauri.no-updater.conf.json")
+    } elseif (Test-Path $noUpdater) { Remove-Item $noUpdater }
     Push-Location (Join-Path $repoRoot "desktop")
     try {
-        npm run tauri -- build --config src-tauri/tauri.bundle.conf.json --config src-tauri/tauri.r-resources.conf.json
+        npm run tauri -- build @configs
         if ($LASTEXITCODE -ne 0) { throw "tauri build failed" }
     } finally { Pop-Location }
     # The installer is made from the resources staged next to the release binary:
@@ -141,6 +151,18 @@ if (-not $SkipInstaller) {
         if (-not (Test-Path (Join-Path $rel $need))) { throw "installer resources incomplete: $need missing" }
     }
     Write-Host "==> Installer resources verified (R, Python, engine)"
+    # Signed build: every updater package (the NSIS setup and the MSI) needs its
+    # .sig beside it, or the in-app updater cannot install it.
+    if ($Platform -like "win-*" -and -not [string]::IsNullOrEmpty($env:TAURI_SIGNING_PRIVATE_KEY)) {
+        $bundle = Join-Path $rel "bundle"
+        $pkgs = @(Get-ChildItem (Join-Path $bundle "nsis") -Filter "*-setup.exe" -ErrorAction SilentlyContinue) +
+                @(Get-ChildItem (Join-Path $bundle "msi") -Filter "*.msi" -ErrorAction SilentlyContinue)
+        if ($pkgs.Count -lt 2) { throw "expected an NSIS setup and an MSI under $bundle, found $($pkgs.Count) package(s)" }
+        foreach ($p in $pkgs) {
+            if (-not (Test-Path ($p.FullName + ".sig"))) { throw "updater signature missing: $($p.FullName).sig" }
+        }
+        Write-Host "==> Updater packages signed ($($pkgs.Count))"
+    }
 }
 
 $size = (Get-ChildItem -Recurse -File $stage | Measure-Object -Property Length -Sum).Sum / 1MB

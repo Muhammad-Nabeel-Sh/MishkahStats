@@ -138,6 +138,13 @@ EOF
   # macOS: only the .app; the .dmg is made below. Tauri's bundle_dmg.sh ran for
   # 27 minutes on an Intel runner and failed without saying why.
   [[ "$(uname -s)" == Darwin ]] && CONFIGS+=(--bundles app)
+  # Updater packages are signed with TAURI_SIGNING_PRIVATE_KEY. Without it
+  # (pull requests, forks, a local build) Tauri would refuse to build them, so
+  # build the installers alone.
+  if [[ -z "${TAURI_SIGNING_PRIVATE_KEY:-}" ]]; then
+    echo "==> TAURI_SIGNING_PRIVATE_KEY is not set: building without updater packages"
+    CONFIGS+=(--config '{"bundle":{"createUpdaterArtifacts":false}}')
+  fi
   ( cd "$REPO_ROOT/desktop" && npm run tauri -- build "${CONFIGS[@]}" )
 
   if [[ "$(uname -s)" == Darwin ]]; then
@@ -179,7 +186,20 @@ EOF
     done
   fi
   echo "==> Installer resources verified (R, Python, engine)"
-  find "$TAURI_DIR/target/release/bundle" -maxdepth 2 -type f \( -name '*.dmg' -o -name '*.deb' -o -name '*.AppImage' -o -name '*.rpm' \) -print
+  # Signed build: every updater package (macOS .app.tar.gz, Linux .deb) needs
+  # its .sig beside it, or the in-app updater cannot install it.
+  if [[ -n "${TAURI_SIGNING_PRIVATE_KEY:-}" ]]; then
+    shopt -s nullglob
+    if [[ "$(uname -s)" == Darwin ]]; then PKGS=("$TAURI_DIR"/target/release/bundle/macos/*.app.tar.gz)
+    else PKGS=("$TAURI_DIR"/target/release/bundle/deb/*.deb); fi
+    shopt -u nullglob
+    [[ ${#PKGS[@]} -gt 0 ]] || { echo "no updater package was produced" >&2; exit 1; }
+    for pkg in "${PKGS[@]}"; do
+      [[ -f "$pkg.sig" ]] || { echo "updater signature missing: $pkg.sig" >&2; exit 1; }
+    done
+    echo "==> Updater packages signed (${#PKGS[@]})"
+  fi
+  find "$TAURI_DIR/target/release/bundle" -maxdepth 2 -type f \( -name '*.dmg' -o -name '*.deb' -o -name '*.tar.gz' -o -name '*.sig' -o -name '*.AppImage' -o -name '*.rpm' \) -print
 fi
 
 echo "==> Staged $(du -sh "$STAGE" | cut -f1) in $STAGE"
