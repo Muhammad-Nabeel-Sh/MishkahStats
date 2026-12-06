@@ -113,9 +113,13 @@ def test_installers_workflow_builds_and_signs_all():
     job = wf["jobs"]["installer"]
     assert {m["platform"] for m in job["strategy"]["matrix"]["include"]} == {
         "win-x64", "macos-arm64", "macos-x64", "linux-x64"}
-    build = next(s for s in job["steps"] if "build_engine_bundle" in s.get("run", ""))
-    assert build["env"]["TAURI_SIGNING_PRIVATE_KEY"] == "${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}"
-    assert build["env"]["TAURI_SIGNING_PRIVATE_KEY_PASSWORD"] == "${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}"
+    builds = [st for st in job["steps"] if "build_engine_bundle" in st.get("run", "")]
+    assert len(builds) == 2  # Windows (pwsh) and macOS/Linux (bash)
+    for build in builds:
+        assert build["env"]["TAURI_SIGNING_PRIVATE_KEY"] == "${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}"
+        assert build["env"]["TAURI_SIGNING_PRIVATE_KEY_PASSWORD"] == "${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}"
+    collect = next(st for st in job["steps"] if st.get("id") == "out")
+    assert collect["env"]["SIGNED"] == "${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}"
     release = wf["jobs"]["release"]
     assert release["permissions"]["contents"] == "write"
     assert "startsWith(github.ref, 'refs/tags/v')" in release["if"]

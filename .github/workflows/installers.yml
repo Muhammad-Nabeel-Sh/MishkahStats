@@ -165,29 +165,38 @@ jobs:
       - name: Collect the installers, signatures and checksums
         id: out
         shell: bash
+        env:
+          # Without the signing key (pull requests, forks) there are no updater packages.
+          SIGNED: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
         run: |
           mkdir -p dist
           bundle=desktop/src-tauri/target/release/bundle
           py=python3; command -v python3 >/dev/null || py=python
           version="$($py -c "import json;print(json.load(open('desktop/src-tauri/tauri.conf.json'))['version'])")"
-          # take <glob> <new name>: copy the one match, and its .sig if signed.
+          # take <glob> <new name> [nosig|signed-only]: copy the one match, and when
+          # signed its .sig (required). nosig: never has a .sig (the .dmg).
+          # signed-only: exists only in a signed build (the macOS .app.tar.gz).
           take() {
             local src
-            src="$(ls $1 2>/dev/null | head -1)"
+            if [ "${3:-}" = signed-only ] && [ "$SIGNED" != true ]; then echo "unsigned build: no $2"; return 0; fi
+            src="$(compgen -G "$1" | head -1 || true)"
             [ -n "$src" ] || { echo "not produced: $1"; exit 1; }
             cp "$src" "dist/$2"
-            if [ -f "$src.sig" ]; then cp "$src.sig" "dist/$2.sig"; fi
+            if [ "$SIGNED" = true ] && [ "${3:-}" != nosig ]; then
+              [ -f "$src.sig" ] || { echo "signature missing: $src.sig"; exit 1; }
+              cp "$src.sig" "dist/$2.sig"
+            fi
           }
           case "${{ matrix.platform }}" in
             win-x64)
               take "$bundle/nsis/*-setup.exe" "MishkahStats_${version}_x64-setup.exe"
               take "$bundle/msi/*.msi" "MishkahStats_${version}_x64_en-US.msi" ;;
             macos-arm64)
-              take "$bundle/dmg/*.dmg" "MishkahStats_${version}_aarch64.dmg"
-              take "$bundle/macos/*.app.tar.gz" "MishkahStats_${version}_aarch64.app.tar.gz" ;;
+              take "$bundle/dmg/*.dmg" "MishkahStats_${version}_aarch64.dmg" nosig
+              take "$bundle/macos/*.app.tar.gz" "MishkahStats_${version}_aarch64.app.tar.gz" signed-only ;;
             macos-x64)
-              take "$bundle/dmg/*.dmg" "MishkahStats_${version}_x64.dmg"
-              take "$bundle/macos/*.app.tar.gz" "MishkahStats_${version}_x64.app.tar.gz" ;;
+              take "$bundle/dmg/*.dmg" "MishkahStats_${version}_x64.dmg" nosig
+              take "$bundle/macos/*.app.tar.gz" "MishkahStats_${version}_x64.app.tar.gz" signed-only ;;
             linux-x64)
               take "$bundle/deb/*.deb" "MishkahStats_${version}_amd64.deb" ;;
           esac
