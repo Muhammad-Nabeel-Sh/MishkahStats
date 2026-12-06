@@ -16,6 +16,9 @@ export type UpdateState = {
 const AUTO_CHECK_KEY = "mishkah.updates.autoCheck";
 const RELEASES_URL = "https://github.com/Muhammad-Nabeel-Sh/MishkahStats/releases/tag/v";
 // Install kinds that can replace themselves; msi and dev get a link instead.
+// The plugin applies no timeout unless one is passed; without it a dead
+// network leaves "Checking for updates…" showing forever.
+const CHECK_TIMEOUT_MS = 30000;
 const SELF_UPDATING = ["nsis", "app", "deb"];
 
 function inDesktopApp(): boolean {
@@ -50,6 +53,13 @@ export const noticeVisible = derived([updateState, dismissed], ([$s, $d]) => {
   if ($s.phase === "error") return $s.version !== undefined;
   return $s.phase === "available" || $s.phase === "downloading" || $s.phase === "ready";
 });
+
+/** An update is pending: available, downloading, ready, or its download or
+ * install failed (an error that still names a version). */
+export const updatePending = derived(updateState, ($s) =>
+  $s.phase === "available" || $s.phase === "downloading" || $s.phase === "ready" ||
+  ($s.phase === "error" && $s.version !== undefined),
+);
 
 export function dismissNotice(): void {
   dismissed.set(true);
@@ -93,7 +103,7 @@ async function doCheck(opts: { userInitiated: boolean }): Promise<void> {
   });
   try {
     const kind = await readInstallKind();
-    const update = await check();
+    const update = await check({ timeout: CHECK_TIMEOUT_MS });
     downloaded = false;
     if (!update) {
       pending = null;
@@ -149,13 +159,16 @@ async function doDownload(): Promise<void> {
     });
     downloaded = true;
     updateState.set({ phase: "ready", ...base, received, total });
-  } catch {
+  } catch (e) {
+    const unverified = /signature/i.test(e instanceof Error ? e.message : String(e));
     updateState.set({
       phase: "error",
       ...base,
       received,
       total,
-      error: "The download was interrupted. Check your connection and try again.",
+      error: unverified
+        ? "The update could not be verified and was discarded."
+        : "The download was interrupted. Check your connection and try again.",
     });
   }
 }
@@ -166,19 +179,26 @@ export async function restartToUpdate(): Promise<void> {
   installing = true;
   const fail = (error: string) => updateState.update((s) => ({ ...s, phase: "error", error }));
   try {
-    // Only now, with the download finished, stop the engine so the installer
-    // can replace its files.
-    try {
-      await invoke("stop_engine");
-    } catch {
-      fail("Couldn't stop the analysis engine, so the update was not installed. Restart Mishkah Stats and try again.");
-      return;
+    // Windows only: with the download finished, stop the engine so the
+    // installer can replace its files. Elsewhere open files can be replaced.
+    const stopsEngine = installKind === "nsis";
+    if (stopsEngine) {
+      try {
+        await invoke("stop_engine");
+      } catch {
+        fail("Couldn't stop the analysis engine, so the update was not installed. Restart Mishkah Stats and try again.");
+        return;
+      }
     }
     try {
       await update.install();
     } catch {
       downloaded = false;
-      fail("The update couldn't be installed. Restart Mishkah Stats to try again.");
+      fail(
+        stopsEngine
+          ? "The update couldn't be installed. Restart Mishkah Stats to try again."
+          : "The update couldn't be installed. Download it from the release page instead.",
+      );
       return;
     }
     try {

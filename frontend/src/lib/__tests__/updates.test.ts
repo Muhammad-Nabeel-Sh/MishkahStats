@@ -166,6 +166,79 @@ describe("updates", () => {
     expect(relaunchMock).not.toHaveBeenCalled();
   });
 
+  it("deb install failure: engine untouched, points to the release page", async () => {
+    kind = "deb";
+    const { u, update } = await ready(
+      fakeUpdate({ install: vi.fn(async () => { throw new Error("dpkg"); }) }),
+    );
+    await u.downloadUpdate();
+    await u.restartToUpdate();
+    expect(calls).not.toContain("invoke:stop_engine");
+    const s = get(u.updateState);
+    expect(s.phase).toBe("error");
+    expect(s.error).toContain("release page");
+    expect(s.error).not.toMatch(/restart/i);
+    expect(update.install).toHaveBeenCalledTimes(1);
+  });
+
+  it("deb restart skips stop_engine on success", async () => {
+    kind = "deb";
+    const { u } = await ready();
+    await u.downloadUpdate();
+    calls.length = 0;
+    await u.restartToUpdate();
+    expect(calls).toEqual(["install", "relaunch"]);
+  });
+
+  it("signature failure is reported as unverified, not as a network error", async () => {
+    const { u } = await ready(
+      fakeUpdate({ download: vi.fn(async () => { throw new Error("Invalid signature for update"); }) }),
+    );
+    await u.downloadUpdate();
+    const s = get(u.updateState);
+    expect(s.phase).toBe("error");
+    expect(s.error).toContain("could not be verified");
+    expect(s.error).not.toMatch(/connection/i);
+  });
+
+  it("updatePending covers pending phases and version-bearing errors only", async () => {
+    const u = await load();
+    for (const phase of ["available", "downloading", "ready"] as const) {
+      u.updateState.set({ phase, version: "1" });
+      expect(get(u.updatePending)).toBe(true);
+    }
+    u.updateState.set({ phase: "error", version: "1" });
+    expect(get(u.updatePending)).toBe(true);
+    u.updateState.set({ phase: "error" });
+    expect(get(u.updatePending)).toBe(false);
+    u.updateState.set({ phase: "none" });
+    expect(get(u.updatePending)).toBe(false);
+  });
+
+  it("check passes a timeout and recovers when it times out", async () => {
+    vi.useFakeTimers();
+    try {
+      let rejectCheck!: (e: Error) => void;
+      checkMock.mockImplementationOnce(
+        () => new Promise((_, rej) => { rejectCheck = rej; }),
+      );
+      const u = await load();
+      const p = u.checkForUpdates({ userInitiated: true });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(checkMock).toHaveBeenCalledWith({ timeout: 30000 });
+      expect(get(u.updateState).phase).toBe("checking");
+      await vi.advanceTimersByTimeAsync(30000);
+      rejectCheck(new Error("request timed out"));
+      await p;
+      expect(get(u.updateState).phase).toBe("error");
+      checkMock.mockResolvedValueOnce(null);
+      await u.checkForUpdates({ userInitiated: true });
+      expect(get(u.updateState).phase).toBe("none");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("Later hides the notice", async () => {
     checkMock.mockResolvedValue(fakeUpdate());
     const u = await load();

@@ -7,7 +7,7 @@
   import { startOutputSync } from "./lib/outputSync";
   import SplashScreen from "./lib/components/SplashScreen.svelte";
   import UpdateNotice from "./lib/components/UpdateNotice.svelte";
-  import { updateState, startAutoCheck } from "./lib/updates";
+  import { updatePending, startAutoCheck } from "./lib/updates";
   import Logo from "./lib/components/Logo.svelte";
   import DataPage from "./lib/components/DataPage.svelte";
   import AnalyzePage from "./lib/components/AnalyzePage.svelte";
@@ -190,7 +190,7 @@
     await tick(); // the app behind is no longer inert
     brandBtn?.focus();
   }
-  const updateDot = $derived($updateState.phase === "available" || $updateState.phase === "ready");
+  const updateDot = $derived($updatePending);
 
   // Check for updates once, shortly after the engine first answers.
   let autoCheckStarted = false;

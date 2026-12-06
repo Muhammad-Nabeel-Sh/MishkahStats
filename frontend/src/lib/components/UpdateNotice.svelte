@@ -6,6 +6,7 @@
   import {
     updateState,
     noticeVisible,
+    updatePending,
     dismissNotice,
     downloadUpdate,
     restartToUpdate,
@@ -22,14 +23,11 @@
   const percent = $derived(
     s.total ? Math.min(100, Math.round(((s.received ?? 0) / s.total) * 100)) : undefined,
   );
-  // An install that failed says to restart; only a failed download is retried here.
-  const pending = $derived(
-    s.phase === "available" || s.phase === "downloading" || s.phase === "ready" ||
-      (s.phase === "error" && s.version !== undefined),
-  );
-  const shown = $derived(inline ? pending : $noticeVisible);
+  const shown = $derived(inline ? $updatePending : $noticeVisible);
+  // Only a failed download is retried here; a failed install says to restart
+  // or use the release page, and an unverified update is never offered again.
   const canRetry = $derived(
-    s.phase === "error" && !linkOnly && !/restart/i.test(s.error ?? ""),
+    s.phase === "error" && !linkOnly && !/restart|release page|verified/i.test(s.error ?? ""),
   );
 
   function update() {

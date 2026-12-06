@@ -94,6 +94,20 @@ describe("UpdateNotice", () => {
     expect(screen.getByRole("button", { name: "Update again" })).toBeTruthy();
   });
 
+  it("offers no retry after an install failure or an unverified update", () => {
+    for (const error of [
+      "The update couldn't be installed. Download it from the release page instead.",
+      "The update could not be verified and was discarded.",
+    ]) {
+      updateState.set({ phase: "error", version: "0.9.0-beta.4", notesUrl: NOTES, installKind: "deb", error });
+      const { unmount } = render(UpdateNotice);
+      expect(screen.getByText(error)).toBeTruthy();
+      expect(screen.queryByRole("button", { name: "Update again" })).toBeNull();
+      expect(screen.getByRole("link", { name: "What's new" })).toBeTruthy();
+      unmount();
+    }
+  });
+
   it("hides after Later (and the next test starts fresh)", async () => {
     updateState.set({ phase: "available", version: "0.9.0-beta.4", notesUrl: NOTES, installKind: "nsis" });
     render(UpdateNotice);
