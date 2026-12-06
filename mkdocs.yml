@@ -1,7 +1,7 @@
 # Documentation site: `pip install mkdocs-material` then `mkdocs serve` (or `mkdocs build`).
 site_name: Mishkah Stats
 site_description: A desktop statistics workbench with validated, reproducible results.
-repo_url: https://github.com/Muhammad-Nabeel-Sh/StatisticsDesktop
+repo_url: https://github.com/Muhammad-Nabeel-Sh/MishkahStats
 docs_dir: docs
 theme:
   name: material
