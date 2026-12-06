@@ -84,3 +84,19 @@ def test_installers_bundle_only_the_platforms_r():
         script = (REPO / "scripts" / name).read_text(encoding="utf-8")
         assert "tauri.r-resources.conf.json" in script, name
         assert "../../engine/r/licenses" in script and "../../engine/r/manifest.json" in script, name
+
+
+def test_updater_is_configured():
+    """In-app updates: signed artifacts, the release feed, and permission to check and restart."""
+    tauri = REPO / "desktop" / "src-tauri"
+    conf = json.loads((tauri / "tauri.conf.json").read_text(encoding="utf-8"))
+    assert conf["bundle"]["createUpdaterArtifacts"] is True
+    updater = conf["plugins"]["updater"]
+    assert updater["endpoints"] == [
+        "https://github.com/Muhammad-Nabeel-Sh/MishkahStats/releases/download/updater/latest.json"
+    ]
+    assert updater["windows"]["installMode"] == "passive"
+    assert updater["pubkey"].strip()
+    caps = json.loads((tauri / "capabilities" / "default.json").read_text(encoding="utf-8"))
+    assert "updater:default" in caps["permissions"]
+    assert "process:allow-restart" in caps["permissions"]

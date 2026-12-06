@@ -23,7 +23,6 @@ struct EngineState {
     config: Mutex<Option<EngineConfig>>,
     /// Why the engine did not start, shown in the app.
     error: Mutex<Option<String>>,
-    #[allow(dead_code)]
     child: Mutex<Option<Child>>,
 }
 
@@ -232,6 +231,60 @@ fn engine_error(state: State<'_, EngineState>) -> Option<String> {
     state.error.lock().unwrap().clone()
 }
 
+/// Stop the engine and every process it started (R workers, for instance).
+/// On Windows a plain kill leaves the grandchildren running, which would hold
+/// files open while the installer replaces them.
+fn stop_engine_tree(mut child: Child) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        let _ = Command::new("taskkill")
+            .args(["/PID", &child.id().to_string(), "/T", "/F"])
+            .creation_flags(0x0800_0000) // CREATE_NO_WINDOW
+            .status();
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = child.kill();
+    }
+    let _ = child.wait();
+}
+
+/// Stop the engine held in the app state, if any. Safe to call twice.
+fn stop_engine_in_state(app: &tauri::AppHandle) {
+    if let Some(state) = app.try_state::<EngineState>() {
+        let child = state.child.lock().unwrap().take();
+        if let Some(child) = child {
+            stop_engine_tree(child);
+        }
+    }
+}
+
+/// Called by the frontend before an update is installed, so the installer can
+/// replace the engine's files.
+#[tauri::command]
+fn stop_engine(app: tauri::AppHandle) {
+    stop_engine_in_state(&app);
+}
+
+/// How this copy of the app was installed: "nsis", "msi", "app", "deb", or
+/// "dev" for a build that no bundler produced.
+#[tauri::command]
+fn install_kind() -> &'static str {
+    kind_name(tauri::utils::platform::bundle_type())
+}
+
+fn kind_name(bundle: Option<tauri::utils::config::BundleType>) -> &'static str {
+    use tauri::utils::config::BundleType;
+    match bundle {
+        Some(BundleType::Nsis) => "nsis",
+        Some(BundleType::Msi) => "msi",
+        Some(BundleType::App) => "app",
+        Some(BundleType::Deb) => "deb",
+        _ => "dev",
+    }
+}
+
 /// WebView2 reserves Ctrl+S/Ctrl+P/F12 etc. as browser accelerators and
 /// swallows them before the page sees the key. Disable them so in-app
 /// shortcuts (Ctrl+S = save & sync) work like a native editor.
@@ -259,8 +312,51 @@ fn disable_browser_accelerators(app: &tauri::AppHandle) {
 
 #[cfg(test)]
 mod tests {
-    use super::strip_verbatim;
+    use super::{kind_name, strip_verbatim};
     use std::path::PathBuf;
+    use tauri::utils::config::BundleType;
+
+    #[test]
+    fn kind_names() {
+        assert_eq!(kind_name(Some(BundleType::Nsis)), "nsis");
+        assert_eq!(kind_name(Some(BundleType::Msi)), "msi");
+        assert_eq!(kind_name(Some(BundleType::App)), "app");
+        assert_eq!(kind_name(Some(BundleType::Deb)), "deb");
+        assert_eq!(kind_name(Some(BundleType::Rpm)), "dev");
+        assert_eq!(kind_name(None), "dev");
+    }
+
+    /// Count running PING.EXE processes started with the marker count argument.
+    #[cfg(windows)]
+    fn marker_pings() -> usize {
+        let out = std::process::Command::new("powershell")
+            .args([
+                "-NoProfile",
+                "-Command",
+                "(Get-CimInstance Win32_Process -Filter \"Name='PING.EXE'\" | Where-Object { $_.CommandLine -like '*-n 37 127.0.0.1*' } | Measure-Object).Count",
+            ])
+            .output()
+            .expect("powershell runs");
+        String::from_utf8_lossy(&out.stdout).trim().parse().unwrap_or(0)
+    }
+
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "spawns real processes; run with --ignored"]
+    fn stop_engine_tree_ends_children() {
+        use std::os::windows::process::CommandExt;
+        let child = std::process::Command::new("cmd")
+            .raw_arg("/c \"start /b ping -n 37 127.0.0.1 & ping -n 37 127.0.0.1\"")
+            .creation_flags(0x0800_0000)
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .expect("cmd starts");
+        std::thread::sleep(std::time::Duration::from_secs(2));
+        assert!(marker_pings() >= 1, "the child pings should be running before the stop");
+        super::stop_engine_tree(child);
+        std::thread::sleep(std::time::Duration::from_secs(1));
+        assert_eq!(marker_pings(), 0, "stop_engine_tree left child processes running");
+    }
 
     #[test]
     fn strips_extended_length_prefixes() {
@@ -275,6 +371,11 @@ mod tests {
 
 pub fn run() {
     tauri::Builder::default()
+        // The updater exits the process itself when it installs, which skips
+        // RunEvent::Exit, and its Builder has no before-exit hook; the frontend
+        // calls `stop_engine` first.
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .plugin(tauri_plugin_process::init())
         .manage(EngineState {
             config: Mutex::new(None),
             error: Mutex::new(None),
@@ -301,20 +402,14 @@ pub fn run() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![engine_config, engine_error])
+        .invoke_handler(tauri::generate_handler![engine_config, engine_error, stop_engine, install_kind])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
         .run(|app_handle, event| {
             // Kill the engine sidecar when the shell exits so no orphan python
             // process keeps the port / DuckDB lock held.
             if matches!(event, tauri::RunEvent::Exit) {
-                if let Some(state) = app_handle.try_state::<EngineState>() {
-                    if let Some(child) = state.child.lock().unwrap().take() {
-                        let mut child = child;
-                        let _ = child.kill();
-                        let _ = child.wait();
-                    }
-                }
+                stop_engine_in_state(app_handle);
             }
         });
 }

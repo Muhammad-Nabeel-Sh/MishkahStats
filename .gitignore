@@ -29,3 +29,6 @@ Rplots.pdf
 
 # Working files of the subagent-driven build process
 .superpowers/
+
+# Local updater test config
+desktop/src-tauri/tauri.update-test.conf.json

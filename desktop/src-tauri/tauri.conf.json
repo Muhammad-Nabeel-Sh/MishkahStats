@@ -58,6 +58,7 @@
     "license": "AGPL-3.0-or-later",
     "licenseFile": "../../LICENSE",
     "targets": "all",
+    "createUpdaterArtifacts": true,
     "windows": {
       "wix": {
         "version": "0.9.3"
@@ -73,5 +74,16 @@
       "icons/icon.icns",
       "icons/icon.ico"
     ]
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "REPLACE_WITH_MINISIGN_PUBLIC_KEY",
+      "endpoints": [
+        "https://github.com/Muhammad-Nabeel-Sh/MishkahStats/releases/download/updater/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
   }
 }
