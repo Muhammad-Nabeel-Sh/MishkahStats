@@ -47,9 +47,12 @@ for lib in "${!LIBS[@]}"; do
   pkg=""
   # usr-merged systems register files under /usr/lib, ldd may report /lib.
   for cand in "$lib" "$(readlink -f "$lib")" "/usr$lib" "${lib#/usr}"; do
-    pkg="$(dpkg -S "$cand" 2>/dev/null | head -1 | cut -d: -f1)" && [[ -n "$pkg" ]] && break
+    # dpkg -S prints "pkg[:arch][, pkg2]: path", plus "diversion by ..." notes.
+    pkg="$(dpkg -S "$cand" 2>/dev/null | grep -v '^diversion by' | head -1 | cut -d: -f1 | cut -d, -f1)" || true
+    [[ -n "$pkg" ]] && break
   done
   if [[ -z "$pkg" ]]; then echo "no package owns $lib" >&2; exit 1; fi
+  [[ "$pkg" =~ ^[a-z0-9][a-z0-9.+-]+$ ]] || { echo "not a package name: '$pkg' (for $lib)" >&2; exit 1; }
   PKGS["$pkg"]=1
 done
 
