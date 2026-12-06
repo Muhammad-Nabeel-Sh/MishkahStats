@@ -34,6 +34,9 @@
   import DatasetPickerModal from "./lib/components/DatasetPickerModal.svelte";
   import WindowControls from "./lib/components/WindowControls.svelte";
 
+  // Running inside the Tauri desktop shell (not a plain browser).
+  const inDesktop = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
+
   const navGroups: { heading: string; items: { id: Page; label: string }[] }[] = [
     {
       heading: "Workflow",
@@ -353,63 +356,70 @@
         <span class="tip-label">{tip.label}</span>
       </div>
     {/if}
-    <main id="main-content" tabindex="-1">
-      {#if $engineOnline === false}
-        <div class="engine-banner" role="alert">
-          {#if startError}
-            <span>{startError}</span>
-          {:else}
-            <span>The local analysis engine is unreachable. Pages may show failed requests until it comes back.</span>
-            <button class="ghost small" onclick={retryEngine}>Retry connection</button>
-          {/if}
-        </div>
+    <div class="workspace">
+      <!-- Desktop app: a band across the top that moves the window (double-click
+           maximises). It does not scroll, so it is always there to grab. -->
+      {#if inDesktop}
+        <div class="titlebar" data-tauri-drag-region aria-hidden="true"></div>
       {/if}
-      {#if $currentPage === "data"}
-        <DataPage />
-      {:else if $currentPage === "analyze"}
-        <AnalyzePage />
-      {:else if $currentPage === "finder"}
-        <FinderPage />
-      {:else if $currentPage === "test_catalog"}
-        <TestCatalogPage />
-      {:else if $currentPage === "calculator"}
-        <CalculatorPage />
-      {:else if $currentPage === "trial_design"}
-        <TrialDesignPage />
-      {:else if $currentPage === "doe"}
-        <DoeDesignerPage />
-      {:else if $currentPage === "distributions"}
-        <DistributionsPage />
-      {:else if $currentPage === "glossary"}
-        <GlossaryPage />
-      {:else if $currentPage === "study_designs"}
-        <StudyDesignsPage />
-      {:else if $currentPage === "graph_builder"}
-        <GraphBuilderPage />
-      {:else if $currentPage === "graph_explorer"}
-        <GraphExplorerPage />
-      {:else if $currentPage === "meta_analysis"}
-        <MetaAnalysisPage />
-      {:else if $currentPage === "reporting"}
-        <ReportingPage />
-      {:else if $currentPage === "tables"}
-        <TablesPage />
-      {:else if $currentPage === "modules"}
-        <ModulesPage />
-      {:else if $currentPage === "tabulation"}
-        <TabulationPage />
-      {:else if $currentPage === "script"}
-        <ScriptPage />
-      {:else if $currentPage === "pipelines"}
-        <PipelinesPage />
-      {:else if $currentPage === "run_history"}
-        <RunHistoryPage />
-      {:else if $currentPage === "scheduler"}
-        <SchedulerPage />
-      {:else}
-        <OutputPage />
-      {/if}
-    </main>
+      <main id="main-content" tabindex="-1" class:desktop={inDesktop}>
+        {#if $engineOnline === false}
+          <div class="engine-banner" role="alert">
+            {#if startError}
+              <span>{startError}</span>
+            {:else}
+              <span>The local analysis engine is unreachable. Pages may show failed requests until it comes back.</span>
+              <button class="ghost small" onclick={retryEngine}>Retry connection</button>
+            {/if}
+          </div>
+        {/if}
+        {#if $currentPage === "data"}
+          <DataPage />
+        {:else if $currentPage === "analyze"}
+          <AnalyzePage />
+        {:else if $currentPage === "finder"}
+          <FinderPage />
+        {:else if $currentPage === "test_catalog"}
+          <TestCatalogPage />
+        {:else if $currentPage === "calculator"}
+          <CalculatorPage />
+        {:else if $currentPage === "trial_design"}
+          <TrialDesignPage />
+        {:else if $currentPage === "doe"}
+          <DoeDesignerPage />
+        {:else if $currentPage === "distributions"}
+          <DistributionsPage />
+        {:else if $currentPage === "glossary"}
+          <GlossaryPage />
+        {:else if $currentPage === "study_designs"}
+          <StudyDesignsPage />
+        {:else if $currentPage === "graph_builder"}
+          <GraphBuilderPage />
+        {:else if $currentPage === "graph_explorer"}
+          <GraphExplorerPage />
+        {:else if $currentPage === "meta_analysis"}
+          <MetaAnalysisPage />
+        {:else if $currentPage === "reporting"}
+          <ReportingPage />
+        {:else if $currentPage === "tables"}
+          <TablesPage />
+        {:else if $currentPage === "modules"}
+          <ModulesPage />
+        {:else if $currentPage === "tabulation"}
+          <TabulationPage />
+        {:else if $currentPage === "script"}
+          <ScriptPage />
+        {:else if $currentPage === "pipelines"}
+          <PipelinesPage />
+        {:else if $currentPage === "run_history"}
+          <RunHistoryPage />
+        {:else if $currentPage === "scheduler"}
+          <SchedulerPage />
+        {:else}
+          <OutputPage />
+        {/if}
+      </main>
+    </div>
   </div>
 {/if}
 
@@ -749,10 +759,28 @@
     background: rgba(255, 75, 75, 0.22);
   }
 
+  .workspace {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* As tall as the window controls' corner, so page content starts where it
+     did when this space was the page's top padding (36 + 4 = 40px). */
+  .titlebar {
+    flex: none;
+    height: 36px;
+  }
+
   main {
     flex: 1;
+    min-height: 0;
     overflow-y: auto;
-    /* --chrome-top clears the window controls in the desktop app (0 in a browser). */
-    padding: calc(26px + var(--chrome-top, 0px)) 32px 26px;
+    padding: 26px 32px;
+  }
+
+  main.desktop {
+    padding-top: 4px;
   }
 </style>

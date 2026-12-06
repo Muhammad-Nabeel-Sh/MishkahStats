@@ -1,10 +1,11 @@
 <script lang="ts">
   // Window controls for the frameless desktop window (tauri.conf.json sets
   // `decorations: false`). There is no title bar: minimise, maximise/restore
-  // and close sit as small icons in the top-right corner of the app, and the
-  // window is dragged by a thin strip along the top edge or by the empty part
-  // of the sidebar (`data-tauri-drag-region`). Double-clicking either toggles
-  // maximise. Nothing renders in a plain browser.
+  // and close sit as small icons in the top-right corner of the app. The window
+  // is dragged by the band across the top of the app (App.svelte `.titlebar`),
+  // the empty part of the sidebar and the start-up screen
+  // (`data-tauri-drag-region`); double-clicking them toggles maximise. Nothing
+  // renders in a plain browser.
   import { onMount } from "svelte";
   import type { Window as TauriWindow } from "@tauri-apps/api/window";
 
@@ -15,8 +16,6 @@
 
   onMount(() => {
     if (!inDesktop) return;
-    // Extra top padding for the page content so headers clear the controls.
-    document.documentElement.style.setProperty("--chrome-top", "14px");
     const unlisten: (() => void)[] = [];
     let disposed = false;
     (async () => {
@@ -32,13 +31,11 @@
     return () => {
       disposed = true;
       unlisten.forEach((u) => u());
-      document.documentElement.style.removeProperty("--chrome-top");
     };
   });
 </script>
 
 {#if inDesktop}
-  <div class="drag-strip" data-tauri-drag-region aria-hidden="true"></div>
   <div class="win-controls" role="group" aria-label="Window">
     <button class="ctl" onclick={() => win?.minimize()} aria-label="Minimize" title="Minimize">
       <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 6h7" /></svg>
@@ -64,16 +61,6 @@
 {/if}
 
 <style>
-  /* Invisible grab handle along the top edge, between the sidebar and the controls. */
-  .drag-strip {
-    position: fixed;
-    top: 0;
-    left: 74px;
-    right: 110px;
-    height: 12px;
-    z-index: 9999;
-  }
-
   .win-controls {
     position: fixed;
     top: 7px;

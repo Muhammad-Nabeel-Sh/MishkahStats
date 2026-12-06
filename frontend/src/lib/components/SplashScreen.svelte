@@ -13,7 +13,8 @@
   const uid = Math.random().toString(36).slice(2, 8);
 </script>
 
-<div class="splash" class:gone={hidden} class:offline role="status" aria-live="polite">
+<!-- The background moves the window while the app starts (desktop app). -->
+<div class="splash" class:gone={hidden} class:offline role="status" aria-live="polite" data-tauri-drag-region>
   <div class="room-light" aria-hidden="true"></div>
 
   <div class="stage">

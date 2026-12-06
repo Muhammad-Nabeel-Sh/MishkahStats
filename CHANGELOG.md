@@ -6,6 +6,13 @@ All notable changes are listed here. The format follows
 every option of every analysis ([docs/RELEASE_DEFAULTS.md](docs/RELEASE_DEFAULTS.md));
 a change to a locked default is always listed under **Changed defaults**.
 
+## [Unreleased]
+
+### Changed
+
+- The window can be moved by dragging anywhere along the top of the app, and double-clicking there maximises
+  or restores it. The band stays in place when a page scrolls. The start-up screen can be dragged too.
+
 ## [0.9.0-beta.2] — 2026-12-06
 
 ### Changed
