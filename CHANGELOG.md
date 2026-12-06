@@ -6,7 +6,7 @@ All notable changes are listed here. The format follows
 every option of every analysis ([docs/RELEASE_DEFAULTS.md](docs/RELEASE_DEFAULTS.md));
 a change to a locked default is always listed under **Changed defaults**.
 
-## [0.9.0-beta.2] — 2026-12-05
+## [0.9.0-beta.2] — 2026-12-06
 
 ### Changed
 
@@ -28,6 +28,14 @@ a change to a locked default is always listed under **Changed defaults**.
 ### Fixed
 
 - Installers include only the R runtime for their own platform, not every folder under `engine/r`.
+- The test finder:
+  - Kaplan–Meier and the log-rank test are now offered for more than two groups.
+  - In survival analysis, a binary grouping (treatment vs control) no longer hides Kaplan–Meier, log-rank and Cox.
+- The help for the Wilcoxon signed-rank, Mann–Whitney, Kruskal–Wallis and Friedman tests states what each
+  one tests. They compare medians only when the groups' distributions have the same shape.
+- The Kruskal–Wallis help gives the correct ε² formula.
+- Evidence level II is no longer labelled "quasi-experimental" only. It also holds randomised designs other
+  than the parallel-group RCT, such as crossover and cluster trials.
 
 ## [0.9.0-beta.1] — 2026-12-04
 
