@@ -238,15 +238,17 @@ fn stop_engine_tree(mut child: Child) {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
-        let _ = Command::new("taskkill")
+        // By full path, so a PATH entry can't shadow it.
+        let taskkill = std::env::var("SystemRoot")
+            .map(|root| format!(r"{root}\System32\taskkill.exe"))
+            .unwrap_or_else(|_| "taskkill".to_string());
+        let _ = Command::new(taskkill)
             .args(["/PID", &child.id().to_string(), "/T", "/F"])
             .creation_flags(0x0800_0000) // CREATE_NO_WINDOW
             .status();
     }
-    #[cfg(not(windows))]
-    {
-        let _ = child.kill();
-    }
+    // Also when taskkill failed, so wait() below can't block on a live process.
+    let _ = child.kill();
     let _ = child.wait();
 }
 
