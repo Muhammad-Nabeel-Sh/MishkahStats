@@ -26,3 +26,6 @@ desktop/src-tauri/tauri.linux-deps.conf.json
 desktop/src-tauri/tauri.r-resources.conf.json
 engine/build_info.json
 Rplots.pdf
+
+# Working files of the subagent-driven build process
+.superpowers/
