@@ -90,9 +90,14 @@ at a different DuckDB file / legacy datasets folder.
 
 ---
 
-## Option C — Production build (installer)
+## Option C — Local installer build
 
-A release installer must run on a machine with no Python or R. It ships three
+Releases are not built here: CI builds them when a tag is pushed (see
+[Releasing and updates](#releasing-and-updates)). Use this option to test an
+installer on your own machine. A build without the signing key works but produces
+no updater files.
+
+An installer must run on a machine with no Python or R. It ships three
 resource folders next to the app binary:
 
 | Resource | Contents | Staged by |
@@ -113,12 +118,16 @@ resource folders next to the app binary:
     -PythonSha256 <its published sha256>
 ```
 
-### macOS and Linux installers
+### Windows, macOS and Linux installers on CI
 
-The **Installers** workflow (`.github/workflows/installers.yml`, run by hand from
-the Actions tab, and on pull requests that change the installer build) builds them on GitHub's runners: a `.dmg` for Apple silicon
-(`macos-arm64`) and for Intel Macs (`macos-x64`), and a `.deb` for Ubuntu 24.04
-(`linux-x64`). Each job uploads the installer and its SHA-256 as an artifact.
+The **Installers** workflow (`.github/workflows/installers.yml`) runs on a pushed
+`v*` tag, by hand from the Actions tab, and on pull requests that change the
+installer build. It builds on GitHub's runners: for Windows x64 the `.exe` (NSIS)
+and `.msi`; for macOS, on Apple silicon (`macos-arm64`) and Intel (`macos-x64`), a
+`.dmg` and a `.app.tar.gz` (used for updates); and for Ubuntu 24.04 (`linux-x64`) a
+`.deb`. Each job uploads its installers and SHA-256 as artifacts. On a tag, the
+workflow also creates the draft pre-release (see below). Runs without the signing
+key (pull requests, forks) still build but make no updater files.
 Before uploading, it hides the runner's own R and checks that the bundled R starts
 and has every locked package.
 
@@ -148,11 +157,6 @@ What differs from Windows:
   app is from an unidentified developer; users open it once with right-click →
   Open. Set `APPLE_CERTIFICATE`, `APPLE_SIGNING_IDENTITY` and the notarization
   variables that Tauri documents to sign and notarize it.
-
-For a release, do not build installers by hand: push a tag and let CI build them
-(see [Releasing and updates](#releasing-and-updates)). The commands above are for
-testing an installer on your own machine. A build without the signing key works
-but produces no updater files.
 
 A full interpreter is shipped instead of a frozen executable because the script
 runner starts user code with `sys.executable`. At launch the shell

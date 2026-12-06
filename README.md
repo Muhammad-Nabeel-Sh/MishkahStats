@@ -254,8 +254,8 @@ Contributions are welcome, and reports of wrong results most of all: see
 [CONTRIBUTING.md](CONTRIBUTING.md), the [Code of Conduct](CODE_OF_CONDUCT.md),
 [GOVERNANCE.md](GOVERNANCE.md) and, for vulnerabilities, [SECURITY.md](SECURITY.md).
 Changes by release: [CHANGELOG.md](CHANGELOG.md).
-Releases are built by GitHub Actions and signed so that installed apps can update themselves; see
-[Releasing](docs/RUNNING.md#releasing-and-updates) for the process and the signing key.
+How a release is built and signed, and how installed apps update, is described in
+[docs/RUNNING.md](docs/RUNNING.md#releasing-and-updates).
 
 ## Documentation
 
