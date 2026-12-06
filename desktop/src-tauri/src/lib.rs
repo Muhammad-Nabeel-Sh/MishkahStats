@@ -376,6 +376,8 @@ pub fn run() {
         // calls `stop_engine` first.
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
+        // Opens the About screen's links in the system browser.
+        .plugin(tauri_plugin_opener::init())
         .manage(EngineState {
             config: Mutex::new(None),
             error: Mutex::new(None),

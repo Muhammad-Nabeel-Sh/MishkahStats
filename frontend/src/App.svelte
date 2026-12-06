@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import { currentPage, dataFloatOpen } from "./lib/stores";
   import type { Page } from "./lib/stores";
   import { engineStartError } from "./lib/api";
@@ -183,6 +183,13 @@
 
   // About screen, opened from the sidebar logo.
   let aboutOpen = $state(false);
+  let brandBtn = $state<HTMLButtonElement>();
+
+  async function closeAbout() {
+    aboutOpen = false;
+    await tick(); // the app behind is no longer inert
+    brandBtn?.focus();
+  }
   const updateDot = $derived($updateState.phase === "available" || $updateState.phase === "ready");
 
   // Check for updates once, shortly after the engine first answers.
@@ -285,7 +292,7 @@
 {/if}
 
 {#if aboutOpen}
-  <SplashScreen mode="about" onClose={() => (aboutOpen = false)} />
+  <SplashScreen mode="about" onClose={closeAbout} />
 {/if}
 
 {#if ready}
@@ -298,6 +305,7 @@
     <!-- In the desktop app the sidebar's empty space also moves the window. -->
     <aside role="navigation" aria-label="Primary" data-tauri-drag-region>
       <button
+        bind:this={brandBtn}
         class="brand"
         title={updateDot ? "About Mishkah Stats (update available)" : "About Mishkah Stats"}
         aria-label="About Mishkah Stats"

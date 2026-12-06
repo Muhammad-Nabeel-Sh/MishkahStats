@@ -7,6 +7,10 @@ vi.mock("../../api", () => ({
   getAbout: vi.fn(),
 }));
 
+vi.mock("../../openExternal", () => ({
+  externalLink: vi.fn((e: MouseEvent) => e.preventDefault()),
+}));
+
 vi.mock("../../updates", async (importActual) => {
   const actual = await importActual<typeof import("../../updates")>();
   return {
@@ -18,6 +22,7 @@ vi.mock("../../updates", async (importActual) => {
 });
 
 import { getAbout } from "../../api";
+import { externalLink } from "../../openExternal";
 import { updateState, autoCheckEnabled, checkForUpdates } from "../../updates";
 import SplashScreen from "../SplashScreen.svelte";
 
@@ -56,7 +61,14 @@ describe("SplashScreen in About mode", () => {
         "Mishkah Stats only goes online to check for and download updates. Your data never leaves this computer.",
       ),
     ).toBeTruthy();
+    expect(screen.getByText("Developed by Muhammad Nabeel Shaesha")).toBeTruthy();
     expect(screen.queryByText(/Starting/)).toBeNull();
+  });
+
+  it("opens links outside the app", async () => {
+    render(SplashScreen, { props: { mode: "about", onClose: () => {} } });
+    await fireEvent.click(screen.getByRole("link", { name: "Source code" }));
+    expect(externalLink).toHaveBeenCalledOnce();
   });
 
   it("shows unknown when the engine can't say", async () => {
@@ -95,20 +107,24 @@ describe("SplashScreen in About mode", () => {
     render(SplashScreen, { props: { mode: "about", onClose } });
     await fireEvent.keyDown(window, { key: "Escape" });
     await fireEvent.click(screen.getByRole("button", { name: "Close About" }));
+    await fireEvent.pointerDown(screen.getByText("Version"));
     await fireEvent.click(screen.getByText("Version"));
     expect(onClose).toHaveBeenCalledTimes(2);
+    // A press inside released over the backdrop (a text selection) stays open.
+    await fireEvent.pointerDown(screen.getByText("Version"));
+    await fireEvent.click(screen.getByRole("dialog"));
+    expect(onClose).toHaveBeenCalledTimes(2);
+    await fireEvent.pointerDown(screen.getByRole("dialog"));
     await fireEvent.click(screen.getByRole("dialog"));
     expect(onClose).toHaveBeenCalledTimes(3);
   });
 
-  it("puts focus on the close button and keeps the drag region on the backdrop only", async () => {
+  it("puts focus on the close button and has no window-drag region", async () => {
     const { container } = render(SplashScreen, { props: { mode: "about", onClose: () => {} } });
     await waitFor(() =>
       expect(document.activeElement).toBe(screen.getByRole("button", { name: "Close About" })),
     );
-    const regions = container.querySelectorAll("[data-tauri-drag-region]");
-    expect(regions.length).toBe(1);
-    expect(regions[0]).toBe(screen.getByRole("dialog"));
+    expect(container.querySelectorAll("[data-tauri-drag-region]").length).toBe(0);
   });
 
   it("keeps the start-up screen as it was", () => {

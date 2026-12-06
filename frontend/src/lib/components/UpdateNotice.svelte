@@ -10,6 +10,7 @@
     downloadUpdate,
     restartToUpdate,
   } from "../updates";
+  import { externalLink } from "../openExternal";
 
   // Install kinds that can't replace themselves get the release page instead.
   const LINK_ONLY = ["msi", "dev"];
@@ -63,7 +64,7 @@
 
     <div class="actions">
       {#if s.phase === "available" && linkOnly}
-        <a class="btn primary" href={s.notesUrl} target="_blank" rel="noreferrer">Download page</a>
+        <a class="btn primary" href={s.notesUrl} target="_blank" rel="noreferrer" onclick={externalLink}>Download page</a>
       {:else if s.phase === "available"}
         <button class="btn primary" onclick={update}>Update</button>
       {:else if s.phase === "ready"}
@@ -72,7 +73,7 @@
         <button class="btn primary" onclick={update}>Update again</button>
       {/if}
       {#if s.notesUrl && !linkOnly}
-        <a class="btn link" href={s.notesUrl} target="_blank" rel="noreferrer">What's new</a>
+        <a class="btn link" href={s.notesUrl} target="_blank" rel="noreferrer" onclick={externalLink}>What's new</a>
       {/if}
       {#if !inline}
         <button class="btn" onclick={dismissNotice}>Later</button>

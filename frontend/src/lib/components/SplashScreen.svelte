@@ -12,6 +12,7 @@
   import { getAbout, type About } from "../api";
   import { updateState, autoCheckEnabled, checkForUpdates } from "../updates";
   import UpdateNotice from "./UpdateNotice.svelte";
+  import { externalLink } from "../openExternal";
 
   export let mode: "startup" | "about" = "startup";
   export let onClose: (() => void) | undefined = undefined;
@@ -60,21 +61,23 @@
     }
   }
 
+  // Close on a click outside, only when the press also started there (so
+  // releasing a text selection over the backdrop doesn't close it).
+  let pressedOnBackdrop = false;
+  function onPress(e: PointerEvent) {
+    pressedOnBackdrop = e.target === e.currentTarget;
+  }
   function onBackdrop(e: MouseEvent) {
-    if (e.target === e.currentTarget) onClose?.();
+    if (pressedOnBackdrop && e.target === e.currentTarget) onClose?.();
+    pressedOnBackdrop = false;
   }
 
   onMount(() => {
     if (mode !== "about") return;
     void loadVersions();
-    const opener = document.activeElement as HTMLElement | null;
     const trap = createFocusTrap(root);
     void tick().then(() => closeBtn?.focus());
-    return () => {
-      trap.detach();
-      // After this update, once the app behind is no longer inert.
-      setTimeout(() => opener?.focus?.(), 0);
-    };
+    return () => trap.detach();
   });
 
   $: rVersion = !loaded ? "…" : about?.r_version
@@ -150,7 +153,8 @@
   </svg>
 {/snippet}
 
-<!-- The background moves the window (desktop app). In About it also closes. -->
+<!-- About is a dialog: its backdrop closes it and does not move the window
+     (the titlebar band and the sidebar do). The start-up screen's does. -->
 {#if mode === "about"}
 <!-- svelte-ignore a11y_click_events_have_key_events (Esc and the close button) -->
 <div
@@ -160,8 +164,8 @@
   aria-labelledby={`about-title-${uid}`}
   tabindex="-1"
   bind:this={root}
+  onpointerdown={onPress}
   onclick={onBackdrop}
-  data-tauri-drag-region
 >
   <div class="room-light" aria-hidden="true"></div>
   <button class="close" bind:this={closeBtn} onclick={() => onClose?.()} aria-label="Close About">
@@ -186,13 +190,14 @@
       <dt>Python</dt>
       <dd>{loaded ? (about?.python_version ?? "unknown") : "…"}</dd>
       <dt>Licence</dt>
-      <dd><a href={LICENCE_URL} target="_blank" rel="noreferrer">AGPL-3.0</a></dd>
+      <dd><a href={LICENCE_URL} target="_blank" rel="noreferrer" onclick={externalLink}>AGPL-3.0</a></dd>
       <dt>Links</dt>
       <dd class="links">
-        <a href={SOURCE_URL} target="_blank" rel="noreferrer">Source code</a>
-        <a href={CITATION_URL} target="_blank" rel="noreferrer">How to cite (CITATION.cff)</a>
+        <a href={SOURCE_URL} target="_blank" rel="noreferrer" onclick={externalLink}>Source code</a>
+        <a href={CITATION_URL} target="_blank" rel="noreferrer" onclick={externalLink}>How to cite (CITATION.cff)</a>
       </dd>
     </dl>
+    <p class="developer">Developed by Muhammad Nabeel Shaesha</p>
 
     <div class="updates">
       <button class="skip" onclick={checkNow} disabled={phase === "checking"}>Check for updates</button>
@@ -484,7 +489,7 @@
     display: grid;
     grid-template-columns: max-content 1fr;
     gap: 6px 18px;
-    margin: 0 0 22px;
+    margin: 0 0 12px;
     font-size: 13.5px;
     text-align: left;
   }
@@ -501,6 +506,12 @@
   .details .mono {
     font-family: var(--font-mono, monospace);
     font-size: 12.5px;
+  }
+
+  .developer {
+    margin: 0 0 22px;
+    color: var(--muted);
+    font-size: 13px;
   }
 
   .details .links {

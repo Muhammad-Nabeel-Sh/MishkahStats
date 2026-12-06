@@ -1,29 +1,45 @@
 // @vitest-environment jsdom
-import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/svelte";
-import { tick } from "svelte";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import type * as TL from "@testing-library/svelte";
 
-// Drive the real stores; replace only the actions that would reach Tauri.
-vi.mock("../../updates", async (importActual) => {
-  const actual = await importActual<typeof import("../../updates")>();
-  return {
-    ...actual,
-    downloadUpdate: vi.fn(() => Promise.resolve()),
-    restartToUpdate: vi.fn(() => Promise.resolve()),
-  };
-});
+import type * as Updates from "../../updates";
+import type UpdateNoticeType from "../UpdateNotice.svelte";
 
-import { updateState, downloadUpdate, restartToUpdate } from "../../updates";
-import UpdateNotice from "../UpdateNotice.svelte";
+// Fresh modules per test, so "Later" in one test can't hide the notice in another.
+let updateState: typeof Updates.updateState;
+let downloadUpdate: typeof Updates.downloadUpdate;
+let restartToUpdate: typeof Updates.restartToUpdate;
+let UpdateNotice: typeof UpdateNoticeType;
+// Imported with the component so both use the same fresh Svelte runtime.
+let render: typeof TL.render;
+let screen: typeof TL.screen;
+let fireEvent: typeof TL.fireEvent;
+let cleanup: typeof TL.cleanup;
+let tick: () => Promise<void>;
 
 const NOTES = "https://github.com/Muhammad-Nabeel-Sh/MishkahStats/releases/tag/v0.9.0-beta.4";
 
 describe("UpdateNotice", () => {
-  beforeEach(() => {
-    vi.mocked(downloadUpdate).mockClear();
-    vi.mocked(restartToUpdate).mockClear();
-    updateState.set({ phase: "idle" });
+  beforeEach(async () => {
+    // resetModules keeps mocked modules, so the mock is registered afresh each
+    // time. It drives the real stores and replaces only the Tauri actions.
+    vi.resetModules();
+    vi.doMock("../../updates", async (importActual) => {
+      const actual = await importActual<typeof import("../../updates")>();
+      return {
+        ...actual,
+        downloadUpdate: vi.fn(() => Promise.resolve()),
+        restartToUpdate: vi.fn(() => Promise.resolve()),
+      };
+    });
+    ({ render, screen, fireEvent, cleanup } = await import("@testing-library/svelte"));
+    ({ tick } = await import("svelte"));
+    ({ updateState, downloadUpdate, restartToUpdate } = await import("../../updates"));
+    UpdateNotice = (await import("../UpdateNotice.svelte")).default;
   });
+
+  // The automatic cleanup belongs to the first copy of the library, not these.
+  afterEach(() => cleanup());
 
   it("offers Update and Later when an update is available", async () => {
     updateState.set({ phase: "available", version: "0.9.0-beta.4", notesUrl: NOTES, installKind: "nsis" });
@@ -78,11 +94,17 @@ describe("UpdateNotice", () => {
     expect(screen.getByRole("button", { name: "Update again" })).toBeTruthy();
   });
 
-  it("hides after Later", async () => {
+  it("hides after Later (and the next test starts fresh)", async () => {
     updateState.set({ phase: "available", version: "0.9.0-beta.4", notesUrl: NOTES, installKind: "nsis" });
     render(UpdateNotice);
     await fireEvent.click(screen.getByRole("button", { name: "Later" }));
     await tick();
     expect(screen.queryByText(/is available/)).toBeNull();
+  });
+
+  it("shows again in a fresh session after an earlier Later", () => {
+    updateState.set({ phase: "available", version: "0.9.0-beta.4", notesUrl: NOTES, installKind: "nsis" });
+    render(UpdateNotice);
+    expect(screen.getByText("Mishkah Stats 0.9.0-beta.4 is available")).toBeTruthy();
   });
 });

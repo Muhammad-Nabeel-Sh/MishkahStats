@@ -11,6 +11,13 @@
     "core:window:allow-close",
     "core:window:allow-start-dragging",
     "updater:default",
-    "process:allow-restart"
+    "process:allow-restart",
+    {
+      "identifier": "opener:allow-open-url",
+      "allow": [
+        { "url": "https://github.com/Muhammad-Nabeel-Sh/*" },
+        { "url": "https://www.gnu.org/*" }
+      ]
+    }
   ]
 }
