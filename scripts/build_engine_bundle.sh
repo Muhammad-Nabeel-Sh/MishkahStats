@@ -136,17 +136,22 @@ EOF
   # .rpm would need its own).
   [[ "$(uname -s)" == Linux ]] && CONFIGS+=(--bundles deb)
   ( cd "$REPO_ROOT/desktop" && npm run tauri -- build "${CONFIGS[@]}" )
-  # The installer is made from the resources staged next to the release binary:
-  # check that R, Python and the engine all reached it.
-  REL="$TAURI_DIR/target/release"
-  # macOS puts them inside the .app instead.
+  # Check that R, Python and the engine all reached the installer: on macOS
+  # inside the .app, on Linux in the .deb's file list.
+  NEEDS=("r/$PLATFORM/bin/Rscript" "python/$PLATFORM/bin/python3"
+         engine/main.py engine/build_info.json engine/shared/summary_tests.json)
   if [[ "$(uname -s)" == Darwin ]]; then
-    REL="$(ls -d "$TAURI_DIR"/target/release/bundle/macos/*.app | head -1)/Contents/Resources"
+    RES="$(ls -d "$TAURI_DIR"/target/release/bundle/macos/*.app | head -1)/Contents/Resources"
+    for need in "${NEEDS[@]}"; do
+      [[ -e "$RES/$need" ]] || { echo "installer resources incomplete: $need missing" >&2; exit 1; }
+    done
+  else
+    DEB="$(ls "$TAURI_DIR"/target/release/bundle/deb/*.deb | head -1)"
+    LISTING="$(dpkg-deb -c "$DEB" | awk '{print $NF}')"
+    for need in "${NEEDS[@]}"; do
+      grep -q -- "/$need\$" <<<"$LISTING" || { echo "installer resources incomplete: $need missing from $DEB" >&2; exit 1; }
+    done
   fi
-  for need in "r/$PLATFORM/bin/Rscript" "python/$PLATFORM/bin/python3" \
-              engine/main.py engine/build_info.json engine/shared/summary_tests.json; do
-    [[ -e "$REL/$need" ]] || { echo "installer resources incomplete: $need missing" >&2; exit 1; }
-  done
   echo "==> Installer resources verified (R, Python, engine)"
   find "$TAURI_DIR/target/release/bundle" -maxdepth 2 -type f \( -name '*.dmg' -o -name '*.deb' -o -name '*.AppImage' -o -name '*.rpm' \) -print
 fi
