@@ -6,6 +6,8 @@
   import { engineOnline, probeEngine, startHealthPolling } from "./lib/health";
   import { startOutputSync } from "./lib/outputSync";
   import SplashScreen from "./lib/components/SplashScreen.svelte";
+  import UpdateNotice from "./lib/components/UpdateNotice.svelte";
+  import { updateState, startAutoCheck } from "./lib/updates";
   import Logo from "./lib/components/Logo.svelte";
   import DataPage from "./lib/components/DataPage.svelte";
   import AnalyzePage from "./lib/components/AnalyzePage.svelte";
@@ -179,6 +181,19 @@
     }
   });
 
+  // About screen, opened from the sidebar logo.
+  let aboutOpen = $state(false);
+  const updateDot = $derived($updateState.phase === "available" || $updateState.phase === "ready");
+
+  // Check for updates once, shortly after the engine first answers.
+  let autoCheckStarted = false;
+  $effect(() => {
+    if ($engineOnline && !autoCheckStarted) {
+      autoCheckStarted = true;
+      startAutoCheck();
+    }
+  });
+
   // Load the saved Output log once the engine answers, then keep it saved.
   $effect(() => {
     if ($engineOnline) startOutputSync();
@@ -269,18 +284,31 @@
   />
 {/if}
 
+{#if aboutOpen}
+  <SplashScreen mode="about" onClose={() => (aboutOpen = false)} />
+{/if}
+
 {#if ready}
-  <div class="shell">
+  <!-- About shows the same update actions while it is open. -->
+  {#if !aboutOpen}
+    <UpdateNotice />
+  {/if}
+  <div class="shell" inert={aboutOpen}>
     <a class="skip-link" href="#main-content">Skip to main content</a>
     <!-- In the desktop app the sidebar's empty space also moves the window. -->
     <aside role="navigation" aria-label="Primary" data-tauri-drag-region>
       <button
         class="brand"
-        title="Mishkah Stats"
-        aria-label="Mishkah Stats — go to Data"
-        onclick={() => currentPage.set("data")}
+        title={updateDot ? "About Mishkah Stats (update available)" : "About Mishkah Stats"}
+        aria-label="About Mishkah Stats"
+        aria-describedby={updateDot ? "update-dot-label" : undefined}
+        onclick={() => (aboutOpen = true)}
       >
         <Logo size={34} />
+        {#if updateDot}
+          <span class="update-dot" aria-hidden="true"></span>
+          <span id="update-dot-label" class="sr-only">An update is available</span>
+        {/if}
       </button>
       {#each navGroups as group (group.heading)}
         <div class="nav-heading" data-tauri-drag-region>
@@ -481,6 +509,29 @@
     border-bottom: 1px solid rgba(255, 255, 255, 0.07);
     cursor: pointer;
     border-radius: 12px;
+    position: relative;
+  }
+
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  /* An update is waiting: a small lamp-coloured dot on the logo. */
+  .update-dot {
+    position: absolute;
+    top: 4px;
+    right: calc(50% - 22px);
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: #ffb347;
+    box-shadow: 0 0 0 2px rgba(13, 14, 19, 0.9), 0 0 8px rgba(255, 180, 80, 0.7);
   }
 
   .brand:hover {

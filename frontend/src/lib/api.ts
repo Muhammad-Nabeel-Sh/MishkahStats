@@ -66,6 +66,19 @@ async function errDetail(res: Response): Promise<string> {
   }
 }
 
+/** Versions for the About screen (GET /api/about). */
+export interface About {
+  app_version: string;
+  git_sha: string | null;
+  python_version: string;
+  r_version: string | null;
+  r_snapshot: string | null;
+}
+
+export function getAbout(): Promise<About> {
+  return getJSON<About>("/api/about");
+}
+
 // ----------------------------------------------------------------------
 // datasets
 // ----------------------------------------------------------------------
