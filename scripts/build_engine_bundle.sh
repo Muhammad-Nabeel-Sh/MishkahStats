@@ -135,7 +135,33 @@ EOF
   # Linux: only the .deb, whose dependencies are declared above (an AppImage or
   # .rpm would need its own).
   [[ "$(uname -s)" == Linux ]] && CONFIGS+=(--bundles deb)
+  # macOS: only the .app; the .dmg is made below. Tauri's bundle_dmg.sh ran for
+  # 27 minutes on an Intel runner and failed without saying why.
+  [[ "$(uname -s)" == Darwin ]] && CONFIGS+=(--bundles app)
   ( cd "$REPO_ROOT/desktop" && npm run tauri -- build "${CONFIGS[@]}" )
+
+  if [[ "$(uname -s)" == Darwin ]]; then
+    APP="$(ls -d "$TAURI_DIR"/target/release/bundle/macos/*.app | head -1)"
+    VERSION="$(python3 -c "import json,sys;print(json.load(open(sys.argv[1]))['version'])" "$TAURI_DIR/tauri.conf.json")"
+    ARCH="$([[ "$PLATFORM" == macos-arm64 ]] && echo aarch64 || echo x64)"
+    NAME="$(basename "$APP" .app)"
+    DMG_DIR="$TAURI_DIR/target/release/bundle/dmg"
+    DMG="$DMG_DIR/${NAME}_${VERSION}_${ARCH}.dmg"
+    echo "==> Making $DMG"
+    # The disk image shows the app next to a shortcut to Applications.
+    DMG_SRC="$(mktemp -d)"
+    ditto "$APP" "$DMG_SRC/$(basename "$APP")"
+    ln -s /Applications "$DMG_SRC/Applications"
+    mkdir -p "$DMG_DIR"; rm -f "$DMG"
+    # hdiutil sometimes fails with "Resource busy" on GitHub's macOS runners.
+    for attempt in 1 2 3; do
+      if hdiutil create -volname "$NAME" -srcfolder "$DMG_SRC" -fs HFS+ -format UDZO -ov "$DMG"; then break; fi
+      [[ "$attempt" == 3 ]] && { echo "hdiutil could not make $DMG" >&2; exit 1; }
+      echo "hdiutil failed (attempt $attempt); retrying in 20 s" >&2; sleep 20
+    done
+    rm -rf "$DMG_SRC"
+    hdiutil verify "$DMG"
+  fi
   # Check that R, Python and the engine all reached the installer: on macOS
   # inside the .app, on Linux in the .deb's file list.
   NEEDS=("r/$PLATFORM/bin/Rscript" "python/$PLATFORM/bin/python3"
