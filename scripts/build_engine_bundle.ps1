@@ -74,7 +74,10 @@ if ($actual -ne $PythonSha256.Trim().ToLowerInvariant()) {
 }
 $extract = Join-Path ([IO.Path]::GetTempPath()) ("sd-python-" + [Guid]::NewGuid())
 New-Item -ItemType Directory -Force $extract | Out-Null
-tar -xzf $archive -C $extract
+# Windows' own tar: Git's GNU tar (first on PATH on CI) reads "C:\..." as a remote host.
+$tar = Join-Path $env:SystemRoot "System32\tar.exe"
+if (-not (Test-Path $tar)) { $tar = "tar" }
+& $tar -xzf $archive -C $extract
 if ($LASTEXITCODE -ne 0) { throw "failed to extract $archive" }
 # install_only archives unpack to a single python/ folder.
 Get-ChildItem (Join-Path $extract "python") | Move-Item -Destination $pyTarget
