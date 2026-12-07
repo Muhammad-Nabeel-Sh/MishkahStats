@@ -96,7 +96,10 @@ def test_updater_is_configured():
         "https://github.com/Muhammad-Nabeel-Sh/MishkahStats/releases/download/updater/latest.json"
     ]
     assert updater["windows"]["installMode"] == "passive"
-    assert updater["pubkey"].strip()
+    # The real minisign public key, base64-encoded as Tauri stores it.
+    import base64
+    decoded = base64.b64decode(updater["pubkey"]).decode("utf-8")
+    assert decoded.startswith("untrusted comment: minisign public key: ")
     caps = json.loads((tauri / "capabilities" / "default.json").read_text(encoding="utf-8"))
     assert "updater:default" in caps["permissions"]
     assert "process:allow-restart" in caps["permissions"]
