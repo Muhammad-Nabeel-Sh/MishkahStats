@@ -3,6 +3,7 @@
   import {
     activeDatasetId,
     currentPage,
+    datasetPicked,
     datasetPickerFocus,
     datasetPickerOpen,
     closeDatasetPicker,
@@ -70,12 +71,14 @@
 
   function pick(d: DatasetInfo) {
     activeDatasetId.set(d.id);
+    datasetPicked.update((n) => n + 1);
     closeDatasetPicker();
   }
 
   function runTest(d: DatasetInfo, testId: string, e: MouseEvent) {
     e.stopPropagation();
     activeDatasetId.set(d.id);
+    datasetPicked.update((n) => n + 1);
     pendingTestId.set(testId);
     currentPage.set("analyze");
     closeDatasetPicker();

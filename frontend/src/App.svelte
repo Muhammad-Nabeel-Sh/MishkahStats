@@ -35,6 +35,9 @@
   import LatexModal from "./lib/components/LatexModal.svelte";
   import DatasetPickerModal from "./lib/components/DatasetPickerModal.svelte";
   import WindowControls from "./lib/components/WindowControls.svelte";
+  import LaunchPrompt from "./lib/components/LaunchPrompt.svelte";
+  import DefineVariablesModal from "./lib/components/DefineVariablesModal.svelte";
+  import { launchStage } from "./lib/launch";
 
   // Running inside the Tauri desktop shell (not a plain browser).
   const inDesktop = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -201,6 +204,15 @@
     }
   });
 
+  // Offer the launch prompt once per run, the first time the app is ready with
+  // the engine answering. A plain flag, so setting it does not re-run the effect.
+  let launchOffered = false;
+  $effect(() => {
+    if (!ready || launchOffered) return;
+    launchOffered = true;
+    if ($engineOnline === true) launchStage.set("prompt");
+  });
+
   // Load the saved Output log once the engine answers, then keep it saved.
   $effect(() => {
     if ($engineOnline) startOutputSync();
@@ -296,6 +308,9 @@
 {/if}
 
 {#if ready}
+  <!-- Outside the inert shell so they stay interactive. -->
+  {#if $launchStage === "prompt"}<LaunchPrompt />{/if}
+  {#if $launchStage === "define"}<DefineVariablesModal />{/if}
   <!-- About shows the same update actions while it is open. -->
   {#if !aboutOpen}
     <UpdateNotice />

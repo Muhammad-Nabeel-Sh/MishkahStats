@@ -21,6 +21,7 @@
     spreadsheetReload,
     variablesUpdated,
   } from "../stores";
+  import { sheetRowCount } from "../tableUtils";
 
   let { datasetId }: { datasetId: string } = $props();
 
@@ -138,7 +139,7 @@
       const nCols = Math.max(win.columns.length, 1);
       const nRows = win.rows.length;
 
-      sheet.setRowCount(nRows + 10);
+      sheet.setRowCount(sheetRowCount(nRows));
       // Like a normal spreadsheet: keep a generous runway of empty columns
       // beyond the data (A–CV by default) instead of just a few.
       sheet.setColumnCount(Math.max(nCols + 5, 100));
