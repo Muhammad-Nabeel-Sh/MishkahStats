@@ -630,6 +630,12 @@ class DatasetManager:
         entry = self._registry.get(dataset_id)
         if entry and entry.get("label"):
             return entry["label"]
+        row = self.conn.execute(
+            "SELECT value FROM dataset_state WHERE dataset_id = ? AND key = 'label'",
+            [dataset_id],
+        ).fetchone()
+        if row and row[0]:
+            return row[0]
         return dataset_id.replace("_", " ").title()
 
     def _provenance(self, dataset_id: str) -> dict:
@@ -690,6 +696,88 @@ class DatasetManager:
         self._log_op(name, "script", f"* Script output: {name}")
         self._bump_version(name)
         return name
+
+    _CREATE_TYPES = {
+        # type id: (DuckDB type, measure or None for the type default, needs categories)
+        "nominal": ("BIGINT", "nominal", True),
+        "ordinal": ("BIGINT", "ordinal", True),
+        "binary": ("BIGINT", "nominal", True),
+        "discrete": ("BIGINT", "scale", False),
+        "continuous": ("DOUBLE", "scale", False),
+        "date": ("DATE", None, False),
+        "text": ("VARCHAR", "nominal", False),
+        "id": ("VARCHAR", "nominal", False),
+    }
+
+    def create_dataset(self, name: str, variables: list[dict]) -> dict:
+        """Create an empty (zero-row) typed dataset from a variable list."""
+        name = (name or "").strip()
+        if not name:
+            raise ValueError("Enter a dataset name.")
+        if not variables:
+            raise ValueError("Add at least one variable.")
+        specs: list[tuple[str, str, str, str | None, dict | None]] = []
+        seen: set[str] = set()
+        for var in variables:
+            col = str(var.get("name") or "").strip()
+            if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", col):
+                raise ValueError(
+                    f"{col or 'variable'}: names use letters, digits and _ only, "
+                    "and cannot start with a digit."
+                )
+            if col.casefold() in seen:
+                raise ValueError(f"{col}: a variable name is used more than once.")
+            seen.add(col.casefold())
+            vtype = str(var.get("type") or "").lower()
+            if vtype not in self._CREATE_TYPES:
+                raise ValueError(f"{col}: unknown type {var.get('type')!r}.")
+            duck, measure, needs_cats = self._CREATE_TYPES[vtype]
+            value_labels = None
+            if needs_cats:
+                cats = var.get("categories") or []
+                if vtype == "binary":
+                    if len(cats) != 2:
+                        raise ValueError(f"{col}: a binary variable has exactly two categories.")
+                elif len(cats) < 2:
+                    raise ValueError(f"{col}: add at least two categories.")
+                codes: list[int] = []
+                value_labels = {}
+                for cat in cats:
+                    code, label = cat.get("code"), str(cat.get("label") or "").strip()
+                    if not isinstance(code, int) or isinstance(code, bool):
+                        raise ValueError(f"{col}: category codes must be whole numbers.")
+                    if code in codes:
+                        raise ValueError(f"{col}: a category code is used more than once.")
+                    if not label:
+                        raise ValueError(f"{col}: every category needs a label.")
+                    codes.append(code)
+                    value_labels[str(code)] = label
+                if vtype == "ordinal" and any(b <= a for a, b in zip(codes, codes[1:])):
+                    raise ValueError(f"{col}: ordinal codes must increase in the order listed.")
+            specs.append((col, str(var.get("label") or "").strip(), duck, measure, value_labels))
+
+        ds = self._next_free_name(sanitize_table_name(name))
+        cols_sql = ", ".join(f'"{col}" {duck}' for col, _l, duck, _m, _v in specs)
+        self.conn.execute(f'CREATE TABLE "{ds}" ({cols_sql})')
+        extra: dict[str, dict] = {}
+        for col, label, _duck, measure, value_labels in specs:
+            info: dict = {"label": label or col, "value_labels": value_labels}
+            if measure:
+                info["measure"] = measure
+            extra[col] = info
+        self._sync_var_metadata(ds, extra)
+        for key, value in (("label", name), ("original_vars", json.dumps(extra))):
+            self.conn.execute(
+                "INSERT INTO dataset_state (dataset_id, key, value) VALUES (?, ?, ?) "
+                "ON CONFLICT (dataset_id, key) DO UPDATE SET value = excluded.value",
+                [ds, key, value],
+            )
+        n = len(specs)
+        self._log_op(ds, "create",
+                     f"* Created dataset {ds} by hand ({n} variable{'' if n == 1 else 's'})")
+        self._snapshot_original(ds)
+        self._bump_version(ds)
+        return self.meta(ds)
 
     def register_project_dataset(self, df: pd.DataFrame, base: str,
                                  extra: dict[str, dict] | None = None,
@@ -817,6 +905,8 @@ class DatasetManager:
 
     def list_datasets(self) -> list[dict]:
         out = []
+        hand_made = {r[0] for r in self.conn.execute(
+            "SELECT DISTINCT dataset_id FROM dataset_ops WHERE op = 'create'").fetchall()}
         for name in self._table_names():
             if name.startswith("__") or name in _META_TABLES:
                 continue
@@ -830,6 +920,7 @@ class DatasetManager:
                     "n_vars": n_vars,
                     "source": "builtin" if name in self.builtin_names else "imported",
                     "default": bool((self._registry.get(name) or {}).get("default")),
+                    "hand_made": name in hand_made,
                     **self._provenance(name),
                 }
             )
@@ -934,7 +1025,15 @@ class DatasetManager:
             self.conn.execute(
                 f'CREATE OR REPLACE TABLE "{dataset_id}" AS SELECT * FROM "{snap}"'
             )
-        self._sync_var_metadata(dataset_id, (self._registry.get(dataset_id) or {}).get("variables"))
+        extra = (self._registry.get(dataset_id) or {}).get("variables")
+        if dataset_id not in self.builtin_names:
+            saved = self.conn.execute(
+                "SELECT value FROM dataset_state WHERE dataset_id = ? AND key = 'original_vars'",
+                [dataset_id],
+            ).fetchone()
+            if saved and saved[0]:
+                extra = json.loads(saved[0])
+        self._sync_var_metadata(dataset_id, extra)
         self._log_op(dataset_id, "reset", "RESET DATASET TO ORIGINAL STATE.")
         self._bump_version(dataset_id)
         return self.meta(dataset_id)
@@ -999,6 +1098,10 @@ class DatasetManager:
         self.conn.execute(f'DROP TABLE IF EXISTS "__orig_{dataset_id}"')
         self.conn.execute("DELETE FROM dataset_vars WHERE dataset_id = ?", [dataset_id])
         self.conn.execute("DELETE FROM dataset_ops WHERE dataset_id = ?", [dataset_id])
+        self.conn.execute(
+            "DELETE FROM dataset_state WHERE dataset_id = ? AND key IN ('label', 'original_vars')",
+            [dataset_id],
+        )
 
     # ------------------------------------------------------------------
     # variables metadata

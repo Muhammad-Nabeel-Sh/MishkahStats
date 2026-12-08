@@ -1,0 +1,122 @@
+"""Creating an empty, typed dataset from a variable list (enter data by hand)."""
+
+import pytest
+from fastapi.testclient import TestClient
+
+from datasets import DatasetManager
+from main import create_app
+
+
+def _cats(*pairs):
+    return [{"code": c, "label": l} for c, l in pairs]
+
+
+STUDY = [
+    {"name": "patient_id", "type": "id"},
+    {"name": "age", "label": "Age (years)", "type": "continuous"},
+    {"name": "group", "type": "nominal", "categories": _cats((1, "Drug"), (2, "Placebo"))},
+    {"name": "pain", "type": "ordinal", "categories": _cats((1, "Mild"), (2, "Moderate"), (3, "Severe"))},
+    {"name": "smoker", "type": "binary", "categories": _cats((0, "No"), (1, "Yes"))},
+    {"name": "visit", "type": "date"},
+    {"name": "visits", "type": "discrete"},
+    {"name": "notes", "type": "text"},
+]
+
+
+@pytest.fixture
+def manager(tmp_path):
+    return DatasetManager(data_dir=str(tmp_path / "data"))
+
+
+@pytest.fixture
+def client(tmp_path):
+    app = create_app(data_dir=str(tmp_path / "api_data"))
+    with TestClient(app, base_url="http://127.0.0.1") as c:
+        yield c
+
+
+def test_types_and_measures(manager):
+    m = manager.create_dataset("My study", STUDY)
+    v = {x["name"]: x for x in m["variables"]}
+    assert [x["name"] for x in m["variables"]] == [s["name"] for s in STUDY]  # order kept
+    assert (v["group"]["type"], v["group"]["measure"]) == ("BIGINT", "nominal")
+    assert (v["pain"]["type"], v["pain"]["measure"]) == ("BIGINT", "ordinal")
+    assert (v["visits"]["type"], v["visits"]["measure"]) == ("BIGINT", "scale")
+    assert (v["age"]["type"], v["age"]["measure"]) == ("DOUBLE", "scale")
+    assert (v["smoker"]["type"], v["smoker"]["measure"]) == ("BIGINT", "nominal")
+    assert v["visit"]["type"] == "DATE" and v["visit"]["measure"] == "ordinal"
+    assert (v["notes"]["type"], v["notes"]["measure"]) == ("VARCHAR", "nominal")
+    assert (v["patient_id"]["type"], v["patient_id"]["measure"]) == ("VARCHAR", "nominal")
+    assert v["age"]["label"] == "Age (years)" and v["notes"]["label"] == "notes"
+
+def test_value_labels_keep_order(manager):
+    v = {x["name"]: x for x in manager.create_dataset("s", STUDY)["variables"]}
+    assert list(v["pain"]["value_labels"].items()) == [("1","Mild"),("2","Moderate"),("3","Severe")]
+    assert v["smoker"]["value_labels"] == {"0": "No", "1": "Yes"}
+    assert v["age"]["value_labels"] is None
+
+def test_zero_rows_and_listed(manager):
+    m = manager.create_dataset("My study", STUDY)
+    assert m["n"] == 0 and m["id"] == "My_study" and m["label"] == "My study"
+    entry = next(d for d in manager.list_datasets() if d["id"] == m["id"])
+    assert entry["n"] == 0 and entry["hand_made"] is True and entry["source"] == "imported"
+    assert all(d["hand_made"] is False for d in manager.list_datasets() if d["id"] != m["id"])
+
+def test_create_log_and_snapshot(manager):
+    ds = manager.create_dataset("s", STUDY)["id"]
+    ops = manager.conn.execute("SELECT op, syntax FROM dataset_ops WHERE dataset_id = ?", [ds]).fetchall()
+    assert ops == [("create", f"* Created dataset {ds} by hand (8 variables)")]
+    one = manager.create_dataset("t", [{"name": "x", "type": "continuous"}])["id"]
+    assert manager.conn.execute("SELECT syntax FROM dataset_ops WHERE dataset_id = ?", [one]).fetchone()[0].endswith("(1 variable)")
+    assert manager.conn.execute(f'SELECT COUNT(*) FROM "__orig_{ds}"').fetchone()[0] == 0
+
+def test_name_clash_gets_free_id(manager):
+    a = manager.create_dataset("My study", STUDY)["id"]
+    b = manager.create_dataset("my study", STUDY)["id"]
+    c = manager.create_dataset("2025 trial", STUDY)["id"]
+    assert (a, b, c) == ("My_study", "my_study_2", "ds_2025_trial")
+
+def test_typing_into_the_empty_table(manager):
+    ds = manager.create_dataset("s", STUDY)["id"]
+    manager.transform(ds, [{"op": "insert_rows", "count": 1}])
+    res = manager.update_cells(ds, [{"row": 1, "values": {"2": "2", "5": "2025-03-01", "1": "41.5", "0": "P001"}}])
+    assert not res.get("errors")
+    df = manager.get_df(ds)
+    assert len(df) == 1 and df["group"].iloc[0] == 2 and str(df["visit"].iloc[0])[:10] == "2025-03-01"
+
+def test_reset_restores_creation_metadata(manager):
+    ds = manager.create_dataset("s", STUDY)["id"]
+    manager.update_variables(ds, [{"name": "group", "measure": "scale"}])
+    manager.transform(ds, [{"op": "insert_rows", "count": 2}])
+    m = manager.reset(ds)
+    g = next(x for x in m["variables"] if x["name"] == "group")
+    assert m["n"] == 0 and g["measure"] == "nominal" and g["value_labels"] == {"1": "Drug", "2": "Placebo"}
+
+def test_delete_forgets_label(manager):
+    ds = manager.create_dataset("My study", STUDY)["id"]
+    manager.delete_dataset(ds)
+    assert manager.conn.execute("SELECT COUNT(*) FROM dataset_state WHERE dataset_id = ?", [ds]).fetchone()[0] == 0
+
+@pytest.mark.parametrize("name,variables,message", [
+    ("", [{"name": "x", "type": "continuous"}], "dataset name"),
+    ("s", [], "at least one variable"),
+    ("s", [{"name": "1x", "type": "continuous"}], "letters, digits and _"),
+    ("s", [{"name": "a b", "type": "continuous"}], "letters, digits and _"),
+    ("s", [{"name": "Age", "type": "continuous"}, {"name": "age", "type": "discrete"}], "more than once"),
+    ("s", [{"name": "x", "type": "number"}], "unknown type"),
+    ("s", [{"name": "g", "type": "nominal", "categories": [{"code": 1, "label": "A"}]}], "at least two categories"),
+    ("s", [{"name": "g", "type": "binary", "categories": [{"code": 0, "label": "No"}]}], "exactly two categories"),
+    ("s", [{"name": "g", "type": "nominal", "categories": [{"code": 1, "label": "A"}, {"code": 1, "label": "B"}]}], "used more than once"),
+    ("s", [{"name": "g", "type": "nominal", "categories": [{"code": 1, "label": "A"}, {"code": 2, "label": " "}]}], "label"),
+    ("s", [{"name": "p", "type": "ordinal", "categories": [{"code": 2, "label": "A"}, {"code": 1, "label": "B"}]}], "increase"),
+])
+def test_bad_input_is_rejected(manager, name, variables, message):
+    with pytest.raises(ValueError, match=message):
+        manager.create_dataset(name, variables)
+    assert not any(d.get("hand_made") for d in manager.list_datasets())  # nothing half-made
+
+def test_endpoint(client):
+    r = client.post("/api/datasets/create", json={"name": "Api study", "variables": STUDY})
+    assert r.status_code == 200 and r.json()["n"] == 0
+    bad = client.post("/api/datasets/create", json={"name": "x", "variables": []})
+    assert bad.status_code == 400 and "at least one variable" in bad.json()["detail"]
