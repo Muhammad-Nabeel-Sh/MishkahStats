@@ -164,3 +164,25 @@ describe("typedCells", () => {
     ]);
   });
 });
+
+import { structureRowCount } from "../tableUtils";
+describe("structureRowCount", () => {
+  it("ignores blank rows when the engine has none", () => {
+    expect(structureRowCount([[null, null]], 0)).toBe(0);
+  });
+  it("trims trailing blank rows", () => {
+    expect(structureRowCount([[1], [null]], 0)).toBe(1);
+  });
+  it("keeps blank rows that exist in the engine", () => {
+    expect(structureRowCount([[null], [null]], 2)).toBe(2);
+  });
+  it("treats whitespace and empty { v } cells as blank", () => {
+    expect(structureRowCount([[1], ["  "], [{ v: "" }]], 1)).toBe(1);
+  });
+  it("counts filled rows beyond the engine's", () => {
+    expect(structureRowCount([[1], [2], [3]], 1)).toBe(3);
+  });
+  it("handles no rows", () => {
+    expect(structureRowCount([], 0)).toBe(0);
+  });
+});

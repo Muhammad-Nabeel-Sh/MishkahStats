@@ -21,7 +21,7 @@
     spreadsheetReload,
     variablesUpdated,
   } from "../stores";
-  import { newRowEdits, sheetRowCount, typedCells } from "../tableUtils";
+  import { newRowEdits, sheetRowCount, structureRowCount, typedCells } from "../tableUtils";
 
   let { datasetId }: { datasetId: string } = $props();
 
@@ -320,7 +320,7 @@
     }
     try {
       const sheet = univerAPI.getActiveWorkbook().getActiveSheet();
-      const maxRow = Math.max(sheetRows, 2);
+      const maxRow = Math.max(sheetRows, 1);
       const maxCol = Math.max(sheetCols, 1);
       const values = sheet.getRange(0, 0, maxRow, maxCol).getValues();
       const rawHeader = (values[0] ?? []).map((v: unknown) =>
@@ -355,7 +355,7 @@
           ops.push({ op: "add_column", name, dtype: "VARCHAR" });
       }
 
-      const targetRows = dataRows.length;
+      const targetRows = structureRowCount(dataRows, totalRows);
       if (targetRows > totalRows) {
         ops.push({ op: "insert_rows", count: targetRows - totalRows });
       } else if (targetRows < totalRows) {

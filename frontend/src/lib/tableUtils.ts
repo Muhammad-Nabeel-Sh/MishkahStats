@@ -221,6 +221,15 @@ export function sheetRowCount(dataRows: number): number {
   return dataRows === 0 ? 21 : dataRows + 10;
 }
 
+/** A sheet cell's typed value: `{ v }` wrappers unwrapped, blank (null, undefined, whitespace) as undefined. */
+function cellValue(cell: unknown): string | number | boolean | undefined {
+  let v = cell;
+  if (v !== null && typeof v === "object") v = (v as { v?: unknown }).v;
+  if (v === null || v === undefined) return undefined;
+  if (typeof v === "string" && v.trim() === "") return undefined;
+  return v as string | number | boolean;
+}
+
 /**
  * Cell edits for spreadsheet rows that do not exist in the engine yet.
  * `dataRows` are the sheet's data rows (header excluded); rows from
@@ -238,16 +247,25 @@ export function newRowEdits(
     const values: Record<number, string | number | boolean | null> = {};
     let any = false;
     (dataRows[i] ?? []).forEach((cell, c) => {
-      let v = cell;
-      if (v !== null && typeof v === "object") v = (v as { v?: unknown }).v;
-      if (v === null || v === undefined) return;
-      if (typeof v === "string" && v.trim() === "") return;
-      values[c] = v as string | number | boolean;
+      const v = cellValue(cell);
+      if (v === undefined) return;
+      values[c] = v;
       any = true;
     });
     if (any) out.push({ row: i + 1, values });
   }
   return out;
+}
+
+/**
+ * Rows a structure sync should leave the engine with: the sheet's data rows,
+ * minus trailing blank rows past the engine's `totalRows` (rows the engine
+ * already has are kept, blank or not).
+ */
+export function structureRowCount(dataRows: unknown[][], totalRows: number): number {
+  let n = dataRows.length;
+  while (n > totalRows && (dataRows[n - 1] ?? []).every((c) => cellValue(c) === undefined)) n--;
+  return n;
 }
 
 /**
