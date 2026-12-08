@@ -205,3 +205,44 @@ describe("textColumnIndexes", () => {
     expect(textColumnIndexes(["id"], [])).toEqual([]);
   });
 });
+
+import { pendingAfterSync, type RowEdit } from "../tableUtils";
+describe("pendingAfterSync", () => {
+  // The sync sent row 2 (an existing row) and new row 4, read at its start.
+  const sent: RowEdit[] = [
+    { row: 2, values: { 0: "a" } },
+    { row: 4, values: { 0: "x", 1: 5 } },
+  ];
+  it("drops cells the sync already sent", () => {
+    const out = pendingAfterSync([{ row: 4, values: { 0: "x", 1: 5 } }], sent, 4);
+    expect(out).toEqual({ keep: [], resync: false });
+  });
+  it("keeps an edit that arrived after the snapshot", () => {
+    const pending: RowEdit[] = [
+      { row: 2, values: { 0: "b" } }, // retyped while the sync ran
+      { row: 3, values: { 1: 7 } }, // existing row, not sent
+      { row: 4, values: { 0: "x", 1: 6 } }, // one cell changed after the snapshot
+    ];
+    const out = pendingAfterSync(pending, sent, 4);
+    expect(out.keep).toEqual([
+      { row: 2, values: { 0: "b" } },
+      { row: 3, values: { 1: 7 } },
+      { row: 4, values: { 1: 6 } },
+    ]);
+    expect(out.resync).toBe(false);
+  });
+  it("asks for another sync when a kept edit is past the new last row", () => {
+    const out = pendingAfterSync([{ row: 6, values: { 0: "late" } }], sent, 4);
+    expect(out).toEqual({ keep: [{ row: 6, values: { 0: "late" } }], resync: true });
+  });
+  it("drops blanks past the new last row, so it does not resync forever", () => {
+    const out = pendingAfterSync([{ row: 6, values: { 0: "", 1: null } }, { row: 3, values: { 0: "" } }], [], 4);
+    expect(out).toEqual({ keep: [{ row: 3, values: { 0: "" } }], resync: false });
+  });
+  it("does not share value objects with its input", () => {
+    const pending = [{ row: 3, values: { 0: 1 } }];
+    const out = pendingAfterSync(pending, [], 4);
+    out.keep[0].values[0] = 2;
+    expect(pending[0].values[0]).toBe(1);
+  });
+});

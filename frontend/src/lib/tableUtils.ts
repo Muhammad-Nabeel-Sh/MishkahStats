@@ -315,3 +315,39 @@ export function textColumnIndexes(
   });
   return out;
 }
+
+type SheetCell = string | number | boolean | null;
+export type RowEdit = { row: number; values: Record<number, SheetCell> };
+
+/**
+ * Pending cell edits left after a structure sync. `sent` is what the sync
+ * wrote (snapshotted when it started); a pending cell survives unless the
+ * sync sent the same value for the same cell, so edits typed while the sync
+ * was in flight are kept. `resync` is true when a kept edit lies past the
+ * engine's new last row (`totalRows`), which needs another structure sync;
+ * blanks in such rows are dropped, since they have nothing to store.
+ */
+export function pendingAfterSync(
+  pending: RowEdit[],
+  sent: RowEdit[],
+  totalRows: number,
+): { keep: RowEdit[]; resync: boolean } {
+  const sentRows = new Map<number, Record<number, SheetCell>>();
+  for (const e of sent) sentRows.set(e.row, { ...(sentRows.get(e.row) ?? {}), ...e.values });
+  const keep: RowEdit[] = [];
+  for (const e of pending) {
+    const done = sentRows.get(e.row) ?? {};
+    const values: Record<number, SheetCell> = {};
+    let any = false;
+    for (const [k, v] of Object.entries(e.values)) {
+      const c = Number(k);
+      if (Object.prototype.hasOwnProperty.call(done, c) && done[c] === v) continue;
+      // A blank in a row the engine does not have stores nothing.
+      if (e.row > totalRows && cellValue(v) === undefined) continue;
+      values[c] = v;
+      any = true;
+    }
+    if (any) keep.push({ row: e.row, values });
+  }
+  return { keep, resync: keep.some((e) => e.row > totalRows) };
+}

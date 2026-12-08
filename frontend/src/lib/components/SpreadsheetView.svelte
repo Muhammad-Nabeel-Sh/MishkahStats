@@ -23,6 +23,7 @@
   } from "../stores";
   import {
     newRowEdits,
+    pendingAfterSync,
     sheetRowCount,
     structureRowCount,
     textColumnIndexes,
@@ -59,6 +60,10 @@
   // True while this component itself writes to the sheet; Univer fires its
   // mutation events synchronously, so the edit handler must ignore them.
   let applying = false;
+  // True while applyStructure runs. Cell saves wait, and a second sync is
+  // queued, so edits typed meanwhile are written back after the reload.
+  let syncing = false;
+  let syncQueued = false;
   let sheetCols = 0;
   // Grid columns holding VARCHAR variables; they carry the text format "@".
   let textCols: number[] = [];
@@ -284,9 +289,8 @@
           else pendingEdits.push({ row: absRow, values });
         }
         if (structural) {
-          // Rows past the engine's last row are read from the sheet by
-          // applyStructure; edits to existing rows are still written.
-          pendingEdits = pendingEdits.filter((e) => e.row <= totalRows);
+          // Edits stay pending: saveEdits writes existing rows, and
+          // applyStructure drops what it reads from the sheet itself.
           scheduleStructure();
         } else {
           if (saveTimer) clearTimeout(saveTimer);
@@ -338,12 +342,23 @@
       clearTimeout(structTimer);
       structTimer = null;
     }
+    if (syncing) {
+      syncQueued = true;
+      return;
+    }
     if (loadedRows < totalRows) {
       error =
         "Load the full dataset (Load more) before changing its structure — " +
         "cell edits in the loaded rows still save normally.";
+      await saveEdits();
       return;
     }
+    syncing = true;
+    let transformed = false;
+    let syncError = "";
+    let newErrors: CellEditError[] = [];
+    // Everything this sync writes, snapshotted as it is sent.
+    const sent: { row: number; values: Record<number, string | number | boolean | null> }[] = [];
     try {
       const sheet = univerAPI.getActiveWorkbook().getActiveSheet();
       const maxRow = Math.max(sheetRows, 1);
@@ -354,6 +369,8 @@
       );
       const header = rawHeader.map((h, i) => h || `col_${i + 1}`);
       const dataRows = values.slice(1);
+      const fresh = newRowEdits(dataRows, totalRows);
+      for (const e of fresh) sent.push({ row: e.row, values: { ...e.values } });
       const current = columns.length
         ? columns
         : (await getMeta(datasetId)).variables.map((v) => v.name);
@@ -393,36 +410,85 @@
       }
 
       if (ops.length === 0) {
+        syncing = false;
+        await saveEdits();
         return;
       }
 
       busy = true;
-      await saveEdits();
+      for (const e of pendingEdits) {
+        if (e.row <= totalRows) sent.push({ row: e.row, values: { ...e.values } });
+      }
+      await saveEdits(true);
       await markDataset(datasetId);
       await transform(datasetId, ops);
-      pendingEdits = [];
+      transformed = true;
       editErrors = [];
-      let newErrors: CellEditError[] = [];
-      if (targetRows > totalRows) {
-        const fresh = newRowEdits(dataRows, totalRows);
-        if (fresh.length > 0) {
+      if (targetRows > totalRows && fresh.length > 0) {
+        try {
           const res = await updateCells(datasetId, fresh, OFFSET);
           savedCount += res.updated;
           newErrors = res.errors ?? [];
+        } catch (e) {
+          console.error("[sheet] saving new rows failed", e);
+          syncError = String(e);
         }
-      }
-      datasetEdited.update((n) => n + 1);
-      variablesUpdated.update((n) => n + 1);
-      await loadDataset();
-      if (newErrors.length > 0) {
-        editErrors = newErrors;
-        highlightErrors(newErrors);
       }
     } catch (e) {
       console.error("[sheet] structure sync failed", e);
-      error = String(e);
+      syncError = String(e);
     } finally {
-      busy = false;
+      try {
+        if (transformed) {
+          datasetEdited.update((n) => n + 1);
+          variablesUpdated.update((n) => n + 1);
+          await loadDataset();
+        }
+      } finally {
+        if (syncError) error = syncError;
+        if (newErrors.length > 0) {
+          editErrors = newErrors;
+          highlightErrors(newErrors);
+        }
+        syncing = false;
+        busy = false;
+        afterSync(sent);
+      }
+    }
+  }
+
+  // Keep what was typed while a sync ran: put it back into the reloaded grid,
+  // then save it, or run another sync for rows the engine does not have yet.
+  function afterSync(
+    sent: { row: number; values: Record<number, string | number | boolean | null> }[],
+  ) {
+    const { keep, resync } = pendingAfterSync(pendingEdits, sent, totalRows);
+    pendingEdits = keep;
+    if (keep.length > 0) {
+      applying = true;
+      try {
+        const sheet = univerAPI.getActiveWorkbook().getActiveSheet();
+        for (const e of keep) {
+          for (const [k, v] of Object.entries(e.values)) {
+            const c = Number(k);
+            if (e.row >= sheet.getMaxRows()) sheet.setRowCount(e.row + 10);
+            sheet.getRange(e.row, c, 1, 1).setValue(v ?? "");
+            sheetCols = Math.max(sheetCols, c + 1);
+          }
+          sheetRows = Math.max(sheetRows, e.row + 1);
+        }
+      } catch (e) {
+        console.error("[sheet] restoring typed cells failed", e);
+      } finally {
+        applying = false;
+      }
+    }
+    if (resync || syncQueued) {
+      syncQueued = false;
+      scheduleStructure();
+    } else if (keep.length > 0) {
+      if (saveTimer) clearTimeout(saveTimer);
+      saveTimer = setTimeout(saveEdits, 900);
     }
   }
 
@@ -450,8 +516,10 @@
     }
   }
 
-  async function saveEdits() {
+  async function saveEdits(duringSync = false) {
     saveTimer = null;
+    // A running structure sync saves the pending edits when it finishes.
+    if (syncing && duringSync !== true) return;
     // Rows past the engine's last row do not exist yet: applyStructure
     // inserts them and writes their values, so they stay pending here.
     const edits = pendingEdits.filter((e) => e.row <= totalRows);
