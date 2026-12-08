@@ -24,5 +24,12 @@ engine/r/*/
 desktop/src-tauri/bundle-resources/
 desktop/src-tauri/tauri.linux-deps.conf.json
 desktop/src-tauri/tauri.r-resources.conf.json
+desktop/src-tauri/tauri.no-updater.conf.json
 engine/build_info.json
 Rplots.pdf
+
+# Working files of the subagent-driven build process
+.superpowers/
+
+# Local updater test config
+desktop/src-tauri/tauri.update-test.conf.json

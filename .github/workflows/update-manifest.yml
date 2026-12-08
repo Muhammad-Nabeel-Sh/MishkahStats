@@ -1,0 +1,34 @@
+name: Update manifest
+
+# When a v* release is published, build latest.json from its .sig files and put it
+# on the fixed "updater" release. The app reads
+# https://github.com/Muhammad-Nabeel-Sh/MishkahStats/releases/download/updater/latest.json
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  latest-json:
+    if: startsWith(github.event.release.tag_name, 'v')
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ github.event.release.tag_name }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Download the signatures
+        run: gh release download "$TAG" --repo ${{ github.repository }} -p "*.sig" --dir sigs
+      - name: Build latest.json
+        run: python scripts/make_latest_json.py --tag "$TAG" --repo ${{ github.repository }} --sig-dir sigs --out latest.json
+      - name: Create the updater release if missing
+        run: |
+          gh release view updater --repo ${{ github.repository }} || gh release create updater --repo ${{ github.repository }} --prerelease --latest=false --title "Update manifest" --notes "Read by Mishkah Stats to find updates. Do not delete."
+      - name: Upload latest.json
+        run: gh release upload updater latest.json --repo ${{ github.repository }} --clobber

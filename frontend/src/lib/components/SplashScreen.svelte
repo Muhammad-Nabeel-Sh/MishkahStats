@@ -3,6 +3,19 @@
   // appears, the bell curve draws, then the lamp at its peak is lit and its
   // light fills the room. The sequence fits inside the 1.1 s minimum display
   // time set in App.svelte; after that the flame only breathes until ready.
+  //
+  // mode "about": the same mark, wordmark and tagline over the app, with the
+  // versions, links and update controls in place of the loader (opened from
+  // the sidebar logo; Esc, the close button or the backdrop closes it).
+  import { onMount, tick } from "svelte";
+  import { createFocusTrap } from "../focus-trap";
+  import { getAbout, type About } from "../api";
+  import { updateState, autoCheckEnabled, checkForUpdates } from "../updates";
+  import UpdateNotice from "./UpdateNotice.svelte";
+  import { externalLink } from "../openExternal";
+
+  export let mode: "startup" | "about" = "startup";
+  export let onClose: (() => void) | undefined = undefined;
   export let status = "Starting…";
   export let offline = false;
   export let hidden = false;
@@ -11,72 +24,210 @@
   export let tagline = "The open statistics workbench";
 
   const uid = Math.random().toString(36).slice(2, 8);
+
+  const SOURCE_URL = "https://github.com/Muhammad-Nabeel-Sh/MishkahStats";
+  const CITATION_URL = "https://github.com/Muhammad-Nabeel-Sh/MishkahStats/blob/main/CITATION.cff";
+  const LICENCE_URL = "https://www.gnu.org/licenses/agpl-3.0.html";
+
+  let root: HTMLDivElement;
+  let closeBtn: HTMLButtonElement;
+  let about: About | null = null;
+  let appVersion: string | null = null;
+  let loaded = false; // versions asked for; missing ones then read "unknown"
+  let checked = false; // a check was started from this screen
+
+  async function loadVersions() {
+    const [fromShell, fromEngine] = await Promise.allSettled([
+      "__TAURI_INTERNALS__" in window
+        ? import("@tauri-apps/api/app").then((m) => m.getVersion())
+        : Promise.reject(new Error("not in the desktop app")),
+      getAbout(),
+    ]);
+    if (fromEngine.status === "fulfilled") about = fromEngine.value;
+    appVersion =
+      fromShell.status === "fulfilled" ? fromShell.value : (about?.app_version ?? "unknown");
+    loaded = true;
+  }
+
+  function checkNow() {
+    checked = true;
+    void checkForUpdates({ userInitiated: true });
+  }
+
+  function onKey(e: KeyboardEvent) {
+    if (mode === "about" && e.key === "Escape") {
+      e.preventDefault();
+      onClose?.();
+    }
+  }
+
+  // Close on a click outside, only when the press also started there (so
+  // releasing a text selection over the backdrop doesn't close it).
+  let pressedOnBackdrop = false;
+  function onPress(e: PointerEvent) {
+    pressedOnBackdrop = e.target === e.currentTarget;
+  }
+  function onBackdrop(e: MouseEvent) {
+    if (pressedOnBackdrop && e.target === e.currentTarget) onClose?.();
+    pressedOnBackdrop = false;
+  }
+
+  onMount(() => {
+    if (mode !== "about") return;
+    void loadVersions();
+    const trap = createFocusTrap(root);
+    void tick().then(() => closeBtn?.focus());
+    return () => trap.detach();
+  });
+
+  $: rVersion = !loaded ? "…" : about?.r_version
+    ? about.r_snapshot
+      ? `${about.r_version} (packages from ${about.r_snapshot})`
+      : about.r_version
+    : "unknown";
+  $: phase = $updateState.phase;
 </script>
 
-<div class="splash" class:gone={hidden} class:offline role="status" aria-live="polite">
+<svelte:window onkeydown={onKey} />
+
+{#snippet mark(cls: string)}
+  <svg class="mark {cls}" viewBox="0 0 128 128" fill="none" aria-hidden="true">
+    <defs>
+      <linearGradient id={`wall-${uid}`} x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#2a2e3c" />
+        <stop offset="1" stop-color="#14161e" />
+      </linearGradient>
+      <radialGradient id={`glow-${uid}`} cx="64" cy="48" r="58" gradientUnits="userSpaceOnUse">
+        <stop offset="0" stop-color="#ffc45c" stop-opacity="0.6" />
+        <stop offset="0.45" stop-color="#ffa421" stop-opacity="0.16" />
+        <stop offset="1" stop-color="#ffa421" stop-opacity="0" />
+      </radialGradient>
+      <linearGradient id={`curve-${uid}`} x1="0" y1="0" x2="1" y2="0">
+        <stop offset="0" stop-color="#4da3ff" />
+        <stop offset="0.5" stop-color="#8a7bff" />
+        <stop offset="1" stop-color="#21c354" />
+      </linearGradient>
+      <linearGradient id={`area-${uid}`} x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#7a7bff" stop-opacity="0.45" />
+        <stop offset="1" stop-color="#4da3ff" stop-opacity="0" />
+      </linearGradient>
+      <radialGradient id={`flame-${uid}`} cx="0.5" cy="0.62" r="0.6">
+        <stop offset="0" stop-color="#fff6dc" />
+        <stop offset="0.55" stop-color="#ffc45c" />
+        <stop offset="1" stop-color="#ff9a1f" />
+      </radialGradient>
+      <radialGradient id={`halo-${uid}`} cx="0.5" cy="0.5" r="0.5">
+        <stop offset="0" stop-color="#ffb347" stop-opacity="0.55" />
+        <stop offset="1" stop-color="#ffb347" stop-opacity="0" />
+      </radialGradient>
+    </defs>
+
+    <g class="niche">
+      <path d="M15 114 V64 A49 49 0 0 1 113 64 V114 Z" fill={`url(#wall-${uid})`}
+            stroke="#ffc45c" stroke-opacity="0.35" stroke-width="1.2" />
+      <rect x="7" y="113" width="114" height="9" rx="3" fill="#2f3442"
+            stroke="#ffffff" stroke-opacity="0.12" stroke-width="0.8" />
+    </g>
+    <path class="lit" d="M15 114 V64 A49 49 0 0 1 113 64 V114 Z" fill={`url(#glow-${uid})`} />
+
+    <g class="bars" fill="#ffffff" fill-opacity="0.13">
+      <rect x="32" y="88" width="10" height="16" rx="4" />
+      <rect x="48" y="79" width="10" height="25" rx="4" />
+      <rect x="64" y="71" width="10" height="33" rx="4" />
+      <rect x="80" y="83" width="10" height="21" rx="4" />
+    </g>
+
+    <path class="area" d="M26 104 C 44 104, 47 52, 64 52 C 81 52, 84 104, 102 104 Z" fill={`url(#area-${uid})`} />
+    <path class="curve" d="M26 104 C 44 104, 47 52, 64 52 C 81 52, 84 104, 102 104"
+          pathLength="100" stroke={`url(#curve-${uid})`} stroke-width="5" stroke-linecap="round" />
+
+    <g class="lamp">
+      <circle class="halo" cx="64" cy="42" r="15" fill={`url(#halo-${uid})`} />
+      <path class="flame" d="M64 29 C 69 36, 71 41, 71 44 A 7 7 0 0 1 57 44 C 57 41, 59 36, 64 29 Z"
+            fill={`url(#flame-${uid})`} />
+    </g>
+    <g class="peak">
+      <circle cx="64" cy="52" r="4.5" fill={`url(#curve-${uid})`} />
+      <circle cx="64" cy="52" r="1.8" fill="#ffffff" />
+    </g>
+  </svg>
+{/snippet}
+
+<!-- About is a dialog: its backdrop closes it and does not move the window
+     (the titlebar band and the sidebar do). The start-up screen's does. -->
+{#if mode === "about"}
+<!-- svelte-ignore a11y_click_events_have_key_events (Esc and the close button) -->
+<div
+  class="splash about"
+  role="dialog"
+  aria-modal="true"
+  aria-labelledby={`about-title-${uid}`}
+  tabindex="-1"
+  bind:this={root}
+  onpointerdown={onPress}
+  onclick={onBackdrop}
+>
+  <div class="room-light" aria-hidden="true"></div>
+  <button class="close" bind:this={closeBtn} onclick={() => onClose?.()} aria-label="Close About">
+    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"
+         stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+  </button>
+
+  <div class="stage">
+    {@render mark("small")}
+    <h1 class="wordmark" id={`about-title-${uid}`}>{name}</h1>
+    <p class="tagline">{tagline}</p>
+
+    <dl class="details">
+      <dt>Version</dt>
+      <dd>{appVersion ?? "…"}</dd>
+      {#if about?.git_sha}
+        <dt>Revision</dt>
+        <dd class="mono">{about.git_sha.slice(0, 12)}</dd>
+      {/if}
+      <dt>R</dt>
+      <dd>{rVersion}</dd>
+      <dt>Python</dt>
+      <dd>{loaded ? (about?.python_version ?? "unknown") : "…"}</dd>
+      <dt>Licence</dt>
+      <dd><a href={LICENCE_URL} target="_blank" rel="noreferrer" onclick={externalLink}>AGPL-3.0</a></dd>
+      <dt>Links</dt>
+      <dd class="links">
+        <a href={SOURCE_URL} target="_blank" rel="noreferrer" onclick={externalLink}>Source code</a>
+        <a href={CITATION_URL} target="_blank" rel="noreferrer" onclick={externalLink}>How to cite (CITATION.cff)</a>
+      </dd>
+    </dl>
+    <p class="developer">Developed by Muhammad Nabeel Shaesha</p>
+
+    <div class="updates">
+      <button class="skip" onclick={checkNow} disabled={phase === "checking"}>Check for updates</button>
+      <div class="result" role="status">
+        {#if phase === "checking"}
+          <p>Checking for updates…</p>
+        {:else if phase === "none" && checked}
+          <p>You have the latest version.</p>
+        {:else if phase === "error" && $updateState.version === undefined}
+          <p class="bad">{$updateState.error}</p>
+        {/if}
+        <UpdateNotice inline />
+      </div>
+      <label class="switch">
+        <input type="checkbox" role="switch" bind:checked={$autoCheckEnabled} />
+        <span>Check for updates when the app starts</span>
+      </label>
+    </div>
+
+    <p class="privacy">
+      Mishkah Stats only goes online to check for and download updates. Your data never leaves this computer.
+    </p>
+  </div>
+</div>
+{:else}
+<div class="splash" class:gone={hidden} class:offline role="status" aria-live="polite" data-tauri-drag-region>
   <div class="room-light" aria-hidden="true"></div>
 
   <div class="stage">
-    <svg class="mark" viewBox="0 0 128 128" fill="none" aria-hidden="true">
-      <defs>
-        <linearGradient id={`wall-${uid}`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stop-color="#2a2e3c" />
-          <stop offset="1" stop-color="#14161e" />
-        </linearGradient>
-        <radialGradient id={`glow-${uid}`} cx="64" cy="48" r="58" gradientUnits="userSpaceOnUse">
-          <stop offset="0" stop-color="#ffc45c" stop-opacity="0.6" />
-          <stop offset="0.45" stop-color="#ffa421" stop-opacity="0.16" />
-          <stop offset="1" stop-color="#ffa421" stop-opacity="0" />
-        </radialGradient>
-        <linearGradient id={`curve-${uid}`} x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0" stop-color="#4da3ff" />
-          <stop offset="0.5" stop-color="#8a7bff" />
-          <stop offset="1" stop-color="#21c354" />
-        </linearGradient>
-        <linearGradient id={`area-${uid}`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stop-color="#7a7bff" stop-opacity="0.45" />
-          <stop offset="1" stop-color="#4da3ff" stop-opacity="0" />
-        </linearGradient>
-        <radialGradient id={`flame-${uid}`} cx="0.5" cy="0.62" r="0.6">
-          <stop offset="0" stop-color="#fff6dc" />
-          <stop offset="0.55" stop-color="#ffc45c" />
-          <stop offset="1" stop-color="#ff9a1f" />
-        </radialGradient>
-        <radialGradient id={`halo-${uid}`} cx="0.5" cy="0.5" r="0.5">
-          <stop offset="0" stop-color="#ffb347" stop-opacity="0.55" />
-          <stop offset="1" stop-color="#ffb347" stop-opacity="0" />
-        </radialGradient>
-      </defs>
-
-      <g class="niche">
-        <path d="M15 114 V64 A49 49 0 0 1 113 64 V114 Z" fill={`url(#wall-${uid})`}
-              stroke="#ffc45c" stroke-opacity="0.35" stroke-width="1.2" />
-        <rect x="7" y="113" width="114" height="9" rx="3" fill="#2f3442"
-              stroke="#ffffff" stroke-opacity="0.12" stroke-width="0.8" />
-      </g>
-      <path class="lit" d="M15 114 V64 A49 49 0 0 1 113 64 V114 Z" fill={`url(#glow-${uid})`} />
-
-      <g class="bars" fill="#ffffff" fill-opacity="0.13">
-        <rect x="32" y="88" width="10" height="16" rx="4" />
-        <rect x="48" y="79" width="10" height="25" rx="4" />
-        <rect x="64" y="71" width="10" height="33" rx="4" />
-        <rect x="80" y="83" width="10" height="21" rx="4" />
-      </g>
-
-      <path class="area" d="M26 104 C 44 104, 47 52, 64 52 C 81 52, 84 104, 102 104 Z" fill={`url(#area-${uid})`} />
-      <path class="curve" d="M26 104 C 44 104, 47 52, 64 52 C 81 52, 84 104, 102 104"
-            pathLength="100" stroke={`url(#curve-${uid})`} stroke-width="5" stroke-linecap="round" />
-
-      <g class="lamp">
-        <circle class="halo" cx="64" cy="42" r="15" fill={`url(#halo-${uid})`} />
-        <path class="flame" d="M64 29 C 69 36, 71 41, 71 44 A 7 7 0 0 1 57 44 C 57 41, 59 36, 64 29 Z"
-              fill={`url(#flame-${uid})`} />
-      </g>
-      <g class="peak">
-        <circle cx="64" cy="52" r="4.5" fill={`url(#curve-${uid})`} />
-        <circle cx="64" cy="52" r="1.8" fill="#ffffff" />
-      </g>
-    </svg>
+    {@render mark("")}
 
     <h1 class="wordmark">{name}</h1>
     <p class="tagline">{tagline}</p>
@@ -93,6 +244,7 @@
 
   <p class="foot">Runs on this computer, with R and DuckDB built in</p>
 </div>
+{/if}
 
 <style>
   .splash {
@@ -279,6 +431,162 @@
     font-size: 12.5px;
   }
 
+  /* About: the same room, over the app, opened on demand. */
+  .splash.about {
+    z-index: 200;
+    overflow-y: auto;
+    animation: fade 0.2s ease-out both;
+  }
+
+  /* Opened on demand, so the mark is shown lit, without building itself. */
+  .about .niche, .about .bars, .about .area, .about .peak, .about .lamp, .about .lit,
+  .about .room-light, .about .wordmark, .about .tagline {
+    animation: none;
+    opacity: 1;
+  }
+  .about .curve {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+
+  .mark.small {
+    width: 120px;
+    height: 120px;
+    margin-bottom: 14px;
+  }
+
+  .about .stage {
+    margin: auto 0; /* centred, but scrolls from the top when the window is short */
+    padding: 56px 32px 32px;
+    max-width: 480px;
+  }
+
+  .about .tagline {
+    margin-bottom: 22px;
+  }
+
+  .close {
+    position: absolute;
+    top: 48px;
+    right: 20px;
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    border-radius: 10px;
+    background: rgba(38, 39, 48, 0.35);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    color: var(--muted);
+    cursor: pointer;
+  }
+
+  .close:hover {
+    color: var(--text);
+    background: rgba(255, 255, 255, 0.08);
+  }
+
+  .details {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 6px 18px;
+    margin: 0 0 12px;
+    font-size: 13.5px;
+    text-align: left;
+  }
+
+  .details dt {
+    color: var(--muted);
+  }
+
+  .details dd {
+    margin: 0;
+    color: var(--text);
+  }
+
+  .details .mono {
+    font-family: var(--font-mono, monospace);
+    font-size: 12.5px;
+  }
+
+  .developer {
+    margin: 0 0 22px;
+    color: var(--muted);
+    font-size: 13px;
+  }
+
+  .details .links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 14px;
+  }
+
+  .about a {
+    color: #ffd58a;
+    text-decoration: none;
+  }
+
+  .about a:hover {
+    text-decoration: underline;
+  }
+
+  .updates {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .updates .skip {
+    margin-top: 0;
+  }
+
+  .skip:disabled {
+    opacity: 0.6;
+    cursor: default;
+  }
+
+  .result {
+    min-height: 1.2em;
+    font-size: 13px;
+    color: var(--muted);
+  }
+
+  .result p {
+    margin: 0;
+  }
+
+  .result .bad {
+    color: #ffb08a;
+  }
+
+  .switch {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    color: var(--muted);
+    cursor: pointer;
+  }
+
+  .switch input {
+    accent-color: #ffa421;
+  }
+
+  .privacy {
+    margin: 22px 0 0;
+    max-width: 380px;
+    color: rgba(163, 168, 184, 0.7);
+    font-size: 12.5px;
+    line-height: 1.5;
+  }
+
+  .about button:focus-visible,
+  .about a:focus-visible,
+  .about input:focus-visible {
+    outline: 2px solid #ffc45c;
+    outline-offset: 2px;
+  }
+
   @keyframes fade {
     from { opacity: 0; }
     to { opacity: 1; }
@@ -317,7 +625,7 @@
   /* No motion: show the lit lamp straight away. */
   @media (prefers-reduced-motion: reduce) {
     .niche, .bars, .area, .peak, .lamp, .lit, .room-light, .flame, .halo,
-    .wordmark, .tagline, .loader, .beam {
+    .wordmark, .tagline, .loader, .beam, .splash.about {
       animation: none;
       opacity: 1;
     }

@@ -1,11 +1,13 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import { currentPage, dataFloatOpen } from "./lib/stores";
   import type { Page } from "./lib/stores";
   import { engineStartError } from "./lib/api";
   import { engineOnline, probeEngine, startHealthPolling } from "./lib/health";
   import { startOutputSync } from "./lib/outputSync";
   import SplashScreen from "./lib/components/SplashScreen.svelte";
+  import UpdateNotice from "./lib/components/UpdateNotice.svelte";
+  import { updatePending, startAutoCheck } from "./lib/updates";
   import Logo from "./lib/components/Logo.svelte";
   import DataPage from "./lib/components/DataPage.svelte";
   import AnalyzePage from "./lib/components/AnalyzePage.svelte";
@@ -33,6 +35,9 @@
   import LatexModal from "./lib/components/LatexModal.svelte";
   import DatasetPickerModal from "./lib/components/DatasetPickerModal.svelte";
   import WindowControls from "./lib/components/WindowControls.svelte";
+
+  // Running inside the Tauri desktop shell (not a plain browser).
+  const inDesktop = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
 
   const navGroups: { heading: string; items: { id: Page; label: string }[] }[] = [
     {
@@ -176,6 +181,26 @@
     }
   });
 
+  // About screen, opened from the sidebar logo.
+  let aboutOpen = $state(false);
+  let brandBtn = $state<HTMLButtonElement>();
+
+  async function closeAbout() {
+    aboutOpen = false;
+    await tick(); // the app behind is no longer inert
+    brandBtn?.focus();
+  }
+  const updateDot = $derived($updatePending);
+
+  // Check for updates once, shortly after the engine first answers.
+  let autoCheckStarted = false;
+  $effect(() => {
+    if ($engineOnline && !autoCheckStarted) {
+      autoCheckStarted = true;
+      startAutoCheck();
+    }
+  });
+
   // Load the saved Output log once the engine answers, then keep it saved.
   $effect(() => {
     if ($engineOnline) startOutputSync();
@@ -266,18 +291,32 @@
   />
 {/if}
 
+{#if aboutOpen}
+  <SplashScreen mode="about" onClose={closeAbout} />
+{/if}
+
 {#if ready}
-  <div class="shell">
+  <!-- About shows the same update actions while it is open. -->
+  {#if !aboutOpen}
+    <UpdateNotice />
+  {/if}
+  <div class="shell" inert={aboutOpen}>
     <a class="skip-link" href="#main-content">Skip to main content</a>
     <!-- In the desktop app the sidebar's empty space also moves the window. -->
     <aside role="navigation" aria-label="Primary" data-tauri-drag-region>
       <button
+        bind:this={brandBtn}
         class="brand"
-        title="Mishkah Stats"
-        aria-label="Mishkah Stats — go to Data"
-        onclick={() => currentPage.set("data")}
+        title={updateDot ? "About Mishkah Stats (update available)" : "About Mishkah Stats"}
+        aria-label="About Mishkah Stats"
+        aria-describedby={updateDot ? "update-dot-label" : undefined}
+        onclick={() => (aboutOpen = true)}
       >
         <Logo size={34} />
+        {#if updateDot}
+          <span class="update-dot" aria-hidden="true"></span>
+          <span id="update-dot-label" class="sr-only">An update is available</span>
+        {/if}
       </button>
       {#each navGroups as group (group.heading)}
         <div class="nav-heading" data-tauri-drag-region>
@@ -353,63 +392,70 @@
         <span class="tip-label">{tip.label}</span>
       </div>
     {/if}
-    <main id="main-content" tabindex="-1">
-      {#if $engineOnline === false}
-        <div class="engine-banner" role="alert">
-          {#if startError}
-            <span>{startError}</span>
-          {:else}
-            <span>The local analysis engine is unreachable. Pages may show failed requests until it comes back.</span>
-            <button class="ghost small" onclick={retryEngine}>Retry connection</button>
-          {/if}
-        </div>
+    <div class="workspace">
+      <!-- Desktop app: a band across the top that moves the window (double-click
+           maximises). It does not scroll, so it is always there to grab. -->
+      {#if inDesktop}
+        <div class="titlebar" data-tauri-drag-region aria-hidden="true"></div>
       {/if}
-      {#if $currentPage === "data"}
-        <DataPage />
-      {:else if $currentPage === "analyze"}
-        <AnalyzePage />
-      {:else if $currentPage === "finder"}
-        <FinderPage />
-      {:else if $currentPage === "test_catalog"}
-        <TestCatalogPage />
-      {:else if $currentPage === "calculator"}
-        <CalculatorPage />
-      {:else if $currentPage === "trial_design"}
-        <TrialDesignPage />
-      {:else if $currentPage === "doe"}
-        <DoeDesignerPage />
-      {:else if $currentPage === "distributions"}
-        <DistributionsPage />
-      {:else if $currentPage === "glossary"}
-        <GlossaryPage />
-      {:else if $currentPage === "study_designs"}
-        <StudyDesignsPage />
-      {:else if $currentPage === "graph_builder"}
-        <GraphBuilderPage />
-      {:else if $currentPage === "graph_explorer"}
-        <GraphExplorerPage />
-      {:else if $currentPage === "meta_analysis"}
-        <MetaAnalysisPage />
-      {:else if $currentPage === "reporting"}
-        <ReportingPage />
-      {:else if $currentPage === "tables"}
-        <TablesPage />
-      {:else if $currentPage === "modules"}
-        <ModulesPage />
-      {:else if $currentPage === "tabulation"}
-        <TabulationPage />
-      {:else if $currentPage === "script"}
-        <ScriptPage />
-      {:else if $currentPage === "pipelines"}
-        <PipelinesPage />
-      {:else if $currentPage === "run_history"}
-        <RunHistoryPage />
-      {:else if $currentPage === "scheduler"}
-        <SchedulerPage />
-      {:else}
-        <OutputPage />
-      {/if}
-    </main>
+      <main id="main-content" tabindex="-1" class:desktop={inDesktop}>
+        {#if $engineOnline === false}
+          <div class="engine-banner" role="alert">
+            {#if startError}
+              <span>{startError}</span>
+            {:else}
+              <span>The local analysis engine is unreachable. Pages may show failed requests until it comes back.</span>
+              <button class="ghost small" onclick={retryEngine}>Retry connection</button>
+            {/if}
+          </div>
+        {/if}
+        {#if $currentPage === "data"}
+          <DataPage />
+        {:else if $currentPage === "analyze"}
+          <AnalyzePage />
+        {:else if $currentPage === "finder"}
+          <FinderPage />
+        {:else if $currentPage === "test_catalog"}
+          <TestCatalogPage />
+        {:else if $currentPage === "calculator"}
+          <CalculatorPage />
+        {:else if $currentPage === "trial_design"}
+          <TrialDesignPage />
+        {:else if $currentPage === "doe"}
+          <DoeDesignerPage />
+        {:else if $currentPage === "distributions"}
+          <DistributionsPage />
+        {:else if $currentPage === "glossary"}
+          <GlossaryPage />
+        {:else if $currentPage === "study_designs"}
+          <StudyDesignsPage />
+        {:else if $currentPage === "graph_builder"}
+          <GraphBuilderPage />
+        {:else if $currentPage === "graph_explorer"}
+          <GraphExplorerPage />
+        {:else if $currentPage === "meta_analysis"}
+          <MetaAnalysisPage />
+        {:else if $currentPage === "reporting"}
+          <ReportingPage />
+        {:else if $currentPage === "tables"}
+          <TablesPage />
+        {:else if $currentPage === "modules"}
+          <ModulesPage />
+        {:else if $currentPage === "tabulation"}
+          <TabulationPage />
+        {:else if $currentPage === "script"}
+          <ScriptPage />
+        {:else if $currentPage === "pipelines"}
+          <PipelinesPage />
+        {:else if $currentPage === "run_history"}
+          <RunHistoryPage />
+        {:else if $currentPage === "scheduler"}
+          <SchedulerPage />
+        {:else}
+          <OutputPage />
+        {/if}
+      </main>
+    </div>
   </div>
 {/if}
 
@@ -471,6 +517,29 @@
     border-bottom: 1px solid rgba(255, 255, 255, 0.07);
     cursor: pointer;
     border-radius: 12px;
+    position: relative;
+  }
+
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  /* An update is waiting: a small lamp-coloured dot on the logo. */
+  .update-dot {
+    position: absolute;
+    top: 4px;
+    right: calc(50% - 22px);
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: #ffb347;
+    box-shadow: 0 0 0 2px rgba(13, 14, 19, 0.9), 0 0 8px rgba(255, 180, 80, 0.7);
   }
 
   .brand:hover {
@@ -749,10 +818,28 @@
     background: rgba(255, 75, 75, 0.22);
   }
 
+  .workspace {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* As tall as the window controls' corner, so page content starts where it
+     did when this space was the page's top padding (36 + 4 = 40px). */
+  .titlebar {
+    flex: none;
+    height: 36px;
+  }
+
   main {
     flex: 1;
+    min-height: 0;
     overflow-y: auto;
-    /* --chrome-top clears the window controls in the desktop app (0 in a browser). */
-    padding: calc(26px + var(--chrome-top, 0px)) 32px 26px;
+    padding: 26px 32px;
+  }
+
+  main.desktop {
+    padding-top: 4px;
   }
 </style>

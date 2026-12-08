@@ -84,3 +84,57 @@ def test_installers_bundle_only_the_platforms_r():
         script = (REPO / "scripts" / name).read_text(encoding="utf-8")
         assert "tauri.r-resources.conf.json" in script, name
         assert "../../engine/r/licenses" in script and "../../engine/r/manifest.json" in script, name
+
+
+def test_updater_is_configured():
+    """In-app updates: signed artifacts, the release feed, and permission to check and restart."""
+    tauri = REPO / "desktop" / "src-tauri"
+    conf = json.loads((tauri / "tauri.conf.json").read_text(encoding="utf-8"))
+    assert conf["bundle"]["createUpdaterArtifacts"] is True
+    updater = conf["plugins"]["updater"]
+    assert updater["endpoints"] == [
+        "https://github.com/Muhammad-Nabeel-Sh/MishkahStats/releases/download/updater/latest.json"
+    ]
+    assert updater["windows"]["installMode"] == "passive"
+    # The real minisign public key, base64-encoded as Tauri stores it.
+    import base64
+    decoded = base64.b64decode(updater["pubkey"]).decode("utf-8")
+    assert decoded.startswith("untrusted comment: minisign public key: ")
+    caps = json.loads((tauri / "capabilities" / "default.json").read_text(encoding="utf-8"))
+    assert "updater:default" in caps["permissions"]
+    assert "process:allow-restart" in caps["permissions"]
+
+
+def test_installers_workflow_builds_and_signs_all():
+    """Every platform's installer is built in CI, with updater packages signed from
+    the repository's secrets, and a tag drafts the release."""
+    import yaml
+
+    wf = yaml.safe_load((REPO / ".github" / "workflows" / "installers.yml").read_text(encoding="utf-8"))
+    triggers = wf.get("on", wf.get(True))  # PyYAML reads a bare `on` as True
+    assert triggers["push"]["tags"] == ["v*"]
+    job = wf["jobs"]["installer"]
+    assert {m["platform"] for m in job["strategy"]["matrix"]["include"]} == {
+        "win-x64", "macos-arm64", "macos-x64", "linux-x64"}
+    builds = [st for st in job["steps"] if "build_engine_bundle" in st.get("run", "")]
+    assert len(builds) == 2  # Windows (pwsh) and macOS/Linux (bash)
+    for build in builds:
+        assert build["env"]["TAURI_SIGNING_PRIVATE_KEY"] == "${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}"
+        assert build["env"]["TAURI_SIGNING_PRIVATE_KEY_PASSWORD"] == "${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}"
+    collect = next(st for st in job["steps"] if st.get("id") == "out")
+    assert collect["env"]["SIGNED"] == "${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}"
+    release = wf["jobs"]["release"]
+    assert release["permissions"]["contents"] == "write"
+    assert "startsWith(github.ref, 'refs/tags/v')" in release["if"]
+    assert release["needs"] == "installer"
+
+
+def test_installers_workflow_guards_the_updater_key_on_tags():
+    """A tag run refuses the placeholder public key and proves the CI private key
+    matches the shipped public key by verifying the .deb's signature."""
+    text = (REPO / ".github" / "workflows" / "installers.yml").read_text(encoding="utf-8")
+    assert "REPLACE_WITH_MINISIGN_PUBLIC_KEY" in text
+    assert "startsWith(github.ref, 'refs/tags/v')" in text
+    assert "minisign -V" in text
+    assert "base64 -d" in text
+    assert "pull requests from forks" in text.lower()

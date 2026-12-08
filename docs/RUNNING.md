@@ -90,9 +90,14 @@ at a different DuckDB file / legacy datasets folder.
 
 ---
 
-## Option C — Production build (installer)
+## Option C — Local installer build
 
-A release installer must run on a machine with no Python or R. It ships three
+Releases are not built here: CI builds them when a tag is pushed (see
+[Releasing and updates](#releasing-and-updates)). Use this option to test an
+installer on your own machine. A build without the signing key works but produces
+no updater files.
+
+An installer must run on a machine with no Python or R. It ships three
 resource folders next to the app binary:
 
 | Resource | Contents | Staged by |
@@ -113,12 +118,17 @@ resource folders next to the app binary:
     -PythonSha256 <its published sha256>
 ```
 
-### macOS and Linux installers
+### Windows, macOS and Linux installers on CI
 
-The **Installers** workflow (`.github/workflows/installers.yml`, run by hand from
-the Actions tab, and on pull requests that change the installer build) builds them on GitHub's runners: a `.dmg` for Apple silicon
-(`macos-arm64`) and for Intel Macs (`macos-x64`), and a `.deb` for Ubuntu 24.04
-(`linux-x64`). Each job uploads the installer and its SHA-256 as an artifact.
+The **Installers** workflow (`.github/workflows/installers.yml`) runs on a pushed
+`v*` tag, by hand from the Actions tab, and on pull requests that change the
+installer build. It builds on GitHub's runners: for Windows x64 the `.exe` (NSIS)
+and `.msi`; for macOS, on Apple silicon (`macos-arm64`) and Intel (`macos-x64`), a
+`.dmg` and a `.app.tar.gz` (used for updates); and for Ubuntu 24.04 (`linux-x64`) a
+`.deb`. Each job uploads its installers and SHA-256 as artifacts. On a tag, the
+workflow also creates the draft pre-release (see below). Runs without the signing
+key (pull requests from forks) still build but make no updater files; same-repo
+branches and manual runs do get the secrets.
 Before uploading, it hides the runner's own R and checks that the bundled R starts
 and has every locked package.
 
@@ -157,6 +167,55 @@ then the packaged resources, then the dev tree (`engine/.venv`).
 Plain `npm run tauri build` (without the overlay) still works for local
 testing, but that build only runs on a machine that has this repository's
 `engine/.venv`.
+
+### Releasing and updates
+
+The app checks for updates itself (about 5 seconds after start-up; it can be
+switched off in the About screen). The address it checks is
+`https://github.com/Muhammad-Nabeel-Sh/MishkahStats/releases/download/updater/latest.json`.
+Updates are signed, and the app installs only what was signed with the project's key.
+
+To make a release:
+
+1. **Bump the versions.** Set the same version in `desktop/src-tauri/tauri.conf.json`,
+   `desktop/src-tauri/Cargo.toml`, `desktop/package.json`, `frontend/package.json`
+   and `engine/provenance.py` (`APP_VERSION`). The test in `engine/tests_auto`
+   fails until they match. Also set `bundle.windows.wix.version` in
+   `tauri.conf.json` to the MSI version, which must grow with each release; it is
+   worked out by `msi_version` in `scripts/release_versions.py`: `0.9.<N>` for
+   `0.9.0-beta.N`, `0.9.100` for `0.9.0`, and X.Y.Z unchanged for X of 1 or more.
+   `CITATION.cff` changes only at release time.
+2. **Merge to `main`, then tag and push.** Merge the release branch to `main`
+   first: the publish workflow (`update-manifest.yml`) runs from the default branch.
+   Then create the tag `vX` (for example `v0.9.0-beta.3`) and push it. A tag run
+   stops early if the updater public key in `tauri.conf.json` is still the
+   placeholder, and the Linux job checks the signing key against it.
+   The **Installers** workflow builds the installers for Windows x64, macOS (Apple
+   silicon and Intel) and Linux (`.deb`), signs the updater files, and creates a
+   **draft pre-release** with `MishkahStats_<version>_<arch>.<ext>`, their `.sig`
+   files and `SHA256SUMS.txt`.
+3. **Check the draft.** Open it on GitHub and make sure every installer, `.sig`
+   file and `SHA256SUMS.txt` is there.
+4. **Publish it.** Publishing the draft starts the `update-manifest.yml` workflow.
+5. **`latest.json` updates itself.** The workflow writes it to the fixed release
+   tagged `updater` (created on the first run). Do not delete that release.
+
+Windows `.exe` (NSIS), macOS and Linux `.deb` installs then update in one click;
+`.msi` installs show a notice with a link to the release page instead.
+
+#### The signing key
+
+The key is a minisign key made with `npx tauri signer generate`. The private key
+is kept at `$HOME\.mishkah-updater.key` on the maintainer's machine, with the
+public key beside it (`.key.pub`). Only the public key is in the repository
+(`plugins.updater.pubkey` in `desktop/src-tauri/tauri.conf.json`). CI reads the
+private key and its password from the GitHub secrets `TAURI_SIGNING_PRIVATE_KEY`
+and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Never put the private key in the
+repository, and back it up somewhere safe.
+
+**If the private key is lost, installed apps can never accept another update.**
+Users would have to download and install a new version by hand, and a new key
+pair would have to be made and its public key shipped in that version.
 
 ### Engine security
 
