@@ -296,3 +296,22 @@ export function typedCells(
   }
   return out;
 }
+
+/**
+ * Grid column indexes of the text (VARCHAR) variables, in the grid's column
+ * order. These columns get a text number format so typed values such as
+ * `007` stay strings instead of being parsed into numbers.
+ */
+export function textColumnIndexes(
+  columns: string[],
+  variables: { name: string; type: string }[],
+): number[] {
+  const text = new Set(
+    variables.filter((v) => /^VARCHAR/i.test(v.type ?? "")).map((v) => v.name),
+  );
+  const out: number[] = [];
+  columns.forEach((c, i) => {
+    if (text.has(c)) out.push(i);
+  });
+  return out;
+}

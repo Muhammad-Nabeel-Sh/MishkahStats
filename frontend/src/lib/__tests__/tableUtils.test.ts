@@ -186,3 +186,22 @@ describe("structureRowCount", () => {
     expect(structureRowCount([], 0)).toBe(0);
   });
 });
+
+import { textColumnIndexes } from "../tableUtils";
+describe("textColumnIndexes", () => {
+  const vars = [
+    { name: "id", type: "VARCHAR" },
+    { name: "age", type: "DOUBLE" },
+    { name: "notes", type: "varchar" },
+    { name: "visit", type: "DATE" },
+  ];
+  it("picks the VARCHAR columns by grid position", () => {
+    expect(textColumnIndexes(["id", "age", "notes", "visit"], vars)).toEqual([0, 2]);
+  });
+  it("follows the grid's column order and skips unknown columns", () => {
+    expect(textColumnIndexes(["visit", "notes", "new", "id"], vars)).toEqual([1, 3]);
+  });
+  it("returns nothing without variables", () => {
+    expect(textColumnIndexes(["id"], [])).toEqual([]);
+  });
+});

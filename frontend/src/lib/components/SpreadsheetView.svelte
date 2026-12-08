@@ -21,7 +21,13 @@
     spreadsheetReload,
     variablesUpdated,
   } from "../stores";
-  import { newRowEdits, sheetRowCount, structureRowCount, typedCells } from "../tableUtils";
+  import {
+    newRowEdits,
+    sheetRowCount,
+    structureRowCount,
+    textColumnIndexes,
+    typedCells,
+  } from "../tableUtils";
 
   let { datasetId }: { datasetId: string } = $props();
 
@@ -54,6 +60,9 @@
   // mutation events synchronously, so the edit handler must ignore them.
   let applying = false;
   let sheetCols = 0;
+  // Grid columns holding VARCHAR variables; they carry the text format "@".
+  let textCols: number[] = [];
+  const TEXT_FORMAT = "@";
   const disposers: (() => void)[] = [];
   const OFFSET = 0;
   const WINDOW_LIMIT = 100000;
@@ -128,7 +137,11 @@
     busy = true;
     error = "";
     try {
-      const win = await getWindow(datasetId, WINDOW_LIMIT, OFFSET);
+      const [win, meta] = await Promise.all([
+        getWindow(datasetId, WINDOW_LIMIT, OFFSET),
+        getMeta(datasetId),
+      ]);
+      textCols = textColumnIndexes(win.columns, meta.variables);
       totalRows = win.total;
       loadedRows = Math.min(win.rows.length, WINDOW_LIMIT);
 
@@ -150,7 +163,8 @@
             .getRange(0, 0, sheet.getMaxRows(), sheet.getMaxColumns())
             .clear();
         }
-        sheet.setRowCount(sheetRowCount(nRows));
+        const rowCount = sheetRowCount(nRows);
+        sheet.setRowCount(rowCount);
         // Like a normal spreadsheet: keep a generous runway of empty columns
         // beyond the data (A–CV by default) instead of just a few.
         sheet.setColumnCount(Math.max(nCols + 5, 100));
@@ -164,6 +178,11 @@
           head.setFontWeight("bold");
           head.setFontColor("#ffffff");
           head.setFontSize(13);
+        }
+        // Text format before the values, over the spare rows too, so what
+        // is typed into an ID or Text column (e.g. 007) stays a string.
+        for (const c of textCols) {
+          sheet.getRange(1, c, rowCount - 1, 1).setNumberFormat(TEXT_FORMAT);
         }
         if (nRows > 0) {
           sheet.getRange(1, 0, nRows, nCols).setValues(win.rows);
@@ -198,6 +217,9 @@
       sheet.setColumnCount(Math.max(sheetCols, nCols, 100) + 5);
       applying = true;
       try {
+        for (const c of textCols) {
+          sheet.getRange(sheetRows, c, nRows + 10, 1).setNumberFormat(TEXT_FORMAT);
+        }
         sheet.getRange(sheetRows, 0, nRows, nCols).setValues(win.rows);
       } finally {
         applying = false;
@@ -250,7 +272,11 @@
           }
           let values = byRow.get(absRow);
           if (!values) byRow.set(absRow, (values = {}));
-          values[absCol] = value;
+          // A text column keeps text even if the grid parsed a number.
+          values[absCol] =
+            typeof value === "number" && textCols.includes(absCol)
+              ? String(value)
+              : value;
         }
         for (const [absRow, values] of byRow) {
           const existing = pendingEdits.find((e) => e.row === absRow);
