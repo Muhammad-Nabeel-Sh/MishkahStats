@@ -135,22 +135,28 @@
       const existing = univerAPI.getActiveWorkbook();
       const workbook =
         existing ?? univerAPI.createWorkbook({ name: datasetId });
-      if (existing) {
-        // replace sheet content: clear then set
-      }
       const sheet = workbook.getActiveSheet();
       const nCols = Math.max(win.columns.length, 1);
       const nRows = win.rows.length;
 
-      sheet.setRowCount(sheetRowCount(nRows));
-      // Like a normal spreadsheet: keep a generous runway of empty columns
-      // beyond the data (A–CV by default) instead of just a few.
-      sheet.setColumnCount(Math.max(nCols + 5, 100));
-      sheet.setGridLinesColor("#33363f");
-      sheet.setFrozenRows(1);
-      sheet.setDefaultStyle({ ht: 2 }); // center-align cells by default
+      // The clear fires set-range-values mutations; keep them away from the
+      // SheetValueChanged handler so they are not recorded as typed blanks.
       applying = true;
       try {
+        if (existing) {
+          // Wipe the previous load (values and formatting) over the whole old
+          // grid, before it is resized, so no stale cell survives a shrink.
+          sheet
+            .getRange(0, 0, sheet.getMaxRows(), sheet.getMaxColumns())
+            .clear();
+        }
+        sheet.setRowCount(sheetRowCount(nRows));
+        // Like a normal spreadsheet: keep a generous runway of empty columns
+        // beyond the data (A–CV by default) instead of just a few.
+        sheet.setColumnCount(Math.max(nCols + 5, 100));
+        sheet.setGridLinesColor("#33363f");
+        sheet.setFrozenRows(1);
+        sheet.setDefaultStyle({ ht: 2 }); // center-align cells by default
         if (win.columns.length > 0) {
           const head = sheet.getRange(0, 0, 1, nCols);
           head.setValues([win.columns]);
