@@ -215,3 +215,13 @@ def test_update_on_missing_row_reports_an_error(manager):
 def test_rowid_is_a_reserved_name(manager):
     with pytest.raises(ValueError, match="rowid is reserved"):
         manager.create_dataset("s", [{"name": "RowID", "type": "continuous"}])
+
+def test_delete_forgets_all_state(manager):
+    ds = manager.create_dataset("u", STUDY)["id"]
+    for key in ("weight", "filter", "split"):
+        manager.conn.execute("INSERT INTO dataset_state (dataset_id, key, value) VALUES (?, ?, 'x')", [ds, key])
+    manager.delete_dataset(ds)
+    again = manager.create_dataset("u", STUDY)["id"]
+    assert again == ds
+    keys = {r[0] for r in manager.conn.execute("SELECT key FROM dataset_state WHERE dataset_id = ?", [ds]).fetchall()}
+    assert keys == {"label", "original_vars"}

@@ -186,7 +186,7 @@
       <span>{count} {count === 1 ? "variable" : "variables"}</span>
       {#if engineError}<span class="err">{engineError}</span>{/if}
       <span class="right">
-        <button type="button" class="b2" onclick={backToPrompt}>Back</button>
+        <button type="button" class="b2" disabled={busy} onclick={() => !busy && backToPrompt()}>Back</button>
         <button type="button" class="b1" disabled={busy} onclick={create}>
           Create and open spreadsheet
         </button>

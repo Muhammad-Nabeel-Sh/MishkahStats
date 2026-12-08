@@ -661,7 +661,7 @@
     return () => window.removeEventListener("keydown", onKey, true);
   });
 
-  // A hand-made dataset has no original to go back to, so confirm first.
+  // Reset clears everything typed, so confirm first.
   let resetArmed = $state(false);
   let resetEl = $state<HTMLButtonElement | null>(null);
 

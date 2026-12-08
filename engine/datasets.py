@@ -1125,10 +1125,9 @@ class DatasetManager:
         self.conn.execute(f'DROP TABLE IF EXISTS "__orig_{dataset_id}"')
         self.conn.execute("DELETE FROM dataset_vars WHERE dataset_id = ?", [dataset_id])
         self.conn.execute("DELETE FROM dataset_ops WHERE dataset_id = ?", [dataset_id])
-        self.conn.execute(
-            "DELETE FROM dataset_state WHERE dataset_id = ? AND key IN ('label', 'original_vars')",
-            [dataset_id],
-        )
+        # All state goes (label, weight, filter, split, ...), so a new dataset
+        # created later under the same id starts clean.
+        self.conn.execute("DELETE FROM dataset_state WHERE dataset_id = ?", [dataset_id])
 
     # ------------------------------------------------------------------
     # variables metadata

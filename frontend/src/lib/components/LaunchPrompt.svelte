@@ -139,6 +139,11 @@
     border-radius: 10px;
     padding: 14px 12px;
     cursor: pointer;
+    /* A button centres its content vertically; keep every card's content at the top. */
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+    align-items: stretch;
   }
   .card:hover, .card:focus-visible { border-color: var(--accent); }
   .ic {

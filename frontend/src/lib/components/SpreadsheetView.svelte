@@ -42,6 +42,8 @@
   let savedCount = $state(0);
   let fullscreen = $state(false);
   let columns = $state<string[]>([]);
+  // The dataset's display label (e.g. "My study"); the id until meta loads.
+  let datasetLabel = $state("");
   let undoDepth = $state(0);
   let redoDepth = $state(0);
 
@@ -135,6 +137,7 @@
 
   $effect(() => {
     void datasetId;
+    datasetLabel = "";
     if (univerAPI) loadDataset();
   });
 
@@ -147,6 +150,7 @@
         getMeta(datasetId),
       ]);
       textCols = textColumnIndexes(win.columns, meta.variables);
+      datasetLabel = meta.label || datasetId;
       totalRows = win.total;
       loadedRows = Math.min(win.rows.length, WINDOW_LIMIT);
 
@@ -614,7 +618,7 @@
   style="padding: 0; overflow: hidden"
 >
   <div class="sheet-toolbar">
-    <span class="sheet-title">{datasetId}</span>
+    <span class="sheet-title" title={datasetId}>{datasetLabel || datasetId}</span>
     <span class="muted">
       {totalRows.toLocaleString()} rows · edits auto-save {savedCount > 0
         ? `· ${savedCount} cells saved`

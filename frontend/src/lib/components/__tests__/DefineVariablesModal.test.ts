@@ -118,4 +118,19 @@ describe("DefineVariablesModal", () => {
     await tick();
     expect(get(launch.launchStage)).toBe("define");
   });
+
+  it("disables Back while Create is in flight", async () => {
+    createDataset.mockReturnValueOnce(new Promise(() => {}));
+    render(Modal);
+    const back = screen.getByRole("button", { name: "Back" }) as HTMLButtonElement;
+    expect(back.disabled).toBe(false);
+    await fireEvent.input(screen.getByLabelText("Dataset name"), { target: { value: "My study" } });
+    await fireEvent.input(screen.getByLabelText("Name"), { target: { value: "age" } });
+    await fireEvent.click(screen.getByRole("button", { name: "Create and open spreadsheet" }));
+    await tick();
+    expect(back.disabled).toBe(true);
+    await fireEvent.click(back);
+    await tick();
+    expect(get(launch.launchStage)).toBe("define");
+  });
 });
