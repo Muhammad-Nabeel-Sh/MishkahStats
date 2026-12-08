@@ -84,6 +84,21 @@ def test_typing_into_the_empty_table(manager):
     df = manager.get_df(ds)
     assert len(df) == 1 and df["group"].iloc[0] == 2 and str(df["visit"].iloc[0])[:10] == "2025-03-01"
 
+def test_date_serial_from_the_grid(manager):
+    ds = manager.create_dataset("s", STUDY)["id"]
+    manager.transform(ds, [{"op": "insert_rows", "count": 1}])
+    res = manager.update_cells(ds, [{"row": 1, "values": {"5": 45797}}])
+    assert not res.get("errors")
+    assert str(manager.get_df(ds)["visit"].iloc[0])[:10] == "2025-05-20"
+
+def test_coerce_cell_serials():
+    from datetime import date, datetime
+    assert DatasetManager._coerce_cell(45797, "DATE") == date(2025, 5, 20)
+    assert DatasetManager._coerce_cell(45797.5, "TIMESTAMP") == datetime(2025, 5, 20, 12, 0)
+    assert DatasetManager._coerce_cell(45797.5, "TIMESTAMP WITH TIME ZONE") == datetime(2025, 5, 20, 12, 0)
+    assert DatasetManager._coerce_cell("2025-05-20", "DATE") == "2025-05-20"
+    assert DatasetManager._coerce_cell(True, "DATE") is True
+
 def test_reset_restores_creation_metadata(manager):
     ds = manager.create_dataset("s", STUDY)["id"]
     manager.update_variables(ds, [{"name": "group", "measure": "scale"}])

@@ -23,7 +23,7 @@ import tempfile
 import threading
 import time
 import uuid
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import duckdb
@@ -2835,6 +2835,18 @@ class DatasetManager:
             if text in {"false", "0", "no", "n"}:
                 return False
             raise ValueError(f"'{value}' is not a valid boolean")
+        if (
+            (base == "DATE" or base.startswith("TIMESTAMP"))
+            and isinstance(value, (int, float))
+            and not isinstance(value, bool)
+        ):
+            # The grid sends typed dates as spreadsheet serials (days since 1899-12-30).
+            try:
+                if base == "DATE":
+                    return date(1899, 12, 30) + timedelta(days=int(value))
+                return datetime(1899, 12, 30) + timedelta(days=float(value))
+            except (OverflowError, ValueError):
+                raise ValueError(f"'{value}' is not a valid date")
         return value
 
     def update_cells(self, dataset_id: str, edits: list[dict], offset: int = 0) -> dict:
