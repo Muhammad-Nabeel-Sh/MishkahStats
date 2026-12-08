@@ -99,4 +99,23 @@ describe("DefineVariablesModal", () => {
     expect(get(launch.launchStage)).toBe("prompt");
     expect(get(launch.defineDraft).name).toBe("Kept");
   });
+
+  it("Esc goes back when idle", async () => {
+    render(Modal);
+    await fireEvent.keyDown(window, { key: "Escape" });
+    await tick();
+    expect(get(launch.launchStage)).toBe("prompt");
+  });
+
+  it("ignores Esc while Create is in flight", async () => {
+    createDataset.mockReturnValueOnce(new Promise(() => {}));
+    render(Modal);
+    await fireEvent.input(screen.getByLabelText("Dataset name"), { target: { value: "My study" } });
+    await fireEvent.input(screen.getByLabelText("Name"), { target: { value: "age" } });
+    await fireEvent.click(screen.getByRole("button", { name: "Create and open spreadsheet" }));
+    await tick();
+    await fireEvent.keyDown(window, { key: "Escape" });
+    await tick();
+    expect(get(launch.launchStage)).toBe("define");
+  });
 });

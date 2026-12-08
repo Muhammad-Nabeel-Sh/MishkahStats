@@ -88,6 +88,7 @@
 
   function onKey(e: KeyboardEvent) {
     if (e.key === "Escape") {
+      if (busy || e.defaultPrevented) return;
       e.preventDefault();
       backToPrompt();
     }
@@ -251,7 +252,7 @@
   .item .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .item small { color: var(--muted); font-size: 11px; margin-left: auto; }
   .item.on { background: var(--panel2); box-shadow: inset 3px 0 0 var(--accent); }
-  .dot { width: 7px; height: 7px; border-radius: 50%; background: #e5534b; flex: none; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--danger); flex: none; }
   .add, .link {
     background: none;
     border: 0;
@@ -275,7 +276,7 @@
     color: var(--text);
     cursor: pointer;
   }
-  .type.on { background: var(--accent-strong); border-color: var(--accent-strong); color: #fff; }
+  .type.on { background: var(--accent-strong); border-color: var(--accent-strong); color: var(--text); }
   .hint { font-size: 11.5px; color: var(--muted); margin-top: 5px; }
   .chips { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
   .chip {
@@ -301,11 +302,11 @@
   .x { background: none; border: 0; color: var(--muted); cursor: pointer; font-size: 11px; padding: 0 2px; }
   .rm { margin-top: 12px; padding-left: 0; color: var(--muted); }
   .rm:disabled { opacity: 0.4; cursor: default; }
-  .err { color: #ff7b72; font-size: 11.5px; margin-top: 3px; }
+  .err { color: var(--danger); font-size: 11.5px; margin-top: 3px; }
   .btns { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 14px; font-size: 12px; color: var(--muted); }
   .right { display: flex; gap: 8px; }
   .b1, .b2 { border-radius: 7px; padding: 6px 12px; font: inherit; font-size: 12.5px; cursor: pointer; }
-  .b1 { background: var(--accent-strong); color: #fff; border: 1px solid var(--accent-strong); }
+  .b1 { background: var(--accent-strong); color: var(--text); border: 1px solid var(--accent-strong); }
   .b1:disabled { opacity: 0.6; cursor: default; }
   .b2 { background: var(--panel2); border: 1px solid var(--border); color: var(--text); }
 </style>
