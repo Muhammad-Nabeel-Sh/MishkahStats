@@ -21,7 +21,7 @@
     spreadsheetReload,
     variablesUpdated,
   } from "../stores";
-  import { sheetRowCount } from "../tableUtils";
+  import { newRowEdits, sheetRowCount } from "../tableUtils";
 
   let { datasetId }: { datasetId: string } = $props();
 
@@ -241,7 +241,9 @@
           }
         }
         if (structural) {
-          pendingEdits = [];
+          // Rows past the engine's last row are read from the sheet by
+          // applyStructure; edits to existing rows are still written.
+          pendingEdits = pendingEdits.filter((e) => e.row <= totalRows);
           scheduleStructure();
         } else {
           if (saveTimer) clearTimeout(saveTimer);
@@ -352,13 +354,27 @@
       }
 
       busy = true;
+      await saveEdits();
       await markDataset(datasetId);
       await transform(datasetId, ops);
       pendingEdits = [];
       editErrors = [];
+      let newErrors: CellEditError[] = [];
+      if (targetRows > totalRows) {
+        const fresh = newRowEdits(dataRows, totalRows);
+        if (fresh.length > 0) {
+          const res = await updateCells(datasetId, fresh, OFFSET);
+          savedCount += res.updated;
+          newErrors = res.errors ?? [];
+        }
+      }
       datasetEdited.update((n) => n + 1);
       variablesUpdated.update((n) => n + 1);
       await loadDataset();
+      if (newErrors.length > 0) {
+        editErrors = newErrors;
+        highlightErrors(newErrors);
+      }
     } catch (e) {
       console.error("[sheet] structure sync failed", e);
       error = String(e);

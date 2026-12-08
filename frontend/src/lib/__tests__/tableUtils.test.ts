@@ -113,3 +113,22 @@ describe("sheetRowCount", () => {
     expect(sheetRowCount(5)).toBe(15);
   });
 });
+
+import { newRowEdits } from "../tableUtils";
+describe("newRowEdits", () => {
+  it("collects typed cells keyed by column index", () => {
+    expect(newRowEdits([[1, 41.5, "2025-03-01"], [2, 37, null]], 0)).toEqual([
+      { row: 1, values: { 0: 1, 1: 41.5, 2: "2025-03-01" } },
+      { row: 2, values: { 0: 2, 1: 37 } },
+    ]);
+  });
+  it("ignores rows before fromIndex", () => {
+    expect(newRowEdits([[9], [5]], 1)).toEqual([{ row: 2, values: { 0: 5 } }]);
+  });
+  it("skips empty and blank rows", () => {
+    expect(newRowEdits([[null, ""], ["  ", undefined]], 0)).toEqual([]);
+  });
+  it("unwraps { v } cells", () => {
+    expect(newRowEdits([[{ v: 3 }]], 0)).toEqual([{ row: 1, values: { 0: 3 } }]);
+  });
+});

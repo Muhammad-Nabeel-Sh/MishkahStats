@@ -220,3 +220,32 @@ export function downloadText(
 export function sheetRowCount(dataRows: number): number {
   return dataRows === 0 ? 21 : dataRows + 10;
 }
+
+/**
+ * Cell edits for spreadsheet rows that do not exist in the engine yet.
+ * `dataRows` are the sheet's data rows (header excluded); rows from
+ * `fromIndex` on are read, and only cells with something typed in are kept.
+ */
+export function newRowEdits(
+  dataRows: unknown[][],
+  fromIndex: number,
+): { row: number; values: Record<number, string | number | boolean | null> }[] {
+  const out: {
+    row: number;
+    values: Record<number, string | number | boolean | null>;
+  }[] = [];
+  for (let i = Math.max(0, fromIndex); i < dataRows.length; i++) {
+    const values: Record<number, string | number | boolean | null> = {};
+    let any = false;
+    (dataRows[i] ?? []).forEach((cell, c) => {
+      let v = cell;
+      if (v !== null && typeof v === "object") v = (v as { v?: unknown }).v;
+      if (v === null || v === undefined) return;
+      if (typeof v === "string" && v.trim() === "") return;
+      values[c] = v as string | number | boolean;
+      any = true;
+    });
+    if (any) out.push({ row: i + 1, values });
+  }
+  return out;
+}
