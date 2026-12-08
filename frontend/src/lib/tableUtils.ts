@@ -249,3 +249,32 @@ export function newRowEdits(
   }
   return out;
 }
+
+/**
+ * Cells a user typed, read from a Univer `SheetValueChanged` payload (the
+ * executed command). Only `sheet.mutation.set-range-values` carries cell
+ * values; its `cellValue` is keyed by absolute row then absolute column.
+ * Style-only and rich-text-only cells (no own `v`) are skipped.
+ */
+export function typedCells(
+  payload: unknown,
+): { row: number; col: number; value: string | number | boolean | null }[] {
+  const p = payload as { id?: unknown; params?: { cellValue?: unknown } } | null | undefined;
+  if (!p || p.id !== "sheet.mutation.set-range-values") return [];
+  const matrix = p.params?.cellValue;
+  if (!matrix || typeof matrix !== "object") return [];
+  const out: { row: number; col: number; value: string | number | boolean | null }[] = [];
+  for (const [rowKey, rowVals] of Object.entries(matrix as Record<string, unknown>)) {
+    if (!rowVals || typeof rowVals !== "object") continue;
+    for (const [colKey, cell] of Object.entries(rowVals as Record<string, unknown>)) {
+      if (!cell || typeof cell !== "object" || !Object.prototype.hasOwnProperty.call(cell, "v")) continue;
+      const v = (cell as { v?: unknown }).v;
+      out.push({
+        row: Number(rowKey),
+        col: Number(colKey),
+        value: (v ?? null) as string | number | boolean | null,
+      });
+    }
+  }
+  return out;
+}

@@ -132,3 +132,35 @@ describe("newRowEdits", () => {
     expect(newRowEdits([[{ v: 3 }]], 0)).toEqual([{ row: 1, values: { 0: 3 } }]);
   });
 });
+
+import { typedCells } from "../tableUtils";
+describe("typedCells", () => {
+  const id = "sheet.mutation.set-range-values";
+  it("reads a typed cell at absolute indexes", () => {
+    expect(typedCells({ id, params: { cellValue: { 3: { 1: { v: 41.5 } } } } })).toEqual([
+      { row: 3, col: 1, value: 41.5 },
+    ]);
+  });
+  it("skips style-only cells", () => {
+    expect(typedCells({ id, params: { cellValue: { 2: { 0: { s: "abc" } } } } })).toEqual([]);
+  });
+  it("ignores other commands and junk", () => {
+    expect(typedCells({ id: "sheet.mutation.move-range", params: {} })).toEqual([]);
+    expect(typedCells(undefined)).toEqual([]);
+  });
+  it("returns several cells with absolute indexes", () => {
+    expect(
+      typedCells({ id, params: { cellValue: { 1: { 0: { v: 1 }, 2: { v: "2025-03-01" } }, 2: { 0: { v: 2 } } } } }),
+    ).toEqual([
+      { row: 1, col: 0, value: 1 },
+      { row: 1, col: 2, value: "2025-03-01" },
+      { row: 2, col: 0, value: 2 },
+    ]);
+  });
+  it("maps null and undefined v to null", () => {
+    expect(typedCells({ id, params: { cellValue: { 1: { 0: { v: null }, 1: { v: undefined } } } } })).toEqual([
+      { row: 1, col: 0, value: null },
+      { row: 1, col: 1, value: null },
+    ]);
+  });
+});

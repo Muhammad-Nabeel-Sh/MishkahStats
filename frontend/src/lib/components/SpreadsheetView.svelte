@@ -21,7 +21,7 @@
     spreadsheetReload,
     variablesUpdated,
   } from "../stores";
-  import { newRowEdits, sheetRowCount } from "../tableUtils";
+  import { newRowEdits, sheetRowCount, typedCells } from "../tableUtils";
 
   let { datasetId }: { datasetId: string } = $props();
 
@@ -50,6 +50,9 @@
   let saveTimer: ReturnType<typeof setTimeout> | null = null;
   let structTimer: ReturnType<typeof setTimeout> | null = null;
   let sheetRows = 0;
+  // True while this component itself writes to the sheet; Univer fires its
+  // mutation events synchronously, so the edit handler must ignore them.
+  let applying = false;
   let sheetCols = 0;
   const disposers: (() => void)[] = [];
   const OFFSET = 0;
@@ -146,17 +149,21 @@
       sheet.setGridLinesColor("#33363f");
       sheet.setFrozenRows(1);
       sheet.setDefaultStyle({ ht: 2 }); // center-align cells by default
-      if (win.columns.length > 0) {
-        const head = sheet.getRange(0, 0, 1, nCols);
-        head.setValues([win.columns]);
-        head.setBackgroundColor("#2f3542");
-        head.setFontWeight("bold");
-        head.setFontColor("#ffffff");
-        head.setFontSize(13);
-      }
-      if (nRows > 0) {
-        sheet.getRange(1, 0, nRows, nCols).setValues(win.rows);
-        // sheet.getRange(1, 0, nRows, nCols).setFontColor("#fafafa");
+      applying = true;
+      try {
+        if (win.columns.length > 0) {
+          const head = sheet.getRange(0, 0, 1, nCols);
+          head.setValues([win.columns]);
+          head.setBackgroundColor("#2f3542");
+          head.setFontWeight("bold");
+          head.setFontColor("#ffffff");
+          head.setFontSize(13);
+        }
+        if (nRows > 0) {
+          sheet.getRange(1, 0, nRows, nCols).setValues(win.rows);
+        }
+      } finally {
+        applying = false;
       }
       sheetRows = nRows + 1;
       sheetCols = nCols;
@@ -183,7 +190,12 @@
       const sheet = univerAPI.getActiveWorkbook().getActiveSheet();
       sheet.setRowCount(sheetRows + nRows + 10);
       sheet.setColumnCount(Math.max(sheetCols, nCols, 100) + 5);
-      sheet.getRange(sheetRows, 0, nRows, nCols).setValues(win.rows);
+      applying = true;
+      try {
+        sheet.getRange(sheetRows, 0, nRows, nCols).setValues(win.rows);
+      } finally {
+        applying = false;
+      }
       loadedRows += nRows;
       sheetRows += nRows;
     } catch (e) {
@@ -207,38 +219,37 @@
   function subscribeEdits() {
     disposers.push(
       univerAPI.addEvent(univerAPI.Event.SheetValueChanged, (params: any) => {
-        const { effectedRanges, payload } = params;
-        const matrix = payload?.value ?? {};
+        if (applying) return;
+        const cells = typedCells(params?.payload);
+        if (cells.length === 0) return;
         let structural = false;
-        for (const range of effectedRanges) {
-          const { startRow, startColumn } = range.getRange();
-          for (const [rowKey, rowVals] of Object.entries<
-            Record<number, unknown>
-          >(matrix)) {
-            const absRow = startRow + Number(rowKey);
-            const values: Record<number, string | number | boolean | null> = {};
-            for (const [colKey, val] of Object.entries(rowVals)) {
-              const absCol = startColumn + Number(colKey);
-              // Dimension checks must run for header edits too: a new column's
-              // header lives in row 0 and must widen the synced range.
-              if (absCol >= sheetCols) {
-                sheetCols = absCol + 1;
-                structural = true;
-              }
-              if (absRow >= sheetRows) {
-                sheetRows = absRow + 1;
-                structural = true;
-              }
-              values[absCol] = normalizeCell(val);
-            }
-            if (absRow < 1) {
-              structural = true; // header edited → full sync (column rename)
-              continue;
-            }
-            const existing = pendingEdits.find((e) => e.row === absRow);
-            if (existing) Object.assign(existing.values, values);
-            else pendingEdits.push({ row: absRow, values });
+        const byRow = new Map<
+          number,
+          Record<number, string | number | boolean | null>
+        >();
+        for (const { row: absRow, col: absCol, value } of cells) {
+          // Dimension checks must run for header edits too: a new column's
+          // header lives in row 0 and must widen the synced range.
+          if (absCol >= sheetCols) {
+            sheetCols = absCol + 1;
+            structural = true;
           }
+          if (absRow >= sheetRows) {
+            sheetRows = absRow + 1;
+            structural = true;
+          }
+          if (absRow < 1) {
+            structural = true; // header edited → full sync (column rename)
+            continue;
+          }
+          let values = byRow.get(absRow);
+          if (!values) byRow.set(absRow, (values = {}));
+          values[absCol] = value;
+        }
+        for (const [absRow, values] of byRow) {
+          const existing = pendingEdits.find((e) => e.row === absRow);
+          if (existing) Object.assign(existing.values, values);
+          else pendingEdits.push({ row: absRow, values });
         }
         if (structural) {
           // Rows past the engine's last row are read from the sheet by
@@ -430,6 +441,7 @@
 
   // Tint the cells that failed so the user can see them in the grid.
   function highlightErrors(errs: CellEditError[]) {
+    applying = true;
     try {
       const sheet = univerAPI.getActiveWorkbook().getActiveSheet();
       for (const err of errs) {
@@ -439,6 +451,8 @@
       }
     } catch {
       /* styling best-effort */
+    } finally {
+      applying = false;
     }
   }
 
