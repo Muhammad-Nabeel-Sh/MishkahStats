@@ -1033,6 +1033,17 @@ class DatasetManager:
             ).fetchone()
             if saved and saved[0]:
                 extra = json.loads(saved[0])
+        # Drop metadata rows for columns the rebuilt table no longer has, so a
+        # later rename cannot collide with a stale (dataset_id, name) key.
+        current = sorted(self._column_set(dataset_id))
+        if current:
+            marks = ", ".join("?" for _ in current)
+            self.conn.execute(
+                f"DELETE FROM dataset_vars WHERE dataset_id = ? AND name NOT IN ({marks})",
+                [dataset_id, *current],
+            )
+        else:
+            self.conn.execute("DELETE FROM dataset_vars WHERE dataset_id = ?", [dataset_id])
         self._sync_var_metadata(dataset_id, extra)
         self._log_op(dataset_id, "reset", "RESET DATASET TO ORIGINAL STATE.")
         self._bump_version(dataset_id)

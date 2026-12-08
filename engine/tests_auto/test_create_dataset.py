@@ -107,6 +107,23 @@ def test_reset_restores_creation_metadata(manager):
     g = next(x for x in m["variables"] if x["name"] == "group")
     assert m["n"] == 0 and g["measure"] == "nominal" and g["value_labels"] == {"1": "Drug", "2": "Placebo"}
 
+RENAME_VISIT = [{"op": "rename_column", "column": "visit", "to": "visit_date"}]
+
+def test_reset_after_rename_allows_the_same_rename_again(manager):
+    ds = manager.create_dataset("s", STUDY)["id"]
+    manager.transform(ds, RENAME_VISIT)
+    manager.reset(ds)
+    manager.transform(ds, RENAME_VISIT)
+    cols = manager._column_set(ds)
+    assert "visit_date" in cols and "visit" not in cols
+
+def test_reset_removes_stale_variable_rows(manager):
+    ds = manager.create_dataset("s", STUDY)["id"]
+    manager.transform(ds, RENAME_VISIT)
+    manager.reset(ds)
+    names = [r[0] for r in manager.conn.execute("SELECT name FROM dataset_vars WHERE dataset_id = ?", [ds]).fetchall()]
+    assert sorted(names) == sorted(manager._column_set(ds))
+
 def test_delete_forgets_label(manager):
     ds = manager.create_dataset("My study", STUDY)["id"]
     manager.delete_dataset(ds)
