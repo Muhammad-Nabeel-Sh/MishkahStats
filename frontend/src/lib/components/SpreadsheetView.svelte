@@ -426,9 +426,11 @@
 
   async function saveEdits() {
     saveTimer = null;
-    if (pendingEdits.length === 0) return;
-    const edits = pendingEdits;
-    pendingEdits = [];
+    // Rows past the engine's last row do not exist yet: applyStructure
+    // inserts them and writes their values, so they stay pending here.
+    const edits = pendingEdits.filter((e) => e.row <= totalRows);
+    if (edits.length === 0) return;
+    pendingEdits = pendingEdits.filter((e) => e.row > totalRows);
     try {
       await markDataset(datasetId);
       const res = await updateCells(datasetId, edits, OFFSET);

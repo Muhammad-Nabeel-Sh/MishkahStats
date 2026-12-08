@@ -205,3 +205,13 @@ def test_rename_undo_rename_again(manager):
     assert "grp" in cols and "g" not in cols
     names = [r[0] for r in manager.conn.execute("SELECT name FROM dataset_vars WHERE dataset_id = ?", [ds]).fetchall()]
     assert sorted(names) == sorted(cols)
+
+def test_update_on_missing_row_reports_an_error(manager):
+    ds = manager.create_dataset("s", STUDY)["id"]
+    res = manager.update_cells(ds, [{"row": 1, "values": {"1": "41.5"}}])
+    assert res["updated"] == 0
+    assert len(res["errors"]) == 1 and res["errors"][0]["column"] == "age"
+
+def test_rowid_is_a_reserved_name(manager):
+    with pytest.raises(ValueError, match="rowid is reserved"):
+        manager.create_dataset("s", [{"name": "RowID", "type": "continuous"}])

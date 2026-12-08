@@ -116,6 +116,7 @@ export function validateDraft(d: DatasetDraft): DraftErrors {
     const name = v.name.trim();
     if (!name) e.name = "Give this variable a name.";
     else if (!NAME_RE.test(name)) e.name = "Use letters, digits and _ only, starting with a letter or _.";
+    else if (name.toLowerCase() === "rowid") e.name = "rowid is reserved; choose another name.";
     else if (seen.has(name.toLowerCase())) e.name = "Another variable already has this name.";
     if (name) seen.add(name.toLowerCase());
     const c = categoryError(v);

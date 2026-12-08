@@ -30,6 +30,11 @@ describe("validateDraft", () => {
     expect(e.vars[0].name).toBe(msg);
     expect(e.vars[1].name).toBe(msg);
   });
+  it("rejects rowid, whatever the case", () => {
+    const e = validateDraft(draft([v({ name: "rowid" }), v({ name: "RowID" })]));
+    expect(e.vars[0].name).toBe("rowid is reserved; choose another name.");
+    expect(e.vars[1].name).toBe("rowid is reserved; choose another name.");
+  });
   it("requires whole-number codes", () => {
     const e = validateDraft(
       draft([v({ name: "g", type: "nominal", categories: [{ code: "1", label: "a" }, { code: "1.5", label: "b" }] })])

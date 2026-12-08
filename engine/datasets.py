@@ -725,6 +725,8 @@ class DatasetManager:
                     f"{col or 'variable'}: names use letters, digits and _ only, "
                     "and cannot start with a digit."
                 )
+            if col.casefold() == "rowid":
+                raise ValueError(f"{col}: rowid is reserved; choose another name.")
             if col.casefold() in seen:
                 raise ValueError(f"{col}: a variable name is used more than once.")
             seen.add(col.casefold())
@@ -2926,10 +2928,16 @@ class DatasetManager:
                 col = cols[col_idx]
                 try:
                     coerced = self._coerce_cell(val, types.get(col, "VARCHAR"))
-                    self.conn.execute(
-                        f'UPDATE "{dataset_id}" SET "{col}" = ? WHERE rowid = ?',
+                    changed = self.conn.execute(
+                        f'UPDATE "{dataset_id}" SET "{col}" = ? WHERE rowid = ? RETURNING 1',
                         [coerced, rowid_val],
-                    )
+                    ).fetchall()
+                    if not changed:
+                        errors.append(
+                            {"row": data_row, "column": col,
+                             "message": "This row does not exist in the dataset yet."}
+                        )
+                        continue
                     updated += 1
                 except Exception as exc:  # type mismatch etc.
                     errors.append(
