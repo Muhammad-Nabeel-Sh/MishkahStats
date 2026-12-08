@@ -872,6 +872,19 @@ class DatasetManager:
                  label, measure, vl_json],
             )
 
+    def _prune_stale_vars(self, dataset_id: str):
+        """Drop metadata rows for columns the table no longer has, so a later
+        rename cannot collide with a stale (dataset_id, name) key."""
+        current = sorted(self._column_set(dataset_id))
+        if current:
+            marks = ", ".join("?" for _ in current)
+            self.conn.execute(
+                f"DELETE FROM dataset_vars WHERE dataset_id = ? AND name NOT IN ({marks})",
+                [dataset_id, *current],
+            )
+        else:
+            self.conn.execute("DELETE FROM dataset_vars WHERE dataset_id = ?", [dataset_id])
+
     def _log_op(self, dataset_id: str, op: str, syntax: str):
         self.conn.execute(
             "INSERT INTO dataset_ops (dataset_id, op, syntax) VALUES (?, ?, ?)",
@@ -1044,17 +1057,7 @@ class DatasetManager:
             # names, later edits in Variable View) and seed from the original.
             self.conn.execute("DELETE FROM dataset_vars WHERE dataset_id = ?", [dataset_id])
         else:
-            # Drop metadata rows for columns the rebuilt table no longer has, so a
-            # later rename cannot collide with a stale (dataset_id, name) key.
-            current = sorted(self._column_set(dataset_id))
-            if current:
-                marks = ", ".join("?" for _ in current)
-                self.conn.execute(
-                    f"DELETE FROM dataset_vars WHERE dataset_id = ? AND name NOT IN ({marks})",
-                    [dataset_id, *current],
-                )
-            else:
-                self.conn.execute("DELETE FROM dataset_vars WHERE dataset_id = ?", [dataset_id])
+            self._prune_stale_vars(dataset_id)
         self._sync_var_metadata(dataset_id, extra)
         self._log_op(dataset_id, "reset", "RESET DATASET TO ORIGINAL STATE.")
         self._bump_version(dataset_id)
@@ -1310,13 +1313,26 @@ class DatasetManager:
                     raise ValueError("rename_column requires a non-empty 'to'")
                 if new_name in self._column_set(dataset_id):
                     raise ValueError(f"Column already exists: {new_name}")
+                # Metadata first: a stale row for the new name (left by an
+                # undo) must not make the rename fail half-way.
                 self.conn.execute(
-                    f'ALTER TABLE "{dataset_id}" RENAME COLUMN "{column}" TO "{new_name}"'
+                    "DELETE FROM dataset_vars WHERE dataset_id = ? AND name = ?",
+                    [dataset_id, new_name],
                 )
                 self.conn.execute(
                     "UPDATE dataset_vars SET name = ? WHERE dataset_id = ? AND name = ?",
                     [new_name, dataset_id, column],
                 )
+                try:
+                    self.conn.execute(
+                        f'ALTER TABLE "{dataset_id}" RENAME COLUMN "{column}" TO "{new_name}"'
+                    )
+                except Exception:
+                    self.conn.execute(
+                        "UPDATE dataset_vars SET name = ? WHERE dataset_id = ? AND name = ?",
+                        [column, dataset_id, new_name],
+                    )
+                    raise
                 self._log_op(dataset_id, "rename_column",
                              f"RENAME {column} TO {new_name}.")
             elif kind == "add_column":
@@ -2108,6 +2124,7 @@ class DatasetManager:
         name = stack.pop()
         self._rebuild(dataset_id, f'SELECT * FROM "{name}"')
         self.conn.execute(f'DROP TABLE IF EXISTS "{name}"')
+        self._prune_stale_vars(dataset_id)
         self._sync_var_metadata(dataset_id)
         self._log_op(dataset_id, "rollback", "ROLLBACK TO CHECKPOINT.")
         self._bump_version(dataset_id)
@@ -2154,6 +2171,7 @@ class DatasetManager:
         snapshot = ustack.pop()
         self._rebuild(dataset_id, f'SELECT * FROM "{snapshot}"')
         self.conn.execute(f'DROP TABLE IF EXISTS "{snapshot}"')
+        self._prune_stale_vars(dataset_id)
         self._sync_var_metadata(dataset_id)
         self._log_op(dataset_id, "undo", "UNDO.")
         self._bump_version(dataset_id)
@@ -2172,6 +2190,7 @@ class DatasetManager:
         snapshot = rstack.pop()
         self._rebuild(dataset_id, f'SELECT * FROM "{snapshot}"')
         self.conn.execute(f'DROP TABLE IF EXISTS "{snapshot}"')
+        self._prune_stale_vars(dataset_id)
         self._sync_var_metadata(dataset_id)
         self._log_op(dataset_id, "redo", "REDO.")
         self._bump_version(dataset_id)

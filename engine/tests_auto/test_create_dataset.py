@@ -193,3 +193,15 @@ def test_reset_restores_original_value_labels(manager):
     ])
     manager.reset(ds)
     assert _var_meta(manager, ds) == before
+
+def test_rename_undo_rename_again(manager):
+    ds = manager.create_dataset("s", [{"name": "g", "type": "nominal", "categories": _cats((1, "A"), (2, "B"))}])["id"]
+    rename = [{"op": "rename_column", "column": "g", "to": "grp"}]
+    manager.mark(ds)
+    manager.transform(ds, rename)
+    manager.undo(ds)
+    manager.transform(ds, rename)
+    cols = manager._column_set(ds)
+    assert "grp" in cols and "g" not in cols
+    names = [r[0] for r in manager.conn.execute("SELECT name FROM dataset_vars WHERE dataset_id = ?", [ds]).fetchall()]
+    assert sorted(names) == sorted(cols)
