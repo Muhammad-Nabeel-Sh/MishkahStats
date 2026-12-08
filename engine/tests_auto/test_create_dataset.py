@@ -152,3 +152,44 @@ def test_endpoint(client):
     assert r.status_code == 200 and r.json()["n"] == 0
     bad = client.post("/api/datasets/create", json={"name": "x", "variables": []})
     assert bad.status_code == 400 and "at least one variable" in bad.json()["detail"]
+
+
+def _var_meta(manager, ds):
+    return {v["name"]: (v["label"], v["measure"], v["value_labels"])
+            for v in manager.meta(ds)["variables"]}
+
+def test_undo_keeps_labels_and_measures(manager):
+    ds = manager.create_dataset("s", STUDY)["id"]
+    manager.transform(ds, [{"op": "insert_rows", "count": 1}])
+    before = _var_meta(manager, ds)
+    manager.mark(ds)
+    manager.update_cells(ds, [{"row": 1, "values": {"1": "41.5"}}])
+    manager.undo(ds)
+    assert _var_meta(manager, ds) == before
+    manager.redo(ds)
+    assert _var_meta(manager, ds) == before
+    assert before["pain"] == ("pain", "ordinal", {"1": "Mild", "2": "Moderate", "3": "Severe"})
+    assert before["age"][:2] == ("Age (years)", "scale")
+
+def test_add_column_keeps_labels_and_measures(manager):
+    ds = manager.create_dataset("s", STUDY)["id"]
+    before = _var_meta(manager, ds)
+    manager.transform(ds, [{"op": "add_column", "name": "extra"}])
+    after = _var_meta(manager, ds)
+    assert "extra" in after
+    del after["extra"]
+    assert after == before
+    manager.add_column(ds, "extra2")
+    after = _var_meta(manager, ds)
+    assert {k: v for k, v in after.items() if not k.startswith("extra")} == before
+
+def test_reset_restores_original_value_labels(manager):
+    ds = manager.create_dataset("s", STUDY)["id"]
+    before = _var_meta(manager, ds)
+    manager.update_variables(ds, [
+        {"name": "visits", "value_labels": {"1": "one"}},
+        {"name": "age", "label": "Changed", "measure": "ordinal"},
+        {"name": "group", "value_labels": {"1": "X"}},
+    ])
+    manager.reset(ds)
+    assert _var_meta(manager, ds) == before

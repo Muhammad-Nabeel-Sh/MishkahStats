@@ -844,26 +844,32 @@ class DatasetManager:
         return name
 
     def _sync_var_metadata(self, dataset_id: str, extra: dict[str, dict] | None = None):
-        """Seed metadata rows for every column (label=name, inferred measure)."""
+        """Seed metadata rows for new columns (label=name, inferred measure).
+
+        Existing rows keep what the user set. A field is overwritten only when
+        the caller supplies it through ``extra``.
+        """
         rows = self._describe(dataset_id)
         for col_name, col_type, *_ in rows:
-            info = (extra or {}).get(col_name, {})
-            label = info.get("label", col_name)
-            measure = info.get(
-                "measure", _MEASURE_BY_TYPE.get(col_type.upper(), "nominal")
-            )
+            info = (extra or {}).get(col_name) or {}
+            label = info.get("label")
+            measure = info.get("measure")
             value_labels = info.get("value_labels")
+            vl_json = json.dumps(value_labels) if value_labels else None
             self.conn.execute(
                 """
                 INSERT INTO dataset_vars (dataset_id, name, label, measure, value_labels)
                 VALUES (?, ?, ?, ?, ?)
                 ON CONFLICT (dataset_id, name) DO UPDATE SET
-                    label = COALESCE(excluded.label, dataset_vars.label),
-                    measure = COALESCE(excluded.measure, dataset_vars.measure),
-                    value_labels = COALESCE(excluded.value_labels, dataset_vars.value_labels)
+                    label = COALESCE(?, dataset_vars.label),
+                    measure = COALESCE(?, dataset_vars.measure),
+                    value_labels = COALESCE(?, dataset_vars.value_labels)
                 """,
-                [dataset_id, col_name, label, measure,
-                 json.dumps(value_labels) if value_labels else None],
+                [dataset_id, col_name,
+                 label or col_name,
+                 measure or _MEASURE_BY_TYPE.get(col_type.upper(), "nominal"),
+                 vl_json,
+                 label, measure, vl_json],
             )
 
     def _log_op(self, dataset_id: str, op: str, syntax: str):
@@ -1033,17 +1039,22 @@ class DatasetManager:
             ).fetchone()
             if saved and saved[0]:
                 extra = json.loads(saved[0])
-        # Drop metadata rows for columns the rebuilt table no longer has, so a
-        # later rename cannot collide with a stale (dataset_id, name) key.
-        current = sorted(self._column_set(dataset_id))
-        if current:
-            marks = ", ".join("?" for _ in current)
-            self.conn.execute(
-                f"DELETE FROM dataset_vars WHERE dataset_id = ? AND name NOT IN ({marks})",
-                [dataset_id, *current],
-            )
-        else:
+        if extra:
+            # Restore the original metadata exactly: drop every row (stale
+            # names, later edits in Variable View) and seed from the original.
             self.conn.execute("DELETE FROM dataset_vars WHERE dataset_id = ?", [dataset_id])
+        else:
+            # Drop metadata rows for columns the rebuilt table no longer has, so a
+            # later rename cannot collide with a stale (dataset_id, name) key.
+            current = sorted(self._column_set(dataset_id))
+            if current:
+                marks = ", ".join("?" for _ in current)
+                self.conn.execute(
+                    f"DELETE FROM dataset_vars WHERE dataset_id = ? AND name NOT IN ({marks})",
+                    [dataset_id, *current],
+                )
+            else:
+                self.conn.execute("DELETE FROM dataset_vars WHERE dataset_id = ?", [dataset_id])
         self._sync_var_metadata(dataset_id, extra)
         self._log_op(dataset_id, "reset", "RESET DATASET TO ORIGINAL STATE.")
         self._bump_version(dataset_id)
