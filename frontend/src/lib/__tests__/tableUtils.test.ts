@@ -105,3 +105,11 @@ describe("shared formatting vectors (engine parity)", () => {
     }
   });
 });
+
+import { sheetRowCount } from "../tableUtils";
+describe("sheetRowCount", () => {
+  it("gives 21 rows for an empty dataset and data plus 10 otherwise", () => {
+    expect(sheetRowCount(0)).toBe(21);
+    expect(sheetRowCount(5)).toBe(15);
+  });
+});

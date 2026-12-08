@@ -119,6 +119,8 @@ export interface DatasetInfo {
   recommended_for?: string[];
   /** The engine marks one bundled example as the workspace default. */
   default?: boolean;
+  /** True for a dataset created by hand in the app. */
+  hand_made?: boolean;
 }
 
 export interface VariableInfo {

@@ -215,3 +215,8 @@ export function downloadText(
   a.click();
   URL.revokeObjectURL(url);
 }
+
+/** Rows shown in the spreadsheet grid: the data plus spare rows to type into. */
+export function sheetRowCount(dataRows: number): number {
+  return dataRows === 0 ? 21 : dataRows + 10;
+}
