@@ -1246,7 +1246,7 @@ go.Figure(fig_dict).show()`;
                 </div>
               {/each}
             </section>
-        {/if}
+          {/if}
 
           <section class="opt-group" style="--c: #21c354">
             <h5 class="opt-title">Values & markers</h5>
@@ -1817,7 +1817,7 @@ go.Figure(fig_dict).show()`;
   }
   .row select {
     width: auto;
-    max-width: 140px;
+    max-width: 120px;
   }
   .row input[type="number"] {
     width: 70px;
