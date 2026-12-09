@@ -34,7 +34,7 @@
 
   let datasets = $state<DatasetInfo[]>([]);
   let variables = $state<VI[]>([]);
-  let catalog = $state<BuilderCatalog | null>(null);
+  let catalog = $state<BuilderCatalog | null>({ categories: FALLBACK_CATALOG });
   let datasetId = $state<string>("");
   let category = $state<string>("");
   let chartType = $state<string>("");
@@ -769,9 +769,9 @@ go.Figure(fig_dict).show()`;
     </div>
 
     <div class="field">
-      <label for="chart-btn">Chart</label>
+      <span class="cap">Chart</span>
       {#if chartType}
-        <button id="chart-btn" type="button" class="chartbtn" onclick={() => (pickerOpen = true)}>
+        <button id="chart-btn" type="button" class="chartbtn" aria-label="Chart: {chartType} ({category}). Change" onclick={() => (pickerOpen = true)}>
           <span class="thumb">{@html chartIllustration(chartType, categoryColor(category))}</span>
           <span class="chart-id">
             <span class="nm">{chartType}</span>
@@ -780,7 +780,7 @@ go.Figure(fig_dict).show()`;
           <span class="chg">Change</span>
         </button>
       {:else}
-        <button id="chart-btn" type="button" class="chartbtn empty-pick" onclick={() => (pickerOpen = true)}>
+        <button id="chart-btn" type="button" class="chartbtn empty-pick" aria-label="Choose a chart" onclick={() => (pickerOpen = true)}>
           <span class="thumb plus">+</span>
           <span class="chart-id">
             <span class="nm">Choose a chart…</span>
@@ -1550,7 +1550,8 @@ go.Figure(fig_dict).show()`;
   .chartbtn .nm { font-weight: 600; font-size: 13px; }
   .chartbtn .ct { font-size: 11px; color: var(--muted); }
   .chartbtn .chg { margin-left: auto; font-size: 11px; color: var(--accent); }
-  .field label {
+  .field label,
+  .field .cap {
     display: block;
     font-size: 11px;
     text-transform: uppercase;

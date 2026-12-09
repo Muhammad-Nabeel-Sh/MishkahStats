@@ -247,6 +247,7 @@ export function pickAction(current: string, chosen: string): "keep" | "switch" {
   return current === chosen ? "keep" : "switch";
 }
 
+// Must match the hard-coded `chartType.toLowerCase() === …` rows in GraphBuilderPage's Chart-specific group.
 // Charts whose Chart-specific group has hard-coded rows in the options column.
 const CHART_SPECIFIC_ROWS = new Set([
   "histogram",

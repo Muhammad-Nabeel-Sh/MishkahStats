@@ -10,6 +10,7 @@
     searchCharts,
   } from "../chartInfo";
   import { chartIllustration } from "../chartIllustrations";
+  import { createFocusTrap } from "../focus-trap";
 
   interface Props {
     catalog: BuilderCatalog;
@@ -25,6 +26,7 @@
   let selectedCategory = $state(current ? currentCategory : "all");
   let previewed = $state<{ name: string; cat: string } | null>(null);
   let searchEl = $state<HTMLInputElement | null>(null);
+  let modalEl = $state<HTMLDivElement | null>(null);
 
   const total = $derived(distinctChartCount(catalog));
 
@@ -61,14 +63,21 @@
   }
 
   onMount(() => {
+    const opener = document.activeElement as HTMLElement | null;
+    const trap = modalEl ? createFocusTrap(modalEl) : null;
     searchEl?.focus();
     window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      trap?.detach();
+      if (opener && opener.isConnected) opener.focus();
+    };
   });
 </script>
 
 <div class="overlay" role="presentation" onclick={onclose}>
   <div
+    bind:this={modalEl}
     class="modal"
     role="dialog"
     aria-modal="true"
@@ -154,10 +163,14 @@
           {#if chartDescription(shown.name, catalog)}
             <p>{chartDescription(shown.name, catalog)}</p>
           {/if}
-          <div class="needs-h">Needs</div>
-          <ul class="needs">
-            {#each needs.required as r (r)}<li>{r}</li>{/each}
-          </ul>
+          {#if needs.required.length || needs.optional.length}
+            <div class="needs-h">Needs</div>
+          {/if}
+          {#if needs.required.length}
+            <ul class="needs">
+              {#each needs.required as r, i (i)}<li>{r}</li>{/each}
+            </ul>
+          {/if}
           {#if needs.optional.length}
             <div class="opt">Optional: {needs.optional.join(", ")}</div>
           {/if}

@@ -69,7 +69,10 @@ it("category colours are the mandated palette", () => expect(CATEGORY_COLORS).to
 }));
 
 describe("hasChartSpecific", () => {
-  it("hard-coded rows", () => { expect(hasChartSpecific("Histogram", null)).toBe(true); expect(hasChartSpecific("Run Chart", null)).toBe(true); });
+  it.each(["Histogram", "Marginal Plot", "Box Plot", "Violin Plot", "Pie Chart", "Hexbin Plot", "3D Scatter Plot",
+    "Bubble Plot", "Line Plot", "Time Series Plot", "Area Chart", "Run Chart"])("hard-coded rows: %s", (name) => {
+    expect(hasChartSpecific(name, null)).toBe(true);
+  });
   it("no rows", () => { expect(hasChartSpecific("Scatter Plot", null)).toBe(false); expect(hasChartSpecific("Treemap", null)).toBe(false); });
   it("engine options only", () => expect(hasChartSpecific("Kaplan-Meier Plot",
     { required: [], optional: [], labels: {}, numeric: [], hint: "", options: [{ key: "ci", label: "CI", kind: "boolean", default: true }] } as never)).toBe(true));
