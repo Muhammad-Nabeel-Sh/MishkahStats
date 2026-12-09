@@ -3,6 +3,7 @@
   import type { BuilderCatalog } from "../api";
   import {
     categoryColor,
+    distinctChartCount,
     chartDescription,
     chartNeeds,
     needsLine,
@@ -25,7 +26,7 @@
   let previewed = $state<{ name: string; cat: string } | null>(null);
   let searchEl = $state<HTMLInputElement | null>(null);
 
-  const total = $derived(searchCharts(catalog, "").reduce((n, g) => n + g.charts.length, 0));
+  const total = $derived(distinctChartCount(catalog));
 
   const groups = $derived.by(() => {
     if (query.trim()) return searchCharts(catalog, query);
@@ -50,7 +51,7 @@
   const needs = $derived(shown ? chartNeeds(shown.name, catalog) : null);
 
   function onSearchKey(e: KeyboardEvent) {
-    if (e.key !== "Enter") return;
+    if (e.key !== "Enter" || !query.trim()) return;
     const g = groups[0];
     if (g?.charts.length) onpick(g.charts[0], g.category);
   }
@@ -139,7 +140,9 @@
           </div>
         {/each}
         {#if !groups.length}
-          <p class="empty">No charts match '{query.trim()}'</p>
+          <p class="empty">
+            {query.trim() ? `No charts match '${query.trim()}'` : "No charts in this group"}
+          </p>
         {/if}
       </div>
 
