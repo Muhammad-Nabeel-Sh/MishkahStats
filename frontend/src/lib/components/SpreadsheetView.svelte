@@ -793,50 +793,54 @@
   style="padding: 0; overflow: hidden"
 >
   <div class="sheet-toolbar">
-    <span class="sheet-title" title={datasetId}>{datasetLabel || datasetId}</span>
-    <span class="muted">
-      {totalRows.toLocaleString()} rows · edits auto-save {savedCount > 0
-        ? `· ${savedCount} cells saved`
-        : ""}
-    </span>
-    <span class="muted hint">Ctrl+S sync · Ctrl+Z undo · Ctrl+Y redo</span>
-    {#if totalRows > loadedRows}
-      <button class="secondary small" onclick={loadMore} disabled={loadingMore}>
-        {loadingMore
-          ? "Loading…"
-          : `Load more (${loadedRows.toLocaleString()}/${totalRows.toLocaleString()})`}
-      </button>
-    {/if}
-    <button
-      class="secondary small"
-      onclick={doUndo}
-      disabled={undoDepth <= 0 || busy}
-      title="Undo (Ctrl+Z)">Undo{undoDepth > 0 ? ` (${undoDepth})` : ""}</button
-    >
-    <button
-      class="secondary small"
-      onclick={doRedo}
-      disabled={redoDepth <= 0 || busy}
-      title="Redo (Ctrl+Y)">Redo{redoDepth > 0 ? ` (${redoDepth})` : ""}</button
-    >
-    <button class="secondary small" onclick={() => syncAll()}
-      >Sync structure</button
-    >
-    <button class="secondary small" onclick={() => loadDataset()}
-      >Reload from dataset</button
-    >
-    <button
-      class="secondary small"
-      onclick={() =>
-        downloadDatasetCsv(datasetId).catch((e) => (error = String(e)))}
-      >Export CSV</button
-    >
-    <button
-      class="secondary small"
-      onclick={() => (fullscreen = !fullscreen)}
-      title={fullscreen ? "Exit fullscreen (Esc)" : "Fullscreen"}
-      >{fullscreen ? "⤢ Minimize" : "⤡ Maximize"}</button
-    >
+    <div class="sheet-info">
+      <span class="sheet-title" title={datasetId}>{datasetLabel || datasetId}</span>
+      <span class="muted">
+        {totalRows.toLocaleString()} rows · edits auto-save {savedCount > 0
+          ? `· ${savedCount} cells saved`
+          : ""}
+      </span>
+      <span class="muted hint">Ctrl+S sync · Ctrl+Z undo · Ctrl+Y redo</span>
+    </div>
+    <div class="sheet-actions">
+      {#if totalRows > loadedRows}
+        <button class="secondary small" onclick={loadMore} disabled={loadingMore}>
+          {loadingMore
+            ? "Loading…"
+            : `Load more (${loadedRows.toLocaleString()}/${totalRows.toLocaleString()})`}
+        </button>
+      {/if}
+      <button
+        class="secondary small"
+        onclick={doUndo}
+        disabled={undoDepth <= 0 || busy}
+        title="Undo (Ctrl+Z)">Undo{undoDepth > 0 ? ` (${undoDepth})` : ""}</button
+      >
+      <button
+        class="secondary small"
+        onclick={doRedo}
+        disabled={redoDepth <= 0 || busy}
+        title="Redo (Ctrl+Y)">Redo{redoDepth > 0 ? ` (${redoDepth})` : ""}</button
+      >
+      <button class="secondary small" onclick={() => syncAll()}
+        >Sync structure</button
+      >
+      <button class="secondary small" onclick={() => loadDataset()}
+        >Reload from dataset</button
+      >
+      <button
+        class="secondary small"
+        onclick={() =>
+          downloadDatasetCsv(datasetId).catch((e) => (error = String(e)))}
+        >Export CSV</button
+      >
+      <button
+        class="secondary small"
+        onclick={() => (fullscreen = !fullscreen)}
+        title={fullscreen ? "Exit fullscreen (Esc)" : "Fullscreen"}
+        >{fullscreen ? "⤢ Minimize" : "⤡ Maximize"}</button
+      >
+    </div>
   </div>
   {#if error}
     <div class="sec sec-error" style="margin: 10px">{error}</div>
@@ -862,15 +866,36 @@
 
 <style>
   .sheet-toolbar {
+    container-type: inline-size;
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 12px;
+    justify-content: space-between;
+    gap: 8px 16px;
     padding: 10px 16px;
     border-bottom: 1px solid var(--border-soft);
   }
 
+  .sheet-info {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 2px 12px;
+    min-width: 0;
+  }
+
+  .sheet-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
   .sheet-title {
     font-weight: 600;
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .muted {
@@ -879,9 +904,9 @@
   }
 
   .small {
-    margin-left: auto;
     padding: 4px 12px;
     font-size: 13px;
+    white-space: nowrap;
   }
 
   .univer-container {
@@ -906,7 +931,13 @@
     flex: 1;
   }
 
-  .hint {
-    margin-left: auto;
+  .muted {
+    white-space: nowrap;
+  }
+
+  @container (max-width: 720px) {
+    .hint {
+      display: none;
+    }
   }
 </style>
