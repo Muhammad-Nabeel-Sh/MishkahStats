@@ -325,10 +325,20 @@ export type StampedEdit = RowEdit & { stamps: Record<number, number> };
 /**
  * What a structure sync sent, as edit stamps. `baseRows` is the engine's row
  * count when the sync started. Cells in rows past it were sent from the sheet
- * read taken at `readStamp` (0 if they were not sent); cells in rows up to it
- * were sent by the save taken at `saveStamp` (0 if none ran).
+ * read taken at `readStamp` (0 if they were not sent); cells in data rows up
+ * to it were sent by the save taken at `saveStamp` (0 if none ran). Row 0 is
+ * the header: its cells were synced from the read at `headerStamp` (0 if the
+ * sync did not apply the header).
  */
-export type SyncStamps = { baseRows: number; readStamp: number; saveStamp: number };
+export type SyncStamps = {
+  baseRows: number;
+  readStamp: number;
+  saveStamp: number;
+  headerStamp: number;
+};
+
+/** A SyncStamps that sent nothing: every pending cell is kept. */
+export const NOTHING_SENT: SyncStamps = { baseRows: 0, readStamp: 0, saveStamp: 0, headerStamp: 0 };
 
 /**
  * Pending cell edits left after a structure sync. A cell counts as sent when
@@ -336,9 +346,9 @@ export type SyncStamps = { baseRows: number; readStamp: number; saveStamp: numbe
  * its row, so edits typed while the sync was in flight are kept. Values are
  * never compared: the sheet and the typed event can hold the same value in
  * different forms (a date string versus its serial). `resync` is true when a
- * kept cell lies past the engine's new last row (`totalRows`), which needs
- * another structure sync; blanks in such rows are dropped, since they have
- * nothing to store.
+ * kept cell lies past the engine's new last row (`totalRows`), or is a header
+ * cell (row 0), which needs another structure sync; blanks in rows past
+ * `totalRows` are dropped, since they have nothing to store.
  */
 export function pendingAfterSync(
   pending: StampedEdit[],
@@ -347,7 +357,12 @@ export function pendingAfterSync(
 ): { keep: StampedEdit[]; resync: boolean } {
   const keep: StampedEdit[] = [];
   for (const e of pending) {
-    const cut = e.row > sync.baseRows ? sync.readStamp : sync.saveStamp;
+    const cut =
+      e.row === 0
+        ? sync.headerStamp
+        : e.row > sync.baseRows
+          ? sync.readStamp
+          : sync.saveStamp;
     const values: Record<number, SheetCell> = {};
     const stamps: Record<number, number> = {};
     let any = false;
@@ -363,7 +378,29 @@ export function pendingAfterSync(
     }
     if (any) keep.push({ row: e.row, values, stamps });
   }
-  return { keep, resync: keep.some((e) => e.row > totalRows) };
+  return { keep, resync: keep.some((e) => e.row === 0 || e.row > totalRows) };
+}
+
+/**
+ * Put edits whose save failed back into the pending list. A cell already
+ * pending with a newer (or equal) stamp wins, since it was typed later.
+ * Returns a new list; neither input is changed.
+ */
+export function mergePending(pending: StampedEdit[], back: StampedEdit[]): StampedEdit[] {
+  const out = pending.map((e) => ({ row: e.row, values: { ...e.values }, stamps: { ...e.stamps } }));
+  for (const b of back) {
+    let row = out.find((e) => e.row === b.row);
+    if (!row) out.push((row = { row: b.row, values: {}, stamps: {} }));
+    for (const [k, v] of Object.entries(b.values)) {
+      const c = Number(k);
+      const mine = row.stamps[c];
+      const theirs = b.stamps[c] ?? 0;
+      if (Object.prototype.hasOwnProperty.call(row.values, c) && (mine ?? 0) >= theirs) continue;
+      row.values[c] = v;
+      if (b.stamps[c] !== undefined) row.stamps[c] = b.stamps[c];
+    }
+  }
+  return out;
 }
 
 /**

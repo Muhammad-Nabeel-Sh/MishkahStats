@@ -206,11 +206,17 @@ describe("textColumnIndexes", () => {
   });
 });
 
-import { latestWins, pendingAfterSync, type StampedEdit } from "../tableUtils";
+import {
+  latestWins,
+  mergePending,
+  pendingAfterSync,
+  type StampedEdit,
+} from "../tableUtils";
 describe("pendingAfterSync", () => {
   // The engine had 3 rows when the sync started. It read the sheet at edit
-  // stamp 10 (that covers new rows) and saved existing rows at stamp 12.
-  const sync = { baseRows: 3, readStamp: 10, saveStamp: 12 };
+  // stamp 10 (that covers new rows), saved existing rows at stamp 12, and
+  // synced the header it read (stamp 10).
+  const sync = { baseRows: 3, readStamp: 10, saveStamp: 12, headerStamp: 10 };
   it("drops a new-row cell stamped before the read, whatever its form", () => {
     // Typed as the date serial 45797; the sheet read gave "2025-05-20".
     const pending: StampedEdit[] = [{ row: 4, values: { 2: 45797 }, stamps: { 2: 9 } }];
@@ -238,7 +244,7 @@ describe("pendingAfterSync", () => {
     expect(pendingAfterSync(pending, sync, 4).keep).toEqual([]);
   });
   it("keeps everything when nothing was sent", () => {
-    const none = { baseRows: 3, readStamp: 0, saveStamp: 0 };
+    const none = { baseRows: 3, readStamp: 0, saveStamp: 0, headerStamp: 0 };
     const pending: StampedEdit[] = [{ row: 4, values: { 0: "x" }, stamps: { 0: 5 } }];
     expect(pendingAfterSync(pending, none, 3)).toEqual({ keep: pending, resync: true });
   });
@@ -255,6 +261,20 @@ describe("pendingAfterSync", () => {
       keep: [{ row: 3, values: { 0: "" }, stamps: { 0: 22 } }],
       resync: false,
     });
+  });
+  it("drops a header cell the sync read and synced", () => {
+    const pending: StampedEdit[] = [{ row: 0, values: { 1: "group" }, stamps: { 1: 9 } }];
+    expect(pendingAfterSync(pending, sync, 4)).toEqual({ keep: [], resync: false });
+  });
+  it("keeps a header cell typed after the read, and asks for another sync", () => {
+    const pending: StampedEdit[] = [{ row: 0, values: { 1: "group" }, stamps: { 1: 11 } }];
+    expect(pendingAfterSync(pending, sync, 4)).toEqual({ keep: pending, resync: true });
+  });
+  it("keeps a header cell when the sync did not sync the header", () => {
+    const failed = { ...sync, headerStamp: 0 };
+    const pending: StampedEdit[] = [{ row: 0, values: { 1: "" }, stamps: { 1: 5 } }];
+    // A cleared header is an edit too: it is not dropped as a blank.
+    expect(pendingAfterSync(pending, failed, 4)).toEqual({ keep: pending, resync: true });
   });
   it("does not share value objects with its input", () => {
     const pending: StampedEdit[] = [{ row: 3, values: { 0: 1 }, stamps: { 0: 20 } }];
@@ -283,5 +303,30 @@ describe("latestWins", () => {
     const t = g1.start();
     g2.start();
     expect(g1.isCurrent(t)).toBe(true);
+  });
+});
+
+describe("mergePending", () => {
+  it("puts failed cells back into an empty list", () => {
+    const back: StampedEdit[] = [{ row: 2, values: { 0: "a" }, stamps: { 0: 3 } }];
+    expect(mergePending([], back)).toEqual(back);
+  });
+  it("keeps a newer pending cell over the failed one, and adds the rest", () => {
+    const pending: StampedEdit[] = [{ row: 2, values: { 0: "new" }, stamps: { 0: 9 } }];
+    const back: StampedEdit[] = [
+      { row: 2, values: { 0: "old", 1: "b" }, stamps: { 0: 3, 1: 4 } },
+      { row: 5, values: { 0: 1 }, stamps: { 0: 5 } },
+    ];
+    expect(mergePending(pending, back)).toEqual([
+      { row: 2, values: { 0: "new", 1: "b" }, stamps: { 0: 9, 1: 4 } },
+      { row: 5, values: { 0: 1 }, stamps: { 0: 5 } },
+    ]);
+  });
+  it("does not change its inputs", () => {
+    const pending: StampedEdit[] = [{ row: 2, values: { 0: "x" }, stamps: { 0: 1 } }];
+    const back: StampedEdit[] = [{ row: 2, values: { 1: "y" }, stamps: { 1: 2 } }];
+    mergePending(pending, back);
+    expect(pending).toEqual([{ row: 2, values: { 0: "x" }, stamps: { 0: 1 } }]);
+    expect(back).toEqual([{ row: 2, values: { 1: "y" }, stamps: { 1: 2 } }]);
   });
 });

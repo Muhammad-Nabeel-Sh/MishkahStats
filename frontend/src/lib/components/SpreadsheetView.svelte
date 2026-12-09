@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onDestroy, onMount } from "svelte";
+  import { onDestroy, onMount, untrack } from "svelte";
   import { createUniver, LocaleType, mergeLocales } from "@univerjs/presets";
   import { UniverSheetsCorePreset } from "@univerjs/preset-sheets-core";
   import UniverPresetSheetsCoreEnUS from "@univerjs/preset-sheets-core/locales/en-US";
@@ -22,7 +22,9 @@
     variablesUpdated,
   } from "../stores";
   import {
+    NOTHING_SENT,
     latestWins,
+    mergePending,
     newRowEdits,
     pendingAfterSync,
     sheetRowCount,
@@ -38,7 +40,9 @@
   // A load is running (only the latest load clears it) / a sync is writing.
   let loadBusy = $state(false);
   let syncBusy = $state(false);
-  const busy = $derived(loadBusy || syncBusy);
+  // An undo or redo is running: saves and syncs wait for it.
+  let historyBusy = $state(false);
+  const busy = $derived(loadBusy || syncBusy || historyBusy);
   let loadingMore = $state(false);
   let error = $state("");
   let editErrors = $state<CellEditError[]>([]);
@@ -58,8 +62,16 @@
   let univerAPI: any = null;
 
   // Typed cells not yet saved. Each cell carries an edit stamp from
-  // `editSeq`, so a sync can tell what it sent by edit order.
+  // `editSeq`, so a sync can tell what it sent by edit order. Row 0 holds
+  // header edits, which only a structure sync applies.
   let pendingEdits: StampedEdit[] = [];
+  // Cells taken out of pendingEdits by a save that has not settled yet, and
+  // cells whose save landed while a load was running. A load may have read
+  // the engine before they landed, so it paints them back over its data.
+  let inflight: StampedEdit[] = [];
+  let landed: StampedEdit[] = [];
+  // Cell saves that have not settled; undo and redo wait for them.
+  const saving = new Set<Promise<void>>();
   let editSeq = 0;
   // Loads overlap (reload, undo, sync, effects); only the latest may paint.
   const loads = latestWins();
@@ -147,21 +159,39 @@
     void datasetId;
     datasetLabel = "";
     if (shownDataset !== null && shownDataset !== datasetId) {
-      // Edits typed into the previous dataset must not be written back into,
-      // or saved to, this one.
-      pendingEdits = [];
-      if (saveTimer) clearTimeout(saveTimer);
-      if (structTimer) clearTimeout(structTimer);
-      saveTimer = structTimer = null;
+      const old = shownDataset;
+      untrack(() => leaveDataset(old));
     }
     shownDataset = datasetId;
     if (univerAPI) loadDataset();
   });
 
+  // The dataset prop changed: save what was typed into the old dataset to
+  // the old dataset (existing rows; `totalRows` is still the old one), and
+  // keep nothing of it for the new one.
+  function leaveDataset(old: string) {
+    if (saveTimer) clearTimeout(saveTimer);
+    if (structTimer) clearTimeout(structTimer);
+    saveTimer = structTimer = null;
+    void saveEdits(true, old);
+    const lost = pendingEdits;
+    if (lost.length > 0) {
+      // Header edits and new rows need a structure sync, which cannot run
+      // once the dataset has changed.
+      console.warn("[sheet] unsynced edits dropped on dataset switch", old, lost);
+    }
+    pendingEdits = [];
+    // Old-dataset cells must not be painted into the new grid.
+    inflight = [];
+    landed = [];
+  }
+
   async function loadDataset() {
     const token = loads.start();
     loadBusy = true;
     error = "";
+    // Saves that land from now on may be missing from what this load reads.
+    landed = [];
     try {
       const [win, meta] = await Promise.all([
         getWindow(datasetId, WINDOW_LIMIT, OFFSET),
@@ -227,9 +257,19 @@
       sheetRows = nRows + 1;
       sheetCols = nCols;
       columns = win.columns;
-      // The repaint wiped what was typed and not saved yet; put it back.
-      // A running sync does this itself when it ends (afterSync).
-      if (!syncing) restorePending(pendingEdits);
+      // The repaint wiped what was typed and not saved yet, and maybe cells
+      // saved after this load read the engine; put them back, oldest first.
+      // A running sync restores its pending cells itself (afterSync).
+      restorePending([...landed, ...inflight]);
+      landed = [];
+      if (!syncing) {
+        // Header edits and cells in rows the engine does not have need a
+        // structure sync; blanks in such rows have nothing to store.
+        const { keep, resync } = pendingAfterSync(pendingEdits, NOTHING_SENT, totalRows);
+        pendingEdits = keep;
+        restorePending(keep);
+        if (resync) scheduleStructure();
+      }
       void refreshHistory();
     } catch (e) {
       if (loads.isCurrent(token)) error = String(e);
@@ -267,7 +307,7 @@
       loadedRows += nRows;
       sheetRows += nRows;
     } catch (e) {
-      error = String(e);
+      if (loads.isCurrent(token)) error = String(e);
     } finally {
       loadingMore = false;
     }
@@ -303,15 +343,14 @@
             sheetRows = absRow + 1;
             structural = true;
           }
-          if (absRow < 1) {
-            structural = true; // header edited → full sync (column rename)
-            continue;
-          }
+          // A header edit needs a full sync (column rename). It stays pending
+          // as row 0, so a repaint before that sync puts it back.
+          if (absRow < 1) structural = true;
           let edit = byRow.get(absRow);
           if (!edit) byRow.set(absRow, (edit = { row: absRow, values: {}, stamps: {} }));
           // A text column keeps text even if the grid parsed a number.
           edit.values[absCol] =
-            typeof value === "number" && textCols.includes(absCol)
+            absRow >= 1 && typeof value === "number" && textCols.includes(absCol)
               ? String(value)
               : value;
           edit.stamps[absCol] = ++editSeq;
@@ -325,7 +364,7 @@
         }
         if (structural) {
           // Edits stay pending: saveEdits writes existing rows, and
-          // applyStructure drops what it reads from the sheet itself.
+          // afterSync drops what the sync sent, by edit stamp.
           scheduleStructure();
         } else {
           if (saveTimer) clearTimeout(saveTimer);
@@ -361,8 +400,10 @@
   }
 
   async function refreshHistory() {
+    const id = datasetId;
     try {
-      const h = await getHistory(datasetId);
+      const h = await getHistory(id);
+      if (id !== datasetId) return;
       undoDepth = h.undo;
       redoDepth = h.redo;
     } catch {
@@ -381,9 +422,9 @@
       syncQueued = true;
       return;
     }
-    // A load in flight would repaint the sheet under this sync; try again
-    // after it has painted (and put pending edits back).
-    if (loadBusy) {
+    // A load in flight would repaint the sheet under this sync, and an undo
+    // or redo would interleave with its writes; try again after them.
+    if (loadBusy || historyBusy) {
       scheduleStructure();
       return;
     }
@@ -395,17 +436,20 @@
       return;
     }
     syncing = true;
+    // Every request goes to the dataset this sync read, even if the prop
+    // changes under it; after a switch it stops before the transform.
+    const id = datasetId;
     let transformed = false;
     let syncError = "";
     let newErrors: CellEditError[] = [];
     // What this sync sent, by edit stamp; 0 means nothing was sent.
-    const sent: SyncStamps = { baseRows: totalRows, readStamp: 0, saveStamp: 0 };
+    const sent: SyncStamps = { ...NOTHING_SENT, baseRows: totalRows };
     try {
       const sheet = univerAPI.getActiveWorkbook().getActiveSheet();
       const maxRow = Math.max(sheetRows, 1);
       const maxCol = Math.max(sheetCols, 1);
       const values = sheet.getRange(0, 0, maxRow, maxCol).getValues();
-      // The read covers every edit typed so far, for the new rows.
+      // The read covers every edit typed so far, for new rows and header.
       const readStamp = editSeq;
       const rawHeader = (values[0] ?? []).map((v: unknown) =>
         String(v ?? "").trim(),
@@ -415,7 +459,8 @@
       const fresh = newRowEdits(dataRows, totalRows);
       const current = columns.length
         ? columns
-        : (await getMeta(datasetId)).variables.map((v) => v.name);
+        : (await getMeta(id)).variables.map((v) => v.name);
+      if (datasetId !== id) return;
 
       const ops: unknown[] = [];
       const headerSet = new Set(header);
@@ -452,22 +497,27 @@
       }
 
       if (ops.length === 0) {
+        // The header read matches the engine: nothing to apply for it.
+        sent.headerStamp = readStamp;
         // Still syncing until the save ends, so no second sync starts.
         sent.saveStamp = editSeq;
-        await saveEdits(true);
+        if (!(await saveEdits(true, id))) sent.saveStamp = 0;
         return;
       }
 
       syncBusy = true;
       sent.saveStamp = editSeq;
-      await saveEdits(true);
-      await markDataset(datasetId);
-      await transform(datasetId, ops);
+      if (!(await saveEdits(true, id))) sent.saveStamp = 0;
+      if (datasetId !== id) return;
+      await markDataset(id);
+      if (datasetId !== id) return;
+      await transform(id, ops);
       transformed = true;
+      sent.headerStamp = readStamp;
       editErrors = [];
       if (targetRows > totalRows && fresh.length > 0) {
         try {
-          const res = await updateCells(datasetId, fresh, OFFSET);
+          const res = await updateCells(id, fresh, OFFSET);
           sent.readStamp = readStamp;
           savedCount += res.updated;
           newErrors = res.errors ?? [];
@@ -484,17 +534,20 @@
         if (transformed) {
           datasetEdited.update((n) => n + 1);
           variablesUpdated.update((n) => n + 1);
-          await loadDataset();
+          if (datasetId === id) await loadDataset();
         }
       } finally {
-        if (syncError) error = syncError;
-        if (newErrors.length > 0) {
+        const here = datasetId === id;
+        if (here && syncError) error = syncError;
+        if (here && newErrors.length > 0) {
           editErrors = newErrors;
           highlightErrors(newErrors);
         }
         syncing = false;
         syncBusy = false;
-        afterSync(sent, !transformed && syncError !== "");
+        // After a switch, the pending cells belong to the new dataset and
+        // this sync sent none of them.
+        afterSync(here ? sent : NOTHING_SENT, here && !transformed && syncError !== "");
       }
     }
   }
@@ -539,55 +592,111 @@
     }
   }
 
-  async function doUndo() {
-    if (undoDepth <= 0) return;
+  const doUndo = () => runHistory(undoDataset, () => undoDepth > 0);
+  const doRedo = () => runHistory(redoDataset, () => redoDepth > 0);
+
+  // Undo or redo. Not while a load or sync runs (an undo landing inside a
+  // sync would revert its insert before the new-row values are written).
+  // Saves already sent settle first, so the engine sees them in order.
+  async function runHistory(
+    action: (id: string) => Promise<unknown>,
+    can: () => boolean,
+  ) {
+    if (!can() || syncing || busy) return;
+    const id = datasetId;
+    historyBusy = true;
     try {
-      await undoDataset(datasetId);
+      await settleSaves();
+      if (id !== datasetId) return;
+      await action(id);
       datasetEdited.update((n) => n + 1);
       variablesUpdated.update((n) => n + 1);
-      await loadDataset();
+      if (id === datasetId) await loadDataset();
     } catch (e) {
-      error = String(e);
+      if (id === datasetId) error = String(e);
+    } finally {
+      historyBusy = false;
     }
   }
 
-  async function doRedo() {
-    if (redoDepth <= 0) return;
-    try {
-      await redoDataset(datasetId);
-      datasetEdited.update((n) => n + 1);
-      variablesUpdated.update((n) => n + 1);
-      await loadDataset();
-    } catch (e) {
-      error = String(e);
+  function trackSave(p: Promise<unknown>) {
+    const settled = p.then(
+      () => {},
+      () => {},
+    );
+    saving.add(settled);
+    void settled.then(() => saving.delete(settled));
+  }
+
+  async function settleSaves() {
+    while (saving.size > 0) await Promise.all([...saving]);
+  }
+
+  // Move pending cells matching `pick` into `inflight`, for a save.
+  function takePending(pick: (e: StampedEdit) => boolean): StampedEdit[] {
+    const taken = pendingEdits.filter(pick);
+    pendingEdits = pendingEdits.filter((e) => !pick(e));
+    inflight = [...inflight, ...taken];
+    return taken;
+  }
+
+  // A save of `taken` settled. On success, cells that landed while a load
+  // ran are kept for that load to paint back; on failure they are pending
+  // again (unless typed over since).
+  function settleTaken(taken: StampedEdit[], ok: boolean, id: string) {
+    inflight = inflight.filter((e) => !taken.includes(e));
+    if (id !== datasetId) {
+      if (!ok && taken.length > 0)
+        console.error("[sheet] cells of a dataset no longer shown were not saved", id, taken);
+      return;
+    }
+    if (ok) {
+      if (loadBusy) landed = [...landed, ...taken];
+    } else {
+      pendingEdits = mergePending(pendingEdits, taken);
     }
   }
 
-  async function saveEdits(duringSync = false) {
+  // Save pending cells of existing rows to dataset `id`. Returns false if
+  // the save failed (the cells are pending again).
+  async function saveEdits(duringSync = false, id = datasetId): Promise<boolean> {
     saveTimer = null;
     // A running structure sync saves the pending edits when it finishes.
-    if (syncing && duringSync !== true) return;
-    // Rows past the engine's last row do not exist yet: applyStructure
-    // inserts them and writes their values, so they stay pending here.
-    const edits = pendingEdits
-      .filter((e) => e.row <= totalRows)
-      .map(({ row, values }) => ({ row, values }));
-    if (edits.length === 0) return;
-    pendingEdits = pendingEdits.filter((e) => e.row > totalRows);
+    if (syncing && duringSync !== true) return true;
+    // An undo or redo is running; save after it.
+    if (historyBusy && duringSync !== true) {
+      saveTimer = setTimeout(saveEdits, 900);
+      return true;
+    }
+    // Rows past the engine's last row do not exist yet, and the header
+    // (row 0) is not a data row: applyStructure handles both.
+    const taken = takePending((e) => e.row >= 1 && e.row <= totalRows);
+    if (taken.length === 0) return true;
+    const edits = taken.map(({ row, values }) => ({ row, values: { ...values } }));
+    const job = (async () => {
+      await markDataset(id);
+      return updateCells(id, edits, OFFSET);
+    })();
+    trackSave(job);
+    let ok = false;
     try {
-      await markDataset(datasetId);
-      const res = await updateCells(datasetId, edits, OFFSET);
-      savedCount += res.updated;
-      editErrors = res.errors ?? [];
-      if (editErrors.length > 0) {
-        highlightErrors(editErrors);
-      }
+      const res = await job;
+      ok = true;
       datasetEdited.update((n) => n + 1);
       variablesUpdated.update((n) => n + 1);
-      void refreshHistory();
+      if (id === datasetId) {
+        savedCount += res.updated;
+        editErrors = res.errors ?? [];
+        if (editErrors.length > 0) highlightErrors(editErrors);
+        void refreshHistory();
+      }
     } catch (e) {
-      error = String(e);
+      if (id === datasetId) error = String(e);
+      else console.error("[sheet] saving cells failed", id, e);
+    } finally {
+      settleTaken(taken, ok, id);
     }
+    return ok;
   }
 
   // Tint the cells that failed so the user can see them in the grid.
@@ -610,6 +719,7 @@
   // Persist every cell in the loaded range. Used by Ctrl+S / "Sync" so formula
   // results and any edits the change-event missed are written back reliably.
   async function flushAllCells() {
+    const id = datasetId;
     const nRows = Math.max(sheetRows - 1, 0);
     const nCols = Math.max(sheetCols, 1);
     if (nRows === 0 || nRows > 20000) return;
@@ -632,14 +742,30 @@
       if (any && r + 1 <= totalRows) edits.push({ row: r + 1, values: rowVals });
     }
     if (edits.length === 0) return;
-    await markDataset(datasetId);
-    const res = await updateCells(datasetId, edits, OFFSET);
-    savedCount += res.updated;
-    editErrors = res.errors ?? [];
-    if (editErrors.length > 0) highlightErrors(editErrors);
-    datasetEdited.update((n) => n + 1);
-    variablesUpdated.update((n) => n + 1);
-    void refreshHistory();
+    // Pending cells in the rows sent here are covered by this read; take
+    // them so they are not saved twice, and restore them if this fails.
+    const rows = new Set(edits.map((e) => e.row));
+    const taken = takePending((e) => rows.has(e.row));
+    const job = (async () => {
+      await markDataset(id);
+      return updateCells(id, edits, OFFSET);
+    })();
+    trackSave(job);
+    let ok = false;
+    try {
+      const res = await job;
+      ok = true;
+      datasetEdited.update((n) => n + 1);
+      variablesUpdated.update((n) => n + 1);
+      if (id === datasetId) {
+        savedCount += res.updated;
+        editErrors = res.errors ?? [];
+        if (editErrors.length > 0) highlightErrors(editErrors);
+        void refreshHistory();
+      }
+    } finally {
+      settleTaken(taken, ok, id);
+    }
   }
 
   // Ctrl+S / "Sync": flush cell values first, then apply structural changes.
@@ -649,13 +775,15 @@
       clearTimeout(saveTimer);
       saveTimer = null;
     }
-    pendingEdits = [];
+    // Pending cells stay pending: the flush takes only the rows it sends,
+    // and the structure sync (now, or after a load) handles the rest.
+    const id = datasetId;
     try {
       await flushAllCells();
     } catch (e) {
-      error = String(e);
+      if (id === datasetId) error = String(e);
     }
-    await applyStructure();
+    if (id === datasetId) await applyStructure();
   }
 </script>
 
@@ -682,13 +810,13 @@
     <button
       class="secondary small"
       onclick={doUndo}
-      disabled={undoDepth <= 0}
+      disabled={undoDepth <= 0 || busy}
       title="Undo (Ctrl+Z)">Undo{undoDepth > 0 ? ` (${undoDepth})` : ""}</button
     >
     <button
       class="secondary small"
       onclick={doRedo}
-      disabled={redoDepth <= 0}
+      disabled={redoDepth <= 0 || busy}
       title="Redo (Ctrl+Y)">Redo{redoDepth > 0 ? ` (${redoDepth})` : ""}</button
     >
     <button class="secondary small" onclick={() => syncAll()}
