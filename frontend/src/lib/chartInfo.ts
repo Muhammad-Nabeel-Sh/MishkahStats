@@ -109,14 +109,14 @@ export const FALLBACK_CATALOG: { category: string; charts: string[] }[] = [
 ];
 
 export const CATEGORY_COLORS: Record<string, string> = {
-  Distribution: "#6366f1",
-  Comparison: "#0ea5e9",
-  Relationship: "#10b981",
-  Composition: "#f59e0b",
-  Multivariate: "#ec4899",
-  "Time Series": "#8b5cf6",
-  "Clinical / Diagnostic": "#ef4444",
-  "Quality / SPC": "#14b8a6",
+  Distribution: "#4da3ff",
+  Comparison: "#21c354",
+  Relationship: "#a78bfa",
+  Composition: "#f472b6",
+  Multivariate: "#2dd4bf",
+  "Time Series": "#e9c46a",
+  "Clinical / Diagnostic": "#ff7a59",
+  "Quality / SPC": "#94a3b8",
 };
 
 export function categoryColor(category: string): string {

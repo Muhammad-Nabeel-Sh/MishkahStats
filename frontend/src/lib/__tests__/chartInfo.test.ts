@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { FALLBACK_CATALOG, CHART_INFO, categoryColor, chartDescription, chartNeeds,
+import { FALLBACK_CATALOG, CHART_INFO, CATEGORY_COLORS, categoryColor, chartDescription, chartNeeds,
   needsLine, searchCharts, distinctChartCount, pickAction } from "../chartInfo";
 import type { BuilderCatalog } from "../api";
 
@@ -62,3 +62,8 @@ describe("pickAction", () => {
 });
 
 it("unknown category colour", () => expect(categoryColor("Whatever")).toBe("#94a3b8"));
+
+it("category colours are the mandated palette", () => expect(CATEGORY_COLORS).toEqual({
+  Distribution: "#4da3ff", Comparison: "#21c354", Relationship: "#a78bfa", Composition: "#f472b6",
+  Multivariate: "#2dd4bf", "Time Series": "#e9c46a", "Clinical / Diagnostic": "#ff7a59", "Quality / SPC": "#94a3b8",
+}));
