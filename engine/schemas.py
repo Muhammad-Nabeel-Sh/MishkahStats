@@ -26,6 +26,23 @@ class AddColumnRequest(BaseModel):
     dtype: str = "VARCHAR"
 
 
+class CreateCategory(BaseModel):
+    code: int
+    label: str
+
+
+class CreateVariable(BaseModel):
+    name: str
+    label: str = ""
+    type: str
+    categories: list[CreateCategory] = Field(default_factory=list)
+
+
+class CreateDatasetRequest(BaseModel):
+    name: str = ""
+    variables: list[CreateVariable] = Field(default_factory=list)
+
+
 class UpdateVariablesRequest(BaseModel):
     variables: list[Any] = Field(default_factory=list)
 

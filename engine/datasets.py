@@ -23,7 +23,7 @@ import tempfile
 import threading
 import time
 import uuid
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from pathlib import Path
 
 import duckdb
@@ -630,6 +630,12 @@ class DatasetManager:
         entry = self._registry.get(dataset_id)
         if entry and entry.get("label"):
             return entry["label"]
+        row = self.conn.execute(
+            "SELECT value FROM dataset_state WHERE dataset_id = ? AND key = 'label'",
+            [dataset_id],
+        ).fetchone()
+        if row and row[0]:
+            return row[0]
         return dataset_id.replace("_", " ").title()
 
     def _provenance(self, dataset_id: str) -> dict:
@@ -690,6 +696,90 @@ class DatasetManager:
         self._log_op(name, "script", f"* Script output: {name}")
         self._bump_version(name)
         return name
+
+    _CREATE_TYPES = {
+        # type id: (DuckDB type, measure or None for the type default, needs categories)
+        "nominal": ("BIGINT", "nominal", True),
+        "ordinal": ("BIGINT", "ordinal", True),
+        "binary": ("BIGINT", "nominal", True),
+        "discrete": ("BIGINT", "scale", False),
+        "continuous": ("DOUBLE", "scale", False),
+        "date": ("DATE", None, False),
+        "text": ("VARCHAR", "nominal", False),
+        "id": ("VARCHAR", "nominal", False),
+    }
+
+    def create_dataset(self, name: str, variables: list[dict]) -> dict:
+        """Create an empty (zero-row) typed dataset from a variable list."""
+        name = (name or "").strip()
+        if not name:
+            raise ValueError("Enter a dataset name.")
+        if not variables:
+            raise ValueError("Add at least one variable.")
+        specs: list[tuple[str, str, str, str | None, dict | None]] = []
+        seen: set[str] = set()
+        for var in variables:
+            col = str(var.get("name") or "").strip()
+            if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", col):
+                raise ValueError(
+                    f"{col or 'variable'}: names use letters, digits and _ only, "
+                    "and cannot start with a digit."
+                )
+            if col.casefold() == "rowid":
+                raise ValueError(f"{col}: rowid is reserved; choose another name.")
+            if col.casefold() in seen:
+                raise ValueError(f"{col}: a variable name is used more than once.")
+            seen.add(col.casefold())
+            vtype = str(var.get("type") or "").lower()
+            if vtype not in self._CREATE_TYPES:
+                raise ValueError(f"{col}: unknown type {var.get('type')!r}.")
+            duck, measure, needs_cats = self._CREATE_TYPES[vtype]
+            value_labels = None
+            if needs_cats:
+                cats = var.get("categories") or []
+                if vtype == "binary":
+                    if len(cats) != 2:
+                        raise ValueError(f"{col}: a binary variable has exactly two categories.")
+                elif len(cats) < 2:
+                    raise ValueError(f"{col}: add at least two categories.")
+                codes: list[int] = []
+                value_labels = {}
+                for cat in cats:
+                    code, label = cat.get("code"), str(cat.get("label") or "").strip()
+                    if not isinstance(code, int) or isinstance(code, bool):
+                        raise ValueError(f"{col}: category codes must be whole numbers.")
+                    if code in codes:
+                        raise ValueError(f"{col}: a category code is used more than once.")
+                    if not label:
+                        raise ValueError(f"{col}: every category needs a label.")
+                    codes.append(code)
+                    value_labels[str(code)] = label
+                if vtype == "ordinal" and any(b <= a for a, b in zip(codes, codes[1:])):
+                    raise ValueError(f"{col}: ordinal codes must increase in the order listed.")
+            specs.append((col, str(var.get("label") or "").strip(), duck, measure, value_labels))
+
+        ds = self._next_free_name(sanitize_table_name(name))
+        cols_sql = ", ".join(f'"{col}" {duck}' for col, _l, duck, _m, _v in specs)
+        self.conn.execute(f'CREATE TABLE "{ds}" ({cols_sql})')
+        extra: dict[str, dict] = {}
+        for col, label, _duck, measure, value_labels in specs:
+            info: dict = {"label": label or col, "value_labels": value_labels}
+            if measure:
+                info["measure"] = measure
+            extra[col] = info
+        self._sync_var_metadata(ds, extra)
+        for key, value in (("label", name), ("original_vars", json.dumps(extra))):
+            self.conn.execute(
+                "INSERT INTO dataset_state (dataset_id, key, value) VALUES (?, ?, ?) "
+                "ON CONFLICT (dataset_id, key) DO UPDATE SET value = excluded.value",
+                [ds, key, value],
+            )
+        n = len(specs)
+        self._log_op(ds, "create",
+                     f"* Created dataset {ds} by hand ({n} variable{'' if n == 1 else 's'})")
+        self._snapshot_original(ds)
+        self._bump_version(ds)
+        return self.meta(ds)
 
     def register_project_dataset(self, df: pd.DataFrame, base: str,
                                  extra: dict[str, dict] | None = None,
@@ -756,27 +846,46 @@ class DatasetManager:
         return name
 
     def _sync_var_metadata(self, dataset_id: str, extra: dict[str, dict] | None = None):
-        """Seed metadata rows for every column (label=name, inferred measure)."""
+        """Seed metadata rows for new columns (label=name, inferred measure).
+
+        Existing rows keep what the user set. A field is overwritten only when
+        the caller supplies it through ``extra``.
+        """
         rows = self._describe(dataset_id)
         for col_name, col_type, *_ in rows:
-            info = (extra or {}).get(col_name, {})
-            label = info.get("label", col_name)
-            measure = info.get(
-                "measure", _MEASURE_BY_TYPE.get(col_type.upper(), "nominal")
-            )
+            info = (extra or {}).get(col_name) or {}
+            label = info.get("label")
+            measure = info.get("measure")
             value_labels = info.get("value_labels")
+            vl_json = json.dumps(value_labels) if value_labels else None
             self.conn.execute(
                 """
                 INSERT INTO dataset_vars (dataset_id, name, label, measure, value_labels)
                 VALUES (?, ?, ?, ?, ?)
                 ON CONFLICT (dataset_id, name) DO UPDATE SET
-                    label = COALESCE(excluded.label, dataset_vars.label),
-                    measure = COALESCE(excluded.measure, dataset_vars.measure),
-                    value_labels = COALESCE(excluded.value_labels, dataset_vars.value_labels)
+                    label = COALESCE(?, dataset_vars.label),
+                    measure = COALESCE(?, dataset_vars.measure),
+                    value_labels = COALESCE(?, dataset_vars.value_labels)
                 """,
-                [dataset_id, col_name, label, measure,
-                 json.dumps(value_labels) if value_labels else None],
+                [dataset_id, col_name,
+                 label or col_name,
+                 measure or _MEASURE_BY_TYPE.get(col_type.upper(), "nominal"),
+                 vl_json,
+                 label, measure, vl_json],
             )
+
+    def _prune_stale_vars(self, dataset_id: str):
+        """Drop metadata rows for columns the table no longer has, so a later
+        rename cannot collide with a stale (dataset_id, name) key."""
+        current = sorted(self._column_set(dataset_id))
+        if current:
+            marks = ", ".join("?" for _ in current)
+            self.conn.execute(
+                f"DELETE FROM dataset_vars WHERE dataset_id = ? AND name NOT IN ({marks})",
+                [dataset_id, *current],
+            )
+        else:
+            self.conn.execute("DELETE FROM dataset_vars WHERE dataset_id = ?", [dataset_id])
 
     def _log_op(self, dataset_id: str, op: str, syntax: str):
         self.conn.execute(
@@ -817,6 +926,8 @@ class DatasetManager:
 
     def list_datasets(self) -> list[dict]:
         out = []
+        hand_made = {r[0] for r in self.conn.execute(
+            "SELECT DISTINCT dataset_id FROM dataset_ops WHERE op = 'create'").fetchall()}
         for name in self._table_names():
             if name.startswith("__") or name in _META_TABLES:
                 continue
@@ -830,6 +941,7 @@ class DatasetManager:
                     "n_vars": n_vars,
                     "source": "builtin" if name in self.builtin_names else "imported",
                     "default": bool((self._registry.get(name) or {}).get("default")),
+                    "hand_made": name in hand_made,
                     **self._provenance(name),
                 }
             )
@@ -934,7 +1046,21 @@ class DatasetManager:
             self.conn.execute(
                 f'CREATE OR REPLACE TABLE "{dataset_id}" AS SELECT * FROM "{snap}"'
             )
-        self._sync_var_metadata(dataset_id, (self._registry.get(dataset_id) or {}).get("variables"))
+        extra = (self._registry.get(dataset_id) or {}).get("variables")
+        if dataset_id not in self.builtin_names:
+            saved = self.conn.execute(
+                "SELECT value FROM dataset_state WHERE dataset_id = ? AND key = 'original_vars'",
+                [dataset_id],
+            ).fetchone()
+            if saved and saved[0]:
+                extra = json.loads(saved[0])
+        if extra:
+            # Restore the original metadata exactly: drop every row (stale
+            # names, later edits in Variable View) and seed from the original.
+            self.conn.execute("DELETE FROM dataset_vars WHERE dataset_id = ?", [dataset_id])
+        else:
+            self._prune_stale_vars(dataset_id)
+        self._sync_var_metadata(dataset_id, extra)
         self._log_op(dataset_id, "reset", "RESET DATASET TO ORIGINAL STATE.")
         self._bump_version(dataset_id)
         return self.meta(dataset_id)
@@ -999,6 +1125,9 @@ class DatasetManager:
         self.conn.execute(f'DROP TABLE IF EXISTS "__orig_{dataset_id}"')
         self.conn.execute("DELETE FROM dataset_vars WHERE dataset_id = ?", [dataset_id])
         self.conn.execute("DELETE FROM dataset_ops WHERE dataset_id = ?", [dataset_id])
+        # All state goes (label, weight, filter, split, ...), so a new dataset
+        # created later under the same id starts clean.
+        self.conn.execute("DELETE FROM dataset_state WHERE dataset_id = ?", [dataset_id])
 
     # ------------------------------------------------------------------
     # variables metadata
@@ -1185,13 +1314,26 @@ class DatasetManager:
                     raise ValueError("rename_column requires a non-empty 'to'")
                 if new_name in self._column_set(dataset_id):
                     raise ValueError(f"Column already exists: {new_name}")
+                # Metadata first: a stale row for the new name (left by an
+                # undo) must not make the rename fail half-way.
                 self.conn.execute(
-                    f'ALTER TABLE "{dataset_id}" RENAME COLUMN "{column}" TO "{new_name}"'
+                    "DELETE FROM dataset_vars WHERE dataset_id = ? AND name = ?",
+                    [dataset_id, new_name],
                 )
                 self.conn.execute(
                     "UPDATE dataset_vars SET name = ? WHERE dataset_id = ? AND name = ?",
                     [new_name, dataset_id, column],
                 )
+                try:
+                    self.conn.execute(
+                        f'ALTER TABLE "{dataset_id}" RENAME COLUMN "{column}" TO "{new_name}"'
+                    )
+                except Exception:
+                    self.conn.execute(
+                        "UPDATE dataset_vars SET name = ? WHERE dataset_id = ? AND name = ?",
+                        [column, dataset_id, new_name],
+                    )
+                    raise
                 self._log_op(dataset_id, "rename_column",
                              f"RENAME {column} TO {new_name}.")
             elif kind == "add_column":
@@ -1983,6 +2125,7 @@ class DatasetManager:
         name = stack.pop()
         self._rebuild(dataset_id, f'SELECT * FROM "{name}"')
         self.conn.execute(f'DROP TABLE IF EXISTS "{name}"')
+        self._prune_stale_vars(dataset_id)
         self._sync_var_metadata(dataset_id)
         self._log_op(dataset_id, "rollback", "ROLLBACK TO CHECKPOINT.")
         self._bump_version(dataset_id)
@@ -2029,6 +2172,7 @@ class DatasetManager:
         snapshot = ustack.pop()
         self._rebuild(dataset_id, f'SELECT * FROM "{snapshot}"')
         self.conn.execute(f'DROP TABLE IF EXISTS "{snapshot}"')
+        self._prune_stale_vars(dataset_id)
         self._sync_var_metadata(dataset_id)
         self._log_op(dataset_id, "undo", "UNDO.")
         self._bump_version(dataset_id)
@@ -2047,6 +2191,7 @@ class DatasetManager:
         snapshot = rstack.pop()
         self._rebuild(dataset_id, f'SELECT * FROM "{snapshot}"')
         self.conn.execute(f'DROP TABLE IF EXISTS "{snapshot}"')
+        self._prune_stale_vars(dataset_id)
         self._sync_var_metadata(dataset_id)
         self._log_op(dataset_id, "redo", "REDO.")
         self._bump_version(dataset_id)
@@ -2732,6 +2877,18 @@ class DatasetManager:
             if text in {"false", "0", "no", "n"}:
                 return False
             raise ValueError(f"'{value}' is not a valid boolean")
+        if (
+            (base == "DATE" or base.startswith("TIMESTAMP"))
+            and isinstance(value, (int, float))
+            and not isinstance(value, bool)
+        ):
+            # The grid sends typed dates as spreadsheet serials (days since 1899-12-30).
+            try:
+                if base == "DATE":
+                    return date(1899, 12, 30) + timedelta(days=int(value))
+                return datetime(1899, 12, 30) + timedelta(days=float(value))
+            except (OverflowError, ValueError):
+                raise ValueError(f"'{value}' is not a valid date")
         return value
 
     def update_cells(self, dataset_id: str, edits: list[dict], offset: int = 0) -> dict:
@@ -2770,10 +2927,16 @@ class DatasetManager:
                 col = cols[col_idx]
                 try:
                     coerced = self._coerce_cell(val, types.get(col, "VARCHAR"))
-                    self.conn.execute(
-                        f'UPDATE "{dataset_id}" SET "{col}" = ? WHERE rowid = ?',
+                    changed = self.conn.execute(
+                        f'UPDATE "{dataset_id}" SET "{col}" = ? WHERE rowid = ? RETURNING 1',
                         [coerced, rowid_val],
-                    )
+                    ).fetchall()
+                    if not changed:
+                        errors.append(
+                            {"row": data_row, "column": col,
+                             "message": "This row does not exist in the dataset yet."}
+                        )
+                        continue
                     updated += 1
                 except Exception as exc:  # type mismatch etc.
                     errors.append(

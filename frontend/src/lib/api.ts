@@ -11,6 +11,7 @@ import type {
   TestInfo,
   VariableInfo,
 } from "./types";
+import type { CreateDatasetBody } from "./defineVariables";
 import type { AnalysisResult } from "./result-contract";
 
 export type { SyntaxEntry } from "./types";
@@ -482,6 +483,16 @@ export async function addColumn(
       body: JSON.stringify({ name, dtype }),
     }
   );
+  if (!res.ok) throw new Error(await errDetail(res));
+  return res.json();
+}
+
+export async function createDataset(body: CreateDatasetBody): Promise<DatasetMeta> {
+  const res = await engineFetch(`${engineBase()}/api/datasets/create`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
   if (!res.ok) throw new Error(await errDetail(res));
   return res.json();
 }

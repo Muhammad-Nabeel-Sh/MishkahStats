@@ -74,6 +74,9 @@ export function openDatasetPicker(testId?: string): void {
   datasetPickerOpen.set(true);
 }
 
+/** Bumped each time a dataset is chosen in the picker. */
+export const datasetPicked = writable(0);
+
 export function closeDatasetPicker(): void {
   datasetPickerOpen.set(false);
 }

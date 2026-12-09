@@ -215,3 +215,199 @@ export function downloadText(
   a.click();
   URL.revokeObjectURL(url);
 }
+
+/** Rows shown in the spreadsheet grid: the data plus spare rows to type into. */
+export function sheetRowCount(dataRows: number): number {
+  return dataRows === 0 ? 21 : dataRows + 10;
+}
+
+/** A sheet cell's typed value: `{ v }` wrappers unwrapped, blank (null, undefined, whitespace) as undefined. */
+function cellValue(cell: unknown): string | number | boolean | undefined {
+  let v = cell;
+  if (v !== null && typeof v === "object") v = (v as { v?: unknown }).v;
+  if (v === null || v === undefined) return undefined;
+  if (typeof v === "string" && v.trim() === "") return undefined;
+  return v as string | number | boolean;
+}
+
+/**
+ * Cell edits for spreadsheet rows that do not exist in the engine yet.
+ * `dataRows` are the sheet's data rows (header excluded); rows from
+ * `fromIndex` on are read, and only cells with something typed in are kept.
+ */
+export function newRowEdits(
+  dataRows: unknown[][],
+  fromIndex: number,
+): { row: number; values: Record<number, string | number | boolean | null> }[] {
+  const out: {
+    row: number;
+    values: Record<number, string | number | boolean | null>;
+  }[] = [];
+  for (let i = Math.max(0, fromIndex); i < dataRows.length; i++) {
+    const values: Record<number, string | number | boolean | null> = {};
+    let any = false;
+    (dataRows[i] ?? []).forEach((cell, c) => {
+      const v = cellValue(cell);
+      if (v === undefined) return;
+      values[c] = v;
+      any = true;
+    });
+    if (any) out.push({ row: i + 1, values });
+  }
+  return out;
+}
+
+/**
+ * Rows a structure sync should leave the engine with: the sheet's data rows,
+ * minus trailing blank rows past the engine's `totalRows` (rows the engine
+ * already has are kept, blank or not).
+ */
+export function structureRowCount(dataRows: unknown[][], totalRows: number): number {
+  let n = dataRows.length;
+  while (n > totalRows && (dataRows[n - 1] ?? []).every((c) => cellValue(c) === undefined)) n--;
+  return n;
+}
+
+/**
+ * Cells a user typed, read from a Univer `SheetValueChanged` payload (the
+ * executed command). Only `sheet.mutation.set-range-values` carries cell
+ * values; its `cellValue` is keyed by absolute row then absolute column.
+ * Style-only and rich-text-only cells (no own `v`) are skipped.
+ */
+export function typedCells(
+  payload: unknown,
+): { row: number; col: number; value: string | number | boolean | null }[] {
+  const p = payload as { id?: unknown; params?: { cellValue?: unknown } } | null | undefined;
+  if (!p || p.id !== "sheet.mutation.set-range-values") return [];
+  const matrix = p.params?.cellValue;
+  if (!matrix || typeof matrix !== "object") return [];
+  const out: { row: number; col: number; value: string | number | boolean | null }[] = [];
+  for (const [rowKey, rowVals] of Object.entries(matrix as Record<string, unknown>)) {
+    if (!rowVals || typeof rowVals !== "object") continue;
+    for (const [colKey, cell] of Object.entries(rowVals as Record<string, unknown>)) {
+      if (!cell || typeof cell !== "object" || !Object.prototype.hasOwnProperty.call(cell, "v")) continue;
+      const v = (cell as { v?: unknown }).v;
+      out.push({
+        row: Number(rowKey),
+        col: Number(colKey),
+        value: (v ?? null) as string | number | boolean | null,
+      });
+    }
+  }
+  return out;
+}
+
+/**
+ * Grid column indexes of the text (VARCHAR) variables, in the grid's column
+ * order. These columns get a text number format so typed values such as
+ * `007` stay strings instead of being parsed into numbers.
+ */
+export function textColumnIndexes(
+  columns: string[],
+  variables: { name: string; type: string }[],
+): number[] {
+  const text = new Set(
+    variables.filter((v) => /^VARCHAR/i.test(v.type ?? "")).map((v) => v.name),
+  );
+  const out: number[] = [];
+  columns.forEach((c, i) => {
+    if (text.has(c)) out.push(i);
+  });
+  return out;
+}
+
+type SheetCell = string | number | boolean | null;
+export type RowEdit = { row: number; values: Record<number, SheetCell> };
+
+/** A pending edit; `stamps` holds each cell's edit-order stamp. */
+export type StampedEdit = RowEdit & { stamps: Record<number, number> };
+
+/**
+ * What a structure sync sent, as edit stamps. `baseRows` is the engine's row
+ * count when the sync started. Cells in rows past it were sent from the sheet
+ * read taken at `readStamp` (0 if they were not sent); cells in data rows up
+ * to it were sent by the save taken at `saveStamp` (0 if none ran). Row 0 is
+ * the header: its cells were synced from the read at `headerStamp` (0 if the
+ * sync did not apply the header).
+ */
+export type SyncStamps = {
+  baseRows: number;
+  readStamp: number;
+  saveStamp: number;
+  headerStamp: number;
+};
+
+/** A SyncStamps that sent nothing: every pending cell is kept. */
+export const NOTHING_SENT: SyncStamps = { baseRows: 0, readStamp: 0, saveStamp: 0, headerStamp: 0 };
+
+/**
+ * Pending cell edits left after a structure sync. A cell counts as sent when
+ * its edit stamp is at or below the stamp of the read or save that covered
+ * its row, so edits typed while the sync was in flight are kept. Values are
+ * never compared: the sheet and the typed event can hold the same value in
+ * different forms (a date string versus its serial). `resync` is true when a
+ * kept cell lies past the engine's new last row (`totalRows`), or is a header
+ * cell (row 0), which needs another structure sync; blanks in rows past
+ * `totalRows` are dropped, since they have nothing to store.
+ */
+export function pendingAfterSync(
+  pending: StampedEdit[],
+  sync: SyncStamps,
+  totalRows: number,
+): { keep: StampedEdit[]; resync: boolean } {
+  const keep: StampedEdit[] = [];
+  for (const e of pending) {
+    const cut =
+      e.row === 0
+        ? sync.headerStamp
+        : e.row > sync.baseRows
+          ? sync.readStamp
+          : sync.saveStamp;
+    const values: Record<number, SheetCell> = {};
+    const stamps: Record<number, number> = {};
+    let any = false;
+    for (const [k, v] of Object.entries(e.values)) {
+      const c = Number(k);
+      const stamp = e.stamps[c];
+      if (stamp !== undefined && stamp <= cut) continue;
+      // A blank in a row the engine does not have stores nothing.
+      if (e.row > totalRows && cellValue(v) === undefined) continue;
+      values[c] = v;
+      if (stamp !== undefined) stamps[c] = stamp;
+      any = true;
+    }
+    if (any) keep.push({ row: e.row, values, stamps });
+  }
+  return { keep, resync: keep.some((e) => e.row === 0 || e.row > totalRows) };
+}
+
+/**
+ * Put edits whose save failed back into the pending list. A cell already
+ * pending with a newer (or equal) stamp wins, since it was typed later.
+ * Returns a new list; neither input is changed.
+ */
+export function mergePending(pending: StampedEdit[], back: StampedEdit[]): StampedEdit[] {
+  const out = pending.map((e) => ({ row: e.row, values: { ...e.values }, stamps: { ...e.stamps } }));
+  for (const b of back) {
+    let row = out.find((e) => e.row === b.row);
+    if (!row) out.push((row = { row: b.row, values: {}, stamps: {} }));
+    for (const [k, v] of Object.entries(b.values)) {
+      const c = Number(k);
+      const mine = row.stamps[c];
+      const theirs = b.stamps[c] ?? 0;
+      if (Object.prototype.hasOwnProperty.call(row.values, c) && (mine ?? 0) >= theirs) continue;
+      row.values[c] = v;
+      if (b.stamps[c] !== undefined) row.stamps[c] = b.stamps[c];
+    }
+  }
+  return out;
+}
+
+/**
+ * Latest-call-wins guard for overlapping async work: `start()` returns a
+ * token, and only the token of the most recent `start()` is current.
+ */
+export function latestWins(): { start: () => number; isCurrent: (t: number) => boolean } {
+  let seq = 0;
+  return { start: () => ++seq, isCurrent: (t) => t === seq };
+}

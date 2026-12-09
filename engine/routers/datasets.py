@@ -12,6 +12,7 @@ from datasets import DatasetManager
 from schemas import (
     AddColumnRequest,
     CellsRequest,
+    CreateDatasetRequest,
     DatasetStateRequest,
     MergeRequest,
     PrepPreviewRequest,
@@ -64,6 +65,15 @@ async def datasets_import(
         return datasets.import_file(raw, file.filename or "import.csv", opts)
     except Exception as exc:
         raise HTTPException(status_code=400, detail=str(exc))
+
+
+@router.post("/api/datasets/create")
+async def datasets_create(
+    body: CreateDatasetRequest,
+    datasets: DatasetManager = Depends(get_datasets),
+):
+    """Create an empty typed dataset from a variable list (enter data by hand)."""
+    return datasets.create_dataset(body.name, [v.model_dump() for v in body.variables])
 
 
 @router.post("/api/datasets/sheets")

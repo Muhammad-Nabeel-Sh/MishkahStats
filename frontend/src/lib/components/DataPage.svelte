@@ -38,6 +38,7 @@
   import { analyze } from "../api";
   import { engineOnline } from "../health";
   import { defaultDatasetId } from "../datasetSelect";
+  import { endImport, openSpreadsheet, pendingImportFile } from "../launch";
   import type {
     DatasetInfo,
     DatasetMeta,
@@ -533,6 +534,11 @@
     const file = input.files?.[0];
     input.value = "";
     if (!file) return;
+    await startImport(file);
+  }
+
+  // Also used for a file chosen on the launch prompt.
+  async function startImport(file: File) {
     const ext = file.name.toLowerCase().split(".").pop() ?? "";
     error = "";
     importOpts = {};
@@ -541,6 +547,7 @@
         sheetNames = await fileSheets(file);
       } catch (err) {
         error = String(err);
+        endImport(false);
         return;
       }
       if (sheetNames.length > 1 || ext !== "ods") {
@@ -567,12 +574,42 @@
       pendingKind = null;
       await refreshDatasets();
       await selectDataset(m.id);
+      endImport(false);
     } catch (err) {
       error = String(err);
+      endImport(false);
     } finally {
       importBusy = false;
     }
   }
+
+  // A file chosen on the launch prompt arrives here.
+  $effect(() => {
+    const file = $pendingImportFile;
+    if (!file) return;
+    pendingImportFile.set(null);
+    void startImport(file);
+  });
+
+  // The launch prompt's "define variables" flow asks for the spreadsheet view.
+  // Skip the value seen on mount: DataPage may remount after a create.
+  let lastOpenSpreadsheet = $openSpreadsheet;
+  $effect(() => {
+    const n = $openSpreadsheet;
+    if (n === lastOpenSpreadsheet) return;
+    lastOpenSpreadsheet = n;
+    const id = $activeDatasetId;
+    if (!id) return;
+    void (async () => {
+      try {
+        await refreshDatasets();
+        await selectDataset(id);
+        switchTab("sheet");
+      } catch (e) {
+        error = String(e);
+      }
+    })();
+  });
 
   let exportFormat = $state("csv");
 
@@ -611,17 +648,35 @@
   }
 
   $effect(() => {
-    if (!deleteArmed && !showColumns) return;
+    if (!deleteArmed && !showColumns && !resetArmed) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
-      if (deleteArmed) closeDeleteConfirm();
+      if (resetArmed) {
+        e.stopPropagation();
+        resetArmed = false;
+      } else if (deleteArmed) closeDeleteConfirm();
       else if (showColumns) showColumns = false;
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
   });
 
-  async function onReset() {
+  // Reset clears everything typed, so confirm first.
+  let resetArmed = $state(false);
+  let resetEl = $state<HTMLButtonElement | null>(null);
+
+  function onReset() {
+    if (!$activeDatasetId) return;
+    if (activeInfo?.hand_made) {
+      resetArmed = true;
+      tick().then(() => resetEl?.focus());
+      return;
+    }
+    void doReset();
+  }
+
+  async function doReset() {
+    resetArmed = false;
     if (!$activeDatasetId) return;
     try {
       await resetDataset($activeDatasetId);
@@ -887,7 +942,7 @@
           {/if}
           <div style="display: flex; gap: 8px">
             <button onclick={() => pendingFile && runImport(pendingFile, importOpts)} disabled={importBusy}>Import</button>
-            <button class="secondary" onclick={() => { pendingFile = null; pendingKind = null; }}>Cancel</button>
+            <button class="secondary" onclick={() => { pendingFile = null; pendingKind = null; endImport(true); }}>Cancel</button>
           </div>
         </div>
       {/if}
@@ -1374,6 +1429,36 @@
     <summary>Syntax log ({syntax.length} commands)</summary>
     <pre>{syntax.map((s) => s.syntax).join("\n")}</pre>
   </details>
+{/if}
+
+{#if resetArmed}
+  <div class="del-root" use:trapFocus>
+    <button
+      class="del-backdrop"
+      aria-label="Cancel reset"
+      onclick={() => (resetArmed = false)}
+    ></button>
+    <div
+      class="del-modal"
+      role="alertdialog"
+      aria-modal="true"
+      aria-labelledby="reset-title"
+      tabindex="-1"
+    >
+      <h3 id="reset-title">Reset this dataset?</h3>
+      <p>
+        This removes every value typed into
+        <strong>{activeInfo?.label ?? $activeDatasetId}</strong>
+        and leaves its variables empty.
+      </p>
+      <div class="del-actions">
+        <button class="secondary" onclick={() => (resetArmed = false)}>Cancel</button>
+        <button bind:this={resetEl} class="danger" onclick={doReset}>
+          Reset dataset
+        </button>
+      </div>
+    </div>
+  </div>
 {/if}
 
 {#if deleteArmed}
