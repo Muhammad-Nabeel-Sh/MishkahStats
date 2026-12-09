@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { downloadBase64, saveText } from "../download";
   import { onMount } from "svelte";
   import type { Block, FigureBlock as FigureBlockType, ImageBlock, TableBlock } from "../types";
   import { numberStyle } from "../stores";
@@ -332,22 +333,13 @@
     }
   }
 
-  function downloadBlob(filename: string, href: string) {
-    const a = document.createElement("a");
-    a.href = href;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-  }
+
 
   async function exportRevman() {
     error = "";
     try {
       const res = await metaRevmanExport(buildRequest());
-      const url = URL.createObjectURL(new Blob([res.csv], { type: "text/csv" }));
-      downloadBlob(res.filename, url);
-      URL.revokeObjectURL(url);
+      await saveText(res.filename, res.csv, "text/csv");
     } catch (e) {
       error = String(e);
     }
@@ -382,7 +374,7 @@
     try {
       const req = buildRequest();
       const f = await rFile("rob_plot", { tool: robTool, data: req.data });
-      downloadBlob(f.filename, `data:${f.mime};base64,${f.base64}`);
+      await downloadBase64(f.filename, f.mime, f.base64);
     } catch (e) {
       error = String(e);
     } finally {

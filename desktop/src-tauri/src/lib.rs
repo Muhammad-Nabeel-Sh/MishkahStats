@@ -287,6 +287,68 @@ fn kind_name(bundle: Option<tauri::utils::config::BundleType>) -> &'static str {
     }
 }
 
+/// Asks where to save an export and writes it there. The webview sends the
+/// file's bytes as the raw request body and the suggested file name,
+/// URI-encoded, in the `x-file-name` header. Returns the chosen path, or
+/// `None` when the user cancels.
+#[tauri::command]
+async fn save_export(
+    app: tauri::AppHandle,
+    request: tauri::ipc::Request<'_>,
+) -> Result<Option<String>, String> {
+    use tauri_plugin_dialog::DialogExt;
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else {
+        return Err("save_export expects the file's bytes as the request body".into());
+    };
+    let name = request
+        .headers()
+        .get("x-file-name")
+        .and_then(|v| v.to_str().ok())
+        .map(decode_uri_component)
+        .filter(|n| !n.trim().is_empty())
+        .unwrap_or_else(|| "export".into());
+    let mut dialog = app.dialog().file().set_file_name(&name);
+    if let Some(ext) = extension_of(&name) {
+        dialog = dialog.add_filter(format!("{} file", ext.to_uppercase()), &[ext]);
+    }
+    let Some(chosen) = dialog.blocking_save_file() else {
+        return Ok(None);
+    };
+    let path = chosen.into_path().map_err(|e| e.to_string())?;
+    std::fs::write(&path, bytes)
+        .map_err(|e| format!("Could not save {}: {e}", path.display()))?;
+    Ok(Some(path.display().to_string()))
+}
+
+/// The extension after the last dot, if it is a plain short one ("csv", "png").
+fn extension_of(name: &str) -> Option<&str> {
+    let (stem, ext) = name.rsplit_once('.')?;
+    let plain = !stem.is_empty()
+        && (1..=8).contains(&ext.len())
+        && ext.chars().all(|c| c.is_ascii_alphanumeric());
+    plain.then_some(ext)
+}
+
+/// Reverses JavaScript's `encodeURIComponent`.
+fn decode_uri_component(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        if b[i] == b'%' && i + 2 < b.len() {
+            let hex = std::str::from_utf8(&b[i + 1..i + 3]).ok();
+            if let Some(byte) = hex.and_then(|h| u8::from_str_radix(h, 16).ok()) {
+                out.push(byte);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(b[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
 /// WebView2 reserves Ctrl+S/Ctrl+P/F12 etc. as browser accelerators and
 /// swallows them before the page sees the key. Disable them so in-app
 /// shortcuts (Ctrl+S = save & sync) work like a native editor.
@@ -361,6 +423,24 @@ mod tests {
     }
 
     #[test]
+    fn decodes_uri_components() {
+        assert_eq!(super::decode_uri_component("my%20data.csv"), "my data.csv");
+        assert_eq!(super::decode_uri_component("%D8%A8%D9%8A%D8%A7%D9%86%D8%A7%D8%AA.csv"), "بيانات.csv");
+        assert_eq!(super::decode_uri_component("100%"), "100%");
+        assert_eq!(super::decode_uri_component("a%zzb"), "a%zzb");
+        assert_eq!(super::decode_uri_component("%é.csv"), "%é.csv");
+    }
+
+    #[test]
+    fn finds_plain_extensions() {
+        assert_eq!(super::extension_of("data.csv"), Some("csv"));
+        assert_eq!(super::extension_of("figure_6x4in.svg"), Some("svg"));
+        assert_eq!(super::extension_of("v1.2 notes"), None);
+        assert_eq!(super::extension_of(".hidden"), None);
+        assert_eq!(super::extension_of("noext"), None);
+    }
+
+    #[test]
     fn strips_extended_length_prefixes() {
         let p = |s: &str| PathBuf::from(s);
         assert_eq!(strip_verbatim(p(r"\\?\C:\Users\a\Mishkah Stats")), p(r"C:\Users\a\Mishkah Stats"));
@@ -380,6 +460,8 @@ pub fn run() {
         .plugin(tauri_plugin_process::init())
         // Opens the About screen's links in the system browser.
         .plugin(tauri_plugin_opener::init())
+        // The save-as dialog for exports (`save_export`).
+        .plugin(tauri_plugin_dialog::init())
         .manage(EngineState {
             config: Mutex::new(None),
             error: Mutex::new(None),
@@ -406,7 +488,13 @@ pub fn run() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![engine_config, engine_error, stop_engine, install_kind])
+        .invoke_handler(tauri::generate_handler![
+            engine_config,
+            engine_error,
+            stop_engine,
+            install_kind,
+            save_export
+        ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
         .run(|app_handle, event| {

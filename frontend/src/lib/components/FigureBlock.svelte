@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { saveDataUrl } from "../download";
   import Plotly from "plotly.js-dist-min";
   import type { FigureBlock } from "../types";
   import { cachePng, plotlyPngCache } from "../plotlyCache";
@@ -280,10 +281,7 @@
   }
 
   function downloadDataUrl(dataUrl: string, filename: string) {
-    const a = document.createElement("a");
-    a.href = dataUrl;
-    a.download = filename;
-    a.click();
+    saveDataUrl(dataUrl, filename).catch((e) => console.error("export failed", e));
   }
 
   async function exportImage(format: "png" | "svg" | "jpeg", scale: number) {

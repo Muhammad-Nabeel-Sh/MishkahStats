@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { saveBlob } from "../download";
   import { onDestroy, onMount } from "svelte";
   import {
     getCalculatorSpec,
@@ -604,12 +605,8 @@
     const blob = new Blob([lines.join("\r\n")], {
       type: "text/csv;charset=utf-8",
     });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `power-${selectedType}-${selectedMode.replaceAll(" ", "-")}.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
+    saveBlob(blob, `power-${selectedType}-${selectedMode.replaceAll(" ", "-")}.csv`)
+      .catch((e) => console.error("CSV export failed", e));
   }
 
   const resultSummary = $derived.by(() => {
@@ -723,12 +720,8 @@
     const blob = new Blob([lines.join("\r\n")], {
       type: "text/csv;charset=utf-8",
     });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `power-${selectedType}-${selectedMode.replaceAll(" ", "-")}-all.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
+    saveBlob(blob, `power-${selectedType}-${selectedMode.replaceAll(" ", "-")}-all.csv`)
+      .catch((e) => console.error("CSV export failed", e));
   }
 
   function printResult() {

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { saveText } from "../download";
   import { onMount } from "svelte";
   import {
     getDistributionsCatalog,
@@ -237,13 +238,11 @@
   async function downloadCsv() {
     try {
       const { csv } = await generateCsv(rdgBody());
-      const blob = new Blob([csv], { type: "text/csv" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `random_data_${rdgDist.toLowerCase().replace(/[^a-z0-9]+/g, "_")}.csv`;
-      a.click();
-      URL.revokeObjectURL(url);
+      await saveText(
+        `random_data_${rdgDist.toLowerCase().replace(/[^a-z0-9]+/g, "_")}.csv`,
+        csv,
+        "text/csv",
+      );
     } catch (e) {
       rdgError = String(e);
     }
@@ -491,15 +490,13 @@
     }
   }
 
-  function downloadPatCsv() {
+  async function downloadPatCsv() {
     if (!patResult) return;
-    const blob = new Blob([patResult.csv], { type: "text/csv" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "patterned_data.csv";
-    a.click();
-    URL.revokeObjectURL(url);
+    try {
+      await saveText("patterned_data.csv", patResult.csv, "text/csv");
+    } catch (e) {
+      patError = String(e);
+    }
   }
 
   let patSavedId = $state<string | null>(null);

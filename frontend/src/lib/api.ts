@@ -13,6 +13,7 @@ import type {
 } from "./types";
 import type { CreateDatasetBody } from "./defineVariables";
 import type { AnalysisResult } from "./result-contract";
+import { saveBlob } from "./download";
 
 export type { SyntaxEntry } from "./types";
 
@@ -297,27 +298,25 @@ export const EXPORT_FORMATS = [
   { value: "xpt", label: "SAS transport (.xpt)", ext: "xpt" },
 ] as const;
 
-/** Download the dataset in another program's format; returns notes (renamed variables). */
-export async function downloadDataset(datasetId: string, format: string): Promise<string> {
+/** Save the dataset in another program's format, asking where. Returns the
+ * export notes (renamed variables), or null if the user cancelled. */
+export async function downloadDataset(datasetId: string, format: string): Promise<string | null> {
   const res = await engineFetch(
     `${engineBase()}/api/datasets/${encodeURIComponent(datasetId)}/export?format=${encodeURIComponent(format)}`
   );
   if (!res.ok) throw new Error(await errDetail(res));
   const blob = await res.blob();
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `${datasetId}.${EXPORT_FORMATS.find((f) => f.value === format)?.ext ?? format}`;
-  a.click();
-  URL.revokeObjectURL(url);
+  const ext = EXPORT_FORMATS.find((f) => f.value === format)?.ext ?? format;
+  if (!(await saveBlob(blob, `${datasetId}.${ext}`))) return null;
   return decodeURIComponent(res.headers.get("X-Export-Notes") ?? "");
 }
 
-/** Download the whole dataset (or a column subset) as a CSV file. */
+/** Save the whole dataset (or a column subset) as a CSV file, asking where.
+ * Resolves to false if the user cancelled. */
 export async function downloadDatasetCsv(
   datasetId: string,
   columns?: string[]
-): Promise<void> {
+): Promise<boolean> {
   const params = new URLSearchParams();
   if (columns?.length) params.set("columns", columns.join(","));
   const qs = params.toString();
@@ -325,13 +324,7 @@ export async function downloadDatasetCsv(
     `${engineBase()}/api/datasets/${encodeURIComponent(datasetId)}/export${qs ? `?${qs}` : ""}`
   );
   if (!res.ok) throw new Error(await errDetail(res));
-  const blob = await res.blob();
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `${datasetId}.csv`;
-  a.click();
-  URL.revokeObjectURL(url);
+  return saveBlob(await res.blob(), `${datasetId}.csv`);
 }
 
 export async function updateVariables(

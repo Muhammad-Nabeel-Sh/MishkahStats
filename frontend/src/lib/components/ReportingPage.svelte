@@ -230,7 +230,7 @@
         ...buildReportPayload(),
         filename: `${reportTitle.replace(/[^\w-]+/g, "_") || "report"}.${format}`,
       });
-      downloadBase64(res.filename, res.mime, res.base64);
+      await downloadBase64(res.filename, res.mime, res.base64);
     } catch (e) {
       error = String(e);
     } finally {
@@ -303,7 +303,7 @@
       "</style></head><body>",
       `<h1>${esc(reportTitle)}</h1>`,
     ];
-    downloadText(`${reportFile()}.html`, reportHtml(false), "text/html");
+    downloadText(`${reportFile()}.html`, reportHtml(false), "text/html").catch((e) => (error = String(e)));
   }
 
   function reportFile(): string {
@@ -359,7 +359,7 @@
       out.push("");
       if (s.footnote) out.push(`*Note.* ${s.footnote}`, "");
     }
-    downloadText(`${reportFile()}.md`, out.join("\n"), "text/markdown");
+    downloadText(`${reportFile()}.md`, out.join("\n"), "text/markdown").catch((e) => (error = String(e)));
   }
 
   function exportLatex() {
@@ -385,14 +385,15 @@
       if (foot) out.push(`  \\par\\smallskip\\footnotesize\\textit{Note.} ${tex(foot)}`);
       out.push("\\end{table}", "");
     }
-    downloadText(`${reportFile()}.tex`, out.join("\n"), "application/x-tex");
-    // The figures the .tex refers to, saved next to it.
-    let k = 0;
-    for (const s of $reportSections) {
-      if (!s.image) continue;
-      k += 1;
-      downloadBase64(`figure-${k}.png`, "image/png", s.image.png);
-    }
+    // One save dialog at a time: the .tex, then each figure it refers to, to
+    // be saved next to it. Cancelling any dialog stops the rest.
+    const figures = $reportSections.flatMap((s) => (s.image ? [s.image.png] : []));
+    (async () => {
+      if (!(await downloadText(`${reportFile()}.tex`, out.join("\n"), "application/x-tex"))) return;
+      for (const [i, png] of figures.entries()) {
+        if (!(await downloadBase64(`figure-${i + 1}.png`, "image/png", png))) return;
+      }
+    })().catch((e) => (error = String(e)));
   }
 
   function printReport() {
@@ -407,13 +408,16 @@
     setTimeout(() => w.print(), 300);
   }
 
-  function exportAllCsv() {
-    $reportSections.forEach((s, i) => {
-      downloadText(
-        `${String(i + 1).padStart(2, "0")}_${s.title.replace(/[^\w-]+/g, "_")}.csv`,
-        tableToCsv(sectionTable(s)),
-      );
-    });
+  async function exportAllCsv() {
+    // One save dialog per table, in order; cancelling one stops the rest.
+    try {
+      for (const [i, s] of $reportSections.entries()) {
+        const name = `${String(i + 1).padStart(2, "0")}_${s.title.replace(/[^\w-]+/g, "_")}.csv`;
+        if (!(await downloadText(name, tableToCsv(sectionTable(s))))) return;
+      }
+    } catch (e) {
+      error = String(e);
+    }
   }
 
   onMount(async () => {

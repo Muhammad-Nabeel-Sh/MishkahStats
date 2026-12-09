@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { saveBlob, saveText } from "../download";
   import ValidationBadge from "./ValidationBadge.svelte";
   import { currentPage, runs, addReportSection, numberStyle, pendingParams, pendingTestId, activeDatasetId } from "../stores";
   import { analysisCode, analyze, exportProject, getAutosave, getProjectNotes, importProject, setAutosave,
@@ -84,12 +85,7 @@
     projectMessage = null;
     try {
       const { blob, filename } = await exportProject();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = filename;
-      a.click();
-      URL.revokeObjectURL(url);
+      if (!(await saveBlob(blob, filename))) return; // save dialog cancelled
       projectMessage = { kind: "ok", text: `Saved ${filename}.` };
     } catch (e) {
       projectMessage = { kind: "error", text: e instanceof Error ? e.message : String(e) };
@@ -283,7 +279,8 @@
       }
     }
     parts.push("</body></html>");
-    downloadBlob(parts.join(""), "statistics-output.html", "text/html");
+    saveText("statistics-output.html", parts.join(""), "text/html")
+      .catch((e) => console.error("HTML export failed", e));
   }
 
   function escapeHtml(s: string): string {
@@ -294,15 +291,6 @@
       .replace(/"/g, "&quot;");
   }
 
-  function downloadBlob(content: string, filename: string, type: string) {
-    const blob = new Blob([content], { type });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = filename;
-    a.click();
-    URL.revokeObjectURL(url);
-  }
 
   // The profiler refits the model, so it loads only when its panel is opened.
   let profilerOpen = $state<Record<string, boolean>>({});

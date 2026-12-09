@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { saveText } from "../download";
   import { onMount } from "svelte";
   import { calculate, getCalculatorSpec, importFile } from "../api";
   import { activeDatasetId, currentPage } from "../stores";
@@ -75,12 +76,8 @@
   function downloadCsv() {
     const csv = toCsv();
     if (!csv) return;
-    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `doe_${method}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    saveText(`doe_${method}.csv`, csv, "text/csv")
+      .catch((e) => console.error("CSV export failed", e));
   }
 
   async function createDataset() {

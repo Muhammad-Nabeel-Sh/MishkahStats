@@ -1258,8 +1258,7 @@
     exporting = true;
     error = "";
     try {
-      await downloadDatasetCsv(current.datasetId);
-      status = "Table exported as CSV.";
+      if (await downloadDatasetCsv(current.datasetId)) status = "Table exported as CSV.";
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
     } finally {

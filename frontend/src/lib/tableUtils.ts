@@ -11,6 +11,7 @@
  * (JavaScript's toFixed/toExponential), and "-0" never appears.
  */
 import { addReportSection } from "./stores";
+import { saveText } from "./download";
 
 export interface TableColumn {
   name: string;
@@ -202,18 +203,13 @@ export function addResultTablesToReport(
   return n;
 }
 
+/** Save text as a file, asking where; false if the user cancelled. */
 export function downloadText(
   filename: string,
   text: string,
   mime = "text/csv",
-): void {
-  const blob = new Blob([text], { type: mime });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(url);
+): Promise<boolean> {
+  return saveText(filename, text, mime);
 }
 
 /** Rows shown in the spreadsheet grid: the data plus spare rows to type into. */

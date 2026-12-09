@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { saveBlob } from "../download";
   /**
    * "Publication figure" export: a print-styled copy of any figure (white
    * page, serif type) laid out at the physical size the user asks for, with a
@@ -164,13 +165,8 @@
     return `${name || "figure"}_${Math.round(s.width * 100) / 100}x${Math.round(s.height * 100) / 100}${s.unit}`;
   }
 
-  function download(blob: Blob, filename: string) {
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = filename;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  function download(blob: Blob, filename: string): Promise<boolean> {
+    return saveBlob(blob, filename);
   }
 
   function dataUrlBytes(dataUrl: string): Uint8Array {
@@ -242,15 +238,15 @@
         const raw = url.startsWith("data:image/svg+xml,")
           ? decodeURIComponent(url.slice("data:image/svg+xml,".length))
           : new TextDecoder().decode(dataUrlBytes(url));
-        download(
+        await download(
           new Blob([setSvgPhysicalSize(raw, g.widthIn, g.heightIn)], { type: "image/svg+xml" }),
           `${fileBase()}.svg`,
         );
       } else if (format === "png") {
         const bytes = setPngDpi(dataUrlBytes(url), s.dpi);
-        download(new Blob([bytes as BlobPart], { type: "image/png" }), `${fileBase()}_${s.dpi}dpi.png`);
+        await download(new Blob([bytes as BlobPart], { type: "image/png" }), `${fileBase()}_${s.dpi}dpi.png`);
       } else {
-        download(new Blob([dataUrlBytes(url) as BlobPart], { type: "image/jpeg" }), `${fileBase()}_${s.dpi}dpi.jpg`);
+        await download(new Blob([dataUrlBytes(url) as BlobPart], { type: "image/jpeg" }), `${fileBase()}_${s.dpi}dpi.jpg`);
       }
     } catch (e) {
       error = `Export failed: ${e instanceof Error ? e.message : String(e)}`;

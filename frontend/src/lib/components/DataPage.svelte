@@ -318,8 +318,10 @@
     toolbarBusy = "export";
     error = "";
     try {
-      const notes = exportFormat === "csv" ? (await downloadDatasetCsv($activeDatasetId), "") :
-        await downloadDataset($activeDatasetId, exportFormat);
+      const notes = exportFormat === "csv"
+        ? ((await downloadDatasetCsv($activeDatasetId)) ? "" : null)
+        : await downloadDataset($activeDatasetId, exportFormat);
+      if (notes === null) return; // save dialog cancelled
       const label = EXPORT_FORMATS.find((f) => f.value === exportFormat)?.label ?? exportFormat;
       status = `Dataset exported as ${label}.${notes ? " " + notes : ""}`;
     } catch (e) {
