@@ -206,43 +206,82 @@ describe("textColumnIndexes", () => {
   });
 });
 
-import { pendingAfterSync, type RowEdit } from "../tableUtils";
+import { latestWins, pendingAfterSync, type StampedEdit } from "../tableUtils";
 describe("pendingAfterSync", () => {
-  // The sync sent row 2 (an existing row) and new row 4, read at its start.
-  const sent: RowEdit[] = [
-    { row: 2, values: { 0: "a" } },
-    { row: 4, values: { 0: "x", 1: 5 } },
-  ];
-  it("drops cells the sync already sent", () => {
-    const out = pendingAfterSync([{ row: 4, values: { 0: "x", 1: 5 } }], sent, 4);
-    expect(out).toEqual({ keep: [], resync: false });
+  // The engine had 3 rows when the sync started. It read the sheet at edit
+  // stamp 10 (that covers new rows) and saved existing rows at stamp 12.
+  const sync = { baseRows: 3, readStamp: 10, saveStamp: 12 };
+  it("drops a new-row cell stamped before the read, whatever its form", () => {
+    // Typed as the date serial 45797; the sheet read gave "2025-05-20".
+    const pending: StampedEdit[] = [{ row: 4, values: { 2: 45797 }, stamps: { 2: 9 } }];
+    expect(pendingAfterSync(pending, sync, 4)).toEqual({ keep: [], resync: false });
   });
-  it("keeps an edit that arrived after the snapshot", () => {
-    const pending: RowEdit[] = [
-      { row: 2, values: { 0: "b" } }, // retyped while the sync ran
-      { row: 3, values: { 1: 7 } }, // existing row, not sent
-      { row: 4, values: { 0: "x", 1: 6 } }, // one cell changed after the snapshot
+  it("keeps a new-row cell stamped after the read, even with the same value", () => {
+    const pending: StampedEdit[] = [
+      { row: 4, values: { 0: "x", 1: 5 }, stamps: { 0: 8, 1: 11 } },
     ];
-    const out = pendingAfterSync(pending, sent, 4);
-    expect(out.keep).toEqual([
-      { row: 2, values: { 0: "b" } },
-      { row: 3, values: { 1: 7 } },
-      { row: 4, values: { 1: 6 } },
-    ]);
-    expect(out.resync).toBe(false);
+    expect(pendingAfterSync(pending, sync, 4)).toEqual({
+      keep: [{ row: 4, values: { 1: 5 }, stamps: { 1: 11 } }],
+      resync: false,
+    });
   });
-  it("asks for another sync when a kept edit is past the new last row", () => {
-    const out = pendingAfterSync([{ row: 6, values: { 0: "late" } }], sent, 4);
-    expect(out).toEqual({ keep: [{ row: 6, values: { 0: "late" } }], resync: true });
+  it("keeps an existing-row cell stamped after the save", () => {
+    const pending: StampedEdit[] = [
+      { row: 2, values: { 0: "a", 1: "b" }, stamps: { 0: 12, 1: 13 } },
+    ];
+    expect(pendingAfterSync(pending, sync, 4).keep).toEqual([
+      { row: 2, values: { 1: "b" }, stamps: { 1: 13 } },
+    ]);
+  });
+  it("uses the save stamp, not the read stamp, for existing rows", () => {
+    const pending: StampedEdit[] = [{ row: 3, values: { 0: 1 }, stamps: { 0: 11 } }];
+    expect(pendingAfterSync(pending, sync, 4).keep).toEqual([]);
+  });
+  it("keeps everything when nothing was sent", () => {
+    const none = { baseRows: 3, readStamp: 0, saveStamp: 0 };
+    const pending: StampedEdit[] = [{ row: 4, values: { 0: "x" }, stamps: { 0: 5 } }];
+    expect(pendingAfterSync(pending, none, 3)).toEqual({ keep: pending, resync: true });
+  });
+  it("asks for another sync when a kept cell is past the new last row", () => {
+    const pending: StampedEdit[] = [{ row: 6, values: { 0: "late" }, stamps: { 0: 20 } }];
+    expect(pendingAfterSync(pending, sync, 4)).toEqual({ keep: pending, resync: true });
   });
   it("drops blanks past the new last row, so it does not resync forever", () => {
-    const out = pendingAfterSync([{ row: 6, values: { 0: "", 1: null } }, { row: 3, values: { 0: "" } }], [], 4);
-    expect(out).toEqual({ keep: [{ row: 3, values: { 0: "" } }], resync: false });
+    const pending: StampedEdit[] = [
+      { row: 6, values: { 0: "", 1: null }, stamps: { 0: 20, 1: 21 } },
+      { row: 3, values: { 0: "" }, stamps: { 0: 22 } },
+    ];
+    expect(pendingAfterSync(pending, sync, 4)).toEqual({
+      keep: [{ row: 3, values: { 0: "" }, stamps: { 0: 22 } }],
+      resync: false,
+    });
   });
   it("does not share value objects with its input", () => {
-    const pending = [{ row: 3, values: { 0: 1 } }];
-    const out = pendingAfterSync(pending, [], 4);
+    const pending: StampedEdit[] = [{ row: 3, values: { 0: 1 }, stamps: { 0: 20 } }];
+    const out = pendingAfterSync(pending, sync, 4);
     out.keep[0].values[0] = 2;
+    out.keep[0].stamps[0] = 99;
     expect(pending[0].values[0]).toBe(1);
+    expect(pending[0].stamps[0]).toBe(20);
+  });
+});
+
+describe("latestWins", () => {
+  it("only the last started call is current", () => {
+    const guard = latestWins();
+    const a = guard.start();
+    const b = guard.start();
+    expect(guard.isCurrent(a)).toBe(false);
+    expect(guard.isCurrent(b)).toBe(true);
+    const c = guard.start();
+    expect(guard.isCurrent(b)).toBe(false);
+    expect(guard.isCurrent(c)).toBe(true);
+  });
+  it("guards are independent", () => {
+    const g1 = latestWins();
+    const g2 = latestWins();
+    const t = g1.start();
+    g2.start();
+    expect(g1.isCurrent(t)).toBe(true);
   });
 });

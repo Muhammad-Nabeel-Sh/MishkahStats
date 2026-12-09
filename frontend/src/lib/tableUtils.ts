@@ -319,35 +319,58 @@ export function textColumnIndexes(
 type SheetCell = string | number | boolean | null;
 export type RowEdit = { row: number; values: Record<number, SheetCell> };
 
+/** A pending edit; `stamps` holds each cell's edit-order stamp. */
+export type StampedEdit = RowEdit & { stamps: Record<number, number> };
+
 /**
- * Pending cell edits left after a structure sync. `sent` is what the sync
- * wrote (snapshotted when it started); a pending cell survives unless the
- * sync sent the same value for the same cell, so edits typed while the sync
- * was in flight are kept. `resync` is true when a kept edit lies past the
- * engine's new last row (`totalRows`), which needs another structure sync;
- * blanks in such rows are dropped, since they have nothing to store.
+ * What a structure sync sent, as edit stamps. `baseRows` is the engine's row
+ * count when the sync started. Cells in rows past it were sent from the sheet
+ * read taken at `readStamp` (0 if they were not sent); cells in rows up to it
+ * were sent by the save taken at `saveStamp` (0 if none ran).
+ */
+export type SyncStamps = { baseRows: number; readStamp: number; saveStamp: number };
+
+/**
+ * Pending cell edits left after a structure sync. A cell counts as sent when
+ * its edit stamp is at or below the stamp of the read or save that covered
+ * its row, so edits typed while the sync was in flight are kept. Values are
+ * never compared: the sheet and the typed event can hold the same value in
+ * different forms (a date string versus its serial). `resync` is true when a
+ * kept cell lies past the engine's new last row (`totalRows`), which needs
+ * another structure sync; blanks in such rows are dropped, since they have
+ * nothing to store.
  */
 export function pendingAfterSync(
-  pending: RowEdit[],
-  sent: RowEdit[],
+  pending: StampedEdit[],
+  sync: SyncStamps,
   totalRows: number,
-): { keep: RowEdit[]; resync: boolean } {
-  const sentRows = new Map<number, Record<number, SheetCell>>();
-  for (const e of sent) sentRows.set(e.row, { ...(sentRows.get(e.row) ?? {}), ...e.values });
-  const keep: RowEdit[] = [];
+): { keep: StampedEdit[]; resync: boolean } {
+  const keep: StampedEdit[] = [];
   for (const e of pending) {
-    const done = sentRows.get(e.row) ?? {};
+    const cut = e.row > sync.baseRows ? sync.readStamp : sync.saveStamp;
     const values: Record<number, SheetCell> = {};
+    const stamps: Record<number, number> = {};
     let any = false;
     for (const [k, v] of Object.entries(e.values)) {
       const c = Number(k);
-      if (Object.prototype.hasOwnProperty.call(done, c) && done[c] === v) continue;
+      const stamp = e.stamps[c];
+      if (stamp !== undefined && stamp <= cut) continue;
       // A blank in a row the engine does not have stores nothing.
       if (e.row > totalRows && cellValue(v) === undefined) continue;
       values[c] = v;
+      if (stamp !== undefined) stamps[c] = stamp;
       any = true;
     }
-    if (any) keep.push({ row: e.row, values });
+    if (any) keep.push({ row: e.row, values, stamps });
   }
   return { keep, resync: keep.some((e) => e.row > totalRows) };
+}
+
+/**
+ * Latest-call-wins guard for overlapping async work: `start()` returns a
+ * token, and only the token of the most recent `start()` is current.
+ */
+export function latestWins(): { start: () => number; isCurrent: (t: number) => boolean } {
+  let seq = 0;
+  return { start: () => ++seq, isCurrent: (t) => t === seq };
 }

@@ -22,6 +22,7 @@
     variablesUpdated,
   } from "../stores";
   import {
+    latestWins,
     newRowEdits,
     pendingAfterSync,
     sheetRowCount,
@@ -29,11 +30,15 @@
     textColumnIndexes,
     typedCells,
   } from "../tableUtils";
+  import type { StampedEdit, SyncStamps } from "../tableUtils";
 
   let { datasetId }: { datasetId: string } = $props();
 
   let containerEl = $state<HTMLDivElement | undefined>(undefined);
-  let busy = $state(false);
+  // A load is running (only the latest load clears it) / a sync is writing.
+  let loadBusy = $state(false);
+  let syncBusy = $state(false);
+  const busy = $derived(loadBusy || syncBusy);
   let loadingMore = $state(false);
   let error = $state("");
   let editErrors = $state<CellEditError[]>([]);
@@ -52,10 +57,12 @@
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let univerAPI: any = null;
 
-  let pendingEdits: {
-    row: number;
-    values: Record<number, string | number | boolean | null>;
-  }[] = [];
+  // Typed cells not yet saved. Each cell carries an edit stamp from
+  // `editSeq`, so a sync can tell what it sent by edit order.
+  let pendingEdits: StampedEdit[] = [];
+  let editSeq = 0;
+  // Loads overlap (reload, undo, sync, effects); only the latest may paint.
+  const loads = latestWins();
   let saveTimer: ReturnType<typeof setTimeout> | null = null;
   let structTimer: ReturnType<typeof setTimeout> | null = null;
   let sheetRows = 0;
@@ -135,22 +142,40 @@
     }
   }
 
+  let shownDataset: string | null = null;
   $effect(() => {
     void datasetId;
     datasetLabel = "";
+    if (shownDataset !== null && shownDataset !== datasetId) {
+      // Edits typed into the previous dataset must not be written back into,
+      // or saved to, this one.
+      pendingEdits = [];
+      if (saveTimer) clearTimeout(saveTimer);
+      if (structTimer) clearTimeout(structTimer);
+      saveTimer = structTimer = null;
+    }
+    shownDataset = datasetId;
     if (univerAPI) loadDataset();
   });
 
   async function loadDataset() {
-    busy = true;
+    const token = loads.start();
+    loadBusy = true;
     error = "";
     try {
       const [win, meta] = await Promise.all([
         getWindow(datasetId, WINDOW_LIMIT, OFFSET),
-        getMeta(datasetId),
+        // The grid loads from the window alone if meta fails: no text
+        // columns, and the id as label.
+        getMeta(datasetId).catch((e) => {
+          console.error("[sheet] loading meta failed", e);
+          return null;
+        }),
       ]);
-      textCols = textColumnIndexes(win.columns, meta.variables);
-      datasetLabel = meta.label || datasetId;
+      // A later load was started meanwhile: it owns the sheet and the state.
+      if (!loads.isCurrent(token)) return;
+      textCols = meta ? textColumnIndexes(win.columns, meta.variables) : [];
+      datasetLabel = meta?.label || datasetId;
       totalRows = win.total;
       loadedRows = Math.min(win.rows.length, WINDOW_LIMIT);
 
@@ -202,11 +227,14 @@
       sheetRows = nRows + 1;
       sheetCols = nCols;
       columns = win.columns;
+      // The repaint wiped what was typed and not saved yet; put it back.
+      // A running sync does this itself when it ends (afterSync).
+      if (!syncing) restorePending(pendingEdits);
       void refreshHistory();
     } catch (e) {
-      error = String(e);
+      if (loads.isCurrent(token)) error = String(e);
     } finally {
-      busy = false;
+      if (loads.isCurrent(token)) loadBusy = false;
     }
   }
 
@@ -216,8 +244,11 @@
     if (busy || loadingMore || loadedRows >= totalRows) return;
     loadingMore = true;
     error = "";
+    const token = loads.start();
     try {
       const win = await getWindow(datasetId, WINDOW_LIMIT, loadedRows);
+      // A reload started meanwhile repaints the sheet; do not append to it.
+      if (!loads.isCurrent(token)) return;
       const nRows = win.rows.length;
       const nCols = win.columns.length;
       if (nRows === 0) return;
@@ -260,10 +291,7 @@
         const cells = typedCells(params?.payload);
         if (cells.length === 0) return;
         let structural = false;
-        const byRow = new Map<
-          number,
-          Record<number, string | number | boolean | null>
-        >();
+        const byRow = new Map<number, StampedEdit>();
         for (const { row: absRow, col: absCol, value } of cells) {
           // Dimension checks must run for header edits too: a new column's
           // header lives in row 0 and must widen the synced range.
@@ -279,18 +307,21 @@
             structural = true; // header edited → full sync (column rename)
             continue;
           }
-          let values = byRow.get(absRow);
-          if (!values) byRow.set(absRow, (values = {}));
+          let edit = byRow.get(absRow);
+          if (!edit) byRow.set(absRow, (edit = { row: absRow, values: {}, stamps: {} }));
           // A text column keeps text even if the grid parsed a number.
-          values[absCol] =
+          edit.values[absCol] =
             typeof value === "number" && textCols.includes(absCol)
               ? String(value)
               : value;
+          edit.stamps[absCol] = ++editSeq;
         }
-        for (const [absRow, values] of byRow) {
+        for (const [absRow, edit] of byRow) {
           const existing = pendingEdits.find((e) => e.row === absRow);
-          if (existing) Object.assign(existing.values, values);
-          else pendingEdits.push({ row: absRow, values });
+          if (existing) {
+            Object.assign(existing.values, edit.values);
+            Object.assign(existing.stamps, edit.stamps);
+          } else pendingEdits.push(edit);
         }
         if (structural) {
           // Edits stay pending: saveEdits writes existing rows, and
@@ -350,6 +381,12 @@
       syncQueued = true;
       return;
     }
+    // A load in flight would repaint the sheet under this sync; try again
+    // after it has painted (and put pending edits back).
+    if (loadBusy) {
+      scheduleStructure();
+      return;
+    }
     if (loadedRows < totalRows) {
       error =
         "Load the full dataset (Load more) before changing its structure — " +
@@ -361,20 +398,21 @@
     let transformed = false;
     let syncError = "";
     let newErrors: CellEditError[] = [];
-    // Everything this sync writes, snapshotted as it is sent.
-    const sent: { row: number; values: Record<number, string | number | boolean | null> }[] = [];
+    // What this sync sent, by edit stamp; 0 means nothing was sent.
+    const sent: SyncStamps = { baseRows: totalRows, readStamp: 0, saveStamp: 0 };
     try {
       const sheet = univerAPI.getActiveWorkbook().getActiveSheet();
       const maxRow = Math.max(sheetRows, 1);
       const maxCol = Math.max(sheetCols, 1);
       const values = sheet.getRange(0, 0, maxRow, maxCol).getValues();
+      // The read covers every edit typed so far, for the new rows.
+      const readStamp = editSeq;
       const rawHeader = (values[0] ?? []).map((v: unknown) =>
         String(v ?? "").trim(),
       );
       const header = rawHeader.map((h, i) => h || `col_${i + 1}`);
       const dataRows = values.slice(1);
       const fresh = newRowEdits(dataRows, totalRows);
-      for (const e of fresh) sent.push({ row: e.row, values: { ...e.values } });
       const current = columns.length
         ? columns
         : (await getMeta(datasetId)).variables.map((v) => v.name);
@@ -414,15 +452,14 @@
       }
 
       if (ops.length === 0) {
-        syncing = false;
-        await saveEdits();
+        // Still syncing until the save ends, so no second sync starts.
+        sent.saveStamp = editSeq;
+        await saveEdits(true);
         return;
       }
 
-      busy = true;
-      for (const e of pendingEdits) {
-        if (e.row <= totalRows) sent.push({ row: e.row, values: { ...e.values } });
-      }
+      syncBusy = true;
+      sent.saveStamp = editSeq;
       await saveEdits(true);
       await markDataset(datasetId);
       await transform(datasetId, ops);
@@ -431,6 +468,7 @@
       if (targetRows > totalRows && fresh.length > 0) {
         try {
           const res = await updateCells(datasetId, fresh, OFFSET);
+          sent.readStamp = readStamp;
           savedCount += res.updated;
           newErrors = res.errors ?? [];
         } catch (e) {
@@ -455,44 +493,49 @@
           highlightErrors(newErrors);
         }
         syncing = false;
-        busy = false;
-        afterSync(sent);
+        syncBusy = false;
+        afterSync(sent, !transformed && syncError !== "");
       }
     }
   }
 
   // Keep what was typed while a sync ran: put it back into the reloaded grid,
   // then save it, or run another sync for rows the engine does not have yet.
-  function afterSync(
-    sent: { row: number; values: Record<number, string | number | boolean | null> }[],
-  ) {
+  // After a failed transform the unsent new-row cells stay pending, but no
+  // sync is re-armed for them, so a failing engine is not retried in a loop;
+  // the next edit or Ctrl+S syncs again.
+  function afterSync(sent: SyncStamps, failed = false) {
     const { keep, resync } = pendingAfterSync(pendingEdits, sent, totalRows);
     pendingEdits = keep;
-    if (keep.length > 0) {
-      applying = true;
-      try {
-        const sheet = univerAPI.getActiveWorkbook().getActiveSheet();
-        for (const e of keep) {
-          for (const [k, v] of Object.entries(e.values)) {
-            const c = Number(k);
-            if (e.row >= sheet.getMaxRows()) sheet.setRowCount(e.row + 10);
-            sheet.getRange(e.row, c, 1, 1).setValue(v ?? "");
-            sheetCols = Math.max(sheetCols, c + 1);
-          }
-          sheetRows = Math.max(sheetRows, e.row + 1);
-        }
-      } catch (e) {
-        console.error("[sheet] restoring typed cells failed", e);
-      } finally {
-        applying = false;
-      }
-    }
-    if (resync || syncQueued) {
+    restorePending(keep);
+    if ((resync && !failed) || syncQueued) {
       syncQueued = false;
       scheduleStructure();
     } else if (keep.length > 0) {
       if (saveTimer) clearTimeout(saveTimer);
       saveTimer = setTimeout(saveEdits, 900);
+    }
+  }
+
+  // Write typed, unsaved cells back into the sheet after a repaint wiped them.
+  function restorePending(edits: StampedEdit[]) {
+    if (edits.length === 0) return;
+    applying = true;
+    try {
+      const sheet = univerAPI.getActiveWorkbook().getActiveSheet();
+      for (const e of edits) {
+        for (const [k, v] of Object.entries(e.values)) {
+          const c = Number(k);
+          if (e.row >= sheet.getMaxRows()) sheet.setRowCount(e.row + 10);
+          sheet.getRange(e.row, c, 1, 1).setValue(v ?? "");
+          sheetCols = Math.max(sheetCols, c + 1);
+        }
+        sheetRows = Math.max(sheetRows, e.row + 1);
+      }
+    } catch (e) {
+      console.error("[sheet] restoring typed cells failed", e);
+    } finally {
+      applying = false;
     }
   }
 
@@ -526,7 +569,9 @@
     if (syncing && duringSync !== true) return;
     // Rows past the engine's last row do not exist yet: applyStructure
     // inserts them and writes their values, so they stay pending here.
-    const edits = pendingEdits.filter((e) => e.row <= totalRows);
+    const edits = pendingEdits
+      .filter((e) => e.row <= totalRows)
+      .map(({ row, values }) => ({ row, values }));
     if (edits.length === 0) return;
     pendingEdits = pendingEdits.filter((e) => e.row > totalRows);
     try {
@@ -582,7 +627,9 @@
         rowVals[c] = norm;
         if (norm !== null && norm !== "") any = true;
       }
-      if (any) edits.push({ row: r + 1, values: rowVals });
+      // Rows past the engine's last row do not exist yet; the structure
+      // sync that follows inserts them and writes their values.
+      if (any && r + 1 <= totalRows) edits.push({ row: r + 1, values: rowVals });
     }
     if (edits.length === 0) return;
     await markDataset(datasetId);
