@@ -1,4 +1,4 @@
-import type { BuilderCatalog } from "./api";
+import type { BuilderCatalog, BuilderChartMeta } from "./api";
 
 export const REQUIRES: Record<string, string[]> = {
   "scatter plot": ["x", "y"],
@@ -245,4 +245,24 @@ export function distinctChartCount(catalog: BuilderCatalog): number {
 
 export function pickAction(current: string, chosen: string): "keep" | "switch" {
   return current === chosen ? "keep" : "switch";
+}
+
+// Charts whose Chart-specific group has hard-coded rows in the options column.
+const CHART_SPECIFIC_ROWS = new Set([
+  "histogram",
+  "marginal plot",
+  "box plot",
+  "violin plot",
+  "pie chart",
+  "hexbin plot",
+  "3d scatter plot",
+  "bubble plot",
+  "line plot",
+  "time series plot",
+  "area chart",
+  "run chart",
+]);
+
+export function hasChartSpecific(chartType: string, meta: BuilderChartMeta | null): boolean {
+  return (meta?.options?.length ?? 0) > 0 || CHART_SPECIFIC_ROWS.has(chartType.toLowerCase());
 }

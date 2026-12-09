@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { FALLBACK_CATALOG, CHART_INFO, CATEGORY_COLORS, categoryColor, chartDescription, chartNeeds,
-  needsLine, searchCharts, distinctChartCount, pickAction } from "../chartInfo";
+  needsLine, searchCharts, distinctChartCount, pickAction, hasChartSpecific } from "../chartInfo";
 import type { BuilderCatalog } from "../api";
 
 const cat: BuilderCatalog = { categories: FALLBACK_CATALOG };
@@ -67,3 +67,10 @@ it("category colours are the mandated palette", () => expect(CATEGORY_COLORS).to
   Distribution: "#4da3ff", Comparison: "#21c354", Relationship: "#a78bfa", Composition: "#f472b6",
   Multivariate: "#2dd4bf", "Time Series": "#e9c46a", "Clinical / Diagnostic": "#ff7a59", "Quality / SPC": "#94a3b8",
 }));
+
+describe("hasChartSpecific", () => {
+  it("hard-coded rows", () => { expect(hasChartSpecific("Histogram", null)).toBe(true); expect(hasChartSpecific("Run Chart", null)).toBe(true); });
+  it("no rows", () => { expect(hasChartSpecific("Scatter Plot", null)).toBe(false); expect(hasChartSpecific("Treemap", null)).toBe(false); });
+  it("engine options only", () => expect(hasChartSpecific("Kaplan-Meier Plot",
+    { required: [], optional: [], labels: {}, numeric: [], hint: "", options: [{ key: "ci", label: "CI", kind: "boolean", default: true }] } as never)).toBe(true));
+});
