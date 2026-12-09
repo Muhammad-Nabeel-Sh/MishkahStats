@@ -14,6 +14,17 @@
   import type { DatasetInfo, VariableInfo as VI } from "../types";
   import { activeDatasetId } from "../stores";
   import FigureBlock from "./FigureBlock.svelte";
+  import {
+    EXTRA_OPTIONAL,
+    FACET_CHARTS,
+    FALLBACK_CATALOG,
+    MULTI_VAR,
+    NO_COLOR_CHARTS,
+    OPTIONAL_ROLES,
+    REQUIRES,
+    ROLE_LABELS,
+    SIZE_CHARTS,
+  } from "../chartInfo";
 
   let datasets = $state<DatasetInfo[]>([]);
   let variables = $state<VI[]>([]);
@@ -225,69 +236,6 @@
     refresh();
   }
 
-  const REQUIRES: Record<string, string[]> = {
-    "scatter plot": ["x", "y"],
-    "line plot": ["x", "y"],
-    "bar chart": ["x"],
-    "stacked bar chart": ["x", "y"],
-    histogram: ["x"],
-    "box plot": ["y"],
-    "violin plot": ["y"],
-    "density plot": ["x", "y"],
-    "area chart": ["x", "y"],
-    "pie chart": ["x"],
-    heatmap: ["x", "y"],
-    "ecdf plot": ["x"],
-    "bubble plot": ["x", "y"],
-    "scatterplot matrix (splom)": [],
-    "hexbin plot": ["x", "y"],
-    "correlation heatmap": [],
-    "q-q plot": ["x"],
-    "parallel coordinates": [],
-    "contour plot": ["x", "y"],
-    "dot plot": ["x", "y"],
-    "ridgeline plot": ["y"],
-    "3d scatter plot": ["x", "y", "z"],
-    sunburst: ["x"],
-    treemap: ["x"],
-    "radar / spider chart": [],
-    "funnel chart": ["x", "y"],
-    "parallel categories": [],
-    "waterfall chart": ["x", "y"],
-    "pareto chart": ["x"],
-    "individual value plot": ["y"],
-    "interval plot": ["x", "y"],
-    "dual y-axis combo": ["x", "y", "y2"],
-    "marginal plot": ["x", "y"],
-    "time series plot": ["x", "y"],
-    "run chart": ["x", "y"],
-    correlogram: [],
-  };
-
-  const OPTIONAL_ROLES: { role: string; label: string }[] = [
-    { role: "color", label: "Color by" },
-    { role: "facet", label: "Facet by" },
-    { role: "size", label: "Size by" },
-  ];
-
-  // Extra optional role fields shown per chart (e.g. X grouping for box/violin).
-  const EXTRA_OPTIONAL: Record<string, string[]> = {
-    "box plot": ["x"],
-    "violin plot": ["x"],
-    "ridgeline plot": ["x"],
-    "individual value plot": ["x"],
-  };
-
-  const ROLE_LABELS: Record<string, string> = {
-    x: "X variable",
-    y: "Y variable",
-    y2: "Y2 variable",
-    z: "Z variable",
-    color: "Color by",
-    facet: "Facet by",
-    size: "Size by",
-  };
-
   const PALETTES = ["Plotly", "D3", "G10", "T10", "Alphabet", "Dark2", "Pastel1", "Set1", "Set2", "Bold"];
   const COLORSCALES = ["Viridis", "Plasma", "Inferno", "Magma", "RdBu", "Blues", "Greens", "YlOrRd", "Portland", "Electric"];
   const AGGREGATIONS = ["None", "Mean", "Sum", "Count", "Median", "Min", "Max"];
@@ -301,16 +249,6 @@
     { value: "proportion", label: "proportion (0.25 → 25%)" },
     { value: "scientific", label: "scientific" },
   ];
-  // Which optional roles each chart actually draws.
-  const FACET_CHARTS = new Set([
-    "scatter plot", "line plot", "bar chart", "stacked bar chart", "box plot", "violin plot",
-    "density plot", "area chart", "ecdf plot", "bubble plot", "contour plot",
-  ]);
-  const SIZE_CHARTS = new Set(["scatter plot", "bubble plot", "3d scatter plot", "sunburst", "treemap"]);
-  const NO_COLOR_CHARTS = new Set([
-    "heatmap", "correlation heatmap", "correlogram", "q-q plot", "hexbin plot", "pie chart",
-    "waterfall chart", "pareto chart", "dot plot",
-  ]);
   // Labels are positioned differently on bars and on points.
   const BAR_LABEL_CHARTS = new Set(["bar chart", "stacked bar chart", "pareto chart", "waterfall chart", "funnel chart", "dual y-axis combo"]);
   const LEGEND_POS = ["top", "bottom", "left", "right", "none"];
@@ -352,27 +290,6 @@
     return COLORSCALE_CHARTS.has(chartType.toLowerCase());
   }
 
-  // Charts built from a *set* of variables rather than x/y roles. Each names
-  // the engine option that carries the set and the kind of variable it takes.
-  type DimKey = "splom_dims" | "radar_vars" | "pc_dims";
-  const MULTI_VAR: Record<string, { key: DimKey; numeric: boolean; hint: string; preselect: number }> = {
-    "scatterplot matrix (splom)": {
-      key: "splom_dims", numeric: true, preselect: 6,
-      hint: "Ticked variables are compared pairwise in the matrix.",
-    },
-    "radar / spider chart": {
-      key: "radar_vars", numeric: true, preselect: 6,
-      hint: "Each ticked variable is one spoke (its mean). Use Color by for one shape per group.",
-    },
-    "parallel coordinates": {
-      key: "pc_dims", numeric: true, preselect: 8,
-      hint: "Each ticked variable is one vertical axis.",
-    },
-    "parallel categories": {
-      key: "pc_dims", numeric: false, preselect: 4,
-      hint: "Each ticked categorical variable is one column of the flow.",
-    },
-  };
   function multiVar() {
     return MULTI_VAR[chartType.toLowerCase()] ?? null;
   }
@@ -411,15 +328,6 @@
 
   // Dot Plot and Interval Plot always summarise the raw rows themselves.
   const CAN_AGGREGATE = new Set(["Bar Chart", "Line Plot"]);
-  const FALLBACK_CATALOG: { category: string; charts: string[] }[] = [
-    { category: "Distribution", charts: ["Histogram", "Box Plot", "Violin Plot", "Density Plot", "ECDF Plot", "Q-Q Plot", "Ridgeline Plot", "Individual Value Plot"] },
-    { category: "Comparison", charts: ["Bar Chart", "Stacked Bar Chart", "Dot Plot", "Funnel Chart", "Radar / Spider Chart", "Pareto Chart", "Interval Plot"] },
-    { category: "Relationship", charts: ["Scatter Plot", "Line Plot", "Bubble Plot", "Scatterplot Matrix (SPLOM)", "Contour Plot", "3D Scatter Plot", "Hexbin Plot", "Marginal Plot", "Dual Y-axis Combo"] },
-    { category: "Composition", charts: ["Pie Chart", "Area Chart", "Sunburst", "Treemap", "Waterfall Chart"] },
-    { category: "Multivariate", charts: ["Heatmap", "Correlation Heatmap", "Parallel Coordinates", "Parallel Categories", "Correlogram"] },
-    { category: "Time Series", charts: ["Time Series Plot", "Run Chart"] },
-    { category: "Quality / SPC", charts: ["Pareto Chart"] },
-  ];
   const NUMERIC_TYPES = new Set([
     "int", "float", "double", "tinyint", "smallint", "bigint",
     "ubigint", "utinyint", "usmallint", "hugeint", "uhugeint",
