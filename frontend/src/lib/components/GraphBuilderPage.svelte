@@ -14,7 +14,12 @@
   import type { DatasetInfo, VariableInfo as VI } from "../types";
   import { activeDatasetId } from "../stores";
   import FigureBlock from "./FigureBlock.svelte";
+  import ChartPickerModal from "./ChartPickerModal.svelte";
+  import { chartIllustration } from "../chartIllustrations";
   import {
+    categoryColor,
+    distinctChartCount,
+    pickAction,
     EXTRA_OPTIONAL,
     FACET_CHARTS,
     FALLBACK_CATALOG,
@@ -32,6 +37,7 @@
   let datasetId = $state<string>("");
   let category = $state<string>("");
   let chartType = $state<string>("");
+  let pickerOpen = $state(false);
   let prop = $state<null | BuilderRenderResult>(null);
   let error = $state<string>("");
   let busy = $state<boolean>(false);
@@ -662,13 +668,6 @@
     }
   }
 
-  function pickCategory(cat: string) {
-    category = cat;
-    chartType = "";
-    prop = null;
-    for (const k of Object.keys(mapping)) delete mapping[k];
-  }
-
   function pickChart(type: string) {
     chartType = type;
     prop = null;
@@ -686,11 +685,6 @@
     delete opts.fmt_series_colors;
     clearLimits();
     if (canRender()) refresh();
-  }
-
-  function chartsInCategory(): string[] {
-    const cat = catalog?.categories.find((c) => c.category === category);
-    return cat?.charts ?? [];
   }
 
   function figureBlock(): FigureBlockType {
@@ -774,33 +768,25 @@ go.Figure(fig_dict).show()`;
     </div>
 
     <div class="field">
-      <label>Chart category</label>
-      <select bind:value={category} onchange={() => pickCategory(category)}>
-        <option value="">— all —</option>
-        {#each catalog?.categories ?? [] as c (c.category)}
-          <option value={c.category}>{c.category}</option>
-        {/each}
-      </select>
-    </div>
-
-    <div class="field">
-      <label>Chart type</label>
-      <select bind:value={chartType} onchange={() => pickChart(chartType)}>
-        <option value="">— choose chart —</option>
-        {#if category}
-          {#each chartsInCategory() as t (t)}
-            <option value={t}>{t}</option>
-          {/each}
-        {:else}
-          {#each catalog?.categories ?? [] as c (c.category)}
-            <optgroup label={c.category}>
-              {#each c.charts as t (c.category + t)}
-                <option value={t}>{t}</option>
-              {/each}
-            </optgroup>
-          {/each}
-        {/if}
-      </select>
+      <label for="chart-btn">Chart</label>
+      {#if chartType}
+        <button id="chart-btn" type="button" class="chartbtn" onclick={() => (pickerOpen = true)}>
+          <span class="thumb">{@html chartIllustration(chartType, categoryColor(category))}</span>
+          <span class="chart-id">
+            <span class="nm">{chartType}</span>
+            <span class="ct">{category}</span>
+          </span>
+          <span class="chg">Change</span>
+        </button>
+      {:else}
+        <button id="chart-btn" type="button" class="chartbtn empty-pick" onclick={() => (pickerOpen = true)}>
+          <span class="thumb plus">+</span>
+          <span class="chart-id">
+            <span class="nm">Choose a chart…</span>
+            <span class="ct">{catalog ? `${distinctChartCount(catalog)} charts in ${catalog.categories.length} groups` : ""}</span>
+          </span>
+        </button>
+      {/if}
     </div>
 
     {#if chartType}
@@ -941,7 +927,7 @@ go.Figure(fig_dict).show()`;
   <div class="main">
     {#if !chartType}
       <div class="hint">
-        <p>Select a dataset and a chart type to begin building a graph on your data.</p>
+        <p>Select a dataset and choose a chart to begin building a graph on your data.</p>
       </div>
     {:else}
       <div class="toolbar">
@@ -1485,6 +1471,20 @@ go.Figure(fig_dict).show()`;
   </div>
 </div>
 
+{#if pickerOpen && catalog}
+  <ChartPickerModal
+    {catalog}
+    current={chartType}
+    currentCategory={category}
+    onpick={(chart, cat) => {
+      category = cat;
+      if (pickAction(chartType, chart) === "switch") pickChart(chart);
+      pickerOpen = false;
+    }}
+    onclose={() => (pickerOpen = false)}
+  />
+{/if}
+
 <style>
   .builder {
     display: flex;
@@ -1513,6 +1513,40 @@ go.Figure(fig_dict).show()`;
   .field {
     margin-bottom: 12px;
   }
+  .chartbtn {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px;
+    border-radius: 10px;
+    border: 1px solid var(--border-soft);
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--text);
+    cursor: pointer;
+    text-align: left;
+    font-family: inherit;
+  }
+  .chartbtn:hover {
+    border-color: var(--accent);
+    background: rgba(64, 151, 255, 0.08);
+  }
+  .chartbtn.empty-pick { border-style: dashed; }
+  .chartbtn .thumb {
+    width: 64px;
+    height: 40px;
+    border-radius: 6px;
+    background: rgba(0, 0, 0, 0.25);
+    flex: none;
+    display: grid;
+    place-items: center;
+  }
+  .chartbtn .thumb :global(svg) { width: 60px; height: 36px; }
+  .chartbtn .thumb.plus { color: var(--muted); font-size: 20px; }
+  .chartbtn .chart-id { display: flex; flex-direction: column; min-width: 0; }
+  .chartbtn .nm { font-weight: 600; font-size: 13px; }
+  .chartbtn .ct { font-size: 11px; color: var(--muted); }
+  .chartbtn .chg { margin-left: auto; font-size: 11px; color: var(--accent); }
   .field label {
     display: block;
     font-size: 11px;
