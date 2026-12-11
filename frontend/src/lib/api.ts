@@ -1904,6 +1904,26 @@ export function orderOutputEntries(ids: string[]): Promise<{ ordered: number }> 
   return postJSON("/api/output/order", { ids });
 }
 
+/** Start a fresh Output log: the engine sets the current one aside. */
+export function archiveOutput(): Promise<{ archived: number; autosavePaused: string | null }> {
+  return postJSON("/api/output/archive", {});
+}
+
+/** How many results from earlier sessions are set aside. */
+export function getOutputArchiveCount(): Promise<{ count: number }> {
+  return getJSON("/api/output/archive");
+}
+
+/** Bring the earlier results back; returns the whole log. */
+export function restoreOutputArchive(): Promise<{ entries: RunEntry[] }> {
+  return postJSON("/api/output/archive/restore", {});
+}
+
+export async function deleteOutputArchive(): Promise<void> {
+  const res = await engineFetch(`${engineBase()}/api/output/archive`, { method: "DELETE" });
+  if (!res.ok) throw new Error(`Could not delete the earlier output (${res.status}): ${await errDetail(res)}`);
+}
+
 export interface ProjectImportResult {
   datasets: Record<string, string>;
   missing_builtin: string[];

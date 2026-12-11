@@ -80,7 +80,7 @@ _NUMERIC_DUCK_TYPES = {
 # Internal bookkeeping tables that must never appear as user datasets.
 _META_TABLES = {
     "dataset_vars", "dataset_ops", "dataset_versions", "dataset_state", "run_history",
-    "pipelines", "schedules", "output_log", "project_meta", "audit_log", "typed_tables", "reports",
+    "pipelines", "schedules", "output_log", "output_archive", "project_meta", "audit_log", "typed_tables", "reports",
 }
 
 # Functions DuckDB catalogs as 'aggregate' but that only make sense over a
@@ -373,6 +373,23 @@ class DatasetManager:
                 test_id VARCHAR,
                 params_json VARCHAR,
                 result_json VARCHAR
+            )
+            """
+        )
+        # Output from earlier sessions. Each launch starts with an empty Output
+        # page: the previous log moves here, and the user can bring it back.
+        self.conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS output_archive (
+                id VARCHAR PRIMARY KEY,
+                position BIGINT,
+                ts BIGINT,
+                title VARCHAR,
+                dataset_id VARCHAR,
+                test_id VARCHAR,
+                params_json VARCHAR,
+                result_json VARCHAR,
+                archived_ts BIGINT
             )
             """
         )
@@ -2508,6 +2525,58 @@ class DatasetManager:
         n = self.conn.execute("SELECT COUNT(*) FROM output_log").fetchone()[0]
         self.conn.execute("DELETE FROM output_log")
         return int(n)
+
+    _OUTPUT_COLS = "id, position, ts, title, dataset_id, test_id, params_json, result_json"
+
+    def archive_output(self) -> dict:
+        """Start a fresh Output log: move the current one to the archive.
+
+        A project autosave path is switched off too, so the first new result
+        cannot overwrite the autosaved project with a near-empty log; it comes
+        back when the earlier output is restored.
+        """
+        with self._conn_lock:
+            n = int(self.conn.execute("SELECT COUNT(*) FROM output_log").fetchone()[0])
+            if n:
+                stamp = int(time.time() * 1000)
+                self.conn.execute(
+                    f"INSERT OR REPLACE INTO output_archive ({self._OUTPUT_COLS}, archived_ts) "
+                    f"SELECT {self._OUTPUT_COLS}, ? FROM output_log", [stamp])
+                self.conn.execute("DELETE FROM output_log")
+            path = self.get_project_meta("autosave_path")
+            if path:
+                self.set_project_meta("archived_autosave_path", path)
+                self.set_project_meta("autosave_path", "")
+        return {"archived": n, "autosavePaused": path or None}
+
+    def output_archive_count(self) -> int:
+        return int(self.conn.execute("SELECT COUNT(*) FROM output_archive").fetchone()[0])
+
+    def restore_output_archive(self) -> list[dict]:
+        """Put the archived output back, before this session's results; returns the log."""
+        with self._conn_lock:
+            rows = self.conn.execute(
+                f"SELECT {self._OUTPUT_COLS} FROM output_archive "
+                "WHERE id NOT IN (SELECT id FROM output_log) "
+                "ORDER BY archived_ts, position, ts").fetchall()
+            self.conn.execute("UPDATE output_log SET position = position + ?", [len(rows)])
+            for i, row in enumerate(rows):
+                self.conn.execute(
+                    f"INSERT INTO output_log ({self._OUTPUT_COLS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                    [row[0], i, *row[2:]])
+            self.conn.execute("DELETE FROM output_archive")
+            paused = self.get_project_meta("archived_autosave_path")
+            if paused and not self.get_project_meta("autosave_path"):
+                self.set_project_meta("autosave_path", paused)
+            self.set_project_meta("archived_autosave_path", "")
+        return self.list_output()
+
+    def clear_output_archive(self) -> int:
+        with self._conn_lock:
+            n = self.output_archive_count()
+            self.conn.execute("DELETE FROM output_archive")
+            self.set_project_meta("archived_autosave_path", "")
+        return n
 
     def delete_pipeline(self, pipeline_id: str) -> bool:
         self.conn.execute("DELETE FROM pipelines WHERE id = ?", [pipeline_id])

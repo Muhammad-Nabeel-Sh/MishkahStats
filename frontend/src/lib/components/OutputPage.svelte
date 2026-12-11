@@ -5,7 +5,13 @@
   import { analysisCode, analyze, exportProject, getAutosave, getProjectNotes, importProject, setAutosave,
     setProjectNotes, verifyProject, type VerifyReport } from "../api";
   import { onMount } from "svelte";
-  import { adoptOutput, outputSyncError } from "../outputSync";
+  import {
+    adoptOutput,
+    discardEarlierOutput,
+    earlierOutput,
+    outputSyncError,
+    restoreEarlierOutput,
+  } from "../outputSync";
   import { adoptReports } from "../report/store";
   import { plotlyPngCache } from "../plotlyCache";
   import type { Block, RunEntry } from "../types";
@@ -60,6 +66,41 @@
         projectMessage = { kind: "error", text: `Notes not saved: ${e}` };
       }
     }, 800);
+  }
+
+  // Results from earlier sessions, set aside at start-up.
+  let earlierBusy = $state(false);
+  let earlierConfirmDelete = $state(false);
+
+  async function importEarlier() {
+    earlierBusy = true;
+    try {
+      const n = await restoreEarlierOutput();
+      autosaveActive = await getAutosave();
+      autosavePath = autosaveActive ?? "";
+      projectMessage = { kind: "ok", text: `Imported ${n} earlier result${n === 1 ? "" : "s"}.` };
+    } catch (e) {
+      projectMessage = { kind: "error", text: e instanceof Error ? e.message : String(e) };
+    } finally {
+      earlierBusy = false;
+    }
+  }
+
+  async function deleteEarlier() {
+    if (!earlierConfirmDelete) {
+      earlierConfirmDelete = true;
+      return;
+    }
+    earlierBusy = true;
+    try {
+      await discardEarlierOutput();
+      projectMessage = { kind: "ok", text: "Earlier results deleted." };
+    } catch (e) {
+      projectMessage = { kind: "error", text: e instanceof Error ? e.message : String(e) };
+    } finally {
+      earlierBusy = false;
+      earlierConfirmDelete = false;
+    }
   }
 
   async function applyAutosave(off = false) {
@@ -331,6 +372,27 @@
 
 <h2>Output</h2>
 
+{#if $earlierOutput.count > 0}
+  <div class="earlier" role="status">
+    <span>
+      {$earlierOutput.count} result{$earlierOutput.count === 1 ? "" : "s"} from earlier sessions
+      {$earlierOutput.count === 1 ? "is" : "are"} saved.
+      {#if $earlierOutput.autosavePaused}
+        Autosave to {$earlierOutput.autosavePaused} is paused until you import them.
+      {/if}
+    </span>
+    <button class="secondary small" onclick={importEarlier} disabled={earlierBusy}>Import them</button>
+    <button
+      class="ghost small {earlierConfirmDelete ? 'danger' : ''}"
+      onclick={deleteEarlier}
+      onblur={() => (earlierConfirmDelete = false)}
+      disabled={earlierBusy}
+    >
+      {earlierConfirmDelete ? "Delete for good?" : "Delete them"}
+    </button>
+  </div>
+{/if}
+
 <details class="project-extras">
   <summary>Project notes, autosave and reproducibility</summary>
   <label class="block">
@@ -393,7 +455,7 @@
     {:else if projectMessage}
       <span class={projectMessage.kind === "error" ? "sync-error" : ""}>{projectMessage.text}</span>
     {:else}
-      Results are saved automatically and kept between sessions.
+      Results are saved automatically. Each launch starts with an empty page.
     {/if}
   </span>
   <span class="project-bar-end"><NumberStyleSelect /></span>
@@ -643,6 +705,21 @@
 
   .sync-error {
     color: var(--amber);
+  }
+
+  .earlier {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    padding: 10px 14px;
+    margin: 0 0 14px;
+    border: 1px solid var(--border-soft);
+    border-radius: 8px;
+  }
+
+  .earlier span {
+    flex: 1 1 260px;
   }
 
   .sr-only {

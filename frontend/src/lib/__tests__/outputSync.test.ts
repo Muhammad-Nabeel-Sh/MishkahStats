@@ -2,11 +2,15 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { get } from "svelte/store";
 import type { RunEntry } from "../types";
 
-// The Output log is mirrored to the engine: saved entries load on start, then
-// adds / edits / removals / reorders are sent as individual calls.
+// The Output log is mirrored to the engine. Each launch starts empty: the
+// engine sets the previous log aside, and the user can import it back. Adds /
+// edits / removals / reorders are sent as individual calls.
 
 const api = vi.hoisted(() => ({
-  getOutputEntries: vi.fn(),
+  archiveOutput: vi.fn(async () => ({ archived: 0, autosavePaused: null as string | null })),
+  getOutputArchiveCount: vi.fn(async () => ({ count: 0 })),
+  restoreOutputArchive: vi.fn(async () => ({ entries: [] as RunEntry[] })),
+  deleteOutputArchive: vi.fn(async () => {}),
   putOutputEntry: vi.fn(async (_entry: RunEntry, _position?: number) => {}),
   deleteOutputEntry: vi.fn(async (_id: string) => {}),
   orderOutputEntries: vi.fn(async (_ids: string[]) => ({ ordered: 0 })),
@@ -31,45 +35,75 @@ beforeEach(() => {
 });
 
 describe("output sync", () => {
-  it("loads the saved log, keeps unsaved results, and mirrors changes", async () => {
+  it("starts empty, keeps results made before the engine answered, and mirrors changes", async () => {
     const { runs } = await import("../stores");
-    const { startOutputSync } = await import("../outputSync");
-    api.getOutputEntries.mockResolvedValue({ entries: [entry("a"), entry("b")] });
-    runs.set([entry("early")]); // produced before the saved log arrived
+    const { startOutputSync, earlierOutput } = await import("../outputSync");
+    api.archiveOutput.mockResolvedValueOnce({ archived: 2, autosavePaused: "C:\\p.mishkah" });
+    api.getOutputArchiveCount.mockResolvedValueOnce({ count: 5 });
+    runs.set([entry("early")]);
 
     await startOutputSync();
-    expect(get(runs).map((e) => e.id)).toEqual(["a", "b", "early"]);
+    expect(api.archiveOutput).toHaveBeenCalledTimes(1);
+    expect(get(earlierOutput)).toEqual({ count: 5, autosavePaused: "C:\\p.mishkah" });
+    expect(get(runs).map((e) => e.id)).toEqual(["early"]);
     await settle();
-    expect(api.putOutputEntry).toHaveBeenCalledTimes(1); // only the unsaved one
     expect(api.putOutputEntry.mock.calls[0][0].id).toBe("early");
 
     runs.update((r) => [...r, entry("c")]);
     await settle();
     expect(api.putOutputEntry.mock.calls.at(-1)?.[0].id).toBe("c");
 
-    runs.update((r) => r.filter((e) => e.id !== "a"));
-    await settle();
-    expect(api.deleteOutputEntry).toHaveBeenCalledWith("a");
-
     runs.update((r) => [...r].reverse());
     await settle();
-    expect(api.orderOutputEntries).toHaveBeenLastCalledWith(["c", "early", "b"]);
+    expect(api.orderOutputEntries).toHaveBeenLastCalledWith(["c", "early"]);
     expect(api.putOutputEntry).toHaveBeenCalledTimes(2); // reordering re-sends nothing
+
+    runs.update((r) => r.filter((e) => e.id !== "early"));
+    await settle();
+    expect(api.deleteOutputEntry).toHaveBeenCalledWith("early");
   });
 
   it("does not start until the engine answers", async () => {
     const { startOutputSync } = await import("../outputSync");
-    api.getOutputEntries.mockRejectedValueOnce(new Error("offline"));
+    api.archiveOutput.mockRejectedValueOnce(new Error("offline"));
     await startOutputSync();
-    api.getOutputEntries.mockResolvedValue({ entries: [] });
     await startOutputSync(); // retried when the engine comes online
-    expect(api.getOutputEntries).toHaveBeenCalledTimes(2);
+    expect(api.archiveOutput).toHaveBeenCalledTimes(2);
+  });
+
+  it("imports earlier output after saving pending changes, without re-sending it", async () => {
+    const { runs } = await import("../stores");
+    const { startOutputSync, restoreEarlierOutput, earlierOutput } = await import("../outputSync");
+    api.getOutputArchiveCount.mockResolvedValueOnce({ count: 2 });
+    await startOutputSync();
+    runs.set([entry("new")]); // not yet written: the restore must write it first
+    const order: string[] = [];
+    api.putOutputEntry.mockImplementationOnce(async () => void order.push("put"));
+    api.restoreOutputArchive.mockImplementationOnce(async () => {
+      order.push("restore");
+      return { entries: [entry("old1"), entry("old2"), entry("new")] };
+    });
+
+    expect(await restoreEarlierOutput()).toBe(2);
+    expect(order).toEqual(["put", "restore"]);
+    expect(get(runs).map((e) => e.id)).toEqual(["old1", "old2", "new"]);
+    expect(get(earlierOutput).count).toBe(0);
+    await settle();
+    expect(api.putOutputEntry).toHaveBeenCalledTimes(1);
+  });
+
+  it("deletes earlier output on request", async () => {
+    const { startOutputSync, discardEarlierOutput, earlierOutput } = await import("../outputSync");
+    api.getOutputArchiveCount.mockResolvedValueOnce({ count: 3 });
+    await startOutputSync();
+    await discardEarlierOutput();
+    expect(api.deleteOutputArchive).toHaveBeenCalledTimes(1);
+    expect(get(earlierOutput).count).toBe(0);
   });
 
   it("adopts an opened project's log without re-sending it", async () => {
     const { runs } = await import("../stores");
     const { startOutputSync, adoptOutput } = await import("../outputSync");
-    api.getOutputEntries.mockResolvedValue({ entries: [] });
     await startOutputSync();
     await settle();
     adoptOutput([entry("p1"), entry("p2")]);

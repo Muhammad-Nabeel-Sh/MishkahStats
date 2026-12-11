@@ -127,3 +127,34 @@ def test_data_folder_from_before_the_rename_is_kept(tmp_path, monkeypatch):
     assert datasets.default_data_dir() == tmp_path / ".statistics-desktop"
     (tmp_path / ".mishkah-stats").mkdir()
     assert datasets.default_data_dir() == tmp_path / ".mishkah-stats"
+
+
+def test_archive_starts_fresh_and_restore_brings_output_back(tmp_path):
+    with _client(tmp_path) as c:
+        for i in range(2):
+            c.put(f"/api/output/e{i}", json={"entry": _entry(i, "mtcars")})
+        c.put("/api/project/autosave", json={"path": str(tmp_path / "auto.mishkah")})
+    with _client(tmp_path) as c:  # next launch
+        res = c.post("/api/output/archive").json()
+        assert res["archived"] == 2
+        assert res["autosavePaused"] == str(tmp_path / "auto.mishkah")
+        assert c.get("/api/output").json()["entries"] == []
+        assert c.get("/api/project/autosave").json()["path"] is None
+        assert c.get("/api/output/archive").json() == {"count": 2}
+        c.put("/api/output/n0", json={"entry": _entry(9, "mtcars", title="New")})
+        entries = c.post("/api/output/archive/restore").json()["entries"]
+        assert [e["id"] for e in entries] == ["e0", "e1", "n0"]  # earlier output first
+        assert c.get("/api/output/archive").json() == {"count": 0}
+        assert c.get("/api/project/autosave").json()["path"] == str(tmp_path / "auto.mishkah")
+
+
+def test_archive_keeps_earlier_sessions_and_can_be_deleted(tmp_path):
+    with _client(tmp_path) as c:
+        c.put("/api/output/e0", json={"entry": _entry(0, "mtcars")})
+        assert c.post("/api/output/archive").json() == {"archived": 1, "autosavePaused": None}
+        c.put("/api/output/e1", json={"entry": _entry(1, "mtcars")})
+        assert c.post("/api/output/archive").json()["archived"] == 1
+        assert c.post("/api/output/archive").json()["archived"] == 0  # an empty launch adds nothing
+        assert c.get("/api/output/archive").json() == {"count": 2}
+        assert c.delete("/api/output/archive").json() == {"deleted": 2}
+        assert c.post("/api/output/archive/restore").json()["entries"] == []
