@@ -277,7 +277,7 @@ def verify_project(manager, analyze, rel_tol: float = 1e-9) -> dict:
     for e in manager.list_output():
         test_id, did, params = e.get("testId"), e.get("datasetId"), e.get("params") or {}
         title = e.get("title") or test_id
-        if not test_id or not did or str(test_id).startswith("prep_"):
+        if not test_id or not did or str(test_id).startswith("prep_") or test_id == "graph":
             rows.append({"id": e.get("id"), "title": title, "status": "skipped", "detail": "not an analysis"})
             continue
         if any(str(k).startswith("save_") and v for k, v in params.items()):

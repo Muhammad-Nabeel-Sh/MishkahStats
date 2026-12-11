@@ -496,7 +496,9 @@
             </span>
             <span class="spacer"></span>
             <AddToReportButton build={() => runTableBlocks(entry)} />
-            <button class="ghost small" onclick={() => rerun(entry)}>Re-run</button>
+            {#if entry.testId !== "graph"}
+              <button class="ghost small" onclick={() => rerun(entry)}>Re-run</button>
+            {/if}
             <button
               class="ghost small"
               onclick={() => (collapsed[entry.id] = !collapsed[entry.id])}

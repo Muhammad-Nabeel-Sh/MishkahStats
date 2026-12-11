@@ -12,7 +12,8 @@
     type BuilderSeries,
   } from "../api";
   import type { DatasetInfo, VariableInfo as VI } from "../types";
-  import { activeDatasetId } from "../stores";
+  import { activeDatasetId, runs } from "../stores";
+  import { graphRunEntry } from "../graphOutput";
   import { loadGraphBuilder, saveGraphBuilder, type GraphBuilderOpts } from "../graphBuilderState";
   import FigureBlock from "./FigureBlock.svelte";
   import ChartPickerModal from "./ChartPickerModal.svelte";
@@ -605,6 +606,23 @@
     delete opts.fmt_series_colors;
     clearLimits();
     if (canRender()) refresh();
+  }
+
+  let addedToOutput = $state(false);
+  let addedTimer: ReturnType<typeof setTimeout> | null = null;
+
+  function addToOutput() {
+    if (!prop) return;
+    const entry = graphRunEntry(figureBlock(), {
+      datasetId,
+      chartType,
+      title: opts.title,
+      params: { chartType, mapping: sentMapping(), opts: { ...opts }, extraOpts: { ...extraOpts } },
+    });
+    runs.update((list) => [entry, ...list]);
+    addedToOutput = true;
+    if (addedTimer) clearTimeout(addedTimer);
+    addedTimer = setTimeout(() => (addedToOutput = false), 2000);
   }
 
   function figureBlock(): FigureBlockType {
@@ -1433,6 +1451,11 @@ go.Figure(fig_dict).show()`;
             {/if}
             <FigureBlock block={figureBlock()} bare plain={opts.theme === "light"} pythonCode={makePythonCode()}
               linkDataset={prop.sampled ? undefined : datasetId} />
+            <div class="row">
+              <button type="button" class="ghost small" onclick={addToOutput} disabled={!prop}>
+                {addedToOutput ? "Added to Output ✓" : "Add to output"}
+              </button>
+            </div>
             <p class="muted small">Box- or lasso-select points to select those rows in every linked graph and on the
               Data page.</p>
           {:else if busy}
