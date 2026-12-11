@@ -1910,6 +1910,8 @@ export interface ProjectImportResult {
   entries: RunEntry[];
   manifest: { created?: string; app_version?: string; git_sha?: string | null };
   notes?: string;
+  /** The project's report builder documents (replacing the current ones). */
+  reports?: unknown[];
 }
 
 export interface VerifyReport {
@@ -1965,4 +1967,19 @@ export async function importProject(file: File): Promise<ProjectImportResult> {
   const res = await engineFetch(`${engineBase()}/api/project/import`, { method: "POST", body: form });
   if (!res.ok) throw new Error(await errDetail(res));
   return res.json();
+}
+
+// ── report builder documents (engine/routers/report.py) ─────────────────────
+
+export async function getReports(): Promise<unknown[]> {
+  return (await getJSON<{ reports: unknown[] }>("/api/reports")).reports;
+}
+
+export async function putReport(doc: { id: string }): Promise<void> {
+  const res = await engineFetch(`${engineBase()}/api/reports/${encodeURIComponent(doc.id)}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ doc }),
+  });
+  if (!res.ok) throw new Error(await errDetail(res));
 }

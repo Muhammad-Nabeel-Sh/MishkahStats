@@ -34,7 +34,7 @@
     datasetId: string;
     onPrepApplied?: () => void;
     /** "output" appends the run to the Output log; "report" sends table blocks
-     *  to the Publication Tables workspace instead. */
+     *  to the report instead. */
     captureTarget?: "output" | "report";
   } = $props();
 
@@ -402,7 +402,9 @@
       const finderDecision =
         decision && decision.test_id === test.id ? decision : undefined;
       if (captureTarget === "report") {
-        const n = addResultTablesToReport(result, `analyze:${test.id}`);
+        const n = addResultTablesToReport(result, {
+          kind: "analysis", label: test.name, testId: test.id, datasetId, params: clean,
+        });
         if (n === 0) {
           error = "This analysis produced no tables to add to the report.";
         } else {
@@ -471,7 +473,7 @@
       if (engineError) throw new Error(engineError);
       const result = { ...engineResult, title: `${test.name} — summary input` };
       if (captureTarget === "report") {
-        const n = addResultTablesToReport(result, `summary:${test.id}`);
+        const n = addResultTablesToReport(result, { kind: "analysis", label: `${test.name} (summary input)`, testId: test.id });
         if (n === 0) {
           error = "This analysis produced no tables to add to the report.";
         } else {

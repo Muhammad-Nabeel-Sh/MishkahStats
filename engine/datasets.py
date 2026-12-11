@@ -80,7 +80,7 @@ _NUMERIC_DUCK_TYPES = {
 # Internal bookkeeping tables that must never appear as user datasets.
 _META_TABLES = {
     "dataset_vars", "dataset_ops", "dataset_versions", "dataset_state", "run_history",
-    "pipelines", "schedules", "output_log", "project_meta", "audit_log", "typed_tables",
+    "pipelines", "schedules", "output_log", "project_meta", "audit_log", "typed_tables", "reports",
 }
 
 # Functions DuckDB catalogs as 'aggregate' but that only make sense over a
@@ -387,6 +387,19 @@ class DatasetManager:
                 name VARCHAR,
                 table_json VARCHAR,
                 dataset_id VARCHAR,
+                position BIGINT,
+                updated_ts TIMESTAMP DEFAULT current_timestamp
+            )
+            """
+        )
+        # Report builder documents (frontend/src/lib/report): the whole block
+        # list as JSON, figures inline as base64 PNG. Saved in .mishkah too.
+        self.conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS reports (
+                id VARCHAR PRIMARY KEY,
+                title VARCHAR,
+                doc_json VARCHAR,
                 position BIGINT,
                 updated_ts TIMESTAMP DEFAULT current_timestamp
             )
@@ -2685,6 +2698,60 @@ class DatasetManager:
     def clear_typed_tables(self) -> None:
         with self._conn_lock:
             self.conn.execute("DELETE FROM typed_tables")
+
+    # ------------------------------------------------------------------
+    # report builder documents (part of the project file)
+    # ------------------------------------------------------------------
+
+    def list_reports(self) -> list[dict]:
+        with self._conn_lock:
+            rows = self.conn.execute(
+                "SELECT id, doc_json FROM reports ORDER BY position NULLS LAST, updated_ts"
+            ).fetchall()
+        out = []
+        for _id, doc_json in rows:
+            try:
+                doc = json.loads(doc_json) if doc_json else {}
+            except json.JSONDecodeError:
+                continue
+            if isinstance(doc, dict):
+                doc["id"] = _id
+                out.append(doc)
+        return out
+
+    def upsert_report(self, doc: dict) -> dict:
+        """Create or replace a report document (validated only for shape)."""
+        if not isinstance(doc, dict):
+            raise ValueError("report must be a JSON object")
+        report_id = str(doc.get("id") or "").strip()
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", report_id):
+            raise ValueError("report id may contain letters, digits, _ and - only")
+        if not isinstance(doc.get("blocks", []), list):
+            raise ValueError("report blocks must be a list")
+        title = str(doc.get("title") or "Report")[:300]
+        doc_json = json.dumps(doc, default=str)
+        with self._conn_lock:
+            exists = self.conn.execute("SELECT 1 FROM reports WHERE id = ?", [report_id]).fetchone()
+            if exists:
+                self.conn.execute(
+                    "UPDATE reports SET title = ?, doc_json = ?, updated_ts = current_timestamp WHERE id = ?",
+                    [title, doc_json, report_id],
+                )
+            else:
+                pos = self.conn.execute("SELECT COALESCE(MAX(position), 0) + 1 FROM reports").fetchone()[0]
+                self.conn.execute(
+                    "INSERT INTO reports (id, title, doc_json, position) VALUES (?, ?, ?, ?)",
+                    [report_id, title, doc_json, pos],
+                )
+        return doc
+
+    def delete_report(self, report_id: str) -> None:
+        with self._conn_lock:
+            self.conn.execute("DELETE FROM reports WHERE id = ?", [report_id])
+
+    def clear_reports(self) -> None:
+        with self._conn_lock:
+            self.conn.execute("DELETE FROM reports")
 
     def set_state(self, dataset_id: str, key: str, value: str) -> dict:
         self._validate_id(dataset_id)

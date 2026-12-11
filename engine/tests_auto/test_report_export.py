@@ -1,12 +1,17 @@
-"""Word and PowerPoint reports with figures and table footnotes (r_scripts/reporting.R).
+"""Word and PowerPoint reports from the report builder (r_scripts/reporting.R).
 
-The Phase 3 exit: a Table 1, a regression table and a Kaplan-Meier figure in one
-journal-style Word document.
+The Word file must carry exactly the text the app's preview shows: the app
+writes its payloads and their text sequence to fixtures/report_parity.json
+(frontend/src/lib/report/render.test.ts) and these tests hold R to it.
 """
 
 import base64
 import io
+import json
+import re
+import xml.etree.ElementTree as ET
 import zipfile
+from pathlib import Path
 
 import pytest
 
@@ -14,22 +19,13 @@ import r_bridge
 
 pytestmark = pytest.mark.skipif(not r_bridge.r_available(), reason="R runtime not available")
 
-# A 2 x 2 PNG (a stand-in for the app's 300-dpi figure).
-PNG = base64.b64encode(bytes.fromhex(
-    "89504e470d0a1a0a0000000d4948445200000002000000020802000000fdd49a73"
-    "0000001649444154789c63f8cfc0f01f0c18c0c0c0c0f01f0c1800004c0bf9c5d1aa1e8b0000000049454e44ae426082")).decode()
+FIXTURE = Path(__file__).parent / "fixtures" / "report_parity.json"
+W = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 
 
-def _sections():
-    return [
-        {"title": "Table 1. Baseline characteristics", "text": "",
-         "footnote": "Values are n (%) or mean (SD).",
-         "table": {"columns": ["Characteristic", "Drug", "Placebo"],
-                   "rows": [["Age, years", "61.2 (9.8)", "60.7 (10.1)"], ["Female", "42 (51%)", "39 (48%)"]]}},
-        {"title": "Table 2. Cox regression", "text": "", "footnote": "Efron ties.",
-         "table": {"columns": ["Term", "HR", "95% CI"], "rows": [["Drug", "0.71", "[0.52, 0.97]"]]}},
-        {"title": "Figure 1. Kaplan–Meier curves", "text": "", "image": PNG, "width": 5.5, "height": 3.5},
-    ]
+def _cases():
+    """The app's report payloads and their text, written by frontend/src/lib/report/render.test.ts."""
+    return json.loads(FIXTURE.read_text(encoding="utf-8"))
 
 
 def _unpack(r):
@@ -37,22 +33,49 @@ def _unpack(r):
     return zipfile.ZipFile(io.BytesIO(raw))
 
 
-def test_word_report_has_tables_footnotes_and_the_figure():
-    r = r_bridge.run_r("export_report", {"format": "docx", "title": "Trial report", "sections": _sections(),
-                                         "filename": "r.docx"})
+def _docx_sequence(z):
+    """Every paragraph of the body (table cells included), in order, as the app's textSequence states it."""
+    root = ET.fromstring(z.read("word/document.xml"))
+    out = []
+    for p in root.iter(f"{W}p"):
+        text = re.sub(r"\s+", " ", "".join(t.text or "" for t in p.iter(f"{W}t"))).strip()
+        if text:
+            out.append(text)
+    return out
+
+
+@pytest.mark.parametrize("case", _cases(), ids=lambda c: c["template"])
+def test_word_report_has_exactly_the_previews_text(case):
+    r = r_bridge.run_r("export_report", {"format": "docx", "filename": "r.docx", **case["payload"]})
     z = _unpack(r)
-    body = z.read("word/document.xml").decode("utf-8")
-    assert "Baseline characteristics" in body and "Note. Values are n (%) or mean (SD)." in body
-    assert "Note. Efron ties." in body and "Kaplan–Meier" in body
+    assert _docx_sequence(z) == case["sequence"]
     assert any(n.startswith("word/media/") and n.endswith(".png") for n in z.namelist())
 
 
-def test_powerpoint_report_has_the_figure_slide():
-    r = r_bridge.run_r("export_report", {"format": "pptx", "title": "Trial report", "sections": _sections(),
-                                         "filename": "r.pptx"})
+def test_word_report_page_setup_landscape_table_and_page_numbers():
+    payload = _cases()[0]["payload"]
+    z = _unpack(r_bridge.run_r("export_report", {"format": "docx", "filename": "r.docx", **payload}))
+    body = z.read("word/document.xml").decode("utf-8")
+    sizes = re.findall(r'<w:pgSz[^>]*/>', body)
+    # Before the wide table, the wide table itself, and the rest of the report.
+    assert len(sizes) == 3
+    assert 'w:orient="landscape"' in sizes[1] and 'w:orient="landscape"' not in sizes[2]
+    w, h = (int(re.search(rf'w:{k}="(\d+)"', sizes[1]).group(1)) for k in ("w", "h"))
+    assert w > h  # the wide table's page really is turned
+    assert 'w:w="11906"' in sizes[2] and 'w:h="16838"' in sizes[2]  # A4 portrait, in twips
+    footers = [n for n in z.namelist() if n.startswith("word/footer")]
+    assert any("PAGE" in z.read(n).decode("utf-8") for n in footers)
+    assert "Times New Roman" in body
+
+
+def test_powerpoint_report_has_a_slide_per_table_and_figure():
+    payload = _cases()[0]["payload"]
+    r = r_bridge.run_r("export_report", {"format": "pptx", "filename": "r.pptx", **payload})
     z = _unpack(r)
     assert any(n.startswith("ppt/media/") for n in z.namelist())
-    assert sum(n.startswith("ppt/slides/slide") and n.endswith(".xml") for n in z.namelist()) == 4
+    slides = sum(n.startswith("ppt/slides/slide") and n.endswith(".xml") for n in z.namelist())
+    # Title, the Results text, two tables, the figure and the references text.
+    assert slides == 6
 
 
 def test_table_one_from_a_sav_file_uses_its_labels(tmp_path):

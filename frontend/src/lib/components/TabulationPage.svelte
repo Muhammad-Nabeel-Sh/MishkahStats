@@ -1,9 +1,10 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { activeDatasetId, currentPage, runs, addReportSection, numberStyle } from "../stores";
+  import { activeDatasetId, currentPage, runs, numberStyle } from "../stores";
+  import { addTable } from "../report/store";
   import { analyze, getDatasets, getVariables, runExplorer } from "../api";
   import { defaultDatasetId } from "../datasetSelect";
-  import { cellFormat, formatCell, tableToCsv, tableToSection, tableToTsv } from "../tableUtils";
+  import { cellFormat, formatCell, tableToCsv, tableToTsv } from "../tableUtils";
   import type {
     Block,
     Column,
@@ -809,7 +810,12 @@
   const copyOpen = $state<Record<string, boolean>>({});
 
   function addToReport(b: Extract<Block, { type: "table" }>) {
-    addReportSection(tableToSection(b, `tab:${currentSub?.id ?? "tabulation"}`));
+    addTable(b, {
+      kind: "tabulation",
+      label: `Tabulation: ${currentSub?.label ?? currentSub?.id ?? "table"}`,
+      testId: currentSub?.id,
+      datasetId: $activeDatasetId,
+    });
     currentPage.set("reporting");
   }
 
@@ -1758,7 +1764,7 @@
                     {/if}
                     <button
                       class="ghost small"
-                      title="Add this table to the Publication Tables report"
+                      title="Add this table to the report"
                       onclick={() => addToReport(b)}
                       >Add to report</button
                     >

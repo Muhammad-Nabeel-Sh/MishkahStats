@@ -682,7 +682,7 @@
     if (!result) return;
     const n = addResultTablesToReport(
       result,
-      `power:${selectedType}`,
+      { kind: "calculator", label: `Power: ${typeDef?.label ?? selectedType}`, testId: `power:${selectedType}` },
       `${typeDef?.label ?? selectedType} (${selectedMode})`,
     );
     if (n > 0) currentPage.set("reporting");

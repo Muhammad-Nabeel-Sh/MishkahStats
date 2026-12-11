@@ -5,6 +5,7 @@
   import { engineStartError } from "./lib/api";
   import { engineOnline, probeEngine, startHealthPolling } from "./lib/health";
   import { startOutputSync } from "./lib/outputSync";
+  import { startReportSync } from "./lib/report/store";
   import SplashScreen from "./lib/components/SplashScreen.svelte";
   import UpdateNotice from "./lib/components/UpdateNotice.svelte";
   import { updatePending, startAutoCheck } from "./lib/updates";
@@ -82,7 +83,7 @@
       items: [
         { id: "graph_builder", label: "Graph Builder" },
         { id: "graph_explorer", label: "Graph Explorer" },
-        { id: "reporting", label: "Publication Tables" },
+        { id: "reporting", label: "Report" },
         { id: "tabulation", label: "Tabulation" },
       ],
     },
@@ -213,9 +214,12 @@
     if ($engineOnline === true) launchStage.set("prompt");
   });
 
-  // Load the saved Output log once the engine answers, then keep it saved.
+  // Load the saved Output log and report once the engine answers, then keep them saved.
   $effect(() => {
-    if ($engineOnline) startOutputSync();
+    if ($engineOnline) {
+      startOutputSync();
+      startReportSync();
+    }
   });
 
   onMount(() => {

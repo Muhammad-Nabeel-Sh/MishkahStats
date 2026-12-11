@@ -7,7 +7,7 @@
    */
   import Plotly from "plotly.js-dist-min";
   import { createFocusTrap } from "../focus-trap";
-  import { addReportSection } from "../stores";
+  import { addFigure } from "../report/store";
   import {
     DEFAULT_PUBLICATION_SETTINGS,
     PUBLICATION_FONTS,
@@ -194,12 +194,12 @@
       const bytes = setPngDpi(dataUrlBytes(url), s.dpi);
       let bin = "";
       for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-      addReportSection({
-        title: (title || "Figure").replace(/<[^>]*>/g, ""),
-        columns: [],
-        rows: [],
-        source: "figure",
-        image: { png: btoa(bin), widthIn: g.widthIn, heightIn: g.heightIn },
+      addFigure({
+        caption: (title || "Figure").replace(/<[^>]*>/g, ""),
+        png: btoa(bin),
+        widthIn: g.widthIn,
+        heightIn: g.heightIn,
+        source: { kind: "figure", label: "Graph builder" },
       });
       addedToReport = true;
     } catch (e) {

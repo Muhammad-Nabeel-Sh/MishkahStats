@@ -1,0 +1,421 @@
+[
+ {
+  "template": "apa",
+  "payload": {
+   "title": "Trial report",
+   "template": {
+    "font": "Times New Roman",
+    "size": 12,
+    "line_spacing": 2,
+    "captions": "apa",
+    "heading_pt": [
+     12,
+     12,
+     12
+    ],
+    "title_pt": 12
+   },
+   "page": {
+    "width": 8.267716535433072,
+    "height": 11.692913385826772,
+    "orientation": "portrait",
+    "margin": 1,
+    "page_numbers": true
+   },
+   "blocks": [
+    {
+     "kind": "title",
+     "text": "Trial report"
+    },
+    {
+     "kind": "heading",
+     "level": 1,
+     "runs": [
+      {
+       "text": "Results"
+      }
+     ]
+    },
+    {
+     "kind": "paragraph",
+     "marker": "",
+     "hanging": false,
+     "runs": [
+      {
+       "text": "Participants were "
+      },
+      {
+       "text": "randomised",
+       "b": true
+      },
+      {
+       "text": " in "
+      },
+      {
+       "text": "two",
+       "i": true
+      },
+      {
+       "text": " arms."
+      }
+     ]
+    },
+    {
+     "kind": "paragraph",
+     "marker": "•",
+     "hanging": false,
+     "runs": [
+      {
+       "text": "First point"
+      }
+     ]
+    },
+    {
+     "kind": "paragraph",
+     "marker": "•",
+     "hanging": false,
+     "runs": [
+      {
+       "text": "Second point"
+      }
+     ]
+    },
+    {
+     "kind": "table",
+     "label": "Table 1",
+     "caption": "Baseline characteristics",
+     "columns": [
+      "Characteristic",
+      "Drug",
+      "Placebo"
+     ],
+     "rows": [
+      [
+       "Age, years",
+       "61.2 (9.8)",
+       "60.7 (10.1)"
+      ],
+      [
+       "Female",
+       "42 (51%)",
+       "39 (48%)"
+      ]
+     ],
+     "note": "Values are n (%) or mean (SD). Two sites.",
+     "landscape": false
+    },
+    {
+     "kind": "heading",
+     "level": 2,
+     "runs": [
+      {
+       "text": "Survival"
+      }
+     ]
+    },
+    {
+     "kind": "table",
+     "label": "Table 2",
+     "caption": "Cox regression",
+     "columns": [
+      "Term",
+      "HR",
+      "p"
+     ],
+     "rows": [
+      [
+       "Drug",
+       "0.712",
+       "0.031"
+      ]
+     ],
+     "note": "",
+     "landscape": true
+    },
+    {
+     "kind": "pagebreak"
+    },
+    {
+     "kind": "figure",
+     "label": "Figure 1",
+     "caption": "Kaplan–Meier curves",
+     "image": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP4z8DwHxjAwMDA8B8MGAAATAv5xdGqHosAAAAASUVORK5CYII=",
+     "width": 5.5,
+     "height": 3.5,
+     "note": "Shaded: 95% CI."
+    },
+    {
+     "kind": "heading",
+     "level": 1,
+     "runs": [
+      {
+       "text": "References"
+      }
+     ]
+    },
+    {
+     "kind": "paragraph",
+     "marker": "",
+     "hanging": true,
+     "runs": [
+      {
+       "text": "Cox DR (1972). Regression models and life-tables."
+      }
+     ]
+    },
+    {
+     "kind": "paragraph",
+     "marker": "",
+     "hanging": true,
+     "runs": [
+      {
+       "text": "Efron B (1977). The efficiency of Cox's likelihood."
+      }
+     ]
+    }
+   ]
+  },
+  "sequence": [
+   "Trial report",
+   "Results",
+   "Participants were randomised in two arms.",
+   "• First point",
+   "• Second point",
+   "Table 1",
+   "Baseline characteristics",
+   "Characteristic",
+   "Drug",
+   "Placebo",
+   "Age, years",
+   "61.2 (9.8)",
+   "60.7 (10.1)",
+   "Female",
+   "42 (51%)",
+   "39 (48%)",
+   "Note. Values are n (%) or mean (SD). Two sites.",
+   "Survival",
+   "Table 2",
+   "Cox regression",
+   "Term",
+   "HR",
+   "p",
+   "Drug",
+   "0.712",
+   "0.031",
+   "Figure 1",
+   "Kaplan–Meier curves",
+   "Note. Shaded: 95% CI.",
+   "References",
+   "Cox DR (1972). Regression models and life-tables.",
+   "Efron B (1977). The efficiency of Cox's likelihood."
+  ]
+ },
+ {
+  "template": "plain",
+  "payload": {
+   "title": "Trial report",
+   "template": {
+    "font": "Calibri",
+    "size": 11,
+    "line_spacing": 1.15,
+    "captions": "plain",
+    "heading_pt": [
+     16,
+     13,
+     11
+    ],
+    "title_pt": 20
+   },
+   "page": {
+    "width": 8.267716535433072,
+    "height": 11.692913385826772,
+    "orientation": "portrait",
+    "margin": 1,
+    "page_numbers": true
+   },
+   "blocks": [
+    {
+     "kind": "title",
+     "text": "Trial report"
+    },
+    {
+     "kind": "heading",
+     "level": 1,
+     "runs": [
+      {
+       "text": "Results"
+      }
+     ]
+    },
+    {
+     "kind": "paragraph",
+     "marker": "",
+     "hanging": false,
+     "runs": [
+      {
+       "text": "Participants were "
+      },
+      {
+       "text": "randomised",
+       "b": true
+      },
+      {
+       "text": " in "
+      },
+      {
+       "text": "two",
+       "i": true
+      },
+      {
+       "text": " arms."
+      }
+     ]
+    },
+    {
+     "kind": "paragraph",
+     "marker": "•",
+     "hanging": false,
+     "runs": [
+      {
+       "text": "First point"
+      }
+     ]
+    },
+    {
+     "kind": "paragraph",
+     "marker": "•",
+     "hanging": false,
+     "runs": [
+      {
+       "text": "Second point"
+      }
+     ]
+    },
+    {
+     "kind": "table",
+     "label": "Table 1",
+     "caption": "Baseline characteristics",
+     "columns": [
+      "Characteristic",
+      "Drug",
+      "Placebo"
+     ],
+     "rows": [
+      [
+       "Age, years",
+       "61.2 (9.8)",
+       "60.7 (10.1)"
+      ],
+      [
+       "Female",
+       "42 (51%)",
+       "39 (48%)"
+      ]
+     ],
+     "note": "Values are n (%) or mean (SD). Two sites.",
+     "landscape": false
+    },
+    {
+     "kind": "heading",
+     "level": 2,
+     "runs": [
+      {
+       "text": "Survival"
+      }
+     ]
+    },
+    {
+     "kind": "table",
+     "label": "Table 2",
+     "caption": "Cox regression",
+     "columns": [
+      "Term",
+      "HR",
+      "p"
+     ],
+     "rows": [
+      [
+       "Drug",
+       "0.712",
+       "0.031"
+      ]
+     ],
+     "note": "",
+     "landscape": true
+    },
+    {
+     "kind": "pagebreak"
+    },
+    {
+     "kind": "figure",
+     "label": "Figure 1",
+     "caption": "Kaplan–Meier curves",
+     "image": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAFklEQVR4nGP4z8DwHxjAwMDA8B8MGAAATAv5xdGqHosAAAAASUVORK5CYII=",
+     "width": 5.5,
+     "height": 3.5,
+     "note": "Shaded: 95% CI."
+    },
+    {
+     "kind": "heading",
+     "level": 1,
+     "runs": [
+      {
+       "text": "References"
+      }
+     ]
+    },
+    {
+     "kind": "paragraph",
+     "marker": "",
+     "hanging": true,
+     "runs": [
+      {
+       "text": "Cox DR (1972). Regression models and life-tables."
+      }
+     ]
+    },
+    {
+     "kind": "paragraph",
+     "marker": "",
+     "hanging": true,
+     "runs": [
+      {
+       "text": "Efron B (1977). The efficiency of Cox's likelihood."
+      }
+     ]
+    }
+   ]
+  },
+  "sequence": [
+   "Trial report",
+   "Results",
+   "Participants were randomised in two arms.",
+   "• First point",
+   "• Second point",
+   "Table 1. Baseline characteristics",
+   "Characteristic",
+   "Drug",
+   "Placebo",
+   "Age, years",
+   "61.2 (9.8)",
+   "60.7 (10.1)",
+   "Female",
+   "42 (51%)",
+   "39 (48%)",
+   "Note. Values are n (%) or mean (SD). Two sites.",
+   "Survival",
+   "Table 2. Cox regression",
+   "Term",
+   "HR",
+   "p",
+   "Drug",
+   "0.712",
+   "0.031",
+   "Figure 1. Kaplan–Meier curves",
+   "Note. Shaded: 95% CI.",
+   "References",
+   "Cox DR (1972). Regression models and life-tables.",
+   "Efron B (1977). The efficiency of Cox's likelihood."
+  ]
+ }
+]

@@ -10,7 +10,8 @@
  * shared/format_vectors.json. Rounding is half-up on the exact binary value
  * (JavaScript's toFixed/toExponential), and "-0" never appears.
  */
-import { addReportSection } from "./stores";
+import { addTablesFromResult } from "./report/store";
+import type { SourceRef } from "./report/model";
 import { saveText } from "./download";
 
 export interface TableColumn {
@@ -170,37 +171,16 @@ export function tableToCsv(b: TableLike): string {
   return lines.join("\n");
 }
 
-/** Convert a table block/payload into a report section (without an id). */
-export function tableToSection(b: TableLike, source: string, note?: string) {
-  return {
-    title: b.title ?? "Table",
-    note,
-    columns: b.columns.map((c) => ({ name: c.name, type: c.type, format: c.format })),
-    rows: b.data,
-    cells: b.cells ?? undefined,
-    source,
-    footnote: (b as { footnote?: string | null }).footnote ?? null,
-  };
-}
-
 /**
- * Push every table block of a result into the report workspace.
+ * Push every table block of a result into the report.
  * Returns the number of tables added.
  */
 export function addResultTablesToReport(
-  result: { blocks?: unknown[] },
-  source: string,
+  result: { blocks?: unknown[]; citations?: string[]; test_id?: string; dataset_id?: string | null },
+  source: SourceRef,
   note?: string,
 ): number {
-  let n = 0;
-  for (const b of result.blocks ?? []) {
-    const block = b as TableLike & { type?: string };
-    if (block?.type === "table") {
-      addReportSection(tableToSection(block, source, note));
-      n += 1;
-    }
-  }
-  return n;
+  return addTablesFromResult(result, source, note);
 }
 
 /** Save text as a file, asking where; false if the user cancelled. */

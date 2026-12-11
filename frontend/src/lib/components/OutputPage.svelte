@@ -1,14 +1,17 @@
 <script lang="ts">
   import { saveBlob, saveText } from "../download";
   import ValidationBadge from "./ValidationBadge.svelte";
-  import { currentPage, runs, addReportSection, numberStyle, pendingParams, pendingTestId, activeDatasetId } from "../stores";
+  import { currentPage, runs, numberStyle, pendingParams, pendingTestId, activeDatasetId } from "../stores";
   import { analysisCode, analyze, exportProject, getAutosave, getProjectNotes, importProject, setAutosave,
     setProjectNotes, verifyProject, type VerifyReport } from "../api";
   import { onMount } from "svelte";
   import { adoptOutput, outputSyncError } from "../outputSync";
+  import { adoptReports } from "../report/store";
   import { plotlyPngCache } from "../plotlyCache";
   import type { Block, RunEntry } from "../types";
-  import { tableText, tableToSection } from "../tableUtils";
+  import { tableText } from "../tableUtils";
+  import { addTable } from "../report/store";
+  import type { SourceRef } from "../report/model";
   import BlockRenderer from "./BlockRenderer.svelte";
   import InlineText from "./InlineText.svelte";
   import NumberStyleSelect from "./NumberStyleSelect.svelte";
@@ -117,6 +120,7 @@
       const res = await importProject(file);
       clearTableWorkspaceCache();
       adoptOutput(res.entries);
+      adoptReports(res.reports);
       notes = res.notes ?? "";
       const n = Object.keys(res.datasets).length;
       const missing = res.missing_builtin.length
@@ -202,20 +206,23 @@
     document.getElementById(`run-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
+  function outputSource(entry: RunEntry, blockIndex: number): SourceRef {
+    return {
+      kind: "output", label: entry.title, outputEntryId: entry.id, testId: entry.testId,
+      datasetId: entry.datasetId || null, params: entry.params, blockIndex,
+    };
+  }
+
   function addToReport(b: Extract<Block, { type: "table" }>, entry: RunEntry) {
-    addReportSection(tableToSection(b, `output:${entry.testId}`));
+    const index = entry.result.blocks.filter(isTable).indexOf(b);
+    addTable(b, outputSource(entry, Math.max(0, index)), { citations: entry.result.citations });
     currentPage.set("reporting");
   }
 
   function addRunTablesToReport(entry: RunEntry) {
-    let n = 0;
-    for (const b of entry.result.blocks) {
-      if (isTable(b)) {
-        addReportSection(tableToSection(b, `output:${entry.testId}`));
-        n += 1;
-      }
-    }
-    if (n > 0) currentPage.set("reporting");
+    const tables = entry.result.blocks.filter(isTable);
+    tables.forEach((b, i) => addTable(b, outputSource(entry, i), { citations: entry.result.citations }));
+    if (tables.length > 0) currentPage.set("reporting");
   }
 
   async function rerun(entry: RunEntry) {

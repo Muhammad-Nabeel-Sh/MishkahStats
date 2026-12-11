@@ -1269,11 +1269,11 @@
   function addToReport(result: Result) {
     const n = addResultTablesToReport(
       result,
-      `Data table: ${current.name}`,
+      { kind: "datatable", label: `Data table: ${current.name}`, datasetId: current.datasetId ?? null },
       kindInfo.label,
     );
     status = n
-      ? `${n} table${n === 1 ? "" : "s"} added to Publication Tables.`
+      ? `${n} table${n === 1 ? "" : "s"} added to the report.`
       : "This result has no tables to add.";
   }
 
