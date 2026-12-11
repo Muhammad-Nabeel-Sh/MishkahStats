@@ -376,6 +376,82 @@ const DRAWINGS: Record<string, Draw | [Draw, false]> = {
       `<path d="M26 8V62M100 8V62" stroke="${VIOLET}" stroke-width="1.6" stroke-dasharray="4 3"/><path d="M12 62H110" stroke="#4a4f5e" stroke-width="1.2"/>`,
     false,
   ],
+
+  // ---------- Added charts (ADDITIONS_BACKLOG) ----------
+  "Confusion Matrix": [
+    (c) =>
+      [[0.9, 0.2], [0.25, 0.8]].map((row, i) => row.map((v, j) =>
+        `<rect x="${30 + j * 32}" y="${8 + i * 30}" width="30" height="28" rx="2" fill="${c}" fill-opacity="${v}"/>`).join("")).join("") +
+      `<path d="M26 8V66M26 66H96" stroke="#4a4f5e" stroke-width="1.2"/>`,
+    false,
+  ],
+  "Precision-Recall Curve": (c) =>
+    `<path d="M12 40H110" ${dash("#6c7080")}/>` + line("M12 10H34V14H52V20H70V28H88V38H110", c),
+  "Sensitivity-Specificity Plot": (c) =>
+    line("M12 10C40 12 60 30 76 52C88 60 100 61 110 61", c) + line("M12 60C30 58 48 40 62 22C76 12 94 10 110 10", VIOLET) +
+    `<path d="M64 8V62" ${dash(CORAL)}/>`,
+  "Calibration Plot": (c) =>
+    `<path d="M12 62L110 8" ${dash("#6c7080")}/>` + line(`M${pts([[20, 58], [34, 50], [48, 44], [62, 32], [76, 26], [90, 14], [104, 10]])}`, c, 1.6) +
+    dots([[20, 58], [34, 50], [48, 44], [62, 32], [76, 26], [90, 14], [104, 10]], c, 2.6),
+  "Fagan Nomogram": [
+    (c) =>
+      `<path d="M20 6V66M60 6V66M100 6V66" stroke="#6c7080" stroke-width="1.4"/>` +
+      line("M20 48L100 14", c) + line("M20 48L100 60", VIOLET),
+    false,
+  ],
+  "Nelson-Aalen Plot": (c) =>
+    line("M12 62H24V58H36V52H48V48H60V40H72V34H84V24H96V18H110", c) + line("M12 62H30V60H50V56H70V52H90V46H110", VIOLET),
+  "RMST Plot": (c) =>
+    `<path d="M12 10H30V16H46V24H62V30H78V38H86V62H12Z" fill="${c}" fill-opacity=".25"/>` +
+    line("M12 10H30V16H46V24H62V30H78V38H94V46H110", c) + `<path d="M86 8V62" ${dash(CORAL)}/>`,
+  "Volcano Plot": (c) =>
+    dots([[60, 58], [56, 54], [64, 55], [52, 50], [68, 49], [58, 46], [62, 44], [48, 40], [72, 42]], "#6c7080", 2.2) +
+    dots([[30, 22], [36, 30], [26, 14]], c, 2.6) + dots([[88, 18], [94, 26], [84, 32]], CORAL, 2.6) +
+    `<path d="M12 36H110" ${dash("#6c7080")}/>`,
+  "Leave-One-Out Forest Plot": [
+    (c) =>
+      [0, 1, 2, 3, 4].map((i) => `<path d="M${42 + (i % 3) * 3} ${10 + i * 10}H${78 - (i % 2) * 4}" ${stroke(c, 1.6)}/><rect x="${58 + (i % 3)}" y="${7 + i * 10}" width="6" height="6" fill="${c}"/>`).join("") +
+      `<path d="M50 62L62 57L74 62L62 67Z" fill="${CORAL}" fill-opacity=".9"/><path d="M62 4V68" ${dash("#6c7080")}/>`,
+    false,
+  ],
+  "Mountain Plot": (c) =>
+    line("M14 62C30 60 44 40 56 12C68 40 82 60 106 62", c) + `<path d="M56 8V62" ${dash(CORAL)}/>`,
+  "Xbar-S Chart": [
+    (c) => panel(6, 32, [0.2, -0.3, 0.1, 0.4, -0.2, 0.3, -0.4, 0.1, 0.2, -0.1], c) + panel(40, 26, [0.3, -0.2, 0.4, -0.4, 0.1, -0.3, 0.2, 0.5, -0.1, 0.2], VIOLET),
+    false,
+  ],
+  "Tolerance Interval Plot": (c) =>
+    bars([6, 14, 26, 38, 44, 36, 24, 12, 5], 28, 7.6, 6.8, c, 0.55) +
+    `<path d="M18 8V62M100 8V62" stroke="${CORAL}" stroke-width="1.6" stroke-dasharray="4 3"/>`,
+  "Waffle Chart": [
+    (c) =>
+      Array.from({ length: 50 }, (_, i) => {
+        const col = i < 23 ? c : i < 37 ? VIOLET : CORAL;
+        return `<rect x="${22 + (i % 10) * 8}" y="${10 + Math.floor(i / 10) * 11}" width="6.5" height="9" rx="1" fill="${col}"/>`;
+      }).join(""),
+    false,
+  ],
+  "Bullet Chart": [
+    (c) =>
+      [0, 1, 2].map((i) =>
+        `<rect x="14" y="${10 + i * 20}" width="94" height="14" fill="#4a4f5e" fill-opacity=".35"/>` +
+        `<rect x="14" y="${14 + i * 20}" width="${[62, 80, 48][i]}" height="6" fill="${c}"/>` +
+        `<path d="M${[72, 74, 70][i]} ${9 + i * 20}V${25 + i * 20}" stroke="${CORAL}" stroke-width="2.2"/>`).join(""),
+    false,
+  ],
+  "Slope Chart": [
+    (c) =>
+      `<path d="M28 8V64M92 8V64" stroke="#4a4f5e" stroke-width="1.2"/>` +
+      line("M28 50L92 18", c) + line("M28 22L92 30", VIOLET) + line("M28 36L92 56", CORAL) +
+      dots([[28, 50], [92, 18], [28, 22], [92, 30], [28, 36], [92, 56]], "#9aa0ae", 2.4),
+    false,
+  ],
+  Sparklines: [
+    (c) =>
+      [0, 1, 2].map((i) => line(`M14 ${18 + i * 20}L26 ${14 + i * 20}L38 ${20 + i * 20}L50 ${12 + i * 20}L62 ${17 + i * 20}L74 ${11 + i * 20}L86 ${16 + i * 20}L98 ${9 + i * 20}`, c, 1.4) +
+        `<circle cx="98" cy="${9 + i * 20}" r="2.4" fill="${CORAL}"/>`).join(""),
+    false,
+  ],
 };
 
 const PLACEHOLDER = `<rect x="14" y="8" width="92" height="56" rx="8" fill="none" stroke="#4a4f5e" stroke-width="1.4"/><rect x="34" y="38" width="12" height="16" rx="2" fill="#4a4f5e" fill-opacity=".6"/><rect x="54" y="26" width="12" height="28" rx="2" fill="#4a4f5e" fill-opacity=".6"/><rect x="74" y="32" width="12" height="22" rx="2" fill="#4a4f5e" fill-opacity=".6"/>`;

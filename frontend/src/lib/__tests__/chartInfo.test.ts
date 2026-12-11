@@ -9,11 +9,11 @@ const km: BuilderCatalog = { categories: FALLBACK_CATALOG, meta: { "Kaplan-Meier
   numeric: ["x"], hint: "Survival over time.", options: [] } } };
 
 describe("fallback catalog", () => {
-  it("mirrors the engine: 8 categories, 57 entries, 56 charts", () => {
+  it("mirrors the engine: 8 categories, 73 entries, 72 charts", () => {
     expect(FALLBACK_CATALOG.map((c) => c.category)).toEqual(["Distribution", "Comparison",
       "Relationship", "Composition", "Multivariate", "Time Series", "Clinical / Diagnostic", "Quality / SPC"]);
-    expect(FALLBACK_CATALOG.flatMap((c) => c.charts)).toHaveLength(57);
-    expect(distinctChartCount(cat)).toBe(56);
+    expect(FALLBACK_CATALOG.flatMap((c) => c.charts)).toHaveLength(73);
+    expect(distinctChartCount(cat)).toBe(72);
   });
   it("every chart has a description and keywords", () => {
     for (const n of FALLBACK_CATALOG.flatMap((c) => c.charts)) {
@@ -51,7 +51,7 @@ describe("searchCharts", () => {
   });
   it("matches keywords", () => expect(searchCharts(cat, "survival").flatMap((g) => g.charts)).toContain("Kaplan-Meier Plot"));
   it("matches category words", () => expect(searchCharts(cat, "spc").flatMap((g) => g.charts)).toContain("I-MR Chart"));
-  it("empty query returns everything", () => expect(searchCharts(cat, "").flatMap((g) => g.charts)).toHaveLength(57));
+  it("empty query returns everything", () => expect(searchCharts(cat, "").flatMap((g) => g.charts)).toHaveLength(73));
   it("nonsense returns nothing", () => expect(searchCharts(cat, "qwxzv")).toEqual([]));
 });
 

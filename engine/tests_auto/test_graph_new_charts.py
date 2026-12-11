@@ -48,6 +48,12 @@ def df():
     frame["lo"] = frame["est"] - 0.25
     frame["hi"] = frame["est"] + 0.25
     frame["study"] = [f"Study {i}" for i in range(n)]
+    frame["prob"] = 1 / (1 + np.exp(-frame["score"]))
+    frame["pred"] = (frame["score"] > 0.4).astype(int)
+    frame["pval"] = rng.uniform(1e-6, 1, n)
+    frame["fc"] = rng.normal(0, 1.5, n)
+    frame["target"] = 110.0
+    frame["year"] = rng.choice([2020, 2024], n)
     frame.loc[::19, "method_a"] = np.nan
     return frame
 
@@ -73,7 +79,25 @@ MAPPINGS = {
     "Forest Plot": {"y": "study", "x": "est", "y2": "lo", "z": "hi"},
     "Bland-Altman Plot": {"x": "method_a", "y": "method_b"},
     "ROC Curve": {"x": "score", "y": "outcome"},
+    "Confusion Matrix": {"x": "outcome", "y": "pred"},
+    "Precision-Recall Curve": {"x": "score", "y": "outcome"},
+    "Sensitivity-Specificity Plot": {"x": "score", "y": "outcome"},
+    "Calibration Plot": {"x": "prob", "y": "outcome"},
+    "Fagan Nomogram": {"x": "pred", "y": "outcome"},
+    "Nelson-Aalen Plot": {"x": "time", "y": "event", "color": "arm"},
+    "RMST Plot": {"x": "time", "y": "event", "color": "arm"},
+    "Volcano Plot": {"x": "fc", "y": "pval", "z": "study"},
+    "Leave-One-Out Forest Plot": {"y": "study", "x": "est", "y2": "lo", "z": "hi"},
+    "Xbar-S Chart": {"y": "method_b", "x": "subgroup"},
+    "Tolerance Interval Plot": {"x": "method_b"},
+    "Mountain Plot": {"x": "method_a", "y": "method_b"},
+    "Waffle Chart": {"x": "site"},
+    "Bullet Chart": {"x": "site", "y": "method_b", "y2": "target"},
+    "Slope Chart": {"x": "year", "y": "method_b", "color": "site"},
+    "Sparklines": {"y": "series", "color": "site"},
 }
+
+_FEW_ROWS = {"Forest Plot", "Leave-One-Out Forest Plot"}
 
 
 def test_every_new_chart_has_a_test_mapping():
@@ -83,7 +107,7 @@ def test_every_new_chart_has_a_test_mapping():
 @pytest.mark.parametrize("chart", sorted(MAPPINGS))
 @pytest.mark.parametrize("theme", ["dark", "light"])
 def test_new_chart_renders(df, chart, theme):
-    frame = df.head(40) if chart == "Forest Plot" else df
+    frame = df.head(40) if chart in _FEW_ROWS else df
     res = make_chart(frame, chart, MAPPINGS[chart], {"theme": theme})
     assert res["data"], chart
     assert not [a for a in res["layout"].get("annotations") or []
@@ -99,7 +123,7 @@ def test_new_chart_asks_for_missing_roles(df, chart):
 
 @pytest.mark.parametrize("chart", sorted(MAPPINGS))
 def test_new_chart_survives_generic_options(df, chart):
-    frame = df.head(40) if chart == "Forest Plot" else df
+    frame = df.head(40) if chart in _FEW_ROWS else df
     opts = {"show_values": True, "data_labels": True, "mean_line": True, "median_line": True,
             "error_bars": True, "trend_line": True, "regression_line": True, "fmt_opacity": 0.6,
             "fmt_marker_size": 7, "fmt_line_style": "dash", "ref_line_y": 1, "aggregation": "Mean",

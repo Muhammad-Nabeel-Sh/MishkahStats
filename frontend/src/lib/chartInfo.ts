@@ -99,13 +99,13 @@ export const MULTI_VAR: Record<string, { key: DimKey; numeric: boolean; hint: st
 // Keep in step with engine/graph_builder get_catalog().
 export const FALLBACK_CATALOG: { category: string; charts: string[] }[] = [
   { category: "Distribution", charts: ["Histogram", "Box Plot", "Violin Plot", "Density Plot", "ECDF Plot", "Q-Q Plot", "Ridgeline Plot", "Individual Value Plot", "Density (KDE) Plot", "Raincloud Plot"] },
-  { category: "Comparison", charts: ["Bar Chart", "Stacked Bar Chart", "Dot Plot", "Funnel Chart", "Radar / Spider Chart", "Pareto Chart", "Interval Plot", "Means Plot (CI)", "Lollipop Chart", "Dumbbell Plot", "Paired (Before-After) Plot", "Population Pyramid"] },
+  { category: "Comparison", charts: ["Bar Chart", "Stacked Bar Chart", "Dot Plot", "Funnel Chart", "Radar / Spider Chart", "Pareto Chart", "Interval Plot", "Means Plot (CI)", "Lollipop Chart", "Dumbbell Plot", "Paired (Before-After) Plot", "Population Pyramid", "Bullet Chart", "Slope Chart"] },
   { category: "Relationship", charts: ["Scatter Plot", "Line Plot", "Bubble Plot", "Scatterplot Matrix (SPLOM)", "Contour Plot", "3D Scatter Plot", "Hexbin Plot", "Marginal Plot", "Dual Y-axis Combo"] },
-  { category: "Composition", charts: ["Pie Chart", "Area Chart", "Sunburst", "Treemap", "Waterfall Chart", "100% Stacked Bar", "Mosaic Plot"] },
+  { category: "Composition", charts: ["Pie Chart", "Area Chart", "Sunburst", "Treemap", "Waterfall Chart", "100% Stacked Bar", "Mosaic Plot", "Waffle Chart"] },
   { category: "Multivariate", charts: ["Heatmap", "Correlation Heatmap", "Parallel Coordinates", "Parallel Categories", "Correlogram"] },
-  { category: "Time Series", charts: ["Time Series Plot", "Run Chart", "Calendar Heatmap", "ACF / PACF Plot"] },
-  { category: "Clinical / Diagnostic", charts: ["Kaplan-Meier Plot", "Forest Plot", "Bland-Altman Plot", "ROC Curve"] },
-  { category: "Quality / SPC", charts: ["Pareto Chart", "I-MR Chart", "Xbar-R Chart", "P Chart", "U Chart", "Capability Histogram"] },
+  { category: "Time Series", charts: ["Time Series Plot", "Run Chart", "Calendar Heatmap", "ACF / PACF Plot", "Sparklines"] },
+  { category: "Clinical / Diagnostic", charts: ["Kaplan-Meier Plot", "Forest Plot", "Bland-Altman Plot", "ROC Curve", "Confusion Matrix", "Precision-Recall Curve", "Sensitivity-Specificity Plot", "Calibration Plot", "Fagan Nomogram", "Nelson-Aalen Plot", "RMST Plot", "Volcano Plot", "Leave-One-Out Forest Plot", "Mountain Plot"] },
+  { category: "Quality / SPC", charts: ["Pareto Chart", "I-MR Chart", "Xbar-R Chart", "P Chart", "U Chart", "Capability Histogram", "Xbar-S Chart", "Tolerance Interval Plot"] },
 ];
 
 export const CATEGORY_COLORS: Record<string, string> = {
@@ -180,6 +180,22 @@ export const CHART_INFO: Record<string, { description: string; keywords: string[
   "P Chart": { description: "The proportion of defective items per sample, with control limits.", keywords: ["control chart", "SPC", "proportion defective"] },
   "U Chart": { description: "Defects per unit across samples, with control limits.", keywords: ["control chart", "SPC", "defects per unit"] },
   "Capability Histogram": { description: "A histogram with specification limits, to judge whether a process meets requirements.", keywords: ["process capability", "Cpk", "specification limits"] },
+  "Confusion Matrix": { description: "Counts of actual against predicted classes, with accuracy and kappa.", keywords: ["classification", "accuracy", "diagnostic"] },
+  "Precision-Recall Curve": { description: "Precision against recall across thresholds, best when positives are rare.", keywords: ["precision", "recall", "average precision"] },
+  "Sensitivity-Specificity Plot": { description: "Sensitivity and specificity at each threshold, to choose a cut-off.", keywords: ["threshold", "cut-off", "Youden"] },
+  "Calibration Plot": { description: "Observed against predicted risk by risk group, with the Brier score.", keywords: ["calibration", "prediction model", "Brier"] },
+  "Fagan Nomogram": { description: "How a test result moves pre-test probability to post-test probability.", keywords: ["likelihood ratio", "post-test", "diagnostic"] },
+  "Nelson-Aalen Plot": { description: "Cumulative hazard over time, by group, with a confidence band.", keywords: ["survival", "cumulative hazard", "time to event"] },
+  "RMST Plot": { description: "Survival curves with the restricted mean survival time shaded up to a time limit.", keywords: ["survival", "RMST", "restricted mean"] },
+  "Volcano Plot": { description: "Effect size against significance, to pick out large significant effects.", keywords: ["omics", "fold change", "p-value"] },
+  "Leave-One-Out Forest Plot": { description: "The pooled estimate recomputed with each study left out in turn.", keywords: ["meta-analysis", "sensitivity", "influence"] },
+  "Mountain Plot": { description: "The folded distribution of differences between two measurement methods.", keywords: ["method comparison", "agreement", "differences"] },
+  "Xbar-S Chart": { description: "Subgroup means and standard deviations, for larger subgroups.", keywords: ["control chart", "SPC", "standard deviation"] },
+  "Tolerance Interval Plot": { description: "Limits expected to cover a stated share of the population.", keywords: ["tolerance", "specification", "coverage"] },
+  "Waffle Chart": { description: "A 10 by 10 grid where each square is one percent of the total.", keywords: ["parts of whole", "percent", "proportion"] },
+  "Bullet Chart": { description: "Actual values against a target marker for each category.", keywords: ["target", "KPI", "progress"] },
+  "Slope Chart": { description: "Lines between two to five time points, showing what rose and what fell.", keywords: ["change", "before after", "ranking"] },
+  "Sparklines": { description: "Small trend lines, one per series, marking the low, high and last value.", keywords: ["trend", "small multiples", "compact"] },
 };
 
 export function chartDescription(chart: string, catalog: BuilderCatalog | null): string {

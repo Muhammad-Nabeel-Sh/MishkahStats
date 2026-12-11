@@ -19,6 +19,8 @@ live next to the code that draws it, so the frontend needs no per-chart table.
 
 from __future__ import annotations
 
+import math
+
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
@@ -803,10 +805,27 @@ def bland_altman(df, m, opts, ctx):
     clean = df.dropna(subset=[a, b])
     if len(clean) < 3:
         raise ChartError("Bland-Altman Plot needs at least 3 paired measurements.")
-    clean = clean.assign(_mean=(clean[a] + clean[b]) / 2, _diff=clean[a] - clean[b])
+    scale = opts.get("ba_scale", "Absolute")
+    mean_ab = (clean[a] + clean[b]) / 2
+    if scale == "Percentage of mean":
+        if (mean_ab == 0).any():
+            raise ChartError("Bland-Altman Plot: a pair has a mean of 0, so a percentage difference "
+                             "is undefined.")
+        diff, unit = (clean[a] - clean[b]) / mean_ab * 100, "%"
+    elif scale == "Ratio (log scale)":
+        if ((clean[a] <= 0) | (clean[b] <= 0)).any():
+            raise ChartError("Bland-Altman Plot: ratios need positive measurements in both methods.")
+        diff, unit = np.log(clean[a] / clean[b]), "ratio"
+    else:
+        diff, unit = clean[a] - clean[b], ""
+    clean = clean.assign(_mean=mean_ab, _diff=diff)
     bias, sd = float(clean["_diff"].mean()), float(clean["_diff"].std(ddof=1))
     lower, upper = bias - 1.96 * sd, bias + 1.96 * sd
     fig = go.Figure()
+    if unit == "ratio":
+        # Limits are computed on log(A/B) and drawn back on the ratio scale.
+        clean = clean.assign(_diff=np.exp(clean["_diff"]))
+        bias, lower, upper = math.exp(bias), math.exp(lower), math.exp(upper)
     for i, (name, g) in enumerate(_groups(clean, color, 20, "Bland-Altman Plot")):
         fig.add_trace(go.Scatter(x=g["_mean"], y=g["_diff"], mode="markers", name=name or "Pairs",
                                  marker=dict(color=_col(ctx, i), size=6, opacity=0.75),
@@ -819,9 +838,15 @@ def bland_altman(df, m, opts, ctx):
         fig.add_annotation(xref="paper", x=1, xanchor="right", yref="y", y=value, yanchor="bottom",
                            text=text, showarrow=False, font=dict(color=colr, size=11))
     fig.update_layout(showlegend=bool(color))
-    title = (f"Bland-Altman: bias = {bias:.3g}, limits of agreement {lower:.3g} to {upper:.3g} "
-             f"(n = {len(clean)})")
-    return fig, f"Mean of {a} and {b}", f"Difference ({a} − {b})", title
+    what = {"%": "bias", "ratio": "mean ratio"}.get(unit, "bias")
+    sfx = "%" if unit == "%" else ""
+    title = (f"Bland-Altman: {what} = {bias:.3g}{sfx}, limits of agreement {lower:.3g}{sfx} to "
+             f"{upper:.3g}{sfx} (n = {len(clean)})")
+    y_title = {"%": f"Difference ({a} − {b}) as % of mean", "ratio": f"Ratio {a} / {b}"}.get(
+        unit, f"Difference ({a} − {b})")
+    if unit == "ratio":
+        fig.update_yaxes(type="log")
+    return fig, f"Mean of {a} and {b}", y_title, title
 
 
 def roc_curve_chart(df, m, opts, ctx):
@@ -952,9 +977,17 @@ EXTRA_CHARTS = {
     "Bland-Altman Plot": _chart(
         "Clinical / Diagnostic", bland_altman, ["x", "y"], ["color"],
         {"x": "Method A", "y": "Method B", "color": "Group by"}, ["x", "y"],
-        "Agreement between two measurement methods: bias and 95% limits of agreement."),
+        "Agreement between two measurement methods: bias and 95% limits of agreement.",
+        [_opt("ba_scale", "Difference as", "select", "Absolute",
+              options=["Absolute", "Percentage of mean", "Ratio (log scale)"])]),
     "ROC Curve": _chart(
         "Clinical / Diagnostic", roc_curve_chart, ["x", "y"], [],
         {"x": "Test score", "y": "Outcome (2 values)"}, ["x"],
         "Sensitivity against 1 − specificity with AUC; the higher outcome value is positive."),
 }
+
+
+# More charts live in graph_builder_more, which imports the helpers above.
+from graph_builder_more import MORE_CHARTS  # noqa: E402
+
+EXTRA_CHARTS.update(MORE_CHARTS)
