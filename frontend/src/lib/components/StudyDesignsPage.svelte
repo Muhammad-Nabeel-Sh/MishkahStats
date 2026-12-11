@@ -84,6 +84,10 @@
   // E-value
   let evEst = $state(2.5);
   let evIsRR = $state(true);
+  let evLo = $state<number | null>(null);
+  let evHi = $state<number | null>(null);
+  let evRare = $state(false);
+  let evP0 = $state<number | null>(null);
   // Sample size - cohort
   let ssRR = $state(2.0);
   let ssRiskU = $state(0.20);
@@ -389,7 +393,7 @@
       } else if (epiSub === "misclass") {
         res = await apiPost<any>("/api/epi/misclassification", { observed_or: mcOR, sens_exposure: mcSensExp, spec_exposure: mcSpecExp, sens_outcome: mcSensOut, spec_outcome: mcSpecOut });
       } else if (epiSub === "evalue") {
-        res = await apiPost<any>("/api/epi/e-value", { estimate: evEst, is_rr: evIsRR });
+        res = await apiPost<any>("/api/epi/e-value", { estimate: evEst, is_rr: evIsRR, ci_lower: evLo ?? null, ci_upper: evHi ?? null, rare_outcome: evRare, baseline_risk: evIsRR ? null : (evP0 || null) });
       } else if (epiSub === "ssCohort") {
         res = await apiPost<any>("/api/epi/sample-size/cohort", { rr: ssRR, risk_unexposed: ssRiskU, alpha: ssAlpha, power: ssPower, ratio: ssRatio });
       } else if (epiSub === "ssCC") {
@@ -916,6 +920,18 @@
               <option value={false}>Odds Ratio (OR)</option>
             </select>
           </div>
+          <div><label>CI lower (optional)</label><input type="number" bind:value={evLo} min="0" step="0.1" /></div>
+          <div><label>CI upper (optional)</label><input type="number" bind:value={evHi} min="0" step="0.1" /></div>
+          {#if !evIsRR}
+            <div>
+              <label>Outcome frequency</label>
+              <select bind:value={evRare}>
+                <option value={false}>Common (≥ 15%)</option>
+                <option value={true}>Rare (&lt; 15%)</option>
+              </select>
+            </div>
+            <div><label>Baseline risk p₀ (optional)</label><input type="number" bind:value={evP0} min="0" max="1" step="0.01" /></div>
+          {/if}
         </div>
       {:else if epiSub === "ssCohort"}
         <div class="epi-grid">

@@ -320,7 +320,9 @@ def _compute_binary_2x2(p: Dict[str, Any]) -> Dict[str, Any]:
     rr = _safe_div(risk_exposed, risk_unexposed)
     rd = risk_exposed - risk_unexposed
     or_val = _safe_div(a * d, b * c)
-    nnt = abs(_safe_div(1.0, rd, inf_val=float("inf"))) if rd != 0 else float("inf")
+    from number_needed import number_needed
+    nn = number_needed(rd)
+    nnt = nn["value"]
 
     return {
         "measures": [
@@ -329,7 +331,7 @@ def _compute_binary_2x2(p: Dict[str, Any]) -> Dict[str, Any]:
             {"label": "Risk Ratio (RR)", "value": round(rr, 3)},
             {"label": "Risk Difference (RD)", "value": round(rd, 3)},
             {"label": "Odds Ratio (OR)", "value": round(or_val, 3)},
-            {"label": "NNT", "value": round(nnt, 1) if nnt != float("inf") else "\u221e"},
+            {"label": nn["label"], "value": round(nnt, 1) if nnt != float("inf") else "\u221e"},
         ],
         "heatmap": {"z": [[a, b], [c, d]], "x": ["Outcome+", "Outcome-"], "y": ["Exposed+", "Exposed-"]},
     }
