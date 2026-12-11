@@ -78,7 +78,7 @@ Navigation mirrors the app sidebar.
 
 ### Calculators
 
-- **Power & Sample Size** — 34 calculators, with power curves and per-calculator
+- **Power & Sample Size** — 36 calculators (34 tests plus precision and pilot planners), with power curves and per-calculator
   Validated / Approximate status badges.
 - **Distributions** — 26 interactive distributions, CLT simulator, overlays,
   random/patterned data, distribution fitting.
@@ -105,7 +105,7 @@ Navigation mirrors the app sidebar.
 
 ### Reporting
 
-- **Graph Builder** — 57 chart types (incl. Kaplan-Meier, forest, ROC, Bland-Altman, SPC control charts) with axes, palettes, overlays, annotations
+- **Graph Builder** — 56 chart types (incl. Kaplan-Meier, forest, ROC, Bland-Altman, SPC control charts) with axes, palettes, overlays, annotations
   and PNG/SVG/JPEG/HTML/CSV export.
 - **Graph Explorer** — 76 interactive teaching graphs in 10 categories.
 - **Publication Tables** — compose Table 1, cross-tab, regression and survival
@@ -148,8 +148,8 @@ See [docs/VALIDITY_GUARDRAILS.md](docs/VALIDITY_GUARDRAILS.md).
 | Validation tiers | 33 validated, 299 cross-checked, 15 experimental ([docs/VALIDATION_TIERS.md](docs/VALIDATION_TIERS.md)) |
 | R-standardized migrations | 95 (same ids/specs/contracts, Python fallback) |
 | Catalog detail pages | 297 |
-| Teaching graphs / chart types | 76 / 36 |
-| Power calculators | 34 |
+| Teaching graphs / chart types | 76 / 56 |
+| Power calculators | 36 (34 tests + precision and pilot planners) |
 | Distributions | 26 |
 | Epidemiology functions | 28 |
 | Script examples | 166 (84 Python + 82 R) |
@@ -169,7 +169,7 @@ Tauri shell ──► Svelte frontend ──HTTP/JSON──► FastAPI engine �
   (`shared/result.schema.json`).
 - Every analysis emits `steps` from the same locals as its tables, so the
   derivation cannot drift.
-- 95 Python analyses are transparently executed by R; 108 more are native R-backed
+- 95 Python analyses are transparently executed by R; 116 more are native R-backed
   tests. If R is unavailable or a call fails, the original Python implementation
   runs.
 - Data Preparation includes long↔wide reshaping via **tidyr**.
@@ -183,7 +183,7 @@ operations: [docs/DATA_PREP_AND_EXPLORE.md](docs/DATA_PREP_AND_EXPLORE.md).
 ```
 StatisticsDesktop/
 ├── engine/                 FastAPI sidecar
-│   ├── analyzer.py         TEST_REGISTRY (345) + analyze() dispatch
+│   ├── analyzer.py         TEST_REGISTRY (347 analyses + 28 prep steps) + analyze() dispatch
 │   ├── results.py          Result/block/step contract
 │   ├── tests/              statistical implementations (pure functions)
 │   ├── r_scripts/          R handlers (dispatch.R + domain files)
@@ -219,7 +219,8 @@ API. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#9-verification).
 
 **Accuracy:** [docs/VALIDATION.md](docs/VALIDATION.md) reports every certified
 value of 58 NIST Statistical Reference Datasets (831 values) and 29 published worked examples (116 values)
-as computed by the app's own analyses (regenerate with
+against the app's own analyses: 913 checks pass, and the 34 cases where a nonlinear fit does not
+converge are shown as such rather than as computed values (regenerate with
 `scripts/generate_validation_dossier.py`).
 
 **Validation tiers.** Every analysis shows how well it is checked, in its dialog, on

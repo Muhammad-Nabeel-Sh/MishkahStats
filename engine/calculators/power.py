@@ -3614,7 +3614,7 @@ def _build_spec():
     return {
         "meta": {
             "label": "Power & Sample Size Calculator",
-            "description": "A priori, post-hoc, sensitivity, criterion, and compromise power analysis for 34 statistical tests.",
+            "description": "A priori, post-hoc, sensitivity, criterion, and compromise power analysis for 34 statistical tests, plus precision and pilot-study planners.",
         },
         "types": types,
         "modes": {

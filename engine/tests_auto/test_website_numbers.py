@@ -102,3 +102,26 @@ def test_readme_counts_match():
         f"{d['pub']} published worked examples ({d['pub_vals']} values)",
     ]
     assert not _missing(README, phrases), _missing(README, phrases)
+
+
+def test_readme_secondary_counts_match():
+    """Native R, chart, teaching-graph and calculator counts (audit D-01 to D-04)."""
+    from analyzer import TEST_REGISTRY
+    from calculators.power import _TYPES
+    from graph_builder import GRAPH_TYPES
+    from graphs import GRAPHS_BY_ID
+
+    c = _counts()
+    native_r = sum(1 for e in TEST_REGISTRY.values() if e.get("kind") == "r" and not e.get("module"))
+    charts = len(set(GRAPH_TYPES))
+    phrases = [
+        f"{native_r} more are native R-backed",
+        f"TEST_REGISTRY ({c['analyses']} analyses + {c['prep']} prep steps)",
+        f"Graph Builder** — {charts} chart types",
+        f"| Teaching graphs / chart types | {len(GRAPHS_BY_ID)} / {charts} |",
+        f"| Power calculators | {len(_TYPES)} (",
+        f"{len(_TYPES)} calculators (",
+    ]
+    assert not _missing(README, phrases), _missing(README, phrases)
+    d = _dossier()
+    assert f"{d['passed']} checks pass, and the {d['no_conv']} cases" in README
