@@ -461,6 +461,10 @@ fig.show()`;
           <path d="M16 21h3a2 2 0 0 0 2-2v-3" />
         </svg>
       </button>
+      <button class="ghost small" title="White page, serif type, sized for print"
+        onclick={() => (publishing = true)}>
+        Publication figure
+      </button>
       <div class="export-wrap" bind:this={menuWrap}>
         <button class="ghost small" onclick={() => (menuOpen = !menuOpen)}>
           Export ▾
@@ -485,10 +489,6 @@ fig.show()`;
               <button class="tiny" onclick={() => exportImage("svg", s)}>{s}×</button>
             {/each}
           </div>
-          <button class="menu-btn featured" title="White page, serif type, sized for print"
-            onclick={() => { publishing = true; menuOpen = false; }}>
-            Publication figure…
-          </button>
           <button class="menu-btn" onclick={exportHtml}>Export as HTML</button>
           <button class="menu-btn" onclick={exportCsv}>Download CSV</button>
           <button class="menu-btn" onclick={copyPython}>{copied ? "Copied ✓" : "Copy Python code"}</button>
@@ -704,10 +704,6 @@ fig.show()`;
     background: rgba(255, 255, 255, 0.06);
     border: 1px solid var(--border-soft);
     color: var(--text);
-  }
-  .menu-btn.featured {
-    background: rgba(77, 163, 255, 0.16);
-    border-color: rgba(77, 163, 255, 0.45);
   }
   .menu-btn:hover {
     background: rgba(255, 255, 255, 0.12);
