@@ -1,0 +1,72 @@
+{
+  "independent_ttest": [
+    "Student. The probable error of a mean. Biometrika. 1908;6(1):1-25."
+  ],
+  "one_sample_ttest": [
+    "Student. The probable error of a mean. Biometrika. 1908;6(1):1-25."
+  ],
+  "paired_ttest": [
+    "Student. The probable error of a mean. Biometrika. 1908;6(1):1-25."
+  ],
+  "welch_ttest": [
+    "Welch BL. The generalization of \"Student's\" problem when several different population variances are involved. Biometrika. 1947;34(1-2):28-35."
+  ],
+  "one_way_anova": [
+    "Fisher RA. Statistical Methods for Research Workers. Edinburgh: Oliver and Boyd; 1925."
+  ],
+  "welch_anova": [
+    "Welch BL. On the comparison of several mean values: an alternative approach. Biometrika. 1951;38(3-4):330-336."
+  ],
+  "mann_whitney": [
+    "Mann HB, Whitney DR. On a test of whether one of two random variables is stochastically larger than the other. Ann Math Stat. 1947;18(1):50-60.",
+    "Wilcoxon F. Individual comparisons by ranking methods. Biometrics Bulletin. 1945;1(6):80-83."
+  ],
+  "wilcoxon_paired": [
+    "Wilcoxon F. Individual comparisons by ranking methods. Biometrics Bulletin. 1945;1(6):80-83."
+  ],
+  "one_sample_wilcoxon": [
+    "Wilcoxon F. Individual comparisons by ranking methods. Biometrics Bulletin. 1945;1(6):80-83."
+  ],
+  "kruskal_wallis": [
+    "Kruskal WH, Wallis WA. Use of ranks in one-criterion variance analysis. J Am Stat Assoc. 1952;47(260):583-621."
+  ],
+  "chi_square_gof": [
+    "Pearson K. On the criterion that a given system of deviations from the probable in the case of a correlated system of variables is such that it can be reasonably supposed to have arisen from random sampling. Philos Mag. 1900;50(302):157-175."
+  ],
+  "chi_square_2x2": [
+    "Pearson K. On the criterion that a given system of deviations from the probable in the case of a correlated system of variables is such that it can be reasonably supposed to have arisen from random sampling. Philos Mag. 1900;50(302):157-175."
+  ],
+  "chi_square_independence": [
+    "Pearson K. On the criterion that a given system of deviations from the probable in the case of a correlated system of variables is such that it can be reasonably supposed to have arisen from random sampling. Philos Mag. 1900;50(302):157-175."
+  ],
+  "fisher_exact_test": [
+    "Fisher RA. On the interpretation of χ² from contingency tables, and the calculation of P. J R Stat Soc. 1922;85(1):87-94."
+  ],
+  "pearson_correlation": [
+    "Pearson K. Mathematical contributions to the theory of evolution. III. Regression, heredity, and panmixia. Philos Trans R Soc Lond A. 1896;187:253-318."
+  ],
+  "spearman_correlation": [
+    "Spearman C. The proof and measurement of association between two things. Am J Psychol. 1904;15(1):72-101."
+  ],
+  "shapiro_wilk": [
+    "Shapiro SS, Wilk MB. An analysis of variance test for normality (complete samples). Biometrika. 1965;52(3-4):591-611."
+  ],
+  "logistic_regression": [
+    "Cox DR. The regression analysis of binary sequences. J R Stat Soc B. 1958;20(2):215-232."
+  ],
+  "r_polychoric": [
+    "Olsson U. Maximum likelihood estimation of the polychoric correlation coefficient. Psychometrika. 1979;44(4):443-460.",
+    "Fox J. polycor: Polychoric and Polyserial Correlations. R package."
+  ],
+  "mod_weighted_kappa": [
+    "Cohen J. Weighted kappa. Psychological Bulletin. 1968;70(4):213-220."
+  ],
+  "r_tetrachoric": [
+    "Olsson U. Maximum likelihood estimation of the polychoric correlation coefficient. Psychometrika. 1979;44(4):443-460.",
+    "Fox J. polycor: Polychoric and Polyserial Correlations. R package."
+  ],
+  "r_polyserial": [
+    "Olsson U. Maximum likelihood estimation of the polychoric correlation coefficient. Psychometrika. 1979;44(4):443-460.",
+    "Fox J. polycor: Polychoric and Polyserial Correlations. R package."
+  ]
+}

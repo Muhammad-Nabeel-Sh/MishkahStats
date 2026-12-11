@@ -727,6 +727,18 @@ export function getFinderDefinition(testId: string): Promise<FinderDefinition> {
   return promise;
 }
 
+/** Published references for a test's methods paragraph; [] on any error. */
+export async function getTestCitations(testId: string): Promise<string[]> {
+  try {
+    const r = await getJSON<{ citations?: string[] }>(
+      `/api/tests/${encodeURIComponent(testId)}/citations`,
+    );
+    return Array.isArray(r.citations) ? r.citations : [];
+  } catch {
+    return [];
+  }
+}
+
 export async function finderMatch(input: {
   objective: string;
   refinement?: string;
