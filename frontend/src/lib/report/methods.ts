@@ -7,7 +7,7 @@ export function plainMarkdown(rich: string): string {
   return rich
     .replace(/<br\s*\/?>/gi, "\n")
     .replace(/<\/(p|li|div)>/gi, "\n")
-    .replace(/<[^>]+>/g, "")
+    .replace(/\$[^$]*\$|<\/?[a-zA-Z][^>]*>/g, (m) => (m.startsWith("$") ? m : ""))
     .split("\n")
     .map((line) => line.replace(/^\s*[•·]\s*/, "- ").trimEnd())
     .join("\n")

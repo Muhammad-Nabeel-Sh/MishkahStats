@@ -29,3 +29,9 @@ test("methodsBlocks carries citations on the text block", () => {
   expect(h.kind).toBe("heading");
   expect((t as TextBlock).citations).toEqual(["Ref"]);
 });
+test("TeX with < and > is kept intact", () => {
+  expect(plainMarkdown("$p < 0.05$ and $n > 30$")).toBe("$p < 0.05$ and $n > 30$");
+  const real = "reject H0 if $p < \alpha$) or if $|t| > t_{crit}$";
+  expect(plainMarkdown(real)).toBe(real);
+  expect(plainMarkdown("<b>$a <b$</b>")).toBe("$a <b$");
+});
