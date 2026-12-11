@@ -214,6 +214,7 @@
         cluster: clusterLevel,
       });
       wizardResults = (data.recommendations ?? []).map((r: any) => ({
+        id: r.id,
         name: r.name,
         icon: r.icon,
         evidence_pyramid: r.evidence_pyramid,

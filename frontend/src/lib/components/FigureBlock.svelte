@@ -2,6 +2,7 @@
   import { saveDataUrl } from "../download";
   import Plotly from "plotly.js-dist-min";
   import type { FigureBlock } from "../types";
+  import type { SourceRef } from "../report/model";
   import { cachePng, plotlyPngCache } from "../plotlyCache";
   import { createFocusTrap } from "../focus-trap";
   import { selectedRows } from "../stores";
@@ -15,6 +16,7 @@
     plain = false,
     pythonCode,
     linkDataset,
+    reportSource,
   }: {
     block: FigureBlock;
     cacheKey?: string;
@@ -23,6 +25,8 @@
     pythonCode?: string;
     /** Points carry dataset rows (customdata[0]): selecting them selects those rows everywhere. */
     linkDataset?: string;
+    /** Where the figure came from when added to the report (default: this figure's title). */
+    reportSource?: SourceRef;
   } = $props();
 
   let el = $state<HTMLDivElement | undefined>(undefined);
@@ -527,6 +531,7 @@ fig.show()`;
     data={block.plotly.data ?? []}
     layout={block.plotly.layout ?? {}}
     title={block.title ?? "figure"}
+    reportSource={reportSource ?? { kind: "figure", label: block.title ?? "Figure" }}
     onclose={() => (publishing = false)}
   />
 {/if}

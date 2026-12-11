@@ -9,13 +9,11 @@
 import { get, writable } from "svelte/store";
 import { getReports, putReport } from "../api";
 import type { TableLike } from "../tableUtils";
-import { tableBlock, tablesFromResult } from "./blocks";
+import { figureBlock, tableBlock, tablesFromResult } from "./blocks";
 import {
   newDoc,
   newId,
   normalizeDoc,
-  stripNumber,
-  type FigureBlock,
   type PageSetup,
   type ReportBlock,
   type ReportDoc,
@@ -175,15 +173,7 @@ export function addTablesFromResult(
 }
 
 export function addFigure(fig: { caption: string; png: string; widthIn: number; heightIn: number; source: SourceRef }): string {
-  const block: FigureBlock = {
-    kind: "figure",
-    id: newId(),
-    caption: stripNumber(fig.caption || "Figure"),
-    png: fig.png,
-    widthIn: fig.widthIn,
-    heightIn: fig.heightIn,
-    source: fig.source,
-  };
+  const block = figureBlock(fig);
   insertBlocks([block]);
   return block.id;
 }

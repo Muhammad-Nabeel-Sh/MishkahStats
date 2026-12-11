@@ -850,7 +850,7 @@ def get_wizard_recommendations(params: Dict[str, Any]) -> Dict[str, Any]:
     Returns
     -------
     dict
-        ``{"recommendations": [ {"name", "icon", "evidence_pyramid",
+        ``{"recommendations": [ {"id", "name", "icon", "evidence_pyramid",
         "aliases", "match_pct"} , ...], "all_designs": [...]}``
     """
     designs = _load_designs()
@@ -925,6 +925,7 @@ def get_wizard_recommendations(params: Dict[str, Any]) -> Dict[str, Any]:
     for name, score in top:
         d = next(dd for dd in designs if dd["name"] == name)
         recommendations.append({
+            "id": d.get("id"),
             "name": d["name"],
             "icon": d["icon"],
             "evidence_pyramid": d["evidence_pyramid"],

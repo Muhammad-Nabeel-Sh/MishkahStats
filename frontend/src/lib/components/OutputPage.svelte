@@ -348,7 +348,7 @@
         ? own.code
         : (await analysisCode({ test_id: entry.testId, dataset_id: entry.datasetId, params: entry.params })).code;
       await navigator.clipboard.writeText(code);
-      codeNote[entry.id] = own?.code || code.startsWith("# R") ? "R code copied" : "Python code copied";
+      codeNote[entry.id] = (own?.code ? own.language === "r" : code.startsWith("# R")) ? "R code copied" : "Python code copied";
     } catch (e) {
       codeNote[entry.id] = `Could not copy code: ${e}`;
     }

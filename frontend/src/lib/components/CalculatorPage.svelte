@@ -637,7 +637,7 @@
       ts: Date.now(),
       type: selectedType,
       mode: selectedMode,
-      values: { ...values, type: selectedType, mode: selectedMode },
+      values: { ...$state.snapshot(values), type: selectedType, mode: selectedMode },
       summary: resultSummary,
     };
     scenarios = [scenario, ...scenarios].slice(0, 20);
@@ -687,8 +687,8 @@
       title: `${typeDef?.label ?? selectedType} — ${selectedMode}`,
       datasetId: $activeDatasetId ?? "",
       testId: `power:${selectedType}`,
-      params: { ...values, type: selectedType, mode: selectedMode },
-      result,
+      params: { ...$state.snapshot(values), type: selectedType, mode: selectedMode },
+      result: $state.snapshot(result) as typeof result,
     };
     runs.update((list) => [entry, ...list]);
     currentPage.set("output");
@@ -1266,7 +1266,7 @@
             </button>
             <AddToReportButton
               disabled={!result}
-              build={() => (result ? calculatorBlocks(result, typeDef?.label ?? selectedType, { ...values }, `power:${selectedType}`) : [])}
+              build={() => (result ? calculatorBlocks(result, typeDef?.label ?? selectedType, $state.snapshot(values), `power:${selectedType}`) : [])}
             />
             <button class="ghost-btn" onclick={sendToOutput}>
               Send to Output
@@ -1378,7 +1378,7 @@
         </div>
         <div class="result-col">
           {#each resultRight as block (block)}
-            <FigureBlock {block} bare />
+            <FigureBlock {block} bare reportSource={{ kind: "calculator", label: "Power curve" }} />
           {/each}
         </div>
       </div>

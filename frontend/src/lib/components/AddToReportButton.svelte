@@ -87,9 +87,26 @@
     align-items: center;
     gap: 8px;
   }
-  .small {
-    padding: 4px 10px;
+  .add-to-report > button:not(.link) {
+    padding: 6px 12px;
     font-size: 12px;
+    border: 1px solid var(--border-soft);
+    border-radius: 6px;
+    background: transparent;
+    color: var(--muted);
+    cursor: pointer;
+  }
+  .add-to-report > button:not(.link):hover:not(:disabled) {
+    color: var(--text);
+    border-color: var(--accent);
+  }
+  .add-to-report > button:not(.link):disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+  }
+  .add-to-report > button.small {
+    padding: 3px 8px;
+    font-size: 11px;
   }
   .link {
     background: none;

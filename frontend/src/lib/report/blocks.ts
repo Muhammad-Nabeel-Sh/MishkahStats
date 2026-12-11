@@ -6,6 +6,7 @@ import type { TableLike } from "../tableUtils";
 import {
   newId,
   stripNumber,
+  type FigureBlock,
   type HeadingBlock,
   type ReportBlock,
   type SourceRef,
@@ -42,6 +43,19 @@ export function tableBlock(
     cells: b.cells ?? undefined,
     source,
     citations: extra.citations?.length ? [...extra.citations] : undefined,
+  };
+}
+
+/** A figure block from a rendered PNG (base64) at a physical size in inches. */
+export function figureBlock(fig: { caption: string; png: string; widthIn: number; heightIn: number; source: SourceRef }): FigureBlock {
+  return {
+    kind: "figure",
+    id: newId(),
+    caption: stripNumber(fig.caption || "Figure"),
+    png: fig.png,
+    widthIn: fig.widthIn,
+    heightIn: fig.heightIn,
+    source: fig.source,
   };
 }
 

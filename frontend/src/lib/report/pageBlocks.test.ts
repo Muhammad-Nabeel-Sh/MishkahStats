@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { figureBlock } from "./blocks";
 import { calculatorBlocks, checklistBlock, designBlocks } from "./pageBlocks";
 
 const summary = { type: "table", title: "Summary", columns: [{ name: "N" }], data: [[64]] };
@@ -51,7 +52,7 @@ describe("designBlocks", () => {
   it("skips missing parts without leaving blank paragraphs", () => {
     const out = designBlocks({ name: "Cohort", sections: { definition: "Follow a group.", assumptions: ["Stable exposure"] } });
     expect((out[1] as any).text).toBe("Follow a group.\n\nAssumptions:\n- Stable exposure");
-    expect(designBlocks({ name: "Bare" })).toHaveLength(1);
+    expect(designBlocks({ name: "Bare" })).toEqual([]);
   });
 });
 
@@ -68,5 +69,13 @@ describe("checklistBlock", () => {
       ["Selection", "High", "Not answered"],
       ["Recall", "Low", "Fully Addressed"],
     ]);
+  });
+});
+
+describe("figureBlock", () => {
+  it("builds a figure block with a stripped caption and the given source", () => {
+    const b = figureBlock({ caption: "Figure 3. Scatter", png: "AAA", widthIn: 6, heightIn: 4, source: { kind: "figure", label: "Scatter" } });
+    expect(b).toMatchObject({ kind: "figure", png: "AAA", widthIn: 6, heightIn: 4, source: { kind: "figure", label: "Scatter" } });
+    expect(b.caption).toBe("Scatter");
   });
 });

@@ -7,7 +7,9 @@
    */
   import Plotly from "plotly.js-dist-min";
   import { createFocusTrap } from "../focus-trap";
-  import { addFigure } from "../report/store";
+  import AddToReportButton from "./AddToReportButton.svelte";
+  import { figureBlock } from "../report/blocks";
+  import type { ReportBlock, SourceRef } from "../report/model";
   import {
     DEFAULT_PUBLICATION_SETTINGS,
     PUBLICATION_FONTS,
@@ -24,11 +26,14 @@
     data,
     layout,
     title = "figure",
+    reportSource,
     onclose,
   }: {
     data: unknown;
     layout: unknown;
     title?: string;
+    /** Where the figure came from, recorded on the report block. */
+    reportSource?: SourceRef;
     onclose: () => void;
   } = $props();
 
@@ -45,7 +50,7 @@
   }
 
   const s = $state<PublicationSettings>(loadSettings());
-  let busy = $state<"" | "png" | "svg" | "jpeg" | "report">("");
+  let busy = $state<"" | "png" | "svg" | "jpeg">("");
   let error = $state("");
   let previewEl = $state<HTMLDivElement | undefined>(undefined);
   let stageEl = $state<HTMLDivElement | undefined>(undefined);
@@ -178,11 +183,7 @@
   }
 
   // A report section: the same print-sized figure as a 300-dpi PNG.
-  let addedToReport = $state(false);
-  async function addToReport() {
-    if (!valid || busy) return;
-    busy = "report";
-    error = "";
+  async function buildReportBlocks(): Promise<ReportBlock[]> {
     const holder = document.createElement("div");
     holder.style.cssText = "position:fixed;left:-100000px;top:0;";
     document.body.appendChild(holder);
@@ -194,16 +195,16 @@
       const bytes = setPngDpi(dataUrlBytes(url), s.dpi);
       let bin = "";
       for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-      addFigure({
-        caption: (title || "Figure").replace(/<[^>]*>/g, ""),
-        png: btoa(bin),
-        widthIn: g.widthIn,
-        heightIn: g.heightIn,
-        source: { kind: "figure", label: "Graph builder" },
-      });
-      addedToReport = true;
-    } catch (e) {
-      error = `Could not add the figure: ${e instanceof Error ? e.message : String(e)}`;
+      const caption = (title || "Figure").replace(/<[^>]*>/g, "");
+      return [
+        figureBlock({
+          caption,
+          png: btoa(bin),
+          widthIn: g.widthIn,
+          heightIn: g.heightIn,
+          source: reportSource ?? { kind: "figure", label: caption },
+        }),
+      ];
     } finally {
       try {
         Plotly.purge(holder);
@@ -211,7 +212,6 @@
         /* ignore */
       }
       holder.remove();
-      busy = "";
     }
   }
 
@@ -375,10 +375,7 @@
           <button class="pub-ghost" disabled={!valid || !!busy || tooLarge} onclick={() => exportAs("jpeg")}>
             {busy === "jpeg" ? "Saving…" : "JPEG"}
           </button>
-          <button class="pub-ghost" disabled={!valid || !!busy || tooLarge} onclick={addToReport}
-            title="Add this figure, at this size, to the Reporting page's document">
-            {busy === "report" ? "Adding…" : addedToReport ? "Added to report ✓" : "Add to report"}
-          </button>
+          <AddToReportButton small={false} build={buildReportBlocks} disabled={!valid || !!busy || tooLarge} />
         </div>
         <p class="pub-note">
           SVG is vector: it stays sharp at any size and its text remains editable.

@@ -40,7 +40,7 @@ export function calculatorBlocks(
   return out;
 }
 
-/** A study design's description as a heading and one text block. */
+/** A study design's description as a heading and one text block (nothing when it has no text). */
 export function designBlocks(design: {
   name: string;
   sections?: { definition?: string; when_to_use?: string; assumptions?: string[] };
@@ -54,9 +54,11 @@ export function designBlocks(design: {
   if (s.assumptions?.length) {
     paragraphs.push(`Assumptions:\n${s.assumptions.map((a) => `- ${plainMarkdown(a)}`).join("\n")}`);
   }
-  const out: ReportBlock[] = [headingBlock(design.name, 2)];
-  if (paragraphs.length) out.push(textBlock(paragraphs.join("\n\n"), undefined, { kind: "other", label: `Study design: ${design.name}` }));
-  return out;
+  if (!paragraphs.length) return [];
+  return [
+    headingBlock(design.name, 2),
+    textBlock(paragraphs.join("\n\n"), undefined, { kind: "other", label: `Study design: ${design.name}` }),
+  ];
 }
 
 /** The bias checklist as a table: one row per bias, in the page's order. */

@@ -613,12 +613,12 @@
 
   function addToOutput() {
     if (!prop) return;
-    const entry = graphRunEntry(figureBlock(), {
+    const entry = graphRunEntry($state.snapshot(figureBlock()) as FigureBlockType, {
       datasetId,
       chartType,
       title: opts.title,
       syntax: makePythonCode(),
-      params: { chartType, mapping: sentMapping(), opts: { ...opts }, extraOpts: { ...extraOpts } },
+      params: $state.snapshot({ chartType, mapping: sentMapping(), opts, extraOpts }),
     });
     runs.update((list) => [entry, ...list]);
     addedToOutput = true;
@@ -1451,7 +1451,8 @@ go.Figure(fig_dict).show()`;
               </div>
             {/if}
             <FigureBlock block={figureBlock()} bare plain={opts.theme === "light"} pythonCode={makePythonCode()}
-              linkDataset={prop.sampled ? undefined : datasetId} />
+              linkDataset={prop.sampled ? undefined : datasetId}
+              reportSource={{ kind: "figure", label: "Graph builder" }} />
             <div class="row">
               <button type="button" class="ghost small" onclick={addToOutput} disabled={!prop}>
                 {addedToOutput ? "Added to Output ✓" : "Add to output"}
