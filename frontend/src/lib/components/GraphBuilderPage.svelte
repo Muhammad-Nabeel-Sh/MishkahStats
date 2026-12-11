@@ -1503,8 +1503,6 @@ go.Figure(fig_dict).show()`;
     border-radius: 14px;
     background: rgba(30, 32, 42, 0.4);
     border: 1px solid var(--border-soft);
-    -webkit-backdrop-filter: blur(18px) saturate(140%);
-    backdrop-filter: blur(18px) saturate(140%);
     overflow-y: auto;
   }
 
@@ -1761,8 +1759,6 @@ go.Figure(fig_dict).show()`;
     border-radius: 14px;
     background: rgba(30, 32, 42, 0.4);
     border: 1px solid var(--border-soft);
-    -webkit-backdrop-filter: blur(18px);
-    backdrop-filter: blur(18px);
   }
   .toolbar h4 {
     margin: 0;
@@ -1854,8 +1850,6 @@ go.Figure(fig_dict).show()`;
     border-radius: 14px;
     background: rgba(30, 32, 42, 0.25);
     border: 1px solid var(--border-soft);
-    -webkit-backdrop-filter: blur(18px);
-    backdrop-filter: blur(18px);
     overflow: auto;
   }
 

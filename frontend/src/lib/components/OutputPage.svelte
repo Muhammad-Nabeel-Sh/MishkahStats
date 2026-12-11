@@ -628,8 +628,6 @@
 
   .tree-item {
     background: rgba(38, 39, 48, 0.5);
-    -webkit-backdrop-filter: blur(8px);
-    backdrop-filter: blur(8px);
     border: 1px solid rgba(255, 255, 255, 0.08);
     border-radius: var(--radius);
     padding: 8px 12px;

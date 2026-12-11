@@ -1501,7 +1501,6 @@
 
   .rec-card {
     background: rgba(38, 39, 48, 0.35);
-    backdrop-filter: blur(16px) saturate(140%);
     border: 1px solid rgba(255, 255, 255, 0.08);
     border-radius: calc(var(--radius) + 3px);
     padding: 16px;

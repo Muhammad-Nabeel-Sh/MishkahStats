@@ -282,8 +282,6 @@
     border-radius: 14px;
     background: rgba(30, 32, 42, 0.4);
     border: 1px solid var(--border-soft);
-    -webkit-backdrop-filter: blur(18px) saturate(140%);
-    backdrop-filter: blur(18px) saturate(140%);
     display: flex;
     flex-direction: column;
     overflow: hidden;
@@ -424,8 +422,6 @@
     /* border-radius: 14px; */
     /* background: rgba(30, 32, 42, 0.4); */
     /* border: 1px solid var(--border-soft); */
-    /* -webkit-backdrop-filter: blur(18px) saturate(140%); */
-    /* backdrop-filter: blur(18px) saturate(140%); */
   }
 
   .canvas {
@@ -436,8 +432,6 @@
     border-radius: 14px;
     background: rgba(30, 32, 42, 0.25);
     border: 1px solid var(--border-soft);
-    -webkit-backdrop-filter: blur(18px);
-    backdrop-filter: blur(18px);
     overflow: auto;
     position: relative;
   }
