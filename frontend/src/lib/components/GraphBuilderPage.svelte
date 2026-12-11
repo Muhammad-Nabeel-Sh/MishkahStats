@@ -617,6 +617,7 @@
       datasetId,
       chartType,
       title: opts.title,
+      syntax: makePythonCode(),
       params: { chartType, mapping: sentMapping(), opts: { ...opts }, extraOpts: { ...extraOpts } },
     });
     runs.update((list) => [entry, ...list]);

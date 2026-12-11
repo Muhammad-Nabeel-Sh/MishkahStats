@@ -23,6 +23,11 @@ describe("graphRunEntry", () => {
     expect(graphRunEntry(fig, { ...base, title: "  " }).title).toBe("Scatter Plot");
     expect(graphRunEntry(fig, base).result.title).toBe("Scatter Plot");
   });
+  it("carries the python code as syntax", () => {
+    const e = graphRunEntry(fig, { ...base, syntax: "print(1)" });
+    expect(e.result.syntax).toEqual({ language: "python", code: "print(1)" });
+    expect(graphRunEntry(fig, base).result.syntax).toBeUndefined();
+  });
   it("gives different ids per call", () => {
     expect(graphRunEntry(fig, base).id).not.toBe(graphRunEntry(fig, base).id);
   });

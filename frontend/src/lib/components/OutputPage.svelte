@@ -495,7 +495,9 @@
               {entry.datasetId} · {new Date(entry.ts).toLocaleString()}
             </span>
             <span class="spacer"></span>
-            <AddToReportButton build={() => runTableBlocks(entry)} />
+            {#if entry.testId !== "graph"}
+              <AddToReportButton build={() => runTableBlocks(entry)} />
+            {/if}
             {#if entry.testId !== "graph"}
               <button class="ghost small" onclick={() => rerun(entry)}>Re-run</button>
             {/if}

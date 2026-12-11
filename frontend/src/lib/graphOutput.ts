@@ -3,7 +3,7 @@ import type { FigureBlock, RunEntry } from "./types";
 /** A Graph Builder chart as its own Output entry (testId "graph"; not re-runnable). */
 export function graphRunEntry(
   figure: FigureBlock,
-  opts: { datasetId: string; chartType: string; title?: string; params: Record<string, unknown> },
+  opts: { datasetId: string; chartType: string; title?: string; params: Record<string, unknown>; syntax?: string },
 ): RunEntry {
   const title = opts.title?.trim() || opts.chartType;
   return {
@@ -20,6 +20,7 @@ export function graphRunEntry(
       blocks: [figure],
       citations: [],
       steps: [],
+      ...(opts.syntax ? { syntax: { language: "python", code: opts.syntax } } : {}),
     },
   };
 }
