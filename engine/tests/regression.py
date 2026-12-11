@@ -1065,10 +1065,10 @@ def hosmer_lemeshow(df, dataset_id, dv, predictors, alpha: float = 0.05, **_):
         mid_probs.append(float(p_g.mean()))
         n_g = len(y_g)
         if n_g > 0 and 0 < exp_g < n_g:
-            chi2_hl += (obs_g - exp_g)**2 / (exp_g * (1 - exp_g / n_g) * n_g)
+            chi2_hl += (obs_g - exp_g)**2 / (exp_g * (1 - exp_g / n_g))
 
     df_hl = G - 2
-    p_hl = 1 - sps.chi2.cdf(chi2_hl, df_hl) if df_hl > 0 else 1.0
+    p_hl = float(sps.chi2.sf(chi2_hl, df_hl)) if df_hl > 0 else 1.0
 
     blocks = [
         table(
@@ -1300,81 +1300,30 @@ def calibration(df, dataset_id, dv, predictor, alpha: float = 0.05, **_):
             np.clip(np.array(bin_counts) - expected, 1, None)
         )
     df_hl = len(bin_centers) - 2
-    p_hl = 1 - sps.chi2.cdf(chi2, df_hl) if df_hl > 0 else 1.0
+    p_hl = float(sps.chi2.sf(chi2, df_hl)) if df_hl > 0 else 1.0
 
     # Calibration slope (ideal = 1)
     from scipy.special import logit
     import statsmodels.api as sm
 
     logit_probs = logit(np.clip(y_prob, 1e-12, 1 - 1e-12))
-    cal_model = sm.OLS(y_bin, np.column_stack([logit_probs, np.ones(len(y_bin))])).fit()
-    cal_slope = cal_model.params[0]
-    cal_intercept = cal_model.params[1]
+    # Logistic recalibration: logit P(Y=1) = a + b * logit(p_hat).
+    cal_model = sm.GLM(y_bin, np.column_stack([logit_probs, np.ones(len(y_bin))]),
+                       family=sm.families.Binomial()).fit()
+    cal_slope = float(cal_model.params[0])
+    cal_intercept = float(cal_model.params[1])
+    cal_ci = cal_model.conf_int(alpha=0.05)
+    slope_ci = (float(cal_ci[0][0]), float(cal_ci[0][1]))
+    int_ci = (float(cal_ci[1][0]), float(cal_ci[1][1]))
 
-    blocks = [
-        table("Calibration Assessment",
-              [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
-              [
-                  ["Calibration slope", num(cal_slope, ".4f")],
-                  ["Calibration intercept", num(cal_intercept, ".4f")],
-                  ["Hosmer-Lemeshow χ²", num(chi2, ".4f")],
-                  ["Hosmer-Lemeshow p", format_p_value(p_hl)],
-                  ["n bins", f"{n_bins}"],
-                  ["Interpretation", "Well-calibrated" if 0.8 <= cal_slope <= 1.2 else "Miscalibrated"],
-              ],
-              footnote="Calibration slope = 1 indicates perfect calibration. Slope < 1 suggests overconfidence; slope > 1 suggests underconfidence."),
-    ]
-    if 0.8 <= cal_slope <= 1.2 and p_hl > 0.05:
-        blocks.append(success("Model appears well-calibrated."))
-    else:
-        blocks.append(warning("Model may be miscalibrated — probabilities may not reflect true risk."))
-
-    fig = go.Figure()
-    fig.add_trace(go.Scatter(x=bin_centers, y=obs_proportions, mode="markers+lines",
-                             name="Calibration curve",
-                             marker=dict(color="#4C78A8", size=10),
-                             line=dict(color="#4C78A8")))
-    fig.add_trace(go.Scatter(x=[0, 1], y=[0, 1], mode="lines", name="Perfect",
-                             line=dict(color="#E45756", dash="dash")))
-    fig.update_layout(template="plotly_dark", height=380,
-                      xaxis_title="Mean predicted probability",
-                      yaxis_title="Observed proportion",
-                      xaxis_range=[0, 1], yaxis_range=[0, 1])
-    blocks.append(figure("Calibration plot", fig))
-    steps = [
-        step(1, "State the hypotheses",
-             r"H_0: \text{the model is well calibrated} \quad \text{vs} \quad "
-             r"H_1: \text{the model is miscalibrated}"),
-        step(2, "Fit the logistic regression model",
-             rf"\ln\!\left(\frac{{p}}{{1-p}}\right) = "
-             rf"{model.params[0]:.4f} + ({model.params[1]:.4f})x"),
-        step(3, "Bin the predicted probabilities",
-             subresult=f"{n_bins} bins over [0, 1]; "
-                       f"{len(bin_centers)} non-empty bins retained."),
-        step(4, "Observed vs expected per bin", table={
-            "columns": ["Bin", "Mean predicted", "Observed", "Expected", "n"],
-            "data": [
-                [f"B{i + 1}", num(bin_centers[i], ".4f"), num(obs_proportions[i], ".4f"),
-                 num(expected[i], ".4f"), f"{bin_counts[i]}"]
-                for i in range(len(bin_centers))
-            ],
-        }),
-        step(5, "Hosmer-Lemeshow chi-square statistic",
-             rf"\chi^2 = \sum \frac{{(O_g - E_g)^2}}{{E_g}} "
-             rf"+ \frac{{(n_g - O_g - (n_g - E_g))^2}}{{n_g - E_g}} = {chi2:.4f}, \quad "
-             rf"df = {df_hl}, \quad p = {p_hl:.6f}"),
-        step(6, "Calibration slope and intercept",
-             rf"\text{{logit}}(p) = {cal_intercept:.4f} + {cal_slope:.4f}\,"
-             rf"\text{{logit}}(\hat{{p}}), \quad \text{{slope}} = {cal_slope:.4f}"),
-    ]
-    if 0.8 <= cal_slope <= 1.2 and p_hl > 0.05:
-        steps.append(step(7, "Decision",
-                          rf"\text{{Slope}} = {cal_slope:.4f} \in [0.8, 1.2] "
-                          rf"\text{{ and }} p = {p_hl:.6f} > 0.05 \rightarrow "
-                          rf"\text{{well calibrated}}."))
-    else:
-        steps.append(step(7, "Decision",
-                          rf"\text{{Miscalibration indicated}}: \text{{slope}} = "
-                          rf"{cal_slope:.4f}, \; p = {p_hl:.6f}."))
-    return result("calibration", "Calibration Assessment", blocks,
-                  dataset_id=dataset_id, steps=steps)
+    from regression_methods import _assemble_calibration
+    out = _assemble_calibration({
+        "cal_slope": cal_slope, "cal_intercept": cal_intercept,
+        "slope_ci": list(slope_ci), "intercept_ci": list(int_ci),
+        "chi2": float(chi2), "p_value": float(p_hl), "df": df_hl, "n_bins": n_bins,
+        "bin_centers": bin_centers, "obs_proportions": obs_proportions,
+        "bin_counts": bin_counts, "expected": [float(e) for e in expected],
+        "n": len(sub), "intercept": float(model.params[0]), "coef": float(model.params[1]),
+    }, {"alpha": alpha})
+    out["dataset_id"] = dataset_id
+    return out
