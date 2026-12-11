@@ -116,7 +116,9 @@ describe("export parity", () => {
     });
     const text = JSON.stringify(cases, null, 1) + "\n";
     if (process.env.UPDATE_REPORT_FIXTURE || !existsSync(file)) writeFileSync(file, text);
-    expect(readFileSync(file, "utf8"), "run UPDATE_REPORT_FIXTURE=1 npx vitest run src/lib/report").toBe(text);
+    // Git may check the file out with CRLF line endings (core.autocrlf on Windows).
+    const onDisk = readFileSync(file, "utf8").replace(/\r\n/g, "\n");
+    expect(onDisk, "run UPDATE_REPORT_FIXTURE=1 npx vitest run src/lib/report").toBe(text);
   });
 });
 
