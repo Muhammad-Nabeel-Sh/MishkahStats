@@ -101,11 +101,11 @@ export const FALLBACK_CATALOG: { category: string; charts: string[] }[] = [
   { category: "Distribution", charts: ["Histogram", "Box Plot", "Violin Plot", "Density Plot", "ECDF Plot", "Q-Q Plot", "Ridgeline Plot", "Individual Value Plot", "Density (KDE) Plot", "Raincloud Plot"] },
   { category: "Comparison", charts: ["Bar Chart", "Stacked Bar Chart", "Dot Plot", "Funnel Chart", "Radar / Spider Chart", "Pareto Chart", "Interval Plot", "Means Plot (CI)", "Lollipop Chart", "Dumbbell Plot", "Paired (Before-After) Plot", "Population Pyramid", "Bullet Chart", "Slope Chart"] },
   { category: "Relationship", charts: ["Scatter Plot", "Line Plot", "Bubble Plot", "Scatterplot Matrix (SPLOM)", "Contour Plot", "3D Scatter Plot", "Hexbin Plot", "Marginal Plot", "Dual Y-axis Combo"] },
-  { category: "Composition", charts: ["Pie Chart", "Area Chart", "Sunburst", "Treemap", "Waterfall Chart", "100% Stacked Bar", "Mosaic Plot", "Waffle Chart"] },
+  { category: "Composition", charts: ["Pie Chart", "Area Chart", "Sunburst", "Treemap", "Waterfall Chart", "100% Stacked Bar", "Mosaic Plot", "Waffle Chart", "Likert Diverging Bar", "Marimekko Chart", "Streamgraph"] },
   { category: "Multivariate", charts: ["Heatmap", "Correlation Heatmap", "Parallel Coordinates", "Parallel Categories", "Correlogram"] },
-  { category: "Time Series", charts: ["Time Series Plot", "Run Chart", "Calendar Heatmap", "ACF / PACF Plot", "Sparklines"] },
-  { category: "Clinical / Diagnostic", charts: ["Kaplan-Meier Plot", "Forest Plot", "Bland-Altman Plot", "ROC Curve", "Confusion Matrix", "Precision-Recall Curve", "Sensitivity-Specificity Plot", "Calibration Plot", "Fagan Nomogram", "Nelson-Aalen Plot", "RMST Plot", "Volcano Plot", "Leave-One-Out Forest Plot", "Mountain Plot"] },
-  { category: "Quality / SPC", charts: ["Pareto Chart", "I-MR Chart", "Xbar-R Chart", "P Chart", "U Chart", "Capability Histogram", "Xbar-S Chart", "Tolerance Interval Plot"] },
+  { category: "Time Series", charts: ["Time Series Plot", "Run Chart", "Calendar Heatmap", "ACF / PACF Plot", "Sparklines", "Lag Plot", "Seasonal Subseries Plot"] },
+  { category: "Clinical / Diagnostic", charts: ["Kaplan-Meier Plot", "Forest Plot", "Bland-Altman Plot", "ROC Curve", "Confusion Matrix", "Precision-Recall Curve", "Sensitivity-Specificity Plot", "Calibration Plot", "Fagan Nomogram", "Nelson-Aalen Plot", "RMST Plot", "Volcano Plot", "Leave-One-Out Forest Plot", "Mountain Plot", "Decision Curve", "Cumulative Incidence Plot", "ROC Comparison", "Meta-Analysis Funnel Plot", "Galbraith Plot", "Baujat Plot"] },
+  { category: "Quality / SPC", charts: ["Pareto Chart", "I-MR Chart", "Xbar-R Chart", "P Chart", "U Chart", "Capability Histogram", "Xbar-S Chart", "Tolerance Interval Plot", "NP Chart", "C Chart", "EWMA Chart", "CUSUM Chart"] },
 ];
 
 export const CATEGORY_COLORS: Record<string, string> = {
@@ -196,6 +196,21 @@ export const CHART_INFO: Record<string, { description: string; keywords: string[
   "Bullet Chart": { description: "Actual values against a target marker for each category.", keywords: ["target", "KPI", "progress"] },
   "Slope Chart": { description: "Lines between two to five time points, showing what rose and what fell.", keywords: ["change", "before after", "ranking"] },
   "Sparklines": { description: "Small trend lines, one per series, marking the low, high and last value.", keywords: ["trend", "small multiples", "compact"] },
+  "Decision Curve": { description: "Net benefit of acting on a prediction model at each risk threshold, against treating all or none.", keywords: ["net benefit", "clinical utility", "threshold"] },
+  "Cumulative Incidence Plot": { description: "Probability of each type of event over time when events compete with each other.", keywords: ["competing risks", "survival", "Aalen-Johansen"] },
+  "ROC Comparison": { description: "Two ROC curves on the same cases, with DeLong's test of the difference in AUC.", keywords: ["ROC", "AUC", "DeLong"] },
+  "Meta-Analysis Funnel Plot": { description: "Study estimates against their standard errors, to look for small-study effects.", keywords: ["meta-analysis", "publication bias", "Egger"] },
+  "Galbraith Plot": { description: "Standardised estimate against precision; outlying studies fall outside the band.", keywords: ["meta-analysis", "radial plot", "heterogeneity"] },
+  "Baujat Plot": { description: "Which studies add most to heterogeneity and move the pooled result most.", keywords: ["meta-analysis", "heterogeneity", "influence"] },
+  "NP Chart": { description: "Number of defective items per sample of constant size, with control limits.", keywords: ["control chart", "SPC", "defectives"] },
+  "C Chart": { description: "Number of defects per inspection unit, with Poisson control limits.", keywords: ["control chart", "SPC", "defects"] },
+  "EWMA Chart": { description: "Exponentially weighted moving average that picks up small persistent shifts.", keywords: ["control chart", "SPC", "small shifts"] },
+  "CUSUM Chart": { description: "Cumulative sums of deviations from target, upward and downward.", keywords: ["control chart", "SPC", "cumulative sum"] },
+  "Lag Plot": { description: "Each value against the value a fixed number of steps later.", keywords: ["autocorrelation", "time series", "randomness"] },
+  "Seasonal Subseries Plot": { description: "One small series per month, quarter or weekday, with its mean.", keywords: ["seasonality", "time series", "month plot"] },
+  "Likert Diverging Bar": { description: "Share of each answer per question, disagreement left and agreement right.", keywords: ["survey", "Likert", "ordinal"] },
+  "Marimekko Chart": { description: "Column widths show each group's share; segments show the mix within it.", keywords: ["mosaic", "market share", "parts of whole"] },
+  "Streamgraph": { description: "Stacked areas around a centre line showing a changing composition over time.", keywords: ["composition", "stacked area", "trend"] },
 };
 
 export function chartDescription(chart: string, catalog: BuilderCatalog | null): string {

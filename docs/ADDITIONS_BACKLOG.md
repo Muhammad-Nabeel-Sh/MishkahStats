@@ -130,27 +130,27 @@ version exists and could be promoted or adapted.
 |---|---|---|---|---|---|
 | ✅ C-01 | **P1** | Precision–recall curve | Explorer only | Complements ROC when events are rare; `sklearn`/R data already exist. | S (1–2 d) |
 | ✅ C-02 | **P1** | Calibration plot | Explorer only | The calibration analysis exists; the Builder has no plot. | S (1–2 d) |
-| C-03 | **P1** | Decision curve | Neither | `r_decision_curve` exists; a net-benefit plot is the missing visual. | S (2–3 d) |
+| ✅ C-03 | **P1** | Decision curve | Neither | `r_decision_curve` exists; a net-benefit plot is the missing visual. | S (2–3 d) |
 | ✅ C-04 | **P1** | Confusion matrix heatmap | Explorer only | Diagnostic accuracy tables exist; a matrix is the expected visual. | S (1 d) |
 | ✅ C-05 | **P1** | Threshold / sensitivity–specificity plot | Explorer only | Pairs with ROC and Youden/Liu cutpoints. | S (1–2 d) |
 | ✅ C-06 | **P1** | Fagan nomogram | Neither | `fagan` analysis exists; visual post-test probability is missing. | S (1–2 d) |
 | ✅ C-07 | **P1** | Nelson–Aalen cumulative hazard | Explorer only | `nelson_aalen` analysis exists; Builder only has KM. | S (1–2 d) |
-| C-08 | **P1** | Cumulative incidence function / competing risks | Neither | CIF/Gray calculator exists in epidemiology; no chart or Analyze page. | S (2–3 d) |
+| ✅ C-08 | **P1** | Cumulative incidence function / competing risks | Neither | CIF/Gray calculator exists in epidemiology; no chart or Analyze page. | S (2–3 d) |
 | ✅ C-09 | **P1** | Cumulative hazard / RMST curve | Explorer has cumulative hazard; RMST neither | Complements KM/RMST analyses. | S (1–2 d) |
 | ✅ C-10 | **P1** | Volcano plot | Neither | Useful for DIF, omics and many effect/p comparisons. | S (1–2 d) |
 | C-11 | **P1** | Manhattan plot | Neither | Standard for genomic association; generic position/effect/p roles. | M (2–4 d) |
-| C-12 | **P1** | ROC comparison / DeLong curves | Neither | `r_roc_compare` exists; only single ROC is charted. | S (2–3 d) |
+| ✅ C-12 | **P1** | ROC comparison / DeLong curves | Neither | `r_roc_compare` exists; only single ROC is charted. | S (2–3 d) |
 
 ### 2.2 Meta-analysis and multivariate
 
 | # | Priority | Chart | Status | Why add it | Burden |
 |---|---|---|---|---|---|
-| C-13 | **P1** | Meta-analysis funnel plot | Explorer only | The Builder's "Funnel Chart" is a stage funnel, not a meta-analysis funnel. | S (2–3 d) |
-| C-14 | **P1** | Galbraith radial plot | Explorer only | Pairs with the forest/funnel output. | S (2–3 d) |
-| C-15 | **P1** | Baujat plot | Explorer only | Highlights studies driving heterogeneity. | S (2–3 d) |
+| ✅ C-13 | **P1** | Meta-analysis funnel plot | Explorer only | The Builder's "Funnel Chart" is a stage funnel, not a meta-analysis funnel. | S (2–3 d) |
+| ✅ C-14 | **P1** | Galbraith radial plot | Explorer only | Pairs with the forest/funnel output. | S (2–3 d) |
+| ✅ C-15 | **P1** | Baujat plot | Explorer only | Highlights studies driving heterogeneity. | S (2–3 d) |
 | ✅ C-16 | **P1** | Leave-one-out forest plot | Builder has a generic forest; LOO variant is Explorer only | Sensitivity analysis is already computed. | S (1–2 d) |
 | C-17 | **P1** | NMA network graph | Neither | `netmeta` output exists; a network geometry plot is missing. | M (3–5 d) |
-| C-18 | **P1** | PCA biplot | Explorer has a PCA scatter, not a biplot | PCA analysis exists; scores + loadings are the expected visual. | S (2–3 d) |
+| ✅ C-18 | **P1** | PCA biplot (added to the PCA analysis) | Explorer has a PCA scatter, not a biplot | PCA analysis exists; scores + loadings are the expected visual. | S (2–3 d) |
 | C-19 | **P1** | Dendrogram | Neither | Hierarchical clustering exists; no tree view. | M (3–5 d) |
 | C-20 | **P2** | Correlation-network / chord diagram | Neither | Useful for multivariate and psychometric structures. | M (3–5 d) |
 
@@ -159,15 +159,15 @@ version exists and could be promoted or adapted.
 | # | Priority | Chart | Status | Why add it | Burden |
 |---|---|---|---|---|---|
 | ✅ C-21 | **P1** | X̄-S chart | Neither | X̄-R exists; X̄-S is the standard alternative for larger subgroups. | S (1–2 d) |
-| C-22 | **P1** | np / c charts | Neither | p and u charts exist; np and c are the constant-size counterparts. | S (2–3 d) |
-| C-23 | **P1** | EWMA / CUSUM charts | Neither | Both analyses exist; Builder has no control chart. | S (2–4 d) |
+| ✅ C-22 | **P1** | np / c charts | Neither | p and u charts exist; np and c are the constant-size counterparts. | S (2–3 d) |
+| ✅ C-23 | **P1** | EWMA / CUSUM charts | Neither | Both analyses exist; Builder has no control chart. | S (2–4 d) |
 | C-24 | **P1** | Hotelling T² / MEWMA charts | Neither | Both analyses exist; no multivariate control chart in Builder. | M (2–4 d) |
 | C-25 | **P1** | Zone / pre-control / short-run charts | Neither | Analyses exist; charts are missing. | M (4–6 d) |
-| C-26 | **P1** | Acceptance-sampling OC curve | Neither | Acceptance plans exist in the power calculator; an OC curve is expected. | S (2–3 d) |
+| ✅ C-26 | **P1** | Acceptance-sampling OC curve (already drawn by the acceptance-sampling calculator) | Neither | Acceptance plans exist in the power calculator; an OC curve is expected. | S (2–3 d) |
 | ✅ C-27 | **P1** | Tolerance-interval plot | Neither | `tolerance_interval` exists; no visual. | S (1–2 d) |
 | C-28 | **P1** | Time-series decomposition / periodogram / cross-correlation / forecast fan | Builder has only ACF/PACF, run and calendar plots | The time-series analyses exist; their standard plots are missing. | L (8–12 d) |
 | C-29 | **P1** | Regression diagnostics: residuals vs fitted, residual Q–Q, Cook's distance, leverage, partial residual, added-variable | Explorer has residuals vs fitted only | Model results exist; the other diagnostic plots are not first-class chart types. | M (4–7 d) |
-| C-30 | **P2** | Lag plot / month plot / seasonal subseries | Neither | Standard time-series diagnostics. | S (2–4 d) |
+| ✅ C-30 | **P2** | Lag plot / month plot / seasonal subseries (month plot = seasonal subseries) | Neither | Standard time-series diagnostics. | S (2–4 d) |
 
 ### 2.4 Agreement, composition and general charts
 
@@ -175,14 +175,14 @@ version exists and could be promoted or adapted.
 |---|---|---|---|---|---|
 | ✅ C-31 | **P1** | Mountain plot / empirical Q–Q for method comparison | Neither | Complements Bland–Altman and Passing–Bablok. | S (1–2 d) |
 | ✅ C-32 | **P1** | Bland–Altman percentage/ratio difference | Builder has classical Bland–Altman only | Needed when variability is proportional to magnitude. | S (1–2 d) |
-| C-33 | **P1** | Likert diverging stacked bar | Neither | Standard for ordinal survey/quality items. | S (2–3 d) |
+| ✅ C-33 | **P1** | Likert diverging stacked bar | Neither | Standard for ordinal survey/quality items. | S (2–3 d) |
 | C-34 | **P2** | Sankey / alluvial diagram | Explorer has Sankey; no alluvial anywhere | Shows flows between two/three categorical variables. | M (3–6 d) |
 | C-35 | **P2** | Venn / Euler diagram | Explorer only | Set overlap for up to 3–4 sets. | M (3–5 d) |
 | C-36 | **P2** | UpSet plot | Neither | Better than Venn for >4 sets. | M (4–6 d) |
-| C-37 | **P2** | Marimekko / Mekko chart | Neither | Two categorical dimensions with widths and heights. | S (2–3 d) |
+| ✅ C-37 | **P2** | Marimekko / Mekko chart | Neither | Two categorical dimensions with widths and heights. | S (2–3 d) |
 | ✅ C-38 | **P2** | Waffle chart | Neither | Parts of whole for a small number of categories. | S (1–2 d) |
 | ✅ C-39 | **P2** | Bullet / gauge chart (bullet added; gauge not) | Neither | Target-versus-actual and KPI displays. | S (1–2 d) |
-| C-40 | **P2** | Streamgraph / horizon chart | Neither | Composition over time / compact time-series display. | S (2–4 d) |
+| ✅ C-40 | **P2** | Streamgraph / horizon chart (streamgraph added; horizon not) | Neither | Composition over time / compact time-series display. | S (2–4 d) |
 | ✅ C-41 | **P2** | Slope / bump chart | Neither | Rank or category change between two/three time points. | S (1–2 d) |
 | ✅ C-42 | **P2** | Sparkline | Neither | Compact in-table trend; useful for reports. | S (1–2 d) |
 | C-43 | **P3** | Gantt / timeline | Neither | Study schedules and milestone tracking. | M (3–5 d) |

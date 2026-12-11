@@ -452,6 +452,67 @@ const DRAWINGS: Record<string, Draw | [Draw, false]> = {
         `<circle cx="98" cy="${9 + i * 20}" r="2.4" fill="${CORAL}"/>`).join(""),
     false,
   ],
+  // ---------- Second tier (ADDITIONS_BACKLOG) ----------
+  "Decision Curve": (c) =>
+    `<path d="M12 50H110" ${dash("#6c7080")}/>` + line("M12 14C34 24 54 38 76 50L110 66", VIOLET, 1.4) +
+    line("M12 14C40 18 64 30 86 42C96 47 104 49 110 50", c),
+  "Cumulative Incidence Plot": (c) =>
+    line("M12 62H26V56H40V48H54V42H68V34H82V30H96V26H110", c) + line("M12 62H30V60H48V56H66V52H84V50H110", CORAL),
+  "ROC Comparison": (c) =>
+    `<path d="M12 62L110 8" ${dash("#6c7080")}/>` + line("M12 62C16 26 40 12 110 8", c) + line("M12 62C22 40 52 24 110 8", CORAL),
+  "Meta-Analysis Funnel Plot": (c) =>
+    `<path d="M60 8L22 62M60 8L98 62" ${dash("#6c7080")}/><path d="M60 8V62" stroke="${CORAL}" stroke-width="1.4"/>` +
+    dots([[58, 14], [64, 18], [54, 24], [66, 28], [50, 36], [70, 40], [44, 48], [62, 50], [78, 56], [40, 58]], c, 2.4),
+  "Galbraith Plot": (c) =>
+    `<path d="M12 62L110 14" stroke="${CORAL}" stroke-width="1.4"/><path d="M12 52L110 4M12 72L110 24" ${dash("#6c7080")}/>` +
+    dots([[24, 54], [36, 50], [48, 42], [60, 38], [72, 30], [84, 26], [96, 22], [66, 18]], c, 2.4),
+  "Baujat Plot": (c) =>
+    dots([[22, 58], [30, 54], [38, 56], [46, 50], [28, 46], [54, 52]], c, 2.6) + dots([[96, 16]], CORAL, 3.4) + dots([[70, 40]], CORAL, 2.6),
+  "NP Chart": (c) =>
+    `<path d="M12 16H110M12 58H110" ${dash(CORAL)}/><path d="M12 38H110" stroke="#2a9d8f" stroke-width="1.2"/>` +
+    line(`M${pts([[16, 40], [28, 32], [40, 44], [52, 30], [64, 42], [76, 12], [88, 36], [100, 40]])}`, c, 1.6) + dots([[76, 12]], CORAL, 3),
+  "C Chart": (c) =>
+    `<path d="M12 14H110" ${dash(CORAL)}/><path d="M12 40H110" stroke="#2a9d8f" stroke-width="1.2"/>` +
+    bars([22, 30, 18, 26, 34, 20, 28, 24, 16], 16, 10.4, 5, c, 0.75),
+  "EWMA Chart": (c) =>
+    `<path d="M12 22C40 24 70 26 110 26M12 54C40 52 70 50 110 50" ${dash(CORAL)}/>` +
+    dots([[16, 40], [26, 30], [36, 48], [46, 36], [56, 44], [66, 28], [76, 34], [86, 24], [96, 30], [106, 22]], "#6c7080", 1.8) +
+    line("M16 40L26 38L36 40L46 39L56 40L66 37L76 36L86 33L96 32L106 30", c, 2),
+  "CUSUM Chart": (c) =>
+    `<path d="M12 14H110M12 62H110" ${dash(CORAL)}/><path d="M12 38H110" stroke="#6c7080" stroke-width="1"/>` +
+    line("M16 38L28 38L40 36L52 34L64 30L76 24L88 18L100 12", c, 1.8) + line("M16 38L28 40L40 39L52 38L64 38L76 38L88 38L100 38", VIOLET, 1.4),
+  "Lag Plot": (c) =>
+    `<path d="M14 60L108 10" ${dash("#6c7080")}/>` +
+    dots([[20, 56], [28, 50], [34, 52], [42, 44], [50, 40], [56, 42], [64, 32], [72, 30], [80, 26], [88, 22], [96, 16], [104, 14]], c, 2.4),
+  "Seasonal Subseries Plot": (c) =>
+    [0, 1, 2, 3, 4, 5].map((i) => {
+      const x = 16 + i * 16, base = [44, 34, 22, 26, 38, 50][i];
+      return line(`M${x} ${base + 4}L${x + 5} ${base}L${x + 10} ${base - 3}`, c, 1.4) +
+        `<path d="M${x - 1} ${base}H${x + 11}" stroke="${CORAL}" stroke-width="2"/>`;
+    }).join(""),
+  "Likert Diverging Bar": [
+    (c) =>
+      [0, 1, 2].map((i) => {
+        const y = 12 + i * 18, l = [26, 18, 34][i], r = [40, 50, 28][i];
+        return `<rect x="${60 - l}" y="${y}" width="${l}" height="12" fill="${CORAL}" fill-opacity=".8"/>` +
+          `<rect x="60" y="${y}" width="${r}" height="12" fill="${c}"/>`;
+      }).join("") + `<path d="M60 8V64" stroke="#9aa0ae" stroke-width="1.2"/>`,
+    false,
+  ],
+  "Marimekko Chart": [
+    (c) =>
+      `<rect x="14" y="10" width="44" height="30" fill="${c}"/><rect x="14" y="40" width="44" height="22" fill="${VIOLET}"/>` +
+      `<rect x="60" y="10" width="28" height="16" fill="${c}"/><rect x="60" y="26" width="28" height="36" fill="${VIOLET}"/>` +
+      `<rect x="90" y="10" width="18" height="40" fill="${c}"/><rect x="90" y="50" width="18" height="12" fill="${CORAL}"/>`,
+    false,
+  ],
+  Streamgraph: [
+    (c) =>
+      `<path d="M12 30C34 24 56 20 78 26C92 30 100 22 110 20L110 36C98 38 90 40 78 38C56 34 34 36 12 38Z" fill="${c}" fill-opacity=".85"/>` +
+      `<path d="M12 38C34 36 56 34 78 38C90 40 98 38 110 36L110 50C98 54 88 52 78 50C56 48 34 46 12 44Z" fill="${VIOLET}" fill-opacity=".85"/>` +
+      `<path d="M12 30C34 24 56 20 78 26C92 30 100 22 110 20L110 14C96 12 88 16 78 16C56 12 34 18 12 24Z" fill="${CORAL}" fill-opacity=".85"/>`,
+    false,
+  ],
 };
 
 const PLACEHOLDER = `<rect x="14" y="8" width="92" height="56" rx="8" fill="none" stroke="#4a4f5e" stroke-width="1.4"/><rect x="34" y="38" width="12" height="16" rx="2" fill="#4a4f5e" fill-opacity=".6"/><rect x="54" y="26" width="12" height="28" rx="2" fill="#4a4f5e" fill-opacity=".6"/><rect x="74" y="32" width="12" height="22" rx="2" fill="#4a4f5e" fill-opacity=".6"/>`;

@@ -604,6 +604,33 @@ def pca_analysis(df, dataset_id=None, variables=None, n_components=5, **_):
                       title="Scree Plot", yaxis_title="Variance Explained")
     blocks.append(figure("Scree Plot", fig))
 
+    if n_comp >= 2:
+        # Biplot of PC1 × PC2: observation scores as points, variable loadings as arrows
+        # (loadings = correlations of each variable with the component), rescaled so the
+        # longest arrow reaches the score cloud. The arrows' angles show the correlations.
+        reach = float(np.max(np.abs(scores[:, :2])))
+        longest = float(np.max(np.hypot(loadings[:, 0], loadings[:, 1]))) or 1.0
+        k = 0.9 * reach / longest
+        bfig = go.Figure()
+        bfig.add_trace(go.Scatter(x=scores[:, 0], y=scores[:, 1], mode="markers", name="Observations",
+                                  marker=dict(color="#4C78A8", size=6, opacity=0.6)))
+        for j, v in enumerate(vars_):
+            bfig.add_annotation(x=loadings[j, 0] * k, y=loadings[j, 1] * k, ax=0, ay=0, xref="x", yref="y",
+                                axref="x", ayref="y", showarrow=True, arrowhead=2, arrowwidth=1.6,
+                                arrowcolor="#E45756")
+            bfig.add_trace(go.Scatter(x=[loadings[j, 0] * k * 1.08], y=[loadings[j, 1] * k * 1.08],
+                                      mode="text", text=[v], textfont=dict(color="#E45756"),
+                                      showlegend=False,
+                                      hovertemplate=(f"{v}: loading PC1 {loadings[j, 0]:.3f}, "
+                                                     f"PC2 {loadings[j, 1]:.3f}<extra></extra>")))
+        bfig.add_hline(y=0, line_color="#888", line_width=1)
+        bfig.add_vline(x=0, line_color="#888", line_width=1)
+        bfig.update_layout(template="plotly_dark", height=460, title="Biplot (PC1 × PC2)",
+                           xaxis_title=f"PC1 ({var_ratio[0] * 100:.1f}%)",
+                           yaxis_title=f"PC2 ({var_ratio[1] * 100:.1f}%)")
+        bfig.update_yaxes(scaleanchor="x", scaleratio=1)
+        blocks.append(figure("Biplot", bfig))
+
     n_keep = int(np.sum(eigvals > 1.0)) or 1
     blocks.append(success(
         f"Kaiser criterion suggests {n_keep} component(s) "

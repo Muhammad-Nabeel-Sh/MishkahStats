@@ -991,3 +991,7 @@ EXTRA_CHARTS = {
 from graph_builder_more import MORE_CHARTS  # noqa: E402
 
 EXTRA_CHARTS.update(MORE_CHARTS)
+
+from graph_builder_tier2 import TIER2_CHARTS  # noqa: E402
+
+EXTRA_CHARTS.update(TIER2_CHARTS)

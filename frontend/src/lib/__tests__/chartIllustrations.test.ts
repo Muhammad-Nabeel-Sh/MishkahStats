@@ -7,7 +7,7 @@ const names = [...new Set(FALLBACK_CATALOG.flatMap((c) => c.charts))];
 describe("chart illustrations", () => {
   it("every catalog chart has its own drawing", () => {
     for (const n of names) expect(hasIllustration(n), n).toBe(true);
-    expect(new Set(names.map((n) => chartIllustration(n, "#4da3ff"))).size).toBe(72);
+    expect(new Set(names.map((n) => chartIllustration(n, "#4da3ff"))).size).toBe(87);
   });
   it("returns an svg in the given colour", () => {
     const s = chartIllustration("Histogram", "#123456");

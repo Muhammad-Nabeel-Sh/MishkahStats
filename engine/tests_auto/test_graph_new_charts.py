@@ -54,6 +54,12 @@ def df():
     frame["fc"] = rng.normal(0, 1.5, n)
     frame["target"] = 110.0
     frame["year"] = rng.choice([2020, 2024], n)
+    frame["cause"] = rng.choice([0, 1, 2], n)
+    frame["score2"] = frame["outcome"] * 0.5 + rng.normal(0, 1, n)
+    frame["date"] = pd.date_range("2020-01-01", periods=n, freq="W")
+    frame["resp"] = rng.integers(1, 6, n)
+    frame["n50"] = 50
+    frame["defective"] = rng.binomial(50, 0.06, n)
     frame.loc[::19, "method_a"] = np.nan
     return frame
 
@@ -95,9 +101,25 @@ MAPPINGS = {
     "Bullet Chart": {"x": "site", "y": "method_b", "y2": "target"},
     "Slope Chart": {"x": "year", "y": "method_b", "color": "site"},
     "Sparklines": {"y": "series", "color": "site"},
+    "Decision Curve": {"x": "prob", "y": "outcome"},
+    "Cumulative Incidence Plot": {"x": "time", "y": "cause", "color": "arm"},
+    "ROC Comparison": {"x": "score", "z": "score2", "y": "outcome"},
+    "Meta-Analysis Funnel Plot": {"x": "est", "y2": "lo", "z": "hi", "y": "study"},
+    "Galbraith Plot": {"x": "est", "y2": "lo", "z": "hi"},
+    "Baujat Plot": {"x": "est", "y2": "lo", "z": "hi", "y": "study"},
+    "NP Chart": {"y": "defective", "y2": "n50"},
+    "C Chart": {"y": "defects"},
+    "EWMA Chart": {"y": "method_b"},
+    "CUSUM Chart": {"y": "method_b"},
+    "Lag Plot": {"y": "series"},
+    "Seasonal Subseries Plot": {"y": "series", "x": "date"},
+    "Likert Diverging Bar": {"x": "site", "y": "resp"},
+    "Marimekko Chart": {"x": "site", "color": "arm"},
+    "Streamgraph": {"x": "year", "y": "method_b", "color": "site"},
 }
 
-_FEW_ROWS = {"Forest Plot", "Leave-One-Out Forest Plot"}
+_FEW_ROWS = {"Forest Plot", "Leave-One-Out Forest Plot", "Meta-Analysis Funnel Plot", "Galbraith Plot",
+             "Baujat Plot"}
 
 
 def test_every_new_chart_has_a_test_mapping():
