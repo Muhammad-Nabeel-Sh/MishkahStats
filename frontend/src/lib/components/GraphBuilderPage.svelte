@@ -13,6 +13,7 @@
   } from "../api";
   import type { DatasetInfo, VariableInfo as VI } from "../types";
   import { activeDatasetId } from "../stores";
+  import { loadGraphBuilder, saveGraphBuilder, type GraphBuilderOpts } from "../graphBuilderState";
   import FigureBlock from "./FigureBlock.svelte";
   import ChartPickerModal from "./ChartPickerModal.svelte";
   import { chartIllustration } from "../chartIllustrations";
@@ -46,88 +47,6 @@
   let refreshTimer: ReturnType<typeof setTimeout> | null = null;
 
   const mapping = $state<Record<string, string | string[]>>({});
-
-  interface GraphBuilderOpts {
-    palette: string;
-    colorscale: string;
-    legend_position: string;
-    legend_title: string;
-    title: string;
-    subtitle: string;
-    x_title: string;
-    y_title: string;
-    x_scale: string;
-    y_scale: string;
-    x_tick_format: string;
-    y_tick_format: string;
-    tick_angle: number;
-    tick_dir: string;
-    show_axis_line: boolean;
-    axis_line_width: number;
-    nbins: number;
-    show_values: boolean;
-    data_labels: boolean;
-    dl_position: string;
-    dl_show: string;
-    dl_decimals: number;
-    dl_font_size: number;
-    show_markers: boolean;
-    aggregation: string;
-    marginal: string;
-    barmode: string;
-    dist_overlay: string;
-    notched: boolean;
-    box_points: string;
-    violin_points: string;
-    show_box: boolean;
-    donut_hole: number;
-    hex_bins: number;
-    bubble_max_size: number;
-    line_shape: string;
-    show_grid: boolean;
-    zero_baseline: boolean;
-    regression_line: boolean;
-    trend_line: boolean;
-    trend_type: string;
-    trend_degree: number;
-    trend_ci: boolean;
-    trend_eq: boolean;
-    error_bars: boolean;
-    eb_type: string;
-    eb_direction: string;
-    eb_cap: number;
-    ref_line_x: number | null;
-    ref_line_y: number | null;
-    mean_line: boolean;
-    median_line: boolean;
-    fmt_opacity: number | null;
-    fmt_line_style: string;
-    fmt_marker_symbol: string;
-    fmt_marker_size: number | null;
-    annotation_enable: boolean;
-    annotation_text: string;
-    annotation_x: number;
-    annotation_y: number;
-    annotation_arrow: boolean;
-    annotation_fontsize: number;
-    font_title_family: string;
-    font_title_size: number;
-    font_title_bold: boolean;
-    font_axis_family: string;
-    font_axis_size: number;
-    font_tick_family: string;
-    font_tick_size: number;
-    font_legend_family: string;
-    font_legend_size: number;
-    splom_dims?: string[];
-    radar_vars?: string[];
-    pc_dims?: string[];
-    theme: string;
-    x_range?: [number, number];
-    y_range?: [number, number];
-    opacity_3d: number;
-    fmt_series_colors?: Record<string, string>;
-  }
 
   const opts = $state<GraphBuilderOpts>({
     palette: "Plotly",
@@ -751,7 +670,60 @@ go.Figure(fig_dict).show()`;
     } catch (e) {
       console.warn("[builder] live catalog unavailable, using embedded fallback:", e);
     }
+    await restoreSaved();
+    restored = true;
   });
+
+  // Saving waits until the saved chart has been put back, or the empty
+  // starting state would overwrite it.
+  let restored = $state(false);
+  $effect(() => {
+    if (!restored) return;
+    saveGraphBuilder($state.snapshot({
+      datasetId, category, chartType, mapping, opts, limits, extraOpts, seriesMode,
+      seriesRows,
+    }) as Parameters<typeof saveGraphBuilder>[0]);
+  });
+
+  function emptyBuilder() {
+    chartType = "";
+    category = "";
+    prop = null;
+    for (const k of Object.keys(mapping)) delete mapping[k];
+    for (const k of Object.keys(extraOpts)) delete extraOpts[k];
+    clearLimits();
+    seriesMode = false;
+    seriesRows.splice(0, seriesRows.length);
+  }
+
+  // Put back the chart the user left. Order matters: pickDataset clears the
+  // mapping and seeds options once the variables are loaded, so the saved
+  // values are applied only after it has finished, and the render comes last.
+  async function restoreSaved() {
+    const s = loadGraphBuilder(datasets.map((d) => d.id));
+    if (!s) return;
+    try {
+      const known = (catalog?.categories ?? []).some((c) => c.charts.includes(s.chartType));
+      if (s.chartType && !known) return;
+      if (s.datasetId !== datasetId) await pickDataset(s.datasetId);
+      if (datasetId !== s.datasetId || error) return;
+      category = s.category;
+      chartType = s.chartType;
+      for (const k of Object.keys(mapping)) delete mapping[k];
+      Object.assign(mapping, s.mapping);
+      for (const k of Object.keys(opts)) delete (opts as unknown as Record<string, unknown>)[k];
+      Object.assign(opts, s.opts);
+      Object.assign(limits, s.limits);
+      for (const k of Object.keys(extraOpts)) delete extraOpts[k];
+      Object.assign(extraOpts, s.extraOpts);
+      seriesMode = s.seriesMode;
+      seriesRows.splice(0, seriesRows.length, ...s.seriesRows);
+      if (canRender()) void render(false);
+    } catch (e) {
+      console.warn("[builder] could not restore the previous chart:", e);
+      emptyBuilder();
+    }
+  }
 </script>
 
 <div class="builder">
