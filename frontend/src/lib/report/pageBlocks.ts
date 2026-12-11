@@ -1,7 +1,7 @@
 /** Report blocks for the Calculator, Study Designs, Trial Design and DOE pages. */
 import { headingBlock, tableBlock, textBlock } from "./blocks";
 import { plainMarkdown } from "./methods";
-import type { ReportBlock, TableBlock } from "./model";
+import type { ReportBlock, SourceRef, TableBlock } from "./model";
 
 const JUSTIFICATION_TITLE = "**Sample Size Justification**";
 
@@ -14,6 +14,7 @@ export function calculatorBlocks(
   result: ResultLike,
   typeLabel: string,
   params: Record<string, unknown>,
+  testId?: string,
 ): ReportBlock[] {
   const raw = (result.blocks ?? []) as any[];
   const justification = raw.find(
@@ -22,6 +23,8 @@ export function calculatorBlocks(
   const table = raw.find((b) => b?.type === "table" && b.title === "Summary") ?? raw.find((b) => b?.type === "table");
   if (!justification && !table) return [];
 
+  const source: SourceRef = { kind: "calculator", label: `Power & sample size: ${typeLabel}`, params };
+  if (testId) source.testId = testId;
   const out: ReportBlock[] = [headingBlock("Sample size", 2)];
   if (justification) {
     const body = String(justification.content)
@@ -29,10 +32,10 @@ export function calculatorBlocks(
       .filter((line) => !line.includes(JUSTIFICATION_TITLE))
       .join("\n")
       .trim();
-    if (body) out.push(textBlock(body));
+    if (body) out.push(textBlock(body, undefined, source));
   }
   if (table) {
-    out.push(tableBlock(table, { kind: "calculator", label: `Power & sample size: ${typeLabel}`, params }));
+    out.push(tableBlock(table, source));
   }
   return out;
 }
@@ -52,7 +55,7 @@ export function designBlocks(design: {
     paragraphs.push(`Assumptions:\n${s.assumptions.map((a) => `- ${plainMarkdown(a)}`).join("\n")}`);
   }
   const out: ReportBlock[] = [headingBlock(design.name, 2)];
-  if (paragraphs.length) out.push(textBlock(paragraphs.join("\n\n")));
+  if (paragraphs.length) out.push(textBlock(paragraphs.join("\n\n"), undefined, { kind: "other", label: `Study design: ${design.name}` }));
   return out;
 }
 

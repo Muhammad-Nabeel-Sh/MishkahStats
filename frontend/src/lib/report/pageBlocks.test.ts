@@ -13,7 +13,10 @@ describe("calculatorBlocks", () => {
       { blocks: [{ type: "table", title: "Other", columns: [], data: [] }, summary, justification] },
       "Two-sample t-test",
       { alpha: 0.05 },
+      "power:ttest",
     );
+    expect((out[1] as any).source).toMatchObject({ kind: "calculator", testId: "power:ttest", params: { alpha: 0.05 } });
+    expect((out[2] as any).source.testId).toBe("power:ttest");
     expect(out.map((b) => b.kind)).toEqual(["heading", "text", "table"]);
     expect((out[1] as any).text).toBe("A sample of 64 gives 80% power.");
     const t = out[2] as any;
@@ -39,6 +42,7 @@ describe("designBlocks", () => {
       sections: { definition: "<p>Randomised.</p>", when_to_use: "For causal questions.", assumptions: ["No contamination", "Adherence"] },
     });
     expect((out[0] as any).text).toBe("RCT");
+    expect((out[1] as any).source).toEqual({ kind: "other", label: "Study design: RCT" });
     expect((out[1] as any).text).toBe(
       "Randomised.\n\nFor causal questions.\n\nAssumptions:\n- No contamination\n- Adherence",
     );

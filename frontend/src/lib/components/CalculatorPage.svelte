@@ -10,7 +10,6 @@
   } from "../api";
   import type { Result, Block, RunEntry, VariableInfo } from "../types";
   import { activeDatasetId, currentPage, runs } from "../stores";
-  import { addResultTablesToReport } from "../tableUtils";
   import FigureBlock from "./FigureBlock.svelte";
   import StepByStepPanel from "./StepByStepPanel.svelte";
   import InlineText from "./InlineText.svelte";
@@ -680,16 +679,6 @@
     return rows.filter(([, left, right]) => left !== right);
   });
 
-  function sendToReporting() {
-    if (!result) return;
-    const n = addResultTablesToReport(
-      result,
-      { kind: "calculator", label: `Power: ${typeDef?.label ?? selectedType}`, testId: `power:${selectedType}` },
-      `${typeDef?.label ?? selectedType} (${selectedMode})`,
-    );
-    if (n > 0) currentPage.set("reporting");
-  }
-
   function sendToOutput() {
     if (!result) return;
     const entry: RunEntry = {
@@ -1276,13 +1265,9 @@
               Print / PDF
             </button>
             <AddToReportButton
-              small={false}
               disabled={!result}
-              build={() => (result ? calculatorBlocks(result, typeDef?.label ?? selectedType, { ...values }) : [])}
+              build={() => (result ? calculatorBlocks(result, typeDef?.label ?? selectedType, { ...values }, `power:${selectedType}`) : [])}
             />
-            <button class="ghost-btn" onclick={sendToReporting}>
-              Send to Reporting
-            </button>
             <button class="ghost-btn" onclick={sendToOutput}>
               Send to Output
             </button>
