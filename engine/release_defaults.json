@@ -223,6 +223,12 @@
     "alpha": 0.05
    }
   },
+  "conger_kappa": {
+   "name": "Conger's Kappa (Multiple Raters)",
+   "options": {
+    "conflev": 0.95
+   }
+  },
   "cooks_distance": {
    "name": "Cook's Distance (Influential Points)",
    "options": {
@@ -231,6 +237,12 @@
   },
   "cox_regression": {
    "name": "Cox Proportional Hazards Regression",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "cramer_von_mises": {
+   "name": "Cramér–von Mises Test (Normality)",
    "options": {
     "alpha": 0.05
    }
@@ -514,6 +526,12 @@
     "alpha": 0.05
    }
   },
+  "g_test_independence": {
+   "name": "G-Test of Independence",
+   "options": {
+    "alpha": 0.05
+   }
+  },
   "grubbs": {
    "name": "Grubbs' Test (Outlier Detection)",
    "options": {
@@ -592,6 +610,12 @@
   },
   "kendall_tau_b": {
    "name": "Kendall's Tau-b",
+   "options": {
+    "alpha": 0.05
+   }
+  },
+  "kendalls_w": {
+   "name": "Kendall's W (Coefficient of Concordance)",
    "options": {
     "alpha": 0.05
    }
@@ -2339,6 +2363,12 @@
     "alpha": 0.05
    }
   },
+  "shapiro_francia": {
+   "name": "Shapiro–Francia Test (Normality)",
+   "options": {
+    "alpha": 0.05
+   }
+  },
   "shapiro_wilk": {
    "name": "Shapiro-Wilk Test (Normality)",
    "options": {
@@ -2612,6 +2642,6 @@
    }
   }
  },
- "count": 375,
- "sha256": "706f718602aa4a995e5d1ec237fcae879158f4d8c0257354c2fd196b96b54643"
+ "count": 380,
+ "sha256": "fc3e5a7fd8147a0d1d970b6b7d7dd19b5de57c5989a82c5ddd0625a3b0848427"
 }

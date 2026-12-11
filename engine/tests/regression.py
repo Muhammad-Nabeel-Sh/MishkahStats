@@ -1316,10 +1316,13 @@ def calibration(df, dataset_id, dv, predictor, alpha: float = 0.05, **_):
     slope_ci = (float(cal_ci[0][0]), float(cal_ci[0][1]))
     int_ci = (float(cal_ci[1][0]), float(cal_ci[1][1]))
 
+    brier = float(np.mean((y_prob - y_bin) ** 2))
     from regression_methods import _assemble_calibration
     out = _assemble_calibration({
         "cal_slope": cal_slope, "cal_intercept": cal_intercept,
         "slope_ci": list(slope_ci), "intercept_ci": list(int_ci),
+        "brier": brier, "brier_scaled": 1 - brier / (y_bin.mean() * (1 - y_bin.mean())),
+        "citl": float(y_bin.mean() - y_prob.mean()),
         "chi2": float(chi2), "p_value": float(p_hl), "df": df_hl, "n_bins": n_bins,
         "bin_centers": bin_centers, "obs_proportions": obs_proportions,
         "bin_counts": bin_counts, "expected": [float(e) for e in expected],

@@ -11,7 +11,7 @@ missing method is required for the app's intended audience.
 
 | Inventory | Current count |
 |---|---:|
-| Registered analyses + preparation steps | 347 + 28 |
+| Registered analyses + preparation steps | 352 + 28 |
 | Catalog detail pages | 297 |
 | Graph Builder chart entries | 57 (56 unique) |
 | Graph Explorer teaching graphs | 76 |
@@ -71,7 +71,7 @@ and chart infrastructure.
 | T-10 | **P1** | Win ratio / win probability | Standard hierarchical composite endpoint in cardiovascular trials; no equivalent exists. | Pure Python; pair all treated/control patients, compare components in priority order, bootstrap CI. | M (4–7 d) |
 | T-11 | **P1** | NMA node-splitting / design-by-treatment inconsistency | The meta-analysis page has NMA but no formal inconsistency check. | `netmeta` is bundled; add node-split and design-by-treatment tables/plots. | M (4–7 d) |
 | T-12 | **P1** | Diagnostic-test-accuracy meta-regression | DTA meta-analysis exists (`mada`), but moderator analysis is missing. | `metafor`/`mada` are bundled; add bivariate meta-regression with sensitivity/specificity covariates. | M (4–7 d) |
-| T-13 | **P1** | Brier score, scaled Brier, calibration-in-the-large | Prediction-model reporting expects these alongside AUC and calibration slope. | `sklearn.metrics.brier_score_loss` / R `rms`; add to the prediction and calibration results. | S (1–2 d) |
+| ✅ T-13 | **P1** | Brier score, scaled Brier, calibration-in-the-large | Prediction-model reporting expects these alongside AUC and calibration slope. | `sklearn.metrics.brier_score_loss` / R `rms`; add to the prediction and calibration results. | S (1–2 d) |
 | T-14 | **P1** | Additional cutpoint methods (Liu, closest-to-(0,1), cost-based) | The app only offers Youden; clinical cutpoint choice often uses these alternatives. | Pure Python from the ROC coordinates; add CIs and a comparison table. | S (2–4 d) |
 | T-15 | **P1** | Conditional Poisson / case-crossover analysis | The case-crossover design page exists (`study_designs.json`) but no analysis is registered. | `survival::clogit` or conditional Poisson; add case/control-period roles. | S (2–4 d) |
 | T-16 | **P1** | Landmark analysis | Standard for time-dependent covariates and immortal-time avoidance in survival. | `survival` is bundled; add landmark time, eligibility at landmark, KM/log-rank/Cox after landmark. | M (4–7 d) |
@@ -86,14 +86,14 @@ and chart infrastructure.
 | T-20 | **P2** | Tweedie / hurdle regression | Count data with a point mass at zero or a Tweedie mean–variance relationship is common in health economics and utilization. | Zero-inflated Poisson/NB already exists; add `statmod`/`tweedie` or statsmodels Tweedie and a hurdle model. | M (4–7 d) |
 | T-21 | **P2** | Beta-binomial / Dirichlet / multivariate probit | Better models for clustered proportions and correlated binary outcomes. | `VGAM`/`DirichletReg` (new) or custom MLE. | L (8–15 d) |
 | T-22 | **P2** | Measurement invariance / network analysis / Rasch | Psychometrics currently has EFA/CFA/IRT/DIF but no invariance testing or network models. | `lavaan`/`mirt`/`psych` are bundled; add configural/metric/scalar invariance and partial-correlation networks. | L/XL (15–30 d) |
-| T-23 | **P2** | Conger's kappa and PABAK | Agreement for multiple raters and prevalence-adjusted kappa; current set has Cohen/Fleiss/weighted/Gwet/Krippendorff. | Pure Python; add CIs and interpretation. | S (1–2 d) |
+| ✅ T-23 | **P2** | Conger's kappa and PABAK | Agreement for multiple raters and prevalence-adjusted kappa; current set has Cohen/Fleiss/weighted/Gwet/Krippendorff. | Pure Python; add CIs and interpretation. | S (1–2 d) |
 | T-24 | **P2** | Box's M, O'Brien, Harvey–Collier, Glejser/Park tests | Fills multivariate-homogeneity and specification-diagnostic gaps. | `biotools`/`car`/`lmtest` or custom formulas. | M (3–5 d) |
-| T-25 | **P2** | Shapiro–Francia and Cramér–von Mises GOF | The normality/GOF family has Shapiro–Wilk, KS (now Lilliefors), AD, JB, D'Agostino; these are common alternatives. | `nortest`/`goftest` are bundled; add to the Normality group. | S (1–2 d) |
+| ✅ T-25 | **P2** | Shapiro–Francia and Cramér–von Mises GOF | The normality/GOF family has Shapiro–Wilk, KS (now Lilliefors), AD, JB, D'Agostino; these are common alternatives. | `nortest`/`goftest` are bundled; add to the Normality group. | S (1–2 d) |
 | T-26 | **P2** | Circular statistics: Watson–Williams, Kuiper, Rao spacing, circular correlation | Rayleigh/Watson U² exist; the rest of the circular toolkit is absent. | `circular` is bundled; add tests and a circular plot. | M (4–7 d) |
-| T-27 | **P2** | Kendall's W / coefficient of concordance | Friedman reports/mentions W but there is no stand-alone multiple-rater concordance analysis. | Pure Python; report W, χ², df, p, and pairwise post-hoc. | S (1–2 d) |
-| T-28 | **P2** | G-test of independence | G-test exists only for goodness of fit, not for contingency tables. | Pure Python; add to the categorical group next to chi-square/Fisher. | S (1–2 d) |
+| ✅ T-27 | **P2** | Kendall's W / coefficient of concordance | Friedman reports/mentions W but there is no stand-alone multiple-rater concordance analysis. | Pure Python; report W, χ², df, p, and pairwise post-hoc. | S (1–2 d) |
+| ✅ T-28 | **P2** | G-test of independence | G-test exists only for goodness of fit, not for contingency tables. | Pure Python; add to the categorical group next to chi-square/Fisher. | S (1–2 d) |
 | T-29 | **P2** | Equivalence for correlation / ICC; non-inferiority for proportions/survival | TOST exists for means and proportions, but not for correlation/ICC; non-inferiority is continuous-only. | Reuse TOST/GLM/survival machinery; add margin inputs and one-sided tests. | M (5–10 d) |
-| T-30 | **P2** | Cochran's Q post-hoc (pairwise McNemar) | The omnibus test exists but no corrected pairwise follow-up is registered. | Pure Python; McNemar with Bonferroni/Holm and a compact-letter table. | S (1–2 d) |
+| ✅ T-30 | **P2** | Cochran's Q post-hoc (pairwise McNemar; Holm and Bonferroni, no letter table) | The omnibus test exists but no corrected pairwise follow-up is registered. | Pure Python; McNemar with Bonferroni/Holm and a compact-letter table. | S (1–2 d) |
 | T-31 | **P2** | IPD meta-analysis / multivariate meta-analysis / component NMA / network meta-regression | The meta module is strong but these evidence-synthesis extensions are missing. | `metafor`/`netmeta` are bundled; IPD needs a data-shape contract. | XL (25–50 d) |
 | T-32 | **P2** | GARCH / VAR / cointegration / STL / Diebold–Mariano / intervention / state-space / PELT | Time-series coverage stops at ARIMA/ETS/decomposition/spectral; these are common applied extensions. | `statsmodels` (VAR, state space, STL), `forecast`/`urca`/`changepoint` (add). | XL (20–40 d) |
 | T-33 | **P2** | Bayesian ordinal regression, Bayesian survival, Bayesian equivalence/ROPE, Bayesian assurance | Bayesian coverage is broad on core tests but not on these clinical designs. | `brms`/`rstanarm` or `BayesFactor`; assurance can reuse the power kernels. | L/XL (15–30 d) |

@@ -407,11 +407,11 @@ TEST_PRIORITY: dict[str, int] = {
 _DIAGNOSTIC_IDS = {
     "anderson_darling", "bartlett_sphericity", "bartlett_test", "breusch_godfrey",
     "breusch_pagan", "brown_forsythe", "chi2_variance", "chow_test", "cochran_c",
-    "condition_index", "cooks_distance", "dagostino", "dfbetas", "dffits",
+    "condition_index", "cooks_distance", "cramer_von_mises", "dagostino", "dfbetas", "dffits",
     "durbin_watson", "fligner_killeen", "grubbs", "iqr_outliers", "jarque_bera",
     "kpss", "ks_normality", "levene_test", "leverage", "ljung_box", "mahalanobis",
     "mardia", "mauchly_sphericity", "pettitt", "rainbow_test", "reset_test",
-    "robust_outliers_mcd", "rosner", "shapiro_wilk", "tolerance",
+    "robust_outliers_mcd", "rosner", "shapiro_francia", "shapiro_wilk", "tolerance",
     "transformation_explorer", "vif", "von_neumann", "white_test",
 }
 

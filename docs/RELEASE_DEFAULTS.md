@@ -1,6 +1,6 @@
 # Release defaults
 
-Every analysis and the default of each of its options in this release. Installation qualification recomputes this list from the installed engine and fails if it differs (SHA-256 `706f718602aa4a995e5d1ec237fcae879158f4d8c0257354c2fd196b96b54643`, 375 analyses).
+Every analysis and the default of each of its options in this release. Installation qualification recomputes this list from the installed engine and fails if it differs (SHA-256 `fc3e5a7fd8147a0d1d970b6b7d7dd19b5de57c5989a82c5ddd0625a3b0848427`, 380 analyses).
 
 Regenerate with `python -m release_lock --write` after a deliberate change.
 
@@ -38,8 +38,10 @@ Regenerate with `python -m release_lock --write` after a deliberate change.
 - **Cochran's Q Test** (`cochrans_q`): `alpha` = 0.05
 - **Cohen's Kappa (Agreement Analysis)** (`cohens_kappa`): `alpha` = 0.05
 - **Condition Index (Multicollinearity)** (`condition_index`): `alpha` = 0.05
+- **Conger's Kappa (Multiple Raters)** (`conger_kappa`): `conflev` = 0.95
 - **Cook's Distance (Influential Points)** (`cooks_distance`): `alpha` = 0.05
 - **Cox Proportional Hazards Regression** (`cox_regression`): `alpha` = 0.05
+- **Cramér–von Mises Test (Normality)** (`cramer_von_mises`): `alpha` = 0.05
 - **Cross-Correlation & Granger Causality** (`cross_correlation`): `max_lag` = 10, `granger_lags` = 2, `alpha` = 0.05
 - **Cucconi Location–Scale Test** (`cucconi_test`): `permutations` = 1000, `seed` = 42, `alpha` = 0.05
 - **Curve Fitting (equation library, global fits, ROUT, interpolation)** (`curve_fit_pro`): `equation` = "logistic4", `compare` = "", `shared` = null, `constraints` = null, `weighting` = "none", `outliers` = "none", `rout_q` = 1.0, `unknowns` = null, `alpha` = 0.05
@@ -79,6 +81,7 @@ Regenerate with `python -m release_lock --write` after a deliberate change.
 - **Fligner-Killeen Test (Variance Homogeneity)** (`fligner_killeen`): `alpha` = 0.05
 - **Friedman Test** (`friedman`): `alpha` = 0.05
 - **Goodness-of-Fit G-Test** (`g_test_gof`): `alpha` = 0.05
+- **G-Test of Independence** (`g_test_independence`): `alpha` = 0.05
 - **Grubbs' Test (Outlier Detection)** (`grubbs`): `alpha` = 0.05
 - **Gwet's AC1** (`gwets_ac1`): `alpha` = 0.05
 - **Hierarchical Clustering** (`hierarchical_clustering`): `n_clusters` = 3, `alpha` = 0.05
@@ -92,6 +95,7 @@ Regenerate with `python -m release_lock --write` after a deliberate change.
 - **Jonckheere-Terpstra Test** (`jonckheere_terpstra`): `alpha` = 0.05
 - **Kaplan-Meier Survival Analysis** (`kaplan_meier`): `alpha` = 0.05
 - **Kendall's Tau-b** (`kendall_tau_b`): `alpha` = 0.05
+- **Kendall's W (Coefficient of Concordance)** (`kendalls_w`): `alpha` = 0.05
 - **Klotz Scale Test** (`klotz_test`): `alpha` = 0.05
 - **KPSS Test (Stationarity)** (`kpss`): `alpha` = 0.05
 - **Krippendorff's Alpha** (`krippendorff_alpha`): `level` = "Nominal", `alpha` = 0.05
@@ -336,6 +340,7 @@ Regenerate with `python -m release_lock --write` after a deliberate change.
 - **SEM & MDC (Measurement Error)** (`sem_mdc`): `alpha` = 0.05
 - **Semi-partial (Part) Correlation** (`semipartial_correlation`): `alpha` = 0.05
 - **Sensitivity & Specificity Analysis** (`sensitivity_specificity`): `alpha` = 0.05
+- **Shapiro–Francia Test (Normality)** (`shapiro_francia`): `alpha` = 0.05
 - **Shapiro-Wilk Test (Normality)** (`shapiro_wilk`): `alpha` = 0.05
 - **Sign Test (One-sample)** (`sign_test_one_sample`): `theta` = 0.0, `alpha` = 0.05
 - **Sign Test (Paired)** (`sign_test_paired`): `alpha` = 0.05

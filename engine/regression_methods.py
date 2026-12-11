@@ -526,6 +526,9 @@ def _assemble_calibration(r: dict[str, Any], params: dict[str, Any]) -> dict:
                 ["Slope 95% CI", _ci(slope_ci)],
                 ["Calibration intercept", _f(intercept)],
                 ["Intercept 95% CI", _ci(int_ci)],
+                ["Brier score", _f(r.get("brier"))],
+                ["Scaled Brier (1 − Brier / Brier of the base rate)", _f(r.get("brier_scaled"))],
+                ["Calibration-in-the-large (observed − mean predicted)", _f(r.get("citl"))],
                 ["Hosmer-Lemeshow χ²", _f(chi2)],
                 ["Hosmer-Lemeshow p", format_p_value(p_hl)],
                 ["n bins", f"{n_bins}"],
@@ -533,7 +536,7 @@ def _assemble_calibration(r: dict[str, Any], params: dict[str, Any]) -> dict:
             footnote="Slope and intercept come from the logistic recalibration "
                      "logit P(Y=1) = a + b·logit(p̂); ideal a = 0, b = 1. Slope < 1 means the "
                      "predictions are too extreme, > 1 too modest. On the data the model was "
-                     "fitted to they equal 1 and 0 by construction; assess them on new data "
+                     "fitted to they equal 1 and 0 (and calibration-in-the-large is 0) by construction; assess them on new data "
                      "(external or bootstrap validation).",
         ),
     ]

@@ -348,6 +348,15 @@ def cohens_kappa(df, dataset_id, col1, col2, alpha: float = 0.05, **_):
     se0 = np.sqrt(max(v0, 0.0) / n) / (1 - pe) if pe < 1 else 0.0
     z = kappa / se0 if se0 > 0 else np.nan
     p = float(2 * sps.norm.sf(abs(z))) if se0 > 0 else np.nan
+    # PABAK (Byrt, Bishop & Carlin 1993): kappa with uniform margins, (q·pₒ − 1)/(q − 1);
+    # its CI is the Wilson interval for pₒ put through the same line.
+    from statsmodels.stats.proportion import proportion_confint
+
+    q_cat = len(cats)
+    pabak = (q_cat * po - 1) / (q_cat - 1) if q_cat > 1 else np.nan
+    po_lo, po_hi = proportion_confint(int(round(po * n)), int(n), alpha=alpha, method="wilson")
+    pabak_lo, pabak_hi = ((q_cat * po_lo - 1) / (q_cat - 1), (q_cat * po_hi - 1) / (q_cat - 1)) \
+        if q_cat > 1 else (np.nan, np.nan)
 
     blocks = [
         table(
@@ -362,10 +371,14 @@ def cohens_kappa(df, dataset_id, col1, col2, alpha: float = 0.05, **_):
                 ["z (H₀: κ = 0)", num(z, ".3f")],
                 ["p-value", format_p_value(p)],
                 ["Interpretation", _kappa_interpretation(kappa)],
+                ["PABAK (prevalence- and bias-adjusted κ)", num(pabak, ".4f")],
+                [f"PABAK {1 - alpha:.0%} CI", ci(pabak_lo, pabak_hi, ".4f")],
                 ["n", f"{int(n)}"],
             ],
             footnote="CI uses the large-sample SE of Fleiss, Cohen & Everitt (1969); "
-                     "the z-test uses the SE under κ = 0.",
+                     "the z-test uses the SE under κ = 0. PABAK = (q·pₒ − 1)/(q − 1) for q "
+                     "categories (2pₒ − 1 for two); a large gap between κ and PABAK points to "
+                     "skewed prevalence or rater bias. Its CI maps the Wilson interval for pₒ.",
         ),
     ]
     blocks.append(success(f"Interpretation: {_kappa_interpretation(kappa)}."))

@@ -280,8 +280,11 @@
     slope_ci <- cal_slope + c(-1, 1) * zc * unname(cal_se[["logit_probs"]])
     int_ci <- cal_intercept + c(-1, 1) * zc * unname(cal_se[["(Intercept)"]])
 
+    brier <- mean((y_prob - y_bin)^2)
     list(cal_slope = cal_slope, cal_intercept = cal_intercept,
          slope_ci = slope_ci, intercept_ci = int_ci,
+         brier = brier, brier_scaled = 1 - brier / (mean(y_bin) * (1 - mean(y_bin))),
+         citl = mean(y_bin) - mean(y_prob),
          chi2 = chi2, p_value = p_hl, df = df_hl, n_bins = n_bins,
          bin_centers = bin_centers, obs_proportions = obs_prop,
          bin_counts = bin_counts, expected = expected, n = n,

@@ -230,7 +230,12 @@
     if (nrow(m) < 3) stop("need at least 3 complete subjects")
     if (!all(m %in% c(0, 1))) stop("Cochran's Q requires binary (0/1) columns")
     q <- DescTools::CochranQTest(m)
-    list(variables = vars, means = as.numeric(colMeans(m)),
+    pairs <- list()
+    for (i in seq_len(ncol(m) - 1)) for (j in (i + 1):ncol(m)) {
+      pairs[[length(pairs) + 1]] <- list(i = i - 1, j = j - 1,
+        b = sum(m[, i] == 1 & m[, j] == 0), c = sum(m[, i] == 0 & m[, j] == 1))
+    }
+    list(variables = vars, means = as.numeric(colMeans(m)), pairs = pairs,
          q = .cat_scalar(q$statistic), df = .cat_scalar(q$parameter),
          p_value = .cat_scalar(q$p.value), n = nrow(m), k = ncol(m),
          method = "R DescTools::CochranQTest")

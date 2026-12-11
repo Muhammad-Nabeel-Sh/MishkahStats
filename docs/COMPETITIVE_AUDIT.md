@@ -11,12 +11,12 @@ jamovi, JASP and the Julia ecosystem, and what is still missing.
 
 | Dimension | What ships |
 |---|---|
-| Registered analyses | **347** — 231 Python, 116 native R; plus 28 data-preparation steps |
+| Registered analyses | **352** — 236 Python, 116 native R; plus 28 data-preparation steps |
 | R standardization | 95 additional Python analyses migrated to R (same ids, Python fallback) |
 | Data engine | DuckDB: import CSV/Excel/SPSS/text, SQL, transforms, checkpoints, Arrow/CSV export |
 | Data tables | 8 Prism-style layouts with live configurable analyses, engine/project-backed library, replicate subcolumns, paste-in blocks; see [the data tables audit](DATA_TABLES_AUDIT.md) |
 | Output | Typed blocks, engine-authored step-by-step for every analysis, validity cautions |
-| Learning | Test Finder, Test Catalog (297 detail pages), Glossary (~200 terms), Study Designs + bias scoring |
+| Learning | Test Finder, Test Catalog (302 detail pages), Glossary (~200 terms), Study Designs + bias scoring |
 | Calculators | 36 power/sample-size (34 tests + precision and pilot planners), 26 distributions, 28 epidemiology functions |
 | Graphs | 76 teaching graphs + 56-chart builder |
 | Advanced models | Mixed/GEE/MMRM, SEM/CFA/IRT, causal inference, meta-analysis, Bayesian, survival/clinical prediction |

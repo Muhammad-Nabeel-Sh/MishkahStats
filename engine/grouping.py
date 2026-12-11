@@ -45,7 +45,7 @@ for _tid in (
     "one_sample_proportion", "binomial_test", "multinomial_test",
     "chi_square_gof", "poisson_gof", "chi_square_2x2",
     "chi_square_independence", "mcnemar_test", "cochrans_q",
-    "fisher_exact_test", "cmh_test", "two_sample_proportion", "g_test_gof",
+    "fisher_exact_test", "cmh_test", "two_sample_proportion", "g_test_gof", "g_test_independence",
     "barnard_exact_test", "boschloo_exact_test", "stuart_maxwell",
     "r_bhapkar", "r_lehmacher", "r_woolf", "r_exact_rxc",
 ):
@@ -56,6 +56,7 @@ _DIAGNOSTICS: dict[str, str] = {}
 
 for _tid in (
     "shapiro_wilk", "ks_normality", "anderson_darling", "jarque_bera",
+    "shapiro_francia", "cramer_von_mises",
     "dagostino", "mardia", "bartlett_sphericity", "mauchly_sphericity",
     "transformation_explorer",
 ):

@@ -1,7 +1,7 @@
 {
  "counts": {
   "validated": 33,
-  "cross-checked": 299,
+  "cross-checked": 304,
   "experimental": 15
  },
  "analyses": {
@@ -128,7 +128,7 @@
   "calibration": {
    "tier": "cross-checked",
    "evidence": [
-    "tests_auto/test_regression_migration.py::test_calibration_r_matches_python_formula"
+    "tests_auto/test_regression_migration.py::test_calibration_is_a_logistic_recalibration"
    ]
   },
   "canonical_correlation": {
@@ -188,25 +188,35 @@
   "cochran_c": {
    "tier": "cross-checked",
    "evidence": [
+    "tests_auto/test_audit_spc_graphs.py::test_cochran_c_critical_value_matches_the_published_table",
     "tests_auto/test_diag_norm_migration.py::test_cochran_c_r_matches_python_formula"
    ]
   },
   "cochrans_q": {
    "tier": "cross-checked",
    "evidence": [
+    "tests_auto/test_extra_tests.py::test_cochran_posthoc_pairs_match_mcnemar_exact",
     "tests_auto/test_r_migration.py::test_cochrans_q_r_matches_statsmodels"
    ]
   },
   "cohens_kappa": {
    "tier": "cross-checked",
    "evidence": [
-    "tests_auto/test_cross_checks_common.py::test_cohens_kappa_matches_the_formula"
+    "tests_auto/test_audit_catalog.py::test_cohens_kappa_ci_and_test_match_desctools_and_irr",
+    "tests_auto/test_cross_checks_common.py::test_cohens_kappa_matches_the_formula",
+    "tests_auto/test_extra_tests.py::test_cohens_kappa_reports_pabak"
    ]
   },
   "condition_index": {
    "tier": "cross-checked",
    "evidence": [
     "tests_auto/test_diag_indep_migration.py::test_condition_index_r_matches_svd"
+   ]
+  },
+  "conger_kappa": {
+   "tier": "cross-checked",
+   "evidence": [
+    "tests_auto/test_extra_tests.py::test_conger_kappa_matches_irrcac"
    ]
   },
   "cooks_distance": {
@@ -219,6 +229,12 @@
    "tier": "cross-checked",
    "evidence": [
     "tests_auto/test_cross_checks_common.py::test_cox_regression_matches_coxph"
+   ]
+  },
+  "cramer_von_mises": {
+   "tier": "cross-checked",
+   "evidence": [
+    "tests_auto/test_extra_tests.py::test_cramer_von_mises_matches_nortest"
    ]
   },
   "cross_correlation": {
@@ -458,6 +474,12 @@
     "tests_auto/test_r_migration.py::test_g_test_r_matches_formula"
    ]
   },
+  "g_test_independence": {
+   "tier": "cross-checked",
+   "evidence": [
+    "tests_auto/test_extra_tests.py::test_g_test_independence_matches_desctools_and_scipy"
+   ]
+  },
   "grubbs": {
    "tier": "validated",
    "evidence": [
@@ -479,7 +501,7 @@
   "hosmer_lemeshow": {
    "tier": "cross-checked",
    "evidence": [
-    "tests_auto/test_regression_migration.py::test_hosmer_lemeshow_r_matches_python_formula"
+    "tests_auto/test_regression_migration.py::test_hosmer_lemeshow_r_matches_pearson_form"
    ]
   },
   "hotelling_t2": {
@@ -536,6 +558,12 @@
     "Kendall's tau (Hollander & Wolfe, Nonparametric Statistical Methods (1973))"
    ]
   },
+  "kendalls_w": {
+   "tier": "cross-checked",
+   "evidence": [
+    "tests_auto/test_extra_tests.py::test_kendall_w_matches_irr_with_ties"
+   ]
+  },
   "klotz_test": {
    "tier": "cross-checked",
    "evidence": [
@@ -565,7 +593,8 @@
   "ks_normality": {
    "tier": "cross-checked",
    "evidence": [
-    "tests_auto/test_diag_norm_migration.py::test_ks_normality_r_matches_scipy"
+    "tests_auto/test_audit_spc_graphs.py::test_ks_normality_python_and_r_both_use_lilliefors",
+    "tests_auto/test_diag_norm_migration.py::test_ks_normality_r_matches_python_lilliefors"
    ]
   },
   "lab_qc": {
@@ -670,7 +699,7 @@
   "mauchly_sphericity": {
    "tier": "cross-checked",
    "evidence": [
-    "tests_auto/test_diag_outlier_migration.py::test_mauchly_sphericity_r_matches_python_formula"
+    "tests_auto/test_diag_outlier_migration.py::test_mauchly_sphericity_python_matches_r_mauchly_test"
    ]
   },
   "mcnemar_exact_test": {
@@ -731,6 +760,7 @@
   "negative_binomial_regression": {
    "tier": "cross-checked",
    "evidence": [
+    "tests_auto/test_ci_portability.py::test_negative_binomial_without_overdispersion_is_the_poisson_fit",
     "tests_auto/test_glm_migration.py::test_negbin_r_matches_statsmodels"
    ]
   },
@@ -862,6 +892,7 @@
   "pettitt": {
    "tier": "cross-checked",
    "evidence": [
+    "tests_auto/test_audit_spc_graphs.py::test_pettitt_matches_r_trend_and_caps_p",
     "tests_auto/test_diag_indep_migration.py::test_pettitt_r_matches_rank_formula"
    ]
   },
@@ -880,6 +911,7 @@
   "poisson_regression": {
    "tier": "cross-checked",
    "evidence": [
+    "tests_auto/test_ci_portability.py::test_negative_binomial_without_overdispersion_is_the_poisson_fit",
     "tests_auto/test_glm_migration.py::test_poisson_r_matches_statsmodels"
    ]
   },
@@ -945,6 +977,7 @@
   "quality_capability": {
    "tier": "cross-checked",
    "evidence": [
+    "tests_auto/test_audit_spc_graphs.py::test_within_sigma_is_pooled_sd_over_c4",
     "tests_auto/test_quality.py::test_capability_golden"
    ]
   },
@@ -957,6 +990,7 @@
   "quality_ewma": {
    "tier": "cross-checked",
    "evidence": [
+    "tests_auto/test_audit_spc_graphs.py::test_ewma_draws_the_exact_time_varying_limits",
     "tests_auto/test_cross_checks_batch4.py::test_ewma_chart_matches_the_recursion"
    ]
   },
@@ -1005,6 +1039,7 @@
   "quality_p_chart": {
    "tier": "cross-checked",
    "evidence": [
+    "tests_auto/test_audit_spc_graphs.py::test_p_chart_draws_limits_that_vary_with_subgroup_size",
     "tests_auto/test_cross_checks_batch3.py::test_p_np_and_u_chart_limits_match_the_formulas"
    ]
   },
@@ -1839,6 +1874,12 @@
     "tests_auto/test_cross_checks_common.py::test_sensitivity_and_specificity_match_the_counts"
    ]
   },
+  "shapiro_francia": {
+   "tier": "cross-checked",
+   "evidence": [
+    "tests_auto/test_extra_tests.py::test_shapiro_francia_matches_nortest"
+   ]
+  },
   "shapiro_wilk": {
    "tier": "cross-checked",
    "evidence": [
@@ -1974,6 +2015,7 @@
   "tab_regression_coefficients": {
    "tier": "cross-checked",
    "evidence": [
+    "tests_auto/test_audit_epi_tabulation.py::test_tabulation_regression_ci_matches_statsmodels",
     "tests_auto/test_cross_checks_batch3.py::test_tabulation_anova_and_regression_match_scipy_and_statsmodels"
    ]
   },

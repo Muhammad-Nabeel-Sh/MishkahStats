@@ -330,6 +330,19 @@ def test_calibration_is_a_logistic_recalibration():
     assert r["cal_slope"] == pytest.approx(1.0, abs=1e-4)
     assert r["cal_intercept"] == pytest.approx(0.0, abs=1e-4)
     assert list(r["slope_ci"]) == pytest.approx(list(ci[0]), abs=1e-3)
+    # Backlog T-13: Brier, scaled Brier and calibration-in-the-large, against sklearn.
+    from sklearn.metrics import brier_score_loss
+
+    brier = brier_score_loss(y, yp)
+    assert r["brier"] == pytest.approx(brier, abs=1e-4)
+    assert r["brier_scaled"] == pytest.approx(1 - brier / (y.mean() * (1 - y.mean())), abs=1e-3)
+    assert r["citl"] == pytest.approx(y.mean() - yp.mean(), abs=1e-4)
+    import pandas as pd
+    from tests.regression import calibration as py_calibration
+
+    out = py_calibration(pd.DataFrame({"y": y, "x": x}), "d", "y", "x")
+    rows = {row[0]: row[1] for b in out["blocks"] if b.get("type") == "table" for row in b["data"]}
+    assert float(rows["Brier score"]) == pytest.approx(brier, abs=1e-3)
 
 
 @pytest.mark.skipif(not r_bridge.r_available(), reason="R runtime unavailable")
