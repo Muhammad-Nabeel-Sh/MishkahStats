@@ -134,8 +134,8 @@
     "params": "- $\\bar{Y}_{A+}$: mean outcome when factor A is present (averaged over B)\n- $\\bar{Y}_{A-}$: mean outcome when factor A is absent (averaged over B)\n- $\\bar{Y}_{A+B+}$, $\\bar{Y}_{A+B-}$, $\\bar{Y}_{A-B+}$, $\\bar{Y}_{A-B-}$: means of the four factor-level combinations\n- $A_{effect}$: main effect of factor A\n- $AB_{int}$: interaction, measuring how the effect of A depends on the level of B",
     "widget": "factorial_2x2",
     "formulas": [
-      "A_{\\text{effect}} = \\dfrac{1}{2}\\left(\\bar{Y}_{A+} - \\bar{Y}_{A-}\\right)",
-      "AB_{\\text{int}} = \\dfrac{1}{2}\\left(\\bar{Y}_{A+B+} - \\bar{Y}_{A+B-} - \\bar{Y}_{A-B+} + \\bar{Y}_{A-B-}\\right)"
+      "A_{\\text{effect}} = \\bar{Y}_{A+} - \\bar{Y}_{A-}",
+      "AB_{\\text{int}} = \\left(\\bar{Y}_{A+B+} - \\bar{Y}_{A+B-}\\right) - \\left(\\bar{Y}_{A-B+} - \\bar{Y}_{A-B-}\\right)"
     ],
     "defaults": {
       "y11": 65,
@@ -316,7 +316,8 @@
     "formulas": [
       "\\text{PPV} = \\dfrac{\\text{Se} \\times P}{(\\text{Se} \\times P) + (1-\\text{Sp})(1-P)}",
       "\\text{NPV} = \\dfrac{\\text{Sp} \\times (1-P)}{(\\text{Sp} \\times (1-P)) + (1-\\text{Se})P}",
-      "\\text{False Positive Rate} = (1-\\text{Sp})(1-P)",
+      "\\text{False Positive Rate} = 1-\\text{Sp}",
+      "\\text{False positives (share screened)} = (1-\\text{Sp})(1-P)",
       "\\text{Detection Rate} = \\text{Se} \\times P"
     ],
     "defaults": {

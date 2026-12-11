@@ -334,6 +334,21 @@ def cohens_kappa(df, dataset_id, col1, col2, alpha: float = 0.05, **_):
     kappa = (po - pe) / (1 - pe) if pe < 1 else 1.0
     labels = [str(l) for l in ct.index]
 
+    # Square the table over the union of categories so the diagonal means agreement.
+    cats = sorted(set(ct.index) | set(ct.columns), key=str)
+    sq = ct.reindex(index=cats, columns=cats, fill_value=0).values.astype(float)
+    from tests.tabulation import _kappa_se
+    # CI from the large-sample SE (Fleiss, Cohen & Everitt 1969), as DescTools::CohenKappa;
+    # the test of kappa = 0 uses the SE under H0.
+    se = _kappa_se(sq, kappa, pe) if pe < 1 else 0.0
+    zc = sps.norm.ppf(1 - alpha / 2)
+    ci_lo, ci_hi = kappa - zc * se, kappa + zc * se
+    r_m, c_m = sq.sum(axis=1) / n, sq.sum(axis=0) / n
+    v0 = pe + pe ** 2 - float(np.sum(r_m * c_m * (r_m + c_m)))
+    se0 = np.sqrt(max(v0, 0.0) / n) / (1 - pe) if pe < 1 else 0.0
+    z = kappa / se0 if se0 > 0 else np.nan
+    p = float(2 * sps.norm.sf(abs(z))) if se0 > 0 else np.nan
+
     blocks = [
         table(
             "Cohen's Kappa",
@@ -342,9 +357,15 @@ def cohens_kappa(df, dataset_id, col1, col2, alpha: float = 0.05, **_):
                 ["Observed agreement (pₒ)", num(po, ".4f")],
                 ["Chance agreement (pₑ)", num(pe, ".4f")],
                 ["κ", num(kappa, ".4f")],
+                ["SE", num(se, ".4f")],
+                [f"{1 - alpha:.0%} CI", ci(ci_lo, ci_hi, ".4f")],
+                ["z (H₀: κ = 0)", num(z, ".3f")],
+                ["p-value", format_p_value(p)],
                 ["Interpretation", _kappa_interpretation(kappa)],
                 ["n", f"{int(n)}"],
             ],
+            footnote="CI uses the large-sample SE of Fleiss, Cohen & Everitt (1969); "
+                     "the z-test uses the SE under κ = 0.",
         ),
     ]
     blocks.append(success(f"Interpretation: {_kappa_interpretation(kappa)}."))
@@ -363,7 +384,11 @@ def cohens_kappa(df, dataset_id, col1, col2, alpha: float = 0.05, **_):
         step(4, "Compute Cohen's kappa",
              rf"\kappa = \frac{{p_o - p_e}}{{1 - p_e}} = "
              rf"\frac{{{po:.4f} - {pe:.4f}}}{{1 - {pe:.4f}}} = {kappa:.4f}"),
-        step(5, "Interpretation",
+        step(5, "Confidence interval and test",
+             rf"\kappa \pm z_{{1-\alpha/2}} SE = {kappa:.4f} \pm {zc:.3f} \times {se:.4f} "
+             rf"= [{ci_lo:.4f},\ {ci_hi:.4f}], \quad z = \kappa / SE_0 = {z:.3f}",
+             subresult=f"p = {p:.6f}"),
+        step(6, "Interpretation",
              subresult=f"{_kappa_interpretation(kappa)} (Landis & Koch scale)."),
     ]
     return result("cohens_kappa", "Cohen's Kappa (Agreement Analysis)", blocks,

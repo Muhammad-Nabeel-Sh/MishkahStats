@@ -2682,7 +2682,7 @@
         },
         "confounding": {
           "risk": "High",
-          "detail": "Study-level confounders (e.g.,不同 populations, different co-interventions) cannot be fully adjusted"
+          "detail": "Study-level confounders (e.g., different populations, different co-interventions) cannot be fully adjusted"
         },
         "performance_bias": {
           "risk": "N/A",

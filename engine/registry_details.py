@@ -271,8 +271,9 @@ REGISTRY_DETAILS: dict[str, dict] = {
             "the ratio of the largest group variance to the sum of all group variances."
         ),
         "decision_rules": (
-            "A large :orange[$C > 1/k$] indicates one group dominates the variance structure; "
-            "a critical-value comparison decides significance."
+            "Reject equal variances when :orange[$C > C_{crit}$], where "
+            "$C_{crit} = [1 + (k-1)/F_{\\alpha/k}(\\nu, (k-1)\\nu)]^{-1}$ with $\\nu = n - 1$. "
+            "($C$ is always at least $1/k$, so $C > 1/k$ alone means nothing.)"
         ),
         "core_assumptions": (
             "- Balanced design — **equal $n$ in every group**.\n"
@@ -877,8 +878,8 @@ REGISTRY_DETAILS: dict[str, dict] = {
             "point."
         ),
         "formula": (
-            "$$ U_{t} = \\sum_{i=1}^{t}\\sum_{j=1}^{t}\\text{sign}(x_t - x_j), \\quad "
-            "K = \\max_t |U_t|,\\quad p \\approx 2\\exp\\left(\\frac{-6K^2}{n^3 + n^2}\\right) $$"
+            "$$ U_{t} = \\sum_{i=1}^{t}\\sum_{j=t+1}^{n}\\text{sign}(x_i - x_j), \\quad "
+            "K = \\max_t |U_t|,\\quad p \\approx \\min\\left(1,\\ 2\\exp\\left(\\frac{-6K^2}{n^3 + n^2}\\right)\\right) $$"
         ),
         "decision_rules": (
             "- Reject $H_0$ (change point present) when :orange[$p < \\alpha$]; the "
@@ -985,7 +986,7 @@ REGISTRY_DETAILS: dict[str, dict] = {
             "$$ \\text{MDC}_{95\\%} = 1.96 \\times \\sqrt{2} \\times \\text{SEM} $$"
         ),
         "decision_rules": (
-            "- MDC₉₅ defines the threshold for clinically meaningful change.\n"
+            "- MDC₉₅ is the smallest change that exceeds measurement error with 95% confidence; it is not the MCID (the smallest change patients find important).\n"
             "- If change score > MDC₉₅, the change is likely real.\n"
             "- Compare MDC to MCID to assess clinical utility."
         ),
@@ -1116,7 +1117,7 @@ REGISTRY_DETAILS: dict[str, dict] = {
         ),
         "decision_rules": (
             "- If p < 0.05, reject sphericity — apply GG or HF correction.\n"
-            "- If ε < 0.75, use GG correction; if ε ≥ 0.75, use uncorrected F.\n"
+            "- If ε < 0.75, use the Greenhouse-Geisser correction; if ε ≥ 0.75, use Huynh-Feldt (GG is too conservative there).\n"
             "- Report which correction was used."
         ),
         "core_assumptions": "Repeated-measures design with ≥ 3 within-subjects levels; multivariate normality.",
@@ -1227,7 +1228,7 @@ REGISTRY_DETAILS: dict[str, dict] = {
         ),
         "core_assumptions": "Continuous variables; at least 50% clean data; p < n; no perfect multicollinearity.",
         "interpretation": (
-            "MCD provides a robust summary不受 outliers. Outliers flagged by MCD but not by standard "
+            "MCD provides a robust summary, unaffected by outliers. Outliers flagged by MCD but not by standard "
             "Mahalanobis are particularly concerning — they mask other outliers."
         ),
         "example": "Quality control: MCD detects 8 outliers in 100 parts that standard Mahalanobis misses.",
@@ -1243,7 +1244,7 @@ REGISTRY_DETAILS: dict[str, dict] = {
             "distribution as CI bounds — no distributional assumptions required."
         ),
         "formula": (
-            "**Percentile CI**:\n\n$$ [\\hat{\\theta}^{*}_{(\\alpha/2)}, \\hat{\\theta}^{*}_{(1-\\alpha)}] $$\n\n"
+            "**Percentile CI**:\n\n$$ [\\hat{\\theta}^{*}_{(\\alpha/2)}, \\hat{\\theta}^{*}_{(1-\\alpha/2)}] $$\n\n"
             "**Procedure**: draw B bootstrap samples, compute statistic on each, take quantiles."
         ),
         "decision_rules": (

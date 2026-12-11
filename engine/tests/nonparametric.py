@@ -250,7 +250,7 @@ def one_sample_wilcoxon(df, dataset_id, dv, mu: float = 0.0,
         ),
     ]
     if p < alpha:
-        blocks.append(success(f"Median differs significantly from {mu:g} (p < {alpha})."))
+        blocks.append(success(f"The location (pseudo-median) differs significantly from {mu:g} (p < {alpha}); it is the median only if the distribution is symmetric."))
     else:
         blocks.append(info(f"No significant difference from {mu:g} (α = {alpha})."))
 
@@ -399,7 +399,7 @@ def wilcoxon_paired(df, dataset_id, dv1, dv2, alpha: float = 0.05,
         ),
     ]
     if p < alpha:
-        blocks.append(success(f"Medians differ significantly (p < {alpha})."))
+        blocks.append(success(f"The paired differences are not centred on zero (pseudo-median ≠ 0, p < {alpha})."))
     else:
         blocks.append(info(f"No significant difference between medians (α = {alpha})."))
 

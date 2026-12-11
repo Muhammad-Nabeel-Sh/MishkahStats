@@ -487,7 +487,9 @@ def _compute_factorial_2x2(p: Dict[str, Any]) -> Dict[str, Any]:
 
     a_eff = ((y11 + y10) - (y01 + y00)) / 2
     b_eff = ((y11 + y01) - (y10 + y00)) / 2
-    ab_int = ((y11 - y10) - (y01 - y00)) / 2
+    # Marginal-means convention: main effect = difference in marginal means,
+    # interaction = difference of differences (effect-coded coefficients are half these).
+    ab_int = (y11 - y10) - (y01 - y00)
 
     return {
         "measures": [
@@ -678,7 +680,7 @@ def _compute_screening(p: Dict[str, Any]) -> Dict[str, Any]:
             {"label": "PPV", "value": round(ppv, 4)},
             {"label": "NPV", "value": round(npv, 4)},
             {"label": "Detection Rate", "value": round(detection, 4)},
-            {"label": "False Positive Rate", "value": round(fpr, 4)},
+            {"label": "False positives (share screened)", "value": round(fpr, 4)},
         ],
         "ppv": round(ppv, 4),
         "npv": round(npv, 4),
