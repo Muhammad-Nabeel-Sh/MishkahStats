@@ -16,8 +16,9 @@
   import { plotlyPngCache } from "../plotlyCache";
   import type { Block, RunEntry } from "../types";
   import { tableText } from "../tableUtils";
-  import { addTable } from "../report/store";
+  import { tableBlock } from "../report/blocks";
   import type { SourceRef } from "../report/model";
+  import AddToReportButton from "./AddToReportButton.svelte";
   import BlockRenderer from "./BlockRenderer.svelte";
   import InlineText from "./InlineText.svelte";
   import NumberStyleSelect from "./NumberStyleSelect.svelte";
@@ -254,16 +255,11 @@
     };
   }
 
-  function addToReport(b: Extract<Block, { type: "table" }>, entry: RunEntry) {
-    const index = entry.result.blocks.filter(isTable).indexOf(b);
-    addTable(b, outputSource(entry, Math.max(0, index)), { citations: entry.result.citations });
-    currentPage.set("reporting");
-  }
-
-  function addRunTablesToReport(entry: RunEntry) {
+  function runTableBlocks(entry: RunEntry) {
     const tables = entry.result.blocks.filter(isTable);
-    tables.forEach((b, i) => addTable(b, outputSource(entry, i), { citations: entry.result.citations }));
-    if (tables.length > 0) currentPage.set("reporting");
+    return tables.map((b, i) =>
+      tableBlock(b, outputSource(entry, i), { citations: entry.result.citations }),
+    );
   }
 
   async function rerun(entry: RunEntry) {
@@ -499,7 +495,7 @@
               {entry.datasetId} · {new Date(entry.ts).toLocaleString()}
             </span>
             <span class="spacer"></span>
-            <button class="ghost small" onclick={() => addRunTablesToReport(entry)}>Add to report</button>
+            <AddToReportButton build={() => runTableBlocks(entry)} />
             <button class="ghost small" onclick={() => rerun(entry)}>Re-run</button>
             <button
               class="ghost small"

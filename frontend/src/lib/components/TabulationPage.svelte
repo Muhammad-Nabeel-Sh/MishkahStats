@@ -1,7 +1,8 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { activeDatasetId, currentPage, runs, numberStyle } from "../stores";
-  import { addTable } from "../report/store";
+  import { activeDatasetId, runs, numberStyle } from "../stores";
+  import { tableBlock } from "../report/blocks";
+  import AddToReportButton from "./AddToReportButton.svelte";
   import { analyze, getDatasets, getVariables, runExplorer } from "../api";
   import { defaultDatasetId } from "../datasetSelect";
   import { cellFormat, formatCell, tableToCsv, tableToTsv } from "../tableUtils";
@@ -809,14 +810,15 @@
 
   const copyOpen = $state<Record<string, boolean>>({});
 
-  function addToReport(b: Extract<Block, { type: "table" }>) {
-    addTable(b, {
-      kind: "tabulation",
-      label: `Tabulation: ${currentSub?.label ?? currentSub?.id ?? "table"}`,
-      testId: currentSub?.id,
-      datasetId: $activeDatasetId,
-    });
-    currentPage.set("reporting");
+  function tableForReport(b: Extract<Block, { type: "table" }>) {
+    return [
+      tableBlock(b, {
+        kind: "tabulation",
+        label: `Tabulation: ${currentSub?.label ?? currentSub?.id ?? "table"}`,
+        testId: currentSub?.id,
+        datasetId: $activeDatasetId,
+      }),
+    ];
   }
 
   // Explore control groups shown when active
@@ -1762,12 +1764,7 @@
                         >
                       </div>
                     {/if}
-                    <button
-                      class="ghost small"
-                      title="Add this table to the report"
-                      onclick={() => addToReport(b)}
-                      >Add to report</button
-                    >
+                    <AddToReportButton build={() => tableForReport(b)} />
                   </div>
                 </div>
                 <table class="block-table">
