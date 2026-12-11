@@ -50,6 +50,8 @@ export interface TextBlock {
   id: string;
   /** A small markdown subset: paragraphs, **bold**, *italic*, `code`, $tex$, - and 1. lists. */
   text: string;
+  citations?: string[];
+  source?: SourceRef;
 }
 
 export interface TableBlock {
@@ -156,12 +158,12 @@ export function numbering(blocks: ReportBlock[]): Map<string, string> {
   return out;
 }
 
-/** Every distinct citation of the report's tables and figures, in first-use order. */
+/** Every distinct citation of the report's tables, figures and text blocks, in first-use order. */
 export function collectCitations(blocks: ReportBlock[]): string[] {
   const seen = new Set<string>();
   const out: string[] = [];
   for (const b of blocks) {
-    if (b.kind !== "table" && b.kind !== "figure") continue;
+    if (b.kind !== "table" && b.kind !== "figure" && b.kind !== "text") continue;
     for (const c of b.citations ?? []) {
       const key = c.trim();
       if (key && !seen.has(key)) {

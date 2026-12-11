@@ -9,6 +9,7 @@
 import { get, writable } from "svelte/store";
 import { getReports, putReport } from "../api";
 import type { TableLike } from "../tableUtils";
+import { tableBlock, tablesFromResult } from "./blocks";
 import {
   newDoc,
   newId,
@@ -19,7 +20,6 @@ import {
   type ReportBlock,
   type ReportDoc,
   type SourceRef,
-  type TableBlock,
   type TemplateId,
 } from "./model";
 
@@ -155,25 +155,7 @@ export function clearBlocks(): void {
 
 // ── adding content from other pages ──────────────────────────────────────────
 
-/** A table block from a result's table (raw values are kept; formatting happens at render time). */
-export function tableBlock(
-  b: TableLike & { footnote?: string | null },
-  source: SourceRef,
-  extra: { note?: string; citations?: string[] } = {},
-): TableBlock {
-  return {
-    kind: "table",
-    id: newId(),
-    caption: stripNumber(b.title ?? "Table"),
-    note: extra.note,
-    footnote: b.footnote ?? null,
-    columns: b.columns.map((c) => ({ name: c.name, type: c.type, format: c.format })),
-    rows: b.data,
-    cells: b.cells ?? undefined,
-    source,
-    citations: extra.citations?.length ? [...extra.citations] : undefined,
-  };
-}
+export { tableBlock };
 
 export function addTable(b: TableLike & { footnote?: string | null }, source: SourceRef, extra: { note?: string; citations?: string[] } = {}): string {
   const block = tableBlock(b, source, extra);
@@ -181,34 +163,13 @@ export function addTable(b: TableLike & { footnote?: string | null }, source: So
   return block.id;
 }
 
-/**
- * Add every table of a result. `source` fills in what the result itself does
- * not say (its test and dataset are taken from the result when present).
- */
+/** Add every table of a result (see `tablesFromResult`). */
 export function addTablesFromResult(
   result: { blocks?: unknown[]; citations?: string[]; test_id?: string; dataset_id?: string | null },
   source: SourceRef,
   note?: string,
 ): number {
-  const blocks: ReportBlock[] = [];
-  let index = 0;
-  for (const raw of result.blocks ?? []) {
-    const block = raw as TableLike & { type?: string; footnote?: string | null };
-    if (block?.type !== "table") continue;
-    blocks.push(
-      tableBlock(
-        block,
-        {
-          ...source,
-          testId: source.testId ?? result.test_id,
-          datasetId: source.datasetId ?? result.dataset_id ?? null,
-          blockIndex: index,
-        },
-        { note, citations: result.citations },
-      ),
-    );
-    index += 1;
-  }
+  const blocks = tablesFromResult(result, source, note);
   insertBlocks(blocks);
   return blocks.length;
 }
