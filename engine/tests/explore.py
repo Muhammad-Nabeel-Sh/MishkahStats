@@ -322,7 +322,12 @@ def explore_summary(
         # ── Normality tests ──
         if normality_test and n >= 3:
             sw_stat, sw_p = sps.shapiro(x) if n <= 5000 else (np.nan, np.nan)
-            ks_stat, ks_p = sps.kstest(x, lambda t: sps.norm.cdf(t, loc=x.mean(), scale=x.std(ddof=1))) if n >= 5 else (np.nan, np.nan)
+            # Lilliefors: the KS test with the mean and SD estimated from the sample.
+            if n >= 5:
+                from lilliefors import lilliefors_normal
+                ks_stat, ks_p = lilliefors_normal(x)
+            else:
+                ks_stat, ks_p = np.nan, np.nan
             ad_result = sps.anderson(x, dist="norm") if n >= 8 else None
             ad_stat = float(ad_result.statistic) if ad_result else np.nan
             ad_crit = ad_result.critical_values[2] if ad_result else np.nan  # 5% level

@@ -127,6 +127,34 @@ REFLINE_CHARTS = set(GRAPH_TYPES) - NON_CARTESIAN - set(EXTRA_CHARTS) - {
     "Ridgeline Plot", "Funnel Chart", "Waterfall Chart", "Pareto Chart", "Dot Plot"}
 
 
+
+def _trend_confidence_band(band, x_new):
+    """Pointwise 95% confidence band for the mean of a least-squares trend.
+
+    ``band`` is (design, x, response, log_response): the trend is the OLS fit of
+    ``response`` on ``design(x)``. Returns (lower, upper) at ``x_new`` on the y
+    scale, or None when the fit has no residual degrees of freedom.
+    """
+    if band is None:
+        return None
+    design, x_fit, r_fit, log_resp = band
+    X = design(np.asarray(x_fit, dtype=float))
+    n, p = X.shape
+    if n <= p:
+        return None
+    beta, *_ = np.linalg.lstsq(X, r_fit, rcond=None)
+    resid = r_fit - X @ beta
+    s2 = float(resid @ resid) / (n - p)
+    xtx_inv = np.linalg.pinv(X.T @ X)
+    X0 = design(np.asarray(x_new, dtype=float))
+    fit = X0 @ beta
+    se = np.sqrt(np.maximum(np.einsum("ij,jk,ik->i", X0, xtx_inv, X0) * s2, 0.0))
+    t = scipy_stats.t.ppf(0.975, n - p)
+    lo, hi = fit - t * se, fit + t * se
+    if log_resp:
+        lo, hi = np.exp(lo), np.exp(hi)
+    return lo, hi
+
 def _linked(df, opts):
     """The rows with their table position (``__row__``) for linked brushing: the
     index, which the chart's row filters keep. Sampled previews have no positions."""
@@ -1451,6 +1479,7 @@ def _make_chart(df: pd.DataFrame, graph_type: str, mapping: dict, opts: dict) ->
                 y_smooth = None
                 eq_str = ""
                 name = "Trend"
+                band = None  # (design(x) -> X, fit x, fit response, response is log y)
                 if ttype == "Polynomial":
                     from numpy.polynomial.polynomial import polyfit
                     deg = int(min(max(opts.get("trend_degree", 2) or 2, 1), 6, len(np.unique(xv)) - 1))
@@ -1460,6 +1489,8 @@ def _make_chart(df: pd.DataFrame, graph_type: str, mapping: dict, opts: dict) ->
                              for i, c in reversed(list(enumerate(coeffs))) if abs(c) > 1e-10]
                     eq_str = "y = " + " + ".join(terms).replace("+ -", "- ")
                     name = f"Trend (deg {deg})"
+                    band = (lambda v, d=deg: np.column_stack([v ** i for i in range(d + 1)]),
+                            xv, yv, False)
                 elif ttype == "Exponential":
                     pos_mask = yv > 0
                     if pos_mask.sum() > 3:
@@ -1468,6 +1499,8 @@ def _make_chart(df: pd.DataFrame, graph_type: str, mapping: dict, opts: dict) ->
                         y_smooth = np.exp(b) * np.exp(a * x_smooth)
                         eq_str = f"y = {np.exp(b):.3f} * e^({a:.3f}x)"
                         name = "Exponential trend"
+                        band = (lambda v: np.column_stack([np.ones_like(v), v]),
+                                xv[pos_mask], log_y, True)
                 elif ttype == "Logarithmic":
                     pos_mask = xv > 0
                     if pos_mask.sum() > 3:
@@ -1478,6 +1511,8 @@ def _make_chart(df: pd.DataFrame, graph_type: str, mapping: dict, opts: dict) ->
                         x_smooth = x_pos
                         eq_str = f"y = {a:.3f} * ln(x) + {b:.3f}"
                         name = "Logarithmic trend"
+                        band = (lambda v: np.column_stack([np.ones_like(v), np.log(v)]),
+                                xv[pos_mask], yv[pos_mask], False)
                 elif ttype == "Power":
                     pos_mask = (xv > 0) & (yv > 0)
                     if pos_mask.sum() > 3:
@@ -1489,23 +1524,25 @@ def _make_chart(df: pd.DataFrame, graph_type: str, mapping: dict, opts: dict) ->
                         x_smooth = x_pos
                         eq_str = f"y = {np.exp(b):.3f} * x^{a:.3f}"
                         name = "Power trend"
+                        band = (lambda v: np.column_stack([np.ones_like(v), np.log(v)]),
+                                xv[pos_mask], log_y, True)
 
                 if y_smooth is not None:
                     fig.add_trace(go.Scatter(x=x_smooth, y=y_smooth, mode="lines",
                                              name=f"{prefix}{name}", legendgroup=group,
                                              line=dict(color=trend_color, width=2)))
 
-                    # Confidence band
-                    if opts.get("trend_ci"):
-                        residuals = yv - np.interp(xv, x_smooth, y_smooth)
-                        std_err = np.nanstd(residuals)
-                        ci = 1.96 * std_err
+                    # 95% confidence band for the fitted mean, from the least-squares
+                    # fit behind the trend (back-transformed when it was fitted to log y).
+                    lo_hi = _trend_confidence_band(band, x_smooth) if opts.get("trend_ci") else None
+                    if lo_hi is not None:
+                        lo, hi = lo_hi
                         fig.add_trace(go.Scatter(
                             x=np.concatenate([x_smooth, x_smooth[::-1]]),
-                            y=np.concatenate([y_smooth + ci, y_smooth[::-1] - ci]),
+                            y=np.concatenate([hi, lo[::-1]]),
                             fill="toself", fillcolor=_with_alpha(trend_color, 0.15),
                             line=dict(color=_with_alpha(trend_color, 0)),
-                            name=f"{prefix}\u00b11.96 SD of residuals", legendgroup=group,
+                            name=f"{prefix}95% confidence band", legendgroup=group,
                             showlegend=True, hoverinfo="skip",
                         ))
 

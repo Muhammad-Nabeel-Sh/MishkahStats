@@ -70,13 +70,16 @@
   },
 
   # ── Kolmogorov-Smirnov (normality, estimated parameters) ───────────────────
+  # The parameters are estimated from the sample, so the p-value comes from the
+  # Lilliefors null distribution (nortest::lillie.test), not the fixed-parameter KS.
   ks_normality = function(params) {
+    .need("nortest")
     s <- .dn_series(params)
     mu <- mean(s$x); sigma <- stats::sd(s$x)
-    r <- stats::ks.test(s$x, "pnorm", mu, sigma)
+    r <- nortest::lillie.test(s$x)
     list(d = unname(r$statistic), p_value = r$p.value, n = s$n,
          mu = mu, sigma = sigma, dv = s$dv, values = s$x,
-         method = "R stats::ks.test (estimated normal)")
+         method = "R nortest::lillie.test (Lilliefors)")
   },
 
   # ── Anderson-Darling ───────────────────────────────────────────────────────

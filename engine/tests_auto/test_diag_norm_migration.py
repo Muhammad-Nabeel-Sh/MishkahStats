@@ -92,12 +92,16 @@ def test_shapiro_wilk_r_matches_scipy():
     assert r["p_value"] == pytest.approx(p, rel=1e-9, abs=1e-12)
 
 
-def test_ks_normality_r_matches_scipy():
-    import scipy.stats as sps
+@pytest.mark.parametrize("seed,shape", [(101, "normal"), (8, "gamma"), (3, "big")])
+def test_ks_normality_r_matches_python_lilliefors(seed, shape):
+    """R nortest::lillie.test against the Python port (both p-value branches)."""
+    from lilliefors import lilliefors_normal
 
-    x = np.random.default_rng(101).normal(5.0, 1.2, 60)
+    rng = np.random.default_rng(seed)
+    x = (rng.normal(5.0, 1.2, 60) if shape == "normal" else
+         rng.gamma(3, 1, 60) if shape == "gamma" else rng.gamma(9, 1, 250))
     mu, sigma = float(np.mean(x)), float(np.std(x, ddof=1))
-    d, p = sps.kstest(x, lambda v: sps.norm.cdf(v, mu, sigma))
+    d, p = lilliefors_normal(x)
     r = _r_call("ks_normality", _one(x, alpha=0.05))
     assert r["d"] == pytest.approx(d, rel=1e-9, abs=1e-9)
     assert r["p_value"] == pytest.approx(p, rel=1e-6, abs=1e-6)

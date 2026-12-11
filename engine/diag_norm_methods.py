@@ -135,7 +135,7 @@ def _assemble_ks_normality(r: dict[str, Any], params: dict[str, Any]) -> dict:
     blocks = [
         table("Kolmogorov-Smirnov Test (normality)",
               [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
-              [["D", _f(d, 5)], ["p-value", format_p_value(p)],
+              [["D", _f(d, 5)], ["p-value (Lilliefors)", format_p_value(p)],
                ["n", str(n)], ["μ̂", _f(mu, 4)], ["σ̂", _f(sigma, 4)]]),
     ]
     blocks.append(_conclusion(
@@ -143,8 +143,9 @@ def _assemble_ks_normality(r: dict[str, Any], params: dict[str, Any]) -> dict:
         f"Reject H₀ — data deviate from normality (p < {alpha}).",
         f"Fail to reject H₀ — no evidence against normality (α = {alpha})."))
     blocks.append(info(
-        "Parameters are estimated from the data, so the test is conservative; "
-        "prefer Shapiro-Wilk or Anderson-Darling for normality screening."))
+        "The mean and SD are estimated from the data, so the p-value uses the Lilliefors "
+        "null distribution. Shapiro-Wilk and Anderson-Darling are more powerful for "
+        "normality screening."))
 
     values = np.sort(np.asarray([v for v in (r.get("values") or []) if np.isfinite(v)],
                                 dtype=float))
@@ -169,9 +170,10 @@ def _assemble_ks_normality(r: dict[str, Any], params: dict[str, Any]) -> dict:
         step(3, "Compute the empirical and theoretical CDFs",
              r"D = \max_i \left| F_n(x_{(i)}) - \Phi\left(\frac{x_{(i)} - \hat{\mu}}{\hat{\sigma}}\right) \right|",
              subresult=f"Largest gap D = {_f(d, 5)}."),
-        step(4, "Approximate the p-value",
-             rf"p = 2\sum_{{i=1}}^{{\infty}} (-1)^{{i-1}} e^{{-2 i^2 n D^2}} = {_p6(p)}",
-             subresult="Parameters are estimated from the data, so the test is conservative."),
+        step(4, "Lilliefors p-value",
+             rf"p = P(D_{{Lilliefors}} \geq D \mid H_0) = {_p6(p)}",
+             subresult="The null distribution of D accounts for estimating μ and σ from the "
+                       "sample (Lilliefors 1967; Dallal-Wilkinson approximation)."),
         step(5, "Decision", _decision(p, alpha)),
     ]
     return result("ks_normality", "Kolmogorov-Smirnov Normality Test", blocks, steps=steps)

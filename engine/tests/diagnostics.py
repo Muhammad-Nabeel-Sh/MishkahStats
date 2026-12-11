@@ -126,54 +126,18 @@ def shapiro_wilk(df, dataset_id, dv, alpha: float = 0.05, **_):
 
 
 def ks_normality(df, dataset_id, dv, alpha: float = 0.05, **_):
+    """KS normality test with the Lilliefors p-value (mean and SD estimated)."""
+    from lilliefors import lilliefors_normal
+    from diag_norm_methods import _assemble_ks_normality
+
     x = _num(df, dv)
-    mu, sigma = np.mean(x), np.std(x, ddof=1)
-    stat, p = sps.kstest(x, lambda v: sps.norm.cdf(v, mu, sigma))
-    sorted_x = np.sort(x)
-    ecdf = np.arange(1, len(x) + 1) / len(x)
-    theo = sps.norm.cdf(sorted_x, mu, sigma)
-
-    blocks = [
-        table("Kolmogorov-Smirnov Test (normality)",
-              [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
-              [["D", num(stat, ".5f")], ["p-value", format_p_value(p)],
-               ["n", f"{len(x)}"], ["μ̂", num(mu, ".4f")], ["σ̂", num(sigma, ".4f")]]),
-    ]
-    blocks.append(
-        _conclusion(p, alpha,
-                    f"Reject H₀ — data deviate from normality (p < {alpha}).",
-                    f"Fail to reject H₀ — no evidence against normality (α = {alpha})."))
-    blocks.append(info(
-        "Parameters are estimated from the data, so the test is conservative; "
-        "prefer Shapiro-Wilk or Anderson-Darling for normality screening."))
-
-    fig = go.Figure()
-    fig.add_trace(go.Scatter(x=sorted_x, y=ecdf, mode="lines+markers",
-                             line=dict(shape="hv", color="#4C78A8"),
-                             marker=dict(size=4), name="ECDF"))
-    fig.add_trace(go.Scatter(x=sorted_x, y=theo, mode="lines",
-                             line=dict(color="#E45756", dash="dash"), name="Normal CDF"))
-    fig.update_layout(template="plotly_dark", height=400,
-                      xaxis_title="Value", yaxis_title="Cumulative probability",
-                      title="ECDF vs normal CDF")
-    blocks.append(figure("ECDF comparison", fig))
-    steps = [
-        step(1, "State the hypotheses",
-             r"H_0: \text{the data follow a normal distribution} \quad \text{vs} \quad H_1: \text{they do not}"),
-        step(2, "Estimate the normal parameters",
-             rf"\hat{{\mu}} = {mu:.4f}, \qquad \hat{{\sigma}} = {sigma:.4f}, \qquad n = {len(x)}"),
-        step(3, "Compute the empirical and theoretical CDFs",
-             r"D = \max_i \left| F_n(x_{(i)}) - \Phi\left(\frac{x_{(i)} - \hat{\mu}}{\hat{\sigma}}\right) \right|",
-             subresult=f"Largest gap D = {stat:.5f}."),
-        step(4, "Approximate the p-value",
-             rf"p = 2\sum_{{i=1}}^{{\infty}} (-1)^{{i-1}} e^{{-2 i^2 n D^2}} = {p:.6f}",
-             subresult="Parameters are estimated from the data, so the test is conservative."),
-        step(5, "Decision",
-             (rf"p = {p:.6f} < \alpha = {alpha} \rightarrow \text{{reject }} H_0." if p < alpha
-              else rf"p = {p:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0.")),
-    ]
-    return result("ks_normality", "Kolmogorov-Smirnov Normality Test", blocks,
-                  dataset_id=dataset_id, steps=steps)
+    stat, p = lilliefors_normal(x)
+    out = _assemble_ks_normality({
+        "d": float(stat), "p_value": float(p), "n": len(x),
+        "mu": float(np.mean(x)), "sigma": float(np.std(x, ddof=1)),
+        "dv": dv, "values": [float(v) for v in x]}, {"alpha": alpha, "dv": dv})
+    out["dataset_id"] = dataset_id
+    return out
 
 
 def anderson_darling(df, dataset_id, dv, alpha: float = 0.05, **_):
@@ -441,18 +405,32 @@ def cochran_c(df, dataset_id, dv, group, alpha: float = 0.05, **_):
         raise ValueError("Cochran's C requires equal group sizes.")
     variances = [np.var(g, ddof=1) for g in groups]
     c_stat = max(variances) / sum(variances)
+    k = len(groups)
+    nu = len(groups[0]) - 1
+    # Critical value and p-value from the F distribution (Cochran 1941; ISO 5725-2):
+    # C_crit = 1 / (1 + (k - 1) / F), F the upper alpha/k quantile of F(nu, (k-1)nu);
+    # p = min(1, k * P(F > C(k-1)/(1-C))), the Bonferroni bound, accurate for small p.
+    f_crit = sps.f.isf(alpha / k, nu, (k - 1) * nu)
+    c_crit = 1.0 / (1.0 + (k - 1) / f_crit)
+    f_obs = c_stat * (k - 1) / (1 - c_stat) if c_stat < 1 else np.inf
+    p_val = float(min(1.0, k * sps.f.sf(f_obs, nu, (k - 1) * nu)))
+    reject = c_stat > c_crit
     blocks = [
         table("Group Variances",
               [{"name": "Group", "type": "str"}, {"name": "Variance", "type": "float", "format": ".4f"}],
               [[labels[i], v] for i, v in enumerate(variances)]),
         table("Cochran's C Test",
               [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
-              [["C", num(c_stat, ".5f")], ["Max variance", num(max(variances), ".4f")],
-               ["n per group", f"{len(groups[0])}"]]),
+              [["C", num(c_stat, ".5f")], [f"Critical C (α = {alpha})", num(c_crit, ".5f")],
+               ["p-value (approx.)", format_p_value(p_val)],
+               ["Max variance", num(max(variances), ".4f")],
+               ["Groups (k)", str(k)], ["n per group", f"{len(groups[0])}"]]),
     ]
-    blocks.append(info(
-        "C is the ratio of the largest group variance to the sum of variances. "
-        "A large C (> 1/k) indicates one group dominates the variance structure."))
+    blocks.append(
+        warning(f"C = {c_stat:.4f} exceeds the critical value {c_crit:.4f}: the largest "
+                f"variance is an outlier ({format_p_value(p_val)}).") if reject else
+        info(f"C = {c_stat:.4f} does not exceed the critical value {c_crit:.4f}: no group "
+             f"variance stands out ({format_p_value(p_val)})."))
     fig = go.Figure()
     for i, (g, l) in enumerate(zip(groups, labels)):
         fig.add_trace(go.Box(y=g, name=l, boxmean=True))
@@ -468,10 +446,12 @@ def cochran_c(df, dataset_id, dv, group, alpha: float = 0.05, **_):
                     "data": [[labels[i], num(v, ".4f")] for i, v in enumerate(variances)]}),
         step(3, "Form the Cochran C statistic",
              rf"C = \frac{{\max_i s_i^2}}{{\sum_{{i=1}}^{{k}} s_i^2}} = \frac{{{max(variances):.4f}}}{{{sum(variances):.4f}}} = {c_stat:.5f}"),
-        step(4, "Compare with the threshold",
-             rf"C = {c_stat:.5f} \quad \text{{vs}} \quad 1/k = {1.0 / len(groups):.4f}"),
+        step(4, "Critical value",
+             rf"C_{{crit}} = \left[1 + \frac{{k-1}}{{F_{{\alpha/k}}(\nu,\,(k-1)\nu)}}\right]^{{-1}} = {c_crit:.5f}, \quad \nu = n - 1 = {nu}"),
         step(5, "Conclusion",
-             rf"C = {c_stat:.5f}. \text{{ Values above }} 1/k = {1.0 / len(groups):.4f} \text{{ indicate one group dominates the variance structure.}}"),
+             (rf"C = {c_stat:.5f} > C_{{crit}} \rightarrow \text{{the largest variance is an outlier.}}" if reject
+              else rf"C = {c_stat:.5f} \leq C_{{crit}} \rightarrow \text{{no outlying variance.}}"),
+             subresult=f"Approximate p = {p_val:.6f}."),
     ]
     return result("cochran_c", "Cochran's C Test (Outlier Variance)", blocks,
                   dataset_id=dataset_id, steps=steps)
@@ -1667,12 +1647,12 @@ def adf(df, dataset_id, dv, alpha: float = 0.05, **_):
 def pettitt(df, dataset_id, dv, alpha: float = 0.05, **_):
     x = _num(df, dv)
     n = len(x)
-    u = np.zeros(n)
-    for t in range(1, n):
-        u[t] = u[t - 1] + np.sum(np.sign(x[t] - x[:t]))
+    # U_t = sum_{i<=t} sum_{j>t} sign(x_i - x_j) = cumulative sum of V_i, where
+    # V_i = sum_j sign(x_i - x_j) (Pettitt 1979); matches R trend::pettitt.test.
+    u = np.cumsum(np.sign(x[:, None] - x[None, :]).sum(axis=1))
     k_stat = float(np.max(np.abs(u)))
     k_pos = int(np.argmax(np.abs(u)))
-    p_val = 2 * np.exp(-6 * k_stat**2 / (n**3 + n**2))
+    p_val = float(min(1.0, 2 * np.exp(-6 * k_stat**2 / (n**3 + n**2))))
     blocks = [
         table("Pettitt Test (change point)",
               [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
@@ -1701,7 +1681,7 @@ def pettitt(df, dataset_id, dv, alpha: float = 0.05, **_):
         step(3, "Locate the maximum",
              rf"K = {k_stat:.1f} \text{{ at row }} {k_pos + 1} \quad (n = {n})"),
         step(4, "Approximate the p-value",
-             rf"p = 2 \exp\left(\frac{{-6K^2}}{{n^3 + n^2}}\right) = {p_val:.6f}"),
+             rf"p = \min\left(1,\ 2 \exp\left(\frac{{-6K^2}}{{n^3 + n^2}}\right)\right) = {p_val:.6f}"),
         step(5, "Decision",
              (rf"p = {p_val:.6f} < \alpha = {alpha} \rightarrow \text{{reject }} H_0 \text{{ (change point detected).}}" if p_val < alpha
               else rf"p = {p_val:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0.")),

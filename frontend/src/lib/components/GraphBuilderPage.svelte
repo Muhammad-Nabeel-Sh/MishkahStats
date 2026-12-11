@@ -1325,7 +1325,7 @@ go.Figure(fig_dict).show()`;
                     onchange={refresh} />
                 </label>
               {/if}
-              <label class="row" title="Shaded band of ±1.96 residual standard deviations around the fitted curve"><span>Residual band</span>
+              <label class="row" title="Shaded 95% confidence band for the fitted trend, from its least-squares fit"><span>Confidence band</span>
                 <input type="checkbox" bind:checked={opts.trend_ci} onchange={refresh} />
               </label>
               <label class="row"><span>Equation</span>

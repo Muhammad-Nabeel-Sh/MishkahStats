@@ -282,11 +282,24 @@ def quality_imr(df, dataset_id, measure, lsl=None, usl=None, target=None,
 
 
 # ── attribute charts ─────────────────────────────────────────────────────────
-def _attr_chart(kind, values, sizes, *, center, limits, sigma, rules, blocks, steps):
-    viol = detect_runs(values, sigma, center, _rules_from(rules))
-    blocks.append(figure(f"{kind} chart", control_chart_figure(
-        values, center, limits[0], limits[1], title=f"{kind} chart",
-        ylabel=kind, sigma=sigma, violations=viol)))
+def _attr_chart(kind, values, sizes, *, center, limits, sigma, rules, blocks, steps,
+                sd_i=None):
+    """Attribute chart. ``sd_i`` (per-subgroup sigma) draws limits that vary with
+    the subgroup size and applies the run rules to standardised values."""
+    if sd_i is not None and np.ptp(sd_i) > 1e-12 * max(1.0, float(np.max(sd_i))):
+        sd_i = np.asarray(sd_i, dtype=float)
+        viol = detect_runs_std((np.asarray(values, dtype=float) - center) / sd_i,
+                               _rules_from(rules))
+        fig = control_chart_figure(
+            values, center, limits[0], limits[1], title=f"{kind} chart", ylabel=kind,
+            sigma=None, violations=viol, ucl_series=center + 3 * sd_i,
+            lcl_series=np.maximum(0.0, center - 3 * sd_i))
+    else:
+        viol = detect_runs(values, sigma, center, _rules_from(rules))
+        fig = control_chart_figure(
+            values, center, limits[0], limits[1], title=f"{kind} chart",
+            ylabel=kind, sigma=sigma, violations=viol)
+    blocks.append(figure(f"{kind} chart", fig))
     if viol:
         blocks.append(warning(f"{len(viol)} run-rule violation(s) detected."))
     else:
@@ -321,7 +334,8 @@ def quality_p_chart(df, dataset_id, defectives, size=None, size_col=None,
         ], footnote="Limits vary with subgroup size."),
     ]
     _attr_chart("p", p_i, n, center=pbar, limits=(ucl.mean(), lcl.mean()),
-                sigma=sigma, rules=rules, blocks=blocks, steps=None)
+                sigma=sigma, rules=rules, blocks=blocks, steps=None,
+                sd_i=np.sqrt(pbar * (1 - pbar) / n))
     steps = [
         step(1, "Proportion defective per subgroup", subresult=f"p_i = d_i/n_i, k = {len(d)}"),
         step(2, "Center line",
@@ -415,7 +429,8 @@ def quality_u_chart(df, dataset_id, defects, size=None, size_col=None,
         ], footnote="Limits vary with subgroup size."),
     ]
     _attr_chart("u", u_i, n, center=ubar, limits=(ucl.mean(), lcl.mean()),
-                sigma=sigma, rules=rules, blocks=blocks, steps=None)
+                sigma=sigma, rules=rules, blocks=blocks, steps=None,
+                sd_i=np.sqrt(ubar / n))
     steps = [
         step(1, "Defects per unit", subresult=f"u_i = c_i/n_i, k = {len(c)}"),
         step(2, "Center line",
@@ -456,8 +471,8 @@ def quality_ewma(df, dataset_id, measure, lam=0.2, L=3.0, mu0=None, sigma0=None,
         ], footnote="σ₀ = MR̄/d₂ unless given; limits μ₀ ± L σ₀ √(λ/(2−λ)(1−(1−λ)^{2i}))."),
         figure("EWMA chart", control_chart_figure(
             z, mu, float(ucl[-1]), float(lcl[-1]), title="EWMA control chart",
-            ylabel="EWMA", sigma=float((ucl[-1] - mu) / 3),
-            violations=viol, series_name="EWMA")),
+            ylabel="EWMA", sigma=None, violations=viol, series_name="EWMA",
+            ucl_series=ucl, lcl_series=lcl)),
     ]
     if viol:
         blocks.append(warning(f"{len(viol)} run-rule violation(s) detected."))
@@ -523,6 +538,14 @@ def quality_cusum(df, dataset_id, measure, k=0.5, h=5.0, target=None, sigma0=Non
                   dataset_id=dataset_id, steps=steps)
 
 
+def _c4(n: int) -> float:
+    """Unbiasing constant c4(n) = sqrt(2/(n-1)) * Gamma(n/2) / Gamma((n-1)/2)."""
+    from scipy.special import gammaln
+    if n < 2:
+        return 1.0
+    return float(np.sqrt(2.0 / (n - 1)) * np.exp(gammaln(n / 2) - gammaln((n - 1) / 2)))
+
+
 # ── process capability ───────────────────────────────────────────────────────
 def quality_capability(df, dataset_id, measure, lsl=None, usl=None, target=None,
                        method="normal", subgroup=None, alpha=0.05, **_):
@@ -533,25 +556,41 @@ def quality_capability(df, dataset_id, measure, lsl=None, usl=None, target=None,
         raise ValueError("Provide at least one specification limit (LSL or USL).")
     method = (method or "normal").lower()
 
-    # Within-subgroup sigma (else moving range).
+    shapiro_p = float(sps.shapiro(x).pvalue) if 3 <= len(x) <= 5000 else float("nan")
+    x_raw, lsl_raw, usl_raw, target_raw = x, lsl, usl, target
+
+    # Box-Cox: transform the data, the specification limits and the target with
+    # the same lambda, then compute every index on the transformed scale.
+    lam = None
+
+    def tf(v):
+        return v
+    if method == "box-cox":
+        if np.any(x <= 0) or (lsl is not None and lsl <= 0) or (usl is not None and usl <= 0):
+            raise ValueError("Box-Cox needs positive data and positive specification limits.")
+        lam = float(sps.boxcox_normmax(x, method="mle"))
+
+        def tf(v):
+            v = np.asarray(v, dtype=float)
+            return np.log(v) if abs(lam) < 1e-12 else (v ** lam - 1) / lam
+        x = tf(x)
+        lsl = float(tf(lsl)) if lsl is not None else None
+        usl = float(tf(usl)) if usl is not None else None
+        target = float(tf(target)) if target is not None else None
+
+    # Within-subgroup sigma: pooled SD over subgroups with the c4(d + 1)
+    # unbiasing constant (d = sum of n_i - 1), else the average moving range / d2.
     try:
-        groups = _subgroups(df, measure, subgroup, None)
-        sigma_w = float(np.mean([g.std(ddof=1) for g in groups]))
+        groups = [tf(g) for g in _subgroups(df, measure, subgroup, None)]
+        dof = sum(len(g) - 1 for g in groups)
+        pooled = np.sqrt(sum((len(g) - 1) * g.var(ddof=1) for g in groups) / dof)
+        sigma_w = float(pooled / _c4(dof + 1))
     except ValueError:
         sigma_w = float(np.mean(np.abs(np.diff(x))) / d2[2])
 
     mu = float(x.mean())
     sigma_o = float(x.std(ddof=1))
-    shapiro_p = float(sps.shapiro(x).pvalue) if 3 <= len(x) <= 5000 else float("nan")
-
-    lam = None
-    work = x
-    work_mu, work_sig = mu, sigma_o
-    if method == "box-cox":
-        lam = float(sps.boxcox_normmax(x, method="mle"))
-        work = sps.boxcox(x, lam)
-        work_mu, work_sig = float(work.mean()), float(work.std(ddof=1))
-    elif method == "percentile":
+    if method == "percentile":
         p_lo, p_hi = np.percentile(x, [0.135, 99.865])
         sigma_o = float((p_hi - p_lo) / 6)
         sigma_w = sigma_o
@@ -598,12 +637,18 @@ def quality_capability(df, dataset_id, measure, lsl=None, usl=None, target=None,
     ]
     if lam is not None:
         rows.append(["Box-Cox λ", num(lam, ".4f")])
+    note = (f"Method: {method}. Spec: LSL={lsl_raw}, USL={usl_raw}, target={target_raw}."
+            + (" Indices, σ and PPM are on the Box-Cox scale; the limits were transformed "
+               "with the same λ." if lam is not None else "")
+            + (" Within σ is the pooled subgroup SD divided by c4." if subgroup else
+               " Within σ is the average moving range divided by d2."))
     blocks = [
         table("Process capability", [
             {"name": "Index", "type": "str"}, {"name": "Value", "type": "str"},
-        ], rows, footnote=f"Method: {method}. Spec: LSL={lsl}, USL={usl}, target={target}."),
+        ], rows, footnote=note),
         figure("Capability histogram", capability_figure(
-            x, lsl, usl, target, mu, sigma_o, title="Capability histogram")),
+            x, lsl, usl, target, mu, sigma_o,
+            title="Capability histogram" + (" (Box-Cox scale)" if lam is not None else ""))),
     ]
     if np.isfinite(cpk):
         if cpk >= 1.33:
@@ -1014,7 +1059,8 @@ def quality_hotelling_t2_chart(df, dataset_id, variables, baseline=None,
                     "against the beta limit (Tracy, Young & Mason 1992); later points against the F limit."),
         figure("T² chart", control_chart_figure(
             t2, center, float(ucl), 0.0, title="Hotelling T² control chart",
-            ylabel="T²", violations=viol, series_name="T²")),
+            ylabel="T²", violations=viol, series_name="T²",
+            ucl_series=limit if b < n else None)),
     ]
     if flagged:
         blocks.append(warning(f"{len(flagged)} observation(s) out of control: "

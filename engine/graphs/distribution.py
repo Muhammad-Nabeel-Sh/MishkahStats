@@ -168,9 +168,11 @@ def qq_graph(controls, dataset=None):
     fig.add_trace(go.Scatter(x=theoretical, y=os, mode="markers", name="Observed",
                              marker=dict(color="#4C78A8", size=5),
                              hovertemplate="Theoretical: %{x:.2f}<br>Observed: %{y:.2f}<extra></extra>"))
+    # Reference line for raw data: the normal with the sample mean and SD,
+    # y = mean + sd * z (the identity only after standardising).
     line_x = np.linspace(min(theoretical), max(theoretical), 10)
-    line_y = np.linspace(min(os), max(os), 10)
-    fig.add_trace(go.Scatter(x=line_x, y=line_y, mode="lines", name="y=x (Normal)",
+    line_y = data.mean() + data.std(ddof=1) * line_x
+    fig.add_trace(go.Scatter(x=line_x, y=line_y, mode="lines", name="Normal (mean + SD·z)",
                              line=dict(color="#E45756", dash="dash")))
     fig.update_layout(height=400, margin=dict(l=10, r=10, t=30, b=10),
                       xaxis_title="Theoretical Quantiles", yaxis_title="Observed Quantiles",

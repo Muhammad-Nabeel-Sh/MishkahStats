@@ -189,8 +189,9 @@ def _gen_ph_data(n_groups, n_per_group, effect_size_label):
             d = md / sp
             t_stat = md / se
             p_val = 2 * stats.t.sf(abs(t_stat), 2 * n_per_group - 2)
-            ci_lo = md - 1.96 * se
-            ci_hi = md + 1.96 * se
+            t_crit = stats.t.ppf(0.975, 2 * n_per_group - 2)
+            ci_lo = md - t_crit * se
+            ci_hi = md + t_crit * se
             pairs.append({
                 "i": i, "j": j,
                 "pair": f"G{i+1} vs G{j+1}",
