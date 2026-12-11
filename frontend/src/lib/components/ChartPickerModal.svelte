@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import type { BuilderCatalog } from "../api";
   import {
     categoryColor,
@@ -70,7 +70,11 @@
     return () => {
       window.removeEventListener("keydown", onKey);
       trap?.detach();
-      if (opener && opener.isConnected) opener.focus();
+      // The first pick from the empty state swaps the empty chart button for
+      // the filled one, so the captured opener may be gone: fall back to the
+      // chart button that replaced it, once the page has finished updating.
+      if (opener && opener.isConnected && opener !== document.body) opener.focus();
+      else void tick().then(() => document.getElementById("chart-btn")?.focus());
     };
   });
 </script>
