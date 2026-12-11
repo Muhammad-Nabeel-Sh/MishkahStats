@@ -6,6 +6,8 @@
   import type { Block, Result } from "../types";
   import RichText from "./RichText.svelte";
   import InlineText from "./InlineText.svelte";
+  import AddToReportButton from "./AddToReportButton.svelte";
+  import { tablesFromResult } from "../report/blocks";
 
   let spec = $state<any>(null);
   let error = $state("");
@@ -181,6 +183,10 @@
         </div>
       {:else}
         <div class="actions">
+          <AddToReportButton
+            disabled={!result}
+            build={() => (result ? tablesFromResult(result, { kind: "other", label: "Design of experiments" }) : [])}
+          />
           <button class="secondary small" onclick={downloadCsv}>Download CSV</button>
           <button class="secondary small" onclick={createDataset} disabled={creating}>
             {creating ? "Creating…" : "Create dataset"}

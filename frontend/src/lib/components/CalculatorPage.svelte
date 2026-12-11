@@ -15,6 +15,8 @@
   import StepByStepPanel from "./StepByStepPanel.svelte";
   import InlineText from "./InlineText.svelte";
   import RichText from "./RichText.svelte";
+  import AddToReportButton from "./AddToReportButton.svelte";
+  import { calculatorBlocks } from "../report/pageBlocks";
 
   let spec = $state<any>(null);
   let error = $state("");
@@ -1273,6 +1275,11 @@
             <button class="ghost-btn" onclick={printResult}>
               Print / PDF
             </button>
+            <AddToReportButton
+              small={false}
+              disabled={!result}
+              build={() => (result ? calculatorBlocks(result, typeDef?.label ?? selectedType, { ...values }) : [])}
+            />
             <button class="ghost-btn" onclick={sendToReporting}>
               Send to Reporting
             </button>

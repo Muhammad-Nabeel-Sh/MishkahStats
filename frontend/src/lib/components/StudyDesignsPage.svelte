@@ -1,6 +1,8 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import RichText from "./RichText.svelte";
+  import AddToReportButton from "./AddToReportButton.svelte";
+  import { checklistBlock, designBlocks } from "../report/pageBlocks";
   import InlineText from "./InlineText.svelte";
   import FigureBlock from "./FigureBlock.svelte";
   import StepByStepPanel from "./StepByStepPanel.svelte";
@@ -732,6 +734,11 @@
       {#if checklistBiases.length > 0}
         {@const designObj = designs.find((d) => d.id === checklistDesign)}
         <h3>{designObj?.icon || ""} {designObj?.name || ""} — Bias Assessment</h3>
+        <AddToReportButton
+          disabled={checklistBiases.length === 0}
+          build={() =>
+            [checklistBlock(designObj?.name || checklistDesign, checklistBiases, biasResponses, (b) => b.key)]}
+        />
 
         <p class="hint">
           For each bias, indicate whether you have addressed it in your study
@@ -1086,6 +1093,7 @@
       <div class="detail-header">
         <span class="detail-icon">{selectedDesign.icon}</span>
         <span class="detail-name">{selectedDesign.name}</span>
+        <AddToReportButton build={() => designBlocks(selectedDesign)} />
       </div>
       {#if selectedDesign.aliases?.length}
         <div class="detail-aliases">

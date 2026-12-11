@@ -5,6 +5,8 @@
   import FigureBlock from "./FigureBlock.svelte";
   import RichText from "./RichText.svelte";
   import InlineText from "./InlineText.svelte";
+  import AddToReportButton from "./AddToReportButton.svelte";
+  import { tablesFromResult } from "../report/blocks";
 
   let spec = $state<any>(null);
   let error = $state("");
@@ -142,6 +144,12 @@
           Results will appear here once the design is computed.
         </div>
       {:else}
+        <div class="actions">
+          <AddToReportButton
+            disabled={!result}
+            build={() => (result ? tablesFromResult(result, { kind: "other", label: "Trial design" }) : [])}
+          />
+        </div>
         {#each result.blocks as block, i (i)}
           {#if block.type === "table"}
             <div class="table-wrap">
