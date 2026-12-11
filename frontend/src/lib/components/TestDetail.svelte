@@ -1,6 +1,9 @@
 <script lang="ts">
   import type { FinderDefinition } from "../types";
   import RichText from "./RichText.svelte";
+  import AddToReportButton from "./AddToReportButton.svelte";
+  import { getTestCitations } from "../api";
+  import { methodsBlocks } from "../report/methods";
 
   let {
     detail,
@@ -15,7 +18,20 @@
     finderReason?: string;
     onRun: (testId: string | null) => void;
   } = $props();
+
+  async function buildMethods() {
+    const citations = detail.test_id ? await getTestCitations(detail.test_id) : [];
+    return methodsBlocks(detail, citations, {
+      kind: "other",
+      label: "Test catalog",
+      testId: detail.test_id ?? undefined,
+    });
+  }
 </script>
+
+<div class="detail-actions">
+  <AddToReportButton build={buildMethods} small />
+</div>
 
 <div class="detail-grid">
   <div class="col">
@@ -122,6 +138,11 @@
 </div>
 
 <style>
+  .detail-actions {
+    display: flex;
+    justify-content: flex-end;
+    margin-bottom: 8px;
+  }
   .detail-grid {
     display: grid;
     grid-template-columns: 1fr 1fr;
