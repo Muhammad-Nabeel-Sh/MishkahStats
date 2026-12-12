@@ -508,9 +508,15 @@
     color: #ffb86b;
     font-size: 12px;
   }
+  /* Buttons keep their labels on one line; when the panel is narrow the
+     extra ones move to a second row. */
   .pub-actions {
     display: flex;
+    flex-wrap: wrap;
     gap: 8px;
+  }
+  .pub-actions :global(button) {
+    white-space: nowrap;
   }
   .pub-primary {
     flex: 1;

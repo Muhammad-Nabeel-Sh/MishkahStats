@@ -127,6 +127,7 @@
           {/if}
         </div>
       </div>
+      <div class="table-scroll">
       <table class="block-table">
         <caption class="sr-only">{b.title}</caption>
         <thead>
@@ -148,6 +149,7 @@
           {/each}
         </tbody>
       </table>
+      </div>
       {#if b.footnote}
         <div class="muted" style="margin-top: 8px"><InlineText text={b.footnote} /></div>
       {/if}

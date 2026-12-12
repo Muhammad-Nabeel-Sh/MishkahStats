@@ -338,7 +338,18 @@ label {
 .sec-error .sec-title { color: #ff4b4b; }
 
 
+/* A page's opening paragraph stays a readable line length on wide screens. */
+main h2 + p {
+  max-width: 88ch;
+}
+
 /* result tables — streamlit dataframe look */
+/* A wide table scrolls sideways inside its own box instead of pushing the
+   card (and the page column holding it) wider than the window. */
+.table-scroll {
+  max-width: 100%;
+  overflow-x: auto;
+}
 .block-table {
   width: 100%;
   border-collapse: collapse;

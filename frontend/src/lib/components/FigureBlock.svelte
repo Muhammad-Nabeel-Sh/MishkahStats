@@ -566,15 +566,23 @@ fig.show()`;
   .plot-scroll {
     overflow-x: auto;
   }
+  /* In a narrow card the buttons move under the title as a row, each on
+     one line, instead of squeezing into two-line buttons beside it. */
   .block-head {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
+    gap: 6px 10px;
   }
   .head-actions {
     display: flex;
     align-items: center;
     gap: 8px;
+    margin-left: auto;
+  }
+  .head-actions :global(button) {
+    white-space: nowrap;
   }
   .expand-btn {
     display: inline-flex;

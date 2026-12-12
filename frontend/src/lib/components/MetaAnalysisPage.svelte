@@ -505,7 +505,7 @@
         </select>
       </label>
 
-      <div class="two">
+      <div class="two stacked">
         <label class="field">
           <span>Model</span>
           <select bind:value={model}>
@@ -608,7 +608,7 @@
             {#each rows as row, i (i)}
               <tr>
                 <td class="idx">{i + 1}</td>
-                <td><input class="cell" bind:value={row.label} /></td>
+                <td><input class="cell label-cell" aria-label="Study {i + 1} label" bind:value={row.label} /></td>
                 {#each columns as c (c)}
                   <td>
                     <input
@@ -822,6 +822,10 @@
     grid-template-columns: 1fr 1fr;
     gap: 8px;
   }
+  /* Estimator names ("Restricted maximum likelihood") need the full width. */
+  .two.stacked {
+    grid-template-columns: 1fr;
+  }
   .check {
     display: flex;
     align-items: center;
@@ -845,6 +849,8 @@
     margin-bottom: 10px;
   }
   .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .data-head { flex-wrap: wrap; }
+  .data-head > strong { white-space: nowrap; }
   .small { font-size: 12px; padding: 5px 10px; }
   .tiny { padding: 2px 8px; }
 
@@ -879,6 +885,11 @@
     padding: 5px 7px;
     color: var(--text);
     font-size: 12.5px;
+  }
+  /* Study names ("Kothalawala 2023") stay readable; the table scrolls
+     sideways when the columns no longer fit. */
+  .label-cell {
+    min-width: 150px;
   }
 
   .results {

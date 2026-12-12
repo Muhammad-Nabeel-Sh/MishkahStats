@@ -64,6 +64,7 @@
 
 {#each blocks as b, bi (bi)}
   {#if b.type === "table"}
+    <div class="table-scroll">
     <table class="block-table">
       <thead>
         <tr>
@@ -82,6 +83,7 @@
         {/each}
       </tbody>
     </table>
+    </div>
   {:else if b.type === "code"}
     <pre><code class={b.lang ? `language-${b.lang}` : ""}>{b.code}</code></pre>
   {:else if b.type === "li"}

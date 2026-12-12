@@ -1825,6 +1825,7 @@
     flex-direction: column;
     height: 100%;
     overflow: hidden;
+    container: tabpage / inline-size;
   }
   .toolbar {
     display: flex;
@@ -2071,6 +2072,25 @@
     flex: 1;
     overflow-y: auto;
     padding: 20px;
+  }
+
+  /* Four columns side by side leave the results a strip on a small window:
+     there the settings sit above the results, which get the full width. */
+  @container tabpage (max-width: 1100px) {
+    .main {
+      flex-direction: column;
+      overflow-y: auto;
+    }
+    .config-panel {
+      width: auto;
+      overflow: visible;
+      border-right: none;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .results-panel {
+      flex: none;
+      overflow: visible;
+    }
   }
   .results-empty {
     padding: 40px 20px;

@@ -198,7 +198,7 @@
   }
   .td-grid {
     display: grid;
-    grid-template-columns: minmax(300px, 0.85fr) minmax(340px, 1.15fr);
+    grid-template-columns: minmax(300px, 460px) minmax(340px, 1fr);
     gap: 18px;
     align-items: start;
   }

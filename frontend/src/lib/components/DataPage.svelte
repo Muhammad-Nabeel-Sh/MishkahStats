@@ -878,7 +878,7 @@
 
 <div class="card">
   <div style="display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap">
-    <div style="flex: 1; min-width: 220px">
+    <div style="flex: 1; min-width: 340px">
       <label for="ds-select">Dataset</label>
       <button
         id="ds-select"
@@ -1601,6 +1601,7 @@
   .db-meta {
     color: var(--muted);
     font-size: 12px;
+    white-space: nowrap;
   }
   .db-browse {
     margin-left: auto;

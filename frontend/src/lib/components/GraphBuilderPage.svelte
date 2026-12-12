@@ -1494,7 +1494,7 @@ go.Figure(fig_dict).show()`;
   }
 
   .rail {
-    width: 280px;
+    width: clamp(220px, 27%, 280px);
     flex-shrink: 0;
     padding: 18px;
     border-radius: 14px;
@@ -1746,6 +1746,8 @@ go.Figure(fig_dict).show()`;
     display: flex;
     flex-direction: column;
     gap: 12px;
+    container: gbmain / inline-size;
+    overflow-y: auto;
   }
 
   .toolbar {
@@ -1855,6 +1857,36 @@ go.Figure(fig_dict).show()`;
     background: rgba(30, 32, 42, 0.25);
     border: 1px solid var(--border-soft);
     overflow: auto;
+  }
+
+  /* Options beside the chart leave the chart a strip on a small window.
+     There the option groups become a row above the chart that scrolls
+     sideways, so the chart keeps the full width and stays in view while
+     options change. */
+  @container gbmain (max-width: 720px) {
+    .body {
+      flex-direction: column;
+      flex: none;
+    }
+    .options {
+      width: auto;
+      flex-direction: row;
+      align-items: stretch;
+      height: 200px;
+      flex-shrink: 0;
+      overflow-x: auto;
+      overflow-y: hidden;
+    }
+    .opt-group {
+      flex: 0 0 210px;
+      overflow-y: auto;
+    }
+    /* The chart keeps its full height; on a short window the column
+       scrolls rather than cropping the chart. */
+    .canvas {
+      flex: none;
+      min-height: 480px;
+    }
   }
 
   .hint {

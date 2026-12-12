@@ -420,7 +420,7 @@
 
   .wizard-grid {
     display: grid;
-    grid-template-columns: minmax(320px, 1fr) minmax(280px, 0.8fr);
+    grid-template-columns: minmax(320px, 620px) minmax(280px, 1fr);
     gap: 18px;
     align-items: start;
   }

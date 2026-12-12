@@ -237,7 +237,7 @@
   }
   .doe-grid {
     display: grid;
-    grid-template-columns: minmax(300px, 0.8fr) minmax(360px, 1.2fr);
+    grid-template-columns: minmax(300px, 460px) minmax(360px, 1fr);
     gap: 18px;
     align-items: start;
   }

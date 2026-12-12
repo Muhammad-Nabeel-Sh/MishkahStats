@@ -600,7 +600,7 @@
   }
 
   .tree {
-    width: 250px;
+    width: clamp(190px, 24%, 250px);
     flex-shrink: 0;
     display: flex;
     flex-direction: column;
@@ -664,12 +664,19 @@
     margin-bottom: 26px;
   }
 
+  /* Title and meta first; the action buttons drop to their own line when the
+     results column is narrow instead of squashing into two-line buttons. */
   .result-head {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 10px;
+    gap: 6px 10px;
     margin: 6px 0 10px;
     font-size: 16px;
+  }
+
+  .result-head :global(button) {
+    white-space: nowrap;
   }
 
   .badge {

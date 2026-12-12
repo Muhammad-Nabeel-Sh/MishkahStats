@@ -1745,6 +1745,7 @@
 
   .dist-body {
     min-width: 0;
+    container: distbody / inline-size;
   }
 
   .dist-title {
@@ -1766,6 +1767,15 @@
 
   .col-plot {
     min-width: 0;
+  }
+
+  /* Controls beside the chart need room; when the body is narrow the chart
+     goes under the controls at full width instead of shrinking to a strip. */
+  @container distbody (max-width: 780px) {
+    .dist-layout,
+    .tool-layout {
+      grid-template-columns: minmax(0, 1fr);
+    }
   }
 
   .card {
