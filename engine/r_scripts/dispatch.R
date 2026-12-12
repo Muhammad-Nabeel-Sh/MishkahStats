@@ -266,7 +266,7 @@ for (.domain_file in .domain_files()) {
     "psych", "lavaan", "semTools", "mirt", "ltm", "eRm", "difR", "lordif",
     "MatchIt", "WeightIt", "cobalt", "survey", "sandwich", "lmtest",
     "mediation", "CMAverse", "dagitty", "ggdag", "estimatr",
-    "rpact", "gsDesign", "Superpower", "simr", "pmsampsize",
+    "rpact", "gsDesign", "Superpower", "simr", "pmsampsize", "pmvalsampsize",
     "clusterPower", "WebPower", "powerSurvEpi", "samplesizeCMH", "swdpwr",
     "BayesFactor", "hypergeo", "elliptic", "contfrac", "deSolve",
     # Extended nonparametrics / association / agreement / equivalence / trend.

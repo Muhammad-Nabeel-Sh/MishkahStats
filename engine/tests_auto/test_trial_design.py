@@ -136,3 +136,47 @@ def test_trial_design_spec_is_well_formed():
         for p in m["params"]:
             assert p.get("name") and p.get("label")
             assert p.get("kind") in ("number", "select")
+
+
+@requires_r
+def test_external_validation_sample_size_reproduces_the_package_example():
+    # pmvalsampsize's documented example (Riley et al. 2021): prevalence 1.8%, C = 0.8,
+    # linear predictor ~ N(-5, 2.5).
+    r = r_bridge.run_r("pmvalsampsize", {"prevalence": 0.018, "cstatistic": 0.8, "lp": "normal",
+                                         "lp_mean": -5, "lp_sd": 2.5}, timeout=120)
+    by = {c["criterion"]: c["n"] for c in r["criteria"]}
+    assert by["Criteria 1 - O/E"] == 20975
+    assert by["Criteria 2 - C-slope"] == 4563
+    assert by["Criteria 3 - C statistic"] == 4252
+    assert r["sample_size"] == 20975 and round(r["events"]) == 378
+
+
+@requires_r
+def test_external_validation_oe_criterion_matches_the_closed_form():
+    import math
+
+    from scipy.optimize import brentq
+
+    phi, width = 0.12, 0.3
+    # O/E = 1: SE of ln(O/E) giving a 95% CI of the requested width, then
+    # n = (1 - φ) / (φ · SE²).
+    se = brentq(lambda s: math.exp(1.959964 * s) - math.exp(-1.959964 * s) - width, 1e-6, 2)
+    r = r_bridge.run_r("pmvalsampsize", {"prevalence": phi, "cstatistic": 0.7, "lp": "normal",
+                                         "lp_mean": -2.2, "lp_sd": 1.0, "oeciwidth": width}, timeout=120)
+    got = next(c["n"] for c in r["criteria"] if c["criterion"].endswith("O/E"))
+    assert abs(got - (1 - phi) / (phi * se**2)) <= 2
+
+
+@requires_r
+def test_external_validation_calculator_with_net_benefit():
+    import calculators
+
+    res = calculators.calculate("trial_design", {
+        "method": "prediction_validation", "prevalence": 0.2, "cstatistic": 0.75, "lp": "beta",
+        "lp_a": 1, "lp_b": 4, "lp_mean": 9, "lp_sd": 9, "threshold": 0.1, "sensitivity": 0.9,
+        "specificity": 0.5, "nbciwidth": 0.2, "oe": 1, "oeciwidth": 0.2, "cslope": 1,
+        "csciwidth": 0.2, "cstatciwidth": 0.1})
+    rows = {row[0]: row for row in res["blocks"][0]["data"]}
+    assert "Criterion 4 - St Net Benefit" in rows
+    final = int(rows["Final SS"][1])
+    assert final == max(int(v[1]) for k, v in rows.items() if k != "Final SS")

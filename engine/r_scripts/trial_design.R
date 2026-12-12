@@ -337,11 +337,50 @@ trial_mediation_power <- function(params) {
        indirect_effect = a * b)
 }
 
+# ── external-validation sample size (pmvalsampsize, binary outcome) ─────────
+
+trial_pmvalsampsize <- function(params) {
+  .need("pmvalsampsize")
+  args <- list(
+    type = "b",
+    prevalence = .num(params[["prevalence"]], 0.1),
+    cstatistic = .num(params[["cstatistic"]], 0.75),
+    oe = .num(params[["oe"]], 1), oeciwidth = .num(params[["oeciwidth"]], 0.2),
+    cslope = .num(params[["cslope"]], 1), csciwidth = .num(params[["csciwidth"]], 0.2),
+    cstatciwidth = .num(params[["cstatciwidth"]], 0.1),
+    simobs = as.integer(.num(params[["simobs"]], 1e6)), seed = 123456
+  )
+  lp <- as.character(params[["lp"]] %||% "normal")
+  if (lp == "normal") {
+    args$lpnormal <- c(.num(params[["lp_mean"]], -2), .num(params[["lp_sd"]], 1.5))
+  } else if (lp == "beta") {
+    args$lpbeta <- c(.num(params[["lp_a"]], 1), .num(params[["lp_b"]], 9))
+  } else {
+    stop(sprintf("unknown linear-predictor distribution: %s", lp))
+  }
+  thr <- .num(params[["threshold"]], NA_real_)
+  if (!is.na(thr) && thr > 0) {
+    args$threshold <- thr
+    args$sensitivity <- .num(params[["sensitivity"]], NA_real_)
+    args$specificity <- .num(params[["specificity"]], NA_real_)
+    args$nbciwidth <- .num(params[["nbciwidth"]], 0.2)
+  }
+  out <- utils::capture.output(r <- do.call(pmvalsampsize::pmvalsampsize, args))
+  tab <- r$results_table
+  rows <- lapply(seq_len(nrow(tab)), function(i) list(
+    criterion = rownames(tab)[i], n = as.numeric(tab[i, 1]), perf = as.numeric(tab[i, 2]),
+    se = as.numeric(tab[i, 3]), width = as.numeric(tab[i, 4])))
+  list(sample_size = as.numeric(r$sample_size), events = as.numeric(r$events),
+       prevalence = args$prevalence, criteria = rows, lp = lp,
+       messages = paste(out[nzchar(trimws(out))], collapse = "\n"))
+}
+
 # ── action registration ─────────────────────────────────────────────────────
 
 .register_actions(list(
   gs_design = trial_gs_design,
   pmsampsize = trial_pmsampsize,
+  pmvalsampsize = trial_pmvalsampsize,
   crt_power = trial_crt_power,
   rpact_design = trial_rpact_design,
   mixed_power = trial_mixed_power,

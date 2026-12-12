@@ -7,7 +7,7 @@ R packages) are licensed under the GNU GPL, which places conditions on
 redistribution of the combined installer; the project's own licence must be
 compatible with them.
 
-## R 4.6.1 and bundled R packages (477)
+## R 4.6.1 and bundled R packages (478)
 
 R itself is licensed GPL-2 | GPL-3 (https://www.r-project.org/Licenses/).
 
@@ -323,6 +323,7 @@ R itself is licensed GPL-2 | GPL-3 (https://www.r-project.org/Licenses/).
 | plyr | 1.8.9 | MIT + file LICENSE |
 | PMCMRplus | 1.9.12 | GPL (>= 3) |
 | pmsampsize | 1.1.3 | GPL (>= 3) |
+| pmvalsampsize | 0.1.0 | GPL (>= 3) |
 | png | 0.1-9 | GPL-2 / GPL-3 |
 | polspline | 1.1.25 | GPL (>= 2) |
 | polyclip | 1.10-7 | BSL |

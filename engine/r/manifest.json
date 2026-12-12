@@ -378,6 +378,11 @@
       "role": "prediction-model minimum sample size"
     },
     {
+      "name": "pmvalsampsize",
+      "version": "0.1.0",
+      "role": "external-validation sample size for prediction models"
+    },
+    {
       "name": "WebPower",
       "version": "0.9.4",
       "role": "cluster / stepped-wedge / longitudinal statistical power"

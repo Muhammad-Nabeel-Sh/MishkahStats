@@ -110,7 +110,7 @@ These are calculator-level gaps, not full analyses:
 | P-03 | **P2** | Ordinal outcome power | The app has many ordinal analyses but no ordinal power calculator. | M (4–7 d) |
 | P-04 | **P2** | Multilevel/cluster longitudinal power | Cluster RCT and stepped-wedge exist; longitudinal mixed-model power is missing. | M (5–8 d) |
 | ✅ P-05 | **P2** | GEE power (continuous outcome, exchangeable correlation, time-averaged mean or slope) | Complements the GEE analysis. | S (2–4 d) |
-| P-06 | **P2** | Prediction-model sample size extensions | `pmsampsize` exists; add external validation and time-to-event variants if not covered. | S (2–4 d) |
+| ✅ P-06 | **P2** | Prediction-model sample size extensions (external validation for binary outcomes added via `pmvalsampsize`; time-to-event development was already covered; pmvalsampsize 0.1.0 has no continuous/survival validation) | `pmsampsize` exists; add external validation and time-to-event variants if not covered. | S (2–4 d) |
 | P-07 | **P2** | NMA power / assurance | No sample-size path for network meta-analysis. | M (4–7 d) |
 | P-08 | **P2** | Partial-AUC and ICC/agreement power | ROC/AUC power exists; partial AUC and ICC power are absent. | M (4–7 d) |
 | P-09 | **P3** | Bayesian assurance | The Bayesian analyses exist; assurance is the missing planning counterpart. | M (5–8 d) |

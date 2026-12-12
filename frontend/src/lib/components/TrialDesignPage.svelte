@@ -83,9 +83,10 @@
 
 <h2>Trial Design</h2>
 <p class="hint">
-  Group-sequential boundaries, prediction-model sample size, and
-  cluster-randomised power — computed with the bundled R runtime
-  (<code>gsDesign</code>, <code>pmsampsize</code>, <code>WebPower</code>).
+  Group-sequential boundaries, prediction-model sample size (development and
+  external validation), and cluster-randomised power — computed with the bundled
+  R runtime (<code>gsDesign</code>, <code>pmsampsize</code>, <code>pmvalsampsize</code>,
+  <code>WebPower</code>).
 </p>
 
 {#if error}
