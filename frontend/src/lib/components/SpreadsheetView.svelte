@@ -74,6 +74,14 @@
       console.error("[sheet] look switch failed", e);
     }
   }
+  // Lets app.css give the sheet and its popups (opened in <body>) the
+  // light colour scheme while the light look is on.
+  $effect(() => {
+    document.body.dataset.sheetLook = look.id;
+    return () => {
+      delete document.body.dataset.sheetLook;
+    };
+  });
   // Grid lines and the header row, per look.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   function paintLook(sheet: any, nCols: number, l: SheetLook) {
@@ -950,6 +958,13 @@
     padding: 4px 12px;
     font-size: 13px;
     white-space: nowrap;
+  }
+
+  /* Ribbon tabs (Start / Formulas / Data): hover changes the text colour
+     only, no fill. */
+  .univer-container :global([role="tab"]:hover) {
+    background: transparent !important;
+    color: var(--univer-primary-600, #1f6fd1) !important;
   }
 
   .look-toggle {

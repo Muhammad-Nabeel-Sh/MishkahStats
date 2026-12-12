@@ -86,17 +86,36 @@ h4 {
   font-size: 1rem;
 }
 
-button,
-select,
-input {
+/* The spreadsheet (Univer) draws its own buttons and fields, styled by its
+   univer-* classes; the element rules below skip them, or the app's white
+   text and dark fields land on Univer's light surfaces. :where() keeps each
+   rule's specificity exactly as before. */
+/* Univer's fields and buttons take their text colour from Univer (its class
+   colours win; otherwise inherit), not the browser's form-control default,
+   which is white under the app's dark colour scheme. */
+:where(button[class*="univer-"], input[class*="univer-"], select[class*="univer-"]) {
+  color: inherit;
+}
+
+/* The spreadsheet's light look: its grid and its popups (menus open in
+   <body>, outside the sheet) use the light colour scheme, so form fields and
+   buttons get light defaults. SpreadsheetView sets data-sheet-look. */
+body[data-sheet-look="light"] .univer-container,
+body[data-sheet-look="light"] .univer-popup {
+  color-scheme: light;
+}
+
+button:where(:not([class*="univer-"])),
+select:where(:not([class*="univer-"])),
+input:where(:not([class*="univer-"])) {
   font: inherit;
   color: inherit;
 }
 
-select,
-input:not([type]),
-input[type="number"],
-input[type="text"],
+select:where(:not([class*="univer-"])),
+input:not([type]):where(:not([class*="univer-"])),
+input[type="number"]:where(:not([class*="univer-"])),
+input[type="text"]:where(:not([class*="univer-"])),
 input[type="email"],
 input[type="password"],
 input[type="url"],
@@ -119,14 +138,14 @@ select optgroup {
   color: var(--text);
 }
 
-select:focus,
-input:focus {
+select:focus:where(:not([class*="univer-"])),
+input:focus:where(:not([class*="univer-"])) {
   outline: none;
   border-color: var(--accent);
   box-shadow: 0 0 0 1px var(--accent);
 }
 
-input::placeholder {
+input:where(:not([class*="univer-"]))::placeholder {
   color: var(--muted);
   opacity: 0.7;
 }
@@ -176,7 +195,7 @@ input[type="file"]::file-selector-button:hover {
   background: var(--accent-hover);
 }
 
-button {
+button:where(:not([class*="univer-"])) {
   position: relative;
   background: var(--accent-strong);
   color: #fff;
@@ -193,7 +212,7 @@ button {
     filter 0.15s ease; */
 }
 
-button:hover {
+button:where(:not([class*="univer-"])):hover {
   background: var(--accent-hover);
   filter: brightness(1.05);
   box-shadow:
@@ -201,14 +220,14 @@ button:hover {
     0 4px 18px rgba(255, 75, 75, 0.05);
 }
 
-button:active {
+button:where(:not([class*="univer-"])):active {
   transform: translateY(1px);
   box-shadow:
     inset 0 2px 6px rgba(0, 0, 0, 0.05),
     0 1px 4px rgba(255, 75, 75, 0.05);
 }
 
-button:disabled {
+button:where(:not([class*="univer-"])):disabled {
   opacity: 0.5;
   cursor: not-allowed;
 }
