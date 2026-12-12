@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onDestroy, onMount, untrack } from "svelte";
-  import { createUniver, LocaleType, mergeLocales } from "@univerjs/presets";
+  import { createUniver, LocaleType, mergeLocales, ThemeService } from "@univerjs/presets";
+  import { SHEET_LOOKS, loadLook, saveLook, type SheetLook } from "../spreadsheetLooks";
   import { UniverSheetsCorePreset } from "@univerjs/preset-sheets-core";
   import UniverPresetSheetsCoreEnUS from "@univerjs/preset-sheets-core/locales/en-US";
   import "@univerjs/preset-sheets-core/lib/index.css";
@@ -58,6 +59,32 @@
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let univer: any = null;
+  // Mishkah dark / Cool light, switched by the sun/moon button.
+  let look = $state.raw<SheetLook>(loadLook());
+  function toggleLook() {
+    const l = look.dark ? SHEET_LOOKS.light : SHEET_LOOKS.dark;
+    look = l;
+    saveLook(l.id);
+    try {
+      univer?.__getInjector().get(ThemeService).setTheme(l.theme);
+      univerAPI?.toggleDarkMode(l.dark);
+      const sheet = univerAPI?.getActiveWorkbook()?.getActiveSheet();
+      if (sheet && sheetCols > 0) paintLook(sheet, sheetCols, l);
+    } catch (e) {
+      console.error("[sheet] look switch failed", e);
+    }
+  }
+  // Grid lines and the header row, per look.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  function paintLook(sheet: any, nCols: number, l: SheetLook) {
+    sheet.setGridLinesColor(l.grid);
+    if (nCols <= 0) return;
+    const head = sheet.getRange(0, 0, 1, nCols);
+    head.setBackgroundColor(l.header.bg);
+    head.setFontWeight("bold");
+    head.setFontColor(l.header.fg);
+    head.setFontSize(13);
+  }
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   let univerAPI: any = null;
 
@@ -100,7 +127,8 @@
         locales: {
           [LocaleType.EN_US]: mergeLocales(UniverPresetSheetsCoreEnUS),
         },
-        darkMode: true,
+        darkMode: look.dark,
+        theme: look.theme,
         presets: [
           UniverSheetsCorePreset({
             container: containerEl,
@@ -232,17 +260,13 @@
         // Like a normal spreadsheet: keep a generous runway of empty columns
         // beyond the data (A–CV by default) instead of just a few.
         sheet.setColumnCount(Math.max(nCols + 5, 100));
-        sheet.setGridLinesColor("#33363f");
         sheet.setFrozenRows(1);
         sheet.setDefaultStyle({ ht: 2 }); // center-align cells by default
         if (win.columns.length > 0) {
           const head = sheet.getRange(0, 0, 1, nCols);
           head.setValues([win.columns]);
-          head.setBackgroundColor("#2f3542");
-          head.setFontWeight("bold");
-          head.setFontColor("#ffffff");
-          head.setFontSize(13);
         }
+        paintLook(sheet, nCols, look);
         // Text format before the values, over the spare rows too, so what
         // is typed into an ID or Text column (e.g. 007) stays a string.
         for (const c of textCols) {
@@ -707,7 +731,7 @@
       for (const err of errs) {
         const colIdx = columns.indexOf(err.column);
         if (colIdx < 0) continue;
-        sheet.getRange(err.row + 1, colIdx, 1, 1).setBackgroundColor("#5a1f1f");
+        sheet.getRange(err.row + 1, colIdx, 1, 1).setBackgroundColor(look.errorBg);
       }
     } catch {
       /* styling best-effort */
@@ -803,6 +827,25 @@
       <span class="muted hint">Ctrl+S sync · Ctrl+Z undo · Ctrl+Y redo</span>
     </div>
     <div class="sheet-actions">
+      <button
+        class="secondary small look-toggle"
+        onclick={toggleLook}
+        title={look.dark ? "Switch to light sheet" : "Switch to dark sheet"}
+        aria-label={look.dark ? "Switch to light sheet" : "Switch to dark sheet"}
+      >
+        {#if look.dark}
+          <!-- sun: go light -->
+          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+            <circle cx="12" cy="12" r="4" />
+            <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" />
+          </svg>
+        {:else}
+          <!-- moon: go dark -->
+          <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+          </svg>
+        {/if}
+      </button>
       {#if totalRows > loadedRows}
         <button class="secondary small" onclick={loadMore} disabled={loadingMore}>
           {loadingMore
@@ -907,6 +950,13 @@
     padding: 4px 12px;
     font-size: 13px;
     white-space: nowrap;
+  }
+
+  .look-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 4px 8px;
   }
 
   .univer-container {
