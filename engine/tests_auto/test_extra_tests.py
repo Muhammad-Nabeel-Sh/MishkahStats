@@ -5,6 +5,8 @@ DescTools) on the data written out below.
 """
 from __future__ import annotations
 
+import math
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -168,3 +170,77 @@ def test_cochran_posthoc_in_the_r_path():
 
     want = cochran_pairs(df.to_numpy())
     assert [(r[1], r[2]) for r in post["data"]] == [(p["b"], p["c"]) for p in want]
+
+
+# ── Second tier: T-09, T-14, T-15 ───────────────────────────────────────────
+
+def test_roc_cutpoints_match_a_brute_force_search():
+    from extra_tests_methods import roc_cutpoint_table
+
+    rng = np.random.default_rng(12)
+    y = rng.integers(0, 2, 150)
+    s = y * 1.1 + rng.normal(0, 1, 150)
+    res = TEST_REGISTRY["roc_cutpoints"]["run"](pd.DataFrame({"s": s, "y": y}), "d", score="s", outcome="y",
+                                                 cost_ratio=2.0, n_boot=0)
+    table_rows = {r[0].split(" (")[0]: r for r in res["blocks"][0]["data"]}
+    best = {"Youden": -1, "Closest to": 9, "Liu": -1, "Cost-based": -9}
+    cut = {}
+    prev = y.mean()
+    m = (1 - prev) / prev * 2.0
+    for c in np.unique(s):
+        se, sp = np.mean(s[y == 1] >= c), np.mean(s[y == 0] < c)
+        for k, v in (("Youden", se + sp - 1), ("Liu", se * sp), ("Cost-based", se - m * (1 - sp))):
+            if v > best[k]:
+                best[k], cut[k] = v, c
+        d = np.hypot(1 - se, 1 - sp)
+        if d < best["Closest to"]:
+            best["Closest to"], cut["Closest to"] = d, c
+    for k in best:
+        assert table_rows[k][1] == pytest.approx(cut[k]), k
+        assert table_rows[k][5] == pytest.approx(best[k]), k
+    assert roc_cutpoint_table(s, y)["_slope"]["prev"] == pytest.approx(prev)
+
+
+@pytest.mark.skipif(not r_bridge.r_available(), reason="R runtime unavailable")
+def test_competing_risks_matches_aalen_johansen():
+    import graph_builder  # noqa: F401  (loads the chart modules in order)
+    from graph_builder_tier2 import cumulative_incidence
+
+    rng = np.random.default_rng(8)
+    n = 120
+    df = pd.DataFrame({"t": rng.exponential(6, n).round(1), "c": rng.choice([0, 1, 2], n, p=[.3, .4, .3]),
+                       "g": rng.choice(["a", "b"], n)})
+    out = TEST_REGISTRY["r_competing_risks"]["run"](df, "d", time="t", status="c", group="g")
+    cif = next(b for b in out["blocks"] if b.get("type") == "table")
+    for name, t, est, _ in cif["data"]:
+        grp, k = name.split(" ")
+        sub = df[df.g == grp]
+        xs, ys = cumulative_incidence(sub.t.to_numpy(float), sub.c.to_numpy(float), int(k))
+        assert est == pytest.approx(ys[np.searchsorted(xs, t, side="right") - 1], abs=1e-10)
+    gray = next(b for b in out["blocks"] if b.get("title", "").startswith("Gray"))
+    assert [r[0] for r in gray["data"]] == ["1", "2"]
+    assert all(0 <= float(r[3]) <= 1 for r in gray["data"])
+
+
+@pytest.mark.skipif(not r_bridge.r_available(), reason="R runtime unavailable")
+def test_case_crossover_matches_the_conditional_likelihood_maximum():
+    from scipy.optimize import minimize
+
+    rng = np.random.default_rng(2)
+    ids = np.repeat(np.arange(40), 4)
+    case = np.tile([1, 0, 0, 0], 40)
+    x = rng.normal(size=160) + 0.6 * case
+    w = rng.binomial(1, 0.4, 160)
+    df = pd.DataFrame({"case": case, "id": ids, "x": x, "w": w})
+    out = TEST_REGISTRY["r_case_crossover"]["run"](df, "d", case="case", stratum="id", exposures=["x", "w"])
+    rows = {r[0]: r for r in out["blocks"][0]["data"]}
+    # 1 case : 3 control periods per person; the case period is row 0 of each block.
+    blocks = np.column_stack([x, w]).reshape(40, 4, 2)
+
+    def nll(b):
+        eta = blocks @ b
+        return -(eta[:, 0] - np.log(np.exp(eta).sum(1))).sum()
+
+    ref = minimize(nll, [0.0, 0.0], method="BFGS", options={"gtol": 1e-12}).x
+    for i, term in enumerate(["x", "w"]):
+        assert math.log(rows[term][1]) == pytest.approx(ref[i], abs=1e-6)

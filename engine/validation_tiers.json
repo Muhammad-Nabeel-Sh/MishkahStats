@@ -1,7 +1,7 @@
 {
  "counts": {
   "validated": 33,
-  "cross-checked": 304,
+  "cross-checked": 307,
   "experimental": 15
  },
  "analyses": {
@@ -1211,6 +1211,12 @@
     "tests_auto/test_cross_checks_batch3.py::test_bws_statistic_matches_scipy"
    ]
   },
+  "r_case_crossover": {
+   "tier": "cross-checked",
+   "evidence": [
+    "tests_auto/test_extra_tests.py::test_case_crossover_matches_the_conditional_likelihood_maximum"
+   ]
+  },
   "r_cause_specific": {
    "tier": "cross-checked",
    "evidence": [
@@ -1221,6 +1227,12 @@
    "tier": "cross-checked",
    "evidence": [
     "tests_auto/test_cross_checks_batch6.py::test_cfa_matches_direct_maximum_likelihood"
+   ]
+  },
+  "r_competing_risks": {
+   "tier": "cross-checked",
+   "evidence": [
+    "tests_auto/test_extra_tests.py::test_competing_risks_matches_aalen_johansen"
    ]
   },
   "r_complex_samples": {
@@ -1836,6 +1848,12 @@
    "tier": "cross-checked",
    "evidence": [
     "tests_auto/test_cross_checks_common.py::test_roc_auc_equals_the_mann_whitney_probability"
+   ]
+  },
+  "roc_cutpoints": {
+   "tier": "cross-checked",
+   "evidence": [
+    "tests_auto/test_extra_tests.py::test_roc_cutpoints_match_a_brute_force_search"
    ]
   },
   "rosner": {

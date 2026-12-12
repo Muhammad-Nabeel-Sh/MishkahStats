@@ -1,6 +1,6 @@
 # Release defaults
 
-Every analysis and the default of each of its options in this release. Installation qualification recomputes this list from the installed engine and fails if it differs (SHA-256 `fc3e5a7fd8147a0d1d970b6b7d7dd19b5de57c5989a82c5ddd0625a3b0848427`, 380 analyses).
+Every analysis and the default of each of its options in this release. Installation qualification recomputes this list from the installed engine and fails if it differs (SHA-256 `5e491010e045d231aaa043386b4e5e4c6701ec910d280cf2b76f98ea48962f54`, 383 analyses).
 
 Regenerate with `python -m release_lock --write` after a deliberate change.
 
@@ -229,8 +229,10 @@ Regenerate with `python -m release_lock --write` after a deliberate change.
 - **Brown–Forsythe (ANOVA) Test** (`r_brown_forsythe_anova`): `alpha` = 0.05
 - **Buishand Range Homogeneity Test** (`r_buishand`): `n_boot` = 20000
 - **Baumgartner–Weiss–Schindler Test** (`r_bws_test`): `alpha` = 0.05
+- **Case-Crossover Analysis (Conditional Logistic)** (`r_case_crossover`): no options
 - **Cause-Specific Hazard Model** (`r_cause_specific`): `cause` = 1
 - **Confirmatory Factor Analysis** (`r_cfa`): `model` = "F1 =~ x1 + x2 + x3\nF2 =~ x4 + x5 + x6", `estimator` = "ML", `missing` = "listwise"
+- **Competing Risks: Cumulative Incidence and Gray's Test** (`r_competing_risks`): no options
 - **Complex Samples (Survey Design: Means, Proportions, Crosstabs, Regression)** (`r_complex_samples`): `family` = "gaussian", `alpha` = 0.05
 - **Conover Squared-Ranks Test (Scale)** (`r_conover_squared_ranks`): `alpha` = 0.05
 - **Continuous Outcome by Group** (`r_continuous_table`): `add_p` = false
@@ -334,6 +336,7 @@ Regenerate with `python -m release_lock --write` after a deliberate change.
 - **Robust Regression (M-estimator)** (`robust_regression`): `norm` = "huber"
 - **ROC Criterion Analysis (cut-offs, likelihood ratios, predictive values)** (`roc_criteria`): `positive` = null, `direction` = "higher", `prevalence` = null, `method` = "youden", `cost_ratio` = 1.0, `intervals` = null, `n_boot` = 1000, `alpha` = 0.05
 - **ROC Curve Analysis** (`roc_curve`): `alpha` = 0.05
+- **Optimal ROC Cut-off (Youden, Liu, Closest-to-(0,1), Cost)** (`roc_cutpoints`): `cost_ratio` = 1.0, `n_boot` = 1000, `alpha` = 0.05
 - **Rosner's Test (Multiple Outliers)** (`rosner`): `max_outliers` = 3, `alpha` = 0.05
 - **Runs Test for Randomness** (`runs_test`): `alpha` = 0.05
 - **Seasonal Decomposition** (`seasonal_decomposition`): `period` = 12, `model` = "additive", `alpha` = 0.05

@@ -174,6 +174,7 @@ def categorize_registry(registry: dict) -> list[dict]:
         # ── Prediction & Accuracy ──
         "sensitivity_specificity": "Classification Metrics",
         "roc_curve": "ROC Analysis",
+        "roc_cutpoints": "ROC Analysis",
         "likelihood_ratio": "Classification Metrics",
         # ── Advanced / Specialized ──
         "cox_regression": "Survival Analysis",

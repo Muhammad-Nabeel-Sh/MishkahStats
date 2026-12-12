@@ -1,6 +1,6 @@
 # Python → R standardization (cautious migration)
 
-**95 of the 352 registry analyses** now compute their statistics with R's
+**95 of the 355 registry analyses** now compute their statistics with R's
 canonical implementations while keeping their **test id, dialog spec and result
 contract** unchanged (the registry also carries 116 separately registered
 native R analyses). The goal is *standardization* (R's `stats` and the CRAN

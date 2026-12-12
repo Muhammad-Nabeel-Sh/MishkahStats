@@ -4,9 +4,9 @@ How well each analysis is checked, derived from the evidence in this repository 
 
 | Tier | Analyses | Meaning |
 |---|---|---|
-| **Validated** | 33 of 352 | Reproduces values printed in a published reference. |
-| **Cross-checked** | 304 of 352 | An automated test compares its numbers with another calculation (another library, a formula, or an equivalent model). |
-| **Experimental** | 15 of 352 | Not yet checked against an independent reference; check important results. |
+| **Validated** | 33 of 355 | Reproduces values printed in a published reference. |
+| **Cross-checked** | 307 of 355 | An automated test compares its numbers with another calculation (another library, a formula, or an equivalent model). |
+| **Experimental** | 15 of 355 | Not yet checked against an independent reference; check important results. |
 
 A result's tier describes the analysis, not your data: a validated analysis can still be the wrong one for a question, and an experimental one may be right. Reports of wrong results are welcome and are treated as the most serious kind of bug.
 
@@ -219,8 +219,10 @@ A result's tier describes the analysis, not your data: a validated analysis can 
 - **Brown–Forsythe (ANOVA) Test** (`r_brown_forsythe_anova`): tests_auto/test_cross_checks_common.py::test_brown_forsythe_anova_matches_the_formula
 - **Buishand Range Homogeneity Test** (`r_buishand`): tests_auto/test_cross_checks_batch4.py::test_buishand_and_snht_statistics_match_the_formulas
 - **Baumgartner–Weiss–Schindler Test** (`r_bws_test`): tests_auto/test_cross_checks_batch3.py::test_bws_statistic_matches_scipy
+- **Case-Crossover Analysis (Conditional Logistic)** (`r_case_crossover`): tests_auto/test_extra_tests.py::test_case_crossover_matches_the_conditional_likelihood_maximum
 - **Cause-Specific Hazard Model** (`r_cause_specific`): tests_auto/test_cross_checks_batch5.py::test_cause_specific_cox_matches_statsmodels
 - **Confirmatory Factor Analysis** (`r_cfa`): tests_auto/test_cross_checks_batch6.py::test_cfa_matches_direct_maximum_likelihood
+- **Competing Risks: Cumulative Incidence and Gray's Test** (`r_competing_risks`): tests_auto/test_extra_tests.py::test_competing_risks_matches_aalen_johansen
 - **Complex Samples (Survey Design: Means, Proportions, Crosstabs, Regression)** (`r_complex_samples`): tests_auto/test_complex_samples.py::test_design_based_regression_matches_the_cluster_sandwich; tests_auto/test_complex_samples.py::test_finite_population_correction_without_clusters; tests_auto/test_complex_samples.py::test_weighted_mean_and_total_with_linearised_ses
 - **Conover Squared-Ranks Test (Scale)** (`r_conover_squared_ranks`): tests_auto/test_cross_checks_batch4.py::test_conover_squared_ranks_matches_the_formula
 - **Continuous Outcome by Group** (`r_continuous_table`): tests_auto/test_cross_checks_batch4.py::test_continuous_table_matches_welch
@@ -308,6 +310,7 @@ A result's tier describes the analysis, not your data: a validated analysis can 
 - **Robust Regression (M-estimator)** (`robust_regression`): tests_auto/test_cross_checks_common.py::test_robust_regression_matches_mass_rlm
 - **ROC Criterion Analysis (cut-offs, likelihood ratios, predictive values)** (`roc_criteria`): tests_auto/test_lab_methods_extra.py::test_roc_criteria_by_hand
 - **ROC Curve Analysis** (`roc_curve`): tests_auto/test_cross_checks_common.py::test_roc_auc_equals_the_mann_whitney_probability
+- **Optimal ROC Cut-off (Youden, Liu, Closest-to-(0,1), Cost)** (`roc_cutpoints`): tests_auto/test_extra_tests.py::test_roc_cutpoints_match_a_brute_force_search
 - **Seasonal Decomposition** (`seasonal_decomposition`): tests_auto/test_cross_checks_batch3.py::test_seasonal_decomposition_matches_r_decompose
 - **SEM & MDC (Measurement Error)** (`sem_mdc`): tests_auto/test_cross_checks_batch4.py::test_sem_and_mdc_follow_from_the_icc
 - **Semi-partial (Part) Correlation** (`semipartial_correlation`): tests_auto/test_r_migration.py::test_semipartial_r_matches_residual_formula

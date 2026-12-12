@@ -11,7 +11,7 @@ missing method is required for the app's intended audience.
 
 | Inventory | Current count |
 |---|---:|
-| Registered analyses + preparation steps | 352 + 28 |
+| Registered analyses + preparation steps | 355 + 28 |
 | Catalog detail pages | 297 |
 | Graph Builder chart entries | 57 (56 unique) |
 | Graph Explorer teaching graphs | 76 |
@@ -67,13 +67,13 @@ and chart infrastructure.
 | T-06 | **P1** | Regression discontinuity design | Common for thresholds (scores, cut-offs, eligibility rules). | Local linear regression, bandwidth, robust bias correction; `rdrobust` (new package) or Python. | L (8–15 d) |
 | T-07 | **P1** | Instrumental variables / 2SLS | Basic causal-inference method for unmeasured confounding; absent from the causal group. | `AER::ivreg` is available via `AER`; report first-stage F, weak-instrument diagnostics, overidentification. | M (4–7 d) |
 | T-08 | **P1** | Mendelian randomization (IVW, MR-Egger, weighted median) | High-demand genetic epidemiology; currently only generic IV (after T-07) would exist. | Implement summary-data IV estimators; optionally add `MendelianRandomization`/`TwoSampleMR`. | L (8–15 d) |
-| T-09 | **P1** | Cumulative incidence function + Gray's test as a registered analysis | The math already exists in `epidemiology.py`; it is not exposed as an Analyze entry or chart. | Register `cumulative_incidence_competing` and `grays_test` with a competing-risk data role; add a CIF chart. | S (2–4 d) |
+| ✅ T-09 | **P1** | Cumulative incidence function + Gray's test as a registered analysis (added via R `cmprsk::cuminc`; the `grays_test` helper in `epidemiology.py` is not Gray's test and was not used) | The math already exists in `epidemiology.py`; it is not exposed as an Analyze entry or chart. | Register `cumulative_incidence_competing` and `grays_test` with a competing-risk data role; add a CIF chart. | S (2–4 d) |
 | T-10 | **P1** | Win ratio / win probability | Standard hierarchical composite endpoint in cardiovascular trials; no equivalent exists. | Pure Python; pair all treated/control patients, compare components in priority order, bootstrap CI. | M (4–7 d) |
 | T-11 | **P1** | NMA node-splitting / design-by-treatment inconsistency | The meta-analysis page has NMA but no formal inconsistency check. | `netmeta` is bundled; add node-split and design-by-treatment tables/plots. | M (4–7 d) |
 | T-12 | **P1** | Diagnostic-test-accuracy meta-regression | DTA meta-analysis exists (`mada`), but moderator analysis is missing. | `metafor`/`mada` are bundled; add bivariate meta-regression with sensitivity/specificity covariates. | M (4–7 d) |
 | ✅ T-13 | **P1** | Brier score, scaled Brier, calibration-in-the-large | Prediction-model reporting expects these alongside AUC and calibration slope. | `sklearn.metrics.brier_score_loss` / R `rms`; add to the prediction and calibration results. | S (1–2 d) |
-| T-14 | **P1** | Additional cutpoint methods (Liu, closest-to-(0,1), cost-based) | The app only offers Youden; clinical cutpoint choice often uses these alternatives. | Pure Python from the ROC coordinates; add CIs and a comparison table. | S (2–4 d) |
-| T-15 | **P1** | Conditional Poisson / case-crossover analysis | The case-crossover design page exists (`study_designs.json`) but no analysis is registered. | `survival::clogit` or conditional Poisson; add case/control-period roles. | S (2–4 d) |
+| ✅ T-14 | **P1** | Additional cutpoint methods (Liu, closest-to-(0,1), cost-based) | The app only offers Youden; clinical cutpoint choice often uses these alternatives. | Pure Python from the ROC coordinates; add CIs and a comparison table. | S (2–4 d) |
+| ✅ T-15 | **P1** | Conditional Poisson / case-crossover analysis (conditional logistic via `survival::clogit`) | The case-crossover design page exists (`study_designs.json`) but no analysis is registered. | `survival::clogit` or conditional Poisson; add case/control-period roles. | S (2–4 d) |
 | T-16 | **P1** | Landmark analysis | Standard for time-dependent covariates and immortal-time avoidance in survival. | `survival` is bundled; add landmark time, eligibility at landmark, KM/log-rank/Cox after landmark. | M (4–7 d) |
 | T-17 | **P1** | MaxCombo / combination weighted log-rank | Useful when hazards are non-proportional; only single-weight weighted log-rank exists. | Implement the max-combo permutation test or add the `maxcombo` package. | M (5–10 d) |
 | T-18 | **P2** | Joint model / Royston–Parmar flexible parametric survival | Advanced survival; useful when a longitudinal biomarker and survival are modelled together. | `JM`/`rstpm2`/`flexsurv` (new packages) or a staged implementation. | XL (20–40 d) |

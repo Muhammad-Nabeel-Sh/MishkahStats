@@ -226,7 +226,7 @@ OQ reruns all of it on the installed software.
 Every analysis now carries a **validation tier**, derived from this evidence
 (`engine/validation_tiers.py`, [VALIDATION_TIERS.md](VALIDATION_TIERS.md)) and shown in
 its dialog, on each result and in the Test Catalog: 33 validated (published
-values), 304 cross-checked (compared with another calculation in the
+values), 307 cross-checked (compared with another calculation in the
 tests) and 15 experimental. A test keeps the list in step with the evidence.
 
 Still to do: the last 15 experimental analyses (above); golden files from SPSS, Stata or SAS for the defaults that differ
@@ -374,7 +374,7 @@ VARSTOCASES with several variable groups; multiple-response sets.
 | Issue | Now |
 |---|---|
 | CI | Full suite was green on Windows, macOS and Linux with locked R and Python. GitHub Actions minutes are reserved for one final run, so recent work is verified with the local suite only. |
-| Suite | ~2,800 engine tests (including cross-checks of 304 analyses against independent references) plus the frontend unit tests. |
+| Suite | ~2,800 engine tests (including cross-checks of 307 analyses against independent references) plus the frontend unit tests. |
 | Frontend tests | Still thin for the size of the UI; Playwright end-to-end tests through the Tauri driver are still to do. |
 | Licence, citation | AGPL-3.0-or-later, third-party notices, `CITATION.cff`, a JOSS paper draft in `paper/`. |
 | Versioning | Semantic versioning from 0.9.0-beta.1 (app, engine, citation; the MSI carries 0.9.0); locked defaults per release (`release_defaults.json`, checked by IQ) and a changelog that lists changed defaults. A version of the result contract is still to do. |

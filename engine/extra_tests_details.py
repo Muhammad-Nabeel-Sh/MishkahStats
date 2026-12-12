@@ -148,3 +148,90 @@ DETAILS: dict[str, dict] = {
         "realworld_apps": "Ecology, genetics and survey cross-tabulations.",
     },
 }
+
+DETAILS.update({
+    "roc_cutpoints": {
+        "name": "Optimal ROC Cut-off (Youden, Liu, Closest-to-(0,1), Cost)",
+        "test_id": "roc_cutpoints",
+        "objective": "Prediction / Classification",
+        "dependent_var": "Binary",
+        "independent_var": "Continuous",
+        "groups": "2",
+        "relation": "Independent",
+        "distribution": "Any",
+        "explanation": (
+            "Chooses the score threshold that best separates two outcome groups by four common criteria and "
+            "gives each a bootstrap confidence interval. Youden's J weights sensitivity and specificity "
+            "equally; Liu's index maximises their product; the closest-to-(0, 1) point minimises the distance "
+            "to perfect classification; the cost-based point uses the prevalence and the relative cost of "
+            "false positives and false negatives."
+        ),
+        "formula": (
+            "$$ J = Se + Sp - 1, \\quad L = Se \\times Sp, \\quad d = \\sqrt{(1-Se)^2 + (1-Sp)^2} $$\n\n"
+            "$$ \\max_c\\ Se - m(1 - Sp), \\quad m = \\frac{1-\\pi}{\\pi}\\cdot\\frac{C_{FP}}{C_{FN}} $$"
+        ),
+        "decision_rules": (
+            "- Use the cost-based cut-off when the harms of the two errors are known.\n"
+            "- Wide bootstrap intervals mean the optimal cut-off is poorly determined by these data."
+        ),
+        "core_assumptions": "A higher score indicates the positive outcome; independent subjects.",
+        "interpretation": "Optimal cut-offs chosen on the same data are optimistic; validate them on new data.",
+        "example": "Choosing a troponin threshold to rule in myocardial infarction.",
+        "realworld_apps": "Diagnostic test thresholds, screening programmes and risk-score categories.",
+    },
+    "r_competing_risks": {
+        "name": "Competing Risks: Cumulative Incidence and Gray's Test",
+        "test_id": "r_competing_risks",
+        "objective": "Survival / Time-to-event",
+        "dependent_var": "Time-to-event",
+        "independent_var": "Categorical",
+        "groups": "1 or more",
+        "relation": "Independent",
+        "distribution": "Non-normal",
+        "explanation": (
+            "When a subject can experience one of several events and the first one stops follow-up (for example "
+            "death from cancer versus death from other causes), 1 − Kaplan-Meier overstates the risk of each "
+            "event. The Aalen-Johansen cumulative incidence function estimates the probability of each event "
+            "type over time, and Gray's test compares it between groups."
+        ),
+        "formula": (
+            "$$ \\hat F_k(t) = \\sum_{t_j \\le t} \\hat S(t_{j-1})\\,\\frac{d_{kj}}{n_j} $$\n\n"
+            "with $\\hat S$ the overall event-free survival, $d_{kj}$ events of type $k$ and $n_j$ at risk at $t_j$."
+        ),
+        "decision_rules": "- Gray's test p < α: the cumulative incidence of that event type differs between groups.",
+        "core_assumptions": (
+            "- Code the event as 0 = censored and 1, 2, … for each event type.\n"
+            "- Censoring is independent of the event process."
+        ),
+        "interpretation": "The cumulative incidences of all event types add up to at most 1 at any time.",
+        "example": "Relapse versus death in remission after a transplant, compared between two conditioning regimens.",
+        "realworld_apps": "Oncology, transplantation, cardiovascular and geriatric outcome studies.",
+    },
+    "r_case_crossover": {
+        "name": "Case-Crossover Analysis (Conditional Logistic)",
+        "test_id": "r_case_crossover",
+        "objective": "Association",
+        "dependent_var": "Binary",
+        "independent_var": "Continuous or categorical",
+        "groups": "Matched sets",
+        "relation": "Dependent",
+        "distribution": "Non-normal",
+        "explanation": (
+            "In a case-crossover design each person who had the event contributes a case period (just before "
+            "the event) and one or more control periods. Conditional logistic regression compares exposure in "
+            "the case period with the same person's control periods, so characteristics that do not change over "
+            "time cancel out. With a time-stratified design this equals conditional Poisson regression."
+        ),
+        "formula": (
+            "$$ L(\\beta) = \\prod_i \\frac{\\exp(x_{i,\\text{case}}\\beta)}{\\sum_{j} \\exp(x_{ij}\\beta)} $$"
+        ),
+        "decision_rules": "- OR > 1 with a CI excluding 1: the exposure raises the short-term risk of the event.",
+        "core_assumptions": (
+            "- One row per period, a person/stratum ID and a 0/1 case-period indicator.\n"
+            "- The exposure varies over time; control periods are chosen so trends do not bias the comparison."
+        ),
+        "interpretation": "Estimates the acute effect of a transient exposure.",
+        "example": "Does heavy air pollution on the previous day raise the odds of a hospital admission for asthma?",
+        "realworld_apps": "Environmental epidemiology, pharmacoepidemiology and injury research.",
+    },
+})

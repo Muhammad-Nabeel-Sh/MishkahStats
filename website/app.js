@@ -108,7 +108,7 @@
     ["Workflow", [
       ["data", "Data", "#14b8a6", "Import CSV, Excel, ODS, SPSS, Stata, SAS, R and Parquet; view, edit and profile"],
       ["tables", "Data Tables", "#0ea5e9", "Typed tables that rerun their analyses as you type"],
-      ["analyze", "Analyze", "#4da3ff", "352 analyses and 28 preparation steps in 21 categories"],
+      ["analyze", "Analyze", "#4da3ff", "355 analyses and 28 preparation steps in 21 categories"],
       ["output", "Output", "#22c55e", "Results log with derivations, saved between sessions"],
     ]],
     ["Calculators", [
@@ -264,14 +264,14 @@
     ["Categorical", "#2dd4bf", 21, "Proportions, contingency tables and paired categorical data.", ["Fisher's Exact Test", "McNemar's Test", "Cochran-Mantel-Haenszel Test", "Chi-Square Test of Independence"]],
     ["Association & Regression", "#10b981", 47, "Correlation measures and regression models for continuous, binary, count and ordinal outcomes.", ["Spearman Rank Correlation", "Multiple Linear Regression", "Logistic Regression", "Negative Binomial Regression"]],
     ["Reliability & Agreement", "#f43f5e", 19, "Agreement between raters or methods, and measurement error.", ["Intraclass Correlation Coefficient (ICC)", "Cohen's Kappa", "Bland-Altman Analysis", "Passing-Bablok Regression"]],
-    ["Prediction & Accuracy", "#f97316", 12, "Discrimination, calibration and clinical usefulness of tests and models.", ["ROC Curve Analysis", "ROC Comparison (DeLong)", "Calibration Curve", "Decision Curve Analysis"]],
+    ["Prediction & Accuracy", "#f97316", 13, "Discrimination, calibration and clinical usefulness of tests and models.", ["ROC Curve Analysis", "ROC Comparison (DeLong)", "Calibration Curve", "Decision Curve Analysis"]],
     ["Mixed Models", "#7c3aed", 14, "Repeated and clustered measurements.", ["Linear Mixed Model", "Generalized Linear Mixed Model", "Mixed Model for Repeated Measures", "Generalized Estimating Equations"]],
     ["Psychometrics", "#d946ef", 8, "Scale development, latent variables and item behaviour.", ["Exploratory Factor Analysis", "Confirmatory Factor Analysis", "Reliability (omega / alpha)", "Item Response Theory"]],
     ["Causal Inference", "#db2777", 6, "Effects from observational data, under stated assumptions.", ["Propensity-Score Matching", "Doubly-Robust AIPW", "Difference-in-Differences", "Causal DAG (adjustment sets)"]],
     ["Bayesian", "#a855f7", 11, "Bayes factors and posterior estimates.", ["Bayesian t-test", "Bayesian ANOVA", "Bayesian Linear Regression", "Bayesian Contingency Table"]],
     ["Reporting", "#eab308", 6, "Publication-ready summary tables.", ["Table 1 — Baseline Characteristics", "Regression Table", "Survival Summary Table"]],
     ["Dimension Reduction", "#0ea5e9", 5, "Fewer variables, groups of cases, or a classification rule.", ["PCA", "Cluster Analysis (K-Means)", "Hierarchical Clustering", "Linear Discriminant Analysis"]],
-    ["Advanced / Specialized", "#6366f1", 46, "Survival analysis, time series and laboratory methods.", ["Kaplan-Meier Survival Analysis", "Cox Proportional Hazards Regression", "Fine-Gray Competing-Risks Regression", "ARIMA / SARIMA Forecast"]],
+    ["Advanced / Specialized", "#6366f1", 48, "Survival analysis, time series and laboratory methods.", ["Kaplan-Meier Survival Analysis", "Cox Proportional Hazards Regression", "Fine-Gray Competing-Risks Regression", "ARIMA / SARIMA Forecast"]],
     ["Quality & SPC", "#84cc16", 24, "Control charts, capability and measurement-system analysis.", ["\\(\\bar{X}\\)-R Control Chart", "CUSUM Control Chart", "Gage R&R (Crossed ANOVA)", "Process Capability (Cp/Cpk/Pp/Ppk)"]],
   ];
 
