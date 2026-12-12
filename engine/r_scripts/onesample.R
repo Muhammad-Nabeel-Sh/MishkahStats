@@ -1,9 +1,9 @@
 # Mishkah Stats — one-sample Hotelling T^2 handler.
 #
 # Input conventions (registered via r_runner.make_r_test):
-#   * the multi-column role "variables" arrives as params$roles$variables
+#   * the multi-column role "variables" arrives as params[["roles"]][["variables"]]
 #     (use .role_names(params, "variables")) with the selected columns in
-#     params$data (use .frame_of(params, names)).
+#     params[["data"]] (use .frame_of(params, names)).
 #   * the text option "mu" arrives as a top-level string of comma-separated
 #     hypothesized means (use .onesample_mu).
 #
@@ -18,7 +18,7 @@
 # Parse the comma-separated hypothesized-mean vector.  If the number of
 # supplied values does not match the number of variables, fall back to zeros.
 .onesample_mu <- function(params, p) {
-  raw <- params$mu
+  raw <- params[["mu"]]
   mu0 <- suppressWarnings(as.numeric(unlist(strsplit(
     paste(unlist(raw %||% ""), collapse = " "), "[,\\s]+"))))
   mu0 <- mu0[is.finite(mu0)]

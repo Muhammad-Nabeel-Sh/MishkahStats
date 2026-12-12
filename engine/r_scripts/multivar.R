@@ -5,9 +5,9 @@
 # Shared helpers live in dispatch.R.
 #
 # Input conventions (registered via r_runner.make_r_test):
-#   * single-role columns arrive as params$data[[role]] (use .vec(params, role))
-#   * multi-role columns arrive as params$roles[[role]] (names) with their
-#     values flattened into params$data[[name]] (use .role_names / .frame_of)
+#   * single-role columns arrive as params[["data"]][[role]] (use .vec(params, role))
+#   * multi-role columns arrive as params[["roles"]][[role]] (names) with their
+#     values flattened into params[["data"]][[name]] (use .role_names / .frame_of)
 #   * option fields arrive as top-level params (use .num / .text)
 
 # ── multivariate-test helpers ───────────────────────────────────────────────

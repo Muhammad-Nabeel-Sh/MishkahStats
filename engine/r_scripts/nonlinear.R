@@ -170,17 +170,17 @@
     if (!length(resp)) stop("select the response variable", call. = FALSE)
     resp <- resp[[1L]]
     preds <- setdiff(.role_names(params, "predictors"), resp)
-    algorithm <- as.character(params$algorithm %||% "lm")
+    algorithm <- as.character(params[["algorithm"]] %||% "lm")
     if (!algorithm %in% c("lm", "gauss_newton", "port")) {
       stop(sprintf("unknown algorithm '%s'", algorithm), call. = FALSE)
     }
-    maxiter <- as.integer(.num(params$max_iter, 200))
-    tol <- .num(params$tolerance, 1e-5)
-    alpha <- .num(params$alpha, 0.05)
-    ci_method <- as.character(params$ci_method %||% "wald")
+    maxiter <- as.integer(.num(params[["max_iter"]], 200))
+    tol <- .num(params[["tolerance"]], 1e-5)
+    alpha <- .num(params[["alpha"]], 0.05)
+    ci_method <- as.character(params[["ci_method"]] %||% "wald")
 
     # ── the model ──
-    text <- gsub("−", "-", paste(unlist(params$model %||% ""), collapse = " "), fixed = TRUE)
+    text <- gsub("−", "-", paste(unlist(params[["model"]] %||% ""), collapse = " "), fixed = TRUE)
     if (!nzchar(trimws(text))) {
       stop("type the model expression, e.g. b1 * (1 - exp(-b2 * x))", call. = FALSE)
     }
@@ -202,7 +202,7 @@
     if (resp %in% all.vars(rhs)) {
       stop(sprintf("the response '%s' cannot appear in the model expression", resp), call. = FALSE)
     }
-    start <- .nls_start(params$start, reserved = c(resp, preds, .NLS_UNARY, "pi"))
+    start <- .nls_start(params[["start"]], reserved = c(resp, preds, .NLS_UNARY, "pi"))
     pnames <- names(start)
     .nls_check(rhs, c(preds, pnames))
     unused_p <- setdiff(pnames, all.vars(rhs))

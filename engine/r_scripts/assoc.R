@@ -13,7 +13,7 @@
 #   exact_rxc              Exact test (Exact::exact.test for 2x2; Fisher network algorithm for r x c)
 #
 # Input conventions (registered via r_runner.make_r_test):
-#   * single-role columns arrive as params$data[[role]] (use .vec(params, role))
+#   * single-role columns arrive as params[["data"]][[role]] (use .vec(params, role))
 #   * option fields arrive as top-level params (use .num / .assoc_chr)
 
 # A scalar string option (JSON scalars arrive wrapped in a length-1 list).
@@ -84,7 +84,7 @@
 
   somers_d = function(params) {
     .need("DescTools")
-    direction <- .assoc_chr(params$direction, "row")
+    direction <- .assoc_chr(params[["direction"]], "row")
     if (!(direction %in% c("row", "column"))) direction <- "row"
     p <- .assoc_pair(params)
     s <- DescTools::SomersDelta(p$x, p$y, direction = direction, conf.level = 0.95)

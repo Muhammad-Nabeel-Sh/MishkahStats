@@ -4,9 +4,9 @@
 # rms, glmnet, dcurves, pROC, prodlim. Shared helpers live in dispatch.R.
 #
 # Input conventions (registered via r_runner.make_r_test):
-#   * single-role columns arrive as params$data$<role>
-#   * multi-role columns arrive as params$roles$<role> (names) with their
-#     values flattened into params$data[[name]]
+#   * single-role columns arrive as params[["data"]]$<role>
+#   * multi-role columns arrive as params[["roles"]]$<role> (names) with their
+#     values flattened into params[["data"]][[name]]
 
 # Expose `Surv` in the global env so formulas built here and packages that
 # eval() in the caller/global environment (rms, timeROC, dcurves) can find it
@@ -118,7 +118,7 @@ survival_finegray <- function(params) {
   time <- .numvec(.vec(params, "time"))
   status <- .numvec(.vec(params, "status"))
   preds <- .role_names(params, "predictors")
-  cause <- .num(params$cause, 1)
+  cause <- .num(params[["cause"]], 1)
   if (is.null(time) || is.null(status)) stop("time and status are required")
   if (!length(preds)) stop("select at least one predictor")
   df <- .frame_of(params, preds)
@@ -138,7 +138,7 @@ survival_cause_specific <- function(params) {
   time <- .numvec(.vec(params, "time"))
   status <- .numvec(.vec(params, "status"))
   preds <- .role_names(params, "predictors")
-  cause <- .num(params$cause, 1)
+  cause <- .num(params[["cause"]], 1)
   if (is.null(time) || is.null(status)) stop("time and status are required")
   df <- .frame_of(params, preds)
   df$.time <- time; df$.event <- as.integer(status == cause)
@@ -156,7 +156,7 @@ survival_rmst <- function(params) {
   time <- .numvec(.vec(params, "time"))
   status <- .numvec(.vec(params, "status"))
   arm_raw <- .vec(params, "arm")
-  tau <- .num(params$tau, NA_real_)
+  tau <- .num(params[["tau"]], NA_real_)
   if (is.null(time) || is.null(status) || is.null(arm_raw)) {
     stop("time, status and arm are required")
   }
@@ -190,7 +190,7 @@ survival_rmst <- function(params) {
 survival_aft <- function(params) {
   .need("survival")
   inp <- .surv_inputs(params)
-  dist <- params$dist %||% "weibull"
+  dist <- params[["dist"]] %||% "weibull"
   if (is.null(inp$time) || is.null(inp$status)) stop("time and status are required")
   df <- .frame_of(params, inp$preds)
   df$.time <- inp$time; df$.status <- inp$status
@@ -211,8 +211,8 @@ survival_tdroc <- function(params) {
   time <- .numvec(.vec(params, "time"))
   status <- .numvec(.vec(params, "status"))
   marker <- .numvec(.vec(params, "marker"))
-  cause <- .num(params$cause, 1)
-  times_raw <- params$times
+  cause <- .num(params[["cause"]], 1)
+  times_raw <- params[["times"]]
   if (is.null(time) || is.null(status) || is.null(marker)) {
     stop("time, status and marker are required")
   }
@@ -328,8 +328,8 @@ survival_curves <- function(params) {
 
 prediction_validate <- function(params) {
   .need("rms")
-  model_type <- params$model_type %||% "logistic"
-  B <- as.integer(.num(params$B, 200))
+  model_type <- params[["model_type"]] %||% "logistic"
+  B <- as.integer(.num(params[["B"]], 200))
   ctx <- .rms_fit(params, model_type)
   v <- rms::validate(ctx$fit, method = "boot", B = B)
   rn <- rownames(v)
@@ -344,11 +344,11 @@ prediction_validate <- function(params) {
 
 prediction_calibration <- function(params) {
   .need("rms")
-  model_type <- params$model_type %||% "logistic"
+  model_type <- params[["model_type"]] %||% "logistic"
   if (!identical(model_type, "logistic")) {
     stop("calibration currently supports logistic models; use decision_curve for survival")
   }
-  B <- as.integer(.num(params$B, 200))
+  B <- as.integer(.num(params[["B"]], 200))
   ctx <- .rms_fit(params, model_type)
   cal <- rms::calibrate(ctx$fit, method = "boot", B = B)
   list(
@@ -362,7 +362,7 @@ prediction_calibration <- function(params) {
 decision_curve <- function(params) {
   .need("dcurves")
   .need("survival")
-  outcome_type <- params$outcome_type %||% "binary"
+  outcome_type <- params[["outcome_type"]] %||% "binary"
   preds <- .role_names(params, "predictors")
   if (!length(preds)) stop("select at least one predictor")
   df <- .frame_of(params, preds)
@@ -372,7 +372,7 @@ decision_curve <- function(params) {
     df$.time <- .numvec(.vec(params, "time"))
     df$.status <- .numvec(.vec(params, "status"))
     fit <- survival::coxph(.mk_formula(quote(Surv(.time, .status)), preds), data = df)
-    time_point <- .num(params$time_point, stats::median(df$.time[df$.status == 1]))
+    time_point <- .num(params[["time_point"]], stats::median(df$.time[df$.status == 1]))
     .need("riskRegression")
     df$.risk <- as.numeric(riskRegression::predictRisk(fit, newdata = df, times = time_point))
     form <- .mk_formula(quote(Surv(.time, .status)), ".risk")
@@ -402,8 +402,8 @@ penalized_cox <- function(params) {
   time <- .numvec(.vec(params, "time"))
   status <- .numvec(.vec(params, "status"))
   preds <- .role_names(params, "predictors")
-  alpha <- .num(params$alpha, 1)
-  nfolds <- as.integer(.num(params$nfolds, 10))
+  alpha <- .num(params[["alpha"]], 1)
+  nfolds <- as.integer(.num(params[["nfolds"]], 10))
   if (is.null(time) || is.null(status)) stop("time and status are required")
   df <- .frame_of(params, preds)
   x <- stats::model.matrix(~ ., data = df)[, -1, drop = FALSE]

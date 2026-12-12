@@ -1,7 +1,7 @@
 # Mishkah Stats — extended non-parametric handlers.
 #
 # Input conventions (registered via r_runner.make_r_test):
-#   * single-role columns arrive as params$data[[role]] (use .vec(params, role))
+#   * single-role columns arrive as params[["data"]][[role]] (use .vec(params, role))
 #   * option fields arrive as top-level params (use .num)
 #
 # Shared helpers live in dispatch.R (.need, .num, .vec, .role_names, .frame_of,
@@ -363,7 +363,7 @@
   cvm_two_sample = function(params) {
     .need("twosamples")
     s <- .np_two(params)
-    nb <- as.integer(.num(params$nboot, 1000))
+    nb <- as.integer(.num(params[["nboot"]], 1000))
     r <- twosamples::cvm_test(s$x, s$y, nboots = nb)
     list(
       statistic = as.numeric(r[["Test Stat"]]), statistic_name = "CvM",
@@ -398,7 +398,7 @@
     st <- stat_of(x, y)
     W <- st$w
     if (max(m, n) < 25) W <- W / (1 + N^(-0.45) + 10.1 * (m^(-1.7) + n^(-1.7)))
-    B <- as.integer(.num(params$nboot, 500))
+    B <- as.integer(.num(params[["nboot"]], 500))
     set.seed(20240101)
     ge <- 0L
     for (b in seq_len(B)) {
@@ -439,7 +439,7 @@
         zk = (length(a) * length(b) / NN) * sum(kl(Fa) + kl(Fb)))
     }
     obs <- calc(x, y)
-    B <- as.integer(.num(params$nboot, 1000))
+    B <- as.integer(.num(params[["nboot"]], 1000))
     N <- length(x) + length(y); z <- c(x, y); m <- length(x)
     set.seed(20240101)
     perm <- matrix(0, B, 3)

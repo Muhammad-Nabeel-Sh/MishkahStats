@@ -125,7 +125,7 @@
 .syn_response <- function(params, spec, family, event, trials = character()) {
   if (length(trials)) return(c(.y. = sprintf("I(%s / %s)", .syn_q(spec$y_name), .syn_q(trials)), .w. = .syn_q(trials)))
   if (family == "binomial" && !is.null(event)) {
-    return(c(.y. = .syn_event(.as_column(params$data[[spec$y_name]]), spec$y_name, event)))
+    return(c(.y. = .syn_event(.as_column(params[["data"]][[spec$y_name]]), spec$y_name, event)))
   }
   character()
 }
@@ -177,7 +177,7 @@
 
 .syn_survival <- function(params, spec, d, fit, ties, ss_type, test, status_name, event, entry_name) {
   w <- if (!is.null(d$.w.)) ", weights = .w." else ""
-  status <- .syn_event(.as_column(params$data[[status_name]]), status_name, event)
+  status <- .syn_event(.as_column(params[["data"]][[status_name]]), status_name, event)
   .syn_script(spec, d, "Survival Models (Cox regression)", c(
     sprintf("fit <- survival::coxph(%s, data = data, ties = %s%s, control = survival::coxph.control(eps = 1e-11, iter.max = 100))",
             .syn_formula(fit), .syn_str(ties), w),

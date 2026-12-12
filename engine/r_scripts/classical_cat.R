@@ -52,7 +52,7 @@
     obs <- as.numeric(tab)
     if (length(obs) < 2) stop("need at least 2 categories")
     n <- sum(obs); k <- length(obs)
-    prob <- .gof_props(params$expected, names(tab))
+    prob <- .gof_props(params[["expected"]], names(tab))
     ch <- if (is.null(prob)) stats::chisq.test(obs) else stats::chisq.test(obs, p = prob)
     list(categories = names(tab), observed = obs,
          expected = if (is.null(prob)) rep(n / k, k) else n * prob,
@@ -92,7 +92,7 @@
   mcnemar_test = function(params) {
     tab <- .cat_table(params, c("col1", "col2"))
     if (!identical(dim(tab), c(2L, 2L))) stop("McNemar's test needs a 2x2 table")
-    correct <- !identical(tolower(as.character(params$correction %||% "yes")), "no")
+    correct <- !identical(tolower(as.character(params[["correction"]] %||% "yes")), "no")
     ch <- stats::mcnemar.test(tab, correct = correct)
     b <- as.numeric(tab[1, 2]); cc <- as.numeric(tab[2, 1])
     list(row_labels = rownames(tab), col_labels = colnames(tab),
@@ -107,7 +107,7 @@
   fisher_exact_test = function(params) {
     tab <- .cat_table(params, c("col1", "col2"))
     if (!identical(dim(tab), c(2L, 2L))) stop("Fisher's exact test needs a 2x2 table")
-    tails <- .classical_chr(params$tails, "two")
+    tails <- .classical_chr(params[["tails"]], "two")
     alt <- switch(tails, greater = "greater", less = "less", "two.sided")
     ft <- stats::fisher.test(tab, alternative = alt)
     a <- as.numeric(tab[1, 1]); b <- as.numeric(tab[1, 2])
@@ -162,13 +162,13 @@
     if (is.null(v)) stop("select a variable")
     v <- as.character(v[!is.na(v)]); n <- length(v)
     if (n < 5) stop("need at least 5 observations")
-    p0 <- .num(params$p0, 0.5)
+    p0 <- .num(params[["p0"]], 0.5)
     if (p0 <= 0 || p0 >= 1) stop("p0 must be between 0 and 1")
     lv <- unique(v)
-    success <- .classical_chr(params$success, NULL)
+    success <- .classical_chr(params[["success"]], NULL)
     sv <- if (!is.null(success) && success %in% lv) success else lv[[1]]
     k <- sum(v == sv)
-    tails <- .classical_chr(params$tails, "two")
+    tails <- .classical_chr(params[["tails"]], "two")
     alt <- switch(tails, greater = "greater", less = "less", "two.sided")
     bt <- stats::binom.test(k, n, p0, alternative = alt)
     p_hat <- k / n; se <- sqrt(p0 * (1 - p0) / n); z <- (p_hat - p0) / se
@@ -187,11 +187,11 @@
     d <- d[stats::complete.cases(d), , drop = FALSE]
     lv <- unique(d$g)
     if (length(lv) < 2) stop("grouping variable needs at least two levels")
-    req1 <- .classical_chr(params$group1, NULL); req2 <- .classical_chr(params$group2, NULL)
+    req1 <- .classical_chr(params[["group1"]], NULL); req2 <- .classical_chr(params[["group2"]], NULL)
     g1 <- if (!is.null(req1) && req1 %in% lv) req1 else lv[[1]]
     g2 <- if (!is.null(req2) && req2 %in% lv && req2 != g1) req2 else lv[lv != g1][[1]]
     ylv <- unique(d$y)
-    success <- .classical_chr(params$success, NULL)
+    success <- .classical_chr(params[["success"]], NULL)
     sv <- if (!is.null(success) && success %in% ylv) success else ylv[[1]]
     s1 <- sum(d$y[d$g == g1] == sv); n1 <- sum(d$g == g1)
     s2 <- sum(d$y[d$g == g2] == sv); n2 <- sum(d$g == g2)
@@ -261,7 +261,7 @@
     .need("Barnard")
     tab <- .cat_table(params, c("col1", "col2"))
     if (!identical(dim(tab), c(2L, 2L))) stop("Barnard's test needs a 2x2 table")
-    tails <- .classical_chr(params$tails, "two")
+    tails <- .classical_chr(params[["tails"]], "two")
     bt <- Barnard::barnard.test(as.numeric(tab[1, 1]), as.numeric(tab[1, 2]),
                                 as.numeric(tab[2, 1]), as.numeric(tab[2, 2]))
     pv <- as.numeric(bt$p.value)
@@ -282,7 +282,7 @@
     .need("exact2x2")
     tab <- .cat_table(params, c("col1", "col2"))
     if (!identical(dim(tab), c(2L, 2L))) stop("Boschloo's test needs a 2x2 table")
-    tails <- .classical_chr(params$tails, "two")
+    tails <- .classical_chr(params[["tails"]], "two")
     alt <- switch(tails, greater = "greater", less = "less", "two.sided")
     bz <- exact2x2::boschloo(as.numeric(tab[1, 1]), sum(tab[1, ]),
                              as.numeric(tab[2, 1]), sum(tab[2, ]), alternative = alt)

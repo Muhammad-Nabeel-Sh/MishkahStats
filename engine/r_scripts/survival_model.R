@@ -420,21 +420,21 @@
       }
       out
     }
-    params$intercept <- TRUE
+    params[["intercept"]] <- TRUE
     spec <- .ms_build(params, time_check, group_roles = c("strata", "cluster", "id"), extra_columns = extra,
                       extra_labels = c(.s. = status_name, if (length(entry_name)) c(.t0. = entry_name)))
     id_tok <- if (length(id_name)) spec$map[[id_name]] else character(0)
-    alpha <- .num(params$alpha, 0.05)
-    ties <- as.character(params$ties %||% "efron")
+    alpha <- .num(params[["alpha"]], 0.05)
+    ties <- as.character(params[["ties"]] %||% "efron")
     if (!ties %in% c("efron", "breslow", "exact")) stop("ties must be efron, breslow or exact", call. = FALSE)
-    ss_type <- as.character(params$ss_type %||% "3")
+    ss_type <- as.character(params[["ss_type"]] %||% "3")
     if (!ss_type %in% c("1", "2", "3")) stop("the test type must be I, II or III", call. = FALSE)
     strata_name <- .role_names(params, "strata")
     cluster_name <- .role_names(params, "cluster")
     strata_tok <- if (length(strata_name)) spec$map[[strata_name]] else character(0)
     cluster_tok <- if (length(cluster_name)) spec$map[[cluster_name]] else character(0)
     robust <- length(cluster_tok) > 0L
-    test <- if (robust) "Wald" else if (ss_type == "1") "LR" else as.character(params$test %||% "LR")
+    test <- if (robust) "Wald" else if (ss_type == "1") "LR" else as.character(params[["test"]] %||% "LR")
 
     d0 <- spec$d
     n_events <- sum(d0$.s. == 1)
@@ -517,8 +517,8 @@
       concordance = unname(conc[["C"]]), concordance_se = unname(conc[["se(C)"]]),
       vif = .lm_vif(fit_ss, spec),
       km = .sm_km(spec, d0, alpha, id_tok),
-      hazard_ratios = .sm_hazard_ratios(fit_ss, spec, d_ss, as.character(params$emm %||% ""),
-                                        as.character(params$adjust %||% "tukey"), alpha,
+      hazard_ratios = .sm_hazard_ratios(fit_ss, spec, d_ss, as.character(params[["emm"]] %||% ""),
+                                        as.character(params[["adjust"]] %||% "tukey"), alpha,
                                         refit = if (robust) function() suppressWarnings(
                                           .sm_fit(spec$labels, d_ss, strata_tok, character(0), ties, env)) else NULL),
       blocks = .sm_blocks(spec, d, strata_tok, cluster_tok, ties, env),
@@ -527,18 +527,18 @@
                             spec, d_ss, params[["planned"]], alpha, as.character(params[["planned_adjust"]] %||% "none"), exp_scale = TRUE, vcov. = stats::vcov(fit_ss)),
       coding = spec$coding
     )
-    adjusted_by <- trimws(as.character(params$adjusted %||% ""))
+    adjusted_by <- trimws(as.character(params[["adjusted"]] %||% ""))
     if (nzchar(adjusted_by)) {
       if (length(entry_name)) {
         out$notes <- c(out$notes, paste("Adjusted survival curves are not drawn with entry times: with covariates that",
                                         "change over follow-up, a subject's curve depends on their future values."))
       } else {
         why <- if (robust) "clustered data" else if (length(spec$weight)) "case weights" else ""
-        out$adjusted <- .sm_adjusted(adjusted_by, params$adjusted_times, spec, d, fit, strata_tok, alpha,
+        out$adjusted <- .sm_adjusted(adjusted_by, params[["adjusted_times"]], spec, d, fit, strata_tok, alpha,
                                      with_se = !nzchar(why), why_no_se = why)
       }
     }
-    if (!identical(params$ph_test, FALSE)) {
+    if (!identical(params[["ph_test"]], FALSE)) {
       z <- tryCatch(survival::cox.zph(fit_ss), error = function(e) e)
       if (inherits(z, "error")) {
         out$notes <- c(out$notes, paste0("The proportional hazards test could not be computed: ", conditionMessage(z)))

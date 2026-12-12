@@ -1,7 +1,7 @@
 # Mishkah Stats — diagnostic accuracy extras (pROC).
 #
 # Input conventions (registered via r_runner.make_r_test):
-#   * single-role columns arrive as params$data[[role]] (use .vec(params, role))
+#   * single-role columns arrive as params[["data"]][[role]] (use .vec(params, role))
 #   * option fields arrive as top-level params (use .num)
 #
 # Actions:
@@ -38,8 +38,8 @@
   partial_auc = function(params) {
     d <- .diag_roc(params, "outcome", "marker")
     r <- d$roc
-    fpr_high <- .num(params$fpr_high, 0.2)
-    fpr_low <- .num(params$fpr_low, 0.0)
+    fpr_high <- .num(params[["fpr_high"]], 0.2)
+    fpr_low <- .num(params[["fpr_low"]], 0.0)
     if (!is.finite(fpr_high) || !is.finite(fpr_low)) {
       stop("provide numeric FPR bounds")
     }

@@ -5,14 +5,14 @@
 # ``r_migration`` (Python fallback preserved).
 #
 # Input conventions (registered through r_runner.make_r_test):
-#   * single-role columns arrive as params$data[[role]]  (use .vec/.numvec)
-#   * multi-role selections arrive as params$roles[[role]] plus their real
-#     column names in params$data (use .role_names + .frame_of)
+#   * single-role columns arrive as params[["data"]][[role]]  (use .vec/.numvec)
+#   * multi-role selections arrive as params[["roles"]][[role]] plus their real
+#     column names in params[["data"]] (use .role_names + .frame_of)
 #   * option fields arrive as top-level params (use .num)
 
 # ── shared helpers ───────────────────────────────────────────────────────────
 
-.diag_alpha <- function(params, default = 0.05) .num(params$alpha, default)
+.diag_alpha <- function(params, default = 0.05) .num(params[["alpha"]], default)
 
 # First column of a data.frame whose name matches a regular expression.
 .diag_pick_col <- function(df, pattern) {
@@ -85,7 +85,7 @@
     x <- x[is.finite(x)]
     n <- length(x)
     if (n < 3) stop("Rosner's test needs at least 3 observations")
-    k <- as.integer(.num(params$max_outliers, 3))
+    k <- as.integer(.num(params[["max_outliers"]], 3))
     alpha <- .diag_alpha(params)
     if (requireNamespace("EnvStats", quietly = TRUE)) {
       rt <- EnvStats::rosnerTest(x, k = k, alpha = alpha)
@@ -252,7 +252,7 @@
     x <- x[is.finite(x)]
     n <- length(x)
     if (n < 4) stop("need at least 4 observations")
-    sigma0 <- .num(params$sigma0, 1.0)
+    sigma0 <- .num(params[["sigma0"]], 1.0)
     alpha <- .diag_alpha(params)
     s2 <- stats::var(x)
     if (requireNamespace("EnvStats", quietly = TRUE)) {

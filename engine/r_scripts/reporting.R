@@ -48,12 +48,12 @@
 # Value labels (in code order) and variable labels, from the dataset; gtsummary
 # reads the "label" attribute of each column.
 .apply_labels <- function(df, params) {
-  order <- params$value_order %||% list()
+  order <- params[["value_order"]] %||% list()
   for (nm in intersect(names(order), names(df))) {
     lv <- unlist(order[[nm]])
     df[[nm]] <- factor(as.character(df[[nm]]), levels = union(lv, sort(unique(stats::na.omit(as.character(df[[nm]]))))))
   }
-  labs <- params$var_labels %||% list()
+  labs <- params[["var_labels"]] %||% list()
   for (nm in intersect(names(labs), names(df))) attr(df[[nm]], "label") <- as.character(labs[[nm]])
   df
 }
@@ -61,8 +61,8 @@
 # Columns named for gtsummary's formula, carrying the dataset's level order and
 # variable labels from the roles they came from.
 .labelled_pair <- function(params, cols, roles) {
-  order <- params$value_order %||% list()
-  labs <- params$var_labels %||% list()
+  order <- params[["value_order"]] %||% list()
+  labs <- params[["var_labels"]] %||% list()
   out <- list()
   for (nm in names(cols)) {
     src <- .role_names(params, roles[[nm]])
@@ -87,17 +87,17 @@ reporting_summary_table <- function(params) {
   by_name <- NULL
   if (!is.null(by_vals)) {
     strata <- .role_names(params, "strata")
-    order <- if (length(strata)) unlist((params$value_order %||% list())[[strata]]) else NULL
+    order <- if (length(strata)) unlist((params[["value_order"]] %||% list())[[strata]]) else NULL
     by_chr <- as.character(by_vals)
     df[["..by"]] <- if (length(order)) factor(by_chr, levels = union(order, sort(unique(stats::na.omit(by_chr))))) else as.factor(by_chr)
     by_name <- "..by"
   }
-  args <- list(data = df, include = vars, missing = params$missing %||% "ifany")
+  args <- list(data = df, include = vars, missing = params[["missing"]] %||% "ifany")
   if (!is.null(by_name)) args$by <- by_name
   t <- do.call(gtsummary::tbl_summary, args)
 
-  test <- params$test %||% "auto"
-  if (!is.null(by_name) && !identical(params$add_p, FALSE)) {
+  test <- params[["test"]] %||% "auto"
+  if (!is.null(by_name) && !identical(params[["add_p"]], FALSE)) {
     if (identical(test, "parametric")) {
       t <- gtsummary::add_p(t, test = list(
         gtsummary::all_continuous() ~ "t.test",
@@ -112,11 +112,11 @@ reporting_summary_table <- function(params) {
       t <- gtsummary::add_p(t)
     }
   }
-  if (isTRUE(params$add_overall)) t <- gtsummary::add_overall(t)
-  if (isTRUE(params$add_n)) t <- gtsummary::add_n(t)
-  if (isTRUE(params$add_ci)) t <- gtsummary::add_ci(t)
-  if (isTRUE(params$add_difference) && !is.null(by_name)) t <- gtsummary::add_difference(t)
-  if (isTRUE(params$add_q)) t <- gtsummary::add_q(t)
+  if (isTRUE(params[["add_overall"]])) t <- gtsummary::add_overall(t)
+  if (isTRUE(params[["add_n"]])) t <- gtsummary::add_n(t)
+  if (isTRUE(params[["add_ci"]])) t <- gtsummary::add_ci(t)
+  if (isTRUE(params[["add_difference"]]) && !is.null(by_name)) t <- gtsummary::add_difference(t)
+  if (isTRUE(params[["add_q"]])) t <- gtsummary::add_q(t)
 
   g <- .gtsummary_grid(t)
   g$n <- nrow(df)
@@ -133,8 +133,8 @@ reporting_cross_table <- function(params) {
   if (is.null(row) || is.null(col)) stop("row and column are required")
   df <- .labelled_pair(params, list(row = row, column = col), c(row = "row", column = "column"))
   t <- gtsummary::tbl_cross(df, row = "row", col = "column",
-                            percent = params$percent %||% "column")
-  if (!identical(params$add_p, FALSE)) t <- gtsummary::add_p(t)
+                            percent = params[["percent"]] %||% "column")
+  if (!identical(params[["add_p"]], FALSE)) t <- gtsummary::add_p(t)
   .gtsummary_grid(t)
 }
 
@@ -155,7 +155,7 @@ reporting_continuous_table <- function(params) {
   # groups, Welch's one-way ANOVA for more (gtsummary's default would be rank-based).
   ng <- length(unique(stats::na.omit(df$by)))
   welch <- if (ng > 2) "oneway.test" else "t.test"
-  if (!identical(params$add_p, FALSE)) t <- gtsummary::add_p(t, test = list(y ~ welch))
+  if (!identical(params[["add_p"]], FALSE)) t <- gtsummary::add_p(t, test = list(y ~ welch))
   g <- .gtsummary_grid(t)
   g$test_used <- if (ng > 2) "Welch one-way ANOVA" else "Welch t-test"
   g
@@ -169,7 +169,7 @@ reporting_univariate_regression <- function(params) {
   preds <- .role_names(params, "predictors")
   if (!length(preds)) stop("select at least one predictor")
   .bq(preds)  # gtsummary builds its own formula from these names, without this check
-  model_type <- params$model_type %||% "logistic"  # the dialog's default
+  model_type <- params[["model_type"]] %||% "logistic"  # the dialog's default
   df <- .apply_labels(.frame_of(params, preds), params)
   Surv <- survival::Surv
   # Hazard and odds ratios, as in the multivariable regression table.
@@ -196,7 +196,7 @@ reporting_regression_table <- function(params) {
   .need("gtsummary")
   .need("survival")
   preds <- .role_names(params, "predictors")
-  model_type <- params$model_type %||% "logistic"
+  model_type <- params[["model_type"]] %||% "logistic"
   if (!length(preds)) stop("select at least one predictor")
   df <- .apply_labels(.frame_of(params, preds), params)
   Surv <- survival::Surv
@@ -236,7 +236,7 @@ reporting_survival_table <- function(params) {
   } else {
     fit <- survival::survfit(Surv(time, status) ~ 1, data = df)
   }
-  times_raw <- params$times
+  times_raw <- params[["times"]]
   times <- if (!is.null(times_raw) && length(times_raw) && !identical(times_raw, "")) {
     as.numeric(unlist(times_raw, use.names = FALSE))
   } else {
@@ -280,9 +280,9 @@ reporting_survival_table <- function(params) {
 reporting_export_table <- function(params) {
   .need("officer")
   .need("flextable")
-  fmt <- params$format %||% "docx"
-  df <- .table_df(params$columns, params$rows)
-  title <- params$title %||% "Table"
+  fmt <- params[["format"]] %||% "docx"
+  df <- .table_df(params[["columns"]], params[["rows"]])
+  title <- params[["title"]] %||% "Table"
   tmp <- tempfile(fileext = paste0(".", fmt))
   if (identical(fmt, "csv")) {
     utils::write.csv(df, tmp, row.names = FALSE)
@@ -300,7 +300,7 @@ reporting_export_table <- function(params) {
   } else {
     stop(sprintf("unsupported export format: %s", fmt))
   }
-  .as_file(tmp, fmt, params$filename %||% paste0("table.", fmt))
+  .as_file(tmp, fmt, params[["filename"]] %||% paste0("table.", fmt))
 }
 
 # ── Export a report (the app's report builder) ──────────────────────────────
@@ -425,8 +425,8 @@ reporting_export_table <- function(params) {
 }
 
 .rp_docx <- function(params) {
-  tpl <- params$template %||% list()
-  page <- params$page %||% list()
+  tpl <- params[["template"]] %||% list()
+  page <- params[["page"]] %||% list()
   doc_landscape <- identical(page$orientation, "landscape")
   m <- .rp_num(page$margin, 1)
   pw <- .rp_num(page$width, 8.27)
@@ -436,7 +436,7 @@ reporting_export_table <- function(params) {
   heading_pt <- unlist(tpl$heading_pt %||% list(12, 12, 12))
   apa <- identical(tpl$captions, "apa")
   doc <- officer::read_docx()
-  for (b in params$blocks %||% list()) {
+  for (b in params[["blocks"]] %||% list()) {
     kind <- b$kind %||% ""
     if (identical(kind, "title")) {
       fp <- .rp_par(tpl, align = if (apa) "center" else "left", spacing = 1, after = 12)
@@ -497,7 +497,7 @@ reporting_export_table <- function(params) {
     doc
   }
   run_text <- function(runs) paste(vapply(runs %||% list(), function(r) as.character(r$text %||% ""), ""), collapse = "")
-  for (b in params$blocks %||% list()) {
+  for (b in params[["blocks"]] %||% list()) {
     kind <- b$kind %||% ""
     if (identical(kind, "title")) {
       doc <- officer::add_slide(doc, layout = "Title Slide", master = "Office Theme")
@@ -515,7 +515,7 @@ reporting_export_table <- function(params) {
       cap <- as.character(b$caption %||% "")
       doc <- slide(doc, paste0(b$label %||% "", if (nzchar(cap)) paste0(". ", cap) else ""))
       if (identical(kind, "table")) {
-        tpl <- params$template %||% list()
+        tpl <- params[["template"]] %||% list()
         doc <- officer::ph_with(doc, .rp_flextable(b, tpl, 9), location = officer::ph_location_type(type = "body"))
       } else {
         f <- tempfile(fileext = ".png")
@@ -531,7 +531,7 @@ reporting_export_table <- function(params) {
 reporting_export_report <- function(params) {
   .need("officer")
   .need("flextable")
-  fmt <- params$format %||% "docx"
+  fmt <- params[["format"]] %||% "docx"
   if (identical(fmt, "docx")) {
     doc <- .rp_docx(params)
   } else if (identical(fmt, "pptx")) {
@@ -541,7 +541,7 @@ reporting_export_report <- function(params) {
   }
   tmp <- tempfile(fileext = paste0(".", fmt))
   print(doc, target = tmp)
-  .as_file(tmp, fmt, params$filename %||% paste0("report.", fmt))
+  .as_file(tmp, fmt, params[["filename"]] %||% paste0("report.", fmt))
 }
 
 .register_actions(list(

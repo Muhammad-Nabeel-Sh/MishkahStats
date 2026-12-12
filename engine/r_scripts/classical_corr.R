@@ -84,7 +84,7 @@
     covs <- .role_names(params, "covariates")
     if (!length(covs)) stop("provide at least one control variable")
     df <- data.frame(.x = x, .y = y)
-    for (cn in covs) df[[cn]] <- .as_column(params$data[[cn]])
+    for (cn in covs) df[[cn]] <- .as_column(params[["data"]][[cn]])
     df <- df[stats::complete.cases(df), , drop = FALSE]
     n <- nrow(df); k <- length(covs)
     if (n < k + 3) stop("too few complete observations for the number of controls")
@@ -109,7 +109,7 @@
     covs <- .role_names(params, "covariates")
     if (!length(covs)) stop("provide at least one control variable")
     df <- data.frame(.x = x, .y = y)
-    for (cn in covs) df[[cn]] <- .as_column(params$data[[cn]])
+    for (cn in covs) df[[cn]] <- .as_column(params[["data"]][[cn]])
     df <- df[stats::complete.cases(df), , drop = FALSE]
     n <- nrow(df); k <- length(covs)
     if (n < k + 3) stop("too few complete observations for the number of controls")
@@ -133,8 +133,8 @@
     n <- length(x)
     if (n < 8) stop("distance correlation needs at least 8 complete observations")
     dcor <- as.numeric(energy::dcor(x, y, index = 1))
-    perms <- as.integer(.num(params$permutations, 1000))
-    seed <- as.integer(.num(params$seed, 42))
+    perms <- as.integer(.num(params[["permutations"]], 1000))
+    seed <- as.integer(.num(params[["seed"]], 42))
     B <- max(200L, perms)
     set.seed(seed)
     null <- vapply(seq_len(B), function(i)

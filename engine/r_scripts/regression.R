@@ -4,9 +4,9 @@
 # preserved).
 #
 # Input conventions (registered via r_runner.make_r_test):
-#   * single-role columns arrive as params$data[[role]] (use .vec(params, role))
-#   * multi-role columns arrive as params$roles[[role]] (names) with their
-#     values flattened into params$data[[name]] (use .role_names / .frame_of)
+#   * single-role columns arrive as params[["data"]][[role]] (use .vec(params, role))
+#   * multi-role columns arrive as params[["roles"]][[role]] (names) with their
+#     values flattened into params[["data"]][[name]] (use .role_names / .frame_of)
 #   * option fields arrive as top-level params (use .num)
 
 # QR rank tolerance for lm(). R's default (1e-7) treats some estimable but
@@ -91,7 +91,7 @@
     d$.y <- dv
     d <- d[stats::complete.cases(d), , drop = FALSE]
     n <- nrow(d)
-    intercept <- !isFALSE(params$intercept)
+    intercept <- !isFALSE(params[["intercept"]])
     # Defined as long as one residual degree of freedom remains; small samples
     # get a caution in the result rather than a refusal.
     k <- length(preds) + as.integer(intercept)
@@ -126,7 +126,7 @@
   # ── polynomial regression ──────────────────────────────────────────────────
   regression_polynomial = function(params) {
     dv <- .numvec(.vec(params, "dv")); x <- .numvec(.vec(params, "predictor"))
-    degree <- as.integer(.num(params$degree, 2))
+    degree <- as.integer(.num(params[["degree"]], 2))
     if (is.null(dv) || is.null(x)) stop("select an outcome and a predictor")
     if (is.na(degree) || degree < 1) stop("polynomial degree must be a positive integer")
     d <- data.frame(y = dv, x = x)

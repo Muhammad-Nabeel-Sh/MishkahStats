@@ -253,3 +253,17 @@ def test_meta_catalog_mode_analysis_consistency():
             for a in body["analyses"]:
                 if a.get("mode"):
                     assert a["mode"] in modes, a["id"]
+
+
+def test_r_actions_read_request_fields_with_exact_lookups():
+    """R's ``$`` partially matches list names: ``params$oe`` returned ``oeciwidth``
+    when ``oe`` was not sent. Request fields must be read as ``params[["name"]]``."""
+    import re
+
+    offenders = []
+    for path in sorted((ENGINE_DIR / "r_scripts").glob("*.R")):
+        for i, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            code = line.split("#", 1)[0]
+            if re.search(r"\bparams\$", code):
+                offenders.append(f"{path.name}:{i}")
+    assert offenders == []

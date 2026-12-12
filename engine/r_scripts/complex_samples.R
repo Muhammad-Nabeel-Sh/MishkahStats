@@ -9,7 +9,7 @@
 
 .cs_design <- function(params) {
   .need("survey")
-  d <- as.data.frame(lapply(params$data, .as_column), stringsAsFactors = FALSE, check.names = FALSE)
+  d <- as.data.frame(lapply(params[["data"]], .as_column), stringsAsFactors = FALSE, check.names = FALSE)
   weight <- .role_names(params, "weight")
   strata <- .role_names(params, "strata")
   psu <- .role_names(params, "psu")
@@ -53,7 +53,7 @@
   complex_samples = function(params) {
     s <- .cs_design(params)
     des <- s$design
-    alpha <- .num(params$alpha, 0.05)
+    alpha <- .num(params[["alpha"]], 0.05)
     out <- list(n = nrow(s$d), weight = s$weight, strata = s$strata, psu = s$psu, fpc = s$fpc,
                 n_strata = s$n_strata, n_psu = s$n_psu, df = survey::degf(des), alpha = alpha,
                 population = if (length(s$weight)) sum(s$d[[s$weight]]) else NULL)
@@ -97,7 +97,7 @@
     dv <- .role_names(params, "dv")
     predictors <- .role_names(params, "predictors")
     if (length(dv) && length(predictors)) {
-      family <- as.character(params$family %||% "gaussian")
+      family <- as.character(params[["family"]] %||% "gaussian")
       fam <- switch(family, gaussian = stats::gaussian(), binomial = stats::quasibinomial(), poisson = stats::quasipoisson(),
                     stop("the regression family must be gaussian, binomial or poisson", call. = FALSE))
       f <- stats::as.formula(paste0("`", dv, "` ~ ", paste0("`", predictors, "`", collapse = " + ")))

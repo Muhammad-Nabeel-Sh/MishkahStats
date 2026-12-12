@@ -93,7 +93,7 @@
     lv <- bo$levels
     y01 <- bo$y
     dat$.y <- y01
-    alpha <- .num(params$alpha, 0.05)
+    alpha <- .num(params[["alpha"]], 0.05)
     fit <- stats::glm(.mk_formula(".y", d$preds), data = dat,
                       family = stats::binomial(), control = .glm_control("binomial"))
     sm <- summary(fit)$coefficients

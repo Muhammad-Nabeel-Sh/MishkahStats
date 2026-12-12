@@ -16,10 +16,10 @@
 psych_efa <- function(params) {
   .need("psych")
   df <- .items_numeric(params)
-  nf <- as.integer(.num(params$nfactors, 1))
-  rotation <- params$rotation %||% "oblimin"
-  fm <- params$fm %||% "minres"
-  corr <- if (isTRUE(params$polychoric)) "poly" else "cor"
+  nf <- as.integer(.num(params[["nfactors"]], 1))
+  rotation <- params[["rotation"]] %||% "oblimin"
+  fm <- params[["fm"]] %||% "minres"
+  corr <- if (isTRUE(params[["polychoric"]])) "poly" else "cor"
   fit <- psych::fa(df, nfactors = nf, rotate = rotation, fm = fm, cor = corr)
   L <- unclass(fit$loadings)
   loadings <- lapply(seq_len(nrow(L)), function(i) {
@@ -30,7 +30,7 @@ psych_efa <- function(params) {
   kmo <- tryCatch(psych::KMO(df), error = function(e) NULL)
   bart <- tryCatch(psych::cortest.bartlett(df), error = function(e) NULL)
   pa_n <- NA_integer_
-  if (isTRUE(params$parallel)) {
+  if (isTRUE(params[["parallel"]])) {
     pa <- tryCatch(psych::fa.parallel(df, fa = "fa", plot = FALSE), error = function(e) NULL)
     if (!is.null(pa)) pa_n <- as.integer(pa$nfact)
   }
@@ -54,7 +54,7 @@ psych_efa <- function(params) {
 psych_reliability <- function(params) {
   .need("psych")
   df <- .items_numeric(params)
-  nf <- as.integer(.num(params$nfactors, 1))
+  nf <- as.integer(.num(params[["nfactors"]], 1))
   om <- tryCatch(psych::omega(df, nfactors = nf, plot = FALSE, warnings = FALSE),
                  error = function(e) NULL)
   al <- tryCatch(psych::alpha(df, warnings = FALSE), error = function(e) NULL)
@@ -183,15 +183,15 @@ psych_item_analysis <- function(params) {
 .psych_sem_fit <- function(params, type) {
   .need("lavaan")
   vars <- .role_names(params, "variables")
-  model <- params$model
+  model <- params[["model"]]
   if (is.null(model) || !nzchar(trimws(paste(unlist(model), collapse = "\n")))) {
     stop("provide lavaan model syntax")
   }
   model <- paste(unlist(model), collapse = "\n")
   .lavaan_check(model)
   df <- .frame_of(params, vars)
-  estimator <- params$estimator %||% "ML"
-  missing <- params$missing %||% "listwise"
+  estimator <- params[["estimator"]] %||% "ML"
+  missing <- params[["missing"]] %||% "listwise"
   fit <- switch(
     type,
     cfa = lavaan::cfa(model, data = df, estimator = estimator, missing = missing),
@@ -210,8 +210,8 @@ psych_growth <- function(params) .psych_sem_fit(params, "growth")
 psych_irt <- function(params) {
   .need("mirt")
   df <- .items_numeric(params)
-  itemtype <- params$itemtype %||% "graded"
-  dims <- as.integer(.num(params$dim, 1))
+  itemtype <- params[["itemtype"]] %||% "graded"
+  dims <- as.integer(.num(params[["dim"]], 1))
   fit <- mirt::mirt(df, dims, itemtype = itemtype, verbose = FALSE)
   co <- tryCatch(as.data.frame(mirt::coef(fit, IRTpars = TRUE, simplify = TRUE)$items),
                  error = function(e) NULL)
@@ -249,7 +249,7 @@ psych_dif <- function(params) {
                             check.names = FALSE)
   grp <- as.factor(df[[grp_name]])
   focal <- levels(grp)[2]
-  method <- params$method %||% "MH"
+  method <- params[["method"]] %||% "MH"
   res <- if (identical(method, "logistic")) {
     difR::difLogistic(Data = items_df, group = grp, focal.name = focal)
   } else {

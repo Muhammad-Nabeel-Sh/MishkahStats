@@ -13,9 +13,9 @@
 
 .register_actions(list(
   run_script = function(params) {
-    source <- as.character(params$source %||% "")
-    save_dir <- as.character(params$save_dir %||% tempdir())
-    seed <- params$seed
+    source <- as.character(params[["source"]] %||% "")
+    save_dir <- as.character(params[["save_dir"]] %||% tempdir())
+    seed <- params[["seed"]]
 
     state <- new.env(parent = emptyenv())
     state$blocks <- list()
@@ -129,20 +129,20 @@
     # ── evaluation environment ───────────────────────────────────────────
     env <- new.env(parent = globalenv())
     env$data <- NULL
-    if (!is.null(params$data_path) && nzchar(as.character(params$data_path))) {
-      env$data <- utils::read.csv(as.character(params$data_path),
+    if (!is.null(params[["data_path"]]) && nzchar(as.character(params[["data_path"]]))) {
+      env$data <- utils::read.csv(as.character(params[["data_path"]]),
                                   check.names = FALSE, stringsAsFactors = FALSE)
     }
     env$datasets <- list()
-    if (!is.null(params$datasets)) {
-      for (nm in names(params$datasets)) {
-        env$datasets[[nm]] <- utils::read.csv(as.character(params$datasets[[nm]]),
+    if (!is.null(params[["datasets"]])) {
+      for (nm in names(params[["datasets"]])) {
+        env$datasets[[nm]] <- utils::read.csv(as.character(params[["datasets"]][[nm]]),
                                               check.names = FALSE,
                                               stringsAsFactors = FALSE)
       }
     }
     env$params <- params
-    env$dataset_name <- params$dataset_name %||% NULL
+    env$dataset_name <- params[["dataset_name"]] %||% NULL
     for (fn in c("sd_text", "sd_info", "sd_success", "sd_warning", "sd_error",
                  "sd_table", "sd_figure", "sd_plot", "sd_show", "sd_save")) {
       assign(fn, get(fn), envir = env)

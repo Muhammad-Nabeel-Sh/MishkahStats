@@ -8,18 +8,18 @@
 .register_actions(list(
   dataset_impute = function(params) {
     .need("mice")
-    cols <- as.character(unlist(params$columns))
+    cols <- as.character(unlist(params[["columns"]]))
     if (!length(cols)) stop("select the variables to impute and to use in the imputation model", call. = FALSE)
     d <- as.data.frame(lapply(cols, function(nm) {
-      v <- params$data[[nm]]
+      v <- params[["data"]][[nm]]
       v <- unlist(lapply(v, function(x) if (is.null(x)) NA else x))
       if (is.character(v)) factor(v) else as.numeric(v)
     }), stringsAsFactors = FALSE)
     names(d) <- make.names(cols, unique = TRUE)
-    m <- as.integer(.num(params$m, 5))
+    m <- as.integer(.num(params[["m"]], 5))
     if (is.na(m) || m < 2L || m > 100L) stop("the number of imputations must be between 2 and 100", call. = FALSE)
-    maxit <- as.integer(.num(params$maxit, 10))
-    seed <- as.integer(.num(params$seed, 1))
+    maxit <- as.integer(.num(params[["maxit"]], 10))
+    seed <- as.integer(.num(params[["seed"]], 1))
     if (!anyNA(d)) stop("none of the selected variables has missing values", call. = FALSE)
     method <- mice::make.method(d)
     notes <- character(0)

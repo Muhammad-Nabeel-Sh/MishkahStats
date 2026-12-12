@@ -97,13 +97,13 @@
   penalized_regression = function(params) {
     .need("glmnet")
     d <- .extreg_design(params, min_pred = 2L)
-    model <- params$model %||% "ridge"
+    model <- params[["model"]] %||% "ridge"
     if (!model %in% c("ridge", "lasso", "elasticnet")) {
       stop(sprintf("unknown penalised model: %s", model))
     }
-    alpha <- .num(params$alpha, 1.0)
-    l1_ratio <- .num(params$l1_ratio, 0.5)
-    standardize <- isTRUE(as.logical(params$standardize %||% TRUE))
+    alpha <- .num(params[["alpha"]], 1.0)
+    l1_ratio <- .num(params[["l1_ratio"]], 0.5)
+    standardize <- isTRUE(as.logical(params[["standardize"]] %||% TRUE))
     X <- d$X; y <- d$y; n <- nrow(X); preds <- d$preds
     if (standardize) {
       mu <- colMeans(X)
@@ -159,7 +159,7 @@
   robust_regression = function(params) {
     .need("MASS")
     d <- .extreg_design(params)
-    norm <- params$norm %||% "huber"
+    norm <- params[["norm"]] %||% "huber"
     X <- cbind(1, d$X)
     colnames(X)[[1]] <- "(Intercept)"
     # rlm's default acc = 1e-4 leaves only about 4.5 correct digits.
@@ -181,9 +181,9 @@
   quantile_regression = function(params) {
     .need("quantreg")
     d <- .extreg_design(params)
-    tau <- .num(params$quantile, 0.5)
+    tau <- .num(params[["quantile"]], 0.5)
     tau <- min(max(tau, 0.01), 0.99)
-    alpha <- .num(params$alpha, 0.05)
+    alpha <- .num(params[["alpha"]], 0.05)
     fit <- quantreg::rq(.extreg_formula(d$dv, d$preds), data = d$df, tau = tau)
     s <- summary(fit, se = "nid")$coefficients
     terms <- rownames(s)
@@ -206,7 +206,7 @@
   # ── Tobit / censored regression (AER::tobit) ──────────────────────────────
   tobit_regression = function(params) {
     .need("AER")
-    lower <- params$lower; upper <- params$upper
+    lower <- params[["lower"]]; upper <- params[["upper"]]
     has_lo <- !is.null(lower) && length(lower) > 0
     has_hi <- !is.null(upper) && length(upper) > 0
     if (!has_lo && !has_hi) stop("specify a lower and/or upper censoring limit")
@@ -281,7 +281,7 @@
     if (any(y < 0) || any(y != round(y))) {
       stop("zero-inflated models need a non-negative integer (count) outcome")
     }
-    model <- params$model %||% "poisson"
+    model <- params[["model"]] %||% "poisson"
     dist <- if (identical(model, "negbin")) "negbin" else "poisson"
     rhs <- paste(.bq(preds), collapse = " + ")
     zrhs <- if (length(infl)) paste(.bq(infl), collapse = " + ") else "1"
