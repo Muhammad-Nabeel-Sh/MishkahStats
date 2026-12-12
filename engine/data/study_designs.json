@@ -229,7 +229,13 @@
       "randomized": true,
       "timeline": "prospective",
       "comparison": "control_group",
-      "unit": "individual"
+      "unit": "individual",
+      "goals": [
+        "effect"
+      ],
+      "trial_features": [
+        "standard"
+      ]
     }
   },
   {
@@ -433,7 +439,11 @@
       "randomized": false,
       "timeline": "prospective",
       "comparison": "control_group",
-      "unit": "individual"
+      "unit": "individual",
+      "goals": [
+        "effect",
+        "descriptive"
+      ]
     }
   },
   {
@@ -627,7 +637,10 @@
       "randomized": false,
       "timeline": "retrospective",
       "comparison": "control_group",
-      "unit": "individual"
+      "unit": "individual",
+      "goals": [
+        "effect"
+      ]
     }
   },
   {
@@ -820,7 +833,10 @@
       "timeline": "retrospective",
       "comparison": "control_group",
       "outcome_rare": true,
-      "unit": "individual"
+      "unit": "individual",
+      "goals": [
+        "effect"
+      ]
     }
   },
   {
@@ -1014,7 +1030,10 @@
       "timeline": "retrospective",
       "comparison": "control_group",
       "outcome_rare": true,
-      "unit": "individual"
+      "unit": "individual",
+      "goals": [
+        "effect"
+      ]
     }
   },
   {
@@ -1231,7 +1250,11 @@
       "randomized": false,
       "timeline": "cross_sectional",
       "comparison": "control_group",
-      "unit": "individual"
+      "unit": "individual",
+      "goals": [
+        "descriptive",
+        "effect"
+      ]
     }
   },
   {
@@ -1412,7 +1435,10 @@
       "randomized": false,
       "comparison": "single_arm",
       "outcome_rare": true,
-      "unit": "individual"
+      "unit": "individual",
+      "goals": [
+        "descriptive"
+      ]
     }
   },
   {
@@ -1608,7 +1634,13 @@
       "randomized": true,
       "timeline": "prospective",
       "comparison": "own_control",
-      "unit": "individual"
+      "unit": "individual",
+      "goals": [
+        "effect"
+      ],
+      "trial_features": [
+        "standard"
+      ]
     }
   },
   {
@@ -1808,7 +1840,13 @@
       "randomized": true,
       "timeline": "prospective",
       "comparison": "control_group",
-      "unit": "individual"
+      "unit": "individual",
+      "goals": [
+        "effect"
+      ],
+      "trial_features": [
+        "several"
+      ]
     }
   },
   {
@@ -1999,7 +2037,10 @@
       "randomized": false,
       "timeline": "cross_sectional",
       "comparison": "own_control",
-      "unit": "individual"
+      "unit": "individual",
+      "goals": [
+        "diagnostic"
+      ]
     }
   },
   {
@@ -2182,7 +2223,13 @@
       "randomized": true,
       "timeline": "prospective",
       "comparison": "control_group",
-      "unit": "individual"
+      "unit": "individual",
+      "goals": [
+        "effect"
+      ],
+      "trial_features": [
+        "noninferiority"
+      ]
     }
   },
   {
@@ -2366,7 +2413,13 @@
       "randomized": false,
       "timeline": "prospective",
       "comparison": "single_arm",
-      "unit": "individual"
+      "unit": "individual",
+      "goals": [
+        "effect"
+      ],
+      "trial_features": [
+        "standard"
+      ]
     }
   },
   {
@@ -2567,7 +2620,13 @@
       "randomized": true,
       "timeline": "prospective",
       "comparison": "control_group",
-      "unit": "cluster"
+      "unit": "cluster",
+      "goals": [
+        "effect"
+      ],
+      "trial_features": [
+        "standard"
+      ]
     }
   },
   {
@@ -2768,7 +2827,13 @@
       "randomized": true,
       "timeline": "prospective",
       "comparison": "control_group",
-      "unit": "cluster"
+      "unit": "cluster",
+      "goals": [
+        "effect"
+      ],
+      "trial_features": [
+        "standard"
+      ]
     }
   },
   {
@@ -2970,7 +3035,11 @@
       ]
     },
     "id": "systematic-review",
-    "attributes": {}
+    "attributes": {
+      "goals": [
+        "synthesis"
+      ]
+    }
   },
   {
     "name": "Meta-Analysis",
@@ -3175,7 +3244,11 @@
       ]
     },
     "id": "meta-analysis",
-    "attributes": {}
+    "attributes": {
+      "goals": [
+        "synthesis"
+      ]
+    }
   },
   {
     "name": "Narrative Review",
@@ -3288,7 +3361,11 @@
       ]
     },
     "id": "narrative-review",
-    "attributes": {}
+    "attributes": {
+      "goals": [
+        "synthesis"
+      ]
+    }
   },
   {
     "name": "Scoping Review",
@@ -3487,7 +3564,11 @@
       ]
     },
     "id": "scoping-review",
-    "attributes": {}
+    "attributes": {
+      "goals": [
+        "synthesis"
+      ]
+    }
   },
   {
     "name": "Pilot / Feasibility Study",
@@ -3689,10 +3770,11 @@
     "id": "pilot-feasibility-study",
     "attributes": {
       "intervention": true,
-      "randomized": false,
       "timeline": "prospective",
-      "comparison": "single_arm",
-      "unit": "individual"
+      "unit": "individual",
+      "goals": [
+        "feasibility"
+      ]
     }
   },
   {
@@ -3888,7 +3970,11 @@
       "randomized": false,
       "timeline": "cross_sectional",
       "comparison": "control_group",
-      "unit": "cluster"
+      "unit": "cluster",
+      "goals": [
+        "descriptive",
+        "effect"
+      ]
     }
   },
   {
@@ -4002,7 +4088,11 @@
       ]
     },
     "id": "critical-review",
-    "attributes": {}
+    "attributes": {
+      "goals": [
+        "synthesis"
+      ]
+    }
   },
   {
     "name": "State-of-the-Art Review",
@@ -4118,7 +4208,11 @@
       ]
     },
     "id": "state-of-the-art-review",
-    "attributes": {}
+    "attributes": {
+      "goals": [
+        "synthesis"
+      ]
+    }
   },
   {
     "name": "Screening Program Study",
@@ -4278,10 +4372,12 @@
     "id": "screening-program-study",
     "attributes": {
       "intervention": true,
-      "randomized": true,
       "timeline": "prospective",
       "comparison": "control_group",
-      "unit": "individual"
+      "unit": "individual",
+      "goals": [
+        "diagnostic"
+      ]
     }
   },
   {
@@ -4424,10 +4520,11 @@
     "id": "economic-evaluation-health-economics",
     "attributes": {
       "intervention": true,
-      "randomized": true,
-      "timeline": "prospective",
       "comparison": "control_group",
-      "unit": "individual"
+      "unit": "individual",
+      "goals": [
+        "modelling"
+      ]
     }
   },
   {
@@ -4578,7 +4675,13 @@
       "randomized": true,
       "timeline": "prospective",
       "comparison": "own_control",
-      "unit": "individual"
+      "unit": "individual",
+      "goals": [
+        "effect"
+      ],
+      "trial_features": [
+        "personalised"
+      ]
     }
   },
   {
@@ -4730,7 +4833,10 @@
       "timeline": "retrospective",
       "comparison": "own_control",
       "outcome_rare": true,
-      "unit": "individual"
+      "unit": "individual",
+      "goals": [
+        "effect"
+      ]
     }
   },
   {
@@ -4884,7 +4990,11 @@
       ]
     },
     "id": "network-meta-analysis",
-    "attributes": {}
+    "attributes": {
+      "goals": [
+        "synthesis"
+      ]
+    }
   },
   {
     "name": "Difference-in-Differences (Natural Experiment)",
@@ -5051,11 +5161,13 @@
     },
     "id": "difference-in-differences-natural-experiment",
     "attributes": {
-      "intervention": true,
       "randomized": false,
-      "timeline": "prospective",
       "comparison": "control_group",
-      "unit": "cluster"
+      "unit": "cluster",
+      "goals": [
+        "policy",
+        "effect"
+      ]
     }
   },
   {
@@ -5203,9 +5315,11 @@
     "id": "decision-analytic-markov-modeling",
     "attributes": {
       "intervention": true,
-      "timeline": "prospective",
       "comparison": "control_group",
-      "unit": "individual"
+      "unit": "individual",
+      "goals": [
+        "modelling"
+      ]
     }
   },
   {
@@ -5368,7 +5482,14 @@
       "randomized": true,
       "timeline": "prospective",
       "comparison": "control_group",
-      "unit": "individual"
+      "unit": "individual",
+      "goals": [
+        "effect"
+      ],
+      "trial_features": [
+        "several",
+        "adaptive"
+      ]
     }
   },
   {
@@ -5550,7 +5671,10 @@
       "unit": "individual",
       "timeline": "retrospective",
       "comparison": "control_group",
-      "outcome_rare": true
+      "outcome_rare": true,
+      "goals": [
+        "effect"
+      ]
     }
   },
   {
@@ -5723,7 +5847,10 @@
       "unit": "individual",
       "timeline": "retrospective",
       "comparison": "own_control",
-      "outcome_rare": true
+      "outcome_rare": true,
+      "goals": [
+        "effect"
+      ]
     }
   },
   {
@@ -5894,7 +6021,10 @@
       "unit": "individual",
       "timeline": "retrospective",
       "comparison": "control_group",
-      "outcome_rare": false
+      "outcome_rare": false,
+      "goals": [
+        "effect"
+      ]
     }
   },
   {
@@ -6076,7 +6206,10 @@
       "unit": "individual",
       "timeline": "retrospective",
       "comparison": "control_group",
-      "outcome_rare": false
+      "outcome_rare": false,
+      "goals": [
+        "effect"
+      ]
     }
   },
   {
@@ -6227,7 +6360,10 @@
       "unit": "individual",
       "timeline": "retrospective",
       "comparison": "single_arm",
-      "outcome_rare": true
+      "outcome_rare": true,
+      "goals": [
+        "effect"
+      ]
     }
   },
   {
@@ -6377,7 +6513,10 @@
       "unit": "individual",
       "timeline": "retrospective",
       "comparison": "control_group",
-      "outcome_rare": true
+      "outcome_rare": true,
+      "goals": [
+        "effect"
+      ]
     }
   },
   {
@@ -6533,7 +6672,10 @@
       "unit": "individual",
       "timeline": "retrospective",
       "comparison": "own_control",
-      "outcome_rare": true
+      "outcome_rare": true,
+      "goals": [
+        "effect"
+      ]
     }
   },
   {
@@ -6715,9 +6857,11 @@
       "intervention": false,
       "randomized": false,
       "unit": "individual",
-      "timeline": "retrospective",
       "comparison": "single_arm",
-      "outcome_rare": false
+      "outcome_rare": false,
+      "goals": [
+        "prediction"
+      ]
     }
   },
   {
@@ -6896,7 +7040,10 @@
       "unit": "individual",
       "timeline": "cross_sectional",
       "comparison": "control_group",
-      "outcome_rare": false
+      "outcome_rare": false,
+      "goals": [
+        "effect"
+      ]
     }
   },
   {
@@ -7064,7 +7211,10 @@
       "unit": "individual",
       "timeline": "cross_sectional",
       "comparison": "control_group",
-      "outcome_rare": false
+      "outcome_rare": false,
+      "goals": [
+        "effect"
+      ]
     }
   },
   {
@@ -7233,7 +7383,10 @@
       "unit": "individual",
       "timeline": "prospective",
       "comparison": "control_group",
-      "outcome_rare": false
+      "outcome_rare": false,
+      "goals": [
+        "effect"
+      ]
     }
   },
   {
@@ -7418,11 +7571,14 @@
     },
     "id": "interrupted-time-series",
     "attributes": {
-      "intervention": true,
       "randomized": false,
       "timeline": "retrospective",
       "comparison": "own_control",
-      "unit": "cluster"
+      "unit": "cluster",
+      "goals": [
+        "policy",
+        "effect"
+      ]
     }
   },
   {
@@ -7585,11 +7741,14 @@
     },
     "id": "regression-discontinuity-design",
     "attributes": {
-      "intervention": true,
       "randomized": false,
       "timeline": "retrospective",
       "comparison": "control_group",
-      "unit": "individual"
+      "unit": "individual",
+      "goals": [
+        "policy",
+        "effect"
+      ]
     }
   },
   {
@@ -7757,11 +7916,14 @@
     },
     "id": "instrumental-variable-study",
     "attributes": {
-      "intervention": false,
       "randomized": false,
       "timeline": "retrospective",
       "comparison": "control_group",
-      "unit": "individual"
+      "unit": "individual",
+      "goals": [
+        "policy",
+        "effect"
+      ]
     }
   },
   {
@@ -7932,11 +8094,13 @@
     },
     "id": "synthetic-control-study",
     "attributes": {
-      "intervention": true,
       "randomized": false,
       "timeline": "retrospective",
       "comparison": "control_group",
-      "unit": "cluster"
+      "unit": "cluster",
+      "goals": [
+        "policy"
+      ]
     }
   },
   {
@@ -8103,11 +8267,14 @@
     },
     "id": "event-study-difference-in-differences",
     "attributes": {
-      "intervention": true,
       "randomized": false,
       "timeline": "retrospective",
       "comparison": "control_group",
-      "unit": "cluster"
+      "unit": "cluster",
+      "goals": [
+        "policy",
+        "effect"
+      ]
     }
   },
   {
@@ -8267,7 +8434,11 @@
       "randomized": false,
       "timeline": "prospective",
       "comparison": "own_control",
-      "unit": "individual"
+      "unit": "individual",
+      "goals": [
+        "policy",
+        "effect"
+      ]
     }
   },
   {
@@ -8437,7 +8608,13 @@
       "randomized": true,
       "timeline": "prospective",
       "comparison": "control_group",
-      "unit": "individual"
+      "unit": "individual",
+      "goals": [
+        "effect"
+      ],
+      "trial_features": [
+        "personalised"
+      ]
     }
   },
   {
@@ -8599,7 +8776,13 @@
       "randomized": false,
       "timeline": "prospective",
       "comparison": "single_arm",
-      "unit": "individual"
+      "unit": "individual",
+      "goals": [
+        "effect"
+      ],
+      "trial_features": [
+        "dose"
+      ]
     }
   },
   {
@@ -8753,7 +8936,13 @@
       "randomized": false,
       "timeline": "prospective",
       "comparison": "single_arm",
-      "unit": "individual"
+      "unit": "individual",
+      "goals": [
+        "effect"
+      ],
+      "trial_features": [
+        "biomarker"
+      ]
     }
   },
   {
@@ -8913,7 +9102,14 @@
       "randomized": true,
       "timeline": "prospective",
       "comparison": "control_group",
-      "unit": "individual"
+      "unit": "individual",
+      "goals": [
+        "effect"
+      ],
+      "trial_features": [
+        "several",
+        "biomarker"
+      ]
     }
   },
   {
@@ -9072,7 +9268,13 @@
       "randomized": true,
       "timeline": "prospective",
       "comparison": "control_group",
-      "unit": "individual"
+      "unit": "individual",
+      "goals": [
+        "effect"
+      ],
+      "trial_features": [
+        "adaptive"
+      ]
     }
   },
   {
@@ -9236,7 +9438,13 @@
       "randomized": true,
       "timeline": "prospective",
       "comparison": "own_control",
-      "unit": "cluster"
+      "unit": "cluster",
+      "goals": [
+        "effect"
+      ],
+      "trial_features": [
+        "standard"
+      ]
     }
   },
   {
@@ -9414,7 +9622,13 @@
       "randomized": false,
       "timeline": "prospective",
       "comparison": "control_group",
-      "unit": "individual"
+      "unit": "individual",
+      "goals": [
+        "effect"
+      ],
+      "trial_features": [
+        "standard"
+      ]
     }
   },
   {
@@ -9577,7 +9791,14 @@
       "randomized": true,
       "timeline": "prospective",
       "comparison": "control_group",
-      "unit": "individual"
+      "unit": "individual",
+      "goals": [
+        "effect"
+      ],
+      "trial_features": [
+        "several",
+        "adaptive"
+      ]
     }
   },
   {
@@ -9740,7 +9961,13 @@
       "randomized": true,
       "timeline": "prospective",
       "comparison": "control_group",
-      "unit": "individual"
+      "unit": "individual",
+      "goals": [
+        "effect"
+      ],
+      "trial_features": [
+        "biomarker"
+      ]
     }
   },
   {
@@ -9910,7 +10137,13 @@
       "randomized": true,
       "timeline": "prospective",
       "comparison": "own_control",
-      "unit": "individual"
+      "unit": "individual",
+      "goals": [
+        "effect"
+      ],
+      "trial_features": [
+        "personalised"
+      ]
     }
   },
   {
@@ -10073,7 +10306,13 @@
       "randomized": true,
       "timeline": "prospective",
       "comparison": "control_group",
-      "unit": "individual"
+      "unit": "individual",
+      "goals": [
+        "effect"
+      ],
+      "trial_features": [
+        "practice"
+      ]
     }
   },
   {
@@ -10236,7 +10475,14 @@
       "randomized": true,
       "timeline": "prospective",
       "comparison": "control_group",
-      "unit": "individual"
+      "unit": "individual",
+      "goals": [
+        "effect"
+      ],
+      "trial_features": [
+        "several",
+        "biomarker"
+      ]
     }
   },
   {
@@ -10395,7 +10641,13 @@
       "randomized": true,
       "timeline": "prospective",
       "comparison": "control_group",
-      "unit": "individual"
+      "unit": "individual",
+      "goals": [
+        "effect"
+      ],
+      "trial_features": [
+        "adaptive"
+      ]
     }
   },
   {
@@ -10567,7 +10819,11 @@
       ]
     },
     "id": "diagnostic-test-accuracy-meta-analysis",
-    "attributes": {}
+    "attributes": {
+      "goals": [
+        "synthesis"
+      ]
+    }
   },
   {
     "name": "Individual Participant Data (IPD) Meta-Analysis",
@@ -10736,7 +10992,11 @@
       ]
     },
     "id": "individual-participant-data-meta-analysis",
-    "attributes": {}
+    "attributes": {
+      "goals": [
+        "synthesis"
+      ]
+    }
   },
   {
     "name": "Rapid Review",
@@ -10876,7 +11136,11 @@
       ]
     },
     "id": "rapid-review",
-    "attributes": {}
+    "attributes": {
+      "goals": [
+        "synthesis"
+      ]
+    }
   },
   {
     "name": "Umbrella Review (Overview of Reviews)",
@@ -11030,7 +11294,11 @@
       ]
     },
     "id": "umbrella-review",
-    "attributes": {}
+    "attributes": {
+      "goals": [
+        "synthesis"
+      ]
+    }
   },
   {
     "name": "Living Systematic Review",
@@ -11177,7 +11445,11 @@
       ]
     },
     "id": "living-systematic-review",
-    "attributes": {}
+    "attributes": {
+      "goals": [
+        "synthesis"
+      ]
+    }
   },
   {
     "name": "Realist Review",
@@ -11320,7 +11592,11 @@
       ]
     },
     "id": "realist-review",
-    "attributes": {}
+    "attributes": {
+      "goals": [
+        "synthesis"
+      ]
+    }
   },
   {
     "name": "Qualitative Study",
@@ -11479,7 +11755,11 @@
       ]
     },
     "id": "qualitative-study",
-    "attributes": {}
+    "attributes": {
+      "goals": [
+        "qualitative"
+      ]
+    }
   },
   {
     "name": "Mixed-Methods Study",
@@ -11625,7 +11905,12 @@
       ]
     },
     "id": "mixed-methods-study",
-    "attributes": {}
+    "attributes": {
+      "goals": [
+        "qualitative",
+        "effect"
+      ]
+    }
   },
   {
     "name": "Delphi / Consensus Study",
@@ -11790,7 +12075,11 @@
       ]
     },
     "id": "delphi-consensus-study",
-    "attributes": {}
+    "attributes": {
+      "goals": [
+        "qualitative"
+      ]
+    }
   },
   {
     "name": "Simulation Study",
@@ -11954,7 +12243,11 @@
       ]
     },
     "id": "simulation-study",
-    "attributes": {}
+    "attributes": {
+      "goals": [
+        "modelling"
+      ]
+    }
   },
   {
     "name": "Bench / Animal / In Vitro Study",
@@ -12129,6 +12422,10 @@
       ]
     },
     "id": "preclinical-laboratory-study",
-    "attributes": {}
+    "attributes": {
+      "goals": [
+        "lab"
+      ]
+    }
   }
 ]

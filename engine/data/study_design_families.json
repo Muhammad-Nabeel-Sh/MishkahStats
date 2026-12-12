@@ -1,0 +1,211 @@
+[
+  {
+    "key": "trials",
+    "tier": "Clinical and epidemiological research",
+    "name": "Clinical trials",
+    "lead": "You assign an intervention and compare outcomes.",
+    "groups": [
+      {
+        "name": "Randomised parallel and cluster",
+        "ids": [
+          "randomized-controlled-trial-rct",
+          "non-inferiority-equivalence-trial",
+          "factorial-design",
+          "cluster-randomized-trial-crt",
+          "stepped-wedge-design",
+          "cluster-crossover-trial",
+          "pragmatic-hybrid-implementation-trial"
+        ]
+      },
+      {
+        "name": "Within-person comparisons",
+        "ids": [
+          "crossover-trial",
+          "n-of-1-trial",
+          "micro-randomized-trial"
+        ]
+      },
+      {
+        "name": "Early-phase and single-arm",
+        "ids": [
+          "dose-escalation-trial",
+          "single-arm-trial",
+          "external-control-trial",
+          "pilot-feasibility-study"
+        ]
+      },
+      {
+        "name": "Adaptive designs and master protocols",
+        "ids": [
+          "adaptive-platform-trial",
+          "seamless-phase-2-3-trial",
+          "multi-arm-multi-stage-trial",
+          "response-adaptive-randomization-trial",
+          "smart-sequential-multiple-assignment-trial",
+          "enrichment-design",
+          "master-protocol",
+          "basket-trial",
+          "umbrella-trial"
+        ]
+      }
+    ]
+  },
+  {
+    "key": "obs",
+    "tier": "Clinical and epidemiological research",
+    "name": "Observational epidemiology",
+    "lead": "You observe exposures and outcomes as they happen.",
+    "groups": [
+      {
+        "name": "Cohort designs",
+        "ids": [
+          "prospective-cohort-study",
+          "retrospective-cohort-study",
+          "matched-cohort-study",
+          "case-cohort-study"
+        ]
+      },
+      {
+        "name": "Case-control designs",
+        "ids": [
+          "case-control-study",
+          "nested-case-control-study",
+          "case-only-study",
+          "case-case-study"
+        ]
+      },
+      {
+        "name": "Self-controlled designs",
+        "ids": [
+          "case-crossover-study",
+          "case-time-control-study",
+          "self-controlled-case-series-sccs"
+        ]
+      },
+      {
+        "name": "Descriptive and population-level",
+        "ids": [
+          "cross-sectional-study",
+          "ecological-study",
+          "case-series-case-report"
+        ]
+      },
+      {
+        "name": "Vaccines and genetics",
+        "ids": [
+          "test-negative-design",
+          "vaccine-effectiveness-study",
+          "twin-family-study",
+          "mendelian-randomization-study"
+        ]
+      }
+    ]
+  },
+  {
+    "key": "quasi",
+    "tier": "Clinical and epidemiological research",
+    "name": "Policy and natural experiments",
+    "lead": "Something changed for some people and not others; you estimate its effect.",
+    "groups": [
+      {
+        "name": "Comparison-group designs",
+        "ids": [
+          "difference-in-differences-natural-experiment",
+          "event-study-difference-in-differences",
+          "synthetic-control-study"
+        ]
+      },
+      {
+        "name": "Threshold and instrument designs",
+        "ids": [
+          "regression-discontinuity-design",
+          "instrumental-variable-study"
+        ]
+      },
+      {
+        "name": "Single-group designs",
+        "ids": [
+          "interrupted-time-series",
+          "before-after-study"
+        ]
+      }
+    ]
+  },
+  {
+    "key": "dx",
+    "tier": "Clinical and epidemiological research",
+    "name": "Diagnosis, screening and prediction",
+    "lead": "You measure how well a test or model identifies who has, or will get, a condition.",
+    "groups": [
+      {
+        "name": "Tests and models",
+        "ids": [
+          "diagnostic-accuracy-study",
+          "screening-program-study",
+          "prediction-model-study"
+        ]
+      }
+    ]
+  },
+  {
+    "key": "synth",
+    "tier": "Other study types",
+    "name": "Evidence synthesis and reviews",
+    "lead": "You combine or summarise studies that others have done.",
+    "groups": [
+      {
+        "name": "Pooling results",
+        "ids": [
+          "systematic-review",
+          "meta-analysis",
+          "network-meta-analysis",
+          "diagnostic-test-accuracy-meta-analysis",
+          "individual-participant-data-meta-analysis"
+        ]
+      },
+      {
+        "name": "Other review types",
+        "ids": [
+          "scoping-review",
+          "rapid-review",
+          "umbrella-review",
+          "living-systematic-review",
+          "realist-review",
+          "narrative-review",
+          "critical-review",
+          "state-of-the-art-review"
+        ]
+      }
+    ]
+  },
+  {
+    "key": "other",
+    "tier": "Other study types",
+    "name": "Qualitative, modelling and laboratory",
+    "lead": "Interviews, expert consensus, decision models, simulation and bench work.",
+    "groups": [
+      {
+        "name": "Qualitative and consensus",
+        "ids": [
+          "qualitative-study",
+          "mixed-methods-study",
+          "delphi-consensus-study"
+        ]
+      },
+      {
+        "name": "Modelling and methods",
+        "ids": [
+          "economic-evaluation-health-economics",
+          "decision-analytic-markov-modeling",
+          "simulation-study"
+        ]
+      },
+      {
+        "name": "Laboratory",
+        "ids": [
+          "preclinical-laboratory-study"
+        ]
+      }
+    ]
+  }
+]

@@ -9,6 +9,13 @@
   import { engineBase, engineFetch } from "../api";
   import { currentPage, pendingTestId, type Page } from "../stores";
   import type { FigureBlock as FigureBlockType } from "../types";
+  import {
+    designBlurb,
+    designMatches,
+    familyOf,
+    familySize,
+    type DesignFamily,
+  } from "../studyDesignFamilies";
 
   // ── Shared display constants (served by /api/study-designs/meta) ────
   let meta = $state<any>({
@@ -19,6 +26,9 @@
     bias_suggestions: {},
     level_labels: {},
     ev_colors: {},
+    families: [] as DesignFamily[],
+    wizard_goals: {} as Record<string, string>,
+    wizard_trial_features: {} as Record<string, string>,
   });
 
   // ── Matrix presentation palette (opaque, tuned for the dark theme) ──
@@ -38,13 +48,31 @@
   };
 
   // ── State ──────────────────────────────────────────────────────────
-  let section = $state<"wizard" | "matrix" | "checklist" | "epi" | "detail">("wizard");
+  type Section = "families" | "family" | "wizard" | "matrix" | "checklist" | "epi" | "detail";
+  let section = $state<Section>("families");
   let designs = $state<any[]>([]);
   let selectedDesign = $state<any | null>(null);
   let error = $state("");
   let loading = $state(true);
 
+  // Reference portal: the family being browsed and the search box.
+  let familyKey = $state<string | null>(null);
+  let searchQuery = $state("");
+  const families = $derived<DesignFamily[]>(meta.families ?? []);
+  const byId = $derived<Record<string, any>>(
+    Object.fromEntries(designs.map((d) => [d.id, d])),
+  );
+  const currentFamily = $derived(families.find((f) => f.key === familyKey) ?? null);
+  const tiers = $derived([...new Set(families.map((f) => f.tier))]);
+  const searchHits = $derived(
+    searchQuery.trim().length >= 2
+      ? designs.filter((d) => designMatches(d, searchQuery))
+      : [],
+  );
+
   // Wizard
+  let wizardGoal = $state("");
+  let trialFeature = $state("");
   let hasIntervention = $state("");
   let randomization = $state("");
   let timeline = $state("");
@@ -52,6 +80,8 @@
   let outcomeRarity = $state("");
   let clusterLevel = $state("");
   let wizardResults = $state<any[] | null>(null);
+  let wizardMore = $state<any[]>([]);
+  let showWizardMore = $state(false);
 
   // Bias matrix
   let matrixRows = $state<any[]>([]);
@@ -211,6 +241,8 @@
   async function scoreWizard() {
     try {
       const data = await apiPost<any>("/api/study-designs/wizard", {
+        goal: wizardGoal,
+        trial_feature: hasIntervention.startsWith("Yes") ? trialFeature : "",
         has_intervention: hasIntervention,
         randomization,
         timeline,
@@ -218,14 +250,17 @@
         outcome_rarity: outcomeRarity,
         cluster: clusterLevel,
       });
-      wizardResults = (data.recommendations ?? []).map((r: any) => ({
+      const toRec = (r: any) => ({
         id: r.id,
         name: r.name,
         icon: r.icon,
         evidence_pyramid: r.evidence_pyramid,
         aliases: r.aliases ?? [],
         matchScore: r.match_pct ?? 0,
-      }));
+      });
+      wizardResults = (data.recommendations ?? []).map(toRec);
+      wizardMore = (data.also_matching ?? []).map(toRec);
+      showWizardMore = false;
     } catch (e) {
       error = String(e);
     }
@@ -249,6 +284,7 @@
     } catch {
       selectedDesign = d;
     }
+    familyKey = familyOf(families, d.id)?.family.key ?? familyKey;
     section = "detail";
     outcomeResult = null;
     outcomeParams = {};
@@ -447,9 +483,20 @@
     }
   }
 
-  function setSection(s: "wizard" | "matrix" | "checklist" | "epi" | "detail") {
+  function setSection(s: Section) {
     section = s;
     if (s !== "detail") selectedDesign = null;
+  }
+
+  function openFamily(key: string) {
+    familyKey = key;
+    searchQuery = "";
+    setSection("family");
+  }
+
+  function openFamilies() {
+    familyKey = null;
+    setSection("families");
   }
 </script>
 
@@ -485,31 +532,43 @@
     </div>
 
     <hr class="sidebar-divider" />
-    <h4>Design Reference</h4>
 
     {#if loading}
       <p class="hint">Loading designs...</p>
-    {:else}
-      {#each [1, 2, 3, 4, 5] as level}
-        {@const levelDesigns = designs.filter(
-          (d) => d.evidence_pyramid === level,
-        )}
-        {#if levelDesigns.length > 0}
-          <div class="level-group">
-            <span class="level-label">Level {meta.level_labels[level]}</span>
-            {#each levelDesigns as d (d.name)}
-              <button
-                class="design-btn {selectedDesign?.name === d.name
-                  ? ''
-                  : 'secondary'}"
-                onclick={() => openDesign(d)}
-              >
-                {d.icon}
-                {d.name}
-              </button>
-            {/each}
-          </div>
+    {:else if currentFamily && (section === "family" || section === "detail")}
+      <button class="ghost side-back" onclick={openFamilies}>
+        &lsaquo; All design families
+      </button>
+      <h4>{currentFamily.name}</h4>
+      {#each currentFamily.groups as g (g.name)}
+        {#if currentFamily.groups.length > 1}
+          <span class="side-group">{g.name}</span>
         {/if}
+        {#each g.ids.filter((id) => byId[id]) as id (id)}
+          <button
+            class="design-btn {selectedDesign?.id === id ? '' : 'secondary'}"
+            onclick={() => openDesign(byId[id])}
+            title={byId[id].name}
+          >
+            {byId[id].icon}
+            {byId[id].name}
+          </button>
+        {/each}
+      {/each}
+    {:else}
+      <h4>Design families</h4>
+      <button
+        class="family-link {section === 'families' ? '' : 'secondary'}"
+        onclick={openFamilies}
+      >
+        <span>All families</span>
+        <span class="count">{designs.length}</span>
+      </button>
+      {#each families as f (f.key)}
+        <button class="family-link secondary" onclick={() => openFamily(f.key)}>
+          <span>{f.name}</span>
+          <span class="count">{familySize(f)}</span>
+        </button>
       {/each}
     {/if}
   </div>
@@ -521,6 +580,111 @@
 
     {#if loading}
       <div class="sec sec-blue">Loading study designs...</div>
+    {:else if section === "families"}
+      <!-- ── DESIGN FAMILIES (portal) ──────────────────────────── -->
+      <h2>Design reference</h2>
+      <p class="portal-sub">
+        Start with the kind of study you are planning or reading. Each family
+        opens the designs that belong to it.
+      </p>
+      <div class="portal-search">
+        <input
+          type="search"
+          bind:value={searchQuery}
+          placeholder="Search all {designs.length} designs by name, alias or description"
+          aria-label="Search study designs"
+        />
+        <button class="secondary" onclick={() => setSection("wizard")}>
+          Not sure? Answer a few questions in the Design Wizard
+        </button>
+      </div>
+
+      {#if searchQuery.trim().length >= 2}
+        {#if searchHits.length}
+          <p class="hint">
+            {searchHits.length} design{searchHits.length === 1 ? "" : "s"} match
+            &ldquo;{searchQuery.trim()}&rdquo;
+          </p>
+          <div class="design-cards">
+            {#each searchHits as d (d.id)}
+              {@const where = familyOf(families, d.id)}
+              <button class="design-card" onclick={() => openDesign(d)}>
+                <span class="card-head">
+                  <span class="card-name">{d.icon} {d.name}</span>
+                  <span class="level-badge" data-l={d.evidence_pyramid}
+                    >Level {d.evidence_pyramid}</span
+                  >
+                </span>
+                {#if where}
+                  <span class="card-family">{where.family.name}: {where.group}</span>
+                {/if}
+                <span class="card-blurb">{designBlurb(d.sections?.definition)}</span>
+              </button>
+            {/each}
+          </div>
+        {:else}
+          <div class="sec sec-amber">
+            No design matches &ldquo;{searchQuery.trim()}&rdquo;. Try another
+            name, or answer a few questions in the Design Wizard.
+          </div>
+        {/if}
+      {:else}
+        {#each tiers as tier (tier)}
+          <h3 class="portal-tier">{tier}</h3>
+          <div class="portal-grid">
+            {#each families.filter((f) => f.tier === tier) as f (f.key)}
+              <button class="portal-card" onclick={() => openFamily(f.key)}>
+                <span class="card-head">
+                  <span class="portal-name">{f.name}</span>
+                  <span class="portal-count">{familySize(f)} designs</span>
+                </span>
+                <span class="portal-lead">{f.lead}</span>
+                {#if f.groups.length > 1}
+                  <span class="portal-chips">
+                    {#each f.groups as g (g.name)}<span class="chip">{g.name}</span>{/each}
+                  </span>
+                {/if}
+                <span class="portal-eg">
+                  For example {f.groups
+                    .flatMap((g) => g.ids)
+                    .slice(0, 3)
+                    .map((id) => byId[id]?.name)
+                    .filter(Boolean)
+                    .join(", ")}
+                </span>
+              </button>
+            {/each}
+          </div>
+        {/each}
+      {/if}
+    {:else if section === "family" && currentFamily}
+      <!-- ── ONE FAMILY ──────────────────────────────────────────── -->
+      <nav class="crumbs" aria-label="Breadcrumb">
+        <button class="link-btn" onclick={openFamilies}>All design families</button>
+        <span aria-hidden="true">&rsaquo;</span>
+        <span>{currentFamily.name}</span>
+      </nav>
+      <h2>{currentFamily.name}</h2>
+      <p class="portal-sub">{currentFamily.lead}</p>
+      {#each currentFamily.groups as g (g.name)}
+        {#if currentFamily.groups.length > 1}
+          <h3 class="group-title">{g.name}</h3>
+        {/if}
+        <div class="design-cards">
+          {#each g.ids.filter((id) => byId[id]) as id (id)}
+            {@const d = byId[id]}
+            <button class="design-card" onclick={() => openDesign(d)}>
+              <span class="card-head">
+                <span class="card-name">{d.icon} {d.name}</span>
+                <span class="level-badge" data-l={d.evidence_pyramid}
+                  >Level {d.evidence_pyramid}</span
+                >
+              </span>
+              <span class="card-blurb">{designBlurb(d.sections?.definition)}</span>
+            </button>
+          {/each}
+        </div>
+      {/each}
     {:else if section === "wizard"}
       <!-- ── WIZARD ─────────────────────────────────────────────── -->
       <h2>Interactive Study Design Wizard</h2>
@@ -532,9 +696,19 @@
 
       <h3>Your Research Parameters</h3>
       <div class="wizard-grid">
+        <div class="wizard-wide">
+          <label for="wiz-goal">What is the study for?</label>
+          <select id="wiz-goal" bind:value={wizardGoal}>
+            <option value="">-- Select --</option>
+            {#each Object.entries(meta.wizard_goals ?? {}) as [key, label] (key)}
+              <option value={key}>{label}</option>
+            {/each}
+            <option value="">Not sure</option>
+          </select>
+        </div>
         <div>
-          <label>Do you assign an intervention?</label>
-          <select bind:value={hasIntervention}>
+          <label for="wiz-int">Do you assign an intervention?</label>
+          <select id="wiz-int" bind:value={hasIntervention}>
             <option value="">-- Select --</option>
             <option value="Yes - I control the exposure"
               >Yes — I control the exposure</option
@@ -545,8 +719,8 @@
           </select>
         </div>
         <div>
-          <label>Can you randomize?</label>
-          <select bind:value={randomization}>
+          <label for="wiz-rand">Can you randomize?</label>
+          <select id="wiz-rand" bind:value={randomization}>
             <option value="">-- Select --</option>
             <option value="Yes">Yes</option>
             <option value="No">No</option>
@@ -556,8 +730,8 @@
           </select>
         </div>
         <div>
-          <label>When is the outcome measured?</label>
-          <select bind:value={timeline}>
+          <label for="wiz-time">When is the outcome measured?</label>
+          <select id="wiz-time" bind:value={timeline}>
             <option value="">-- Select --</option>
             <option value="After the intervention (prospective)"
               >After the intervention (prospective)</option
@@ -571,8 +745,8 @@
           </select>
         </div>
         <div>
-          <label>Do you have a comparison group?</label>
-          <select bind:value={comparison}>
+          <label for="wiz-comp">Do you have a comparison group?</label>
+          <select id="wiz-comp" bind:value={comparison}>
             <option value="">-- Select --</option>
             <option value="Yes - a separate control/comparison group"
               >Yes — a separate control/comparison group</option
@@ -586,8 +760,8 @@
           </select>
         </div>
         <div>
-          <label>Is the outcome rare?</label>
-          <select bind:value={outcomeRarity}>
+          <label for="wiz-rare">Is the outcome rare?</label>
+          <select id="wiz-rare" bind:value={outcomeRarity}>
             <option value="">-- Select --</option>
             <option value="No - common outcome (>10%)"
               >No — common outcome (&gt;10%)</option
@@ -599,8 +773,8 @@
           </select>
         </div>
         <div>
-          <label>Is the intervention delivered at the group level?</label>
-          <select bind:value={clusterLevel}>
+          <label for="wiz-cluster">Is the intervention delivered at the group level?</label>
+          <select id="wiz-cluster" bind:value={clusterLevel}>
             <option value="">-- Select --</option>
             <option value="No - individual level">No — individual level</option>
             <option value="Yes - group/school/clinic level"
@@ -608,11 +782,23 @@
             >
           </select>
         </div>
+        {#if hasIntervention.startsWith("Yes")}
+          <div class="wizard-wide">
+            <label for="wiz-feature">Is there anything special about the trial?</label>
+            <select id="wiz-feature" bind:value={trialFeature}>
+              <option value="">-- Select --</option>
+              {#each Object.entries(meta.wizard_trial_features ?? {}) as [key, label] (key)}
+                <option value={key}>{label}</option>
+              {/each}
+            </select>
+          </div>
+        {/if}
       </div>
 
       <button
         onclick={scoreWizard}
-        disabled={!hasIntervention &&
+        disabled={!wizardGoal &&
+          !hasIntervention &&
           !randomization &&
           !timeline &&
           !comparison &&
@@ -627,15 +813,10 @@
         <h3>Recommended Designs</h3>
         {#if wizardResults.length === 0}
           <div class="sec sec-amber">
-            No designs closely match your parameters. Consider consulting a
-            research methodologist.
+            No designs closely match your answers. Change an answer, browse the
+            design families, or consult a research methodologist.
           </div>
-          <h4>All Available Designs</h4>
-          {#each designs as d (d.name)}
-            <div class="ref-item">
-              {d.icon} <strong>{d.name}</strong> (Evidence Level {d.evidence_pyramid})
-            </div>
-          {/each}
+          <button class="secondary" onclick={openFamilies}>Browse design families</button>
         {:else}
           <p class="hint">
             Based on your answers, the following designs may be most
@@ -665,6 +846,32 @@
               </div>
             {/each}
           </div>
+          {#if wizardMore.length}
+            <p class="hint wizard-more">
+              {wizardMore.length} more design{wizardMore.length === 1 ? "" : "s"}
+              match{wizardMore.length === 1 ? "es" : ""} as well as the last one shown.
+              <button class="link-btn" onclick={() => (showWizardMore = !showWizardMore)}>
+                {showWizardMore ? "Hide them" : "Show them"}
+              </button>
+            </p>
+            {#if showWizardMore}
+              <div class="design-cards">
+                {#each wizardMore as rec (rec.id)}
+                  <button class="design-card" onclick={() => openDesign(rec)}>
+                    <span class="card-head">
+                      <span class="card-name">{rec.icon} {rec.name}</span>
+                      <span class="level-badge" data-l={rec.evidence_pyramid}
+                        >Level {rec.evidence_pyramid}</span
+                      >
+                    </span>
+                    <span class="card-blurb"
+                      >{designBlurb(byId[rec.id]?.sections?.definition)}</span
+                    >
+                  </button>
+                {/each}
+              </div>
+            {/if}
+          {/if}
         {/if}
 
         <hr class="section-divider" />
@@ -1110,9 +1317,18 @@
       {/if}
     {:else if section === "detail" && selectedDesign}
       <!-- ── DESIGN DETAIL ───────────────────────────────────────── -->
-      <button class="back-btn" onclick={() => setSection("wizard")}>
-        &larr; Back
-      </button>
+      {@const where = familyOf(families, selectedDesign.id)}
+      <nav class="crumbs" aria-label="Breadcrumb">
+        <button class="link-btn" onclick={openFamilies}>All design families</button>
+        {#if where}
+          <span aria-hidden="true">&rsaquo;</span>
+          <button class="link-btn" onclick={() => openFamily(where.family.key)}
+            >{where.family.name}</button
+          >
+          <span aria-hidden="true">&rsaquo;</span>
+          <span>{where.group}</span>
+        {/if}
+      </nav>
 
       {@const s = selectedDesign.sections || {}}
       {@const om = selectedDesign.outcome_measures}
@@ -1506,16 +1722,38 @@
     margin: 14px 0;
   }
 
-  .level-group {
-    margin-bottom: 12px;
+  .family-link {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    text-align: left;
+    font-size: 14px;
+    font-weight: 500;
+    padding: 5px 10px;
+    margin-bottom: 3px;
   }
 
-  .level-label {
+  .family-link .count {
+    color: var(--muted);
+    font-size: 13px;
+  }
+
+  .family-link:not(.secondary) .count {
+    color: #dbe9ff;
+  }
+
+  .side-back {
+    font-size: 13px;
+    padding: 4px 10px;
+    margin-bottom: 4px;
+  }
+
+  .side-group {
     display: block;
     font-size: 12px;
-    color: var(--amber);
-    font-weight: 600;
-    margin: 8px 0 4px;
+    color: var(--muted);
+    margin: 10px 0 4px 2px;
   }
 
   .design-btn {
@@ -1718,9 +1956,197 @@
   }
 
   /* ── Detail ───────────────────────────────────────────────────── */
-  .back-btn {
-    margin-bottom: 12px;
+  .crumbs {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 6px;
+    font-size: 13px;
+    color: var(--muted);
+    margin-bottom: 10px;
+  }
+
+  .link-btn,
+  .link-btn:hover {
+    background: none;
+    border: none;
+    box-shadow: none;
+    filter: none;
+    padding: 0;
+    font: inherit;
+    color: var(--accent);
+  }
+
+  .link-btn:hover {
+    text-decoration: underline;
+  }
+
+  /* ── Reference portal ─────────────────────────────────────────── */
+  .portal-sub {
+    color: var(--muted);
+    margin: 0 0 16px;
+    max-width: 70ch;
+  }
+
+  .portal-search {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+    margin-bottom: 22px;
+  }
+
+  .portal-search input {
+    flex: 1 1 340px;
+  }
+
+  .portal-tier {
     font-size: 14px;
+    color: var(--muted);
+    font-weight: 600;
+    margin: 6px 0 10px;
+  }
+
+  .portal-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    gap: 14px;
+    margin-bottom: 24px;
+  }
+
+  .portal-card,
+  .design-card {
+    display: grid;
+    gap: 6px;
+    align-content: start;
+    text-align: left;
+    font-weight: 400;
+    color: var(--text);
+    background: var(--panel);
+    border: 1px solid var(--border-soft);
+    box-shadow: none;
+  }
+
+  .portal-card {
+    padding: 16px 18px;
+    border-radius: 10px;
+  }
+
+  .design-card {
+    padding: 12px 14px;
+    border-radius: var(--radius);
+  }
+
+  .portal-card:hover,
+  .design-card:hover {
+    background: var(--panel);
+    border-color: var(--accent);
+    filter: none;
+  }
+
+  .card-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 10px;
+  }
+
+  .portal-name {
+    font-size: 18px;
+    font-weight: 600;
+  }
+
+  .portal-count {
+    color: var(--muted);
+    font-size: 13px;
+    white-space: nowrap;
+  }
+
+  .portal-lead,
+  .portal-eg,
+  .card-blurb {
+    color: var(--muted);
+  }
+
+  .portal-eg {
+    font-size: 13px;
+  }
+
+  .portal-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .chip {
+    font-size: 12px;
+    color: var(--muted);
+    border: 1px solid var(--border-soft);
+    border-radius: 999px;
+    padding: 1px 9px;
+  }
+
+  .group-title {
+    font-size: 16px;
+    margin: 22px 0 10px;
+  }
+
+  .design-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: 10px;
+  }
+
+  .card-name {
+    font-weight: 600;
+  }
+
+  .card-blurb {
+    font-size: 13.5px;
+    line-height: 1.45;
+  }
+
+  .card-family {
+    font-size: 12px;
+    color: var(--accent);
+  }
+
+  .level-badge {
+    font-size: 12px;
+    white-space: nowrap;
+    border-radius: 4px;
+    padding: 0 6px;
+    border: 1px solid var(--border);
+    color: var(--muted);
+  }
+
+  .level-badge[data-l="1"] {
+    color: var(--green);
+    border-color: #1f5b33;
+  }
+
+  .level-badge[data-l="2"] {
+    color: #7fd6a0;
+    border-color: #2c5a3d;
+  }
+
+  .level-badge[data-l="3"] {
+    color: var(--amber);
+    border-color: #6a4a18;
+  }
+
+  .level-badge[data-l="4"],
+  .level-badge[data-l="5"] {
+    color: #d6a3a3;
+    border-color: #5a3434;
+  }
+
+  .wizard-wide {
+    grid-column: 1 / -1;
+  }
+
+  .wizard-more {
+    margin-top: 14px;
   }
 
   .detail-header {
@@ -1869,11 +2295,6 @@
     border: none;
     border-top: 1px solid var(--border-soft);
     margin: 20px 0;
-  }
-
-  .ref-item {
-    font-size: 14px;
-    margin-bottom: 4px;
   }
 
   .app-links {

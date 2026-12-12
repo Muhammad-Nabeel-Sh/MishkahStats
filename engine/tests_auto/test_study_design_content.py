@@ -65,3 +65,26 @@ def test_store_has_no_unfinished_text():
     raw = (Path(__file__).resolve().parents[1] / "data" / "study_designs.json").read_text(encoding="utf-8")
     for marker in ("TODO", "TBD", "lorem", "XXX", "[citation"):
         assert marker not in raw, marker
+
+
+def test_families_cover_every_design_exactly_once():
+    from study_designs import get_design_families, get_designs
+    fams = get_design_families()
+    ids = [i for f in fams for g in f["groups"] for i in g["ids"]]
+    assert len(ids) == len(set(ids))
+    assert set(ids) == {d["id"] for d in get_designs()}
+    for f in fams:
+        assert f["key"] and f["name"] and f["lead"] and f["tier"] and f["groups"]
+
+
+def test_every_design_states_its_wizard_goal_and_trials_their_features():
+    from study_designs import get_design_families, get_designs
+    trials = {i for f in get_design_families() if f["key"] == "trials"
+              for g in f["groups"] for i in g["ids"]}
+    for d in get_designs():
+        a = d["attributes"]
+        assert a.get("goals"), d["id"]
+        if d["id"] in trials and d["id"] != "pilot-feasibility-study":
+            assert a.get("trial_features"), d["id"]
+        if d["id"] not in trials:
+            assert not a.get("trial_features"), d["id"]
