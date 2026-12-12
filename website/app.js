@@ -112,7 +112,7 @@
       ["output", "Output", "#22c55e", "Results log with derivations, saved between sessions"],
     ]],
     ["Calculators", [
-      ["power", "Power & Sample Size", "#f59e0b", "36 tests plus precision and pilot planners"],
+      ["power", "Power & Sample Size", "#f59e0b", "43 tests plus precision and pilot planners"],
       ["dist", "Distributions", "#0ea5e9", "26 distributions, CLT simulator, fitting"],
       ["meta", "Meta-Analysis", "#a855f7", "Forest and funnel plots, NMA, GRADE, RevMan import"],
     ]],

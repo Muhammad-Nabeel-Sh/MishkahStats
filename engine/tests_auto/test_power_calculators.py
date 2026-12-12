@@ -92,8 +92,8 @@ def warnings_text(res) -> str:
 # ── spec / mode support ───────────────────────────────────────────────────
 
 def test_spec_has_all_calculators_and_modes():
-    assert len(_TYPES) == 38
-    assert len(SPEC["types"]) == 38
+    assert len(_TYPES) == 45
+    assert len(SPEC["types"]) == 45
     for tid, tdef in SPEC["types"].items():
         assert tdef["modes"]
         assert "A Priori" in tdef["modes"]
@@ -104,7 +104,8 @@ def test_spec_has_all_calculators_and_modes():
 def test_compromise_is_available_except_for_non_power_tools():
     assert "Compromise" in _DEFAULT_MODES
     for tid, tdef in SPEC["types"].items():
-        if tid in ("precision", "pilot", "simulation"):
+        # Assurance averages power over a prior: there is no single β to trade against α.
+        if tid in ("precision", "pilot", "simulation", "assurance"):
             assert "Compromise" not in tdef["modes"], tid
         else:
             assert "Compromise" in tdef["modes"], tid
@@ -268,7 +269,7 @@ def test_power_curves_are_not_flat_zero():
 
 def test_apriori_to_posthoc_roundtrip_for_all_power_calculators():
     for tid in _TYPES:
-        if tid in ("precision", "pilot", "simulation"):
+        if tid in ("precision", "pilot", "simulation", "assurance"):  # assurance: test_power_extra
             continue
         ap = power_calculate(params_for(tid, "A Priori"))
         n = n_value(ap)

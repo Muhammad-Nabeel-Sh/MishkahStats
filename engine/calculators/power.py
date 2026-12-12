@@ -3723,6 +3723,7 @@ _MODE_SUPPORT: dict[str, list[str]] = {
     "simulation": ["A Priori", "Post Hoc"],
     "precision": ["A Priori", "Post Hoc", "Sensitivity"],
     "pilot": ["A Priori"],
+    "assurance": ["A Priori", "Post Hoc", "Criterion"],
 }
 
 # Calculations that use a documented approximation rather than an exact
@@ -3745,6 +3746,12 @@ _CAUTION_NOTES: dict[str, str] = {
     "cluster_rct": "Cluster RCT power approximates the cluster-level degrees of "
                    "freedom. Use the Trial Design module's WebPower path for a "
                    "confirmatory design.",
+    "pauc": "Partial-AUC power uses the binormal model and an asymptotic variance "
+            "(checked by simulation to within about 2%); the estimate is slightly biased "
+            "in small samples. Prefer at least 50 subjects per group.",
+    "nma": "Network meta-analysis power assumes equal-sized two-arm trials, consistency "
+           "and a known heterogeneity \u03c4; with \u03c4 estimated from few trials, power "
+           "will be lower. Treat the result as a planning guide.",
 }
 
 
@@ -3770,7 +3777,7 @@ def _build_spec():
     return {
         "meta": {
             "label": "Power & Sample Size Calculator",
-            "description": "A priori, post-hoc, sensitivity, criterion, and compromise power analysis for 36 statistical tests, plus precision and pilot-study planners.",
+            "description": "A priori, post-hoc, sensitivity, criterion, and compromise power analysis for 43 statistical tests, plus precision and pilot-study planners.",
         },
         "types": types,
         "modes": {
@@ -3801,6 +3808,12 @@ def _build_spec():
                    ],
     }
 
+
+from calculators import power_extra as _extra  # noqa: E402  (ADDITIONS_BACKLOG calculators)
+
+_extra.register(_t)
+_SENSITIVITY_SOLVED.update({tid: g["effect"][0] for tid, g in _extra.GENERIC.items()})
+_FORMULAS.update({tid: {m: f for m in _DEFAULT_MODES} for tid, f in _extra.FORMULAS.items()})
 
 SPEC = _build_spec()
 
@@ -4014,6 +4027,8 @@ def _compute_power_for_n(type_id, params, n, alpha):
 
     try:
         alternative = params.get("alternative", "two-sided")
+        if type_id in _extra.GENERIC:
+            return _extra.power_at(type_id, params, n, alpha)
         if type_id in ("one_mean", "paired"):
             return core.t_power(params["effect_size"], n, alpha, alternative)
         elif type_id == "two_means":
@@ -4872,6 +4887,8 @@ def _sensitivity_table(type_id, params, alpha, power, alternative):
 def _solve_sensitivity_n(type_id, params, alpha, power, alternative):
     """Solve for N in A Priori mode with the given (possibly scaled) params."""
     try:
+        if type_id in _extra.GENERIC:
+            return _extra.n_for(type_id, params, alpha, power)
         if type_id in ("one_mean", "paired"):
             raw = core.t_n_for_power(params["effect_size"], alpha, power, alternative)
             return int(np.ceil(raw)) if raw is not None else None
@@ -5284,6 +5301,9 @@ def _inject_formula(res, type_id, mode):
 def _round_adjusted_n(type_id, params, n_adj):
     """Round an attrition-inflated N to a feasible group/cluster multiple."""
     try:
+        if type_id in _extra.GENERIC:
+            step = _extra.round_step(type_id, params)
+            return int(np.ceil(n_adj / step) * step)
         if type_id in ("anova", "kruskal"):
             step = int(params.get("k_groups", 2))
         elif type_id == "twoway_anova":
@@ -5654,7 +5674,8 @@ def _allocation_pie(type_id, params, n_total):
 
     ratio = params.get("ratio", 1.0)
     two_group = type_id in ("two_means", "two_prop", "fisher", "mannwhitney",
-                             "cluster_rct", "equiv", "logrank", "cox", "rmst", "gee")
+                             "cluster_rct", "equiv", "logrank", "cox", "rmst", "gee") or (
+        type_id in _extra.GENERIC and _extra.GENERIC[type_id].get("two_group"))
     if not two_group or n_total <= 0:
         return None
 
@@ -5694,7 +5715,11 @@ def _mde_analysis(type_id, params, alpha, power_val, alternative, n_total):
         return core.solve_effect(p, power_val, lo, hi)
 
     try:
-        if type_id in ("one_mean", "paired"):
+        if type_id in _extra.GENERIC:
+            if type_id == "assurance":
+                return None
+            mde, label = _extra.mde(type_id, params, alpha, power_val, n_total)
+        elif type_id in ("one_mean", "paired"):
             mde, label = core.t_effect_for_power(n_total, alpha, power_val, alternative), "Cohen\u2019s d"
         elif type_id == "two_means":
             ratio = params.get("ratio", 1.0)
@@ -6065,9 +6090,11 @@ def _references_block(type_id):
         "equiv": "equivalence",
         "cluster_rct": "cluster",
         "rmst": "survival", "gee": "cluster",
+        "surv_margin": "survival",
     }
-    topic = topic_map.get(type_id, "general")
-    selected = refs.get("general", []) + refs.get(topic, [])
+    topic = topic_map.get(type_id)
+    selected = list(dict.fromkeys(
+        refs.get("general", []) + refs.get(topic, []) + _extra.REFERENCES.get(type_id, [])))
 
     lines = ["**Key References**\n"]
     for i, r in enumerate(selected, 1):

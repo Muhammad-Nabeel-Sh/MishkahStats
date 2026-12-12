@@ -105,15 +105,15 @@ These are calculator-level gaps, not full analyses:
 
 | # | Priority | Missing calculator | Why add it | Burden |
 |---|---|---|---|---|
-| P-01 | **P1** | Non-inferiority/equivalence for survival (HR margin) | Common in oncology and device trials; parametric/log-rank power exists but not margin-based. | M (5–8 d) |
+| ✅ P-01 | **P1** | Non-inferiority/equivalence for survival (HR margin; Schoenfeld events, exponential survival with uniform accrual; matches rpact exactly, gsDesign's Lachin–Foulkes variance gives about 0.6% more events; checked by simulated Cox trials) | Common in oncology and device trials; parametric/log-rank power exists but not margin-based. | M (5–8 d) |
 | ✅ P-02 | **P1** | RMST difference/ratio power (exponential survival, uniform accrual; checked by simulation) | Complements the existing RMST analysis. | S (2–4 d) |
-| P-03 | **P2** | Ordinal outcome power | The app has many ordinal analyses but no ordinal power calculator. | M (4–7 d) |
-| P-04 | **P2** | Multilevel/cluster longitudinal power | Cluster RCT and stepped-wedge exist; longitudinal mixed-model power is missing. | M (5–8 d) |
+| ✅ P-03 | **P2** | Ordinal outcome power (proportional odds, Whitehead variance; matches Hmisc `popower`; `posamsize` omits the (N/(N+1))² factor and is about 1% smaller; checked by simulated proportional-odds fits) | The app has many ordinal analyses but no ordinal power calculator. | M (4–7 d) |
+| ✅ P-04 | **P2** | Multilevel/cluster longitudinal power (difference in slopes, 2- or 3-level, balanced and complete data; exact t on randomised units; checked by simulation; dropout over visits is not modelled) | Cluster RCT and stepped-wedge exist; longitudinal mixed-model power is missing. | M (5–8 d) |
 | ✅ P-05 | **P2** | GEE power (continuous outcome, exchangeable correlation, time-averaged mean or slope) | Complements the GEE analysis. | S (2–4 d) |
 | ✅ P-06 | **P2** | Prediction-model sample size extensions (external validation for binary outcomes added via `pmvalsampsize`; time-to-event development was already covered; pmvalsampsize 0.1.0 has no continuous/survival validation) | `pmsampsize` exists; add external validation and time-to-event variants if not covered. | S (2–4 d) |
-| P-07 | **P2** | NMA power / assurance | No sample-size path for network meta-analysis. | M (4–7 d) |
-| P-08 | **P2** | Partial-AUC and ICC/agreement power | ROC/AUC power exists; partial AUC and ICC power are absent. | M (4–7 d) |
-| P-09 | **P3** | Bayesian assurance | The Bayesian analyses exist; assurance is the missing planning counterpart. | M (5–8 d) |
+| ✅ P-07 | **P2** | NMA power (A vs B through a common comparator plus optional direct trials, known τ, consistency; variance matches netmeta with `tau.preset`; general network shapes are not covered) | No sample-size path for network meta-analysis. | M (4–7 d) |
+| ✅ P-08 | **P2** | Partial-AUC and ICC power (ICC: exact F, checked by simulation. Partial AUC: binormal model, empirical pAUC as in pROC, delta-method variance within about 2% of simulation; marked Approximate) | ROC/AUC power exists; partial AUC and ICC power are absent. | M (4–7 d) |
+| ✅ P-09 | **P3** | Bayesian assurance (normal prior on d or log HR, O'Hagan closed form, checked by Monte Carlo; reports when the target exceeds the prior probability of benefit) | The Bayesian analyses exist; assurance is the missing planning counterpart. | M (5–8 d) |
 
 ---
 

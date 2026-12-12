@@ -953,7 +953,7 @@
 <h2>Power & Sample Size Calculator</h2>
 <p class="hint">
   Compute a priori, post-hoc, sensitivity, criterion, and compromise power
-  analyses for 36 statistical tests. Includes power curves, distribution
+  analyses for 43 statistical tests. Includes power curves, distribution
   plots, exact options, and sensitivity tables.
 </p>
 
