@@ -78,7 +78,7 @@ Navigation mirrors the app sidebar.
 
 ### Calculators
 
-- **Power & Sample Size** — 36 calculators (34 tests plus precision and pilot planners), with power curves and per-calculator
+- **Power & Sample Size** — 38 calculators (36 tests plus precision and pilot planners), with power curves and per-calculator
   Validated / Approximate status badges.
 - **Distributions** — 26 interactive distributions, CLT simulator, overlays,
   random/patterned data, distribution fitting.
@@ -149,7 +149,7 @@ See [docs/VALIDITY_GUARDRAILS.md](docs/VALIDITY_GUARDRAILS.md).
 | R-standardized migrations | 95 (same ids/specs/contracts, Python fallback) |
 | Catalog detail pages | 305 |
 | Teaching graphs / chart types | 76 / 87 |
-| Power calculators | 36 (34 tests + precision and pilot planners) |
+| Power calculators | 38 (36 tests + precision and pilot planners) |
 | Distributions | 26 |
 | Epidemiology functions | 28 |
 | Script examples | 166 (84 Python + 82 R) |

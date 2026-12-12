@@ -17,7 +17,7 @@ jamovi, JASP and the Julia ecosystem, and what is still missing.
 | Data tables | 8 Prism-style layouts with live configurable analyses, engine/project-backed library, replicate subcolumns, paste-in blocks; see [the data tables audit](DATA_TABLES_AUDIT.md) |
 | Output | Typed blocks, engine-authored step-by-step for every analysis, validity cautions |
 | Learning | Test Finder, Test Catalog (305 detail pages), Glossary (~200 terms), Study Designs + bias scoring |
-| Calculators | 36 power/sample-size (34 tests + precision and pilot planners), 26 distributions, 28 epidemiology functions |
+| Calculators | 38 power/sample-size (36 tests + precision and pilot planners), 26 distributions, 28 epidemiology functions |
 | Graphs | 76 teaching graphs + 56-chart builder |
 | Advanced models | Mixed/GEE/MMRM, SEM/CFA/IRT, causal inference, meta-analysis, Bayesian, survival/clinical prediction |
 | Automation | Python & R consoles, 166 examples, run history/replay/code export, recipes, batch CLI, pipelines, scheduler |

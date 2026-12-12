@@ -859,7 +859,7 @@
     } else if (selectedType === "logistic" && scale === "OR" && v > 0) {
       set("or", v);
       applied = true;
-    } else if (["logrank", "cox"].includes(selectedType) && scale === "HR" && v > 0) {
+    } else if (["logrank", "cox", "rmst"].includes(selectedType) && scale === "HR" && v > 0) {
       set("hr", v);
       applied = true;
     } else if (selectedType === "parametric_survival" && scale === "HR" && v > 0) {
@@ -953,7 +953,7 @@
 <h2>Power & Sample Size Calculator</h2>
 <p class="hint">
   Compute a priori, post-hoc, sensitivity, criterion, and compromise power
-  analyses for 34 statistical tests. Includes power curves, distribution
+  analyses for 36 statistical tests. Includes power curves, distribution
   plots, exact options, and sensitivity tables.
 </p>
 

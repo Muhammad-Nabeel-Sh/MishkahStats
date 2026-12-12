@@ -1303,3 +1303,121 @@ def require(condition: bool, message: str) -> None:
 
 def finite(value: float | None) -> bool:
     return value is not None and isfinite(float(value))
+
+
+def _two_group_total(power_at_total: Callable[[float], float], raw_total: float | None,
+                     ratio: float, target: float) -> int | None:
+    """Round a solved total N up to whole groups n1 + ceil(n1·ratio) with power >= target."""
+    if raw_total is None:
+        return None
+    n1 = max(int(ceil(raw_total / (1.0 + ratio))) - 1, 2)
+    for _ in range(10000):
+        total = n1 + int(ceil(n1 * ratio))
+        if power_at_total(total) >= target:
+            return total
+        n1 += 1
+    return None
+
+
+# ── RMST difference (ADDITIONS_BACKLOG P-02) ─────────────────────────────
+
+def _z_power(delta_over_se: float, alpha: float, alternative: str = "two-sided") -> float:
+    """Normal (Wald) power for a standardised difference."""
+    z = abs(delta_over_se)
+    if alternative == "two-sided":
+        zc = norm.ppf(1 - alpha / 2)
+        return float(norm.cdf(z - zc) + norm.cdf(-z - zc))
+    return float(norm.cdf(z - norm.ppf(1 - alpha)))
+
+
+def rmst_exponential(hazard: float, tau: float) -> float:
+    """Restricted mean survival time to tau under an exponential model."""
+    return (1.0 - exp(-hazard * tau)) / hazard
+
+
+def rmst_unit_variance(hazard: float, tau: float, accrual: float, follow_up: float) -> float:
+    """n × Var(Kaplan-Meier RMST) for exponential survival, uniform accrual over
+    [0, accrual] and administrative censoring at accrual + follow_up:
+
+        σ² = ∫₀^τ A(t)² λ / (S(t) G(t)) dt,  A(t) = ∫_t^τ S(u) du,
+
+    where G is the probability of still being under observation at t.
+    """
+    from scipy.integrate import quad
+
+    total = accrual + follow_up
+    if tau > total + 1e-12:
+        raise ValueError("The RMST horizon τ must not exceed accrual + follow-up.")
+
+    def g(t):
+        if accrual <= 0 or t <= follow_up:
+            return 1.0
+        return max((total - t) / accrual, 1e-300)
+
+    def integrand(t):
+        s = exp(-hazard * t)
+        a = (s - exp(-hazard * tau)) / hazard
+        return a * a * hazard / (s * g(t))
+
+    pts = [follow_up] if 0 < follow_up < tau else None
+    val, _ = quad(integrand, 0.0, tau, points=pts, limit=200)
+    return float(val)
+
+
+def rmst_power(median0: float, hr: float, tau: float, accrual: float, follow_up: float,
+               n_total: float, ratio: float = 1.0, alpha: float = 0.05,
+               alternative: str = "two-sided") -> float:
+    if n_total <= 2 or median0 <= 0 or hr <= 0 or tau <= 0:
+        return 0.0
+    lam0 = log(2.0) / median0
+    lam1 = lam0 * hr
+    n0 = n_total / (1.0 + ratio)
+    n1 = n_total - n0
+    diff = rmst_exponential(lam1, tau) - rmst_exponential(lam0, tau)
+    se = sqrt(rmst_unit_variance(lam0, tau, accrual, follow_up) / n0
+              + rmst_unit_variance(lam1, tau, accrual, follow_up) / n1)
+    return _z_power(diff / se, alpha, alternative) if se > 0 else 0.0
+
+
+def rmst_n_for_power(median0, hr, tau, accrual, follow_up, ratio, alpha, power,
+                     alternative="two-sided") -> int | None:
+    if hr == 1:
+        return None
+    f = lambda n: rmst_power(median0, hr, tau, accrual, follow_up, n, ratio, alpha, alternative)
+    return _two_group_total(f, solve_n(f, power, lo=4.0), ratio, power)
+
+
+# ── GEE / longitudinal two-group comparison (ADDITIONS_BACKLOG P-05) ─────
+
+def gee_unit_variance(contrast: str, m: int, rho: float) -> float:
+    """Variance (per subject, σ = 1) of the summary compared between groups with
+    an exchangeable working correlation (Diggle, Heagerty, Liang & Zeger 2002, §2.4):
+    the time-averaged mean, (1 + (m−1)ρ)/m, or the slope over equally spaced
+    times 0, 1, …, m−1, (1 − ρ)/Σ(t − t̄)².
+    """
+    m = int(m)
+    if m < 1 or not (-1.0 / max(m - 1, 1) < rho < 1.0):
+        raise ValueError("Need m ≥ 1 and −1/(m−1) < ρ < 1.")
+    if contrast == "slope":
+        if m < 2:
+            raise ValueError("A slope needs at least 2 time points.")
+        t = np.arange(m, dtype=float)
+        return (1.0 - rho) / float(np.sum((t - t.mean()) ** 2))
+    return (1.0 + (m - 1) * rho) / m
+
+
+def gee_power(d: float, m: int, rho: float, contrast: str, n_total: float,
+              ratio: float = 1.0, alpha: float = 0.05, alternative: str = "two-sided") -> float:
+    if n_total <= 2 or d == 0:
+        return 0.0
+    n1 = n_total / (1.0 + ratio)
+    n2 = n_total - n1
+    v = gee_unit_variance(contrast, m, rho)
+    return _z_power(d / sqrt(v * (1.0 / n1 + 1.0 / n2)), alpha, alternative)
+
+
+def gee_n_for_power(d, m, rho, contrast, ratio, alpha, power, alternative="two-sided") -> int | None:
+    if d == 0:
+        return None
+    f = lambda n: gee_power(d, m, rho, contrast, n, ratio, alpha, alternative)
+    return _two_group_total(f, solve_n(f, power, lo=4.0), ratio, power)
