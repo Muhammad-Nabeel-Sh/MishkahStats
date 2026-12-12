@@ -200,59 +200,59 @@ it.
 
 | # | Priority | Missing design | Why add it | Analysis to link | Burden |
 |---|---|---|---|---|---|
-| D-01 | **P1** | Case-cohort study | Common in large cohorts with expensive exposure measurement; distinct from nested case-control. | Case-cohort Cox (T-02). | M (5–8 d) |
-| D-02 | **P1** | Self-controlled case series (SCCS) | Standard vaccine/drug-safety design; within-person comparison. | Conditional Poisson (T-03). | M (5–8 d) |
-| D-03 | **P1** | Test-negative design | Standard vaccine-effectiveness design; currently absent. | Test-negative logistic (T-04). | M (3–5 d) |
-| D-04 | **P1** | Matched cohort study | Common alternative to case-control when follow-up is available. | Cox/logistic with matching; add matching diagnostics. | M (3–5 d) |
-| D-05 | **P1** | Case-only study | Gene–environment interaction and some screening questions. | Logistic interaction; E-value/sensitivity. | M (3–5 d) |
-| D-06 | **P1** | Case-case study | Compares subtypes to avoid control selection. | Multinomial/conditional logistic. | M (3–5 d) |
-| D-07 | **P1** | Case-time-control study | Controls for time trends in case-crossover designs. | Conditional logistic + trend term. | L (6–10 d) |
-| D-08 | **P1** | Prediction-model development/validation study | The app has prediction analyses but no design page describing the study. | `pmsampsize`, calibration, bootstrap validation. | M (4–7 d) |
-| D-09 | **P2** | Twin / family study | Heritability and familial aggregation. | ICC/variance components. | M (4–7 d) |
-| D-10 | **P2** | Mendelian randomization study | Genetic instrument design; high demand. | IV/MR (T-07/T-08). | L (8–12 d) |
-| D-11 | **P2** | Vaccine-effectiveness study | Broader than test-negative; includes cohort/screening designs. | Test-negative/cohort. | M (3–5 d) |
+| ✅ D-01 | **P1** | Case-cohort study (page added; the Prentice case-cohort analysis (T-02) is not built yet) | Common in large cohorts with expensive exposure measurement; distinct from nested case-control. | Case-cohort Cox (T-02). | M (5–8 d) |
+| ✅ D-02 | **P1** | Self-controlled case series (SCCS) (page added; the conditional Poisson analysis (T-03) is not built yet) | Standard vaccine/drug-safety design; within-person comparison. | Conditional Poisson (T-03). | M (5–8 d) |
+| ✅ D-03 | **P1** | Test-negative design | Standard vaccine-effectiveness design; currently absent. | Test-negative logistic (T-04). | M (3–5 d) |
+| ✅ D-04 | **P1** | Matched cohort study | Common alternative to case-control when follow-up is available. | Cox/logistic with matching; add matching diagnostics. | M (3–5 d) |
+| ✅ D-05 | **P1** | Case-only study | Gene–environment interaction and some screening questions. | Logistic interaction; E-value/sensitivity. | M (3–5 d) |
+| ✅ D-06 | **P1** | Case-case study | Compares subtypes to avoid control selection. | Multinomial/conditional logistic. | M (3–5 d) |
+| ✅ D-07 | **P1** | Case-time-control study | Controls for time trends in case-crossover designs. | Conditional logistic + trend term. | L (6–10 d) |
+| ✅ D-08 | **P1** | Prediction-model development/validation study | The app has prediction analyses but no design page describing the study. | `pmsampsize`, calibration, bootstrap validation. | M (4–7 d) |
+| ✅ D-09 | **P2** | Twin / family study | Heritability and familial aggregation. | ICC/variance components. | M (4–7 d) |
+| ✅ D-10 | **P2** | Mendelian randomization study (page added; the MR analyses (T-08) are not built yet) | Genetic instrument design; high demand. | IV/MR (T-07/T-08). | L (8–12 d) |
+| ✅ D-11 | **P2** | Vaccine-effectiveness study | Broader than test-negative; includes cohort/screening designs. | Test-negative/cohort. | M (3–5 d) |
 
 ### 3.2 Quasi-experimental and causal designs
 
 | # | Priority | Missing design | Why add it | Analysis to link | Burden |
 |---|---|---|---|---|---|
-| D-12 | **P1** | Interrupted time series | Policy/formulary/quality-improvement evaluation. | ITS (T-05). | M (5–8 d) |
-| D-13 | **P1** | Regression discontinuity design | Threshold-based eligibility or exposure. | RDD (T-06). | L (8–12 d) |
-| D-14 | **P1** | Instrumental variable / natural experiment | Mendelian randomization, preference-based instruments, policy instruments. | IV/2SLS (T-07). | M (5–7 d) |
-| D-15 | **P1** | Synthetic control | Single-treated-unit policy evaluation. | Synthetic control (add). | L (8–15 d) |
-| D-16 | **P2** | Event-study difference-in-differences | Dynamic treatment effects and pre-trend testing; DiD exists but not the event-study form. | DiD event study (add). | M (4–7 d) |
-| D-17 | **P2** | Before–after study | Simple quality-improvement design; missing as a formal page. | ITS/segmented regression. | S (2–4 d) |
+| ✅ D-12 | **P1** | Interrupted time series (page added; dedicated ITS analysis (T-05) not built, segmented regression via Linear Models) | Policy/formulary/quality-improvement evaluation. | ITS (T-05). | M (5–8 d) |
+| ✅ D-13 | **P1** | Regression discontinuity design (page added; the RDD analysis (T-06) is not built yet) | Threshold-based eligibility or exposure. | RDD (T-06). | L (8–12 d) |
+| ✅ D-14 | **P1** | Instrumental variable / natural experiment (page added; the IV/2SLS analysis (T-07) is not built yet) | Mendelian randomization, preference-based instruments, policy instruments. | IV/2SLS (T-07). | M (5–7 d) |
+| ✅ D-15 | **P1** | Synthetic control (page added; no synthetic-control analysis yet) | Single-treated-unit policy evaluation. | Synthetic control (add). | L (8–15 d) |
+| ✅ D-16 | **P2** | Event-study difference-in-differences (page added; the event-study DiD analysis is not built yet) | Dynamic treatment effects and pre-trend testing; DiD exists but not the event-study form. | DiD event study (add). | M (4–7 d) |
+| ✅ D-17 | **P2** | Before–after study | Simple quality-improvement design; missing as a formal page. | ITS/segmented regression. | S (2–4 d) |
 
 ### 3.3 Trial and adaptive designs
 
 | # | Priority | Missing design | Why add it | Analysis to link | Burden |
 |---|---|---|---|---|---|
-| D-18 | **P1** | SMART (sequential multiple assignment randomized trial) | Adaptive treatment strategies; common in mental health/chronic disease. | Nested sequence analysis (add). | L (10–15 d) |
-| D-19 | **P1** | Dose-escalation design (3+3, CRM, BOIN) | Phase I oncology; the app has no early-phase design page. | Dose-escalation simulator/analysis. | L/XL (15–25 d) |
-| D-20 | **P1** | Basket trial | One targeted therapy across tumour types. | Bayesian hierarchical borrowing. | L (10–20 d) |
-| D-21 | **P1** | Umbrella trial | One disease, multiple biomarker-defined treatments. | Multi-arm/hierarchical analysis. | L (10–20 d) |
-| D-22 | **P1** | Seamless phase II/III trial | Adaptive go/no-go and confirmatory stages. | Group-sequential/adaptive design. | L (10–20 d) |
-| D-23 | **P1** | Cluster crossover trial | Cluster randomization with within-cluster crossover. | Cluster crossover power/analysis. | M (7–12 d) |
-| D-24 | **P1** | External / historical control trial | Single-arm and externally controlled studies. | Propensity matching/weighting, bias assessment. | L (8–15 d) |
-| D-25 | **P2** | Multi-arm multi-stage (MAMS) trial | Efficient multi-arm screening. | Group-sequential/adaptive design. | L (10–18 d) |
-| D-26 | **P2** | Enrichment design | Biomarker-selected populations. | Subgroup/prediction analysis. | M (4–7 d) |
-| D-27 | **P2** | Micro-randomized trial (MRT) | Digital-health just-in-time adaptive interventions. | MRT causal effect (add). | L/XL (15–25 d) |
-| D-28 | **P2** | Pragmatic / hybrid implementation trial | Effectiveness and implementation outcomes together. | Mixed-methods; cluster designs. | M (4–7 d) |
-| D-29 | **P3** | Platform/master protocol | The adaptive/platform page exists but not the master-protocol family. | Adaptive design. | L (10–20 d) |
-| D-30 | **P3** | Multi-arm response-adaptive randomization | Adaptive allocation; specialist. | Simulation operating characteristics. | L (10–20 d) |
+| ✅ D-18 | **P1** | SMART (sequential multiple assignment randomized trial) | Adaptive treatment strategies; common in mental health/chronic disease. | Nested sequence analysis (add). | L (10–15 d) |
+| ✅ D-19 | **P1** | Dose-escalation design (3+3, CRM, BOIN) (page added; no dose-escalation simulator yet) | Phase I oncology; the app has no early-phase design page. | Dose-escalation simulator/analysis. | L/XL (15–25 d) |
+| ✅ D-20 | **P1** | Basket trial | One targeted therapy across tumour types. | Bayesian hierarchical borrowing. | L (10–20 d) |
+| ✅ D-21 | **P1** | Umbrella trial | One disease, multiple biomarker-defined treatments. | Multi-arm/hierarchical analysis. | L (10–20 d) |
+| ✅ D-22 | **P1** | Seamless phase II/III trial | Adaptive go/no-go and confirmatory stages. | Group-sequential/adaptive design. | L (10–20 d) |
+| ✅ D-23 | **P1** | Cluster crossover trial | Cluster randomization with within-cluster crossover. | Cluster crossover power/analysis. | M (7–12 d) |
+| ✅ D-24 | **P1** | External / historical control trial | Single-arm and externally controlled studies. | Propensity matching/weighting, bias assessment. | L (8–15 d) |
+| ✅ D-25 | **P2** | Multi-arm multi-stage (MAMS) trial | Efficient multi-arm screening. | Group-sequential/adaptive design. | L (10–18 d) |
+| ✅ D-26 | **P2** | Enrichment design | Biomarker-selected populations. | Subgroup/prediction analysis. | M (4–7 d) |
+| ✅ D-27 | **P2** | Micro-randomized trial (MRT) (page added; the WCLS estimator is approximated with GEE) | Digital-health just-in-time adaptive interventions. | MRT causal effect (add). | L/XL (15–25 d) |
+| ✅ D-28 | **P2** | Pragmatic / hybrid implementation trial | Effectiveness and implementation outcomes together. | Mixed-methods; cluster designs. | M (4–7 d) |
+| ✅ D-29 | **P3** | Platform/master protocol | The adaptive/platform page exists but not the master-protocol family. | Adaptive design. | L (10–20 d) |
+| ✅ D-30 | **P3** | Multi-arm response-adaptive randomization | Adaptive allocation; specialist. | Simulation operating characteristics. | L (10–20 d) |
 
 ### 3.4 Evidence synthesis and other designs
 
 | # | Priority | Missing design | Why add it | Analysis to link | Burden |
 |---|---|---|---|---|---|
-| D-31 | **P2** | Diagnostic test accuracy meta-analysis | Different data structure and bias tool (QUADAS-2) from intervention meta-analysis. | `mada` DTA meta-analysis. | M (5–8 d) |
-| D-32 | **P2** | Individual participant data (IPD) meta-analysis | Common in high-impact evidence synthesis. | IPD meta-analysis (T-31). | L/XL (15–30 d) |
-| D-33 | **P2** | Rapid review / umbrella review / living review / realist review | Extends the existing review typology beyond the current systematic/narrative/scoping/critical pages. | Review workflow pages. | S (5–8 d) |
-| D-34 | **P2** | Qualitative study designs | Grounded theory, phenomenology, ethnography, case study, participatory action research. | Qualitative analysis guidance; no inferential engine. | M (5–10 d) |
-| D-35 | **P2** | Mixed-methods study | Combining quantitative and qualitative strands. | Mixed-methods guidance. | S (2–4 d) |
-| D-36 | **P2** | Delphi / consensus study | Guideline and core-outcome-set development. | Consensus metrics (content validity, agreement). | S (2–4 d) |
-| D-37 | **P3** | Simulation study | Methodological evaluation of estimators/operating characteristics. | Code-based simulation; no new design engine. | M (4–7 d) |
-| D-38 | **P3** | Bench / animal / in vitro study | Translational research designs; PREPARE/ARRIVE reporting. | Reporting checklist; descriptive analysis. | S (2–4 d) |
+| ✅ D-31 | **P2** | Diagnostic test accuracy meta-analysis | Different data structure and bias tool (QUADAS-2) from intervention meta-analysis. | `mada` DTA meta-analysis. | M (5–8 d) |
+| ✅ D-32 | **P2** | Individual participant data (IPD) meta-analysis (page added; one-stage IPD via mixed models, two-stage via Meta-analysis) | Common in high-impact evidence synthesis. | IPD meta-analysis (T-31). | L/XL (15–30 d) |
+| ✅ D-33 | **P2** | Rapid review / umbrella review / living review / realist review (four pages: rapid, umbrella, living and realist review) | Extends the existing review typology beyond the current systematic/narrative/scoping/critical pages. | Review workflow pages. | S (5–8 d) |
+| ✅ D-34 | **P2** | Qualitative study designs (one page covering the five approaches) | Grounded theory, phenomenology, ethnography, case study, participatory action research. | Qualitative analysis guidance; no inferential engine. | M (5–10 d) |
+| ✅ D-35 | **P2** | Mixed-methods study | Combining quantitative and qualitative strands. | Mixed-methods guidance. | S (2–4 d) |
+| ✅ D-36 | **P2** | Delphi / consensus study | Guideline and core-outcome-set development. | Consensus metrics (content validity, agreement). | S (2–4 d) |
+| ✅ D-37 | **P3** | Simulation study | Methodological evaluation of estimators/operating characteristics. | Code-based simulation; no new design engine. | M (4–7 d) |
+| ✅ D-38 | **P3** | Bench / animal / in vitro study | Translational research designs; PREPARE/ARRIVE reporting. | Reporting checklist; descriptive analysis. | S (2–4 d) |
 
 ---
 

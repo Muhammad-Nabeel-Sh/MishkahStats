@@ -1,7 +1,7 @@
 """Pydantic schema for the study-design content store.
 
 Single source of truth: ``engine/data/study_designs.json``.
-All 30 design records are validated against these models at load time so
+All design records are validated against these models at load time so
 content errors surface immediately instead of at render time.
 """
 
@@ -90,6 +90,18 @@ class SoftwareNotes(BaseModel):
     caveats: List[str] = Field(default_factory=list)
 
 
+class AppLink(BaseModel):
+    """A button on the design page that opens an analysis (``test_id``) or a
+    module page (``page``) in this app."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    label: str
+    test_id: str = ""
+    page: str = ""
+    note: str = ""
+
+
 class DesignSections(BaseModel):
     model_config = ConfigDict(extra="allow")
 
@@ -104,6 +116,7 @@ class DesignSections(BaseModel):
     further_reading: List[str] = Field(default_factory=list)
     reporting_guideline: Optional[ReportingGuideline] = None
     bias_profile: Dict[str, BiasEntry] = Field(default_factory=dict)
+    app_links: List[AppLink] = Field(default_factory=list)
 
     @field_validator("software_notes", mode="before")
     @classmethod

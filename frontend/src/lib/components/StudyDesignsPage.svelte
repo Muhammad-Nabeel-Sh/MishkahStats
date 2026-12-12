@@ -7,6 +7,7 @@
   import FigureBlock from "./FigureBlock.svelte";
   import StepByStepPanel from "./StepByStepPanel.svelte";
   import { engineBase, engineFetch } from "../api";
+  import { currentPage, pendingTestId, type Page } from "../stores";
   import type { FigureBlock as FigureBlockType } from "../types";
 
   // ── Shared display constants (served by /api/study-designs/meta) ────
@@ -227,6 +228,15 @@
       }));
     } catch (e) {
       error = String(e);
+    }
+  }
+
+  function openAppLink(link: { test_id?: string; page?: string }) {
+    if (link.test_id) {
+      pendingTestId.set(link.test_id);
+      currentPage.set("analyze");
+    } else if (link.page) {
+      currentPage.set(link.page as Page);
     }
   }
 
@@ -1252,6 +1262,21 @@
             <RichText text={s.statistical_considerations || ""} />
           </div>
 
+          {#if s.app_links?.length}
+            <div class="sec sec-slate">
+              <h4 class="sec-title">Analyses in This App</h4>
+              <div class="app-links">
+                {#each s.app_links as link}
+                  <button
+                    class="app-link"
+                    title={link.note || ""}
+                    onclick={() => openAppLink(link)}>{link.label}</button
+                  >
+                {/each}
+              </div>
+            </div>
+          {/if}
+
           <details class="card">
             <summary>Software Notes & Data Structure</summary>
             <div style="padding:10px 0;">
@@ -1851,6 +1876,24 @@
     margin-bottom: 4px;
   }
 
+  .app-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .app-link {
+    font: inherit;
+    font-size: 0.85rem;
+    padding: 4px 10px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: transparent;
+    color: var(--accent);
+    cursor: pointer;
+  }
+  .app-link:hover {
+    border-color: var(--accent);
+  }
   .hint {
     color: var(--muted);
     font-size: 14px;
