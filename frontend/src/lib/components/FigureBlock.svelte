@@ -17,6 +17,7 @@
     pythonCode,
     linkDataset,
     reportSource,
+    minPlotWidth,
   }: {
     block: FigureBlock;
     cacheKey?: string;
@@ -27,6 +28,9 @@
     linkDataset?: string;
     /** Where the figure came from when added to the report (default: this figure's title). */
     reportSource?: SourceRef;
+    /** Below this width (px) the plot keeps its size and scrolls sideways
+     *  inside the card instead of being squeezed; the header stays put. */
+    minPlotWidth?: number;
   } = $props();
 
   let el = $state<HTMLDivElement | undefined>(undefined);
@@ -501,7 +505,18 @@ fig.show()`;
       </div>
     </div>
   </div>
-    <div bind:this={el} role="img" aria-label={chartA11yLabel}></div>
+    {#if minPlotWidth}
+      <div class="plot-scroll">
+        <div
+          bind:this={el}
+          role="img"
+          aria-label={chartA11yLabel}
+          style="min-width: {minPlotWidth}px"
+        ></div>
+      </div>
+    {:else}
+      <div bind:this={el} role="img" aria-label={chartA11yLabel}></div>
+    {/if}
     {#if srTable.rows.length}
       <div class="sr-only">
         <table aria-label={`Data for ${block.title ?? "figure"}`}>
@@ -547,6 +562,9 @@ fig.show()`;
     clip: rect(0 0 0 0);
     white-space: nowrap;
     border: 0;
+  }
+  .plot-scroll {
+    overflow-x: auto;
   }
   .block-head {
     display: flex;

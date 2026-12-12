@@ -6,7 +6,7 @@
   //
   // mode "about": the same mark, wordmark and tagline over the app, with the
   // versions, links and update controls in place of the loader (opened from
-  // the sidebar logo; Esc, the close button or the backdrop closes it).
+  // the sidebar logo; Esc or the backdrop closes it).
   import { onMount, tick } from "svelte";
   import { createFocusTrap } from "../focus-trap";
   import { getAbout, type About } from "../api";
@@ -30,7 +30,6 @@
   const LICENCE_URL = "https://www.gnu.org/licenses/agpl-3.0.html";
 
   let root: HTMLDivElement;
-  let closeBtn: HTMLButtonElement;
   let about: About | null = null;
   let appVersion: string | null = null;
   let loaded = false; // versions asked for; missing ones then read "unknown"
@@ -76,7 +75,7 @@
     if (mode !== "about") return;
     void loadVersions();
     const trap = createFocusTrap(root);
-    void tick().then(() => closeBtn?.focus());
+    void tick().then(() => root?.focus());
     return () => trap.detach();
   });
 
@@ -156,7 +155,7 @@
 <!-- About is a dialog: its backdrop closes it and does not move the window
      (the titlebar band and the sidebar do). The start-up screen's does. -->
 {#if mode === "about"}
-<!-- svelte-ignore a11y_click_events_have_key_events (Esc and the close button) -->
+<!-- svelte-ignore a11y_click_events_have_key_events (Esc closes it) -->
 <div
   class="splash about"
   role="dialog"
@@ -168,10 +167,6 @@
   onclick={onBackdrop}
 >
   <div class="room-light" aria-hidden="true"></div>
-  <button class="close" bind:this={closeBtn} onclick={() => onClose?.()} aria-label="Close About">
-    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"
-         stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
-  </button>
 
   <div class="stage">
     {@render mark("small")}
@@ -465,26 +460,6 @@
     margin-bottom: 22px;
   }
 
-  .close {
-    position: absolute;
-    top: 48px;
-    right: 20px;
-    display: grid;
-    place-items: center;
-    width: 32px;
-    height: 32px;
-    border-radius: 10px;
-    background: rgba(38, 39, 48, 0.35);
-    border: 1px solid rgba(255, 255, 255, 0.1);
-    color: var(--muted);
-    cursor: pointer;
-  }
-
-  .close:hover {
-    color: var(--text);
-    background: rgba(255, 255, 255, 0.08);
-  }
-
   .details {
     display: grid;
     grid-template-columns: max-content 1fr;
@@ -578,6 +553,11 @@
     color: rgba(163, 168, 184, 0.7);
     font-size: 12.5px;
     line-height: 1.5;
+  }
+
+  /* The dialog itself takes focus on open; it needs no ring. */
+  .splash.about:focus {
+    outline: none;
   }
 
   .about button:focus-visible,

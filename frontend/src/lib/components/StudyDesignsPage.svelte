@@ -64,6 +64,17 @@
   );
   const currentFamily = $derived(families.find((f) => f.key === familyKey) ?? null);
   const tiers = $derived([...new Set(families.map((f) => f.tier))]);
+  // One accent per family, shared by its portal card, sidebar entry and page.
+  const FAMILY_COLORS: Record<string, string> = {
+    trials: "#4da3ff",
+    obs: "#2dd4bf",
+    quasi: "#ffa421",
+    dx: "#b18cff",
+    synth: "#3ccf6e",
+    other: "#fb7185",
+  };
+  const famColor = (key: string | null | undefined) =>
+    FAMILY_COLORS[key ?? ""] ?? "var(--accent)";
   const searchHits = $derived(
     searchQuery.trim().length >= 2
       ? designs.filter((d) => designMatches(d, searchQuery))
@@ -88,6 +99,76 @@
 
   // Epi calculator
   let epiSub = $state<string>("2x2");
+  // Calculators grouped by what they answer; each line says what it returns.
+  const EPI_GROUPS: {
+    title: string;
+    color: string;
+    items: { id: string; label: string; desc: string }[];
+  }[] = [
+    {
+      title: "Association",
+      color: "#4da3ff",
+      items: [
+        { id: "2x2", label: "2×2 table", desc: "Risks, risk difference, relative risk, odds ratio, attributable risk, NNH, χ² and Fisher's exact test from a 2×2 table." },
+        { id: "rateRatio", label: "Rate ratio (IRR)", desc: "Incidence rate ratio comparing events per person-time in two groups." },
+        { id: "rateDiff", label: "Rate difference", desc: "Difference in incidence rates between two groups, per chosen multiplier." },
+        { id: "por", label: "Prevalence odds ratio", desc: "Odds ratio of prevalent cases in a cross-sectional study." },
+        { id: "prevRatio", label: "Prevalence ratio", desc: "Ratio of prevalences between exposed and unexposed groups." },
+        { id: "nnh", label: "Number needed to harm", desc: "Risk difference and the number exposed for one extra case." },
+      ],
+    },
+    {
+      title: "Impact",
+      color: "#3ccf6e",
+      items: [
+        { id: "af", label: "Attributable fractions", desc: "Attributable fraction in the exposed and in the population, from a 2×2 table." },
+        { id: "impact", label: "Impact fraction", desc: "Cases that removing the exposure would prevent, and the impact fraction." },
+      ],
+    },
+    {
+      title: "Frequency and rates",
+      color: "#2dd4bf",
+      items: [
+        { id: "prev", label: "Prevalence", desc: "Proportion of a population with the condition, with a confidence interval." },
+        { id: "cumInc", label: "Cumulative incidence", desc: "Risk of new cases among those at risk over follow-up." },
+        { id: "incRate", label: "Incidence rate", desc: "Events per person-time, scaled by a multiplier, with a confidence interval." },
+        { id: "smr", label: "SMR / SIR", desc: "Observed over expected events (standardised mortality or incidence ratio)." },
+        { id: "dsr", label: "Direct standardisation", desc: "Age- or stratum-standardised rate using a standard population." },
+        { id: "isr", label: "Indirect standardisation", desc: "Expected counts from reference rates, and the standardised ratio." },
+      ],
+    },
+    {
+      title: "Tests and bias",
+      color: "#b18cff",
+      items: [
+        { id: "diag", label: "Diagnostic test", desc: "Sensitivity, specificity, predictive values, likelihood ratios and post-test probabilities." },
+        { id: "prevAdj", label: "Prevalence-adjusted values", desc: "Predictive values and post-test odds for a test at a given prevalence." },
+        { id: "misclass", label: "Misclassification bias", desc: "Odds ratio corrected for imperfect exposure and outcome classification." },
+        { id: "evalue", label: "E-value", desc: "How strong unmeasured confounding would need to be to explain away an estimate." },
+      ],
+    },
+    {
+      title: "Sample size",
+      color: "#ffa421",
+      items: [
+        { id: "ssCohort", label: "Cohort study", desc: "Participants needed to detect a relative risk with the chosen power." },
+        { id: "ssCC", label: "Case-control study", desc: "Cases and controls needed to detect an odds ratio with the chosen power." },
+        { id: "ssPrev", label: "Prevalence survey", desc: "Participants needed to estimate a prevalence within a margin." },
+      ],
+    },
+    {
+      title: "Regression",
+      color: "#fb7185",
+      items: [
+        { id: "poisson", label: "Poisson regression", desc: "Rate model for event counts with a person-time offset and one covariate." },
+      ],
+    },
+  ];
+  const epiCurrent = $derived(
+    EPI_GROUPS.flatMap((g) => g.items.map((i) => ({ ...i, color: g.color }))).find(
+      (i) => i.id === epiSub,
+    ),
+  );
   let epiResult = $state<any>(null);
   let epiBusy = $state(false);
   let epiA = $state(40);
@@ -539,7 +620,9 @@
       <button class="ghost side-back" onclick={openFamilies}>
         &lsaquo; All design families
       </button>
-      <h4>{currentFamily.name}</h4>
+      <h4 class="side-family" style="--fam: {famColor(currentFamily.key)}">
+        {currentFamily.name}
+      </h4>
       {#each currentFamily.groups as g (g.name)}
         {#if currentFamily.groups.length > 1}
           <span class="side-group">{g.name}</span>
@@ -565,8 +648,12 @@
         <span class="count">{designs.length}</span>
       </button>
       {#each families as f (f.key)}
-        <button class="family-link secondary" onclick={() => openFamily(f.key)}>
-          <span>{f.name}</span>
+        <button
+          class="family-link secondary"
+          style="--fam: {famColor(f.key)}"
+          onclick={() => openFamily(f.key)}
+        >
+          <span class="fam-dot-name"><span class="fam-dot" aria-hidden="true"></span>{f.name}</span>
           <span class="count">{familySize(f)}</span>
         </button>
       {/each}
@@ -633,7 +720,11 @@
           <h3 class="portal-tier">{tier}</h3>
           <div class="portal-grid">
             {#each families.filter((f) => f.tier === tier) as f (f.key)}
-              <button class="portal-card" onclick={() => openFamily(f.key)}>
+              <button
+                class="portal-card"
+                style="--fam: {famColor(f.key)}"
+                onclick={() => openFamily(f.key)}
+              >
                 <span class="card-head">
                   <span class="portal-name">{f.name}</span>
                   <span class="portal-count">{familySize(f)} designs</span>
@@ -664,7 +755,9 @@
         <span aria-hidden="true">&rsaquo;</span>
         <span>{currentFamily.name}</span>
       </nav>
-      <h2>{currentFamily.name}</h2>
+      <h2 class="family-title" style="--fam: {famColor(currentFamily.key)}">
+        {currentFamily.name}
+      </h2>
       <p class="portal-sub">{currentFamily.lead}</p>
       {#each currentFamily.groups as g (g.name)}
         {#if currentFamily.groups.length > 1}
@@ -904,7 +997,13 @@
 
       {#if matrixRows.length > 0}
         {#if matrixBlock}
-          <FigureBlock block={matrixBlock} cacheKey="bias-matrix" />
+          <!-- Below this width the matrix scrolls sideways instead of squeezing
+               its cells: room for the design names plus ~56px per bias. -->
+          <FigureBlock
+            block={matrixBlock}
+            cacheKey="bias-matrix"
+            minPlotWidth={360 + 56 * Object.keys(meta.bias_labels).length}
+          />
         {:else}
           <div class="sec sec-blue">Preparing bias matrix...</div>
         {/if}
@@ -1046,62 +1145,71 @@
     {:else if section === "epi"}
       <!-- ── EPIDEMIOLOGY CALCULATOR ───────────────────────────────── -->
       <h2>Epidemiology Calculator</h2>
-      <div class="sec sec-blue">
-        Standalone calculators for common epidemiological measures. Enter your
-        data below and click Compute.
-      </div>
+      <p class="portal-sub">
+        Standalone calculators for common epidemiological measures. Pick a
+        calculator, enter your numbers and compute.
+      </p>
 
-      <div class="epi-sub-tabs">
-        {#each [
-          ["2x2", "2×2 Measures"],
-          ["diag", "Diagnostic Tests"],
-          ["prevAdj", "Prevalence-Adjusted"],
-          ["misclass", "Misclassification Bias"],
-          ["evalue", "E-value"],
-          ["ssCohort", "SS: Cohort"],
-          ["ssCC", "SS: Case-Control"],
-          ["ssPrev", "SS: Prevalence"],
-          ["cumInc", "Cumulative Incidence"],
-          ["incRate", "Incidence Rate"],
-          ["nnh", "NNH"],
-          ["smr", "SMR / SIR"],
-          ["dsr", "Direct Std Rate"],
-          ["isr", "Indirect Std Rate"],
-          ["rateRatio", "Rate Ratio (IRR)"],
-          ["rateDiff", "Rate Difference"],
-          ["prev", "Prevalence"],
-          ["por", "Prev Odds Ratio"],
-          ["prevRatio", "Prev Ratio"],
-          ["af", "Attr. Fractions"],
-          ["impact", "Impact Fraction"],
-          ["poisson", "Poisson Regression"],
-        ] as [id, label]}
-          <button class={epiSub === id ? "" : "secondary"} onclick={() => { epiSub = id; epiResult = null; }}>
-            {label}
-          </button>
-        {/each}
-      </div>
+      <div class="epi-layout">
+        <nav class="epi-menu" aria-label="Epidemiology calculators">
+          {#each EPI_GROUPS as g (g.title)}
+            <div class="epi-menu-group" style="--grp: {g.color}">
+              <span class="epi-menu-title">{g.title}</span>
+              {#each g.items as item (item.id)}
+                <button
+                  class="epi-menu-item"
+                  class:active={epiSub === item.id}
+                  aria-current={epiSub === item.id ? "true" : undefined}
+                  onclick={() => { epiSub = item.id; epiResult = null; }}
+                >
+                  {item.label}
+                </button>
+              {/each}
+            </div>
+          {/each}
+        </nav>
+
+        <section class="epi-panel" style="--grp: {epiCurrent?.color ?? 'var(--accent)'}">
+          <header class="epi-panel-head">
+            <h3>{epiCurrent?.label}</h3>
+            <p>{epiCurrent?.desc}</p>
+          </header>
 
       {#if epiSub === "2x2"}
-        <div class="epi-2x2">
-          <div class="epi-2x2-header">
-            <div></div>
-            <div class="epi-2x2-col-hdr">Outcome +</div>
-            <div class="epi-2x2-col-hdr">Outcome −</div>
-          </div>
-          <div class="epi-2x2-row">
-            <div class="epi-2x2-row-hdr">Exposed</div>
-            <input type="number" bind:value={epiA} min="0" placeholder="a" />
-            <input type="number" bind:value={epiB} min="0" placeholder="b" />
-          </div>
-          <div class="epi-2x2-row">
-            <div class="epi-2x2-row-hdr">Unexposed</div>
-            <input type="number" bind:value={epiC} min="0" placeholder="c" />
-            <input type="number" bind:value={epiD} min="0" placeholder="d" />
-          </div>
-          <div class="epi-2x2-alpha">
-            <label>α</label>
-            <input type="number" bind:value={epiAlpha} min="0.001" max="0.5" step="0.01" />
+        <table class="epi-ct">
+          <thead>
+            <tr>
+              <th></th>
+              <th scope="col">Outcome +</th>
+              <th scope="col">Outcome −</th>
+              <th scope="col" class="tot">Total</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">Exposed</th>
+              <td><input type="number" bind:value={epiA} min="0" aria-label="a: exposed with outcome" /></td>
+              <td><input type="number" bind:value={epiB} min="0" aria-label="b: exposed without outcome" /></td>
+              <td class="tot">{(epiA ?? 0) + (epiB ?? 0)}</td>
+            </tr>
+            <tr>
+              <th scope="row">Unexposed</th>
+              <td><input type="number" bind:value={epiC} min="0" aria-label="c: unexposed with outcome" /></td>
+              <td><input type="number" bind:value={epiD} min="0" aria-label="d: unexposed without outcome" /></td>
+              <td class="tot">{(epiC ?? 0) + (epiD ?? 0)}</td>
+            </tr>
+            <tr class="tot">
+              <th scope="row">Total</th>
+              <td>{(epiA ?? 0) + (epiC ?? 0)}</td>
+              <td>{(epiB ?? 0) + (epiD ?? 0)}</td>
+              <td>{(epiA ?? 0) + (epiB ?? 0) + (epiC ?? 0) + (epiD ?? 0)}</td>
+            </tr>
+          </tbody>
+        </table>
+        <div class="epi-grid">
+          <div>
+            <label for="epi-2x2-alpha">α</label>
+            <input id="epi-2x2-alpha" type="number" bind:value={epiAlpha} min="0.001" max="0.5" step="0.01" />
           </div>
         </div>
       {:else if epiSub === "diag"}
@@ -1271,9 +1379,11 @@
         </div>
       {/if}
 
-      <button class="epi-compute-btn" onclick={epiCompute} disabled={epiBusy}>
-        {epiBusy ? "Computing..." : "Compute"}
-      </button>
+          <button class="epi-compute-btn" onclick={epiCompute} disabled={epiBusy}>
+            {epiBusy ? "Computing…" : "Compute"}
+          </button>
+        </section>
+      </div>
 
       {#if epiResult}
         {#each epiResult.blocks ?? [] as block}
@@ -1769,6 +1879,8 @@
   }
 
   .sd-main {
+    container: sdmain / inline-size;
+    min-width: 0;
     padding: 0 8px 40px;
   }
 
@@ -2028,8 +2140,55 @@
   }
 
   .portal-card {
-    padding: 16px 18px;
+    padding: 16px 18px 16px 20px;
     border-radius: 10px;
+    border-left: 4px solid var(--fam);
+    background: linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--fam) 14%, var(--panel)) 0%,
+      var(--panel) 65%
+    );
+  }
+
+  .portal-card .portal-name {
+    color: color-mix(in srgb, var(--fam) 70%, #ffffff);
+  }
+
+  .portal-card .chip {
+    border-color: color-mix(in srgb, var(--fam) 35%, transparent);
+    color: color-mix(in srgb, var(--fam) 45%, var(--muted));
+  }
+
+  .portal-card:hover {
+    background: linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--fam) 22%, var(--panel)) 0%,
+      var(--panel) 70%
+    );
+    border-color: var(--fam);
+    filter: none;
+  }
+
+  .fam-dot-name {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .fam-dot {
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--fam);
+  }
+
+  .side-family {
+    color: var(--fam) !important;
+  }
+
+  .family-title {
+    color: color-mix(in srgb, var(--fam) 70%, #ffffff);
   }
 
   .design-card {
@@ -2037,7 +2196,6 @@
     border-radius: var(--radius);
   }
 
-  .portal-card:hover,
   .design-card:hover {
     background: var(--panel);
     border-color: var(--accent);
@@ -2336,17 +2494,99 @@
   }
 
   /* ── Epi Calculator ──────────────────────────────────────────── */
-  .epi-sub-tabs {
+  .epi-layout {
+    display: grid;
+    grid-template-columns: 220px minmax(0, 1fr);
+    gap: 18px;
+    align-items: start;
+    margin: 6px 0 20px;
+  }
+
+  .epi-menu {
+    display: grid;
+    align-content: start;
+    gap: 14px;
+    padding: 12px;
+    background: rgba(38, 39, 48, 0.35);
+    border: 1px solid var(--border-soft);
+    border-radius: 10px;
+  }
+
+  .epi-menu-group {
+    display: grid;
+    gap: 2px;
+    align-content: start;
+  }
+
+  .epi-menu-title {
     display: flex;
-    gap: 6px;
-    flex-wrap: wrap;
-    margin: 14px 0;
+    align-items: center;
+    gap: 7px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted);
+    margin: 0 0 4px 2px;
+  }
+
+  .epi-menu-title::before {
+    content: "";
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--grp);
+  }
+
+  .epi-menu-item,
+  .epi-menu-item:hover {
+    text-align: left;
+    font-size: 13.5px;
+    font-weight: 500;
+    padding: 5px 10px;
+    border-radius: 6px;
+    border: 1px solid transparent;
+    border-left: 3px solid transparent;
+    background: transparent;
+    color: var(--text);
+    box-shadow: none;
+    filter: none;
+  }
+
+  .epi-menu-item:hover {
+    background: rgba(255, 255, 255, 0.05);
+  }
+
+  .epi-menu-item.active {
+    background: color-mix(in srgb, var(--grp) 16%, transparent);
+    border-left-color: var(--grp);
+    color: #fff;
+  }
+
+  .epi-panel {
+    min-width: 0;
+    padding: 18px 20px 6px;
+    background: var(--panel);
+    border: 1px solid var(--border-soft);
+    border-top: 3px solid var(--grp);
+    border-radius: 10px;
+  }
+
+  .epi-panel-head h3 {
+    margin: 0 0 4px;
+    font-size: 18px;
+    color: color-mix(in srgb, var(--grp) 65%, #ffffff);
+  }
+
+  .epi-panel-head p {
+    margin: 0 0 10px;
+    color: var(--muted);
+    font-size: 14px;
+    max-width: 70ch;
   }
 
   .epi-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-    gap: 12px;
+    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+    gap: 12px 16px;
     margin: 14px 0;
   }
 
@@ -2363,85 +2603,93 @@
     padding: 8px 10px;
     border-radius: var(--radius);
     border: 1px solid var(--border-soft);
-    background: rgba(38, 39, 48, 0.5);
+    background: rgba(17, 17, 17, 0.55);
     color: var(--text);
     font-size: 14px;
-  }
-
-  .epi-label {
-    display: block;
-    font-size: 12px;
-    color: var(--muted);
-    margin-bottom: 2px;
   }
 
   .epi-compute-btn {
-    margin: 10px 0 20px;
-    padding: 8px 24px;
+    margin: 6px 0 16px;
+    padding: 8px 26px;
     font-weight: 600;
   }
 
-  .epi-2x2 {
-    display: inline-block;
-    margin: 14px 0;
+  .epi-ct {
+    border-collapse: separate;
+    border-spacing: 6px;
+    margin: 8px -6px 0;
+    font-size: 14px;
   }
 
-  .epi-2x2-header,
-  .epi-2x2-row {
-    display: grid;
-    grid-template-columns: 120px 120px 120px;
-    gap: 8px;
-    align-items: center;
-  }
-
-  .epi-2x2-header {
-    margin-bottom: 4px;
-  }
-
-  .epi-2x2-col-hdr {
-    text-align: center;
+  .epi-ct th {
     font-weight: 600;
+    color: var(--muted);
     font-size: 13px;
+    text-align: center;
+    padding: 0 4px;
+  }
+
+  .epi-ct th[scope="row"] {
+    text-align: left;
+    color: var(--text);
+    padding-right: 10px;
+  }
+
+  .epi-ct td {
+    width: 112px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .epi-ct input {
+    width: 100%;
+    padding: 9px 10px;
+    border-radius: var(--radius);
+    border: 1px solid var(--border-soft);
+    background: rgba(17, 17, 17, 0.55);
+    color: var(--text);
+    font-size: 15px;
+    text-align: center;
+  }
+
+  .epi-ct td.tot,
+  .epi-ct tr.tot td {
     color: var(--muted);
   }
 
-  .epi-2x2-row-hdr {
-    font-weight: 600;
-    font-size: 14px;
-    color: var(--text);
+  .epi-ct tr.tot th,
+  .epi-ct th.tot {
+    color: var(--muted);
+    font-weight: 500;
   }
 
-  .epi-2x2-row input {
-    width: 100%;
-    padding: 8px 10px;
-    border-radius: var(--radius);
-    border: 1px solid var(--border-soft);
-    background: rgba(38, 39, 48, 0.5);
-    color: var(--text);
-    font-size: 14px;
-    text-align: center;
-  }
-
-  .epi-2x2-alpha {
-    margin-top: 12px;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-
-  .epi-2x2-alpha label {
-    font-size: 14px;
-    color: var(--text);
-  }
-
-  .epi-2x2-alpha input {
-    width: 80px;
-    padding: 6px 10px;
-    border-radius: var(--radius);
-    border: 1px solid var(--border-soft);
-    background: rgba(38, 39, 48, 0.5);
-    color: var(--text);
-    font-size: 14px;
+  /* Narrow page: the menu sits above the calculator, each group a row of
+     wrapping chips. */
+  @container sdmain (max-width: 640px) {
+    .epi-layout {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .epi-menu {
+      gap: 10px;
+    }
+    .epi-menu-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+    }
+    .epi-menu-title {
+      flex-basis: 100%;
+    }
+    .epi-menu-item,
+    .epi-menu-item:hover {
+      font-size: 13px;
+      padding: 3px 10px;
+      border: 1px solid var(--border-soft);
+      border-radius: 999px;
+    }
+    .epi-menu-item.active {
+      border-color: var(--grp);
+    }
   }
 
   .block-table {

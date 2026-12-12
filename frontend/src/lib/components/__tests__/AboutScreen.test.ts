@@ -102,28 +102,27 @@ describe("SplashScreen in About mode", () => {
     expect(screen.queryByRole("button", { name: "Later" })).toBeNull();
   });
 
-  it("closes with Esc, the close button and the backdrop, not a click inside", async () => {
+  it("closes with Esc and the backdrop, not a click inside", async () => {
     const onClose = vi.fn();
     render(SplashScreen, { props: { mode: "about", onClose } });
+    // No close button: Esc and a click outside are the ways out.
+    expect(screen.queryByRole("button", { name: "Close About" })).toBeNull();
     await fireEvent.keyDown(window, { key: "Escape" });
-    await fireEvent.click(screen.getByRole("button", { name: "Close About" }));
     await fireEvent.pointerDown(screen.getByText("Version"));
     await fireEvent.click(screen.getByText("Version"));
-    expect(onClose).toHaveBeenCalledTimes(2);
+    expect(onClose).toHaveBeenCalledTimes(1);
     // A press inside released over the backdrop (a text selection) stays open.
     await fireEvent.pointerDown(screen.getByText("Version"));
     await fireEvent.click(screen.getByRole("dialog"));
-    expect(onClose).toHaveBeenCalledTimes(2);
+    expect(onClose).toHaveBeenCalledTimes(1);
     await fireEvent.pointerDown(screen.getByRole("dialog"));
     await fireEvent.click(screen.getByRole("dialog"));
-    expect(onClose).toHaveBeenCalledTimes(3);
+    expect(onClose).toHaveBeenCalledTimes(2);
   });
 
-  it("puts focus on the close button and has no window-drag region", async () => {
+  it("puts focus on the dialog and has no window-drag region", async () => {
     const { container } = render(SplashScreen, { props: { mode: "about", onClose: () => {} } });
-    await waitFor(() =>
-      expect(document.activeElement).toBe(screen.getByRole("button", { name: "Close About" })),
-    );
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("dialog")));
     expect(container.querySelectorAll("[data-tauri-drag-region]").length).toBe(0);
   });
 

@@ -1804,14 +1804,21 @@ go.Figure(fig_dict).show()`;
   }
   .row {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
+    gap: 6px 8px;
     font-size: 13px;
   }
+  /* When label and control do not fit side by side, the control drops to
+     its own line at full width instead of spilling out of the group. */
   .row select {
-    width: auto;
-    max-width: 120px;
+    flex: 1 1 96px;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .row > span {
+    min-width: 0;
   }
   .row input[type="number"] {
     width: 70px;
