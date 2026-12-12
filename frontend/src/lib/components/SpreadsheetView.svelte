@@ -960,13 +960,6 @@
     white-space: nowrap;
   }
 
-  /* Ribbon tabs (Start / Formulas / Data): hover changes the text colour
-     only, no fill. */
-  .univer-container :global([role="tab"]:hover) {
-    background: transparent !important;
-    color: var(--univer-primary-600, #1f6fd1) !important;
-  }
-
   .look-toggle {
     display: inline-flex;
     align-items: center;

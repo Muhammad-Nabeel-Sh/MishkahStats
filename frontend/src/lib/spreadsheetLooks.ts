@@ -1,5 +1,6 @@
-// The spreadsheet's two looks (Univer): Mishkah dark and Cool light, switched
-// from the sun/moon button in the sheet toolbar and remembered per machine.
+// The spreadsheet's two looks (Univer), switched from the sun/moon button in
+// the sheet toolbar and remembered per machine: Mishkah dark, and light,
+// which is Univer as it ships with only the header row styled.
 import { defaultTheme } from "@univerjs/presets";
 
 type Theme = typeof defaultTheme;
@@ -14,8 +15,8 @@ export interface SheetLook {
   theme: Theme;
   // Cell colours the app paints itself. In dark mode Univer inverts cell
   // colours on screen, so the light colours stored for the dark look show
-  // dark, and the reverse.
-  grid: string;
+  // dark, and the reverse. grid undefined = Univer's default grid lines.
+  grid: string | undefined;
   header: { bg: string; fg: string };
   // Background for a cell whose edit the engine rejected.
   errorBg: string;
@@ -50,19 +51,6 @@ const appBlue: Scale = {
   900: "#133C6F",
 };
 
-const slate: Scale = {
-  50: "#F8FAFC",
-  100: "#E8EDF3",
-  200: "#D3DBE5",
-  300: "#94A3B8",
-  400: "#64748B",
-  500: "#475569",
-  600: "#334155",
-  700: "#273449",
-  800: "#1E293B",
-  900: "#172033",
-};
-
 export const SHEET_LOOKS: Record<SheetLookId, SheetLook> = {
   dark: {
     id: "dark",
@@ -75,10 +63,10 @@ export const SHEET_LOOKS: Record<SheetLookId, SheetLook> = {
   },
   light: {
     id: "light",
-    label: "Cool light",
+    label: "Light",
     dark: false,
-    theme: { ...defaultTheme, gray: slate, primary: appBlue },
-    grid: "#dde3ea",
+    theme: defaultTheme,
+    grid: undefined,
     header: { bg: "#eaf2fd", fg: "#123a6b" },
     errorBg: "#fbd5d5",
   },

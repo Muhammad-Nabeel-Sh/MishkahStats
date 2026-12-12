@@ -90,19 +90,22 @@ h4 {
    univer-* classes; the element rules below skip them, or the app's white
    text and dark fields land on Univer's light surfaces. :where() keeps each
    rule's specificity exactly as before. */
-/* Univer's fields and buttons take their text colour from Univer (its class
-   colours win; otherwise inherit), not the browser's form-control default,
-   which is white under the app's dark colour scheme. */
-:where(button[class*="univer-"], input[class*="univer-"], select[class*="univer-"]) {
-  color: inherit;
-}
-
-/* The spreadsheet's light look: its grid and its popups (menus open in
-   <body>, outside the sheet) use the light colour scheme, so form fields and
-   buttons get light defaults. SpreadsheetView sets data-sheet-look. */
+/* The spreadsheet's light look is Univer as it ships. The sheet, and the
+   menus and submenus Univer opens directly in <body>, are cut off from what
+   the app sets on the page (white text, line height, dark scrollbars, the
+   dark colour scheme) and get the browser's defaults instead.
+   SpreadsheetView sets data-sheet-look. */
 body[data-sheet-look="light"] .univer-container,
-body[data-sheet-look="light"] .univer-popup {
+body[data-sheet-look="light"] > :not(#app):is([class*="univer-"], :has([class*="univer-"])) {
   color-scheme: light;
+  color: CanvasText;
+  line-height: normal;
+  scrollbar-color: auto;
+}
+body[data-sheet-look="light"] .univer-container ::selection,
+body[data-sheet-look="light"] > :not(#app):is([class*="univer-"], :has([class*="univer-"])) ::selection {
+  background: Highlight;
+  color: HighlightText;
 }
 
 button:where(:not([class*="univer-"])),
@@ -496,7 +499,7 @@ perspective-viewer {
 
 /* Accessibility (WCAG 2.1 AA basics): a visible keyboard focus ring everywhere,
    and no animation for people who ask their system for reduced motion. */
-:where(button, a, input, select, textarea, summary, [tabindex]):focus-visible {
+:where(button, a, input, select, textarea, summary, [tabindex]):where(:not([class*="univer-"])):focus-visible {
   outline: 2px solid var(--accent, #4da3ff);
   outline-offset: 2px;
 }
