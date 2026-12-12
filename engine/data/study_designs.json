@@ -61,8 +61,8 @@
       },
       "worked_example": "## Scenario\nA pharmaceutical company develops a new drug, **Nebuvastatin**, for lowering LDL cholesterol. They design a Phase III RCT to test efficacy against placebo.\n\n## Design\n- **Population**: Adults 40–75 with LDL > 130 mg/dL, no prior statin use\n- **Intervention**: Nebuvastatin 20 mg daily (n = 400)\n- **Control**: Matching placebo (n = 400)\n- **Primary endpoint**: Change in LDL from baseline at 12 weeks\n- **Randomization**: 1:1, block randomization, stratified by site\n- **Blinding**: Double-blind (participant, provider, outcome assessor)\n\n## Steps\n1. Screening and enrollment: 950 screened → 800 eligible and consenting\n2. Baseline assessment: lipids, liver function, creatinine, medical history\n3. Randomization via centralized web-based system\n4. Follow-up visits at weeks 2, 4, 8, 12 with pill counts and adverse event monitoring\n5. Primary analysis: ANCOVA with baseline LDL as covariate, ITT population\n\n## Results\nNebuvastatin reduced LDL by −48 mg/dL (95% CI: −52 to −44) vs −5 mg/dL (−9 to −1) for placebo, p < 0.001. NNT = 4 for achieving LDL < 100 mg/dL. No significant differences in adverse events.\n\n## Interpretation\nThe ITT analysis preserves randomization and provides a conservative estimate of efficacy. Per-protocol analysis shows slightly larger effects, but ITT is primary because it reflects real-world effectiveness of *assignment* rather than *receipt*.",
       "reporting_guideline": {
-        "name": "CONSORT 2010",
-        "url": "http://www.consort-statement.org/",
+        "name": "CONSORT 2025",
+        "url": "https://www.equator-network.org/reporting-guidelines/consort/",
         "key_items": [
           "How participants were allocated to interventions (random sequence generation, allocation concealment)",
           "Blinding status of participants, personnel, and outcome assessors",
@@ -70,6 +70,8 @@
           "Flow diagram: enrolled, randomized, treated, completed, analyzed",
           "Primary and secondary outcomes clearly distinguished",
           "Trial registration number and registry name",
+          "Where the trial protocol and statistical analysis plan can be accessed",
+          "Data sharing statement (open science section)",
           "Funding source and role of funder"
         ]
       },
@@ -177,8 +179,8 @@
         ]
       },
       "further_reading": [
-        "Schulz KF, Altman DG, Moher D (2010). CONSORT 2010 Statement: updated guidelines for reporting parallel group randomised trials. BMJ, 340, c332.",
-        "Altman DG et al. (2001). The revised CONSORT statement for reporting randomized trials: explanation and elaboration. Annals of Internal Medicine, 134(8), 663–694.",
+        "Hopewell S, Chan A-W, Collins GS, et al. (2025). CONSORT 2025 statement: updated guideline for reporting randomised trials. *BMJ*, 389, e081123.",
+        "Hopewell S, Chan A-W, Collins GS, et al. (2025). CONSORT 2025 explanation and elaboration: updated guideline for reporting randomised trials. *BMJ*, 389, e081124.",
         "Collins R, MacMahon S (2001). Reliable assessment of the effects of treatment on mortality and major morbidity, I: clinical trials. Lancet, 357(9253), 373–380.",
         "Friedman LM, Furberg CD, DeMets DL, Reboussin DM, Granger CB (2015). *Fundamentals of Clinical Trials*, 5th ed. Springer."
       ],
@@ -1475,8 +1477,8 @@
       },
       "worked_example": "## Scenario\nA researcher tests whether **inhaled salbutamol** improves **exercise tolerance** in 20 asthma patients. Each patient undergoes two treadmill tests: one after salbutamol, one after placebo, in random order separated by a 7-day washout.\n\n## Design\n- **Participants**: 20 adults with mild-moderate asthma, FEV₁ ≥ 70% predicted\n- **Intervention**: Salbutamol 200 µg via inhaler (or matching placebo)\n- **Outcome**: Total exercise time (minutes) on a standardized Bruce protocol\n- **Sequences**: 10 patients: Salbutamol → Washout → Placebo. 10 patients: Placebo → Washout → Salbutamol\n- **Washout**: 7 days (salbutamol half-life = 4–6 hours; >5 half-lives = ~24 hours)\n\n## Steps\n1. Baseline assessment: spirometry, exercise test familiarization\n2. Period 1: Treatment A, exercise test 15 min post-inhalation\n3. 7-day washout (no rescue inhaler for 24 hours before next test)\n4. Period 2: Treatment B, exercise test 15 min post-inhalation\n5. Paired t-test comparing within-subject difference (salbutamol − placebo)\n\n## Results\nMean exercise time: 11.2 min (salbutamol) vs 9.8 min (placebo). Mean paired difference = 1.4 min (95% CI: 0.9–1.9, p < 0.001). No period effect detected (p = 0.52).\n\n## Interpretation\nThe within-subject comparison eliminates between-subject variability. The narrow CI reflects the efficiency gain. A washout of 7 days is conservative given the drug half-life. The absence of a period effect supports validity.",
       "reporting_guideline": {
-        "name": "CONSORT extension for crossover trials",
-        "url": "http://www.consort-statement.org/extensions",
+        "name": "CONSORT extension for randomised crossover trials (use with CONSORT 2025)",
+        "url": "https://doi.org/10.1136/bmj.l4378",
         "key_items": [
           "Rationale for crossover design (why within-subject is appropriate)",
           "Description of sequence generation and randomization",
@@ -1577,7 +1579,7 @@
         "Mills EJ et al. (2009). Design, analysis, and presentation of crossover trials. *Trials*, 10, 27.",
         "Senn S (2002). *Cross-over Trials in Clinical Research*, 2nd ed. Wiley.",
         "Jones B, Kenward MG (2014). *Design and Analysis of Cross-Over Trials*, 3rd ed. CRC Press.",
-        "Dwan K et al. (2019). CONSORT 2010 extension for crossover trials. *BMJ*, 366, l4378."
+        "Dwan K, Li T, Altman DG, Elbourne D (2019). CONSORT 2010 statement: extension to randomised crossover trials. *BMJ*, 366, l4378."
       ],
       "app_links": [
         {
@@ -1670,8 +1672,8 @@
       },
       "worked_example": "## Scenario\nResearchers test **aspirin** and **fish oil** for preventing colorectal adenoma recurrence in a 2×2 factorial RCT.\n\n## Design\n- **N = 1,200** patients with prior adenoma, randomized to:\n  - Aspirin + Fish Oil (n = 300)\n  - Aspirin + Placebo (n = 300)\n  - Placebo + Fish Oil (n = 300)\n  - Double Placebo (n = 300)\n- **Primary outcome**: Adenoma recurrence at 3-year colonoscopy\n- **Study duration**: 3 years\n\n## Analysis\n- **Aspirin main effect**: Compare 600 aspirin patients vs 600 no-aspirin (pooled across fish oil arms)\n- **Fish oil main effect**: Compare 600 fish oil vs 600 no-fish oil\n- **Interaction**: Is the aspirin effect modified by fish oil?\n\n## Results\n- Aspirin reduced recurrence: RR = 0.78 (95% CI: 0.67–0.91), p = 0.002\n- Fish oil: RR = 0.94 (95% CI: 0.81–1.09), p = 0.42\n- Interaction: p = 0.68 (no evidence of interaction)\n\n## Interpretation\nThe factorial design efficiently answered both questions. Aspirin was effective; fish oil was not. The absence of interaction supports the validity of the main effects analysis. The 95% CI for the interaction is wide — a non-significant interaction does NOT prove no interaction.",
       "reporting_guideline": {
-        "name": "CONSORT extension for multi-arm trials",
-        "url": "http://www.consort-statement.org/extensions",
+        "name": "CONSORT extension for factorial trials (use with CONSORT 2025)",
+        "url": "https://doi.org/10.1001/jama.2023.19793",
         "key_items": [
           "Rationale for factorial design (why simultaneous testing is appropriate)",
           "Full 2×2 (or higher) randomization scheme",
@@ -1776,7 +1778,8 @@
       "further_reading": [
         "Montgomery AA, Peters TJ, Little P (2003). Design, analysis and presentation of factorial randomised controlled trials. *BMC Medical Research Methodology*, 3, 26.",
         "McAlister FA et al. (2003). Analysing and reporting of factorial trials: a systematic review. *JAMA*, 289(19), 2545–2553.",
-        "Collins LM, Dziak JJ, Li R (2009). Design of experiments with multiple independent variables: a resource management perspective. *Psychological Methods*, 14(3), 202–224."
+        "Collins LM, Dziak JJ, Li R (2009). Design of experiments with multiple independent variables: a resource management perspective. *Psychological Methods*, 14(3), 202–224.",
+        "Kahan BC, Hall SS, Beller EM, et al. (2023). Reporting of factorial randomized trials: extension of the CONSORT 2010 statement. *JAMA*, 330(21), 2106–2114."
       ],
       "app_links": [
         {
@@ -2060,8 +2063,8 @@
       },
       "worked_example": "## Scenario\nA new **direct oral anticoagulant (DOAC-X)** aims to be non-inferior to warfarin for stroke prevention in atrial fibrillation, with better safety (fewer intracranial hemorrhages).\n\n## Design\n- **N = 18,000** patients with AF and CHA₂DS₂-VASc ≥ 2\n- **NI margin**: Δ = 1.38 (upper bound of 95% CI for HR must be ≤ 1.38) — preserving 50% of warfarin's effect vs placebo\n- **Primary endpoint**: Composite of stroke and systemic embolism\n- **Non-inferiority**: One-sided α = 0.025\n\n## Results\nDOAC-X: 3.2%/year events. Warfarin: 3.5%/year events. HR = 0.91 (95% CI: 0.79–1.05). The upper bound (1.05) is below the NI margin (1.38). Non-inferiority is demonstrated (p < 0.001 for NI). Intracranial hemorrhage: 0.3% vs 0.8% (p < 0.001).\n\n## Interpretation\nDOAC-X is non-inferior to warfarin for stroke prevention and superior for safety. The NI conclusion is robust because: (1) The margin is conservative (50% preservation), (2) the trial was well-conducted with high adherence, (3) results are consistent across ITT and per-protocol analyses, and (4) the CI upper bound (1.05) is well below the margin (1.38).",
       "reporting_guideline": {
-        "name": "CONSORT extension for non-inferiority/equivalence trials",
-        "url": "http://www.consort-statement.org/extensions",
+        "name": "CONSORT extension for non-inferiority and equivalence trials (use with CONSORT 2025)",
+        "url": "https://doi.org/10.1001/jama.2012.87802",
         "key_items": [
           "Rationale for non-inferiority or equivalence design",
           "Pre-specified non-inferiority (or equivalence) margin and its justification",
@@ -2147,7 +2150,7 @@
         ]
       },
       "further_reading": [
-        "Piaggio G, Elbourne DR, Pocock SJ, Evans SJW, Altman DG (2006). Reporting of noninferiority and equivalence randomized trials: extension of the CONSORT statement. *JAMA*, 295(10), 1152–1160.",
+        "Piaggio G, Elbourne DR, Pocock SJ, Evans SJW, Altman DG (2012). Reporting of noninferiority and equivalence randomized trials: extension of the CONSORT 2010 statement. *JAMA*, 308(24), 2594–2604.",
         "Schumi J, Wittes JT (2011). Through the looking glass: understanding non-inferiority. *Trials*, 12, 106.",
         "D'Agostino RB, Massaro JM, Sullivan LM (2003). Non-inferiority trials: design concepts and issues — the encounters of academic consultants in statistics. *Statistics in Medicine*, 22(2), 169–186.",
         "Snapinn SM (2000). Noninferiority trials. *Current Controlled Trials in Cardiovascular Medicine*, 1(1), 19–21."
@@ -2426,8 +2429,8 @@
       },
       "worked_example": "## Scenario\nResearchers test a **school-based anti-obesity program** (nutrition education + daily physical activity) vs standard curriculum in 20 schools.\n\n## Design\n- **Clusters**: 20 elementary schools, randomized 10 per arm\n- **Participants**: All 4th-grade students (mean 50 students per school)\n- **Intervention**: 12-week program taught by trained facilitators\n- **Primary outcome**: Change in BMI percentile from baseline to 12 months\n- **ICC**: 0.02 (estimated from prior school-based studies)\n- **Design effect**: 1 + (50 − 1) × 0.02 = 1.98\n- **Effective sample size**: 20 × 50 / 1.98 ≈ 505 (not 1,000)\n\n## Steps\n1. Randomize 20 schools (stratified by school size and urban/rural)\n2. Recruit participants AFTER randomization (to avoid recruitment bias)\n3. Deliver intervention in 10 schools; standard curriculum in 10\n4. Measure height/weight at baseline, 6 months, 12 months\n5. Linear mixed model with random intercept for school\n\n## Results\nMean BMI change: −1.2 percentile (intervention) vs +0.5 (control). Adjusted difference = −1.7 (95% CI: −2.8 to −0.6), p = 0.005. ICC = 0.019. The intracluster correlation was small but ignoring it would have artificially narrowed the CI by ~40%.\n\n## Interpretation\nThe program reduced BMI gain. The CRT design was essential because the intervention is delivered at the school level and contamination between arms would occur if students in the same school were randomized individually.",
       "reporting_guideline": {
-        "name": "CONSORT extension for cluster randomized trials",
-        "url": "http://www.consort-statement.org/extensions",
+        "name": "CONSORT extension for cluster randomised trials (use with CONSORT 2025)",
+        "url": "https://www.equator-network.org/reporting-guidelines/consort-cluster/",
         "key_items": [
           "Rationale for cluster randomization (why individual randomization is inappropriate)",
           "Number of clusters per arm, cluster size, and ICC",
@@ -2627,8 +2630,8 @@
       },
       "worked_example": "## Scenario\nA health system introduces a **new sepsis care protocol** across 10 hospitals, rolling out to 2 hospitals every 3 months over 15 months.\n\n## Design\n- **Clusters**: 10 hospitals\n- **Steps**: 5 time points (every 3 months), 2 hospitals randomized to start at each step\n- **Observation period**: 18 months total (3 months baseline + 15 months rollout)\n- **Primary outcome**: 30-day mortality from sepsis\n- **Data source**: Electronic health records (monthly mortality rates per hospital)\n\n## Timeline\n| Month | Hospitals on protocol |\n|-------|----------------------|\n| 0–3   | None (baseline)      |\n| 3–6   | Hospitals A, B       |\n| 6–9   | + C, D               |\n| 9–12  | + E, F               |\n| 12–15 | + G, H               |\n| 15–18 | + I, J (all on protocol) |\n\n## Analysis\nLinear mixed model with fixed effects for time (month) and treatment indicator, random intercept for hospital. Primary estimate: the within-hospital change in mortality from pre- to post-implementation, adjusted for secular trend.\n\n## Results\n30-day mortality decreased from 22% (pre-protocol) to 16% (post-protocol): OR = 0.68 (95% CI: 0.54–0.86), p = 0.001. The secular trend over the 18-month period was non-significant (p = 0.31).\n\n## Interpretation\nThe stepped wedge design allowed all hospitals to implement the protocol while controlling for time trends. The staggered rollout produced stronger evidence than a simple before-after study because the timing of implementation was randomized and the time trend was explicitly modeled.",
       "reporting_guideline": {
-        "name": "CONSORT extension for stepped wedge (Hamshire et al. 2018)",
-        "url": "https://www.bmj.com/content/363/bmj.k1614",
+        "name": "CONSORT extension for stepped wedge cluster randomised trials (Hemming et al. 2018) (use with CONSORT 2025)",
+        "url": "https://doi.org/10.1136/bmj.k1614",
         "key_items": [
           "Rationale for stepped wedge (why all clusters receive the intervention)",
           "Number of clusters, number of steps, and clusters per step",
@@ -2735,7 +2738,8 @@
         "Hussey MA, Hughes JP (2007). Design and analysis of stepped wedge cluster randomized trials. *Contemporary Clinical Trials*, 28(2), 182–191.",
         "Hemming K, Haines TP, Chilton PJ, Girling AJ, Lilford RJ (2015). The stepped wedge cluster randomised trial: rationale, design, analysis, and reporting. *BMJ*, 350, h391.",
         "Mdege ND, Man MS, Taylor Nee Brown CA, Torgerson DJ (2011). Systematic review of stepped wedge cluster randomized trials shows that design is particularly used to evaluate interventions during routine implementation. *Journal of Clinical Epidemiology*, 64(9), 936–948.",
-        "Hargreaves JR, Copas AJ, Beard E, et al. (2015). Five questions to consider before conducting a stepped wedge trial. *Trials*, 16, 350."
+        "Hargreaves JR, Copas AJ, Beard E, et al. (2015). Five questions to consider before conducting a stepped wedge trial. *Trials*, 16, 350.",
+        "Hemming K, Taljaard M, McKenzie JE, et al. (2018). Reporting of stepped wedge cluster randomised trials: extension of the CONSORT 2010 statement with explanation and elaboration. *BMJ*, 363, k1614."
       ],
       "app_links": [
         {
@@ -3546,7 +3550,7 @@
       },
       "worked_example": "## Scenario\nResearchers plan a large RCT of a **mobile app-based cognitive behavioral therapy (CBT) for postpartum depression**. Before the full trial, they conduct a pilot to test feasibility.\n\n## Design\n- **N = 40** postpartum women with EPDS score ≥10\n- Single arm (open-label feasibility)\n- **Primary feasibility outcomes**: Recruitment rate (≥15/month), retention at 12 weeks (≥70%), app engagement (≥3 logins/week), data completeness (≥90%), acceptability (≥80% would recommend)\n- **Progression criteria**: All five feasibility outcomes must meet target for full trial to proceed\n\n## Results\n- Recruitment: 18/month ✅\n- Retention: 75% (30/40 at 12 weeks) ✅\n- Engagement: Mean 4.2 logins/week ✅\n- Data completeness: 88% ❌ (missing PHQ-9 items)\n- Acceptability: 85% ✅\n- **Progression decision**: Proceed with modifications to data collection procedures\n\n## Interpretation\nFour of five feasibility criteria were met. The main issue was missing data — the app questionnaire design will be simplified for the full trial. No efficacy conclusions were drawn. The pilot provided SD estimates for sample size calculation: SD = 4.2 for EPDS, requiring N = 168 for the full trial.",
       "reporting_guideline": {
-        "name": "CONSORT extension for pilot/feasibility trials",
+        "name": "CONSORT extension for pilot/feasibility trials (use with CONSORT 2025)",
         "url": "https://www.equator-network.org/reporting-guidelines/consort-2010-statement-extension-to-randomised-pilot-and-feasibility-trials/",
         "key_items": [
           "Explicitly state 'pilot' or 'feasibility' in the title",
@@ -4501,12 +4505,12 @@
         "Drawing general conclusions from a single patient's result"
       ],
       "further_reading": [
-        "CONSORT extension for N-of-1 trials (CENT)",
-        "Gabler NB, et al. N-of-1 trials in medical practice",
-        "Lillie EO, et al. The N-of-1 clinical trial"
+        "Shamseer L, Sampson M, Bukutu C, et al. (2015). CONSORT extension for reporting N-of-1 trials (CENT) 2015: explanation and elaboration. *BMJ*, 350, h1793.",
+        "Gabler NB, Duan N, Vohra S, Kravitz RL (2011). N-of-1 trials in the medical literature: a systematic review. *Medical Care*, 49(8), 761–768.",
+        "Lillie EO, Patay B, Diamant J, et al. (2011). The n-of-1 clinical trial: the ultimate strategy for individualizing medicine? *Personalized Medicine*, 8(2), 161–173."
       ],
       "reporting_guideline": {
-        "name": "CENT",
+        "name": "CENT 2015 (CONSORT extension for N-of-1 trials)",
         "url": "https://www.equator-network.org/reporting-guidelines/consort-extension-for-n-of-1-trials-cent/",
         "key_items": [
           "Describe the treatment, comparator, blinding, and washout",
@@ -5290,12 +5294,13 @@
         "Ignoring the need for simulation-based operating characteristics"
       ],
       "further_reading": [
-        "FDA. *Adaptive Designs for Clinical Trials of Drugs and Biologics* (2019)",
-        "Bhatt DL, Mehta C. Adaptive designs in clinical trials",
-        "Collignon O, et al. Current statistical considerations and regulatory perspectives"
+        "US FDA (2019). Adaptive Designs for Clinical Trials of Drugs and Biologics. Guidance for Industry.",
+        "Bhatt DL, Mehta C (2016). Adaptive designs for clinical trials. *New England Journal of Medicine*, 375(1), 65–74.",
+        "Collignon O, Gartner C, Haidich A-B, et al. (2020). Current statistical considerations and regulatory perspectives on the planning of confirmatory basket, umbrella, and platform trials. *Clinical Pharmacology & Therapeutics*, 107(5), 1059–1067.",
+        "Dimairo M, Pallmann P, Wason J, et al. (2020). The Adaptive designs CONSORT Extension (ACE) statement: a checklist with explanation and elaboration guideline for reporting randomised trials that use an adaptive design. *BMJ*, 369, m115."
       ],
       "reporting_guideline": {
-        "name": "CONSORT (with adaptive extension)",
+        "name": "CONSORT ACE (Adaptive designs CONSORT Extension) (use with CONSORT 2025)",
         "url": "https://www.equator-network.org/reporting-guidelines/consort/",
         "key_items": [
           "Pre-specify all adaptation rules and the analysis plan",
@@ -8528,7 +8533,7 @@
         "Yap C, Solovyeva O, de Bono J, et al. (2023). Enhancing reporting quality and impact of early phase dose-finding clinical trials: CONSORT Dose-finding Extension (CONSORT-DEFINE) guidance. *BMJ*, 383."
       ],
       "reporting_guideline": {
-        "name": "CONSORT-DEFINE (dose-finding extension)",
+        "name": "CONSORT-DEFINE (dose-finding extension) (use with CONSORT 2025)",
         "url": "https://www.equator-network.org/",
         "key_items": [
           "DLT definition and assessment window",
@@ -9001,7 +9006,7 @@
         "Dimairo M, Pallmann P, Wason J, et al. (2020). The Adaptive designs CONSORT Extension (ACE) statement: a checklist with explanation and elaboration guideline for reporting randomised trials that use an adaptive design. *BMJ*, 369, m115."
       ],
       "reporting_guideline": {
-        "name": "CONSORT ACE (Adaptive designs CONSORT Extension)",
+        "name": "CONSORT ACE (Adaptive designs CONSORT Extension) (use with CONSORT 2025)",
         "url": "https://www.equator-network.org/",
         "key_items": [
           "Pre-specified adaptation and selection rules",
@@ -9160,7 +9165,7 @@
         "Hooper R, Bourke L (2015). Cluster randomised trials with repeated cross sections: alternatives to parallel group designs. *BMJ*, 350, h2925."
       ],
       "reporting_guideline": {
-        "name": "CONSORT extension for cluster randomised trials",
+        "name": "CONSORT extension for cluster randomised trials (use with CONSORT 2025)",
         "url": "https://www.equator-network.org/reporting-guidelines/consort-cluster/",
         "key_items": [
           "Number of clusters, periods and participants per cluster-period",
@@ -9506,7 +9511,7 @@
         "Magirr D, Jaki T, Whitehead J (2012). A generalized Dunnett test for multi-arm multi-stage clinical studies with treatment selection. *Biometrika*, 99(2), 494–501."
       ],
       "reporting_guideline": {
-        "name": "CONSORT ACE (Adaptive designs CONSORT Extension)",
+        "name": "CONSORT ACE (Adaptive designs CONSORT Extension) (use with CONSORT 2025)",
         "url": "https://www.equator-network.org/",
         "key_items": [
           "Arms, stages and stopping rules",
@@ -9997,7 +10002,7 @@
         "Pinnock H, Barwick M, Carpenter CR, et al. (2017). Standards for Reporting Implementation Studies (StaRI) statement. *BMJ*, 356, i6795."
       ],
       "reporting_guideline": {
-        "name": "CONSORT extension for pragmatic trials; StaRI for implementation",
+        "name": "CONSORT extension for pragmatic trials (use with CONSORT 2025); StaRI for implementation",
         "url": "https://www.equator-network.org/reporting-guidelines/stari-statement/",
         "key_items": [
           "PRECIS-2 profile",
@@ -10324,7 +10329,7 @@
         "Robertson DS, Lee KM, López-Kolkovska BC, Villar SS (2023). Response-adaptive randomization in clinical trials: from myths to practical considerations. *Statistical Science*, 38(2), 185–208."
       ],
       "reporting_guideline": {
-        "name": "CONSORT ACE (Adaptive designs CONSORT Extension)",
+        "name": "CONSORT ACE (Adaptive designs CONSORT Extension) (use with CONSORT 2025)",
         "url": "https://www.equator-network.org/",
         "key_items": [
           "Allocation algorithm, burn-in and tempering",
