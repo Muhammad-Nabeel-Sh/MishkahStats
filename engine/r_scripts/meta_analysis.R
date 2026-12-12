@@ -98,6 +98,7 @@
   if (is.null(eff) || is.null(lo) || is.null(hi)) {
     stop("generic ratio input needs effect, ci_low and ci_high")
   }
+  # `level` here is the level of the intervals as entered (95 by default).
   z <- stats::qnorm(1 - (1 - level / 100) / 2)
   yi <- log(eff)
   se <- (log(hi) - log(lo)) / (2 * z)
@@ -105,7 +106,6 @@
 }
 
 .resolve_effects <- function(params) {
-  level <- .num(params[["level"]], 95)
   measure <- toupper(params[["measure"]] %||% "GEN")
 
   yi <- .numvec(params[["yi"]])
@@ -131,7 +131,9 @@
 
   if (!is.null(.colvec(data, "effect")) &&
       !is.null(.colvec(data, "ci_low")) && !is.null(.colvec(data, "ci_high"))) {
-    g <- .generic_effects(data, level)
+    # The entered intervals are 95% ("Effect + 95% CI"); the analysis level
+    # only sets the width of the intervals reported, never the studies' SEs.
+    g <- .generic_effects(data, .num(params[["input_ci_level"]], 95))
     labels <- labels %||% sprintf("Study %d", seq_along(g$yi))
     return(c(g, list(studies = labels, measure = measure, has_2x2 = FALSE)))
   }
@@ -211,7 +213,8 @@ meta_convert_es <- function(params) {
     ci_high = ci_ub,
     z = .safe(fit$zval),
     p = .safe(fit$pval),
-    conf_level = .safe(fit$level),
+    # metafor keeps the error rate in fit$level (0.05 for a 95% interval).
+    conf_level = 100 * (1 - .safe(fit$level)),
     measure = es$measure,
     model = model,
     method = as.character(fit$method %||% method),
@@ -275,7 +278,8 @@ meta_pool <- function(params) {
 # Per-study effects, CIs and weights ("%W") for the forest plot.
 .per_study <- function(fit, es) {
   k <- length(es$yi)
-  z <- stats::qnorm(1 - (1 - .safe(fit$level) / 100) / 2)
+  # fit$level is metafor's error rate (0.05 for 95%), not the percentage.
+  z <- stats::qnorm(1 - .safe(fit$level) / 2)
   w <- tryCatch(as.numeric(weights(fit)), error = function(e) rep(NA_real_, k))
   wpct <- if (all(is.na(w))) rep(NA_real_, k) else 100 * w / sum(w, na.rm = TRUE)
   list(
