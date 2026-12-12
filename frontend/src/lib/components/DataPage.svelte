@@ -357,10 +357,26 @@
   let loadingId = $state<string | null>(null);
 
   // Reload when the active dataset is changed externally (e.g. the picker modal).
+  // A failed load is not retried for the same dataset: selectDataset clears
+  // loadingId when it fails, which re-runs this effect, and with the engine
+  // unreachable that looped thousands of requests a second. Choosing a
+  // dataset again (or another one) still loads it.
+  let autoLoadFailed: string | null = null;
+  let autoLoadSeen: string | null = null;
   $effect(() => {
     const id = $activeDatasetId;
-    if (id && meta?.id !== id && loadingId !== id) {
-      void selectDataset(id).catch((e) => (error = String(e)));
+    if (id !== autoLoadSeen) {
+      autoLoadSeen = id;
+      autoLoadFailed = null;
+    }
+    if (id && meta?.id !== id && loadingId !== id && autoLoadFailed !== id) {
+      autoLoadFailed = id;
+      void selectDataset(id).then(
+        () => {
+          if (autoLoadFailed === id) autoLoadFailed = null;
+        },
+        (e) => (error = String(e)),
+      );
     }
   });
 
