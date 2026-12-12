@@ -707,7 +707,7 @@
         "**Overmatching**: Matching on a variable related to exposure but not disease reduces efficiency and may introduce bias",
         "**Self-selection bias**: If cases or controls refuse participation differentially based on exposure, selection bias results"
       ],
-      "statistical_considerations": "**Primary analysis**: Unconditional or conditional logistic regression depending on matching. Unmatched → OR with 95% CI. Matched → conditional OR.\n\n**Effect measure**: Odds ratio (OR). For rare diseases, OR ≈ risk ratio. For common outcomes, OR overstates the RR — use log-binomial regression or Poisson with robust variance.\n\n**Sample size**: Depends on expected exposure prevalence in controls, minimum detectable OR, power, and case-control ratio. Increasing the control-to-case ratio beyond 4:1 yields diminishing returns.\n\n**Matching analysis**: Conditional logistic regression for matched designs. Matching factors should NOT be included as covariates — they are already accounted for in the conditioning.\n\n**Attributable fraction**: If the OR is causal, population attributable fraction (PAF) = p_e×(OR−1)/(1+p_e×(OR−1)) where p_e is exposure prevalence in the population.",
+      "statistical_considerations": "**Primary analysis**: Unconditional or conditional logistic regression depending on matching. Unmatched → OR with 95% CI. Matched → conditional OR.\n\n**Effect measure**: Odds ratio (OR). For rare diseases, OR ≈ risk ratio. For common outcomes, OR overstates the RR — use log-binomial regression or Poisson with robust variance.\n\n**Sample size**: Depends on expected exposure prevalence in controls, minimum detectable OR, power, and case-control ratio. Increasing the control-to-case ratio beyond 4:1 yields diminishing returns.\n\n**Matching analysis**: Conditional logistic regression for matched designs. Matching factors should NOT be included as covariates — they are already accounted for in the conditioning.\n\n**Attributable fraction**: If the OR is causal, the population attributable fraction is $$\\text{PAF} = \\frac{p_e(\\text{OR}-1)}{1 + p_e(\\text{OR}-1)}$$ Here $p_e$ is the exposure prevalence in the population.",
       "software_notes": {
         "overview": "",
         "data_structure": {
@@ -1869,7 +1869,7 @@
           "detail": "Screening tests detect more indolent disease; accuracy in screening differs from accuracy in symptomatic diagnosis"
         }
       },
-      "worked_example": "## Scenario\nA team develops a **rapid antigen test** for Group A Streptococcus and validates it against **throat culture** (reference standard).\n\n## Design\n- **Participants**: 500 patients presenting with sore throat at an urgent care clinic\n- **Index test**: Rapid antigen test from throat swab (result in 10 minutes)\n- **Reference standard**: Throat culture on sheep blood agar (48-hour result)\n- **Blinding**: Lab technicians reading the culture are blinded to antigen test results\n- **Sampling**: Consecutive eligible patients to avoid selection bias\n\n## Results\n|                | Culture+ | Culture- |\n|----------------|---------|---------|\n| **Antigen+**   | 120 (TP)| 10 (FP) |\n| **Antigen−**   | 15 (FN) | 355 (TN)|\n\n**Sensitivity**: 120/135 = 88.9% (95% CI: 82.4–93.6)  \n**Specificity**: 355/365 = 97.3% (95% CI: 95.0–98.7)  \n**PPV**: 120/130 = 92.3% (95% CI: 86.3–96.2)  \n**NPV**: 355/370 = 95.9% (95% CI: 93.4–97.8)  \n**Prevalence**: 135/500 = 27.0%\n\n## Interpretation\nThe test has high specificity (few false positives) but moderate sensitivity (11% of cases missed). In this high-prevalence setting (27%), PPV is >90%. However, in a screening setting with 5% prevalence, PPV would drop to ~63%. LR+ = 32.3, LR− = 0.11 — strong evidence when positive, moderate when negative.",
+      "worked_example": "## Scenario\nA team develops a **rapid antigen test** for Group A Streptococcus and validates it against **throat culture** (reference standard).\n\n## Design\n- **Participants**: 500 patients presenting with sore throat at an urgent care clinic\n- **Index test**: Rapid antigen test from throat swab (result in 10 minutes)\n- **Reference standard**: Throat culture on sheep blood agar (48-hour result)\n- **Blinding**: Lab technicians reading the culture are blinded to antigen test results\n- **Sampling**: Consecutive eligible patients to avoid selection bias\n\n## Results\n|                | Culture+ | Culture- |\n|----------------|---------|---------|\n| **Antigen+**   | 120 (TP)| 10 (FP) |\n| **Antigen−**   | 15 (FN) | 355 (TN)|\n\n$$\\begin{aligned}\\text{Sensitivity} &= \\tfrac{120}{135} = 88.9\\% & (95\\%\\ \\text{CI } 82.4\\text{–}93.6)\\\\\\text{Specificity} &= \\tfrac{355}{365} = 97.3\\% & (95.0\\text{–}98.7)\\\\\\text{PPV} &= \\tfrac{120}{130} = 92.3\\% & (86.3\\text{–}96.2)\\\\\\text{NPV} &= \\tfrac{355}{370} = 95.9\\% & (93.4\\text{–}97.8)\\\\\\text{Prevalence} &= \\tfrac{135}{500} = 27.0\\%\\end{aligned}$$\n\n## Interpretation\nThe test has high specificity (few false positives) but moderate sensitivity (11% of cases missed). In this high-prevalence setting (27%), PPV is >90%. However, in a screening setting with 5% prevalence, PPV would drop to ~63%. LR+ = 32.3, LR− = 0.11 — strong evidence when positive, moderate when negative.",
       "reporting_guideline": {
         "name": "STARD 2015",
         "url": "https://www.equator-network.org/reporting-guidelines/stard/",
@@ -1891,7 +1891,7 @@
         "**Incorporation bias**: If the index test is part of the reference standard definition (partial incorporation), accuracy is overestimated",
         "**Disease progression bias**: If the time between index test and reference standard is long, disease may progress, causing apparent errors that are actually true changes in status"
       ],
-      "statistical_considerations": "**Primary measures**: Sensitivity = TP/(TP+FN), Specificity = TN/(TN+FP), PPV = TP/(TP+FP), NPV = TN/(TN+FN). Report all four with 95% CI.\n\n**Likelihood ratios**: LR+ = sensitivity / (1 − specificity). LR− = (1 − sensitivity) / specificity. These do not depend on prevalence and can be used in Bayesian updating.\n\n**ROC analysis**: For continuous tests, report the AUC (c-statistic) with 95% CI. Compare AUCs using the DeLong test.\n\n**Diagnostic odds ratio**: DOR = (TP×TN)/(FP×FN). Useful for meta-analysis (usually log-transformed).\n\n**Agreement**: Beyond accuracy, Cohen's kappa (unweighted for binary, weighted for ordinal) quantifies agreement beyond chance between index test and reference standard.\n\n**Sample size**: Based on desired precision for sensitivity and/or specificity. Use the expected sensitivity and the targeted CI width. Often calculated separately for sensitivity and specificity; use the larger N.",
+      "statistical_considerations": "**Primary measures** (report all four with 95% CI): $$\\text{Sensitivity} = \\frac{TP}{TP+FN},\\qquad \\text{Specificity} = \\frac{TN}{TN+FP}$$ $$\\text{PPV} = \\frac{TP}{TP+FP},\\qquad \\text{NPV} = \\frac{TN}{TN+FN}$$\n\n**Likelihood ratios**: $$\\text{LR}^+ = \\frac{\\text{sensitivity}}{1-\\text{specificity}},\\qquad \\text{LR}^- = \\frac{1-\\text{sensitivity}}{\\text{specificity}}$$ These do not depend on prevalence and can be used in Bayesian updating.\n\n**ROC analysis**: For continuous tests, report the AUC (c-statistic) with 95% CI. Compare AUCs using the DeLong test.\n\n**Diagnostic odds ratio**: $$\\text{DOR} = \\frac{TP \\times TN}{FP \\times FN}$$ Useful for meta-analysis (usually log-transformed).\n\n**Agreement**: Beyond accuracy, Cohen's kappa (unweighted for binary, weighted for ordinal) quantifies agreement beyond chance between index test and reference standard.\n\n**Sample size**: Based on desired precision for sensitivity and/or specificity. Use the expected sensitivity and the targeted CI width. Often calculated separately for sensitivity and specificity; use the larger N.",
       "software_notes": {
         "overview": "",
         "data_structure": {
@@ -2381,7 +2381,7 @@
     "sections": {
       "definition": "A **cluster randomized trial** randomizes groups (clusters) of individuals — such as schools, clinics, or communities — to intervention or control conditions, rather than randomizing individuals directly.\n\nCRTs are used when individual randomization is **infeasible** (e.g., a school-based program), **contamination** between treatment arms is likely, or the intervention is delivered at the group level (e.g., community water fluoridation).",
       "when_to_use": "Use a CRT when:\n\n- The intervention is **delivered at the group level** (e.g., a classroom curriculum, community health campaign)\n- **Contamination** is likely if individuals within the same cluster received different treatments\n- Individual randomization is **logistically impractical** (e.g., randomizing patients within a hospital to different hand hygiene protocols)\n- The **outcome is influenced by group dynamics** (e.g., peer effects in smoking prevention)\n- You are evaluating a **health system intervention** (e.g., implementation strategies)",
-      "causal_inference": "CRTs provide **Level 2 evidence**, comparable to individual RCTs, but with important caveats. The key statistical issue is that observations within clusters are **correlated** — individuals from the same school or clinic are more similar than individuals from different clusters.\n\nThis **intracluster correlation (ICC)** inflates the variance and reduces effective sample size. An analysis that ignores clustering produces **spuriously narrow CIs and small p-values**. The design effect (variance inflation factor) = 1 + (m − 1) × ICC, where m is the cluster size.",
+      "causal_inference": "CRTs provide **Level 2 evidence**, comparable to individual RCTs, but with important caveats. The key statistical issue is that observations within clusters are **correlated** — individuals from the same school or clinic are more similar than individuals from different clusters.\n\nThis **intracluster correlation (ICC)** inflates the variance and reduces effective sample size. An analysis that ignores clustering produces **spuriously narrow CIs and small p-values**. The design effect (variance inflation factor) is $$\\text{DE} = 1 + (m-1)\\,\\rho$$ Here $m$ is the cluster size and $\\rho$ the ICC.",
       "assumptions": [
         "Clusters are independent of each other (no contamination between clusters)",
         "The ICC is accurately estimated or a conservative value is used",
@@ -2427,7 +2427,7 @@
           "detail": "Not applicable"
         }
       },
-      "worked_example": "## Scenario\nResearchers test a **school-based anti-obesity program** (nutrition education + daily physical activity) vs standard curriculum in 20 schools.\n\n## Design\n- **Clusters**: 20 elementary schools, randomized 10 per arm\n- **Participants**: All 4th-grade students (mean 50 students per school)\n- **Intervention**: 12-week program taught by trained facilitators\n- **Primary outcome**: Change in BMI percentile from baseline to 12 months\n- **ICC**: 0.02 (estimated from prior school-based studies)\n- **Design effect**: 1 + (50 − 1) × 0.02 = 1.98\n- **Effective sample size**: 20 × 50 / 1.98 ≈ 505 (not 1,000)\n\n## Steps\n1. Randomize 20 schools (stratified by school size and urban/rural)\n2. Recruit participants AFTER randomization (to avoid recruitment bias)\n3. Deliver intervention in 10 schools; standard curriculum in 10\n4. Measure height/weight at baseline, 6 months, 12 months\n5. Linear mixed model with random intercept for school\n\n## Results\nMean BMI change: −1.2 percentile (intervention) vs +0.5 (control). Adjusted difference = −1.7 (95% CI: −2.8 to −0.6), p = 0.005. ICC = 0.019. The intracluster correlation was small but ignoring it would have artificially narrowed the CI by ~40%.\n\n## Interpretation\nThe program reduced BMI gain. The CRT design was essential because the intervention is delivered at the school level and contamination between arms would occur if students in the same school were randomized individually.",
+      "worked_example": "## Scenario\nResearchers test a **school-based anti-obesity program** (nutrition education + daily physical activity) vs standard curriculum in 20 schools.\n\n## Design\n- **Clusters**: 20 elementary schools, randomized 10 per arm\n- **Participants**: All 4th-grade students (mean 50 students per school)\n- **Intervention**: 12-week program taught by trained facilitators\n- **Primary outcome**: Change in BMI percentile from baseline to 12 months\n- **ICC**: 0.02 (estimated from prior school-based studies)\n- **Design effect**: $$\\text{DE} = 1 + (50-1) \\times 0.02 = 1.98$$\n- **Effective sample size** (not 1,000): $$n_{\\text{eff}} = \\frac{20 \\times 50}{1.98} \\approx 505$$\n\n## Steps\n1. Randomize 20 schools (stratified by school size and urban/rural)\n2. Recruit participants AFTER randomization (to avoid recruitment bias)\n3. Deliver intervention in 10 schools; standard curriculum in 10\n4. Measure height/weight at baseline, 6 months, 12 months\n5. Linear mixed model with random intercept for school\n\n## Results\nMean BMI change: −1.2 percentile (intervention) vs +0.5 (control). Adjusted difference = −1.7 (95% CI: −2.8 to −0.6), p = 0.005. ICC = 0.019. The intracluster correlation was small but ignoring it would have artificially narrowed the CI by ~40%.\n\n## Interpretation\nThe program reduced BMI gain. The CRT design was essential because the intervention is delivered at the school level and contamination between arms would occur if students in the same school were randomized individually.",
       "reporting_guideline": {
         "name": "CONSORT extension for cluster randomised trials (use with CONSORT 2025)",
         "url": "https://www.equator-network.org/reporting-guidelines/consort-cluster/",
@@ -2448,7 +2448,7 @@
         "**Cluster attrition**: If a whole cluster drops out (e.g., a school withdraws), you lose all its participants — this is more consequential than individual dropout",
         "**Baseline imbalance**: With few clusters, randomization may not balance cluster-level characteristics (e.g., all large schools in one arm); stratification or constrained randomization helps"
       ],
-      "statistical_considerations": "**Primary analysis**: Linear mixed model (continuous), generalized estimating equations (GEE, binary), or mixed-effects logistic regression. Include a random intercept for cluster.\n\n**Effect measures**: Mean difference, risk ratio, or odds ratio with cluster-adjusted 95% CI.\n\n**ICC**: The intracluster correlation coefficient ρ = σ²_between / (σ²_between + σ²_within). For binary outcomes, the ICC is on the latent scale.\n\n**Sample size**: Multiply the individual-level sample size by the design effect: DE = 1 + (m − 1) × ICC. Increase the number of clusters, not the cluster size, to improve power (diminishing returns for m > 50).\n\n**Analysis methods**:\n- **Mixed model**: `Y ~ treatment + time + (1 | cluster)`\n- **GEE**: `Y ~ treatment + time`, with `groups=cluster` and exchangeable correlation structure\n- **Cluster-level analysis**: Aggregate to cluster means and analyze with a t-test (valid but less powerful)\n\n**Sensitivity analyses**: Account for small numbers of clusters using the Kenward-Roger or Satterthwaite degrees of freedom correction.",
+      "statistical_considerations": "**Primary analysis**: Linear mixed model (continuous), generalized estimating equations (GEE, binary), or mixed-effects logistic regression. Include a random intercept for cluster.\n\n**Effect measures**: Mean difference, risk ratio, or odds ratio with cluster-adjusted 95% CI.\n\n**ICC**: The intracluster correlation coefficient is $$\\rho = \\frac{\\sigma^2_{\\text{between}}}{\\sigma^2_{\\text{between}} + \\sigma^2_{\\text{within}}}$$ For binary outcomes, the ICC is on the latent scale.\n\n**Sample size**: Multiply the individual-level sample size by the design effect $$\\text{DE} = 1 + (m-1)\\,\\rho$$ Increase the number of clusters, not the cluster size, to improve power (diminishing returns for m > 50).\n\n**Analysis methods**:\n- **Mixed model**: `Y ~ treatment + time + (1 | cluster)`\n- **GEE**: `Y ~ treatment + time`, with `groups=cluster` and exchangeable correlation structure\n- **Cluster-level analysis**: Aggregate to cluster means and analyze with a t-test (valid but less powerful)\n\n**Sensitivity analyses**: Account for small numbers of clusters using the Kenward-Roger or Satterthwaite degrees of freedom correction.",
       "software_notes": {
         "overview": "",
         "data_structure": {
@@ -4194,7 +4194,7 @@
           "Evaluate programme metrics across screening rounds (interval cancers, mortality)"
         ]
       },
-      "worked_example": "A breast-screening programme reports **sensitivity 0.85**, **specificity 0.95**, and a population **prevalence of 0.05 (5%)**. \n\nPPV = (0.85 x 0.05) / ((0.85 x 0.05) + (1-0.95) x (1-0.05)) = 0.0425 / (0.0425 + 0.0475) = **0.47**. \n\nSo even with 95% specificity, only about **47% of screen positives are true cases** at 5% prevalence; the other 53% are false positives needing follow-up. NPV is near 99%.",
+      "worked_example": "A breast-screening programme reports **sensitivity 0.85**, **specificity 0.95**, and a population **prevalence of 0.05 (5%)**. \n\n$$\\text{PPV} = \\frac{0.85 \\times 0.05}{0.85 \\times 0.05 + (1-0.95)(1-0.05)} = \\frac{0.0425}{0.0425 + 0.0475} = 0.47$$ \n\nSo even with 95% specificity, only about **47% of screen positives are true cases** at 5% prevalence; the other 53% are false positives needing follow-up. NPV is near 99%.",
       "pitfalls": [
         "Ignoring the effect of low prevalence on PPV — sensitivity/specificity alone are misleading for screening",
         "Treating detection rate as outcome benefit without adjusting for lead-time and length-time bias",
@@ -4302,7 +4302,7 @@
         "The willingness-to-pay threshold $\\lambda$ reflects the decision-maker's opportunity cost per QALY",
         "A decision-analytic model or extrapolation beyond the trial is structurally sound"
       ],
-      "statistical_considerations": "The **ICER = ΔC / ΔQ** is a ratio and is reported with uncertainty (cost-effectiveness acceptability curves). **NMB = (ΔQ λ) − ΔC** is preferred for decision-making because a strategy with higher NMB is always preferred and avoids ratio pathologies. Discount future costs and QALYs, and conduct **probabilistic sensitivity analysis** over parameter uncertainty.",
+      "statistical_considerations": "The **incremental cost-effectiveness ratio** is $$\\text{ICER} = \\frac{\\Delta C}{\\Delta Q}$$ It is a ratio and is reported with uncertainty (cost-effectiveness acceptability curves). The **net monetary benefit** at willingness-to-pay $\\lambda$ is $$\\text{NMB} = \\lambda\\,\\Delta Q - \\Delta C$$ It is preferred for decision-making because a strategy with higher NMB is always preferred and avoids ratio pathologies. Discount future costs and QALYs, and conduct **probabilistic sensitivity analysis** over parameter uncertainty.",
       "software_notes": {
         "overview": "Pair parameter distributions for probabilistic sensitivity analysis. In R use `hesim` or `dampack` for CEACs; in Python build the Markov model with NumPy and resample parameters. Conduct one-way and probabilistic sensitivity analysis and report results on the cost-effectiveness plane.",
         "data_structure": {
@@ -4360,7 +4360,7 @@
           "Report the cost-effectiveness plane and acceptability curve, not just the point ICER"
         ]
       },
-      "worked_example": "A new drug costs **120k** and produces **8.5 QALYs**; the control costs **60k** and produces **6.0 QALYs**. \n\nICER = (120 − 60) / (8.5 − 6.0) = 60 / 2.5 = **24,000 per QALY**. \n\nAt a threshold of 50,000 per QALY, NMB = (2.5 x 50) − 60 = **+65k > 0**; the new drug is cost-effective because its ICER lies below the threshold.",
+      "worked_example": "A new drug costs **120k** and produces **8.5 QALYs**; the control costs **60k** and produces **6.0 QALYs**. \n\n$$\\text{ICER} = \\frac{120\\text{k} - 60\\text{k}}{8.5 - 6.0} = \\frac{60\\text{k}}{2.5} = 24{,}000 \\text{ per QALY}$$ \n\nAt a threshold of 50,000 per QALY: $$\\text{NMB} = 2.5 \\times 50\\text{k} - 60\\text{k} = +65\\text{k} > 0$$ The new drug is cost-effective because its ICER lies below the threshold.",
       "pitfalls": [
         "Reporting ICER without its uncertainty (cost-effectiveness acceptability curve)",
         "Ignoring discounting of future costs and outcomes",
@@ -4497,7 +4497,7 @@
           "Report a within-patient effect size and its CI"
         ]
       },
-      "worked_example": "A patient with chronic pain completes **10 pairs** comparing active treatment with placebo. Mean within-patient difference = **1.5** points; SD = **2.1**. \n\nSE = 2.1 / sqrt(10) = 0.66; t = 1.5 / 0.66 = **2.27**. \n\nWith 9 degrees of freedom the two-sided p-value is about **0.05**, providing modest evidence that this patient benefits from the active treatment.",
+      "worked_example": "A patient with chronic pain completes **10 pairs** comparing active treatment with placebo. Mean within-patient difference = **1.5** points; SD = **2.1**. \n\n$$SE = \\frac{2.1}{\\sqrt{10}} = 0.66,\\qquad t = \\frac{1.5}{0.66} = 2.27$$ \n\nWith 9 degrees of freedom the two-sided p-value is about **0.05**, providing modest evidence that this patient benefits from the active treatment.",
       "pitfalls": [
         "Inadequate washout producing carryover that mimics a treatment effect",
         "Unblinded assessments biasing the reported differences",
@@ -4598,9 +4598,9 @@
         "Control periods are chosen to represent the person's **typical exposure**",
         "Exposure can be recalled or recorded **accurately** for short windows"
       ],
-      "statistical_considerations": "Data are summarized in **discordant pairs**: count b (exposed only in the hazard period) and c (exposed only in a control period). The conditional **matched-pairs odds ratio is b/c**, and SE(ln OR) = sqrt(1/b + 1/c). With multiple control periods use conditional logistic regression or Mantel–Haenszel-type estimators.",
+      "statistical_considerations": "Data are summarized in **discordant pairs**: count b (exposed only in the hazard period) and c (exposed only in a control period). The conditional **matched-pairs odds ratio** and its standard error are $$\\text{OR} = \\frac{b}{c},\\qquad SE(\\ln \\text{OR}) = \\sqrt{\\frac{1}{b} + \\frac{1}{c}}$$ With multiple control periods use conditional logistic regression or Mantel–Haenszel-type estimators.",
       "software_notes": {
-        "overview": "Enter the discordant-pair counts b and c. The OR = b/c and its log standard error sqrt(1/b + 1/c) give the 95% CI. For multiple control windows, use conditional logistic regression in R (`survival::clogit`) or Python (`statsmodels` discrete choice).",
+        "overview": "Enter the discordant-pair counts b and c. The odds ratio and its log standard error give the 95% CI: $$\\text{OR} = \\frac{b}{c},\\qquad SE(\\ln \\text{OR}) = \\sqrt{\\frac{1}{b} + \\frac{1}{c}}$$ For multiple control windows, use conditional logistic regression in R (`survival::clogit`) or Python (`statsmodels` discrete choice).",
         "data_structure": {
           "unit": "participant-window",
           "long_format": true,
@@ -4654,7 +4654,7 @@
           "Beware of time-varying confounding (e.g., transient illness)"
         ]
       },
-      "worked_example": "A study asks whether heavy physical exertion triggers myocardial infarction. Counts: **b = 40** cases exposed only during the hazard period and **c = 20** exposed only during a control period. \n\nOR = 40 / 20 = **2.0**. SE(ln OR) = sqrt(1/40 + 1/20) = 0.274. \n\n95% CI ≈ **e^(ln 2 ± 1.96 x 0.274) = (1.17, 3.42)**, indicating heavy exertion roughly doubles the odds of MI in the triggering window.",
+      "worked_example": "A study asks whether heavy physical exertion triggers myocardial infarction. Counts: **b = 40** cases exposed only during the hazard period and **c = 20** exposed only during a control period. \n\n$$\\text{OR} = \\frac{40}{20} = 2.0,\\qquad SE(\\ln \\text{OR}) = \\sqrt{\\frac{1}{40} + \\frac{1}{20}} = 0.274$$ \n\n$$95\\%\\ \\text{CI} \\approx e^{\\ln 2 \\,\\pm\\, 1.96 \\times 0.274} = (1.17,\\ 3.42)$$ Heavy exertion therefore roughly doubles the odds of MI in the triggering window.",
       "pitfalls": [
         "Carryover of the exposure into control periods, biasing the OR toward the null",
         "Recall bias where patients exaggerate exposure just before the event",
@@ -4751,7 +4751,7 @@
         "Trials are comparable in population, interventions, and outcome definition",
         "No important **effect-modifying** differences across the comparisons"
       ],
-      "statistical_considerations": "The **Bucher (indirect) method** gives, on the log scale, ln OR(AB) = ln OR(AC) − ln OR(BC), with variance SE² = SE(AC)² + SE(BC)². A full NMA fits a single model across the whole network, allowing ranking (SUCRA) and handling of multi-arm trials; report the between-study heterogeneity and assess consistency.",
+      "statistical_considerations": "The **Bucher (indirect) method** gives, on the log scale, $$\\ln \\text{OR}_{AB} = \\ln \\text{OR}_{AC} - \\ln \\text{OR}_{BC},\\qquad SE^2_{AB} = SE^2_{AC} + SE^2_{BC}$$ A full NMA fits a single model across the whole network, allowing ranking (SUCRA) and handling of multi-arm trials; report the between-study heterogeneity and assess consistency.",
       "software_notes": {
         "overview": "In R use `netmeta` (frequentist, including Bucher adjustment) or `gemtc` (Bayesian JAGS). In Python, Bayesian packages such as PyMC can fit a network model. Always report heterogeneity and inconsistency diagnostics.",
         "data_structure": {
@@ -4814,7 +4814,7 @@
           "Report heterogeneity and inconsistency diagnostics"
         ]
       },
-      "worked_example": "Treatment A vs C: ln OR = 0.405 (OR 1.5). Treatment B vs C: ln OR = −0.223 (OR 0.8). \n\nIndirect ln OR(A vs B) = 0.405 − (−0.223) = 0.628, so **OR(A vs B) = e^0.628 = 1.87**. \n\nA full network meta-analysis would also pool the direct estimates and assess consistency before using the indirect comparison.",
+      "worked_example": "Treatment A vs C: ln OR = 0.405 (OR 1.5). Treatment B vs C: ln OR = −0.223 (OR 0.8). \n\nThe indirect estimate is $$\\ln \\text{OR}_{AB} = 0.405 - (-0.223) = 0.628,\\qquad \\text{OR}_{AB} = e^{0.628} = 1.87$$ \n\nA full network meta-analysis would also pool the direct estimates and assess consistency before using the indirect comparison.",
       "pitfalls": [
         "Breaching transitivity/consistency and reporting biased indirect effects",
         "Ignoring between-study heterogeneity",
@@ -4904,9 +4904,9 @@
         "The intervention is the **only** thing that changes differentially between groups",
         "Stable composition of the groups (no differential migration/attrition)"
       ],
-      "statistical_considerations": "The canonical estimator is δ = (Y-bar_T,post − Y-bar_T,pre) − (Y-bar_C,post − Y-bar_C,pre), obtained from an interaction term in a two-way fixed-effects (group × time) regression. Use **clustered standard errors** at the treatment-unit level and test parallel pre-trends; consider event-study plots and robustness to staggered adoption.",
+      "statistical_considerations": "The canonical estimator is $$\\hat\\delta = \\left(\\bar Y_{T,\\text{post}} - \\bar Y_{T,\\text{pre}}\\right) - \\left(\\bar Y_{C,\\text{post}} - \\bar Y_{C,\\text{pre}}\\right)$$ It is obtained from an interaction term in a two-way fixed-effects (group × time) regression. Use **clustered standard errors** at the treatment-unit level and test parallel pre-trends; consider event-study plots and robustness to staggered adoption.",
       "software_notes": {
-        "overview": "Enter the pre/post means for the treated and comparison groups. DiD = change_treated − change_comparison. For inference use regression with group and time fixed effects and cluster-robust standard errors (R: `fixest`/`did`; Python: `linearmodels` or `statsmodels`).",
+        "overview": "Enter the pre/post means for the treated and comparison groups. $$\\text{DiD} = \\Delta_{\\text{treated}} - \\Delta_{\\text{comparison}}$$ For inference use regression with group and time fixed effects and cluster-robust standard errors (R: `fixest`/`did`; Python: `linearmodels` or `statsmodels`).",
         "data_structure": {
           "unit": "unit-period",
           "long_format": true,
@@ -4974,7 +4974,7 @@
           "Use cluster-robust standard errors at the treatment unit level"
         ]
       },
-      "worked_example": "A state raises the minimum wage. Mean outcome: treated pre = 50, treated post = 62; comparison pre = 50, comparison post = 52. \n\nChange in treated = +12; change in comparison = +2. \n\nDiD = 12 − 2 = **+10 percentage points**, the intervention's estimated effect after removing the common +2 trend.",
+      "worked_example": "A state raises the minimum wage. Mean outcome: treated pre = 50, treated post = 62; comparison pre = 50, comparison post = 52. \n\nChange in treated = +12; change in comparison = +2. \n\n$$\\text{DiD} = 12 - 2 = +10 \\text{ percentage points}$$ This is the intervention's estimated effect after removing the common +2 trend.",
       "pitfalls": [
         "Violating parallel pre-trends and attributing differential trends to the treatment",
         "Using default (non-clustered) standard errors",
@@ -5077,7 +5077,7 @@
         "Transition probabilities, utilities, and costs are **unbiased** and applicable",
         "The **time horizon** is long enough to capture all relevant costs and effects"
       ],
-      "statistical_considerations": "The state vector updates as newstate = oldstate × P, with total QALYs = Σ (utility × alive) and cost = Σ (cost × alive) over cycles. Discount future outcomes, convert rates to probabilities for the cycle length (p = 1 − e^(−rt)), and run **probabilistic sensitivity analysis** to propagate parameter uncertainty. Use half-cycle correction where appropriate.",
+      "statistical_considerations": "The state-occupancy vector $\\mathbf{s}_t$ is multiplied by the transition matrix $P$ each cycle, and outcomes are summed over cycles with utility and cost vectors $\\mathbf{u}$ and $\\mathbf{c}$: $$\\mathbf{s}_{t+1} = \\mathbf{s}_t P,\\qquad \\text{QALYs} = \\sum_t \\mathbf{s}_t \\cdot \\mathbf{u},\\qquad \\text{Cost} = \\sum_t \\mathbf{s}_t \\cdot \\mathbf{c}$$ Discount future outcomes and convert rates to probabilities for the cycle length $t$: $$p = 1 - e^{-rt}$$ Run **probabilistic sensitivity analysis** to propagate parameter uncertainty. Use half-cycle correction where appropriate.",
       "software_notes": {
         "overview": "Implement as a matrix or microsimulation. In R use `heemod`/`hesim`; in Python use NumPy to iterate the state vector, then resample parameters for PSA. Report discounted QALYs, cost, and ICER with an acceptability curve.",
         "data_structure": {
@@ -5390,7 +5390,7 @@
         "Exposure measurement does not depend on case status (e.g., sample degradation is similar)",
         "Standard Cox model assumptions (proportional hazards, non-informative censoring) hold in the cohort"
       ],
-      "statistical_considerations": "Cases outside the subcohort are not in the risk set until their event, so ordinary Cox software gives wrong standard errors. Use a **weighted Cox model**: Prentice (1986) adds non-subcohort cases at their event time only; Barlow (1994) weights subcohort non-cases by **1/α** (α = sampling fraction) and cases by 1. Use a **robust (sandwich) variance**. Efficiency relative to the full cohort depends on the subcohort size; a subcohort of several controls per case usually recovers most of the information. Stratified subcohorts need stratum-specific weights.",
+      "statistical_considerations": "Cases outside the subcohort are not in the risk set until their event, so ordinary Cox software gives wrong standard errors. Use a **weighted Cox model**: Prentice (1986) adds non-subcohort cases at their event time only; Barlow (1994) weights subcohort non-cases by $1/\\alpha$ ($\\alpha$ = sampling fraction) and cases by 1. Use a **robust (sandwich) variance**. Efficiency relative to the full cohort depends on the subcohort size; a subcohort of several controls per case usually recovers most of the information. Stratified subcohorts need stratum-specific weights.",
       "software_notes": {
         "overview": "In this app, fit the weighted Cox model in **Survival Models** with the case-cohort weight in *Weight*, the person identifier in *Cluster* (robust variance), and, for the Prentice method, the late *Entry* time for cases outside the subcohort. In R, `survival::cch()` implements the Prentice, Self–Prentice, Lin–Ying and Barlow estimators directly.",
         "data_structure": {
@@ -5465,7 +5465,7 @@
           "Absolute risks need the cases weighted back to the full cohort size"
         ]
       },
-      "worked_example": "A cohort of **10,000** adults has frozen baseline plasma. A **10%** random subcohort (1,000 people) is drawn; during follow-up **150** cases of type 2 diabetes occur, **15** of them inside the subcohort. The biomarker is assayed in 1,000 + (150 − 15) = **1,135** samples instead of 10,000.\n\nWith Barlow weights (10 for subcohort non-cases, 1 for cases) and a robust variance, the weighted Cox model gives a hazard ratio per SD of the biomarker with a wider interval than a full-cohort analysis would, but at about one-ninth of the assay cost. The same 1,000-person subcohort can later be reused for a study of cardiovascular events.",
+      "worked_example": "A cohort of **10,000** adults has frozen baseline plasma. A **10%** random subcohort (1,000 people) is drawn; during follow-up **150** cases of type 2 diabetes occur, **15** of them inside the subcohort. The biomarker is assayed in **1,135** samples instead of 10,000: $$1{,}000 + (150 - 15) = 1{,}135$$\n\nWith Barlow weights (10 for subcohort non-cases, 1 for cases) and a robust variance, the weighted Cox model gives a hazard ratio per SD of the biomarker with a wider interval than a full-cohort analysis would, but at about one-ninth of the assay cost. The same 1,000-person subcohort can later be reused for a study of cardiovascular events.",
       "pitfalls": [
         "Using ordinary Cox standard errors that ignore the sampling",
         "Drawing the subcohort after outcomes are known (it must be independent of outcome)",
@@ -5643,7 +5643,7 @@
           "Check sensitivity to the risk-window definition"
         ]
       },
-      "worked_example": "**200** children had a febrile seizure during one year of observation (365 days each). The risk window is **days 1–42** after vaccination; the other **323** days are control time. **30** seizures fell in risk windows and **170** in control time.\n\nRelative incidence = (30 / 42) / (170 / 323) = **1.36**; SE(ln) ≈ √(1/30 + 1/170) = 0.199, so the 95% CI is about **0.92 to 2.00**. An age-adjusted model is needed in practice, because seizure risk changes with age over the year.",
+      "worked_example": "**200** children had a febrile seizure during one year of observation (365 days each). The risk window is **days 1–42** after vaccination; the other **323** days are control time. **30** seizures fell in risk windows and **170** in control time.\n\n$$\\text{RI} = \\frac{30/42}{170/323} = 1.36,\\qquad SE(\\ln \\text{RI}) \\approx \\sqrt{\\frac{1}{30} + \\frac{1}{170}} = 0.199$$ The 95% CI is about **0.92 to 2.00**. An age-adjusted model is needed in practice, because seizure risk changes with age over the year.",
       "pitfalls": [
         "Ignoring age, which varies within person and is a strong confounder of many outcomes",
         "Using an outcome that delays or prevents later vaccination without a pre-exposure window",
@@ -5735,7 +5735,7 @@
     ],
     "evidence_pyramid": 3,
     "sections": {
-      "definition": "In a **test-negative design**, people who seek care for a defined syndrome (e.g., acute respiratory illness) and are **tested** for a pathogen are enrolled. Those who test **positive** are cases and those who test **negative** are controls. Vaccination status is compared between them; **vaccine effectiveness (VE) = 1 − OR**, adjusted for calendar time, age and other confounders.",
+      "definition": "In a **test-negative design**, people who seek care for a defined syndrome (e.g., acute respiratory illness) and are **tested** for a pathogen are enrolled. Those who test **positive** are cases and those who test **negative** are controls. Vaccination status is compared between them; **vaccine effectiveness** $\\text{VE} = 1 - \\text{OR}$, adjusted for calendar time, age and other confounders.",
       "when_to_use": "- Estimating **vaccine effectiveness** against a laboratory-confirmed infection (influenza, COVID-19, RSV)\n- A surveillance or clinical testing system already records symptoms, test results and vaccination\n- Quick, yearly estimates are needed (e.g., interim seasonal influenza VE)",
       "causal_inference": "Because cases and controls both sought care and were tested, differences in **health-care-seeking behaviour** are largely balanced, which is the design's main strength over a traditional case-control study. The OR approximates the ratio of infection risks in vaccinated vs unvaccinated people when the vaccine **does not affect** the test-negative illnesses and test accuracy is high. Residual confounding (e.g., by prior infection or risk behaviour) remains possible.",
       "assumptions": [
@@ -5744,7 +5744,7 @@
         "The test has high **sensitivity and specificity**",
         "Calendar time is adjusted for, because both vaccination and infection change over the season"
       ],
-      "statistical_considerations": "Fit **logistic regression** of test result on vaccination, adjusted for **calendar time** (week or month, often as a spline), age and other confounders; VE = (1 − adjusted OR) × 100%. Restrict to people tested within a set number of days of symptom onset. Repeated episodes in one person are usually limited to the first per season. Imperfect specificity biases VE towards zero.",
+      "statistical_considerations": "Fit **logistic regression** of test result on vaccination, adjusted for **calendar time** (week or month, often as a spline), age and other confounders: $$\\text{VE} = (1 - \\text{OR}_{\\text{adj}}) \\times 100\\%$$ Restrict to people tested within a set number of days of symptom onset. Repeated episodes in one person are usually limited to the first per season. Imperfect specificity biases VE towards zero.",
       "software_notes": {
         "overview": "Use **Logistic Regression** with test result (positive = 1) as the outcome and vaccination, calendar week, age and other confounders as predictors. Report VE as 1 − OR with the transformed interval (the upper OR limit gives the lower VE limit).",
         "data_structure": {
@@ -5810,11 +5810,11 @@
         ],
         "code_examples": [],
         "caveats": [
-          "VE limits come from the OR limits reversed: VE_lower = 1 − OR_upper",
+          "VE limits come from the OR limits reversed: $\\text{VE}_{\\text{lower}} = 1 - \\text{OR}_{\\text{upper}}$",
           "Adjust for calendar time; unadjusted VE is often badly biased"
         ]
       },
-      "worked_example": "Among **400** test-positive patients, **60** were vaccinated; among **500** test-negative patients, **150** were vaccinated.\n\nOR = (60/340) / (150/350) = **0.41**; Woolf 95% CI 0.29 to 0.58. VE = 1 − 0.41 = **59%** (95% CI **42% to 71%**). Adding calendar week and age to the logistic model gives the adjusted VE that would be reported.",
+      "worked_example": "Among **400** test-positive patients, **60** were vaccinated; among **500** test-negative patients, **150** were vaccinated.\n\n$$\\text{OR} = \\frac{60/340}{150/350} = 0.41,\\qquad \\text{VE} = 1 - 0.41 = 59\\%$$ The Woolf 95% CI for the OR is 0.29 to 0.58, so VE is **59%** (95% CI **42% to 71%**). Adding calendar week and age to the logistic model gives the adjusted VE that would be reported.",
       "pitfalls": [
         "Not adjusting for calendar time when vaccine coverage and incidence both change through the season",
         "Including people tested long after onset, when the test is less sensitive",
@@ -5986,7 +5986,7 @@
           "Unmatched exposed people change the target population"
         ]
       },
-      "worked_example": "**500** adults starting a new drug are each matched to one non-user on age, sex and practice. Over two years, **40** users and **25** non-users have a hip fracture.\n\nRisk ratio = (40/500) / (25/500) = **1.60** (95% CI about **0.99 to 2.60** from the unmatched formula). A Cox model stratified on matched pair gives a hazard ratio with standard errors that respect the pairing; residual confounding by frailty (not matched) would still need adjustment.",
+      "worked_example": "**500** adults starting a new drug are each matched to one non-user on age, sex and practice. Over two years, **40** users and **25** non-users have a hip fracture.\n\n$$\\text{RR} = \\frac{40/500}{25/500} = 1.60$$ The 95% CI is about **0.99 to 2.60** from the unmatched formula. A Cox model stratified on matched pair gives a hazard ratio with standard errors that respect the pairing; residual confounding by frailty (not matched) would still need adjustment.",
       "pitfalls": [
         "Matching on a factor affected by the exposure (a mediator)",
         "Ignoring the matching in the analysis when matched sets are broken by drop-out",
@@ -6147,7 +6147,7 @@
           "Population stratification can induce G–E association"
         ]
       },
-      "worked_example": "Among **400** cases of bladder cancer, **120** carry a slow-acetylator genotype and **150** were exposed to occupational amines; **60** have both.\n\nThe 2×2 table among cases is G+E+ = 60, G+E− = 60, G−E+ = 90, G−E− = 190. Case-only OR = (60 × 190) / (60 × 90) = **2.11** (Woolf 95% CI about **1.36 to 3.27**). If genotype and exposure are independent in the population, the effect of the exposure on bladder cancer risk is about twice as large in slow acetylators as in others (multiplicative scale).",
+      "worked_example": "Among **400** cases of bladder cancer, **120** carry a slow-acetylator genotype and **150** were exposed to occupational amines; **60** have both.\n\nThe 2×2 table among cases is G+E+ = 60, G+E− = 60, G−E+ = 90, G−E− = 190. $$\\text{OR}_{\\text{case-only}} = \\frac{60 \\times 190}{60 \\times 90} = 2.11$$ The Woolf 95% CI is about **1.36 to 3.27**. If genotype and exposure are independent in the population, the effect of the exposure on bladder cancer risk is about twice as large in slow acetylators as in others (multiplicative scale).",
       "pitfalls": [
         "Applying it when the gene can influence the exposure (e.g., addiction variants and smoking)",
         "Reporting the case-only OR as a main effect",
@@ -6299,7 +6299,7 @@
           "Misclassified subtypes dilute heterogeneity towards 1"
         ]
       },
-      "worked_example": "Among **300** ER-positive cases, **90** used hormone therapy; among **150** ER-negative cases, **30** did.\n\nCase-case OR = (90/210) / (30/120) = **1.71** (95% CI about **1.07 to 2.74**). Hormone therapy is associated more strongly with ER-positive than with ER-negative disease; the size of each subtype's own OR needs a control group.",
+      "worked_example": "Among **300** ER-positive cases, **90** used hormone therapy; among **150** ER-negative cases, **30** did.\n\n$$\\text{OR}_{\\text{case-case}} = \\frac{90/210}{30/120} = 1.71$$ The 95% CI is about **1.07 to 2.74**. Hormone therapy is associated more strongly with ER-positive than with ER-negative disease; the size of each subtype's own OR needs a control group.",
       "pitfalls": [
         "Interpreting the case-case OR as the exposure's effect on disease",
         "Subtypes ascertained differently (e.g., testing done more in some hospitals)",
@@ -6397,7 +6397,7 @@
         "The exposure is transient and its effect is short-lived",
         "Hazard and reference windows have the same length and spacing for cases and controls"
       ],
-      "statistical_considerations": "Analyse with **conditional logistic regression** stratified on person, including both cases and controls, with an **exposure × case-status** term: its exponent is the case-time-control OR. With simple discordant-pair counts, OR_ctc = (b_cases/c_cases) / (b_controls/c_controls) and SE(ln OR) = √(1/b₁ + 1/c₁ + 1/b₀ + 1/c₀). The design needs many discordant pairs in both groups.",
+      "statistical_considerations": "Analyse with **conditional logistic regression** stratified on person, including both cases and controls, with an **exposure × case-status** term: its exponent is the case-time-control OR. With simple discordant-pair counts ($b_1, c_1$ in cases; $b_0, c_0$ in time-controls): $$\\text{OR}_{\\text{ctc}} = \\frac{b_1/c_1}{b_0/c_0},\\qquad SE(\\ln \\text{OR}_{\\text{ctc}}) = \\sqrt{\\frac{1}{b_1} + \\frac{1}{c_1} + \\frac{1}{b_0} + \\frac{1}{c_0}}$$ The design needs many discordant pairs in both groups.",
       "software_notes": {
         "overview": "In **Case-Crossover Analysis (Conditional Logistic)**, include cases and time-controls with one stratum per person; as exposures, enter the exposure indicator and a column exposure × case-group (computed beforehand). The interaction coefficient is the case-time-control log OR.",
         "data_structure": {
@@ -6459,7 +6459,7 @@
           "Needs discordant pairs in both groups"
         ]
       },
-      "worked_example": "In **cases** of hip fracture, **60** were exposed only in the hazard window and **30** only in the reference window (case-crossover OR = 2.0). In **time-controls**, the counts are **45** and **30** (OR = 1.5), showing that benzodiazepine use was rising.\n\nCase-time-control OR = 2.0 / 1.5 = **1.33**; SE(ln) = √(1/60 + 1/30 + 1/45 + 1/30) = 0.325, 95% CI about **0.71 to 2.52**. Much of the apparent case-crossover effect was the time trend.",
+      "worked_example": "In **cases** of hip fracture, **60** were exposed only in the hazard window and **30** only in the reference window (case-crossover OR = 2.0). In **time-controls**, the counts are **45** and **30** (OR = 1.5), showing that benzodiazepine use was rising.\n\n$$\\text{OR}_{\\text{ctc}} = \\frac{2.0}{1.5} = 1.33,\\qquad SE(\\ln \\text{OR}_{\\text{ctc}}) = \\sqrt{\\frac{1}{60} + \\frac{1}{30} + \\frac{1}{45} + \\frac{1}{30}} = 0.325$$ The 95% CI is about **0.71 to 2.52**. Much of the apparent case-crossover effect was the time trend.",
       "pitfalls": [
         "Using controls whose exposure trend differs from cases' (e.g., healthier people)",
         "Applying it to chronic exposures with long-lasting effects",
@@ -6740,7 +6740,7 @@
         "Zygosity is correctly classified",
         "Twins are representative of the population for the trait studied"
       ],
-      "statistical_considerations": "**Falconer's formulas** give quick estimates from twin correlations: h² = 2(r_MZ − r_DZ), c² = 2r_DZ − r_MZ, e² = 1 − r_MZ. Formal analysis fits **ACE/ADE structural equation models** by maximum likelihood and compares nested models (AE vs ACE). Binary traits use liability-threshold models with tetrachoric correlations. Family data use **ICC** or mixed models with a kinship matrix.",
+      "statistical_considerations": "**Falconer's formulas** give quick estimates from twin correlations: $$h^2 = 2(r_{MZ} - r_{DZ}),\\qquad c^2 = 2r_{DZ} - r_{MZ},\\qquad e^2 = 1 - r_{MZ}$$ Formal analysis fits **ACE/ADE structural equation models** by maximum likelihood and compares nested models (AE vs ACE). Binary traits use liability-threshold models with tetrachoric correlations. Family data use **ICC** or mixed models with a kinship matrix.",
       "software_notes": {
         "overview": "Within-pair correlations can be estimated with the **ICC** (intraclass correlation, one-way random effects) separately for MZ and DZ pairs, or **Tetrachoric correlation** for binary traits. Full ACE models need structural equation software (R `OpenMx`/`umx`).",
         "data_structure": {
@@ -6811,7 +6811,7 @@
           "Adjust for age and sex before estimating correlations"
         ]
       },
-      "worked_example": "For adult BMI, the within-pair correlation is **0.70** in MZ pairs and **0.40** in DZ pairs.\n\nFalconer: h² = 2(0.70 − 0.40) = **0.60**; c² = 2(0.40) − 0.70 = **0.10**; e² = 1 − 0.70 = **0.30**. About 60% of BMI variation in this population is attributed to genetic differences, 10% to environment shared by twins and 30% to unique environment (which includes measurement error).",
+      "worked_example": "For adult BMI, the within-pair correlation is **0.70** in MZ pairs and **0.40** in DZ pairs.\n\nFalconer's formulas give $$h^2 = 2(0.70 - 0.40) = 0.60,\\qquad c^2 = 2(0.40) - 0.70 = 0.10,\\qquad e^2 = 1 - 0.70 = 0.30$$ About 60% of BMI variation in this population is attributed to genetic differences, 10% to environment shared by twins and 30% to unique environment (which includes measurement error).",
       "pitfalls": [
         "Treating heritability as fixed or as applying to an individual",
         "Ignoring violations of the equal-environments assumption",
@@ -6983,7 +6983,7 @@
           "Weak instruments bias one-sample MR towards the confounded estimate"
         ]
       },
-      "worked_example": "A variant raises LDL cholesterol by **0.10 mmol/L** per allele (SE 0.01) and coronary disease log-odds by **0.05** per allele (SE 0.01).\n\nWald ratio = 0.05 / 0.10 = **0.50** log-odds per mmol/L, i.e., OR = e^0.5 = **1.65** per 1 mmol/L higher LDL. SE ≈ 0.01 / 0.10 = 0.10, so the 95% CI is OR **1.36 to 2.01**. With many variants, IVW, MR-Egger and weighted-median estimates should agree before a causal claim is made.",
+      "worked_example": "A variant raises LDL cholesterol by **0.10 mmol/L** per allele (SE 0.01) and coronary disease log-odds by **0.05** per allele (SE 0.01).\n\n$$\\hat\\beta_{\\text{Wald}} = \\frac{0.05}{0.10} = 0.50,\\qquad SE \\approx \\frac{0.01}{0.10} = 0.10,\\qquad \\text{OR} = e^{0.50} = 1.65$$ That is 0.50 log-odds, or an OR of **1.65**, per 1 mmol/L higher LDL; the 95% CI is OR **1.36 to 2.01**. With many variants, IVW, MR-Egger and weighted-median estimates should agree before a causal claim is made.",
       "pitfalls": [
         "Using variants with pleiotropic effects (e.g., on several lipid fractions) without sensitivity analyses",
         "Allele misalignment between exposure and outcome datasets",
@@ -7086,9 +7086,9 @@
         "For the screening method: population coverage applies to the population that produced the cases",
         "Outcome ascertainment does not depend on vaccination status"
       ],
-      "statistical_considerations": "Cohort data: **Cox** or **Poisson** regression with vaccination as a **time-varying** exposure and calendar time as the time scale; VE = 1 − HR. The **screening method** (Farrington 1993): VE = 1 − [PCV / (1 − PCV)] × [(1 − PPV) / PPV], where PCV is the proportion of cases vaccinated and PPV the proportion of the population vaccinated; adjust with logistic regression using PPV as an offset. Report VE by time since vaccination to show waning.",
+      "statistical_considerations": "Cohort data: **Cox** or **Poisson** regression with vaccination as a **time-varying** exposure and calendar time as the time scale; $\\text{VE} = 1 - \\text{HR}$. The **screening method** (Farrington 1993): $$\\text{VE} = 1 - \\frac{\\text{PCV}}{1-\\text{PCV}} \\times \\frac{1-\\text{PPV}}{\\text{PPV}}$$ Here PCV is the proportion of cases vaccinated and PPV the proportion of the population vaccinated; adjust with logistic regression using PPV as an offset. Report VE by time since vaccination to show waning.",
       "software_notes": {
-        "overview": "For cohort data use **Survival Models** or **Cox Model with Time-Varying Covariates**; for case-control or test-negative data, **Logistic Regression**. Express each result as VE = 1 − ratio.",
+        "overview": "For cohort data use **Survival Models** or **Cox Model with Time-Varying Covariates**; for case-control or test-negative data, **Logistic Regression**. Express each result as $\\text{VE} = 1 - \\text{ratio}$.",
         "data_structure": {
           "unit": "person (cohort) or case (screening method)",
           "long_format": false,
@@ -7148,7 +7148,7 @@
           "VE limits come from the ratio's limits reversed"
         ]
       },
-      "worked_example": "**Screening method**: in a region where **80%** of children are vaccinated (PPV = 0.80), **50%** of measles cases are vaccinated (PCV = 0.50).\n\nVE = 1 − (0.50/0.50) × (0.20/0.80) = 1 − 0.25 = **75%**. If VE were 95%, only about 17% of cases would be vaccinated, so this result suggests vaccine failure or a coverage estimate that is too high. Precision needs the number of cases (via logistic regression with logit(PPV) as an offset).",
+      "worked_example": "**Screening method**: in a region where **80%** of children are vaccinated (PPV = 0.80), **50%** of measles cases are vaccinated (PCV = 0.50).\n\n$$\\text{VE} = 1 - \\frac{0.50}{0.50} \\times \\frac{0.20}{0.80} = 1 - 0.25 = 75\\%$$ If VE were 95%, only about 17% of cases would be vaccinated, so this result suggests vaccine failure or a coverage estimate that is too high. Precision needs the number of cases (via logistic regression with logit(PPV) as an offset).",
       "pitfalls": [
         "Immortal-time bias from classifying people by eventual vaccination status",
         "Healthy-vaccinee bias, especially in older adults",
@@ -7255,7 +7255,7 @@
         "The population and outcome measurement are stable over the series",
         "Autocorrelation and seasonality are modelled"
       ],
-      "statistical_considerations": "**Segmented regression**: Y_t = β₀ + β₁·time + β₂·post + β₃·time-since + ε_t, where β₂ is the level change and β₃ the slope change. Check **autocorrelation** (Durbin–Watson, Breusch–Godfrey, ACF) and use Newey–West standard errors or ARIMA errors when present. Model **seasonality** (Fourier terms or month indicators). For counts, use Poisson or negative binomial regression with a population offset. Report the absolute and relative effect at a fixed time after the change, with a figure of observed data, fitted lines and the counterfactual.",
+      "statistical_considerations": "**Segmented regression**: $$Y_t = \\beta_0 + \\beta_1\\,\\text{time}_t + \\beta_2\\,\\text{post}_t + \\beta_3\\,\\text{time since}_t + \\varepsilon_t$$ Here $\\beta_2$ is the level change and $\\beta_3$ the slope change. Check **autocorrelation** (Durbin–Watson, Breusch–Godfrey, ACF) and use Newey–West standard errors or ARIMA errors when present. Model **seasonality** (Fourier terms or month indicators). For counts, use Poisson or negative binomial regression with a population offset. Report the absolute and relative effect at a fixed time after the change, with a figure of observed data, fitted lines and the counterfactual.",
       "software_notes": {
         "overview": "Create `time`, `post` (0/1) and `time_since` (0 before, then 1, 2, …) columns. Fit **Multiple Linear Regression** (or **Generalized Linear Models** for counts), then check residuals with **Durbin–Watson** and **Breusch–Godfrey**. For strong autocorrelation, use an ARIMA model with the intervention terms.",
         "data_structure": {
@@ -7328,7 +7328,7 @@
           "Allow for a lag or phase-in period if the intervention takes time to act"
         ]
       },
-      "worked_example": "Monthly antibiotic prescriptions per 1,000 patients are recorded for **24** months before and **24** months after a stewardship programme. Segmented regression gives β₀ = 50, pre-trend β₁ = **+0.2** per month, level change β₂ = **−4.0** and slope change β₃ = **−0.3** per month.\n\nTwelve months after the start (time = 36, time-since = 12): fitted = 50 + 0.2×36 − 4.0 − 0.3×12 = **49.6**; counterfactual = 50 + 0.2×36 = **57.2**. The programme is associated with **7.6 fewer** prescriptions per 1,000 patients per month (**13%** relative reduction), provided no other change happened at the same time.",
+      "worked_example": "Monthly antibiotic prescriptions per 1,000 patients are recorded for **24** months before and **24** months after a stewardship programme. Segmented regression gives β₀ = 50, pre-trend β₁ = **+0.2** per month, level change β₂ = **−4.0** and slope change β₃ = **−0.3** per month.\n\nTwelve months after the start (time = 36, time since = 12): $$\\hat Y = 50 + 0.2 \\times 36 - 4.0 - 0.3 \\times 12 = 49.6,\\qquad \\hat Y_{\\text{counterfactual}} = 50 + 0.2 \\times 36 = 57.2$$ The programme is associated with **7.6 fewer** prescriptions per 1,000 patients per month (**13%** relative reduction), provided no other change happened at the same time.",
       "pitfalls": [
         "Ignoring autocorrelation, which makes standard errors too small",
         "Too few time points to estimate the pre-trend",
@@ -7509,7 +7509,7 @@
           "Plot binned means of the outcome against the running variable"
         ]
       },
-      "worked_example": "Statins are recommended when a 10-year cardiovascular risk score is **≥ 10%**. Using local linear regression within an optimal bandwidth, the probability of a statin prescription jumps from **0.20** just below to **0.80** just above the cut-off (jump **0.60**), and mean LDL cholesterol a year later falls by **0.30 mmol/L** at the cut-off.\n\nFuzzy RDD effect = 0.30 / 0.60 = **0.50 mmol/L** lower LDL among people whose prescription was determined by the threshold. A density test shows no bunching of scores just above 10%.",
+      "worked_example": "Statins are recommended when a 10-year cardiovascular risk score is **≥ 10%**. Using local linear regression within an optimal bandwidth, the probability of a statin prescription jumps from **0.20** just below to **0.80** just above the cut-off (jump **0.60**), and mean LDL cholesterol a year later falls by **0.30 mmol/L** at the cut-off.\n\n$$\\hat\\tau_{\\text{fuzzy}} = \\frac{\\text{jump in outcome}}{\\text{jump in treatment}} = \\frac{0.30}{0.60} = 0.50 \\text{ mmol/L}$$ That is **0.50 mmol/L** lower LDL among people whose prescription was determined by the threshold. A density test shows no bunching of scores just above 10%.",
       "pitfalls": [
         "Fitting high-order polynomials over the whole range",
         "Ignoring manipulation or heaping of the running variable",
@@ -7677,7 +7677,7 @@
           "Never compute the second stage by hand for inference"
         ]
       },
-      "worked_example": "Patients of physicians who **prefer drug A** receive it **60%** of the time, versus **30%** for patients of physicians who prefer drug B. One-year mortality is **17%** vs **20%**.\n\nWald (LATE) = (0.17 − 0.20) / (0.60 − 0.30) = **−0.10**: among patients whose treatment depended on their physician's preference, drug A reduced mortality by about **10 percentage points**. Covariates should be balanced across preference groups; a weak first stage (small difference in uptake) would make this estimate unreliable.",
+      "worked_example": "Patients of physicians who **prefer drug A** receive it **60%** of the time, versus **30%** for patients of physicians who prefer drug B. One-year mortality is **17%** vs **20%**.\n\n$$\\text{LATE} = \\frac{0.17 - 0.20}{0.60 - 0.30} = -0.10$$ Among patients whose treatment depended on their physician's preference, drug A reduced mortality by about **10 percentage points**. Covariates should be balanced across preference groups; a weak first stage (small difference in uptake) would make this estimate unreliable.",
       "pitfalls": [
         "Weak instruments (small first-stage F)",
         "Instruments related to quality of care (e.g., preference correlated with physician skill)",
@@ -7857,7 +7857,7 @@
           "Report the donor weights"
         ]
       },
-      "worked_example": "A state introduces a sugar-sweetened beverage tax. The synthetic control gives weights **0.5**, **0.3** and **0.2** to three donor states and matches the treated state's purchases closely over 10 pre-tax years. Two years after the tax, the donors' purchases are **100**, **120** and **90** litres per person, so the synthetic value is 0.5×100 + 0.3×120 + 0.2×90 = **104**; the treated state records **92**, an estimated effect of **−12 litres** per person.\n\nIn placebo runs for all **20** units, the treated state's post/pre RMSPE ratio is the largest, giving a permutation p-value of 1/20 = **0.05**.",
+      "worked_example": "A state introduces a sugar-sweetened beverage tax. The synthetic control gives weights **0.5**, **0.3** and **0.2** to three donor states and matches the treated state's purchases closely over 10 pre-tax years. Two years after the tax, the donors' purchases are **100**, **120** and **90** litres per person, so the synthetic value is $$0.5 \\times 100 + 0.3 \\times 120 + 0.2 \\times 90 = 104$$ The treated state records **92**, an estimated effect of **−12 litres** per person.\n\nIn placebo runs for all **20** units, the treated state's post/pre RMSPE ratio is the largest, giving a permutation p-value of $1/20 = 0.05$.",
       "pitfalls": [
         "Accepting a synthetic control with poor pre-period fit",
         "Donors affected by the same policy or by spill-over",
@@ -7958,7 +7958,7 @@
         "Stable composition of units over time",
         "No spill-over from treated to comparison units"
       ],
-      "statistical_considerations": "Classical specification: Y_it = α_i + λ_t + Σ_k β_k·1[t − adoption_i = k] + ε_it, omitting k = −1 as reference, with **cluster-robust** standard errors by unit. With staggered timing, use **Callaway & Sant'Anna (2021)**, **Sun & Abraham (2021)** or imputation estimators, which compare each cohort only with valid controls. Pre-trend tests have low power (Roth 2022); consider sensitivity analyses to violations of parallel trends.",
+      "statistical_considerations": "Classical specification: $$Y_{it} = \\alpha_i + \\lambda_t + \\sum_{k \\neq -1} \\beta_k\\, \\mathbf{1}[t - A_i = k] + \\varepsilon_{it}$$ Here $A_i$ is unit $i$'s adoption time, $k = -1$ is the reference period, and standard errors are **cluster-robust** by unit. With staggered timing, use **Callaway & Sant'Anna (2021)**, **Sun & Abraham (2021)** or imputation estimators, which compare each cohort only with valid controls. Pre-trend tests have low power (Roth 2022); consider sensitivity analyses to violations of parallel trends.",
       "software_notes": {
         "overview": "**Difference-in-Differences** in this app fits the classic two-group, pre/post model with robust standard errors. For an event study, create relative-time indicators and fit them with unit and period factors in **Linear Models**, or use R `did`, `fixest::sunab` or `didimputation` for staggered timing.",
         "data_structure": {
@@ -8178,7 +8178,7 @@
           "Prefer ITS when routine data allow"
         ]
       },
-      "worked_example": "**40** patients' systolic blood pressure is measured before and after a nurse-led education session. The mean change is **−5.2 mmHg** (SD of changes 8.0).\n\nSE = 8.0 / √40 = 1.26; t = −4.11 on 39 df, p < 0.001; 95% CI **−7.8 to −2.6 mmHg**. Patients were enrolled because their pressure was high, so **regression to the mean** alone could produce a fall; the result motivates a controlled study rather than proving the session works.",
+      "worked_example": "**40** patients' systolic blood pressure is measured before and after a nurse-led education session. The mean change is **−5.2 mmHg** (SD of changes 8.0).\n\n$$SE = \\frac{8.0}{\\sqrt{40}} = 1.26,\\qquad t_{39} = \\frac{-5.2}{1.26} = -4.11$$ So p < 0.001 and the 95% CI is **−7.8 to −2.6 mmHg**. Patients were enrolled because their pressure was high, so **regression to the mean** alone could produce a fall; the result motivates a controlled study rather than proving the session works.",
       "pitfalls": [
         "Attributing secular trends or regression to the mean to the intervention",
         "Changing the measurement method between the two periods",
@@ -8358,7 +8358,7 @@
           "Report results for each stage and each embedded strategy"
         ]
       },
-      "worked_example": "Children with ADHD start on **medication (A1)** or **behavioural therapy (A2)**. Non-responders at 8 weeks are re-randomized to **intensify (B1)** or **add the other treatment (B2)**. In arm A1, **50** respond (mean final score **20**) and 50 do not; of the non-responders, **25** get B1 (mean **14**) and **25** get B2 (mean **10**).\n\nWith weights 2 for responders and 4 for re-randomized non-responders, the embedded strategy 'A1, then B1 if no response' has mean (50×2×20 + 25×4×14) / (100 + 100) = **17.0**, and 'A1, then B2' has mean **15.0**. Responders count towards both strategies, so standard errors must allow for this.",
+      "worked_example": "Children with ADHD start on **medication (A1)** or **behavioural therapy (A2)**. Non-responders at 8 weeks are re-randomized to **intensify (B1)** or **add the other treatment (B2)**. In arm A1, **50** respond (mean final score **20**) and 50 do not; of the non-responders, **25** get B1 (mean **14**) and **25** get B2 (mean **10**).\n\nWith weights 2 for responders and 4 for re-randomized non-responders, the embedded strategy 'A1, then B1 if no response' has weighted mean $$\\frac{50 \\times 2 \\times 20 + 25 \\times 4 \\times 14}{50 \\times 2 + 25 \\times 4} = \\frac{3400}{200} = 17.0$$ The strategy 'A1, then B2' has mean **15.0** by the same calculation. Responders count towards both strategies, so standard errors must allow for this.",
       "pitfalls": [
         "Ignoring the weighting when comparing embedded strategies",
         "Powering the study for a comparison it cannot detect (e.g., best of four strategies)",
@@ -8460,7 +8460,7 @@
         "Patients are similar enough that one dose–toxicity curve applies",
         "For CRM: the dose–toxicity model and skeleton are reasonable; for BOIN: the target rate is fixed"
       ],
-      "statistical_considerations": "**3+3**: treat 3; with 0/3 DLTs escalate; with 1/3 add 3 more and escalate if 1/6; with ≥ 2 DLTs stop and declare the previous dose the MTD. **CRM** fits a one-parameter dose–toxicity model after each cohort and assigns the dose whose estimated DLT probability is closest to the target, with safety rules (no dose skipping, overdose control). **BOIN** compares the observed DLT rate at the current dose with two boundaries: for a 30% target, **escalate if ≤ 0.236** and **de-escalate if ≥ 0.358**. Choose the design by **simulation** of its operating characteristics over plausible scenarios.",
+      "statistical_considerations": "**3+3**: treat 3; with 0/3 DLTs escalate; with 1/3 add 3 more and escalate if 1/6; with ≥ 2 DLTs stop and declare the previous dose the MTD. **CRM** fits a one-parameter dose–toxicity model after each cohort and assigns the dose whose estimated DLT probability is closest to the target, with safety rules (no dose skipping, overdose control). **BOIN** compares the observed DLT rate at the current dose with two boundaries: for a 30% target, **escalate if ≤ 0.236** and **de-escalate if ≥ 0.358**. The boundaries are $$\\lambda_e = \\frac{\\ln\\frac{1-\\phi_1}{1-\\phi}}{\\ln\\frac{\\phi(1-\\phi_1)}{\\phi_1(1-\\phi)}},\\qquad \\lambda_d = \\frac{\\ln\\frac{1-\\phi}{1-\\phi_2}}{\\ln\\frac{\\phi_2(1-\\phi)}{\\phi(1-\\phi_2)}}$$ Here $\\phi$ is the target DLT rate and, by default, $\\phi_1 = 0.6\\phi$ and $\\phi_2 = 1.4\\phi$. Choose the design by **simulation** of its operating characteristics over plausible scenarios.",
       "software_notes": {
         "overview": "No dedicated dose-finding module yet. Use R `BOIN`, `dfcrm`, `escalation` or `trialr` to design and simulate, and the app's descriptive tools to summarise DLTs by dose.",
         "data_structure": {
@@ -8673,7 +8673,7 @@
           "Small baskets give very wide intervals"
         ]
       },
-      "worked_example": "Five baskets of **15** patients each have **6**, **5**, **1**, **7** and **2** responses (40%, 33%, 7%, 47%, 13%); the pooled rate is 21/75 = **28%**. A hierarchical model pulls the estimates of the small or extreme baskets towards 28%, more strongly when between-basket variance is estimated to be small.\n\nBaskets 3 and 5 might be closed for futility, while baskets 1, 2 and 4 show activity worth confirming; simulations should show that borrowing does not make basket 3 look active when it is not.",
+      "worked_example": "Five baskets of **15** patients each have **6**, **5**, **1**, **7** and **2** responses (40%, 33%, 7%, 47%, 13%); the pooled rate is $21/75 = 28\\%$. A hierarchical model pulls the estimates of the small or extreme baskets towards 28%, more strongly when between-basket variance is estimated to be small.\n\nBaskets 3 and 5 might be closed for futility, while baskets 1, 2 and 4 show activity worth confirming; simulations should show that borrowing does not make basket 3 look active when it is not.",
       "pitfalls": [
         "Pooling baskets with different biology as if exchangeable",
         "Declaring tumour-agnostic activity from a few large baskets",
@@ -8934,7 +8934,7 @@
         "Stage-1 and stage-2 patients come from the same population",
         "Interim results are kept confidential to avoid operational bias"
       ],
-      "statistical_considerations": "Use an **adaptive combination test**, e.g., the **inverse-normal** method: Z = w₁Z₁ + w₂Z₂ with pre-specified weights (w₁² + w₂² = 1), applied within a **closed testing** procedure that tests all intersection hypotheses involving the selected arm (e.g., with Dunnett or Simes adjustment at stage 1). The estimated effect of the selected arm is biased upwards; report bias-adjusted estimates or intervals where available. Simulate power and error rates under several scenarios.",
+      "statistical_considerations": "Use an **adaptive combination test**, e.g., the **inverse-normal** method with pre-specified weights: $$Z = w_1 Z_1 + w_2 Z_2,\\qquad w_1^2 + w_2^2 = 1$$ Apply it within a **closed testing** procedure that tests all intersection hypotheses involving the selected arm (e.g., with Dunnett or Simes adjustment at stage 1). The estimated effect of the selected arm is biased upwards; report bias-adjusted estimates or intervals where available. Simulate power and error rates under several scenarios.",
       "software_notes": {
         "overview": "Use **Trial Design → Group-sequential design** for interim boundaries, and R `rpact` or `asd` for adaptive combination tests with treatment selection.",
         "data_structure": {
@@ -8993,7 +8993,7 @@
           "Interim selection must be done by an independent committee"
         ]
       },
-      "worked_example": "Three doses are compared with placebo in stage 1; the highest dose is selected. Its stage-1 test statistic, adjusted for selection with a Dunnett test, is Z₁ = **1.5**; stage 2 (new patients) gives Z₂ = **2.1**.\n\nWith equal pre-specified weights, the inverse-normal combination is Z = (1.5 + 2.1) / √2 = **2.55** > 1.96 (one-sided α = 0.025). If all intersection hypotheses containing this dose are also rejected, closed testing confirms the selected dose with the family-wise error rate controlled.",
+      "worked_example": "Three doses are compared with placebo in stage 1; the highest dose is selected. Its stage-1 test statistic, adjusted for selection with a Dunnett test, is Z₁ = **1.5**; stage 2 (new patients) gives Z₂ = **2.1**.\n\nWith equal pre-specified weights, the inverse-normal combination is $$Z = \\frac{1.5 + 2.1}{\\sqrt{2}} = 2.55 > 1.96 \\quad (\\text{one-sided } \\alpha = 0.025)$$ If all intersection hypotheses containing this dose are also rejected, closed testing confirms the selected dose with the family-wise error rate controlled.",
       "pitfalls": [
         "Pooling stage-1 and stage-2 data in a standard test after selection",
         "Unblinded sponsor staff seeing interim results",
@@ -9094,7 +9094,7 @@
         "Within-period (ρ) and between-period (η) correlations are stable",
         "Recruitment is not influenced by knowing the current condition"
       ],
-      "statistical_considerations": "For a cross-sectional two-period CRXO with m participants per cluster-period, the design effect relative to individual randomization is **1 + (m − 1)ρ − mη**, where ρ is the within-cluster, within-period correlation and η the **between-period** correlation (Giraudeau et al. 2008). Analyse with **mixed models** including period, condition, a random cluster effect and a random cluster-by-period effect; with few clusters use small-sample corrections (Kenward–Roger). Cluster-level summaries are a simple alternative.",
+      "statistical_considerations": "For a cross-sectional two-period CRXO with m participants per cluster-period, the design effect relative to individual randomization is $$\\text{DE} = 1 + (m-1)\\rho - m\\eta$$ Here ρ is the within-cluster, within-period correlation and η the **between-period** correlation (Giraudeau et al. 2008). Analyse with **mixed models** including period, condition, a random cluster effect and a random cluster-by-period effect; with few clusters use small-sample corrections (Kenward–Roger). Cluster-level summaries are a simple alternative.",
       "software_notes": {
         "overview": "Analyse with **Linear Mixed Model** (continuous) or **GLMM** (binary/count) with fixed period and condition, and random effects for cluster and cluster × period. Sample size: **Trial Design** cluster methods give the parallel CRT design effect for comparison.",
         "data_structure": {
@@ -9152,7 +9152,7 @@
           "Report ρ and η estimates for future planning"
         ]
       },
-      "worked_example": "Intensive care units with about **m = 50** patients per period compare two sedation protocols. With ρ = **0.05** and η = **0.04**, the CRXO design effect is 1 + 49×0.05 − 50×0.04 = **1.45**, compared with **3.45** for a parallel cluster trial with the same cluster-period size.\n\nThe crossover design therefore needs about 1.45 / 3.45 = **42%** of the participants of a parallel cluster trial for the same power, provided the between-period correlation is close to ρ.",
+      "worked_example": "Intensive care units with about **m = 50** patients per period compare two sedation protocols. With ρ = **0.05** and η = **0.04**, the CRXO design effect is $$\\text{DE}_{\\text{CRXO}} = 1 + 49 \\times 0.05 - 50 \\times 0.04 = 1.45$$ A parallel cluster trial with the same cluster-period size has $1 + 49 \\times 0.05 = 3.45$.\n\nThe crossover design therefore needs about $1.45 / 3.45 = 42\\%$ of the participants of a parallel cluster trial for the same power, provided the between-period correlation is close to ρ.",
       "pitfalls": [
         "Using the parallel CRT design effect for sample size",
         "Omitting period effects or the cluster × period random effect",
@@ -9258,7 +9258,7 @@
         "Aligned time zero (e.g., start of treatment line) to avoid immortal-time bias",
         "Sufficient overlap of covariates (positivity)"
       ],
-      "statistical_considerations": "Pre-specify the external data source, eligibility and analysis in the protocol. Use **propensity-score weighting or matching** (ATT weights target the trial population) or **doubly robust** estimators, and report the **effective sample size**, (Σw)² / Σw². Run **quantitative bias analysis** (E-values, tipping-point analyses). For augmenting a randomized control arm, use **dynamic borrowing** (commensurate or robust meta-analytic-predictive priors) that discounts external data when they conflict.",
+      "statistical_considerations": "Pre-specify the external data source, eligibility and analysis in the protocol. Use **propensity-score weighting or matching** (ATT weights target the trial population) or **doubly robust** estimators, and report the **effective sample size** $$n_{\\text{eff}} = \\frac{\\left(\\sum_i w_i\\right)^2}{\\sum_i w_i^2}$$ Run **quantitative bias analysis** (E-values, tipping-point analyses). For augmenting a randomized control arm, use **dynamic borrowing** (commensurate or robust meta-analytic-predictive priors) that discounts external data when they conflict.",
       "software_notes": {
         "overview": "Combine trial and external patients in one dataset with a source indicator. Use **Propensity-Score Weighting** or **Matching** (balance diagnostics included) and **Doubly-Robust (AIPW)** estimation; analyse time-to-event outcomes with weighted **Survival Models**.",
         "data_structure": {
@@ -9325,7 +9325,7 @@
           "Pre-specify the external source before seeing outcomes"
         ]
       },
-      "worked_example": "A single-arm trial treats **40** patients with a rare disease; **60** external patients come from a registry. ATT weights (trial patients weight 1) give the external patients weights of **0.2** (30 patients), **0.5** (20) and **1.5** (10).\n\nEffective sample size of the external group = (Σw)² / Σw² = 31² / 28.7 ≈ **33.5** of 60. Balance on age and performance status is checked (all standardised differences < 0.1) before comparing outcomes; an E-value then shows how strong an unmeasured confounder would need to be to remove the effect.",
+      "worked_example": "A single-arm trial treats **40** patients with a rare disease; **60** external patients come from a registry. ATT weights (trial patients weight 1) give the external patients weights of **0.2** (30 patients), **0.5** (20) and **1.5** (10).\n\nEffective sample size of the external group (60 patients): $$n_{\\text{eff}} = \\frac{\\left(\\sum_i w_i\\right)^2}{\\sum_i w_i^2} = \\frac{31^2}{28.7} \\approx 33.5$$ Balance on age and performance status is checked (all standardised differences < 0.1) before comparing outcomes; an E-value then shows how strong an unmeasured confounder would need to be to remove the effect.",
       "pitfalls": [
         "Choosing the external source after seeing its outcomes",
         "Misaligned time zero (immortal-time bias)",
@@ -9434,7 +9434,7 @@
         "The intermediate outcome is related to the definitive outcome (for lack-of-benefit decisions)",
         "Comparisons use concurrently randomized controls"
       ],
-      "statistical_considerations": "Design parameters are stage-wise **significance levels and power** for each pairwise comparison (Royston et al. 2003) or family-wise designs (Magirr, Jaki & Whitehead 2012). Allocating more patients to control (about **√k : 1** for k research arms) improves efficiency. Simulate operating characteristics, including correlation between comparisons that share the control.",
+      "statistical_considerations": "Design parameters are stage-wise **significance levels and power** for each pairwise comparison (Royston et al. 2003) or family-wise designs (Magirr, Jaki & Whitehead 2012). Allocating more patients to control (about $\\sqrt{k}:1$ for $k$ research arms) improves efficiency. Simulate operating characteristics, including correlation between comparisons that share the control.",
       "software_notes": {
         "overview": "No dedicated MAMS module yet. Use R `MAMS` or Stata `nstage` to design, and analyse each pairwise comparison with **Survival Models** restricted to concurrent controls. **Trial Design → Group-sequential design** covers interim boundaries for a single comparison.",
         "data_structure": {
@@ -9498,7 +9498,7 @@
           "State whether error control is pairwise or family-wise"
         ]
       },
-      "worked_example": "A trial compares **4** research arms with standard care. Control gets **2** patients for every 1 in each research arm (√4 = 2). At the first interim, arms whose hazard ratio for progression-free survival is not below a pre-set boundary stop for lack of benefit; two arms continue.\n\nThe final overall-survival comparison for each remaining arm uses only control patients randomized while that arm was open, at a pairwise one-sided α of 0.025.",
+      "worked_example": "A trial compares **4** research arms with standard care. Control gets **2** patients for every 1 in each research arm ($\\sqrt{4} = 2$). At the first interim, arms whose hazard ratio for progression-free survival is not below a pre-set boundary stop for lack of benefit; two arms continue.\n\nThe final overall-survival comparison for each remaining arm uses only control patients randomized while that arm was open, at a pairwise one-sided α of 0.025.",
       "pitfalls": [
         "Comparing a late-added or long-running arm with non-concurrent controls",
         "Interim boundaries chosen without simulation",
@@ -9599,7 +9599,7 @@
         "The marker identifies a real difference in benefit (predictive) or risk (prognostic)",
         "For adaptive enrichment: decision rules and testing strategy are pre-specified"
       ],
-      "statistical_considerations": "If only marker-positive patients (prevalence p) benefit by δ, the effect in an all-comers trial is diluted to about pδ, and sample size scales with **1/(pδ)²**, so all-comers designs need about **1/p²** times as many patients (Simon & Maitournam 2004), though screening needs 1/p patients per enrolled patient. Adaptive enrichment uses combination tests and closed testing across full and subgroup populations.",
+      "statistical_considerations": "If only marker-positive patients (prevalence p) benefit by δ, the effect in an all-comers trial is diluted to about pδ, and sample size scales as $$n_{\\text{all-comers}} \\propto \\frac{1}{(p\\delta)^2}$$ All-comers designs therefore need about $1/p^2$ times as many patients (Simon & Maitournam 2004), though screening needs 1/p patients per enrolled patient. Adaptive enrichment uses combination tests and closed testing across full and subgroup populations.",
       "software_notes": {
         "overview": "Use the **Power** calculators for the enriched population, and test the treatment-by-marker interaction in **Logistic regression** or **Survival Models** in any all-comers data.",
         "data_structure": {
@@ -9656,7 +9656,7 @@
           "Assay cut-offs must be fixed before enrolment"
         ]
       },
-      "worked_example": "A therapy is expected to work only in biomarker-positive patients (**40%** of the population). An enriched trial powered for the full effect δ in marker-positive patients needs N patients. An all-comers trial sees an effect of about 0.4δ and needs about (1/0.4)² = **6.25×N** patients for the same power, while the enriched trial must screen about **2.5×N** patients to find N marker-positive ones.\n\nEnrichment is efficient here, but the trial will say nothing about marker-negative patients.",
+      "worked_example": "A therapy is expected to work only in biomarker-positive patients (**40%** of the population). An enriched trial powered for the full effect δ in marker-positive patients needs N patients. An all-comers trial sees an effect of about 0.4δ and needs about $(1/0.4)^2 N = 6.25N$ patients for the same power, while the enriched trial must screen about **2.5×N** patients to find N marker-positive ones.\n\nEnrichment is efficient here, but the trial will say nothing about marker-negative patients.",
       "pitfalls": [
         "Enriching on a marker with weak evidence of predictive value",
         "Changing the assay or cut-off during the trial",
@@ -9831,7 +9831,7 @@
           "Report availability rates"
         ]
       },
-      "worked_example": "**100** participants are randomized with probability **0.6** at **5** decision points a day for **42** days: **21,000** decision points. The proximal outcome is log step count in the 30 minutes after each point.\n\nWCLS estimates a proximal effect of **0.15** on the log scale, i.e., about **16%** more steps (e^0.15 = 1.16) in the half-hour after a prompt, declining over the six weeks as participants habituate.",
+      "worked_example": "**100** participants are randomized with probability **0.6** at **5** decision points a day for **42** days: **21,000** decision points. The proximal outcome is log step count in the 30 minutes after each point.\n\nWCLS estimates a proximal effect of **0.15** on the log scale, i.e., about **16%** more steps ($e^{0.15} = 1.16$) in the half-hour after a prompt, declining over the six weeks as participants habituate.",
       "pitfalls": [
         "Analysing with standard mixed models that condition on past outcomes",
         "Ignoring availability when defining the estimand",
@@ -10093,7 +10093,7 @@
         "Shared control comparisons use concurrent controls (or model time trends)",
         "Governance (independent data monitoring) covers all sub-studies"
       ],
-      "statistical_considerations": "Decide how **multiplicity** is handled across sub-studies (usually each is a separate claim), how controls are shared (optimal **√k : 1** allocation of control to each of k arms), and whether non-concurrent controls may be used with time-trend adjustment. Simulation is the standard way to evaluate operating characteristics. See the basket, umbrella and adaptive/platform pages for type-specific methods.",
+      "statistical_considerations": "Decide how **multiplicity** is handled across sub-studies (usually each is a separate claim), how controls are shared (optimal $\\sqrt{k}:1$ allocation of control to each of $k$ arms), and whether non-concurrent controls may be used with time-trend adjustment. Simulation is the standard way to evaluate operating characteristics. See the basket, umbrella and adaptive/platform pages for type-specific methods.",
       "software_notes": {
         "overview": "Each sub-study is analysed with the methods for its own design: see the **Basket Trial**, **Umbrella Trial** and **Adaptive / Platform Trial** pages. Sample-size planning uses the **Power** and **Trial Design** modules.",
         "data_structure": {
@@ -10157,7 +10157,7 @@
           "State which controls each comparison uses"
         ]
       },
-      "worked_example": "A master protocol in heart failure runs **4** randomized sub-studies against a shared standard-care arm. Optimal allocation gives control **2** patients (√4) for every **1** in each active arm, so a block of 6 patients is allocated 2 : 1 : 1 : 1 : 1.\n\nWhen a fifth drug joins after 18 months, its comparison uses only control patients randomized from that date, unless a pre-specified time-trend model justifies borrowing earlier controls.",
+      "worked_example": "A master protocol in heart failure runs **4** randomized sub-studies against a shared standard-care arm. Optimal allocation gives control **2** patients ($\\sqrt{4}$) for every **1** in each active arm, so a block of 6 patients is allocated 2 : 1 : 1 : 1 : 1.\n\nWhen a fifth drug joins after 18 months, its comparison uses only control patients randomized from that date, unless a pre-specified time-trend model justifies borrowing earlier controls.",
       "pitfalls": [
         "Treating the master protocol as one trial with one hypothesis",
         "Comparing new arms with non-concurrent controls without adjustment",
@@ -10315,7 +10315,7 @@
           "Include time in the analysis model"
         ]
       },
-      "worked_example": "After a burn-in, arm A has posterior Beta(**13**, **9**) for response and arm B Beta(**8**, **14**). The posterior probability that A is better is **0.94**. Thompson sampling would allocate 94% to A; with Thall–Wathen tempering c = ½, the allocation is √0.94 / (√0.94 + √0.06) ≈ **0.80** to A.\n\nIf outcomes improve over calendar time for reasons unrelated to treatment, the arm favoured later looks better than it is unless block effects are included.",
+      "worked_example": "After a burn-in, arm A has posterior Beta(**13**, **9**) for response and arm B Beta(**8**, **14**). The posterior probability that A is better is **0.94**. Thompson sampling would allocate 94% to A; with Thall–Wathen tempering $c = 1/2$, the allocation to A is $$\\pi_A = \\frac{P_A^{\\,c}}{P_A^{\\,c} + P_B^{\\,c}} = \\frac{\\sqrt{0.94}}{\\sqrt{0.94} + \\sqrt{0.06}} \\approx 0.80$$\n\nIf outcomes improve over calendar time for reasons unrelated to treatment, the arm favoured later looks better than it is unless block effects are included.",
       "pitfalls": [
         "Using RAR in a two-arm trial for ethics while losing power",
         "Ignoring time trends in the analysis",
@@ -10487,7 +10487,7 @@
           "Zero cells need continuity corrections in some software"
         ]
       },
-      "worked_example": "Twelve studies of a rapid antigen test are pooled with the bivariate model. The summary logit sensitivity is **1.6** and logit specificity **2.2**, i.e., sensitivity **83%** and specificity **90%**.\n\nPositive likelihood ratio = 0.83 / (1 − 0.90) ≈ **8.3**; negative LR = (1 − 0.83) / 0.90 ≈ **0.19**. A wide 95% prediction region shows that accuracy in a new setting may be much lower, so results are presented with QUADAS-2 judgements and meta-regression by setting.",
+      "worked_example": "Twelve studies of a rapid antigen test are pooled with the bivariate model. The summary logit sensitivity is **1.6** and logit specificity **2.2**, i.e., sensitivity **83%** and specificity **90%**.\n\n$$\\text{LR}^+ = \\frac{0.83}{1 - 0.90} \\approx 8.3,\\qquad \\text{LR}^- = \\frac{1 - 0.83}{0.90} \\approx 0.19$$ A wide 95% prediction region shows that accuracy in a new setting may be much lower, so results are presented with QUADAS-2 judgements and meta-regression by setting.",
       "pitfalls": [
         "Pooling sensitivity and specificity separately",
         "Ignoring threshold variation between studies",
@@ -11398,7 +11398,7 @@
           "Do not report theme frequencies as prevalence"
         ]
       },
-      "worked_example": "A study explores why patients stop statins. **18** semi-structured interviews with purposively sampled patients are analysed thematically; three themes are developed: fear of side-effects, doubt about benefit, and conflicting advice.\n\nTwo coders applying the codebook to **120** segments agree on **102** (85%); with 50% chance agreement, κ = (0.85 − 0.50) / (1 − 0.50) = **0.70**, and disagreements are resolved by discussion.",
+      "worked_example": "A study explores why patients stop statins. **18** semi-structured interviews with purposively sampled patients are analysed thematically; three themes are developed: fear of side-effects, doubt about benefit, and conflicting advice.\n\nTwo coders applying the codebook to **120** segments agree on **102** (85%); with 50% chance agreement, $$\\kappa = \\frac{p_o - p_e}{1 - p_e} = \\frac{0.85 - 0.50}{1 - 0.50} = 0.70$$ Disagreements are resolved by discussion.",
       "pitfalls": [
         "Mixing incompatible approaches without justification",
         "Claiming generalisability from small purposive samples",
@@ -11705,7 +11705,7 @@
           "Do not change the consensus definition after seeing ratings"
         ]
       },
-      "worked_example": "A panel of **9** experts rates the relevance of questionnaire items on a 4-point scale. For one item, **7** experts give 3 or 4: I-CVI = 7/9 = **0.78**, meeting the threshold for panels of this size. In a separate core-outcome-set Delphi with a 1–9 scale and consensus defined as ≥ 75% rating 7–9, an outcome rated 7–9 by 82% of the panel in round 2 is included.",
+      "worked_example": "A panel of **9** experts rates the relevance of questionnaire items on a 4-point scale. For one item, **7** experts give 3 or 4: $$\\text{I-CVI} = \\frac{7}{9} = 0.78$$ This meets the threshold for panels of this size. In a separate core-outcome-set Delphi with a 1–9 scale and consensus defined as ≥ 75% rating 7–9, an outcome rated 7–9 by 82% of the panel in round 2 is included.",
       "pitfalls": [
         "Undefined or post hoc consensus thresholds",
         "Homogeneous panels that exclude patients or other stakeholders",
@@ -11810,7 +11810,7 @@
         "The number of repetitions gives small enough **Monte Carlo error**",
         "Random number seeds and code are recorded for reproducibility"
       ],
-      "statistical_considerations": "Plan with **ADEMP** (Morris, White & Crowther 2019): **A**ims, **D**ata-generating mechanisms, **E**stimands, **M**ethods, **P**erformance measures. Report the **Monte Carlo standard error** of each performance measure; for coverage p with n_sim repetitions, MCSE = √(p(1 − p) / n_sim). Choose n_sim to reach a target MCSE. Handle failed runs (non-convergence) explicitly.",
+      "statistical_considerations": "Plan with **ADEMP** (Morris, White & Crowther 2019): **A**ims, **D**ata-generating mechanisms, **E**stimands, **M**ethods, **P**erformance measures. Report the **Monte Carlo standard error** of each performance measure; for coverage $p$ with $n_{\\text{sim}}$ repetitions, $$\\text{MCSE} = \\sqrt{\\frac{p(1-p)}{n_{\\text{sim}}}}$$ Choose n_sim to reach a target MCSE. Handle failed runs (non-convergence) explicitly.",
       "software_notes": {
         "overview": "Simulation code is usually written in R or Python; results can be summarised and plotted with this app's **Descriptives** and **Graph Builder**.",
         "data_structure": {
@@ -11881,7 +11881,7 @@
           "Store seeds and the full code"
         ]
       },
-      "worked_example": "A study compares two confidence-interval methods with **1,000** repetitions per scenario. Method A covers the true value in **95.0%** of runs: MCSE = √(0.95 × 0.05 / 1,000) = **0.0069**, so coverage between about 93.6% and 96.4% is consistent with nominal.\n\nTo estimate coverage with MCSE ≤ 0.005, the team needs 0.95 × 0.05 / 0.005² = **1,900** repetitions.",
+      "worked_example": "A study compares two confidence-interval methods with **1,000** repetitions per scenario. Method A covers the true value in **95.0%** of runs: $$\\text{MCSE} = \\sqrt{\\frac{0.95 \\times 0.05}{1000}} = 0.0069$$ Coverage between about 93.6% and 96.4% is consistent with nominal.\n\nTo estimate coverage with MCSE ≤ 0.005, the team needs $$n_{\\text{sim}} = \\frac{0.95 \\times 0.05}{0.005^2} = 1{,}900 \\text{ repetitions}$$",
       "pitfalls": [
         "Too few repetitions and no Monte Carlo SE",
         "Scenarios that favour the proposed method",
@@ -11975,7 +11975,7 @@
         "Units are randomly allocated to treatments and outcomes assessed blind",
         "Sample size is justified in advance"
       ],
-      "statistical_considerations": "Analyse at the level of the experimental unit, or use **mixed models** that include technical replicates nested within units (Lazic et al. 2018). Use blocking (e.g., by litter, batch, day) and include blocks in the model. Justify sample size by a **power calculation** or, for exploratory work, **Mead's resource equation**: E = N − B − T, where N is total degrees of freedom (units − 1), B block df and T treatment df; E between 10 and 20 is considered adequate.",
+      "statistical_considerations": "Analyse at the level of the experimental unit, or use **mixed models** that include technical replicates nested within units (Lazic et al. 2018). Use blocking (e.g., by litter, batch, day) and include blocks in the model. Justify sample size by a **power calculation** or, for exploratory work, **Mead's resource equation**: $$E = N - B - T$$ Here N is total degrees of freedom (units − 1), B block df and T treatment df; E between 10 and 20 is considered adequate.",
       "software_notes": {
         "overview": "Use **One-way ANOVA**, **Two-way ANOVA** or **Linear Mixed Model** (replicates within units) for comparisons, and the **Power** calculators for sample size. **Dose–Response (4PL / 5PL)** fits concentration–response curves.",
         "data_structure": {
@@ -12039,7 +12039,7 @@
           "Report randomization and blinding"
         ]
       },
-      "worked_example": "A study measures neuron size in **3** mice per group, with **10** neurons per mouse. Treating 30 neurons per group as independent (pseudo-replication) gives a tiny p-value; the correct analysis uses the mouse as the unit (n = 3 per group) or a mixed model with neurons nested in mice.\n\nFor an exploratory experiment with **4** groups of **6** animals and no blocking, Mead's resource equation gives E = 24 − 1 − 3 = **20** error degrees of freedom (total df 23 minus 3 treatment df), at the upper end of the recommended 10–20 range.",
+      "worked_example": "A study measures neuron size in **3** mice per group, with **10** neurons per mouse. Treating 30 neurons per group as independent (pseudo-replication) gives a tiny p-value; the correct analysis uses the mouse as the unit (n = 3 per group) or a mixed model with neurons nested in mice.\n\nFor an exploratory experiment with **4** groups of **6** animals and no blocking, Mead's resource equation gives 20 error degrees of freedom (total df 23, no blocks, 3 treatment df): $$E = (24 - 1) - 0 - 3 = 20$$ This is at the upper end of the recommended 10–20 range.",
       "pitfalls": [
         "Pseudo-replication (wrong experimental unit)",
         "No randomization or blinding",
