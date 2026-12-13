@@ -329,7 +329,8 @@ export async function downloadDatasetCsv(
 
 export async function updateVariables(
   datasetId: string,
-  variables: { name: string; label: string; measure: string }[]
+  // kind: one of VAR_TYPES; it sets the measure. measure alone still works.
+  variables: { name: string; label?: string; measure?: string; kind?: string }[]
 ): Promise<DatasetMeta> {
   const res = await engineFetch(
     `${engineBase()}/api/datasets/${encodeURIComponent(datasetId)}/variables`,

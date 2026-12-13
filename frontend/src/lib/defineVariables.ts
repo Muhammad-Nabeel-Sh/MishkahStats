@@ -33,6 +33,39 @@ export const TYPE_HINTS: Record<VarType, string> = {
 };
 
 /** The code is kept as typed text so half-typed values survive editing. */
+/** The engine's 3-level measure for each type (date keeps its own). */
+export const MEASURE_FOR_TYPE: Record<VarType, "nominal" | "ordinal" | "scale" | null> = {
+  nominal: "nominal",
+  ordinal: "ordinal",
+  binary: "nominal",
+  discrete: "scale",
+  continuous: "scale",
+  date: null,
+  text: "nominal",
+  id: "nominal",
+};
+
+/** A variable's type; older engines send only the measure. */
+export function kindOf(v: { kind?: string; measure?: string; type?: string }): VarType {
+  if (v.kind && VAR_TYPES.some((t) => t.id === v.kind)) return v.kind as VarType;
+  if (/^(DATE|TIMESTAMP|TIME)/i.test(v.type ?? "")) return "date";
+  if (v.measure === "ordinal") return "ordinal";
+  if (v.measure === "scale") return "continuous";
+  return "nominal";
+}
+
+/** The Test finder's answer for a variable of this type (null: no answer). */
+export const FINDER_ANSWER: Record<VarType, string | null> = {
+  binary: "Binary/Dichotomous",
+  nominal: "Categorical",
+  ordinal: "Ordinal",
+  discrete: "Discrete",
+  continuous: "Continuous",
+  date: null,
+  text: null,
+  id: null,
+};
+
 export interface CategoryDraft {
   code: string;
   label: string;

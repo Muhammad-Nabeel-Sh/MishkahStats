@@ -72,6 +72,31 @@ _MEASURE_BY_TYPE = {
     "DECIMAL": "scale", "DATE": "ordinal", "TIMESTAMP": "ordinal", "TIME": "ordinal",
 }
 
+# The variable types used across the app (Define variables, Variable View,
+# Test finder). Each sets the 3-level measure the analyses read; None keeps
+# the measure as it is (a date keeps its column's default).
+VAR_KINDS = ("nominal", "ordinal", "binary", "discrete", "continuous", "date", "text", "id")
+MEASURE_FOR_KIND = {
+    "nominal": "nominal", "ordinal": "ordinal", "binary": "nominal",
+    "discrete": "scale", "continuous": "scale", "date": None,
+    "text": "nominal", "id": "nominal",
+}
+_DATE_DUCK_PREFIXES = ("DATE", "TIMESTAMP", "TIME")
+
+
+def infer_kind(duck_type: str, measure: str | None) -> str:
+    """The type of a variable with no stored type (imported, or set before
+    types were stored): dates by storage type, otherwise from the measure."""
+    t = (duck_type or "").upper()
+    if t.startswith(_DATE_DUCK_PREFIXES):
+        return "date"
+    if measure == "ordinal":
+        return "ordinal"
+    if measure == "scale":
+        return "continuous"
+    return "nominal"
+
+
 _NUMERIC_DUCK_TYPES = {
     "BIGINT", "HUGEINT", "INTEGER", "SMALLINT", "TINYINT", "UTINYINT", "UINTEGER",
     "UBIGINT", "USMALLINT", "DOUBLE", "FLOAT", "REAL", "DECIMAL",
@@ -263,6 +288,8 @@ class DatasetManager:
             )
             """
         )
+        # The 8-type variable kind (VAR_KINDS); NULL = inferred on read.
+        self.conn.execute("ALTER TABLE dataset_vars ADD COLUMN IF NOT EXISTS kind VARCHAR")
         self.conn.execute(
             """
             CREATE TABLE IF NOT EXISTS dataset_ops (
@@ -786,14 +813,14 @@ class DatasetManager:
                     value_labels[str(code)] = label
                 if vtype == "ordinal" and any(b <= a for a, b in zip(codes, codes[1:])):
                     raise ValueError(f"{col}: ordinal codes must increase in the order listed.")
-            specs.append((col, str(var.get("label") or "").strip(), duck, measure, value_labels))
+            specs.append((col, str(var.get("label") or "").strip(), duck, measure, value_labels, vtype))
 
         ds = self._next_free_name(sanitize_table_name(name))
-        cols_sql = ", ".join(f'"{col}" {duck}' for col, _l, duck, _m, _v in specs)
+        cols_sql = ", ".join(f'"{col}" {duck}' for col, _l, duck, _m, _v, _k in specs)
         self.conn.execute(f'CREATE TABLE "{ds}" ({cols_sql})')
         extra: dict[str, dict] = {}
-        for col, label, _duck, measure, value_labels in specs:
-            info: dict = {"label": label or col, "value_labels": value_labels}
+        for col, label, _duck, measure, value_labels, kind in specs:
+            info: dict = {"label": label or col, "value_labels": value_labels, "kind": kind}
             if measure:
                 info["measure"] = measure
             extra[col] = info
@@ -862,14 +889,14 @@ class DatasetManager:
         name = self._next_free_name(sanitize_table_name(str(base)) or f"{dataset_id}_copy")
         self.conn.execute(f'CREATE TABLE "{name}" AS SELECT * FROM "{dataset_id}"')
         rows = self.conn.execute(
-            "SELECT name, label, measure, value_labels FROM dataset_vars WHERE dataset_id = ?",
+            "SELECT name, label, measure, value_labels, kind FROM dataset_vars WHERE dataset_id = ?",
             [dataset_id],
         ).fetchall()
-        for col, label, measure, value_labels in rows:
+        for col, label, measure, value_labels, kind in rows:
             self.conn.execute(
-                "INSERT INTO dataset_vars (dataset_id, name, label, measure, value_labels) "
-                "VALUES (?, ?, ?, ?, ?) ON CONFLICT (dataset_id, name) DO NOTHING",
-                [name, col, label, measure, value_labels],
+                "INSERT INTO dataset_vars (dataset_id, name, label, measure, value_labels, kind) "
+                "VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (dataset_id, name) DO NOTHING",
+                [name, col, label, measure, value_labels, kind],
             )
         self._bump_version(name)
         self._log_op(name, "clone", f"* Clone of {dataset_id}")
@@ -886,22 +913,24 @@ class DatasetManager:
             info = (extra or {}).get(col_name) or {}
             label = info.get("label")
             measure = info.get("measure")
+            kind = info.get("kind")
             value_labels = info.get("value_labels")
             vl_json = json.dumps(value_labels) if value_labels else None
             self.conn.execute(
                 """
-                INSERT INTO dataset_vars (dataset_id, name, label, measure, value_labels)
-                VALUES (?, ?, ?, ?, ?)
+                INSERT INTO dataset_vars (dataset_id, name, label, measure, value_labels, kind)
+                VALUES (?, ?, ?, ?, ?, ?)
                 ON CONFLICT (dataset_id, name) DO UPDATE SET
                     label = COALESCE(?, dataset_vars.label),
                     measure = COALESCE(?, dataset_vars.measure),
-                    value_labels = COALESCE(?, dataset_vars.value_labels)
+                    value_labels = COALESCE(?, dataset_vars.value_labels),
+                    kind = COALESCE(?, dataset_vars.kind)
                 """,
                 [dataset_id, col_name,
                  label or col_name,
                  measure or _MEASURE_BY_TYPE.get(col_type.upper(), "nominal"),
-                 vl_json,
-                 label, measure, vl_json],
+                 vl_json, kind,
+                 label, measure, vl_json, kind],
             )
 
     def _prune_stale_vars(self, dataset_id: str):
@@ -984,14 +1013,14 @@ class DatasetManager:
         user_missing = self.user_missing(dataset_id)
         variables = []
         for name, dtype, *_ in rows:
-            label, measure, value_labels = name, "nominal", None
+            label, measure, value_labels, kind = name, "nominal", None, None
             meta_row = self.conn.execute(
-                "SELECT label, measure, value_labels FROM dataset_vars "
+                "SELECT label, measure, value_labels, kind FROM dataset_vars "
                 "WHERE dataset_id = ? AND name = ?",
                 [dataset_id, name],
             ).fetchone()
             if meta_row:
-                label, measure, value_labels = meta_row
+                label, measure, value_labels, kind = meta_row
                 if value_labels:
                     value_labels = json.loads(value_labels)
             missing = None
@@ -1005,6 +1034,7 @@ class DatasetManager:
                     "type": dtype,
                     "label": label,
                     "measure": measure,
+                    "kind": kind or infer_kind(dtype, measure),
                     "value_labels": value_labels,
                     "missing": missing,
                     "user_missing": user_missing.get(name),
@@ -1174,8 +1204,20 @@ class DatasetManager:
             measure = var.get("measure")
             if measure is not None and measure not in ("nominal", "ordinal", "scale"):
                 raise ValueError(f"Bad measure level: {measure}")
+            kind = var.get("kind")
+            if kind is not None and kind not in VAR_KINDS:
+                raise ValueError(f"Bad variable type: {kind}")
+            if kind is not None:
+                # The type sets the measure the analyses read.
+                measure = MEASURE_FOR_KIND[kind] or measure
             assignments = ["label = COALESCE(?, label)", "measure = COALESCE(?, measure)"]
             params: list = [label, measure]
+            if kind is not None:
+                assignments.append("kind = ?")
+                params.append(kind)
+            elif measure is not None:
+                # A measure set on its own: the type is inferred from it again.
+                assignments.append("kind = NULL")
             value_labels = var.get("value_labels", None)
             if "value_labels" in var:
                 if value_labels is not None and not isinstance(value_labels, dict):
@@ -2074,8 +2116,8 @@ class DatasetManager:
         self.conn.execute(f'DROP TABLE IF EXISTS "{tmp}"')
         self.conn.execute("DELETE FROM dataset_vars WHERE dataset_id = ?", [tmp])
         self.conn.execute(
-            "INSERT INTO dataset_vars (dataset_id, name, label, measure, value_labels) "
-            "SELECT ?, name, label, measure, value_labels FROM dataset_vars "
+            "INSERT INTO dataset_vars (dataset_id, name, label, measure, value_labels, kind) "
+            "SELECT ?, name, label, measure, value_labels, kind FROM dataset_vars "
             "WHERE dataset_id = ?",
             [tmp, dataset_id],
         )

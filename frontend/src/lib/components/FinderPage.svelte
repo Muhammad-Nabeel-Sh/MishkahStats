@@ -7,6 +7,7 @@
     getMeta,
   } from "../api";
   import { buildFinderDecision, buildFinderPayload } from "../finder";
+  import { FINDER_ANSWER, kindOf } from "../defineVariables";
   import {
     activeDatasetId,
     catalogSearch,
@@ -115,17 +116,17 @@
     }
     try {
       const meta = await getMeta(id);
-      const scale = meta.variables.find((v) => v.measure === "scale");
-      const categorical = meta.variables.find(
-        (v) => v.measure === "nominal" || v.measure === "ordinal",
+      // The dataset's variable types, in the finder's words (the same 8
+      // types as Define variables and Variable View).
+      const present = new Set(
+        meta.variables.map((v) => FINDER_ANSWER[kindOf(v)]).filter(Boolean) as string[],
       );
+      const pick = (order: string[]) => order.find((a) => present.has(a));
+      const outcome = pick(["Continuous", "Discrete", "Binary/Dichotomous", "Ordinal", "Categorical"]);
+      const predictor = pick(["Categorical", "Binary/Dichotomous", "Ordinal", "Continuous", "Discrete"]);
       const next = { ...answers };
-      if (!schema?.fixed?.dependent_var) {
-        if (scale) next.dependent_var = "Continuous";
-        else if (categorical) next.dependent_var = "Categorical";
-      }
-      if (scale) next.independent_var = "Continuous";
-      else if (categorical) next.independent_var = "Categorical";
+      if (!schema?.fixed?.dependent_var && outcome) next.dependent_var = outcome;
+      if (predictor) next.independent_var = predictor;
       if (next.independent_var && "groups" in next) next.groups = "2";
       if ("distribution" in next) next.distribution = "Unsure";
       answers = next;
