@@ -94,16 +94,17 @@ h4 {
    menus and submenus Univer opens directly in <body>, are cut off from what
    the app sets on the page (white text, line height, dark scrollbars, the
    dark colour scheme) and get the browser's defaults instead.
-   SpreadsheetView sets data-sheet-look. */
-body[data-sheet-look="light"] .univer-container,
-body[data-sheet-look="light"] > :not(#app):is([class*="univer-"], :has([class*="univer-"])) {
+   SpreadsheetView sets data-sheet-look. Zero specificity (:where), so any
+   colour Univer sets itself, such as its white-on-grey tooltips, wins. */
+:where(body[data-sheet-look="light"] .univer-container),
+:where(body[data-sheet-look="light"] > :not(#app):is([class*="univer-"], :has([class*="univer-"]))) {
   color-scheme: light;
   color: CanvasText;
   line-height: normal;
   scrollbar-color: auto;
 }
-body[data-sheet-look="light"] .univer-container ::selection,
-body[data-sheet-look="light"] > :not(#app):is([class*="univer-"], :has([class*="univer-"])) ::selection {
+:where(body[data-sheet-look="light"] .univer-container) ::selection,
+:where(body[data-sheet-look="light"] > :not(#app):is([class*="univer-"], :has([class*="univer-"]))) ::selection {
   background: Highlight;
   color: HighlightText;
 }
