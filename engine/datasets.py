@@ -974,6 +974,19 @@ class DatasetManager:
             raise
         self.conn.execute(f'DROP TABLE "{tmp}"')
 
+    def _compact_rows(self, dataset_id: str):
+        """Renumber rows 0..n-1 in their current order.
+
+        DuckDB keeps a deleted row's rowid as a gap, but spreadsheet edits
+        (update_cells) and delete_rows address rows by position, which is
+        rowid only while rowids have no gaps. Call after deleting rows.
+        """
+        n, top = self.conn.execute(
+            f'SELECT COUNT(*), MAX(rowid) FROM "{dataset_id}"'
+        ).fetchone()
+        if n and top is not None and top + 1 != n:
+            self._rebuild(dataset_id, "SELECT * FROM {src} ORDER BY rowid")
+
     def _check_user_sql(self, dataset_id: str, select_sql: str):
         """Reject user SQL that is not a single SELECT over datasets (sql_guard)."""
         allowed = (set(self._table_names()) - _META_TABLES) | {dataset_id}
@@ -1429,12 +1442,33 @@ class DatasetManager:
                 count = int(op.get("count") or 1)
                 if count < 1:
                     raise ValueError("insert_rows requires count >= 1")
-                ncols = len(self._column_set(dataset_id))
-                nulls = ", ".join(["NULL"] * ncols)
-                self.conn.execute(
-                    f'INSERT INTO "{dataset_id}" SELECT {nulls} FROM range(?)',
-                    [count],
-                )
+                at = op.get("at")
+                total = self.conn.execute(f'SELECT COUNT(*) FROM "{dataset_id}"').fetchone()[0]
+                if at is not None and not 0 <= int(at) <= total:
+                    raise ValueError(f"insert_rows: 'at' must be between 0 and {total}")
+                if at is None or int(at) == total:
+                    ncols = len(self._column_set(dataset_id))
+                    nulls = ", ".join(["NULL"] * ncols)
+                    self.conn.execute(
+                        f'INSERT INTO "{dataset_id}" SELECT {nulls} FROM range(?)',
+                        [count],
+                    )
+                else:
+                    # Blank rows before position `at` (0-based): the rows from
+                    # `at` on move down; rowids stay gap-free.
+                    self._compact_rows(dataset_id)
+                    at = int(at)
+                    cols = self._describe(dataset_id)
+                    col_sql = ", ".join(f'"{c[0]}"' for c in cols)
+                    nulls = ", ".join(f'CAST(NULL AS {c[1]}) AS "{c[0]}"' for c in cols)
+                    self._rebuild(
+                        dataset_id,
+                        f"SELECT {col_sql} FROM ("
+                        f"SELECT {col_sql}, CASE WHEN rowid < {at} THEN rowid "
+                        f"ELSE rowid + {count} END AS __pos FROM {{src}} "
+                        f"UNION ALL SELECT {nulls}, {at} + range AS __pos FROM range({count})"
+                        f") ORDER BY __pos",
+                    )
                 self._log_op(dataset_id, "insert_rows", f"INSERT {count} ROW(S).")
             elif kind == "delete_rows":
                 rowids = [int(r) for r in (op.get("rowids") or [])]
@@ -1445,6 +1479,7 @@ class DatasetManager:
                     f'DELETE FROM "{dataset_id}" WHERE rowid IN ({placeholders})',
                     rowids,
                 )
+                self._compact_rows(dataset_id)
                 self._log_op(dataset_id, "delete_rows", f"DELETE {len(rowids)} ROW(S).")
             elif kind == "select_columns":
                 cols = op.get("columns") or []
@@ -1526,6 +1561,7 @@ class DatasetManager:
                 else:
                     raise ValueError(f"Bad drop_na mode: {mode} (use 'any' or 'all')")
                 self.conn.execute(f'DELETE FROM "{dataset_id}" WHERE {where}')
+                self._compact_rows(dataset_id)
                 self._log_op(
                     dataset_id, "drop_na",
                     f"SELECT IF (NOT MISSING({' '.join(cols)})) ({mode.upper()}).",
@@ -3080,6 +3116,8 @@ class DatasetManager:
         grid can highlight the offending cell.
         """
         self._validate_id(dataset_id)
+        # Rows deleted in place (by an older version) leave rowid gaps.
+        self._compact_rows(dataset_id)
         describe = self._describe(dataset_id)
         cols = [row[0] for row in describe]
         types = {row[0]: row[1] for row in describe}
