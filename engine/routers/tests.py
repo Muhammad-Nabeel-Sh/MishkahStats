@@ -29,7 +29,7 @@ def _test_citations() -> dict[str, list[str]]:
 
 @router.get("/api/validation/tiers")
 def validation_tiers_list():
-    """Each analysis's validation tier and its evidence (docs/VALIDATION_TIERS.md)."""
+    """Each analysis's validation tier and its evidence (docs/VALIDATION.md §6)."""
     import validation_tiers
 
     data = validation_tiers.load()

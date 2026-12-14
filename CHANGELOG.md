@@ -3,7 +3,7 @@
 All notable changes are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [semantic versioning](https://semver.org/). Each release also locks the default of
-every option of every analysis ([docs/RELEASE_DEFAULTS.md](docs/RELEASE_DEFAULTS.md));
+every option of every analysis ([docs/VALIDATION.md](docs/VALIDATION.md#5-release-defaults));
 a change to a locked default is always listed under **Changed defaults**.
 
 ## [Unreleased]
@@ -85,7 +85,7 @@ A desktop statistics workbench with an SPSS-like workflow (Data → Analyze → 
   - **15 experimental.**
 - Cross-checking the analyses against R, scipy, statsmodels and the published formulas
   found and fixed **more than 100 wrong or misleading results** before this release.
-  [docs/CRITICAL_REVIEW.md](docs/CRITICAL_REVIEW.md) §2.4 lists them. Among them:
+  [docs/VALIDATION.md](docs/VALIDATION.md#2-audits-and-what-they-fixed) §2 lists them. Among them:
   - Holm's adjustment returned the largest p for every comparison.
   - Dunnett, Games–Howell, Cucconi, Fligner–Policello, Klotz and Siegel–Tukey were
     computed wrongly.
@@ -105,7 +105,7 @@ A desktop statistics workbench with an SPSS-like workflow (Data → Analyze → 
 ### Known limitations
 
 - The 15 experimental analyses are listed in
-  [docs/VALIDATION_TIERS.md](docs/VALIDATION_TIERS.md): check important results from
+  [docs/VALIDATION.md](docs/VALIDATION.md#6-validation-tiers): check important results from
   them against another package.
 - Beta installers may not be code-signed yet; Windows SmartScreen and macOS Gatekeeper
   will warn. Check the published SHA-256 checksums.

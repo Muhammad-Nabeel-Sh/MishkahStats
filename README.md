@@ -35,7 +35,7 @@ cd frontend && npm run dev
 No system R install is needed: the bundled runtime is at
 `engine/r/<platform>/` (override with `STATISTICS_R_HOME`). Windows paths are
 shown; on macOS/Linux use `.venv/bin/python` and `python3`. Full instructions,
-build steps and troubleshooting: [docs/RUNNING.md](docs/RUNNING.md).
+build steps and troubleshooting: [docs/DEVELOPER.md](docs/DEVELOPER.md#2-running-from-source).
 
 ## Tech stack
 
@@ -62,7 +62,7 @@ Navigation mirrors the app sidebar.
   column profiles, CSV export), editable **Spreadsheet** (type-coerced auto-save,
   non-destructive structural edits, undo/redo), and **Variable View**
   (labels/measures). A floating viewer stays open across pages.
-  See [docs/DATA_VIEW.md](docs/DATA_VIEW.md).
+  See [docs/DEVELOPER.md](docs/DEVELOPER.md#62-the-data-page).
 - **Analyze** — **355 analyses** plus 28 data-preparation steps, each labelled with its
   validation tier (see below) — grouped into Data
   Preparation, Explore & Describe,
@@ -138,14 +138,14 @@ Navigation mirrors the app sidebar.
   columns, tiny groups and extreme skew *before* analysis.
 - **Smart role defaults** — dialogs pre-select likely variables from metadata.
 
-See [docs/VALIDITY_GUARDRAILS.md](docs/VALIDITY_GUARDRAILS.md).
+See [docs/VALIDATION.md](docs/VALIDATION.md#4-validity-guardrails-readiness-and-smart-defaults).
 
 ## Coverage at a glance
 
 | Area | Count |
 |---|---|
 | Registered analyses | 355 analyses and 28 data-preparation steps |
-| Validation tiers | 33 validated, 307 cross-checked, 15 experimental ([docs/VALIDATION_TIERS.md](docs/VALIDATION_TIERS.md)) |
+| Validation tiers | 33 validated, 307 cross-checked, 15 experimental ([docs/VALIDATION.md](docs/VALIDATION.md#6-validation-tiers)) |
 | R-standardized migrations | 95 (same ids/specs/contracts, Python fallback) |
 | Catalog detail pages | 305 |
 | Teaching graphs / chart types | 76 / 87 |
@@ -174,9 +174,8 @@ Tauri shell ──► Svelte frontend ──HTTP/JSON──► FastAPI engine �
   runs.
 - Data Preparation includes long↔wide reshaping via **tidyr**.
 
-Full detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md); the R inventory and
-tolerances: [docs/R_MIGRATION.md](docs/R_MIGRATION.md); preparation/explore
-operations: [docs/DATA_PREP_AND_EXPLORE.md](docs/DATA_PREP_AND_EXPLORE.md).
+Full detail, including the R inventory and tolerances and the preparation and
+explore operations: [docs/DEVELOPER.md](docs/DEVELOPER.md).
 
 ## Project layout
 
@@ -198,7 +197,7 @@ StatisticsDesktop/
 ├── desktop/                Tauri 2 shell (Rust)
 ├── shared/                 JSON schemas (result contract, summary tests)
 ├── scripts/                R bundle build, dataset fetch, doc generators
-└── docs/                   see docs/README.md
+└── docs/                   ROADMAP, VALIDATION and DEVELOPER, plus the user guide and course kit
 ```
 
 ## Tests
@@ -215,9 +214,9 @@ cd frontend && npm run build
 
 The suite covers the result contract, registry specs, step-source coverage, R
 cross-validation per tier, preparation/reshape, scripting, pipelines, CLI and the
-API. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#9-verification).
+API. See [docs/DEVELOPER.md](docs/DEVELOPER.md#2-running-from-source).
 
-**Accuracy:** [docs/VALIDATION.md](docs/VALIDATION.md) reports every certified
+**Accuracy:** [docs/VALIDATION.md](docs/VALIDATION.md#7-accuracy-dossier) reports every certified
 value of 58 NIST Statistical Reference Datasets (831 values) and 29 published worked examples (116 values)
 against the app's own analyses: 913 checks pass, and the 34 cases where a nonlinear fit does not
 converge are shown as such rather than as computed values (regenerate with
@@ -233,7 +232,7 @@ repository (`engine/validation_tiers.py`), so it cannot claim more than the test
 | **Cross-checked** | 307 | An automated test compares its numbers with another calculation (another library, a formula or an equivalent model). |
 | **Experimental** | 15 | Not yet checked against an independent reference: check important results. |
 
-[docs/VALIDATION_TIERS.md](docs/VALIDATION_TIERS.md) lists each analysis with its
+[docs/VALIDATION.md](docs/VALIDATION.md#6-validation-tiers) lists each analysis with its
 evidence. Moving an analysis up a tier means adding a test, not changing a label.
 Reports of wrong results are welcome and are treated as the most serious kind of bug.
 
@@ -256,17 +255,11 @@ Contributions are welcome, and reports of wrong results most of all: see
 [GOVERNANCE.md](GOVERNANCE.md) and, for vulnerabilities, [SECURITY.md](SECURITY.md).
 Changes by release: [CHANGELOG.md](CHANGELOG.md).
 How a release is built and signed, and how installed apps update, is described in
-[docs/RUNNING.md](docs/RUNNING.md#releasing-and-updates).
+[docs/DEVELOPER.md](docs/DEVELOPER.md#10-installers-updates-and-releases).
 
 ## Documentation
 
-Start at [docs/README.md](docs/README.md):
-
-- [RUNNING.md](docs/RUNNING.md) — install, run, build, troubleshoot
-- [ARCHITECTURE.md](docs/ARCHITECTURE.md) — system design, result contract, R bridge, automation
-- [R_MIGRATION.md](docs/R_MIGRATION.md) — what runs on R, fallback, tolerances
-- [DATA_PREP_AND_EXPLORE.md](docs/DATA_PREP_AND_EXPLORE.md) — preparation/explore operations
-- [DATA_VIEW.md](docs/DATA_VIEW.md) — data views and spreadsheet
-- [VALIDITY_GUARDRAILS.md](docs/VALIDITY_GUARDRAILS.md) — cautions and readiness
-- [COMPETITIVE_AUDIT.md](docs/COMPETITIVE_AUDIT.md) — positioning and remaining gaps
-- [MISSING_TESTS.md](docs/MISSING_TESTS.md) — generated coverage status and backlog
+- [ROADMAP.md](docs/ROADMAP.md) — what the app does, what is still missing, the road to 1.0 and the competitive position
+- [VALIDATION.md](docs/VALIDATION.md) — how results are checked, the audits and their fixes, guardrails, release defaults, validation tiers and the accuracy dossier
+- [DEVELOPER.md](docs/DEVELOPER.md) — architecture, running from source, the R bridge, data features, reports, scripting, installers, updates and releases
+- The user guide (`docs/guide`) and course kit (`docs/course`) make up the documentation site (`mkdocs serve`).

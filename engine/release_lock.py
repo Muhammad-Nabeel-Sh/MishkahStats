@@ -5,7 +5,7 @@ modules are versioned on their own) with
 each option's default, and a SHA-256 of the whole list. Installation
 qualification (``qualification.iq``) recomputes it from the installed engine, so
 a build whose defaults differ from the documented ones fails IQ, and
-``docs/RELEASE_DEFAULTS.md`` is the human-readable copy.
+``docs/VALIDATION.md`` §5 holds the human-readable copy.
 
 Regenerate both after a deliberate change of a default:
 
@@ -22,7 +22,7 @@ from typing import Any
 
 ENGINE = Path(__file__).resolve().parent
 LOCK_FILE = ENGINE / "release_defaults.json"
-DOC_FILE = ENGINE.parent / "docs" / "RELEASE_DEFAULTS.md"
+DOC_SECTION = "release-defaults"  # in docs/VALIDATION.md (doc_sections)
 
 
 def _jsonable(v: Any) -> Any:
@@ -104,14 +104,15 @@ def markdown(manifest: dict) -> str:
 def write() -> dict:
     m = current()
     LOCK_FILE.write_text(json.dumps(m, indent=1, sort_keys=True, ensure_ascii=False) + "\n", encoding="utf-8")
-    DOC_FILE.write_text(markdown(m), encoding="utf-8")
+    from doc_sections import VALIDATION, write_section
+    write_section(VALIDATION, DOC_SECTION, markdown(m), "engine/release_lock.py")
     return m
 
 
 if __name__ == "__main__":
     if "--write" in sys.argv:
         m = write()
-        print(f"wrote {LOCK_FILE.name} and {DOC_FILE.name}: {m['count']} analyses, {m['sha256'][:16]}")
+        print(f"wrote {LOCK_FILE.name} and the release defaults in docs/VALIDATION.md: {m['count']} analyses, {m['sha256'][:16]}")
     else:
         r = check()
         print("defaults match the release lock" if r["pass"] else "\n".join(["DIFFERENT:", *r["differences"]]))

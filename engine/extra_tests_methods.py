@@ -1,4 +1,4 @@
-"""Analyses added from docs/ADDITIONS_BACKLOG.md §1 (the small items).
+"""Analyses added from the additions backlog (now docs/ROADMAP.md) (the small items).
 
 Python implementations, each checked against R in the tests:
 

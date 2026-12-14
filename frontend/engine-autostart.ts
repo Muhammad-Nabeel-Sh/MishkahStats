@@ -33,7 +33,7 @@ export function engineAutostart(engineDir: string): Plugin {
         .map((p) => path.join(engineDir, p))
         .find(existsSync);
       if (!python) {
-        log.warn(`[engine] not started: no Python environment in ${engineDir}. See docs/RUNNING.md.`, { timestamp: true });
+        log.warn(`[engine] not started: no Python environment in ${engineDir}. See docs/DEVELOPER.md.`, { timestamp: true });
         return;
       }
 

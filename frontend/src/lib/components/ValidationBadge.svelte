@@ -1,6 +1,6 @@
 <script lang="ts">
   // How well an analysis is checked: Validated / Cross-checked / Experimental
-  // (engine/validation_tiers.py; docs/VALIDATION_TIERS.md lists the evidence).
+  // (engine/validation_tiers.py; docs/VALIDATION.md §6 lists the evidence).
   let { validation, evidence = false }: {
     validation?: { tier: string; label: string; meaning: string; evidence?: string[] } | null;
     evidence?: boolean;
