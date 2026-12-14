@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { saveText } from "../download";
   import { onMount } from "svelte";
   import {
     getRuns,
@@ -122,13 +123,7 @@
   }
 
   function downloadText(name: string, text: string) {
-    const blob = new Blob([text], { type: "text/plain" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = name;
-    a.click();
-    URL.revokeObjectURL(url);
+    saveText(name, text, "application/json").catch((e) => (errorMsg = String(e)));
   }
 
   function openDataset(id: string | null) {

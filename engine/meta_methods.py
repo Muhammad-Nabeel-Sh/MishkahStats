@@ -430,12 +430,23 @@ def dose_curve_figure(r: dict[str, Any], title: str) -> go.Figure:
     return fig
 
 
+def _ci_label(level: Any) -> str:
+    """Column label for an interval at the user's confidence level ("90% CI")."""
+    try:
+        v = float(level)
+    except (TypeError, ValueError):
+        v = 95.0
+    if not (0 < v < 100):
+        v = 95.0
+    return f"{v:g}% CI"
+
+
 def _pooled_table(pooled: dict[str, Any]) -> dict[str, Any]:
     label = MEASURE_LABELS.get(pooled.get("measure", ""), pooled.get("measure", "Effect"))
     rows = [
         ["Studies (k)", str(pooled.get("k", "—"))],
         [f"Pooled {label}", _fx(pooled.get("display"))],
-        [f"{_fx(pooled.get('conf_level') or 95, 0)}% CI", _fci(pooled.get("display_ci_low"), pooled.get("display_ci_high"))],
+        [_ci_label(pooled.get("conf_level")), _fci(pooled.get("display_ci_low"), pooled.get("display_ci_high"))],
         ["Z", _fx(pooled.get("z"), 2)],
         ["p", _fp(pooled.get("p"))],
         ["Model", f"{pooled.get('model', '')} ({pooled.get('method', '')})"],
@@ -465,7 +476,7 @@ def _per_study_table(pooled: dict[str, Any]) -> dict[str, Any]:
     return table("Study-level effects", [
         {"name": "Study", "type": "str"},
         {"name": "Estimate", "type": "float", "format": ".3f"},
-        {"name": "95% CI", "type": "str"},
+        {"name": _ci_label(pooled.get("conf_level")), "type": "str"},
         {"name": "Weight %", "type": "float", "format": ".1f"},
     ], rows)
 
@@ -673,7 +684,7 @@ def assemble(analysis: str, r: dict[str, Any], request: dict[str, Any]) -> dict[
             {"name": "Subgroup", "type": "str"},
             {"name": "k", "type": "str"},
             {"name": "Estimate", "type": "float", "format": ".3f"},
-            {"name": "95% CI", "type": "str"},
+            {"name": _ci_label(request.get("level")), "type": "str"},
             {"name": "p", "type": "str"},
         ], rows))
         blocks.append(info(f"Test for subgroup differences: QM = {_fx(r.get('QM'), 2)}, df = {_fx(r.get('QM_df'), 0)}, {_fp(r.get('QM_p'))}"))
@@ -685,7 +696,7 @@ def assemble(analysis: str, r: dict[str, Any], request: dict[str, Any]) -> dict[
             {"name": "SE", "type": "float", "format": ".4f"},
             {"name": "z", "type": "float", "format": ".2f"},
             {"name": "p", "type": "str"},
-            {"name": "95% CI", "type": "str"},
+            {"name": _ci_label(request.get("level")), "type": "str"},
         ], rows))
         blocks.append(info(f"R² = {_fx(r.get('R2'), 1)}% · QM = {_fx(r.get('QM'), 2)}, {_fp(r.get('QM_p'))} · τ² = {_fx(r.get('tau2'), 4)}"))
     elif analysis == "bias":
@@ -704,7 +715,7 @@ def assemble(analysis: str, r: dict[str, Any], request: dict[str, Any]) -> dict[
             ], [
                 ["Imputed studies", str(t.get("k0", 0))],
                 ["Adjusted estimate", _fx(t.get("estimate"))],
-                ["95% CI", _fci(t.get("ci_low"), t.get("ci_high"))],
+                [_ci_label(request.get("level")), _fci(t.get("ci_low"), t.get("ci_high"))],
                 ["p", _fp(t.get("p"))],
             ]))
         citations += [CITATIONS["egger"], CITATIONS["begg"], CITATIONS["trimfill"]]

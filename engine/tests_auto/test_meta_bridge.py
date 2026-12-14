@@ -116,6 +116,50 @@ def test_pool_computes_with_r(client):  # pragma: no cover - requires R
     assert any(b["type"] == "figure" for b in body["result"]["blocks"])
 
 @pytest.mark.skipif(not _r_available(), reason="R runtime not available")
+def test_study_intervals_follow_the_confidence_level(client):  # pragma: no cover - requires R
+    # metafor keeps the error rate in fit$level (0.05), not 95. Reading it as a
+    # percentage drew every study's interval about 0.0001 wide and labelled the
+    # pooled interval "0% CI". Each study's 95% interval must give back the
+    # interval it was entered with (to rounding), and the labels the level.
+    data = {
+        "label": ["A", "B", "C", "D"],
+        "effect": [1.20, 0.85, 1.45, 0.95],
+        "ci_low": [1.05, 0.70, 1.15, 0.80],
+        "ci_high": [1.38, 1.04, 1.83, 1.13],
+    }
+
+    def run(level):
+        r = client.post(
+            "/api/meta/compute",
+            json={"analysis": "pool", "measure": "HR", "data": data,
+                  "model": "random", "method": "REML", "level": level},
+        )
+        assert r.status_code == 200, r.text
+        return r.json()
+
+    body = run(95)
+    ps = body["r_result"]["per_study"]
+    for lo, hi, want_lo, want_hi in zip(ps["display_ci_low"], ps["display_ci_high"],
+                                        data["ci_low"], data["ci_high"]):
+        assert abs(lo - want_lo) < 0.01 and abs(hi - want_hi) < 0.01
+    assert body["r_result"]["conf_level"] == pytest.approx(95)
+    tables = [b for b in body["result"]["blocks"] if b["type"] == "table"]
+    text = json.dumps(tables)
+    assert "95% CI" in text and "0% CI" not in text.replace("95% CI", "")
+
+    # A 90% interval is narrower; the studies' SEs (from their 95% intervals)
+    # and so the pooled estimate do not change with the level asked for.
+    narrow = run(90)
+    assert narrow["r_result"]["conf_level"] == pytest.approx(90)
+    nps = narrow["r_result"]["per_study"]
+    assert nps["display_ci_low"][0] > ps["display_ci_low"][0]
+    assert nps["se"] == pytest.approx(ps["se"])
+    assert narrow["r_result"]["estimate"] == pytest.approx(body["r_result"]["estimate"])
+    assert narrow["r_result"]["ci_low"] > body["r_result"]["ci_low"]
+    assert "90% CI" in json.dumps(narrow["result"]["blocks"])
+
+
+@pytest.mark.skipif(not _r_available(), reason="R runtime not available")
 def test_baujat_and_rve_compute(client):  # pragma: no cover - requires R
     data = {
         "label": ["S1", "S2", "S3", "S4", "S5", "S6", "S7", "S8"],
@@ -253,3 +297,17 @@ def test_meta_catalog_mode_analysis_consistency():
             for a in body["analyses"]:
                 if a.get("mode"):
                     assert a["mode"] in modes, a["id"]
+
+
+def test_r_actions_read_request_fields_with_exact_lookups():
+    """R's ``$`` partially matches list names: ``params$oe`` returned ``oeciwidth``
+    when ``oe`` was not sent. Request fields must be read as ``params[["name"]]``."""
+    import re
+
+    offenders = []
+    for path in sorted((ENGINE_DIR / "r_scripts").glob("*.R")):
+        for i, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            code = line.split("#", 1)[0]
+            if re.search(r"\bparams\$", code):
+                offenders.append(f"{path.name}:{i}")
+    assert offenders == []

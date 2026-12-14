@@ -13,6 +13,7 @@ import numpy as np
 import plotly.graph_objects as go
 from scipy import stats as sps
 
+from number_needed import number_needed
 from results import (
     _sanitize_nan,
     figure,
@@ -149,9 +150,8 @@ def two_by_two_measures(
     paf = pe * (rr - 1) / (1 + pe * (rr - 1)) if (1 + pe * (rr - 1)) != 0 and np.isfinite(rr) else float("inf")
 
     # ── NNT / NNH ──────────────────────────────────────────────────
-    abs_rd = abs(rd)
-    nnt = 1 / abs_rd if abs_rd > 0 else float("inf")
-    nnt_direction = "treat" if rd > 0 else "harm" if rd < 0 else "—"
+    nn = number_needed(rd)
+    nnt = nn["value"]
 
     # ── Statistical tests ──────────────────────────────────────────
     chi2, p_chi2, _, _ = sps.chi2_contingency(np.array([[a, b], [c, d]]), correction=False)
@@ -209,7 +209,7 @@ def two_by_two_measures(
         ["Attributable Risk %", f"{ar_pct:.1f}%", "—"],
         ["Population Attributable Risk", _fmt(par), "—"],
         ["Population Attributable Fraction", _fmt(paf) if np.isfinite(paf) else "∞", "—"],
-        ["NNT" if rd > 0 else "NNH", _fmt(nnt, 1) if np.isfinite(nnt) else "∞", "—"],
+        [nn["label"], _fmt(nnt, 1) if np.isfinite(nnt) else "∞", "—"],
         ["χ² (Pearson)", num(chi2, ".3f"), "—"],
         ["p-value", format_p_value(p_chi2), "—"],
         ["Fisher's exact p", format_p_value(fisher_p), "—"],
@@ -228,8 +228,8 @@ def two_by_two_measures(
         interp_parts.append(f"OR = {or_val:.3f}" + (
             " (OR ≈ RR — outcome is rare)" if max(risk_exp, risk_unexp) < 0.1 and abs(or_val - rr) < 0.1
             else " (OR diverges from RR — outcome is common)"))
-    if np.isfinite(nnt) and nnt != float("inf"):
-        interp_parts.append(f"You would need to {nnt_direction} **{nnt:.0f}** patients for one to benefit.")
+    if np.isfinite(nnt):
+        interp_parts.append(nn["sentence"])
     if p_chi2 < 0.05:
         interp_parts.append(f"The association is statistically significant ({format_p_value(p_chi2)}).")
     else:
@@ -849,75 +849,114 @@ def misclassification_bias(
     return result("epi:misclass", "Misclassification Bias Analysis", blocks)
 
 
+def _e_of(rr: float) -> float:
+    """E-value of a risk ratio on any side of 1 (VanderWeele & Ding 2017)."""
+    r = rr if rr >= 1 else 1 / rr
+    return r + math.sqrt(r * (r - 1))
+
+
 def e_value(
     estimate: float,
     is_rr: bool = True,
+    ci_lower: float | None = None,
+    ci_upper: float | None = None,
+    rare_outcome: bool = False,
+    baseline_risk: float | None = None,
 ) -> dict[str, Any]:
     """
-    Compute the E-value for unmeasured confounding.
+    Compute the E-value for unmeasured confounding (VanderWeele & Ding 2017).
 
-    The E-value is the minimum strength of association that an unmeasured
-    confounder would need to have with both exposure and outcome to fully
-    explain away the observed association.
+    The E-value is the minimum strength of association, on the risk-ratio
+    scale, that an unmeasured confounder would need with both the exposure and
+    the outcome to fully explain away the observed association.
 
     Parameters
     ----------
     estimate : the observed RR or OR
-    is_rr : True if estimate is RR, False if OR (converted to RR approximation)
-
-    Returns
-    -------
-    Result dict with E-value and interpretation.
+    is_rr : True if the estimate is a risk ratio, False if an odds ratio
+    ci_lower, ci_upper : optional confidence limits of the estimate
+    rare_outcome : for an OR, True when the outcome is rare (< 15%), so OR ≈ RR
+    baseline_risk : for an OR, the outcome risk in the unexposed group; when
+        given, the OR is converted exactly: RR = OR / (1 − p0 + p0·OR)
     """
     estimate = float(estimate)
-
-    if estimate < 1:
-        # Protective — flip to compute E-value on 1/RR
-        rr = 1 / estimate if estimate > 0 else float("inf")
-    else:
-        rr = estimate
-
-    if not np.isfinite(rr) or rr <= 0:
+    if not np.isfinite(estimate) or estimate <= 0:
         return result("epi:evalue", "E-value", [error("Estimate must be positive and finite.")])
+    if baseline_risk is not None and not (0 < float(baseline_risk) < 1):
+        return result("epi:evalue", "E-value", [error("Baseline risk must be between 0 and 1.")])
 
-    # E-value formula: E = RR + sqrt(RR × (RR - 1))
-    e_val = rr + math.sqrt(rr * (rr - 1))
+    # Put an odds ratio on the risk-ratio scale before computing the E-value.
+    if is_rr:
+        conv_note = "The estimate is a risk ratio and is used as it is."
 
-    # ── Table ──────────────────────────────────────────────────────
+        def to_rr(v: float) -> float:
+            return v
+    elif baseline_risk is not None:
+        p0 = float(baseline_risk)
+        conv_note = (f"The odds ratio is converted to a risk ratio with the baseline risk "
+                     f"p₀ = {p0:g}: RR = OR / (1 − p₀ + p₀·OR) (Zhang & Yu 1998).")
+
+        def to_rr(v: float) -> float:
+            return v / (1 - p0 + p0 * v)
+    elif rare_outcome:
+        conv_note = "The outcome is rare (< 15%), so the odds ratio approximates the risk ratio."
+
+        def to_rr(v: float) -> float:
+            return v
+    else:
+        conv_note = ("The outcome is common (≥ 15%), so the risk ratio is approximated by "
+                     "√OR (VanderWeele & Ding 2017). Give the baseline risk for an exact conversion.")
+
+        def to_rr(v: float) -> float:
+            return math.sqrt(v)
+
+    rr = to_rr(estimate)
+    e_val = _e_of(rr)
+
+    # E-value for the confidence limit closest to the null.
+    e_ci: float | None = None
+    ci_note = "Enter the confidence limits to get the E-value for the interval."
+    lo = float(ci_lower) if ci_lower not in (None, "") else None
+    hi = float(ci_upper) if ci_upper not in (None, "") else None
+    if lo is not None and hi is not None:
+        if not (0 < lo <= estimate <= hi):
+            return result("epi:evalue", "E-value", [error(
+                "The confidence limits must be positive and contain the estimate.")])
+        rr_lo, rr_hi = to_rr(lo), to_rr(hi)
+        if rr_lo <= 1 <= rr_hi:
+            e_ci = 1.0
+            ci_note = "The interval includes 1, so the E-value for the interval is 1."
+        else:
+            e_ci = _e_of(rr_lo if rr >= 1 else rr_hi)
+            ci_note = ("The E-value for the limit closest to 1: a confounder this strong "
+                       "could move the interval to include 1.")
+
     meas_cols = [
         {"name": "Parameter", "type": "text"},
         {"name": "Value", "type": "text"},
     ]
     meas_rows = [
-        ["Observed Estimate", num(estimate, ".4f")],
-        ["Assumed RR (if OR, approximated)", num(rr, ".4f")],
-        ["E-value", num(e_val, ".4f")],
-        ["E-value for CI limit", "—" ],
+        ["Observed estimate", f"{num(estimate, '.4f')} ({'RR' if is_rr else 'OR'})"],
+        ["Risk ratio used", num(rr, ".4f")],
+        ["E-value (point estimate)", num(e_val, ".4f")],
+        ["E-value (confidence limit)", num(e_ci, ".4f") if e_ci is not None else "—"],
     ]
 
-    # ── Interpretation ─────────────────────────────────────────────
-    interp = []
     if e_val > 10:
-        interp.append(
-            f"**E-value = {e_val:.2f}** — very robust. An unmeasured confounder would need to "
-            f"be associated with both exposure and outcome by a risk ratio of at least {e_val:.1f} "
-            f"each to explain away the observed association."
-        )
+        strength = "very robust"
     elif e_val > 5:
-        interp.append(
-            f"**E-value = {e_val:.2f}** — moderately robust. A strong unmeasured confounder "
-            f"(RR ≥ {e_val:.1f} with both exposure and outcome) could explain the result."
-        )
+        strength = "moderately robust"
     elif e_val > 2:
-        interp.append(
-            f"**E-value = {e_val:.2f}** — modest robustness. A moderate unmeasured confounder "
-            f"(RR ≥ {e_val:.1f}) could explain away the association."
-        )
+        strength = "modestly robust"
     else:
-        interp.append(
-            f"**E-value = {e_val:.2f}** — not robust. Even a weak unmeasured confounder "
-            f"(RR ≥ {e_val:.1f}) could explain the association."
-        )
+        strength = "not robust"
+    interp = [
+        f"**E-value = {e_val:.2f}** ({strength}). An unmeasured confounder associated with both "
+        f"the exposure and the outcome by a risk ratio of {e_val:.2f} each, above and beyond the "
+        "measured confounders, could explain away the estimate; a weaker one could not.",
+        conv_note,
+        ci_note,
+    ]
 
     blocks = [
         info("\n\n".join(interp)),
@@ -925,10 +964,19 @@ def e_value(
     ]
 
     steps = [
-        step(1, "Put the estimate on the risk-ratio scale above 1", r"RR^* = RR \text{ if } RR \ge 1,\ \text{else } 1/RR",
-             subresult=f"RR* = {rr:.4f}"),
-        step(2, "E-value (VanderWeele & Ding 2017)", r"E = RR^* + \sqrt{RR^*(RR^* - 1)}", subresult=f"E = {e_val:.4f}"),
+        step(1, "Put the estimate on the risk-ratio scale",
+             r"RR = OR \text{ (rare outcome)},\quad RR \approx \sqrt{OR} \text{ (common outcome)},"
+             r"\quad RR = \frac{OR}{1 - p_0 + p_0\,OR} \text{ (baseline risk known)}",
+             subresult=f"RR = {rr:.4f}"),
+        step(2, "Take the ratio above 1", r"RR^* = RR \text{ if } RR \ge 1,\ \text{else } 1/RR",
+             subresult=f"RR* = {max(rr, 1 / rr):.4f}"),
+        step(3, "E-value (VanderWeele & Ding 2017)", r"E = RR^* + \sqrt{RR^*(RR^* - 1)}",
+             subresult=f"E = {e_val:.4f}"),
     ]
+    if e_ci is not None:
+        steps.append(step(4, "E-value for the confidence limit closest to 1",
+                          r"E_{CI} = 1 \text{ if the interval includes 1, else } E(\text{that limit})",
+                          subresult=f"E_CI = {e_ci:.4f}"))
     return result("epi:evalue", "E-value for Unmeasured Confounding", blocks, steps=steps)
 
 
@@ -1265,6 +1313,7 @@ def cumulative_incidence(
         ]),
     ]
 
+    rate = None
     if follow_up_time is not None and follow_up_time > 0:
         rate = cases / (pop * follow_up_time)
         blocks.append(info(
@@ -1280,8 +1329,11 @@ def cumulative_incidence(
         step(3, "Wilson score interval (better for small counts)",
              r"\frac{x + z^2/2}{n + z^2} \pm \frac{z}{n + z^2}\sqrt{\frac{x(n-x)}{n} + \frac{z^2}{4}}",
              subresult=f"{wilson_lo:.5f} to {wilson_hi:.5f}"),
-        step(4, "Average rate over the follow-up", r"\text{rate} = \frac{CI}{t}", subresult=f"{rate:.6g} per unit time"),
     ]
+    if rate is not None:
+        steps.append(step(4, "Average rate over the follow-up (everyone followed for the full time)",
+                          r"\text{rate} = \frac{\text{new cases}}{N \times t}",
+                          subresult=f"{rate:.6g} per person-time unit"))
     return result("epi:cum_inc", "Cumulative Incidence", blocks, steps=steps)
 
 
@@ -1381,35 +1433,39 @@ def nnh(
     ru = float(risk_unexposed)
 
     arr = re - ru
-    nnn = 1 / abs(arr) if abs(arr) > 0 else float("inf")
-    is_harm = arr > 0
+    nn = number_needed(arr)
+    nnn = nn["value"]
+    is_harm = nn["harm"]
+    label = nn["label"]
+    verdict = ("⚠️ **Harmful** — the exposed group has the higher risk." if is_harm
+               else "✅ **Protective** — the exposed group has the lower risk, so this is a "
+                    "number needed to treat." if is_harm is False
+               else "The risks are equal.")
 
     blocks = [
         info(
-            f"**Absolute Risk Increase (ARI) = {arr:.4f}** ({arr*100:.2f}%)\n\n"
-            f"**NNH = {nnn:.1f}** — you need to expose **{nnn:.0f}** patients for one additional adverse event.\n\n"
-            + ("⚠️ **Harmful** — exposed group has higher risk." if is_harm
-               else "✅ **Protective** — exposed group has lower risk (this is NNH for a protective effect).")
+            f"**Risk difference = {arr:.4f}** ({arr*100:.2f}%)\n\n"
+            f"**{label} = {nnn:.1f}** — {nn['sentence']}\n\n" + verdict
         ),
-        table("Number Needed to Harm", [
+        table("Number Needed to Treat or Harm", [
             {"name": "Measure", "type": "text"},
             {"name": "Value", "type": "text"},
         ], [
             ["Risk (exposed)", num(re, ".4f")],
             ["Risk (unexposed)", num(ru, ".4f")],
-            ["Absolute Risk Increase (ARI)", num(arr, ".4f")],
-            ["ARI %", f"{arr*100:.2f}%"],
-            ["NNH", f"{nnn:.1f}" if np.isfinite(nnn) else "∞"],
+            ["Risk difference (exposed − unexposed)", num(arr, ".4f")],
+            ["Risk difference %", f"{arr*100:.2f}%"],
+            [label, f"{nnn:.1f}" if np.isfinite(nnn) else "∞"],
         ]),
     ]
 
     steps = [
         step(1, "Absolute risk difference", r"ARD = R_{exposed} - R_{unexposed}",
              subresult=f"{re:.4f} − {ru:.4f} = {arr:.4f}"),
-        step(2, "Number needed", r"NNH = NNT = \frac{1}{|ARD|}",
-             subresult=f"1/{abs(arr):.4f} = {nnn:.2f} (round up)"),
+        step(2, "Number needed", r"\frac{1}{|ARD|}:\ NNH \text{ if } ARD > 0,\ NNT \text{ if } ARD < 0",
+             subresult=f"1/{abs(arr):.4f} = {nnn:.2f} (round up) → {label}"),
     ]
-    return result("epi:nnh", "Number Needed to Harm (NNH)", blocks, steps=steps)
+    return result("epi:nnh", "Number Needed to Treat or Harm", blocks, steps=steps)
 
 
 # =====================================================================
@@ -1802,12 +1858,16 @@ def rate_difference(
     rd_hi = rd + z * rd_se
 
     nnh_val = 1 / abs(rd) if abs(rd) > 0 else float("inf")
+    # 1/|RD| is person-time per extra (RD > 0) or prevented (RD < 0) event.
+    pt_label = ("Person-time per extra event" if rd > 0 else
+                "Person-time per event prevented" if rd < 0 else "Person-time per event")
 
     blocks = [
         info(
             f"**Rate Difference = {rd * mult:.4f}** per {mult:,.0f} person-time\n\n"
             f"95% CI: [{rd_lo * mult:.4f}, {rd_hi * mult:.4f}] per {mult:,.0f}\n\n"
-            f"**NNH = {nnh_val:.1f}** — expose {nnh_val:.0f} people for one extra event."
+            f"**{pt_label} = {nnh_val:.1f}** person-time units of exposure"
+            + (" for one extra event." if rd > 0 else " for one event fewer." if rd < 0 else ".")
         ),
         table("Rate Difference", [
             {"name": "Measure", "type": "text"},
@@ -1819,7 +1879,7 @@ def rate_difference(
             [f"RD per {mult:,.0f}", num(rd * mult, ".4f")],
             [f"95% CI per {mult:,.0f}", ci(rd_lo * mult, rd_hi * mult, ".4f")],
             ["SE", num(rd_se, ".8f")],
-            ["NNH", f"{nnh_val:.1f}" if np.isfinite(nnh_val) else "∞"],
+            [pt_label, f"{nnh_val:.1f}" if np.isfinite(nnh_val) else "∞"],
         ]),
     ]
 
@@ -1828,7 +1888,7 @@ def rate_difference(
              subresult=f"λ₁ = {rate_e:.6g}; λ₀ = {rate_u:.6g}"),
         step(2, "Rate difference with a Wald CI", r"RD = \lambda_1 - \lambda_0,\quad SE = \sqrt{\frac{x_1}{PT_1^2} + \frac{x_0}{PT_0^2}}",
              subresult=f"RD = {rd * mult:.4f} per {mult:,.0f}, CI {rd_lo * mult:.4f} to {rd_hi * mult:.4f}"),
-        step(3, "Number needed to harm (per unit person-time)", r"NNH = \frac{1}{|RD|}", subresult=f"{nnh_val:.1f}"),
+        step(3, pt_label, r"\frac{1}{|RD|}", subresult=f"{nnh_val:.1f}"),
     ]
     return result("epi:rd", "Rate Difference (Attributable Rate)", blocks, steps=steps)
 

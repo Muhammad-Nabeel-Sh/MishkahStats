@@ -5,8 +5,8 @@
 #
 # Input conventions (registered via r_runner.make_r_test):
 #   * multi-rater columns arrive as a ``raters`` multi-role: the selected
-#     columns are materialised in ``params$data`` and their names in
-#     ``params$roles$raters`` (use .role_names(params, "raters")).
+#     columns are materialised in ``params[["data"]]`` and their names in
+#     ``params[["roles"]][["raters"]]`` (use .role_names(params, "raters")).
 #   * option fields arrive as top-level params (use .num / params$<opt>).
 #
 # ``.agreement_matrix`` builds the subjects x raters numeric matrix every
@@ -75,9 +75,9 @@
 brennan_prediger <- function(params) {
   .need("irrCAC")
   m <- .agreement_matrix(params)
-  wname <- params$weights %||% "unweighted"
+  wname <- params[["weights"]] %||% "unweighted"
   w <- .agreement_weights(.agreement_categ(m), wname)
-  conflev <- .num(params$conflev, 0.95)
+  conflev <- .num(params[["conflev"]], 0.95)
   bp <- irrCAC::bp.coeff.raw(m, weights = w, conflev = conflev)
   c(.est_row(bp$est, nrow(m)), list(
     method = "Brennan-Prediger (irrCAC::bp.coeff.raw)",
@@ -117,7 +117,7 @@ brennan_prediger <- function(params) {
 bangdiwala_b <- function(params) {
   .need("irrCAC")
   m <- .agreement_matrix(params)
-  conflev <- .num(params$conflev, 0.95)
+  conflev <- .num(params[["conflev"]], 0.95)
   k <- ncol(m)
 
   if (k == 2) {
@@ -200,9 +200,9 @@ bangdiwala_b <- function(params) {
 gwet_ac2 <- function(params) {
   .need("irrCAC")
   m <- .agreement_matrix(params)
-  weights <- params$weights %||% "quadratic"
-  conflev <- .num(params$conflev, 0.95)
-  n_boot <- as.integer(.num(params$n_boot, 2000))
+  weights <- params[["weights"]] %||% "quadratic"
+  conflev <- .num(params[["conflev"]], 0.95)
+  n_boot <- as.integer(.num(params[["n_boot"]], 2000))
   if (n_boot < 100) n_boot <- 2000L
 
   cats <- .agreement_categ(m); q <- length(cats)
@@ -243,7 +243,7 @@ gwet_ac2 <- function(params) {
 icc_average <- function(params) {
   .need("irr")
   m <- .agreement_matrix(params)
-  conflev <- .num(params$conflev, 0.95)
+  conflev <- .num(params[["conflev"]], 0.95)
   forms <- list(
     list(label = "ICC(1,k) — one-way random, average",
          model = "oneway", type = "consistency"),

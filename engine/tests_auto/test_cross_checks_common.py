@@ -254,6 +254,21 @@ def test_pca_eigenvalues_are_those_of_the_correlation_matrix(df):
     got = [_num(r[1]) for r in _table(res, "Eigenvalues")["data"]]
     assert got == pytest.approx(list(ev), rel=1e-8)
     assert sum(got) == pytest.approx(3.0, rel=1e-10)
+    # Biplot (backlog C-18): each arrow points along the variable's PC1/PC2 loadings,
+    # i.e. its correlations with the first two component scores.
+    fig = next(b for b in res["blocks"] if b.get("type") == "figure" and b.get("title") == "Biplot")
+    spec = fig["plotly"]
+    arrows = [a for a in spec["layout"]["annotations"] if a.get("showarrow")]
+    z = (df[["i1", "i2", "i3"]] - df[["i1", "i2", "i3"]].mean()) / df[["i1", "i2", "i3"]].std(ddof=0)
+    _, vecs = np.linalg.eigh(np.corrcoef(z.to_numpy().T))
+    pcs = z.to_numpy() @ vecs[:, ::-1][:, :2]
+    load = {r[0]: (_num(r[1]), _num(r[2])) for r in _table(res, "Component Loadings")["data"]}
+    k = arrows[0]["x"] / load["i1"][0]
+    for a, col in zip(arrows, ["i1", "i2", "i3"]):
+        assert (a["x"], a["y"]) == pytest.approx((k * load[col][0], k * load[col][1]), rel=1e-3, abs=1e-3)
+        # Loadings are the correlations with the component scores (sign is arbitrary).
+        r = [abs(np.corrcoef(df[col], pcs[:, c])[0, 1]) for c in (0, 1)]
+        assert (abs(load[col][0]), abs(load[col][1])) == pytest.approx(r, abs=1e-4)
 
 
 # ── description ──────────────────────────────────────────────────────────────

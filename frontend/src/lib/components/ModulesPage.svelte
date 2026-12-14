@@ -48,6 +48,7 @@
 </label>
 {#if message}<p>{message}</p>{/if}
 
+<div class="table-scroll">
 <table class="block-table">
   <thead><tr><th>Module</th><th>Version</th><th>Author</th><th>License</th><th>Source</th><th></th></tr></thead>
   <tbody>
@@ -60,6 +61,7 @@
     {/each}
   </tbody>
 </table>
+</div>
 
 {#if Object.keys(problems).length}
   <h3>Modules that did not load</h3>

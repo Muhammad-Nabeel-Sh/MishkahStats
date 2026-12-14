@@ -5,14 +5,14 @@
 # ``r_migration`` (Python fallback preserved).
 #
 # Input conventions (registered through r_runner.make_r_test):
-#   * single-role columns arrive as params$data[[role]]  (use .vec/.numvec)
-#   * multi-role selections arrive as params$roles[[role]] plus their real
-#     column names in params$data (use .role_names + .frame_of)
+#   * single-role columns arrive as params[["data"]][[role]]  (use .vec/.numvec)
+#   * multi-role selections arrive as params[["roles"]][[role]] plus their real
+#     column names in params[["data"]] (use .role_names + .frame_of)
 #   * option fields arrive as top-level params (use .num)
 
 # ── shared helpers ───────────────────────────────────────────────────────────
 
-.diag_alpha <- function(params, default = 0.05) .num(params$alpha, default)
+.diag_alpha <- function(params, default = 0.05) .num(params[["alpha"]], default)
 
 # First column of a data.frame whose name matches a regular expression.
 .diag_pick_col <- function(df, pattern) {
@@ -85,7 +85,7 @@
     x <- x[is.finite(x)]
     n <- length(x)
     if (n < 3) stop("Rosner's test needs at least 3 observations")
-    k <- as.integer(.num(params$max_outliers, 3))
+    k <- as.integer(.num(params[["max_outliers"]], 3))
     alpha <- .diag_alpha(params)
     if (requireNamespace("EnvStats", quietly = TRUE)) {
       rt <- EnvStats::rosnerTest(x, k = k, alpha = alpha)
@@ -252,7 +252,7 @@
     x <- x[is.finite(x)]
     n <- length(x)
     if (n < 4) stop("need at least 4 observations")
-    sigma0 <- .num(params$sigma0, 1.0)
+    sigma0 <- .num(params[["sigma0"]], 1.0)
     alpha <- .diag_alpha(params)
     s2 <- stats::var(x)
     if (requireNamespace("EnvStats", quietly = TRUE)) {
@@ -304,26 +304,31 @@
          method = method)
   },
 
-  # ── Mauchly's test of sphericity (computed in R; no package) ───────────────
+  # ── Mauchly's test of sphericity (R stats::mauchly.test) ───────────────────
+  # W and p come from stats::mauchly.test on the multivariate intercept model,
+  # which tests sphericity of the p - 1 contrasts orthogonal to the mean.
   mauchly_sphericity = function(params) {
     m <- .diag_numeric_matrix(params, "variables", 3)
     n <- m$n; p <- m$p; data <- m$mat
-    if (n < 2) stop("need at least 2 subjects")
+    if (n <= p) stop("Mauchly's test needs more subjects than repeated measures")
     alpha <- .diag_alpha(params)
-    centered <- data - rowMeans(data)
-    S <- stats::cov(centered)
+    fit <- stats::lm(data ~ 1)
+    mt <- stats::mauchly.test(fit, X = ~1)
+    W <- unname(mt$statistic)
+    k <- p - 1
+    rdf <- n - 1
+    rho <- 1 - (2 * k^2 + k + 2) / (6 * k * rdf)
+    chi2 <- -rdf * rho * log(W)
+    df_m <- k * (k + 1) / 2 - 1
+    # Covariance of orthonormal contrasts for the epsilon corrections.
+    C <- stats::contr.helmert(p)
+    C <- sweep(C, 2, sqrt(colSums(C^2)), "/")
+    S <- stats::cov(data %*% C)
     trS <- sum(diag(S))
-    detS <- det(S)
-    W <- detS / (trS / p)^p
-    chi2 <- -(n - 1) * (p * log(trS / p) - log(max(detS, 1e-300)))
-    df_m <- p * (p - 1) * (p + 1) / 6 - 1
-    p_m <- if (df_m > 0) stats::pchisq(chi2, df_m, lower.tail = FALSE) else 1.0
-    eps_lower <- 0.5 * (sqrt((p - 1)^2 + 4) - (p - 1))
-    trS2 <- sum(diag(S %*% S))
-    eps_gg <- if (trS2 > 0) trS^2 / (p * trS2) else 1.0
-    eps_gg <- min(1.0, max(eps_lower, eps_gg))
-    list(n = n, p = p, W = W, chi2 = chi2, df = df_m, p_value = p_m,
-         eps_lower = eps_lower, eps_gg = eps_gg, alpha = alpha,
-         variables = m$names, method = "R Mauchly's W (mirrors Python)")
+    eps_gg <- min(1.0, trS^2 / (k * sum(diag(S %*% S))))
+    eps_hf <- min(1.0, ((rdf + 1) * k * eps_gg - 2) / (k * (rdf - k * eps_gg)))
+    list(n = n, p = p, W = W, chi2 = chi2, df = df_m, p_value = unname(mt$p.value),
+         eps_lower = 1 / k, eps_gg = eps_gg, eps_hf = eps_hf, alpha = alpha,
+         variables = m$names, method = "R stats::mauchly.test")
   }
 ))

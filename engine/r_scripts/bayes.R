@@ -23,12 +23,12 @@
 
 # Map a direction select / explicit nullInterval to BayesFactor's nullInterval.
 .null_interval <- function(params) {
-  ni <- params$nullInterval
+  ni <- params[["nullInterval"]]
   if (!is.null(ni) && length(ni) >= 2) {
     v <- suppressWarnings(as.numeric(unlist(ni, use.names = FALSE)))
     if (length(v) >= 2 && all(is.finite(v[1:2]))) return(v[1:2])
   }
-  d <- params$direction
+  d <- params[["direction"]]
   if (is.null(d)) return(NULL)
   d <- as.character(d)[[1]]
   if (d == "greater") return(c(0, Inf))
@@ -102,9 +102,9 @@
     x <- .numvec(.vec(params, "x"))
     if (is.null(x) || length(x) < 3) stop("Need at least 3 observations.")
     y <- .numvec(.vec(params, "y"))
-    it <- .num(params$iterations, 10000)
-    rscale <- .num(params$rscale, 0.707)
-    paired <- isTRUE(params$paired)
+    it <- .num(params[["iterations"]], 10000)
+    rscale <- .num(params[["rscale"]], 0.707)
+    paired <- isTRUE(params[["paired"]])
     # Missing values: dropped from each group, or by complete pairs when paired.
     if (!is.null(y) && paired) {
       keep <- is.finite(x) & is.finite(y)
@@ -119,7 +119,7 @@
             else BayesFactor::ttestBF(x = x, y = y, rscale = rscale)
       test <- if (paired) "paired" else "two-sample"
     } else {
-      bf <- BayesFactor::ttestBF(x = x, mu = .num(params$mu, 0), rscale = rscale)
+      bf <- BayesFactor::ttestBF(x = x, mu = .num(params[["mu"]], 0), rscale = rscale)
       test <- "one-sample"
     }
     res <- .bf_result(bf, it)
@@ -136,7 +136,7 @@
     df[[grp]] <- factor(df[[grp]])
     f <- stats::as.formula(sprintf("%s ~ %s", .bq(dv), .bq(grp)))
     bf <- BayesFactor::anovaBF(f, data = df)
-    res <- .bf_result(bf, .num(params$iterations, 10000))
+    res <- .bf_result(bf, .num(params[["iterations"]], 10000))
     c(list(test = "anova", n = nrow(df), method = "BayesFactor::anovaBF"), res)
   },
 
@@ -149,7 +149,7 @@
     rhs <- paste(.bq(preds), collapse = " + ")
     f <- stats::as.formula(sprintf("%s ~ %s", .bq(dv), rhs))
     bf <- BayesFactor::lmBF(f, data = df)
-    res <- .bf_result(bf, .num(params$iterations, 10000))
+    res <- .bf_result(bf, .num(params[["iterations"]], 10000))
     c(list(test = "regression", n = nrow(df), method = "BayesFactor::lmBF"), res)
   },
 
@@ -161,18 +161,18 @@
     x <- x[seq_len(n)]; y <- y[seq_len(n)]
     if (n < 4) stop("Need at least 4 paired observations.")
     bf <- BayesFactor::correlationBF(x, y)
-    res <- .bf_result(bf, .num(params$iterations, 10000))
+    res <- .bf_result(bf, .num(params[["iterations"]], 10000))
     c(list(test = "correlation", n = n, method = "BayesFactor::correlationBF"), res)
   },
 
   bayes_proportion = function(params) {
     .need("BayesFactor")
-    y <- .num(params$successes, NA_real_)
-    n <- .num(params$n, NA_real_)
-    p <- .num(params$p, 0.5)
+    y <- .num(params[["successes"]], NA_real_)
+    n <- .num(params[["n"]], NA_real_)
+    p <- .num(params[["p"]], 0.5)
     if (!is.finite(y) || !is.finite(n) || n <= 0) stop("Provide successes and n.")
     bf <- BayesFactor::proportionBF(y = y, N = n, p = p)
-    res <- .bf_result(bf, .num(params$iterations, 10000))
+    res <- .bf_result(bf, .num(params[["iterations"]], 10000))
     c(list(test = "proportion", n = n, method = "BayesFactor::proportionBF"), res)
   },
 
@@ -183,19 +183,19 @@
     x <- .numvec(.vec(params, "x"))
     if (is.null(x) || length(x) < 3) stop("Need at least 3 observations.")
     y <- .numvec(.vec(params, "y"))
-    it <- .num(params$iterations, 10000)
-    rscale <- .num(params$rscale, 0.707)
+    it <- .num(params[["iterations"]], 10000)
+    rscale <- .num(params[["rscale"]], 0.707)
     ni <- .null_interval(params)
     if (is.null(ni)) ni <- c(0, Inf)
     if (!is.null(y) && length(y) > 2) {
-      paired <- isTRUE(params$paired)
+      paired <- isTRUE(params[["paired"]])
       bf <- BayesFactor::ttestBF(
         x = x, y = y, paired = paired, nullInterval = ni, rscale = rscale
       )
       test <- if (paired) "paired (directional)" else "two-sample (directional)"
     } else {
       bf <- BayesFactor::ttestBF(
-        x = x, mu = .num(params$mu, 0), nullInterval = ni, rscale = rscale
+        x = x, mu = .num(params[["mu"]], 0), nullInterval = ni, rscale = rscale
       )
       test <- "one-sample (directional)"
     }
@@ -219,16 +219,16 @@
     df[[row]] <- factor(df[[row]])
     df[[col]] <- factor(df[[col]])
     tab <- table(df[[row]], df[[col]])
-    st <- as.character(params$sampling %||% "jointMulti")[[1]]
+    st <- as.character(params[["sampling"]] %||% "jointMulti")[[1]]
     if (!st %in% c("indepMulti", "jointMulti", "poisson", "hypergeom")) st <- "jointMulti"
     if (st == "indepMulti") {
-      fm <- as.character(params$fixed_margin %||% "rows")[[1]]
+      fm <- as.character(params[["fixed_margin"]] %||% "rows")[[1]]
       if (!fm %in% c("rows", "cols")) fm <- "rows"
       bf <- BayesFactor::contingencyTableBF(tab, sampleType = st, fixedMargin = fm)
     } else {
       bf <- BayesFactor::contingencyTableBF(tab, sampleType = st)
     }
-    res <- .bf_result(bf, .num(params$iterations, 10000))
+    res <- .bf_result(bf, .num(params[["iterations"]], 10000))
     c(list(test = "contingency table", n = sum(tab),
            method = "BayesFactor::contingencyTableBF", sample_type = st), res)
   },
@@ -302,8 +302,8 @@
   # Bayesian meta-analysis of (one-sample) t statistics.
   bayes_meta_ttest = function(params) {
     .need("BayesFactor")
-    tvec <- .numlist(params$t)
-    nvec <- .numlist(params$n)
+    tvec <- .numlist(params[["t"]])
+    nvec <- .numlist(params[["n"]])
     if (length(tvec) < 1) stop("Provide at least one t statistic.")
     if (length(nvec) != length(tvec)) {
       stop("Provide one sample size per t statistic.")
@@ -311,8 +311,8 @@
     if (any(!is.finite(tvec)) || any(!is.finite(nvec)) || any(nvec <= 1)) {
       stop("t statistics and sample sizes must be finite and n > 1.")
     }
-    it <- .num(params$iterations, 10000)
-    rscale <- .num(params$rscale, 0.707)
+    it <- .num(params[["iterations"]], 10000)
+    rscale <- .num(params[["rscale"]], 0.707)
     ni <- .null_interval(params)
     args <- list(t = tvec, n1 = nvec, rscale = rscale)
     if (!is.null(ni)) args$nullInterval <- ni
@@ -337,9 +337,9 @@
     df[[rand]] <- factor(df[[rand]])
     rhs <- paste(.bq(c(preds, rand)), collapse = " + ")
     f <- stats::as.formula(sprintf("%s ~ %s", .bq(dv), rhs))
-    rscale <- .num(params$rscale, 0.354)
+    rscale <- .num(params[["rscale"]], 0.354)
     bf <- BayesFactor::lmBF(f, data = df, whichRandom = rand, rscaleCont = rscale)
-    res <- .bf_result(bf, .num(params$iterations, 10000))
+    res <- .bf_result(bf, .num(params[["iterations"]], 10000))
     c(list(test = "random-effects linear model", n = nrow(df),
            method = "BayesFactor::lmBF (random effects)",
            random = rand, rscale = rscale), res)

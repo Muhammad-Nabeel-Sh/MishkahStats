@@ -192,7 +192,7 @@
   map <- as.list(sprintf(".v%d.", seq_along(vars)))
   names(map) <- vars
 
-  y <- .as_column(params$data[[y_name]])
+  y <- .as_column(params[["data"]][[y_name]])
   if (is.logical(y)) y <- as.numeric(y)
   # A family may recode its outcome (two categories to 0/1) and validate it.
   if (!is.null(response_fn)) y <- response_fn(y, y_name)
@@ -200,22 +200,22 @@
   n_total <- length(y)
   d <- list(.y. = y)
   for (nm in covariates) {
-    v <- .as_column(params$data[[nm]])
+    v <- .as_column(params[["data"]][[nm]])
     if (is.logical(v)) v <- as.numeric(v)
     if (!is.numeric(v)) stop(sprintf("the covariate '%s' must be numeric", nm), call. = FALSE)
     d[[map[[nm]]]] <- v
   }
-  for (nm in c(factors, groups)) d[[map[[nm]]]] <- .as_column(params$data[[nm]])
+  for (nm in c(factors, groups)) d[[map[[nm]]]] <- .as_column(params[["data"]][[nm]])
   w <- NULL
   if (length(weight)) {
-    w <- suppressWarnings(as.numeric(.as_column(params$data[[weight]])))
+    w <- suppressWarnings(as.numeric(.as_column(params[["data"]][[weight]])))
     if (any(w < 0, na.rm = TRUE)) stop("weights cannot be negative", call. = FALSE)
     w[!is.na(w) & w == 0] <- NA_real_
     d$.w. <- w
   }
   exposure <- .role_names(params, "exposure")
   if (length(exposure)) {
-    e <- suppressWarnings(as.numeric(.as_column(params$data[[exposure]])))
+    e <- suppressWarnings(as.numeric(.as_column(params[["data"]][[exposure]])))
     if (any(e <= 0, na.rm = TRUE)) stop("exposure must be positive", call. = FALSE)
     d$.e. <- e
   }
@@ -255,9 +255,9 @@
   d <- d[kept, , drop = FALSE]
   if (!nrow(d)) stop("no complete cases: every row has a missing value in a selected variable", call. = FALSE)
 
-  coding <- as.character(params$contrast %||% "treatment")
+  coding <- as.character(params[["contrast"]] %||% "treatment")
   if (!coding %in% .MS_CODINGS) stop(sprintf("unknown contrast coding '%s'", coding), call. = FALSE)
-  coding_of <- .ms_factor_coding(params$factor_coding, factors, coding)
+  coding_of <- .ms_factor_coding(params[["factor_coding"]], factors, coding)
   contrasts <- list()
   sum_contrasts <- list()
   for (nm in factors) {
@@ -289,10 +289,10 @@
       attr(stats::terms(stats::as.formula(paste("~", rhs))), "term.labels")
     }, unlist(map[covariates], use.names = FALSE))
   }
-  block_text <- as.character(params$blocks %||% "")
+  block_text <- as.character(params[["blocks"]] %||% "")
   block_text <- trimws(unlist(strsplit(block_text, "[\r\n;]+")))
   block_text <- block_text[nzchar(block_text)]
-  terms_text <- trimws(as.character(params$terms %||% ""))
+  terms_text <- trimws(as.character(params[["terms"]] %||% ""))
   blocks <- NULL
   if (length(block_text)) {
     if (nzchar(terms_text)) {
@@ -313,7 +313,7 @@
 
   list(d = d, y_name = y_name, map = map, factors = factors, covariates = covariates, groups = groups,
        weight = weight, exposure = exposure, labels = labels, blocks = blocks, block_text = block_text,
-       intercept = !identical(params$intercept, FALSE), contrast = coding,
+       intercept = !identical(params[["intercept"]], FALSE), contrast = coding,
        coding = if (length(factors)) list(factor = factors, coding = unname(unlist(coding_of[factors]))) else NULL,
        contrasts = contrasts, sum_contrasts = sum_contrasts, kept = kept,
        n_total = n_total, n_excluded = n_total - nrow(d), unused = unused,

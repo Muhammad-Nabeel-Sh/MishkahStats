@@ -63,7 +63,7 @@ Navigation mirrors the app sidebar.
   non-destructive structural edits, undo/redo), and **Variable View**
   (labels/measures). A floating viewer stays open across pages.
   See [docs/DATA_VIEW.md](docs/DATA_VIEW.md).
-- **Analyze** — **347 analyses** plus 28 data-preparation steps, each labelled with its
+- **Analyze** — **355 analyses** plus 28 data-preparation steps, each labelled with its
   validation tier (see below) — grouped into Data
   Preparation, Explore & Describe,
   Assumptions & Diagnostics, Compare Groups (parametric/non-parametric/
@@ -78,7 +78,7 @@ Navigation mirrors the app sidebar.
 
 ### Calculators
 
-- **Power & Sample Size** — 34 calculators, with power curves and per-calculator
+- **Power & Sample Size** — 45 calculators (43 tests plus precision and pilot planners), with power curves and per-calculator
   Validated / Approximate status badges.
 - **Distributions** — 26 interactive distributions, CLT simulator, overlays,
   random/patterned data, distribution fitting.
@@ -97,7 +97,7 @@ Navigation mirrors the app sidebar.
 ### Reference
 
 - **Test Finder** — objective-driven decision wizard returning registry test ids.
-- **Test Catalog** — 297 detail pages with assumptions, formulae, decision rules
+- **Test Catalog** — 305 detail pages with assumptions, formulae, decision rules
   and interpretation.
 - **Glossary** — ~200 terms, KaTeX formulas, cross-references, search/favourites.
 - **Study Designs** — design recommendation, bias matrix/checklist, and a 28-function
@@ -105,7 +105,7 @@ Navigation mirrors the app sidebar.
 
 ### Reporting
 
-- **Graph Builder** — 57 chart types (incl. Kaplan-Meier, forest, ROC, Bland-Altman, SPC control charts) with axes, palettes, overlays, annotations
+- **Graph Builder** — 87 chart types (incl. Kaplan-Meier, forest, ROC, Bland-Altman, SPC control charts) with axes, palettes, overlays, annotations
   and PNG/SVG/JPEG/HTML/CSV export.
 - **Graph Explorer** — 76 interactive teaching graphs in 10 categories.
 - **Publication Tables** — compose Table 1, cross-tab, regression and survival
@@ -144,12 +144,12 @@ See [docs/VALIDITY_GUARDRAILS.md](docs/VALIDITY_GUARDRAILS.md).
 
 | Area | Count |
 |---|---|
-| Registered analyses | 347 analyses and 28 data-preparation steps |
-| Validation tiers | 33 validated, 299 cross-checked, 15 experimental ([docs/VALIDATION_TIERS.md](docs/VALIDATION_TIERS.md)) |
+| Registered analyses | 355 analyses and 28 data-preparation steps |
+| Validation tiers | 33 validated, 307 cross-checked, 15 experimental ([docs/VALIDATION_TIERS.md](docs/VALIDATION_TIERS.md)) |
 | R-standardized migrations | 95 (same ids/specs/contracts, Python fallback) |
-| Catalog detail pages | 297 |
-| Teaching graphs / chart types | 76 / 36 |
-| Power calculators | 34 |
+| Catalog detail pages | 305 |
+| Teaching graphs / chart types | 76 / 87 |
+| Power calculators | 45 (43 tests + precision and pilot planners) |
 | Distributions | 26 |
 | Epidemiology functions | 28 |
 | Script examples | 166 (84 Python + 82 R) |
@@ -169,7 +169,7 @@ Tauri shell ──► Svelte frontend ──HTTP/JSON──► FastAPI engine �
   (`shared/result.schema.json`).
 - Every analysis emits `steps` from the same locals as its tables, so the
   derivation cannot drift.
-- 95 Python analyses are transparently executed by R; 108 more are native R-backed
+- 95 Python analyses are transparently executed by R; 118 more are native R-backed
   tests. If R is unavailable or a call fails, the original Python implementation
   runs.
 - Data Preparation includes long↔wide reshaping via **tidyr**.
@@ -183,7 +183,7 @@ operations: [docs/DATA_PREP_AND_EXPLORE.md](docs/DATA_PREP_AND_EXPLORE.md).
 ```
 StatisticsDesktop/
 ├── engine/                 FastAPI sidecar
-│   ├── analyzer.py         TEST_REGISTRY (345) + analyze() dispatch
+│   ├── analyzer.py         TEST_REGISTRY (355 analyses + 28 prep steps) + analyze() dispatch
 │   ├── results.py          Result/block/step contract
 │   ├── tests/              statistical implementations (pure functions)
 │   ├── r_scripts/          R handlers (dispatch.R + domain files)
@@ -219,7 +219,8 @@ API. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md#9-verification).
 
 **Accuracy:** [docs/VALIDATION.md](docs/VALIDATION.md) reports every certified
 value of 58 NIST Statistical Reference Datasets (831 values) and 29 published worked examples (116 values)
-as computed by the app's own analyses (regenerate with
+against the app's own analyses: 913 checks pass, and the 34 cases where a nonlinear fit does not
+converge are shown as such rather than as computed values (regenerate with
 `scripts/generate_validation_dossier.py`).
 
 **Validation tiers.** Every analysis shows how well it is checked, in its dialog, on
@@ -229,7 +230,7 @@ repository (`engine/validation_tiers.py`), so it cannot claim more than the test
 | Tier | Analyses | Meaning |
 |---|---|---|
 | **Validated** | 33 | Reproduces values printed in a published reference. |
-| **Cross-checked** | 299 | An automated test compares its numbers with another calculation (another library, a formula or an equivalent model). |
+| **Cross-checked** | 307 | An automated test compares its numbers with another calculation (another library, a formula or an equivalent model). |
 | **Experimental** | 15 | Not yet checked against an independent reference: check important results. |
 
 [docs/VALIDATION_TIERS.md](docs/VALIDATION_TIERS.md) lists each analysis with its

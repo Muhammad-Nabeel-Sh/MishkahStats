@@ -1,6 +1,7 @@
 <script lang="ts">
   import { addColumn, removeColumns, updateVariables } from "../api";
   import type { VariableInfo } from "../types";
+  import { MEASURE_FOR_TYPE, TYPE_HINTS, VAR_TYPES, kindOf, type VarType } from "../defineVariables";
   import { datasetEdited, spreadsheetReload, variablesUpdated } from "../stores";
 
   let {
@@ -11,7 +12,7 @@
   let edits = $state<
     Record<
       string,
-      { label: string; measure: string; value_labels: string; user_missing: string }
+      { label: string; kind: VarType; value_labels: string; user_missing: string }
     >
   >({});
   let busy = $state(false);
@@ -110,7 +111,7 @@
     if (v && !edits[name]) {
       edits[name] = {
         label: v.label ?? name,
-        measure: v.measure ?? "nominal",
+        kind: kindOf(v),
         value_labels: labelsText(v.value_labels),
         user_missing: missingText(v.user_missing),
       };
@@ -125,7 +126,9 @@
       const payload = Object.entries(edits).map(([name, e]) => ({
         name,
         label: e.label,
-        measure: e.measure,
+        kind: e.kind,
+        // For an engine that predates types; a current one derives it from kind.
+        measure: MEASURE_FOR_TYPE[e.kind] ?? undefined,
         value_labels: parseLabels(e.value_labels),
         user_missing: parseMissing(e.user_missing),
       }));
@@ -213,9 +216,9 @@
     <thead>
       <tr>
         <th scope="col">Name</th>
-        <th scope="col">Type</th>
+        <th scope="col" title="How the values are stored">Storage</th>
         <th scope="col">Label</th>
-        <th scope="col">Measure</th>
+        <th scope="col">Type</th>
         <th scope="col">Value Labels</th>
         <th scope="col">Missing</th>
         <th scope="col"></th>
@@ -239,15 +242,17 @@
           </td>
           <td>
             <select
-              value={edits[v.name]?.measure ?? v.measure ?? "nominal"}
+              value={edits[v.name]?.kind ?? kindOf(v)}
+              aria-label={`Type of ${v.name}`}
+              title={TYPE_HINTS[edits[v.name]?.kind ?? kindOf(v)]}
               onchange={(e) => {
                 edit(v.name);
-                edits[v.name].measure = (e.target as HTMLSelectElement).value;
+                edits[v.name].kind = (e.target as HTMLSelectElement).value as VarType;
               }}
             >
-              <option value="nominal">Nominal</option>
-              <option value="ordinal">Ordinal</option>
-              <option value="scale">Scale</option>
+              {#each VAR_TYPES as t (t.id)}
+                <option value={t.id}>{t.label}</option>
+              {/each}
             </select>
           </td>
           <td>

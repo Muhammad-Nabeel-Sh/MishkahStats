@@ -1,16 +1,25 @@
 import { get, writable } from "svelte/store";
-import { deleteOutputEntry, getOutputEntries, orderOutputEntries, putOutputEntry } from "./api";
+import {
+  archiveOutput,
+  deleteOutputArchive,
+  deleteOutputEntry,
+  getOutputArchiveCount,
+  orderOutputEntries,
+  putOutputEntry,
+  restoreOutputArchive,
+} from "./api";
 import { runs } from "./stores";
 import type { RunEntry } from "./types";
 
 /**
- * Persist the Output log in the engine (`/api/output`) so it survives restarts.
+ * Persist the Output log in the engine (`/api/output`).
  *
- * Every page keeps adding to / editing / removing from the `runs` store as
- * before. Once started, this module loads the saved log and then mirrors each
- * change: entries whose object changed are upserted, missing ones deleted, and
- * a new order is sent when the sequence changes. Writes are debounced and run
- * one after another.
+ * Each launch starts with an empty Output page: on start the engine sets the
+ * previous log aside, and `restoreEarlierOutput` brings it back if the user
+ * asks. Every page keeps adding to / editing / removing from the `runs` store
+ * as before; this module mirrors each change: entries whose object changed are
+ * upserted, missing ones deleted, and a new order is sent when the sequence
+ * changes. Writes are debounced and run one after another.
  */
 
 /** Last error from a sync write (null when the log is saved). */
@@ -22,18 +31,52 @@ let syncedOrder: string[] = [];
 let timer: ReturnType<typeof setTimeout> | null = null;
 let chain: Promise<void> = Promise.resolve();
 
+/** Results from earlier sessions that the user can import (count 0: none). */
+export const earlierOutput = writable<{ count: number; autosavePaused: string | null }>({
+  count: 0,
+  autosavePaused: null,
+});
+
 export async function startOutputSync(): Promise<void> {
   if (started) return;
   started = true;
-  let saved: RunEntry[];
   try {
-    saved = (await getOutputEntries()).entries;
+    const { autosavePaused } = await archiveOutput();
+    const { count } = await getOutputArchiveCount();
+    earlierOutput.set({ count, autosavePaused });
   } catch {
     started = false; // engine not ready yet; the caller retries when it comes online
     return;
   }
-  adopt(saved, get(runs));
+  adopt([], get(runs));
   runs.subscribe(schedule);
+}
+
+/** Write any pending change now, so the engine's log matches `runs`. */
+async function flush(): Promise<void> {
+  if (timer) {
+    clearTimeout(timer);
+    timer = null;
+    const list = get(runs);
+    chain = chain.then(() => push(list));
+  }
+  await chain;
+}
+
+/** Bring back the results set aside at start-up, before this session's. */
+export async function restoreEarlierOutput(): Promise<number> {
+  await flush();
+  const { entries } = await restoreOutputArchive();
+  const before = get(runs).length;
+  adopt(entries, get(runs));
+  earlierOutput.set({ count: 0, autosavePaused: null });
+  return get(runs).length - before;
+}
+
+/** Delete the results set aside at start-up, for good. */
+export async function discardEarlierOutput(): Promise<void> {
+  await deleteOutputArchive();
+  earlierOutput.set({ count: 0, autosavePaused: null });
 }
 
 /** Take `entries` (already saved in the engine) as the log, e.g. after opening a project. */

@@ -308,35 +308,38 @@ def test_bartlett_sphericity_r_matches_numpy():
     assert r["p_value"] == pytest.approx(float(p_val), rel=1e-9, abs=1e-12)
 
 
-def test_mauchly_sphericity_r_matches_python_formula():
-    import scipy.stats as sps
+@pytest.mark.parametrize("seed,sds", [(10, (1, 1, 1, 1)), (1, (1, 5, 1)), (4, (1, 2, 3, 4))])
+def test_mauchly_sphericity_python_matches_r_mauchly_test(seed, sds):
+    """Python's contrast-based Mauchly test against R's own stats::mauchly.test."""
+    from tests.diagnostics import mauchly_core
 
-    rng = np.random.default_rng(10)
-    data = rng.normal(size=(30, 3))
-    n, p = data.shape
-    centered = data - data.mean(axis=1, keepdims=True)
-    S = np.cov(centered, rowvar=False, ddof=1)
-    W = np.linalg.det(S) / (np.trace(S) / p) ** p
-    chi2 = -(n - 1) * (p * np.log(np.trace(S) / p) - np.log(max(np.linalg.det(S), 1e-300)))
-    df_m = p * (p - 1) * (p + 1) / 6 - 1
-    p_m = 1 - sps.chi2.cdf(chi2, df_m)
-    # Greenhouse-Geisser epsilon depends only on stable quantities.
-    eps_lower = 0.5 * (np.sqrt((p - 1) ** 2 + 4) - (p - 1))
-    eps_gg = max(eps_lower, np.trace(S) ** 2 / (p * np.trace(S @ S)))
-    eps_gg = min(1.0, max(eps_lower, eps_gg))
-
+    rng = np.random.default_rng(seed)
+    base = rng.normal(size=(40, 1))  # a shared subject effect
+    data = np.column_stack([base[:, 0] + rng.normal(0, s, 40) for s in sds])
+    py = mauchly_core(data)
     r = _r_call("mauchly_sphericity", _multi(
-        {"t1": data[:, 0], "t2": data[:, 1], "t3": data[:, 2]}, alpha=0.05))
-    assert r["n"] == n and r["p"] == p
-    assert r["df"] == pytest.approx(df_m, rel=1e-12)
-    # Centering each subject's row makes S singular, so |S| is floating-point
-    # noise: mirroring the Python implementation, W ~ 0 and p ~ 1.  The stable
-    # quantities (Greenhouse-Geisser epsilon) are verified tightly.
-    assert r["W"] < 1e-9 and float(W) < 1e-9
-    assert r["chi2"] < 0
-    assert r["p_value"] == pytest.approx(1.0)
-    assert r["eps_gg"] == pytest.approx(float(eps_gg), rel=1e-9)
-    assert r["eps_lower"] == pytest.approx(float(eps_lower), rel=1e-9)
+        {f"t{i}": data[:, i] for i in range(data.shape[1])}, alpha=0.05))
+    k = data.shape[1] - 1
+    assert r["df"] == py["df"] == k * (k + 1) / 2 - 1
+    assert py["W"] == pytest.approx(r["W"], rel=1e-9)
+    assert py["chi2"] == pytest.approx(r["chi2"], rel=1e-9)
+    assert py["chi2"] >= 0
+    assert py["p_value"] == pytest.approx(r["p_value"], rel=1e-7, abs=1e-15)
+    assert py["eps_gg"] == pytest.approx(r["eps_gg"], rel=1e-9)
+    assert py["eps_hf"] == pytest.approx(r["eps_hf"], rel=1e-9)
+
+
+def test_mauchly_detects_a_violation():
+    """SDs 1, 5, 1 across occasions: sphericity must be rejected (audit S-01)."""
+    from tests.diagnostics import mauchly_core
+
+    rng = np.random.default_rng(1)
+    data = np.column_stack([rng.normal(0, s, 40) for s in (1, 5, 1)])
+    r = mauchly_core(data)
+    assert r["df"] == 2
+    assert 0 < r["W"] < 1 and r["chi2"] > 0
+    assert r["p_value"] < 0.001
+    assert 0.5 <= r["eps_gg"] < 0.75
 
 
 # ── recipe smoke tests (UI envelope intact) ─────────────────────────────────

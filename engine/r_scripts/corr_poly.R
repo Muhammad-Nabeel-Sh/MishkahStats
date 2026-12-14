@@ -2,7 +2,7 @@
 # polyserial) via the polycor package.
 #
 # Input conventions (registered via r_runner.make_r_test):
-#   * single-role columns arrive as params$data[[role]] (use .vec(params, role))
+#   * single-role columns arrive as params[["data"]][[role]] (use .vec(params, role))
 #   * option fields arrive as top-level params (use .num / plain strings)
 #
 # polychor() covers both the polychoric (two ordinal variables) and tetrachoric
@@ -28,7 +28,7 @@
 }
 
 .polycor_ml <- function(params) {
-  !identical(as.character(params$ml %||% "yes"), "no")
+  !identical(as.character(params[["ml"]] %||% "yes"), "no")
 }
 
 # Shared extraction of the two role columns (complete cases only).

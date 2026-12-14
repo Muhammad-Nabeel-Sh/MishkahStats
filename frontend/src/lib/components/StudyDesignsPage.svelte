@@ -1,11 +1,21 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import RichText from "./RichText.svelte";
+  import AddToReportButton from "./AddToReportButton.svelte";
+  import { checklistBlock, designBlocks } from "../report/pageBlocks";
   import InlineText from "./InlineText.svelte";
   import FigureBlock from "./FigureBlock.svelte";
   import StepByStepPanel from "./StepByStepPanel.svelte";
   import { engineBase, engineFetch } from "../api";
+  import { currentPage, pendingTestId, type Page } from "../stores";
   import type { FigureBlock as FigureBlockType } from "../types";
+  import {
+    designBlurb,
+    designMatches,
+    familyOf,
+    familySize,
+    type DesignFamily,
+  } from "../studyDesignFamilies";
 
   // ── Shared display constants (served by /api/study-designs/meta) ────
   let meta = $state<any>({
@@ -16,6 +26,9 @@
     bias_suggestions: {},
     level_labels: {},
     ev_colors: {},
+    families: [] as DesignFamily[],
+    wizard_goals: {} as Record<string, string>,
+    wizard_trial_features: {} as Record<string, string>,
   });
 
   // ── Matrix presentation palette (opaque, tuned for the dark theme) ──
@@ -35,13 +48,42 @@
   };
 
   // ── State ──────────────────────────────────────────────────────────
-  let section = $state<"wizard" | "matrix" | "checklist" | "epi" | "detail">("wizard");
+  type Section = "families" | "family" | "wizard" | "matrix" | "checklist" | "epi" | "detail";
+  let section = $state<Section>("families");
   let designs = $state<any[]>([]);
   let selectedDesign = $state<any | null>(null);
   let error = $state("");
   let loading = $state(true);
 
+  // Reference portal: the family being browsed and the search box.
+  let familyKey = $state<string | null>(null);
+  let searchQuery = $state("");
+  const families = $derived<DesignFamily[]>(meta.families ?? []);
+  const byId = $derived<Record<string, any>>(
+    Object.fromEntries(designs.map((d) => [d.id, d])),
+  );
+  const currentFamily = $derived(families.find((f) => f.key === familyKey) ?? null);
+  const tiers = $derived([...new Set(families.map((f) => f.tier))]);
+  // One accent per family, shared by its portal card, sidebar entry and page.
+  const FAMILY_COLORS: Record<string, string> = {
+    trials: "#4da3ff",
+    obs: "#2dd4bf",
+    quasi: "#ffa421",
+    dx: "#b18cff",
+    synth: "#3ccf6e",
+    other: "#fb7185",
+  };
+  const famColor = (key: string | null | undefined) =>
+    FAMILY_COLORS[key ?? ""] ?? "var(--accent)";
+  const searchHits = $derived(
+    searchQuery.trim().length >= 2
+      ? designs.filter((d) => designMatches(d, searchQuery))
+      : [],
+  );
+
   // Wizard
+  let wizardGoal = $state("");
+  let trialFeature = $state("");
   let hasIntervention = $state("");
   let randomization = $state("");
   let timeline = $state("");
@@ -49,12 +91,84 @@
   let outcomeRarity = $state("");
   let clusterLevel = $state("");
   let wizardResults = $state<any[] | null>(null);
+  let wizardMore = $state<any[]>([]);
+  let showWizardMore = $state(false);
 
   // Bias matrix
   let matrixRows = $state<any[]>([]);
 
   // Epi calculator
   let epiSub = $state<string>("2x2");
+  // Calculators grouped by what they answer; each line says what it returns.
+  const EPI_GROUPS: {
+    title: string;
+    color: string;
+    items: { id: string; label: string; desc: string }[];
+  }[] = [
+    {
+      title: "Association",
+      color: "#4da3ff",
+      items: [
+        { id: "2x2", label: "2×2 table", desc: "Risks, risk difference, relative risk, odds ratio, attributable risk, NNH, χ² and Fisher's exact test from a 2×2 table." },
+        { id: "rateRatio", label: "Rate ratio (IRR)", desc: "Incidence rate ratio comparing events per person-time in two groups." },
+        { id: "rateDiff", label: "Rate difference", desc: "Difference in incidence rates between two groups, per chosen multiplier." },
+        { id: "por", label: "Prevalence odds ratio", desc: "Odds ratio of prevalent cases in a cross-sectional study." },
+        { id: "prevRatio", label: "Prevalence ratio", desc: "Ratio of prevalences between exposed and unexposed groups." },
+        { id: "nnh", label: "Number needed to harm", desc: "Risk difference and the number exposed for one extra case." },
+      ],
+    },
+    {
+      title: "Impact",
+      color: "#3ccf6e",
+      items: [
+        { id: "af", label: "Attributable fractions", desc: "Attributable fraction in the exposed and in the population, from a 2×2 table." },
+        { id: "impact", label: "Impact fraction", desc: "Cases that removing the exposure would prevent, and the impact fraction." },
+      ],
+    },
+    {
+      title: "Frequency and rates",
+      color: "#2dd4bf",
+      items: [
+        { id: "prev", label: "Prevalence", desc: "Proportion of a population with the condition, with a confidence interval." },
+        { id: "cumInc", label: "Cumulative incidence", desc: "Risk of new cases among those at risk over follow-up." },
+        { id: "incRate", label: "Incidence rate", desc: "Events per person-time, scaled by a multiplier, with a confidence interval." },
+        { id: "smr", label: "SMR / SIR", desc: "Observed over expected events (standardised mortality or incidence ratio)." },
+        { id: "dsr", label: "Direct standardisation", desc: "Age- or stratum-standardised rate using a standard population." },
+        { id: "isr", label: "Indirect standardisation", desc: "Expected counts from reference rates, and the standardised ratio." },
+      ],
+    },
+    {
+      title: "Tests and bias",
+      color: "#b18cff",
+      items: [
+        { id: "diag", label: "Diagnostic test", desc: "Sensitivity, specificity, predictive values, likelihood ratios and post-test probabilities." },
+        { id: "prevAdj", label: "Prevalence-adjusted values", desc: "Predictive values and post-test odds for a test at a given prevalence." },
+        { id: "misclass", label: "Misclassification bias", desc: "Odds ratio corrected for imperfect exposure and outcome classification." },
+        { id: "evalue", label: "E-value", desc: "How strong unmeasured confounding would need to be to explain away an estimate." },
+      ],
+    },
+    {
+      title: "Sample size",
+      color: "#ffa421",
+      items: [
+        { id: "ssCohort", label: "Cohort study", desc: "Participants needed to detect a relative risk with the chosen power." },
+        { id: "ssCC", label: "Case-control study", desc: "Cases and controls needed to detect an odds ratio with the chosen power." },
+        { id: "ssPrev", label: "Prevalence survey", desc: "Participants needed to estimate a prevalence within a margin." },
+      ],
+    },
+    {
+      title: "Regression",
+      color: "#fb7185",
+      items: [
+        { id: "poisson", label: "Poisson regression", desc: "Rate model for event counts with a person-time offset and one covariate." },
+      ],
+    },
+  ];
+  const epiCurrent = $derived(
+    EPI_GROUPS.flatMap((g) => g.items.map((i) => ({ ...i, color: g.color }))).find(
+      (i) => i.id === epiSub,
+    ),
+  );
   let epiResult = $state<any>(null);
   let epiBusy = $state(false);
   let epiA = $state(40);
@@ -82,6 +196,10 @@
   // E-value
   let evEst = $state(2.5);
   let evIsRR = $state(true);
+  let evLo = $state<number | null>(null);
+  let evHi = $state<number | null>(null);
+  let evRare = $state(false);
+  let evP0 = $state<number | null>(null);
   // Sample size - cohort
   let ssRR = $state(2.0);
   let ssRiskU = $state(0.20);
@@ -204,6 +322,8 @@
   async function scoreWizard() {
     try {
       const data = await apiPost<any>("/api/study-designs/wizard", {
+        goal: wizardGoal,
+        trial_feature: hasIntervention.startsWith("Yes") ? trialFeature : "",
         has_intervention: hasIntervention,
         randomization,
         timeline,
@@ -211,15 +331,28 @@
         outcome_rarity: outcomeRarity,
         cluster: clusterLevel,
       });
-      wizardResults = (data.recommendations ?? []).map((r: any) => ({
+      const toRec = (r: any) => ({
+        id: r.id,
         name: r.name,
         icon: r.icon,
         evidence_pyramid: r.evidence_pyramid,
         aliases: r.aliases ?? [],
         matchScore: r.match_pct ?? 0,
-      }));
+      });
+      wizardResults = (data.recommendations ?? []).map(toRec);
+      wizardMore = (data.also_matching ?? []).map(toRec);
+      showWizardMore = false;
     } catch (e) {
       error = String(e);
+    }
+  }
+
+  function openAppLink(link: { test_id?: string; page?: string }) {
+    if (link.test_id) {
+      pendingTestId.set(link.test_id);
+      currentPage.set("analyze");
+    } else if (link.page) {
+      currentPage.set(link.page as Page);
     }
   }
 
@@ -232,6 +365,7 @@
     } catch {
       selectedDesign = d;
     }
+    familyKey = familyOf(families, d.id)?.family.key ?? familyKey;
     section = "detail";
     outcomeResult = null;
     outcomeParams = {};
@@ -386,7 +520,7 @@
       } else if (epiSub === "misclass") {
         res = await apiPost<any>("/api/epi/misclassification", { observed_or: mcOR, sens_exposure: mcSensExp, spec_exposure: mcSpecExp, sens_outcome: mcSensOut, spec_outcome: mcSpecOut });
       } else if (epiSub === "evalue") {
-        res = await apiPost<any>("/api/epi/e-value", { estimate: evEst, is_rr: evIsRR });
+        res = await apiPost<any>("/api/epi/e-value", { estimate: evEst, is_rr: evIsRR, ci_lower: evLo ?? null, ci_upper: evHi ?? null, rare_outcome: evRare, baseline_risk: evIsRR ? null : (evP0 || null) });
       } else if (epiSub === "ssCohort") {
         res = await apiPost<any>("/api/epi/sample-size/cohort", { rr: ssRR, risk_unexposed: ssRiskU, alpha: ssAlpha, power: ssPower, ratio: ssRatio });
       } else if (epiSub === "ssCC") {
@@ -430,9 +564,20 @@
     }
   }
 
-  function setSection(s: "wizard" | "matrix" | "checklist" | "epi" | "detail") {
+  function setSection(s: Section) {
     section = s;
     if (s !== "detail") selectedDesign = null;
+  }
+
+  function openFamily(key: string) {
+    familyKey = key;
+    searchQuery = "";
+    setSection("family");
+  }
+
+  function openFamilies() {
+    familyKey = null;
+    setSection("families");
   }
 </script>
 
@@ -468,31 +613,49 @@
     </div>
 
     <hr class="sidebar-divider" />
-    <h4>Design Reference</h4>
 
     {#if loading}
       <p class="hint">Loading designs...</p>
-    {:else}
-      {#each [1, 2, 3, 4, 5] as level}
-        {@const levelDesigns = designs.filter(
-          (d) => d.evidence_pyramid === level,
-        )}
-        {#if levelDesigns.length > 0}
-          <div class="level-group">
-            <span class="level-label">Level {meta.level_labels[level]}</span>
-            {#each levelDesigns as d (d.name)}
-              <button
-                class="design-btn {selectedDesign?.name === d.name
-                  ? ''
-                  : 'secondary'}"
-                onclick={() => openDesign(d)}
-              >
-                {d.icon}
-                {d.name}
-              </button>
-            {/each}
-          </div>
+    {:else if currentFamily && (section === "family" || section === "detail")}
+      <button class="ghost side-back" onclick={openFamilies}>
+        &lsaquo; All design families
+      </button>
+      <h4 class="side-family" style="--fam: {famColor(currentFamily.key)}">
+        {currentFamily.name}
+      </h4>
+      {#each currentFamily.groups as g (g.name)}
+        {#if currentFamily.groups.length > 1}
+          <span class="side-group">{g.name}</span>
         {/if}
+        {#each g.ids.filter((id) => byId[id]) as id (id)}
+          <button
+            class="design-btn {selectedDesign?.id === id ? '' : 'secondary'}"
+            onclick={() => openDesign(byId[id])}
+            title={byId[id].name}
+          >
+            {byId[id].icon}
+            {byId[id].name}
+          </button>
+        {/each}
+      {/each}
+    {:else}
+      <h4>Design families</h4>
+      <button
+        class="family-link {section === 'families' ? '' : 'secondary'}"
+        onclick={openFamilies}
+      >
+        <span>All families</span>
+        <span class="count">{designs.length}</span>
+      </button>
+      {#each families as f (f.key)}
+        <button
+          class="family-link secondary"
+          style="--fam: {famColor(f.key)}"
+          onclick={() => openFamily(f.key)}
+        >
+          <span class="fam-dot-name"><span class="fam-dot" aria-hidden="true"></span>{f.name}</span>
+          <span class="count">{familySize(f)}</span>
+        </button>
       {/each}
     {/if}
   </div>
@@ -504,6 +667,117 @@
 
     {#if loading}
       <div class="sec sec-blue">Loading study designs...</div>
+    {:else if section === "families"}
+      <!-- ── DESIGN FAMILIES (portal) ──────────────────────────── -->
+      <h2>Design reference</h2>
+      <p class="portal-sub">
+        Start with the kind of study you are planning or reading. Each family
+        opens the designs that belong to it.
+      </p>
+      <div class="portal-search">
+        <input
+          type="search"
+          bind:value={searchQuery}
+          placeholder="Search all {designs.length} designs by name, alias or description"
+          aria-label="Search study designs"
+        />
+        <button class="secondary" onclick={() => setSection("wizard")}>
+          Not sure? Answer a few questions in the Design Wizard
+        </button>
+      </div>
+
+      {#if searchQuery.trim().length >= 2}
+        {#if searchHits.length}
+          <p class="hint">
+            {searchHits.length} design{searchHits.length === 1 ? "" : "s"} match
+            &ldquo;{searchQuery.trim()}&rdquo;
+          </p>
+          <div class="design-cards">
+            {#each searchHits as d (d.id)}
+              {@const where = familyOf(families, d.id)}
+              <button class="design-card" onclick={() => openDesign(d)}>
+                <span class="card-head">
+                  <span class="card-name">{d.icon} {d.name}</span>
+                  <span class="level-badge" data-l={d.evidence_pyramid}
+                    >Level {d.evidence_pyramid}</span
+                  >
+                </span>
+                {#if where}
+                  <span class="card-family">{where.family.name}: {where.group}</span>
+                {/if}
+                <span class="card-blurb">{designBlurb(d.sections?.definition)}</span>
+              </button>
+            {/each}
+          </div>
+        {:else}
+          <div class="sec sec-amber">
+            No design matches &ldquo;{searchQuery.trim()}&rdquo;. Try another
+            name, or answer a few questions in the Design Wizard.
+          </div>
+        {/if}
+      {:else}
+        {#each tiers as tier (tier)}
+          <h3 class="portal-tier">{tier}</h3>
+          <div class="portal-grid">
+            {#each families.filter((f) => f.tier === tier) as f (f.key)}
+              <button
+                class="portal-card"
+                style="--fam: {famColor(f.key)}"
+                onclick={() => openFamily(f.key)}
+              >
+                <span class="card-head">
+                  <span class="portal-name">{f.name}</span>
+                  <span class="portal-count">{familySize(f)} designs</span>
+                </span>
+                <span class="portal-lead">{f.lead}</span>
+                {#if f.groups.length > 1}
+                  <span class="portal-chips">
+                    {#each f.groups as g (g.name)}<span class="chip">{g.name}</span>{/each}
+                  </span>
+                {/if}
+                <span class="portal-eg">
+                  For example {f.groups
+                    .flatMap((g) => g.ids)
+                    .slice(0, 3)
+                    .map((id) => byId[id]?.name)
+                    .filter(Boolean)
+                    .join(", ")}
+                </span>
+              </button>
+            {/each}
+          </div>
+        {/each}
+      {/if}
+    {:else if section === "family" && currentFamily}
+      <!-- ── ONE FAMILY ──────────────────────────────────────────── -->
+      <nav class="crumbs" aria-label="Breadcrumb">
+        <button class="link-btn" onclick={openFamilies}>All design families</button>
+        <span aria-hidden="true">&rsaquo;</span>
+        <span>{currentFamily.name}</span>
+      </nav>
+      <h2 class="family-title" style="--fam: {famColor(currentFamily.key)}">
+        {currentFamily.name}
+      </h2>
+      <p class="portal-sub">{currentFamily.lead}</p>
+      {#each currentFamily.groups as g (g.name)}
+        {#if currentFamily.groups.length > 1}
+          <h3 class="group-title">{g.name}</h3>
+        {/if}
+        <div class="design-cards">
+          {#each g.ids.filter((id) => byId[id]) as id (id)}
+            {@const d = byId[id]}
+            <button class="design-card" onclick={() => openDesign(d)}>
+              <span class="card-head">
+                <span class="card-name">{d.icon} {d.name}</span>
+                <span class="level-badge" data-l={d.evidence_pyramid}
+                  >Level {d.evidence_pyramid}</span
+                >
+              </span>
+              <span class="card-blurb">{designBlurb(d.sections?.definition)}</span>
+            </button>
+          {/each}
+        </div>
+      {/each}
     {:else if section === "wizard"}
       <!-- ── WIZARD ─────────────────────────────────────────────── -->
       <h2>Interactive Study Design Wizard</h2>
@@ -515,9 +789,19 @@
 
       <h3>Your Research Parameters</h3>
       <div class="wizard-grid">
+        <div class="wizard-wide">
+          <label for="wiz-goal">What is the study for?</label>
+          <select id="wiz-goal" bind:value={wizardGoal}>
+            <option value="">-- Select --</option>
+            {#each Object.entries(meta.wizard_goals ?? {}) as [key, label] (key)}
+              <option value={key}>{label}</option>
+            {/each}
+            <option value="">Not sure</option>
+          </select>
+        </div>
         <div>
-          <label>Do you assign an intervention?</label>
-          <select bind:value={hasIntervention}>
+          <label for="wiz-int">Do you assign an intervention?</label>
+          <select id="wiz-int" bind:value={hasIntervention}>
             <option value="">-- Select --</option>
             <option value="Yes - I control the exposure"
               >Yes — I control the exposure</option
@@ -528,8 +812,8 @@
           </select>
         </div>
         <div>
-          <label>Can you randomize?</label>
-          <select bind:value={randomization}>
+          <label for="wiz-rand">Can you randomize?</label>
+          <select id="wiz-rand" bind:value={randomization}>
             <option value="">-- Select --</option>
             <option value="Yes">Yes</option>
             <option value="No">No</option>
@@ -539,8 +823,8 @@
           </select>
         </div>
         <div>
-          <label>When is the outcome measured?</label>
-          <select bind:value={timeline}>
+          <label for="wiz-time">When is the outcome measured?</label>
+          <select id="wiz-time" bind:value={timeline}>
             <option value="">-- Select --</option>
             <option value="After the intervention (prospective)"
               >After the intervention (prospective)</option
@@ -554,8 +838,8 @@
           </select>
         </div>
         <div>
-          <label>Do you have a comparison group?</label>
-          <select bind:value={comparison}>
+          <label for="wiz-comp">Do you have a comparison group?</label>
+          <select id="wiz-comp" bind:value={comparison}>
             <option value="">-- Select --</option>
             <option value="Yes - a separate control/comparison group"
               >Yes — a separate control/comparison group</option
@@ -569,8 +853,8 @@
           </select>
         </div>
         <div>
-          <label>Is the outcome rare?</label>
-          <select bind:value={outcomeRarity}>
+          <label for="wiz-rare">Is the outcome rare?</label>
+          <select id="wiz-rare" bind:value={outcomeRarity}>
             <option value="">-- Select --</option>
             <option value="No - common outcome (>10%)"
               >No — common outcome (&gt;10%)</option
@@ -582,8 +866,8 @@
           </select>
         </div>
         <div>
-          <label>Is the intervention delivered at the group level?</label>
-          <select bind:value={clusterLevel}>
+          <label for="wiz-cluster">Is the intervention delivered at the group level?</label>
+          <select id="wiz-cluster" bind:value={clusterLevel}>
             <option value="">-- Select --</option>
             <option value="No - individual level">No — individual level</option>
             <option value="Yes - group/school/clinic level"
@@ -591,11 +875,23 @@
             >
           </select>
         </div>
+        {#if hasIntervention.startsWith("Yes")}
+          <div class="wizard-wide">
+            <label for="wiz-feature">Is there anything special about the trial?</label>
+            <select id="wiz-feature" bind:value={trialFeature}>
+              <option value="">-- Select --</option>
+              {#each Object.entries(meta.wizard_trial_features ?? {}) as [key, label] (key)}
+                <option value={key}>{label}</option>
+              {/each}
+            </select>
+          </div>
+        {/if}
       </div>
 
       <button
         onclick={scoreWizard}
-        disabled={!hasIntervention &&
+        disabled={!wizardGoal &&
+          !hasIntervention &&
           !randomization &&
           !timeline &&
           !comparison &&
@@ -610,15 +906,10 @@
         <h3>Recommended Designs</h3>
         {#if wizardResults.length === 0}
           <div class="sec sec-amber">
-            No designs closely match your parameters. Consider consulting a
-            research methodologist.
+            No designs closely match your answers. Change an answer, browse the
+            design families, or consult a research methodologist.
           </div>
-          <h4>All Available Designs</h4>
-          {#each designs as d (d.name)}
-            <div class="ref-item">
-              {d.icon} <strong>{d.name}</strong> (Evidence Level {d.evidence_pyramid})
-            </div>
-          {/each}
+          <button class="secondary" onclick={openFamilies}>Browse design families</button>
         {:else}
           <p class="hint">
             Based on your answers, the following designs may be most
@@ -648,6 +939,32 @@
               </div>
             {/each}
           </div>
+          {#if wizardMore.length}
+            <p class="hint wizard-more">
+              {wizardMore.length} more design{wizardMore.length === 1 ? "" : "s"}
+              match{wizardMore.length === 1 ? "es" : ""} as well as the last one shown.
+              <button class="link-btn" onclick={() => (showWizardMore = !showWizardMore)}>
+                {showWizardMore ? "Hide them" : "Show them"}
+              </button>
+            </p>
+            {#if showWizardMore}
+              <div class="design-cards">
+                {#each wizardMore as rec (rec.id)}
+                  <button class="design-card" onclick={() => openDesign(rec)}>
+                    <span class="card-head">
+                      <span class="card-name">{rec.icon} {rec.name}</span>
+                      <span class="level-badge" data-l={rec.evidence_pyramid}
+                        >Level {rec.evidence_pyramid}</span
+                      >
+                    </span>
+                    <span class="card-blurb"
+                      >{designBlurb(byId[rec.id]?.sections?.definition)}</span
+                    >
+                  </button>
+                {/each}
+              </div>
+            {/if}
+          {/if}
         {/if}
 
         <hr class="section-divider" />
@@ -680,7 +997,13 @@
 
       {#if matrixRows.length > 0}
         {#if matrixBlock}
-          <FigureBlock block={matrixBlock} cacheKey="bias-matrix" />
+          <!-- Below this width the matrix scrolls sideways instead of squeezing
+               its cells: room for the design names plus ~56px per bias. -->
+          <FigureBlock
+            block={matrixBlock}
+            cacheKey="bias-matrix"
+            minPlotWidth={360 + 56 * Object.keys(meta.bias_labels).length}
+          />
         {:else}
           <div class="sec sec-blue">Preparing bias matrix...</div>
         {/if}
@@ -732,6 +1055,11 @@
       {#if checklistBiases.length > 0}
         {@const designObj = designs.find((d) => d.id === checklistDesign)}
         <h3>{designObj?.icon || ""} {designObj?.name || ""} — Bias Assessment</h3>
+        <AddToReportButton
+          disabled={checklistBiases.length === 0}
+          build={() =>
+            [checklistBlock(designObj?.name || checklistDesign, checklistBiases, biasResponses, (b) => b.key)]}
+        />
 
         <p class="hint">
           For each bias, indicate whether you have addressed it in your study
@@ -817,62 +1145,71 @@
     {:else if section === "epi"}
       <!-- ── EPIDEMIOLOGY CALCULATOR ───────────────────────────────── -->
       <h2>Epidemiology Calculator</h2>
-      <div class="sec sec-blue">
-        Standalone calculators for common epidemiological measures. Enter your
-        data below and click Compute.
-      </div>
+      <p class="portal-sub">
+        Standalone calculators for common epidemiological measures. Pick a
+        calculator, enter your numbers and compute.
+      </p>
 
-      <div class="epi-sub-tabs">
-        {#each [
-          ["2x2", "2×2 Measures"],
-          ["diag", "Diagnostic Tests"],
-          ["prevAdj", "Prevalence-Adjusted"],
-          ["misclass", "Misclassification Bias"],
-          ["evalue", "E-value"],
-          ["ssCohort", "SS: Cohort"],
-          ["ssCC", "SS: Case-Control"],
-          ["ssPrev", "SS: Prevalence"],
-          ["cumInc", "Cumulative Incidence"],
-          ["incRate", "Incidence Rate"],
-          ["nnh", "NNH"],
-          ["smr", "SMR / SIR"],
-          ["dsr", "Direct Std Rate"],
-          ["isr", "Indirect Std Rate"],
-          ["rateRatio", "Rate Ratio (IRR)"],
-          ["rateDiff", "Rate Difference"],
-          ["prev", "Prevalence"],
-          ["por", "Prev Odds Ratio"],
-          ["prevRatio", "Prev Ratio"],
-          ["af", "Attr. Fractions"],
-          ["impact", "Impact Fraction"],
-          ["poisson", "Poisson Regression"],
-        ] as [id, label]}
-          <button class={epiSub === id ? "" : "secondary"} onclick={() => { epiSub = id; epiResult = null; }}>
-            {label}
-          </button>
-        {/each}
-      </div>
+      <div class="epi-layout">
+        <nav class="epi-menu" aria-label="Epidemiology calculators">
+          {#each EPI_GROUPS as g (g.title)}
+            <div class="epi-menu-group" style="--grp: {g.color}">
+              <span class="epi-menu-title">{g.title}</span>
+              {#each g.items as item (item.id)}
+                <button
+                  class="epi-menu-item"
+                  class:active={epiSub === item.id}
+                  aria-current={epiSub === item.id ? "true" : undefined}
+                  onclick={() => { epiSub = item.id; epiResult = null; }}
+                >
+                  {item.label}
+                </button>
+              {/each}
+            </div>
+          {/each}
+        </nav>
+
+        <section class="epi-panel" style="--grp: {epiCurrent?.color ?? 'var(--accent)'}">
+          <header class="epi-panel-head">
+            <h3>{epiCurrent?.label}</h3>
+            <p>{epiCurrent?.desc}</p>
+          </header>
 
       {#if epiSub === "2x2"}
-        <div class="epi-2x2">
-          <div class="epi-2x2-header">
-            <div></div>
-            <div class="epi-2x2-col-hdr">Outcome +</div>
-            <div class="epi-2x2-col-hdr">Outcome −</div>
-          </div>
-          <div class="epi-2x2-row">
-            <div class="epi-2x2-row-hdr">Exposed</div>
-            <input type="number" bind:value={epiA} min="0" placeholder="a" />
-            <input type="number" bind:value={epiB} min="0" placeholder="b" />
-          </div>
-          <div class="epi-2x2-row">
-            <div class="epi-2x2-row-hdr">Unexposed</div>
-            <input type="number" bind:value={epiC} min="0" placeholder="c" />
-            <input type="number" bind:value={epiD} min="0" placeholder="d" />
-          </div>
-          <div class="epi-2x2-alpha">
-            <label>α</label>
-            <input type="number" bind:value={epiAlpha} min="0.001" max="0.5" step="0.01" />
+        <table class="epi-ct">
+          <thead>
+            <tr>
+              <th></th>
+              <th scope="col">Outcome +</th>
+              <th scope="col">Outcome −</th>
+              <th scope="col" class="tot">Total</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <th scope="row">Exposed</th>
+              <td><input type="number" bind:value={epiA} min="0" aria-label="a: exposed with outcome" /></td>
+              <td><input type="number" bind:value={epiB} min="0" aria-label="b: exposed without outcome" /></td>
+              <td class="tot">{(epiA ?? 0) + (epiB ?? 0)}</td>
+            </tr>
+            <tr>
+              <th scope="row">Unexposed</th>
+              <td><input type="number" bind:value={epiC} min="0" aria-label="c: unexposed with outcome" /></td>
+              <td><input type="number" bind:value={epiD} min="0" aria-label="d: unexposed without outcome" /></td>
+              <td class="tot">{(epiC ?? 0) + (epiD ?? 0)}</td>
+            </tr>
+            <tr class="tot">
+              <th scope="row">Total</th>
+              <td>{(epiA ?? 0) + (epiC ?? 0)}</td>
+              <td>{(epiB ?? 0) + (epiD ?? 0)}</td>
+              <td>{(epiA ?? 0) + (epiB ?? 0) + (epiC ?? 0) + (epiD ?? 0)}</td>
+            </tr>
+          </tbody>
+        </table>
+        <div class="epi-grid">
+          <div>
+            <label for="epi-2x2-alpha">α</label>
+            <input id="epi-2x2-alpha" type="number" bind:value={epiAlpha} min="0.001" max="0.5" step="0.01" />
           </div>
         </div>
       {:else if epiSub === "diag"}
@@ -908,6 +1245,18 @@
               <option value={false}>Odds Ratio (OR)</option>
             </select>
           </div>
+          <div><label>CI lower (optional)</label><input type="number" bind:value={evLo} min="0" step="0.1" /></div>
+          <div><label>CI upper (optional)</label><input type="number" bind:value={evHi} min="0" step="0.1" /></div>
+          {#if !evIsRR}
+            <div>
+              <label>Outcome frequency</label>
+              <select bind:value={evRare}>
+                <option value={false}>Common (≥ 15%)</option>
+                <option value={true}>Rare (&lt; 15%)</option>
+              </select>
+            </div>
+            <div><label>Baseline risk p₀ (optional)</label><input type="number" bind:value={evP0} min="0" max="1" step="0.01" /></div>
+          {/if}
         </div>
       {:else if epiSub === "ssCohort"}
         <div class="epi-grid">
@@ -1030,9 +1379,11 @@
         </div>
       {/if}
 
-      <button class="epi-compute-btn" onclick={epiCompute} disabled={epiBusy}>
-        {epiBusy ? "Computing..." : "Compute"}
-      </button>
+          <button class="epi-compute-btn" onclick={epiCompute} disabled={epiBusy}>
+            {epiBusy ? "Computing…" : "Compute"}
+          </button>
+        </section>
+      </div>
 
       {#if epiResult}
         {#each epiResult.blocks ?? [] as block}
@@ -1076,9 +1427,18 @@
       {/if}
     {:else if section === "detail" && selectedDesign}
       <!-- ── DESIGN DETAIL ───────────────────────────────────────── -->
-      <button class="back-btn" onclick={() => setSection("wizard")}>
-        &larr; Back
-      </button>
+      {@const where = familyOf(families, selectedDesign.id)}
+      <nav class="crumbs" aria-label="Breadcrumb">
+        <button class="link-btn" onclick={openFamilies}>All design families</button>
+        {#if where}
+          <span aria-hidden="true">&rsaquo;</span>
+          <button class="link-btn" onclick={() => openFamily(where.family.key)}
+            >{where.family.name}</button
+          >
+          <span aria-hidden="true">&rsaquo;</span>
+          <span>{where.group}</span>
+        {/if}
+      </nav>
 
       {@const s = selectedDesign.sections || {}}
       {@const om = selectedDesign.outcome_measures}
@@ -1086,6 +1446,7 @@
       <div class="detail-header">
         <span class="detail-icon">{selectedDesign.icon}</span>
         <span class="detail-name">{selectedDesign.name}</span>
+        <AddToReportButton build={() => designBlocks(selectedDesign)} />
       </div>
       {#if selectedDesign.aliases?.length}
         <div class="detail-aliases">
@@ -1226,6 +1587,21 @@
             <h4 class="sec-title">Statistical Considerations</h4>
             <RichText text={s.statistical_considerations || ""} />
           </div>
+
+          {#if s.app_links?.length}
+            <div class="sec sec-slate">
+              <h4 class="sec-title">Analyses in This App</h4>
+              <div class="app-links">
+                {#each s.app_links as link}
+                  <button
+                    class="app-link"
+                    title={link.note || ""}
+                    onclick={() => openAppLink(link)}>{link.label}</button
+                  >
+                {/each}
+              </div>
+            </div>
+          {/if}
 
           <details class="card">
             <summary>Software Notes & Data Structure</summary>
@@ -1456,16 +1832,38 @@
     margin: 14px 0;
   }
 
-  .level-group {
-    margin-bottom: 12px;
+  .family-link {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    text-align: left;
+    font-size: 14px;
+    font-weight: 500;
+    padding: 5px 10px;
+    margin-bottom: 3px;
   }
 
-  .level-label {
+  .family-link .count {
+    color: var(--muted);
+    font-size: 13px;
+  }
+
+  .family-link:not(.secondary) .count {
+    color: #dbe9ff;
+  }
+
+  .side-back {
+    font-size: 13px;
+    padding: 4px 10px;
+    margin-bottom: 4px;
+  }
+
+  .side-group {
     display: block;
     font-size: 12px;
-    color: var(--amber);
-    font-weight: 600;
-    margin: 8px 0 4px;
+    color: var(--muted);
+    margin: 10px 0 4px 2px;
   }
 
   .design-btn {
@@ -1481,6 +1879,8 @@
   }
 
   .sd-main {
+    container: sdmain / inline-size;
+    min-width: 0;
     padding: 0 8px 40px;
   }
 
@@ -1501,7 +1901,6 @@
 
   .rec-card {
     background: rgba(38, 39, 48, 0.35);
-    backdrop-filter: blur(16px) saturate(140%);
     border: 1px solid rgba(255, 255, 255, 0.08);
     border-radius: calc(var(--radius) + 3px);
     padding: 16px;
@@ -1669,9 +2068,243 @@
   }
 
   /* ── Detail ───────────────────────────────────────────────────── */
-  .back-btn {
-    margin-bottom: 12px;
+  .crumbs {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 6px;
+    font-size: 13px;
+    color: var(--muted);
+    margin-bottom: 10px;
+  }
+
+  .link-btn,
+  .link-btn:hover {
+    background: none;
+    border: none;
+    box-shadow: none;
+    filter: none;
+    padding: 0;
+    font: inherit;
+    color: var(--accent);
+  }
+
+  .link-btn:hover {
+    text-decoration: underline;
+  }
+
+  /* ── Reference portal ─────────────────────────────────────────── */
+  .portal-sub {
+    color: var(--muted);
+    margin: 0 0 16px;
+    max-width: 70ch;
+  }
+
+  .portal-search {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    align-items: center;
+    margin-bottom: 22px;
+  }
+
+  .portal-search input {
+    flex: 1 1 340px;
+  }
+
+  .portal-tier {
     font-size: 14px;
+    color: var(--muted);
+    font-weight: 600;
+    margin: 6px 0 10px;
+  }
+
+  .portal-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    gap: 14px;
+    margin-bottom: 24px;
+  }
+
+  .portal-card,
+  .design-card {
+    display: grid;
+    gap: 6px;
+    align-content: start;
+    text-align: left;
+    font-weight: 400;
+    color: var(--text);
+    background: var(--panel);
+    border: 1px solid var(--border-soft);
+    box-shadow: none;
+  }
+
+  .portal-card {
+    padding: 16px 18px 16px 20px;
+    border-radius: 10px;
+    border-left: 4px solid var(--fam);
+    background: linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--fam) 14%, var(--panel)) 0%,
+      var(--panel) 65%
+    );
+  }
+
+  .portal-card .portal-name {
+    color: color-mix(in srgb, var(--fam) 70%, #ffffff);
+  }
+
+  .portal-card .chip {
+    border-color: color-mix(in srgb, var(--fam) 35%, transparent);
+    color: color-mix(in srgb, var(--fam) 45%, var(--muted));
+  }
+
+  .portal-card:hover {
+    background: linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--fam) 22%, var(--panel)) 0%,
+      var(--panel) 70%
+    );
+    border-color: var(--fam);
+    filter: none;
+  }
+
+  .fam-dot-name {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .fam-dot {
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--fam);
+  }
+
+  .side-family {
+    color: var(--fam) !important;
+  }
+
+  .family-title {
+    color: color-mix(in srgb, var(--fam) 70%, #ffffff);
+  }
+
+  .design-card {
+    padding: 12px 14px;
+    border-radius: var(--radius);
+  }
+
+  .design-card:hover {
+    background: var(--panel);
+    border-color: var(--accent);
+    filter: none;
+  }
+
+  .card-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 10px;
+  }
+
+  .portal-name {
+    font-size: 18px;
+    font-weight: 600;
+  }
+
+  .portal-count {
+    color: var(--muted);
+    font-size: 13px;
+    white-space: nowrap;
+  }
+
+  .portal-lead,
+  .portal-eg,
+  .card-blurb {
+    color: var(--muted);
+  }
+
+  .portal-eg {
+    font-size: 13px;
+  }
+
+  .portal-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .chip {
+    font-size: 12px;
+    color: var(--muted);
+    border: 1px solid var(--border-soft);
+    border-radius: 999px;
+    padding: 1px 9px;
+  }
+
+  .group-title {
+    font-size: 16px;
+    margin: 22px 0 10px;
+  }
+
+  .design-cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+    gap: 10px;
+  }
+
+  .card-name {
+    font-weight: 600;
+  }
+
+  .card-blurb {
+    font-size: 13.5px;
+    line-height: 1.45;
+  }
+
+  .card-family {
+    font-size: 12px;
+    color: var(--accent);
+  }
+
+  .level-badge {
+    font-size: 12px;
+    white-space: nowrap;
+    border-radius: 4px;
+    padding: 0 6px;
+    border: 1px solid var(--border);
+    color: var(--muted);
+  }
+
+  .level-badge[data-l="1"] {
+    color: var(--green);
+    border-color: #1f5b33;
+  }
+
+  .level-badge[data-l="2"] {
+    color: #7fd6a0;
+    border-color: #2c5a3d;
+  }
+
+  .level-badge[data-l="3"] {
+    color: var(--amber);
+    border-color: #6a4a18;
+  }
+
+  .level-badge[data-l="4"],
+  .level-badge[data-l="5"] {
+    color: #d6a3a3;
+    border-color: #5a3434;
+  }
+
+  .wizard-wide {
+    grid-column: 1 / -1;
+  }
+
+  .wizard-more {
+    margin-top: 14px;
   }
 
   .detail-header {
@@ -1822,11 +2455,24 @@
     margin: 20px 0;
   }
 
-  .ref-item {
-    font-size: 14px;
-    margin-bottom: 4px;
+  .app-links {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
   }
-
+  .app-link {
+    font: inherit;
+    font-size: 0.85rem;
+    padding: 4px 10px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: transparent;
+    color: var(--accent);
+    cursor: pointer;
+  }
+  .app-link:hover {
+    border-color: var(--accent);
+  }
   .hint {
     color: var(--muted);
     font-size: 14px;
@@ -1848,17 +2494,99 @@
   }
 
   /* ── Epi Calculator ──────────────────────────────────────────── */
-  .epi-sub-tabs {
+  .epi-layout {
+    display: grid;
+    grid-template-columns: 220px minmax(0, 1fr);
+    gap: 18px;
+    align-items: start;
+    margin: 6px 0 20px;
+  }
+
+  .epi-menu {
+    display: grid;
+    align-content: start;
+    gap: 14px;
+    padding: 12px;
+    background: rgba(38, 39, 48, 0.35);
+    border: 1px solid var(--border-soft);
+    border-radius: 10px;
+  }
+
+  .epi-menu-group {
+    display: grid;
+    gap: 2px;
+    align-content: start;
+  }
+
+  .epi-menu-title {
     display: flex;
-    gap: 6px;
-    flex-wrap: wrap;
-    margin: 14px 0;
+    align-items: center;
+    gap: 7px;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--muted);
+    margin: 0 0 4px 2px;
+  }
+
+  .epi-menu-title::before {
+    content: "";
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--grp);
+  }
+
+  .epi-menu-item,
+  .epi-menu-item:hover {
+    text-align: left;
+    font-size: 13.5px;
+    font-weight: 500;
+    padding: 5px 10px;
+    border-radius: 6px;
+    border: 1px solid transparent;
+    border-left: 3px solid transparent;
+    background: transparent;
+    color: var(--text);
+    box-shadow: none;
+    filter: none;
+  }
+
+  .epi-menu-item:hover {
+    background: rgba(255, 255, 255, 0.05);
+  }
+
+  .epi-menu-item.active {
+    background: color-mix(in srgb, var(--grp) 16%, transparent);
+    border-left-color: var(--grp);
+    color: #fff;
+  }
+
+  .epi-panel {
+    min-width: 0;
+    padding: 18px 20px 6px;
+    background: var(--panel);
+    border: 1px solid var(--border-soft);
+    border-top: 3px solid var(--grp);
+    border-radius: 10px;
+  }
+
+  .epi-panel-head h3 {
+    margin: 0 0 4px;
+    font-size: 18px;
+    color: color-mix(in srgb, var(--grp) 65%, #ffffff);
+  }
+
+  .epi-panel-head p {
+    margin: 0 0 10px;
+    color: var(--muted);
+    font-size: 14px;
+    max-width: 70ch;
   }
 
   .epi-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-    gap: 12px;
+    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
+    gap: 12px 16px;
     margin: 14px 0;
   }
 
@@ -1875,85 +2603,93 @@
     padding: 8px 10px;
     border-radius: var(--radius);
     border: 1px solid var(--border-soft);
-    background: rgba(38, 39, 48, 0.5);
+    background: rgba(17, 17, 17, 0.55);
     color: var(--text);
     font-size: 14px;
-  }
-
-  .epi-label {
-    display: block;
-    font-size: 12px;
-    color: var(--muted);
-    margin-bottom: 2px;
   }
 
   .epi-compute-btn {
-    margin: 10px 0 20px;
-    padding: 8px 24px;
+    margin: 6px 0 16px;
+    padding: 8px 26px;
     font-weight: 600;
   }
 
-  .epi-2x2 {
-    display: inline-block;
-    margin: 14px 0;
+  .epi-ct {
+    border-collapse: separate;
+    border-spacing: 6px;
+    margin: 8px -6px 0;
+    font-size: 14px;
   }
 
-  .epi-2x2-header,
-  .epi-2x2-row {
-    display: grid;
-    grid-template-columns: 120px 120px 120px;
-    gap: 8px;
-    align-items: center;
-  }
-
-  .epi-2x2-header {
-    margin-bottom: 4px;
-  }
-
-  .epi-2x2-col-hdr {
-    text-align: center;
+  .epi-ct th {
     font-weight: 600;
+    color: var(--muted);
     font-size: 13px;
+    text-align: center;
+    padding: 0 4px;
+  }
+
+  .epi-ct th[scope="row"] {
+    text-align: left;
+    color: var(--text);
+    padding-right: 10px;
+  }
+
+  .epi-ct td {
+    width: 112px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .epi-ct input {
+    width: 100%;
+    padding: 9px 10px;
+    border-radius: var(--radius);
+    border: 1px solid var(--border-soft);
+    background: rgba(17, 17, 17, 0.55);
+    color: var(--text);
+    font-size: 15px;
+    text-align: center;
+  }
+
+  .epi-ct td.tot,
+  .epi-ct tr.tot td {
     color: var(--muted);
   }
 
-  .epi-2x2-row-hdr {
-    font-weight: 600;
-    font-size: 14px;
-    color: var(--text);
+  .epi-ct tr.tot th,
+  .epi-ct th.tot {
+    color: var(--muted);
+    font-weight: 500;
   }
 
-  .epi-2x2-row input {
-    width: 100%;
-    padding: 8px 10px;
-    border-radius: var(--radius);
-    border: 1px solid var(--border-soft);
-    background: rgba(38, 39, 48, 0.5);
-    color: var(--text);
-    font-size: 14px;
-    text-align: center;
-  }
-
-  .epi-2x2-alpha {
-    margin-top: 12px;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-  }
-
-  .epi-2x2-alpha label {
-    font-size: 14px;
-    color: var(--text);
-  }
-
-  .epi-2x2-alpha input {
-    width: 80px;
-    padding: 6px 10px;
-    border-radius: var(--radius);
-    border: 1px solid var(--border-soft);
-    background: rgba(38, 39, 48, 0.5);
-    color: var(--text);
-    font-size: 14px;
+  /* Narrow page: the menu sits above the calculator, each group a row of
+     wrapping chips. */
+  @container sdmain (max-width: 640px) {
+    .epi-layout {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .epi-menu {
+      gap: 10px;
+    }
+    .epi-menu-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+    }
+    .epi-menu-title {
+      flex-basis: 100%;
+    }
+    .epi-menu-item,
+    .epi-menu-item:hover {
+      font-size: 13px;
+      padding: 3px 10px;
+      border: 1px solid var(--border-soft);
+      border-radius: 999px;
+    }
+    .epi-menu-item.active {
+      border-color: var(--grp);
+    }
   }
 
   .block-table {

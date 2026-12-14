@@ -706,12 +706,15 @@ def _assemble_mauchly(r: dict[str, Any], params: dict[str, Any]) -> dict:
     alpha = float(params.get("alpha") or 0.05)
     n = int(r.get("n") or 0)
     p = int(r.get("p") or 0)
+    k = max(p - 1, 1)
     W = r.get("W")
     chi2 = r.get("chi2")
     df_m = r.get("df")
     p_m = r.get("p_value")
     eps_gg = r.get("eps_gg")
+    eps_hf = r.get("eps_hf")
     eps_lower = r.get("eps_lower")
+    rejected = p_m is not None and p_m < alpha
 
     blocks = [
         table("Mauchly's Test of Sphericity",
@@ -720,31 +723,34 @@ def _assemble_mauchly(r: dict[str, Any], params: dict[str, Any]) -> dict:
                ["χ²", _f(chi2)],
                ["df", num(df_m, ".0f")],
                ["p-value", format_p_value(p_m)],
-               ["Greenhouse-Geisser ε", _f(eps_gg)]]),
+               ["Greenhouse-Geisser ε", _f(eps_gg)],
+               ["Huynh-Feldt ε", _f(eps_hf)],
+               ["Lower-bound ε", _f(eps_lower)]]),
     ]
-    if p_m is not None and p_m < alpha:
+    if rejected:
         blocks.append(warning(
-            f"Sphericity violated ({format_p_value(p_m)}). "
-            "Use Greenhouse-Geisser or Huynh-Feldt corrected degrees of freedom."))
+            f"Sphericity is rejected ({format_p_value(p_m)}). Correct the repeated-measures "
+            "degrees of freedom: Greenhouse-Geisser when ε < 0.75, Huynh-Feldt when ε ≥ 0.75."))
     else:
-        blocks.append(success(
-            f"Sphericity assumed ({format_p_value(p_m)}). No correction needed."))
+        blocks.append(info(
+            f"Sphericity is not rejected ({format_p_value(p_m)}). Mauchly's test has low power "
+            "in small samples, so many analysts report the Greenhouse-Geisser correction anyway."))
 
     steps = [
         step(1, "State the hypotheses",
-             r"H_0: \text{the repeated-measures covariance is spherical} \quad \text{vs} \quad H_1: \text{sphericity is violated}"),
-        step(2, "Compute the within-subject covariance and Mauchly's W",
-             r"W = \frac{|S|}{(\operatorname{tr}(S)/p)^{p}}",
-             subresult=f"n = {n} subjects, p = {p} repeated measures."),
-        step(3, "Form the chi-square statistic",
-             rf"\chi^2 = -(n-1)\left[p\ln\left(\frac{{\operatorname{{tr}}(S)}}{{p}}\right) - \ln|S|\right] = {_f(chi2)}"),
+             r"H_0: \text{the covariance of the orthonormal contrasts is spherical} \quad \text{vs} \quad H_1: \text{sphericity is violated}"),
+        step(2, "Covariance of the p - 1 orthonormal contrasts and Mauchly's W",
+             r"W = \frac{|S_c|}{(\operatorname{tr}(S_c)/k)^{k}}, \quad k = p - 1",
+             subresult=f"n = {n} subjects, p = {p} repeated measures, k = {k} contrasts, W = {_f(W, 6)}."),
+        step(3, "Bartlett-corrected chi-square",
+             rf"\chi^2 = -(n-1)\left(1 - \frac{{2k^2+k+2}}{{6k(n-1)}}\right)\ln W = {_f(chi2)}"),
         step(4, "Degrees of freedom and p-value",
-             rf"df = \frac{{p(p-1)(p+1)}}{{6}} - 1 = {df_m:.0f}, \qquad {format_p_value(p_m)}"),
-        step(5, "Greenhouse-Geisser epsilon",
-             rf"\varepsilon = {_f(eps_gg)}, \qquad \varepsilon_{{\min}} = {_f(eps_lower)}"),
+             rf"df = \frac{{k(k+1)}}{{2}} - 1 = {num(df_m, '.0f')}, \qquad {format_p_value(p_m)}"),
+        step(5, "Epsilon corrections",
+             rf"\varepsilon_{{GG}} = {_f(eps_gg)}, \quad \varepsilon_{{HF}} = {_f(eps_hf)}, \quad \varepsilon_{{\min}} = 1/k = {_f(eps_lower)}"),
         step(6, "Decision",
-             (rf"{format_p_value(p_m)} < \alpha = {alpha} \rightarrow \text{{reject }} H_0 \text{{ (use corrected df).}}" if (p_m is not None and p_m < alpha)
-              else rf"{format_p_value(p_m)} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0 \text{{ (sphericity assumed).}}")),
+             (rf"{format_p_value(p_m)} < \alpha = {alpha} \rightarrow \text{{reject }} H_0 \text{{ (use corrected df).}}" if rejected
+              else rf"{format_p_value(p_m)} \geq \alpha = {alpha} \rightarrow \text{{sphericity not rejected.}}")),
     ]
     return result("mauchly_sphericity", "Mauchly's Test of Sphericity", blocks,
                   steps=steps)

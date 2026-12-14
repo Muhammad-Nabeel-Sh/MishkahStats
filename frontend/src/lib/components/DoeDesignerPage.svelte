@@ -1,10 +1,13 @@
 <script lang="ts">
+  import { saveText } from "../download";
   import { onMount } from "svelte";
   import { calculate, getCalculatorSpec, importFile } from "../api";
   import { activeDatasetId, currentPage } from "../stores";
   import type { Block, Result } from "../types";
   import RichText from "./RichText.svelte";
   import InlineText from "./InlineText.svelte";
+  import AddToReportButton from "./AddToReportButton.svelte";
+  import { tablesFromResult } from "../report/blocks";
 
   let spec = $state<any>(null);
   let error = $state("");
@@ -75,12 +78,8 @@
   function downloadCsv() {
     const csv = toCsv();
     if (!csv) return;
-    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `doe_${method}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    saveText(`doe_${method}.csv`, csv, "text/csv")
+      .catch((e) => console.error("CSV export failed", e));
   }
 
   async function createDataset() {
@@ -184,6 +183,10 @@
         </div>
       {:else}
         <div class="actions">
+          <AddToReportButton
+            disabled={!result}
+            build={() => (result ? tablesFromResult(result, { kind: "other", label: "Design of experiments" }) : [])}
+          />
           <button class="secondary small" onclick={downloadCsv}>Download CSV</button>
           <button class="secondary small" onclick={createDataset} disabled={creating}>
             {creating ? "Creating…" : "Create dataset"}
@@ -234,7 +237,7 @@
   }
   .doe-grid {
     display: grid;
-    grid-template-columns: minmax(300px, 0.8fr) minmax(360px, 1.2fr);
+    grid-template-columns: minmax(300px, 460px) minmax(360px, 1fr);
     gap: 18px;
     align-items: start;
   }

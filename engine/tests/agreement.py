@@ -334,6 +334,30 @@ def cohens_kappa(df, dataset_id, col1, col2, alpha: float = 0.05, **_):
     kappa = (po - pe) / (1 - pe) if pe < 1 else 1.0
     labels = [str(l) for l in ct.index]
 
+    # Square the table over the union of categories so the diagonal means agreement.
+    cats = sorted(set(ct.index) | set(ct.columns), key=str)
+    sq = ct.reindex(index=cats, columns=cats, fill_value=0).values.astype(float)
+    from tests.tabulation import _kappa_se
+    # CI from the large-sample SE (Fleiss, Cohen & Everitt 1969), as DescTools::CohenKappa;
+    # the test of kappa = 0 uses the SE under H0.
+    se = _kappa_se(sq, kappa, pe) if pe < 1 else 0.0
+    zc = sps.norm.ppf(1 - alpha / 2)
+    ci_lo, ci_hi = kappa - zc * se, kappa + zc * se
+    r_m, c_m = sq.sum(axis=1) / n, sq.sum(axis=0) / n
+    v0 = pe + pe ** 2 - float(np.sum(r_m * c_m * (r_m + c_m)))
+    se0 = np.sqrt(max(v0, 0.0) / n) / (1 - pe) if pe < 1 else 0.0
+    z = kappa / se0 if se0 > 0 else np.nan
+    p = float(2 * sps.norm.sf(abs(z))) if se0 > 0 else np.nan
+    # PABAK (Byrt, Bishop & Carlin 1993): kappa with uniform margins, (q·pₒ − 1)/(q − 1);
+    # its CI is the Wilson interval for pₒ put through the same line.
+    from statsmodels.stats.proportion import proportion_confint
+
+    q_cat = len(cats)
+    pabak = (q_cat * po - 1) / (q_cat - 1) if q_cat > 1 else np.nan
+    po_lo, po_hi = proportion_confint(int(round(po * n)), int(n), alpha=alpha, method="wilson")
+    pabak_lo, pabak_hi = ((q_cat * po_lo - 1) / (q_cat - 1), (q_cat * po_hi - 1) / (q_cat - 1)) \
+        if q_cat > 1 else (np.nan, np.nan)
+
     blocks = [
         table(
             "Cohen's Kappa",
@@ -342,9 +366,19 @@ def cohens_kappa(df, dataset_id, col1, col2, alpha: float = 0.05, **_):
                 ["Observed agreement (pₒ)", num(po, ".4f")],
                 ["Chance agreement (pₑ)", num(pe, ".4f")],
                 ["κ", num(kappa, ".4f")],
+                ["SE", num(se, ".4f")],
+                [f"{1 - alpha:.0%} CI", ci(ci_lo, ci_hi, ".4f")],
+                ["z (H₀: κ = 0)", num(z, ".3f")],
+                ["p-value", format_p_value(p)],
                 ["Interpretation", _kappa_interpretation(kappa)],
+                ["PABAK (prevalence- and bias-adjusted κ)", num(pabak, ".4f")],
+                [f"PABAK {1 - alpha:.0%} CI", ci(pabak_lo, pabak_hi, ".4f")],
                 ["n", f"{int(n)}"],
             ],
+            footnote="CI uses the large-sample SE of Fleiss, Cohen & Everitt (1969); "
+                     "the z-test uses the SE under κ = 0. PABAK = (q·pₒ − 1)/(q − 1) for q "
+                     "categories (2pₒ − 1 for two); a large gap between κ and PABAK points to "
+                     "skewed prevalence or rater bias. Its CI maps the Wilson interval for pₒ.",
         ),
     ]
     blocks.append(success(f"Interpretation: {_kappa_interpretation(kappa)}."))
@@ -363,7 +397,11 @@ def cohens_kappa(df, dataset_id, col1, col2, alpha: float = 0.05, **_):
         step(4, "Compute Cohen's kappa",
              rf"\kappa = \frac{{p_o - p_e}}{{1 - p_e}} = "
              rf"\frac{{{po:.4f} - {pe:.4f}}}{{1 - {pe:.4f}}} = {kappa:.4f}"),
-        step(5, "Interpretation",
+        step(5, "Confidence interval and test",
+             rf"\kappa \pm z_{{1-\alpha/2}} SE = {kappa:.4f} \pm {zc:.3f} \times {se:.4f} "
+             rf"= [{ci_lo:.4f},\ {ci_hi:.4f}], \quad z = \kappa / SE_0 = {z:.3f}",
+             subresult=f"p = {p:.6f}"),
+        step(6, "Interpretation",
              subresult=f"{_kappa_interpretation(kappa)} (Landis & Koch scale)."),
     ]
     return result("cohens_kappa", "Cohen's Kappa (Agreement Analysis)", blocks,
@@ -551,6 +589,12 @@ def bland_altman(df, dataset_id, col1, col2, alpha: float = 0.05, **_):
     upper_loa = mean_diff + 1.96 * sd_diff
     lower_loa = mean_diff - 1.96 * sd_diff
     n_outside = int(np.sum((diff_pair > upper_loa) | (diff_pair < lower_loa)))
+    n_ba = len(diff_pair)
+    t_ba = sps.t.ppf(0.975, n_ba - 1)
+    bias_se = sd_diff / np.sqrt(n_ba)
+    bias_lo, bias_hi = mean_diff - t_ba * bias_se, mean_diff + t_ba * bias_se
+    # Approximate CI of each limit: SE = s_d * sqrt(3/n) (Bland & Altman 1986).
+    loa_se = sd_diff * np.sqrt(3.0 / n_ba)
 
     blocks = [
         table(
@@ -558,20 +602,23 @@ def bland_altman(df, dataset_id, col1, col2, alpha: float = 0.05, **_):
             [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
             [
                 ["Mean difference (bias)", num(mean_diff, ".4f")],
+                ["Bias 95% CI", ci(bias_lo, bias_hi, ".4f")],
                 ["SD of differences", num(sd_diff, ".4f")],
                 ["Upper LoA (+1.96 SD)", num(upper_loa, ".4f")],
+                ["Upper LoA 95% CI", ci(upper_loa - t_ba * loa_se, upper_loa + t_ba * loa_se, ".4f")],
                 ["Lower LoA (−1.96 SD)", num(lower_loa, ".4f")],
+                ["Lower LoA 95% CI", ci(lower_loa - t_ba * loa_se, lower_loa + t_ba * loa_se, ".4f")],
                 ["Points outside LoA", f"{n_outside} / {len(sub)}"],
             ],
-            footnote=f"Limits of agreement: {mean_diff:.3f} ± 1.96 × {sd_diff:.3f}.",
+            footnote=f"Limits of agreement: {mean_diff:.3f} ± 1.96 × {sd_diff:.3f}. By "
+                     "construction about 5% of differences fall outside them.",
         ),
     ]
-    if n_outside / len(sub) <= 0.05:
-        blocks.append(success(
-            f"≤5% of points outside the limits of agreement — methods agree acceptably."))
-    else:
-        blocks.append(info(
-            f"{n_outside / len(sub):.1%} of points lie outside the limits of agreement."))
+    blocks.append(info(
+        f"Bias = {mean_diff:.3f} (95% CI {bias_lo:.3f} to {bias_hi:.3f}); 95% of differences "
+        f"are expected between {lower_loa:.3f} and {upper_loa:.3f}. Whether the methods are "
+        "interchangeable depends on whether differences this large are clinically acceptable, "
+        "which you must judge against a limit set in advance."))
 
     fig = go.Figure()
     fig.add_trace(go.Scatter(x=mean_pair, y=diff_pair, mode="markers",
@@ -602,9 +649,9 @@ def bland_altman(df, dataset_id, col1, col2, alpha: float = 0.05, **_):
              subresult=f"{n_outside} of {len(sub)} points "
                        f"({n_outside / len(sub):.1%}) lie outside the LoA."),
         step(6, "Interpretation",
-             subresult=("At most 5% outside the LoA - methods agree acceptably."
-                        if n_outside / len(sub) <= 0.05 else
-                        "More than 5% outside the LoA - agreement may be inadequate.")),
+             subresult="Compare the limits of agreement (and their CIs) with the largest "
+                       "difference that is clinically acceptable; the share of points outside "
+                       "the limits is about 5% by construction and is not itself a verdict."),
     ]
     return result("bland_altman", "Bland-Altman Analysis", blocks,
                   dataset_id=dataset_id, steps=steps)

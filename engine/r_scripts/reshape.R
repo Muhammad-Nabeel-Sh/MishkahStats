@@ -1,7 +1,7 @@
 # Mishkah Stats — long <-> wide reshaping via tidyr.
 #
 # Called by the Data Preparation recipes (engine/tests/preparation.py). The
-# whole dataset arrives as params$data (keyed by column name) with params$columns
+# whole dataset arrives as params[["data"]] (keyed by column name) with params[["columns"]]
 # giving the column order; the result is returned as
 # list(columns = <names>, n = <rows>, data = list(<col> = <values>)).
 #
@@ -25,10 +25,10 @@
   # ── long -> wide (unstack the key column) ──────────────────────────────────
   reshape_wider = function(params) {
     .need("tidyr")
-    cols <- as.character(unlist(params$columns))
+    cols <- as.character(unlist(params[["columns"]]))
     df <- .frame_of(params, cols)
-    names_from <- .classical_chr(params$names_from, NULL)
-    values_from <- .classical_chr(params$values_from, NULL)
+    names_from <- .classical_chr(params[["names_from"]], NULL)
+    values_from <- .classical_chr(params[["values_from"]], NULL)
     if (is.null(names_from) || is.null(values_from)) {
       stop("'names from' and 'values from' are required")
     }
@@ -53,12 +53,12 @@
   # ── wide -> long (stack the chosen columns) ────────────────────────────────
   reshape_longer = function(params) {
     .need("tidyr")
-    cols <- as.character(unlist(params$columns))
+    cols <- as.character(unlist(params[["columns"]]))
     df <- .frame_of(params, cols)
-    stack <- as.character(unlist(params$stack))
+    stack <- as.character(unlist(params[["stack"]]))
     if (!length(stack)) stop("select at least one column to stack")
-    names_to <- .classical_chr(params$names_to, "variable")
-    values_to <- .classical_chr(params$values_to, "value")
+    names_to <- .classical_chr(params[["names_to"]], "variable")
+    values_to <- .classical_chr(params[["values_to"]], "value")
     out <- tidyr::pivot_longer(
       df,
       cols = tidyselect::all_of(stack),

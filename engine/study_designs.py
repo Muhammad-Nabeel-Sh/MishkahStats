@@ -14,7 +14,12 @@ import numpy as np
 import pandas as pd
 from scipy import stats as scipy_stats
 
-from study_design_schema import DesignRecord, load_records
+from study_design_schema import (
+    WIZARD_GOALS,
+    WIZARD_TRIAL_FEATURES,
+    DesignRecord,
+    load_records,
+)
 from results import ci
 
 # ---------------------------------------------------------------------------
@@ -103,7 +108,21 @@ def get_study_design_meta() -> Dict[str, Any]:
         "bias_suggestions": BIAS_SUGGESTIONS,
         "level_labels": LEVEL_LABELS,
         "ev_colors": EV_COLORS,
+        "families": get_design_families(),
+        "wizard_goals": WIZARD_GOALS,
+        "wizard_trial_features": WIZARD_TRIAL_FEATURES,
     }
+
+
+_FAMILIES_PATH = os.path.join(os.path.dirname(__file__), "data", "study_design_families.json")
+
+
+def get_design_families() -> List[Dict[str, Any]]:
+    """Design families for the reference portal, each with named groups of
+    design ids.  Every design belongs to exactly one group (checked by the
+    content tests)."""
+    with open(_FAMILIES_PATH, encoding="utf-8") as fh:
+        return json.load(fh)
 
 # ---------------------------------------------------------------------------
 # Outcome measure definitions (widget types & formulas)
@@ -320,7 +339,9 @@ def _compute_binary_2x2(p: Dict[str, Any]) -> Dict[str, Any]:
     rr = _safe_div(risk_exposed, risk_unexposed)
     rd = risk_exposed - risk_unexposed
     or_val = _safe_div(a * d, b * c)
-    nnt = abs(_safe_div(1.0, rd, inf_val=float("inf"))) if rd != 0 else float("inf")
+    from number_needed import number_needed
+    nn = number_needed(rd)
+    nnt = nn["value"]
 
     return {
         "measures": [
@@ -329,7 +350,7 @@ def _compute_binary_2x2(p: Dict[str, Any]) -> Dict[str, Any]:
             {"label": "Risk Ratio (RR)", "value": round(rr, 3)},
             {"label": "Risk Difference (RD)", "value": round(rd, 3)},
             {"label": "Odds Ratio (OR)", "value": round(or_val, 3)},
-            {"label": "NNT", "value": round(nnt, 1) if nnt != float("inf") else "\u221e"},
+            {"label": nn["label"], "value": round(nnt, 1) if nnt != float("inf") else "\u221e"},
         ],
         "heatmap": {"z": [[a, b], [c, d]], "x": ["Outcome+", "Outcome-"], "y": ["Exposed+", "Exposed-"]},
     }
@@ -485,7 +506,9 @@ def _compute_factorial_2x2(p: Dict[str, Any]) -> Dict[str, Any]:
 
     a_eff = ((y11 + y10) - (y01 + y00)) / 2
     b_eff = ((y11 + y01) - (y10 + y00)) / 2
-    ab_int = ((y11 - y10) - (y01 - y00)) / 2
+    # Marginal-means convention: main effect = difference in marginal means,
+    # interaction = difference of differences (effect-coded coefficients are half these).
+    ab_int = (y11 - y10) - (y01 - y00)
 
     return {
         "measures": [
@@ -676,7 +699,7 @@ def _compute_screening(p: Dict[str, Any]) -> Dict[str, Any]:
             {"label": "PPV", "value": round(ppv, 4)},
             {"label": "NPV", "value": round(npv, 4)},
             {"label": "Detection Rate", "value": round(detection, 4)},
-            {"label": "False Positive Rate", "value": round(fpr, 4)},
+            {"label": "False positives (share screened)", "value": round(fpr, 4)},
         ],
         "ppv": round(ppv, 4),
         "npv": round(npv, 4),
@@ -828,46 +851,39 @@ def _compute_markov_model(p: Dict[str, Any]) -> Dict[str, Any]:
 # ===================================================================
 
 def get_wizard_recommendations(params: Dict[str, Any]) -> Dict[str, Any]:
-    """Score all designs against the six wizard answers and return the
-    top-4 recommendations.
+    """Score every design against the wizard answers.
 
-    Scoring is driven by the structured ``attributes`` on each design
-    record (no name matching). Criteria whose answer is empty or whose
-    attribute is not applicable are skipped, so e.g. reviews are never
-    penalised.
+    Scoring uses the structured ``attributes`` on each design record (no
+    name matching).  Only answered questions count.  A design matches a
+    question when its attribute equals the answer (``goals`` and
+    ``trial_features`` are lists: the answer must be in the list).  A
+    design not characterised on an answered question gets half credit for
+    it, so a design described only by its goal cannot outrank one that
+    matches every answer.  A design whose goals exclude the stated goal is
+    never recommended.
+
+    Ranking: match share, then the weight of answered questions the design
+    was actually checked against, then evidence level.  Up to five designs
+    are returned; designs tying with the fifth go in ``also_matching`` so
+    the page can show them instead of dropping them arbitrarily.
 
     Parameters
     ----------
     params : dict
-        Expected keys (values are the *label strings* from the radio widgets):
-        - ``has_intervention``   e.g. "Yes - I control the exposure"
-        - ``randomization``      e.g. "Yes" / "No" / "Not applicable (no intervention)"
-        - ``timeline``           e.g. "After the intervention (prospective)"
-        - ``comparison``         e.g. "Yes - a separate control/comparison group"
-        - ``outcome_rarity``     e.g. "No - common outcome (>10%)"
-        - ``cluster``            e.g. "No - individual level"
-
-    Returns
-    -------
-    dict
-        ``{"recommendations": [ {"name", "icon", "evidence_pyramid",
-        "aliases", "match_pct"} , ...], "all_designs": [...]}``
+        Keys (values are the option strings the page sends):
+        ``goal`` (a WIZARD_GOALS key), ``trial_feature`` (a
+        WIZARD_TRIAL_FEATURES key), ``has_intervention``,
+        ``randomization``, ``timeline``, ``comparison``,
+        ``outcome_rarity``, ``cluster``.  Empty or "Not sure" answers
+        are ignored.
     """
     designs = _load_designs()
 
-    raw = {
-        "intervention": params.get("has_intervention", ""),
-        "randomization": params.get("randomization", ""),
-        "timeline": params.get("timeline", ""),
-        "comparison": params.get("comparison", ""),
-        "outcome_rare": params.get("outcome_rarity", ""),
-        "unit": params.get("cluster", ""),
-    }
-
     def yn(v: str) -> Optional[bool]:
-        if v.startswith("Yes"):
+        # "Not sure" must not read as "No", hence the explicit forms.
+        if v == "Yes" or v.startswith("Yes "):
             return True
-        if v.startswith("No") or v.startswith("Not"):
+        if v == "No" or v.startswith("No ") or v.startswith("Not applicable"):
             return False
         return None
 
@@ -881,65 +897,94 @@ def get_wizard_recommendations(params: Dict[str, Any]) -> Dict[str, Any]:
         "Each participant serves as their own control": "own_control",
         "No - all participants receive the same treatment": "single_arm",
     }
-    unit_map = {
-        "Yes - group level": "cluster",
-        "No - individual level": "individual",
-    }
+    cluster = str(params.get("cluster", "") or "")
+    unit = {True: "cluster", False: "individual"}.get(yn(cluster))
+    goal = params.get("goal") or None
+    feature = params.get("trial_feature") or None
+    intervention = yn(str(params.get("has_intervention", "") or ""))
 
     answers: Dict[str, Any] = {
-        "intervention": yn(raw["intervention"]),
-        "randomization": yn(raw["randomization"]),
-        "timeline": timeline_map.get(raw["timeline"]),
-        "comparison": comparison_map.get(raw["comparison"]),
-        "outcome_rare": yn(raw["outcome_rare"]),
-        "unit": unit_map.get(raw["unit"]),
+        "goals": goal if goal in WIZARD_GOALS else None,
+        # The trial question only means something when the user assigns
+        # the intervention.
+        "trial_features": (feature if feature in WIZARD_TRIAL_FEATURES
+                           and intervention is not False else None),
+        "intervention": intervention,
+        "randomized": yn(str(params.get("randomization", "") or "")),
+        "timeline": timeline_map.get(params.get("timeline", "")),
+        "comparison": comparison_map.get(params.get("comparison", "")),
+        "outcome_rare": yn(str(params.get("outcome_rarity", "") or "")),
+        "unit": unit,
     }
     weights = {
+        "goals": 4,
+        "trial_features": 3,
         "intervention": 2,
-        "randomization": 3,
+        "randomized": 3,
         "timeline": 2,
         "comparison": 3,
         "outcome_rare": 2,
         "unit": 2,
     }
 
-    scores: Dict[str, float] = {}
+    scored = []
     for d in designs:
         attrs = d.get("attributes") or {}
-        matched = 0.0
-        possible = 0.0
+        matched = possible = checked = 0.0
         for key, weight in weights.items():
-            answer = answers.get(key)
-            attr = attrs.get(key)
-            if answer is None or attr is None:
+            answer, attr = answers.get(key), attrs.get(key)
+            if answer is None:
                 continue
             possible += weight
-            if answer == attr:
+            if attr is None and key == "trial_features":
+                # Only trials carry trial features; anything else cannot
+                # be what a user describing a trial is looking for.
+                checked += weight
+                continue
+            if attr is None:
+                # Not characterised on this question: half credit, so a
+                # design described only by its goal cannot outrank one
+                # that matches every answer.
+                matched += weight / 2
+                continue
+            checked += weight
+            hit = answer in attr if isinstance(attr, list) else answer == attr
+            if hit:
                 matched += weight
-        scores[d["name"]] = (matched / possible) if possible else 0.0
+        # A design whose purpose does not match the stated goal is not a
+        # recommendation, however well its data shape fits.
+        if answers["goals"] is not None and attrs.get("goals") and \
+                answers["goals"] not in attrs["goals"]:
+            continue
+        if checked and matched:
+            scored.append((matched / possible, checked, -d["evidence_pyramid"], d))
 
-    ranked = sorted(scores.items(), key=lambda x: x[1], reverse=True)
-    top = [(name, score) for name, score in ranked[:4] if score > 0]
+    scored.sort(key=lambda t: (t[0], t[1], t[2]), reverse=True)
 
-    recommendations = []
-    for name, score in top:
-        d = next(dd for dd in designs if dd["name"] == name)
-        recommendations.append({
+    def rec(t):
+        score, _, _, d = t
+        return {
+            "id": d.get("id"),
             "name": d["name"],
             "icon": d["icon"],
             "evidence_pyramid": d["evidence_pyramid"],
             "aliases": d.get("aliases", []),
             "match_pct": round(score, 2),
-        })
+        }
 
-    all_designs = [
-        {"name": d["name"], "icon": d["icon"], "evidence_pyramid": d["evidence_pyramid"]}
-        for d in designs
-    ]
+    top = scored[:5]
+    extra = []
+    if len(top) == 5:
+        last = top[-1][:2]
+        extra = [t for t in scored[5:] if t[:2] == last]
 
     return {
-        "recommendations": recommendations,
-        "all_designs": all_designs,
+        "recommendations": [rec(t) for t in top],
+        "also_matching": [rec(t) for t in extra],
+        "all_designs": [
+            {"name": d["name"], "icon": d["icon"], "evidence_pyramid": d["evidence_pyramid"]}
+            for d in designs
+        ],
     }
 
 

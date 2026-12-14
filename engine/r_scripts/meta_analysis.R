@@ -7,7 +7,7 @@
 # -----------
 # * Effects are pooled on the analysis scale (e.g. log OR); `log_scale` tells
 #   the caller whether to exponentiate for display.
-# * `params$data` is a named list of equal-length vectors, one per column.
+# * `params[["data"]]` is a named list of equal-length vectors, one per column.
 # * Studies are labelled from `data$label` / `data$study`, else "Study i".
 #
 # Shared helpers (`%||%`, `.need`, `.num`, `.colvec`, `.safe`, ...) live in
@@ -98,6 +98,7 @@
   if (is.null(eff) || is.null(lo) || is.null(hi)) {
     stop("generic ratio input needs effect, ci_low and ci_high")
   }
+  # `level` here is the level of the intervals as entered (95 by default).
   z <- stats::qnorm(1 - (1 - level / 100) / 2)
   yi <- log(eff)
   se <- (log(hi) - log(lo)) / (2 * z)
@@ -105,16 +106,15 @@
 }
 
 .resolve_effects <- function(params) {
-  level <- .num(params$level, 95)
-  measure <- toupper(params$measure %||% "GEN")
+  measure <- toupper(params[["measure"]] %||% "GEN")
 
-  yi <- .numvec(params$yi)
-  vi <- .numvec(params$vi)
-  se <- .numvec(params$se)
+  yi <- .numvec(params[["yi"]])
+  vi <- .numvec(params[["vi"]])
+  se <- .numvec(params[["se"]])
 
-  labels <- .colvec(params$data, "label")
-  if (is.null(labels)) labels <- .colvec(params$data, "study")
-  if (is.null(labels)) labels <- params$labels
+  labels <- .colvec(params[["data"]], "label")
+  if (is.null(labels)) labels <- .colvec(params[["data"]], "study")
+  if (is.null(labels)) labels <- params[["labels"]]
 
   if (!is.null(yi)) {
     if (is.null(vi) && !is.null(se)) vi <- se^2
@@ -126,12 +126,14 @@
     ))
   }
 
-  data <- params$data
+  data <- params[["data"]]
   if (is.null(data)) stop("no effect data supplied (need 'yi'/'vi' or 'data' + 'measure')")
 
   if (!is.null(.colvec(data, "effect")) &&
       !is.null(.colvec(data, "ci_low")) && !is.null(.colvec(data, "ci_high"))) {
-    g <- .generic_effects(data, level)
+    # The entered intervals are 95% ("Effect + 95% CI"); the analysis level
+    # only sets the width of the intervals reported, never the studies' SEs.
+    g <- .generic_effects(data, .num(params[["input_ci_level"]], 95))
     labels <- labels %||% sprintf("Study %d", seq_along(g$yi))
     return(c(g, list(studies = labels, measure = measure, has_2x2 = FALSE)))
   }
@@ -155,7 +157,7 @@
 
   .need("metafor")
   args <- .args_for(meta$kind, data)
-  add <- .num(params$add, 0)
+  add <- .num(params[["add"]], 0)
   esc_args <- c(list(measure = meta$escalc), args)
   if (add > 0) esc_args$add <- add
   esc <- do.call(metafor::escalc, esc_args)
@@ -176,7 +178,7 @@
 
 meta_convert_es <- function(params) {
   es <- .resolve_effects(params)
-  level <- .num(params$level, 95)
+  level <- .num(params[["level"]], 95)
   z <- stats::qnorm(1 - (1 - level / 100) / 2)
   list(
     measure = es$measure,
@@ -211,7 +213,8 @@ meta_convert_es <- function(params) {
     ci_high = ci_ub,
     z = .safe(fit$zval),
     p = .safe(fit$pval),
-    conf_level = .safe(fit$level),
+    # metafor keeps the error rate in fit$level (0.05 for a 95% interval).
+    conf_level = 100 * (1 - .safe(fit$level)),
     measure = es$measure,
     model = model,
     method = as.character(fit$method %||% method),
@@ -246,10 +249,10 @@ meta_convert_es <- function(params) {
 meta_pool <- function(params) {
   .need("metafor")
   es <- .resolve_effects(params)
-  model <- tolower(params$model %||% "random")
-  method <- toupper(params$method %||% "REML")
-  level <- .num(params$level, 95)
-  knha <- isTRUE(params$knha)
+  model <- tolower(params[["model"]] %||% "random")
+  method <- toupper(params[["method"]] %||% "REML")
+  level <- .num(params[["level"]], 95)
+  knha <- isTRUE(params[["knha"]])
   test <- if (knha) "knha" else "z"
 
   if (method == "MH" && isTRUE(es$has_2x2)) {
@@ -275,7 +278,8 @@ meta_pool <- function(params) {
 # Per-study effects, CIs and weights ("%W") for the forest plot.
 .per_study <- function(fit, es) {
   k <- length(es$yi)
-  z <- stats::qnorm(1 - (1 - .safe(fit$level) / 100) / 2)
+  # fit$level is metafor's error rate (0.05 for 95%), not the percentage.
+  z <- stats::qnorm(1 - .safe(fit$level) / 2)
   w <- tryCatch(as.numeric(weights(fit)), error = function(e) rep(NA_real_, k))
   wpct <- if (all(is.na(w))) rep(NA_real_, k) else 100 * w / sum(w, na.rm = TRUE)
   list(
@@ -295,7 +299,7 @@ meta_pool <- function(params) {
 meta_heterogeneity <- function(params) {
   .need("metafor")
   es <- .resolve_effects(params)
-  method <- toupper(params$method %||% "REML")
+  method <- toupper(params[["method"]] %||% "REML")
   fit <- metafor::rma(yi = es$yi, vi = es$vi, method = method)
   out <- .pool_result(fit, es, "random", method)
   list(
@@ -310,10 +314,10 @@ meta_heterogeneity <- function(params) {
 meta_subgroup <- function(params) {
   .need("metafor")
   es <- .resolve_effects(params)
-  group <- .colvec(params$data, "group")
+  group <- .colvec(params[["data"]], "group")
   if (is.null(group)) stop("subgroup analysis requires a 'group' column")
-  method <- toupper(params$method %||% "REML")
-  level <- .num(params$level, 95)
+  method <- toupper(params[["method"]] %||% "REML")
+  level <- .num(params[["level"]], 95)
 
   fit <- metafor::rma(
     yi = es$yi, vi = es$vi,
@@ -352,13 +356,13 @@ meta_subgroup <- function(params) {
 meta_metareg <- function(params) {
   .need("metafor")
   es <- .resolve_effects(params)
-  mods <- params$mods
+  mods <- params[["mods"]]
   if (is.null(mods)) stop("meta-regression requires 'mods'")
   df <- as.data.frame(
     lapply(mods, function(x) unlist(x, use.names = FALSE)),
     stringsAsFactors = FALSE
   )
-  method <- toupper(params$method %||% "REML")
+  method <- toupper(params[["method"]] %||% "REML")
   # Build the design matrix explicitly: metafor does not expand `.` formulas.
   mm <- stats::model.matrix(~ ., data = df)
   fit <- metafor::rma(yi = es$yi, vi = es$vi, mods = mm, method = method)
@@ -394,7 +398,7 @@ meta_metareg <- function(params) {
 meta_bias <- function(params) {
   .need("metafor")
   es <- .resolve_effects(params)
-  method <- toupper(params$method %||% "REML")
+  method <- toupper(params[["method"]] %||% "REML")
   fit <- metafor::rma(yi = es$yi, vi = es$vi, method = method)
 
   egger <- tryCatch(metafor::regtest(fit, model = "lm"), error = function(e) NULL)
@@ -437,8 +441,8 @@ meta_bias <- function(params) {
 meta_sensitivity <- function(params) {
   .need("metafor")
   es <- .resolve_effects(params)
-  method <- toupper(params$method %||% "REML")
-  level <- .num(params$level, 95)
+  method <- toupper(params[["method"]] %||% "REML")
+  level <- .num(params[["level"]], 95)
   fit <- metafor::rma(yi = es$yi, vi = es$vi, method = method, level = level)
 
   loo <- metafor::leave1out(fit)
@@ -481,11 +485,11 @@ meta_sensitivity <- function(params) {
 meta_tsa <- function(params) {
   .need("metafor")
   es <- .resolve_effects(params)
-  method <- toupper(params$method %||% "REML")
-  alpha <- .num(params$alpha, 0.05)
-  power <- .num(params$power, 0.8)
-  effect <- .num(params$effect, NA_real_)
-  n <- .numvec(params$n)
+  method <- toupper(params[["method"]] %||% "REML")
+  alpha <- .num(params[["alpha"]], 0.05)
+  power <- .num(params[["power"]], 0.8)
+  effect <- .num(params[["effect"]], NA_real_)
+  n <- .numvec(params[["n"]])
   k <- length(es$yi)
   if (is.null(n)) n <- rep(1, k)
 
@@ -534,7 +538,7 @@ meta_tsa <- function(params) {
 meta_baujat <- function(params) {
   .need("metafor")
   es <- .resolve_effects(params)
-  method <- toupper(params$method %||% "REML")
+  method <- toupper(params[["method"]] %||% "REML")
   fit <- metafor::rma(yi = es$yi, vi = es$vi, method = method)
   b <- as.data.frame(metafor::baujat(fit))
   list(
@@ -556,13 +560,13 @@ meta_rve <- function(params) {
   .need("metafor")
   .need("clubSandwich")
   es <- .resolve_effects(params)
-  cluster <- .as_column(params$cluster)
-  if (is.null(cluster)) cluster <- .colvec(params$data, "cluster")
+  cluster <- .as_column(params[["cluster"]])
+  if (is.null(cluster)) cluster <- .colvec(params[["data"]], "cluster")
   if (is.null(cluster)) {
     cluster <- rep(1L, length(es$yi))
   }
   dat <- data.frame(yi = es$yi, vi = es$vi, cluster = factor(cluster))
-  method <- toupper(params$method %||% "REML")
+  method <- toupper(params[["method"]] %||% "REML")
   fit <- metafor::rma.mv(yi, vi, random = ~ 1 | cluster,
                          data = dat, method = method)
   ct <- clubSandwich::coef_test(fit, vcov = "CR2")
@@ -585,7 +589,7 @@ meta_rve <- function(params) {
 
 meta_nma <- function(params) {
   .need("netmeta")
-  d <- params$data
+  d <- params[["data"]]
   t1 <- as.character(.colvec(d, "treat1"))
   t2 <- as.character(.colvec(d, "treat2"))
   te <- .numvec(.colvec(d, "TE"))
@@ -594,8 +598,8 @@ meta_nma <- function(params) {
   if (is.null(t1) || is.null(t2)) stop("treat1 and treat2 are required")
   if (is.null(te) || is.null(sete)) stop("TE and seTE are required")
   if (is.null(lab)) lab <- sprintf("Study %d", seq_along(te))
-  sm <- toupper(params$measure %||% "OR")
-  small <- as.character(params$small_values %||% "bad")
+  sm <- toupper(params[["measure"]] %||% "OR")
+  small <- as.character(params[["small_values"]] %||% "bad")
 
   net <- netmeta::netmeta(TE = te, seTE = sete, treat1 = t1, treat2 = t2,
                           studlab = lab, sm = sm, common = FALSE, random = TRUE,
@@ -635,7 +639,7 @@ meta_nma <- function(params) {
 
 meta_dta <- function(params) {
   .need("mada")
-  d <- params$data
+  d <- params[["data"]]
   tp <- .numvec(.colvec(d, "tp"))
   fp <- .numvec(.colvec(d, "fp"))
   fn <- .numvec(.colvec(d, "fn"))
@@ -669,16 +673,16 @@ meta_dta <- function(params) {
 
 meta_dose_response <- function(params) {
   .need("metafor")
-  d <- params$data
+  d <- params[["data"]]
   dose <- .numvec(.colvec(d, "dose"))
   yi <- .numvec(.colvec(d, "yi"))
   se <- .numvec(.colvec(d, "se"))
   if (is.null(dose) || is.null(yi) || is.null(se)) {
     stop("dose, yi and se are required")
   }
-  method <- toupper(params$method %||% "REML")
+  method <- toupper(params[["method"]] %||% "REML")
   k <- length(dose)
-  df <- as.integer(.num(params$df, 3L))
+  df <- as.integer(.num(params[["df"]], 3L))
   df <- max(1L, min(df, length(unique(dose)) - 1L))
 
   basis <- splines::ns(dose, df = df)
@@ -699,8 +703,8 @@ meta_dose_response <- function(params) {
 meta_rob_plot <- function(params) {
   .need("robvis")
   .need("ggplot2")
-  d <- params$data
-  tool <- as.character(params$tool %||% "ROB2")
+  d <- params[["data"]]
+  tool <- as.character(params[["tool"]] %||% "ROB2")
   n_dom <- switch(tool, "ROB2" = 5L, "ROBINS-I" = 7L, "QUADAS-2" = 4L, 5L)
   studies <- as.character(.colvec(d, "label"))
   if (is.null(studies)) studies <- sprintf("Study %d", seq_along(.colvec(d, "d1")))

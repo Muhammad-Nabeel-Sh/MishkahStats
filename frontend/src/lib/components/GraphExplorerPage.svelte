@@ -160,6 +160,7 @@
   });
 </script>
 
+<div class="explorer-wrap">
 <div class="explorer">
   <div class="rail">
     <h3>Graph Explorer</h3>
@@ -266,8 +267,14 @@
     {/if}
   </div>
 </div>
+</div>
 
 <style>
+  .explorer-wrap {
+    container: explorer / inline-size;
+    height: 100%;
+  }
+
   .explorer {
     display: flex;
     gap: 18px;
@@ -276,14 +283,12 @@
   }
 
   .rail {
-    width: 300px;
+    width: clamp(220px, 26%, 300px);
     flex-shrink: 0;
     padding: 18px;
     border-radius: 14px;
     background: rgba(30, 32, 42, 0.4);
     border: 1px solid var(--border-soft);
-    -webkit-backdrop-filter: blur(18px) saturate(140%);
-    backdrop-filter: blur(18px) saturate(140%);
     display: flex;
     flex-direction: column;
     overflow: hidden;
@@ -352,6 +357,7 @@
   }
 
   .chart-area {
+    container: chartarea / inline-size;
     flex: 1;
     min-width: 0;
     display: flex;
@@ -359,10 +365,14 @@
     gap: 12px;
     overflow-y: auto;
   }
+  /* The area scrolls; its rows keep their natural height instead of being
+     squeezed into it (which made the guidance slide under the heading). */
+  .chart-area > * {
+    flex-shrink: 0;
+  }
   .chart-row {
     display: flex;
     gap: 18px;
-    min-height: 0;
   }
   .center {
     flex: 1;
@@ -414,7 +424,7 @@
   }
 
   .sidebar {
-    width: 18vw;
+    width: clamp(220px, 30%, 320px);
     flex-shrink: 0;
     display: flex;
     flex-direction: column;
@@ -424,8 +434,6 @@
     /* border-radius: 14px; */
     /* background: rgba(30, 32, 42, 0.4); */
     /* border: 1px solid var(--border-soft); */
-    /* -webkit-backdrop-filter: blur(18px) saturate(140%); */
-    /* backdrop-filter: blur(18px) saturate(140%); */
   }
 
   .canvas {
@@ -436,8 +444,6 @@
     border-radius: 14px;
     background: rgba(30, 32, 42, 0.25);
     border: 1px solid var(--border-soft);
-    -webkit-backdrop-filter: blur(18px);
-    backdrop-filter: blur(18px);
     overflow: auto;
     position: relative;
   }
@@ -464,6 +470,43 @@
   }
   .status.error {
     color: #ff6b6b;
+  }
+
+  /* Narrow chart area: controls go under the chart at full width. */
+  @container chartarea (max-width: 700px) {
+    .chart-row {
+      flex-direction: column;
+    }
+    .sidebar {
+      width: auto;
+      overflow: visible;
+    }
+  }
+
+  /* Narrow page: the graph list sits above the chart instead of beside it. */
+  @container explorer (max-width: 760px) {
+    .explorer {
+      flex-direction: column;
+      overflow-y: auto;
+    }
+    .rail {
+      width: auto;
+      height: 380px;
+    }
+    .cat-tabs {
+      flex-direction: row;
+      flex-wrap: wrap;
+      max-height: none;
+      overflow: visible;
+    }
+    .cat-tabs button {
+      border: 1px solid var(--border-soft);
+      border-radius: 999px;
+      padding: 3px 10px;
+    }
+    .chart-area {
+      overflow: visible;
+    }
   }
 
   .guidance {

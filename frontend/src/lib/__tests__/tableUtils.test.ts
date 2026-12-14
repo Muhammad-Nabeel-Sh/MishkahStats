@@ -7,10 +7,10 @@ import {
   formatP,
   tableText,
   tableToCsv,
-  tableToSection,
   tableToTsv,
   type NumberStyle,
 } from "../tableUtils";
+import { tableBlock } from "../report/store";
 
 describe("formatCell", () => {
   it("formats floats per column format", () => {
@@ -68,10 +68,11 @@ describe("table serialization", () => {
     expect(cellFormat(t, 1, 1)).toEqual({ type: "pvalue" });
     expect(tableText(t, "ama")).toEqual([["Metric", "Value"], ["n", "30"], ["p-value", ".01"]]);
   });
-  it("converts to a report section, keeping cell formats", () => {
-    const s = tableToSection({ ...table, cells: { "0,2": { type: "pvalue" } } }, "test:src", "note");
-    expect(s.title).toBe("T");
-    expect(s.source).toBe("test:src");
+  it("converts to a report table block, keeping cell formats", () => {
+    const src = { kind: "other" as const, label: "test:src" };
+    const s = tableBlock({ ...table, title: "Table 3. T", cells: { "0,2": { type: "pvalue" } } }, src, { note: "note" });
+    expect(s.caption).toBe("T"); // the number is derived in the report, never stored
+    expect(s.source).toEqual(src);
     expect(s.note).toBe("note");
     expect(s.rows.length).toBe(2);
     expect(s.columns[1].format).toBe(".2f");

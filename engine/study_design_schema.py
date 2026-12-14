@@ -1,7 +1,7 @@
 """Pydantic schema for the study-design content store.
 
 Single source of truth: ``engine/data/study_designs.json``.
-All 30 design records are validated against these models at load time so
+All design records are validated against these models at load time so
 content errors surface immediately instead of at render time.
 """
 
@@ -90,6 +90,18 @@ class SoftwareNotes(BaseModel):
     caveats: List[str] = Field(default_factory=list)
 
 
+class AppLink(BaseModel):
+    """A button on the design page that opens an analysis (``test_id``) or a
+    module page (``page``) in this app."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    label: str
+    test_id: str = ""
+    page: str = ""
+    note: str = ""
+
+
 class DesignSections(BaseModel):
     model_config = ConfigDict(extra="allow")
 
@@ -104,6 +116,7 @@ class DesignSections(BaseModel):
     further_reading: List[str] = Field(default_factory=list)
     reporting_guideline: Optional[ReportingGuideline] = None
     bias_profile: Dict[str, BiasEntry] = Field(default_factory=dict)
+    app_links: List[AppLink] = Field(default_factory=list)
 
     @field_validator("software_notes", mode="before")
     @classmethod
@@ -118,6 +131,32 @@ class DesignSections(BaseModel):
 # ---------------------------------------------------------------------------
 # Structured design attributes (drive the design wizard)
 # ---------------------------------------------------------------------------
+
+
+# Wizard vocabulary: key -> the option label the user sees.  Served to the
+# page through /api/study-designs/meta so there is one copy.
+WIZARD_GOALS: Dict[str, str] = {
+    "effect": "Estimate the effect of a treatment, exposure or risk factor",
+    "policy": "Evaluate a policy or programme that has already been introduced",
+    "diagnostic": "Evaluate a diagnostic or screening test",
+    "prediction": "Develop or validate a risk prediction model",
+    "descriptive": "Describe how common something is, or what cases look like",
+    "synthesis": "Combine or summarise studies that have already been done",
+    "qualitative": "Understand experiences or views, or reach expert consensus",
+    "modelling": "Model costs, long-term outcomes or how a method performs",
+    "feasibility": "Check whether a larger study is feasible (pilot)",
+    "lab": "Run a laboratory or animal experiment",
+}
+WIZARD_TRIAL_FEATURES: Dict[str, str] = {
+    "standard": "Nothing special: compare treatments in one trial",
+    "noninferiority": "Show a new treatment is not worse than the current one",
+    "several": "Test several treatments or combinations at once",
+    "adaptive": "Change the trial as data accrue (drop arms, shift allocation, move phase)",
+    "biomarker": "Target patients defined by a biomarker or subgroup",
+    "dose": "Find a safe dose",
+    "personalised": "Adapt treatment to each person over time",
+    "practice": "Test it in routine care, or test how to implement it",
+}
 
 
 class DesignAttributes(BaseModel):
@@ -136,6 +175,27 @@ class DesignAttributes(BaseModel):
     comparison: Optional[str] = None  # control_group | own_control | single_arm
     outcome_rare: Optional[bool] = None
     unit: Optional[str] = None  # individual | cluster
+    # What the study is for (any of WIZARD_GOALS) and, for trials, its
+    # special features (any of WIZARD_TRIAL_FEATURES).  A design matches
+    # the wizard answer when the answer is in its list.
+    goals: Optional[List[str]] = None
+    trial_features: Optional[List[str]] = None
+
+    @field_validator("goals")
+    @classmethod
+    def _known_goals(cls, v: Optional[List[str]]) -> Optional[List[str]]:
+        bad = [g for g in v or [] if g not in WIZARD_GOALS]
+        if bad:
+            raise ValueError(f"Unknown wizard goal(s): {bad}")
+        return v
+
+    @field_validator("trial_features")
+    @classmethod
+    def _known_features(cls, v: Optional[List[str]]) -> Optional[List[str]]:
+        bad = [f for f in v or [] if f not in WIZARD_TRIAL_FEATURES]
+        if bad:
+            raise ValueError(f"Unknown trial feature(s): {bad}")
+        return v
 
 
 # ---------------------------------------------------------------------------

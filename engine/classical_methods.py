@@ -916,7 +916,7 @@ def _assemble_wilcoxon_paired(r: dict[str, Any], params: dict[str, Any]) -> dict
         *_exact_note(r),
     ]
     p = r.get("p_value")
-    blocks.append(success(f"Medians differ significantly (p < {alpha}).")
+    blocks.append(success(f"The paired differences are not centred on zero (pseudo-median ≠ 0, p < {alpha}).")
                   if (p is not None and p < alpha)
                   else info(f"No significant difference between medians (α = {alpha})."))
     v1, v2 = list(r.get("values1") or []), list(r.get("values2") or [])
@@ -1025,7 +1025,7 @@ def _assemble_one_sample_wilcoxon(r: dict[str, Any], params: dict[str, Any]) -> 
         *_exact_note(r),
     ]
     p = r.get("p_value")
-    blocks.append(success(f"Median differs significantly from {mu:g} (p < {alpha}).")
+    blocks.append(success(f"The location (pseudo-median) differs significantly from {mu:g} (p < {alpha}); it is the median only if the distribution is symmetric.")
                   if (p is not None and p < alpha)
                   else info(f"No significant difference from {mu:g} (α = {alpha})."))
     vals = list(r.get("values") or [])
@@ -1823,6 +1823,14 @@ def _assemble_cochran_q(r: dict[str, Any], params: dict[str, Any]) -> dict:
     blocks.append(success(f"Proportions differ significantly across conditions (p < {alpha}).")
                   if (p is not None and p < alpha)
                   else info(f"No significant difference among conditions (α = {alpha})."))
+    pairs = r.get("pairs") or []
+    if isinstance(pairs, dict):  # a single pair arrives as an object
+        pairs = [pairs]
+    if len(vars_) >= 3 and pairs:
+        from tests.categorical import cochran_posthoc_block
+        blocks.append(cochran_posthoc_block(
+            vars_, [{"i": int(p["i"]), "j": int(p["j"]), "b": int(p["b"]), "c": int(p["c"])}
+                    for p in pairs], alpha))
     if vars_:
         fig = go.Figure(go.Bar(x=vars_, y=means, name="Proportion",
                                marker_color=group_colors(len(vars_))))

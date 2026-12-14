@@ -51,16 +51,16 @@ causal_ps_match <- function(params) {
   outcome <- .causal_outcome(params)
   covs <- .causal_covs(params)
   if (!length(covs)) stop("select at least one covariate")
-  method <- params$method %||% "nearest"
-  ratio <- as.integer(.num(params$ratio, 1))
-  estimand <- params$estimand %||% "ATT"
-  caliper <- params$caliper
+  method <- params[["method"]] %||% "nearest"
+  ratio <- as.integer(.num(params[["ratio"]], 1))
+  estimand <- params[["estimand"]] %||% "ATT"
+  caliper <- params[["caliper"]]
   df <- .frame_of(params, unique(c(treat, outcome, covs)))
   # MatchIt and cobalt read names back out of the formula unquoted, so they only see internal names.
   map <- .internal_names(names(df))
   names(df) <- map[names(df)]
   args <- list(formula = .mk_formula(map[[treat]], unname(map[covs])), data = df, method = method,
-               distance = params$distance %||% "glm", estimand = estimand)
+               distance = params[["distance"]] %||% "glm", estimand = estimand)
   if (identical(method, "nearest")) args$ratio <- ratio
   if (!is.null(caliper) && !identical(caliper, "") && !is.na(suppressWarnings(as.numeric(caliper)))) {
     args$caliper <- as.numeric(caliper)
@@ -89,9 +89,9 @@ causal_ps_weight <- function(params) {
   outcome <- .causal_outcome(params)
   covs <- .causal_covs(params)
   if (!length(covs)) stop("select at least one covariate")
-  estimand <- params$estimand %||% "ATE"
-  method <- params$method %||% "glm"
-  stabilize <- isTRUE(params$stabilize)
+  estimand <- params[["estimand"]] %||% "ATE"
+  method <- params[["method"]] %||% "glm"
+  stabilize <- isTRUE(params[["stabilize"]])
   df <- .frame_of(params, unique(c(treat, outcome, covs)))
   # WeightIt and cobalt read names back out of the formula unquoted, so they only see internal names.
   map <- .internal_names(names(df))
@@ -122,8 +122,8 @@ causal_aipw <- function(params) {
   outcome <- .causal_outcome(params)
   covs <- .causal_covs(params)
   if (!length(covs)) stop("select at least one covariate")
-  outcome_type <- params$outcome_type %||% "continuous"
-  trim <- .num(params$trim, 0.01)
+  outcome_type <- params[["outcome_type"]] %||% "continuous"
+  trim <- .num(params[["trim"]], 0.01)
   df <- .frame_of(params, unique(c(treat, outcome, covs)))
   t <- as.numeric(df[[treat]])
   y <- as.numeric(df[[outcome]])
@@ -162,7 +162,7 @@ causal_mediation <- function(params) {
   if (!length(mediator)) stop("a mediator variable is required")
   mediator <- mediator[[1]]
   covs <- .causal_covs(params)
-  boot <- as.integer(.num(params$boot, 500))
+  boot <- as.integer(.num(params[["boot"]], 500))
   df <- .frame_of(params, unique(c(treat, outcome, mediator, covs)))
   rhs_cov <- if (length(covs)) paste(" +", paste(.bq(covs), collapse = " + ")) else ""
   med_form <- stats::as.formula(sprintf("%s ~ %s%s", .bq(mediator), .bq(treat), rhs_cov))
@@ -212,13 +212,13 @@ causal_did <- function(params) {
 
 causal_dag <- function(params) {
   .need("dagitty")
-  dag <- params$dag
+  dag <- params[["dag"]]
   if (is.null(dag) || !nzchar(trimws(paste(unlist(dag), collapse = " ")))) {
     stop("provide a DAG in dagitty syntax, e.g. 'dag { X -> Y; Z -> X; Z -> Y }'")
   }
   dag <- paste(unlist(dag), collapse = "\n")
-  exposure <- params$exposure %||% "X"
-  outcome <- params$outcome %||% "Y"
+  exposure <- params[["exposure"]] %||% "X"
+  outcome <- params[["outcome"]] %||% "Y"
   g <- dagitty::dagitty(dag)
   sets <- dagitty::adjustmentSets(g, exposure = exposure, outcome = outcome)
   # unname(): a named list would arrive as an object keyed "1", "2", ...

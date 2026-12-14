@@ -675,6 +675,45 @@ def mcnemar_test(df, dataset_id, col1, col2, alpha: float = 0.05, correction: st
                   dataset_id=dataset_id, steps=steps)
 
 
+def cochran_pairs(data) -> list[dict]:
+    """Discordant counts for every pair of conditions (0/1 matrix, subjects × conditions)."""
+    k = data.shape[1]
+    return [{"i": i, "j": j, "b": int(np.sum((data[:, i] == 1) & (data[:, j] == 0))),
+             "c": int(np.sum((data[:, i] == 0) & (data[:, j] == 1)))}
+            for i in range(k) for j in range(i + 1, k)]
+
+
+def cochran_posthoc_block(names, pairs, alpha):
+    """Pairwise McNemar tests after Cochran's Q, with Holm and Bonferroni adjustment."""
+    from statsmodels.stats.multitest import multipletests
+
+    rows, exact = [], []
+    for pr in pairs:
+        b, c = int(pr["b"]), int(pr["c"])
+        nd = b + c
+        chi2 = (b - c) ** 2 / nd if nd else 0.0
+        p = float(sps.binomtest(b, nd, 0.5).pvalue) if nd else 1.0
+        exact.append(p)
+        rows.append([f"{names[pr['i']]} vs {names[pr['j']]}", b, c, chi2])
+    holm = multipletests(exact, method="holm")[1]
+    bonf = multipletests(exact, method="bonferroni")[1]
+    data = [[*r, format_p_value(p), format_p_value(h), format_p_value(bf),
+             "Yes" if h < alpha else "No"]
+            for r, p, h, bf in zip(rows, exact, holm, bonf)]
+    return table(
+        "Post-hoc: pairwise McNemar tests",
+        [{"name": "Pair (A vs B)", "type": "str"}, {"name": "A = 1, B = 0", "type": "int"},
+         {"name": "A = 0, B = 1", "type": "int"},
+         {"name": "McNemar χ²", "type": "float", "format": ".3f"},
+         {"name": "p (exact)", "type": "str"}, {"name": "p (Holm)", "type": "str"},
+         {"name": "p (Bonferroni)", "type": "str"}, {"name": f"Differs (Holm, α = {alpha})", "type": "str"}],
+        data,
+        footnote="Each pair is tested on its discordant subjects with the exact binomial McNemar test; "
+                 "χ² = (b − c)²/(b + c) is shown for reference. Holm's adjustment controls the "
+                 "family-wise error and is never less powerful than Bonferroni.",
+    )
+
+
 def cochrans_q(df, dataset_id, variables, alpha: float = 0.05, **_):
     from statsmodels.stats.contingency_tables import cochrans_q as sm_cochrans_q
 
@@ -718,6 +757,8 @@ def cochrans_q(df, dataset_id, variables, alpha: float = 0.05, **_):
         blocks.append(success_block(f"Proportions differ significantly across conditions (p < {alpha})."))
     else:
         blocks.append(info(f"No significant difference among conditions (α = {alpha})."))
+    if k >= 3:
+        blocks.append(cochran_posthoc_block(variables, cochran_pairs(data), alpha))
 
     fig = go.Figure()
     fig.add_trace(go.Bar(x=variables, y=means, name="Proportion",

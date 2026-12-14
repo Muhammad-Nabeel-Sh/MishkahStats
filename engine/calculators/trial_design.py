@@ -40,7 +40,7 @@ SPEC: dict[str, Any] = {
         "label": "Trial Design",
         "description": (
             "Group-sequential boundaries, prediction-model sample size, and "
-            "cluster-randomised power (R: gsDesign / pmsampsize / WebPower)."
+            "cluster-randomised power (R: gsDesign / pmsampsize / pmvalsampsize / WebPower)."
         ),
     },
     "methods": {
@@ -86,6 +86,32 @@ SPEC: dict[str, Any] = {
                    **{"when": {"type": "s"}}),
                 _p("meanfup", "Mean follow-up", **_num(12, 0.1, 1000, 1),
                    **{"when": {"type": "s"}}),
+            ],
+        },
+        "prediction_validation": {
+            "label": "Prediction-model external validation",
+            "description": ("Minimum sample size to validate an existing prediction model for a binary "
+                            "outcome in new data: precise O/E, calibration slope, C-statistic and "
+                            "(optionally) net benefit (pmvalsampsize; Riley et al. 2021)."),
+            "action": "pmvalsampsize",
+            "params": [
+                _p("prevalence", "Outcome prevalence in the validation population", **_num(0.1, 0.001, 0.9, 0.001)),
+                _p("cstatistic", "Anticipated C-statistic", **_num(0.75, 0.51, 0.99, 0.01)),
+                _p("lp", "Linear-predictor distribution", **_select("normal", [
+                    ("normal", "Normal (mean, SD)"), ("beta", "Beta (on the risk scale)")])),
+                _p("lp_mean", "LP mean (log-odds scale)", **_num(-2.0, -20, 20, 0.1), **{"when": {"lp": "normal"}}),
+                _p("lp_sd", "LP SD", **_num(1.5, 0.01, 20, 0.1), **{"when": {"lp": "normal"}}),
+                _p("lp_a", "Beta shape a", **_num(1.0, 0.01, 1000, 0.1), **{"when": {"lp": "beta"}}),
+                _p("lp_b", "Beta shape b", **_num(9.0, 0.01, 1000, 0.1), **{"when": {"lp": "beta"}}),
+                _p("oe", "Anticipated O/E", **_num(1.0, 0.1, 10, 0.01)),
+                _p("oeciwidth", "Target 95% CI width for O/E", **_num(0.2, 0.01, 5, 0.01)),
+                _p("cslope", "Anticipated calibration slope", **_num(1.0, 0.1, 5, 0.01)),
+                _p("csciwidth", "Target 95% CI width for the calibration slope", **_num(0.2, 0.01, 5, 0.01)),
+                _p("cstatciwidth", "Target 95% CI width for the C-statistic", **_num(0.1, 0.01, 1, 0.01)),
+                _p("threshold", "Risk threshold for net benefit (0 = skip)", **_num(0.0, 0.0, 0.99, 0.01)),
+                _p("sensitivity", "Anticipated sensitivity at the threshold", **_num(0.8, 0.01, 0.99, 0.01)),
+                _p("specificity", "Anticipated specificity at the threshold", **_num(0.6, 0.01, 0.99, 0.01)),
+                _p("nbciwidth", "Target 95% CI width for standardised net benefit", **_num(0.2, 0.01, 2, 0.01)),
             ],
         },
         "cluster_rct": {
@@ -244,6 +270,25 @@ def _result_blocks_pmsa(r: dict[str, Any]) -> list[dict]:
     ]
 
 
+def _result_blocks_pmval(r: dict[str, Any]) -> list[dict]:
+    crit = r.get("criteria") or []
+    if isinstance(crit, dict):
+        crit = [crit]
+    rows = [[c["criterion"].replace("Criteria", "Criterion"), f"{c['n']:.0f}", f"{c['perf']:.3g}",
+             f"{c['se']:.4f}", f"{c['width']:.3g}"] for c in crit]
+    return [
+        table("External-validation sample size (binary outcome)",
+              [{"name": "Criterion", "type": "str"}, {"name": "Sample size", "type": "str"},
+               {"name": "Anticipated value", "type": "str"}, {"name": "Target SE", "type": "str"},
+               {"name": "Target CI width", "type": "str"}], rows,
+              footnote=("pmvalsampsize (Riley et al., 2021): the final sample size is the largest of the "
+                        "criteria, so every performance measure is estimated precisely. Calibration-slope "
+                        "and net-benefit criteria use a simulated linear predictor (10⁶ draws, seed 123456).")),
+        success(f"Minimum validation sample size: {r['sample_size']:.0f} "
+                f"(about {r['events']:.0f} events at prevalence {r['prevalence']:g})."),
+    ]
+
+
 def _result_blocks_crt(r: dict[str, Any]) -> list[dict]:
     rows = [
         ["Clusters per arm", f"{r['n_clusters']:.0f}"],
@@ -359,6 +404,7 @@ def _result_blocks_mediation(r: dict[str, Any]) -> list[dict]:
 _BUILDERS = {
     "gs_design": _result_blocks_gs,
     "pmsampsize": _result_blocks_pmsa,
+    "pmvalsampsize": _result_blocks_pmval,
     "crt_power": _result_blocks_crt,
     "mixed_power": _result_blocks_mixed,
     "stepped_wedge": _result_blocks_swd,
@@ -368,6 +414,7 @@ _BUILDERS = {
 _TITLES = {
     "gs_design": "Group-sequential design",
     "pmsampsize": "Prediction-model sample size",
+    "pmvalsampsize": "Prediction-model external validation",
     "crt_power": "Cluster-randomised trial",
     "mixed_power": "Mixed-model simulation power",
     "stepped_wedge": "Stepped-wedge cluster design",
@@ -398,6 +445,16 @@ def trial_design_calculate(params: dict) -> dict:
         for key in ("csrsquared", "cstatistic", "prevalence", "rsquared",
                     "intercept", "sd", "rate", "timepoint", "meanfup"):
             if key not in keep:
+                payload.pop(key, None)
+
+    if action == "pmvalsampsize":
+        lp = str(payload.get("lp", "normal"))
+        keep_lp = {"normal": {"lp_mean", "lp_sd"}, "beta": {"lp_a", "lp_b"}}.get(lp, set())
+        for key in ("lp_mean", "lp_sd", "lp_a", "lp_b"):
+            if key not in keep_lp:
+                payload.pop(key, None)
+        if not float(payload.get("threshold") or 0) > 0:
+            for key in ("threshold", "sensitivity", "specificity", "nbciwidth"):
                 payload.pop(key, None)
 
     try:

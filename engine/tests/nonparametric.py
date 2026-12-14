@@ -250,7 +250,7 @@ def one_sample_wilcoxon(df, dataset_id, dv, mu: float = 0.0,
         ),
     ]
     if p < alpha:
-        blocks.append(success(f"Median differs significantly from {mu:g} (p < {alpha})."))
+        blocks.append(success(f"The location (pseudo-median) differs significantly from {mu:g} (p < {alpha}); it is the median only if the distribution is symmetric."))
     else:
         blocks.append(info(f"No significant difference from {mu:g} (α = {alpha})."))
 
@@ -399,7 +399,7 @@ def wilcoxon_paired(df, dataset_id, dv1, dv2, alpha: float = 0.05,
         ),
     ]
     if p < alpha:
-        blocks.append(success(f"Medians differ significantly (p < {alpha})."))
+        blocks.append(success(f"The paired differences are not centred on zero (pseudo-median ≠ 0, p < {alpha})."))
     else:
         blocks.append(info(f"No significant difference between medians (α = {alpha})."))
 
@@ -1306,9 +1306,11 @@ def permutation_test(df, dataset_id, dv, group, group1=None, group2=None,
         perm = rng.permutation(combined)
         perm_stats[i] = stat_fns[stat](perm[:n1], perm[n1:])
 
-    p_two = np.mean(np.abs(perm_stats) >= np.abs(obs_stat))
-    p_greater = np.mean(perm_stats >= obs_stat)
-    p_less = np.mean(perm_stats <= obs_stat)
+    # Add-one correction (Phipson & Smyth 2010): the observed labelling counts as
+    # one permutation, so p is never 0.
+    p_two = (np.sum(np.abs(perm_stats) >= np.abs(obs_stat)) + 1) / (n_perm + 1)
+    p_greater = (np.sum(perm_stats >= obs_stat) + 1) / (n_perm + 1)
+    p_less = (np.sum(perm_stats <= obs_stat) + 1) / (n_perm + 1)
 
     blocks = [
         table("Group Statistics",
@@ -1353,7 +1355,7 @@ def permutation_test(df, dataset_id, dv, group, group1=None, group2=None,
         step(3, "Shuffle labels and recompute the statistic",
              subresult=f"{n_perm} random permutations of the pooled sample"),
         step(4, "Find the two-sided permutation p-value",
-             rf"p = \frac{{\#\{{|T^{{(i)}}| \geq |T_{{obs}}|\}}}}{{n_{{perm}}}} = {p_two:.6f}"),
+             rf"p = \frac{{\#\{{|T^{{(i)}}| \geq |T_{{obs}}|\}} + 1}}{{n_{{perm}} + 1}} = {p_two:.6f}"),
     ]
     if p_two < alpha:
         steps.append(step(5, "Decision",

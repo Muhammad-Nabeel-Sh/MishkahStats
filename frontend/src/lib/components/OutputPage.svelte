@@ -1,13 +1,24 @@
 <script lang="ts">
+  import { saveBlob, saveText } from "../download";
   import ValidationBadge from "./ValidationBadge.svelte";
-  import { currentPage, runs, addReportSection, numberStyle, pendingParams, pendingTestId, activeDatasetId } from "../stores";
+  import { currentPage, runs, numberStyle, pendingParams, pendingTestId, activeDatasetId } from "../stores";
   import { analysisCode, analyze, exportProject, getAutosave, getProjectNotes, importProject, setAutosave,
     setProjectNotes, verifyProject, type VerifyReport } from "../api";
   import { onMount } from "svelte";
-  import { adoptOutput, outputSyncError } from "../outputSync";
+  import {
+    adoptOutput,
+    discardEarlierOutput,
+    earlierOutput,
+    outputSyncError,
+    restoreEarlierOutput,
+  } from "../outputSync";
+  import { adoptReports } from "../report/store";
   import { plotlyPngCache } from "../plotlyCache";
   import type { Block, RunEntry } from "../types";
-  import { tableText, tableToSection } from "../tableUtils";
+  import { tableText } from "../tableUtils";
+  import { tableBlock } from "../report/blocks";
+  import type { SourceRef } from "../report/model";
+  import AddToReportButton from "./AddToReportButton.svelte";
   import BlockRenderer from "./BlockRenderer.svelte";
   import InlineText from "./InlineText.svelte";
   import NumberStyleSelect from "./NumberStyleSelect.svelte";
@@ -58,6 +69,41 @@
     }, 800);
   }
 
+  // Results from earlier sessions, set aside at start-up.
+  let earlierBusy = $state(false);
+  let earlierConfirmDelete = $state(false);
+
+  async function importEarlier() {
+    earlierBusy = true;
+    try {
+      const n = await restoreEarlierOutput();
+      autosaveActive = await getAutosave();
+      autosavePath = autosaveActive ?? "";
+      projectMessage = { kind: "ok", text: `Imported ${n} earlier result${n === 1 ? "" : "s"}.` };
+    } catch (e) {
+      projectMessage = { kind: "error", text: e instanceof Error ? e.message : String(e) };
+    } finally {
+      earlierBusy = false;
+    }
+  }
+
+  async function deleteEarlier() {
+    if (!earlierConfirmDelete) {
+      earlierConfirmDelete = true;
+      return;
+    }
+    earlierBusy = true;
+    try {
+      await discardEarlierOutput();
+      projectMessage = { kind: "ok", text: "Earlier results deleted." };
+    } catch (e) {
+      projectMessage = { kind: "error", text: e instanceof Error ? e.message : String(e) };
+    } finally {
+      earlierBusy = false;
+      earlierConfirmDelete = false;
+    }
+  }
+
   async function applyAutosave(off = false) {
     try {
       autosaveActive = await setAutosave(off ? null : autosavePath.trim() || null);
@@ -84,12 +130,7 @@
     projectMessage = null;
     try {
       const { blob, filename } = await exportProject();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = filename;
-      a.click();
-      URL.revokeObjectURL(url);
+      if (!(await saveBlob(blob, filename))) return; // save dialog cancelled
       projectMessage = { kind: "ok", text: `Saved ${filename}.` };
     } catch (e) {
       projectMessage = { kind: "error", text: e instanceof Error ? e.message : String(e) };
@@ -121,6 +162,7 @@
       const res = await importProject(file);
       clearTableWorkspaceCache();
       adoptOutput(res.entries);
+      adoptReports(res.reports);
       notes = res.notes ?? "";
       const n = Object.keys(res.datasets).length;
       const missing = res.missing_builtin.length
@@ -206,20 +248,18 @@
     document.getElementById(`run-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
-  function addToReport(b: Extract<Block, { type: "table" }>, entry: RunEntry) {
-    addReportSection(tableToSection(b, `output:${entry.testId}`));
-    currentPage.set("reporting");
+  function outputSource(entry: RunEntry, blockIndex: number): SourceRef {
+    return {
+      kind: "output", label: entry.title, outputEntryId: entry.id, testId: entry.testId,
+      datasetId: entry.datasetId || null, params: entry.params, blockIndex,
+    };
   }
 
-  function addRunTablesToReport(entry: RunEntry) {
-    let n = 0;
-    for (const b of entry.result.blocks) {
-      if (isTable(b)) {
-        addReportSection(tableToSection(b, `output:${entry.testId}`));
-        n += 1;
-      }
-    }
-    if (n > 0) currentPage.set("reporting");
+  function runTableBlocks(entry: RunEntry) {
+    const tables = entry.result.blocks.filter(isTable);
+    return tables.map((b, i) =>
+      tableBlock(b, outputSource(entry, i), { citations: entry.result.citations }),
+    );
   }
 
   async function rerun(entry: RunEntry) {
@@ -283,7 +323,8 @@
       }
     }
     parts.push("</body></html>");
-    downloadBlob(parts.join(""), "statistics-output.html", "text/html");
+    saveText("statistics-output.html", parts.join(""), "text/html")
+      .catch((e) => console.error("HTML export failed", e));
   }
 
   function escapeHtml(s: string): string {
@@ -294,15 +335,6 @@
       .replace(/"/g, "&quot;");
   }
 
-  function downloadBlob(content: string, filename: string, type: string) {
-    const blob = new Blob([content], { type });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = filename;
-    a.click();
-    URL.revokeObjectURL(url);
-  }
 
   // The profiler refits the model, so it loads only when its panel is opened.
   let profilerOpen = $state<Record<string, boolean>>({});
@@ -316,7 +348,7 @@
         ? own.code
         : (await analysisCode({ test_id: entry.testId, dataset_id: entry.datasetId, params: entry.params })).code;
       await navigator.clipboard.writeText(code);
-      codeNote[entry.id] = own?.code || code.startsWith("# R") ? "R code copied" : "Python code copied";
+      codeNote[entry.id] = (own?.code ? own.language === "r" : code.startsWith("# R")) ? "R code copied" : "Python code copied";
     } catch (e) {
       codeNote[entry.id] = `Could not copy code: ${e}`;
     }
@@ -335,6 +367,27 @@
 </script>
 
 <h2>Output</h2>
+
+{#if $earlierOutput.count > 0}
+  <div class="earlier" role="status">
+    <span>
+      {$earlierOutput.count} result{$earlierOutput.count === 1 ? "" : "s"} from earlier sessions
+      {$earlierOutput.count === 1 ? "is" : "are"} saved.
+      {#if $earlierOutput.autosavePaused}
+        Autosave to {$earlierOutput.autosavePaused} is paused until you import them.
+      {/if}
+    </span>
+    <button class="secondary small" onclick={importEarlier} disabled={earlierBusy}>Import them</button>
+    <button
+      class="ghost small {earlierConfirmDelete ? 'danger' : ''}"
+      onclick={deleteEarlier}
+      onblur={() => (earlierConfirmDelete = false)}
+      disabled={earlierBusy}
+    >
+      {earlierConfirmDelete ? "Delete for good?" : "Delete them"}
+    </button>
+  </div>
+{/if}
 
 <details class="project-extras">
   <summary>Project notes, autosave and reproducibility</summary>
@@ -398,7 +451,7 @@
     {:else if projectMessage}
       <span class={projectMessage.kind === "error" ? "sync-error" : ""}>{projectMessage.text}</span>
     {:else}
-      Results are saved automatically and kept between sessions.
+      Results are saved automatically. Each launch starts with an empty page.
     {/if}
   </span>
   <span class="project-bar-end"><NumberStyleSelect /></span>
@@ -442,8 +495,12 @@
               {entry.datasetId} · {new Date(entry.ts).toLocaleString()}
             </span>
             <span class="spacer"></span>
-            <button class="ghost small" onclick={() => addRunTablesToReport(entry)}>Add to report</button>
-            <button class="ghost small" onclick={() => rerun(entry)}>Re-run</button>
+            {#if entry.testId !== "graph"}
+              <AddToReportButton build={() => runTableBlocks(entry)} />
+            {/if}
+            {#if entry.testId !== "graph"}
+              <button class="ghost small" onclick={() => rerun(entry)}>Re-run</button>
+            {/if}
             <button
               class="ghost small"
               onclick={() => (collapsed[entry.id] = !collapsed[entry.id])}
@@ -543,7 +600,7 @@
   }
 
   .tree {
-    width: 250px;
+    width: clamp(190px, 24%, 250px);
     flex-shrink: 0;
     display: flex;
     flex-direction: column;
@@ -571,8 +628,6 @@
 
   .tree-item {
     background: rgba(38, 39, 48, 0.5);
-    -webkit-backdrop-filter: blur(8px);
-    backdrop-filter: blur(8px);
     border: 1px solid rgba(255, 255, 255, 0.08);
     border-radius: var(--radius);
     padding: 8px 12px;
@@ -609,12 +664,19 @@
     margin-bottom: 26px;
   }
 
+  /* Title and meta first; the action buttons drop to their own line when the
+     results column is narrow instead of squashing into two-line buttons. */
   .result-head {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
-    gap: 10px;
+    gap: 6px 10px;
     margin: 6px 0 10px;
     font-size: 16px;
+  }
+
+  .result-head :global(button) {
+    white-space: nowrap;
   }
 
   .badge {
@@ -648,6 +710,21 @@
 
   .sync-error {
     color: var(--amber);
+  }
+
+  .earlier {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 12px;
+    padding: 10px 14px;
+    margin: 0 0 14px;
+    border: 1px solid var(--border-soft);
+    border-radius: 8px;
+  }
+
+  .earlier span {
+    flex: 1 1 260px;
   }
 
   .sr-only {

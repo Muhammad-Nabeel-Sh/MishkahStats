@@ -5,6 +5,7 @@
   import { engineStartError } from "./lib/api";
   import { engineOnline, probeEngine, startHealthPolling } from "./lib/health";
   import { startOutputSync } from "./lib/outputSync";
+  import { startReportSync } from "./lib/report/store";
   import SplashScreen from "./lib/components/SplashScreen.svelte";
   import UpdateNotice from "./lib/components/UpdateNotice.svelte";
   import { updatePending, startAutoCheck } from "./lib/updates";
@@ -82,7 +83,7 @@
       items: [
         { id: "graph_builder", label: "Graph Builder" },
         { id: "graph_explorer", label: "Graph Explorer" },
-        { id: "reporting", label: "Publication Tables" },
+        { id: "reporting", label: "Report" },
         { id: "tabulation", label: "Tabulation" },
       ],
     },
@@ -213,9 +214,12 @@
     if ($engineOnline === true) launchStage.set("prompt");
   });
 
-  // Load the saved Output log once the engine answers, then keep it saved.
+  // Load the saved Output log and report once the engine answers, then keep them saved.
   $effect(() => {
-    if ($engineOnline) startOutputSync();
+    if ($engineOnline) {
+      startOutputSync();
+      startReportSync();
+    }
   });
 
   onMount(() => {
@@ -490,11 +494,13 @@
     overflow: hidden;
   }
 
-  /* No rubber-band bounce when a scroll area reaches its end (WebView2 and
-     Chromium bounce on touchpads; the desktop app should feel native). */
+  /* No rubber-band bounce on the page itself (WebView2 and Chromium bounce on
+     touchpads; the desktop app should feel native). Only html and body: set on
+     every element, it also stopped the wheel at any box that clips its content
+     (overflow: hidden makes it a scroll container), so the page under it would
+     not scroll. */
   :global(html),
-  :global(body),
-  :global(*) {
+  :global(body) {
     overscroll-behavior: none;
   }
 
@@ -516,9 +522,8 @@
     z-index: 5;
   }
 
-  aside::-webkit-scrollbar {
-    width: 0;
-    height: 0;
+  aside {
+    scrollbar-width: none;
   }
 
   .brand {

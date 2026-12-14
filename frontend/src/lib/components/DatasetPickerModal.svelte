@@ -17,6 +17,11 @@
   let query = $state("");
   let domainFilter = $state("");
   let error = $state("");
+  // Bundled examples and the user's own data (imports, saved tables) are
+  // listed apart: the examples come with domains and the tests they suit.
+  let section = $state<"examples" | "yours">("examples");
+  const examples = $derived(datasets.filter((d) => d.source === "builtin"));
+  const yours = $derived(datasets.filter((d) => d.source !== "builtin"));
 
   const testName = $derived.by(() => {
     const m = new Map<string, string>();
@@ -25,13 +30,14 @@
   });
 
   const domains = $derived(
-    Array.from(new Set(datasets.map((d) => d.domain).filter(Boolean))).sort() as string[],
+    Array.from(new Set(examples.map((d) => d.domain).filter(Boolean))).sort() as string[],
   );
 
   const visible = $derived.by(() => {
     const q = query.trim().toLowerCase();
-    let list = datasets.filter((d) => {
-      if (domainFilter && d.domain !== domainFilter) return false;
+    const inSection = section === "examples" ? examples : yours;
+    let list = inSection.filter((d) => {
+      if (section === "examples" && domainFilter && d.domain !== domainFilter) return false;
       if (!q) return true;
       const hay = `${d.label} ${d.description ?? ""} ${d.domain ?? ""} ${(d.tags ?? []).join(" ")} ${(d.recommended_for ?? [])
         .map((id) => testName.get(id) ?? id)
@@ -58,6 +64,9 @@
       ]);
       datasets = ds;
       tests = ts;
+      // Open on the section that holds the dataset in use.
+      const active = ds.find((d) => d.id === $activeDatasetId);
+      section = active && active.source !== "builtin" && !$datasetPickerFocus ? "yours" : "examples";
     } catch (e) {
       error = String(e);
     }
@@ -113,8 +122,12 @@
         <div>
           <h3>Choose a dataset</h3>
           <p class="muted">
-            Every preset pairs a real example with the analyses it illustrates — click a test to
-            run it on that dataset.
+            {#if section === "examples"}
+              Every preset pairs a real example with the analyses it illustrates — click a test to
+              run it on that dataset.
+            {:else}
+              Files you imported and datasets you made or saved in the app.
+            {/if}
           </p>
         </div>
         <button class="ghost small" onclick={closeDatasetPicker}>Close</button>
@@ -123,18 +136,36 @@
       {#if error}<div class="banner err">{error}</div>{/if}
 
       <div class="toolbar">
+        <div class="section-tabs" role="tablist" aria-label="Dataset source">
+          <button
+            role="tab"
+            aria-selected={section === "examples"}
+            class:active={section === "examples"}
+            onclick={() => (section = "examples")}
+            >Example datasets <span class="n">{examples.length}</span></button
+          >
+          <button
+            role="tab"
+            aria-selected={section === "yours"}
+            class:active={section === "yours"}
+            onclick={() => (section = "yours")}
+            >Your data <span class="n">{yours.length}</span></button
+          >
+        </div>
         <input
           type="search"
           class="search"
-          placeholder="Search datasets, domains, or tests…"
+          placeholder={section === "examples" ? "Search datasets, domains, or tests…" : "Search your data…"}
           bind:value={query}
         />
+        {#if section === "examples"}
         <div class="domain-tabs">
           <button class:active={!domainFilter} onclick={() => (domainFilter = "")}>All</button>
           {#each domains as dom (dom)}
             <button class:active={domainFilter === dom} onclick={() => (domainFilter = dom)}>{dom}</button>
           {/each}
         </div>
+        {/if}
       </div>
 
       <div class="grid">
@@ -180,7 +211,13 @@
           </button>
         {/each}
         {#if !visible.length}
-          <p class="muted empty">No datasets match your search.</p>
+          <p class="muted empty">
+            {#if section === "yours" && !yours.length}
+              No data of your own yet. Import a file or create a dataset on the Data page.
+            {:else}
+              No datasets match your search.
+            {/if}
+          </p>
         {/if}
       </div>
     </div>
@@ -188,6 +225,36 @@
 {/if}
 
 <style>
+  .section-tabs {
+    flex: 1 0 100%;
+    display: flex;
+    gap: 4px;
+    border-bottom: 1px solid var(--border-soft);
+  }
+  .section-tabs button {
+    background: transparent;
+    border: none;
+    border-bottom: 2px solid transparent;
+    border-radius: 0;
+    padding: 6px 12px 8px;
+    color: var(--muted);
+    font-size: 14px;
+    box-shadow: none;
+    filter: none;
+  }
+  .section-tabs button:hover {
+    background: transparent;
+    color: var(--text);
+  }
+  .section-tabs button.active {
+    color: var(--text);
+    border-bottom-color: var(--accent);
+  }
+  .section-tabs .n {
+    font-size: 12px;
+    color: var(--muted);
+    margin-left: 4px;
+  }
   .overlay {
     position: fixed;
     inset: 0;

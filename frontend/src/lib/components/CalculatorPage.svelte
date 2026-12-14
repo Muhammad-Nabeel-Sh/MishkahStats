@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { saveBlob } from "../download";
   import { onDestroy, onMount } from "svelte";
   import {
     getCalculatorSpec,
@@ -9,11 +10,12 @@
   } from "../api";
   import type { Result, Block, RunEntry, VariableInfo } from "../types";
   import { activeDatasetId, currentPage, runs } from "../stores";
-  import { addResultTablesToReport } from "../tableUtils";
   import FigureBlock from "./FigureBlock.svelte";
   import StepByStepPanel from "./StepByStepPanel.svelte";
   import InlineText from "./InlineText.svelte";
   import RichText from "./RichText.svelte";
+  import AddToReportButton from "./AddToReportButton.svelte";
+  import { calculatorBlocks } from "../report/pageBlocks";
 
   let spec = $state<any>(null);
   let error = $state("");
@@ -604,12 +606,8 @@
     const blob = new Blob([lines.join("\r\n")], {
       type: "text/csv;charset=utf-8",
     });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `power-${selectedType}-${selectedMode.replaceAll(" ", "-")}.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
+    saveBlob(blob, `power-${selectedType}-${selectedMode.replaceAll(" ", "-")}.csv`)
+      .catch((e) => console.error("CSV export failed", e));
   }
 
   const resultSummary = $derived.by(() => {
@@ -639,7 +637,7 @@
       ts: Date.now(),
       type: selectedType,
       mode: selectedMode,
-      values: { ...values, type: selectedType, mode: selectedMode },
+      values: { ...$state.snapshot(values), type: selectedType, mode: selectedMode },
       summary: resultSummary,
     };
     scenarios = [scenario, ...scenarios].slice(0, 20);
@@ -681,16 +679,6 @@
     return rows.filter(([, left, right]) => left !== right);
   });
 
-  function sendToReporting() {
-    if (!result) return;
-    const n = addResultTablesToReport(
-      result,
-      `power:${selectedType}`,
-      `${typeDef?.label ?? selectedType} (${selectedMode})`,
-    );
-    if (n > 0) currentPage.set("reporting");
-  }
-
   function sendToOutput() {
     if (!result) return;
     const entry: RunEntry = {
@@ -699,8 +687,8 @@
       title: `${typeDef?.label ?? selectedType} — ${selectedMode}`,
       datasetId: $activeDatasetId ?? "",
       testId: `power:${selectedType}`,
-      params: { ...values, type: selectedType, mode: selectedMode },
-      result,
+      params: { ...$state.snapshot(values), type: selectedType, mode: selectedMode },
+      result: $state.snapshot(result) as typeof result,
     };
     runs.update((list) => [entry, ...list]);
     currentPage.set("output");
@@ -723,12 +711,8 @@
     const blob = new Blob([lines.join("\r\n")], {
       type: "text/csv;charset=utf-8",
     });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = `power-${selectedType}-${selectedMode.replaceAll(" ", "-")}-all.csv`;
-    link.click();
-    URL.revokeObjectURL(url);
+    saveBlob(blob, `power-${selectedType}-${selectedMode.replaceAll(" ", "-")}-all.csv`)
+      .catch((e) => console.error("CSV export failed", e));
   }
 
   function printResult() {
@@ -875,7 +859,7 @@
     } else if (selectedType === "logistic" && scale === "OR" && v > 0) {
       set("or", v);
       applied = true;
-    } else if (["logrank", "cox"].includes(selectedType) && scale === "HR" && v > 0) {
+    } else if (["logrank", "cox", "rmst"].includes(selectedType) && scale === "HR" && v > 0) {
       set("hr", v);
       applied = true;
     } else if (selectedType === "parametric_survival" && scale === "HR" && v > 0) {
@@ -969,7 +953,7 @@
 <h2>Power & Sample Size Calculator</h2>
 <p class="hint">
   Compute a priori, post-hoc, sensitivity, criterion, and compromise power
-  analyses for 34 statistical tests. Includes power curves, distribution
+  analyses for 43 statistical tests. Includes power curves, distribution
   plots, exact options, and sensitivity tables.
 </p>
 
@@ -1280,9 +1264,10 @@
             <button class="ghost-btn" onclick={printResult}>
               Print / PDF
             </button>
-            <button class="ghost-btn" onclick={sendToReporting}>
-              Send to Reporting
-            </button>
+            <AddToReportButton
+              disabled={!result}
+              build={() => (result ? calculatorBlocks(result, typeDef?.label ?? selectedType, $state.snapshot(values), `power:${selectedType}`) : [])}
+            />
             <button class="ghost-btn" onclick={sendToOutput}>
               Send to Output
             </button>
@@ -1393,7 +1378,7 @@
         </div>
         <div class="result-col">
           {#each resultRight as block (block)}
-            <FigureBlock {block} bare />
+            <FigureBlock {block} bare reportSource={{ kind: "calculator", label: "Power curve" }} />
           {/each}
         </div>
       </div>

@@ -112,19 +112,19 @@ suppressWarnings(suppressMessages({
 
 # Role → selected column name(s) for R-backed tests registered via r_runner.
 .role_names <- function(params, role) {
-  r <- params$roles[[role]]
+  r <- params[["roles"]][[role]]
   if (is.null(r)) return(character(0))
   unlist(r, use.names = FALSE)
 }
 
 # A dataset column keyed by role (single-role inputs).
 .vec <- function(params, role) {
-  .as_column(params$data[[role]])
+  .as_column(params[["data"]][[role]])
 }
 
-# A data.frame of the named columns present in params$data.
+# A data.frame of the named columns present in params[["data."]]
 .frame_of <- function(params, names) {
-  data <- params$data
+  data <- params[["data"]]
   cols <- list()
   for (n in names) {
     v <- .as_column(data[[n]])
@@ -266,7 +266,7 @@ for (.domain_file in .domain_files()) {
     "psych", "lavaan", "semTools", "mirt", "ltm", "eRm", "difR", "lordif",
     "MatchIt", "WeightIt", "cobalt", "survey", "sandwich", "lmtest",
     "mediation", "CMAverse", "dagitty", "ggdag", "estimatr",
-    "rpact", "gsDesign", "Superpower", "simr", "pmsampsize",
+    "rpact", "gsDesign", "Superpower", "simr", "pmsampsize", "pmvalsampsize",
     "clusterPower", "WebPower", "powerSurvEpi", "samplesizeCMH", "swdpwr",
     "BayesFactor", "hypergeo", "elliptic", "contfrac", "deSolve",
     # Extended nonparametrics / association / agreement / equivalence / trend.
@@ -307,7 +307,7 @@ for (.domain_file in .domain_files()) {
     # Diagnostics: a computation of known length (capped at 60 s), used by the
     # tests that cancel a running job.
     sleep = {
-      Sys.sleep(min(max(.num(params$seconds, 1), 0), 60))
+      Sys.sleep(min(max(.num(params[["seconds"]], 1), 0), 60))
       list(slept = TRUE)
     },
     version = list(version = as.character(getRversion())),
@@ -338,10 +338,10 @@ for (.domain_file in .domain_files()) {
 # Large dataset columns arrive as binary blocks in a temporary file written by
 # r_bridge._pack_columns: 8-byte little-endian doubles ("f64") or 4-byte level
 # codes plus the level list ("codes", -1 = missing). Rebuild them as ordinary
-# vectors in params$data, in the original column order, so handlers see the
+# vectors in params[["data"]], in the original column order, so handlers see the
 # same values the JSON path would give them.
 .decode_binary_columns <- function(params) {
-  spec <- params$data_binary
+  spec <- params[["data_binary"]]
   if (is.null(spec)) return(params)
   con <- file(spec$path, open = "rb")
   on.exit(close(con), add = TRUE)
@@ -368,13 +368,13 @@ for (.domain_file in .domain_files()) {
     assign(key, v, envir = cache)
     v
   }
-  data <- if (is.null(params$data)) list() else params$data
+  data <- if (is.null(params[["data"]])) list() else params[["data"]]
   for (col in spec$columns) {
     data[[col$key]] <- read_block(as.integer(col$block) + 1L)  # 0-based in Python
   }
   order <- vapply(spec$order, as.character, character(1))
-  params$data <- data[order[order %in% names(data)]]
-  params$data_binary <- NULL
+  params[["data"]] <- data[order[order %in% names(data)]]
+  params[["data_binary"]] <- NULL
   params
 }
 

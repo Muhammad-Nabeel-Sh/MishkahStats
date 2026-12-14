@@ -72,6 +72,31 @@ _MEASURE_BY_TYPE = {
     "DECIMAL": "scale", "DATE": "ordinal", "TIMESTAMP": "ordinal", "TIME": "ordinal",
 }
 
+# The variable types used across the app (Define variables, Variable View,
+# Test finder). Each sets the 3-level measure the analyses read; None keeps
+# the measure as it is (a date keeps its column's default).
+VAR_KINDS = ("nominal", "ordinal", "binary", "discrete", "continuous", "date", "text", "id")
+MEASURE_FOR_KIND = {
+    "nominal": "nominal", "ordinal": "ordinal", "binary": "nominal",
+    "discrete": "scale", "continuous": "scale", "date": None,
+    "text": "nominal", "id": "nominal",
+}
+_DATE_DUCK_PREFIXES = ("DATE", "TIMESTAMP", "TIME")
+
+
+def infer_kind(duck_type: str, measure: str | None) -> str:
+    """The type of a variable with no stored type (imported, or set before
+    types were stored): dates by storage type, otherwise from the measure."""
+    t = (duck_type or "").upper()
+    if t.startswith(_DATE_DUCK_PREFIXES):
+        return "date"
+    if measure == "ordinal":
+        return "ordinal"
+    if measure == "scale":
+        return "continuous"
+    return "nominal"
+
+
 _NUMERIC_DUCK_TYPES = {
     "BIGINT", "HUGEINT", "INTEGER", "SMALLINT", "TINYINT", "UTINYINT", "UINTEGER",
     "UBIGINT", "USMALLINT", "DOUBLE", "FLOAT", "REAL", "DECIMAL",
@@ -80,7 +105,7 @@ _NUMERIC_DUCK_TYPES = {
 # Internal bookkeeping tables that must never appear as user datasets.
 _META_TABLES = {
     "dataset_vars", "dataset_ops", "dataset_versions", "dataset_state", "run_history",
-    "pipelines", "schedules", "output_log", "project_meta", "audit_log", "typed_tables",
+    "pipelines", "schedules", "output_log", "output_archive", "project_meta", "audit_log", "typed_tables", "reports",
 }
 
 # Functions DuckDB catalogs as 'aggregate' but that only make sense over a
@@ -263,6 +288,8 @@ class DatasetManager:
             )
             """
         )
+        # The 8-type variable kind (VAR_KINDS); NULL = inferred on read.
+        self.conn.execute("ALTER TABLE dataset_vars ADD COLUMN IF NOT EXISTS kind VARCHAR")
         self.conn.execute(
             """
             CREATE TABLE IF NOT EXISTS dataset_ops (
@@ -376,6 +403,23 @@ class DatasetManager:
             )
             """
         )
+        # Output from earlier sessions. Each launch starts with an empty Output
+        # page: the previous log moves here, and the user can bring it back.
+        self.conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS output_archive (
+                id VARCHAR PRIMARY KEY,
+                position BIGINT,
+                ts BIGINT,
+                title VARCHAR,
+                dataset_id VARCHAR,
+                test_id VARCHAR,
+                params_json VARCHAR,
+                result_json VARCHAR,
+                archived_ts BIGINT
+            )
+            """
+        )
         # Prism-style typed data tables: the complete editable table definition
         # (layout, cells, replicate settings, chosen analyses, view options) is
         # kept as JSON so the workspace survives restarts and travels in
@@ -387,6 +431,19 @@ class DatasetManager:
                 name VARCHAR,
                 table_json VARCHAR,
                 dataset_id VARCHAR,
+                position BIGINT,
+                updated_ts TIMESTAMP DEFAULT current_timestamp
+            )
+            """
+        )
+        # Report builder documents (frontend/src/lib/report): the whole block
+        # list as JSON, figures inline as base64 PNG. Saved in .mishkah too.
+        self.conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS reports (
+                id VARCHAR PRIMARY KEY,
+                title VARCHAR,
+                doc_json VARCHAR,
                 position BIGINT,
                 updated_ts TIMESTAMP DEFAULT current_timestamp
             )
@@ -756,14 +813,14 @@ class DatasetManager:
                     value_labels[str(code)] = label
                 if vtype == "ordinal" and any(b <= a for a, b in zip(codes, codes[1:])):
                     raise ValueError(f"{col}: ordinal codes must increase in the order listed.")
-            specs.append((col, str(var.get("label") or "").strip(), duck, measure, value_labels))
+            specs.append((col, str(var.get("label") or "").strip(), duck, measure, value_labels, vtype))
 
         ds = self._next_free_name(sanitize_table_name(name))
-        cols_sql = ", ".join(f'"{col}" {duck}' for col, _l, duck, _m, _v in specs)
+        cols_sql = ", ".join(f'"{col}" {duck}' for col, _l, duck, _m, _v, _k in specs)
         self.conn.execute(f'CREATE TABLE "{ds}" ({cols_sql})')
         extra: dict[str, dict] = {}
-        for col, label, _duck, measure, value_labels in specs:
-            info: dict = {"label": label or col, "value_labels": value_labels}
+        for col, label, _duck, measure, value_labels, kind in specs:
+            info: dict = {"label": label or col, "value_labels": value_labels, "kind": kind}
             if measure:
                 info["measure"] = measure
             extra[col] = info
@@ -832,14 +889,14 @@ class DatasetManager:
         name = self._next_free_name(sanitize_table_name(str(base)) or f"{dataset_id}_copy")
         self.conn.execute(f'CREATE TABLE "{name}" AS SELECT * FROM "{dataset_id}"')
         rows = self.conn.execute(
-            "SELECT name, label, measure, value_labels FROM dataset_vars WHERE dataset_id = ?",
+            "SELECT name, label, measure, value_labels, kind FROM dataset_vars WHERE dataset_id = ?",
             [dataset_id],
         ).fetchall()
-        for col, label, measure, value_labels in rows:
+        for col, label, measure, value_labels, kind in rows:
             self.conn.execute(
-                "INSERT INTO dataset_vars (dataset_id, name, label, measure, value_labels) "
-                "VALUES (?, ?, ?, ?, ?) ON CONFLICT (dataset_id, name) DO NOTHING",
-                [name, col, label, measure, value_labels],
+                "INSERT INTO dataset_vars (dataset_id, name, label, measure, value_labels, kind) "
+                "VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (dataset_id, name) DO NOTHING",
+                [name, col, label, measure, value_labels, kind],
             )
         self._bump_version(name)
         self._log_op(name, "clone", f"* Clone of {dataset_id}")
@@ -856,22 +913,24 @@ class DatasetManager:
             info = (extra or {}).get(col_name) or {}
             label = info.get("label")
             measure = info.get("measure")
+            kind = info.get("kind")
             value_labels = info.get("value_labels")
             vl_json = json.dumps(value_labels) if value_labels else None
             self.conn.execute(
                 """
-                INSERT INTO dataset_vars (dataset_id, name, label, measure, value_labels)
-                VALUES (?, ?, ?, ?, ?)
+                INSERT INTO dataset_vars (dataset_id, name, label, measure, value_labels, kind)
+                VALUES (?, ?, ?, ?, ?, ?)
                 ON CONFLICT (dataset_id, name) DO UPDATE SET
                     label = COALESCE(?, dataset_vars.label),
                     measure = COALESCE(?, dataset_vars.measure),
-                    value_labels = COALESCE(?, dataset_vars.value_labels)
+                    value_labels = COALESCE(?, dataset_vars.value_labels),
+                    kind = COALESCE(?, dataset_vars.kind)
                 """,
                 [dataset_id, col_name,
                  label or col_name,
                  measure or _MEASURE_BY_TYPE.get(col_type.upper(), "nominal"),
-                 vl_json,
-                 label, measure, vl_json],
+                 vl_json, kind,
+                 label, measure, vl_json, kind],
             )
 
     def _prune_stale_vars(self, dataset_id: str):
@@ -954,14 +1013,14 @@ class DatasetManager:
         user_missing = self.user_missing(dataset_id)
         variables = []
         for name, dtype, *_ in rows:
-            label, measure, value_labels = name, "nominal", None
+            label, measure, value_labels, kind = name, "nominal", None, None
             meta_row = self.conn.execute(
-                "SELECT label, measure, value_labels FROM dataset_vars "
+                "SELECT label, measure, value_labels, kind FROM dataset_vars "
                 "WHERE dataset_id = ? AND name = ?",
                 [dataset_id, name],
             ).fetchone()
             if meta_row:
-                label, measure, value_labels = meta_row
+                label, measure, value_labels, kind = meta_row
                 if value_labels:
                     value_labels = json.loads(value_labels)
             missing = None
@@ -975,6 +1034,7 @@ class DatasetManager:
                     "type": dtype,
                     "label": label,
                     "measure": measure,
+                    "kind": kind or infer_kind(dtype, measure),
                     "value_labels": value_labels,
                     "missing": missing,
                     "user_missing": user_missing.get(name),
@@ -1144,8 +1204,20 @@ class DatasetManager:
             measure = var.get("measure")
             if measure is not None and measure not in ("nominal", "ordinal", "scale"):
                 raise ValueError(f"Bad measure level: {measure}")
+            kind = var.get("kind")
+            if kind is not None and kind not in VAR_KINDS:
+                raise ValueError(f"Bad variable type: {kind}")
+            if kind is not None:
+                # The type sets the measure the analyses read.
+                measure = MEASURE_FOR_KIND[kind] or measure
             assignments = ["label = COALESCE(?, label)", "measure = COALESCE(?, measure)"]
             params: list = [label, measure]
+            if kind is not None:
+                assignments.append("kind = ?")
+                params.append(kind)
+            elif measure is not None:
+                # A measure set on its own: the type is inferred from it again.
+                assignments.append("kind = NULL")
             value_labels = var.get("value_labels", None)
             if "value_labels" in var:
                 if value_labels is not None and not isinstance(value_labels, dict):
@@ -2044,8 +2116,8 @@ class DatasetManager:
         self.conn.execute(f'DROP TABLE IF EXISTS "{tmp}"')
         self.conn.execute("DELETE FROM dataset_vars WHERE dataset_id = ?", [tmp])
         self.conn.execute(
-            "INSERT INTO dataset_vars (dataset_id, name, label, measure, value_labels) "
-            "SELECT ?, name, label, measure, value_labels FROM dataset_vars "
+            "INSERT INTO dataset_vars (dataset_id, name, label, measure, value_labels, kind) "
+            "SELECT ?, name, label, measure, value_labels, kind FROM dataset_vars "
             "WHERE dataset_id = ?",
             [tmp, dataset_id],
         )
@@ -2496,6 +2568,58 @@ class DatasetManager:
         self.conn.execute("DELETE FROM output_log")
         return int(n)
 
+    _OUTPUT_COLS = "id, position, ts, title, dataset_id, test_id, params_json, result_json"
+
+    def archive_output(self) -> dict:
+        """Start a fresh Output log: move the current one to the archive.
+
+        A project autosave path is switched off too, so the first new result
+        cannot overwrite the autosaved project with a near-empty log; it comes
+        back when the earlier output is restored.
+        """
+        with self._conn_lock:
+            n = int(self.conn.execute("SELECT COUNT(*) FROM output_log").fetchone()[0])
+            if n:
+                stamp = int(time.time() * 1000)
+                self.conn.execute(
+                    f"INSERT OR REPLACE INTO output_archive ({self._OUTPUT_COLS}, archived_ts) "
+                    f"SELECT {self._OUTPUT_COLS}, ? FROM output_log", [stamp])
+                self.conn.execute("DELETE FROM output_log")
+            path = self.get_project_meta("autosave_path")
+            if path:
+                self.set_project_meta("archived_autosave_path", path)
+                self.set_project_meta("autosave_path", "")
+        return {"archived": n, "autosavePaused": path or None}
+
+    def output_archive_count(self) -> int:
+        return int(self.conn.execute("SELECT COUNT(*) FROM output_archive").fetchone()[0])
+
+    def restore_output_archive(self) -> list[dict]:
+        """Put the archived output back, before this session's results; returns the log."""
+        with self._conn_lock:
+            rows = self.conn.execute(
+                f"SELECT {self._OUTPUT_COLS} FROM output_archive "
+                "WHERE id NOT IN (SELECT id FROM output_log) "
+                "ORDER BY archived_ts, position, ts").fetchall()
+            self.conn.execute("UPDATE output_log SET position = position + ?", [len(rows)])
+            for i, row in enumerate(rows):
+                self.conn.execute(
+                    f"INSERT INTO output_log ({self._OUTPUT_COLS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                    [row[0], i, *row[2:]])
+            self.conn.execute("DELETE FROM output_archive")
+            paused = self.get_project_meta("archived_autosave_path")
+            if paused and not self.get_project_meta("autosave_path"):
+                self.set_project_meta("autosave_path", paused)
+            self.set_project_meta("archived_autosave_path", "")
+        return self.list_output()
+
+    def clear_output_archive(self) -> int:
+        with self._conn_lock:
+            n = self.output_archive_count()
+            self.conn.execute("DELETE FROM output_archive")
+            self.set_project_meta("archived_autosave_path", "")
+        return n
+
     def delete_pipeline(self, pipeline_id: str) -> bool:
         self.conn.execute("DELETE FROM pipelines WHERE id = ?", [pipeline_id])
         self.conn.execute("DELETE FROM schedules WHERE kind = 'pipeline' AND ref_id = ?",
@@ -2685,6 +2809,60 @@ class DatasetManager:
     def clear_typed_tables(self) -> None:
         with self._conn_lock:
             self.conn.execute("DELETE FROM typed_tables")
+
+    # ------------------------------------------------------------------
+    # report builder documents (part of the project file)
+    # ------------------------------------------------------------------
+
+    def list_reports(self) -> list[dict]:
+        with self._conn_lock:
+            rows = self.conn.execute(
+                "SELECT id, doc_json FROM reports ORDER BY position NULLS LAST, updated_ts"
+            ).fetchall()
+        out = []
+        for _id, doc_json in rows:
+            try:
+                doc = json.loads(doc_json) if doc_json else {}
+            except json.JSONDecodeError:
+                continue
+            if isinstance(doc, dict):
+                doc["id"] = _id
+                out.append(doc)
+        return out
+
+    def upsert_report(self, doc: dict) -> dict:
+        """Create or replace a report document (validated only for shape)."""
+        if not isinstance(doc, dict):
+            raise ValueError("report must be a JSON object")
+        report_id = str(doc.get("id") or "").strip()
+        if not re.fullmatch(r"[A-Za-z0-9_-]{1,64}", report_id):
+            raise ValueError("report id may contain letters, digits, _ and - only")
+        if not isinstance(doc.get("blocks", []), list):
+            raise ValueError("report blocks must be a list")
+        title = str(doc.get("title") or "Report")[:300]
+        doc_json = json.dumps(doc, default=str)
+        with self._conn_lock:
+            exists = self.conn.execute("SELECT 1 FROM reports WHERE id = ?", [report_id]).fetchone()
+            if exists:
+                self.conn.execute(
+                    "UPDATE reports SET title = ?, doc_json = ?, updated_ts = current_timestamp WHERE id = ?",
+                    [title, doc_json, report_id],
+                )
+            else:
+                pos = self.conn.execute("SELECT COALESCE(MAX(position), 0) + 1 FROM reports").fetchone()[0]
+                self.conn.execute(
+                    "INSERT INTO reports (id, title, doc_json, position) VALUES (?, ?, ?, ?)",
+                    [report_id, title, doc_json, pos],
+                )
+        return doc
+
+    def delete_report(self, report_id: str) -> None:
+        with self._conn_lock:
+            self.conn.execute("DELETE FROM reports WHERE id = ?", [report_id])
+
+    def clear_reports(self) -> None:
+        with self._conn_lock:
+            self.conn.execute("DELETE FROM reports")
 
     def set_state(self, dataset_id: str, key: str, value: str) -> dict:
         self._validate_id(dataset_id)

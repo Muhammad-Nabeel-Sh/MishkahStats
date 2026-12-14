@@ -318,7 +318,9 @@ def explore_odds_risk(p: dict) -> dict:
     rr_val = risk_exp / risk_unexp if risk_unexp > 0 else float("inf")
     arr_val = risk_unexp - risk_exp
     rrr_val = arr_val / risk_unexp if risk_unexp > 0 else float("inf")
-    nnt_val = 1 / abs(arr_val) if abs(arr_val) > 0 else float("inf")
+    from number_needed import number_needed
+    nn = number_needed(risk_exp - risk_unexp)
+    nnt_val = nn["value"]
     odds_exp = a / b if b > 0 else float("inf")
     odds_unexp = c / d if d > 0 else float("inf")
     _, p_fisher = fisher_exact(np.array([[a, b], [c, d]]))
@@ -355,27 +357,26 @@ def explore_odds_risk(p: dict) -> dict:
         ["Relative Risk (RR)", _fmt_inf(rr_val), "risk(exposed) ÷ risk(unexposed)"],
         ["Absolute Risk Reduction (ARR)", num(arr_val, ".4f"), "risk(unexp) − risk(exp)"],
         [rrr_label, _fmt_inf(rri_val if rrr_val < 0 else rrr_val), "ARR ÷ risk(unexp)"],
-        ["Number Needed to Treat (NNT)", _fmt_inf(nnt_val, 1), "1 ÷ |ARR|"],
+        [f"{nn['name']} ({nn['label']})", _fmt_inf(nnt_val, 1), "1 ÷ |ARR|"],
         ["Odds in exposed", _fmt_inf(odds_exp), "a ÷ b"],
         ["Odds in unexposed", _fmt_inf(odds_unexp), "c ÷ d"],
         ["Fisher's exact p", num(p_fisher, ".4f"), "2×2 exact test"],
     ]
-    rrr_sentence = ("**RRR = {0}** — proportion of risk reduced by exposure/treatment"
+    rr_or_ri = _fmt_inf(rri_val if rrr_val < 0 else rrr_val)
+    rrr_sentence = (f"**RRR = {rr_or_ri}** — proportion of risk reduced by exposure/treatment"
                     if rrr_val >= 0 else
-                    "**RRI = {0}** — proportion by which exposure/treatment *increased* the risk")
+                    f"**RRI = {rr_or_ri}** — proportion by which exposure/treatment *increased* the risk")
     blocks = [
-        info("**OR = {0}** — odds of outcome in exposed ÷ odds in unexposed\n\n"
-             "**RR = {1}** — risk in exposed ÷ risk in unexposed\n\n"
-             "**ARR = {2:.3f}** — absolute difference in risk (unexposed − exposed)\n\n"
+        info(f"**OR = {_fmt_inf(or_val)}** — odds of outcome in exposed ÷ odds in unexposed\n\n"
+             f"**RR = {_fmt_inf(rr_val)}** — risk in exposed ÷ risk in unexposed\n\n"
+             f"**ARR = {arr_val:.3f}** — absolute difference in risk (unexposed − exposed)\n\n"
              + rrr_sentence + "\n\n"
-             "**NNT = {4}** — number of patients one needs to treat for one to benefit\n\n"
+             f"**{nn['label']} = {_fmt_inf(nnt_val, 1)}** — {nn['sentence']}\n\n"
              "**When to use OR vs RR:**\n"
              "- OR is used in case-control studies and logistic regression\n"
              "- RR is preferred in cohort studies and RCTs\n"
              "- OR ≈ RR when the outcome is rare (<10%)\n"
-             "- OR exaggerates the effect when the outcome is common"
-             .format(_fmt_inf(or_val), _fmt_inf(rr_val), arr_val,
-                     _fmt_inf(rri_val if rrr_val < 0 else rrr_val), _fmt_inf(nnt_val, 1))),
+             "- OR exaggerates the effect when the outcome is common"),
         _df_to_table("2×2 Contingency Table", table_df),
         figure("Risk Comparison", fig),
         table("Effect Measures", cols, rows),

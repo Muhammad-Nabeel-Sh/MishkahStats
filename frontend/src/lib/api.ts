@@ -13,6 +13,7 @@ import type {
 } from "./types";
 import type { CreateDatasetBody } from "./defineVariables";
 import type { AnalysisResult } from "./result-contract";
+import { saveBlob } from "./download";
 
 export type { SyntaxEntry } from "./types";
 
@@ -297,27 +298,25 @@ export const EXPORT_FORMATS = [
   { value: "xpt", label: "SAS transport (.xpt)", ext: "xpt" },
 ] as const;
 
-/** Download the dataset in another program's format; returns notes (renamed variables). */
-export async function downloadDataset(datasetId: string, format: string): Promise<string> {
+/** Save the dataset in another program's format, asking where. Returns the
+ * export notes (renamed variables), or null if the user cancelled. */
+export async function downloadDataset(datasetId: string, format: string): Promise<string | null> {
   const res = await engineFetch(
     `${engineBase()}/api/datasets/${encodeURIComponent(datasetId)}/export?format=${encodeURIComponent(format)}`
   );
   if (!res.ok) throw new Error(await errDetail(res));
   const blob = await res.blob();
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `${datasetId}.${EXPORT_FORMATS.find((f) => f.value === format)?.ext ?? format}`;
-  a.click();
-  URL.revokeObjectURL(url);
+  const ext = EXPORT_FORMATS.find((f) => f.value === format)?.ext ?? format;
+  if (!(await saveBlob(blob, `${datasetId}.${ext}`))) return null;
   return decodeURIComponent(res.headers.get("X-Export-Notes") ?? "");
 }
 
-/** Download the whole dataset (or a column subset) as a CSV file. */
+/** Save the whole dataset (or a column subset) as a CSV file, asking where.
+ * Resolves to false if the user cancelled. */
 export async function downloadDatasetCsv(
   datasetId: string,
   columns?: string[]
-): Promise<void> {
+): Promise<boolean> {
   const params = new URLSearchParams();
   if (columns?.length) params.set("columns", columns.join(","));
   const qs = params.toString();
@@ -325,18 +324,13 @@ export async function downloadDatasetCsv(
     `${engineBase()}/api/datasets/${encodeURIComponent(datasetId)}/export${qs ? `?${qs}` : ""}`
   );
   if (!res.ok) throw new Error(await errDetail(res));
-  const blob = await res.blob();
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = `${datasetId}.csv`;
-  a.click();
-  URL.revokeObjectURL(url);
+  return saveBlob(await res.blob(), `${datasetId}.csv`);
 }
 
 export async function updateVariables(
   datasetId: string,
-  variables: { name: string; label: string; measure: string }[]
+  // kind: one of VAR_TYPES; it sets the measure. measure alone still works.
+  variables: { name: string; label?: string; measure?: string; kind?: string }[]
 ): Promise<DatasetMeta> {
   const res = await engineFetch(
     `${engineBase()}/api/datasets/${encodeURIComponent(datasetId)}/variables`,
@@ -732,6 +726,18 @@ export function getFinderDefinition(testId: string): Promise<FinderDefinition> {
   });
   finderDefinitionCache.set(testId, promise);
   return promise;
+}
+
+/** Published references for a test's methods paragraph; [] on any error. */
+export async function getTestCitations(testId: string): Promise<string[]> {
+  try {
+    const r = await getJSON<{ citations?: string[] }>(
+      `/api/tests/${encodeURIComponent(testId)}/citations`,
+    );
+    return Array.isArray(r.citations) ? r.citations : [];
+  } catch {
+    return [];
+  }
 }
 
 export async function finderMatch(input: {
@@ -1911,12 +1917,34 @@ export function orderOutputEntries(ids: string[]): Promise<{ ordered: number }> 
   return postJSON("/api/output/order", { ids });
 }
 
+/** Start a fresh Output log: the engine sets the current one aside. */
+export function archiveOutput(): Promise<{ archived: number; autosavePaused: string | null }> {
+  return postJSON("/api/output/archive", {});
+}
+
+/** How many results from earlier sessions are set aside. */
+export function getOutputArchiveCount(): Promise<{ count: number }> {
+  return getJSON("/api/output/archive");
+}
+
+/** Bring the earlier results back; returns the whole log. */
+export function restoreOutputArchive(): Promise<{ entries: RunEntry[] }> {
+  return postJSON("/api/output/archive/restore", {});
+}
+
+export async function deleteOutputArchive(): Promise<void> {
+  const res = await engineFetch(`${engineBase()}/api/output/archive`, { method: "DELETE" });
+  if (!res.ok) throw new Error(`Could not delete the earlier output (${res.status}): ${await errDetail(res)}`);
+}
+
 export interface ProjectImportResult {
   datasets: Record<string, string>;
   missing_builtin: string[];
   entries: RunEntry[];
   manifest: { created?: string; app_version?: string; git_sha?: string | null };
   notes?: string;
+  /** The project's report builder documents (replacing the current ones). */
+  reports?: unknown[];
 }
 
 export interface VerifyReport {
@@ -1972,4 +2000,19 @@ export async function importProject(file: File): Promise<ProjectImportResult> {
   const res = await engineFetch(`${engineBase()}/api/project/import`, { method: "POST", body: form });
   if (!res.ok) throw new Error(await errDetail(res));
   return res.json();
+}
+
+// ── report builder documents (engine/routers/report.py) ─────────────────────
+
+export async function getReports(): Promise<unknown[]> {
+  return (await getJSON<{ reports: unknown[] }>("/api/reports")).reports;
+}
+
+export async function putReport(doc: { id: string }): Promise<void> {
+  const res = await engineFetch(`${engineBase()}/api/reports/${encodeURIComponent(doc.id)}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ doc }),
+  });
+  if (!res.ok) throw new Error(await errDetail(res));
 }

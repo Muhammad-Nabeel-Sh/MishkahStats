@@ -637,6 +637,7 @@ _SENSITIVITY_SOLVED = {
     "manova": "f2",
     "binomial": "p1",
     "parametric_survival": "hazard_ratio",
+    "rmst": "hr",
     "precision": "half_width",
     # Two-way ANOVA solves the f for the selected focus; the UI refines this
     # from the focus selector.  A is the spec default.
@@ -2326,6 +2327,161 @@ _t("cluster_rct", label="Cluster Randomised Trial",
             "default": 1.0, "min": 0.1, "max": 10, "step": 0.1}], compute=_cluster_rct)
 
 
+# ── RMST difference (ADDITIONS_BACKLOG P-02) ──────────────────────────────
+
+def _rmst_args(p):
+    return (float(p.get("median0", 12.0)), float(p.get("hr", 0.7)), float(p.get("tau", 24.0)),
+            float(p.get("accrual", 12.0)), float(p.get("follow_up", 18.0)))
+
+
+def _rmst(mode, p):
+    med0, hr, tau, acc, fu = _rmst_args(p)
+    alpha, power = p["alpha"], p["power"]
+    ratio = p.get("ratio", 1.0)
+    alt = p.get("alternative", "two-sided")
+    if med0 <= 0 or hr <= 0 or hr == 1 or tau <= 0:
+        raise ValueError("Median and τ must be positive and the hazard ratio different from 1.")
+    if tau > acc + fu:
+        raise ValueError("The RMST horizon τ must not be later than accrual + follow-up.")
+    lam0 = math.log(2) / med0
+    r0, r1 = core.rmst_exponential(lam0, tau), core.rmst_exponential(lam0 * hr, tau)
+    base = {"Test": "RMST difference", "RMST control": round(r0, 3), "RMST treatment": round(r1, 3),
+            "Difference": round(r1 - r0, 3), "Ratio": round(r1 / r0, 4), "τ": tau}
+    if mode == "A Priori":
+        n_total = core.rmst_n_for_power(med0, hr, tau, acc, fu, ratio, alpha, power, alt) or 0
+        pwr = core.rmst_power(med0, hr, tau, acc, fu, n_total, ratio, alpha, alt) if n_total else 0.0
+        expl = (f"Required N = {n_total} to detect an RMST difference of {r1 - r0:.3f} "
+                f"(τ = {tau:g}; control median {med0:g}, HR {hr:g}), α = {alpha}, power = {power}.")
+        summary = {**base, "N": n_total, "α": alpha, "Power": round(power, 4)}
+    elif mode == "Post Hoc":
+        n_total = p.get("n_total", 0)
+        pwr = core.rmst_power(med0, hr, tau, acc, fu, n_total, ratio, alpha, alt)
+        expl = f"Power for an RMST difference of {r1 - r0:.3f} (τ = {tau:g}) with N = {n_total}, α = {alpha}."
+        summary = {**base, "N": n_total, "α": alpha, "Power": round(float(pwr), 4)}
+    elif mode == "Sensitivity":
+        n_total = p.get("n_total", 0)
+        lo, hi = (1e-3, 0.999999) if hr < 1 else (1.000001, 50.0)
+        target = power
+        hr_min = core.solve_effect(
+            lambda h: core.rmst_power(med0, h, tau, acc, fu, n_total, ratio, alpha, alt),
+            target, lo, hi) if n_total > 0 else None
+        pwr = power
+        expl = (f"Hazard ratio (on the {'benefit' if hr < 1 else 'harm'} side) whose RMST difference "
+                f"is detectable with N = {n_total}, α = {alpha}, power = {power}.")
+        summary = {"Test": "RMST difference", "N": n_total,
+                   "HR (min detectable)": round(hr_min, 4) if hr_min is not None else "—",
+                   "τ": tau, "α": alpha, "Power": round(power, 4)}
+    else:  # Criterion
+        n_total = p.get("n_total", 0)
+        alpha_req = core.solve_alpha(
+            lambda a: core.rmst_power(med0, hr, tau, acc, fu, n_total, ratio, a, alt), power) if n_total > 0 else None
+        pwr = power
+        expl = f"Required α for the RMST difference with N = {n_total}, power = {power}."
+        summary = {**base, "N": n_total,
+                   "α (required)": round(alpha_req, 4) if alpha_req is not None else "not achievable",
+                   "Power": round(power, 4)}
+    res = _pack(mode, expl, None, summary)
+    return _attach_meta(
+        res, "rmst", mode, n_total=n_total, effect=hr, effect_scale="HR", alpha=alpha,
+        target_power=power, achieved_power=pwr,
+        assumptions=["exponential survival in both arms", "uniform accrual, administrative censoring",
+                     "Kaplan-Meier RMST, Wald test of the difference"])
+
+
+_t("rmst", label="RMST Difference (Survival)",
+   params=[
+       {"name": "median0", "label": "Median survival, control", "kind": "number",
+        "default": 12.0, "min": 0.01, "max": 10000, "step": 0.5,
+        "help": "In the same time unit as τ, accrual and follow-up."},
+       {"name": "hr", "label": "Hazard ratio (treatment / control)", "kind": "number",
+        "default": 0.7, "min": 0.01, "max": 10, "step": 0.01,
+        "help": "Used to derive the treatment arm's survival curve (exponential)."},
+       {"name": "tau", "label": "RMST horizon (τ)", "kind": "number",
+        "default": 24.0, "min": 0.01, "max": 10000, "step": 1,
+        "help": "Restricted mean survival time is the area under the survival curve up to τ."},
+       {"name": "accrual", "label": "Accrual period", "kind": "number",
+        "default": 12.0, "min": 0.0, "max": 10000, "step": 1},
+       {"name": "follow_up", "label": "Follow-up after accrual ends", "kind": "number",
+        "default": 18.0, "min": 0.0, "max": 10000, "step": 1},
+       _N, _ALPHA, _POWER, _ALT,
+       {"name": "ratio", "label": "Allocation ratio (treatment : control)", "kind": "number",
+        "default": 1.0, "min": 0.1, "max": 10, "step": 0.1},
+       _DROPOUT,
+   ], compute=_rmst)
+
+
+# ── GEE / longitudinal two-group comparison (ADDITIONS_BACKLOG P-05) ──────
+
+def _gee(mode, p):
+    d = float(p["effect_size"])
+    m = int(p.get("n_time", 4))
+    rho = float(p.get("rho", 0.5))
+    contrast = "slope" if str(p.get("contrast", "mean")).startswith("slope") else "mean"
+    alpha, power = p["alpha"], p["power"]
+    ratio = p.get("ratio", 1.0)
+    alt = p.get("alternative", "two-sided")
+    v = core.gee_unit_variance(contrast, m, rho)
+    what = "time-averaged mean" if contrast == "mean" else "slope (change per time step)"
+    base = {"Test": f"GEE: {what}", "Time points": m, "ρ (exchangeable)": rho,
+            "Variance factor": round(v, 4)}
+    if mode == "A Priori":
+        n_total = core.gee_n_for_power(d, m, rho, contrast, ratio, alpha, power, alt) or 0
+        pwr = core.gee_power(d, m, rho, contrast, n_total, ratio, alpha, alt) if n_total else 0.0
+        expl = (f"Required N = {n_total} subjects ({m} measurements each, ρ = {rho}) to detect a "
+                f"standardised difference in the {what} of {d:g}, α = {alpha}, power = {power}.")
+        summary = {**base, "N": n_total, "Effect (Δ/σ)": d, "α": alpha, "Power": round(power, 4)}
+    elif mode == "Post Hoc":
+        n_total = p.get("n_total", 0)
+        pwr = core.gee_power(d, m, rho, contrast, n_total, ratio, alpha, alt)
+        expl = f"Power for a standardised difference of {d:g} in the {what} with N = {n_total}, α = {alpha}."
+        summary = {**base, "N": n_total, "Effect (Δ/σ)": d, "α": alpha, "Power": round(float(pwr), 4)}
+    elif mode == "Sensitivity":
+        n_total = p.get("n_total", 0)
+        d_min = core.solve_effect(
+            lambda x: core.gee_power(x, m, rho, contrast, n_total, ratio, alpha, alt),
+            power, 1e-6, 20.0) if n_total > 0 else None
+        pwr = power
+        expl = f"Smallest standardised difference in the {what} detectable with N = {n_total}, power = {power}."
+        summary = {**base, "N": n_total,
+                   "Effect (min detectable)": round(d_min, 4) if d_min is not None else "—",
+                   "α": alpha, "Power": round(power, 4)}
+    else:  # Criterion
+        n_total = p.get("n_total", 0)
+        alpha_req = core.solve_alpha(
+            lambda a: core.gee_power(d, m, rho, contrast, n_total, ratio, a, alt), power) if n_total > 0 else None
+        pwr = power
+        expl = f"Required α for the GEE comparison with N = {n_total}, power = {power}."
+        summary = {**base, "N": n_total,
+                   "α (required)": round(alpha_req, 4) if alpha_req is not None else "not achievable",
+                   "Power": round(power, 4)}
+    res = _pack(mode, expl, None, summary)
+    return _attach_meta(
+        res, "gee", mode, n_total=n_total, effect=d, effect_scale="Δ/σ", alpha=alpha,
+        target_power=power, achieved_power=pwr,
+        assumptions=["continuous outcome, common SD", "exchangeable correlation, equal cluster sizes",
+                     "equally spaced times (slope)", "large-sample Wald test (Diggle et al. 2002)"])
+
+
+_t("gee", label="GEE / Longitudinal (Two Groups)",
+   params=[
+       {"name": "contrast", "label": "Compare", "kind": "select", "default": "mean",
+        "options": [{"value": "mean", "label": "Time-averaged mean"},
+                    {"value": "slope", "label": "Rate of change (slope)"}],
+        "help": "Mean: difference between groups averaged over visits. Slope: difference in change per visit."},
+       {"name": "effect_size", "label": "Standardised difference (Δ/σ)", "kind": "number",
+        "default": 0.5, "min": 0.001, "max": 5, "step": 0.01,
+        "help": "Group difference in the mean (or in the slope per time step) divided by the outcome SD."},
+       {"name": "n_time", "label": "Measurements per subject (m)", "kind": "number",
+        "default": 4, "min": 1, "max": 100, "step": 1},
+       {"name": "rho", "label": "Within-subject correlation (ρ)", "kind": "number",
+        "default": 0.5, "min": 0.0, "max": 0.99, "step": 0.01},
+       _N, _ALPHA, _POWER, _ALT,
+       {"name": "ratio", "label": "Allocation ratio", "kind": "number",
+        "default": 1.0, "min": 0.1, "max": 10, "step": 0.1},
+       _DROPOUT,
+   ], compute=_gee)
+
+
 # ── 20. Precision (CI width) ──────────────────────────────────────────────
 
 def _precision(mode, p):
@@ -3567,6 +3723,7 @@ _MODE_SUPPORT: dict[str, list[str]] = {
     "simulation": ["A Priori", "Post Hoc"],
     "precision": ["A Priori", "Post Hoc", "Sensitivity"],
     "pilot": ["A Priori"],
+    "assurance": ["A Priori", "Post Hoc", "Criterion"],
 }
 
 # Calculations that use a documented approximation rather than an exact
@@ -3589,6 +3746,12 @@ _CAUTION_NOTES: dict[str, str] = {
     "cluster_rct": "Cluster RCT power approximates the cluster-level degrees of "
                    "freedom. Use the Trial Design module's WebPower path for a "
                    "confirmatory design.",
+    "pauc": "Partial-AUC power uses the binormal model and an asymptotic variance "
+            "(checked by simulation to within about 2%); the estimate is slightly biased "
+            "in small samples. Prefer at least 50 subjects per group.",
+    "nma": "Network meta-analysis power assumes equal-sized two-arm trials, consistency "
+           "and a known heterogeneity \u03c4; with \u03c4 estimated from few trials, power "
+           "will be lower. Treat the result as a planning guide.",
 }
 
 
@@ -3614,7 +3777,7 @@ def _build_spec():
     return {
         "meta": {
             "label": "Power & Sample Size Calculator",
-            "description": "A priori, post-hoc, sensitivity, criterion, and compromise power analysis for 34 statistical tests.",
+            "description": "A priori, post-hoc, sensitivity, criterion, and compromise power analysis for 43 statistical tests, plus precision and pilot-study planners.",
         },
         "types": types,
         "modes": {
@@ -3645,6 +3808,12 @@ def _build_spec():
                    ],
     }
 
+
+from calculators import power_extra as _extra  # noqa: E402  (ADDITIONS_BACKLOG calculators)
+
+_extra.register(_t)
+_SENSITIVITY_SOLVED.update({tid: g["effect"][0] for tid, g in _extra.GENERIC.items()})
+_FORMULAS.update({tid: {m: f for m in _DEFAULT_MODES} for tid, f in _extra.FORMULAS.items()})
 
 SPEC = _build_spec()
 
@@ -3684,6 +3853,8 @@ _EFFECT_META = {
     "mixed_anova": ("effect_size", "f"),
     "polynomial_regression": ("effect_size", "f"),
     "parametric_survival": ("hazard_ratio", "HR"),
+    "rmst": ("hr", "HR"),
+    "gee": ("effect_size", "\u0394/\u03c3"),
     "permutation_test": ("effect_size", "d"),
     "binomial": ("p1", "risk difference"),
     "fisher": ("p1", "risk difference"),
@@ -3856,6 +4027,8 @@ def _compute_power_for_n(type_id, params, n, alpha):
 
     try:
         alternative = params.get("alternative", "two-sided")
+        if type_id in _extra.GENERIC:
+            return _extra.power_at(type_id, params, n, alpha)
         if type_id in ("one_mean", "paired"):
             return core.t_power(params["effect_size"], n, alpha, alternative)
         elif type_id == "two_means":
@@ -4001,6 +4174,14 @@ def _compute_power_for_n(type_id, params, n, alpha):
         elif type_id == "polynomial_regression":
             return core.polynomial_power(
                 params["effect_size"], params.get("degree", 2), n, alpha)
+        elif type_id == "rmst":
+            return core.rmst_power(*_rmst_args(params), n, params.get("ratio", 1.0), alpha,
+                                   params.get("alternative", "two-sided"))
+        elif type_id == "gee":
+            return core.gee_power(params["effect_size"], int(params.get("n_time", 4)),
+                                  float(params.get("rho", 0.5)),
+                                  "slope" if str(params.get("contrast", "mean")).startswith("slope") else "mean",
+                                  n, params.get("ratio", 1.0), alpha, params.get("alternative", "two-sided"))
         elif type_id == "parametric_survival":
             return core.parametric_survival_power(
                 params.get("hazard_ratio", 0.7), params.get("event_rate", 0.5), n, alpha)
@@ -4706,6 +4887,8 @@ def _sensitivity_table(type_id, params, alpha, power, alternative):
 def _solve_sensitivity_n(type_id, params, alpha, power, alternative):
     """Solve for N in A Priori mode with the given (possibly scaled) params."""
     try:
+        if type_id in _extra.GENERIC:
+            return _extra.n_for(type_id, params, alpha, power)
         if type_id in ("one_mean", "paired"):
             raw = core.t_n_for_power(params["effect_size"], alpha, power, alternative)
             return int(np.ceil(raw)) if raw is not None else None
@@ -4911,6 +5094,14 @@ def _solve_sensitivity_n(type_id, params, alpha, power, alternative):
             raw = core.polynomial_n_for_power(
                 params["effect_size"], params.get("degree", 2), alpha, power)
             return int(np.ceil(raw)) if raw is not None else None
+        elif type_id == "rmst":
+            return core.rmst_n_for_power(*_rmst_args(params), params.get("ratio", 1.0), alpha, power,
+                                         alternative)
+        elif type_id == "gee":
+            return core.gee_n_for_power(params["effect_size"], int(params.get("n_time", 4)),
+                                        float(params.get("rho", 0.5)),
+                                        "slope" if str(params.get("contrast", "mean")).startswith("slope") else "mean",
+                                        params.get("ratio", 1.0), alpha, power, alternative)
         elif type_id == "parametric_survival":
             return core.parametric_survival_n(
                 params.get("hazard_ratio", 0.7), params.get("event_rate", 0.5),
@@ -5110,6 +5301,9 @@ def _inject_formula(res, type_id, mode):
 def _round_adjusted_n(type_id, params, n_adj):
     """Round an attrition-inflated N to a feasible group/cluster multiple."""
     try:
+        if type_id in _extra.GENERIC:
+            step = _extra.round_step(type_id, params)
+            return int(np.ceil(n_adj / step) * step)
         if type_id in ("anova", "kruskal"):
             step = int(params.get("k_groups", 2))
         elif type_id == "twoway_anova":
@@ -5123,7 +5317,7 @@ def _round_adjusted_n(type_id, params, n_adj):
         elif type_id == "cluster_rct":
             ratio = float(params.get("ratio", 1.0))
             step = max(1, int(round(float(params.get("cluster_size", 20)) * (1.0 + ratio))))
-        elif type_id in ("two_means", "two_prop", "non_inferiority", "permutation_test"):
+        elif type_id in ("two_means", "two_prop", "non_inferiority", "permutation_test", "rmst", "gee"):
             step = 2 if float(params.get("ratio", 1.0)) == 1.0 else 1
         else:
             step = 1
@@ -5480,7 +5674,8 @@ def _allocation_pie(type_id, params, n_total):
 
     ratio = params.get("ratio", 1.0)
     two_group = type_id in ("two_means", "two_prop", "fisher", "mannwhitney",
-                             "cluster_rct", "equiv", "logrank", "cox")
+                             "cluster_rct", "equiv", "logrank", "cox", "rmst", "gee") or (
+        type_id in _extra.GENERIC and _extra.GENERIC[type_id].get("two_group"))
     if not two_group or n_total <= 0:
         return None
 
@@ -5520,7 +5715,11 @@ def _mde_analysis(type_id, params, alpha, power_val, alternative, n_total):
         return core.solve_effect(p, power_val, lo, hi)
 
     try:
-        if type_id in ("one_mean", "paired"):
+        if type_id in _extra.GENERIC:
+            if type_id == "assurance":
+                return None
+            mde, label = _extra.mde(type_id, params, alpha, power_val, n_total)
+        elif type_id in ("one_mean", "paired"):
             mde, label = core.t_effect_for_power(n_total, alpha, power_val, alternative), "Cohen\u2019s d"
         elif type_id == "two_means":
             ratio = params.get("ratio", 1.0)
@@ -5890,9 +6089,12 @@ def _references_block(type_id):
         "kruskal": "nonparametric", "friedman": "nonparametric",
         "equiv": "equivalence",
         "cluster_rct": "cluster",
+        "rmst": "survival", "gee": "cluster",
+        "surv_margin": "survival",
     }
-    topic = topic_map.get(type_id, "general")
-    selected = refs.get("general", []) + refs.get(topic, [])
+    topic = topic_map.get(type_id)
+    selected = list(dict.fromkeys(
+        refs.get("general", []) + refs.get(topic, []) + _extra.REFERENCES.get(type_id, [])))
 
     lines = ["**Key References**\n"]
     for i, r in enumerate(selected, 1):

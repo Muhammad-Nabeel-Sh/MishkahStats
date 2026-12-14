@@ -1,7 +1,7 @@
 # Mishkah Stats — equivalence / TOST handlers (TOSTER).
 #
 # Input conventions (registered via r_runner.make_r_test):
-#   * single-role columns arrive as params$data[[role]] (use .vec(params, role))
+#   * single-role columns arrive as params[["data"]][[role]] (use .vec(params, role))
 #   * option fields arrive as top-level params (use .num / .text)
 #
 # The TOSTER 0.8 API still ships the classic flat-return helpers
@@ -30,8 +30,8 @@
     }
     ok <- is.finite(x) & is.finite(y); x <- x[ok]; y <- y[ok]
     if (length(x) < 3) stop("need at least 3 paired observations")
-    low <- .num(params$low, -0.5); high <- .num(params$high, 0.5)
-    alpha <- .num(params$alpha, 0.05)
+    low <- .num(params[["low"]], -0.5); high <- .num(params[["high"]], 0.5)
+    alpha <- .num(params[["alpha"]], 0.05)
     # Bounds in the variable's units, as the result reports them (TOSTpaired takes
     # standardized dz bounds instead, which mislabelled the test).
     r <- suppressWarnings(TOSTER::TOSTpaired.raw(
@@ -47,9 +47,9 @@
     .need("TOSTER")
     x <- .numvec(.vec(params, "x")); x <- x[is.finite(x)]
     if (length(x) < 3) stop("need at least 3 observations")
-    mu <- .num(params$mu, 0)
-    low <- .num(params$low, -0.5); high <- .num(params$high, 0.5)
-    alpha <- .num(params$alpha, 0.05)
+    mu <- .num(params[["mu"]], 0)
+    low <- .num(params[["low"]], -0.5); high <- .num(params[["high"]], 0.5)
+    alpha <- .num(params[["alpha"]], 0.05)
     r <- suppressWarnings(TOSTER::TOSTone(
       m = mean(x), mu = mu, sd = stats::sd(x), n = length(x),
       low_eqbound = low, high_eqbound = high, alpha = alpha,
@@ -60,11 +60,11 @@
 
   tost_prop = function(params) {
     .need("TOSTER")
-    p1 <- .num(params$prop1, NA_real_); p2 <- .num(params$prop2, NA_real_)
-    n1 <- .num(params$n1, NA_real_); n2 <- .num(params$n2, NA_real_)
+    p1 <- .num(params[["prop1"]], NA_real_); p2 <- .num(params[["prop2"]], NA_real_)
+    n1 <- .num(params[["n1"]], NA_real_); n2 <- .num(params[["n2"]], NA_real_)
     if (any(!is.finite(c(p1, p2, n1, n2)))) stop("provide prop1, prop2, n1 and n2")
-    low <- .num(params$low, -0.1); high <- .num(params$high, 0.1)
-    alpha <- .num(params$alpha, 0.05)
+    low <- .num(params[["low"]], -0.1); high <- .num(params[["high"]], 0.1)
+    alpha <- .num(params[["alpha"]], 0.05)
     r <- suppressWarnings(TOSTER::TOSTtwo.prop(
       prop1 = p1, prop2 = p2, n1 = n1, n2 = n2,
       low_eqbound = low, high_eqbound = high, alpha = alpha,

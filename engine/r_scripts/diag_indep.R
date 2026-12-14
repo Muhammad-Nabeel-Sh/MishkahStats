@@ -6,7 +6,7 @@
 # trend, car, DescTools).  Registered via r_migration (Python fallback kept).
 #
 # Input conventions (registered via r_runner.make_r_test):
-#   * single-role columns arrive as params$data[[role]] (use .vec(params, role))
+#   * single-role columns arrive as params[["data"]][[role]] (use .vec(params, role))
 #   * multi-role columns arrive under their real names, listed by
 #     .role_names(params, "predictors")
 #   * option fields arrive as top-level params (use .num)
@@ -35,7 +35,7 @@
   pnames <- character(0)
   for (r in pred_roles) {
     for (nm in .role_names(params, r)) {
-      cols[[nm]] <- .numvec(.as_column(params$data[[nm]]))
+      cols[[nm]] <- .numvec(.as_column(params[["data"]][[nm]]))
       pnames <- c(pnames, nm)
     }
   }
@@ -53,7 +53,7 @@
   nms <- .role_names(params, "predictors")
   if (length(nms) < 2) stop("need at least 2 predictors")
   cols <- list()
-  for (nm in nms) cols[[nm]] <- .numvec(.as_column(params$data[[nm]]))
+  for (nm in nms) cols[[nm]] <- .numvec(.as_column(params[["data"]][[nm]]))
   df <- as.data.frame(cols, stringsAsFactors = FALSE, check.names = FALSE)
   df <- df[stats::complete.cases(df), , drop = FALSE]
   if (nrow(df) < length(nms) + extra) {
@@ -105,7 +105,7 @@
   # ── Ljung-Box (autocorrelation up to lag q) ────────────────────────────────
   ljung_box = function(params) {
     x <- .diag_series(params, "dv", min_n = 4)
-    q <- as.integer(.num(params$lags, 10)); if (!is.finite(q) || q < 1) q <- 10
+    q <- as.integer(.num(params[["lags"]], 10)); if (!is.finite(q) || q < 1) q <- 10
     r <- stats::Box.test(x, lag = q, type = "Ljung-Box")
     list(q = .safe(r$statistic), p_value = .safe(r$p.value),
          lags = q, n = length(x), values = x,
@@ -116,7 +116,7 @@
   breusch_godfrey = function(params) {
     .need("lmtest")
     d <- .diag_reg(params, c("predictors"))
-    q <- as.integer(.num(params$lags, 2)); if (!is.finite(q) || q < 1) q <- 2
+    q <- as.integer(.num(params[["lags"]], 2)); if (!is.finite(q) || q < 1) q <- 2
     fit <- stats::lm(.y ~ ., data = d$df)
     b1 <- lmtest::bgtest(fit, order = q)
     b2 <- lmtest::bgtest(fit, order = q, type = "F")
@@ -186,7 +186,7 @@
   # ── Chow test (structural break) — mirrors the original pooled/segment F ───
   chow_test = function(params) {
     d <- .diag_reg(params, c("predictor"))
-    frac <- .num(params$break_frac, 0.5)
+    frac <- .num(params[["break_frac"]], 0.5)
     if (!is.finite(frac) || frac < 0.1 || frac > 0.9) {
       stop("break fraction must be between 0.1 and 0.9")
     }

@@ -128,6 +128,9 @@ export interface VariableInfo {
   type: string;
   label: string;
   measure: "nominal" | "ordinal" | "scale" | string;
+  /** The variable type used across the app (see VAR_TYPES in defineVariables.ts);
+   *  it sets `measure`. Older engines omit it. */
+  kind?: string;
   value_labels: Record<string, string> | null;
   missing: number | null;
   /** Declared user-missing codes from an SPSS import (already blanked in the data). */

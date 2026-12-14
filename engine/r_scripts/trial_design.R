@@ -23,14 +23,14 @@
 
 trial_gs_design <- function(params) {
   .need("gsDesign")
-  k <- as.integer(.num(params$k, 3L))
+  k <- as.integer(.num(params[["k"]], 3L))
   if (k < 2L || k > 10L) stop("number of analyses (k) must be between 2 and 10")
-  alpha <- .num(params$alpha, 0.025)
-  beta <- .num(params$beta, 0.1)
-  sided <- as.integer(.num(params$sided, 1L))
-  delta <- .num(params$effect, 0.2)
-  spend <- as.character(params$spending %||% "OF")
-  timing <- .numvec(params$timing)
+  alpha <- .num(params[["alpha"]], 0.025)
+  beta <- .num(params[["beta"]], 0.1)
+  sided <- as.integer(.num(params[["sided"]], 1L))
+  delta <- .num(params[["effect"]], 0.2)
+  spend <- as.character(params[["spending"]] %||% "OF")
+  timing <- .numvec(params[["timing"]])
   if (!is.null(timing) && length(timing) != k) {
     stop("timing must have one entry per analysis (or be left blank for equal spacing)")
   }
@@ -79,33 +79,33 @@ trial_gs_design <- function(params) {
 
 trial_pmsampsize <- function(params) {
   .need("pmsampsize")
-  type <- as.character(params$type %||% "b")
+  type <- as.character(params[["type"]] %||% "b")
   args <- list(
     type = type,
-    parameters = as.integer(.num(params$parameters, 20)),
-    shrinkage = .num(params$shrinkage, 0.9)
+    parameters = as.integer(.num(params[["parameters"]], 20)),
+    shrinkage = .num(params[["shrinkage"]], 0.9)
   )
   if (type == "b") {
-    prevalence <- .num(params$prevalence, NA_real_)
+    prevalence <- .num(params[["prevalence"]], NA_real_)
     if (!is.na(prevalence)) args$prevalence <- prevalence
-    csrsq <- .num(params$csrsquared, NA_real_)
+    csrsq <- .num(params[["csrsquared"]], NA_real_)
     if (!is.na(csrsq)) args$csrsquared <- csrsq
-    cstat <- .num(params$cstatistic, NA_real_)
+    cstat <- .num(params[["cstatistic"]], NA_real_)
     if (!is.na(cstat)) args$cstatistic <- cstat
   } else if (type == "c") {
-    args$rsquared <- .num(params$rsquared, 0.288)
-    args$intercept <- .num(params$intercept, 0)
-    args$sd <- .num(params$sd, 1)
+    args$rsquared <- .num(params[["rsquared"]], 0.288)
+    args$intercept <- .num(params[["intercept"]], 0)
+    args$sd <- .num(params[["sd"]], 1)
   } else if (type == "s") {
-    csrsq <- .num(params$csrsquared, NA_real_)
+    csrsq <- .num(params[["csrsquared"]], NA_real_)
     if (!is.na(csrsq)) {
       args$csrsquared <- csrsq
     } else {
-      args$nagrsquared <- .num(params$nagrsquared, 0.288)
+      args$nagrsquared <- .num(params[["nagrsquared"]], 0.288)
     }
-    args$rate <- .num(params$rate, 0.05)
-    args$timepoint <- .num(params$timepoint, 12)
-    args$meanfup <- .num(params$meanfup, 12)
+    args$rate <- .num(params[["rate"]], 0.05)
+    args$timepoint <- .num(params[["timepoint"]], 12)
+    args$meanfup <- .num(params[["meanfup"]], 12)
   } else {
     stop(sprintf("unknown outcome type: %s", type))
   }
@@ -130,22 +130,22 @@ trial_pmsampsize <- function(params) {
 
 trial_crt_power <- function(params) {
   .need("WebPower")
-  solve_for <- as.character(params$solve_for %||% "power")
-  J <- .num(params$cluster_size, NA_real_)
-  f <- .num(params$effect, NA_real_)
-  icc <- .num(params$icc, 0.05)
-  alpha <- .num(params$alpha, 0.05)
+  solve_for <- as.character(params[["solve_for"]] %||% "power")
+  J <- .num(params[["cluster_size"]], NA_real_)
+  f <- .num(params[["effect"]], NA_real_)
+  icc <- .num(params[["icc"]], 0.05)
+  alpha <- .num(params[["alpha"]], 0.05)
   if (is.na(J) || J < 2) stop("cluster size (subjects per cluster) must be >= 2")
   if (is.na(f) || f <= 0) stop("effect size (f) must be positive")
 
   if (solve_for == "n") {
-    power <- .num(params$power, 0.8)
+    power <- .num(params[["power"]], 0.8)
     r <- WebPower::wp.crt2arm(n = NULL, J = J, f = f, icc = icc,
                               power = power, alpha = alpha,
                               interval = c(2, 10000))
     n <- as.numeric(r$n)
   } else {
-    n <- .num(params$n_clusters, 20)
+    n <- .num(params[["n_clusters"]], 20)
     r <- WebPower::wp.crt2arm(n = n, J = J, f = f, icc = icc,
                               power = NULL, alpha = alpha)
     n <- as.numeric(r$n)
@@ -169,13 +169,13 @@ trial_crt_power <- function(params) {
 
 trial_rpact_design <- function(params) {
   .need("rpact")
-  k <- as.integer(.num(params$k, 3L))
-  alpha <- .num(params$alpha, 0.025)
-  beta <- .num(params$beta, 0.1)
-  sided <- as.integer(.num(params$sided, 1L))
-  info <- .numvec(params$timing)
+  k <- as.integer(.num(params[["k"]], 3L))
+  alpha <- .num(params[["alpha"]], 0.025)
+  beta <- .num(params[["beta"]], 0.1)
+  sided <- as.integer(.num(params[["sided"]], 1L))
+  info <- .numvec(params[["timing"]])
   if (is.null(info) || length(info) != k) info <- seq_len(k) / k
-  type_of_design <- switch(tolower(as.character(params$spending %||% "of")),
+  type_of_design <- switch(tolower(as.character(params[["spending"]] %||% "of")),
                            "pocock" = "asP", "of" = "asOF", "asOF")
   d <- rpact::getDesignGroupSequential(
     kMax = k, alpha = alpha, beta = beta, sided = sided,
@@ -196,14 +196,14 @@ trial_rpact_design <- function(params) {
 trial_mixed_power <- function(params) {
   .need("lme4")
   .need("simr")
-  n_clusters <- max(2L, as.integer(.num(params$n_clusters, 30L)))
-  cluster_size <- max(2L, as.integer(.num(params$cluster_size, 10L)))
-  effect <- .num(params$effect, 0.3)
-  icc <- min(0.95, max(0, .num(params$icc, 0.2)))
-  family <- as.character(params$family %||% "gaussian")
-  nsim <- max(10L, as.integer(.num(params$nsim, 100L)))
-  alpha <- .num(params$alpha, 0.05)
-  seed <- as.integer(.num(params$seed, 20261009L))
+  n_clusters <- max(2L, as.integer(.num(params[["n_clusters"]], 30L)))
+  cluster_size <- max(2L, as.integer(.num(params[["cluster_size"]], 10L)))
+  effect <- .num(params[["effect"]], 0.3)
+  icc <- min(0.95, max(0, .num(params[["icc"]], 0.2)))
+  family <- as.character(params[["family"]] %||% "gaussian")
+  nsim <- max(10L, as.integer(.num(params[["nsim"]], 100L)))
+  alpha <- .num(params[["alpha"]], 0.05)
+  seed <- as.integer(.num(params[["seed"]], 20261009L))
 
   set.seed(seed)
   total <- n_clusters * cluster_size
@@ -263,14 +263,14 @@ trial_mixed_power <- function(params) {
 
 trial_stepped_wedge <- function(params) {
   .need("swdpwr")
-  K <- max(3L, as.integer(.num(params$K, 8L)))
-  family <- as.character(params$family %||% "binomial")
-  type <- as.character(params$type %||% "cross-sectional")
-  start <- .num(params$meanresponse_start, 0.3)
-  end0 <- .num(params$meanresponse_end0, start)
-  effect <- .num(params$effect, NA_real_)
-  end1 <- .num(params$meanresponse_end1, NA_real_)
-  type1 <- .num(params$typeIerror, 0.05)
+  K <- max(3L, as.integer(.num(params[["K"]], 8L)))
+  family <- as.character(params[["family"]] %||% "binomial")
+  type <- as.character(params[["type"]] %||% "cross-sectional")
+  start <- .num(params[["meanresponse_start"]], 0.3)
+  end0 <- .num(params[["meanresponse_end0"]], start)
+  effect <- .num(params[["effect"]], NA_real_)
+  end1 <- .num(params[["meanresponse_end1"]], NA_real_)
+  type1 <- .num(params[["typeIerror"]], 0.05)
   design <- .sw_design(K)
 
   base_args <- list(
@@ -298,19 +298,19 @@ trial_stepped_wedge <- function(params) {
 
 trial_sem_power <- function(params) {
   .need("WebPower")
-  solve_for <- as.character(params$solve_for %||% "power")
-  df <- .num(params$df, 20)
-  rmsea0 <- .num(params$rmsea0, 0.05)
-  rmsea1 <- .num(params$rmsea1, 0.08)
-  type <- as.character(params$type %||% "close")
-  alpha <- .num(params$alpha, 0.05)
+  solve_for <- as.character(params[["solve_for"]] %||% "power")
+  df <- .num(params[["df"]], 20)
+  rmsea0 <- .num(params[["rmsea0"]], 0.05)
+  rmsea1 <- .num(params[["rmsea1"]], 0.08)
+  type <- as.character(params[["type"]] %||% "close")
+  alpha <- .num(params[["alpha"]], 0.05)
   if (solve_for == "n") {
     r <- WebPower::wp.sem.rmsea(n = NULL, df = df, rmsea0 = rmsea0,
                                 rmsea1 = rmsea1,
-                                power = .num(params$power, 0.8),
+                                power = .num(params[["power"]], 0.8),
                                 alpha = alpha, type = type)
   } else {
-    r <- WebPower::wp.sem.rmsea(n = .num(params$n, 200), df = df,
+    r <- WebPower::wp.sem.rmsea(n = .num(params[["n"]], 200), df = df,
                                 rmsea0 = rmsea0, rmsea1 = rmsea1,
                                 power = NULL, alpha = alpha, type = type)
   }
@@ -321,15 +321,15 @@ trial_sem_power <- function(params) {
 
 trial_mediation_power <- function(params) {
   .need("WebPower")
-  solve_for <- as.character(params$solve_for %||% "power")
-  a <- .num(params$a, 0.5)
-  b <- .num(params$b, 0.5)
-  alpha <- .num(params$alpha, 0.05)
+  solve_for <- as.character(params[["solve_for"]] %||% "power")
+  a <- .num(params[["a"]], 0.5)
+  b <- .num(params[["b"]], 0.5)
+  alpha <- .num(params[["alpha"]], 0.05)
   if (solve_for == "n") {
-    r <- WebPower::wp.mediation(n = NULL, power = .num(params$power, 0.8),
+    r <- WebPower::wp.mediation(n = NULL, power = .num(params[["power"]], 0.8),
                                 a = a, b = b, alpha = alpha)
   } else {
-    r <- WebPower::wp.mediation(n = .num(params$n, 100), power = NULL,
+    r <- WebPower::wp.mediation(n = .num(params[["n"]], 100), power = NULL,
                                 a = a, b = b, alpha = alpha)
   }
   list(solve_for = solve_for, n = as.numeric(r$n), power = as.numeric(r$power),
@@ -337,11 +337,50 @@ trial_mediation_power <- function(params) {
        indirect_effect = a * b)
 }
 
+# ── external-validation sample size (pmvalsampsize, binary outcome) ─────────
+
+trial_pmvalsampsize <- function(params) {
+  .need("pmvalsampsize")
+  args <- list(
+    type = "b",
+    prevalence = .num(params[["prevalence"]], 0.1),
+    cstatistic = .num(params[["cstatistic"]], 0.75),
+    oe = .num(params[["oe"]], 1), oeciwidth = .num(params[["oeciwidth"]], 0.2),
+    cslope = .num(params[["cslope"]], 1), csciwidth = .num(params[["csciwidth"]], 0.2),
+    cstatciwidth = .num(params[["cstatciwidth"]], 0.1),
+    simobs = as.integer(.num(params[["simobs"]], 1e6)), seed = 123456
+  )
+  lp <- as.character(params[["lp"]] %||% "normal")
+  if (lp == "normal") {
+    args$lpnormal <- c(.num(params[["lp_mean"]], -2), .num(params[["lp_sd"]], 1.5))
+  } else if (lp == "beta") {
+    args$lpbeta <- c(.num(params[["lp_a"]], 1), .num(params[["lp_b"]], 9))
+  } else {
+    stop(sprintf("unknown linear-predictor distribution: %s", lp))
+  }
+  thr <- .num(params[["threshold"]], NA_real_)
+  if (!is.na(thr) && thr > 0) {
+    args$threshold <- thr
+    args$sensitivity <- .num(params[["sensitivity"]], NA_real_)
+    args$specificity <- .num(params[["specificity"]], NA_real_)
+    args$nbciwidth <- .num(params[["nbciwidth"]], 0.2)
+  }
+  out <- utils::capture.output(r <- do.call(pmvalsampsize::pmvalsampsize, args))
+  tab <- r$results_table
+  rows <- lapply(seq_len(nrow(tab)), function(i) list(
+    criterion = rownames(tab)[i], n = as.numeric(tab[i, 1]), perf = as.numeric(tab[i, 2]),
+    se = as.numeric(tab[i, 3]), width = as.numeric(tab[i, 4])))
+  list(sample_size = as.numeric(r$sample_size), events = as.numeric(r$events),
+       prevalence = args$prevalence, criteria = rows, lp = lp,
+       messages = paste(out[nzchar(trimws(out))], collapse = "\n"))
+}
+
 # ── action registration ─────────────────────────────────────────────────────
 
 .register_actions(list(
   gs_design = trial_gs_design,
   pmsampsize = trial_pmsampsize,
+  pmvalsampsize = trial_pmvalsampsize,
   crt_power = trial_crt_power,
   rpact_design = trial_rpact_design,
   mixed_power = trial_mixed_power,

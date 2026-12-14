@@ -126,54 +126,18 @@ def shapiro_wilk(df, dataset_id, dv, alpha: float = 0.05, **_):
 
 
 def ks_normality(df, dataset_id, dv, alpha: float = 0.05, **_):
+    """KS normality test with the Lilliefors p-value (mean and SD estimated)."""
+    from lilliefors import lilliefors_normal
+    from diag_norm_methods import _assemble_ks_normality
+
     x = _num(df, dv)
-    mu, sigma = np.mean(x), np.std(x, ddof=1)
-    stat, p = sps.kstest(x, lambda v: sps.norm.cdf(v, mu, sigma))
-    sorted_x = np.sort(x)
-    ecdf = np.arange(1, len(x) + 1) / len(x)
-    theo = sps.norm.cdf(sorted_x, mu, sigma)
-
-    blocks = [
-        table("Kolmogorov-Smirnov Test (normality)",
-              [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
-              [["D", num(stat, ".5f")], ["p-value", format_p_value(p)],
-               ["n", f"{len(x)}"], ["μ̂", num(mu, ".4f")], ["σ̂", num(sigma, ".4f")]]),
-    ]
-    blocks.append(
-        _conclusion(p, alpha,
-                    f"Reject H₀ — data deviate from normality (p < {alpha}).",
-                    f"Fail to reject H₀ — no evidence against normality (α = {alpha})."))
-    blocks.append(info(
-        "Parameters are estimated from the data, so the test is conservative; "
-        "prefer Shapiro-Wilk or Anderson-Darling for normality screening."))
-
-    fig = go.Figure()
-    fig.add_trace(go.Scatter(x=sorted_x, y=ecdf, mode="lines+markers",
-                             line=dict(shape="hv", color="#4C78A8"),
-                             marker=dict(size=4), name="ECDF"))
-    fig.add_trace(go.Scatter(x=sorted_x, y=theo, mode="lines",
-                             line=dict(color="#E45756", dash="dash"), name="Normal CDF"))
-    fig.update_layout(template="plotly_dark", height=400,
-                      xaxis_title="Value", yaxis_title="Cumulative probability",
-                      title="ECDF vs normal CDF")
-    blocks.append(figure("ECDF comparison", fig))
-    steps = [
-        step(1, "State the hypotheses",
-             r"H_0: \text{the data follow a normal distribution} \quad \text{vs} \quad H_1: \text{they do not}"),
-        step(2, "Estimate the normal parameters",
-             rf"\hat{{\mu}} = {mu:.4f}, \qquad \hat{{\sigma}} = {sigma:.4f}, \qquad n = {len(x)}"),
-        step(3, "Compute the empirical and theoretical CDFs",
-             r"D = \max_i \left| F_n(x_{(i)}) - \Phi\left(\frac{x_{(i)} - \hat{\mu}}{\hat{\sigma}}\right) \right|",
-             subresult=f"Largest gap D = {stat:.5f}."),
-        step(4, "Approximate the p-value",
-             rf"p = 2\sum_{{i=1}}^{{\infty}} (-1)^{{i-1}} e^{{-2 i^2 n D^2}} = {p:.6f}",
-             subresult="Parameters are estimated from the data, so the test is conservative."),
-        step(5, "Decision",
-             (rf"p = {p:.6f} < \alpha = {alpha} \rightarrow \text{{reject }} H_0." if p < alpha
-              else rf"p = {p:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0.")),
-    ]
-    return result("ks_normality", "Kolmogorov-Smirnov Normality Test", blocks,
-                  dataset_id=dataset_id, steps=steps)
+    stat, p = lilliefors_normal(x)
+    out = _assemble_ks_normality({
+        "d": float(stat), "p_value": float(p), "n": len(x),
+        "mu": float(np.mean(x)), "sigma": float(np.std(x, ddof=1)),
+        "dv": dv, "values": [float(v) for v in x]}, {"alpha": alpha, "dv": dv})
+    out["dataset_id"] = dataset_id
+    return out
 
 
 def anderson_darling(df, dataset_id, dv, alpha: float = 0.05, **_):
@@ -441,18 +405,32 @@ def cochran_c(df, dataset_id, dv, group, alpha: float = 0.05, **_):
         raise ValueError("Cochran's C requires equal group sizes.")
     variances = [np.var(g, ddof=1) for g in groups]
     c_stat = max(variances) / sum(variances)
+    k = len(groups)
+    nu = len(groups[0]) - 1
+    # Critical value and p-value from the F distribution (Cochran 1941; ISO 5725-2):
+    # C_crit = 1 / (1 + (k - 1) / F), F the upper alpha/k quantile of F(nu, (k-1)nu);
+    # p = min(1, k * P(F > C(k-1)/(1-C))), the Bonferroni bound, accurate for small p.
+    f_crit = sps.f.isf(alpha / k, nu, (k - 1) * nu)
+    c_crit = 1.0 / (1.0 + (k - 1) / f_crit)
+    f_obs = c_stat * (k - 1) / (1 - c_stat) if c_stat < 1 else np.inf
+    p_val = float(min(1.0, k * sps.f.sf(f_obs, nu, (k - 1) * nu)))
+    reject = c_stat > c_crit
     blocks = [
         table("Group Variances",
               [{"name": "Group", "type": "str"}, {"name": "Variance", "type": "float", "format": ".4f"}],
               [[labels[i], v] for i, v in enumerate(variances)]),
         table("Cochran's C Test",
               [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
-              [["C", num(c_stat, ".5f")], ["Max variance", num(max(variances), ".4f")],
-               ["n per group", f"{len(groups[0])}"]]),
+              [["C", num(c_stat, ".5f")], [f"Critical C (α = {alpha})", num(c_crit, ".5f")],
+               ["p-value (approx.)", format_p_value(p_val)],
+               ["Max variance", num(max(variances), ".4f")],
+               ["Groups (k)", str(k)], ["n per group", f"{len(groups[0])}"]]),
     ]
-    blocks.append(info(
-        "C is the ratio of the largest group variance to the sum of variances. "
-        "A large C (> 1/k) indicates one group dominates the variance structure."))
+    blocks.append(
+        warning(f"C = {c_stat:.4f} exceeds the critical value {c_crit:.4f}: the largest "
+                f"variance is an outlier ({format_p_value(p_val)}).") if reject else
+        info(f"C = {c_stat:.4f} does not exceed the critical value {c_crit:.4f}: no group "
+             f"variance stands out ({format_p_value(p_val)})."))
     fig = go.Figure()
     for i, (g, l) in enumerate(zip(groups, labels)):
         fig.add_trace(go.Box(y=g, name=l, boxmean=True))
@@ -468,10 +446,12 @@ def cochran_c(df, dataset_id, dv, group, alpha: float = 0.05, **_):
                     "data": [[labels[i], num(v, ".4f")] for i, v in enumerate(variances)]}),
         step(3, "Form the Cochran C statistic",
              rf"C = \frac{{\max_i s_i^2}}{{\sum_{{i=1}}^{{k}} s_i^2}} = \frac{{{max(variances):.4f}}}{{{sum(variances):.4f}}} = {c_stat:.5f}"),
-        step(4, "Compare with the threshold",
-             rf"C = {c_stat:.5f} \quad \text{{vs}} \quad 1/k = {1.0 / len(groups):.4f}"),
+        step(4, "Critical value",
+             rf"C_{{crit}} = \left[1 + \frac{{k-1}}{{F_{{\alpha/k}}(\nu,\,(k-1)\nu)}}\right]^{{-1}} = {c_crit:.5f}, \quad \nu = n - 1 = {nu}"),
         step(5, "Conclusion",
-             rf"C = {c_stat:.5f}. \text{{ Values above }} 1/k = {1.0 / len(groups):.4f} \text{{ indicate one group dominates the variance structure.}}"),
+             (rf"C = {c_stat:.5f} > C_{{crit}} \rightarrow \text{{the largest variance is an outlier.}}" if reject
+              else rf"C = {c_stat:.5f} \leq C_{{crit}} \rightarrow \text{{no outlying variance.}}"),
+             subresult=f"Approximate p = {p_val:.6f}."),
     ]
     return result("cochran_c", "Cochran's C Test (Outlier Variance)", blocks,
                   dataset_id=dataset_id, steps=steps)
@@ -1667,12 +1647,12 @@ def adf(df, dataset_id, dv, alpha: float = 0.05, **_):
 def pettitt(df, dataset_id, dv, alpha: float = 0.05, **_):
     x = _num(df, dv)
     n = len(x)
-    u = np.zeros(n)
-    for t in range(1, n):
-        u[t] = u[t - 1] + np.sum(np.sign(x[t] - x[:t]))
+    # U_t = sum_{i<=t} sum_{j>t} sign(x_i - x_j) = cumulative sum of V_i, where
+    # V_i = sum_j sign(x_i - x_j) (Pettitt 1979); matches R trend::pettitt.test.
+    u = np.cumsum(np.sign(x[:, None] - x[None, :]).sum(axis=1))
     k_stat = float(np.max(np.abs(u)))
     k_pos = int(np.argmax(np.abs(u)))
-    p_val = 2 * np.exp(-6 * k_stat**2 / (n**3 + n**2))
+    p_val = float(min(1.0, 2 * np.exp(-6 * k_stat**2 / (n**3 + n**2))))
     blocks = [
         table("Pettitt Test (change point)",
               [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
@@ -1701,7 +1681,7 @@ def pettitt(df, dataset_id, dv, alpha: float = 0.05, **_):
         step(3, "Locate the maximum",
              rf"K = {k_stat:.1f} \text{{ at row }} {k_pos + 1} \quad (n = {n})"),
         step(4, "Approximate the p-value",
-             rf"p = 2 \exp\left(\frac{{-6K^2}}{{n^3 + n^2}}\right) = {p_val:.6f}"),
+             rf"p = \min\left(1,\ 2 \exp\left(\frac{{-6K^2}}{{n^3 + n^2}}\right)\right) = {p_val:.6f}"),
         step(5, "Decision",
              (rf"p = {p_val:.6f} < \alpha = {alpha} \rightarrow \text{{reject }} H_0 \text{{ (change point detected).}}" if p_val < alpha
               else rf"p = {p_val:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0.")),
@@ -1908,65 +1888,64 @@ def dfbetas(df, dataset_id, dv, predictors, alpha: float = 0.05, **_):
 # MAUCHLY'S TEST OF SPHERICITY
 # =========================
 
+def mauchly_core(data: np.ndarray) -> dict:
+    """Mauchly's test on orthonormal contrasts of the repeated measures.
+
+    Matches R ``stats::mauchly.test(lm(Y ~ 1), X = ~1)``: W on the covariance of
+    p - 1 orthonormal contrasts, the Bartlett-corrected chi-square with
+    df = k(k+1)/2 - 1 (k = p - 1) and R's second-order p-value correction.
+    Also returns the Greenhouse-Geisser and Huynh-Feldt (Lecoutre) epsilons.
+    """
+    n, p = data.shape
+    k = p - 1
+    # Orthonormal contrasts (normalised Helmert); W does not depend on the basis.
+    C = np.zeros((k, p))
+    for i in range(k):
+        C[i, : i + 1] = 1.0
+        C[i, i + 1] = -(i + 1)
+        C[i] /= np.linalg.norm(C[i])
+    S = np.cov(data @ C.T, rowvar=False, ddof=1).reshape(k, k)
+    rdf = n - 1
+    trS = float(np.trace(S))
+    sign, logdet = np.linalg.slogdet(S)
+    if sign <= 0 or trS <= 0:
+        raise ValueError("The contrast covariance is singular (e.g. constant or "
+                         "perfectly collinear columns), so sphericity cannot be tested.")
+    logW = logdet - k * np.log(trS / k)
+    W = float(np.exp(logW))
+    rho = 1 - (2 * k ** 2 + k + 2) / (6 * k * rdf)
+    # R's mauchly.test.SSD uses 3 * p (the number of measures) in this term.
+    w2 = ((k + 2) * (k - 1) * (k - 2) * (2 * k ** 3 + 6 * k ** 2 + 3 * p + 2)
+          / (288 * (rdf * k * rho) ** 2))
+    chi2 = float(-rdf * rho * logW)
+    df_m = k * (k + 1) / 2 - 1
+    if df_m > 0:
+        pr1 = sps.chi2.sf(chi2, df_m)
+        pr2 = sps.chi2.sf(chi2, df_m + 4)
+        p_m = float(min(1.0, max(0.0, pr1 + w2 * (pr2 - pr1))))
+    else:
+        p_m = 1.0  # two levels: sphericity always holds
+    eps_lower = 1.0 / k
+    eps_gg = float(min(1.0, trS ** 2 / (k * float(np.trace(S @ S)))))
+    eps_hf = float(min(1.0, ((rdf + 1) * k * eps_gg - 2) / (k * (rdf - k * eps_gg))))
+    return {"n": n, "p": p, "k": k, "W": W, "chi2": chi2, "df": df_m,
+            "p_value": p_m, "eps_lower": eps_lower, "eps_gg": eps_gg,
+            "eps_hf": eps_hf}
+
+
 def mauchly_sphericity(df, dataset_id, variables, alpha: float = 0.05, **_):
     if not variables or len(variables) < 3:
         raise ValueError("Mauchly's test requires at least 3 repeated-measures columns.")
     sub = df[variables].apply(pd.to_numeric, errors="coerce").dropna()
     data = sub.to_numpy(dtype=float)
     n, p = data.shape
-    if n < 2:
-        raise ValueError("Need at least 2 subjects.")
-
-    means = data.mean(axis=1, keepdims=True)
-    centered = data - means
-    S = np.cov(centered, rowvar=False, ddof=1)
-
-    W = np.linalg.det(S) / (np.trace(S) / p) ** p
-    chi2 = -(n - 1) * (p * np.log(np.trace(S) / p) - np.log(max(np.linalg.det(S), 1e-300)))
-    df_m = p * (p - 1) * (p + 1) / 6 - 1
-    p_m = 1 - sps.chi2.cdf(chi2, df_m) if df_m > 0 else 1.0
-
-    eps_lower = 0.5 * (np.sqrt((p - 1) ** 2 + 4) - (p - 1))
-    eps_greenhouse = max(eps_lower, (np.trace(S) ** 2) / (p * np.trace(S @ S))) if np.trace(S @ S) > 0 else 1.0
-    eps_greenhouse = min(1.0, max(eps_lower, eps_greenhouse))
-
-    blocks = [
-        table("Mauchly's Test of Sphericity",
-              [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
-              [
-                  ["W (sphericity)", num(W, ".6f")],
-                  ["χ²", num(chi2, ".4f")],
-                  ["df", num(df_m, ".0f")],
-                  ["p-value", format_p_value(p_m)],
-                  ["Greenhouse-Geisser ε", num(eps_greenhouse, ".4f")],
-              ]),
-    ]
-    if p_m < alpha:
-        blocks.append(warning(
-            f"Sphericity violated ({format_p_value(p_m)}). "
-            "Use Greenhouse-Geisser or Huynh-Feldt corrected degrees of freedom."))
-    else:
-        blocks.append(success(
-            f"Sphericity assumed ({format_p_value(p_m)}). No correction needed."))
-
-    steps = [
-        step(1, "State the hypotheses",
-             r"H_0: \text{the repeated-measures covariance is spherical} \quad \text{vs} \quad H_1: \text{sphericity is violated}"),
-        step(2, "Compute the within-subject covariance and Mauchly's W",
-             r"W = \frac{|S|}{(\operatorname{tr}(S)/p)^{p}}",
-             subresult=f"n = {n} subjects, p = {p} repeated measures."),
-        step(3, "Form the chi-square statistic",
-             rf"\chi^2 = -(n-1)\left[p\ln\left(\frac{{\operatorname{{tr}}(S)}}{{p}}\right) - \ln|S|\right] = {chi2:.4f}"),
-        step(4, "Degrees of freedom and p-value",
-             rf"df = \frac{{p(p-1)(p+1)}}{{6}} - 1 = {df_m:.0f}, \qquad p = {p_m:.6f}"),
-        step(5, "Greenhouse-Geisser epsilon",
-             rf"\varepsilon = {eps_greenhouse:.4f}, \qquad \varepsilon_{{\min}} = {eps_lower:.4f}"),
-        step(6, "Decision",
-             (rf"p = {p_m:.6f} < \alpha = {alpha} \rightarrow \text{{reject }} H_0 \text{{ (use corrected df).}}" if p_m < alpha
-              else rf"p = {p_m:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0 \text{{ (sphericity assumed).}}")),
-    ]
-    return result("mauchly_sphericity", "Mauchly's Test of Sphericity", blocks,
-                  dataset_id=dataset_id, steps=steps)
+    if n <= p:
+        raise ValueError("Mauchly's test needs more subjects than repeated measures.")
+    r = mauchly_core(data)
+    from diag_outlier_methods import _assemble_mauchly
+    out = _assemble_mauchly(r, {"alpha": alpha})
+    out["dataset_id"] = dataset_id
+    return out
 
 
 # =========================

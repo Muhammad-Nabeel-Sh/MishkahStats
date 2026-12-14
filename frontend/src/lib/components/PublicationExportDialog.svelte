@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { saveBlob } from "../download";
   /**
    * "Publication figure" export: a print-styled copy of any figure (white
    * page, serif type) laid out at the physical size the user asks for, with a
@@ -6,7 +7,9 @@
    */
   import Plotly from "plotly.js-dist-min";
   import { createFocusTrap } from "../focus-trap";
-  import { addReportSection } from "../stores";
+  import AddToReportButton from "./AddToReportButton.svelte";
+  import { figureBlock } from "../report/blocks";
+  import type { ReportBlock, SourceRef } from "../report/model";
   import {
     DEFAULT_PUBLICATION_SETTINGS,
     PUBLICATION_FONTS,
@@ -23,11 +26,14 @@
     data,
     layout,
     title = "figure",
+    reportSource,
     onclose,
   }: {
     data: unknown;
     layout: unknown;
     title?: string;
+    /** Where the figure came from, recorded on the report block. */
+    reportSource?: SourceRef;
     onclose: () => void;
   } = $props();
 
@@ -44,7 +50,7 @@
   }
 
   const s = $state<PublicationSettings>(loadSettings());
-  let busy = $state<"" | "png" | "svg" | "jpeg" | "report">("");
+  let busy = $state<"" | "png" | "svg" | "jpeg">("");
   let error = $state("");
   let previewEl = $state<HTMLDivElement | undefined>(undefined);
   let stageEl = $state<HTMLDivElement | undefined>(undefined);
@@ -164,13 +170,8 @@
     return `${name || "figure"}_${Math.round(s.width * 100) / 100}x${Math.round(s.height * 100) / 100}${s.unit}`;
   }
 
-  function download(blob: Blob, filename: string) {
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = filename;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 2000);
+  function download(blob: Blob, filename: string): Promise<boolean> {
+    return saveBlob(blob, filename);
   }
 
   function dataUrlBytes(dataUrl: string): Uint8Array {
@@ -182,11 +183,7 @@
   }
 
   // A report section: the same print-sized figure as a 300-dpi PNG.
-  let addedToReport = $state(false);
-  async function addToReport() {
-    if (!valid || busy) return;
-    busy = "report";
-    error = "";
+  async function buildReportBlocks(): Promise<ReportBlock[]> {
     const holder = document.createElement("div");
     holder.style.cssText = "position:fixed;left:-100000px;top:0;";
     document.body.appendChild(holder);
@@ -198,16 +195,16 @@
       const bytes = setPngDpi(dataUrlBytes(url), s.dpi);
       let bin = "";
       for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-      addReportSection({
-        title: (title || "Figure").replace(/<[^>]*>/g, ""),
-        columns: [],
-        rows: [],
-        source: "figure",
-        image: { png: btoa(bin), widthIn: g.widthIn, heightIn: g.heightIn },
-      });
-      addedToReport = true;
-    } catch (e) {
-      error = `Could not add the figure: ${e instanceof Error ? e.message : String(e)}`;
+      const caption = (title || "Figure").replace(/<[^>]*>/g, "");
+      return [
+        figureBlock({
+          caption,
+          png: btoa(bin),
+          widthIn: g.widthIn,
+          heightIn: g.heightIn,
+          source: reportSource ?? { kind: "figure", label: caption },
+        }),
+      ];
     } finally {
       try {
         Plotly.purge(holder);
@@ -215,7 +212,6 @@
         /* ignore */
       }
       holder.remove();
-      busy = "";
     }
   }
 
@@ -242,15 +238,15 @@
         const raw = url.startsWith("data:image/svg+xml,")
           ? decodeURIComponent(url.slice("data:image/svg+xml,".length))
           : new TextDecoder().decode(dataUrlBytes(url));
-        download(
+        await download(
           new Blob([setSvgPhysicalSize(raw, g.widthIn, g.heightIn)], { type: "image/svg+xml" }),
           `${fileBase()}.svg`,
         );
       } else if (format === "png") {
         const bytes = setPngDpi(dataUrlBytes(url), s.dpi);
-        download(new Blob([bytes as BlobPart], { type: "image/png" }), `${fileBase()}_${s.dpi}dpi.png`);
+        await download(new Blob([bytes as BlobPart], { type: "image/png" }), `${fileBase()}_${s.dpi}dpi.png`);
       } else {
-        download(new Blob([dataUrlBytes(url) as BlobPart], { type: "image/jpeg" }), `${fileBase()}_${s.dpi}dpi.jpg`);
+        await download(new Blob([dataUrlBytes(url) as BlobPart], { type: "image/jpeg" }), `${fileBase()}_${s.dpi}dpi.jpg`);
       }
     } catch (e) {
       error = `Export failed: ${e instanceof Error ? e.message : String(e)}`;
@@ -379,10 +375,7 @@
           <button class="pub-ghost" disabled={!valid || !!busy || tooLarge} onclick={() => exportAs("jpeg")}>
             {busy === "jpeg" ? "Saving…" : "JPEG"}
           </button>
-          <button class="pub-ghost" disabled={!valid || !!busy || tooLarge} onclick={addToReport}
-            title="Add this figure, at this size, to the Reporting page's document">
-            {busy === "report" ? "Adding…" : addedToReport ? "Added to report ✓" : "Add to report"}
-          </button>
+          <AddToReportButton small={false} build={buildReportBlocks} disabled={!valid || !!busy || tooLarge} />
         </div>
         <p class="pub-note">
           SVG is vector: it stays sharp at any size and its text remains editable.
@@ -515,9 +508,15 @@
     color: #ffb86b;
     font-size: 12px;
   }
+  /* Buttons keep their labels on one line; when the panel is narrow the
+     extra ones move to a second row. */
   .pub-actions {
     display: flex;
+    flex-wrap: wrap;
     gap: 8px;
+  }
+  .pub-actions :global(button) {
+    white-space: nowrap;
   }
   .pub-primary {
     flex: 1;

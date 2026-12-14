@@ -499,7 +499,7 @@ def _assemble_pettitt(r: dict[str, Any], params: dict[str, Any]) -> dict:
         step(3, "Locate the maximum",
              rf"K = {_f(k_stat, 1)} \text{{ at row }} {cp} \quad (n = {r.get('n')})"),
         step(4, "Approximate the p-value",
-             rf"p = 2 \exp\left(\frac{{-6K^2}}{{n^3 + n^2}}\right) = {_f(p, 6)}"),
+             rf"p = \min\left(1,\ 2 \exp\left(\frac{{-6K^2}}{{n^3 + n^2}}\right)\right) = {_f(p, 6)}"),
         step(5, "Decision",
              (rf"p = {_f(p, 6)} < \alpha = {alpha} \rightarrow \text{{reject }} H_0 \text{{ (change point detected).}}"
               if (p is not None and p < alpha)

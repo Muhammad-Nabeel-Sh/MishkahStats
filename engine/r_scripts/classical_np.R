@@ -6,7 +6,7 @@
 # Exact p-values when R would use them (n < 50, no ties, no zero differences),
 # unless the dialog asks for one method. Returns the chosen test and both p-values.
 .np_wilcox <- function(params, ...) {
-  method <- .classical_chr(params$method, "auto")
+  method <- .classical_chr(params[["method"]], "auto")
   asym <- suppressWarnings(stats::wilcox.test(..., exact = FALSE))
   ex <- tryCatch(suppressWarnings(stats::wilcox.test(..., exact = TRUE)), error = function(e) NULL)
   args <- list(...)
@@ -31,8 +31,8 @@
     a <- d$x; b <- d$y
     n1 <- length(a); n2 <- length(b)
     if (n1 < 1 || n2 < 1) stop("need data in both groups")
-    alpha <- .num(params$alpha, 0.05)
-    tails <- .classical_chr(params$tails, "two")
+    alpha <- .num(params[["alpha"]], 0.05)
+    tails <- .classical_chr(params[["tails"]], "two")
     alt <- switch(tails, greater = "greater", less = "less", "two.sided")
     ww <- .np_wilcox(params, a, b, alternative = alt)
     w <- ww$test
@@ -89,7 +89,7 @@
     ok <- is.finite(a) & is.finite(b); a <- a[ok]; b <- b[ok]
     n <- length(a)
     if (n < 5) stop("need at least 5 paired observations")
-    tails <- .classical_chr(params$tails, "two")
+    tails <- .classical_chr(params[["tails"]], "two")
     alt <- switch(tails, greater = "greater", less = "less", "two.sided")
     ww <- .np_wilcox(params, a, b, paired = TRUE, alternative = alt)
     w <- ww$test
@@ -126,8 +126,8 @@
     x <- .numvec(.vec(params, "dv")); x <- x[is.finite(x)]
     n <- length(x)
     if (n < 3) stop("need at least 3 observations")
-    mu <- .num(params$mu, 0)
-    tails <- .classical_chr(params$tails, "two")
+    mu <- .num(params[["mu"]], 0)
+    tails <- .classical_chr(params[["tails"]], "two")
     alt <- switch(tails, greater = "greater", less = "less", "two.sided")
     ww <- .np_wilcox(params, x - mu, alternative = alt)
     w <- ww$test
@@ -143,7 +143,7 @@
   # ── sign test (one-sample) ─────────────────────────────────────────────────
   sign_test_one_sample = function(params) {
     x <- .numvec(.vec(params, "dv")); x <- x[is.finite(x)]
-    theta <- .num(params$theta, 0)
+    theta <- .num(params[["theta"]], 0)
     d <- x - theta
     n_pos <- sum(d > 0); n_neg <- sum(d < 0); n_total <- n_pos + n_neg
     p <- if (n_total > 0) stats::binom.test(max(n_pos, n_neg), n_total, 0.5)$p.value else 1

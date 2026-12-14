@@ -1,5 +1,9 @@
 """Registry listing + statistical-test finder endpoints (audit S4)."""
 
+import json
+from functools import lru_cache
+from pathlib import Path
+
 from fastapi import APIRouter, HTTPException
 
 from analyzer import TEST_REGISTRY, list_tests
@@ -14,6 +18,13 @@ from finder import (
 from schemas import FinderMatchRequest
 
 router = APIRouter()
+
+_CITATIONS_FILE = Path(__file__).resolve().parent.parent / "data" / "test_citations.json"
+
+
+@lru_cache(maxsize=1)
+def _test_citations() -> dict[str, list[str]]:
+    return json.loads(_CITATIONS_FILE.read_text(encoding="utf-8"))
 
 
 @router.get("/api/validation/tiers")
@@ -49,6 +60,12 @@ def finder_definition(test_id: str):
     if detail is None:
         raise HTTPException(status_code=404, detail=f"unknown test id: {test_id}")
     return detail
+
+
+@router.get("/api/tests/{test_id}/citations")
+def test_citations(test_id: str):
+    """Published references for a test's methods paragraph; [] when none are known."""
+    return {"citations": _test_citations().get(test_id, [])}
 
 
 @router.post("/api/finder/match")

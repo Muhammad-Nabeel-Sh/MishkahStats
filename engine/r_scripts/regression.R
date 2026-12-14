@@ -4,9 +4,9 @@
 # preserved).
 #
 # Input conventions (registered via r_runner.make_r_test):
-#   * single-role columns arrive as params$data[[role]] (use .vec(params, role))
-#   * multi-role columns arrive as params$roles[[role]] (names) with their
-#     values flattened into params$data[[name]] (use .role_names / .frame_of)
+#   * single-role columns arrive as params[["data"]][[role]] (use .vec(params, role))
+#   * multi-role columns arrive as params[["roles"]][[role]] (names) with their
+#     values flattened into params[["data"]][[name]] (use .role_names / .frame_of)
 #   * option fields arrive as top-level params (use .num)
 
 # QR rank tolerance for lm(). R's default (1e-7) treats some estimable but
@@ -91,7 +91,7 @@
     d$.y <- dv
     d <- d[stats::complete.cases(d), , drop = FALSE]
     n <- nrow(d)
-    intercept <- !isFALSE(params$intercept)
+    intercept <- !isFALSE(params[["intercept"]])
     # Defined as long as one residual degree of freedom remains; small samples
     # get a caution in the result rather than a refusal.
     k <- length(preds) + as.integer(intercept)
@@ -126,7 +126,7 @@
   # ── polynomial regression ──────────────────────────────────────────────────
   regression_polynomial = function(params) {
     dv <- .numvec(.vec(params, "dv")); x <- .numvec(.vec(params, "predictor"))
-    degree <- as.integer(.num(params$degree, 2))
+    degree <- as.integer(.num(params[["degree"]], 2))
     if (is.null(dv) || is.null(x)) stop("select an outcome and a predictor")
     if (is.na(degree) || degree < 1) stop("polynomial degree must be a positive integer")
     d <- data.frame(y = dv, x = x)
@@ -224,7 +224,7 @@
       obs_g <- sum(y_g); exp_g <- sum(p_g); n_g <- length(y_g)
       obs_counts[g] <- obs_g; exp_counts[g] <- exp_g; mid_probs[g] <- mean(p_g)
       if (n_g > 0 && exp_g > 0 && exp_g < n_g) {
-        chi2 <- chi2 + (obs_g - exp_g)^2 / (exp_g * (1 - exp_g / n_g) * n_g)
+        chi2 <- chi2 + (obs_g - exp_g)^2 / (exp_g * (1 - exp_g / n_g))
       }
     }
     df_hl <- G - 2
@@ -270,11 +270,21 @@
     p_hl <- if (df_hl > 0) stats::pchisq(chi2, df_hl, lower.tail = FALSE) else 1
 
     logit_probs <- stats::qlogis(pmin(pmax(y_prob, 1e-12), 1 - 1e-12))
-    cal_fit <- stats::lm(y_bin ~ logit_probs)
+    # Logistic recalibration: logit P(Y=1) = a + b * logit(p_hat).
+    cal_fit <- stats::glm(y_bin ~ logit_probs, family = stats::binomial(),
+                          control = .glm_control("binomial"))
     cal_slope <- unname(stats::coef(cal_fit)[["logit_probs"]])
     cal_intercept <- unname(stats::coef(cal_fit)[["(Intercept)"]])
+    cal_se <- sqrt(diag(stats::vcov(cal_fit)))
+    zc <- stats::qnorm(0.975)
+    slope_ci <- cal_slope + c(-1, 1) * zc * unname(cal_se[["logit_probs"]])
+    int_ci <- cal_intercept + c(-1, 1) * zc * unname(cal_se[["(Intercept)"]])
 
+    brier <- mean((y_prob - y_bin)^2)
     list(cal_slope = cal_slope, cal_intercept = cal_intercept,
+         slope_ci = slope_ci, intercept_ci = int_ci,
+         brier = brier, brier_scaled = 1 - brier / (mean(y_bin) * (1 - mean(y_bin))),
+         citl = mean(y_bin) - mean(y_prob),
          chi2 = chi2, p_value = p_hl, df = df_hl, n_bins = n_bins,
          bin_centers = bin_centers, obs_proportions = obs_prop,
          bin_counts = bin_counts, expected = expected, n = n,

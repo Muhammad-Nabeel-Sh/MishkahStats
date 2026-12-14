@@ -25,7 +25,7 @@ other packages' printed outputs (§10, "Blocked").
 |---|---|---|
 | 1 | **Breadth, shallow core.** 345 fixed-shape dialogs; regression, logistic and factorial ANOVA weaker than jamovi's free core. | **A real model builder.** Linear, Generalized Linear, Mixed, Generalized Mixed, Survival and GEE models on one specification: factors, interactions, nesting, contrasts, SS I/II/III, EMMs, blocks, robust SEs, save-back, a prediction profiler and SPSS/SAS/Stata/R compatibility presets. 375 built-in analyses; the narrow ids are aliases of builder presets. |
 | 2 | **Not shippable.** No auth, open CORS, arbitrary code execution reachable from any web page; Python not bundled. | **Safe; not yet installable.** Per-launch bearer token, strict CORS and Host checks, guarded SQL. The engine bundle script and launcher exist, but the bundle has not been built, tested on a clean machine or signed, and macOS has no bundle. |
-| 3 | **Numbers can't be audited.** Silent R→Python fallback, no versions recorded, circular tests. | **Auditable.** Every result carries provenance (engine, packages, versions, seed); fallbacks are visible. A validation dossier checks all 58 NIST StRD datasets and 25 published worked examples. Golden files from SPSS, Stata or SAS are still missing. |
+| 3 | **Numbers can't be audited.** Silent R→Python fallback, no versions recorded, circular tests. | **Auditable.** Every result carries provenance (engine, packages, versions, seed); fallbacks are visible. A validation dossier checks all 58 NIST StRD datasets and 29 published worked examples. Golden files from SPSS, Stata or SAS are still missing. |
 | 4 | **Results don't persist.** In-memory output log, no project file. | **Persistent and reproducible.** `.mishkah` projects with notes, autosave, re-run-and-compare on open, runnable R or Python code for every result, an append-only hash-chained audit trail with signatures. |
 | 5 | **Slow architecture.** Rscript per call (~4.5 s), one global lock, JSON transport. | **Fast enough.** Persistent R worker pool (warm t-test on 10k rows ~0.14 s), concurrent job queue with cancellation, binary column transport. |
 | 6 | **Teaching layer stands out.** | **Still the wedge**, now with analysis checklists, a course kit and a user guide. |
@@ -226,7 +226,7 @@ OQ reruns all of it on the installed software.
 Every analysis now carries a **validation tier**, derived from this evidence
 (`engine/validation_tiers.py`, [VALIDATION_TIERS.md](VALIDATION_TIERS.md)) and shown in
 its dialog, on each result and in the Test Catalog: 33 validated (published
-values), 299 cross-checked (compared with another calculation in the
+values), 307 cross-checked (compared with another calculation in the
 tests) and 15 experimental. A test keeps the list in step with the evidence.
 
 Still to do: the last 15 experimental analyses (above); golden files from SPSS, Stata or SAS for the defaults that differ
@@ -374,7 +374,7 @@ VARSTOCASES with several variable groups; multiple-response sets.
 | Issue | Now |
 |---|---|
 | CI | Full suite was green on Windows, macOS and Linux with locked R and Python. GitHub Actions minutes are reserved for one final run, so recent work is verified with the local suite only. |
-| Suite | ~2,800 engine tests (including cross-checks of 299 analyses against independent references) plus the frontend unit tests. |
+| Suite | ~2,800 engine tests (including cross-checks of 307 analyses against independent references) plus the frontend unit tests. |
 | Frontend tests | Still thin for the size of the UI; Playwright end-to-end tests through the Tauri driver are still to do. |
 | Licence, citation | AGPL-3.0-or-later, third-party notices, `CITATION.cff`, a JOSS paper draft in `paper/`. |
 | Versioning | Semantic versioning from 0.9.0-beta.1 (app, engine, citation; the MSI carries 0.9.0); locked defaults per release (`release_defaults.json`, checked by IQ) and a changelog that lists changed defaults. A version of the result contract is still to do. |

@@ -443,9 +443,9 @@
 
 .register_actions(list(
   generalized_linear_model = function(params) {
-    family <- as.character(params$family %||% "binomial")
+    family <- as.character(params[["family"]] %||% "binomial")
     if (!family %in% names(.GLM_LINKS)) stop(sprintf("unknown family '%s'", family), call. = FALSE)
-    link <- as.character(params$link %||% "auto")
+    link <- as.character(params[["link"]] %||% "auto")
     if (link == "auto") link <- if (family == "binomial") "logit" else "log"
     if (!link %in% .GLM_LINKS[[family]]) {
       stop(sprintf("the %s link is not available for this family (choose: %s)", link,
@@ -454,7 +454,7 @@
     state <- new.env(parent = emptyenv())
     trials <- .glm_trials(params, family)
     spec <- .ms_build(params, if (length(trials)) .glm_count_response else
-                        .glm_response(family, trimws(as.character(params$event %||% "")), state),
+                        .glm_response(family, trimws(as.character(params[["event"]] %||% "")), state),
                       extra_columns = if (length(trials)) .glm_trials_column(trials) else NULL,
                       extra_labels = if (length(trials)) c(.n. = trials) else NULL)
     if (length(trials)) spec <- .glm_as_proportion(spec, trials)
@@ -462,14 +462,14 @@
       stop("exposure enters as log(exposure), so it needs the log link", call. = FALSE)
     }
     d <- spec$d
-    alpha <- .num(params$alpha, 0.05)
-    ss_type <- as.character(params$ss_type %||% "3")
+    alpha <- .num(params[["alpha"]], 0.05)
+    ss_type <- as.character(params[["ss_type"]] %||% "3")
     if (!ss_type %in% c("1", "2", "3")) stop("the test type must be I, II or III", call. = FALSE)
-    robust <- as.character(params$robust %||% "none")
+    robust <- as.character(params[["robust"]] %||% "none")
     if (!robust %in% c("none", "HC0", "HC1", "HC3")) stop("unknown robust SE type", call. = FALSE)
-    ci_method <- as.character(params$ci_method %||% "wald")
+    ci_method <- as.character(params[["ci_method"]] %||% "wald")
     estimated <- family %in% c("quasipoisson", "gamma", "inverse_gaussian")
-    test <- if (estimated) "F" else if (ss_type == "1") "LR" else as.character(params$test %||% "LR")
+    test <- if (estimated) "F" else if (ss_type == "1") "LR" else as.character(params[["test"]] %||% "LR")
     if (spec$mi) return(.glm_mi(spec, params, family, link, state, alpha, robust, estimated))
 
     notes <- character(0)
@@ -550,8 +550,8 @@
       coefficients = .glm_coefficients(fit, spec, robust, alpha, ci_method, estimated),
       vif = .lm_vif(fit_ss, spec),
       blocks = .glm_blocks(spec, d, env, family, link, estimated),
-      emmeans = .glm_emmeans(fit_ss, spec, d, as.character(params$emm %||% ""),
-                             as.character(params$adjust %||% "tukey"), alpha),
+      emmeans = .glm_emmeans(fit_ss, spec, d, as.character(params[["emm"]] %||% ""),
+                             as.character(params[["adjust"]] %||% "tukey"), alpha),
       planned = .ms_planned(fit_ss, spec, d, params[["planned"]], alpha, as.character(params[["planned_adjust"]] %||% "none"), exp_scale = .ms_ratio_link(fit_ss)),
       coding = spec$coding,
       influence = list(max_cooks = max(cooks, na.rm = TRUE), n_cooks = sum(cooks > 4 / length(cooks), na.rm = TRUE),
@@ -562,7 +562,7 @@
                                     ":** ", .lm_nesting_text(nesting), ".",
                                     " In this Type I table, whichever is entered first absorbs the other's effect.")
     }
-    if (binary) out$binary_summary <- .glm_binary_summary(fit, .num(params$cutoff, 0.5))
+    if (binary) out$binary_summary <- .glm_binary_summary(fit, .num(params[["cutoff"]], 0.5))
 
     plot_n <- 5000L
     take <- if (length(y) > plot_n) unique(round(seq(1, length(y), length.out = plot_n))) else seq_along(y)
@@ -570,13 +570,13 @@
                      residuals = as.numeric(deviance_residuals)[take], thinned = length(y) > plot_n)
 
     save <- list()
-    if (isTRUE(params$save_fitted)) save$fitted <- .lm_pad(fitted_values, spec)
-    if (isTRUE(params$save_linear)) save$linear <- .lm_pad(stats::predict(fit, type = "link"), spec)
-    if (isTRUE(params$save_deviance)) save$deviance <- .lm_pad(deviance_residuals, spec)
-    if (isTRUE(params$save_pearson)) save$pearson <- .lm_pad(stats::residuals(fit, type = "pearson"), spec)
-    if (isTRUE(params$save_standardized)) save$standardized <- .lm_pad(std, spec)
-    if (isTRUE(params$save_leverage)) save$leverage <- .lm_pad(hat, spec)
-    if (isTRUE(params$save_cooks)) save$cooks <- .lm_pad(cooks, spec)
+    if (isTRUE(params[["save_fitted"]])) save$fitted <- .lm_pad(fitted_values, spec)
+    if (isTRUE(params[["save_linear"]])) save$linear <- .lm_pad(stats::predict(fit, type = "link"), spec)
+    if (isTRUE(params[["save_deviance"]])) save$deviance <- .lm_pad(deviance_residuals, spec)
+    if (isTRUE(params[["save_pearson"]])) save$pearson <- .lm_pad(stats::residuals(fit, type = "pearson"), spec)
+    if (isTRUE(params[["save_standardized"]])) save$standardized <- .lm_pad(std, spec)
+    if (isTRUE(params[["save_leverage"]])) save$leverage <- .lm_pad(hat, spec)
+    if (isTRUE(params[["save_cooks"]])) save$cooks <- .lm_pad(cooks, spec)
     out$syntax <- .syn_try(.syn_glm(params, spec, d, fit, family, link, ss_type, test, alpha, state$event, trials))
     if (length(save)) out$save <- save
     out

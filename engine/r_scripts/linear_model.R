@@ -267,7 +267,7 @@
 # version that does not assume equal variances (SPSS ONEWAY's second row): each
 # group's own variance, with Welch-Satterthwaite df.
 .lm_planned <- function(fit_ss, spec, d, params, alpha) {
-  out <- .ms_planned(fit_ss, spec, d, params[["planned"]], alpha, as.character(params$planned_adjust %||% "none"))
+  out <- .ms_planned(fit_ss, spec, d, params[["planned"]], alpha, as.character(params[["planned_adjust"]] %||% "none"))
   if (is.null(out)) return(NULL)
   one_way <- length(spec$labels) == 1L && length(spec$factors) == 1L && !length(spec$covariates) &&
     is.null(d$.w.) && spec$labels == spec$map[[spec$factors]]
@@ -398,10 +398,10 @@
   linear_model = function(params) {
     spec <- .ms_build(params)
     d <- spec$d
-    alpha <- .num(params$alpha, 0.05)
-    ss_type <- as.character(params$ss_type %||% "3")
+    alpha <- .num(params[["alpha"]], 0.05)
+    ss_type <- as.character(params[["ss_type"]] %||% "3")
     if (!ss_type %in% c("1", "2", "3")) stop("SS type must be I, II or III", call. = FALSE)
-    robust <- as.character(params$robust %||% "none")
+    robust <- as.character(params[["robust"]] %||% "none")
     if (!robust %in% c("none", "HC0", "HC1", "HC2", "HC3", "HC4")) stop("unknown robust SE type", call. = FALSE)
     if (spec$mi) return(.lm_mi(spec, params, alpha, robust))
 
@@ -447,8 +447,8 @@
       coefficients = .lm_coefficients(fit, spec, robust, alpha),
       vif = .lm_vif(fit_ss, spec),
       blocks = .lm_blocks(spec, d, env, spec$contrasts),
-      emmeans = .lm_emmeans(fit_ss, spec, d, as.character(params$emm %||% ""),
-                            as.character(params$adjust %||% "tukey"), alpha),
+      emmeans = .lm_emmeans(fit_ss, spec, d, as.character(params[["emm"]] %||% ""),
+                            as.character(params[["adjust"]] %||% "tukey"), alpha),
       planned = .lm_planned(fit_ss, spec, d, params, alpha),
       coding = spec$coding,
       influence = list(max_cooks = max(cooks, na.rm = TRUE), n_cooks = sum(cooks > 4 / length(res), na.rm = TRUE),
@@ -461,9 +461,9 @@
         .lm_nesting_text(nesting),
         ".", " In this Type I table, whichever is entered first absorbs the other's effect.")
     }
-    if (!identical(params$descriptives, FALSE)) out$descriptives <- .lm_descriptives(spec, d)
-    if (!identical(params$assumptions, FALSE)) {
-      out$assumptions <- .lm_assumptions(fit, spec, d, as.character(params$levene_center %||% "mean"))
+    if (!identical(params[["descriptives"]], FALSE)) out$descriptives <- .lm_descriptives(spec, d)
+    if (!identical(params[["assumptions"]], FALSE)) {
+      out$assumptions <- .lm_assumptions(fit, spec, d, as.character(params[["levene_center"]] %||% "mean"))
     }
 
     plot_n <- 5000L
@@ -476,13 +476,13 @@
                      qq_x = theo[take_qq], qq_y = as.numeric(sorted[take_qq]), thinned = length(res) > plot_n)
 
     save <- list()
-    if (isTRUE(params$save_fitted)) save$fitted <- .lm_pad(fitted, spec)
-    if (isTRUE(params$save_residuals)) save$residuals <- .lm_pad(res, spec)
-    if (isTRUE(params$save_standardized)) save$standardized <- .lm_pad(res / s$sigma, spec)
-    if (isTRUE(params$save_studentized)) save$studentized <- .lm_pad(std, spec)
-    if (isTRUE(params$save_deleted)) save$deleted <- .lm_pad(suppressWarnings(stats::rstudent(fit)), spec)
-    if (isTRUE(params$save_leverage)) save$leverage <- .lm_pad(hat, spec)
-    if (isTRUE(params$save_cooks)) save$cooks <- .lm_pad(cooks, spec)
+    if (isTRUE(params[["save_fitted"]])) save$fitted <- .lm_pad(fitted, spec)
+    if (isTRUE(params[["save_residuals"]])) save$residuals <- .lm_pad(res, spec)
+    if (isTRUE(params[["save_standardized"]])) save$standardized <- .lm_pad(res / s$sigma, spec)
+    if (isTRUE(params[["save_studentized"]])) save$studentized <- .lm_pad(std, spec)
+    if (isTRUE(params[["save_deleted"]])) save$deleted <- .lm_pad(suppressWarnings(stats::rstudent(fit)), spec)
+    if (isTRUE(params[["save_leverage"]])) save$leverage <- .lm_pad(hat, spec)
+    if (isTRUE(params[["save_cooks"]])) save$cooks <- .lm_pad(cooks, spec)
     out$syntax <- .syn_try(.syn_linear(spec, d, fit, ss_type, alpha))
     if (length(save)) out$save <- save
     out

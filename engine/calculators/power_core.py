@@ -1303,3 +1303,388 @@ def require(condition: bool, message: str) -> None:
 
 def finite(value: float | None) -> bool:
     return value is not None and isfinite(float(value))
+
+
+def _two_group_total(power_at_total: Callable[[float], float], raw_total: float | None,
+                     ratio: float, target: float) -> int | None:
+    """Round a solved total N up to whole groups n1 + ceil(n1·ratio) with power >= target."""
+    if raw_total is None:
+        return None
+    n1 = max(int(ceil(raw_total / (1.0 + ratio))) - 1, 2)
+    for _ in range(10000):
+        total = n1 + int(ceil(n1 * ratio))
+        if power_at_total(total) >= target:
+            return total
+        n1 += 1
+    return None
+
+
+# ── RMST difference (ADDITIONS_BACKLOG P-02) ─────────────────────────────
+
+def _z_power(delta_over_se: float, alpha: float, alternative: str = "two-sided") -> float:
+    """Normal (Wald) power for a standardised difference."""
+    z = abs(delta_over_se)
+    if alternative == "two-sided":
+        zc = norm.ppf(1 - alpha / 2)
+        return float(norm.cdf(z - zc) + norm.cdf(-z - zc))
+    return float(norm.cdf(z - norm.ppf(1 - alpha)))
+
+
+def rmst_exponential(hazard: float, tau: float) -> float:
+    """Restricted mean survival time to tau under an exponential model."""
+    return (1.0 - exp(-hazard * tau)) / hazard
+
+
+def rmst_unit_variance(hazard: float, tau: float, accrual: float, follow_up: float) -> float:
+    """n × Var(Kaplan-Meier RMST) for exponential survival, uniform accrual over
+    [0, accrual] and administrative censoring at accrual + follow_up:
+
+        σ² = ∫₀^τ A(t)² λ / (S(t) G(t)) dt,  A(t) = ∫_t^τ S(u) du,
+
+    where G is the probability of still being under observation at t.
+    """
+    from scipy.integrate import quad
+
+    total = accrual + follow_up
+    if tau > total + 1e-12:
+        raise ValueError("The RMST horizon τ must not exceed accrual + follow-up.")
+
+    def g(t):
+        if accrual <= 0 or t <= follow_up:
+            return 1.0
+        return max((total - t) / accrual, 1e-300)
+
+    def integrand(t):
+        s = exp(-hazard * t)
+        a = (s - exp(-hazard * tau)) / hazard
+        return a * a * hazard / (s * g(t))
+
+    pts = [follow_up] if 0 < follow_up < tau else None
+    val, _ = quad(integrand, 0.0, tau, points=pts, limit=200)
+    return float(val)
+
+
+def rmst_power(median0: float, hr: float, tau: float, accrual: float, follow_up: float,
+               n_total: float, ratio: float = 1.0, alpha: float = 0.05,
+               alternative: str = "two-sided") -> float:
+    if n_total <= 2 or median0 <= 0 or hr <= 0 or tau <= 0:
+        return 0.0
+    lam0 = log(2.0) / median0
+    lam1 = lam0 * hr
+    n0 = n_total / (1.0 + ratio)
+    n1 = n_total - n0
+    diff = rmst_exponential(lam1, tau) - rmst_exponential(lam0, tau)
+    se = sqrt(rmst_unit_variance(lam0, tau, accrual, follow_up) / n0
+              + rmst_unit_variance(lam1, tau, accrual, follow_up) / n1)
+    return _z_power(diff / se, alpha, alternative) if se > 0 else 0.0
+
+
+def rmst_n_for_power(median0, hr, tau, accrual, follow_up, ratio, alpha, power,
+                     alternative="two-sided") -> int | None:
+    if hr == 1:
+        return None
+    f = lambda n: rmst_power(median0, hr, tau, accrual, follow_up, n, ratio, alpha, alternative)
+    return _two_group_total(f, solve_n(f, power, lo=4.0), ratio, power)
+
+
+# ── GEE / longitudinal two-group comparison (ADDITIONS_BACKLOG P-05) ─────
+
+def gee_unit_variance(contrast: str, m: int, rho: float) -> float:
+    """Variance (per subject, σ = 1) of the summary compared between groups with
+    an exchangeable working correlation (Diggle, Heagerty, Liang & Zeger 2002, §2.4):
+    the time-averaged mean, (1 + (m−1)ρ)/m, or the slope over equally spaced
+    times 0, 1, …, m−1, (1 − ρ)/Σ(t − t̄)².
+    """
+    m = int(m)
+    if m < 1 or not (-1.0 / max(m - 1, 1) < rho < 1.0):
+        raise ValueError("Need m ≥ 1 and −1/(m−1) < ρ < 1.")
+    if contrast == "slope":
+        if m < 2:
+            raise ValueError("A slope needs at least 2 time points.")
+        t = np.arange(m, dtype=float)
+        return (1.0 - rho) / float(np.sum((t - t.mean()) ** 2))
+    return (1.0 + (m - 1) * rho) / m
+
+
+def gee_power(d: float, m: int, rho: float, contrast: str, n_total: float,
+              ratio: float = 1.0, alpha: float = 0.05, alternative: str = "two-sided") -> float:
+    if n_total <= 2 or d == 0:
+        return 0.0
+    n1 = n_total / (1.0 + ratio)
+    n2 = n_total - n1
+    v = gee_unit_variance(contrast, m, rho)
+    return _z_power(d / sqrt(v * (1.0 / n1 + 1.0 / n2)), alpha, alternative)
+
+
+def gee_n_for_power(d, m, rho, contrast, ratio, alpha, power, alternative="two-sided") -> int | None:
+    if d == 0:
+        return None
+    f = lambda n: gee_power(d, m, rho, contrast, n, ratio, alpha, alternative)
+    return _two_group_total(f, solve_n(f, power, lo=4.0), ratio, power)
+
+
+# ── Survival non-inferiority / equivalence on the HR scale (P-01) ────────
+
+def surv_event_probability(hazard: float, accrual: float, follow_up: float) -> float:
+    """P(event observed) for exponential survival, uniform accrual over [0, R]
+    and administrative censoring at R + f (Lachin & Foulkes 1986)."""
+    if hazard <= 0:
+        return 0.0
+    if accrual <= 0:
+        return 1.0 - exp(-hazard * follow_up)
+    return 1.0 - (exp(-hazard * follow_up) - exp(-hazard * (accrual + follow_up))) / (hazard * accrual)
+
+
+def hr_margin_power_events(hr: float, margin: float, events: float, ratio: float = 1.0,
+                           alpha: float = 0.025, design: str = "noninferiority") -> float:
+    """Power of a Wald/log-rank test on log HR with Schoenfeld's variance
+    (1+r)²/(r·E).  Non-inferiority: H0 ln HR ≥ ln M (M > 1; mirrored when
+    M < 1) at one-sided α.  Equivalence: two one-sided tests against M and 1/M."""
+    if events <= 0 or hr <= 0 or margin <= 0 or margin == 1:
+        return 0.0
+    se = (1.0 + ratio) / sqrt(ratio * events)
+    z = norm.ppf(1 - alpha)
+    lhr, lm = log(hr), log(margin)
+    if design == "equivalence":
+        m = abs(lm)
+        p = norm.cdf((m - lhr) / se - z) + norm.cdf((m + lhr) / se - z) - 1.0
+        return float(max(0.0, p))
+    sign = 1.0 if lm > 0 else -1.0
+    return float(norm.cdf(sign * (lm - lhr) / se - z))
+
+
+def hr_margin_events_for_power(hr, margin, ratio, alpha, power, design="noninferiority") -> float | None:
+    if design != "equivalence":
+        lm, lhr = log(margin), log(hr)
+        gap = (lm - lhr) * (1.0 if lm > 0 else -1.0)
+        if gap <= 0:
+            return None
+        return (1.0 + ratio) ** 2 / ratio * ((norm.ppf(1 - alpha) + norm.ppf(power)) / gap) ** 2
+    if abs(log(hr)) >= abs(log(margin)):
+        return None
+    return solve_n(lambda e: hr_margin_power_events(hr, margin, e, ratio, alpha, design), power, lo=2.0)
+
+
+def hr_margin_pooled_event_probability(hr, median0, accrual, follow_up, ratio) -> float:
+    lam0 = log(2.0) / median0
+    p0 = surv_event_probability(lam0, accrual, follow_up)
+    p1 = surv_event_probability(lam0 * hr, accrual, follow_up)
+    return (p0 + ratio * p1) / (1.0 + ratio)
+
+
+# ── Ordinal outcome, proportional odds (P-03; Whitehead 1993) ─────────────
+
+def po_treatment_probs(p_control, odds_ratio: float) -> np.ndarray:
+    """Category probabilities in the treatment group under proportional odds,
+    with OR > 1 shifting the treatment group towards the higher categories."""
+    p = np.asarray(p_control, dtype=float)
+    cum = np.cumsum(p)[:-1]
+    cum = np.clip(cum, 1e-12, 1 - 1e-12)
+    odds = cum / (1 - cum) / odds_ratio
+    cum_t = odds / (1 + odds)
+    return np.diff(np.concatenate([[0.0], cum_t, [1.0]]))
+
+
+def ordinal_power_marginal(p_bar, odds_ratio: float, n1: float, n2: float, alpha: float = 0.05) -> float:
+    """Whitehead's power for the proportional-odds log OR (as Hmisc::popower):
+    V = n1·n2·N / (3(N+1)²) · (1 − Σ p̄³)."""
+    n = n1 + n2
+    if n1 <= 0 or n2 <= 0 or odds_ratio <= 0:
+        return 0.0
+    v = n1 * n2 * n / 3.0 / (n + 1.0) ** 2 * (1.0 - float(np.sum(np.asarray(p_bar, dtype=float) ** 3)))
+    return float(norm.cdf(abs(log(odds_ratio)) * sqrt(v) - norm.ppf(1 - alpha / 2)))
+
+
+def ordinal_power(p_control, odds_ratio, n_total, ratio=1.0, alpha=0.05) -> float:
+    n1 = n_total / (1.0 + ratio)
+    n2 = n_total - n1
+    p_bar = (n1 * np.asarray(p_control, dtype=float) + n2 * po_treatment_probs(p_control, odds_ratio)) / n_total
+    return ordinal_power_marginal(p_bar, odds_ratio, n1, n2, alpha)
+
+
+def ordinal_n_for_power(p_control, odds_ratio, ratio, alpha, power) -> int | None:
+    if odds_ratio == 1:
+        return None
+    f = lambda n: ordinal_power(p_control, odds_ratio, n, ratio, alpha)
+    return _two_group_total(f, solve_n(f, power, lo=4.0), ratio, power)
+
+
+# ── ICC (P-08; Walter, Eliasziw & Donner 1998) ────────────────────────────
+
+def icc_power(rho1: float, rho0: float, n: float, k: int, alpha: float = 0.05) -> float:
+    """Exact power of the one-way ANOVA F test of H0: ρ ≤ ρ0 against ρ = ρ1 > ρ0
+    with n subjects each rated by k raters (normal random-effects model):
+    MSB/MSW ~ (1 + kθ)/(1) · F(n−1, n(k−1)) with θ = ρ/(1−ρ)."""
+    if n < 2 or k < 2 or not (0 <= rho0 < 1) or not (0 <= rho1 < 1):
+        return 0.0
+    df1, df2 = n - 1.0, n * (k - 1.0)
+    t0, t1 = rho0 / (1 - rho0), rho1 / (1 - rho1)
+    crit = f_dist.ppf(1 - alpha, df1, df2)
+    return float(f_dist.sf(crit * (1 + k * t0) / (1 + k * t1), df1, df2))
+
+
+def icc_n_for_power(rho1, rho0, k, alpha, power) -> int | None:
+    if rho1 <= rho0:
+        return None
+    raw = solve_n(lambda n: icc_power(rho1, rho0, n, k, alpha), power, lo=3.0)
+    if raw is None:
+        return None
+    n = max(int(ceil(raw)) - 1, 3)
+    while icc_power(rho1, rho0, n, k, alpha) < power:
+        n += 1
+    return n
+
+
+# ── Partial AUC (P-08; binormal model, fixed false-positive range) ────────
+
+@lru_cache(maxsize=4096)
+def pauc_binormal(a: float, b: float, fpr_max: float) -> float:
+    """Population partial AUC over FPR ∈ [0, e] for the binormal ROC
+    TPR = Φ(a + bΦ⁻¹(FPR)), i.e. diseased ~ N(a/b, 1/b²) and healthy ~ N(0, 1)."""
+    from scipy.integrate import quad
+
+    return float(quad(lambda u: norm.cdf(a + b * norm.ppf(u)), 0.0, fpr_max, limit=200)[0])
+
+
+@lru_cache(maxsize=4096)
+def pauc_unit_variances(a: float, b: float, fpr_max: float) -> tuple[float, float]:
+    """Variances of the two influence components of the empirical partial AUC
+    over FPR ∈ [0, e] (the area under the empirical ROC step function, as pROC
+    computes it), so that Var(θ̂) ≈ v_D / n_D + v_H / n_H.
+
+    θ = P(X > Y, Y > c) with c = Φ⁻¹(1 − e) the healthy-group quantile.  Because
+    the cut-off is estimated from the healthy sample, its influence enters the
+    healthy component (delta method):
+        ψ_D(x) = P(c < Y < x),   ψ_H(y) = 1{y > c} · (S_D(y) − S_D(c)).
+    Treating c as known instead overstates the variance (by about 2.5× at e = 0.2)."""
+    from scipy.integrate import quad
+
+    c = norm.ppf(1 - fpr_max)
+    mu, sd = a / b, 1.0 / b
+    # Diseased x: ψ_D(x) = P(c < Y < x) = max(Φ(x) − Φ(c), 0)
+    psi_d = lambda x: max(norm.cdf(x) - norm.cdf(c), 0.0)
+    lo, hi = mu - 12 * sd, mu + 12 * sd
+    m1 = quad(lambda x: psi_d(x) * norm.pdf(x, mu, sd), lo, hi, points=[c], limit=400)[0]
+    m2 = quad(lambda x: psi_d(x) ** 2 * norm.pdf(x, mu, sd), lo, hi, points=[c], limit=400)[0]
+    # Healthy y: ψ_H(y) = 1{y > c} · (S_D(y) − S_D(c)); zero below c.
+    sdc = norm.sf(c, mu, sd)
+    psi_h = lambda y: norm.sf(y, mu, sd) - sdc
+    h1 = quad(lambda y: psi_h(y) * norm.pdf(y), c, 12, limit=400)[0]
+    h2 = quad(lambda y: psi_h(y) ** 2 * norm.pdf(y), c, 12, limit=400)[0]
+    return m2 - m1 ** 2, h2 - h1 ** 2
+
+
+def pauc_power(a, b, fpr_max, pauc0, n_total, ratio=1.0, alpha=0.05, alternative="larger") -> float:
+    """Power of a z test of H0: pAUC = pAUC0 for a single test (n_D = N/(1+r),
+    n_H = r·N/(1+r))."""
+    if n_total <= 4:
+        return 0.0
+    n_d = n_total / (1.0 + ratio)
+    n_h = n_total - n_d
+    theta = pauc_binormal(a, b, fpr_max)
+    v_d, v_h = pauc_unit_variances(a, b, fpr_max)
+    se = sqrt(v_d / n_d + v_h / n_h)
+    if alternative == "two-sided":
+        return _z_power((theta - pauc0) / se, alpha, "two-sided")
+    return float(norm.cdf((theta - pauc0) / se - norm.ppf(1 - alpha)))
+
+
+def pauc_n_for_power(a, b, fpr_max, pauc0, ratio, alpha, power, alternative="larger") -> int | None:
+    if pauc_binormal(a, b, fpr_max) <= pauc0:
+        return None
+    f = lambda n: pauc_power(a, b, fpr_max, pauc0, n, ratio, alpha, alternative)
+    return _two_group_total(f, solve_n(f, power, lo=6.0), ratio, power)
+
+
+# ── Longitudinal multilevel: group difference in slopes (P-04) ───────────
+
+def slope_diff_variance(n_time: int, duration: float, var_e: float, var_u1: float,
+                        var_v1: float = 0.0, n_per_cluster: int = 1) -> float:
+    """Variance of one arm's mean slope per randomised unit, balanced design with
+    equally spaced times over [0, duration]: subject slope variance
+    σ²_u1 + σ²_e / Σ(t − t̄)²; with clusters of n subjects and cluster random
+    slopes, σ²_v1 + (σ²_u1 + σ²_e/Σ(t − t̄)²) / n.  For balanced data the mixed-model
+    (GLS) slope equals the mean of per-subject OLS slopes, so this is exact."""
+    t = np.linspace(0.0, duration, int(n_time))
+    sst = float(np.sum((t - t.mean()) ** 2))
+    subj = var_u1 + var_e / sst
+    return var_v1 + subj / n_per_cluster if n_per_cluster > 1 or var_v1 > 0 else subj
+
+
+def slope_diff_power(delta: float, units_per_arm: float, unit_var: float, alpha: float = 0.05,
+                     alternative: str = "two-sided") -> float:
+    """t test on the difference in mean slopes between two arms of
+    `units_per_arm` randomised units (subjects or clusters), df = 2K − 2."""
+    k = units_per_arm
+    if k < 2 or unit_var <= 0:
+        return 0.0
+    ncp = abs(delta) / sqrt(2.0 * unit_var / k)
+    df = 2.0 * k - 2.0
+    if alternative == "two-sided":
+        c = t_dist.ppf(1 - alpha / 2, df)
+        return float(nct.sf(c, df, ncp) + nct.cdf(-c, df, ncp))
+    return float(nct.sf(t_dist.ppf(1 - alpha, df), df, ncp))
+
+
+def slope_units_for_power(delta, unit_var, alpha, power, alternative="two-sided") -> int | None:
+    if delta == 0:
+        return None
+    raw = solve_n(lambda k: slope_diff_power(delta, k, unit_var, alpha, alternative), power, lo=2.0)
+    if raw is None:
+        return None
+    k = max(int(ceil(raw)) - 1, 2)
+    while slope_diff_power(delta, k, unit_var, alpha, alternative) < power:
+        k += 1
+    return k
+
+
+# ── Bayesian assurance (P-09; O'Hagan, Stevens & Campbell 2005) ─────────
+
+def assurance_normal(prior_mean: float, prior_sd: float, se: float, alpha: float = 0.05,
+                     alternative: str = "two-sided") -> float:
+    """Probability of a significant result in the direction of benefit (δ > 0),
+    averaged over a normal design prior δ ~ N(μ, τ²), for an estimate
+    δ̂ ~ N(δ, se²) tested with a z test (O'Hagan, Stevens & Campbell 2005):
+
+        assurance = Φ((μ − z·se) / √(se² + τ²)),
+
+    with z = z₁₋α/₂ for a two-sided test and z₁₋α for a one-sided one.  A
+    significant result in the harmful direction is not counted as success."""
+    if se <= 0:
+        return 0.0
+    z = norm.ppf(1 - alpha / 2) if alternative == "two-sided" else norm.ppf(1 - alpha)
+    return float(norm.cdf((prior_mean - z * se) / sqrt(se * se + prior_sd * prior_sd)))
+
+
+def assurance_limit(prior_mean: float, prior_sd: float) -> float:
+    """Assurance as n → ∞: the prior probability of benefit, Φ(μ/τ).  No sample
+    size can reach a target above it."""
+    if prior_sd <= 0:
+        return 1.0 if prior_mean > 0 else 0.0
+    return float(norm.cdf(prior_mean / prior_sd))
+
+
+def assurance_n(prior_mean, prior_sd, se_at_n, alpha, target, alternative="two-sided",
+                lo=2.0) -> float | None:
+    """Smallest n (continuous) with assurance ≥ target; None when the target is
+    at or above the n → ∞ limit."""
+    if target >= assurance_limit(prior_mean, prior_sd) - 1e-9:
+        return None
+    return solve_n(lambda n: assurance_normal(prior_mean, prior_sd, se_at_n(n), alpha, alternative),
+                   target, lo=lo, max_n=1e9)
+
+
+# ── Network meta-analysis (P-07; inverse-variance, consistency) ──────────
+
+def nma_ab_variance(var_trial_ac: float, k_ac: int, var_trial_bc: float, k_bc: int,
+                    var_trial_ab: float, k_ab: int, tau2: float = 0.0) -> float:
+    """Variance of the network estimate of A vs B from a star network through a
+    common comparator C plus optional direct A–B trials, two-arm trials only,
+    common heterogeneity τ² (as netmeta with tau.preset): the indirect variance
+    V_AC + V_BC combined with the direct V_AB by inverse variance."""
+    def pooled(v, k):
+        return (v + tau2) / k if k > 0 else float("inf")
+    indirect = pooled(var_trial_ac, k_ac) + pooled(var_trial_bc, k_bc)
+    direct = pooled(var_trial_ab, k_ab)
+    prec = (1.0 / indirect if np.isfinite(indirect) else 0.0) + (1.0 / direct if np.isfinite(direct) else 0.0)
+    return 1.0 / prec if prec > 0 else float("inf")

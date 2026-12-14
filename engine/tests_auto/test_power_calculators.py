@@ -12,7 +12,11 @@ import json
 import time
 from pathlib import Path
 
+import math
+
+import numpy as np
 import pytest
+from scipy.stats import norm
 
 from calculators import power_core as core
 from calculators.power import (
@@ -88,8 +92,8 @@ def warnings_text(res) -> str:
 # ── spec / mode support ───────────────────────────────────────────────────
 
 def test_spec_has_all_calculators_and_modes():
-    assert len(_TYPES) == 36
-    assert len(SPEC["types"]) == 36
+    assert len(_TYPES) == 45
+    assert len(SPEC["types"]) == 45
     for tid, tdef in SPEC["types"].items():
         assert tdef["modes"]
         assert "A Priori" in tdef["modes"]
@@ -100,7 +104,8 @@ def test_spec_has_all_calculators_and_modes():
 def test_compromise_is_available_except_for_non_power_tools():
     assert "Compromise" in _DEFAULT_MODES
     for tid, tdef in SPEC["types"].items():
-        if tid in ("precision", "pilot", "simulation"):
+        # Assurance averages power over a prior: there is no single β to trade against α.
+        if tid in ("precision", "pilot", "simulation", "assurance"):
             assert "Compromise" not in tdef["modes"], tid
         else:
             assert "Compromise" in tdef["modes"], tid
@@ -264,7 +269,7 @@ def test_power_curves_are_not_flat_zero():
 
 def test_apriori_to_posthoc_roundtrip_for_all_power_calculators():
     for tid in _TYPES:
-        if tid in ("precision", "pilot", "simulation"):
+        if tid in ("precision", "pilot", "simulation", "assurance"):  # assurance: test_power_extra
             continue
         ap = power_calculate(params_for(tid, "A Priori"))
         n = n_value(ap)
@@ -787,3 +792,101 @@ def test_logistic_full_calculation_is_interactive():
     t = time.perf_counter()
     power_calculate(params_for("logistic"))
     assert time.perf_counter() - t < 6.0
+
+
+
+# ── RMST and GEE power (ADDITIONS_BACKLOG P-02, P-05) ─────────────────────
+
+def _km_rmst(time, event, tau):
+    order = np.argsort(time, kind="stable")
+    time, event = time[order], event[order]
+    at_risk, surv, prev, area = len(time), 1.0, 0.0, 0.0
+    for t, e in zip(time, event):
+        if t > tau:
+            break
+        area += surv * (t - prev)
+        prev = t
+        if e:
+            surv *= 1 - 1 / at_risk
+        at_risk -= 1
+    return area + surv * (tau - prev)
+
+
+def test_rmst_variance_and_mean_match_simulated_kaplan_meier():
+    lam, tau, accrual, follow, n = math.log(2) / 12, 24.0, 12.0, 18.0, 250
+    rng = np.random.default_rng(11)
+    est = []
+    for _ in range(1500):
+        t = rng.exponential(1 / lam, n)
+        c = accrual + follow - rng.uniform(0, accrual, n)
+        est.append(_km_rmst(np.minimum(t, c), (t <= c).astype(int), tau))
+    assert np.mean(est) == pytest.approx(core.rmst_exponential(lam, tau), rel=0.005)
+    # Monte Carlo SE of a variance from 1500 draws is about 3.7%.
+    assert np.var(est, ddof=1) * n == pytest.approx(core.rmst_unit_variance(lam, tau, accrual, follow), rel=0.12)
+
+
+def test_rmst_closed_forms_without_censoring():
+    lam, tau = 0.1, 10.0
+    assert core.rmst_exponential(lam, tau) == pytest.approx((1 - math.exp(-1)) / 0.1)
+    # No censoring before tau: σ² = ∫ A(t)² λ / S(t) dt has a closed form.
+    e = math.exp(-lam * tau)
+    closed = (1 / lam**2) * ((1 - e**2) - 2 * lam * tau * e) / 1.0
+    from scipy.integrate import quad
+    direct = quad(lambda t: ((math.exp(-lam * t) - e) / lam) ** 2 * lam / math.exp(-lam * t), 0, tau)[0]
+    assert core.rmst_unit_variance(lam, tau, 0.0, 100.0) == pytest.approx(direct, rel=1e-8)
+    assert direct == pytest.approx(closed, rel=1e-8)
+
+
+def test_rmst_calculator_round_trip():
+    res = power_calculate(params_for("rmst"))
+    n = n_value(res)
+    assert n % 2 == 0
+    ph = power_calculate(params_for("rmst", "Post Hoc", n_total=n))
+    assert power_value(ph) >= 0.80 and power_value(ph) < 0.81
+    sens = power_calculate(params_for("rmst", "Sensitivity", n_total=n))
+    assert float(summary(sens)["HR (min detectable)"]) == pytest.approx(0.7, abs=0.01)
+    assert _solve_sensitivity_n("rmst", params_for("rmst"), 0.05, 0.8, "two-sided") == n
+    assert _compute_power_for_n("rmst", params_for("rmst"), n, 0.05) >= 0.8
+
+
+def test_gee_matches_the_diggle_closed_forms():
+    z = norm.ppf(0.975) + norm.ppf(0.8)
+    # Time-averaged mean: n/group = 2 z² (1 + (m-1)ρ) / (m d²)
+    per_group = 2 * z**2 * (1 + 2 * 0.5) / (3 * 0.5**2)
+    assert core.gee_n_for_power(0.5, 3, 0.5, "mean", 1.0, 0.05, 0.8) == 2 * math.ceil(per_group)
+    # Slope over times 0..m-1: n/group = 2 z² (1 - ρ) / (Σ(t - t̄)² d²)
+    per_group = 2 * z**2 * (1 - 0.3) / (5.0 * 0.2**2)
+    assert core.gee_n_for_power(0.2, 3 + 1, 0.3, "slope", 1.0, 0.05, 0.8) == 2 * math.ceil(per_group)
+    # m = 1 reduces to the two-sample z-test.
+    assert core.gee_power(0.5, 1, 0.0, "mean", 128, 1.0, 0.05) == pytest.approx(
+        norm.cdf(0.5 * math.sqrt(32) - norm.ppf(0.975)) + norm.cdf(-0.5 * math.sqrt(32) - norm.ppf(0.975)))
+
+
+def test_gee_power_matches_simulated_gee_fits():
+    import pandas as pd
+    import statsmodels.api as sm
+
+    n_per, m, rho, d = 30, 4, 0.5, 0.5
+    expected = core.gee_power(d, m, rho, "mean", 2 * n_per, 1.0, 0.05)
+    rng = np.random.default_rng(5)
+    cov = rho * np.ones((m, m)) + (1 - rho) * np.eye(m)
+    hits = 0
+    reps = 300
+    for _ in range(reps):
+        y = rng.multivariate_normal(np.zeros(m), cov, 2 * n_per)
+        y[n_per:] += d
+        df = pd.DataFrame({"y": y.ravel(), "g": np.repeat([0] * n_per + [1] * n_per, m),
+                           "id": np.repeat(np.arange(2 * n_per), m)})
+        fit = sm.GEE(df.y, sm.add_constant(df[["g"]]), groups=df.id,
+                     cov_struct=sm.cov_struct.Exchangeable()).fit()
+        hits += fit.pvalues["g"] < 0.05
+    # Binomial SE at 300 reps ≈ 0.027; robust SEs are slightly liberal at n = 60.
+    assert hits / reps == pytest.approx(expected, abs=0.08)
+
+
+def test_gee_calculator_modes_are_consistent():
+    p = params_for("gee", contrast="mean", effect_size=0.4, n_time=5, rho=0.3)
+    n = n_value(power_calculate(p))
+    sens = power_calculate(params_for("gee", "Sensitivity", contrast="mean", n_time=5, rho=0.3, n_total=n))
+    assert float(summary(sens)["Effect (min detectable)"]) <= 0.4
+    assert float(summary(sens)["Effect (min detectable)"]) == pytest.approx(0.4, abs=0.01)

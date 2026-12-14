@@ -1,0 +1,236 @@
+{
+  "independent_ttest": [
+    "Student. The probable error of a mean. Biometrika. 1908;6(1):1-25."
+  ],
+  "one_sample_ttest": [
+    "Student. The probable error of a mean. Biometrika. 1908;6(1):1-25."
+  ],
+  "paired_ttest": [
+    "Student. The probable error of a mean. Biometrika. 1908;6(1):1-25."
+  ],
+  "welch_ttest": [
+    "Welch BL. The generalization of \"Student's\" problem when several different population variances are involved. Biometrika. 1947;34(1-2):28-35."
+  ],
+  "one_way_anova": [
+    "Fisher RA. Statistical Methods for Research Workers. Edinburgh: Oliver and Boyd; 1925."
+  ],
+  "welch_anova": [
+    "Welch BL. On the comparison of several mean values: an alternative approach. Biometrika. 1951;38(3-4):330-336."
+  ],
+  "mann_whitney": [
+    "Mann HB, Whitney DR. On a test of whether one of two random variables is stochastically larger than the other. Ann Math Stat. 1947;18(1):50-60.",
+    "Wilcoxon F. Individual comparisons by ranking methods. Biometrics Bulletin. 1945;1(6):80-83."
+  ],
+  "wilcoxon_paired": [
+    "Wilcoxon F. Individual comparisons by ranking methods. Biometrics Bulletin. 1945;1(6):80-83."
+  ],
+  "one_sample_wilcoxon": [
+    "Wilcoxon F. Individual comparisons by ranking methods. Biometrics Bulletin. 1945;1(6):80-83."
+  ],
+  "kruskal_wallis": [
+    "Kruskal WH, Wallis WA. Use of ranks in one-criterion variance analysis. J Am Stat Assoc. 1952;47(260):583-621."
+  ],
+  "chi_square_gof": [
+    "Pearson K. On the criterion that a given system of deviations from the probable in the case of a correlated system of variables is such that it can be reasonably supposed to have arisen from random sampling. Philos Mag. 1900;50(302):157-175."
+  ],
+  "chi_square_2x2": [
+    "Pearson K. On the criterion that a given system of deviations from the probable in the case of a correlated system of variables is such that it can be reasonably supposed to have arisen from random sampling. Philos Mag. 1900;50(302):157-175."
+  ],
+  "chi_square_independence": [
+    "Pearson K. On the criterion that a given system of deviations from the probable in the case of a correlated system of variables is such that it can be reasonably supposed to have arisen from random sampling. Philos Mag. 1900;50(302):157-175."
+  ],
+  "fisher_exact_test": [
+    "Fisher RA. On the interpretation of χ² from contingency tables, and the calculation of P. J R Stat Soc. 1922;85(1):87-94."
+  ],
+  "pearson_correlation": [
+    "Pearson K. Mathematical contributions to the theory of evolution. III. Regression, heredity, and panmixia. Philos Trans R Soc Lond A. 1896;187:253-318."
+  ],
+  "spearman_correlation": [
+    "Spearman C. The proof and measurement of association between two things. Am J Psychol. 1904;15(1):72-101."
+  ],
+  "shapiro_wilk": [
+    "Shapiro SS, Wilk MB. An analysis of variance test for normality (complete samples). Biometrika. 1965;52(3-4):591-611."
+  ],
+  "logistic_regression": [
+    "Cox DR. The regression analysis of binary sequences. J R Stat Soc B. 1958;20(2):215-232."
+  ],
+  "r_polychoric": [
+    "Olsson U. Maximum likelihood estimation of the polychoric correlation coefficient. Psychometrika. 1979;44(4):443-460.",
+    "Fox J. polycor: Polychoric and Polyserial Correlations. R package."
+  ],
+  "mod_weighted_kappa": [
+    "Cohen J. Weighted kappa. Psychological Bulletin. 1968;70(4):213-220."
+  ],
+  "r_tetrachoric": [
+    "Olsson U. Maximum likelihood estimation of the polychoric correlation coefficient. Psychometrika. 1979;44(4):443-460.",
+    "Fox J. polycor: Polychoric and Polyserial Correlations. R package."
+  ],
+  "r_polyserial": [
+    "Olsson U. Maximum likelihood estimation of the polychoric correlation coefficient. Psychometrika. 1979;44(4):443-460.",
+    "Fox J. polycor: Polychoric and Polyserial Correlations. R package."
+  ],
+  "r_cox_assumptions": [
+    "R Core Team / Therneau T. A package for survival analysis in R (survival).",
+    "Therneau TM, Grambsch PM. Modeling Survival Data. Springer; 2000."
+  ],
+  "r_cox_time_varying": [
+    "R Core Team / Therneau T. A package for survival analysis in R (survival).",
+    "Therneau TM, Grambsch PM. Modeling Survival Data. Springer; 2000."
+  ],
+  "r_cause_specific": [
+    "R Core Team / Therneau T. A package for survival analysis in R (survival).",
+    "Therneau TM, Grambsch PM. Modeling Survival Data. Springer; 2000."
+  ],
+  "r_aft": [
+    "R Core Team / Therneau T. A package for survival analysis in R (survival).",
+    "Therneau TM, Grambsch PM. Modeling Survival Data. Springer; 2000."
+  ],
+  "r_cox_frailty": [
+    "R Core Team / Therneau T. A package for survival analysis in R (survival).",
+    "Therneau TM, Grambsch PM. Modeling Survival Data. Springer; 2000."
+  ],
+  "r_finegray": [
+    "R Core Team / Therneau T. A package for survival analysis in R (survival).",
+    "Fine JP, Gray RJ. A proportional hazards model for the subdistribution of a competing risk. J Am Stat Assoc. 1999;94(446):496-509.",
+    "Therneau TM, Grambsch PM. Modeling Survival Data. Springer; 2000."
+  ],
+  "r_rmst": [
+    "R Core Team / Therneau T. A package for survival analysis in R (survival).",
+    "Uno H, et al. Moving beyond the hazard ratio in quantifying the between-group difference in survival analysis. J Clin Oncol. 2014;32(22):2380-2385."
+  ],
+  "r_tdroc": [
+    "R Core Team / Therneau T. A package for survival analysis in R (survival).",
+    "Blanche P, Dartigues JF, Jacqmin-Gadda H. Estimating and comparing time-dependent areas under ROC curves. Stat Med. 2013;32(30):5381-5397."
+  ],
+  "r_survival_curves": [
+    "R Core Team / Therneau T. A package for survival analysis in R (survival)."
+  ],
+  "r_prediction_validate": [
+    "R Core Team / Therneau T. A package for survival analysis in R (survival).",
+    "Harrell FE Jr. Regression Modeling Strategies. 2nd ed. Springer; 2015."
+  ],
+  "r_prediction_calibration": [
+    "R Core Team / Therneau T. A package for survival analysis in R (survival).",
+    "Harrell FE Jr. Regression Modeling Strategies. 2nd ed. Springer; 2015."
+  ],
+  "r_decision_curve": [
+    "R Core Team / Therneau T. A package for survival analysis in R (survival).",
+    "Vickers AJ, Elkin EB. Decision curve analysis. Med Decis Making. 2006;26(6):565-574."
+  ],
+  "r_penalized_cox": [
+    "R Core Team / Therneau T. A package for survival analysis in R (survival).",
+    "Simon N, Friedman J, Hastie T, Tibshirani R. Regularization paths for Cox's model. J Stat Softw. 2011;39(5):1-13."
+  ],
+  "r_roc_compare": [
+    "R Core Team / Therneau T. A package for survival analysis in R (survival).",
+    "DeLong ER, DeLong DM, Clarke-Pearson DL. Comparing the areas under two or more correlated ROC curves. Biometrics. 1988;44(3):837-845."
+  ],
+  "r_ps_match": [
+    "Ho DE, Imai K, King G, Stuart EA. MatchIt: Nonparametric preprocessing for parametric causal inference. J Stat Softw. 2011;42(8):1-28.",
+    "Greifer N. cobalt: Covariate balance tables and plots. R package.",
+    "Blair G, Cooper J, Coppock A, Humphreys M, Sonnet L. estimatr: Fast estimators for design-based inference. R package."
+  ],
+  "r_ps_weight": [
+    "Greifer N. WeightIt: Weighting for covariate balance in observational studies. R package.",
+    "Greifer N. cobalt: Covariate balance tables and plots. R package.",
+    "Blair G, Cooper J, Coppock A, Humphreys M, Sonnet L. estimatr: Fast estimators for design-based inference. R package."
+  ],
+  "r_aipw": [
+    "Huber M. causalweight: Causal inference based on inverse probability weighting. R package."
+  ],
+  "r_mediation": [
+    "Tingley D, Yamamoto T, Hirose K, Keele L, Imai K. mediation: R package for causal mediation analysis. J Stat Softw. 2014;59(5):1-38."
+  ],
+  "r_did": [
+    "Blair G, Cooper J, Coppock A, Humphreys M, Sonnet L. estimatr: Fast estimators for design-based inference. R package."
+  ],
+  "r_dag": [
+    "Textor J, van der Zander B, Gilthorpe MS, Liskiewicz M, Ellison GT. Robust causal inference using directed acyclic graphs. Int J Epidemiol. 2016;45(6):1887-1894."
+  ],
+  "r_linear_mixed": [
+    "Bates D, Mächler M, Bolker B, Walker S. Fitting linear mixed-effects models using lme4. J Stat Softw. 2015;67(1):1-48."
+  ],
+  "r_glmm": [
+    "Bates D, Mächler M, Bolker B, Walker S. Fitting linear mixed-effects models using lme4. J Stat Softw. 2015;67(1):1-48."
+  ],
+  "r_mixed_influence": [
+    "Bates D, Mächler M, Bolker B, Walker S. Fitting linear mixed-effects models using lme4. J Stat Softw. 2015;67(1):1-48."
+  ],
+  "r_mmrm": [
+    "Sabanés Bové D, et al. mmrm: Mixed models for repeated measures. R package (open-source MMRM implementation)."
+  ],
+  "r_mixed_slopes": [
+    "Lenth RV. emmeans: Estimated marginal means, aka least-squares means. R package.",
+    "Bates D, Mächler M, Bolker B, Walker S. Fitting linear mixed-effects models using lme4. J Stat Softw. 2015;67(1):1-48."
+  ],
+  "r_emmeans_compare": [
+    "Lenth RV. emmeans: Estimated marginal means, aka least-squares means. R package.",
+    "Bates D, Mächler M, Bolker B, Walker S. Fitting linear mixed-effects models using lme4. J Stat Softw. 2015;67(1):1-48."
+  ],
+  "r_gee": [
+    "Halekoh U, Højsgaard S, Yan J. The R package geepack for generalized estimating equations. J Stat Softw. 2006;15(2):1-11."
+  ],
+  "r_ordinal_mixed": [
+    "Christensen RHB. ordinal: Regression models for ordinal data. R package."
+  ],
+  "r_mixed_diagnostics": [
+    "Lüdecke D, Ben-Shachar MS, Patil I, Waggoner P, Makowski D. performance. J Open Source Softw. 2021;6(60):3139.",
+    "Hartig F. DHARMa: Residual diagnostics for hierarchical regression models. R package."
+  ],
+  "r_missing_patterns": [
+    "Tierney N, Cook D. Expanding tidy data principles to facilitate missing data exploration. J Stat Softw. 2023;105(7):1-31."
+  ],
+  "r_multiple_imputation": [
+    "van Buuren S, Groothuis-Oudshoorn K. mice: Multivariate imputation by chained equations in R. J Stat Softw. 2011;45(3):1-67."
+  ],
+  "r_efa": [
+    "Revelle W. psych: Procedures for psychological, psychometric, and personality research. R package."
+  ],
+  "r_reliability": [
+    "Revelle W. psych: Procedures for psychological, psychometric, and personality research. R package."
+  ],
+  "r_item_analysis": [
+    "Revelle W. psych: Procedures for psychological, psychometric, and personality research. R package."
+  ],
+  "r_cfa": [
+    "Rosseel Y. lavaan: An R package for structural equation modeling. J Stat Softw. 2012;48(2):1-36."
+  ],
+  "r_sem": [
+    "Rosseel Y. lavaan: An R package for structural equation modeling. J Stat Softw. 2012;48(2):1-36."
+  ],
+  "r_growth": [
+    "Rosseel Y. lavaan: An R package for structural equation modeling. J Stat Softw. 2012;48(2):1-36."
+  ],
+  "r_irt": [
+    "Chalmers RP. mirt: A multidimensional item response theory package for the R environment. J Stat Softw. 2012;48(6):1-29."
+  ],
+  "r_dif": [
+    "Magis D, Beland S, Tuerlinckx F, De Boeck P. A general framework and an R package for the detection of dichotomous DIF. Behav Res Methods. 2010;42(3):847-862."
+  ],
+  "r_summary_table": [
+    "Sjoberg DD, Whiting K, Curry M, Lavery JA, Larmarange J. Reproducible summary tables with the gtsummary package. R J. 2021;13(1):570-580.",
+    "Gohel D. officer: Manipulation of Microsoft Word and PowerPoint documents. R package."
+  ],
+  "r_cross_table": [
+    "Sjoberg DD, Whiting K, Curry M, Lavery JA, Larmarange J. Reproducible summary tables with the gtsummary package. R J. 2021;13(1):570-580.",
+    "Gohel D. officer: Manipulation of Microsoft Word and PowerPoint documents. R package."
+  ],
+  "r_continuous_table": [
+    "Sjoberg DD, Whiting K, Curry M, Lavery JA, Larmarange J. Reproducible summary tables with the gtsummary package. R J. 2021;13(1):570-580.",
+    "Gohel D. officer: Manipulation of Microsoft Word and PowerPoint documents. R package."
+  ],
+  "r_survival_table": [
+    "Sjoberg DD, Whiting K, Curry M, Lavery JA, Larmarange J. Reproducible summary tables with the gtsummary package. R J. 2021;13(1):570-580.",
+    "Gohel D. officer: Manipulation of Microsoft Word and PowerPoint documents. R package."
+  ],
+  "r_regression_table": [
+    "Sjoberg DD, Whiting K, Curry M, Lavery JA, Larmarange J. Reproducible summary tables with the gtsummary package. R J. 2021;13(1):570-580.",
+    "Gohel D. officer: Manipulation of Microsoft Word and PowerPoint documents. R package.",
+    "Therneau TM, Grambsch PM. Modeling Survival Data. Springer; 2000."
+  ],
+  "r_univariate_regression": [
+    "Sjoberg DD, Whiting K, Curry M, Lavery JA, Larmarange J. Reproducible summary tables with the gtsummary package. R J. 2021;13(1):570-580.",
+    "Gohel D. officer: Manipulation of Microsoft Word and PowerPoint documents. R package.",
+    "Therneau TM, Grambsch PM. Modeling Survival Data. Springer; 2000."
+  ]
+}

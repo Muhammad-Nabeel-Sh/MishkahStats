@@ -5,6 +5,8 @@
   import FigureBlock from "./FigureBlock.svelte";
   import RichText from "./RichText.svelte";
   import InlineText from "./InlineText.svelte";
+  import AddToReportButton from "./AddToReportButton.svelte";
+  import { tablesFromResult } from "../report/blocks";
 
   let spec = $state<any>(null);
   let error = $state("");
@@ -81,9 +83,10 @@
 
 <h2>Trial Design</h2>
 <p class="hint">
-  Group-sequential boundaries, prediction-model sample size, and
-  cluster-randomised power — computed with the bundled R runtime
-  (<code>gsDesign</code>, <code>pmsampsize</code>, <code>WebPower</code>).
+  Group-sequential boundaries, prediction-model sample size (development and
+  external validation), and cluster-randomised power — computed with the bundled
+  R runtime (<code>gsDesign</code>, <code>pmsampsize</code>, <code>pmvalsampsize</code>,
+  <code>WebPower</code>).
 </p>
 
 {#if error}
@@ -142,6 +145,12 @@
           Results will appear here once the design is computed.
         </div>
       {:else}
+        <div class="actions">
+          <AddToReportButton
+            disabled={!result}
+            build={() => (result ? tablesFromResult(result, { kind: "other", label: "Trial design" }) : [])}
+          />
+        </div>
         {#each result.blocks as block, i (i)}
           {#if block.type === "table"}
             <div class="table-wrap">
@@ -189,7 +198,7 @@
   }
   .td-grid {
     display: grid;
-    grid-template-columns: minmax(300px, 0.85fr) minmax(340px, 1.15fr);
+    grid-template-columns: minmax(300px, 460px) minmax(340px, 1fr);
     gap: 18px;
     align-items: start;
   }

@@ -128,7 +128,7 @@
   if (is.null(raw)) return(character(0))
   s <- paste(unlist(raw, use.names = FALSE), collapse = "\n")
   terms <- trimws(unlist(strsplit(s, "[;\r\n]")))
-  cols <- names(params$data)
+  cols <- names(params[["data"]])
   unlist(lapply(terms[nzchar(terms)], .mixed_re_term, cols = cols, structures = structures), use.names = FALSE) %||%
     character(0)
 }
@@ -333,8 +333,8 @@ mixed_linear <- function(params) {
   groups <- .mixed_groups(params)
   re <- .mixed_re(random, groups, re_terms)
   df <- .frame_of(params, .mixed_cols(params, y, fixed, random, re_terms))
-  reml <- !identical(params$reml, FALSE)
-  p_method <- as.character(params$p_method %||% "satterthwaite")
+  reml <- !identical(params[["reml"]], FALSE)
+  p_method <- as.character(params[["p_method"]] %||% "satterthwaite")
   if (length(p_method) != 1L || !p_method %in% c("satterthwaite", "kenward-roger", "asymptotic")) {
     stop("unknown p-value method; use satterthwaite, kenward-roger or asymptotic", call. = FALSE)
   }
@@ -344,17 +344,17 @@ mixed_linear <- function(params) {
   }
   form <- .mixed_formula(y, fixed, re)
   fit <- lmerTest::lmer(form, data = df, REML = reml)
-  robust_rows <- if (isTRUE(params$robust)) {
+  robust_rows <- if (isTRUE(params[["robust"]])) {
     .robust_rows(fit, if (length(groups)) df[[groups[[1]]]] else NULL)
   }
   out <- list(model_type = "linear mixed model", reml = reml,
               p_method = p_method, robust = !is.null(robust_rows), re_terms = as.list(re))
-  if (isTRUE(params$robust) && is.null(robust_rows)) out$robust_unavailable <- TRUE
+  if (isTRUE(params[["robust"]]) && is.null(robust_rows)) out$robust_unavailable <- TRUE
   out$fixed <- robust_rows %||% .lmer_fixed_rows(fit, p_method)
   out$random <- .random_rows(fit)
   out$performance <- .perf_rows(fit)
   out$n <- tryCatch(as.integer(stats::nobs(fit)), error = function(e) NA_integer_)
-  if (isTRUE(params$type3)) {
+  if (isTRUE(params[["type3"]])) {
     out <- .with_type3(out, function() .mixed_type3_lmer(form, df, reml, p_method))
   }
   out
@@ -370,8 +370,8 @@ mixed_glmm <- function(params) {
   re_terms <- .mixed_re_terms(params, structures = TRUE)
   groups <- .mixed_groups(params)
   re <- .mixed_re(random, groups, re_terms)
-  family <- params$family %||% "binomial"
-  zi <- isTRUE(params$zero_inflated)
+  family <- params[["family"]] %||% "binomial"
+  zi <- isTRUE(params[["zero_inflated"]])
   df <- .frame_of(params, .mixed_cols(params, y, fixed, random, re_terms))
   # glmer re-reads a binomial response's name unquoted, so the response is fitted as .y.
   df$.y. <- df[[y]]
@@ -411,7 +411,7 @@ mixed_glmm <- function(params) {
   }
   out <- .mixed_result(fit_with(), list(model_type = mt, family = family,
                                         zero_inflated = zi, re_terms = as.list(re)))
-  if (isTRUE(params$type3)) out <- .with_type3(out, function() .mixed_type3_car(fit_with, form, df, fixed))
+  if (isTRUE(params[["type3"]])) out <- .with_type3(out, function() .mixed_type3_car(fit_with, form, df, fixed))
   out
 }
 
@@ -428,7 +428,7 @@ mixed_mmrm <- function(params) {
     stop("outcome, time and subject are required")
   }
   outcome <- outcome[[1]]; time <- time[[1]]; subject <- subject[[1]]
-  cs <- as.character(params$cov_struct %||% "us")
+  cs <- as.character(params[["cov_struct"]] %||% "us")
   if (length(cs) != 1L || !cs %in% .MIXED_COV_STRUCTS) {
     stop(sprintf("unknown covariance structure; use one of %s", paste(.MIXED_COV_STRUCTS, collapse = ", ")), call. = FALSE)
   }
@@ -466,8 +466,8 @@ mixed_gee <- function(params) {
   fixed <- .mixed_fixed(params)
   groups <- .mixed_groups(params)
   if (!length(groups)) stop("a cluster / subject id is required")
-  family <- params$family %||% "gaussian"
-  corstr <- params$corstr %||% "exchangeable"
+  family <- params[["family"]] %||% "gaussian"
+  corstr <- params[["corstr"]] %||% "exchangeable"
   df <- .frame_of(params, unique(c(y, fixed, groups)))
   # geeglm reads clusters as runs of consecutive rows: unsorted data would split a
   # subject into several clusters and give wrong robust SEs.
@@ -501,7 +501,7 @@ mixed_ordinal <- function(params) {
   re_terms <- .mixed_re_terms(params)
   groups <- .mixed_groups(params)
   re <- .mixed_re(random, groups, re_terms)
-  link <- params$link %||% "logit"
+  link <- params[["link"]] %||% "logit"
   df <- .frame_of(params, .mixed_cols(params, y, fixed, random, re_terms))
   df[[y]] <- as.ordered(df[[y]])
   form <- .mixed_formula(y, fixed, re)
@@ -531,12 +531,12 @@ mixed_ordinal <- function(params) {
 mixed_emmeans <- function(params) {
   .need("emmeans")
   fixed <- .mixed_fixed(params)
-  spec <- params$spec %||% (if (length(fixed)) fixed[[1]] else NULL)
+  spec <- params[["spec"]] %||% (if (length(fixed)) fixed[[1]] else NULL)
   if (is.null(spec) || !nzchar(spec)) stop("choose a factor for estimated marginal means")
   spec <- .mixed_fixed_choice(spec, fixed, "factor")
-  by <- params$by
+  by <- params[["by"]]
   if (!is.null(by) && nzchar(by)) by <- .mixed_fixed_choice(by, fixed, "slicing variable")
-  contrast_method <- as.character(params$contrast %||% "pairwise")
+  contrast_method <- as.character(params[["contrast"]] %||% "pairwise")
   if (length(contrast_method) != 1L || !contrast_method %in% .MIXED_CONTRASTS) {
     stop(sprintf("unknown contrast method; use one of %s", paste(.MIXED_CONTRASTS, collapse = ", ")), call. = FALSE)
   }
@@ -572,8 +572,8 @@ mixed_emmeans <- function(params) {
 
 mixed_slopes <- function(params) {
   .need("emmeans")
-  trend <- params$trend_var
-  spec <- params$spec
+  trend <- params[["trend_var"]]
+  spec <- params[["spec"]]
   if (is.null(trend) || !nzchar(trend)) stop("choose a continuous variable for the slope")
   if (is.null(spec) || !nzchar(spec)) stop("choose a factor to compare slopes across")
   # emtrends reads var as an expression and evaluates it, so it must be a plain column.
@@ -643,7 +643,7 @@ mixed_diagnostics <- function(params) {
   random <- .mixed_random(params); re_terms <- .mixed_re_terms(params)
   groups <- .mixed_groups(params)
   re <- .mixed_re(random, groups, re_terms)
-  family <- params$family %||% "gaussian"
+  family <- params[["family"]] %||% "gaussian"
   df <- .frame_of(params, .mixed_cols(params, y, fixed, random, re_terms))
   form <- .mixed_formula(y, fixed, re)
   fit <- if (identical(family, "gaussian")) {
@@ -698,10 +698,10 @@ mixed_multiple_imputation <- function(params) {
   predictors <- .role_names(params, "predictors")
   if (!length(outcome)) stop("an outcome variable is required")
   if (!length(predictors)) stop("select at least one predictor")
-  model_type <- params$model_type %||% "linear"
-  m <- as.integer(.num(params$m, 5))
-  maxit <- as.integer(.num(params$maxit, 5))
-  seed <- as.integer(.num(params$seed, 123))
+  model_type <- params[["model_type"]] %||% "linear"
+  m <- as.integer(.num(params[["m"]], 5))
+  maxit <- as.integer(.num(params[["maxit"]], 5))
+  seed <- as.integer(.num(params[["seed"]], 123))
   cols <- c(outcome, predictors)
   if (identical(model_type, "cox")) {
     cols <- c(cols, .role_names(params, "time"), .role_names(params, "status"))

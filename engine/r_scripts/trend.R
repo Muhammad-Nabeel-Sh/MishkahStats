@@ -1,7 +1,7 @@
 # Mishkah Stats — trend / time-series / circular handlers.
 #
 # Input conventions (registered via r_runner.make_r_test):
-#   * single-role columns arrive as params$data[[role]] (use .vec(params, role))
+#   * single-role columns arrive as params[["data"]][[role]] (use .vec(params, role))
 #   * option fields arrive as top-level params (use .num)
 #
 # Packages: `trend` (seasonal Mann-Kendall, Theil-Sen, Buishand, SNHT),
@@ -19,7 +19,7 @@
 }
 
 .trend_units <- function(params) {
-  u <- params$units %||% "degrees"
+  u <- params[["units"]] %||% "degrees"
   if (!is.character(u) || !u %in% c("degrees", "radians")) u <- "degrees"
   u
 }
@@ -34,7 +34,7 @@
   seasonal_mann_kendall = function(params) {
     .need("trend")
     x <- .trend_series(params, "x", min_n = 4)
-    f <- round(.num(params$frequency, 12))
+    f <- round(.num(params[["frequency"]], 12))
     if (!is.finite(f) || f < 2) f <- 2
     if (length(x) < 2 * f) {
       stop(sprintf("frequency (%d) is too large for %d observations", f, length(x)))
@@ -60,7 +60,7 @@
   theil_sen = function(params) {
     .need("trend")
     x <- .trend_series(params, "x", min_n = 4)
-    cl <- .num(params$conf_level, 0.95)
+    cl <- .num(params[["conf_level"]], 0.95)
     if (!is.finite(cl) || cl <= 0 || cl >= 1) cl <- 0.95
     r <- trend::sens.slope(x, conf.level = cl)
     ci <- r$conf.int
@@ -80,7 +80,7 @@
   phillips_perron = function(params) {
     .need("tseries")
     x <- .trend_series(params, "x", min_n = 10)
-    type <- params$type %||% "Z(alpha)"
+    type <- params[["type"]] %||% "Z(alpha)"
     if (!is.character(type) || !type %in% c("Z(alpha)", "Z(t_alpha)")) {
       type <- "Z(alpha)"
     }
@@ -103,7 +103,7 @@
   buishand = function(params) {
     .need("trend")
     x <- .trend_series(params, "x", min_n = 10)
-    m <- round(.num(params$n_boot, 20000))
+    m <- round(.num(params[["n_boot"]], 20000))
     if (!is.finite(m) || m < 100) m <- 100
     set.seed(20240601)
     r <- trend::br.test(x, m = m)
@@ -121,7 +121,7 @@
   snht = function(params) {
     .need("trend")
     x <- .trend_series(params, "x", min_n = 10)
-    m <- round(.num(params$n_boot, 20000))
+    m <- round(.num(params[["n_boot"]], 20000))
     if (!is.finite(m) || m < 100) m <- 100
     set.seed(20240601)
     r <- trend::snh.test(x, m = m)

@@ -245,8 +245,27 @@ def test_canonical_correlation_r_matches_numpy():
         assert row["p"] == pytest.approx(sps.chi2.sf(chi2, dfree), rel=1e-6, abs=1e-8)
 
 
+def _hl_pearson_2g(pred, y, G=10):
+    """Hosmer-Lemeshow as the Pearson chi-square over the 2G cells (events and
+    non-events per decile): sum (O - E)^2 / E over both cells. Algebraically equal
+    to sum (O_g - E_g)^2 / (E_g (1 - E_g / n_g)), but written independently."""
+    order = np.argsort(pred)
+    ps_, ys_ = pred[order], y[order]
+    n = len(y); n_per = n // G
+    chi2 = 0.0; obs = []
+    for g in range(G):
+        start = g * n_per
+        end = start + n_per if g < G - 1 else n
+        y_g, p_g = ys_[start:end], ps_[start:end]
+        o1, e1 = y_g.sum(), p_g.sum()
+        o0, e0 = len(y_g) - o1, len(y_g) - e1
+        obs.append(int(o1))
+        chi2 += (o1 - e1) ** 2 / e1 + (o0 - e0) ** 2 / e0
+    return chi2, obs
+
+
 @pytest.mark.skipif(not r_bridge.r_available(), reason="R runtime unavailable")
-def test_hosmer_lemeshow_r_matches_python_formula():
+def test_hosmer_lemeshow_r_matches_pearson_form():
     from scipy import stats as sps
     from scipy.special import expit
     from sklearn.linear_model import LogisticRegression as LR
@@ -256,82 +275,74 @@ def test_hosmer_lemeshow_r_matches_python_formula():
     x1 = rng.normal(0, 1, n); x2 = rng.normal(0, 1, n)
     prob = expit(0.7 * x1 - 0.5 * x2)
     y = (rng.random(n) < prob).astype(int)
-
     model = LR(C=1e10, solver="lbfgs", max_iter=1000).fit(np.column_stack([x1, x2]), y)
     pred = model.predict_proba(np.column_stack([x1, x2]))[:, 1]
-
-    G = 10
-    order = np.argsort(pred)
-    ps_, ys_ = pred[order], y[order]
-    n_per = n // G
-    chi2 = 0.0
-    obs, exp = [], []
-    for g in range(G):
-        start = g * n_per
-        end = start + n_per if g < G - 1 else n
-        y_g, p_g = ys_[start:end], ps_[start:end]
-        og, eg, ng = y_g.sum(), p_g.sum(), len(y_g)
-        obs.append(int(og)); exp.append(float(eg))
-        if ng > 0 and 0 < eg < ng:
-            chi2 += (og - eg) ** 2 / (eg * (1 - eg / ng) * ng)
-    p_hl = 1 - sps.chi2.cdf(chi2, G - 2)
+    chi2, obs = _hl_pearson_2g(pred, y)
 
     r = r_bridge.run_r("hosmer_lemeshow", {
         "data": {"dv": [int(v) for v in y], "x1": list(x1), "x2": list(x2)},
         "roles": {"dv": ["dv"], "predictors": ["x1", "x2"]}, "alpha": 0.05})
-
-    assert r["n"] == n and r["df"] == G - 2
+    assert r["n"] == n and r["df"] == 8
     assert list(r["obs_counts"]) == obs
     assert r["chi2"] == pytest.approx(chi2, rel=1e-3, abs=1e-4)
-    assert r["p_value"] == pytest.approx(p_hl, rel=1e-3, abs=1e-5)
+    assert r["p_value"] == pytest.approx(sps.chi2.sf(chi2, 8), rel=1e-3, abs=1e-5)
+
+
+def test_hosmer_lemeshow_rejects_a_misspecified_model():
+    """A quadratic log-odds fitted with only a linear term must fail (audit S-02)."""
+    import pandas as pd
+    from scipy.special import expit
+    from tests.regression import hosmer_lemeshow
+
+    rng = np.random.default_rng(7)
+    n = 600
+    x = rng.uniform(-3, 3, n)
+    y = rng.binomial(1, expit(-0.2 + 1.8 * x + 0.9 * x ** 2))
+    out = hosmer_lemeshow(pd.DataFrame({"y": y, "x": x}), "d", "y", ["x"])
+    hl = [b for b in out["blocks"] if b.get("type") == "table"][1]["data"]
+    p_row = [row for row in hl if "p" in str(row[0]).lower()]
+    assert p_row and ("< .001" in str(p_row[0][1]) or float(str(p_row[0][1]).lstrip("p= ")) < 0.01)
 
 
 @pytest.mark.skipif(not r_bridge.r_available(), reason="R runtime unavailable")
-def test_calibration_r_matches_python_formula():
+def test_calibration_is_a_logistic_recalibration():
+    """Slope/intercept from logit P(Y=1) = a + b logit(p_hat) (audit S-03), against
+    statsmodels' binomial GLM. In-sample the slope is 1 and the intercept 0."""
     import statsmodels.api as sm
-    from scipy import stats as sps
     from scipy.special import expit, logit
     from sklearn.linear_model import LogisticRegression as LR
 
     rng = np.random.default_rng(5)
     n = 150
     x = rng.normal(0, 1, n)
-    prob = expit(0.9 * x)
-    y = (rng.random(n) < prob).astype(int)
-
-    model = LR(C=1e6, solver="lbfgs", max_iter=1000).fit(x.reshape(-1, 1), y)
+    y = (rng.random(n) < expit(0.9 * x)).astype(int)
+    model = LR(C=1e10, solver="lbfgs", max_iter=1000).fit(x.reshape(-1, 1), y)
     yp = model.predict_proba(x.reshape(-1, 1))[:, 1]
-
-    n_bins = min(10, max(3, n // 10))
-    edges = np.linspace(0, 1, n_bins + 1)
-    centers, props, counts = [], [], []
-    for i in range(n_bins):
-        mask = (yp >= edges[i]) & (yp < edges[i + 1])
-        if i == n_bins - 1:
-            mask = (yp >= edges[i]) & (yp <= edges[i + 1])
-        if mask.sum() > 0:
-            centers.append(float(yp[mask].mean()))
-            props.append(float(y[mask].mean()))
-            counts.append(int(mask.sum()))
-    centers = np.array(centers); props = np.array(props); counts = np.array(counts)
-    expected = centers * counts; observed = props * counts
-    chi2 = float(np.sum((observed - expected) ** 2 / np.clip(expected, 1, None)
-                        + (counts - observed - (counts - expected)) ** 2
-                        / np.clip(counts - expected, 1, None)))
-    p_hl = 1 - sps.chi2.cdf(chi2, len(centers) - 2)
-
-    logit_probs = logit(np.clip(yp, 1e-12, 1 - 1e-12))
-    cal = sm.OLS(y, np.column_stack([logit_probs, np.ones(len(y))])).fit()
+    lp = logit(np.clip(yp, 1e-12, 1 - 1e-12))
+    cal = sm.GLM(y, np.column_stack([lp, np.ones(n)]), family=sm.families.Binomial()).fit()
+    ci = cal.conf_int()
 
     r = r_bridge.run_r("calibration", {
         "data": {"dv": [int(v) for v in y], "predictor": list(x)},
         "roles": {"dv": ["dv"], "predictor": ["predictor"]}, "alpha": 0.05})
-
-    assert r["n_bins"] == n_bins
     assert r["cal_slope"] == pytest.approx(cal.params[0], abs=1e-3)
     assert r["cal_intercept"] == pytest.approx(cal.params[1], abs=1e-3)
-    assert r["chi2"] == pytest.approx(chi2, rel=1e-2, abs=1e-3)
-    assert r["p_value"] == pytest.approx(p_hl, rel=1e-2, abs=1e-3)
+    assert r["cal_slope"] == pytest.approx(1.0, abs=1e-4)
+    assert r["cal_intercept"] == pytest.approx(0.0, abs=1e-4)
+    assert list(r["slope_ci"]) == pytest.approx(list(ci[0]), abs=1e-3)
+    # Backlog T-13: Brier, scaled Brier and calibration-in-the-large, against sklearn.
+    from sklearn.metrics import brier_score_loss
+
+    brier = brier_score_loss(y, yp)
+    assert r["brier"] == pytest.approx(brier, abs=1e-4)
+    assert r["brier_scaled"] == pytest.approx(1 - brier / (y.mean() * (1 - y.mean())), abs=1e-3)
+    assert r["citl"] == pytest.approx(y.mean() - yp.mean(), abs=1e-4)
+    import pandas as pd
+    from tests.regression import calibration as py_calibration
+
+    out = py_calibration(pd.DataFrame({"y": y, "x": x}), "d", "y", "x")
+    rows = {row[0]: row[1] for b in out["blocks"] if b.get("type") == "table" for row in b["data"]}
+    assert float(rows["Brier score"]) == pytest.approx(brier, abs=1e-3)
 
 
 @pytest.mark.skipif(not r_bridge.r_available(), reason="R runtime unavailable")

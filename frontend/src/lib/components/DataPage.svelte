@@ -318,8 +318,10 @@
     toolbarBusy = "export";
     error = "";
     try {
-      const notes = exportFormat === "csv" ? (await downloadDatasetCsv($activeDatasetId), "") :
-        await downloadDataset($activeDatasetId, exportFormat);
+      const notes = exportFormat === "csv"
+        ? ((await downloadDatasetCsv($activeDatasetId)) ? "" : null)
+        : await downloadDataset($activeDatasetId, exportFormat);
+      if (notes === null) return; // save dialog cancelled
       const label = EXPORT_FORMATS.find((f) => f.value === exportFormat)?.label ?? exportFormat;
       status = `Dataset exported as ${label}.${notes ? " " + notes : ""}`;
     } catch (e) {
@@ -355,10 +357,26 @@
   let loadingId = $state<string | null>(null);
 
   // Reload when the active dataset is changed externally (e.g. the picker modal).
+  // A failed load is not retried for the same dataset: selectDataset clears
+  // loadingId when it fails, which re-runs this effect, and with the engine
+  // unreachable that looped thousands of requests a second. Choosing a
+  // dataset again (or another one) still loads it.
+  let autoLoadFailed: string | null = null;
+  let autoLoadSeen: string | null = null;
   $effect(() => {
     const id = $activeDatasetId;
-    if (id && meta?.id !== id && loadingId !== id) {
-      void selectDataset(id).catch((e) => (error = String(e)));
+    if (id !== autoLoadSeen) {
+      autoLoadSeen = id;
+      autoLoadFailed = null;
+    }
+    if (id && meta?.id !== id && loadingId !== id && autoLoadFailed !== id) {
+      autoLoadFailed = id;
+      void selectDataset(id).then(
+        () => {
+          if (autoLoadFailed === id) autoLoadFailed = null;
+        },
+        (e) => (error = String(e)),
+      );
     }
   });
 
@@ -876,7 +894,7 @@
 
 <div class="card">
   <div style="display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap">
-    <div style="flex: 1; min-width: 220px">
+    <div style="flex: 1; min-width: 340px">
       <label for="ds-select">Dataset</label>
       <button
         id="ds-select"
@@ -1599,6 +1617,7 @@
   .db-meta {
     color: var(--muted);
     font-size: 12px;
+    white-space: nowrap;
   }
   .db-browse {
     margin-left: auto;

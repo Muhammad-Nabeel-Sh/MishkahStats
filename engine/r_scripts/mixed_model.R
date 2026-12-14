@@ -453,12 +453,12 @@
                       extra_labels = if (covariance != "none") c(.visit. = repeated) else NULL)
     if (!length(spec$groups)) stop("select at least one grouping variable, such as subject or school", call. = FALSE)
     d <- spec$d
-    alpha <- .num(params$alpha, 0.05)
-    reml <- as.character(params$method %||% "reml") != "ml"
-    ddf <- as.character(params$ddf %||% "satterthwaite")
+    alpha <- .num(params[["alpha"]], 0.05)
+    reml <- as.character(params[["method"]] %||% "reml") != "ml"
+    ddf <- as.character(params[["ddf"]] %||% "satterthwaite")
     if (!ddf %in% c("satterthwaite", "kenward-roger", "asymptotic")) stop("unknown df method", call. = FALSE)
     if (ddf == "kenward-roger" && !reml) stop("Kenward-Roger needs REML estimation", call. = FALSE)
-    ss_type <- as.character(params$ss_type %||% "3")
+    ss_type <- as.character(params[["ss_type"]] %||% "3")
     if (!ss_type %in% c("1", "2", "3")) stop("the test type must be I, II or III", call. = FALSE)
     if (covariance != "none") {
       if (spec$mi) {
@@ -528,23 +528,23 @@
       singular = singular, notes = notes,
       tests = .mm_tests(fit_ss, spec, ss_type, ddf),
       coefficients = .mm_coefficients(fit, spec, ddf, alpha),
-      variance = .mm_variance_components(fit, spec, isTRUE(params$vc_ci), alpha),
+      variance = .mm_variance_components(fit, spec, isTRUE(params[["vc_ci"]]), alpha),
       icc = .mm_icc(fit, spec),
       r2 = .mm_r2(fit),
       # -2 log-likelihood: the "REML criterion" lme4 prints for a REML fit.
       log_lik = as.numeric(stats::logLik(fit)), deviance = -2 * as.numeric(stats::logLik(fit)),
       aic = stats::AIC(fit), bic = stats::BIC(fit), sigma = stats::sigma(fit),
-      emmeans = .mm_emmeans(fit_ss, spec, d, as.character(params$emm %||% ""),
-                            as.character(params$adjust %||% "tukey"), alpha, ddf),
+      emmeans = .mm_emmeans(fit_ss, spec, d, as.character(params[["emm"]] %||% ""),
+                            as.character(params[["adjust"]] %||% "tukey"), alpha, ddf),
       planned = .ms_planned(fit_ss, spec, d, params[["planned"]], alpha, as.character(params[["planned_adjust"]] %||% "none"),
                             lmer.df = switch(ddf, "kenward-roger" = "kenward-roger", asymptotic = "asymptotic", "satterthwaite"),
                             lmerTest.limit = nrow(d), pbkrtest.limit = nrow(d)),
       coding = spec$coding
     )
-    if (!identical(params$random_tests, FALSE)) {
+    if (!identical(params[["random_tests"]], FALSE)) {
       out$random_tests <- .mm_random_tests(fit, spec, d, env, fixed_rhs, NULL, spec$contrasts, reml)
     }
-    if (isTRUE(params$blups)) {
+    if (isTRUE(params[["blups"]])) {
       re <- as.data.frame(lme4::ranef(fit, condVar = FALSE))
       if (nrow(re) <= 500L) {
         term <- as.character(re$term)
@@ -566,12 +566,12 @@
                      qq_x = theoretical[take], qq_y = sorted[take], thinned = nrow(d) > plot_n)
 
     save <- list()
-    if (isTRUE(params$save_fitted)) save$fitted <- .lm_pad(fitted_conditional, spec)
+    if (isTRUE(params[["save_fitted"]])) save$fitted <- .lm_pad(fitted_conditional, spec)
     # [[ ]], because $ would partially match save_marginal_residuals.
     if (isTRUE(params[["save_marginal"]])) save$marginal <- .lm_pad(fitted_marginal, spec)
-    if (isTRUE(params$save_residuals)) save$residuals <- .lm_pad(residuals_conditional, spec)
-    if (isTRUE(params$save_marginal_residuals)) save$marginal_residuals <- .lm_pad(d$.y. - fitted_marginal, spec)
-    if (isTRUE(params$save_standardized)) save$standardized <- .lm_pad(std, spec)
+    if (isTRUE(params[["save_residuals"]])) save$residuals <- .lm_pad(residuals_conditional, spec)
+    if (isTRUE(params[["save_marginal_residuals"]])) save$marginal_residuals <- .lm_pad(d$.y. - fitted_marginal, spec)
+    if (isTRUE(params[["save_standardized"]])) save$standardized <- .lm_pad(std, spec)
     out$syntax <- .syn_try(.syn_mixed(spec, d, fit, reml, ddf, ss_type))
     if (length(save)) out$save <- save
     out

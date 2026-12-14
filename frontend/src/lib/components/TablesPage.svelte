@@ -13,7 +13,8 @@
     saveTypedTable,
   } from "../api";
   import { activeDatasetId, currentPage } from "../stores";
-  import { addResultTablesToReport } from "../tableUtils";
+  import { tablesFromResult } from "../report/blocks";
+  import AddToReportButton from "./AddToReportButton.svelte";
   import BlockRenderer from "./BlockRenderer.svelte";
   import type {
     DatasetInfo,
@@ -1258,8 +1259,7 @@
     exporting = true;
     error = "";
     try {
-      await downloadDatasetCsv(current.datasetId);
-      status = "Table exported as CSV.";
+      if (await downloadDatasetCsv(current.datasetId)) status = "Table exported as CSV.";
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
     } finally {
@@ -1267,15 +1267,12 @@
     }
   }
 
-  function addToReport(result: Result) {
-    const n = addResultTablesToReport(
+  function tablesForReport(result: Result) {
+    return tablesFromResult(
       result,
-      `Data table: ${current.name}`,
+      { kind: "datatable", label: `Data table: ${current.name}`, datasetId: current.datasetId ?? null },
       kindInfo.label,
     );
-    status = n
-      ? `${n} table${n === 1 ? "" : "s"} added to Publication Tables.`
-      : "This result has no tables to add.";
   }
 
   function analyzeNow() {
@@ -1785,9 +1782,10 @@
       <section class="card result">
         <div class="result-head">
           <h4>{a.title}</h4>
-          <button class="ghost small" onclick={() => addToReport(results[a.test_id])}>
-            Add tables to report
-          </button>
+          <AddToReportButton
+            build={() => tablesForReport(results[a.test_id])}
+            label="Add tables to report"
+          />
         </div>
         <BlockRenderer
           blocks={results[a.test_id].blocks}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { downloadBase64, saveText } from "../download";
   import { onMount } from "svelte";
   import type { Block, FigureBlock as FigureBlockType, ImageBlock, TableBlock } from "../types";
   import { numberStyle } from "../stores";
@@ -332,22 +333,13 @@
     }
   }
 
-  function downloadBlob(filename: string, href: string) {
-    const a = document.createElement("a");
-    a.href = href;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-  }
+
 
   async function exportRevman() {
     error = "";
     try {
       const res = await metaRevmanExport(buildRequest());
-      const url = URL.createObjectURL(new Blob([res.csv], { type: "text/csv" }));
-      downloadBlob(res.filename, url);
-      URL.revokeObjectURL(url);
+      await saveText(res.filename, res.csv, "text/csv");
     } catch (e) {
       error = String(e);
     }
@@ -382,7 +374,7 @@
     try {
       const req = buildRequest();
       const f = await rFile("rob_plot", { tool: robTool, data: req.data });
-      downloadBlob(f.filename, `data:${f.mime};base64,${f.base64}`);
+      await downloadBase64(f.filename, f.mime, f.base64);
     } catch (e) {
       error = String(e);
     } finally {
@@ -513,7 +505,7 @@
         </select>
       </label>
 
-      <div class="two">
+      <div class="two stacked">
         <label class="field">
           <span>Model</span>
           <select bind:value={model}>
@@ -616,7 +608,7 @@
             {#each rows as row, i (i)}
               <tr>
                 <td class="idx">{i + 1}</td>
-                <td><input class="cell" bind:value={row.label} /></td>
+                <td><input class="cell label-cell" aria-label="Study {i + 1} label" bind:value={row.label} /></td>
                 {#each columns as c (c)}
                   <td>
                     <input
@@ -830,6 +822,10 @@
     grid-template-columns: 1fr 1fr;
     gap: 8px;
   }
+  /* Estimator names ("Restricted maximum likelihood") need the full width. */
+  .two.stacked {
+    grid-template-columns: 1fr;
+  }
   .check {
     display: flex;
     align-items: center;
@@ -853,6 +849,8 @@
     margin-bottom: 10px;
   }
   .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .data-head { flex-wrap: wrap; }
+  .data-head > strong { white-space: nowrap; }
   .small { font-size: 12px; padding: 5px 10px; }
   .tiny { padding: 2px 8px; }
 
@@ -887,6 +885,11 @@
     padding: 5px 7px;
     color: var(--text);
     font-size: 12.5px;
+  }
+  /* Study names ("Kothalawala 2023") stay readable; the table scrolls
+     sideways when the columns no longer fit. */
+  .label-cell {
+    min-width: 150px;
   }
 
   .results {

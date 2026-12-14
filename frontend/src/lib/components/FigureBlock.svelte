@@ -1,6 +1,8 @@
 <script lang="ts">
+  import { saveDataUrl } from "../download";
   import Plotly from "plotly.js-dist-min";
   import type { FigureBlock } from "../types";
+  import type { SourceRef } from "../report/model";
   import { cachePng, plotlyPngCache } from "../plotlyCache";
   import { createFocusTrap } from "../focus-trap";
   import { selectedRows } from "../stores";
@@ -14,6 +16,8 @@
     plain = false,
     pythonCode,
     linkDataset,
+    reportSource,
+    minPlotWidth,
   }: {
     block: FigureBlock;
     cacheKey?: string;
@@ -22,6 +26,11 @@
     pythonCode?: string;
     /** Points carry dataset rows (customdata[0]): selecting them selects those rows everywhere. */
     linkDataset?: string;
+    /** Where the figure came from when added to the report (default: this figure's title). */
+    reportSource?: SourceRef;
+    /** Below this width (px) the plot keeps its size and scrolls sideways
+     *  inside the card instead of being squeezed; the header stays put. */
+    minPlotWidth?: number;
   } = $props();
 
   let el = $state<HTMLDivElement | undefined>(undefined);
@@ -280,10 +289,7 @@
   }
 
   function downloadDataUrl(dataUrl: string, filename: string) {
-    const a = document.createElement("a");
-    a.href = dataUrl;
-    a.download = filename;
-    a.click();
+    saveDataUrl(dataUrl, filename).catch((e) => console.error("export failed", e));
   }
 
   async function exportImage(format: "png" | "svg" | "jpeg", scale: number) {
@@ -463,6 +469,10 @@ fig.show()`;
           <path d="M16 21h3a2 2 0 0 0 2-2v-3" />
         </svg>
       </button>
+      <button class="ghost small" title="White page, serif type, sized for print"
+        onclick={() => (publishing = true)}>
+        Publication figure
+      </button>
       <div class="export-wrap" bind:this={menuWrap}>
         <button class="ghost small" onclick={() => (menuOpen = !menuOpen)}>
           Export ▾
@@ -487,10 +497,6 @@ fig.show()`;
               <button class="tiny" onclick={() => exportImage("svg", s)}>{s}×</button>
             {/each}
           </div>
-          <button class="menu-btn featured" title="White page, serif type, sized for print"
-            onclick={() => { publishing = true; menuOpen = false; }}>
-            Publication figure…
-          </button>
           <button class="menu-btn" onclick={exportHtml}>Export as HTML</button>
           <button class="menu-btn" onclick={exportCsv}>Download CSV</button>
           <button class="menu-btn" onclick={copyPython}>{copied ? "Copied ✓" : "Copy Python code"}</button>
@@ -499,7 +505,18 @@ fig.show()`;
       </div>
     </div>
   </div>
-    <div bind:this={el} role="img" aria-label={chartA11yLabel}></div>
+    {#if minPlotWidth}
+      <div class="plot-scroll">
+        <div
+          bind:this={el}
+          role="img"
+          aria-label={chartA11yLabel}
+          style="min-width: {minPlotWidth}px"
+        ></div>
+      </div>
+    {:else}
+      <div bind:this={el} role="img" aria-label={chartA11yLabel}></div>
+    {/if}
     {#if srTable.rows.length}
       <div class="sr-only">
         <table aria-label={`Data for ${block.title ?? "figure"}`}>
@@ -529,6 +546,7 @@ fig.show()`;
     data={block.plotly.data ?? []}
     layout={block.plotly.layout ?? {}}
     title={block.title ?? "figure"}
+    reportSource={reportSource ?? { kind: "figure", label: block.title ?? "Figure" }}
     onclose={() => (publishing = false)}
   />
 {/if}
@@ -545,15 +563,26 @@ fig.show()`;
     white-space: nowrap;
     border: 0;
   }
+  .plot-scroll {
+    overflow-x: auto;
+  }
+  /* In a narrow card the buttons move under the title as a row, each on
+     one line, instead of squeezing into two-line buttons beside it. */
   .block-head {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
+    gap: 6px 10px;
   }
   .head-actions {
     display: flex;
     align-items: center;
     gap: 8px;
+    margin-left: auto;
+  }
+  .head-actions :global(button) {
+    white-space: nowrap;
   }
   .expand-btn {
     display: inline-flex;
@@ -706,10 +735,6 @@ fig.show()`;
     background: rgba(255, 255, 255, 0.06);
     border: 1px solid var(--border-soft);
     color: var(--text);
-  }
-  .menu-btn.featured {
-    background: rgba(77, 163, 255, 0.16);
-    border-color: rgba(77, 163, 255, 0.45);
   }
   .menu-btn:hover {
     background: rgba(255, 255, 255, 0.12);

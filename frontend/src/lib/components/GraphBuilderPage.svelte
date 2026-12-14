@@ -12,15 +12,35 @@
     type BuilderSeries,
   } from "../api";
   import type { DatasetInfo, VariableInfo as VI } from "../types";
-  import { activeDatasetId } from "../stores";
+  import { activeDatasetId, runs } from "../stores";
+  import { graphRunEntry } from "../graphOutput";
+  import { loadGraphBuilder, saveGraphBuilder, type GraphBuilderOpts } from "../graphBuilderState";
   import FigureBlock from "./FigureBlock.svelte";
+  import ChartPickerModal from "./ChartPickerModal.svelte";
+  import { chartIllustration } from "../chartIllustrations";
+  import {
+    categoryColor,
+    distinctChartCount,
+    pickAction,
+    EXTRA_OPTIONAL,
+    FACET_CHARTS,
+    FALLBACK_CATALOG,
+    hasChartSpecific,
+    MULTI_VAR,
+    NO_COLOR_CHARTS,
+    OPTIONAL_ROLES,
+    REQUIRES,
+    ROLE_LABELS,
+    SIZE_CHARTS,
+  } from "../chartInfo";
 
   let datasets = $state<DatasetInfo[]>([]);
   let variables = $state<VI[]>([]);
-  let catalog = $state<BuilderCatalog | null>(null);
+  let catalog = $state<BuilderCatalog | null>({ categories: FALLBACK_CATALOG });
   let datasetId = $state<string>("");
   let category = $state<string>("");
   let chartType = $state<string>("");
+  let pickerOpen = $state(false);
   let prop = $state<null | BuilderRenderResult>(null);
   let error = $state<string>("");
   let busy = $state<boolean>(false);
@@ -28,88 +48,6 @@
   let refreshTimer: ReturnType<typeof setTimeout> | null = null;
 
   const mapping = $state<Record<string, string | string[]>>({});
-
-  interface GraphBuilderOpts {
-    palette: string;
-    colorscale: string;
-    legend_position: string;
-    legend_title: string;
-    title: string;
-    subtitle: string;
-    x_title: string;
-    y_title: string;
-    x_scale: string;
-    y_scale: string;
-    x_tick_format: string;
-    y_tick_format: string;
-    tick_angle: number;
-    tick_dir: string;
-    show_axis_line: boolean;
-    axis_line_width: number;
-    nbins: number;
-    show_values: boolean;
-    data_labels: boolean;
-    dl_position: string;
-    dl_show: string;
-    dl_decimals: number;
-    dl_font_size: number;
-    show_markers: boolean;
-    aggregation: string;
-    marginal: string;
-    barmode: string;
-    dist_overlay: string;
-    notched: boolean;
-    box_points: string;
-    violin_points: string;
-    show_box: boolean;
-    donut_hole: number;
-    hex_bins: number;
-    bubble_max_size: number;
-    line_shape: string;
-    show_grid: boolean;
-    zero_baseline: boolean;
-    regression_line: boolean;
-    trend_line: boolean;
-    trend_type: string;
-    trend_degree: number;
-    trend_ci: boolean;
-    trend_eq: boolean;
-    error_bars: boolean;
-    eb_type: string;
-    eb_direction: string;
-    eb_cap: number;
-    ref_line_x: number | null;
-    ref_line_y: number | null;
-    mean_line: boolean;
-    median_line: boolean;
-    fmt_opacity: number | null;
-    fmt_line_style: string;
-    fmt_marker_symbol: string;
-    fmt_marker_size: number | null;
-    annotation_enable: boolean;
-    annotation_text: string;
-    annotation_x: number;
-    annotation_y: number;
-    annotation_arrow: boolean;
-    annotation_fontsize: number;
-    font_title_family: string;
-    font_title_size: number;
-    font_title_bold: boolean;
-    font_axis_family: string;
-    font_axis_size: number;
-    font_tick_family: string;
-    font_tick_size: number;
-    font_legend_family: string;
-    font_legend_size: number;
-    splom_dims?: string[];
-    radar_vars?: string[];
-    pc_dims?: string[];
-    theme: string;
-    x_range?: [number, number];
-    y_range?: [number, number];
-    opacity_3d: number;
-    fmt_series_colors?: Record<string, string>;
-  }
 
   const opts = $state<GraphBuilderOpts>({
     palette: "Plotly",
@@ -225,69 +163,6 @@
     refresh();
   }
 
-  const REQUIRES: Record<string, string[]> = {
-    "scatter plot": ["x", "y"],
-    "line plot": ["x", "y"],
-    "bar chart": ["x"],
-    "stacked bar chart": ["x", "y"],
-    histogram: ["x"],
-    "box plot": ["y"],
-    "violin plot": ["y"],
-    "density plot": ["x", "y"],
-    "area chart": ["x", "y"],
-    "pie chart": ["x"],
-    heatmap: ["x", "y"],
-    "ecdf plot": ["x"],
-    "bubble plot": ["x", "y"],
-    "scatterplot matrix (splom)": [],
-    "hexbin plot": ["x", "y"],
-    "correlation heatmap": [],
-    "q-q plot": ["x"],
-    "parallel coordinates": [],
-    "contour plot": ["x", "y"],
-    "dot plot": ["x", "y"],
-    "ridgeline plot": ["y"],
-    "3d scatter plot": ["x", "y", "z"],
-    sunburst: ["x"],
-    treemap: ["x"],
-    "radar / spider chart": [],
-    "funnel chart": ["x", "y"],
-    "parallel categories": [],
-    "waterfall chart": ["x", "y"],
-    "pareto chart": ["x"],
-    "individual value plot": ["y"],
-    "interval plot": ["x", "y"],
-    "dual y-axis combo": ["x", "y", "y2"],
-    "marginal plot": ["x", "y"],
-    "time series plot": ["x", "y"],
-    "run chart": ["x", "y"],
-    correlogram: [],
-  };
-
-  const OPTIONAL_ROLES: { role: string; label: string }[] = [
-    { role: "color", label: "Color by" },
-    { role: "facet", label: "Facet by" },
-    { role: "size", label: "Size by" },
-  ];
-
-  // Extra optional role fields shown per chart (e.g. X grouping for box/violin).
-  const EXTRA_OPTIONAL: Record<string, string[]> = {
-    "box plot": ["x"],
-    "violin plot": ["x"],
-    "ridgeline plot": ["x"],
-    "individual value plot": ["x"],
-  };
-
-  const ROLE_LABELS: Record<string, string> = {
-    x: "X variable",
-    y: "Y variable",
-    y2: "Y2 variable",
-    z: "Z variable",
-    color: "Color by",
-    facet: "Facet by",
-    size: "Size by",
-  };
-
   const PALETTES = ["Plotly", "D3", "G10", "T10", "Alphabet", "Dark2", "Pastel1", "Set1", "Set2", "Bold"];
   const COLORSCALES = ["Viridis", "Plasma", "Inferno", "Magma", "RdBu", "Blues", "Greens", "YlOrRd", "Portland", "Electric"];
   const AGGREGATIONS = ["None", "Mean", "Sum", "Count", "Median", "Min", "Max"];
@@ -301,16 +176,6 @@
     { value: "proportion", label: "proportion (0.25 → 25%)" },
     { value: "scientific", label: "scientific" },
   ];
-  // Which optional roles each chart actually draws.
-  const FACET_CHARTS = new Set([
-    "scatter plot", "line plot", "bar chart", "stacked bar chart", "box plot", "violin plot",
-    "density plot", "area chart", "ecdf plot", "bubble plot", "contour plot",
-  ]);
-  const SIZE_CHARTS = new Set(["scatter plot", "bubble plot", "3d scatter plot", "sunburst", "treemap"]);
-  const NO_COLOR_CHARTS = new Set([
-    "heatmap", "correlation heatmap", "correlogram", "q-q plot", "hexbin plot", "pie chart",
-    "waterfall chart", "pareto chart", "dot plot",
-  ]);
   // Labels are positioned differently on bars and on points.
   const BAR_LABEL_CHARTS = new Set(["bar chart", "stacked bar chart", "pareto chart", "waterfall chart", "funnel chart", "dual y-axis combo"]);
   const LEGEND_POS = ["top", "bottom", "left", "right", "none"];
@@ -352,27 +217,6 @@
     return COLORSCALE_CHARTS.has(chartType.toLowerCase());
   }
 
-  // Charts built from a *set* of variables rather than x/y roles. Each names
-  // the engine option that carries the set and the kind of variable it takes.
-  type DimKey = "splom_dims" | "radar_vars" | "pc_dims";
-  const MULTI_VAR: Record<string, { key: DimKey; numeric: boolean; hint: string; preselect: number }> = {
-    "scatterplot matrix (splom)": {
-      key: "splom_dims", numeric: true, preselect: 6,
-      hint: "Ticked variables are compared pairwise in the matrix.",
-    },
-    "radar / spider chart": {
-      key: "radar_vars", numeric: true, preselect: 6,
-      hint: "Each ticked variable is one spoke (its mean). Use Color by for one shape per group.",
-    },
-    "parallel coordinates": {
-      key: "pc_dims", numeric: true, preselect: 8,
-      hint: "Each ticked variable is one vertical axis.",
-    },
-    "parallel categories": {
-      key: "pc_dims", numeric: false, preselect: 4,
-      hint: "Each ticked categorical variable is one column of the flow.",
-    },
-  };
   function multiVar() {
     return MULTI_VAR[chartType.toLowerCase()] ?? null;
   }
@@ -411,15 +255,6 @@
 
   // Dot Plot and Interval Plot always summarise the raw rows themselves.
   const CAN_AGGREGATE = new Set(["Bar Chart", "Line Plot"]);
-  const FALLBACK_CATALOG: { category: string; charts: string[] }[] = [
-    { category: "Distribution", charts: ["Histogram", "Box Plot", "Violin Plot", "Density Plot", "ECDF Plot", "Q-Q Plot", "Ridgeline Plot", "Individual Value Plot"] },
-    { category: "Comparison", charts: ["Bar Chart", "Stacked Bar Chart", "Dot Plot", "Funnel Chart", "Radar / Spider Chart", "Pareto Chart", "Interval Plot"] },
-    { category: "Relationship", charts: ["Scatter Plot", "Line Plot", "Bubble Plot", "Scatterplot Matrix (SPLOM)", "Contour Plot", "3D Scatter Plot", "Hexbin Plot", "Marginal Plot", "Dual Y-axis Combo"] },
-    { category: "Composition", charts: ["Pie Chart", "Area Chart", "Sunburst", "Treemap", "Waterfall Chart"] },
-    { category: "Multivariate", charts: ["Heatmap", "Correlation Heatmap", "Parallel Coordinates", "Parallel Categories", "Correlogram"] },
-    { category: "Time Series", charts: ["Time Series Plot", "Run Chart"] },
-    { category: "Quality / SPC", charts: ["Pareto Chart"] },
-  ];
   const NUMERIC_TYPES = new Set([
     "int", "float", "double", "tinyint", "smallint", "bigint",
     "ubigint", "utinyint", "usmallint", "hugeint", "uhugeint",
@@ -754,13 +589,6 @@
     }
   }
 
-  function pickCategory(cat: string) {
-    category = cat;
-    chartType = "";
-    prop = null;
-    for (const k of Object.keys(mapping)) delete mapping[k];
-  }
-
   function pickChart(type: string) {
     chartType = type;
     prop = null;
@@ -780,9 +608,22 @@
     if (canRender()) refresh();
   }
 
-  function chartsInCategory(): string[] {
-    const cat = catalog?.categories.find((c) => c.category === category);
-    return cat?.charts ?? [];
+  let addedToOutput = $state(false);
+  let addedTimer: ReturnType<typeof setTimeout> | null = null;
+
+  function addToOutput() {
+    if (!prop) return;
+    const entry = graphRunEntry($state.snapshot(figureBlock()) as FigureBlockType, {
+      datasetId,
+      chartType,
+      title: opts.title,
+      syntax: makePythonCode(),
+      params: $state.snapshot({ chartType, mapping: sentMapping(), opts, extraOpts }),
+    });
+    runs.update((list) => [entry, ...list]);
+    addedToOutput = true;
+    if (addedTimer) clearTimeout(addedTimer);
+    addedTimer = setTimeout(() => (addedToOutput = false), 2000);
   }
 
   function figureBlock(): FigureBlockType {
@@ -848,7 +689,60 @@ go.Figure(fig_dict).show()`;
     } catch (e) {
       console.warn("[builder] live catalog unavailable, using embedded fallback:", e);
     }
+    await restoreSaved();
+    restored = true;
   });
+
+  // Saving waits until the saved chart has been put back, or the empty
+  // starting state would overwrite it.
+  let restored = $state(false);
+  $effect(() => {
+    if (!restored) return;
+    saveGraphBuilder($state.snapshot({
+      datasetId, category, chartType, mapping, opts, limits, extraOpts, seriesMode,
+      seriesRows,
+    }) as Parameters<typeof saveGraphBuilder>[0]);
+  });
+
+  function emptyBuilder() {
+    chartType = "";
+    category = "";
+    prop = null;
+    for (const k of Object.keys(mapping)) delete mapping[k];
+    for (const k of Object.keys(extraOpts)) delete extraOpts[k];
+    clearLimits();
+    seriesMode = false;
+    seriesRows.splice(0, seriesRows.length);
+  }
+
+  // Put back the chart the user left. Order matters: pickDataset clears the
+  // mapping and seeds options once the variables are loaded, so the saved
+  // values are applied only after it has finished, and the render comes last.
+  async function restoreSaved() {
+    const s = loadGraphBuilder(datasets.map((d) => d.id));
+    if (!s) return;
+    try {
+      const known = (catalog?.categories ?? []).some((c) => c.charts.includes(s.chartType));
+      if (s.chartType && !known) return;
+      if (s.datasetId !== datasetId) await pickDataset(s.datasetId);
+      if (datasetId !== s.datasetId || error) return;
+      category = s.category;
+      chartType = s.chartType;
+      for (const k of Object.keys(mapping)) delete mapping[k];
+      Object.assign(mapping, s.mapping);
+      for (const k of Object.keys(opts)) delete (opts as unknown as Record<string, unknown>)[k];
+      Object.assign(opts, s.opts);
+      Object.assign(limits, s.limits);
+      for (const k of Object.keys(extraOpts)) delete extraOpts[k];
+      Object.assign(extraOpts, s.extraOpts);
+      seriesMode = s.seriesMode;
+      seriesRows.splice(0, seriesRows.length, ...s.seriesRows);
+      if (canRender()) void render(false);
+    } catch (e) {
+      console.warn("[builder] could not restore the previous chart:", e);
+      emptyBuilder();
+    }
+  }
 </script>
 
 <div class="builder">
@@ -866,33 +760,25 @@ go.Figure(fig_dict).show()`;
     </div>
 
     <div class="field">
-      <label>Chart category</label>
-      <select bind:value={category} onchange={() => pickCategory(category)}>
-        <option value="">— all —</option>
-        {#each catalog?.categories ?? [] as c (c.category)}
-          <option value={c.category}>{c.category}</option>
-        {/each}
-      </select>
-    </div>
-
-    <div class="field">
-      <label>Chart type</label>
-      <select bind:value={chartType} onchange={() => pickChart(chartType)}>
-        <option value="">— choose chart —</option>
-        {#if category}
-          {#each chartsInCategory() as t (t)}
-            <option value={t}>{t}</option>
-          {/each}
-        {:else}
-          {#each catalog?.categories ?? [] as c (c.category)}
-            <optgroup label={c.category}>
-              {#each c.charts as t (c.category + t)}
-                <option value={t}>{t}</option>
-              {/each}
-            </optgroup>
-          {/each}
-        {/if}
-      </select>
+      <span class="cap">Chart</span>
+      {#if chartType}
+        <button id="chart-btn" type="button" class="chartbtn" aria-label="Chart: {chartType} ({category}). Change" onclick={() => (pickerOpen = true)}>
+          <span class="thumb">{@html chartIllustration(chartType, categoryColor(category))}</span>
+          <span class="chart-id">
+            <span class="nm">{chartType}</span>
+            <span class="ct">{category}</span>
+          </span>
+          <span class="chg">Change</span>
+        </button>
+      {:else}
+        <button id="chart-btn" type="button" class="chartbtn empty-pick" aria-label="Choose a chart" onclick={() => (pickerOpen = true)}>
+          <span class="thumb plus">+</span>
+          <span class="chart-id">
+            <span class="nm">Choose a chart…</span>
+            <span class="ct">{catalog ? `${distinctChartCount(catalog)} charts in ${catalog.categories.length} groups` : ""}</span>
+          </span>
+        </button>
+      {/if}
     </div>
 
     {#if chartType}
@@ -1033,7 +919,7 @@ go.Figure(fig_dict).show()`;
   <div class="main">
     {#if !chartType}
       <div class="hint">
-        <p>Select a dataset and a chart type to begin building a graph on your data.</p>
+        <p>Select a dataset and choose a chart to begin building a graph on your data.</p>
       </div>
     {:else}
       <div class="toolbar">
@@ -1045,8 +931,144 @@ go.Figure(fig_dict).show()`;
 
       <div class="body">
         <div class="options">
-          <details class="opt-group" open>
-            <summary class="opt-title">Axes</summary>
+          {#if hasChartSpecific(chartType, chartMeta())}
+            <section class="opt-group" style="--c: #ffa421">
+              <h5 class="opt-title">Chart-specific</h5>
+              {#each chartMeta()?.options ?? [] as o (o.key)}
+                {#if o.kind === "boolean"}
+                  <label class="row"><span>{o.label}</span>
+                    <input type="checkbox" checked={!!extraOpts[o.key]}
+                      onchange={(e) => setExtraOpt(o.key, (e.target as HTMLInputElement).checked)} />
+                  </label>
+                {:else if o.kind === "select"}
+                  <label class="row"><span>{o.label}</span>
+                    <select value={String(extraOpts[o.key] ?? o.default ?? "")}
+                      onchange={(e) => setExtraOpt(o.key, (e.target as HTMLSelectElement).value)}>
+                      {#each o.options ?? [] as c (c)}<option value={c}>{c}</option>{/each}
+                    </select>
+                  </label>
+                {:else}
+                  <label class="row"><span>{o.label}</span>
+                    <input type="number" min={o.min} max={o.max} step={o.step ?? "any"}
+                      placeholder={o.default === null ? "—" : ""}
+                      value={extraOpts[o.key] === null || extraOpts[o.key] === undefined ? "" : String(extraOpts[o.key])}
+                      oninput={(e) => {
+                        const raw = (e.target as HTMLInputElement).value;
+                        const v = raw.trim() === "" ? null : Number(raw);
+                        extraOpts[o.key] = v !== null && Number.isFinite(v) ? v : null;
+                      }}
+                      onchange={refresh} />
+                  </label>
+                {/if}
+              {/each}
+              {#if chartType.toLowerCase() === "histogram"}
+                <label class="row"><span>Bins</span>
+                  <input type="number" value={String(opts.nbins ?? 30)} step={1} min={1}
+                    oninput={(e) => { opts.nbins = Number((e.target as HTMLInputElement).value); }}
+                    onchange={refresh} />
+                </label>
+              {/if}
+              {#if chartType.toLowerCase() === "histogram"}
+                <div class="row"><span>Marginal</span>
+                  <select bind:value={opts.marginal} onchange={refresh}>
+                    <option value="none">none</option>
+                    <option value="box">box</option>
+                    <option value="violin">violin</option>
+                    <option value="rug">rug</option>
+                  </select>
+                </div>
+                <div class="row"><span>Bar mode</span>
+                  <select bind:value={opts.barmode} onchange={refresh}>
+                    <option value="overlay">overlay</option>
+                    <option value="stack">stack</option>
+                    <option value="group">group</option>
+                  </select>
+                </div>
+                <div class="row" title="Overlay a fitted normal curve and/or a kernel density estimate"><span>Fitted curve</span>
+                  <select bind:value={opts.dist_overlay} onchange={refresh}>
+                    {#each DIST_OVERLAYS as d (d)}<option value={d}>{d}</option>{/each}
+                  </select>
+                </div>
+              {/if}
+              {#if chartType.toLowerCase() === "marginal plot"}
+                <div class="row"><span>Marginals</span>
+                  <select
+                    value={MARGINALS.includes(opts.marginal) ? opts.marginal : "histogram"}
+                    onchange={(e) => { opts.marginal = (e.target as HTMLSelectElement).value; refresh(); }}
+                  >
+                    {#each MARGINALS as m (m)}<option value={m}>{m}</option>{/each}
+                  </select>
+                </div>
+              {/if}
+              {#if chartType.toLowerCase() === "box plot"}
+                <label class="row"><span>Notched</span>
+                  <input type="checkbox" bind:checked={opts.notched} onchange={refresh} />
+                </label>
+              {/if}
+              {#if chartType.toLowerCase() === "box plot"}
+                <div class="row"><span>Points</span>
+                  <select bind:value={opts.box_points} onchange={refresh}>
+                    {#each BOX_POINTS as p (p)}<option value={p}>{p}</option>{/each}
+                  </select>
+                </div>
+              {/if}
+              {#if chartType.toLowerCase() === "violin plot"}
+                <div class="row"><span>Points</span>
+                  <select bind:value={opts.violin_points} onchange={refresh}>
+                    {#each VIOLIN_POINTS as p (p)}<option value={p}>{p}</option>{/each}
+                  </select>
+                </div>
+                <label class="row"><span>Show box</span>
+                  <input type="checkbox" bind:checked={opts.show_box} onchange={refresh} />
+                </label>
+              {/if}
+              {#if chartType.toLowerCase() === "pie chart"}
+                <label class="row"><span>Donut hole</span>
+                  <input type="number" value={String(opts.donut_hole ?? 0)} step={0.05} min={0} max={0.9}
+                    oninput={(e) => { opts.donut_hole = Number((e.target as HTMLInputElement).value); }}
+                    onchange={refresh} />
+                </label>
+              {/if}
+              {#if chartType.toLowerCase() === "hexbin plot"}
+                <label class="row"><span>Bins per axis</span>
+                  <input type="number" value={String(opts.hex_bins ?? 20)} step={1} min={2}
+                    oninput={(e) => { opts.hex_bins = Number((e.target as HTMLInputElement).value); }}
+                    onchange={refresh} />
+                </label>
+              {/if}
+              {#if chartType.toLowerCase() === "3d scatter plot"}
+                <label class="row"><span>Point opacity</span>
+                  <input type="number" value={String(opts.opacity_3d ?? 0.8)} step={0.1} min={0.1} max={1}
+                    oninput={(e) => {
+                      const v = Number((e.target as HTMLInputElement).value);
+                      opts.opacity_3d = Number.isFinite(v) ? Math.min(1, Math.max(0.1, v)) : 0.8;
+                    }}
+                    onchange={refresh} />
+                </label>
+              {/if}
+              {#if chartType.toLowerCase() === "bubble plot"}
+                <label class="row"><span>Max size</span>
+                  <input type="number" value={String(opts.bubble_max_size ?? 40)} step={1} min={1}
+                    oninput={(e) => { opts.bubble_max_size = Number((e.target as HTMLInputElement).value); }}
+                    onchange={refresh} />
+                </label>
+              {/if}
+              {#if ["line plot", "time series plot", "area chart", "run chart"].includes(chartType.toLowerCase())}
+                <div class="row"><span>Curve</span>
+                  <select bind:value={opts.line_shape} onchange={refresh}>
+                    <option value="linear">linear</option>
+                    <option value="spline">spline</option>
+                    <option value="hv">hv</option>
+                    <option value="vh">vh</option>
+                    <option value="hvh">hvh</option>
+                  </select>
+                </div>
+              {/if}
+            </section>
+          {/if}
+
+          <section class="opt-group" style="--c: #4da3ff">
+            <h5 class="opt-title">Axes</h5>
             <label class="row"><span>X scale</span>
               <select bind:value={opts.x_scale} onchange={refresh}>
                 {#each SCALES as s (s)}<option value={s}>{s}</option>{/each}
@@ -1107,116 +1129,10 @@ go.Figure(fig_dict).show()`;
                 oninput={(e) => { opts.axis_line_width = Number((e.target as HTMLInputElement).value); }}
                 onchange={refresh} />
             </label>
-          </details>
+          </section>
 
-          <details class="opt-group" open>
-            <summary class="opt-title">Legend & color</summary>
-            <label class="row"><span>Position</span>
-              <select bind:value={opts.legend_position} onchange={refresh}>
-                {#each LEGEND_POS as p (p)}<option value={p}>{p}</option>{/each}
-              </select>
-            </label>
-            <label class="row" title="Light draws a white, print-ready figure; exports match what you see"><span>Theme</span>
-              <select bind:value={opts.theme} onchange={refresh}>
-                <option value="dark">dark</option>
-                <option value="light">light (print)</option>
-              </select>
-            </label>
-            <label class="row"><span>Palette</span>
-              <select bind:value={opts.palette} onchange={refresh} disabled={colorscaleCharts()}>
-                {#each PALETTES as p (p)}<option value={p}>{p}</option>{/each}
-              </select>
-            </label>
-            {#if colorscaleCharts()}
-              <label class="row"><span>Colorscale</span>
-                <select bind:value={opts.colorscale} onchange={refresh}>
-                  {#each COLORSCALES as c (c)}<option value={c}>{c}</option>{/each}
-                </select>
-              </label>
-            {/if}
-          </details>
-
-          {#if seriesNames().length > 1}
-            <details class="opt-group">
-              <summary class="opt-title">Series colours</summary>
-              {#each seriesNames() as name (name)}
-                <div class="row">
-                  <span class="series-name" title={name}>{name}</span>
-                  <span class="pair">
-                    <input type="color" aria-label={`Colour for ${name}`}
-                      value={opts.fmt_series_colors?.[name] ?? "#4c78a8"}
-                      onchange={(e) => setSeriesColor(name, (e.target as HTMLInputElement).value)} />
-                    {#if opts.fmt_series_colors?.[name]}
-                      <button class="link" onclick={() => setSeriesColor(name, null)}>reset</button>
-                    {/if}
-                  </span>
-                </div>
-              {/each}
-            </details>
-          {/if}
-
-          <details class="opt-group" open>
-            <summary class="opt-title">Aggregation</summary>
-            <label class="row"><span>Method</span>
-              <select
-                bind:value={opts.aggregation}
-                onchange={refresh}
-                disabled={!CAN_AGGREGATE.has(chartType)}
-              >
-                {#each AGGREGATIONS as a (a ?? "None")}<option value={a ?? "None"}>{a ?? "None"}</option>{/each}
-              </select>
-            </label>
-          </details>
-
-          <details class="opt-group" open>
-            <summary class="opt-title">Values & markers</summary>
-            <label class="row" title="Print each value on the chart"><span>Data labels</span>
-              <input type="checkbox" checked={opts.data_labels}
-                onchange={(e) => {
-                  // "show_values" is the engine's older name for the same switch.
-                  opts.data_labels = opts.show_values = (e.target as HTMLInputElement).checked;
-                  refresh();
-                }} />
-            </label>
-            {#if opts.data_labels}
-              <label class="row"><span>Label position</span>
-                <select bind:value={opts.dl_position} onchange={refresh}>
-                  {#if BAR_LABEL_CHARTS.has(chartType.toLowerCase())}
-                    <option value="outside">outside the bar</option>
-                    <option value="inside">inside the bar</option>
-                  {:else}
-                    <option value="top center">above the point</option>
-                    <option value="middle center">on the point</option>
-                    <option value="bottom center">below the point</option>
-                  {/if}
-                </select>
-              </label>
-              <label class="row"><span>Show</span>
-                <select bind:value={opts.dl_show} onchange={refresh}>
-                  <option value="value">Y value</option>
-                  <option value="label">X value</option>
-                </select>
-              </label>
-              <label class="row"><span>Decimals</span>
-                <input type="number" value={String(opts.dl_decimals ?? 2)} step={1}
-                  oninput={(e) => { opts.dl_decimals = Number((e.target as HTMLInputElement).value); }}
-                  onchange={refresh} />
-              </label>
-              <label class="row"><span>Font size</span>
-                <input type="number" value={String(opts.dl_font_size ?? 11)} step={1}
-                  oninput={(e) => { opts.dl_font_size = Number((e.target as HTMLInputElement).value); }}
-                  onchange={refresh} />
-              </label>
-            {/if}
-            {#if markerCharts()}
-              <label class="row"><span>Show markers</span>
-                <input type="checkbox" bind:checked={opts.show_markers} onchange={refresh} />
-              </label>
-            {/if}
-          </details>
-
-          <details class="opt-group" open>
-            <summary class="opt-title">Labels & legend</summary>
+          <section class="opt-group" style="--c: #38bdf8">
+            <h5 class="opt-title">Titles & fonts</h5>
             <label class="colfield"><span>Title</span>
               <input type="text" bind:value={opts.title} onchange={refresh} placeholder="Chart title" />
             </label>
@@ -1275,10 +1191,116 @@ go.Figure(fig_dict).show()`;
                 oninput={(e) => { opts.font_legend_size = Number((e.target as HTMLInputElement).value) || 11; }}
                 onchange={refresh} />
             </label>
-          </details>
+          </section>
 
-          <details class="opt-group" open>
-            <summary class="opt-title">Overlays</summary>
+          <section class="opt-group" style="--c: #a78bfa">
+            <h5 class="opt-title">Legend & color</h5>
+            <label class="row"><span>Position</span>
+              <select bind:value={opts.legend_position} onchange={refresh}>
+                {#each LEGEND_POS as p (p)}<option value={p}>{p}</option>{/each}
+              </select>
+            </label>
+            <label class="row" title="Light draws a white, print-ready figure; exports match what you see"><span>Theme</span>
+              <select bind:value={opts.theme} onchange={refresh}>
+                <option value="dark">dark</option>
+                <option value="light">light (print)</option>
+              </select>
+            </label>
+            <label class="row"><span>Palette</span>
+              <select bind:value={opts.palette} onchange={refresh} disabled={colorscaleCharts()}>
+                {#each PALETTES as p (p)}<option value={p}>{p}</option>{/each}
+              </select>
+            </label>
+            {#if colorscaleCharts()}
+              <label class="row"><span>Colorscale</span>
+                <select bind:value={opts.colorscale} onchange={refresh}>
+                  {#each COLORSCALES as c (c)}<option value={c}>{c}</option>{/each}
+                </select>
+              </label>
+            {/if}
+          </section>
+
+          {#if seriesNames().length > 1}
+            <section class="opt-group" style="--c: #f472b6">
+              <h5 class="opt-title">Series colours</h5>
+              {#each seriesNames() as name (name)}
+                <div class="row">
+                  <span class="series-name" title={name}>{name}</span>
+                  <span class="pair">
+                    <input type="color" aria-label={`Colour for ${name}`}
+                      value={opts.fmt_series_colors?.[name] ?? "#4c78a8"}
+                      onchange={(e) => setSeriesColor(name, (e.target as HTMLInputElement).value)} />
+                    {#if opts.fmt_series_colors?.[name]}
+                      <button class="link" onclick={() => setSeriesColor(name, null)}>reset</button>
+                    {/if}
+                  </span>
+                </div>
+              {/each}
+            </section>
+          {/if}
+
+          <section class="opt-group" style="--c: #21c354">
+            <h5 class="opt-title">Values & markers</h5>
+            <label class="row" title="Print each value on the chart"><span>Data labels</span>
+              <input type="checkbox" checked={opts.data_labels}
+                onchange={(e) => {
+                  // "show_values" is the engine's older name for the same switch.
+                  opts.data_labels = opts.show_values = (e.target as HTMLInputElement).checked;
+                  refresh();
+                }} />
+            </label>
+            {#if opts.data_labels}
+              <label class="row"><span>Label position</span>
+                <select bind:value={opts.dl_position} onchange={refresh}>
+                  {#if BAR_LABEL_CHARTS.has(chartType.toLowerCase())}
+                    <option value="outside">outside the bar</option>
+                    <option value="inside">inside the bar</option>
+                  {:else}
+                    <option value="top center">above the point</option>
+                    <option value="middle center">on the point</option>
+                    <option value="bottom center">below the point</option>
+                  {/if}
+                </select>
+              </label>
+              <label class="row"><span>Show</span>
+                <select bind:value={opts.dl_show} onchange={refresh}>
+                  <option value="value">Y value</option>
+                  <option value="label">X value</option>
+                </select>
+              </label>
+              <label class="row"><span>Decimals</span>
+                <input type="number" value={String(opts.dl_decimals ?? 2)} step={1}
+                  oninput={(e) => { opts.dl_decimals = Number((e.target as HTMLInputElement).value); }}
+                  onchange={refresh} />
+              </label>
+              <label class="row"><span>Font size</span>
+                <input type="number" value={String(opts.dl_font_size ?? 11)} step={1}
+                  oninput={(e) => { opts.dl_font_size = Number((e.target as HTMLInputElement).value); }}
+                  onchange={refresh} />
+              </label>
+            {/if}
+            {#if markerCharts()}
+              <label class="row"><span>Show markers</span>
+                <input type="checkbox" bind:checked={opts.show_markers} onchange={refresh} />
+              </label>
+            {/if}
+          </section>
+
+          <section class="opt-group" style="--c: #2dd4bf">
+            <h5 class="opt-title">Aggregation</h5>
+            <label class="row"><span>Method</span>
+              <select
+                bind:value={opts.aggregation}
+                onchange={refresh}
+                disabled={!CAN_AGGREGATE.has(chartType)}
+              >
+                {#each AGGREGATIONS as a (a ?? "None")}<option value={a ?? "None"}>{a ?? "None"}</option>{/each}
+              </select>
+            </label>
+          </section>
+
+          <section class="opt-group" style="--c: #ff7a59">
+            <h5 class="opt-title">Overlays</h5>
 
             {#if chartType.toLowerCase() === "scatter plot"}
               <label class="row"><span>Regression</span>
@@ -1303,7 +1325,7 @@ go.Figure(fig_dict).show()`;
                     onchange={refresh} />
                 </label>
               {/if}
-              <label class="row" title="Shaded band of ±1.96 residual standard deviations around the fitted curve"><span>Residual band</span>
+              <label class="row" title="Shaded 95% confidence band for the fitted trend, from its least-squares fit"><span>Confidence band</span>
                 <input type="checkbox" bind:checked={opts.trend_ci} onchange={refresh} />
               </label>
               <label class="row"><span>Equation</span>
@@ -1354,10 +1376,10 @@ go.Figure(fig_dict).show()`;
             <label class="row"><span>Median line</span>
               <input type="checkbox" bind:checked={opts.median_line} onchange={refresh} />
             </label>
-          </details>
+          </section>
 
-          <details class="opt-group" open>
-            <summary class="opt-title">Format</summary>
+          <section class="opt-group" style="--c: #e9c46a">
+            <h5 class="opt-title">Format</h5>
             <label class="row"><span>Opacity</span>
               <input type="number" value={opts.fmt_opacity === null ? "" : String(opts.fmt_opacity)} step={0.1} min={0} max={1}
                 oninput={(e) => {
@@ -1384,10 +1406,10 @@ go.Figure(fig_dict).show()`;
                 }}
                 onchange={refresh} placeholder="auto" />
             </label>
-          </details>
+          </section>
 
-          <details class="opt-group" open>
-            <summary class="opt-title">Annotation</summary>
+          <section class="opt-group" style="--c: #94a3b8">
+            <h5 class="opt-title">Annotation</h5>
             <label class="row"><span>Add annotation</span>
               <input type="checkbox" bind:checked={opts.annotation_enable} onchange={refresh} />
             </label>
@@ -1414,141 +1436,7 @@ go.Figure(fig_dict).show()`;
                   onchange={refresh} />
               </label>
             {/if}
-          </details>
-
-          <details class="opt-group" open>
-            <summary class="opt-title">Chart-specific</summary>
-            {#each chartMeta()?.options ?? [] as o (o.key)}
-              {#if o.kind === "boolean"}
-                <label class="row"><span>{o.label}</span>
-                  <input type="checkbox" checked={!!extraOpts[o.key]}
-                    onchange={(e) => setExtraOpt(o.key, (e.target as HTMLInputElement).checked)} />
-                </label>
-              {:else if o.kind === "select"}
-                <label class="row"><span>{o.label}</span>
-                  <select value={String(extraOpts[o.key] ?? o.default ?? "")}
-                    onchange={(e) => setExtraOpt(o.key, (e.target as HTMLSelectElement).value)}>
-                    {#each o.options ?? [] as c (c)}<option value={c}>{c}</option>{/each}
-                  </select>
-                </label>
-              {:else}
-                <label class="row"><span>{o.label}</span>
-                  <input type="number" min={o.min} max={o.max} step={o.step ?? "any"}
-                    placeholder={o.default === null ? "—" : ""}
-                    value={extraOpts[o.key] === null || extraOpts[o.key] === undefined ? "" : String(extraOpts[o.key])}
-                    oninput={(e) => {
-                      const raw = (e.target as HTMLInputElement).value;
-                      const v = raw.trim() === "" ? null : Number(raw);
-                      extraOpts[o.key] = v !== null && Number.isFinite(v) ? v : null;
-                    }}
-                    onchange={refresh} />
-                </label>
-              {/if}
-            {/each}
-            {#if chartType.toLowerCase() === "histogram"}
-              <label class="row"><span>Bins</span>
-                <input type="number" value={String(opts.nbins ?? 30)} step={1} min={1}
-                  oninput={(e) => { opts.nbins = Number((e.target as HTMLInputElement).value); }}
-                  onchange={refresh} />
-              </label>
-            {/if}
-            {#if chartType.toLowerCase() === "histogram"}
-              <div class="row"><span>Marginal</span>
-                <select bind:value={opts.marginal} onchange={refresh}>
-                  <option value="none">none</option>
-                  <option value="box">box</option>
-                  <option value="violin">violin</option>
-                  <option value="rug">rug</option>
-                </select>
-              </div>
-              <div class="row"><span>Bar mode</span>
-                <select bind:value={opts.barmode} onchange={refresh}>
-                  <option value="overlay">overlay</option>
-                  <option value="stack">stack</option>
-                  <option value="group">group</option>
-                </select>
-              </div>
-              <div class="row" title="Overlay a fitted normal curve and/or a kernel density estimate"><span>Fitted curve</span>
-                <select bind:value={opts.dist_overlay} onchange={refresh}>
-                  {#each DIST_OVERLAYS as d (d)}<option value={d}>{d}</option>{/each}
-                </select>
-              </div>
-            {/if}
-            {#if chartType.toLowerCase() === "marginal plot"}
-              <div class="row"><span>Marginals</span>
-                <select
-                  value={MARGINALS.includes(opts.marginal) ? opts.marginal : "histogram"}
-                  onchange={(e) => { opts.marginal = (e.target as HTMLSelectElement).value; refresh(); }}
-                >
-                  {#each MARGINALS as m (m)}<option value={m}>{m}</option>{/each}
-                </select>
-              </div>
-            {/if}
-            {#if chartType.toLowerCase() === "box plot"}
-              <label class="row"><span>Notched</span>
-                <input type="checkbox" bind:checked={opts.notched} onchange={refresh} />
-              </label>
-            {/if}
-            {#if chartType.toLowerCase() === "box plot"}
-              <div class="row"><span>Points</span>
-                <select bind:value={opts.box_points} onchange={refresh}>
-                  {#each BOX_POINTS as p (p)}<option value={p}>{p}</option>{/each}
-                </select>
-              </div>
-            {/if}
-            {#if chartType.toLowerCase() === "violin plot"}
-              <div class="row"><span>Points</span>
-                <select bind:value={opts.violin_points} onchange={refresh}>
-                  {#each VIOLIN_POINTS as p (p)}<option value={p}>{p}</option>{/each}
-                </select>
-              </div>
-              <label class="row"><span>Show box</span>
-                <input type="checkbox" bind:checked={opts.show_box} onchange={refresh} />
-              </label>
-            {/if}
-            {#if chartType.toLowerCase() === "pie chart"}
-              <label class="row"><span>Donut hole</span>
-                <input type="number" value={String(opts.donut_hole ?? 0)} step={0.05} min={0} max={0.9}
-                  oninput={(e) => { opts.donut_hole = Number((e.target as HTMLInputElement).value); }}
-                  onchange={refresh} />
-              </label>
-            {/if}
-            {#if chartType.toLowerCase() === "hexbin plot"}
-              <label class="row"><span>Bins per axis</span>
-                <input type="number" value={String(opts.hex_bins ?? 20)} step={1} min={2}
-                  oninput={(e) => { opts.hex_bins = Number((e.target as HTMLInputElement).value); }}
-                  onchange={refresh} />
-              </label>
-            {/if}
-            {#if chartType.toLowerCase() === "3d scatter plot"}
-              <label class="row"><span>Point opacity</span>
-                <input type="number" value={String(opts.opacity_3d ?? 0.8)} step={0.1} min={0.1} max={1}
-                  oninput={(e) => {
-                    const v = Number((e.target as HTMLInputElement).value);
-                    opts.opacity_3d = Number.isFinite(v) ? Math.min(1, Math.max(0.1, v)) : 0.8;
-                  }}
-                  onchange={refresh} />
-              </label>
-            {/if}
-            {#if chartType.toLowerCase() === "bubble plot"}
-              <label class="row"><span>Max size</span>
-                <input type="number" value={String(opts.bubble_max_size ?? 40)} step={1} min={1}
-                  oninput={(e) => { opts.bubble_max_size = Number((e.target as HTMLInputElement).value); }}
-                  onchange={refresh} />
-              </label>
-            {/if}
-            {#if ["line plot", "time series plot", "area chart", "run chart"].includes(chartType.toLowerCase())}
-              <div class="row"><span>Curve</span>
-                <select bind:value={opts.line_shape} onchange={refresh}>
-                  <option value="linear">linear</option>
-                  <option value="spline">spline</option>
-                  <option value="hv">hv</option>
-                  <option value="vh">vh</option>
-                  <option value="hvh">hvh</option>
-                </select>
-              </div>
-            {/if}
-          </details>
+          </section>
         </div>
 
         <div class="canvas">
@@ -1563,7 +1451,13 @@ go.Figure(fig_dict).show()`;
               </div>
             {/if}
             <FigureBlock block={figureBlock()} bare plain={opts.theme === "light"} pythonCode={makePythonCode()}
-              linkDataset={prop.sampled ? undefined : datasetId} />
+              linkDataset={prop.sampled ? undefined : datasetId}
+              reportSource={{ kind: "figure", label: "Graph builder" }} />
+            <div class="row">
+              <button type="button" class="ghost small" onclick={addToOutput} disabled={!prop}>
+                {addedToOutput ? "Added to Output ✓" : "Add to output"}
+              </button>
+            </div>
             <p class="muted small">Box- or lasso-select points to select those rows in every linked graph and on the
               Data page.</p>
           {:else if busy}
@@ -1577,6 +1471,20 @@ go.Figure(fig_dict).show()`;
   </div>
 </div>
 
+{#if pickerOpen && catalog}
+  <ChartPickerModal
+    {catalog}
+    current={chartType}
+    currentCategory={category}
+    onpick={(chart, cat) => {
+      category = cat;
+      if (pickAction(chartType, chart) === "switch") pickChart(chart);
+      pickerOpen = false;
+    }}
+    onclose={() => (pickerOpen = false)}
+  />
+{/if}
+
 <style>
   .builder {
     display: flex;
@@ -1586,14 +1494,12 @@ go.Figure(fig_dict).show()`;
   }
 
   .rail {
-    width: 280px;
+    width: clamp(220px, 27%, 280px);
     flex-shrink: 0;
     padding: 18px;
     border-radius: 14px;
     background: rgba(30, 32, 42, 0.4);
     border: 1px solid var(--border-soft);
-    -webkit-backdrop-filter: blur(18px) saturate(140%);
-    backdrop-filter: blur(18px) saturate(140%);
     overflow-y: auto;
   }
 
@@ -1605,7 +1511,42 @@ go.Figure(fig_dict).show()`;
   .field {
     margin-bottom: 12px;
   }
-  .field label {
+  .chartbtn {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px;
+    border-radius: 10px;
+    border: 1px solid var(--border-soft);
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--text);
+    cursor: pointer;
+    text-align: left;
+    font-family: inherit;
+  }
+  .chartbtn:hover {
+    border-color: var(--accent);
+    background: rgba(64, 151, 255, 0.08);
+  }
+  .chartbtn.empty-pick { border-style: dashed; }
+  .chartbtn .thumb {
+    width: 64px;
+    height: 40px;
+    border-radius: 6px;
+    background: rgba(0, 0, 0, 0.25);
+    flex: none;
+    display: grid;
+    place-items: center;
+  }
+  .chartbtn .thumb :global(svg) { width: 60px; height: 36px; }
+  .chartbtn .thumb.plus { color: var(--muted); font-size: 20px; }
+  .chartbtn .chart-id { display: flex; flex-direction: column; min-width: 0; }
+  .chartbtn .nm { font-weight: 600; font-size: 13px; }
+  .chartbtn .ct { font-size: 11px; color: var(--muted); }
+  .chartbtn .chg { margin-left: auto; font-size: 11px; color: var(--accent); }
+  .field label,
+  .field .cap {
     display: block;
     font-size: 11px;
     text-transform: uppercase;
@@ -1805,6 +1746,8 @@ go.Figure(fig_dict).show()`;
     display: flex;
     flex-direction: column;
     gap: 12px;
+    container: gbmain / inline-size;
+    overflow-y: auto;
   }
 
   .toolbar {
@@ -1815,8 +1758,6 @@ go.Figure(fig_dict).show()`;
     border-radius: 14px;
     background: rgba(30, 32, 42, 0.4);
     border: 1px solid var(--border-soft);
-    -webkit-backdrop-filter: blur(18px);
-    backdrop-filter: blur(18px);
   }
   .toolbar h4 {
     margin: 0;
@@ -1835,7 +1776,7 @@ go.Figure(fig_dict).show()`;
     flex-shrink: 0;
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 10px;
     padding: 16px;
     border-radius: 14px;
     background: rgba(30, 32, 42, 0.4);
@@ -1847,29 +1788,39 @@ go.Figure(fig_dict).show()`;
     display: flex;
     flex-direction: column;
     gap: 8px;
+    padding: 8px 10px 10px;
+    border-radius: 10px;
+    border: 1px solid color-mix(in srgb, var(--c) 28%, transparent);
+    border-top: 3px solid var(--c);
+    background: color-mix(in srgb, var(--c) 6%, transparent);
   }
   .opt-title {
+    margin: 0;
     font-size: 11px;
+    font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.1em;
-    color: var(--muted);
-    cursor: pointer;
+    color: var(--c);
     user-select: none;
-    padding: 6px 0;
-    list-style: none;
+    padding: 0;
   }
-  .opt-title::-webkit-details-marker { display: none; }
-  .opt-title::marker { content: ""; }
   .row {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 8px;
+    gap: 6px 8px;
     font-size: 13px;
   }
+  /* When label and control do not fit side by side, the control drops to
+     its own line at full width instead of spilling out of the group. */
   .row select {
-    width: auto;
-    max-width: 140px;
+    flex: 1 1 96px;
+    min-width: 0;
+    max-width: 100%;
+  }
+  .row > span {
+    min-width: 0;
   }
   .row input[type="number"] {
     width: 70px;
@@ -1905,9 +1856,37 @@ go.Figure(fig_dict).show()`;
     border-radius: 14px;
     background: rgba(30, 32, 42, 0.25);
     border: 1px solid var(--border-soft);
-    -webkit-backdrop-filter: blur(18px);
-    backdrop-filter: blur(18px);
     overflow: auto;
+  }
+
+  /* Options beside the chart leave the chart a strip on a small window.
+     There the option groups become a row above the chart that scrolls
+     sideways, so the chart keeps the full width and stays in view while
+     options change. */
+  @container gbmain (max-width: 720px) {
+    .body {
+      flex-direction: column;
+      flex: none;
+    }
+    .options {
+      width: auto;
+      flex-direction: row;
+      align-items: stretch;
+      height: 200px;
+      flex-shrink: 0;
+      overflow-x: auto;
+      overflow-y: hidden;
+    }
+    .opt-group {
+      flex: 0 0 210px;
+      overflow-y: auto;
+    }
+    /* The chart keeps its full height; on a short window the column
+       scrolls rather than cropping the chart. */
+    .canvas {
+      flex: none;
+      min-height: 480px;
+    }
   }
 
   .hint {

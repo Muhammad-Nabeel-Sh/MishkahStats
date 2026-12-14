@@ -329,6 +329,8 @@
   .sched-layout {
     display: grid;
     grid-template-columns: 1fr 340px;
+    /* Keeps the form next to the list on a wide screen, not at the far edge. */
+    max-width: 1100px;
     gap: 18px;
     align-items: start;
     margin-top: 12px;

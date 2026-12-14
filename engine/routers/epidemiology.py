@@ -58,6 +58,10 @@ class MisclassificationRequest(BaseModel):
 class EValueRequest(BaseModel):
     estimate: float = 2.0
     is_rr: bool = True
+    ci_lower: Optional[float] = None
+    ci_upper: Optional[float] = None
+    rare_outcome: bool = False
+    baseline_risk: Optional[float] = None
 
 
 class SampleSizeCohortRequest(BaseModel):
@@ -122,7 +126,8 @@ def epi_misclassification(body: MisclassificationRequest):
 @router.post("/api/epi/e-value")
 def epi_e_value(body: EValueRequest):
     from epidemiology import e_value
-    return e_value(body.estimate, body.is_rr)
+    return e_value(body.estimate, body.is_rr, body.ci_lower, body.ci_upper,
+                   body.rare_outcome, body.baseline_risk)
 
 
 @router.post("/api/epi/sample-size/cohort")

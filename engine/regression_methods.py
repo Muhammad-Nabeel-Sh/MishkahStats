@@ -506,30 +506,48 @@ def _assemble_calibration(r: dict[str, Any], params: dict[str, Any]) -> dict:
     counts = _lst(r, "bin_counts")
     expected = _lst(r, "expected")
 
-    well_calibrated = (slope is not None and 0.8 <= slope <= 1.2
-                       and p_hl is not None and p_hl > 0.05)
+    slope_ci = _lst(r, "slope_ci")
+    int_ci = _lst(r, "intercept_ci")
+
+    def _ci(v: list) -> str:
+        return f"[{_f(v[0])}, {_f(v[1])}]" if len(v) == 2 else "—"
+
+    # Fitted on the data the model was estimated from, the logistic recalibration
+    # slope is 1 and the intercept 0 by construction, so the verdict rests on the
+    # Hosmer-Lemeshow test; the slope matters when the predictions come from
+    # another model or another sample.
+    hl_ok = p_hl is not None and p_hl >= alpha
     blocks: list[dict[str, Any]] = [
         table(
             "Calibration Assessment",
             [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
             [
                 ["Calibration slope", _f(slope)],
+                ["Slope 95% CI", _ci(slope_ci)],
                 ["Calibration intercept", _f(intercept)],
+                ["Intercept 95% CI", _ci(int_ci)],
+                ["Brier score", _f(r.get("brier"))],
+                ["Scaled Brier (1 − Brier / Brier of the base rate)", _f(r.get("brier_scaled"))],
+                ["Calibration-in-the-large (observed − mean predicted)", _f(r.get("citl"))],
                 ["Hosmer-Lemeshow χ²", _f(chi2)],
                 ["Hosmer-Lemeshow p", format_p_value(p_hl)],
                 ["n bins", f"{n_bins}"],
-                ["Interpretation",
-                 "Well-calibrated" if (slope is not None and 0.8 <= slope <= 1.2)
-                 else "Miscalibrated"],
             ],
-            footnote="Calibration slope = 1 indicates perfect calibration. Slope < 1 suggests "
-                     "overconfidence; slope > 1 suggests underconfidence.",
+            footnote="Slope and intercept come from the logistic recalibration "
+                     "logit P(Y=1) = a + b·logit(p̂); ideal a = 0, b = 1. Slope < 1 means the "
+                     "predictions are too extreme, > 1 too modest. On the data the model was "
+                     "fitted to they equal 1 and 0 (and calibration-in-the-large is 0) by construction; assess them on new data "
+                     "(external or bootstrap validation).",
         ),
     ]
-    if well_calibrated:
-        blocks.append(success("Model appears well-calibrated."))
+    if hl_ok:
+        blocks.append(info(
+            f"The Hosmer-Lemeshow test does not detect miscalibration ({format_p_value(p_hl)}). "
+            "It has low power in small samples; read it with the calibration plot."))
     else:
-        blocks.append(warning("Model may be miscalibrated — probabilities may not reflect true risk."))
+        blocks.append(warning(
+            f"The Hosmer-Lemeshow test detects miscalibration ({format_p_value(p_hl)}): "
+            "predicted probabilities do not match the observed event rates."))
 
     if centers:
         fig = go.Figure()
@@ -567,19 +585,18 @@ def _assemble_calibration(r: dict[str, Any], params: dict[str, Any]) -> dict:
              rf"\chi^2 = \sum \frac{{(O_g - E_g)^2}}{{E_g}} "
              rf"+ \frac{{(n_g - O_g - (n_g - E_g))^2}}{{n_g - E_g}} = {_f(chi2)}, \quad "
              rf"df = {df_hl}, \quad p = {_f(p_hl, 6)}"),
-        step(6, "Calibration slope and intercept",
-             rf"\text{{logit}}(p) = {_f(intercept)} + {_f(slope)}\,"
+        step(6, "Logistic recalibration: slope and intercept",
+             rf"\text{{logit}}\,P(Y=1) = {_f(intercept)} + {_f(slope)}\,"
              rf"\text{{logit}}(\hat{{p}}), \quad \text{{slope}} = {_f(slope)}"),
     ]
-    if well_calibrated:
+    if hl_ok:
         steps.append(step(7, "Decision",
-                          rf"\text{{Slope}} = {_f(slope)} \in [0.8, 1.2] "
-                          rf"\text{{ and }} p = {_f(p_hl, 6)} > 0.05 \rightarrow "
-                          rf"\text{{well calibrated}}."))
+                          rf"p = {_f(p_hl, 6)} \geq \alpha = {alpha} \rightarrow "
+                          rf"\text{{no miscalibration detected}}."))
     else:
         steps.append(step(7, "Decision",
-                          rf"\text{{Miscalibration indicated}}: \text{{slope}} = "
-                          rf"{_f(slope)}, \; p = {_f(p_hl, 6)}."))
+                          rf"p = {_f(p_hl, 6)} < \alpha = {alpha} \rightarrow "
+                          rf"\text{{miscalibration detected}}."))
     return result("calibration", "Calibration Assessment", blocks, steps=steps)
 
 

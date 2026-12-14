@@ -1,9 +1,11 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { activeDatasetId, currentPage, runs, addReportSection, numberStyle } from "../stores";
+  import { activeDatasetId, runs, numberStyle } from "../stores";
+  import { tableBlock } from "../report/blocks";
+  import AddToReportButton from "./AddToReportButton.svelte";
   import { analyze, getDatasets, getVariables, runExplorer } from "../api";
   import { defaultDatasetId } from "../datasetSelect";
-  import { cellFormat, formatCell, tableToCsv, tableToSection, tableToTsv } from "../tableUtils";
+  import { cellFormat, formatCell, tableToCsv, tableToTsv } from "../tableUtils";
   import type {
     Block,
     Column,
@@ -808,9 +810,15 @@
 
   const copyOpen = $state<Record<string, boolean>>({});
 
-  function addToReport(b: Extract<Block, { type: "table" }>) {
-    addReportSection(tableToSection(b, `tab:${currentSub?.id ?? "tabulation"}`));
-    currentPage.set("reporting");
+  function tableForReport(b: Extract<Block, { type: "table" }>) {
+    return [
+      tableBlock(b, {
+        kind: "tabulation",
+        label: `Tabulation: ${currentSub?.label ?? currentSub?.id ?? "table"}`,
+        testId: currentSub?.id,
+        datasetId: $activeDatasetId,
+      }),
+    ];
   }
 
   // Explore control groups shown when active
@@ -1756,12 +1764,7 @@
                         >
                       </div>
                     {/if}
-                    <button
-                      class="ghost small"
-                      title="Add this table to the Publication Tables report"
-                      onclick={() => addToReport(b)}
-                      >Add to report</button
-                    >
+                    <AddToReportButton build={() => tableForReport(b)} />
                   </div>
                 </div>
                 <table class="block-table">
@@ -1822,6 +1825,7 @@
     flex-direction: column;
     height: 100%;
     overflow: hidden;
+    container: tabpage / inline-size;
   }
   .toolbar {
     display: flex;
@@ -2068,6 +2072,25 @@
     flex: 1;
     overflow-y: auto;
     padding: 20px;
+  }
+
+  /* Four columns side by side leave the results a strip on a small window:
+     there the settings sit above the results, which get the full width. */
+  @container tabpage (max-width: 1100px) {
+    .main {
+      flex-direction: column;
+      overflow-y: auto;
+    }
+    .config-panel {
+      width: auto;
+      overflow: visible;
+      border-right: none;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    }
+    .results-panel {
+      flex: none;
+      overflow: visible;
+    }
   }
   .results-empty {
     padding: 40px 20px;

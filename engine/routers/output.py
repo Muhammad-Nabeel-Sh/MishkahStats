@@ -3,7 +3,8 @@
 The Output page's results are persisted across restarts.
 
 The frontend keeps its ``runs`` store as the working copy and syncs changes
-here (upsert / delete / reorder); on start-up it loads the saved log.
+here (upsert / delete / reorder). Each launch starts fresh: the frontend moves
+the previous log to the archive, and the user can restore it from there.
 """
 
 from __future__ import annotations
@@ -33,6 +34,30 @@ class OutputOrderRequest(BaseModel):
 @router.get("/api/output")
 def output_list(datasets=Depends(get_datasets)):
     return {"entries": datasets.list_output()}
+
+
+# Registered before the /api/output/{entry_id} routes so "archive" is not read as an id.
+@router.post("/api/output/archive")
+def output_archive(datasets=Depends(get_datasets)):
+    """Start a fresh session: set the current log aside (no autosave: nothing new to save)."""
+    return datasets.archive_output()
+
+
+@router.get("/api/output/archive")
+def output_archive_info(datasets=Depends(get_datasets)):
+    return {"count": datasets.output_archive_count()}
+
+
+@router.post("/api/output/archive/restore")
+def output_archive_restore(datasets=Depends(get_datasets)):
+    entries = datasets.restore_output_archive()
+    project.autosave(datasets)
+    return {"entries": entries}
+
+
+@router.delete("/api/output/archive")
+def output_archive_clear(datasets=Depends(get_datasets)):
+    return {"deleted": datasets.clear_output_archive()}
 
 
 @router.put("/api/output/{entry_id}")

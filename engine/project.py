@@ -7,6 +7,9 @@ A project is a zip archive::
     datasets/<id>.json         variables (label, measure, value labels,
                                user-missing codes) and the preparation log
     output.json                Output page entries (full result contract)
+    typed_tables.json          Data Tables definitions
+    reports.json               report builder documents (figures moved to media)
+    reports/media/<name>.png   the report figures, 300 dpi
     notes.md                   the project's notes
 
 A dataset's Select Cases, Weight Cases and Split File settings are saved with it.
@@ -21,6 +24,7 @@ the Output log.
 
 from __future__ import annotations
 
+import base64
 import io
 import json
 import platform
@@ -46,10 +50,12 @@ def export_project(manager, dataset_ids: list[str] | None = None) -> bytes:
     """
     entries = manager.list_output()
     typed_tables = manager.list_typed_tables()
+    reports = manager.list_reports()
     ids = list(dict.fromkeys(
         (dataset_ids if dataset_ids is not None
          else [e["datasetId"] for e in entries if e.get("datasetId")])
         + [t["dataset_id"] for t in typed_tables if t.get("dataset_id")]
+        + [d for r in reports for d in _report_dataset_ids(r)]
     ))
     known = {d["id"] for d in manager.list_datasets()}
     buf = io.BytesIO()
@@ -81,6 +87,7 @@ def export_project(manager, dataset_ids: list[str] | None = None) -> bytes:
             contents.append({"id": did, "builtin": builtin, "n": meta.get("n")})
         zf.writestr("output.json", json.dumps(entries, default=str))
         zf.writestr("typed_tables.json", json.dumps(typed_tables, default=str))
+        zf.writestr("reports.json", json.dumps(_reports_out(reports, zf), default=str))
         zf.writestr("notes.md", manager.get_project_meta("notes"))
         zf.writestr("manifest.json", json.dumps({
             "format": FORMAT,
@@ -94,6 +101,7 @@ def export_project(manager, dataset_ids: list[str] | None = None) -> bytes:
             "datasets": contents,
             "output_entries": len(entries),
             "typed_tables": len(typed_tables),
+            "reports": len(reports),
         }, indent=1))
     return buf.getvalue()
 
@@ -149,6 +157,7 @@ def import_project(manager, raw: bytes) -> dict:
             if "typed_tables.json" in names else []
         )
         notes = zf.read("notes.md").decode("utf-8") if "notes.md" in names else ""
+        reports = _reports_in(json.loads(zf.read("reports.json")), zf) if "reports.json" in names else []
     for did, state in states.items():
         for key in CASE_KEYS:
             manager.set_state(did, key, state.get(key, ""))
@@ -165,6 +174,17 @@ def import_project(manager, raw: bytes) -> dict:
             inner_did = inner.get("datasetId")
             inner["datasetId"] = id_map.get(inner_did, inner_did)
         manager.upsert_typed_table(table)
+    # Reports replace the current ones too; their sources' datasets are remapped.
+    manager.clear_reports()
+    for doc in reports:
+        for block in doc.get("blocks") or []:
+            src = block.get("source") if isinstance(block, dict) else None
+            if isinstance(src, dict) and src.get("datasetId") in id_map:
+                src["datasetId"] = id_map[src["datasetId"]]
+        try:
+            manager.upsert_report(doc)
+        except ValueError:
+            continue
     for e in entries:
         did = e.get("datasetId")
         if did in id_map:
@@ -180,7 +200,55 @@ def import_project(manager, raw: bytes) -> dict:
         "entries": manager.list_output(),
         "manifest": {k: manifest.get(k) for k in ("created", "app_version", "git_sha")},
         "notes": notes,
+        "reports": manager.list_reports(),
     }
+
+
+def _report_dataset_ids(doc: dict) -> list[str]:
+    out = []
+    for block in doc.get("blocks") or []:
+        src = block.get("source") if isinstance(block, dict) else None
+        if isinstance(src, dict) and src.get("datasetId"):
+            out.append(str(src["datasetId"]))
+    return out
+
+
+def _reports_out(reports: list[dict], zf: zipfile.ZipFile) -> list[dict]:
+    """Report documents for the archive, each figure's PNG written as its own file."""
+    out = []
+    for r_i, doc in enumerate(reports):
+        doc = dict(doc)
+        blocks = []
+        for b_i, block in enumerate(doc.get("blocks") or []):
+            if isinstance(block, dict) and block.get("kind") == "figure" and block.get("png"):
+                block = dict(block)
+                name = f"reports/media/{r_i + 1:02d}-{b_i + 1:03d}.png"
+                zf.writestr(name, base64.b64decode(block.pop("png")))
+                block["media"] = name
+            blocks.append(block)
+        doc["blocks"] = blocks
+        out.append(doc)
+    return out
+
+
+def _reports_in(reports, zf: zipfile.ZipFile) -> list[dict]:
+    """The archive's report documents with each figure's PNG read back in."""
+    names = set(zf.namelist())
+    out = []
+    for doc in reports if isinstance(reports, list) else []:
+        if not isinstance(doc, dict):
+            continue
+        blocks = []
+        for block in doc.get("blocks") or []:
+            if isinstance(block, dict) and block.get("kind") == "figure" and block.get("media"):
+                block = dict(block)
+                media = block.pop("media")
+                if media in names:
+                    block["png"] = base64.b64encode(zf.read(media)).decode("ascii")
+            blocks.append(block)
+        doc["blocks"] = blocks
+        out.append(doc)
+    return out
 
 
 def _numbers(result: dict) -> list[float]:
@@ -209,7 +277,7 @@ def verify_project(manager, analyze, rel_tol: float = 1e-9) -> dict:
     for e in manager.list_output():
         test_id, did, params = e.get("testId"), e.get("datasetId"), e.get("params") or {}
         title = e.get("title") or test_id
-        if not test_id or not did or str(test_id).startswith("prep_"):
+        if not test_id or not did or str(test_id).startswith("prep_") or test_id == "graph":
             rows.append({"id": e.get("id"), "title": title, "status": "skipped", "detail": "not an analysis"})
             continue
         if any(str(k).startswith("save_") and v for k, v in params.items()):

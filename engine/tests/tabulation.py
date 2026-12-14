@@ -941,6 +941,29 @@ def tab_diagnostic_accuracy(
 # ====================================================================
 
 
+def _nn_row(a, b, c, d) -> list:
+    """NNT/NNH row for a 2x2 table, rows = exposed/unexposed, first column = outcome."""
+    from number_needed import number_needed
+    if (a + b) <= 0 or (c + d) <= 0:
+        return ["NNT/NNH", "—"]
+    nn = number_needed(a / (a + b) - c / (c + d))
+    return [nn["label"], f"{nn['value']:.1f}" if nn["value"] != float("inf") else "∞"]
+
+
+def _kappa_se(matrix, kappa: float, pe: float) -> float:
+    """Large-sample (non-null) SE of Cohen's kappa, Fleiss, Cohen & Everitt (1969)."""
+    p = np.asarray(matrix, dtype=float)
+    n = p.sum()
+    p = p / n
+    r, c = p.sum(axis=1), p.sum(axis=0)
+    k = p.shape[0]
+    a = sum(p[i, i] * (1 - (r[i] + c[i]) * (1 - kappa)) ** 2 for i in range(k))
+    b = (1 - kappa) ** 2 * sum(p[i, j] * (c[i] + r[j]) ** 2
+                               for i in range(k) for j in range(k) if i != j)
+    cc = (kappa - pe * (1 - kappa)) ** 2
+    return float(np.sqrt(max(a + b - cc, 0.0) / n) / (1 - pe))
+
+
 def tab_agreement(
     df: pd.DataFrame,
     dataset_id: str,
@@ -988,14 +1011,19 @@ def tab_agreement(
     pe = np.sum(row_sums * col_sums) / (n * n)  # Expected agreement
     kappa = (po - pe) / (1 - pe) if pe < 1 else 1.0
 
-    # Prevalence and bias
-    pbar = np.sum(np.diag(matrix) * (np.diag(matrix) - 1)) / (n * (n - 1)) if n > 1 else po
-    bias = np.sum(matrix * (matrix.T - matrix)) / (n * (n - 1)) if n > 1 else 0
+    # Prevalence and bias indices (Byrt, Bishop & Carlin 1993): defined for 2x2
+    # tables with cells a, b / c, d as (a - d)/n and (b - c)/n.
+    if n_cats == 2 and n > 0:
+        pbar = (matrix[0, 0] - matrix[1, 1]) / n
+        bias = (matrix[0, 1] - matrix[1, 0]) / n
+    else:
+        pbar = bias = None
 
-    # Bootstrap CI for kappa (simplified)
-    se_kappa = np.sqrt((po * (1 - po)) / ((1 - pe) ** 2 * n)) if n > 0 and pe < 1 else 0
-    ci_lo = max(-1, kappa - 1.96 * se_kappa)
-    ci_hi = min(1, kappa + 1.96 * se_kappa)
+    # Large-sample SE of kappa (Fleiss, Cohen & Everitt 1969).
+    se_kappa = _kappa_se(matrix, kappa, pe) if n > 0 and pe < 1 else 0.0
+    zc = sps.norm.ppf(0.975)
+    ci_lo = max(-1, kappa - zc * se_kappa)
+    ci_hi = min(1, kappa + zc * se_kappa)
 
     stat_cols = [{"name": "Statistic", "type": "str"}, {"name": "Value", "type": "str"}]
     stat_rows = [
@@ -1004,8 +1032,8 @@ def tab_agreement(
         ["Cohen's Kappa (κ)", num(kappa, ".4f")],
         ["SE(κ)", num(se_kappa, ".4f")],
         ["95% CI for κ", ci(ci_lo, ci_hi, ".4f")],
-        ["Prevalence Index", num(pbar, ".4f")],
-        ["Bias Index", num(bias, ".4f")],
+        ["Prevalence Index (2×2)", num(pbar, ".4f") if pbar is not None else "— (2×2 only)"],
+        ["Bias Index (2×2)", num(bias, ".4f") if bias is not None else "— (2×2 only)"],
         ["N", str(n)],
         ["Categories", str(n_cats)],
     ]
@@ -1055,7 +1083,8 @@ def tab_agreement(
              rf"\kappa = \frac{{P_o - P_e}}{{1 - P_e}} = "
              rf"\frac{{{po:.4f} - {pe:.4f}}}{{1 - {pe:.4f}}} = {kappa:.4f}"),
         step(5, "Standard error and confidence interval",
-             rf"SE(\kappa) = \sqrt{{\frac{{P_o(1 - P_o)}}{{(1 - P_e)^2 N}}}} = {se_kappa:.4f}, \quad "
+             rf"SE(\kappa) = \frac{{\sqrt{{A + B - C}}}}{{(1 - P_e)\sqrt{{N}}}} = {se_kappa:.4f}"
+             rf"\ \text{{(Fleiss, Cohen \& Everitt 1969)}}, \quad "
              rf"\kappa \pm 1.96\,SE(\kappa) = [{ci_lo:.4f},\ {ci_hi:.4f}]"),
         step(6, "Interpretation",
              subresult=f"κ = {kappa:.4f} indicates {interp} agreement (Landis & Koch benchmarks)."),
@@ -1112,8 +1141,9 @@ def tab_regression_coefficients(
     se = np.sqrt(np.diag(cov))
     t_vals = beta / se
     p_vals = 2 * sps.t.sf(np.abs(t_vals), df_resid)
-    ci_lo = beta - 1.96 * se
-    ci_hi = beta + 1.96 * se
+    tcrit = sps.t.ppf(0.975, df_resid) if df_resid > 0 else float("nan")
+    ci_lo = beta - tcrit * se
+    ci_hi = beta + tcrit * se
 
     blocks = []
 
@@ -1426,7 +1456,7 @@ def tab_odds_ratio(
         ["Relative Risk (RR)", f"{rr:.4f}" if rr != np.inf else "∞"],
         ["95% CI for RR", ci(rr_lo, rr_hi, ".4f")],
         ["Attributable Risk", f"{a/(a+b) - c/(c+d):.4f}" if (a+b) > 0 and (c+d) > 0 else "—"],
-        ["NNT", f"{1/(a/(a+b) - c/(c+d)):.1f}" if (a+b) > 0 and (c+d) > 0 and a/(a+b) > c/(c+d) else "—"],
+        _nn_row(a, b, c, d),
         ["χ² (Yates-corrected)", num(chi2, ".3f")],
         ["p-value", format_p_value(p_val)],
         ["N", str(n)],

@@ -48,12 +48,12 @@
 # Value labels (in code order) and variable labels, from the dataset; gtsummary
 # reads the "label" attribute of each column.
 .apply_labels <- function(df, params) {
-  order <- params$value_order %||% list()
+  order <- params[["value_order"]] %||% list()
   for (nm in intersect(names(order), names(df))) {
     lv <- unlist(order[[nm]])
     df[[nm]] <- factor(as.character(df[[nm]]), levels = union(lv, sort(unique(stats::na.omit(as.character(df[[nm]]))))))
   }
-  labs <- params$var_labels %||% list()
+  labs <- params[["var_labels"]] %||% list()
   for (nm in intersect(names(labs), names(df))) attr(df[[nm]], "label") <- as.character(labs[[nm]])
   df
 }
@@ -61,8 +61,8 @@
 # Columns named for gtsummary's formula, carrying the dataset's level order and
 # variable labels from the roles they came from.
 .labelled_pair <- function(params, cols, roles) {
-  order <- params$value_order %||% list()
-  labs <- params$var_labels %||% list()
+  order <- params[["value_order"]] %||% list()
+  labs <- params[["var_labels"]] %||% list()
   out <- list()
   for (nm in names(cols)) {
     src <- .role_names(params, roles[[nm]])
@@ -87,17 +87,17 @@ reporting_summary_table <- function(params) {
   by_name <- NULL
   if (!is.null(by_vals)) {
     strata <- .role_names(params, "strata")
-    order <- if (length(strata)) unlist((params$value_order %||% list())[[strata]]) else NULL
+    order <- if (length(strata)) unlist((params[["value_order"]] %||% list())[[strata]]) else NULL
     by_chr <- as.character(by_vals)
     df[["..by"]] <- if (length(order)) factor(by_chr, levels = union(order, sort(unique(stats::na.omit(by_chr))))) else as.factor(by_chr)
     by_name <- "..by"
   }
-  args <- list(data = df, include = vars, missing = params$missing %||% "ifany")
+  args <- list(data = df, include = vars, missing = params[["missing"]] %||% "ifany")
   if (!is.null(by_name)) args$by <- by_name
   t <- do.call(gtsummary::tbl_summary, args)
 
-  test <- params$test %||% "auto"
-  if (!is.null(by_name) && !identical(params$add_p, FALSE)) {
+  test <- params[["test"]] %||% "auto"
+  if (!is.null(by_name) && !identical(params[["add_p"]], FALSE)) {
     if (identical(test, "parametric")) {
       t <- gtsummary::add_p(t, test = list(
         gtsummary::all_continuous() ~ "t.test",
@@ -112,11 +112,11 @@ reporting_summary_table <- function(params) {
       t <- gtsummary::add_p(t)
     }
   }
-  if (isTRUE(params$add_overall)) t <- gtsummary::add_overall(t)
-  if (isTRUE(params$add_n)) t <- gtsummary::add_n(t)
-  if (isTRUE(params$add_ci)) t <- gtsummary::add_ci(t)
-  if (isTRUE(params$add_difference) && !is.null(by_name)) t <- gtsummary::add_difference(t)
-  if (isTRUE(params$add_q)) t <- gtsummary::add_q(t)
+  if (isTRUE(params[["add_overall"]])) t <- gtsummary::add_overall(t)
+  if (isTRUE(params[["add_n"]])) t <- gtsummary::add_n(t)
+  if (isTRUE(params[["add_ci"]])) t <- gtsummary::add_ci(t)
+  if (isTRUE(params[["add_difference"]]) && !is.null(by_name)) t <- gtsummary::add_difference(t)
+  if (isTRUE(params[["add_q"]])) t <- gtsummary::add_q(t)
 
   g <- .gtsummary_grid(t)
   g$n <- nrow(df)
@@ -133,8 +133,8 @@ reporting_cross_table <- function(params) {
   if (is.null(row) || is.null(col)) stop("row and column are required")
   df <- .labelled_pair(params, list(row = row, column = col), c(row = "row", column = "column"))
   t <- gtsummary::tbl_cross(df, row = "row", col = "column",
-                            percent = params$percent %||% "column")
-  if (!identical(params$add_p, FALSE)) t <- gtsummary::add_p(t)
+                            percent = params[["percent"]] %||% "column")
+  if (!identical(params[["add_p"]], FALSE)) t <- gtsummary::add_p(t)
   .gtsummary_grid(t)
 }
 
@@ -155,7 +155,7 @@ reporting_continuous_table <- function(params) {
   # groups, Welch's one-way ANOVA for more (gtsummary's default would be rank-based).
   ng <- length(unique(stats::na.omit(df$by)))
   welch <- if (ng > 2) "oneway.test" else "t.test"
-  if (!identical(params$add_p, FALSE)) t <- gtsummary::add_p(t, test = list(y ~ welch))
+  if (!identical(params[["add_p"]], FALSE)) t <- gtsummary::add_p(t, test = list(y ~ welch))
   g <- .gtsummary_grid(t)
   g$test_used <- if (ng > 2) "Welch one-way ANOVA" else "Welch t-test"
   g
@@ -169,7 +169,7 @@ reporting_univariate_regression <- function(params) {
   preds <- .role_names(params, "predictors")
   if (!length(preds)) stop("select at least one predictor")
   .bq(preds)  # gtsummary builds its own formula from these names, without this check
-  model_type <- params$model_type %||% "logistic"  # the dialog's default
+  model_type <- params[["model_type"]] %||% "logistic"  # the dialog's default
   df <- .apply_labels(.frame_of(params, preds), params)
   Surv <- survival::Surv
   # Hazard and odds ratios, as in the multivariable regression table.
@@ -196,7 +196,7 @@ reporting_regression_table <- function(params) {
   .need("gtsummary")
   .need("survival")
   preds <- .role_names(params, "predictors")
-  model_type <- params$model_type %||% "logistic"
+  model_type <- params[["model_type"]] %||% "logistic"
   if (!length(preds)) stop("select at least one predictor")
   df <- .apply_labels(.frame_of(params, preds), params)
   Surv <- survival::Surv
@@ -236,7 +236,7 @@ reporting_survival_table <- function(params) {
   } else {
     fit <- survival::survfit(Surv(time, status) ~ 1, data = df)
   }
-  times_raw <- params$times
+  times_raw <- params[["times"]]
   times <- if (!is.null(times_raw) && length(times_raw) && !identical(times_raw, "")) {
     as.numeric(unlist(times_raw, use.names = FALSE))
   } else {
@@ -280,9 +280,9 @@ reporting_survival_table <- function(params) {
 reporting_export_table <- function(params) {
   .need("officer")
   .need("flextable")
-  fmt <- params$format %||% "docx"
-  df <- .table_df(params$columns, params$rows)
-  title <- params$title %||% "Table"
+  fmt <- params[["format"]] %||% "docx"
+  df <- .table_df(params[["columns"]], params[["rows"]])
+  title <- params[["title"]] %||% "Table"
   tmp <- tempfile(fileext = paste0(".", fmt))
   if (identical(fmt, "csv")) {
     utils::write.csv(df, tmp, row.names = FALSE)
@@ -300,82 +300,248 @@ reporting_export_table <- function(params) {
   } else {
     stop(sprintf("unsupported export format: %s", fmt))
   }
-  .as_file(tmp, fmt, params$filename %||% paste0("table.", fmt))
+  .as_file(tmp, fmt, params[["filename"]] %||% paste0("table.", fmt))
 }
 
-# ── Export a multi-section report to DOCX ───────────────────────────────────
+# ── Export a report (the app's report builder) ──────────────────────────────
+#
+# The app sends its layout (frontend/src/lib/report/render.ts, reportPayload):
+# a title, numbered tables and figures with their captions and notes, headings
+# and paragraphs as formatted runs, page breaks, the template's fonts and the
+# page setup. Word gets every paragraph the preview shows, in the same order
+# (engine/tests_auto/test_report_export.py holds it to the app's text sequence).
 
-# A report figure: the PNG the app rendered at its print size (300 dpi).
-.report_png <- function(s) {
-  f <- tempfile(fileext = ".png")
-  writeBin(jsonlite::base64_dec(s$image), f)
-  f
+
+.rp_num <- function(x, default) {
+  v <- suppressWarnings(as.numeric(x %||% default))
+  if (length(v) == 0 || is.na(v)) default else v
+}
+
+.rp_text <- function(tpl, size = NULL, bold = FALSE, italic = FALSE, code = FALSE) {
+  officer::fp_text_lite(
+    font.family = if (isTRUE(code)) "Consolas" else (tpl$font %||% "Times New Roman"),
+    font.size = .rp_num(size, .rp_num(tpl$size, 12)),
+    bold = isTRUE(bold), italic = isTRUE(italic), color = "black"
+  )
+}
+
+.rp_par <- function(tpl, align = "left", spacing = NULL, after = 0, before = 0, left = 0, keep = FALSE) {
+  officer::fp_par(
+    text.align = align,
+    line_spacing = .rp_num(spacing, .rp_num(tpl$line_spacing, 1)),
+    padding.bottom = after, padding.top = before, padding.left = left,
+    keep_with_next = isTRUE(keep)
+  )
+}
+
+# Runs ({text, b, i, code}) as one paragraph; `prefix` is a list marker.
+.rp_fpar <- function(runs, tpl, fp_p, size = NULL, bold = FALSE, italic = FALSE, prefix = "") {
+  chunks <- list()
+  if (nzchar(prefix %||% "")) {
+    chunks[[length(chunks) + 1]] <- officer::ftext(paste0(prefix, " "), .rp_text(tpl, size, bold, italic))
+  }
+  for (r in runs %||% list()) {
+    txt <- as.character(r$text %||% "")
+    if (!nzchar(txt)) next
+    chunks[[length(chunks) + 1]] <- officer::ftext(
+      txt, .rp_text(tpl, size, bold || isTRUE(r$b), italic || isTRUE(r$i), isTRUE(r$code))
+    )
+  }
+  if (!length(chunks)) chunks <- list(officer::ftext("", .rp_text(tpl, size)))
+  do.call(officer::fpar, c(chunks, list(fp_p = fp_p)))
+}
+
+.rp_plain_fpar <- function(text, tpl, fp_p, size = NULL, bold = FALSE, italic = FALSE) {
+  .rp_fpar(list(list(text = text)), tpl, fp_p, size = size, bold = bold, italic = italic)
+}
+
+# Caption lines above a table or figure (or below a figure in the plain template).
+.rp_caption <- function(doc, b, tpl) {
+  label <- as.character(b$label %||% "")
+  caption <- as.character(b$caption %||% "")
+  single <- .rp_par(tpl, spacing = 1, keep = TRUE)
+  if (identical(tpl$captions, "apa")) {
+    doc <- officer::body_add_fpar(doc, .rp_plain_fpar(label, tpl, single, bold = TRUE))
+    if (nzchar(caption)) {
+      doc <- officer::body_add_fpar(doc, .rp_plain_fpar(caption, tpl, .rp_par(tpl, spacing = 1, after = 4, keep = TRUE), italic = TRUE))
+    }
+  } else {
+    p <- officer::fpar(
+      officer::ftext(paste0(label, "."), .rp_text(tpl, bold = TRUE)),
+      officer::ftext(if (nzchar(caption)) paste0(" ", caption) else "", .rp_text(tpl)),
+      fp_p = .rp_par(tpl, spacing = 1, after = 4, keep = TRUE)
+    )
+    doc <- officer::body_add_fpar(doc, p)
+  }
+  doc
+}
+
+.rp_note <- function(doc, note, tpl) {
+  note <- as.character(note %||% "")
+  if (!nzchar(note)) return(doc)
+  size <- max(9, .rp_num(tpl$size, 12) - 2)
+  p <- officer::fpar(
+    officer::ftext("Note.", .rp_text(tpl, size, italic = TRUE)),
+    officer::ftext(paste0(" ", note), .rp_text(tpl, size)),
+    fp_p = .rp_par(tpl, spacing = 1, before = 4, after = 8)
+  )
+  officer::body_add_fpar(doc, p)
 }
 
 # A journal-style table: rules above and below the header and at the foot only
-# (booktabs, as APA and most journals), the table's footnote underneath.
-.report_flextable <- function(s) {
-  ft <- flextable::flextable(.table_df(s$table$columns, s$table$rows))
+# (booktabs, as APA and most journals). Column keys are made unique so that
+# repeated or empty header labels survive.
+.rp_flextable <- function(b, tpl, max_width) {
+  labels <- as.character(unlist(b$columns, use.names = FALSE))
+  keys <- paste0("c", seq_along(labels))
+  df <- .table_df(as.list(keys), b$rows %||% list())
+  ft <- flextable::flextable(df, col_keys = keys)
+  ft <- flextable::set_header_labels(ft, values = stats::setNames(as.list(labels), keys))
   ft <- flextable::theme_booktabs(ft)
-  ft <- flextable::fontsize(ft, size = 10, part = "all")
+  ft <- flextable::font(ft, fontname = tpl$font %||% "Times New Roman", part = "all")
+  ft <- flextable::fontsize(ft, size = max(9, .rp_num(tpl$size, 12) - 1), part = "all")
   ft <- flextable::bold(ft, part = "header")
-  foot <- trimws(paste(c(if (!is.null(s$footnote) && nzchar(s$footnote)) paste("Note.", s$footnote)), collapse = " "))
-  if (nzchar(foot)) {
-    ft <- flextable::add_footer_lines(ft, foot)
-    ft <- flextable::fontsize(ft, size = 9, part = "footer")
+  ft <- flextable::align(ft, align = "left", part = "all")
+  ft <- flextable::line_spacing(ft, space = 1, part = "all")
+  ft <- flextable::padding(ft, padding.top = 2, padding.bottom = 2, part = "all")
+  ft <- flextable::autofit(ft)
+  if (flextable::flextable_dim(ft)$widths > max_width) ft <- flextable::fit_to_width(ft, max_width)
+  ft
+}
+
+.rp_section <- function(page, landscape) {
+  footer <- if (isTRUE(page$page_numbers)) {
+    officer::block_list(officer::fpar(officer::run_word_field("PAGE"), fp_p = officer::fp_par(text.align = "center")))
+  } else NULL
+  m <- .rp_num(page$margin, 1)
+  args <- list(
+    page_size = officer::page_size(width = .rp_num(page$width, 8.27), height = .rp_num(page$height, 11.69),
+                                   orient = if (landscape) "landscape" else "portrait"),
+    page_margins = officer::page_mar(bottom = m, top = m, right = m, left = m, header = 0.5, footer = 0.5, gutter = 0),
+    type = "nextPage"
+  )
+  if (!is.null(footer)) args$footer_default <- footer
+  do.call(officer::prop_section, args)
+}
+
+.rp_docx <- function(params) {
+  tpl <- params[["template"]] %||% list()
+  page <- params[["page"]] %||% list()
+  doc_landscape <- identical(page$orientation, "landscape")
+  m <- .rp_num(page$margin, 1)
+  pw <- .rp_num(page$width, 8.27)
+  ph <- .rp_num(page$height, 11.69)
+  usable <- (if (doc_landscape) ph else pw) - 2 * m
+  wide_usable <- ph - 2 * m
+  heading_pt <- unlist(tpl$heading_pt %||% list(12, 12, 12))
+  apa <- identical(tpl$captions, "apa")
+  doc <- officer::read_docx()
+  for (b in params[["blocks"]] %||% list()) {
+    kind <- b$kind %||% ""
+    if (identical(kind, "title")) {
+      fp <- .rp_par(tpl, align = if (apa) "center" else "left", spacing = 1, after = 12)
+      doc <- officer::body_add_fpar(doc, .rp_plain_fpar(b$text %||% "", tpl, fp, size = tpl$title_pt, bold = TRUE))
+    } else if (identical(kind, "heading")) {
+      level <- min(3, max(1, as.integer(b$level %||% 1)))
+      align <- if (apa && level == 1) "center" else "left"
+      fp <- .rp_par(tpl, align = align, before = 12, after = 6, keep = TRUE)
+      p <- .rp_fpar(b$runs, tpl, fp, size = heading_pt[level], bold = TRUE, italic = apa && level == 3)
+      doc <- officer::body_add_fpar(doc, p, style = paste("heading", level))
+    } else if (identical(kind, "paragraph")) {
+      marker <- as.character(b$marker %||% "")
+      left <- if (isTRUE(b$hanging)) 36 else if (nzchar(marker)) 18 else 0
+      fp <- .rp_par(tpl, after = if (apa) 0 else 6, left = left)
+      doc <- officer::body_add_fpar(doc, .rp_fpar(b$runs, tpl, fp, prefix = marker))
+    } else if (identical(kind, "table")) {
+      wide <- isTRUE(b$landscape) && !doc_landscape
+      if (wide) doc <- officer::body_end_block_section(doc, officer::block_section(.rp_section(page, FALSE)))
+      doc <- .rp_caption(doc, b, tpl)
+      doc <- flextable::body_add_flextable(doc, .rp_flextable(b, tpl, if (wide) wide_usable else usable), align = "left")
+      doc <- .rp_note(doc, b$note, tpl)
+      if (wide) doc <- officer::body_end_block_section(doc, officer::block_section(.rp_section(page, TRUE)))
+    } else if (identical(kind, "figure")) {
+      w <- .rp_num(b$width, 6)
+      h <- .rp_num(b$height, 4)
+      if (w > usable) {
+        h <- h * usable / w
+        w <- usable
+      }
+      f <- tempfile(fileext = ".png")
+      writeBin(jsonlite::base64_dec(b$image), f)
+      if (apa) doc <- .rp_caption(doc, b, tpl)
+      doc <- officer::body_add_img(doc, src = f, width = w, height = h)
+      if (!apa) doc <- .rp_caption(doc, b, tpl)
+      doc <- .rp_note(doc, b$note, tpl)
+    } else if (identical(kind, "pagebreak")) {
+      doc <- officer::body_add_break(doc)
+    }
   }
-  flextable::autofit(ft)
+  doc <- officer::body_set_default_section(doc, .rp_section(page, doc_landscape))
+  doc
+}
+
+# PowerPoint: one slide per table or figure; headings title the text that follows.
+.rp_pptx <- function(params) {
+  doc <- officer::read_pptx()
+  slide <- function(doc, title) {
+    doc <- officer::add_slide(doc, layout = "Title and Content", master = "Office Theme")
+    officer::ph_with(doc, title, location = officer::ph_location_type(type = "title"))
+  }
+  heading <- ""
+  pending <- character(0)
+  flush <- function(doc) {
+    if (length(pending)) {
+      doc <- slide(doc, heading)
+      doc <- officer::ph_with(doc, pending, location = officer::ph_location_type(type = "body"))
+    }
+    doc
+  }
+  run_text <- function(runs) paste(vapply(runs %||% list(), function(r) as.character(r$text %||% ""), ""), collapse = "")
+  for (b in params[["blocks"]] %||% list()) {
+    kind <- b$kind %||% ""
+    if (identical(kind, "title")) {
+      doc <- officer::add_slide(doc, layout = "Title Slide", master = "Office Theme")
+      doc <- officer::ph_with(doc, b$text %||% "", location = officer::ph_location_type(type = "ctrTitle"))
+    } else if (identical(kind, "heading")) {
+      doc <- flush(doc)
+      pending <- character(0)
+      heading <- run_text(b$runs)
+    } else if (identical(kind, "paragraph")) {
+      marker <- as.character(b$marker %||% "")
+      pending <- c(pending, paste0(if (nzchar(marker)) paste0(marker, " ") else "", run_text(b$runs)))
+    } else if (kind %in% c("table", "figure")) {
+      doc <- flush(doc)
+      pending <- character(0)
+      cap <- as.character(b$caption %||% "")
+      doc <- slide(doc, paste0(b$label %||% "", if (nzchar(cap)) paste0(". ", cap) else ""))
+      if (identical(kind, "table")) {
+        tpl <- params[["template"]] %||% list()
+        doc <- officer::ph_with(doc, .rp_flextable(b, tpl, 9), location = officer::ph_location_type(type = "body"))
+      } else {
+        f <- tempfile(fileext = ".png")
+        writeBin(jsonlite::base64_dec(b$image), f)
+        doc <- officer::ph_with(doc, officer::external_img(f, width = .rp_num(b$width, 6), height = .rp_num(b$height, 4)),
+                                location = officer::ph_location_type(type = "body"), use_loc_size = FALSE)
+      }
+    }
+  }
+  flush(doc)
 }
 
 reporting_export_report <- function(params) {
   .need("officer")
   .need("flextable")
-  fmt <- params$format %||% "docx"
-  sections <- params$sections %||% list()
-  title <- params$title %||% "Report"
+  fmt <- params[["format"]] %||% "docx"
   if (identical(fmt, "docx")) {
-    doc <- officer::read_docx()
-    if (nzchar(title)) doc <- officer::body_add_par(doc, title, style = "heading 1")
-    for (s in sections) {
-      if (!is.null(s$title) && nzchar(s$title)) {
-        doc <- officer::body_add_par(doc, s$title, style = "heading 2")
-      }
-      if (!is.null(s$text) && nzchar(s$text)) {
-        doc <- officer::body_add_par(doc, s$text)
-      }
-      if (!is.null(s$image)) {
-        doc <- officer::body_add_img(doc, src = .report_png(s), width = as.numeric(s$width %||% 6),
-                                     height = as.numeric(s$height %||% 4))
-      } else if (!is.null(s$table)) {
-        doc <- flextable::body_add_flextable(doc, .report_flextable(s))
-      }
-    }
-    tmp <- tempfile(fileext = ".docx")
-    print(doc, target = tmp)
+    doc <- .rp_docx(params)
   } else if (identical(fmt, "pptx")) {
-    doc <- officer::read_pptx()
-    doc <- officer::add_slide(doc, layout = "Title and Content", master = "Office Theme")
-    doc <- officer::ph_with(doc, title, location = officer::ph_location_type(type = "title"))
-    for (s in sections) {
-      doc <- officer::add_slide(doc, layout = "Title and Content", master = "Office Theme")
-      doc <- officer::ph_with(doc, s$title %||% "", location = officer::ph_location_type(type = "title"))
-      if (!is.null(s$image)) {
-        doc <- officer::ph_with(doc, officer::external_img(.report_png(s), width = as.numeric(s$width %||% 6),
-                                                           height = as.numeric(s$height %||% 4)),
-                                location = officer::ph_location_type(type = "body"), use_loc_size = FALSE)
-      } else if (!is.null(s$table)) {
-        doc <- officer::ph_with(doc, .report_flextable(s),
-                                location = officer::ph_location_type(type = "body"))
-      } else if (!is.null(s$text) && nzchar(s$text)) {
-        doc <- officer::ph_with(doc, s$text, location = officer::ph_location_type(type = "body"))
-      }
-    }
-    tmp <- tempfile(fileext = ".pptx")
-    print(doc, target = tmp)
+    doc <- .rp_pptx(params)
   } else {
     stop(sprintf("unsupported report format: %s", fmt))
   }
-  .as_file(tmp, fmt, params$filename %||% paste0("report.", fmt))
+  tmp <- tempfile(fileext = paste0(".", fmt))
+  print(doc, target = tmp)
+  .as_file(tmp, fmt, params[["filename"]] %||% paste0("report.", fmt))
 }
 
 .register_actions(list(

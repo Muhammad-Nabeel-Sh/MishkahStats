@@ -45,21 +45,21 @@
 
 .register_actions(list(
   model_profile = function(params) {
-    kind <- as.character(params$profile_model %||% "linear")
-    alpha <- .num(params$alpha, 0.05)
-    params$missing <- "listwise"
+    kind <- as.character(params[["profile_model"]] %||% "linear")
+    alpha <- .num(params[["alpha"]], 0.05)
+    params[["missing"]] <- "listwise"
     glm <- kind == "glm"
     state <- new.env(parent = emptyenv())
-    family <- as.character(params$family %||% "binomial")
-    link <- as.character(params$link %||% "auto")
+    family <- as.character(params[["family"]] %||% "binomial")
+    link <- as.character(params[["link"]] %||% "auto")
     if (glm && link == "auto") link <- if (family == "binomial") "logit" else "log"
-    spec <- if (glm) .ms_build(params, .glm_response(family, trimws(as.character(params$event %||% "")), state)) else
+    spec <- if (glm) .ms_build(params, .glm_response(family, trimws(as.character(params[["event"]] %||% "")), state)) else
       .ms_build(params)
     d <- spec$d
     env <- environment()
     f <- .ms_formula(spec$labels, spec$intercept, env)
     fit <- if (glm) .glm_fit(f, d, family, link, spec$contrasts) else .lm_fit(f, d, spec$contrasts)
-    settings <- .prof_settings(spec, d, params$settings %||% list())
+    settings <- .prof_settings(spec, d, params[["settings"]] %||% list())
     traces <- list()
     for (nm in spec$covariates) {
       x <- d[[spec$map[[nm]]]]

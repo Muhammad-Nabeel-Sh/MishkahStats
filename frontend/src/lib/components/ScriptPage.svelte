@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { saveText } from "../download";
   import { onMount, onDestroy } from "svelte";
   import {
     getDatasets,
@@ -147,13 +148,7 @@ table(data.describe().T.reset_index(), title="Summary")
   async function doExport() {
     try {
       const { filename, code } = await exportScript(source, language);
-      const blob = new Blob([code], { type: "text/x-python" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = filename;
-      a.click();
-      URL.revokeObjectURL(url);
+      await saveText(filename, code, "text/x-python");
     } catch (e) {
       errorMsg = String(e);
     }

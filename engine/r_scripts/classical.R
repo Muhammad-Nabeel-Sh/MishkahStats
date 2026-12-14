@@ -29,8 +29,8 @@
     lv <- unique(d$.g)
     if (length(lv) < 2) stop("the grouping variable needs at least two levels")
 
-    req1 <- .classical_chr(params$group1, NULL)
-    req2 <- .classical_chr(params$group2, NULL)
+    req1 <- .classical_chr(params[["group1"]], NULL)
+    req2 <- .classical_chr(params[["group2"]], NULL)
     auto <- FALSE
     g1 <- if (!is.null(req1) && req1 %in% lv) req1 else { auto <- TRUE; lv[[1]] }
     g2 <- if (!is.null(req2) && req2 %in% lv && req2 != g1) req2 else {
@@ -40,8 +40,8 @@
     n1 <- length(x); n2 <- length(y)
     if (n1 < 2 || n2 < 2) stop("each group needs at least 2 observations")
 
-    alpha <- .num(params$alpha, 0.05)
-    tails <- .classical_chr(params$tails, "two")
+    alpha <- .num(params[["alpha"]], 0.05)
+    tails <- .classical_chr(params[["tails"]], "two")
     alt <- switch(tails, greater = "greater", less = "less", "two.sided")
     ts <- stats::t.test(x, y, var.equal = TRUE, alternative = alt, conf.level = 1 - alpha)
     tw <- stats::t.test(x, y, var.equal = FALSE, alternative = alt, conf.level = 1 - alpha)
@@ -82,8 +82,8 @@
     x <- d$x; y <- d$y
     n1 <- length(x); n2 <- length(y)
     if (n1 < 2 || n2 < 2) stop("each group needs at least 2 observations")
-    alpha <- .num(params$alpha, 0.05)
-    tails <- .classical_chr(params$tails, "two")
+    alpha <- .num(params[["alpha"]], 0.05)
+    tails <- .classical_chr(params[["tails"]], "two")
     alt <- switch(tails, greater = "greater", less = "less", "two.sided")
     tw <- stats::t.test(x, y, var.equal = FALSE, alternative = alt, conf.level = 1 - alpha)
     m1 <- mean(x); m2 <- mean(y); sd1 <- stats::sd(x); sd2 <- stats::sd(y)
@@ -108,9 +108,9 @@
     x <- .numvec(.vec(params, "dv")); x <- x[is.finite(x)]
     n <- length(x)
     if (n < 2) stop("need at least 2 observations")
-    mu <- .num(params$mu, 0)
-    alpha <- .num(params$alpha, 0.05)
-    tails <- .classical_chr(params$tails, "two")
+    mu <- .num(params[["mu"]], 0)
+    alpha <- .num(params[["alpha"]], 0.05)
+    tails <- .classical_chr(params[["tails"]], "two")
     alt <- switch(tails, greater = "greater", less = "less", "two.sided")
     tt <- stats::t.test(x, mu = mu, alternative = alt, conf.level = 1 - alpha)
     m <- mean(x); sd <- stats::sd(x); se <- sd / sqrt(n)
@@ -130,8 +130,8 @@
     ok <- is.finite(a) & is.finite(b); a <- a[ok]; b <- b[ok]
     n <- length(a)
     if (n < 2) stop("need at least 2 paired observations")
-    alpha <- .num(params$alpha, 0.05)
-    tails <- .classical_chr(params$tails, "two")
+    alpha <- .num(params[["alpha"]], 0.05)
+    tails <- .classical_chr(params[["tails"]], "two")
     alt <- switch(tails, greater = "greater", less = "less", "two.sided")
     tt <- stats::t.test(a, b, paired = TRUE, alternative = alt, conf.level = 1 - alpha)
     dd <- a - b; md <- mean(dd); sdd <- stats::sd(dd); sed <- sdd / sqrt(n)
@@ -171,10 +171,10 @@
     x <- .numvec(.vec(params, "dv")); x <- x[is.finite(x)]
     n <- length(x)
     if (n < 2) stop("need at least 2 observations")
-    mu <- .num(params$mu, 0); sigma <- .num(params$sigma, 1)
+    mu <- .num(params[["mu"]], 0); sigma <- .num(params[["sigma"]], 1)
     if (sigma <= 0) stop("known sigma must be positive")
-    alpha <- .num(params$alpha, 0.05)
-    tails <- .classical_chr(params$tails, "two")
+    alpha <- .num(params[["alpha"]], 0.05)
+    tails <- .classical_chr(params[["tails"]], "two")
     m <- mean(x); sd <- stats::sd(x); se <- sigma / sqrt(n); z <- (m - mu) / se
     if (tails == "greater") {
       p <- stats::pnorm(z, lower.tail = FALSE); lo <- m - stats::qnorm(1 - alpha) * se; hi <- Inf
@@ -346,7 +346,7 @@
   d <- d[stats::complete.cases(d), , drop = FALSE]
   lv <- unique(d$.g)
   if (length(lv) < 2) stop("the grouping variable needs at least two levels")
-  req1 <- .classical_chr(params$group1, NULL); req2 <- .classical_chr(params$group2, NULL)
+  req1 <- .classical_chr(params[["group1"]], NULL); req2 <- .classical_chr(params[["group2"]], NULL)
   g1 <- if (!is.null(req1) && req1 %in% lv) req1 else lv[[1]]
   g2 <- if (!is.null(req2) && req2 %in% lv && req2 != g1) req2 else lv[lv != g1][[1]]
   list(x = d$.y[d$.g == g1], y = d$.y[d$.g == g2], g1 = g1, g2 = g2, levels = lv)
