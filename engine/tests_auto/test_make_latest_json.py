@@ -57,3 +57,41 @@ def test_version_from_tag():
     assert mlj.version_from_tag("v0.9.0-beta.4") == "0.9.0-beta.4"
     with pytest.raises(ValueError):
         mlj.version_from_tag("0.9.0-beta.4")
+
+
+@pytest.mark.parametrize("older, newer", [
+    ("0.9.0-beta.2", "0.9.0-beta.10"),  # numeric pre-release parts compare as numbers
+    ("0.9.0-beta.4", "0.9.0"),  # a release is newer than its pre-releases
+    ("0.9.0", "1.0.0-rc.1"),
+    ("1.0.0-alpha", "1.0.0-alpha.1"),
+    ("1.0.0-alpha.beta", "1.0.0-beta"),
+    ("1.0.0", "1.0.1"),
+    ("1.9.0", "1.10.0"),
+])
+def test_version_order(older, newer):
+    assert mlj.version_key(older) < mlj.version_key(newer)
+    assert mlj.version_key(newer) > mlj.version_key(older)
+
+
+def test_an_older_release_does_not_replace_the_manifest(tmp_path):
+    sigs = tmp_path / "sigs"
+    sigs.mkdir()
+    for name in SIGNED.values():
+        (sigs / f"{name}.sig").write_text("sig", encoding="utf-8")
+    current = tmp_path / "current.json"
+    out = tmp_path / "latest.json"
+    args = ["--tag", TAG, "--repo", REPO, "--sig-dir", str(sigs), "--out", str(out),
+            "--current", str(current)]
+
+    current.write_text('{"version": "1.0.0"}', encoding="utf-8")
+    mlj.main(args)
+    assert not out.exists()  # 0.9.0-beta.4 published after 1.0.0: keep 1.0.0
+
+    current.write_text('{"version": "0.9.0-beta.3"}', encoding="utf-8")
+    mlj.main(args)
+    assert '"version": "0.9.0-beta.4"' in out.read_text(encoding="utf-8")
+
+    out.unlink()
+    current.unlink()  # no manifest yet: build one
+    mlj.main(args)
+    assert out.exists()

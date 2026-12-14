@@ -11,6 +11,11 @@ on:
 permissions:
   contents: write
 
+# Two releases published together must not both rewrite latest.json at once.
+concurrency:
+  group: update-manifest
+  cancel-in-progress: false
+
 jobs:
   latest-json:
     if: startsWith(github.event.release.tag_name, 'v')
@@ -25,10 +30,14 @@ jobs:
           python-version: "3.12"
       - name: Download the signatures
         run: gh release download "$TAG" --repo ${{ github.repository }} -p "*.sig" --dir sigs
+      - name: Download the published latest.json, if any
+        run: gh release download updater --repo ${{ github.repository }} -p latest.json --dir current || echo "no manifest published yet"
       - name: Build latest.json
-        run: python scripts/make_latest_json.py --tag "$TAG" --repo ${{ github.repository }} --sig-dir sigs --out latest.json
+        # Writes nothing when the published manifest names a newer version.
+        run: python scripts/make_latest_json.py --tag "$TAG" --repo ${{ github.repository }} --sig-dir sigs --out latest.json --current current/latest.json
       - name: Create the updater release if missing
         run: |
           gh release view updater --repo ${{ github.repository }} || gh release create updater --repo ${{ github.repository }} --prerelease --latest=false --title "Update manifest" --notes "Read by Mishkah Stats to find updates. Do not delete."
       - name: Upload latest.json
+        if: hashFiles('latest.json') != ''
         run: gh release upload updater latest.json --repo ${{ github.repository }} --clobber

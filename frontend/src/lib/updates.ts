@@ -48,18 +48,32 @@ const dismissed = writable(false);
 
 /** The start-up notice shows while an update is pending (or its download or
  * install failed), until "Later". A failed check has no version: no notice. */
-export const noticeVisible = derived([updateState, dismissed], ([$s, $d]) => {
-  if ($d) return false;
-  if ($s.phase === "error") return $s.version !== undefined;
-  return $s.phase === "available" || $s.phase === "downloading" || $s.phase === "ready";
-});
-
 /** An update is pending: available, downloading, ready, or its download or
  * install failed (an error that still names a version). */
 export const updatePending = derived(updateState, ($s) =>
   $s.phase === "available" || $s.phase === "downloading" || $s.phase === "ready" ||
   ($s.phase === "error" && $s.version !== undefined),
 );
+
+export const noticeVisible = derived([updatePending, dismissed], ([$p, $d]) => $p && !$d);
+
+// The updater's errors when a package fails its signature check, as
+// tauri-plugin-updater 2.14 words them: its own (bad base64 signature, the
+// signed version not matching, or missing under requireSignedVersion) and
+// those it passes through from minisign-verify 0.3 and base64 0.22.
+const VERIFICATION_ERRORS = [
+  /signature/i, // "The signature verification failed", "...could not be decoded...", "does not specify the version"
+  /signed for version/i,
+  /minisign/i, // "Invalid encoding in minisign data"
+  /^Invalid (symbol|last symbol) \d+, offset \d+\.?$/, // base64
+  /^Invalid (input length|padding)\b/, // base64
+  /^(Overflow|Invalid input)$/, // minisign-verify's own base64
+];
+
+/** The download failed its signature check (rather than the network). */
+export function isVerificationError(message: string): boolean {
+  return VERIFICATION_ERRORS.some((re) => re.test(message.trim()));
+}
 
 export function dismissNotice(): void {
   dismissed.set(true);
@@ -160,7 +174,7 @@ async function doDownload(): Promise<void> {
     downloaded = true;
     updateState.set({ phase: "ready", ...base, received, total });
   } catch (e) {
-    const unverified = /signature/i.test(e instanceof Error ? e.message : String(e));
+    const unverified = isVerificationError(e instanceof Error ? e.message : String(e));
     updateState.set({
       phase: "error",
       ...base,

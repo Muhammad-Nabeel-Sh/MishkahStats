@@ -81,6 +81,7 @@
       "endpoints": [
         "https://github.com/Muhammad-Nabeel-Sh/MishkahStats/releases/download/updater/latest.json"
       ],
+      "requireSignedVersion": true,
       "windows": {
         "installMode": "passive"
       }
