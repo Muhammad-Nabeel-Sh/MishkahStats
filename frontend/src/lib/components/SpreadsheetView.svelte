@@ -34,6 +34,12 @@
     typedCells,
   } from "../tableUtils";
   import type { StampedEdit, SyncStamps } from "../tableUtils";
+  import {
+    SheetStructure,
+    pendingAfterInsert,
+    pendingAfterRemove,
+    type StructOp,
+  } from "../sheetStructure";
 
   let { datasetId }: { datasetId: string } = $props();
 
@@ -121,6 +127,9 @@
   let syncing = false;
   let syncQueued = false;
   let sheetCols = 0;
+  // Rows and columns inserted, removed or moved in the grid and not yet sent
+  // to the engine, by position. Reset by every load.
+  let structure = new SheetStructure(0, []);
   // Grid columns holding VARCHAR variables; they carry the text format "@".
   let textCols: number[] = [];
   const TEXT_FORMAT = "@";
@@ -193,33 +202,74 @@
   let shownDataset: string | null = null;
   $effect(() => {
     void datasetId;
-    datasetLabel = "";
     if (shownDataset !== null && shownDataset !== datasetId) {
       const old = shownDataset;
-      untrack(() => leaveDataset(old));
+      const oldLabel = untrack(() => datasetLabel) || old;
+      untrack(() => leaveDataset(old, oldLabel));
     }
+    datasetLabel = "";
     shownDataset = datasetId;
     if (univerAPI) loadDataset();
   });
 
   // The dataset prop changed: save what was typed into the old dataset to
-  // the old dataset (existing rows; `totalRows` is still the old one), and
-  // keep nothing of it for the new one.
-  function leaveDataset(old: string) {
+  // the old dataset, and keep nothing of it for the new one. The grid still
+  // shows the old dataset here (the new one paints after its fetch), so
+  // header edits, new rows and row/column changes are read from it now.
+  function leaveDataset(old: string, oldLabel: string) {
     if (saveTimer) clearTimeout(saveTimer);
     if (structTimer) clearTimeout(structTimer);
     saveTimer = structTimer = null;
-    void saveEdits(true, old);
-    const lost = pendingEdits;
-    if (lost.length > 0) {
-      // Header edits and new rows need a structure sync, which cannot run
-      // once the dataset has changed.
-      console.warn("[sheet] unsynced edits dropped on dataset switch", old, lost);
+    const needsSync =
+      structure.changed || pendingEdits.some((e) => e.row === 0 || e.row > structure.rows);
+    if (!needsSync || syncing || !univerAPI) {
+      // A sync still running finishes for the old dataset on its own.
+      void saveEdits(true, old);
+    } else {
+      let plan: StructurePlan | null = null;
+      try {
+        plan = planStructure();
+      } catch (e) {
+        console.error("[sheet] reading the grid on dataset switch failed", e);
+      }
+      if (plan) {
+        const edits = pendingEdits
+          .filter((e) => e.row >= 1 && e.row <= plan!.base)
+          .map(({ row, values }) => ({ row, values: { ...values } }));
+        void sendLeftChanges(old, oldLabel, plan, edits);
+      }
     }
     pendingEdits = [];
     // Old-dataset cells must not be painted into the new grid.
     inflight = [];
     landed = [];
+  }
+
+  async function sendLeftChanges(
+    id: string,
+    label: string,
+    plan: StructurePlan,
+    edits: { row: number; values: Record<number, string | number | boolean | null> }[],
+  ) {
+    try {
+      await settleSaves();
+      if (plan.ops.length > 0) {
+        await markDataset(id);
+        await transform(id, plan.ops);
+      }
+      const cells = [...edits, ...plan.fresh];
+      if (cells.length > 0) {
+        await markDataset(id);
+        const res = await updateCells(id, cells, OFFSET);
+        if (res.errors?.length)
+          console.warn("[sheet] cells of the dataset left were refused", id, res.errors);
+      }
+      datasetEdited.update((n) => n + 1);
+      variablesUpdated.update((n) => n + 1);
+    } catch (e) {
+      console.error("[sheet] saving the dataset left failed", id, e);
+      error = `Your last changes to "${label}" could not be saved: ${e}`;
+    }
   }
 
   async function loadDataset() {
@@ -289,6 +339,8 @@
       sheetRows = nRows + 1;
       sheetCols = nCols;
       columns = win.columns;
+      // The grid now shows the engine's layout; changes not yet sent are gone with the repaint.
+      structure = new SheetStructure(totalRows, win.columns, loadedRows);
       // The repaint wiped what was typed and not saved yet, and maybe cells
       // saved after this load read the engine; put them back, oldest first.
       // A running sync restores its pending cells itself (afterSync).
@@ -313,6 +365,8 @@
   // Append the next window of rows without discarding what is already loaded
   // (and without triggering a structural full-replace).
   async function loadMore() {
+    // Grid changes are sent first: the rows fetched next are numbered as the engine has them.
+    if (structure.changed && !busy) await applyStructure();
     if (busy || loadingMore || loadedRows >= totalRows) return;
     loadingMore = true;
     error = "";
@@ -325,10 +379,10 @@
       const nCols = win.columns.length;
       if (nRows === 0) return;
       const sheet = univerAPI.getActiveWorkbook().getActiveSheet();
-      sheet.setRowCount(sheetRows + nRows + 10);
-      sheet.setColumnCount(Math.max(sheetCols, nCols, 100) + 5);
       applying = true;
       try {
+        sheet.setRowCount(sheetRows + nRows + 10);
+        sheet.setColumnCount(Math.max(sheetCols, nCols, 100) + 5);
         for (const c of textCols) {
           sheet.getRange(sheetRows, c, nRows + 10, 1).setNumberFormat(TEXT_FORMAT);
         }
@@ -338,6 +392,7 @@
       }
       loadedRows += nRows;
       sheetRows += nRows;
+      structure = new SheetStructure(totalRows, columns, loadedRows);
     } catch (e) {
       if (loads.isCurrent(token)) error = String(e);
     } finally {
@@ -360,8 +415,21 @@
     disposers.push(
       univerAPI.addEvent(univerAPI.Event.SheetValueChanged, (params: any) => {
         if (applying) return;
-        const cells = typedCells(params?.payload);
+        let cells = typedCells(params?.payload);
         if (cells.length === 0) return;
+        // Partly loaded: rows below the shown ones are not the end of the
+        // data, and the engine rows there are not on screen.
+        if (!structure.complete) {
+          const below = cells.filter((c) => c.row > structure.shown);
+          if (below.length > 0) {
+            cells = cells.filter((c) => c.row <= structure.shown);
+            blankCells(below);
+            error =
+              "Load all rows (Load more) before typing below the loaded ones; " +
+              "what was typed there was not kept.";
+          }
+          if (cells.length === 0) return;
+        }
         let structural = false;
         const byRow = new Map<number, StampedEdit>();
         for (const { row: absRow, col: absCol, value } of cells) {
@@ -405,25 +473,126 @@
       }),
     );
 
-    // Toolbar/context-menu structural commands (insert/delete column/row).
+    // Rows and columns inserted, removed or moved (toolbar, context menu,
+    // dragging, Univer's own undo). The mutations carry the exact range; the
+    // commands that issue them are not counted, so nothing counts twice.
     disposers.push(
       univerAPI.onCommandExecuted((cmd: any) => {
-        const id: string = cmd?.id ?? "";
-        if (/insert-col/.test(id)) {
-          sheetCols += 1;
-          scheduleStructure();
-        } else if (/delete-col/.test(id)) {
-          sheetCols = Math.max(1, sheetCols - 1);
-          scheduleStructure();
-        } else if (/insert-row/.test(id)) {
-          sheetRows += 1;
-          scheduleStructure();
-        } else if (/delete-row/.test(id)) {
-          sheetRows = Math.max(2, sheetRows - 1);
-          scheduleStructure();
+        if (applying) return;
+        const p = cmd?.params ?? {};
+        switch (cmd?.id) {
+          case "sheet.mutation.remove-rows":
+            gridRowsRemoved(p.range.startRow, p.range.endRow);
+            break;
+          case "sheet.mutation.insert-row":
+            gridRowsInserted(p.range.startRow, p.range.endRow - p.range.startRow + 1);
+            break;
+          case "sheet.mutation.move-rows":
+            gridRowsMoved(
+              p.sourceRange.startRow,
+              p.sourceRange.endRow - p.sourceRange.startRow + 1,
+              p.targetRange.startRow,
+            );
+            break;
+          case "sheet.mutation.remove-col": {
+            const n = p.range.endColumn - p.range.startColumn + 1;
+            structure.removeCols(p.range.startColumn, p.range.endColumn);
+            sheetCols = Math.max(1, sheetCols - n);
+            gridColumnsChanged();
+            break;
+          }
+          case "sheet.mutation.insert-col": {
+            const n = p.range.endColumn - p.range.startColumn + 1;
+            structure.insertCols(p.range.startColumn, n);
+            sheetCols += n;
+            gridColumnsChanged();
+            break;
+          }
+          case "sheet.mutation.move-columns":
+            structure.moveCols(
+              p.sourceRange.startColumn,
+              p.sourceRange.endColumn - p.sourceRange.startColumn + 1,
+              p.targetRange.startColumn,
+            );
+            gridColumnsChanged();
+            break;
         }
       }),
     );
+  }
+
+  // The header row cannot be removed, moved or pushed down: the sheet goes
+  // back to the dataset as stored.
+  function headerRowMoved() {
+    pendingEdits = [];
+    void loadDataset().then(() => {
+      error = "The first row holds the variable names; it cannot be removed or moved.";
+    });
+  }
+
+  function gridRowsRemoved(start: number, end: number) {
+    if (start === 0) return headerRowMoved();
+    structure.removeRows(start, end);
+    pendingEdits = pendingAfterRemove(pendingEdits, start, end);
+    sheetRows = Math.max(1, sheetRows - (end - start + 1));
+    scheduleStructure();
+  }
+
+  function gridRowsInserted(start: number, count: number) {
+    if (start === 0) return headerRowMoved();
+    structure.insertRows(start, count);
+    pendingEdits = pendingAfterInsert(pendingEdits, start, count);
+    sheetRows += count;
+    scheduleStructure();
+  }
+
+  // A move only reorders the rows between source and target: their cells
+  // are saved again as the grid now holds them.
+  function gridRowsMoved(from: number, count: number, to: number) {
+    if (from === 0 || to === 0) return headerRowMoved();
+    const lo = Math.min(from, to);
+    const hi = to > from ? to - 1 : from + count - 1;
+    const rows = Array.from({ length: hi - lo + 1 }, (_, k) => lo + k);
+    pendingEdits = pendingEdits.filter((e) => e.row < lo || e.row > hi);
+    rereadRows(rows);
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = setTimeout(saveEdits, 900);
+  }
+
+  // Columns were inserted, removed or moved: pending cells sit at new
+  // column positions, so their rows are read again, whole, from the grid.
+  function gridColumnsChanged() {
+    rereadRows(pendingEdits.filter((e) => e.row >= 1).map((e) => e.row));
+    scheduleStructure();
+  }
+
+  // Make grid rows pending again with every cell as the grid shows it now.
+  function rereadRows(rows: number[]) {
+    if (rows.length === 0) return;
+    const sheet = univerAPI.getActiveWorkbook().getActiveSheet();
+    const width = Math.max(sheetCols, 1);
+    for (const row of rows) {
+      const vals = sheet.getRange(row, 0, 1, width).getValues()[0] ?? [];
+      const edit: StampedEdit = { row, values: {}, stamps: {} };
+      vals.forEach((v: unknown, c: number) => {
+        edit.values[c] = normalizeCell(v);
+        edit.stamps[c] = ++editSeq;
+      });
+      pendingEdits = [...pendingEdits.filter((e) => e.row !== row), edit];
+    }
+  }
+
+  // Clear grid cells without recording them as typed.
+  function blankCells(cells: { row: number; col: number }[]) {
+    applying = true;
+    try {
+      const sheet = univerAPI.getActiveWorkbook().getActiveSheet();
+      for (const c of cells) sheet.getRange(c.row, c.col, 1, 1).setValue("");
+    } catch (e) {
+      console.error("[sheet] clearing cells failed", e);
+    } finally {
+      applying = false;
+    }
   }
 
   function scheduleStructure() {
@@ -443,8 +612,51 @@
     }
   }
 
-  // Apply structural changes as targeted, non-destructive operations instead
-  // of replacing the whole dataset: column add/drop/rename and row insert/delete.
+  type StructurePlan = {
+    ops: StructOp[];
+    // New rows typed below the data, written after the transform.
+    fresh: { row: number; values: Record<number, string | number | boolean | null> }[];
+    // Engine rows once the ops are applied, before rows added at the end.
+    base: number;
+    readStamp: number;
+    // Rows or columns were inserted, removed or moved in the grid.
+    gridChanged: boolean;
+  };
+
+  // Read the grid and turn what changed into transform ops: the queued row
+  // and column changes, header edits, and new rows typed below the data.
+  // Takes the queued changes; later ones are numbered as after these.
+  function planStructure(): StructurePlan {
+    const sheet = univerAPI.getActiveWorkbook().getActiveSheet();
+    const values = sheet
+      .getRange(0, 0, Math.max(sheetRows, 1), Math.max(sheetCols, 1))
+      .getValues();
+    // The read covers every edit typed so far, for new rows and header.
+    const readStamp = editSeq;
+    const header = (values[0] ?? []).map(
+      (v: unknown, i: number) => String(v ?? "").trim() || `col_${i + 1}`,
+    );
+    const gridChanged = structure.changed;
+    const { ops, cols } = structure.plan(header);
+    const base = structure.rows;
+    let fresh: StructurePlan["fresh"] = [];
+    let added = 0;
+    // New rows only when the grid shows every row: below a partly loaded
+    // dataset are unseen rows, not its end.
+    if (structure.complete) {
+      const dataRows = values.slice(1);
+      added = Math.max(0, structureRowCount(dataRows, base) - base);
+      if (added > 0) {
+        ops.push({ op: "insert_rows", count: added });
+        fresh = newRowEdits(dataRows, base);
+      }
+    }
+    structure = new SheetStructure(base + added, cols, structure.shown + added);
+    return { ops, fresh, base, readStamp, gridChanged };
+  }
+
+  // Send the grid's structural changes to the engine as targeted operations
+  // (rows by position, columns by name), then save the typed cells.
   async function applyStructure() {
     if (structTimer) {
       clearTimeout(structTimer);
@@ -460,13 +672,6 @@
       scheduleStructure();
       return;
     }
-    if (loadedRows < totalRows) {
-      error =
-        "Load the full dataset (Load more) before changing its structure — " +
-        "cell edits in the loaded rows still save normally.";
-      await saveEdits();
-      return;
-    }
     syncing = true;
     // Every request goes to the dataset this sync read, even if the prop
     // changes under it; after a switch it stops before the transform.
@@ -474,63 +679,20 @@
     let transformed = false;
     let syncError = "";
     let newErrors: CellEditError[] = [];
+    let plan: StructurePlan | null = null;
     // What this sync sent, by edit stamp; 0 means nothing was sent.
     const sent: SyncStamps = { ...NOTHING_SENT, baseRows: totalRows };
     try {
-      const sheet = univerAPI.getActiveWorkbook().getActiveSheet();
-      const maxRow = Math.max(sheetRows, 1);
-      const maxCol = Math.max(sheetCols, 1);
-      const values = sheet.getRange(0, 0, maxRow, maxCol).getValues();
-      // The read covers every edit typed so far, for new rows and header.
-      const readStamp = editSeq;
-      const rawHeader = (values[0] ?? []).map((v: unknown) =>
-        String(v ?? "").trim(),
-      );
-      const header = rawHeader.map((h, i) => h || `col_${i + 1}`);
-      const dataRows = values.slice(1);
-      const fresh = newRowEdits(dataRows, totalRows);
-      const current = columns.length
-        ? columns
-        : (await getMeta(id)).variables.map((v) => v.name);
+      // Saves already sent use the row numbers from before these changes:
+      // they land before the rows move.
+      await settleSaves();
       if (datasetId !== id) return;
+      plan = planStructure();
+      sent.baseRows = plan.base;
 
-      const ops: unknown[] = [];
-      const headerSet = new Set(header);
-      const currentSet = new Set(current);
-
-      if (header.length === current.length) {
-        // Same width → interpret positional differences as renames.
-        for (let i = 0; i < current.length; i++) {
-          if (header[i] !== current[i] && !currentSet.has(header[i])) {
-            ops.push({
-              op: "rename_column",
-              column: current[i],
-              to: header[i],
-            });
-          }
-        }
-      } else {
-        const toAdd = header.filter((h) => !currentSet.has(h));
-        const toDrop = current.filter((c) => !headerSet.has(c));
-        if (toDrop.length) ops.push({ op: "drop_columns", columns: toDrop });
-        for (const name of toAdd)
-          ops.push({ op: "add_column", name, dtype: "VARCHAR" });
-      }
-
-      const targetRows = structureRowCount(dataRows, totalRows);
-      if (targetRows > totalRows) {
-        ops.push({ op: "insert_rows", count: targetRows - totalRows });
-      } else if (targetRows < totalRows) {
-        const rowids = Array.from(
-          { length: totalRows - targetRows },
-          (_, k) => targetRows + k,
-        );
-        ops.push({ op: "delete_rows", rowids });
-      }
-
-      if (ops.length === 0) {
+      if (plan.ops.length === 0) {
         // The header read matches the engine: nothing to apply for it.
-        sent.headerStamp = readStamp;
+        sent.headerStamp = plan.readStamp;
         // Still syncing until the save ends, so no second sync starts.
         sent.saveStamp = editSeq;
         if (!(await saveEdits(true, id))) sent.saveStamp = 0;
@@ -538,19 +700,20 @@
       }
 
       syncBusy = true;
-      sent.saveStamp = editSeq;
-      if (!(await saveEdits(true, id))) sent.saveStamp = 0;
-      if (datasetId !== id) return;
       await markDataset(id);
       if (datasetId !== id) return;
-      await transform(id, ops);
+      await transform(id, plan.ops);
       transformed = true;
-      sent.headerStamp = readStamp;
+      sent.headerStamp = plan.readStamp;
       editErrors = [];
-      if (targetRows > totalRows && fresh.length > 0) {
+      // The engine now numbers rows as the grid does: save typed cells by grid row.
+      totalRows = plan.base;
+      sent.saveStamp = editSeq;
+      if (!(await saveEdits(true, id))) sent.saveStamp = 0;
+      if (plan.fresh.length > 0) {
         try {
-          const res = await updateCells(id, fresh, OFFSET);
-          sent.readStamp = readStamp;
+          const res = await updateCells(id, plan.fresh, OFFSET);
+          sent.readStamp = plan.readStamp;
           savedCount += res.updated;
           newErrors = res.errors ?? [];
         } catch (e) {
@@ -562,15 +725,25 @@
       console.error("[sheet] structure sync failed", e);
       syncError = String(e);
     } finally {
+      // Rows or columns changed in the grid but not in the engine: the
+      // typed cells' positions no longer match it, so the sheet goes back to
+      // the dataset as stored.
+      const lostLayout = !transformed && syncError !== "" && plan?.gridChanged === true;
       try {
-        if (transformed) {
-          datasetEdited.update((n) => n + 1);
-          variablesUpdated.update((n) => n + 1);
-          if (datasetId === id) await loadDataset();
+        if ((transformed || lostLayout) && datasetId === id) {
+          if (lostLayout) pendingEdits = [];
+          if (transformed) {
+            datasetEdited.update((n) => n + 1);
+            variablesUpdated.update((n) => n + 1);
+          }
+          await loadDataset();
         }
       } finally {
         const here = datasetId === id;
-        if (here && syncError) error = syncError;
+        if (here && syncError)
+          error = lostLayout
+            ? `Inserting, removing or moving rows or columns could not be saved (${syncError}). The sheet shows the dataset as stored.`
+            : syncError;
         if (here && newErrors.length > 0) {
           editErrors = newErrors;
           highlightErrors(newErrors);
@@ -629,13 +802,23 @@
 
   // Undo or redo. Not while a load or sync runs (an undo landing inside a
   // sync would revert its insert before the new-row values are written).
-  // Saves already sent settle first, so the engine sees them in order.
+  // Typed cells and grid changes not saved yet are saved first, so an undo
+  // undoes the latest change; saves already sent settle, so the engine sees
+  // them in order.
   async function runHistory(
     action: (id: string) => Promise<unknown>,
     can: () => boolean,
   ) {
-    if (!can() || syncing || busy) return;
+    if (syncing || busy) return;
     const id = datasetId;
+    if (structure.changed || pendingEdits.length > 0) {
+      if (saveTimer) clearTimeout(saveTimer);
+      saveTimer = null;
+      await applyStructure();
+      if (id !== datasetId) return;
+      await refreshHistory();
+    }
+    if (!can() || syncing || busy) return;
     historyBusy = true;
     try {
       await settleSaves();
@@ -698,6 +881,12 @@
     // An undo or redo is running; save after it.
     if (historyBusy && duringSync !== true) {
       saveTimer = setTimeout(saveEdits, 900);
+      return true;
+    }
+    // Rows moved in the grid and not yet in the engine: the sync saves the
+    // cells once the engine numbers rows as the grid does.
+    if (structure.changed && duringSync !== true) {
+      scheduleStructure();
       return true;
     }
     // Rows past the engine's last row do not exist yet, and the header
@@ -800,6 +989,12 @@
     }
   }
 
+  // Resolves once no load, undo/redo or sync runs. While one does, the grid
+  // may not show the dataset as stored (an undo repaints it when done).
+  async function whenIdle() {
+    while (loadBusy || historyBusy || syncing) await new Promise((r) => setTimeout(r, 50));
+  }
+
   // Ctrl+S / "Sync": flush cell values first, then apply structural changes.
   async function syncAll() {
     error = "";
@@ -807,13 +1002,20 @@
       clearTimeout(saveTimer);
       saveTimer = null;
     }
-    // Pending cells stay pending: the flush takes only the rows it sends,
-    // and the structure sync (now, or after a load) handles the rest.
     const id = datasetId;
-    try {
-      await flushAllCells();
-    } catch (e) {
-      if (id === datasetId) error = String(e);
+    // Reading the grid during an undo would write the undone values back.
+    await whenIdle();
+    if (id !== datasetId) return;
+    // Pending cells stay pending: the flush takes only the rows it sends,
+    // and the structure sync (now, or after a load) handles the rest. With
+    // rows moved in the grid and not yet in the engine, the flush would
+    // write them to the old row numbers; the sync saves the cells instead.
+    if (!structure.changed) {
+      try {
+        await flushAllCells();
+      } catch (e) {
+        if (id === datasetId) error = String(e);
+      }
     }
     if (id === datasetId) await applyStructure();
   }
@@ -893,8 +1095,11 @@
       >
     </div>
   </div>
+  <div class="univer-container" bind:this={containerEl}></div>
+  <!-- Below the grid: a message above it would push the grid down, and
+       Univer keeps the old position, so clicks would land rows too low. -->
   {#if error}
-    <div class="sec sec-error" style="margin: 10px">{error}</div>
+    <div class="sec sec-error" role="alert" style="margin: 10px">{error}</div>
   {/if}
   {#if editErrors.length > 0}
     <div class="sec sec-error" style="margin: 10px">
@@ -912,7 +1117,6 @@
   {#if busy}
     <div class="sec sec-blue" style="margin: 10px">Loading spreadsheet…</div>
   {/if}
-  <div class="univer-container" bind:this={containerEl}></div>
 </div>
 
 <style>
