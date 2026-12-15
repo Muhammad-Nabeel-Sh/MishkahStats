@@ -270,6 +270,7 @@ class DatasetManager:
         self.builtin_names: set[str] = set()
         self._checkpoints: dict[str, list[str]] = {}
         # Multiple-response sets saved with each snapshot table: {dataset: {table: (revision, json)}}
+        self._snap_seq = 0  # snapshot tables are numbered from this, so a name is never reused
         self._mr_snaps: dict[str, dict[str, tuple]] = {}
         self._mr_rev: dict[str, int] = {}
         self._undo: dict[str, list[str]] = {}
@@ -1245,6 +1246,11 @@ class DatasetManager:
         # All state goes (label, weight, filter, split, ...), so a new dataset
         # created later under the same id starts clean.
         self.conn.execute("DELETE FROM dataset_state WHERE dataset_id = ?", [dataset_id])
+        # The history goes too: a dataset created later under this id must not undo into this one.
+        for stack in (self._undo.pop(dataset_id, []), self._redo.pop(dataset_id, []),
+                      self._checkpoints.pop(dataset_id, [])):
+            for table in stack:
+                self.conn.execute(f'DROP TABLE IF EXISTS "{table}"')
         self._mr_snaps.pop(dataset_id, None)
         self._mr_rev.pop(dataset_id, None)
 
@@ -2273,11 +2279,17 @@ class DatasetManager:
             "head": head,
         }
 
+    def _snap_name(self, kind: str, dataset_id: str) -> str:
+        """A new snapshot table name; a number is never used twice, so trimming a history
+        stack can never make a new snapshot overwrite one that is still in use."""
+        self._snap_seq += 1
+        return f"__{kind}_{dataset_id}_{self._snap_seq}"
+
     def checkpoint(self, dataset_id: str) -> dict:
         """Save an in-memory checkpoint of the current dataset state."""
         self._validate_id(dataset_id)
         stack = self._checkpoints.setdefault(dataset_id, [])
-        name = f"__ckpt_{dataset_id}_{len(stack)}"
+        name = self._snap_name("ckpt", dataset_id)
         self.conn.execute(f'DROP TABLE IF EXISTS "{name}"')
         self.conn.execute(f'CREATE TABLE "{name}" AS SELECT * FROM "{dataset_id}"')
         self._mr_keep(dataset_id, name)
@@ -2295,8 +2307,9 @@ class DatasetManager:
         stack = self._checkpoints.get(dataset_id) or []
         if not stack:
             raise ValueError(f"No checkpoint available for '{dataset_id}'")
-        name = stack.pop()
+        name = stack[-1]
         self._rebuild(dataset_id, f'SELECT * FROM "{name}"')
+        stack.pop()  # only now: a failed rebuild keeps the checkpoint
         self.conn.execute(f'DROP TABLE IF EXISTS "{name}"')
         self._mr_restore(dataset_id, name)
         self._prune_stale_vars(dataset_id)
@@ -2343,7 +2356,7 @@ class DatasetManager:
         """Snapshot the dataset before a mutation so it can be undone."""
         self._validate_id(dataset_id)
         stack = self._undo.setdefault(dataset_id, [])
-        name = f"__undo_{dataset_id}_{len(stack)}"
+        name = self._snap_name("undo", dataset_id)
         self.conn.execute(f'DROP TABLE IF EXISTS "{name}"')
         self.conn.execute(f'CREATE TABLE "{name}" AS SELECT * FROM "{dataset_id}"')
         self._mr_keep(dataset_id, name)
@@ -2364,13 +2377,20 @@ class DatasetManager:
         if not ustack:
             raise ValueError(f"Nothing to undo for '{dataset_id}'")
         rstack = self._redo.setdefault(dataset_id, [])
-        name = f"__redo_{dataset_id}_{len(rstack)}"
+        name = self._snap_name("redo", dataset_id)
         self.conn.execute(f'DROP TABLE IF EXISTS "{name}"')
         self.conn.execute(f'CREATE TABLE "{name}" AS SELECT * FROM "{dataset_id}"')
         self._mr_keep(dataset_id, name)
+        snapshot = ustack[-1]
+        try:
+            self._rebuild(dataset_id, f'SELECT * FROM "{snapshot}"')
+        except Exception:
+            # nothing changed: the step stays on the undo stack
+            self.conn.execute(f'DROP TABLE IF EXISTS "{name}"')
+            self._mr_forget(dataset_id, name)
+            raise
+        ustack.pop()
         rstack.append(name)
-        snapshot = ustack.pop()
-        self._rebuild(dataset_id, f'SELECT * FROM "{snapshot}"')
         self.conn.execute(f'DROP TABLE IF EXISTS "{snapshot}"')
         self._mr_restore(dataset_id, snapshot)
         self._prune_stale_vars(dataset_id)
@@ -2385,13 +2405,19 @@ class DatasetManager:
         if not rstack:
             raise ValueError(f"Nothing to redo for '{dataset_id}'")
         ustack = self._undo.setdefault(dataset_id, [])
-        name = f"__undo_{dataset_id}_{len(ustack)}"
+        name = self._snap_name("undo", dataset_id)
         self.conn.execute(f'DROP TABLE IF EXISTS "{name}"')
         self.conn.execute(f'CREATE TABLE "{name}" AS SELECT * FROM "{dataset_id}"')
         self._mr_keep(dataset_id, name)
+        snapshot = rstack[-1]
+        try:
+            self._rebuild(dataset_id, f'SELECT * FROM "{snapshot}"')
+        except Exception:
+            self.conn.execute(f'DROP TABLE IF EXISTS "{name}"')
+            self._mr_forget(dataset_id, name)
+            raise
+        rstack.pop()
         ustack.append(name)
-        snapshot = rstack.pop()
-        self._rebuild(dataset_id, f'SELECT * FROM "{snapshot}"')
         self.conn.execute(f'DROP TABLE IF EXISTS "{snapshot}"')
         self._mr_restore(dataset_id, snapshot)
         self._prune_stale_vars(dataset_id)
