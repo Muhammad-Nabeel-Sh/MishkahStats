@@ -117,6 +117,11 @@ WINDOW_FUNCS = {
 }
 
 
+def is_numeric_type(dtype: str) -> bool:
+    """True for a DuckDB numeric type, including parameterised ones such as DECIMAL(10,2)."""
+    return str(dtype or "").upper().split("(")[0].strip() in _NUMERIC_DUCK_TYPES
+
+
 def sanitize_table_name(name: str) -> str:
     cleaned = re.sub(r"[^A-Za-z0-9_]", "_", name).strip("_")
     if not cleaned:
@@ -264,6 +269,9 @@ class DatasetManager:
         self.legacy_dir = Path(legacy_dir) if legacy_dir else DEFAULT_LEGACY_DATASETS
         self.builtin_names: set[str] = set()
         self._checkpoints: dict[str, list[str]] = {}
+        # Multiple-response sets saved with each snapshot table: {dataset: {table: (revision, json)}}
+        self._mr_snaps: dict[str, dict[str, tuple]] = {}
+        self._mr_rev: dict[str, int] = {}
         self._undo: dict[str, list[str]] = {}
         self._redo: dict[str, list[str]] = {}
         self._summary_cache: dict[tuple[str, int], dict] = {}
@@ -1237,6 +1245,8 @@ class DatasetManager:
         # All state goes (label, weight, filter, split, ...), so a new dataset
         # created later under the same id starts clean.
         self.conn.execute("DELETE FROM dataset_state WHERE dataset_id = ?", [dataset_id])
+        self._mr_snaps.pop(dataset_id, None)
+        self._mr_rev.pop(dataset_id, None)
 
     # ------------------------------------------------------------------
     # variables metadata
@@ -1353,7 +1363,8 @@ class DatasetManager:
                     self._store_user_missing(name, user_missing)
                 import mr_sets
                 sets, import_notes = mr_sets.from_sav(
-                    getattr(sav_meta, "mr_sets", None) or {}, self._columns(name))
+                    getattr(sav_meta, "mr_sets", None) or {}, self._columns(name),
+                    mr_sets.read_records(raw))
                 import_notes = mr_sets.store_imported(self, name, sets, import_notes)
             elif ext in (".csv", ".tsv", ".txt", "") and not data_io.has_text_options(options) and ext != ".tsv":
                 name = self._next_free_name(stem)
@@ -1401,7 +1412,7 @@ class DatasetManager:
         for col in columns:
             if col not in self._column_set(dataset_id):
                 raise ValueError(f"Unknown column: {col}")
-            if self._col_type(dataset_id, col) not in _NUMERIC_DUCK_TYPES:
+            if not is_numeric_type(self._col_type(dataset_id, col)):
                 raise ValueError(f"Column is not numeric: {col}")
 
     def transform(self, dataset_id: str, ops: list[dict]) -> dict:
@@ -2269,10 +2280,12 @@ class DatasetManager:
         name = f"__ckpt_{dataset_id}_{len(stack)}"
         self.conn.execute(f'DROP TABLE IF EXISTS "{name}"')
         self.conn.execute(f'CREATE TABLE "{name}" AS SELECT * FROM "{dataset_id}"')
+        self._mr_keep(dataset_id, name)
         stack.append(name)
         if len(stack) > 5:
             old = stack.pop(0)
             self.conn.execute(f'DROP TABLE IF EXISTS "{old}"')
+            self._mr_forget(dataset_id, old)
         self._log_op(dataset_id, "checkpoint", "SAVE CHECKPOINT.")
         return {"dataset_id": dataset_id, "depth": len(stack)}
 
@@ -2285,6 +2298,7 @@ class DatasetManager:
         name = stack.pop()
         self._rebuild(dataset_id, f'SELECT * FROM "{name}"')
         self.conn.execute(f'DROP TABLE IF EXISTS "{name}"')
+        self._mr_restore(dataset_id, name)
         self._prune_stale_vars(dataset_id)
         self._sync_var_metadata(dataset_id)
         self._log_op(dataset_id, "rollback", "ROLLBACK TO CHECKPOINT.")
@@ -2299,6 +2313,27 @@ class DatasetManager:
             return
         name = stack.pop()
         self.conn.execute(f'DROP TABLE IF EXISTS "{name}"')
+        self._mr_forget(dataset_id, name)
+
+    def _mr_keep(self, dataset_id: str, table: str) -> None:
+        """Remember the multiple-response sets that go with a snapshot table."""
+        import mr_sets
+        self._mr_snaps.setdefault(dataset_id, {})[table] = mr_sets.snapshot(self, dataset_id)
+
+    def _mr_forget(self, dataset_id: str, table: str) -> None:
+        snaps = self._mr_snaps.get(dataset_id)
+        if snaps is not None:
+            snaps.pop(table, None)
+            if not snaps:
+                self._mr_snaps.pop(dataset_id, None)
+
+    def _mr_restore(self, dataset_id: str, table: str) -> None:
+        """Bring back a snapshot's sets (unless the user saved sets since) and forget it."""
+        import mr_sets
+        snap = (self._mr_snaps.get(dataset_id) or {}).get(table)
+        self._mr_forget(dataset_id, table)
+        if snap is not None:
+            mr_sets.restore(self, dataset_id, snap)
 
     # ------------------------------------------------------------------
     # undo / redo (spreadsheet edit history; separate from prep checkpoints)
@@ -2311,11 +2346,15 @@ class DatasetManager:
         name = f"__undo_{dataset_id}_{len(stack)}"
         self.conn.execute(f'DROP TABLE IF EXISTS "{name}"')
         self.conn.execute(f'CREATE TABLE "{name}" AS SELECT * FROM "{dataset_id}"')
+        self._mr_keep(dataset_id, name)
         stack.append(name)
         while len(stack) > 10:
-            self.conn.execute(f'DROP TABLE IF EXISTS "{stack.pop(0)}"')
+            old = stack.pop(0)
+            self.conn.execute(f'DROP TABLE IF EXISTS "{old}"')
+            self._mr_forget(dataset_id, old)
         for stale in self._redo.pop(dataset_id, []):
             self.conn.execute(f'DROP TABLE IF EXISTS "{stale}"')
+            self._mr_forget(dataset_id, stale)
         self._log_op(dataset_id, "mark", "MARK FOR UNDO.")
         return {"dataset_id": dataset_id, "undo_depth": len(stack)}
 
@@ -2328,10 +2367,12 @@ class DatasetManager:
         name = f"__redo_{dataset_id}_{len(rstack)}"
         self.conn.execute(f'DROP TABLE IF EXISTS "{name}"')
         self.conn.execute(f'CREATE TABLE "{name}" AS SELECT * FROM "{dataset_id}"')
+        self._mr_keep(dataset_id, name)
         rstack.append(name)
         snapshot = ustack.pop()
         self._rebuild(dataset_id, f'SELECT * FROM "{snapshot}"')
         self.conn.execute(f'DROP TABLE IF EXISTS "{snapshot}"')
+        self._mr_restore(dataset_id, snapshot)
         self._prune_stale_vars(dataset_id)
         self._sync_var_metadata(dataset_id)
         self._log_op(dataset_id, "undo", "UNDO.")
@@ -2347,10 +2388,12 @@ class DatasetManager:
         name = f"__undo_{dataset_id}_{len(ustack)}"
         self.conn.execute(f'DROP TABLE IF EXISTS "{name}"')
         self.conn.execute(f'CREATE TABLE "{name}" AS SELECT * FROM "{dataset_id}"')
+        self._mr_keep(dataset_id, name)
         ustack.append(name)
         snapshot = rstack.pop()
         self._rebuild(dataset_id, f'SELECT * FROM "{snapshot}"')
         self.conn.execute(f'DROP TABLE IF EXISTS "{snapshot}"')
+        self._mr_restore(dataset_id, snapshot)
         self._prune_stale_vars(dataset_id)
         self._sync_var_metadata(dataset_id)
         self._log_op(dataset_id, "redo", "REDO.")

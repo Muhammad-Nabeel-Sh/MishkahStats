@@ -160,10 +160,11 @@ class MrSetsRequest(BaseModel):
 
 @router.get("/api/datasets/{dataset_id}/mr_sets")
 def datasets_get_mr_sets(dataset_id: str, datasets: DatasetManager = Depends(get_datasets)):
-    """The multiple-response sets that are valid against the dataset's columns."""
+    """The multiple-response sets that are valid against the dataset's columns; one whose
+    counted value no longer fits carries a ``problem`` text."""
     import mr_sets
 
-    return {"sets": mr_sets.load(datasets, dataset_id)}
+    return {"sets": mr_sets.load_with_problems(datasets, dataset_id)}
 
 
 @router.put("/api/datasets/{dataset_id}/mr_sets")

@@ -63,6 +63,9 @@
   let error = $state("");
   // What an import could not keep (for example a multiple-response set it had to skip).
   let importNotes = $state<string[]>([]);
+  let importNotesFor = $state("");
+  // Shown only for the dataset the import made; gone when another one is opened or it is dismissed.
+  const shownNotes = $derived(importNotesFor === $activeDatasetId ? importNotes : []);
   let status = $state("");
   let importBusy = $state(false);
   let showTransforms = $state(false);
@@ -596,6 +599,7 @@
       await refreshDatasets();
       await selectDataset(m.id);
       importNotes = m.import_notes ?? [];
+      importNotesFor = m.id;
       endImport(false);
     } catch (err) {
       error = String(err);
@@ -1062,9 +1066,10 @@
   {#if error}
     <div class="sec sec-error">{error}</div>
   {/if}
-  {#if importNotes.length}
-    <div class="sec sec-blue" role="status">
-      {#each importNotes as note}<div>{note}</div>{/each}
+  {#if shownNotes.length}
+    <div class="sec sec-blue" role="status" style="display:flex;gap:10px;align-items:flex-start">
+      <div style="flex:1">{#each shownNotes as note}<div>{note}</div>{/each}</div>
+      <button class="ghost small" aria-label="Dismiss import notes" onclick={() => (importNotes = [])}>Dismiss</button>
     </div>
   {/if}
   {#if loading && tab === "data"}

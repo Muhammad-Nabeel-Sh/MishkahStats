@@ -2,13 +2,15 @@
 
 export type MrType = "dichotomy" | "category";
 
-/** A set as the engine stores it. `counted_value` is a number or text (null for a category set). */
+/** A set as the engine stores it. `counted_value` is a number, text or true/false (null for a
+ *  category set). `problem` is set by the engine when the counted value no longer fits the data. */
 export interface MrSet {
   name: string;
   label: string;
   type: MrType;
   variables: string[];
-  counted_value: number | string | null;
+  counted_value: number | string | boolean | null;
+  problem?: string;
 }
 
 /** A set being edited: the counted value is what the user typed. */
@@ -47,21 +49,15 @@ export function toDraft(s: MrSet): MrDraft {
   };
 }
 
-/** The number the user typed, or the text when it is not one. The engine coerces it again to the
- *  column's type, so "1" on a numeric column is stored as 1. */
-export function parseCounted(text: string): number | string {
-  const t = text.trim();
-  if (t !== "" && Number.isFinite(Number(t))) return Number(t);
-  return t;
-}
-
 export function toSet(d: MrDraft): MrSet {
   return {
     name: d.name.trim(),
     label: d.label.trim() || d.name.trim(),
     type: d.type,
     variables: [...d.variables],
-    counted_value: d.type === "dichotomy" ? parseCounted(d.counted) : null,
+    // The typed text goes as it is: the engine converts it by the columns' type, so "01" stays
+    // text on a text column and "1" becomes the number 1 on a numeric one.
+    counted_value: d.type === "dichotomy" ? d.counted.trim() : null,
   };
 }
 
@@ -88,4 +84,13 @@ export function withSet(sets: MrSet[], index: number, s: MrSet): MrSet[] {
 export function describeSet(s: MrSet): string {
   const how = s.type === "dichotomy" ? `counts ${s.counted_value}` : "categories";
   return `${s.variables.length} variables, ${how}`;
+}
+
+/** What the dialog shows in place of the list: editing stays off unless the sets were read. */
+export type ListMode = "loading" | "failed" | "empty" | "list";
+
+export function listMode(loaded: boolean, failed: boolean, count: number): ListMode {
+  if (failed) return "failed";
+  if (!loaded) return "loading";
+  return count === 0 ? "empty" : "list";
 }

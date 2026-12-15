@@ -11,18 +11,31 @@ a variable delete. Anything that replaces the table wholesale (undo, reset, a
 spreadsheet edit, SQL, a reshape) is handled by ``load``, which returns only what
 is valid against the dataset's current columns and leaves the stored definition
 alone, so an undo that brings the columns back also brings the set back.
+
+Undo, redo and rollback keep the stored sets with each snapshot (see
+``snapshot``/``restore``). They put a snapshot's sets back only when the user has
+not saved sets since (``save`` is the only thing that bumps the revision), so
+undoing an unrelated edit never removes or reverts a set defined after it.
 """
 
 from __future__ import annotations
 
 import json
+import math
+import re
+import struct
 
 KEY = "mr_sets"
 TYPES = ("dichotomy", "category")
-_NUMERIC = {
-    "BIGINT", "HUGEINT", "INTEGER", "SMALLINT", "TINYINT", "UTINYINT", "UINTEGER",
-    "UBIGINT", "USMALLINT", "DOUBLE", "FLOAT", "REAL", "DECIMAL",
-}
+
+
+def _kind(dtype: str) -> str:
+    """"num", "bool" or "text": how a column's values are compared with a counted value."""
+    from datasets import is_numeric_type
+
+    if str(dtype or "").upper().split("(")[0].strip() in ("BOOLEAN", "BOOL"):
+        return "bool"
+    return "num" if is_numeric_type(dtype) else "text"
 
 
 def _stored(manager, dataset_id: str) -> list[dict]:
@@ -34,13 +47,17 @@ def _stored(manager, dataset_id: str) -> list[dict]:
     return [s for s in value if isinstance(s, dict)] if isinstance(value, list) else []
 
 
-def _write(manager, dataset_id: str, sets: list[dict]) -> None:
-    """Store the list without writing a line to the syntax log."""
+def _write_raw(manager, dataset_id: str, raw: str) -> None:
+    """Store the JSON text without writing a line to the syntax log."""
     manager.conn.execute(
         "INSERT INTO dataset_state (dataset_id, key, value) VALUES (?, ?, ?) "
         "ON CONFLICT (dataset_id, key) DO UPDATE SET value = excluded.value",
-        [dataset_id, KEY, json.dumps(sets)],
+        [dataset_id, KEY, raw],
     )
+
+
+def _write(manager, dataset_id: str, sets: list[dict]) -> None:
+    _write_raw(manager, dataset_id, json.dumps(sets))
 
 
 def _present(manager, dataset_id: str) -> dict[str, str]:
@@ -48,44 +65,110 @@ def _present(manager, dataset_id: str) -> dict[str, str]:
     return {c.casefold(): c for c in manager._columns(dataset_id)}
 
 
-def load(manager, dataset_id: str) -> list[dict]:
-    """The sets that are valid against the dataset's current columns.
+def _dedupe(names) -> list[str]:
+    seen, out = set(), []
+    for v in names:
+        if str(v).casefold() not in seen:
+            seen.add(str(v).casefold())
+            out.append(v)
+    return out
 
-    A variable that is no longer a column is left out; a set with fewer than two
-    variables left is left out. The stored definition is not changed.
-    """
-    manager._validate_id(dataset_id)
+
+# --- undo / redo / rollback -------------------------------------------------
+
+def snapshot(manager, dataset_id: str) -> tuple:
+    """The sets as they are now, with the revision of the user's last explicit save."""
+    return (manager._mr_rev.get(dataset_id, 0), manager.get_state(dataset_id, KEY))
+
+
+def restore(manager, dataset_id: str, snap: tuple) -> None:
+    """Put a snapshot's sets back, unless the user has saved sets since it was taken."""
+    rev, raw = snap
+    if rev == manager._mr_rev.get(dataset_id, 0):
+        _write_raw(manager, dataset_id, raw)
+
+
+# --- reading ----------------------------------------------------------------
+
+def _visible(manager, dataset_id: str) -> list[dict]:
     cols = _present(manager, dataset_id)
     out = []
     for s in _stored(manager, dataset_id):
-        names = [cols[str(v).casefold()] for v in s.get("variables") or []
-                 if str(v).casefold() in cols]
+        names = _dedupe(cols[str(v).casefold()] for v in s.get("variables") or []
+                        if str(v).casefold() in cols)
         if len(names) >= 2:
             out.append({**s, "variables": names})
     return out
 
 
-def _coerce_counted(manager, dataset_id: str, variables: list[str], value):
+def load_with_problems(manager, dataset_id: str) -> list[dict]:
+    """Every set that is valid against the current columns; one whose counted value no
+    longer fits its variables' type carries a ``problem`` text (and is not usable)."""
+    manager._validate_id(dataset_id)
+    out = []
+    for s in _visible(manager, dataset_id):
+        if s.get("type") == "dichotomy":
+            try:
+                s["counted_value"] = _coerce_counted(
+                    manager, dataset_id, s["variables"], s.get("counted_value"),
+                    previous=s.get("counted_value"))
+            except ValueError as exc:
+                s["problem"] = (f"The counted value {s.get('counted_value')!r} no longer fits "
+                                f"the variables ({exc}). Edit the set to fix it.")
+        out.append(s)
+    return out
+
+
+def load(manager, dataset_id: str) -> list[dict]:
+    """The sets analyses can use: valid against the dataset's current columns.
+
+    A variable that is no longer a column is left out; a set with fewer than two
+    variables left, or a counted value that no longer fits the data type, is
+    left out. The stored definition is not changed.
+    """
+    return [s for s in load_with_problems(manager, dataset_id) if "problem" not in s]
+
+
+# --- validation and saving --------------------------------------------------
+
+def _coerce_counted(manager, dataset_id: str, variables: list[str], value, previous=None):
     """Give the counted value the type of the data it is compared with."""
-    if isinstance(value, bool) or value is None or (isinstance(value, str) and not value.strip()):
+    if value is None or (isinstance(value, str) and not value.strip()):
         raise ValueError("a dichotomy set needs a counted value")
-    kinds = {manager._col_type(dataset_id, v) in _NUMERIC for v in variables}
-    if kinds == {True}:
+    kinds = {_kind(manager._col_type(dataset_id, v)) for v in variables}
+    if kinds == {"num"}:
+        if isinstance(value, bool):
+            return int(value)
         try:
             num = float(value)
         except (TypeError, ValueError):
             raise ValueError(
-                f"the counted value {value!r} is not a number, but the variables are numeric"
-            )
+                f"the counted value {value!r} is not a number, but the variables are numeric")
+        if not math.isfinite(num):
+            raise ValueError("the counted value must be a finite number")
         return int(num) if num == int(num) else num
-    if kinds == {False}:
-        if isinstance(value, float) and value == int(value):
+    if kinds == {"bool"}:
+        if isinstance(value, (bool, int, float)) and value in (0, 1):
+            return bool(value)
+        text = str(value).strip().lower()
+        if text in ("true", "1"):
+            return True
+        if text in ("false", "0"):
+            return False
+        raise ValueError("the counted value must be true or false for yes/no columns")
+    if kinds == {"text"}:
+        if isinstance(value, bool):
+            return "true" if value else "false"
+        if isinstance(value, float) and math.isfinite(value) and value == int(value):
             value = int(value)
         return str(value)
-    return value  # numeric and text columns mixed: keep what was given
+    # a mix of column types: keep what was given (or what was stored, when it reads the same)
+    if previous is not None and str(previous) == str(value):
+        return previous
+    return value
 
 
-def _validate(manager, dataset_id: str, sets: list[dict]) -> list[dict]:
+def _validate(manager, dataset_id: str, sets: list[dict], previous: dict | None = None) -> list[dict]:
     cols = _present(manager, dataset_id)
     seen: set[str] = set()
     clean = []
@@ -112,7 +195,8 @@ def _validate(manager, dataset_id: str, sets: list[dict]) -> list[dict]:
         counted = None
         if kind == "dichotomy":
             try:
-                counted = _coerce_counted(manager, dataset_id, names, s.get("counted_value"))
+                counted = _coerce_counted(manager, dataset_id, names, s.get("counted_value"),
+                                          previous=(previous or {}).get(name.casefold()))
             except ValueError as exc:
                 raise ValueError(f"{name}: {exc}")
         clean.append({"name": name, "label": str(s.get("label") or "").strip() or name,
@@ -120,24 +204,65 @@ def _validate(manager, dataset_id: str, sets: list[dict]) -> list[dict]:
     return clean
 
 
-def save(manager, dataset_id: str, sets: list[dict]) -> list[dict]:
-    """Replace the dataset's sets. Raises ValueError naming the first problem."""
-    manager._validate_id(dataset_id)
-    clean = _validate(manager, dataset_id, sets)
-    _write(manager, dataset_id, clean)
-    return clean
+def _merge_members(old: list[str], new: list[str], cols: dict[str, str]) -> list[str]:
+    """The new visible members, plus the stored members that are not columns right now."""
+    old_visible = {str(v).casefold() for v in old if str(v).casefold() in cols}
+    if old_visible == {v.casefold() for v in new}:
+        return _dedupe(cols.get(str(v).casefold(), v) for v in old)  # unchanged: keep the order
+    hidden = [v for v in old if str(v).casefold() not in cols]
+    return _dedupe([*new, *hidden])
 
+
+def save(manager, dataset_id: str, sets: list[dict]) -> list[dict]:
+    """Replace the dataset's visible sets. Raises ValueError naming the first problem.
+
+    Nothing hidden is lost: a stored set that is not visible right now (fewer than 2 of
+    its variables are columns) is kept unless the new list has a set of that name, and a
+    set that is kept also keeps its stored members that are not columns right now. Only
+    a set the user could see and left out of the list is removed.
+    """
+    manager._validate_id(dataset_id)
+    stored = _stored(manager, dataset_id)
+    old_by = {str(s.get("name", "")).casefold(): s for s in stored}
+    clean = _validate(manager, dataset_id, sets,
+                      previous={k: v.get("counted_value") for k, v in old_by.items()})
+    cols = _present(manager, dataset_id)
+    visible = {s["name"].casefold() for s in _visible(manager, dataset_id)}
+    merged = []
+    for s in clean:
+        key = s["name"].casefold()
+        if key in visible:
+            s["variables"] = _merge_members(old_by[key].get("variables") or [], s["variables"], cols)
+        merged.append(s)
+    taken = {s["name"].casefold() for s in clean}
+    for old in stored:
+        key = str(old.get("name", "")).casefold()
+        if key not in taken and key not in visible:
+            merged.append(old)  # hidden entirely: not the user's to remove here
+    _write(manager, dataset_id, merged)
+    manager._mr_rev[dataset_id] = manager._mr_rev.get(dataset_id, 0) + 1
+    return load_with_problems(manager, dataset_id)
+
+
+# --- following renames and deletes -----------------------------------------
 
 def on_rename(manager, dataset_id: str, old: str, new: str) -> None:
-    """A variable was renamed: follow it in every set."""
+    """A variable was renamed: follow it in every set (a stale member of that name goes)."""
     stored = _stored(manager, dataset_id)
     changed = False
     for s in stored:
-        vs = s.get("variables") or []
-        for i, v in enumerate(vs):
+        out = []
+        for v in s.get("variables") or []:
             if str(v).casefold() == old.casefold():
-                vs[i] = new
-                changed = True
+                out.append(new)
+            elif str(v).casefold() == new.casefold():
+                pass  # a hidden member that held the new name before
+            else:
+                out.append(v)
+        out = _dedupe(out)
+        if out != (s.get("variables") or []):
+            s["variables"] = out
+            changed = True
     if changed:
         _write(manager, dataset_id, stored)
 
@@ -163,15 +288,129 @@ def copy_to(manager, source_id: str, target_id: str) -> None:
         _write(manager, target_id, stored)
 
 
-def from_sav(mr_meta: dict, columns: list[str] | None = None) -> tuple[list[dict], list[str]]:
+# --- .sav import ------------------------------------------------------------
+
+def _parse_mr(data: bytes, encoding: str) -> dict[str, str | None]:
+    """Counted values from the file's own record: ``$name=D<len> <value> <labellen> <label> vars\\n``
+    (``C`` sets have no value). Raises ValueError if the record is not in that shape."""
+    out: dict[str, str | None] = {}
+    pos, n = 0, len(data)
+
+    def number(p: int) -> tuple[int, int]:
+        q = data.index(b" ", p)
+        return int(data[p:q]), q + 1
+
+    while pos < n:
+        while pos < n and data[pos:pos + 1] in (b"\n", b"\r", b" ", b"\x00"):
+            pos += 1
+        if pos >= n:
+            break
+        if data[pos:pos + 1] != b"$":
+            raise ValueError("bad set record")
+        eq = data.index(b"=", pos)
+        name = data[pos + 1:eq].decode(encoding)
+        typ = data[eq + 1:eq + 2]
+        pos = eq + 2
+        counted = None
+        if typ == b"D":
+            length = int(re.match(rb"\d+", data[pos:pos + 12]).group())
+            pos = data.index(b" ", pos) + 1
+            counted = data[pos:pos + length].decode(encoding).rstrip()
+            pos += length
+        elif typ != b"C":
+            raise ValueError("bad set type")
+        if data[pos:pos + 1] != b" ":
+            raise ValueError("bad set record")
+        label_len, pos = number(pos + 1)
+        pos += label_len
+        end = data.find(b"\n", pos)
+        pos = n if end < 0 else end + 1
+        out[name.casefold()] = counted
+    return out
+
+
+def read_records(raw: bytes) -> dict | None:
+    """What the .sav file's own extension records say that pyreadstat does not give right:
+    ``{"counted": {set name: counted value as text}, "extended": [names]}``, or None if the
+    dictionary cannot be read reliably (then a text set's counted value is not trusted)."""
+    try:
+        return _read_records(raw)
+    except (struct.error, ValueError, IndexError, AttributeError, LookupError):
+        return None
+
+
+def _read_records(raw: bytes) -> dict | None:
+    if raw[:4] not in (b"$FL2", b"$FL3"):
+        return None
+    end = "<"
+    if struct.unpack("<i", raw[64:68])[0] not in (2, 3):
+        end = ">"
+        if struct.unpack(">i", raw[64:68])[0] not in (2, 3):
+            return None
+    pos = 176
+    mr = ext = b""
+    encoding = None
+    while True:
+        (rec,) = struct.unpack(end + "i", raw[pos:pos + 4])
+        pos += 4
+        if rec == 2:
+            _t, has_label, n_missing, _p, _w = struct.unpack(end + "5i", raw[pos:pos + 20])
+            pos += 28
+            if has_label:
+                (ln,) = struct.unpack(end + "i", raw[pos:pos + 4])
+                pos += 4 + (ln + 3) // 4 * 4
+            pos += abs(n_missing) * 8
+        elif rec == 3:
+            (cnt,) = struct.unpack(end + "i", raw[pos:pos + 4])
+            pos += 4
+            for _ in range(cnt):
+                pos += 8 + (raw[pos + 8] + 8) // 8 * 8
+        elif rec == 4:
+            (cnt,) = struct.unpack(end + "i", raw[pos:pos + 4])
+            pos += 4 + 4 * cnt
+        elif rec == 6:
+            (cnt,) = struct.unpack(end + "i", raw[pos:pos + 4])
+            pos += 4 + 80 * cnt
+        elif rec == 7:
+            sub, size, cnt = struct.unpack(end + "3i", raw[pos:pos + 12])
+            pos += 12
+            data = raw[pos:pos + size * cnt]
+            pos += size * cnt
+            if sub == 7:
+                mr += data
+            elif sub == 19:
+                ext += data
+            elif sub == 20:
+                encoding = data.decode("ascii", "replace").strip()
+        elif rec == 999:
+            break
+        else:
+            return None
+    if encoding:
+        import codecs
+        try:
+            codecs.lookup(encoding)
+        except LookupError:
+            encoding = None
+    counted = _parse_mr(mr, encoding or "utf-8") if mr else {}
+    extended = re.findall(r"\$([^=\s]+)=E", ext.decode("latin-1"))
+    return {"counted": counted, "extended": extended}
+
+
+def from_sav(mr_meta: dict, columns: list[str] | None = None,
+             records: dict | None = None) -> tuple[list[dict], list[str]]:
     """Sets from pyreadstat's ``meta.mr_sets``, and a note for each one skipped or reduced.
 
     ``columns`` are the names stored in the dataset: SPSS names are matched to
     them ignoring case, and a variable that did not make it into the dataset
-    is left out (and noted).
+    is left out (and noted). ``records`` (``read_records``) supplies the real
+    counted value and the extended sets pyreadstat does not return; a set whose
+    value only pyreadstat gave is marked ``_guess`` for ``store_imported``.
     """
     cols = {c.casefold(): c for c in columns} if columns is not None else None
     sets, notes, used = [], [], set()
+    for name in (records or {}).get("extended", []):
+        notes.append(f"Multiple-response set {name} skipped: extended multiple-response sets are not supported.")
     for set_name, info in (mr_meta or {}).items():
         name = str(set_name).lstrip("$")
         kind = {"D": "dichotomy", "C": "category"}.get(str(info.get("type")))
@@ -187,20 +426,25 @@ def from_sav(mr_meta: dict, columns: list[str] | None = None) -> tuple[list[dict
         if len(variables) < 2:
             notes.append(f"Multiple-response set {name} skipped: fewer than 2 of its variables are in the data.")
             continue
-        counted = None
+        counted, guess = None, False
         if kind == "dichotomy":
-            counted = info.get("counted_value")
+            from_file = ((records or {}).get("counted") or {}).get(name.casefold())
+            if from_file not in (None, ""):
+                counted = from_file
+            else:
+                counted, guess = info.get("counted_value"), True
             if counted is None or counted == "":
                 notes.append(f"Multiple-response set {name} skipped: it has no counted value.")
                 continue
-            if isinstance(counted, float) and counted == int(counted):
-                counted = int(counted)
         if name.casefold() in used:
             notes.append(f"Multiple-response set {name} skipped: its name is used by another set.")
             continue
         used.add(name.casefold())
-        sets.append({"name": name, "label": str(info.get("label") or "").strip() or name,
-                     "type": kind, "variables": variables, "counted_value": counted})
+        entry = {"name": name, "label": str(info.get("label") or "").strip() or name,
+                 "type": kind, "variables": variables, "counted_value": counted}
+        if guess:
+            entry["_guess"] = True
+        sets.append(entry)
     return sets, notes
 
 
@@ -208,7 +452,12 @@ def store_imported(manager, dataset_id: str, sets: list[dict], notes: list[str])
     """Store imported sets, one by one, so a bad one is noted and the rest still import."""
     good = []
     for s in sets:
+        s = dict(s)
+        guess = s.pop("_guess", False)
         try:
+            if guess and any(_kind(manager._col_type(dataset_id, v)) != "num"
+                             for v in s["variables"]):
+                raise ValueError("its counted value could not be read from the file reliably")
             good.extend(_validate(manager, dataset_id, [s]))
         except ValueError as exc:
             notes.append(f"Multiple-response set {s['name']} skipped: {exc}")

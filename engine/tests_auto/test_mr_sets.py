@@ -198,3 +198,231 @@ def test_sav_without_sets_imports_cleanly(manager, tmp_path):
     pyreadstat.write_sav(pd.DataFrame({"a": [1, 2], "b": [3, 4]}), str(p))
     meta = manager.import_file(p.read_bytes(), "plain.sav")
     assert mr_sets.load(manager, meta["id"]) == [] and "import_notes" not in meta
+
+
+# ---------------------------------------------------------------- fix round 1
+
+def _two_sets(manager):
+    d = _ds(manager)
+    mr_sets.save(manager, d, [_set(), _set(name="pair", variables=["a", "b"])])
+    return d
+
+
+def _vars(manager, d):
+    return {s["name"]: s["variables"] for s in mr_sets.load(manager, d)}
+
+
+def test_drop_then_undo_restores_both_sets(manager):
+    d = _two_sets(manager)
+    manager.mark(d)
+    manager.transform(d, [{"op": "drop_columns", "columns": ["b"]}])
+    assert _vars(manager, d) == {"media": ["a", "c"]}
+    manager.undo(d)
+    assert _vars(manager, d) == {"media": ["a", "b", "c"], "pair": ["a", "b"]}
+    manager.redo(d)
+    assert _vars(manager, d) == {"media": ["a", "c"]}
+
+
+def test_rename_undo_redo(manager):
+    d = _two_sets(manager)
+    manager.mark(d)
+    manager.transform(d, [{"op": "rename_column", "column": "b", "to": "bb"}])
+    assert _vars(manager, d)["pair"] == ["a", "bb"]
+    manager.undo(d)
+    assert _vars(manager, d) == {"media": ["a", "b", "c"], "pair": ["a", "b"]}
+    manager.redo(d)
+    assert _vars(manager, d) == {"media": ["a", "bb", "c"], "pair": ["a", "bb"]}
+
+
+def test_drop_then_rollback_restores_sets(manager):
+    d = _two_sets(manager)
+    manager.checkpoint(d)
+    manager.transform(d, [{"op": "drop_columns", "columns": ["b"]}])
+    manager.rollback(d)
+    assert _vars(manager, d) == {"media": ["a", "b", "c"], "pair": ["a", "b"]}
+
+
+def test_undoing_an_edit_keeps_a_set_defined_after_the_snapshot(manager):
+    d = _ds(manager)
+    manager.mark(d)
+    mr_sets.save(manager, d, [_set()])
+    manager.undo(d)
+    assert _vars(manager, d) == {"media": ["a", "b", "c"]}
+
+
+def test_snapshots_are_cleaned_up(manager):
+    d = _two_sets(manager)
+    for _ in range(12):
+        manager.mark(d)
+    manager.checkpoint(d)
+    manager.discard_last_checkpoint(d)
+    assert set(manager._mr_snaps[d]) == set(manager._undo[d])
+    manager.delete_dataset(d)
+    assert d not in manager._mr_snaps
+
+
+def test_saving_the_visible_list_keeps_what_is_hidden(manager):
+    d = _two_sets(manager)
+    manager.mark(d)
+    manager.transform(d, [{"op": "sql", "sql": "SELECT a, c, t FROM {src}"}])
+    visible = mr_sets.load(manager, d)
+    assert [s["name"] for s in visible] == ["media"]
+    mr_sets.save(manager, d, visible)
+    manager.undo(d)
+    assert _vars(manager, d) == {"media": ["a", "b", "c"], "pair": ["a", "b"]}
+
+
+def test_removing_a_visible_set_removes_it_but_not_the_hidden_one(manager):
+    d = _two_sets(manager)
+    manager.transform(d, [{"op": "sql", "sql": "SELECT a, c, t FROM {src}"}])
+    mr_sets.save(manager, d, [])
+    assert [s["name"] for s in mr_sets._stored(manager, d)] == ["pair"]
+
+
+def test_a_new_set_with_a_hidden_sets_name_replaces_it(manager):
+    d = _two_sets(manager)
+    manager.transform(d, [{"op": "sql", "sql": "SELECT a, c, t FROM {src}"}])
+    mr_sets.save(manager, d, [_set(name="pair", variables=["a", "c"])])
+    stored = {s["name"]: s["variables"] for s in mr_sets._stored(manager, d)}
+    assert stored["pair"] == ["a", "c"]
+
+
+def test_member_order_is_kept_when_the_visible_set_is_unchanged(manager):
+    d = _ds(manager)
+    mr_sets.save(manager, d, [_set()])
+    manager.transform(d, [{"op": "sql", "sql": "SELECT a, c, t FROM {src}"}])
+    mr_sets.save(manager, d, mr_sets.load(manager, d))
+    assert mr_sets._stored(manager, d)[0]["variables"] == ["a", "b", "c"]
+
+
+def test_a_duplicate_member_cannot_appear(manager):
+    d = _ds(manager)
+    mr_sets.save(manager, d, [_set()])
+    manager.transform(d, [{"op": "sql", "sql": "SELECT a, c, t FROM {src}"}])
+    manager.transform(d, [{"op": "rename_column", "column": "c", "to": "b"}])
+    assert mr_sets._stored(manager, d)[0]["variables"] == ["a", "b"]
+    assert _vars(manager, d) == {"media": ["a", "b"]}
+
+
+def test_load_drops_a_repeated_member(manager):
+    d = _ds(manager)
+    mr_sets._write(manager, d, [_set(variables=["a", "b", "B", "c"])])
+    assert _vars(manager, d) == {"media": ["a", "b", "c"]}
+
+
+def test_counted_value_follows_a_type_change(manager):
+    d = _ds(manager)
+    mr_sets.save(manager, d, [_set(variables=["a", "b"])])
+    manager.transform(d, [{"op": "sql", "sql":
+                           "SELECT CAST(a AS VARCHAR) AS a, CAST(b AS VARCHAR) AS b, c, t FROM {src}"}])
+    assert mr_sets.load(manager, d)[0]["counted_value"] == "1"
+
+
+def test_counted_value_that_no_longer_fits_is_reported_not_silent(manager):
+    d = manager.register_dataframe(pd.DataFrame({"p": ["Yes", "No"], "q": ["No", "Yes"]}), "yn")
+    mr_sets.save(manager, d, [_set(variables=["p", "q"], counted_value="Yes")])
+    manager.transform(d, [{"op": "sql", "sql":
+                           "SELECT CASE WHEN p = 'Yes' THEN 1 ELSE 0 END AS p, "
+                           "CASE WHEN q = 'Yes' THEN 1 ELSE 0 END AS q FROM {src}"}])
+    assert mr_sets.load(manager, d) == []          # analyses cannot use it
+    shown = mr_sets.load_with_problems(manager, d)
+    assert shown[0]["name"] == "media" and "Yes" in shown[0]["problem"]
+
+
+def test_endpoint_reports_the_problem(tmp_path):
+    with TestClient(create_app(data_dir=str(tmp_path)), base_url="http://127.0.0.1") as c:
+        m = c.app.state.datasets
+        d = m.register_dataframe(pd.DataFrame({"p": ["Yes", "No"], "q": ["No", "Yes"]}), "yn")
+        mr_sets.save(m, d, [_set(variables=["p", "q"], counted_value="Yes")])
+        m.transform(d, [{"op": "sql", "sql": "SELECT CASE WHEN p = 'Yes' THEN 1 ELSE 0 END AS p, "
+                         "CASE WHEN q = 'Yes' THEN 1 ELSE 0 END AS q FROM {src}"}])
+        got = c.get(f"/api/datasets/{d}/mr_sets").json()["sets"]
+        assert got[0]["name"] == "media" and "problem" in got[0]
+
+
+@pytest.mark.parametrize("text", ["Infinity", "nan", "-inf"])
+def test_non_finite_counted_value_is_a_message(manager, text):
+    d = _ds(manager)
+    with pytest.raises(ValueError, match="finite"):
+        mr_sets.save(manager, d, [_set(counted_value=text)])
+
+
+def test_boolean_columns_store_a_boolean(manager):
+    d = manager.register_dataframe(pd.DataFrame({"p": [True, False], "q": [False, True]}), "bools")
+    for given in ("true", "True", 1, "1", True):
+        assert mr_sets.save(manager, d, [_set(variables=["p", "q"], counted_value=given)])[0]["counted_value"] is True
+    for given in ("false", 0, "0", False):
+        assert mr_sets.save(manager, d, [_set(variables=["p", "q"], counted_value=given)])[0]["counted_value"] is False
+    with pytest.raises(ValueError, match="true or false"):
+        mr_sets.save(manager, d, [_set(variables=["p", "q"], counted_value="yes")])
+
+
+def test_decimal_columns_count_as_numeric(manager):
+    from datasets import is_numeric_type
+    assert is_numeric_type("DECIMAL(10,2)") and is_numeric_type("BIGINT") and not is_numeric_type("VARCHAR")
+    d = _ds(manager)
+    manager.transform(d, [{"op": "sql", "sql":
+                           "SELECT CAST(a AS DECIMAL(10,2)) AS a, CAST(b AS DECIMAL(10,2)) AS b, c, t FROM {src}"}])
+    assert mr_sets.save(manager, d, [_set(variables=["a", "b"], counted_value="1")])[0]["counted_value"] == 1
+
+
+def test_resaving_leaves_a_text_code_and_a_number_identical(manager):
+    d = manager.register_dataframe(pd.DataFrame({"p": ["01", "00"], "q": ["00", "01"]}), "codes")
+    first = mr_sets.save(manager, d, [_set(variables=["p", "q"], counted_value="01")])
+    assert first[0]["counted_value"] == "01"
+    assert mr_sets.save(manager, d, mr_sets.load(manager, d)) == first
+    n = _ds(manager, "nums")
+    one = mr_sets.save(manager, n, [_set(counted_value="1")])
+    assert one[0]["counted_value"] == 1
+    assert mr_sets.save(manager, n, mr_sets.load(manager, n)) == one
+
+
+def _text_sav(path, extension: bytes, subtype=7):
+    df = pd.DataFrame({"a": ["Yes", "No"], "b": ["No", "Yes"], "c": ["01", "00"], "d": ["00", "01"]})
+    pyreadstat.write_sav(df, str(path))
+    raw = path.read_bytes()
+    rec = struct.pack("<iiii", 7, subtype, 1, len(extension)) + extension
+    i = raw.rfind(struct.pack("<ii", 999, 0))
+    path.write_bytes(raw[:i] + rec + raw[i:])
+
+
+def test_sav_text_counted_values_come_from_the_file(manager, tmp_path):
+    p = tmp_path / "t.sav"
+    _text_sav(p, b"$q=D3 Yes 1 Q a b\n$z=D2 01 1 Z c d\n")
+    meta = manager.import_file(p.read_bytes(), "t.sav")
+    got = {s["name"]: s["counted_value"] for s in mr_sets.load(manager, meta["id"])}
+    assert got == {"q": "Yes", "z": "01"}
+
+
+def test_sav_numeric_counted_value_is_a_number(manager, tmp_path):
+    p = tmp_path / "n.sav"
+    _sav_with_sets(p, b"$media=D1 1 5 Media a b\n")
+    meta = manager.import_file(p.read_bytes(), "n.sav")
+    v = mr_sets.load(manager, meta["id"])[0]["counted_value"]
+    assert v == 1 and not isinstance(v, str)
+
+
+def test_sav_big_endian_file_is_read(manager, tmp_path):
+    p = tmp_path / "t.sav"
+    _text_sav(p, b"$q=D3 Yes 1 Q a b\n")
+    raw = p.read_bytes()
+    assert mr_sets.read_records(raw)["counted"]["q"] == "Yes"
+    assert mr_sets.read_records(b"not an spss file") is None
+
+
+def test_sav_text_set_is_skipped_when_the_value_cannot_be_read(manager):
+    d = manager.register_dataframe(
+        pd.DataFrame({"a": ["Yes", "No"], "b": ["No", "Yes"], "x": [1, 0], "y": [0, 1]}), "txt")
+    meta = {"q": {"type": "D", "counted_value": 0, "label": "Q", "variable_list": ["a", "b"]},
+            "n": {"type": "D", "counted_value": 1, "label": "N", "variable_list": ["x", "y"]}}
+    sets, notes = mr_sets.from_sav(meta, ["a", "b", "x", "y"], records=None)  # record unreadable
+    notes = mr_sets.store_imported(manager, d, sets, notes)
+    assert [s["name"] for s in mr_sets.load(manager, d)] == ["n"]  # numeric: pyreadstat's value is safe
+    assert any("q" in n and "counted value" in n for n in notes)
+
+
+def test_sav_extended_sets_are_reported(manager, tmp_path):
+    p = tmp_path / "e.sav"
+    _text_sav(p, b"$ext=E 1 3 Ext a b\n", subtype=19)
+    meta = manager.import_file(p.read_bytes(), "e.sav")
+    assert any("ext" in n and "extended" in n for n in meta["import_notes"])

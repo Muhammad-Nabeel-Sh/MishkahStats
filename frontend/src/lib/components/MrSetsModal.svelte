@@ -6,6 +6,7 @@
     MR_TYPES,
     describeSet,
     emptyDraft,
+    listMode,
     toDraft,
     toSet,
     validateDraft,
@@ -23,6 +24,7 @@
 
   let sets = $state<MrSet[]>([]);
   let loaded = $state(false);
+  let loadFailed = $state(false);
   let busy = $state(false);
   let error = $state("");
   // null: showing the list; otherwise the set being edited (-1: a new one).
@@ -35,15 +37,26 @@
   const problem = $derived(editing === null ? "" : validateDraft(draft, others));
   let attempted = $state(false);
 
-  onMount(async () => {
-    closeBtn?.focus();
+  const mode = $derived(listMode(loaded, loadFailed, sets.length));
+
+  // Editing stays off until the sets were read: saving after a failed load would replace them all.
+  async function load() {
+    loaded = false;
+    loadFailed = false;
+    error = "";
     try {
       sets = await getMrSets(datasetId);
     } catch (e) {
+      loadFailed = true;
       error = e instanceof Error ? e.message : String(e);
     } finally {
       loaded = true;
     }
+  }
+
+  onMount(() => {
+    closeBtn?.focus();
+    void load();
   });
 
   async function startEdit(index: number) {
@@ -106,9 +119,15 @@
     {#if error}<div class="err" role="alert">{error}</div>{/if}
 
     {#if editing === null}
-      {#if !loaded}
+      {#if mode === "loading"}
         <p class="sub">Loading…</p>
-      {:else if sets.length === 0}
+      {:else if mode === "failed"}
+        <div class="empty">
+          <strong>The sets could not be loaded.</strong>
+          <span>Nothing was changed. Try again before editing them.</span>
+          <button type="button" class="b2" style="justify-self:start" onclick={load}>Retry</button>
+        </div>
+      {:else if mode === "empty"}
         <div class="empty">
           <strong>No sets yet.</strong>
           <span>
@@ -123,6 +142,7 @@
               <div class="nm">
                 <strong>{s.name}</strong>
                 {#if s.label !== s.name}<span class="muted">{s.label}</span>{/if}
+                {#if s.problem}<span class="err" role="alert">{s.problem}</span>{/if}
                 <small>{describeSet(s)}: {s.variables.join(", ")}</small>
               </div>
               <button type="button" class="b2" disabled={busy} onclick={() => startEdit(i)}
@@ -134,7 +154,8 @@
         </ul>
       {/if}
       <div class="btns">
-        <button type="button" class="b1" disabled={busy || !loaded} onclick={() => startEdit(-1)}>
+        <button type="button" class="b1" disabled={busy || mode === "loading" || mode === "failed"}
+          onclick={() => startEdit(-1)}>
           New set
         </button>
         <span class="right">

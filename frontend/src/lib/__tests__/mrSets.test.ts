@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   describeSet,
   emptyDraft,
-  parseCounted,
+  listMode,
   toDraft,
   toSet,
   validateDraft,
@@ -15,23 +15,40 @@ const media: MrSet = {
 };
 
 describe("mrSets", () => {
-  it("parses a typed counted value as a number when it is one", () => {
-    expect(parseCounted(" 1 ")).toBe(1);
-    expect(parseCounted("0.5")).toBe(0.5);
-    expect(parseCounted("yes")).toBe("yes");
-    expect(parseCounted("")).toBe("");
+  it("sends the typed counted value as text, so a text code like 01 survives", () => {
+    const d = { ...emptyDraft(), name: "n", variables: ["a", "b"], counted: " 01 " };
+    expect(toSet(d).counted_value).toBe("01");
+    const open = toDraft({ ...media, counted_value: "01" });
+    expect(toSet(open).counted_value).toBe("01");
+    expect(toSet(toDraft(media)).counted_value).toBe("1"); // the engine turns it back into 1
+    expect(toSet(toDraft({ ...media, counted_value: true })).counted_value).toBe("true");
+  });
+
+  it("opening and saving a set unchanged sends the same text, without the problem note", () => {
+    const s: MrSet = { ...media, counted_value: "Yes", problem: "no longer fits" };
+    const sent = toSet(toDraft(s));
+    expect(sent.counted_value).toBe("Yes");
+    expect("problem" in sent).toBe(false);
+  });
+
+  it("does not offer editing when the sets could not be read", () => {
+    expect(listMode(false, false, 0)).toBe("loading");
+    expect(listMode(true, true, 0)).toBe("failed");
+    expect(listMode(false, true, 3)).toBe("failed");
+    expect(listMode(true, false, 0)).toBe("empty");
+    expect(listMode(true, false, 2)).toBe("list");
   });
 
   it("builds the stored set from a draft", () => {
     const d = { ...emptyDraft(), name: " media ", variables: ["a", "b"], counted: "1" };
-    expect(toSet(d)).toEqual({ ...media, label: "media" });
+    expect(toSet(d)).toEqual({ ...media, label: "media", counted_value: "1" });
     const c = { ...d, type: "category" as const };
     expect(toSet(c).counted_value).toBeNull();
   });
 
   it("round-trips a set through a draft", () => {
     const s: MrSet = { ...media, label: "Media use", counted_value: "yes" };
-    expect(toSet(toDraft(s))).toEqual(s);
+    expect(toSet(toDraft(s))).toEqual({ ...s, counted_value: "yes" });
     expect(toDraft(media).label).toBe("");
   });
 
