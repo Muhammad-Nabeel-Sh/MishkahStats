@@ -2,8 +2,10 @@
 
 A set is ``{name, label, type: "dichotomy"|"category", variables, counted_value}``.
 Sets live in ``dataset_state`` under the key ``mr_sets`` as JSON. A dichotomy set
-counts a variable as "chosen" when it equals ``counted_value`` (a number when the
-columns are numeric, text otherwise, so it compares directly with the data); a
+counts a variable as "chosen" when ``chosen(column, counted_value)`` says so. The counted
+value is stored as a number when it was given as one (or typed for numeric columns) and as
+text when it was typed for text columns; it is never rewritten when column types change,
+because ``chosen`` compares each column by its own type. A
 category set has no counted value.
 
 The stored list is only ever changed by an explicit save, a variable rename or
@@ -129,25 +131,70 @@ def load(manager, dataset_id: str) -> list[dict]:
     return [s for s in load_with_problems(manager, dataset_id) if "problem" not in s]
 
 
+# --- which values count as chosen -------------------------------------------
+
+def _as_number(value) -> float | None:
+    if value is None:
+        return None
+    if isinstance(value, bool):
+        return float(value)
+    try:
+        num = float(value.strip() if isinstance(value, str) else value)
+    except (TypeError, ValueError):
+        return None
+    return num if math.isfinite(num) else None
+
+
+def _as_bool(value) -> bool | None:
+    if isinstance(value, bool):
+        return value
+    num = _as_number(value)
+    if num in (0.0, 1.0):
+        return bool(num)
+    if isinstance(value, str) and value.strip().lower() in ("true", "false"):
+        return value.strip().lower() == "true"
+    return None
+
+
+def chosen(series, counted_value):
+    """Which rows of one variable pick the set's counted value: a boolean Series, same index.
+
+    Each column is read by its own type, so converted columns that hold "1", "1.0" or "1.00"
+    all work: a numeric column, or a numeric counted value, compares numbers (text values are
+    parsed, anything unparseable or blank is not chosen); a boolean column compares true/false;
+    text typed as the counted value on a text column must match exactly ("01" is not "1").
+    A missing value is never chosen.
+    """
+    import numpy as np
+    import pandas as pd
+    from pandas.api import types as pt
+
+    out = np.zeros(len(series), dtype=bool)
+    present = series.notna().to_numpy()
+    nan_value = isinstance(counted_value, float) and not math.isfinite(counted_value)
+    if counted_value is None or nan_value or not present.any():
+        return pd.Series(out, index=series.index)
+    values = series[present]
+    if pt.is_bool_dtype(series):
+        want = _as_bool(counted_value)
+        if want is not None:
+            out[present] = (values.astype(bool) == want).to_numpy()
+    elif pt.is_numeric_dtype(series):
+        want = _as_number(counted_value)
+        if want is not None:
+            out[present] = (pd.to_numeric(values, errors="coerce") == want).to_numpy()
+    elif isinstance(counted_value, bool):
+        text = values.astype(str).str.strip().str.lower()
+        out[present] = (text == ("true" if counted_value else "false")).to_numpy()
+    elif _as_number(counted_value) is not None and not isinstance(counted_value, str):
+        parsed = pd.to_numeric(values.astype(str).str.strip(), errors="coerce")
+        out[present] = (parsed == _as_number(counted_value)).to_numpy()
+    else:
+        out[present] = (values.astype(str) == str(counted_value)).to_numpy()
+    return pd.Series(out, index=series.index)
+
+
 # --- validation and saving --------------------------------------------------
-
-def _text_form(manager, dataset_id: str, variables: list[str], num) -> str:
-    """A number as the text columns write it: converted DOUBLE columns hold "1.0", not "1"."""
-    n = float(num)
-    integral = n == int(n)
-    cands = [str(int(n)), f"{int(n)}.0"] if integral else [str(num)]
-    found: set[str] = set()
-    for v in variables:
-        q = v.replace('"', '""')
-        found.update(str(x) for (x,) in manager.conn.execute(
-            f'SELECT DISTINCT "{q}" FROM "{dataset_id}" WHERE "{q}" IS NOT NULL LIMIT 2000').fetchall())
-    for c in cands:
-        if c in found:
-            return c
-    if integral and any(re.fullmatch(r"-?\d+\.\d+", x) for x in found):
-        return cands[1]  # nobody has it, but the data is written with decimals
-    return cands[0]
-
 
 def _coerce_counted(manager, dataset_id: str, variables: list[str], value, previous=None):
     """Give the counted value the type of the data it is compared with."""
@@ -175,12 +222,15 @@ def _coerce_counted(manager, dataset_id: str, variables: list[str], value, previ
             return False
         raise ValueError("the counted value must be true or false for yes/no columns")
     if kinds == {"text"}:
+        # Text typed for text columns is kept as typed. A number stays a number: the columns
+        # may hold "1", "1.0" or "1.00", and `chosen` compares those by value, so nothing is
+        # guessed here.
         if isinstance(value, bool):
             return "true" if value else "false"
         if isinstance(value, (int, float)):
             if not math.isfinite(value):
                 raise ValueError("the counted value must be a finite number")
-            return _text_form(manager, dataset_id, variables, value)
+            return int(value) if value == int(value) else value
         return str(value)
     # a mix of column types: keep what was given (or what was stored, when it reads the same)
     if previous is not None and str(previous) == str(value):

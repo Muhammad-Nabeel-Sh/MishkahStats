@@ -46,7 +46,9 @@ def test_counted_value_follows_the_column_type(manager):
         mr_sets.save(manager, d, [_set(counted_value="yes")])
     m2 = manager.register_dataframe(pd.DataFrame({"p": ["y", "n"], "q": ["n", "y"]}), "txt")
     s = mr_sets.save(manager, m2, [_set(variables=["p", "q"], counted_value=1)])
-    assert s[0]["counted_value"] == "1"
+    assert s[0]["counted_value"] == 1          # a number stays a number; `chosen` reads the text columns
+    typed = mr_sets.save(manager, m2, [_set(variables=["p", "q"], counted_value="y")])
+    assert typed[0]["counted_value"] == "y"    # text typed for text columns is stored as typed
 
 
 @pytest.mark.parametrize("bad, msg", [
@@ -315,7 +317,7 @@ def test_counted_value_follows_a_type_change(manager):
     mr_sets.save(manager, d, [_set(variables=["a", "b"])])
     manager.transform(d, [{"op": "sql", "sql":
                            "SELECT CAST(a AS VARCHAR) AS a, CAST(b AS VARCHAR) AS b, c, t FROM {src}"}])
-    assert mr_sets.load(manager, d)[0]["counted_value"] == "1"
+    assert mr_sets.load(manager, d)[0]["counted_value"] == 1   # load does not rewrite it
 
 
 def test_counted_value_that_no_longer_fits_is_reported_not_silent(manager):
@@ -451,30 +453,126 @@ def test_sav_extended_sets_are_reported(manager, tmp_path):
 
 # ---------------------------------------------------------------- fix round 2
 
-def test_float_columns_turned_to_text_still_count_the_same_rows(manager):
-    df = pd.DataFrame({"a": [1.0, 0.0, None, 1.0], "b": [0.0, 1.0, 1.0, 0.0]})
-    d = manager.register_dataframe(df, "fl")
-    mr_sets.save(manager, d, [_set(variables=["a", "b"], counted_value=1)])
+def _converted(manager):
+    """DOUBLE (with a blank), BIGINT, DECIMAL(6,2) and 1e16 columns, all turned into text."""
+    df = pd.DataFrame({"dbl": [1.0, 0.0, None, 1.0], "big": [0, 1, 1, 0],
+                       "dec": [1.0, 0.0, 1.0, 0.0], "huge": [1e16, 0.0, 1e16, 5.0]})
+    d = manager.register_dataframe(df, "conv")
     manager.transform(d, [{"op": "sql", "sql":
-                           "SELECT CAST(a AS VARCHAR) AS a, CAST(b AS VARCHAR) AS b FROM {src}"}])
+                           "SELECT CAST(dbl AS VARCHAR) AS dbl, CAST(big AS VARCHAR) AS big, "
+                           "CAST(CAST(dec AS DECIMAL(6,2)) AS VARCHAR) AS dec, "
+                           "CAST(huge AS VARCHAR) AS huge FROM {src}"}])
+    return d
+
+
+def test_converted_columns_hold_different_text_forms_and_chosen_reads_each(manager):
+    d = manager.register_dataframe(pd.DataFrame({"dbl": [1.0, 0.0, None, 1.0], "big": [0, 1, 1, 0],
+                                                 "dec": [1.0, 0.0, 1.0, 0.0]}), "conv")
+    mr_sets.save(manager, d, [_set(variables=["dbl", "big", "dec"], counted_value=1)])
+    manager.transform(d, [{"op": "sql", "sql":
+                           "SELECT CAST(dbl AS VARCHAR) AS dbl, CAST(big AS VARCHAR) AS big, "
+                           "CAST(CAST(dec AS DECIMAL(6,2)) AS VARCHAR) AS dec FROM {src}"}])
+    df = manager.get_df(d)
+    assert set(df["dbl"].dropna()) == {"1.0", "0.0"} and set(df["big"]) == {"0", "1"}
+    assert set(df["dec"]) == {"1.00", "0.00"}
     s = mr_sets.load(manager, d)[0]
-    data = manager.get_df(d)
-    assert s["counted_value"] in set(data["a"].dropna())      # it names a value the data holds
-    assert int((data["a"] == s["counted_value"]).sum()) == 2
+    assert s["counted_value"] == 1 and "problem" not in s       # the number is kept as a number
+    got = {c: mr_sets.chosen(df[c], s["counted_value"]).tolist() for c in ("dbl", "big", "dec")}
+    assert got == {"dbl": [True, False, False, True], "big": [False, True, True, False],
+                   "dec": [True, False, True, False]}
 
 
-def test_alter_type_to_text_and_integers_and_nobody_chose_it(manager):
-    d = manager.register_dataframe(pd.DataFrame({"a": [0.0, 0.0], "b": [0.0, 0.0]}), "none")
+def test_chosen_reads_large_and_fractional_numbers_in_text(manager):
+    d = _converted(manager)
+    df = manager.get_df(d)
+    assert "e+" in df["huge"][0]                                 # DuckDB writes 1e16 as 1e+16
+    assert mr_sets.chosen(df["huge"], 1e16).tolist() == [True, False, True, False]
+    assert mr_sets.chosen(df["huge"], 10000000000000000).tolist() == [True, False, True, False]
+    half = pd.Series(["0.5", "0.50", "1", None, ""])
+    assert mr_sets.chosen(half, 0.5).tolist() == [True, True, False, False, False]
+
+
+def test_chosen_text_values_are_exact_and_numbers_are_not(manager):
+    codes = pd.Series(["01", "1", "001", None, " 1 "])
+    assert mr_sets.chosen(codes, "01").tolist() == [True, False, False, False, False]
+    assert mr_sets.chosen(codes, "1").tolist() == [False, True, False, False, False]
+    assert mr_sets.chosen(codes, 1).tolist() == [True, True, True, False, True]    # numeric equality
+    yn = pd.Series(["Yes", "No", "yes", None])
+    assert mr_sets.chosen(yn, "Yes").tolist() == [True, False, False, False]
+    assert mr_sets.chosen(yn, 1).tolist() == [False, False, False, False]          # unparseable: not chosen
+
+
+def test_chosen_numeric_and_boolean_columns():
+    num = pd.Series([1, 0, None, 1.5, float("nan")])
+    assert mr_sets.chosen(num, 1).tolist() == [True, False, False, False, False]
+    assert mr_sets.chosen(num, "1").tolist() == [True, False, False, False, False]
+    assert mr_sets.chosen(num, "01").tolist() == [True, False, False, False, False]
+    assert mr_sets.chosen(num, "Yes").tolist() == [False] * 5
+    flags = pd.Series([True, False, None], dtype="boolean")
+    assert mr_sets.chosen(flags, True).tolist() == [True, False, False]
+    assert mr_sets.chosen(flags, "false").tolist() == [False, True, False]
+    assert mr_sets.chosen(flags, 1).tolist() == [True, False, False]
+    assert mr_sets.chosen(pd.Series([True, False]), "true").tolist() == [True, False]
+    assert mr_sets.chosen(flags, "maybe").tolist() == [False] * 3
+
+
+def test_chosen_never_counts_missing_values_or_a_missing_counted_value():
+    s = pd.Series([1.0, None, float("nan")])
+    assert mr_sets.chosen(s, None).tolist() == [False] * 3
+    assert mr_sets.chosen(s, float("nan")).tolist() == [False] * 3
+    assert mr_sets.chosen(pd.Series(["a", None, "nan"]), float("nan")).tolist() == [False] * 3
+    assert mr_sets.chosen(pd.Series([], dtype=object), "x").tolist() == []
+    idx = pd.Series([1, 1], index=[5, 5])
+    assert mr_sets.chosen(idx, 1).index.tolist() == [5, 5]
+
+
+def test_alter_type_to_text_keeps_the_number_and_chosen_still_counts(manager):
+    d = manager.register_dataframe(pd.DataFrame({"a": [1.0, 0.0], "b": [0.0, 1.0]}), "alt")
     mr_sets.save(manager, d, [_set(variables=["a", "b"], counted_value=1)])
     for col in ("a", "b"):
         manager.transform(d, [{"op": "alter_type", "column": col, "to": "VARCHAR"}])
-    assert mr_sets.load(manager, d)[0]["counted_value"] == "1.0"   # the data reads 0.0, so 1.0
-    n = manager.register_dataframe(pd.DataFrame({"a": [1, 0], "b": [0, 1]}), "ints")
+    df = manager.get_df(d)
+    assert set(df["a"]) == {"1.0", "0.0"}
+    s = mr_sets.load(manager, d)[0]
+    assert s["counted_value"] == 1
+    assert mr_sets.chosen(df["a"], s["counted_value"]).tolist() == [True, False]
+
+
+def test_mixed_numeric_and_text_set_counts_each_column_by_its_own_type(manager):
+    df = pd.DataFrame({"n": [1, 0, 1], "t": ["1.0", "0.0", "x"]})
+    d = manager.register_dataframe(df, "mix")
+    saved = mr_sets.save(manager, d, [_set(variables=["n", "t"], counted_value=1)])
+    assert saved[0]["counted_value"] == 1 and "problem" not in saved[0]
+    out = manager.get_df(d)
+    assert mr_sets.chosen(out["n"], 1).tolist() == [True, False, True]
+    assert mr_sets.chosen(out["t"], 1).tolist() == [True, False, False]
+
+
+def test_yes_on_numeric_columns_is_a_problem_but_a_number_on_text_is_not(manager):
+    d = manager.register_dataframe(pd.DataFrame({"p": ["Yes", "No"], "q": ["No", "Yes"]}), "yn")
+    mr_sets.save(manager, d, [_set(variables=["p", "q"], counted_value="Yes")])
+    manager.transform(d, [{"op": "sql", "sql": "SELECT CASE WHEN p='Yes' THEN 1 ELSE 0 END AS p, "
+                           "CASE WHEN q='Yes' THEN 1 ELSE 0 END AS q FROM {src}"}])
+    shown = mr_sets.load_with_problems(manager, d)[0]
+    assert "Yes" in shown["problem"] and mr_sets.load(manager, d) == []
+    df = manager.get_df(d)
+    assert mr_sets.chosen(df["p"], shown["counted_value"]).tolist() == [False, False]
+
+
+def test_a_number_counted_on_now_text_columns_survives_an_unchanged_save(manager):
+    d = _converted(manager)
+    mr_sets.save(manager, d, [_set(variables=["dbl", "big"], counted_value="x")])  # typed text, kept as typed
+    assert mr_sets._stored(manager, d)[0]["counted_value"] == "x"
+    n = manager.register_dataframe(pd.DataFrame({"a": [1, 0], "b": [0, 1]}), "numstate")
     mr_sets.save(manager, n, [_set(variables=["a", "b"], counted_value=1)])
-    for col in ("a", "b"):
-        manager.transform(n, [{"op": "alter_type", "column": col, "to": "VARCHAR"}])
-    assert mr_sets.load(manager, n)[0]["counted_value"] == "1"
-    assert set(manager.get_df(n)["a"]) == {"1", "0"}
+    manager.transform(n, [{"op": "sql", "sql":
+                           "SELECT CAST(a AS VARCHAR) AS a, CAST(b AS VARCHAR) AS b FROM {src}"}])
+    shown = mr_sets.load_with_problems(manager, n)
+    assert shown[0]["counted_value"] == 1
+    # the modal draft shows "1" and sends it back as text
+    mr_sets.save(manager, n, [{**shown[0], "counted_value": "1"}])
+    v = mr_sets._stored(manager, n)[0]["counted_value"]
+    assert v == 1 and not isinstance(v, str)
 
 
 def _two_problem_sets(manager):
