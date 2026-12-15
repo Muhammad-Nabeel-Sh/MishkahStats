@@ -22,6 +22,7 @@
   import InlineText from "../InlineText.svelte";
   import VariableGroupsInput from "./VariableGroupsInput.svelte";
   import { validateGroups, type VariableGroup } from "../../variableGroups";
+  import { fieldHidden, unmetRequirement } from "../../runRequirements";
   import { summarySpecFor } from "../../solvedExamples/comp/summarySpecs";
   import { addResultTablesToReport } from "../../tableUtils";
   import { fullFactorial, hasTerm, interactions, mainEffects, toggleTerm } from "../../modelTerms";
@@ -238,40 +239,13 @@
     return "";
   });
 
-  // With groups defined, Wide to Long ignores the single-group fields; without
-  // them the group-only fields mean nothing. Hide whichever set does not apply
-  // (and leave it out of the request) so the user is never asked for both.
-  const SINGLE_GROUP_FIELDS = ["cols", "names_to", "values_to"];
-  const GROUP_ONLY_FIELDS = ["index_name", "drop_empty"];
-  const groupsActive = $derived(
-    allFields.some(
-      (f) => f.kind === "variable_groups" && ((params[f.name] as unknown[]) ?? []).length > 0,
-    ),
-  );
   function hidden(f: SpecField): boolean {
-    if (!allFields.some((x) => x.kind === "variable_groups")) return false;
-    if (SINGLE_GROUP_FIELDS.includes(f.name)) return groupsActive;
-    if (GROUP_ONLY_FIELDS.includes(f.name)) return !groupsActive;
-    return false;
+    return fieldHidden(allFields, f, params);
   }
 
   function canRun(): boolean {
     if (groupsError) return false;
-    for (const f of spec.roles) {
-      const v = params[f.name];
-      if (f.kind === "variables" || f.kind === "variables_multi") {
-        const min = f.min ?? (f.kind === "variables" ? 2 : 1);
-        if (((v as string[]) ?? []).length < min) return false;
-        continue;
-      }
-      if (f.required && (v === undefined || v === null || v === ""))
-        return false;
-    }
-    for (const f of spec.options) {
-      const v = params[f.name];
-      if (f.required && (v === undefined || v === null || v === ""))
-        return false;
-    }
+    if (unmetRequirement(spec.roles, spec.options, params, allFields)) return false;
     return rangeOk();
   }
 
@@ -290,25 +264,8 @@
   // silently disabled Run button.
   const runHint = $derived.by(() => {
     if (groupsError) return groupsError;
-    for (const f of spec.roles) {
-      const v = params[f.name];
-      if (f.kind === "variables" || f.kind === "variables_multi") {
-        const min = f.min ?? (f.kind === "variables" ? 2 : 1);
-        if (((v as string[]) ?? []).length < min) {
-          return `Select at least ${min} variable${min > 1 ? "s" : ""} for “${f.label}”.`;
-        }
-        continue;
-      }
-      if (f.required && (v === undefined || v === null || v === "")) {
-        return `“${f.label}” is required.`;
-      }
-    }
-    for (const f of spec.options) {
-      const v = params[f.name];
-      if (f.required && (v === undefined || v === null || v === "")) {
-        return `“${f.label}” is required.`;
-      }
-    }
+    const unmet = unmetRequirement(spec.roles, spec.options, params, allFields);
+    if (unmet) return unmet;
     for (const f of allFields) {
       if (f.kind !== "number") continue;
       const v = params[f.name];
