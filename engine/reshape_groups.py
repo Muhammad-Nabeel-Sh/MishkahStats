@@ -109,6 +109,16 @@ def text_groups(df: pd.DataFrame, groups: list[dict]) -> list[dict]:
     return out
 
 
+_FAMILY_WORDS = {"numeric": "number", "boolean": "yes/no", "text": "text",
+                 "datetime": "date", "mixed": "mixed"}
+
+
+def family_description(df: pd.DataFrame, group: dict) -> str:
+    """e.g. "yes/no and number" for the families a group's columns hold."""
+    words = sorted({_FAMILY_WORDS[f] for _, f in group_families(df, group)})
+    return " and ".join(words)
+
+
 def _check_families(df: pd.DataFrame, clean: list[dict]) -> None:
     for g in clean:
         fams = group_families(df, g)
@@ -129,6 +139,35 @@ def _as_text(v):
     if isinstance(v, (float, np.floating)) and float(v).is_integer():
         return str(int(v))
     return str(v)
+
+
+def _stack_group(df: pd.DataFrame, cols: list[str], as_text: bool) -> np.ndarray:
+    """One flat array for a group: row-major, so case by case, index 1..k within case."""
+    n = len(df)
+    fams = {c: _family(df[c]) for c in cols}
+    present = [c for c in cols if fams[c] is not None]
+    if as_text:
+        parts = [df[c].astype(object).map(_as_text) for c in cols]
+        return pd.concat(parts, axis=1).to_numpy().reshape(-1)
+    if not present:
+        dtypes = {str(df[c].dtype) for c in cols}
+        if len(dtypes) == 1:
+            return df[cols].to_numpy().reshape(-1)
+        return np.full(n * len(cols), np.nan)
+    ref = df[present[0]]
+    parts = []
+    for c in cols:
+        s = df[c]
+        if fams[c] is None and s.dtype != ref.dtype:
+            try:
+                s = pd.Series(np.nan, index=df.index).astype(ref.dtype)
+            except (TypeError, ValueError):
+                s = pd.Series([None] * n, index=df.index, dtype=object)
+        parts.append(s)
+    arr = pd.concat(parts, axis=1).to_numpy()
+    if arr.dtype == object and all(f in (None, "numeric") for f in fams.values()):
+        arr = pd.concat(parts, axis=1).astype("float64").to_numpy()
+    return arr.reshape(-1)
 
 
 def cases_from_groups(df: pd.DataFrame, groups: list[dict], index_name: str = "index",
@@ -155,14 +194,7 @@ def cases_from_groups(df: pd.DataFrame, groups: list[dict], index_name: str = "i
     out[index_name] = np.tile(np.arange(1, k + 1), n)
     for g in clean:
         # row-major flatten of an n x k block = case by case, index 1..k within case
-        block = df[g["columns"]]
-        if g["name"] in mixed:
-            block = block.astype(object).map(_as_text)
-        arr = block.to_numpy()
-        if arr.dtype == object and g["name"] not in mixed and \
-                all(_family(df[c]) in (None, "numeric") for c in g["columns"]):
-            arr = block.astype("float64").to_numpy()
-        out[g["name"]] = pd.Series(arr.reshape(-1))
+        out[g["name"]] = pd.Series(_stack_group(df, g["columns"], g["name"] in mixed))
     if drop_empty and n:
         keep = out[[g["name"] for g in clean]].notna().any(axis=1)
         out = out[keep].reset_index(drop=True)

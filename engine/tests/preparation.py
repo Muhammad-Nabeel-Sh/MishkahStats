@@ -662,7 +662,7 @@ def _run_groups_reshape(manager, dataset_id, test_id, title, params):
     except ValueError as exc:
         return error_result(test_id, str(exc))
 
-    from reshape_groups import text_groups, validate_groups
+    from reshape_groups import family_description, text_groups, validate_groups
 
     clean = validate_groups([str(c) for c in df.columns], groups, index_name)
     k = len(clean[0]["columns"])
@@ -677,16 +677,18 @@ def _run_groups_reshape(manager, dataset_id, test_id, title, params):
              "were listed in each group.")
     notes = [info(text)]
     for g in text_groups(df, clean):
+        what = family_description(df, next(c for c in clean if c["name"] == g["name"]))
         notes.append(info(
-            f"Group '{g['name']}' mixes numbers and text, so it is stacked as text "
+            f"Group '{g['name']}' mixes {what} values, so it is stacked as text "
             f"(converted: {', '.join(g['columns'])})."))
 
     extra, user_missing, differed = _carry_metadata(manager, dataset_id, df, clean)
-    if differed:
-        notes.append(info(
-            "The value labels of the columns differed within group(s) "
-            f"{', '.join(repr(n) for n in differed)}, so those new columns have no "
-            "value labels."))
+    for what, names in differed.items():
+        if names:
+            notes.append(info(
+                f"The {what} of the columns differed within group(s) "
+                f"{', '.join(repr(n) for n in names)}, so those new columns do not "
+                f"carry a {what.rstrip('s')} from the source columns."))
     return _finish_reshape(manager, dataset_id, test_id, title, df, reshaped, params,
                            syntax, "long", "wide → long, several groups",
                            notes=notes, extra=extra, user_missing=user_missing)
@@ -710,19 +712,21 @@ def _carry_metadata(manager, dataset_id, df, clean):
                 extra[c] = dict(meta[c])
             if c in um:
                 kept_um[c] = um[c]
-    differed = []
+    differed = {"value labels": [], "measures": []}
     for g in clean:
         src = [meta.get(c) or {} for c in g["columns"]]
         vls = [m.get("value_labels") or None for m in src]
-        measures = {m.get("measure") for m in src}
+        measures = [m.get("measure") for m in src]
         entry = {}
         if all(v == vls[0] for v in vls):
             if vls[0]:
                 entry["value_labels"] = vls[0]
-            if len(measures) == 1 and None not in measures:
-                entry["measure"] = next(iter(measures))
         else:
-            differed.append(g["name"])
+            differed["value labels"].append(g["name"])
+        if len(set(measures)) == 1 and measures[0]:
+            entry["measure"] = measures[0]
+        elif len(set(measures)) > 1:
+            differed["measures"].append(g["name"])
         if entry:
             extra[g["name"]] = entry
     return extra, kept_um, differed

@@ -293,3 +293,73 @@ def test_syntax_uses_stripped_group_name(manager):
         {"name": " a ", "columns": ["a1", "a2", "a3"]},
         {"name": "b", "columns": ["b1", "b2", "b3"]}])
     assert "GROUP a = a1" in manager.syntax_log(did)[-1]["syntax"]
+
+
+# ---- fix round 2 ---------------------------------------------------------
+
+def _empty_date_df(other):
+    return pd.DataFrame({"id": [1, 2],
+                         "d1": pd.Series([pd.NaT, pd.NaT], dtype="datetime64[ns]"),
+                         "x2": other})
+
+
+def test_empty_date_with_number_stacks_as_number():
+    df = _empty_date_df([1.0, 2.0])
+    out = cases_from_groups(df, [{"name": "v", "columns": ["d1", "x2"]}])
+    assert list(out["v"].dropna()) == [1.0, 2.0] and len(out) == 4
+
+
+def test_empty_date_with_empty_text_stacks():
+    df = _empty_date_df([None, None])
+    out = cases_from_groups(df, [{"name": "v", "columns": ["d1", "x2"]}])
+    assert len(out) == 4 and out["v"].isna().all()
+
+
+def test_all_empty_dates_stay_a_date_column():
+    df = pd.DataFrame({"id": [1, 2],
+                       "d1": pd.Series([pd.NaT, pd.NaT], dtype="datetime64[ns]"),
+                       "d2": pd.Series([pd.NaT, pd.NaT], dtype="datetime64[ns]")})
+    out = cases_from_groups(df, [{"name": "v", "columns": ["d1", "d2"]}])
+    assert str(out["v"].dtype).startswith("datetime64")
+
+
+def test_empty_date_with_number_through_step(manager):
+    did = manager.register_dataframe(_empty_date_df([1.0, 2.0]), "ed")
+    res = prep_pivot_longer(manager, did, output="replace",
+                            groups=[{"name": "v", "columns": ["d1", "x2"]}])
+    assert "Unexpected" not in _text(res) and len(manager.get_df(did)) == 4
+
+
+def _measure_labelled(manager, vl_b, measure_b):
+    likert = {"1": "No", "2": "Yes"}
+    return manager.register_dataframe(WIDE.copy(), "ml", extra={
+        "a1": {"value_labels": likert, "measure": "ordinal"},
+        "a2": {"value_labels": likert, "measure": "ordinal"},
+        "a3": {"value_labels": likert, "measure": "ordinal"},
+        "b1": {"value_labels": likert, "measure": "ordinal"},
+        "b2": {"value_labels": vl_b, "measure": measure_b},
+        "b3": {"value_labels": likert, "measure": "ordinal"}})
+
+
+def test_labels_differ_but_measure_shared_keeps_measure(manager):
+    did = _measure_labelled(manager, {"1": "Low", "2": "High"}, "ordinal")
+    res = prep_pivot_longer(manager, did, groups=GROUPS, output="replace")
+    b = {v["name"]: v for v in manager.meta(did)["variables"]}["b"]
+    assert b["measure"] == "ordinal" and not b["value_labels"]
+    assert "value label" in _text(res) and "measure" not in _text(res)
+
+
+def test_measure_differs_but_labels_shared_keeps_labels(manager):
+    did = _measure_labelled(manager, {"1": "No", "2": "Yes"}, "nominal")
+    res = prep_pivot_longer(manager, did, groups=GROUPS, output="replace")
+    b = {v["name"]: v for v in manager.meta(did)["variables"]}["b"]
+    assert b["value_labels"] == {"1": "No", "2": "Yes"}
+    assert "measure" in _text(res) and "differed" in _text(res)
+
+
+def test_boolean_number_note_wording(manager):
+    df = pd.DataFrame({"id": [1, 2], "p1": [True, False], "p2": [1.0, 2.0]})
+    did = manager.register_dataframe(df, "bn")
+    res = prep_pivot_longer(manager, did, output="replace",
+                            groups=[{"name": "v", "columns": ["p1", "p2"]}])
+    assert "number and yes/no" in _text(res) and "numbers and text" not in _text(res)
