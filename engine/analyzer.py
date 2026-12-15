@@ -5364,6 +5364,9 @@ def _analyze_locked(test_id: str, dataset_id: str, params: dict, datasets, entry
                 df=df, dataset_id=dataset_id, manager=datasets, **params
             )
         else:
+            if entry.get("mr_sets"):
+                params = {**params, "case_settings": [
+                    name for name, on in (("Select Cases", state.select), ("Split File", state.split)) if on]}
             if entry.get("labels"):
                 df, params = _with_labels(df, params, dataset_id, datasets)
             result = case_state.run(entry, test_id, df, dataset_id, params, state, datasets)

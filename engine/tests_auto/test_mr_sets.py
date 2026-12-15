@@ -1117,3 +1117,85 @@ def test_results_meet_the_contract_and_an_empty_column_has_no_percentage(manager
     # nobody chose paper: its column base is 0, so it has counts but no percentages
     assert _table(res, "Counts")["data"][-1][1:] == [5, 3, 3, 0, 8]
     assert [r[4] for r in _table(res, "Column Percentages")["data"]] == ["—"] * 4
+
+
+CATS = {"name": "cats", "label": "Cats", "type": "category", "variables": ["a", "b"], "counted_value": None}
+
+
+def test_category_set_with_too_many_codes_is_refused_before_any_matrix(monkeypatch):
+    n = 2000
+    df = pd.DataFrame({"a": np.arange(n) + 0.5, "b": np.arange(n) + 0.25, "x": [1] * n, "y": [0] * n})
+    media = {**MEDIA, "variables": ["x", "y"]}
+
+    def no_matrix(*_a, **_k):
+        raise AssertionError("a matrix was allocated before the codes were counted")
+
+    with monkeypatch.context() as m:
+        m.setattr(np, "zeros", no_matrix)
+        for run in (lambda: mr_sets.frequencies(df, CATS), lambda: mr_sets.crosstab(df, CATS, "x")):
+            with pytest.raises(ValueError) as e:
+                run()
+            msg = str(e.value)
+            assert "cats" in msg and "4000 different codes" in msg and "100" in msg and "Variable View" in msg
+    with pytest.raises(ValueError, match="cats has 4000 different codes"):
+        mr_sets.crosstab(df, media, CATS)
+
+
+def test_the_code_limit_is_a_hundred_after_merging_equal_codes():
+    codes = list(range(1, 101))
+    df = pd.DataFrame({"a": codes, "b": [f"{c}.0" for c in codes]})
+    assert len(mr_sets.frequencies(df, CATS)["rows"]) == 100
+    df.loc[0, "b"] = "tea"
+    with pytest.raises(ValueError, match="101 different codes"):
+        mr_sets.frequencies(df, CATS)
+
+
+def test_nobody_in_the_analysed_cases_does_not_blame_the_set(manager):
+    d = _media(manager)
+    manager.set_state(d, "select", "tv = 0 AND radio = 0 AND web = 0")
+    msg = _text(analyze("mr_frequencies", d, {"set": "media"}, manager))
+    assert "None of the 1 case analysed has the counted value 1" in msg and "media" in msg
+    assert "Select Cases is on" in msg and "Split File" not in msg
+    manager.set_state(d, "select", "")
+    df = _ten().assign(grp=["x"] * 8 + ["y"] * 2)
+    d = _media(manager, df, name="grp")
+    manager.set_state(d, "split", "grp")
+    res = analyze("mr_frequencies", d, {"set": "media"}, manager)
+    errors = [b["content"] for b in res["blocks"] if b["type"] == "error"]
+    assert len(errors) == 1 and "None of the 2 cases analysed" in errors[0] and "Split File is on" in errors[0]
+    assert _table(res, "Frequencies")["data"][0][1] == 5  # the other group still has its table
+    manager.set_state(d, "select", "grp = 'y'")
+    res = analyze("mr_crosstabs", d, {"set": "media", "by": "sex"}, manager)
+    assert "Select Cases and Split File are on" in _text(res)
+    manager.set_state(d, "split", "")
+    manager.set_state(d, "select", "")
+    d = _media(manager, name="plain", counted_value=7)
+    msg = _text(analyze("mr_frequencies", d, {"set": "media"}, manager))
+    assert "None of the 10 cases analysed" in msg and "Select Cases" not in msg and "Split File" not in msg
+
+
+def test_date_headers_drop_the_time_only_when_every_value_is_at_midnight(manager):
+    df = pd.DataFrame({"a": [1, 1, 1], "b": [0, 1, 0], "day": pd.to_datetime(["2020-01-02", "2020-01-01", None]),
+                       "at": pd.to_datetime(["2020-01-01 09:30", "2020-01-01", "2020-01-01 09:30:00.5"], format="ISO8601")})
+    d = manager.register_dataframe(df, "dates")
+    manager.transform(d, [{"op": "sql", "sql": 'SELECT a, b, CAST(day AS DATE) AS day, "at" FROM {src}'}])
+    frame = manager.get_analysis_df(d)
+    s = {**MEDIA, "variables": ["a", "b"]}
+    assert mr_sets.crosstab(frame, s, "day")["col_labels"] == ["2020-01-01", "2020-01-02"]
+    for key in ("2020-01-02", "2020-01-02 00:00:00"):
+        labels = {"day": {"label": "Day", "values": {key: "Day two"}}}
+        assert mr_sets.crosstab(frame, s, "day", labels)["col_labels"] == ["2020-01-01", "Day two"]
+    assert mr_sets.crosstab(frame, s, "at")["col_labels"] == [
+        "2020-01-01 00:00:00", "2020-01-01 09:30:00", "2020-01-01 09:30:00.500000"]
+
+
+def test_surrounding_spaces_do_not_split_a_text_code():
+    df = pd.DataFrame({"a": ["tea", "tea ", " Tea", "  "], "b": ["tea ", None, "milk", None],
+                       "g": ["n ", "n", " n", "s"], "x": [1, 1, 0, 1], "y": [0, 0, 1, 0]})
+    labels = {"a": {"values": {"tea ": "Green tea"}}, "g": {"values": {"n": "North"}}}
+    out = mr_sets.frequencies(df, CATS, labels)
+    assert [r[:2] for r in out["rows"]] == [("milk", 1), ("Tea", 1), ("Green tea", 2)]
+    media = {**MEDIA, "variables": ["x", "y"]}
+    tab = mr_sets.crosstab(df, media, "g", labels)
+    assert tab["col_labels"] == ["North", "s"] and tab["col_bases"] == [3, 1]
+    assert mr_sets.chosen(df["a"], "tea").tolist() == [True, False, False, False]  # dichotomy matching is exact

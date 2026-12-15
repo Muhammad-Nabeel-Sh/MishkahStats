@@ -16,6 +16,7 @@
   import type { DatasetInfo, TestInfo } from "../types";
   import GenericDialog from "./dialogs/GenericDialog.svelte";
   import { trapFocus } from "../focus-trap";
+  import { nameMatches } from "../nameSearch";
   import { STEP_NUM, sectionColor } from "../sectionColors";
 
   let tests = $state<TestInfo[]>([]);
@@ -283,7 +284,7 @@
 
   /* group the flat groups list by main to detect sub-categories */
   const sections = $derived.by(() => {
-    const q = searchQuery.trim().toLowerCase();
+    const q = searchQuery.trim();
     const map = new Map<
       string,
       { subs: { name: string; tests: string[] }[]; totalCount: number }
@@ -291,7 +292,7 @@
     for (const g of groups) {
       const tests = q
         ? g.tests.filter((tid) =>
-            (testById.get(tid)?.name ?? tid).toLowerCase().includes(q),
+            nameMatches(testById.get(tid)?.name ?? tid, q),
           )
         : g.tests;
       if (tests.length === 0) continue;

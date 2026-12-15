@@ -200,7 +200,7 @@ def chosen(series, counted_value):
 # cases. Row order is fixed: a dichotomy set keeps the order of its variables; a category set
 # lists its codes in code order (numbers ascending, then text alphabetically).
 
-MAX_BY_VALUES = 100
+MAX_BY_VALUES = 100  # different codes in one dimension: more is a measurement, not a category
 # A number as a column or a type conversion writes it; "01" and "1E5" are text codes.
 _NUMBER_TEXT = re.compile(r"[-+]?(?:0|[1-9]\d*)(?:\.\d+)?(?:e[-+]\d+)?")
 
@@ -257,8 +257,8 @@ def _set_label(s: dict) -> str:
 
 
 def code_key(value) -> tuple | None:
-    """What makes two category codes the same: 1, 1.0, "1" and "1.0" are one code.
-    Missing values and blank text give None (no response)."""
+    """What makes two category codes the same: 1, 1.0, "1" and "1.0" are one code, and spaces
+    around a text code do not count. Missing values and blank text give None (no response)."""
     import numpy as np
     import pandas as pd
 
@@ -271,7 +271,7 @@ def code_key(value) -> tuple | None:
         if not text:
             return None
         if not _NUMBER_TEXT.fullmatch(text):
-            return (1, text.lower() if text.lower() in ("true", "false") else value)
+            return (1, text.lower() if text.lower() in ("true", "false") else text)
         value = int(text) if re.fullmatch(r"[-+]?\d+", text) else float(text)
     elif isinstance(value, np.float32):
         value = float(str(value))  # 0.1 stored in 4 bytes is still the code 0.1
@@ -295,55 +295,90 @@ def _distinct(names: list[str], ids: list[str], reserved=("Total",)) -> list[str
     return [f"{n} ({i})" if seen[n] > 1 or n in reserved else n for n, i in zip(names, ids)]
 
 
-def _codes(df, variables: list[str], labels: dict) -> tuple[list[str], "object"]:
-    """Row labels and the case-by-code matrix: True where any of the variables holds the code."""
+def _codes(df, variables: list[str], labels: dict, too_many) -> tuple[list[str], "object"]:
+    """Row labels and the case-by-code matrix: True where any of the variables holds the code.
+
+    ``too_many(n)`` words the error for more than ``MAX_BY_VALUES`` codes; they are counted before
+    the matrix is made. Dates are shown without a time when all of them are at midnight.
+    """
     import numpy as np
     import pandas as pd
 
-    picked: dict[tuple, "object"] = {}
+    dates = [df[v].dropna() for v in variables if pd.api.types.is_datetime64_any_dtype(df[v])]
+    days = bool(dates) and all((d == d.dt.normalize()).all() for d in dates)
+
+    def key_of(value):
+        key = code_key(value)
+        if days and key is not None and key[0] == 1 and key[1].endswith((" 00:00:00", "T00:00:00")):
+            return (1, key[1][:-len(" 00:00:00")])
+        return key
+
+    columns = []  # per variable: each row's value number, and the code of each value number
     for v in variables:
         numbers, uniques = pd.factorize(df[v])
-        for i, value in enumerate(uniques):
-            key = code_key(value)
+        columns.append((numbers, [key_of(u) for u in uniques]))
+    keys = sorted({k for _, found in columns for k in found if k is not None}, key=_code_order)
+    if len(keys) > MAX_BY_VALUES:
+        raise ValueError(too_many(len(keys)))
+    matrix = np.zeros((len(df), len(keys)), dtype=bool)
+    position = {k: j for j, k in enumerate(keys)}
+    for numbers, found in columns:
+        for i, key in enumerate(found):
             if key is not None:
-                picked[key] = picked.get(key, np.zeros(len(df), dtype=bool)) | (numbers == i)
-    keys = sorted(picked, key=_code_order)
+                matrix[numbers == i, position[key]] = True
     names: dict[tuple, str] = {}
     for v in variables:
         for code, label in ((labels.get(v) or {}).get("values") or {}).items():
-            key = code_key(code)
+            key = key_of(code)
             if key is not None and str(label).strip():
                 names.setdefault(key, str(label))
-    matrix = np.column_stack([picked[k] for k in keys]) if keys else np.zeros((len(df), 0), dtype=bool)
     return _distinct([names.get(k, str(k[1])) for k in keys], [str(k[1]) for k in keys]), matrix
 
 
-def _responses(df, s: dict, labels: dict) -> tuple[list[str], "object"]:
+def _none_of(df) -> str:
+    return f"None of the {len(df)} case{'' if len(df) == 1 else 's'} analysed"
+
+
+def _part_note(settings) -> str:
+    """Says that only part of the dataset was analysed, when case settings are on."""
+    if not settings:
+        return ""
+    return (f" {' and '.join(settings)} {'is' if len(settings) == 1 else 'are'} on, so these are only part "
+            "of the dataset's cases.")
+
+
+def _responses(df, s: dict, labels: dict, settings=()) -> tuple[list[str], "object"]:
     """Row labels and the case-by-response matrix of a set. Raises if nobody responded."""
     import numpy as np
 
     _check_set(df, s)
     if s["type"] == "category":
-        names, matrix = _codes(df, s["variables"], labels)
+        names, matrix = _codes(df, s["variables"], labels, lambda n: (
+            f"The multiple-response set {s.get('name')} has {n} different codes; a table can show at most "
+            f"{MAX_BY_VALUES}. Check in Variable View that its variables hold category codes, not measurements "
+            "or free text."))
         if not matrix.any():
-            raise ValueError(f"No case has a response in the multiple-response set {s.get('name')}: "
-                             "all its variables are blank or missing.")
+            raise ValueError(f"{_none_of(df)} has a response in the multiple-response set {s.get('name')}: "
+                             f"all its variables are blank or missing.{_part_note(settings)}")
         return names, matrix
     matrix = np.column_stack([chosen(df[v], s.get("counted_value")).to_numpy(dtype=bool) for v in s["variables"]])
     if not matrix.any():
-        raise ValueError(f"No case has the counted value {_shown(s.get('counted_value'))} in any variable of the "
-                         f"multiple-response set {s.get('name')}. Check the set's counted value in Variable View.")
+        raise ValueError(f"{_none_of(df)} has the counted value {_shown(s.get('counted_value'))} in any variable of "
+                         f"the multiple-response set {s.get('name')}.{_part_note(settings)} "
+                         + ("If that is not the reason, check" if settings else "Check")
+                         + " the set's counted value in Variable View.")
     names = [str((labels.get(v) or {}).get("label") or v) for v in s["variables"]]
     return _distinct(names, list(s["variables"])), matrix
 
 
-def frequencies(df, mr_set: dict, labels: dict | None = None) -> dict:
+def frequencies(df, mr_set: dict, labels: dict | None = None, settings=()) -> dict:
     """Counts of each response, with % of responses and % of valid cases.
 
     ``rows`` holds (label, count, % of responses, % of cases). A case is valid when it has at
     least one response; ``n_cases_none`` counts the others. A code counts once per case.
+    ``settings`` names the case settings that are on ("Select Cases", "Split File"), for messages.
     """
-    names, matrix = _responses(df, mr_set, labels or {})
+    names, matrix = _responses(df, mr_set, labels or {}, settings)
     counts = [int(c) for c in matrix.sum(axis=0)]
     valid = int(matrix.any(axis=1).sum())
     total = sum(counts)
@@ -351,7 +386,7 @@ def frequencies(df, mr_set: dict, labels: dict | None = None) -> dict:
             "n_cases_valid": valid, "n_cases_none": len(df) - valid, "n_responses": total}
 
 
-def crosstab(df, mr_set: dict, by, labels: dict | None = None) -> dict:
+def crosstab(df, mr_set: dict, by, labels: dict | None = None, settings=()) -> dict:
     """Cases that gave each response, by a variable's values or by another set's responses.
 
     ``by`` is a column name or another set. ``table`` holds case counts (for two sets: cases
@@ -362,26 +397,24 @@ def crosstab(df, mr_set: dict, by, labels: dict | None = None) -> dict:
     import numpy as np
 
     labels = labels or {}
-    names, rows = _responses(df, mr_set, labels)
+    names, rows = _responses(df, mr_set, labels, settings)
     no_row = f"no response in {_set_label(mr_set)}"
     if isinstance(by, dict):
-        col_names, cols = _responses(df, by, labels)
+        col_names, cols = _responses(df, by, labels, settings)
         no_col = f"no response in {_set_label(by)}"
         fixed = by["type"] == "dichotomy"
     else:
         if by not in df.columns:
             raise ValueError(f"Column not found: {by}")
         by_label = str((labels.get(by) or {}).get("label") or by)
-        n_values = df[by].nunique()
-        if n_values > MAX_BY_VALUES:
-            raise ValueError(f"{by_label} has {n_values} different values, too many for the columns of a table. "
-                             "Choose a categorical variable, or bin it first.")
-        col_names, cols = _codes(df, [by], labels)
+        col_names, cols = _codes(df, [by], labels, lambda n: (
+            f"{by_label} has {n} different values, too many for the columns of a table. "
+            "Choose a categorical variable, or bin it first."))
         no_col, fixed = f"no value in {by_label}", False
     has_row, has_col = rows.any(axis=1), cols.any(axis=1)
     used = has_row & has_col
     if not used.any():
-        raise ValueError(f"No case can be used: every case has {no_row} or {no_col}.")
+        raise ValueError(f"{_none_of(df)} can be used: each has {no_row} or {no_col}.{_part_note(settings)}")
     rows, cols = rows[used], cols[used]
     # Codes held only by excluded cases are not listed; a dichotomy set's variables always are.
     if mr_set["type"] == "category":
@@ -414,12 +447,12 @@ def _case_table(valid: int, reasons: list[tuple[str, int]]) -> dict:
                  [[name, n, 100 * n / total] for name, n in rows])
 
 
-def mr_frequencies(df, dataset_id, set=None, labels=None, **_) -> dict:
+def mr_frequencies(df, dataset_id, set=None, labels=None, case_settings=(), **_) -> dict:
     """Multiple Response Frequencies."""
     from results import result, step, table
 
     _check_set(df, set)
-    out = frequencies(df, set, labels)
+    out = frequencies(df, set, labels, case_settings)
     valid, total = out["n_cases_valid"], out["n_responses"]
     none = (f"no variable has the counted value {_shown(set.get('counted_value'))}" if set["type"] == "dichotomy"
             else "all variables blank or missing")
@@ -440,7 +473,7 @@ def mr_frequencies(df, dataset_id, set=None, labels=None, **_) -> dict:
                   dataset_id=dataset_id, steps=steps)
 
 
-def mr_crosstabs(df, dataset_id, set=None, by=None, by_set=None, labels=None, **_) -> dict:
+def mr_crosstabs(df, dataset_id, set=None, by=None, by_set=None, labels=None, case_settings=(), **_) -> dict:
     """Multiple Response Crosstabs: a set by a variable, or by another set."""
     from results import result, step, table
 
@@ -448,7 +481,7 @@ def mr_crosstabs(df, dataset_id, set=None, by=None, by_set=None, labels=None, **
         raise ValueError("Choose exactly one column dimension: a variable or another multiple-response set"
                          + (", not both." if by else "."))
     _check_set(df, set)
-    out = crosstab(df, set, by_set or by, labels)
+    out = crosstab(df, set, by_set or by, labels, case_settings)
     n, bases = out["n_cases"], out["col_bases"]
     col_label = _set_label(by_set) if by_set else str(((labels or {}).get(by) or {}).get("label") or by)
 

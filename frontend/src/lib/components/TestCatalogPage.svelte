@@ -4,6 +4,7 @@
   import ValidationBadge from "./ValidationBadge.svelte";
   import { currentPage, pendingTestId, catalogSearch } from "../stores";
   import type { FinderCatalog, FinderDefinition } from "../types";
+  import { nameMatches } from "../nameSearch";
   import { CATALOG_COLORS as COLORS, CARD_ORDER } from "../sectionColors";
   import TestDetail from "./TestDetail.svelte";
 
@@ -72,12 +73,12 @@
     >();
     const cat = catalog;
     if (!cat) return map;
-    const q = searchQuery.trim().toLowerCase();
+    const q = searchQuery.trim();
     const firstSeen = new Map<string, number>();
 
     const push = (main: string, sub: string | null, items: TestItem[]) => {
       const kept = q
-        ? items.filter((i) => i.label.toLowerCase().includes(q))
+        ? items.filter((i) => nameMatches(i.label, q))
         : items;
       if (kept.length === 0) return;
       let sec = map.get(main);
