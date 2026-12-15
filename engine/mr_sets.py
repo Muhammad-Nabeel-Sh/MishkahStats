@@ -26,6 +26,7 @@ import json
 import math
 import re
 import struct
+from decimal import Decimal
 
 KEY = "mr_sets"
 TYPES = ("dichotomy", "category")
@@ -112,8 +113,7 @@ def load_with_problems(manager, dataset_id: str) -> list[dict]:
         if s.get("type") == "dichotomy":
             try:
                 s["counted_value"] = _coerce_counted(
-                    manager, dataset_id, s["variables"], s.get("counted_value"),
-                    previous=s.get("counted_value"))
+                    manager, dataset_id, s["variables"], s.get("counted_value"))
             except ValueError as exc:
                 s["problem"] = (f"The counted value {s.get('counted_value')!r} no longer fits "
                                 f"the variables ({exc}). Edit the set to fix it.")
@@ -196,10 +196,37 @@ def chosen(series, counted_value):
 
 # --- validation and saving --------------------------------------------------
 
-def _coerce_counted(manager, dataset_id: str, variables: list[str], value, previous=None):
-    """Give the counted value the type of the data it is compared with."""
+def _shown(value) -> str:
+    """The text the dialog shows for a counted value and sends back: JavaScript's String(value),
+    which writes some numbers differently from Python (1.0 is "1", 1e-07 is "1e-7")."""
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    num = None if isinstance(value, str) else _as_number(value)
+    if num is None:
+        return str(value)
+    if num == 0:
+        return "0"
+    dec = Decimal(repr(num)).normalize()
+    exponent = dec.adjusted()
+    if -7 < exponent < 21:
+        return f"{dec:f}"
+    return f"{dec.scaleb(-exponent):f}e{exponent:+d}"
+
+
+def _coerce_counted(manager, dataset_id: str, variables: list[str], value, previous=()):
+    """Give the counted value the type of the data it is compared with.
+
+    ``previous`` holds what an edited set counted before (as shown and as stored). The dialog
+    sends every value back as text, so text that reads exactly as it was shown means the value
+    was not edited, and a number or true/false stays one where text would count differently.
+    """
     if value is None or (isinstance(value, str) and not value.strip()):
         raise ValueError("a dichotomy set needs a counted value")
+    if isinstance(value, str):
+        kept = next((p for p in previous if isinstance(p, (bool, int, float))
+                     and _shown(p) == value.strip()), value)
+    else:
+        kept = value
     kinds = {_kind(manager._col_type(dataset_id, v)) for v in variables}
     if kinds == {"num"}:
         if isinstance(value, bool):
@@ -225,6 +252,7 @@ def _coerce_counted(manager, dataset_id: str, variables: list[str], value, previ
         # Text typed for text columns is kept as typed. A number stays a number: the columns
         # may hold "1", "1.0" or "1.00", and `chosen` compares those by value, so nothing is
         # guessed here.
+        value = kept
         if isinstance(value, bool):
             return "true" if value else "false"
         if isinstance(value, (int, float)):
@@ -232,13 +260,10 @@ def _coerce_counted(manager, dataset_id: str, variables: list[str], value, previ
                 raise ValueError("the counted value must be a finite number")
             return int(value) if value == int(value) else value
         return str(value)
-    # a mix of column types: keep what was given (or what was stored, when it reads the same)
-    if previous is not None and str(previous) == str(value):
-        return previous
-    return value
+    return kept  # a mix of column types: `chosen` reads each column by its own type
 
 
-def _validate(manager, dataset_id: str, sets: list[dict], previous: dict | None = None) -> list[dict]:
+def _validate(manager, dataset_id: str, sets: list[dict], previous: tuple = ()) -> list[dict]:
     cols = _present(manager, dataset_id)
     seen: set[str] = set()
     clean = []
@@ -266,7 +291,7 @@ def _validate(manager, dataset_id: str, sets: list[dict], previous: dict | None 
         if kind == "dichotomy":
             try:
                 counted = _coerce_counted(manager, dataset_id, names, s.get("counted_value"),
-                                          previous=(previous or {}).get(name.casefold()))
+                                          previous=previous)
             except ValueError as exc:
                 raise ValueError(f"{name}: {exc}")
         clean.append({"name": name, "label": str(s.get("label") or "").strip() or name,
@@ -292,11 +317,8 @@ def _unchanged(sent: dict, old: dict, shown: dict | None, cols: dict[str, str]) 
         return False
     if sent.get("type") != "dichotomy":
         return True
-    given = str(sent.get("counted_value")).strip()
-    seen = {str(old.get("counted_value"))}
-    if shown is not None:
-        seen.add(str(shown.get("counted_value")))
-    return given in seen
+    given = _shown(sent.get("counted_value")).strip()
+    return given in {_shown(s.get("counted_value")) for s in (old, shown) if s is not None}
 
 
 def save(manager, dataset_id: str, sets: list[dict]) -> list[dict]:
@@ -332,8 +354,8 @@ def save(manager, dataset_id: str, sets: list[dict]) -> list[dict]:
             merged.append({**old, "name": name,
                            "label": str(s.get("label") or "").strip() or name})
             continue
-        clean = _validate(manager, dataset_id, [s], previous={
-            name.casefold(): (old or {}).get("counted_value")})[0]
+        before = [p.get("counted_value") for p in (shown_by.get(origin), old) if p] if old else []
+        clean = _validate(manager, dataset_id, [s], previous=tuple(before))[0]
         if old is not None:
             clean["variables"] = _merge_members(old.get("variables") or [], clean["variables"], cols)
         merged.append(clean)

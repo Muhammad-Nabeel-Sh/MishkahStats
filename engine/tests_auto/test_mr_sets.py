@@ -628,3 +628,125 @@ def test_renaming_a_set_keeps_its_hidden_members(manager):
     stored = mr_sets._stored(manager, d)
     assert [(s["name"], s["variables"]) for s in stored] == [("media2", ["a", "b", "c"])]
     assert "original_name" not in stored[0]
+
+
+# ---------------------------------------------------------------- fix round 4
+
+def _modal(shown, **edit):
+    """A set counting 1 as the dialog sends it back: the counted value is always text."""
+    assert shown["counted_value"] == 1
+    return {**shown, "counted_value": "1", "original_name": shown["name"], **edit}
+
+
+def _now_text(manager, value=1.0, name="nt", counted=None):
+    """A set on numeric a, b counting `value`; then a, b and c are all converted to text."""
+    df = pd.DataFrame({"a": [value, 0.0], "b": [0.0, value], "c": [value, value]}, dtype=float)
+    d = manager.register_dataframe(df, name)
+    mr_sets.save(manager, d, [_set(variables=["a", "b"], counted_value=counted or value)])
+    for col in "abc":
+        manager.transform(d, [{"op": "alter_type", "column": col, "to": "VARCHAR"}])
+    return d
+
+
+def _counts(manager, d):
+    s = mr_sets.load(manager, d)[0]
+    df = manager.get_df(d)
+    return {v: mr_sets.chosen(df[v], s["counted_value"]).tolist() for v in s["variables"]}
+
+
+def test_adding_a_member_after_conversion_to_text_keeps_the_number(manager):
+    d = _now_text(manager)
+    assert set(manager.get_df(d)["a"]) == {"1.0", "0.0"}
+    mr_sets.save(manager, d, [_set(variables=["a", "b", "c"], counted_value="1", original_name="media")])
+    v = mr_sets._stored(manager, d)[0]["counted_value"]
+    assert v == 1 and not isinstance(v, str)
+    assert _counts(manager, d) == {"a": [True, False], "b": [False, True], "c": [True, True]}
+
+
+@pytest.mark.parametrize("value, text", [
+    (1.0, "1"), (-1.0, "-1"), (0.5, "0.5"), (1e16, "10000000000000000"), (1e21, "1e+21"),
+    (2.0 ** 60, "1152921504606847000"), (1e-5, "0.00001"), (1.5e-7, "1.5e-7"), (1e-7, "1e-7"),
+])
+def test_the_number_is_recognised_as_the_dialog_writes_it(manager, value, text):
+    # `text` is String(value) in JavaScript
+    d = _now_text(manager, value)
+    mr_sets.save(manager, d, [_set(variables=["a", "b", "c"], counted_value=text)])
+    v = mr_sets._stored(manager, d)[0]["counted_value"]
+    assert v == value and not isinstance(v, str)
+    assert _counts(manager, d) == {"a": [True, False], "b": [False, True], "c": [True, True]}
+
+
+@pytest.mark.parametrize("variables", [["a", "b"], ["a", "b", "c"]])
+@pytest.mark.parametrize("typed", ["01", "1.0", "2", "Yes"])
+def test_a_really_typed_value_is_stored_as_typed(manager, typed, variables):
+    d = _now_text(manager)
+    mr_sets.save(manager, d, [_set(variables=variables, counted_value=typed)])
+    assert mr_sets._stored(manager, d)[0]["counted_value"] == typed
+
+
+def test_a_whole_float_in_storage_reads_as_the_dialog_shows_it(manager):
+    d = _now_text(manager)
+    stored = [{**mr_sets._stored(manager, d)[0], "counted_value": 1.0}]
+    mr_sets._write(manager, d, stored)
+    mr_sets.save(manager, d, [_set(variables=["a", "b"], counted_value="1", label="L")])
+    assert isinstance(mr_sets._stored(manager, d)[0]["counted_value"], (int, float))
+    mr_sets._write(manager, d, stored)
+    mr_sets.save(manager, d, [_set(variables=["a", "b"], counted_value="1.0")])  # not what was shown
+    assert mr_sets._stored(manager, d)[0]["counted_value"] == "1.0"
+
+
+def test_other_edits_after_conversion_keep_the_number(manager):
+    d = _now_text(manager)
+
+    def edit(**kw):
+        mr_sets.save(manager, d, [_modal(mr_sets.load(manager, d)[0], **kw)])
+        v = mr_sets._stored(manager, d)[0]["counted_value"]
+        assert v == 1 and not isinstance(v, str), kw
+
+    edit(label="New label")
+    edit(name="renamed")
+    edit(name="again", label="Both", variables=["a", "b", "c"])
+    edit(variables=["b", "c"])
+    assert _counts(manager, d) == {"b": [False, True], "c": [True, True]}
+
+
+def test_clone_and_project_copies_keep_the_number_when_edited(manager, tmp_path):
+    from project import export_project, import_project
+
+    d = _now_text(manager)
+    other = DatasetManager(data_dir=str(tmp_path / "other"))
+    import_project(other, export_project(manager, [d]))
+    for m, did in ((manager, manager.clone_dataset(d, "nt_copy")), (other, d)):
+        mr_sets.save(m, did, [_modal(mr_sets.load(m, did)[0], variables=["a", "b", "c"])])
+        assert _counts(m, did) == {"a": [True, False], "b": [False, True], "c": [True, True]}
+
+
+def test_a_set_saved_as_category_has_no_counted_value_to_keep(manager):
+    d = _now_text(manager)
+    out = mr_sets.save(manager, d, [_modal(mr_sets.load(manager, d)[0], type="category")])
+    assert out[0]["counted_value"] is None
+    # the dialog's field is now empty, so the user has to type a value: nothing is guessed
+    with pytest.raises(ValueError, match="counted value"):
+        mr_sets.save(manager, d, [{**out[0], "type": "dichotomy", "counted_value": ""}])
+    mr_sets.save(manager, d, [{**out[0], "type": "dichotomy", "counted_value": "1.0"}])
+    assert mr_sets._stored(manager, d)[0]["counted_value"] == "1.0"
+
+
+def test_adding_a_member_of_another_type_keeps_the_number_or_boolean(manager):
+    df = pd.DataFrame({"a": [1e-7, 0], "b": [0, 1e-7], "t": ["1e-07", "x"],
+                       "p": [True, False], "q": [False, True], "n": [1, 0]})
+    d = manager.register_dataframe(df, "mixed")
+    mr_sets.save(manager, d, [_set(variables=["a", "b"], counted_value=1e-7)])
+    mr_sets.save(manager, d, [_set(variables=["a", "b", "t"], counted_value="1e-7")])
+    assert _counts(manager, d) == {"a": [True, False], "b": [False, True], "t": [True, False]}
+    # yes/no columns counting true, plus a 1/0 column; also after the yes/no columns became text
+    mr_sets.save(manager, d, [_set(variables=["p", "q"], counted_value="true")])
+    flags = mr_sets._stored(manager, d)
+    want = {"p": [True, False], "q": [False, True], "n": [True, False]}
+    mr_sets.save(manager, d, [_set(variables=["p", "q", "n"], counted_value="true")])
+    assert _counts(manager, d) == want
+    mr_sets._write(manager, d, flags)
+    for col in "pq":
+        manager.transform(d, [{"op": "alter_type", "column": col, "to": "VARCHAR"}])
+    mr_sets.save(manager, d, [_set(variables=["p", "q", "n"], counted_value="true")])
+    assert _counts(manager, d) == want
