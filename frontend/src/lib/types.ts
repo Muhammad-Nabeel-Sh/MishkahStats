@@ -76,7 +76,8 @@ export interface SpecField {
     | "text"
     | "terms"
     | "checkbox"
-    | "radio";
+    | "radio"
+    | "variable_groups";
   numeric?: boolean;
   required?: boolean;
   /** false: never pre-select a variable, because a wrong guess would give a wrong model. */

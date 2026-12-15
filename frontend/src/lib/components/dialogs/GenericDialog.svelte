@@ -20,6 +20,8 @@
     VariableInfo,
   } from "../../types";
   import InlineText from "../InlineText.svelte";
+  import VariableGroupsInput from "./VariableGroupsInput.svelte";
+  import { validateGroups, type VariableGroup } from "../../variableGroups";
   import { summarySpecFor } from "../../solvedExamples/comp/summarySpecs";
   import { addResultTablesToReport } from "../../tableUtils";
   import { fullFactorial, hasTerm, interactions, mainEffects, toggleTerm } from "../../modelTerms";
@@ -225,7 +227,36 @@
     }
   }
 
+  // Variable groups (Wide to Long): the first problem with them, or "".
+  const groupsError = $derived.by(() => {
+    const cols = (meta?.variables ?? []).map((v) => v.name);
+    for (const f of allFields) {
+      if (f.kind !== "variable_groups") continue;
+      const msg = validateGroups((params[f.name] as VariableGroup[]) ?? [], cols);
+      if (msg) return msg;
+    }
+    return "";
+  });
+
+  // With groups defined, Wide to Long ignores the single-group fields; without
+  // them the group-only fields mean nothing. Hide whichever set does not apply
+  // (and leave it out of the request) so the user is never asked for both.
+  const SINGLE_GROUP_FIELDS = ["cols", "names_to", "values_to"];
+  const GROUP_ONLY_FIELDS = ["index_name", "drop_empty"];
+  const groupsActive = $derived(
+    allFields.some(
+      (f) => f.kind === "variable_groups" && ((params[f.name] as unknown[]) ?? []).length > 0,
+    ),
+  );
+  function hidden(f: SpecField): boolean {
+    if (!allFields.some((x) => x.kind === "variable_groups")) return false;
+    if (SINGLE_GROUP_FIELDS.includes(f.name)) return groupsActive;
+    if (GROUP_ONLY_FIELDS.includes(f.name)) return !groupsActive;
+    return false;
+  }
+
   function canRun(): boolean {
+    if (groupsError) return false;
     for (const f of spec.roles) {
       const v = params[f.name];
       if (f.kind === "variables" || f.kind === "variables_multi") {
@@ -258,6 +289,7 @@
   // First unsatisfied requirement, surfaced as an inline hint instead of a
   // silently disabled Run button.
   const runHint = $derived.by(() => {
+    if (groupsError) return groupsError;
     for (const f of spec.roles) {
       const v = params[f.name];
       if (f.kind === "variables" || f.kind === "variables_multi") {
@@ -336,7 +368,9 @@
       }
     }
     const clean: Record<string, unknown> = {};
+    const skip = new Set(allFields.filter(hidden).map((f) => f.name));
     for (const [k, v] of Object.entries(params)) {
+      if (skip.has(k)) continue;
       if (v !== undefined && v !== null && v !== "") clean[k] = v;
     }
     return clean;
@@ -527,7 +561,20 @@
   {#if !summaryDef || tab === "data"}
   <div class="dialog-grid">
     {#each allFields as f (f.name)}
-      {#if f.kind === "number"}
+      {#if hidden(f)}
+        <!-- ignored by the engine while groups are (not) defined -->
+      {:else if f.kind === "variable_groups"}
+        <div class="groups-field">
+          <label for={`vg-${f.name}-name-0`}><InlineText text={labelFor(f)} /></label>
+          <VariableGroupsInput
+            idPrefix={`vg-${f.name}`}
+            value={(params[f.name] as VariableGroup[]) ?? []}
+            columns={(meta?.variables ?? []).map((v) => v.name)}
+            onchange={(v) => (params[f.name] = v)}
+          />
+          {#if f.help}<p class="field-help">{f.help}</p>{/if}
+        </div>
+      {:else if f.kind === "number"}
         <div>
           <label for={`f-${f.name}`}><InlineText text={labelFor(f)} /></label>
           <input
@@ -892,6 +939,10 @@
 
   .var-tools .tiny:hover {
     background: rgba(255, 255, 255, 0.12);
+  }
+
+  .groups-field {
+    grid-column: 1 / -1;
   }
 
   .terms-field {
