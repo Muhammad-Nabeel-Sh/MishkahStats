@@ -2596,6 +2596,15 @@ _SURVEY_FORMULA_MEAN = (
     r"n_{\text{contact}} = \left\lceil \frac{n}{\text{response rate}} \right\rceil")
 
 
+def _fmt_size(x) -> str:
+    """A population or stratum size in full: whole numbers without exponent or
+    lost digits, fractions trimmed."""
+    x = float(x)
+    if x == int(x):
+        return str(int(x))
+    return f"{x:.6f}".rstrip("0").rstrip(".")
+
+
 def _survey(mode, p):
     ptype = p.get("param_type", "Proportion")
     hw, cl = float(p["half_width"]), float(p["conf_level"])
@@ -2615,7 +2624,7 @@ def _survey(mode, p):
             return result("power", "Power Analysis", [warning(str(exc))])
         pop = sum(nh for _, nh, _ in strata)
         notes.append(
-            f"With strata the population is the sum of the stratum sizes, N = {pop:g}; "
+            f"With strata the population is the sum of the stratum sizes, N = {_fmt_size(pop)}; "
             "the finite-population correction uses it.")
     try:
         r = core.survey_n(param_type=ptype, half_width=hw, conf_level=cl,
@@ -2635,16 +2644,16 @@ def _survey(mode, p):
             n_contact += contact
             if k > nh:
                 over.append(name)
-            rows.append([name, f"{nh:g}", "" if sh is None else f"{sh:g}", str(k),
+            rows.append([name, _fmt_size(nh), "" if sh is None else f"{sh:g}", str(k),
                          str(contact)])
-        rows.append(["Total", f"{pop:g}", "", str(tot_n), str(n_contact)])
+        rows.append(["Total", _fmt_size(pop), "", str(tot_n), str(n_contact)])
         cols = [{"name": "Stratum", "type": "str"}, {"name": "N_h", "type": "str"},
                 {"name": "S_h", "type": "str"}, {"name": "n_h", "type": "str"},
                 {"name": "To contact", "type": "str"}]
         alloc_table = table(
             "Allocation", cols, rows,
             footnote=("Proportional allocation: n_h = n N_h / N. " if alloc == "proportional"
-                      else "Neyman allocation: n_h = n N_h S_h / \u03a3 N_h S_h. ")
+                      else "Neyman allocation: n_h = n N_h S_h / \u03a3 N_h S_h (optimal before rounding to whole units). ")
             + "Rounded by largest remainder so the n_h sum to n; the response rate "
               "is applied and rounded up in each stratum, and the total to contact "
               "is their sum.")
@@ -2656,12 +2665,16 @@ def _survey(mode, p):
         "Parameter": ptype,
         "Initial n (n\u2080)": f"{r['n0']:.2f}",
         "After design effect (DEFF = " + f"{deff:g})": f"{r['n_deff']:.2f}",
-        "Population N": f"{pop:g}" if pop else "\u2014 (infinite)",
+        "Population N": _fmt_size(pop) if pop else "\u2014 (infinite)",
         "Sample size (n)": n,
         "Response rate": f"{rate:g}%",
         "To contact": n_contact,
     }
     formula = _SURVEY_FORMULA_MEAN if ptype == "Mean" else _SURVEY_FORMULA_PROP
+    if strata:
+        head = formula.rsplit(r", \quad n_{\text{contact}}", 1)[0]
+        formula = (head + r", \quad n_{\text{contact}} = \sum_h \left\lceil "
+                   r"\frac{n_h}{\text{response rate}} \right\rceil")
     res = _pack(mode, expl, formula, summary)
     if alloc_table:
         res["blocks"].append(alloc_table)
@@ -2710,12 +2723,12 @@ _t("survey", label="Survey Sample Size (Margin of Error)",
             "default": "none", "options": [
                 {"value": "none", "label": "No strata"},
                 {"value": "proportional", "label": "Proportional"},
-                {"value": "neyman", "label": "Neyman (optimal)"},
+                {"value": "neyman", "label": "Neyman (optimal before rounding)"},
             ]},
            {"name": "strata", "label": "Strata", "kind": "text",
             "default": "", "when": {"allocation": ["proportional", "neyman"]},
             "placeholder": "North, 1200, 4.5\nSouth, 800, 6.0",
-            "help": "One stratum per line: name, N_h (and S_h, for Neyman only). Write numbers without thousands separators (1200, not 1,200). N is the sum of the N_h."}],
+            "help": "One stratum per line: name, N_h (and S_h, for Neyman only). Neyman allocation is optimal before rounding to whole units. Write numbers without thousands separators (1200, not 1,200). N is the sum of the N_h."}],
    compute=_survey)
 
 

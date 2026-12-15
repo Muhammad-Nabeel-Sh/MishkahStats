@@ -292,3 +292,34 @@ def test_neyman_allocation_is_optimal_by_brute_force():
         ks = [k for _, k in got]
         assert sum(ks) == n
         assert obj(st, ks) <= best * (1 + 1e-9), (n, ks)
+
+
+def test_large_sizes_print_in_full():
+    res = power_calculate(_params(param_type="Proportion", population_size=1234567))
+    summ = {r[0]: r[1] for r in _tables(res)["Summary"]["data"]}
+    assert summ["Population N"] == "1234567"
+    assert "e+" not in _text(res)
+    res = power_calculate(_params(allocation="proportional",
+                                  strata="a, 1000000\nb, 234567\nc, 5"))
+    alloc = _tables(res)["Allocation"]["data"]
+    assert [r[1] for r in alloc] == ["1000000", "234567", "5", "1234572"]
+    assert "N = 1234572" in _text(res) and "e+" not in _text(res)
+
+
+def test_strata_formula_is_per_stratum():
+    res = power_calculate(_params(allocation="proportional", strata="a, 1000\nb, 2000"))
+    f = next(str(b["content"]) for b in res["blocks"] if "Formula:" in str(b.get("content", "")))
+    assert r"\sum_h" in f and "n_h" in f
+    model = next(st for st in res["steps"] if r"\sum_h" in str(st))
+    assert model
+    plain = power_calculate(_params())
+    assert r"\sum_h" not in _text(plain)
+
+
+def test_neyman_label_says_optimal_before_rounding():
+    t = SPEC["types"]["survey"]
+    alloc = next(p for p in t["params"] if p["name"] == "allocation")
+    label = next(o["label"] for o in alloc["options"] if o["value"] == "neyman")
+    assert "before rounding" in label
+    strata = next(p for p in t["params"] if p["name"] == "strata")
+    assert "before rounding" in strata["help"]
