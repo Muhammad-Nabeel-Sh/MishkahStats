@@ -16,6 +16,7 @@ grid via Arrow IPC.
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import shutil
@@ -269,8 +270,8 @@ class DatasetManager:
         self.legacy_dir = Path(legacy_dir) if legacy_dir else DEFAULT_LEGACY_DATASETS
         self.builtin_names: set[str] = set()
         self._checkpoints: dict[str, list[str]] = {}
-        # Multiple-response sets saved with each snapshot table: {dataset: {table: (revision, json)}}
         self._snap_seq = 0  # snapshot tables are numbered from this, so a name is never reused
+        # Multiple-response sets saved with each snapshot table: {dataset: {table: (revision, json)}}
         self._mr_snaps: dict[str, dict[str, tuple]] = {}
         self._mr_rev: dict[str, int] = {}
         self._undo: dict[str, list[str]] = {}
@@ -278,11 +279,32 @@ class DatasetManager:
         self._summary_cache: dict[tuple[str, int], dict] = {}
         self._registry: dict[str, dict] = _load_registry()
         self._init_meta_tables()
+        self._drop_leftover_snapshots()
         self._register_builtins()
 
     # ------------------------------------------------------------------
     # setup
     # ------------------------------------------------------------------
+
+    _SNAPSHOT_PREFIXES = ("__undo_", "__redo_", "__ckpt_")
+
+    def _drop_leftover_snapshots(self):
+        """Drop undo, redo and checkpoint tables left by an earlier session.
+
+        Their stacks lived in memory, so nothing can use them any more. The prefixes are matched
+        literally (not with LIKE, where "_" is a wildcard); a dataset name never starts with "__"
+        (sanitize_table_name strips it), so no user dataset can match. Never stops the app starting.
+        """
+        try:
+            names = [n for n in self._table_names() if n.startswith(self._SNAPSHOT_PREFIXES)]
+        except Exception as exc:
+            logging.getLogger(__name__).warning("could not list leftover snapshots: %s", exc)
+            return
+        for name in names:
+            try:
+                self.conn.execute(f'DROP TABLE IF EXISTS "{name.replace(chr(34), chr(34) * 2)}"')
+            except Exception as exc:
+                logging.getLogger(__name__).warning("could not drop %s: %s", name, exc)
 
     def _init_meta_tables(self):
         self.conn.execute(
