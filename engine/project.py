@@ -40,7 +40,7 @@ FORMAT = "mishkah-stats-project"
 OLD_FORMATS = ("statistics-desktop-project",)
 EXTENSIONS = (".mishkah", ".sdproj")
 FORMAT_VERSION = 1
-CASE_KEYS = ("select", "weight", "split")
+CASE_KEYS = ("select", "weight", "split", "mr_sets")
 
 
 def export_project(manager, dataset_ids: list[str] | None = None) -> bytes:

@@ -1,3 +1,4 @@
+import type { MrSet } from "./mrSets";
 import type {
   DatasetInfo,
   DatasetMeta,
@@ -278,6 +279,26 @@ export async function setGridState(
     }
   );
   if (!res.ok) throw new Error(await errDetail(res));
+}
+
+/** The dataset's multiple-response sets that are valid against its current columns. */
+export async function getMrSets(datasetId: string): Promise<MrSet[]> {
+  const r = await getJSON(`/api/datasets/${encodeURIComponent(datasetId)}/mr_sets`);
+  return (r as { sets: MrSet[] }).sets;
+}
+
+/** Replace the dataset's multiple-response sets; the engine's message names a bad one. */
+export async function saveMrSets(datasetId: string, sets: MrSet[]): Promise<MrSet[]> {
+  const res = await engineFetch(
+    `${engineBase()}/api/datasets/${encodeURIComponent(datasetId)}/mr_sets`,
+    {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sets }),
+    }
+  );
+  if (!res.ok) throw new Error(await errDetail(res));
+  return ((await res.json()) as { sets: MrSet[] }).sets;
 }
 
 /** Sheet names of an Excel or OpenDocument file, for the import options. */

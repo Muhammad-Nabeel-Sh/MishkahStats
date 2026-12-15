@@ -61,6 +61,8 @@
   let sheetMounted = $state(false);
   let loading = $state(false);
   let error = $state("");
+  // What an import could not keep (for example a multiple-response set it had to skip).
+  let importNotes = $state<string[]>([]);
   let status = $state("");
   let importBusy = $state(false);
   let showTransforms = $state(false);
@@ -585,6 +587,7 @@
   async function runImport(file: File, options: ImportOptions) {
     importBusy = true;
     error = "";
+    importNotes = [];
     try {
       const clean = Object.fromEntries(Object.entries(options).filter(([, v]) => v !== "" && v !== undefined));
       const m = await importFile(file, clean);
@@ -592,6 +595,7 @@
       pendingKind = null;
       await refreshDatasets();
       await selectDataset(m.id);
+      importNotes = m.import_notes ?? [];
       endImport(false);
     } catch (err) {
       error = String(err);
@@ -1057,6 +1061,11 @@
 
   {#if error}
     <div class="sec sec-error">{error}</div>
+  {/if}
+  {#if importNotes.length}
+    <div class="sec sec-blue" role="status">
+      {#each importNotes as note}<div>{note}</div>{/each}
+    </div>
   {/if}
   {#if loading && tab === "data"}
     <div class="sec sec-blue">{status}</div>

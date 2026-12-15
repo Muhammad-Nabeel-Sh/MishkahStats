@@ -154,6 +154,30 @@ def datasets_syntax(dataset_id: str, datasets: DatasetManager = Depends(get_data
     return datasets.syntax_log(dataset_id)
 
 
+class MrSetsRequest(BaseModel):
+    sets: list[dict]
+
+
+@router.get("/api/datasets/{dataset_id}/mr_sets")
+def datasets_get_mr_sets(dataset_id: str, datasets: DatasetManager = Depends(get_datasets)):
+    """The multiple-response sets that are valid against the dataset's columns."""
+    import mr_sets
+
+    return {"sets": mr_sets.load(datasets, dataset_id)}
+
+
+@router.put("/api/datasets/{dataset_id}/mr_sets")
+def datasets_put_mr_sets(
+    dataset_id: str,
+    body: MrSetsRequest,
+    datasets: DatasetManager = Depends(get_datasets),
+):
+    """Replace the dataset's multiple-response sets (a bad one is a 400 naming it)."""
+    import mr_sets
+
+    return {"sets": mr_sets.save(datasets, dataset_id, body.sets)}
+
+
 @router.get("/api/datasets/{dataset_id}/state")
 def datasets_get_state(
     dataset_id: str,

@@ -149,6 +149,8 @@ export interface DatasetMeta {
   label: string;
   n: number;
   variables: VariableInfo[];
+  /** Set by an import: things the file had that could not be kept (shown to the user). */
+  import_notes?: string[];
 }
 
 export interface VariableSummary {

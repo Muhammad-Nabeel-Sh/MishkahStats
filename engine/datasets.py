@@ -932,6 +932,8 @@ class DatasetManager:
                 "VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (dataset_id, name) DO NOTHING",
                 [name, col, label, measure, value_labels, kind],
             )
+        import mr_sets
+        mr_sets.copy_to(self, dataset_id, name)
         self._bump_version(name)
         self._log_op(name, "clone", f"* Clone of {dataset_id}")
         return name
@@ -1327,6 +1329,7 @@ class DatasetManager:
         with tempfile.NamedTemporaryFile(suffix=ext or ".csv", delete=False) as tmp:
             tmp.write(raw)
             tmp_path = tmp.name
+        import_notes: list[str] = []
         try:
             if ext in (".sav", ".zsav"):
                 # Read the raw codes so the declared user-missing values can be
@@ -1348,6 +1351,10 @@ class DatasetManager:
                 self._sync_var_metadata(name, extra)
                 if user_missing:
                     self._store_user_missing(name, user_missing)
+                import mr_sets
+                sets, import_notes = mr_sets.from_sav(
+                    getattr(sav_meta, "mr_sets", None) or {}, self._columns(name))
+                import_notes = mr_sets.store_imported(self, name, sets, import_notes)
             elif ext in (".csv", ".tsv", ".txt", "") and not data_io.has_text_options(options) and ext != ".tsv":
                 name = self._next_free_name(stem)
                 self.conn.execute(
@@ -1368,7 +1375,10 @@ class DatasetManager:
             os.unlink(tmp_path)
         self._log_op(name, "import", f"GET FILE = '{filename}'.")
         self._snapshot_original(name)
-        return self.meta(name)
+        out = self.meta(name)
+        if import_notes:
+            out["import_notes"] = import_notes
+        return out
 
     # ------------------------------------------------------------------
     # transforms
@@ -1421,6 +1431,9 @@ class DatasetManager:
                         f"({','.join('?' * len(drop))})",
                         [dataset_id, *drop],
                     )
+                import mr_sets
+                for gone in drop:
+                    mr_sets.on_delete(self, dataset_id, gone)
                 self._log_op(dataset_id, "drop_columns",
                              f"DELETE VARIABLES {' '.join(sorted(drop))}.")
             elif kind == "rename_column":
@@ -1453,6 +1466,8 @@ class DatasetManager:
                         [column, dataset_id, new_name],
                     )
                     raise
+                import mr_sets
+                mr_sets.on_rename(self, dataset_id, column, new_name)
                 self._log_op(dataset_id, "rename_column",
                              f"RENAME {column} TO {new_name}.")
             elif kind == "add_column":
@@ -1705,6 +1720,9 @@ class DatasetManager:
                         "UPDATE dataset_vars SET name = ? WHERE dataset_id = ? AND name = ?",
                         [new, dataset_id, old],
                     )
+                import mr_sets
+                for old, new in mapping.items():
+                    mr_sets.on_rename(self, dataset_id, old, new)
                 self._log_op(
                     dataset_id, "rename",
                     f"RENAME VARIABLES ({' '.join(f'{k}={v}' for k, v in mapping.items())}).",
