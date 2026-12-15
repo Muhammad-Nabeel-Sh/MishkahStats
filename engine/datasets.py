@@ -861,24 +861,58 @@ class DatasetManager:
         self._bump_version(name)
         return name
 
-    def replace_dataframe(self, dataset_id: str, df, log: str | None = None) -> dict:
+    def replace_dataframe(self, dataset_id: str, df, log: str | None = None,
+                          extra: dict[str, dict] | None = None,
+                          user_missing: dict[str, list[dict]] | None = None) -> dict:
         """Replace a dataset's contents with a DataFrame (same id, new schema).
 
-        Used by the tidyr-backed long<->wide reshape recipes.
+        Used by the tidyr-backed long<->wide reshape recipes. The new table is
+        built under a temporary name first, so a frame DuckDB cannot store
+        leaves the original table, variables and version untouched.
+        ``extra`` seeds variable metadata (see ``_sync_var_metadata``) and
+        ``user_missing``, when given, replaces the stored user-missing spec.
         """
         self._validate_id(dataset_id)
+        tmp = self._next_free_name(f"__replace_{dataset_id}")
         self.conn.register("__reshape_view", df)
         try:
-            self.conn.execute(f'DROP TABLE IF EXISTS "{dataset_id}"')
-            self.conn.execute("DELETE FROM dataset_vars WHERE dataset_id = ?", [dataset_id])
-            self.conn.execute(f'CREATE TABLE "{dataset_id}" AS SELECT * FROM __reshape_view')
+            try:
+                self.conn.execute(f'CREATE TABLE "{tmp}" AS SELECT * FROM __reshape_view')
+            except Exception:
+                self.conn.execute(f'DROP TABLE IF EXISTS "{tmp}"')
+                raise
         finally:
             self.conn.unregister("__reshape_view")
-        self._sync_var_metadata(dataset_id)
+        self.conn.execute(f'DROP TABLE IF EXISTS "{dataset_id}"')
+        self.conn.execute(f'ALTER TABLE "{tmp}" RENAME TO "{dataset_id}"')
+        self.conn.execute("DELETE FROM dataset_vars WHERE dataset_id = ?", [dataset_id])
+        self._sync_var_metadata(dataset_id, extra)
+        if user_missing is not None:
+            self._write_user_missing(dataset_id, user_missing)
         if log:
             self._log_op(dataset_id, "pivot", log)
         self._bump_version(dataset_id)
         return self.meta(dataset_id)
+
+    def variable_metadata(self, dataset_id: str) -> dict[str, dict]:
+        """Per-variable label / measure / value labels / kind, keyed by name."""
+        self._validate_id(dataset_id)
+        out: dict[str, dict] = {}
+        for name, label, measure, vl, kind in self.conn.execute(
+            "SELECT name, label, measure, value_labels, kind FROM dataset_vars "
+            "WHERE dataset_id = ?", [dataset_id]
+        ).fetchall():
+            out[name] = {"label": label, "measure": measure, "kind": kind,
+                         "value_labels": json.loads(vl) if vl else None}
+        return out
+
+    def _write_user_missing(self, dataset_id: str, spec: dict[str, list[dict]]):
+        """Store the user-missing spec without logging (a carried-over copy)."""
+        self.conn.execute(
+            "INSERT INTO dataset_state (dataset_id, key, value) VALUES (?, 'user_missing', ?) "
+            "ON CONFLICT (dataset_id, key) DO UPDATE SET value = excluded.value",
+            [dataset_id, json.dumps(spec)],
+        )
 
     def clone_dataset(self, dataset_id: str, base: str) -> str:
         """Copy a dataset (structure + variable metadata) under a new name.

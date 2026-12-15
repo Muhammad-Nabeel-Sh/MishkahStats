@@ -190,3 +190,106 @@ def test_registry_groups_option_and_cols_not_required():
     assert opt["drop_empty"]["default"] is False
     cols = next(r for r in spec["roles"] if r["name"] == "cols")
     assert not cols.get("required")
+
+
+# ---- fix round 1 ---------------------------------------------------------
+
+def _mixed_date_df():
+    return pd.DataFrame({
+        "id": [1, 2],
+        "d1": pd.to_datetime(["2024-01-01", "2024-02-01"]), "d2": [5.0, 6.0],
+        "e1": [1.0, 2.0], "e2": [3.0, 4.0],
+    })
+
+
+def test_date_mixed_with_number_is_error_and_dataset_survives(manager):
+    df = _mixed_date_df()
+    did = manager.register_dataframe(df.copy(), "mixed")
+    res = prep_pivot_longer(manager, did, output="replace", groups=[
+        {"name": "x", "columns": ["d1", "d2"]}, {"name": "y", "columns": ["e1", "e2"]}])
+    text = _text(res)
+    assert "'x'" in text and "'d1'" in text and "'d2'" in text
+    out = manager.get_df(did)
+    assert list(out.columns) == list(df.columns) and len(out) == 2
+    with pytest.raises(ValueError, match="d1"):
+        cases_from_groups(df, [{"name": "x", "columns": ["d1", "d2"]},
+                               {"name": "y", "columns": ["e1", "e2"]}])
+
+
+def test_all_missing_column_fits_any_family():
+    df = _mixed_date_df()
+    df["d2"] = np.nan
+    out = cases_from_groups(df, [{"name": "x", "columns": ["d1", "d2"]},
+                                 {"name": "y", "columns": ["e1", "e2"]}])
+    assert len(out) == 4
+
+
+def test_number_and_text_stack_as_text_with_note(manager):
+    df = pd.DataFrame({"id": [1, 2], "n1": [1.0, 2.5], "t2": ["x", "y"],
+                       "m1": [1.0, 2.0], "m2": [3.0, 4.0]})
+    did = manager.register_dataframe(df, "nt")
+    res = prep_pivot_longer(manager, did, output="replace", groups=[
+        {"name": "v", "columns": ["n1", "t2"]}, {"name": "m", "columns": ["m1", "m2"]}])
+    text = _text(res)
+    assert "'v'" in text and "stacked as text" in text and "n1" in text
+    out = manager.get_df(did)
+    assert list(out["v"]) == ["1", "x", "2.5", "y"]
+
+
+def test_failed_replace_leaves_dataset_untouched(manager):
+    did = manager.register_dataframe(WIDE.copy(), "wide")
+    before = manager.meta(did)
+    bad = pd.DataFrame({"x": pd.Series([1.0, pd.Timestamp("2024-01-01")], dtype=object)})
+    with pytest.raises(Exception):
+        manager.replace_dataframe(did, bad, log="boom")
+    after = manager.meta(did)
+    assert after == before
+    assert len(manager.get_df(did)) == 3
+    assert not [t for t in manager._table_names() if t.startswith("__replace")]
+
+
+def _labelled(manager):
+    likert = {"1": "No", "2": "Maybe", "3": "Yes"}
+    other = {"1": "Low", "2": "High"}
+    did = manager.register_dataframe(WIDE.copy(), "lab", extra={
+        "id": {"label": "Subject id", "measure": "nominal"},
+        "a1": {"value_labels": likert, "measure": "ordinal"},
+        "a2": {"value_labels": likert, "measure": "ordinal"},
+        "a3": {"value_labels": likert, "measure": "ordinal"},
+        "b1": {"value_labels": likert}, "b2": {"value_labels": other},
+        "b3": {"value_labels": likert},
+    })
+    return did, likert
+
+
+def test_labels_carry_for_shared_and_drop_for_differing(manager):
+    did, likert = _labelled(manager)
+    res = prep_pivot_longer(manager, did, groups=GROUPS, output="replace")
+    meta = {v["name"]: v for v in manager.meta(did)["variables"]}
+    assert meta["id"]["label"] == "Subject id"
+    assert meta["a"]["value_labels"] == likert and meta["a"]["measure"] == "ordinal"
+    assert not meta["b"]["value_labels"]
+    text = _text(res)
+    assert "differed" in text and "'b'" in text
+
+
+def test_labels_carry_to_new_dataset(manager):
+    did, likert = _labelled(manager)
+    prep_pivot_longer(manager, did, groups=GROUPS, output="new", new_dataset_name="lw")
+    meta = {v["name"]: v for v in manager.meta("lw")["variables"]}
+    assert meta["id"]["label"] == "Subject id" and meta["a"]["value_labels"] == likert
+
+
+def test_user_missing_of_fixed_columns_kept(manager):
+    did = manager.register_dataframe(WIDE.copy(), "um")
+    manager._write_user_missing(did, {"id": [{"value": 99}], "a1": [{"value": 98}]})
+    prep_pivot_longer(manager, did, groups=GROUPS, output="replace")
+    assert manager.user_missing(did) == {"id": [{"value": 99}]}
+
+
+def test_syntax_uses_stripped_group_name(manager):
+    did = manager.register_dataframe(WIDE.copy(), "sp")
+    prep_pivot_longer(manager, did, output="replace", groups=[
+        {"name": " a ", "columns": ["a1", "a2", "a3"]},
+        {"name": "b", "columns": ["b1", "b2", "b3"]}])
+    assert "GROUP a = a1" in manager.syntax_log(did)[-1]["syntax"]

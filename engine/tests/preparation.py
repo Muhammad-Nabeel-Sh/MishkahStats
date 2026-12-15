@@ -487,7 +487,8 @@ def _reshape_syntax(direction: str, params: dict) -> str:
 
 def _groups_syntax(groups, index_name, drop_empty) -> str:
     parts = " ".join(
-        f"GROUP {g.get('name')} = {' '.join(g.get('columns') or [])}" for g in groups)
+        f"GROUP {str(g.get('name') or '').strip()} = {' '.join(g.get('columns') or [])}"
+        for g in groups)
     return (f"VARSTOCASES {parts} INDEX {index_name}"
             f"{' DROP EMPTY' if drop_empty else ''}")
 
@@ -591,11 +592,13 @@ def prep_run_reshape(manager, dataset_id, test_id, title, direction, params):
 
 
 def _finish_reshape(manager, dataset_id, test_id, title, df, reshaped, params, syntax,
-                    suffix, label, notes=()):
+                    suffix, label, notes=(), extra=None, user_missing=None):
     """Write a reshaped frame back (replace / new / append) and build the result.
 
     Shared by the tidyr reshape and the several-groups variables-to-cases step.
-    ``notes`` are extra info blocks shown after the history note.
+    ``notes`` are extra info blocks shown after the history note. ``extra`` is
+    variable metadata for the reshaped columns and ``user_missing`` the user-missing
+    spec to keep; both are given by the groups step, which carries labels over.
     """
     import pandas as pd
 
@@ -606,14 +609,25 @@ def _finish_reshape(manager, dataset_id, test_id, title, df, reshaped, params, s
         pasted = reshaped.rename(columns=_unique_columns(
             [str(c) for c in df.columns], [str(c) for c in reshaped.columns]))
         out = pd.concat([df, pasted], axis=1)
-        manager.replace_dataframe(dataset_id, out, log=syntax + " (added columns).")
+        keep = None
+        if extra is not None:
+            keep = dict(manager.variable_metadata(dataset_id))
+            ren = _unique_columns([str(c) for c in df.columns],
+                                  [str(c) for c in reshaped.columns])
+            keep.update({ren[c]: m for c, m in extra.items() if c in ren})
+        manager.replace_dataframe(dataset_id, out, log=syntax + " (added columns).",
+                                  extra=keep)
         target, verb = dataset_id, "pasted the reshaped columns to the right"
     elif output == "new":
         name = (params.get("new_dataset_name") or "").strip()
-        target = manager.register_dataframe(reshaped, name or f"{dataset_id}_{suffix}")
+        target = manager.register_dataframe(reshaped, name or f"{dataset_id}_{suffix}",
+                                            extra=extra)
+        if user_missing:
+            manager._write_user_missing(target, user_missing)
         verb = f"created new dataset '{target}'"
     else:
-        manager.replace_dataframe(dataset_id, reshaped, log=syntax)
+        manager.replace_dataframe(dataset_id, reshaped, log=syntax, extra=extra,
+                                  user_missing=user_missing if extra is not None else None)
         target, verb = dataset_id, "replaced the dataset"
 
     meta = manager.meta(target)
@@ -648,19 +662,70 @@ def _run_groups_reshape(manager, dataset_id, test_id, title, params):
     except ValueError as exc:
         return error_result(test_id, str(exc))
 
-    k = len(groups[0]["columns"])
+    from reshape_groups import text_groups, validate_groups
+
+    clean = validate_groups([str(c) for c in df.columns], groups, index_name)
+    k = len(clean[0]["columns"])
     cases = len(df)
     dropped = cases * k - len(reshaped)
-    syntax = _groups_syntax(groups, index_name, drop_empty) + "."
+    syntax = _groups_syntax(clean, index_name, drop_empty) + "."
     text = (f"{cases:,} case(s) in, {len(reshaped):,} row(s) out "
             f"({k} per case).")
     if drop_empty:
         text += f" {dropped:,} row(s) dropped because every group value was missing."
     text += (f" The index column '{index_name}' runs 1..{k} in the order the columns "
              "were listed in each group.")
+    notes = [info(text)]
+    for g in text_groups(df, clean):
+        notes.append(info(
+            f"Group '{g['name']}' mixes numbers and text, so it is stacked as text "
+            f"(converted: {', '.join(g['columns'])})."))
+
+    extra, user_missing, differed = _carry_metadata(manager, dataset_id, df, clean)
+    if differed:
+        notes.append(info(
+            "The value labels of the columns differed within group(s) "
+            f"{', '.join(repr(n) for n in differed)}, so those new columns have no "
+            "value labels."))
     return _finish_reshape(manager, dataset_id, test_id, title, df, reshaped, params,
                            syntax, "long", "wide → long, several groups",
-                           notes=[info(text)])
+                           notes=notes, extra=extra, user_missing=user_missing)
+
+
+def _carry_metadata(manager, dataset_id, df, clean):
+    """Variable metadata for the output of a several-groups reshape.
+
+    Fixed columns keep their label, measure, value labels and user-missing codes.
+    A group column takes the value labels (and measure) its source columns share;
+    when they differ nothing is carried and the group is reported.
+    """
+    meta = manager.variable_metadata(dataset_id)
+    um = manager.user_missing(dataset_id)
+    grouped = {c for g in clean for c in g["columns"]}
+    extra, kept_um = {}, {}
+    for c in df.columns:
+        c = str(c)
+        if c not in grouped:
+            if c in meta:
+                extra[c] = dict(meta[c])
+            if c in um:
+                kept_um[c] = um[c]
+    differed = []
+    for g in clean:
+        src = [meta.get(c) or {} for c in g["columns"]]
+        vls = [m.get("value_labels") or None for m in src]
+        measures = {m.get("measure") for m in src}
+        entry = {}
+        if all(v == vls[0] for v in vls):
+            if vls[0]:
+                entry["value_labels"] = vls[0]
+            if len(measures) == 1 and None not in measures:
+                entry["measure"] = next(iter(measures))
+        else:
+            differed.append(g["name"])
+        if entry:
+            extra[g["name"]] = entry
+    return extra, kept_um, differed
 
 
 def prep_pivot_wider(manager, dataset_id, **params):

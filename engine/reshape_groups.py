@@ -62,6 +62,75 @@ def validate_groups(columns: list[str], groups: list[dict], index_name: str) -> 
     return clean
 
 
+def _family(series: pd.Series) -> str | None:
+    """numeric / datetime / boolean / text; None for an all-missing column."""
+    from pandas.api import types as t
+
+    s = series.dropna()
+    if s.empty:
+        return None
+    if t.is_bool_dtype(series):
+        return "boolean"
+    if t.is_numeric_dtype(series):
+        return "numeric"
+    if t.is_datetime64_any_dtype(series):
+        return "datetime"
+    kinds = set()
+    for v in s:
+        if isinstance(v, (bool, np.bool_)):
+            kinds.add("boolean")
+        elif isinstance(v, (int, float, np.number)):
+            kinds.add("numeric")
+        elif hasattr(v, "year") and hasattr(v, "month"):
+            kinds.add("datetime")
+        else:
+            kinds.add("text")
+    return kinds.pop() if len(kinds) == 1 else "mixed"
+
+
+def group_families(df: pd.DataFrame, group: dict) -> list[tuple[str, str]]:
+    """(column, family) for the columns of a group that hold any data."""
+    out = []
+    for c in group["columns"]:
+        f = _family(df[c])
+        if f is not None:
+            out.append((c, f))
+    return out
+
+
+def text_groups(df: pd.DataFrame, groups: list[dict]) -> list[dict]:
+    """Groups that stack as text because their columns mix numbers, text or
+    booleans: ``[{"name", "columns"}]`` (the columns that get converted)."""
+    out = []
+    for g in groups:
+        fams = group_families(df, g)
+        if len({f for _, f in fams}) > 1:
+            out.append({"name": g["name"], "columns": [c for c, f in fams if f != "text"]})
+    return out
+
+
+def _check_families(df: pd.DataFrame, clean: list[dict]) -> None:
+    for g in clean:
+        fams = group_families(df, g)
+        kinds = {f for _, f in fams}
+        if "datetime" in kinds and len(kinds) > 1:
+            d = next(c for c, f in fams if f == "datetime")
+            o = next(c for c, f in fams if f != "datetime")
+            raise ValueError(
+                f"Group '{g['name']}' mixes a date column ('{d}') with a column of "
+                f"another type ('{o}'); a date cannot be stacked with numbers or "
+                "text. Put them in different groups or convert one of them first."
+            )
+
+
+def _as_text(v):
+    if v is None or (isinstance(v, float) and np.isnan(v)) or v is pd.NA or v is pd.NaT:
+        return None
+    if isinstance(v, (float, np.floating)) and float(v).is_integer():
+        return str(int(v))
+    return str(v)
+
+
 def cases_from_groups(df: pd.DataFrame, groups: list[dict], index_name: str = "index",
                       drop_empty: bool = False) -> pd.DataFrame:
     """Restructure wide columns into cases, one output column per group.
@@ -77,15 +146,23 @@ def cases_from_groups(df: pd.DataFrame, groups: list[dict], index_name: str = "i
     grouped = {c for g in clean for c in g["columns"]}
     fixed = [c for c in df.columns if str(c) not in grouped]
 
+    _check_families(df, clean)
     df = df.reset_index(drop=True)
     n = len(df)
+    mixed = {g["name"] for g in text_groups(df, clean)}
     out = df[fixed].loc[np.repeat(np.arange(n), k)].reset_index(drop=True) if fixed \
         else pd.DataFrame(index=range(n * k))
     out[index_name] = np.tile(np.arange(1, k + 1), n)
     for g in clean:
         # row-major flatten of an n x k block = case by case, index 1..k within case
         block = df[g["columns"]]
-        out[g["name"]] = pd.Series(block.to_numpy().reshape(-1))
+        if g["name"] in mixed:
+            block = block.astype(object).map(_as_text)
+        arr = block.to_numpy()
+        if arr.dtype == object and g["name"] not in mixed and \
+                all(_family(df[c]) in (None, "numeric") for c in g["columns"]):
+            arr = block.astype("float64").to_numpy()
+        out[g["name"]] = pd.Series(arr.reshape(-1))
     if drop_empty and n:
         keep = out[[g["name"] for g in clean]].notna().any(axis=1)
         out = out[keep].reset_index(drop=True)
