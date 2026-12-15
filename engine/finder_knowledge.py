@@ -429,6 +429,8 @@ def _catalog_reason(test_id: str, detail: dict) -> str:
                 "guardrails rather than the primary-test wizard.")
     if test_id in _REPORTING_IDS:
         return "Reporting table: use the Reporting or Tabulation workflow."
+    if test_id in ("mr_frequencies", "mr_crosstabs"):
+        return "Descriptive table with no test to recommend: find it under Explore & Describe."
     if test_id.startswith("quality_"):
         return ("Quality/SPC analysis: a dedicated Quality objective is "
                 "planned for the finder.")

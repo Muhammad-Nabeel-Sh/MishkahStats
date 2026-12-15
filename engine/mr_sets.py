@@ -194,6 +194,292 @@ def chosen(series, counted_value):
     return pd.Series(out, index=series.index)
 
 
+# --- analyses ---------------------------------------------------------------
+#
+# Both analyses are unweighted and count cases, so a set's rows can add to more than 100% of
+# cases. Row order is fixed: a dichotomy set keeps the order of its variables; a category set
+# lists its codes in code order (numbers ascending, then text alphabetically).
+
+MAX_BY_VALUES = 100
+# A number as a column or a type conversion writes it; "01" and "1E5" are text codes.
+_NUMBER_TEXT = re.compile(r"[-+]?(?:0|[1-9]\d*)(?:\.\d+)?(?:e[-+]\d+)?")
+
+
+def resolve(manager, dataset_id: str, params: dict, spec: dict) -> dict:
+    """The analysis's parameters with each set name replaced by the set's definition, plus the
+    ``labels`` of the variables involved. Raises ValueError with the set's problem text."""
+    roles = spec.get("roles") or []
+    out = dict(params)
+    used: list[str] = [str(params[r["name"]]) for r in roles
+                       if r.get("kind") == "variable" and params.get(r["name"])]
+    for role in roles:
+        value = params.get(role["name"])
+        if role.get("kind") != "mr_set" or not value:
+            continue
+        if not isinstance(value, dict):
+            value = out[role["name"]] = _find(manager, dataset_id, str(value))
+        used += [str(v) for v in value.get("variables") or []]
+    labels = {}
+    for v in manager.meta(dataset_id).get("variables", []):
+        if v.get("name") in used:
+            labels[v["name"]] = {"label": v.get("label") or v["name"], "values": v.get("value_labels") or {}}
+    out["labels"] = labels
+    return out
+
+
+def _find(manager, dataset_id: str, name: str) -> dict:
+    key = name.strip().casefold()
+    for s in load_with_problems(manager, dataset_id):
+        if s["name"].casefold() == key:
+            if s.get("problem"):
+                raise ValueError(f"Multiple-response set {s['name']}: {s['problem']}")
+            return s
+    if any(str(s.get("name", "")).casefold() == key for s in _stored(manager, dataset_id)):
+        raise ValueError(f"Multiple-response set {name}: fewer than 2 of its variables are still in the "
+                         "dataset. Edit the set in Variable View.")
+    raise ValueError(f"There is no multiple-response set named {name} in this dataset. Define it in Variable View.")
+
+
+def _check_set(df, s) -> dict:
+    if isinstance(s, str):
+        raise ValueError(f"{s} is the name of a multiple-response set; outside the app give its definition "
+                         "{'name', 'type', 'variables', 'counted_value'} instead.")
+    if not isinstance(s, dict) or s.get("type") not in TYPES or not s.get("variables"):
+        raise ValueError("Choose a multiple-response set.")
+    for v in s["variables"]:
+        if v not in df.columns:
+            raise ValueError(f"Column not found: {v}")
+    return s
+
+
+def _set_label(s: dict) -> str:
+    return str(s.get("label") or s.get("name") or "set")
+
+
+def code_key(value) -> tuple | None:
+    """What makes two category codes the same: 1, 1.0, "1" and "1.0" are one code.
+    Missing values and blank text give None (no response)."""
+    import numpy as np
+    import pandas as pd
+
+    if value is None or pd.isna(value):
+        return None
+    if isinstance(value, (bool, np.bool_)):
+        return (1, "true" if value else "false")
+    if isinstance(value, str):
+        text = value.strip()
+        if not text:
+            return None
+        if not _NUMBER_TEXT.fullmatch(text):
+            return (1, text.lower() if text.lower() in ("true", "false") else value)
+        value = int(text) if re.fullmatch(r"[-+]?\d+", text) else float(text)
+    elif isinstance(value, np.float32):
+        value = float(str(value))  # 0.1 stored in 4 bytes is still the code 0.1
+    if isinstance(value, (int, np.integer)):
+        return (0, int(value))
+    if isinstance(value, (float, np.floating, Decimal)):
+        num = float(value)
+        return (0, int(num) if math.isfinite(num) and num == int(num) else num)
+    return (1, str(value))
+
+
+def _code_order(key: tuple) -> tuple:
+    return (0, key[1], "") if key[0] == 0 else (1, key[1].casefold(), key[1])
+
+
+def _distinct(names: list[str], ids: list[str], reserved=("Total",)) -> list[str]:
+    """Labels that would repeat get their variable name or code added, so rows stay apart."""
+    seen: dict[str, int] = {}
+    for n in names:
+        seen[n] = seen.get(n, 0) + 1
+    return [f"{n} ({i})" if seen[n] > 1 or n in reserved else n for n, i in zip(names, ids)]
+
+
+def _codes(df, variables: list[str], labels: dict) -> tuple[list[str], "object"]:
+    """Row labels and the case-by-code matrix: True where any of the variables holds the code."""
+    import numpy as np
+    import pandas as pd
+
+    picked: dict[tuple, "object"] = {}
+    for v in variables:
+        numbers, uniques = pd.factorize(df[v])
+        for i, value in enumerate(uniques):
+            key = code_key(value)
+            if key is not None:
+                picked[key] = picked.get(key, np.zeros(len(df), dtype=bool)) | (numbers == i)
+    keys = sorted(picked, key=_code_order)
+    names: dict[tuple, str] = {}
+    for v in variables:
+        for code, label in ((labels.get(v) or {}).get("values") or {}).items():
+            key = code_key(code)
+            if key is not None and str(label).strip():
+                names.setdefault(key, str(label))
+    matrix = np.column_stack([picked[k] for k in keys]) if keys else np.zeros((len(df), 0), dtype=bool)
+    return _distinct([names.get(k, str(k[1])) for k in keys], [str(k[1]) for k in keys]), matrix
+
+
+def _responses(df, s: dict, labels: dict) -> tuple[list[str], "object"]:
+    """Row labels and the case-by-response matrix of a set. Raises if nobody responded."""
+    import numpy as np
+
+    _check_set(df, s)
+    if s["type"] == "category":
+        names, matrix = _codes(df, s["variables"], labels)
+        if not matrix.any():
+            raise ValueError(f"No case has a response in the multiple-response set {s.get('name')}: "
+                             "all its variables are blank or missing.")
+        return names, matrix
+    matrix = np.column_stack([chosen(df[v], s.get("counted_value")).to_numpy(dtype=bool) for v in s["variables"]])
+    if not matrix.any():
+        raise ValueError(f"No case has the counted value {_shown(s.get('counted_value'))} in any variable of the "
+                         f"multiple-response set {s.get('name')}. Check the set's counted value in Variable View.")
+    names = [str((labels.get(v) or {}).get("label") or v) for v in s["variables"]]
+    return _distinct(names, list(s["variables"])), matrix
+
+
+def frequencies(df, mr_set: dict, labels: dict | None = None) -> dict:
+    """Counts of each response, with % of responses and % of valid cases.
+
+    ``rows`` holds (label, count, % of responses, % of cases). A case is valid when it has at
+    least one response; ``n_cases_none`` counts the others. A code counts once per case.
+    """
+    names, matrix = _responses(df, mr_set, labels or {})
+    counts = [int(c) for c in matrix.sum(axis=0)]
+    valid = int(matrix.any(axis=1).sum())
+    total = sum(counts)
+    return {"rows": [(n, c, 100 * c / total, 100 * c / valid) for n, c in zip(names, counts)],
+            "n_cases_valid": valid, "n_cases_none": len(df) - valid, "n_responses": total}
+
+
+def crosstab(df, mr_set: dict, by, labels: dict | None = None) -> dict:
+    """Cases that gave each response, by a variable's values or by another set's responses.
+
+    ``by`` is a column name or another set. ``table`` holds case counts (for two sets: cases
+    that chose both). A case is used when it has a response in the set and a value (or a
+    response) in ``by``. ``col_bases`` are the cases used in each column and ``row_totals`` the
+    cases used in each row; ``reasons`` says why the ``excluded`` cases were left out.
+    """
+    import numpy as np
+
+    labels = labels or {}
+    names, rows = _responses(df, mr_set, labels)
+    no_row = f"no response in {_set_label(mr_set)}"
+    if isinstance(by, dict):
+        col_names, cols = _responses(df, by, labels)
+        no_col = f"no response in {_set_label(by)}"
+        fixed = by["type"] == "dichotomy"
+    else:
+        if by not in df.columns:
+            raise ValueError(f"Column not found: {by}")
+        by_label = str((labels.get(by) or {}).get("label") or by)
+        n_values = df[by].nunique()
+        if n_values > MAX_BY_VALUES:
+            raise ValueError(f"{by_label} has {n_values} different values, too many for the columns of a table. "
+                             "Choose a categorical variable, or bin it first.")
+        col_names, cols = _codes(df, [by], labels)
+        no_col, fixed = f"no value in {by_label}", False
+    has_row, has_col = rows.any(axis=1), cols.any(axis=1)
+    used = has_row & has_col
+    if not used.any():
+        raise ValueError(f"No case can be used: every case has {no_row} or {no_col}.")
+    rows, cols = rows[used], cols[used]
+    # Codes held only by excluded cases are not listed; a dichotomy set's variables always are.
+    if mr_set["type"] == "category":
+        keep = rows.any(axis=0)
+        names, rows = [n for n, k in zip(names, keep) if k], rows[:, keep]
+    if not fixed:
+        keep = cols.any(axis=0)
+        col_names, cols = [n for n, k in zip(col_names, keep) if k], cols[:, keep]
+    both = rows.astype(np.int64).T @ cols.astype(np.int64)
+    reasons = [(no_row, int((~has_row & has_col).sum())), (no_col, int((has_row & ~has_col).sum())),
+               (f"{no_row} and {no_col}", int((~has_row & ~has_col).sum()))]
+    return {"table": [[int(v) for v in r] for r in both], "row_labels": names, "col_labels": col_names,
+            "n_cases": int(used.sum()), "excluded": int((~used).sum()), "reasons": reasons,
+            "col_bases": [int(v) for v in cols.sum(axis=0)], "row_totals": [int(v) for v in rows.sum(axis=0)]}
+
+
+def _describe(s: dict) -> str:
+    how = (f"counted value {_shown(s.get('counted_value'))}" if s["type"] == "dichotomy"
+           else "categories, each code counted once per case")
+    return f"{_set_label(s)} = {', '.join(s['variables'])} ({how})"
+
+
+def _case_table(valid: int, reasons: list[tuple[str, int]]) -> dict:
+    from results import table
+
+    total = valid + sum(n for _, n in reasons)
+    rows = [["Valid cases", valid]] + [[f"Excluded: {why}", n] for why, n in reasons if n] + [["Total", total]]
+    return table("Case Summary", [{"name": "Cases", "type": "str"}, {"name": "N", "type": "int"},
+                                  {"name": "%", "type": "float", "format": ".1f"}],
+                 [[name, n, 100 * n / total] for name, n in rows])
+
+
+def mr_frequencies(df, dataset_id, set=None, labels=None, **_) -> dict:
+    """Multiple Response Frequencies."""
+    from results import result, step, table
+
+    _check_set(df, set)
+    out = frequencies(df, set, labels)
+    valid, total = out["n_cases_valid"], out["n_responses"]
+    none = (f"no variable has the counted value {_shown(set.get('counted_value'))}" if set["type"] == "dichotomy"
+            else "all variables blank or missing")
+    rows = [list(r) for r in out["rows"]] + [["Total", total, 100.0, 100 * total / valid]]
+    blocks = [
+        _case_table(valid, [(none, out["n_cases_none"])]),
+        table(f"Frequencies: {_set_label(set)}",
+              [{"name": "Response", "type": "str"}, {"name": "Count", "type": "int"},
+               {"name": "% of Responses", "type": "float", "format": ".1f"},
+               {"name": "% of Cases", "type": "float", "format": ".1f"}], rows,
+              footnote=f"Unweighted. Percent of cases uses the {valid} valid cases with at least one response. "
+                       "A case can give several responses, so it can add to more than 100%. "
+                       f"Set: {_describe(set)}."),
+    ]
+    steps = [step(1, "Percent of responses", r"\% = 100\, n_j / \sum_k n_k"),
+             step(2, "Percent of cases", r"\% = 100\, n_j / N_{\text{valid}}")]
+    return result("mr_frequencies", f"Multiple Response Frequencies: {_set_label(set)}", blocks,
+                  dataset_id=dataset_id, steps=steps)
+
+
+def mr_crosstabs(df, dataset_id, set=None, by=None, by_set=None, labels=None, **_) -> dict:
+    """Multiple Response Crosstabs: a set by a variable, or by another set."""
+    from results import result, step, table
+
+    if bool(by) == bool(by_set):
+        raise ValueError("Choose exactly one column dimension: a variable or another multiple-response set"
+                         + (", not both." if by else "."))
+    _check_set(df, set)
+    out = crosstab(df, set, by_set or by, labels)
+    n, bases = out["n_cases"], out["col_bases"]
+    col_label = _set_label(by_set) if by_set else str(((labels or {}).get(by) or {}).get("label") or by)
+
+    def columns(kind: dict) -> list[dict]:
+        return [{"name": _set_label(set), "type": "str"}, *({"name": c, **kind} for c in out["col_labels"]),
+                {"name": "Total", **kind}]
+
+    base_name = "Valid cases (column base)"
+    counts = [[name, *row, t] for name, row, t in zip(out["row_labels"], out["table"], out["row_totals"])]
+    pct = [[name, *(100 * v / b if b else "—" for v, b in zip(row, bases)), 100 * t / n]
+           for name, row, t in zip(out["row_labels"], out["table"], out["row_totals"])]
+    cell = "cases that chose both the row and the column response" if by_set else "cases that gave the row response"
+    overlap = (" Cases can be in several columns, so the column bases can add to more than the total."
+               if by_set else "")
+    sets = "; ".join(_describe(s) for s in (set, by_set) if s)
+    title = f"{_set_label(set)} by {col_label}"
+    blocks = [
+        _case_table(n, out["reasons"]),
+        table(f"Counts: {title}", columns({"type": "int"}), counts + [[base_name, *bases, n]],
+              footnote=f"Unweighted. Cells are numbers of {cell}. Total is the {n} valid cases.{overlap} "
+                       f"Set{'s' if by_set else ''}: {sets}."),
+        table(f"Column Percentages: {title}", columns({"type": "float", "format": ".1f"}), pct,
+              footnote="Unweighted. Percent of the valid cases within each column. A case can give several "
+                       "responses, so a column can add to more than 100%. No significance test is given: the "
+                       "ordinary chi-square test is not valid when a case can be in several cells."),
+    ]
+    steps = [step(1, "Percent within a column", r"\%_{ij} = 100\, n_{ij} / N_j"
+                     r" \quad (N_j = \text{valid cases in column } j)")]
+    return result("mr_crosstabs", f"Multiple Response Crosstabs: {title}", blocks, dataset_id=dataset_id, steps=steps)
+
+
 # --- validation and saving --------------------------------------------------
 
 def _shown(value) -> str:

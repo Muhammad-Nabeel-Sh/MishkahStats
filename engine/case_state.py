@@ -10,6 +10,7 @@ it. Every analysis that reads the dataset's columns runs on:
   so every analysis treats them alike. Fractional weights are refused (they are
   not counts); a model's own Weights role takes precision weights instead. Cases
   with a missing, zero or negative weight are left out, as SPSS does.
+  An analysis marked ``unweighted`` in the registry ignores the weight and says so.
 * **Split File**: the analysis is run once for each combination of the split
   variables' values (missing is a group of its own), with a heading per group.
 
@@ -19,7 +20,7 @@ under Weight Cases nothing is saved, because a repeated row is not a case.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Callable
 
 import numpy as np
@@ -98,6 +99,13 @@ def run(entry: dict, test_id: str, df: pd.DataFrame, dataset_id: str, params: di
         datasets: Any) -> dict:
     """Run one analysis under the dataset's case settings."""
     analysis: Callable[..., dict] = entry["run"]
+    if entry.get("unweighted") and state.weight:
+        out = run(entry, test_id, df, dataset_id, params, replace(state, weight=""), datasets)
+        if out.get("title") != "Error":
+            out["blocks"].insert(0, warning(
+                f"Weight Cases by {state.weight} is on but was not applied: this analysis is unweighted, "
+                "so each row counts as one case."))
+        return out
     if not state.active or not _uses_columns(df, params):
         return analysis(df=df, dataset_id=dataset_id, **params)
     if state.imputation and state.imputation in df.columns:

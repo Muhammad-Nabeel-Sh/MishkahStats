@@ -5,6 +5,7 @@
     getJob,
     getLevels,
     getMeta,
+    getMrSets,
     previewPrep,
     summaryCompute,
     submitJob,
@@ -22,7 +23,14 @@
   import InlineText from "../InlineText.svelte";
   import VariableGroupsInput from "./VariableGroupsInput.svelte";
   import { validateGroups, type VariableGroup } from "../../variableGroups";
-  import { fieldHidden, unmetRequirement } from "../../runRequirements";
+  import {
+    NO_MR_SETS,
+    defaultSets,
+    fieldHidden,
+    mrSetIssue,
+    unmetRequirement,
+  } from "../../runRequirements";
+  import type { MrSet } from "../../mrSets";
   import { summarySpecFor } from "../../solvedExamples/comp/summarySpecs";
   import { addResultTablesToReport } from "../../tableUtils";
   import { fullFactorial, hasTerm, interactions, mainEffects, toggleTerm } from "../../modelTerms";
@@ -43,6 +51,9 @@
 
   let meta = $state<DatasetMeta | null>(null);
   let levelOptions = $state<Record<string, unknown[]>>({});
+  // The dataset's multiple-response sets, for "mr_set" fields; null until they were read.
+  let mrSets = $state<MrSet[] | null>(null);
+  let mrSetsError = $state("");
   let params = $state<Record<string, unknown>>({});
   let error = $state("");
   let running = $state(false);
@@ -130,6 +141,28 @@
       .catch((e) => (error = String(e)));
   });
 
+  const usesMrSets = $derived(allFields.some((f) => f.kind === "mr_set"));
+
+  $effect(() => {
+    const id = datasetId;
+    mrSets = null;
+    mrSetsError = "";
+    if (!usesMrSets || !id) return;
+    let stale = false; // the dataset changed while its sets were being read
+    getMrSets(id)
+      .then((sets) => {
+        if (stale) return;
+        mrSets = sets;
+        Object.assign(params, defaultSets(spec.roles, params, sets));
+      })
+      .catch((e) => {
+        if (!stale) mrSetsError = e instanceof Error ? e.message : String(e);
+      });
+    return () => {
+      stale = true;
+    };
+  });
+
   // Pre-select the most likely variables for required roles from the dataset's
   // metadata, so the user confirms rather than maps every field by hand.
   async function applySmartDefaults(m: DatasetMeta | null) {
@@ -142,7 +175,7 @@
       vars.find((v) => pred(v) && !used.has(v.name));
 
     for (const f of spec.roles) {
-      if (f.auto === false) continue;
+      if (f.auto === false || f.kind === "mr_set") continue;
       if (f.kind === "variables" || f.kind === "variables_multi") {
         const want = f.min ?? (f.kind === "variables" ? 2 : 1);
         const cur = (params[f.name] as string[]) ?? [];
@@ -245,6 +278,7 @@
 
   function canRun(): boolean {
     if (groupsError) return false;
+    if (mrSetIssue(allFields, params, mrSets)) return false;
     if (unmetRequirement(spec.roles, spec.options, params, allFields)) return false;
     return rangeOk();
   }
@@ -264,6 +298,8 @@
   // silently disabled Run button.
   const runHint = $derived.by(() => {
     if (groupsError) return groupsError;
+    const setIssue = mrSetIssue(allFields, params, mrSets);
+    if (setIssue) return setIssue;
     const unmet = unmetRequirement(spec.roles, spec.options, params, allFields);
     if (unmet) return unmet;
     for (const f of allFields) {
@@ -530,6 +566,30 @@
             onchange={(v) => (params[f.name] = v)}
           />
           {#if f.help}<p class="field-help">{f.help}</p>{/if}
+        </div>
+      {:else if f.kind === "mr_set"}
+        <div>
+          <label for={`f-${f.name}`}><InlineText text={labelFor(f)} /></label>
+          <select
+            id={`f-${f.name}`}
+            bind:value={params[f.name]}
+            disabled={!mrSets?.length}
+            aria-describedby={mrSetsError || mrSets?.length === 0 ? `h-${f.name}` : undefined}
+          >
+            <option value={undefined}>Select…</option>
+            {#each mrSets ?? [] as s (s.name)}
+              <option value={s.name}
+                >{s.label && s.label !== s.name ? `${s.label} (${s.name})` : s.name}{s.problem
+                  ? " (needs fixing)"
+                  : ""}</option
+              >
+            {/each}
+          </select>
+          {#if mrSetsError}
+            <p class="field-help" id={`h-${f.name}`}>The sets could not be read: {mrSetsError}</p>
+          {:else if mrSets?.length === 0}
+            <p class="field-help" id={`h-${f.name}`}>{NO_MR_SETS}</p>
+          {/if}
         </div>
       {:else if f.kind === "number"}
         <div>

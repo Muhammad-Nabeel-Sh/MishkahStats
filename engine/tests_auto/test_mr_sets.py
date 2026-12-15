@@ -750,3 +750,370 @@ def test_adding_a_member_of_another_type_keeps_the_number_or_boolean(manager):
         manager.transform(d, [{"op": "alter_type", "column": col, "to": "VARCHAR"}])
     mr_sets.save(manager, d, [_set(variables=["p", "q", "n"], counted_value="true")])
     assert _counts(manager, d) == want
+
+
+# --- analyses: frequencies and crosstabs ------------------------------------
+# Counts in the hand fixtures are literal numbers worked out on paper; the same quantities are
+# compared with R's survey package (unit weights) in the *_against_r_survey tests.
+
+import json  # noqa: E402
+import os  # noqa: E402
+import subprocess  # noqa: E402
+
+import numpy as np  # noqa: E402
+
+import r_bridge  # noqa: E402
+from analyzer import TEST_REGISTRY, analyze  # noqa: E402
+
+needs_r = pytest.mark.skipif(not r_bridge.r_available(), reason="R runtime not available")
+
+
+def _ten():
+    """10 cases. tv: 5 chose it; radio: 3; web: 3; 11 responses. Case 9 chose none, case 10 is blank."""
+    return pd.DataFrame({
+        "tv":    [1, 1, 1, 1, 1, 0, 0, 0, 0, np.nan],
+        "radio": [1, 1, 0, 0, 0, 1, 0, 0, 0, np.nan],
+        "web":   [1, 0, 0, 0, 0, 0, 1, 1, 0, np.nan],
+        "paper": [0, 0, 0, 0, 0, 0, 0, 0, 0, np.nan],
+        "sex":   ["f", "f", "f", "m", "m", "m", "m", None, "f", "f"],
+    })
+
+
+MEDIA = {"name": "media", "label": "Media", "type": "dichotomy",
+         "variables": ["tv", "radio", "web", "paper"], "counted_value": 1}
+
+
+def _table(res, start):
+    return next(b for b in res["blocks"] if b.get("type") == "table" and b["title"].startswith(start))
+
+
+def _text(res):
+    return json.dumps(res["blocks"], ensure_ascii=False)
+
+
+def _media(manager, df=None, name="ten", **kw):
+    d = manager.register_dataframe(_ten() if df is None else df, name)
+    mr_sets.save(manager, d, [{**MEDIA, **kw}])
+    return d
+
+
+def test_dichotomy_frequencies_hand_counts():
+    out = mr_sets.frequencies(_ten(), MEDIA)
+    assert [(r[0], r[1]) for r in out["rows"]] == [("tv", 5), ("radio", 3), ("web", 3), ("paper", 0)]
+    assert (out["n_cases_valid"], out["n_cases_none"], out["n_responses"]) == (8, 2, 11)
+    assert [r[2] for r in out["rows"]] == pytest.approx([500 / 11, 300 / 11, 300 / 11, 0])
+    assert [r[3] for r in out["rows"]] == pytest.approx([62.5, 37.5, 37.5, 0])
+
+
+def test_category_set_counts_code_once_per_case():
+    df = pd.DataFrame({"m1": [1, 2, 3, np.nan, 1], "m2": ["1", "1.0", "", " ", "2"], "m3": [1.0, 2.0, 1.0, np.nan, 1.0]})
+    s = {"name": "c", "label": "C", "type": "category", "variables": ["m1", "m2", "m3"], "counted_value": None}
+    out = mr_sets.frequencies(df, s)
+    # case 1: {1}; case 2: {1, 2}; case 3: {1, 3}; case 4: none; case 5: {1, 2}
+    assert [(r[0], r[1]) for r in out["rows"]] == [("1", 4), ("2", 2), ("3", 1)]
+    assert (out["n_responses"], out["n_cases_valid"], out["n_cases_none"]) == (7, 4, 1)
+
+
+def test_category_codes_text_numbers_and_order():
+    df = pd.DataFrame({"a": ["01", "tv", "10", "1E5"], "b": [1, 2, 10, 2]})
+    s = {"name": "c", "label": "C", "type": "category", "variables": ["a", "b"], "counted_value": None}
+    rows = [(r[0], r[1]) for r in mr_sets.frequencies(df, s)["rows"]]
+    assert rows == [("1", 1), ("2", 2), ("10", 1), ("01", 1), ("1E5", 1), ("tv", 1)]
+
+
+def test_no_response_cases_reported(manager):
+    d = _media(manager)
+    res = analyze("mr_frequencies", d, {"set": "media"}, manager)
+    assert res["title"] != "Error", res
+    cases = {r[0]: r[1] for r in _table(res, "Case Summary")["data"]}
+    assert cases["Valid cases"] == 8 and cases["Total"] == 10
+    assert sum(v for k, v in cases.items() if k.startswith("Excluded")) == 2
+    t = _table(res, "Frequencies")
+    assert t["data"][-1][0] == "Total" and t["data"][-1][1] == 11
+    assert t["data"][-1][3] == pytest.approx(137.5)
+    assert "Unweighted. Percent of cases uses the 8 valid cases with at least one response." in t["footnote"]
+
+
+def test_crosstab_hand_counts(manager):
+    d = _media(manager)
+    out = mr_sets.crosstab(_ten(), MEDIA, "sex")
+    assert out["row_labels"] == ["tv", "radio", "web", "paper"] and out["col_labels"] == ["f", "m"]
+    assert out["table"] == [[3, 2], [2, 1], [1, 1], [0, 0]]
+    assert out["n_cases"] == 7 and out["excluded"] == 3 and out["col_bases"] == [3, 4]
+    res = analyze("mr_crosstabs", d, {"set": "media", "by": "sex"}, manager)
+    pct = _table(res, "Column Percentages")["data"]
+    assert pct[0][1:] == pytest.approx([100, 50, 500 / 7])
+    excl = {r[0]: r[1] for r in _table(res, "Case Summary")["data"] if r[0].startswith("Excluded")}
+    assert sorted(excl.values()) == [1, 2]
+    assert "more than 100%" in _text(res) and "within" in _text(res)
+
+
+def test_set_by_set_counts_cases_that_chose_both():
+    df = pd.DataFrame({"a": [1, 1, 0, 1], "b": [0, 1, 1, 0], "x": [1, 0, 1, 0], "y": [1, 1, 0, 0]})
+    s1 = {**MEDIA, "variables": ["a", "b"]}
+    s2 = {**MEDIA, "name": "o", "label": "Other", "variables": ["x", "y"]}
+    out = mr_sets.crosstab(df, s1, s2)
+    assert out["table"] == [[1, 2], [1, 1]]
+    assert out["n_cases"] == 3 and out["excluded"] == 1 and out["col_bases"] == [2, 2]
+
+
+def test_exactly_one_of_by_and_by_set(manager):
+    d = _media(manager)
+    for extra in ({}, {"by": "sex", "by_set": "media"}):
+        res = analyze("mr_crosstabs", d, {"set": "media", **extra}, manager)
+        assert res["title"] == "Error" and "exactly one" in _text(res)
+
+
+def test_nobody_has_the_counted_value_is_a_message(manager):
+    d = _media(manager, counted_value=7)
+    for tid, p in (("mr_frequencies", {}), ("mr_crosstabs", {"by": "sex"})):
+        res = analyze(tid, d, {"set": "media", **p}, manager)
+        assert res["title"] == "Error"
+        assert "media" in _text(res) and "7" in _text(res) and "Variable View" in _text(res)
+
+
+def test_a_problem_or_unknown_set_stops(manager):
+    d = _media(manager)
+    res = analyze("mr_frequencies", d, {"set": "nope"}, manager)
+    assert res["title"] == "Error" and "nope" in _text(res) and "Variable View" in _text(res)
+    mr_sets._write(manager, d, [{**MEDIA, "counted_value": "Yes"}])
+    problem = mr_sets.load_with_problems(manager, d)[0]["problem"]
+    res = analyze("mr_frequencies", d, {"set": "media"}, manager)
+    assert res["title"] == "Error" and problem in res["blocks"][0]["content"]
+
+
+def test_labels_name_the_rows_and_duplicates_stay_apart(manager):
+    df = pd.DataFrame({"a": [1, 2], "b": ["2.0", None], "g": [1, 2], "x": [1, 0], "y": [1, 1]})
+    d = manager.register_dataframe(df, "lab", {
+        "a": {"value_labels": {"1.0": "Tea", "2": "Coffee"}}, "g": {"label": "Group", "value_labels": {"1": "One"}},
+        "x": {"label": "Same"}, "y": {"label": "Same"}})
+    mr_sets.save(manager, d, [
+        {"name": "cat", "type": "category", "variables": ["a", "b"]},
+        {"name": "di", "type": "dichotomy", "variables": ["x", "y"], "counted_value": 1}])
+    res = analyze("mr_frequencies", d, {"set": "cat"}, manager)
+    assert [r[:2] for r in _table(res, "Frequencies")["data"]][:2] == [["Tea", 1], ["Coffee", 2]]
+    res = analyze("mr_crosstabs", d, {"set": "di", "by": "g"}, manager)
+    t = _table(res, "Counts")
+    assert [r[0] for r in t["data"]][:2] == ["Same (x)", "Same (y)"]
+    assert [c["name"] for c in t["columns"]][1:3] == ["One", "2"]
+
+
+def test_user_missing_codes_are_not_responses(manager):
+    df = pd.DataFrame({"a": [1, 9, 2], "b": [9, 9, 1]})
+    d = manager.register_dataframe(df, "um", {})
+    mr_sets.save(manager, d, [{"name": "c", "type": "category", "variables": ["a", "b"]}])
+    manager._store_user_missing(d, {"a": [{"lo": 9, "hi": 9}], "b": [{"lo": 9, "hi": 9}]})
+    res = analyze("mr_frequencies", d, {"set": "c"}, manager)
+    assert [r[:2] for r in _table(res, "Frequencies")["data"]] == [["1", 2], ["2", 1], ["Total", 3]]
+
+
+def test_select_split_and_weight(manager):
+    df = _ten().assign(w=3)
+    d = _media(manager, df)
+    manager.set_state(d, "select", "sex = 'f'")
+    res = analyze("mr_frequencies", d, {"set": "media"}, manager)
+    assert [r[1] for r in _table(res, "Frequencies")["data"]] == [3, 2, 1, 0, 6]
+    manager.set_state(d, "select", "")
+    manager.set_state(d, "split", "sex")
+    res = analyze("mr_frequencies", d, {"set": "media"}, manager)
+    tabs = [b for b in res["blocks"] if b.get("type") == "table" and b["title"].startswith("Frequencies")]
+    assert [t["data"][0][1] for t in tabs] == [3, 2, 0]  # f, m, missing
+    manager.set_state(d, "split", "")
+    manager.set_state(d, "weight", "w")
+    for tid, p in (("mr_frequencies", {}), ("mr_crosstabs", {"by": "sex"})):
+        res = analyze(tid, d, {"set": "media", **p}, manager)
+        assert "was not applied" in _text(res)
+        assert {r[0]: r[1] for r in _table(res, "Case Summary")["data"]}["Total"] == 10
+
+
+def test_editing_a_set_is_never_served_from_the_cache(manager):
+    d = _media(manager)
+    analyze("mr_frequencies", d, {"set": "media"}, manager)
+    mr_sets.save(manager, d, [{**MEDIA, "variables": ["tv", "web"]}])
+    res = analyze("mr_frequencies", d, {"set": "media"}, manager)
+    assert [r[0] for r in _table(res, "Frequencies")["data"]] == ["tv", "web", "Total"]
+
+
+def test_by_variable_with_very_many_values_is_refused():
+    df = pd.DataFrame({"a": [1] * 300, "b": [0] * 300, "age": np.arange(300) / 7})
+    with pytest.raises(ValueError, match="300 different values"):
+        mr_sets.crosstab(df, {**MEDIA, "variables": ["a", "b"]}, "age")
+
+
+def test_exported_code_runs_with_the_set_definition(tmp_path):
+    import sys
+
+    with TestClient(create_app(data_dir=str(tmp_path / "s")), base_url="http://127.0.0.1") as c:
+        d = _media(c.app.state.datasets, _ten().assign(w=2))
+        c.app.state.datasets.set_state(d, "weight", "w")
+        r = c.post("/api/analyze/code", json={"test_id": "mr_crosstabs", "dataset_id": d,
+                                              "params": {"set": "media", "by": "sex"}})
+        assert r.status_code == 200 and "Weight Cases" not in r.json()["code"]
+    _ten().to_csv(tmp_path / "data.csv", index=False)
+    (tmp_path / "a.py").write_text(r.json()["code"], encoding="utf-8")
+    run = subprocess.run([sys.executable, "a.py"], cwd=tmp_path, capture_output=True, text=True, timeout=300,
+                         encoding="utf-8", env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+    assert run.returncode == 0, run.stderr[-2000:]
+    assert "['tv', 3, 2, 5]" in run.stdout
+
+
+def test_project_with_a_set_analysis_reproduces(tmp_path):
+    with TestClient(create_app(data_dir=str(tmp_path / "a")), base_url="http://127.0.0.1") as c:
+        m = c.app.state.datasets
+        d = _media(m)
+        p = {"set": "media", "by": "sex"}
+        c.put("/api/output/e0", json={"entry": {"id": "e0", "ts": 0, "title": "t", "datasetId": d,
+              "testId": "mr_crosstabs", "params": p, "result": analyze("mr_crosstabs", d, p, m)}})
+        raw = c.get("/api/project/export").content
+    with TestClient(create_app(data_dir=str(tmp_path / "b")), base_url="http://127.0.0.1") as c:
+        assert c.post("/api/project/import", files={"file": ("p.mishkah", raw)}).status_code == 200
+        assert [e["status"] for e in c.post("/api/project/verify").json()["entries"]] == ["identical"]
+
+
+def test_registry_entries_and_catalog_pages():
+    from checklists import checklist_for
+    from registry_details import REGISTRY_DETAILS
+
+    roles = {r["name"]: r for r in TEST_REGISTRY["mr_crosstabs"]["spec"]["roles"]}
+    assert roles["set"]["kind"] == roles["by_set"]["kind"] == "mr_set" and roles["by"]["kind"] == "variable"
+    assert roles["by"]["one_of"] == roles["by_set"]["one_of"]
+    for tid in ("mr_frequencies", "mr_crosstabs"):
+        assert TEST_REGISTRY[tid]["category"] == "Descriptive Statistics"
+        assert tid in REGISTRY_DETAILS
+        assert "contingency" not in (checklist_for(tid) or ("",))[0]
+    assert "chi-square" in REGISTRY_DETAILS["mr_crosstabs"]["decision_rules"]
+
+
+# The survey package computes the same quantities from the raw file; the indicators are built in R
+# from the raw text (unique case-code pairs), not taken from Python.
+_R_MR = r"""
+suppressMessages(library(survey))
+d <- read.csv("raw.csv", colClasses = "character", na.strings = character(0))
+num <- function(x) suppressWarnings(as.numeric(x))
+D <- sapply(c("q1", "q2", "q3", "q4"), function(v) as.integer(num(d[[v]]) %in% 1))
+long <- unique(do.call(rbind, lapply(c("m1", "m2", "m3"), function(v)
+  data.frame(id = seq_len(nrow(d)), code = num(d[[v]])))))
+long <- long[!is.na(long$code), ]
+C <- table(factor(long$id, seq_len(nrow(d))), long$code)
+C <- matrix(as.integer(C), nrow(d), dimnames = list(NULL, paste0("k", colnames(C))))
+out <- function(...) cat(paste(..., sep = "|"), "\n", sep = "")
+f <- function(x) format(as.numeric(x), digits = 17)
+freq <- function(tag, M) {
+  z <- as.data.frame(M[rowSums(M) > 0, ]); z$resp <- rowSums(z)
+  s <- svydesign(ids = ~1, weights = ~1, data = z)
+  out("N", tag, nrow(z))
+  for (v in colnames(M)) { fm <- as.formula(paste0("~", v))
+    out("F", tag, v, f(coef(svytotal(fm, s))), f(100 * coef(svyratio(fm, ~resp, s))), f(100 * coef(svymean(fm, s)))) }
+}
+freq("D", D); freq("C", C)
+byvar <- function(tag, M) {
+  keep <- rowSums(M) > 0 & nzchar(d$g)
+  z <- data.frame(M[keep, ], g = d$g[keep])
+  s <- svydesign(ids = ~1, weights = ~1, data = z)
+  out("N", paste0(tag, "g"), nrow(z))
+  for (v in colnames(M)) { fm <- as.formula(paste0("~", v))
+    a <- svyby(fm, ~g, s, svytotal); b <- svyby(fm, ~g, s, svymean)
+    for (i in seq_len(nrow(a))) out("X", paste0(tag, "g"), v, a$g[i], f(a[i, 2]), f(100 * b[i, 2])) }
+}
+byvar("D", D); byvar("C", C)
+keep <- rowSums(D) > 0 & rowSums(C) > 0
+z <- as.data.frame(cbind(D, C)[keep, ])
+s <- svydesign(ids = ~1, weights = ~1, data = z)
+out("N", "DC", nrow(z))
+for (v in colnames(D)) for (k in colnames(C)) {
+  tb <- svytable(as.formula(paste0("~", v, "+", k)), s)
+  both <- if (all(c("1") %in% rownames(tb)) && "1" %in% colnames(tb)) tb["1", "1"] else 0
+  base <- sum(tb[, colnames(tb) == "1"])
+  out("X", "DC", v, k, f(both), f(100 * both / base)) }
+"""
+
+
+def _survey_raw():
+    rng = np.random.default_rng(20)
+    n = 90
+
+    def pick(values, p):
+        return [None if v == "" else v for v in rng.choice(values, n, p=p)]
+
+    blank = rng.random(n) < 0.1  # cases with no response at all
+    df = pd.DataFrame({
+        "q1": pd.to_numeric(pd.Series(pick(["1", "0", ""], [.4, .5, .1]))),
+        "q2": pick(["1", "1.0", "0", ""], [.2, .1, .5, .2]),
+        "q3": pick(["1.00", "2", " "], [.3, .6, .1]),
+        "q4": pd.to_numeric(pd.Series(pick(["1", "0", ""], [.1, .8, .1]))),
+        "m1": pd.to_numeric(pd.Series(pick(["1", "2", "3", ""], [.3, .3, .2, .2]))),
+        "m2": pick(["1", "1.0", "3.0", "4", ""], [.2, .2, .2, .1, .3]),
+        "m3": pd.to_numeric(pd.Series(pick(["1", "2", "5", ""], [.2, .2, .1, .5]))),
+        "g": pick(["n", "s", "w", ""], [.4, .3, .2, .1]),
+    })
+    df.loc[blank, [c for c in df if c != "g"]] = None
+    return df
+
+
+@pytest.fixture(scope="module")
+def r_reference(tmp_path_factory):
+    folder = tmp_path_factory.mktemp("mr_r")
+    _survey_raw().to_csv(folder / "raw.csv", index=False, na_rep="")
+    (folder / "mr.R").write_text(_R_MR, encoding="utf-8")
+    run = subprocess.run([r_bridge.find_rscript(), "--vanilla", "mr.R"], cwd=folder, capture_output=True,
+                         text=True, env=r_bridge._r_env(), timeout=300)
+    assert run.returncode == 0, run.stderr[-2000:]
+    return [line.split("|") for line in run.stdout.splitlines() if "|" in line]
+
+
+def _survey_ds(manager):
+    df = _survey_raw()
+    three = (pd.to_numeric(df[["m1", "m2", "m3"]].stack(), errors="coerce").groupby(level=0).agg(["size", "nunique"]))
+    assert (three["size"] > three["nunique"]).any()  # a code repeated within a case is in the data
+    d = manager.register_dataframe(df, "raw")
+    mr_sets.save(manager, d, [
+        {"name": "D", "type": "dichotomy", "variables": ["q1", "q2", "q3", "q4"], "counted_value": 1},
+        {"name": "C", "type": "category", "variables": ["m1", "m2", "m3"]}])
+    return d
+
+
+@needs_r
+def test_frequencies_against_r_survey(manager, r_reference):
+    d = _survey_ds(manager)
+    for tag in ("D", "C"):
+        res = analyze("mr_frequencies", d, {"set": tag}, manager)
+        want = {r[2].lstrip("k"): [float(x) for x in r[3:]] for r in r_reference if r[:2] == ["F", tag]}
+        got = {r[0]: r[1:] for r in _table(res, "Frequencies")["data"] if r[0] != "Total"}
+        assert set(got) == set(want) and len(want) >= 4
+        for k in want:
+            assert got[k] == pytest.approx(want[k], rel=1e-12)
+        n = next(int(r[2]) for r in r_reference if r[:2] == ["N", tag])
+        assert {r[0]: r[1] for r in _table(res, "Case Summary")["data"]}["Valid cases"] == n < 90
+
+
+@needs_r
+def test_crosstabs_against_r_survey(manager, r_reference):
+    d = _survey_ds(manager)
+    for tag, p in (("Dg", {"set": "D", "by": "g"}), ("Cg", {"set": "C", "by": "g"}),
+                   ("DC", {"set": "D", "by_set": "C"})):
+        res = analyze("mr_crosstabs", d, p, manager)
+        want = {(r[2].lstrip("k"), r[3].lstrip("k")): (float(r[4]), float(r[5]))
+                for r in r_reference if r[:2] == ["X", tag]}
+        counts, pct = _table(res, "Counts"), _table(res, "Column Percentages")
+        cols = [c["name"] for c in counts["columns"]][1:-1]
+        rows = len(counts["data"]) - 1
+        assert len(want) == rows * len(cols) > 0
+        for a, b in zip(counts["data"][:rows], pct["data"][:rows]):
+            for j, col in enumerate(cols, start=1):
+                assert (a[j], b[j]) == pytest.approx(want[(a[0], col)], rel=1e-12)
+        n = next(int(r[2]) for r in r_reference if r[:2] == ["N", tag])
+        assert {r[0]: r[1] for r in _table(res, "Case Summary")["data"]}["Valid cases"] == n
+
+
+def test_results_meet_the_contract_and_an_empty_column_has_no_percentage(manager):
+    jsonschema = pytest.importorskip("jsonschema")
+    from pathlib import Path
+
+    schema = json.loads((Path(__file__).resolve().parents[2] / "shared" / "result.schema.json").read_text("utf-8"))
+    d = _media(manager)
+    for tid, p in (("mr_frequencies", {}), ("mr_crosstabs", {"by": "sex"}), ("mr_crosstabs", {"by_set": "media"})):
+        res = json.loads(json.dumps(analyze(tid, d, {"set": "media", **p}, manager), default=str))
+        jsonschema.validate(res, schema)
+    # nobody chose paper: its column base is 0, so it has counts but no percentages
+    assert _table(res, "Counts")["data"][-1][1:] == [5, 3, 3, 0, 8]
+    assert [r[4] for r in _table(res, "Column Percentages")["data"]] == ["—"] * 4

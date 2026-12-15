@@ -4905,6 +4905,46 @@ TEST_REGISTRY["custom_tables"] = {
 }
 
 
+from mr_sets import mr_crosstabs, mr_frequencies  # noqa: E402
+
+# "mr_sets": the set names in the parameters are replaced by their definitions before the run
+# (mr_sets.resolve). "unweighted": Weight Cases is not applied, and the output says so.
+_MR_SET_ROLE = {"name": "set", "label": "Multiple-response set", "kind": "mr_set", "required": True}
+TEST_REGISTRY["mr_frequencies"] = {
+    "name": "Multiple Response Frequencies",
+    "category": "Descriptive Statistics",
+    "group": "Explore & Describe",
+    "sub": "Frequencies",
+    "kind": "dataset",
+    "mr_sets": True,
+    "unweighted": True,
+    "spec": {"roles": [dict(_MR_SET_ROLE)], "levels": [], "options": []},
+    "run": mr_frequencies,
+}
+TEST_REGISTRY["mr_crosstabs"] = {
+    "name": "Multiple Response Crosstabs",
+    "category": "Descriptive Statistics",
+    "group": "Explore & Describe",
+    "sub": "Cross-tabulation",
+    "kind": "dataset",
+    "mr_sets": True,
+    "unweighted": True,
+    "spec": {
+        "roles": [
+            dict(_MR_SET_ROLE, label="Rows: multiple-response set"),
+            # one_of: exactly one of the fields that share the name is needed.
+            {"name": "by", "label": "Columns: a variable", "kind": "variable", "required": False,
+             "one_of": "columns"},
+            {"name": "by_set", "label": "Columns: another multiple-response set", "kind": "mr_set",
+             "required": False, "one_of": "columns"},
+        ],
+        "levels": [],
+        "options": [],
+    },
+    "run": mr_crosstabs,
+}
+
+
 from tests.lab_qc import lab_qc  # noqa: E402
 from tests.reference_intervals import reference_intervals  # noqa: E402
 
@@ -5289,6 +5329,15 @@ def _analyze_locked(test_id: str, dataset_id: str, params: dict, datasets, entry
         version = datasets.version(dataset_id)
     except KeyError as exc:
         return error_result(test_id, str(exc))
+
+    if entry.get("mr_sets"):
+        # Before the cache key, so an edited set (or label) is never served an old result.
+        import mr_sets
+
+        try:
+            params = mr_sets.resolve(datasets, dataset_id, params, entry["spec"])
+        except ValueError as exc:
+            return error_result(test_id, str(exc))
 
     is_prep = entry.get("kind") == "prep"
     # Select Cases / Weight Cases / Split File are dataset settings, not data, so

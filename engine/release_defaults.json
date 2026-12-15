@@ -805,6 +805,14 @@
     "alpha": 0.05
    }
   },
+  "mr_crosstabs": {
+   "name": "Multiple Response Crosstabs",
+   "options": {}
+  },
+  "mr_frequencies": {
+   "name": "Multiple Response Frequencies",
+   "options": {}
+  },
   "multinomial_logistic": {
    "name": "Multinomial Logistic Regression",
    "options": {
@@ -2676,6 +2684,6 @@
    }
   }
  },
- "count": 384,
- "sha256": "04736d93a7a7588ea53054ccfd98ed3e126c2d822b3d308bbabb11c844ddb60a"
+ "count": 386,
+ "sha256": "75a7f409772d0e42bcd468855b97cc45cabac99ec95ce4d9e78a1ebada3c4ce0"
 }

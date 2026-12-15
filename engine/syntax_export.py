@@ -13,6 +13,7 @@ a note at the top: apply them to the CSV first, or turn them off in the app.
 from __future__ import annotations
 
 import json
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
@@ -126,6 +127,8 @@ def export(test_id: str, params: dict, registry: dict, result: dict | None = Non
         language, code = "r", _r_dispatch(entry, test_id, params)
     else:
         language, code = "python", _python(entry, test_id, params)
+    if state is not None and entry.get("unweighted"):
+        state = replace(state, weight="")  # not applied in the app either
     note = _case_note(state, "#")
     if note:
         lines = code.split("\n")

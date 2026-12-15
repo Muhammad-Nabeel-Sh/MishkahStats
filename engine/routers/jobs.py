@@ -76,8 +76,14 @@ def analyze_code(spec: AnalyzeSpec, datasets: DatasetManager = Depends(get_datas
     if not spec.test_id:
         raise HTTPException(status_code=400, detail="test_id is required")
     state = case_state.read(datasets, spec.dataset_id) if spec.dataset_id else None
+    params = spec.params or {}
+    entry = TEST_REGISTRY.get(spec.test_id) or {}
     try:
-        return syntax_export.export(spec.test_id, spec.params or {}, TEST_REGISTRY, state=state)
+        if entry.get("mr_sets") and spec.dataset_id:
+            import mr_sets
+
+            params = mr_sets.resolve(datasets, spec.dataset_id, params, entry["spec"])  # names -> definitions
+        return syntax_export.export(spec.test_id, params, TEST_REGISTRY, state=state)
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
     except ValueError as exc:

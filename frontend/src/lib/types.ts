@@ -77,9 +77,12 @@ export interface SpecField {
     | "terms"
     | "checkbox"
     | "radio"
-    | "variable_groups";
+    | "variable_groups"
+    | "mr_set";
   numeric?: boolean;
   required?: boolean;
+  /** Fields that share this name are alternatives: exactly one of them is needed. */
+  one_of?: string;
   /** false: never pre-select a variable, because a wrong guess would give a wrong model. */
   auto?: boolean;
   min?: number;

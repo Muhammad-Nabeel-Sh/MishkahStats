@@ -1,7 +1,7 @@
 {
  "counts": {
   "validated": 33,
-  "cross-checked": 307,
+  "cross-checked": 309,
   "experimental": 15
  },
  "analyses": {
@@ -738,6 +738,20 @@
     "tests_auto/test_r_migration.py::test_moods_median_r_matches_scipy"
    ]
   },
+  "mr_crosstabs": {
+   "tier": "cross-checked",
+   "evidence": [
+    "tests_auto/test_mr_sets.py::test_crosstab_hand_counts",
+    "tests_auto/test_mr_sets.py::test_crosstabs_against_r_survey"
+   ]
+  },
+  "mr_frequencies": {
+   "tier": "cross-checked",
+   "evidence": [
+    "tests_auto/test_mr_sets.py::test_frequencies_against_r_survey",
+    "tests_auto/test_mr_sets.py::test_no_response_cases_reported"
+   ]
+  },
   "multinomial_logistic": {
    "tier": "cross-checked",
    "evidence": [
@@ -1240,7 +1254,9 @@
    "evidence": [
     "tests_auto/test_complex_samples.py::test_design_based_regression_matches_the_cluster_sandwich",
     "tests_auto/test_complex_samples.py::test_finite_population_correction_without_clusters",
-    "tests_auto/test_complex_samples.py::test_weighted_mean_and_total_with_linearised_ses"
+    "tests_auto/test_complex_samples.py::test_weighted_mean_and_total_with_linearised_ses",
+    "tests_auto/test_draw_sample.py::test_complex_samples_on_a_with_replacement_sample_with_the_recommended_roles",
+    "tests_auto/test_draw_sample.py::test_estimator_reference_cochran"
    ]
   },
   "r_conover_squared_ranks": {
