@@ -131,6 +131,24 @@ def load(manager, dataset_id: str) -> list[dict]:
 
 # --- validation and saving --------------------------------------------------
 
+def _text_form(manager, dataset_id: str, variables: list[str], num) -> str:
+    """A number as the text columns write it: converted DOUBLE columns hold "1.0", not "1"."""
+    n = float(num)
+    integral = n == int(n)
+    cands = [str(int(n)), f"{int(n)}.0"] if integral else [str(num)]
+    found: set[str] = set()
+    for v in variables:
+        q = v.replace('"', '""')
+        found.update(str(x) for (x,) in manager.conn.execute(
+            f'SELECT DISTINCT "{q}" FROM "{dataset_id}" WHERE "{q}" IS NOT NULL LIMIT 2000').fetchall())
+    for c in cands:
+        if c in found:
+            return c
+    if integral and any(re.fullmatch(r"-?\d+\.\d+", x) for x in found):
+        return cands[1]  # nobody has it, but the data is written with decimals
+    return cands[0]
+
+
 def _coerce_counted(manager, dataset_id: str, variables: list[str], value, previous=None):
     """Give the counted value the type of the data it is compared with."""
     if value is None or (isinstance(value, str) and not value.strip()):
@@ -159,8 +177,10 @@ def _coerce_counted(manager, dataset_id: str, variables: list[str], value, previ
     if kinds == {"text"}:
         if isinstance(value, bool):
             return "true" if value else "false"
-        if isinstance(value, float) and math.isfinite(value) and value == int(value):
-            value = int(value)
+        if isinstance(value, (int, float)):
+            if not math.isfinite(value):
+                raise ValueError("the counted value must be a finite number")
+            return _text_form(manager, dataset_id, variables, value)
         return str(value)
     # a mix of column types: keep what was given (or what was stored, when it reads the same)
     if previous is not None and str(previous) == str(value):
@@ -213,31 +233,63 @@ def _merge_members(old: list[str], new: list[str], cols: dict[str, str]) -> list
     return _dedupe([*new, *hidden])
 
 
+def _unchanged(sent: dict, old: dict, shown: dict | None, cols: dict[str, str]) -> bool:
+    """True when the sent set is the stored one as the dialog showed it (nothing edited)."""
+    if sent.get("type") != old.get("type"):
+        return False
+    visible = {str(v).casefold() for v in old.get("variables") or [] if str(v).casefold() in cols}
+    if {str(v).casefold() for v in sent.get("variables") or []} != visible:
+        return False
+    if sent.get("type") != "dichotomy":
+        return True
+    given = str(sent.get("counted_value")).strip()
+    seen = {str(old.get("counted_value"))}
+    if shown is not None:
+        seen.add(str(shown.get("counted_value")))
+    return given in seen
+
+
 def save(manager, dataset_id: str, sets: list[dict]) -> list[dict]:
     """Replace the dataset's visible sets. Raises ValueError naming the first problem.
 
-    Nothing hidden is lost: a stored set that is not visible right now (fewer than 2 of
-    its variables are columns) is kept unless the new list has a set of that name, and a
-    set that is kept also keeps its stored members that are not columns right now. Only
-    a set the user could see and left out of the list is removed.
+    A set sent back exactly as it was shown passes through untouched, even with a problem
+    (so one broken set never blocks repairing or removing another); a new or edited set is
+    checked strictly. Nothing hidden is lost: a stored set that is not visible right now
+    (fewer than 2 of its variables are columns) is kept unless the new list has a set of that
+    name, and a set that is kept also keeps its stored members that are not columns right now.
+    ``original_name`` says which stored set a renamed one came from. Only a set the user could
+    see and left out of the list is removed.
     """
     manager._validate_id(dataset_id)
     stored = _stored(manager, dataset_id)
     old_by = {str(s.get("name", "")).casefold(): s for s in stored}
-    clean = _validate(manager, dataset_id, sets,
-                      previous={k: v.get("counted_value") for k, v in old_by.items()})
     cols = _present(manager, dataset_id)
-    visible = {s["name"].casefold() for s in _visible(manager, dataset_id)}
-    merged = []
-    for s in clean:
-        key = s["name"].casefold()
-        if key in visible:
-            s["variables"] = _merge_members(old_by[key].get("variables") or [], s["variables"], cols)
-        merged.append(s)
-    taken = {s["name"].casefold() for s in clean}
+    shown_by = {s["name"].casefold(): s for s in load_with_problems(manager, dataset_id)}
+    visible = set(shown_by)
+    merged, names, origins = [], set(), set()
+    for s in sets:
+        name = str(s.get("name") or "").strip()
+        if not name:
+            raise ValueError("every set needs a name")
+        if name.casefold() in names:
+            raise ValueError(f"set name used twice: {name}")
+        names.add(name.casefold())
+        origin = str(s.get("original_name") or name).strip().casefold()
+        old = old_by.get(origin) if origin in visible else None
+        if old is not None:
+            origins.add(origin)
+        if old is not None and _unchanged(s, old, shown_by.get(origin), cols):
+            merged.append({**old, "name": name,
+                           "label": str(s.get("label") or "").strip() or name})
+            continue
+        clean = _validate(manager, dataset_id, [s], previous={
+            name.casefold(): (old or {}).get("counted_value")})[0]
+        if old is not None:
+            clean["variables"] = _merge_members(old.get("variables") or [], clean["variables"], cols)
+        merged.append(clean)
     for old in stored:
         key = str(old.get("name", "")).casefold()
-        if key not in taken and key not in visible:
+        if key not in names and key not in visible and key not in origins:
             merged.append(old)  # hidden entirely: not the user's to remove here
     _write(manager, dataset_id, merged)
     manager._mr_rev[dataset_id] = manager._mr_rev.get(dataset_id, 0) + 1

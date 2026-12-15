@@ -66,6 +66,13 @@
   let importNotesFor = $state("");
   // Shown only for the dataset the import made; gone when another one is opened or it is dismissed.
   const shownNotes = $derived(importNotesFor === $activeDatasetId ? importNotes : []);
+  // Going to another dataset ends the notes for good: they do not come back on return.
+  $effect(() => {
+    if (importNotesFor && importNotesFor !== $activeDatasetId) {
+      importNotes = [];
+      importNotesFor = "";
+    }
+  });
   let status = $state("");
   let importBusy = $state(false);
   let showTransforms = $state(false);

@@ -11,6 +11,8 @@ export interface MrSet {
   variables: string[];
   counted_value: number | string | boolean | null;
   problem?: string;
+  /** Sent with a save when a set was renamed: the name it had, so the engine finds the stored one. */
+  original_name?: string;
 }
 
 /** A set being edited: the counted value is what the user typed. */
@@ -20,6 +22,8 @@ export interface MrDraft {
   type: MrType;
   variables: string[];
   counted: string;
+  /** The name the set had when the dialog opened it ("" for a new set). */
+  original: string;
 }
 
 export const MR_TYPES: { id: MrType; label: string; hint: string }[] = [
@@ -36,7 +40,7 @@ export const MR_TYPES: { id: MrType; label: string; hint: string }[] = [
 ];
 
 export function emptyDraft(): MrDraft {
-  return { name: "", label: "", type: "dichotomy", variables: [], counted: "1" };
+  return { name: "", label: "", type: "dichotomy", variables: [], counted: "1", original: "" };
 }
 
 export function toDraft(s: MrSet): MrDraft {
@@ -46,11 +50,12 @@ export function toDraft(s: MrSet): MrDraft {
     type: s.type,
     variables: [...s.variables],
     counted: s.counted_value === null || s.counted_value === undefined ? "" : String(s.counted_value),
+    original: s.name,
   };
 }
 
 export function toSet(d: MrDraft): MrSet {
-  return {
+  const set: MrSet = {
     name: d.name.trim(),
     label: d.label.trim() || d.name.trim(),
     type: d.type,
@@ -59,6 +64,8 @@ export function toSet(d: MrDraft): MrSet {
     // text on a text column and "1" becomes the number 1 on a numeric one.
     counted_value: d.type === "dichotomy" ? d.counted.trim() : null,
   };
+  if (d.original) set.original_name = d.original;
+  return set;
 }
 
 /** The first problem with a draft (the engine checks again), or "" when it can be added. */

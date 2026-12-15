@@ -42,14 +42,21 @@ describe("mrSets", () => {
   it("builds the stored set from a draft", () => {
     const d = { ...emptyDraft(), name: " media ", variables: ["a", "b"], counted: "1" };
     expect(toSet(d)).toEqual({ ...media, label: "media", counted_value: "1" });
+    expect("original_name" in toSet(d)).toBe(false); // a new set has no original
     const c = { ...d, type: "category" as const };
     expect(toSet(c).counted_value).toBeNull();
   });
 
   it("round-trips a set through a draft", () => {
     const s: MrSet = { ...media, label: "Media use", counted_value: "yes" };
-    expect(toSet(toDraft(s))).toEqual({ ...s, counted_value: "yes" });
+    expect(toSet(toDraft(s))).toEqual({ ...s, counted_value: "yes", original_name: "media" });
     expect(toDraft(media).label).toBe("");
+  });
+
+  it("sends the original name when a set is renamed", () => {
+    const d = { ...toDraft(media), name: "media2" };
+    expect(toSet(d).name).toBe("media2");
+    expect(toSet(d).original_name).toBe("media");
   });
 
   it("validates a draft", () => {

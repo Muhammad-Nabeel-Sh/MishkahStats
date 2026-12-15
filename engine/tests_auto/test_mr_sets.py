@@ -402,12 +402,33 @@ def test_sav_numeric_counted_value_is_a_number(manager, tmp_path):
     assert v == 1 and not isinstance(v, str)
 
 
-def test_sav_big_endian_file_is_read(manager, tmp_path):
-    p = tmp_path / "t.sav"
-    _text_sav(p, b"$q=D3 Yes 1 Q a b\n")
-    raw = p.read_bytes()
-    assert mr_sets.read_records(raw)["counted"]["q"] == "Yes"
+def _bare_sav(endian: str, records: bytes) -> bytes:
+    """A dictionary with no variables: the 176-byte header, then the given records, then 999."""
+    head = (b"$FL2" + b"X" * 60 + struct.pack(endian + "iiiii", 2, 0, 0, 0, 0)
+            + struct.pack(endian + "d", 100.0) + b" " * 9 + b" " * 8 + b" " * 64 + b"\x00" * 3)
+    assert len(head) == 176
+    return head + records + struct.pack(endian + "ii", 999, 0)
+
+
+def _ext(endian: str, sub: int, data: bytes) -> bytes:
+    return struct.pack(endian + "iiii", 7, sub, 1, len(data)) + data
+
+
+def test_read_records_reads_a_big_endian_record():
+    raw = _bare_sav(">", _ext(">", 7, b"$q=D3 Yes 1 Q a b\n$z=D2 01 1 Z c d\n"))
+    got = mr_sets.read_records(raw)
+    assert got == {"counted": {"q": "Yes", "z": "01"}, "extended": []}
+    little = mr_sets.read_records(_bare_sav("<", _ext("<", 7, b"$q=D3 Yes 1 Q a b\n")))
+    assert little["counted"] == {"q": "Yes"}
+
+
+def test_read_records_uses_the_files_encoding_and_trims_padding():
+    value = "Sí ".encode("latin-1")            # 3 bytes: S, i-acute, a padding space
+    data = b"$q=D3 " + value + b" 1 Q a b\n"
+    raw = _bare_sav("<", _ext("<", 20, b"ISO-8859-1") + _ext("<", 7, data))
+    assert mr_sets.read_records(raw)["counted"] == {"q": "Sí"}
     assert mr_sets.read_records(b"not an spss file") is None
+    assert mr_sets.read_records(_bare_sav("<", _ext("<", 7, b"$q=D9 Yes 1 Q a b\n"))) is None
 
 
 def test_sav_text_set_is_skipped_when_the_value_cannot_be_read(manager):
@@ -426,3 +447,86 @@ def test_sav_extended_sets_are_reported(manager, tmp_path):
     _text_sav(p, b"$ext=E 1 3 Ext a b\n", subtype=19)
     meta = manager.import_file(p.read_bytes(), "e.sav")
     assert any("ext" in n and "extended" in n for n in meta["import_notes"])
+
+
+# ---------------------------------------------------------------- fix round 2
+
+def test_float_columns_turned_to_text_still_count_the_same_rows(manager):
+    df = pd.DataFrame({"a": [1.0, 0.0, None, 1.0], "b": [0.0, 1.0, 1.0, 0.0]})
+    d = manager.register_dataframe(df, "fl")
+    mr_sets.save(manager, d, [_set(variables=["a", "b"], counted_value=1)])
+    manager.transform(d, [{"op": "sql", "sql":
+                           "SELECT CAST(a AS VARCHAR) AS a, CAST(b AS VARCHAR) AS b FROM {src}"}])
+    s = mr_sets.load(manager, d)[0]
+    data = manager.get_df(d)
+    assert s["counted_value"] in set(data["a"].dropna())      # it names a value the data holds
+    assert int((data["a"] == s["counted_value"]).sum()) == 2
+
+
+def test_alter_type_to_text_and_integers_and_nobody_chose_it(manager):
+    d = manager.register_dataframe(pd.DataFrame({"a": [0.0, 0.0], "b": [0.0, 0.0]}), "none")
+    mr_sets.save(manager, d, [_set(variables=["a", "b"], counted_value=1)])
+    for col in ("a", "b"):
+        manager.transform(d, [{"op": "alter_type", "column": col, "to": "VARCHAR"}])
+    assert mr_sets.load(manager, d)[0]["counted_value"] == "1.0"   # the data reads 0.0, so 1.0
+    n = manager.register_dataframe(pd.DataFrame({"a": [1, 0], "b": [0, 1]}), "ints")
+    mr_sets.save(manager, n, [_set(variables=["a", "b"], counted_value=1)])
+    for col in ("a", "b"):
+        manager.transform(n, [{"op": "alter_type", "column": col, "to": "VARCHAR"}])
+    assert mr_sets.load(manager, n)[0]["counted_value"] == "1"
+    assert set(manager.get_df(n)["a"]) == {"1", "0"}
+
+
+def _two_problem_sets(manager):
+    df = pd.DataFrame({k: ["Yes", "No"] for k in "pqrs"} | {"x": [1, 0], "y": [0, 1]})
+    d = manager.register_dataframe(df, "pp")
+    mr_sets.save(manager, d, [
+        _set(name="one", variables=["p", "q"], counted_value="Yes"),
+        _set(name="two", variables=["r", "s"], counted_value="Yes")])
+    sel = ", ".join(f"CASE WHEN {c} = 'Yes' THEN 1 ELSE 0 END AS {c}" for c in "pqrs")
+    manager.transform(d, [{"op": "sql", "sql": f"SELECT {sel}, x, y FROM {{src}}"}])
+    shown = mr_sets.load_with_problems(manager, d)
+    assert [s["name"] for s in shown if "problem" in s] == ["one", "two"]
+    return d, shown
+
+
+def test_two_problem_sets_do_not_block_saving(manager):
+    d, shown = _two_problem_sets(manager)
+    mr_sets.save(manager, d, shown)  # unchanged: passes through
+    assert [s["name"] for s in mr_sets.load_with_problems(manager, d)] == ["one", "two"]
+    fixed = [{**shown[0], "counted_value": "1"}, shown[1]]
+    out = mr_sets.save(manager, d, fixed)
+    by = {s["name"]: s for s in out}
+    assert by["one"]["counted_value"] == 1 and "problem" not in by["one"]
+    assert "problem" in by["two"]
+
+
+def test_one_of_two_problem_sets_can_be_removed(manager):
+    d, shown = _two_problem_sets(manager)
+    out = mr_sets.save(manager, d, [shown[1]])
+    assert [s["name"] for s in out] == ["two"] and "problem" in out[0]
+
+
+def test_an_unrelated_set_can_be_added_beside_problem_sets(manager):
+    d, shown = _two_problem_sets(manager)
+    new = _set(name="fresh", variables=["x", "y"], counted_value="1")
+    out = mr_sets.save(manager, d, [*shown, new])
+    assert [s["name"] for s in out] == ["one", "two", "fresh"]
+    assert mr_sets.load(manager, d)[0]["name"] == "fresh"
+
+
+def test_a_changed_problem_set_is_still_checked(manager):
+    d, shown = _two_problem_sets(manager)
+    with pytest.raises(ValueError, match="not a number"):
+        mr_sets.save(manager, d, [{**shown[0], "counted_value": "maybe"}, shown[1]])
+
+
+def test_renaming_a_set_keeps_its_hidden_members(manager):
+    d = _ds(manager)
+    mr_sets.save(manager, d, [_set()])
+    manager.transform(d, [{"op": "sql", "sql": "SELECT a, c, t FROM {src}"}])
+    visible = mr_sets.load(manager, d)
+    mr_sets.save(manager, d, [{**visible[0], "name": "media2", "original_name": "media"}])
+    stored = mr_sets._stored(manager, d)
+    assert [(s["name"], s["variables"]) for s in stored] == [("media2", ["a", "b", "c"])]
+    assert "original_name" not in stored[0]
