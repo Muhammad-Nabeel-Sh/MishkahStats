@@ -105,7 +105,8 @@ def write() -> dict:
     m = current()
     LOCK_FILE.write_text(json.dumps(m, indent=1, sort_keys=True, ensure_ascii=False) + "\n", encoding="utf-8")
     from doc_sections import VALIDATION, write_section
-    write_section(VALIDATION, DOC_SECTION, markdown(m), "engine/release_lock.py")
+    write_section(VALIDATION, DOC_SECTION, markdown(json.loads(LOCK_FILE.read_text(encoding="utf-8"))),
+                  "engine/release_lock.py")  # from the stored (sorted) lock, as the doc test reads it
     return m
 
 

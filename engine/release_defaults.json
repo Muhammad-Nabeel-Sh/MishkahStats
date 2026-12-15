@@ -1054,6 +1054,21 @@
     "codes": null
    }
   },
+  "prep_draw_sample": {
+   "name": "Draw a Sample (new dataset)",
+   "options": {
+    "allocation": "proportional",
+    "fraction": null,
+    "interval": null,
+    "method": "simple",
+    "n": null,
+    "n_clusters": null,
+    "n_per_stratum": null,
+    "new_dataset_name": null,
+    "replace": false,
+    "seed": null
+   }
+  },
   "prep_drop_missing": {
    "name": "Drop Cases with Missing",
    "options": {
@@ -2658,6 +2673,6 @@
    }
   }
  },
- "count": 383,
- "sha256": "5e491010e045d231aaa043386b4e5e4c6701ec910d280cf2b76f98ea48962f54"
+ "count": 384,
+ "sha256": "b371e356178ad4a903f925b0bb5dbb272cedf68615061dfed61d403cf40967e7"
 }

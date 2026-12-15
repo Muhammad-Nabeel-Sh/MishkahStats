@@ -147,7 +147,10 @@ def finalize(result: dict, entry: dict, *, test_id: str, dataset_id: str | None,
 
     engine = result.pop("_engine", None) or ("R" if entry.get("kind") == "r" else "Python")
     reason = result.pop("_fallback_reason", None)
+    drawn = result.pop("_seed", None)  # a seed the step drew itself (empty seed option)
     seed = (params or {}).get("seed")
+    if seed is None or seed == "":
+        seed = drawn
     try:
         seed = int(seed) if seed is not None and seed != "" else None
     except (TypeError, ValueError):

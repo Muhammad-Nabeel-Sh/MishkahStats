@@ -1,0 +1,199 @@
+"""Draw a Sample: simple, stratified, systematic and cluster designs (sampling.draw_sample).
+
+Probabilities and weights are the textbook ones (Cochran 1977, ch. 2, 5, 8, 9); the
+stratified estimator is also checked against Complex Samples (R survey) on the output.
+"""
+
+import json
+
+import numpy as np
+import pandas as pd
+import pytest
+
+import r_bridge
+import sampling
+from analyzer import TEST_REGISTRY, analyze
+from datasets import DatasetManager
+
+
+def _frame(n=50):
+    rng = np.random.default_rng(1)
+    return pd.DataFrame({"id": np.arange(n), "y": rng.normal(10, 3, n)})
+
+
+def _strata_frame(sizes=(20, 30, 50)):
+    rng = np.random.default_rng(2)
+    rows = []
+    for h, size in enumerate(sizes):
+        for i in range(size):
+            rows.append((f"s{h}", float(rng.normal(10 + 5 * h, 2))))
+    return pd.DataFrame(rows, columns=["g", "y"])
+
+
+def test_srs_size_weights_and_seed():
+    df = _frame(50)
+    out, summary = sampling.draw_sample(df, method="simple", n=10, seed=7)
+    assert len(out) == 10 and summary["sample_n"] == 10 and summary["frame_n"] == 50
+    assert (out["sample_prob"] == 0.2).all()
+    assert out["sample_weight"].sum() == pytest.approx(50)
+    assert (out["sample_population"] == 50).all()
+    assert out["id"].is_unique
+    again, _ = sampling.draw_sample(df, method="simple", n=10, seed=7)
+    assert list(again["id"]) == list(out["id"])
+    other, _ = sampling.draw_sample(df, method="simple", n=10, seed=8)
+    assert list(other["id"]) != list(out["id"])
+
+
+def test_fraction_gives_the_rounded_size():
+    out, _ = sampling.draw_sample(_frame(50), method="simple", fraction=0.3, seed=1)
+    assert len(out) == 15
+
+
+def test_stratified_proportional_allocation():
+    df = _strata_frame((20, 30, 50))
+    out, summary = sampling.draw_sample(df, method="stratified", strata="g", n=10, seed=3)
+    assert out.groupby("sample_stratum").size().to_dict() == {"s0": 2, "s1": 3, "s2": 5}
+    assert np.allclose(out["sample_prob"], 0.1)
+    for h, size in zip(("s0", "s1", "s2"), (20, 30, 50)):
+        sub = out[out.sample_stratum == h]
+        assert sub["sample_weight"].sum() == pytest.approx(size)
+        assert (sub["sample_population"] == size).all()
+    assert summary["per_group"] == [("s0", 20, 2), ("s1", 30, 3), ("s2", 50, 5)]
+
+
+def test_proportional_allocation_uses_largest_remainders_to_total_n():
+    df = _strata_frame((33, 33, 34))
+    out, _ = sampling.draw_sample(df, method="stratified", strata="g", n=10, seed=3)
+    sizes = out.groupby("sample_stratum").size()
+    assert sizes.sum() == 10 and sorted(sizes) == [3, 3, 4]
+    assert sizes["s2"] == 4  # the largest remainder (3.4) takes the extra case
+
+
+def test_stratified_equal_too_large_names_stratum():
+    df = _strata_frame((10, 30, 50))
+    with pytest.raises(ValueError, match="s0"):
+        sampling.draw_sample(df, method="stratified", strata="g", allocation="equal",
+                             n_per_stratum=15, seed=1)
+
+
+def test_stratified_equal_and_fixed_take_n_per_stratum():
+    df = _strata_frame((20, 30, 50))
+    for allocation in ("equal", "fixed"):
+        out, _ = sampling.draw_sample(df, method="stratified", strata="g", allocation=allocation,
+                                      n_per_stratum=6, seed=1)
+        assert set(out.groupby("sample_stratum").size()) == {6}
+    probs = out.groupby("sample_stratum")["sample_prob"].first()
+    assert probs["s0"] == pytest.approx(6 / 20) and probs["s2"] == pytest.approx(6 / 50)
+
+
+def test_stratum_rounded_to_zero_cases_is_an_error_naming_it():
+    df = _strata_frame((2, 98))
+    with pytest.raises(ValueError, match="s0"):
+        sampling.draw_sample(df, method="stratified", strata="g", n=10, seed=1)
+
+
+def test_systematic_interval():
+    df = pd.DataFrame({"id": np.arange(103), "y": np.arange(103.0)})
+    out, summary = sampling.draw_sample(df, method="systematic", interval=10, seed=5)
+    assert len(out) in (10, 11)
+    assert (out["sample_prob"] == 0.1).all()
+    assert abs(out["sample_weight"].sum() - 103) <= 10
+    assert set(np.diff(out["id"].to_numpy())) == {10}
+    assert out["id"].iloc[0] < 10
+    assert summary["sample_n"] == len(out)
+
+
+def test_cluster_takes_whole_clusters():
+    rng = np.random.default_rng(4)
+    df = pd.DataFrame({"school": np.repeat([f"c{i}" for i in range(8)], rng.integers(3, 9, 8))})
+    df["y"] = rng.normal(size=len(df))
+    out, summary = sampling.draw_sample(df, method="cluster", cluster="school", n_clusters=3, seed=9)
+    chosen = set(out["sample_cluster"])
+    assert len(chosen) == 3
+    for c in chosen:
+        assert (out["school"] == c).sum() == (df["school"] == c).sum()
+    assert len(out) == sum((df["school"] == c).sum() for c in chosen)
+    assert (out["sample_prob"] == 3 / 8).all() and (out["sample_population"] == 8).all()
+    assert np.allclose(out["sample_weight"], 8 / 3)
+    assert len(summary["per_group"]) == 3
+
+
+def test_with_replacement_weights_sum_to_N():
+    out, summary = sampling.draw_sample(_frame(50), method="simple", n=80, replace=True, seed=2)
+    assert len(out) == 80
+    assert out["sample_weight"].sum() == pytest.approx(50)
+    assert np.allclose(out["sample_prob"], 80 / 50)
+    assert out["id"].duplicated().any()
+
+
+def test_without_replacement_cannot_exceed_the_frame():
+    with pytest.raises(ValueError, match="50"):
+        sampling.draw_sample(_frame(50), method="simple", n=60, seed=1)
+
+
+def test_missing_strata_rows_excluded_and_counted():
+    df = _strata_frame((20, 30, 50))
+    df.loc[[0, 25], "g"] = None
+    out, summary = sampling.draw_sample(df, method="stratified", strata="g", n=10, seed=1)
+    assert summary["excluded_missing"] == 2 and summary["frame_n"] == 98
+    assert out["sample_stratum"].notna().all()
+
+
+def test_existing_output_column_is_an_error():
+    df = _frame(20)
+    df["sample_weight"] = 1.0
+    with pytest.raises(ValueError, match="sample_weight"):
+        sampling.draw_sample(df, method="simple", n=5, seed=1)
+
+
+@pytest.mark.skipif(not r_bridge.r_available(), reason="R runtime not available")
+def test_estimator_reference_cochran():
+    """Sum(w*y) is the stratified estimator Sum_h N_h * ybar_h (Cochran 1977, eq. 5.1);
+    Complex Samples (R survey) on the same rows must give the same total."""
+    df = _strata_frame((20, 30, 50))
+    out, _ = sampling.draw_sample(df, method="stratified", strata="g", n=20, seed=11)
+    by_hand = sum(int(g.sample_population.iloc[0]) * g.y.mean() for _, g in out.groupby("sample_stratum"))
+    assert (out["sample_weight"] * out["y"]).sum() == pytest.approx(by_hand, rel=1e-9)
+
+    res = TEST_REGISTRY["r_complex_samples"]["run"](
+        df=out, dataset_id="d", weight="sample_weight", strata="sample_stratum",
+        fpc="sample_population", variables=["y"])
+    block = next(b for b in res["blocks"] if str(b.get("title", "")).startswith("Weighted Means and Totals"))
+    assert block["data"][0][5] == pytest.approx(by_hand, rel=1e-9)
+
+
+def test_prep_draw_sample_registers_new_dataset(tmp_path):
+    manager = DatasetManager(data_dir=str(tmp_path / "data"))
+    df = _strata_frame((20, 30, 50))
+    ds = manager.register_dataframe(df, "pop")
+    before = manager.get_df(ds).copy()
+    res = analyze("prep_draw_sample", ds, {"method": "stratified", "n": 10, "strata": "g", "seed": 4}, manager)
+    assert res.get("title") != "Error", res
+    assert "sample" in json.dumps(res["blocks"]) and "4" in json.dumps(res["blocks"][0])
+    new = next(d["id"] for d in manager.list_datasets() if str(d["id"]).endswith("_sample"))
+    assert new != ds
+    sample = manager.get_df(new)
+    assert len(sample) == 10
+    assert {"sample_prob", "sample_weight", "sample_population", "sample_stratum"} <= set(sample.columns)
+    pd.testing.assert_frame_equal(manager.get_df(ds), before)
+    assert "Complex Samples" in json.dumps(res["blocks"])
+
+
+def test_prep_draw_sample_records_a_drawn_seed(tmp_path):
+    manager = DatasetManager(data_dir=str(tmp_path / "data"))
+    ds = manager.register_dataframe(_frame(40), "pop")
+    res = analyze("prep_draw_sample", ds, {"method": "simple", "n": 5, "seed": ""}, manager)
+    seed = res["provenance"]["seed"]
+    assert isinstance(seed, int) and 0 <= seed < 2**31
+    assert str(seed) in json.dumps(res["blocks"])
+    # the recorded seed reproduces the draw
+    first = manager.get_df(next(d["id"] for d in manager.list_datasets() if str(d["id"]).endswith("_sample")))
+    again, _ = sampling.draw_sample(manager.get_df(ds), method="simple", n=5, seed=seed)
+    assert list(first["id"]) == list(again["id"])
+
+
+def test_prep_missing_stratum_variable_is_a_clear_error(tmp_path):
+    manager = DatasetManager(data_dir=str(tmp_path / "data"))
+    ds = manager.register_dataframe(_frame(40), "pop")
+    res = analyze("prep_draw_sample", ds, {"method": "stratified", "n": 5, "seed": 1}, manager)
+    assert res["title"] == "Error" and "strat" in res["blocks"][0]["content"].lower()

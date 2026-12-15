@@ -997,3 +997,73 @@ def preview_prep(manager: Any, dataset_id: str, test_id: str, params: dict) -> d
         }
     ops, _msg, _syntax = PREP_BUILDERS[test_id](params or {})
     return manager.preview_transform(dataset_id, ops)
+
+
+def _optional_number(value, kind=int):
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return None
+    return kind(float(value))
+
+
+def prep_draw_sample(manager, dataset_id, **params):
+    """Draw a simple, stratified, systematic or cluster sample into a NEW dataset.
+
+    The sample carries ``sample_prob``, ``sample_weight``, ``sample_population`` and
+    the stratum / cluster, ready for Complex Samples. An empty seed draws one and
+    reports it, so the draw can be repeated."""
+    import secrets
+
+    import sampling
+
+    test_id = "prep_draw_sample"
+    df = manager.get_df(dataset_id)
+    method = str(params.get("method") or "simple")
+    strata = params.get("strata") or None
+    cluster = params.get("cluster") or None
+    try:
+        seed = _optional_number(params.get("seed"))
+        if seed is None:
+            seed = secrets.randbelow(2**31)
+        sample, s = sampling.draw_sample(
+            df, method=method,
+            n=_optional_number(params.get("n")),
+            fraction=_optional_number(params.get("fraction"), float),
+            replace=bool(params.get("replace")),
+            strata=strata, allocation=str(params.get("allocation") or "proportional"),
+            n_per_stratum=_optional_number(params.get("n_per_stratum")),
+            interval=_optional_number(params.get("interval")),
+            cluster=cluster, n_clusters=_optional_number(params.get("n_clusters")),
+            seed=seed)
+    except ValueError as exc:
+        return error_result(test_id, str(exc))
+    name = (params.get("new_dataset_name") or "").strip() or f"{dataset_id}_sample"
+    target = manager.register_dataframe(sample, name)
+    labels = {"simple": "simple random", "stratified": "stratified", "systematic": "systematic",
+              "cluster": "cluster"}
+    blocks = [success(f"Created '{target}': a {labels[method]} sample of {s['sample_n']:,} of the "
+                      f"{s['frame_n']:,} cases of '{dataset_id}' (seed {s['seed']}).")]
+    rows = [["Cases in the frame", s["frame_n"]], ["Sample size", s["sample_n"]],
+            ["Cases excluded (missing stratum or cluster)", s["excluded_missing"]],
+            ["Seed", s["seed"]]]
+    blocks.append(table("Sample", [{"name": "Quantity", "type": "str"}, {"name": "Value", "type": "int"}], rows,
+                        footnote="Draw again with the same seed to repeat this sample exactly."))
+    if method in ("stratified", "cluster"):
+        what = "Stratum" if method == "stratified" else "Cluster"
+        cols = ([{"name": what, "type": "str"}, {"name": "Cases in frame", "type": "int"},
+                 {"name": "Cases sampled", "type": "int"}] if method == "stratified"
+                else [{"name": what, "type": "str"}, {"name": "Cases", "type": "int"},
+                      {"name": "Cases sampled", "type": "int"}])
+        blocks.append(table(f"Per {what.lower()}", cols, [[g, int(a), int(b)] for g, a, b in s["per_group"]]))
+    if s["excluded_missing"]:
+        blocks.append(warning(f"{s['excluded_missing']:,} case(s) with a missing "
+                              f"{'stratum' if method == 'stratified' else 'cluster'} value were left out of the frame."))
+    design = {"simple": "weights `sample_weight`, population `sample_population`",
+              "stratified": "weights `sample_weight`, strata `sample_stratum`, population `sample_population`",
+              "systematic": "weights `sample_weight`, population `sample_population`",
+              "cluster": "weights `sample_weight`, clusters `sample_cluster`, population `sample_population`"}[method]
+    blocks.append(info(f"Analyse it with Complex Samples: {design}. "
+                       "(For the full set: weights `sample_weight`, strata `sample_stratum`, "
+                       "clusters `sample_cluster`, population `sample_population`.)"))
+    res = result(test_id, "Draw a Sample", blocks, dataset_id=dataset_id)
+    res["_seed"] = s["seed"]
+    return res
