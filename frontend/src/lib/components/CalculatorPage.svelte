@@ -442,7 +442,8 @@
         !(p.name === "dropout_rate" && typeNames.has("dropout_rate")) &&
         !(p.name === "cost_ratio" && selectedMode !== "Compromise") &&
         !(["mc_method", "num_tests"].includes(p.name) &&
-          ["precision", "pilot", "simulation"].includes(selectedType)),
+          ["precision", "pilot", "simulation", "survey"].includes(selectedType)) &&
+        !(p.name === "dropout_rate" && selectedType === "survey"),
     );
   });
 
@@ -1040,6 +1041,15 @@
                   <option value={opt.value}>{opt.label}</option>
                 {/each}
               </select>
+            {:else if p.kind === "text"}
+              <textarea
+                id="calc-{p.name}"
+                rows="5"
+                spellcheck="false"
+                placeholder={p.placeholder ?? ""}
+                bind:value={values[p.name]}
+                onchange={autoRun}
+              ></textarea>
             {:else if p.name === "alpha" || p.name === "power"}
               <div class="slider-row">
                 <input
@@ -1551,9 +1561,15 @@
   }
 
   .form-panel select,
-  .form-panel input {
+  .form-panel input,
+  .form-panel textarea {
     width: 100%;
     box-sizing: border-box;
+  }
+
+  .form-panel textarea {
+    font-family: var(--font-mono, monospace);
+    resize: vertical;
   }
 
   .solve-for {

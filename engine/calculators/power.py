@@ -489,6 +489,9 @@ _FORMULAS: dict[str, dict[str, str]] = {
         "Post Hoc": r"w = \frac{z_{1-\alpha/2}\,\sigma}{\sqrt{n}} \quad \text{or} \quad w = \frac{z_{1-\alpha/2}\sqrt{p(1-p)}}{\sqrt{n}}",
         "Sensitivity": r"\sigma = \frac{w\sqrt{n}}{z_{1-\alpha/2}} \quad \text{or} \quad p(1-p) = \frac{w^2 n}{z_{1-\alpha/2}^2}",
     },
+    "survey": {
+        "A Priori": r"n_0 = \frac{z_{1-\alpha/2}^2\,p(1-p)}{e^2}, \quad n = \left\lceil \frac{n_0\,\text{DEFF}}{1 + (n_0\,\text{DEFF} - 1)/N} \right\rceil, \quad n_{\text{contact}} = \left\lceil \frac{n}{\text{response rate}} \right\rceil",
+    },
     "pilot": {
         "A Priori": r"n_{\text{pilot}} \approx \frac{n_{\text{main}}}{10} \quad \text{or} \quad n \approx 12 \text{ per group}",
         "Post Hoc": r"\text{Fraction of main} = n_{\text{pilot}} / n_{\text{main}}",
@@ -2583,6 +2586,126 @@ _t("precision", label="Sample Size for Precision (CI Width)",
    compute=_precision)
 
 
+# ── 20b. Survey sample size ───────────────────────────────────────────────
+
+def _survey(mode, p):
+    ptype = p.get("param_type", "Proportion")
+    hw, cl = float(p["half_width"]), float(p["conf_level"])
+    deff = max(float(p.get("design_effect", 1.0)), 1.0)
+    pop = max(float(p.get("population_size", 0.0) or 0.0), 0.0)
+    rate = float(p.get("response_rate", 100.0))
+    alloc = p.get("allocation", "none") or "none"
+    notes = []
+    strata = None
+    if alloc != "none":
+        try:
+            strata = core.parse_strata(p.get("strata", ""))
+            if alloc == "neyman" and any(s is None for _, _, s in strata):
+                raise ValueError(
+                    "Neyman allocation needs S_h on every line: 'name, N_h, S_h'.")
+        except ValueError as exc:
+            return result("power", "Power Analysis", [warning(str(exc))])
+        total_n = sum(nh for _, nh, _ in strata)
+        if pop:
+            notes.append(
+                f"Population size ({int(pop)}) is ignored: with strata the "
+                f"population is the sum of the stratum sizes, N = {total_n:g}.")
+        pop = total_n
+    try:
+        r = core.survey_n(param_type=ptype, half_width=hw, conf_level=cl,
+                          prop=float(p.get("prop", 0.5)), sd=float(p.get("sd", 1.0)),
+                          design_effect=deff, population_size=pop, response_rate=rate)
+    except ValueError as exc:
+        return result("power", "Power Analysis", [warning(str(exc))])
+    n = r["n"]
+    what = "a mean" if ptype == "Mean" else "a proportion"
+    expl = (f"Required sample size n = {n} to estimate {what} within \u00b1{hw:g} at "
+            f"{cl:g}% confidence; contact {r['n_contact']} to allow for a "
+            f"{rate:g}% response rate.")
+    summary = {
+        "Parameter": ptype,
+        "Initial n (n\u2080)": f"{r['n0']:.2f}",
+        "After design effect (DEFF = " + f"{deff:g})": f"{r['n_deff']:.2f}",
+        "Population N": f"{int(pop)}" if pop else "\u2014 (infinite)",
+        "Sample size (n)": n,
+        "Response rate": f"{rate:g}%",
+        "To contact": r["n_contact"],
+    }
+    res = _pack(mode, expl, None, summary)
+    if strata:
+        parts = core.allocate(n, strata, alloc)
+        rows, tot_n, tot_c, over = [], 0, 0, []
+        for (name, nh, sh), (_, k) in zip(strata, parts):
+            contact = int(math.ceil(round(k / (rate / 100.0), 9)))
+            tot_n += k
+            tot_c += contact
+            if k > nh:
+                over.append(name)
+            rows.append([name, f"{nh:g}", "" if sh is None else f"{sh:g}", str(k),
+                         str(contact)])
+        rows.append(["Total", f"{pop:g}", "", str(tot_n), str(tot_c)])
+        cols = [{"name": "Stratum", "type": "str"}, {"name": "N_h", "type": "str"},
+                {"name": "S_h", "type": "str"}, {"name": "n_h", "type": "str"},
+                {"name": "To contact", "type": "str"}]
+        res["blocks"].append(table(
+            "Allocation", cols, rows,
+            footnote=("Proportional allocation: n_h = n N_h / N. " if alloc == "proportional"
+                      else "Neyman allocation: n_h = n N_h S_h / \u03a3 N_h S_h. ")
+            + "Rounded by largest remainder so the n_h sum to n; contacts are "
+              "rounded up per stratum, so their total can exceed the overall contact count."))
+        if over:
+            res["blocks"].append(warning(
+                "The allocated sample is larger than the stratum itself for: "
+                + ", ".join(over) + ". Sample all of it, or reduce n."))
+    for note in notes:
+        res["blocks"].append(info(note))
+    return _attach_meta(
+        res, "survey", mode, n_total=n, effect=hw, effect_scale="half-width",
+        alpha=1 - cl / 100, target_power=0.0, achieved_power=0.0,
+        assumptions=["survey precision; no power target",
+                     f"DEFF = {deff:g}", f"response rate = {rate:g}%"])
+
+
+_t("survey", label="Survey Sample Size (Margin of Error)",
+   params=[{"name": "param_type", "label": "Estimate a", "kind": "select",
+            "default": "Proportion", "options": [
+                {"value": "Proportion", "label": "Proportion"},
+                {"value": "Mean", "label": "Mean"},
+            ]},
+           {"name": "half_width", "label": "Margin of error (e)", "kind": "number",
+            "default": 0.05, "min": 0.0001, "max": 1000, "step": 0.005,
+            "help": "Half-width of the confidence interval, in the units of the estimate (0.05 = 5 points for a proportion)."},
+           {"name": "conf_level", "label": "Confidence level (%)", "kind": "number",
+            "default": 95, "min": 50, "max": 99.9, "step": 0.5},
+           {"name": "prop", "label": "Expected proportion (p)", "kind": "number",
+            "default": 0.5, "min": 0.001, "max": 0.999, "step": 0.01,
+            "when": {"param_type": "Proportion"},
+            "help": "0.5 is the most cautious value and gives the largest n."},
+           {"name": "sd", "label": "SD (\u03c3)", "kind": "number",
+            "default": 1.0, "min": 0.0001, "max": 1000000, "step": 0.1,
+            "when": {"param_type": "Mean"}},
+           {"name": "design_effect", "label": "Design effect (DEFF)", "kind": "number",
+            "default": 1.0, "min": 1.0, "max": 20.0, "step": 0.05,
+            "help": "1.0 for a simple random sample; larger for clustering or weighting."},
+           {"name": "population_size", "label": "Population size N (0 = infinite)", "kind": "number",
+            "default": 0, "min": 0, "max": 1000000000, "step": 1,
+            "help": "Applies the finite-population correction n = n\u2080/(1 + (n\u2080 \u2212 1)/N)."},
+           {"name": "response_rate", "label": "Expected response rate (%)", "kind": "number",
+            "default": 100, "min": 1, "max": 100, "step": 1,
+            "help": "The number to contact is n divided by the response rate, rounded up."},
+           {"name": "allocation", "label": "Allocate across strata", "kind": "select",
+            "default": "none", "options": [
+                {"value": "none", "label": "No strata"},
+                {"value": "proportional", "label": "Proportional"},
+                {"value": "neyman", "label": "Neyman (optimal)"},
+            ]},
+           {"name": "strata", "label": "Strata", "kind": "text",
+            "default": "", "when": {"allocation": ["proportional", "neyman"]},
+            "placeholder": "North, 1200, 4.5\nSouth, 800, 6.0",
+            "help": "One stratum per line: name, N_h, and S_h (needed for Neyman). N is the sum of the N_h and replaces the population size above."}],
+   compute=_survey)
+
+
 # ── 21. Pilot study ───────────────────────────────────────────────────────
 
 def _pilot(mode, p):
@@ -3723,6 +3846,7 @@ _MODE_SUPPORT: dict[str, list[str]] = {
     "simulation": ["A Priori", "Post Hoc"],
     "precision": ["A Priori", "Post Hoc", "Sensitivity"],
     "pilot": ["A Priori"],
+    "survey": ["A Priori"],
     "assurance": ["A Priori", "Post Hoc", "Criterion"],
 }
 
@@ -3759,7 +3883,9 @@ def _build_spec():
     types = {}
     for tid, tdef in _TYPES.items():
         modes = _MODE_SUPPORT.get(tid, _DEFAULT_MODES)
-        if tid in ("precision", "pilot", "simulation"):
+        if tid == "survey":
+            validation = "validated"
+        elif tid in ("precision", "pilot", "simulation"):
             validation = "heuristic"
         elif tid == "fisher":
             validation = "mixed"
@@ -4189,7 +4315,7 @@ def _compute_power_for_n(type_id, params, n, alpha):
             return core.permutation_power(
                 params["effect_size"], n, alpha,
                 params.get("alternative", "two-sided"))
-        elif type_id in ("precision", "pilot"):
+        elif type_id in ("precision", "pilot", "survey"):
             # These are precision/pilot calculators, not hypothesis tests;
             # no power curve is rendered for them.
             return 0.0
@@ -5265,6 +5391,12 @@ def power_calculate(params: dict) -> dict:
             "simulation-based power. The empirical power above is the Monte Carlo estimate."))
         return res
 
+    if type_id == "survey":
+        # A survey sample size is a margin-of-error calculation: no power curve,
+        # sensitivity table, MDE or attrition adjustment applies.
+        _inject_formula(res, type_id, mode)
+        return res
+
     if type_id == "pilot":
         # Pilot studies are heuristic; adding a power curve or an MDE for a
         # future trial would be misleading.
@@ -5428,7 +5560,7 @@ def _post_process(res, type_id, params, alpha, power_val, alternative,
     exact_enumeration = exact_fisher or exact_two_prop
 
     # ── Power curve ─────────────────────────────────────────────────────
-    if type_id not in ("precision", "pilot") and n_total >= 2:
+    if type_id not in ("precision", "pilot", "survey") and n_total >= 2:
         try:
             if exact_fisher:
                 fig = _exact_fisher_curve_fig(params, n_total, alpha, power_val)
@@ -5463,7 +5595,7 @@ def _post_process(res, type_id, params, alpha, power_val, alternative,
             f"Distribution plot could not be rendered: {exc}"))
 
     # ── Sensitivity table ───────────────────────────────────────────────
-    if type_id not in ("precision", "pilot"):
+    if type_id not in ("precision", "pilot", "survey"):
         try:
             if exact_fisher:
                 sens = _fisher_exact_sensitivity_table(params, n_total, alpha)
@@ -5701,7 +5833,7 @@ def _allocation_pie(type_id, params, n_total):
 
 def _mde_analysis(type_id, params, alpha, power_val, alternative, n_total):
     """Exact inverse of the power kernel at the current N."""
-    if type_id in ("precision", "pilot", "simulation"):
+    if type_id in ("precision", "pilot", "simulation", "survey"):
         return None
     if n_total is None or n_total < 3:
         return None

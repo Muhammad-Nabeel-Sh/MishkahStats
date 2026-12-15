@@ -92,8 +92,8 @@ def warnings_text(res) -> str:
 # ── spec / mode support ───────────────────────────────────────────────────
 
 def test_spec_has_all_calculators_and_modes():
-    assert len(_TYPES) == 45
-    assert len(SPEC["types"]) == 45
+    assert len(_TYPES) == 46
+    assert len(SPEC["types"]) == 46
     for tid, tdef in SPEC["types"].items():
         assert tdef["modes"]
         assert "A Priori" in tdef["modes"]
@@ -105,7 +105,7 @@ def test_compromise_is_available_except_for_non_power_tools():
     assert "Compromise" in _DEFAULT_MODES
     for tid, tdef in SPEC["types"].items():
         # Assurance averages power over a prior: there is no single β to trade against α.
-        if tid in ("precision", "pilot", "simulation", "assurance"):
+        if tid in ("precision", "pilot", "simulation", "assurance", "survey"):
             assert "Compromise" not in tdef["modes"], tid
         else:
             assert "Compromise" in tdef["modes"], tid
@@ -114,7 +114,7 @@ def test_compromise_is_available_except_for_non_power_tools():
 def test_every_type_has_a_sample_size_input_unless_it_is_a_precision_or_simulation_tool():
     for tid, tdef in _TYPES.items():
         names = {p["name"] for p in tdef["params"]}
-        if tid in ("simulation", "pilot"):
+        if tid in ("simulation", "pilot", "survey"):  # survey is A Priori only
             continue
         assert "n_total" in names, tid
 
@@ -132,7 +132,7 @@ def test_every_calculator_exposes_structured_meta():
         res = power_calculate(params_for(tid, "A Priori", **kwargs))
         assert "meta" in res, tid
         assert res["meta"]["test_id"] == tid
-        if tid not in ("precision", "pilot", "simulation"):
+        if tid not in ("precision", "pilot", "simulation", "survey"):
             assert res["meta"]["effect"] is not None, tid
             assert res["meta"]["sample"]["n_total"] is not None, tid
 
@@ -269,7 +269,7 @@ def test_power_curves_are_not_flat_zero():
 
 def test_apriori_to_posthoc_roundtrip_for_all_power_calculators():
     for tid in _TYPES:
-        if tid in ("precision", "pilot", "simulation", "assurance"):  # assurance: test_power_extra
+        if tid in ("precision", "pilot", "simulation", "assurance", "survey"):  # assurance: test_power_extra; survey: test_survey_sample_size
             continue
         ap = power_calculate(params_for(tid, "A Priori"))
         n = n_value(ap)
@@ -590,14 +590,14 @@ def test_mde_is_the_exact_inverse_on_the_correct_scale():
 
 
 def test_mde_omitted_for_non_power_calculators():
-    for tid in ("precision", "pilot", "simulation"):
+    for tid in ("precision", "pilot", "simulation", "survey"):
         kwargs = {"n_sim": 100, "n_per": 20} if tid == "simulation" else {}
         res = power_calculate(params_for(tid, **kwargs))
         assert "Minimum detectable" not in _mde_text(res), tid
 
 
 def test_sensitivity_and_curve_cover_all_applicable_calculators():
-    skip = {"precision", "pilot", "simulation"}
+    skip = {"precision", "pilot", "simulation", "survey"}
     for tid in _TYPES:
         if tid in skip:
             continue
