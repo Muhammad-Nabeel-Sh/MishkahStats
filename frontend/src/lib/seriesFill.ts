@@ -41,13 +41,22 @@ function numberSeries(source: string[], count: number, single: boolean): string[
   const step = single ? 1 : steps(nums)[0];
   if (!single && !sameStep(steps(nums))) return cyclic(source, count);
   const last = nums[nums.length - 1];
-  return Array.from({ length: count }, (_, i) => String(Number((last + step * (i + 1)).toFixed(places))));
+  // Zero-padded integer IDs ("001", "002") keep their width.
+  const width = source.every((s) => /^\d+$/.test(s))
+    ? Math.max(...source.map((s) => (s.length > 1 && s.startsWith("0") ? s.length : 0)))
+    : 0;
+  return Array.from({ length: count }, (_, i) => {
+    const v = String(Number((last + step * (i + 1)).toFixed(places)));
+    return width && /^\d+$/.test(v) ? v.padStart(width, "0") : v;
+  });
 }
 
 function textSeries(source: string[], count: number, single: boolean): string[] | null {
   const parts = source.map((s) => TEXT_INT.exec(s));
   if (parts.some((p) => !p)) return null;
   const prefix = parts[0]![1];
+  // The integer is part of a decimal, exponent, comma decimal or time: no series.
+  if (/[.,:]$/.test(prefix) || /\d[eE]$/.test(prefix)) return null;
   if (parts.some((p) => p![1] !== prefix)) return null;
   const nums = parts.map((p) => Number(p![2]));
   const width = Math.max(...parts.map((p) => (p![2].startsWith("0") ? p![2].length : 0)));
@@ -139,6 +148,19 @@ export function extendSeries(
   if (count <= 0) return [];
   if (source.length === 0) return Array(count).fill("");
   if (opts.repeat) return cyclic(source, count);
+
+  // Blanks, numeric-looking strings the number rule rejects (".5", "1e3",
+  // "1,5") and ISO-shaped dates that are not real dates are never extended.
+  if (
+    source.some(
+      (s) =>
+        s.trim() === "" ||
+        (!NUMBER.test(s) && Number.isFinite(Number(s))) ||
+        (ISO_DATE.test(s) && !parseDate(s)),
+    )
+  ) {
+    return cyclic(source, count);
+  }
 
   const single = source.length === 1;
   // Default: a single plain number copies; everything else tries a series.
