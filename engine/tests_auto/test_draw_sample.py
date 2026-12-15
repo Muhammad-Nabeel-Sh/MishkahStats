@@ -239,3 +239,33 @@ def test_complex_samples_on_a_with_replacement_sample_with_the_recommended_roles
     assert res["title"] != "Error", res
     block = next(b for b in res["blocks"] if str(b.get("title", "")).startswith("Weighted Means and Totals"))
     assert block["data"][0][5] == pytest.approx((out["sample_weight"] * out["y"]).sum(), rel=1e-9)
+
+
+@pytest.mark.parametrize("method", ["simple", "systematic", "cluster"])
+def test_strata_with_another_method_is_an_error(method):
+    df = pd.DataFrame({"g": list("ab") * 20, "c": list(range(10)) * 4})
+    kw = dict(cluster="c", n_clusters=2) if method == "cluster" else dict(n=5)
+    with pytest.raises(ValueError) as e:
+        sampling.draw_sample(df, method=method, strata="g", seed=1, **kw)
+    msg = str(e.value)
+    assert "'g'" in msg and "Stratified" in msg and "clear Strata" in msg
+
+
+@pytest.mark.parametrize("method", ["simple", "stratified", "systematic"])
+def test_cluster_with_another_method_is_an_error(method):
+    df = pd.DataFrame({"g": list("ab") * 20, "c": list(range(10)) * 4})
+    kw = dict(strata="g", n=6) if method == "stratified" else dict(n=5)
+    with pytest.raises(ValueError) as e:
+        sampling.draw_sample(df, method=method, cluster="c", seed=1, **kw)
+    msg = str(e.value)
+    assert "'c'" in msg and "Cluster" in msg and "clear Cluster" in msg
+
+
+def test_prep_strata_with_simple_method_creates_no_dataset(tmp_path):
+    manager = DatasetManager(data_dir=str(tmp_path / "data"))
+    ds = manager.register_dataframe(_strata_frame((20, 30, 50)), "pop")
+    n_before = len(manager.list_datasets())
+    res = analyze("prep_draw_sample", ds, {"method": "simple", "n": 10, "strata": "g", "seed": 1}, manager)
+    assert res["title"] == "Error"
+    assert "strata 'g'" in res["blocks"][0]["content"] and "Simple random" in res["blocks"][0]["content"]
+    assert len(manager.list_datasets()) == n_before

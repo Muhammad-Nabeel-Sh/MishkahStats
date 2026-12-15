@@ -69,6 +69,10 @@ class PowerResult:
     target_power: float = 0.8
     achieved_power: float = 0.0
     status: str = "ok"           # ok | approximate | not_achievable | unsupported
+    # False for margin-of-error calculators (Precision, Survey): there is no power
+    # to show, and ``confidence`` (percent) is the level that applies instead.
+    has_power: bool = True
+    confidence: float | None = None
     warnings: list[str] = field(default_factory=list)
     assumptions: list[str] = field(default_factory=list)
 
@@ -84,6 +88,8 @@ class PowerResult:
             "target_power": self.target_power,
             "achieved_power": self.achieved_power,
             "status": self.status,
+            "has_power": self.has_power,
+            "confidence": self.confidence,
             "warnings": list(self.warnings),
             "assumptions": list(self.assumptions),
         }

@@ -2552,7 +2552,7 @@ def _precision(mode, p):
     return _attach_meta(
         res, "precision", mode, n_total=n_total,
         effect=hw, effect_scale="half-width", alpha=ca,
-        target_power=0.0, achieved_power=0.0,
+        target_power=0.0, achieved_power=0.0, has_power=False, confidence=cl,
         assumptions=["confidence-interval precision; no power target",
                      f"DEFF = {deff:.2f}"])
 
@@ -2637,6 +2637,7 @@ def _survey(mode, p):
     alloc_table, over = None, []
     if strata:
         parts = core.allocate(n, strata, alloc)
+        with_sd = alloc == "neyman"
         rows, tot_n, n_contact = [], 0, 0
         for (name, nh, sh), (_, k) in zip(strata, parts):
             contact = int(math.ceil(round(k / (rate / 100.0), 9)))
@@ -2644,12 +2645,13 @@ def _survey(mode, p):
             n_contact += contact
             if k > nh:
                 over.append(name)
-            rows.append([name, _fmt_size(nh), "" if sh is None else f"{sh:g}", str(k),
-                         str(contact)])
-        rows.append(["Total", _fmt_size(pop), "", str(tot_n), str(n_contact)])
-        cols = [{"name": "Stratum", "type": "str"}, {"name": "N_h", "type": "str"},
-                {"name": "S_h", "type": "str"}, {"name": "n_h", "type": "str"},
-                {"name": "To contact", "type": "str"}]
+            rows.append([name, _fmt_size(nh)] + ([f"{sh:g}"] if with_sd else [])
+                        + [str(k), str(contact)])
+        rows.append(["Total", _fmt_size(pop)] + ([""] if with_sd else [])
+                    + [str(tot_n), str(n_contact)])
+        cols = ([{"name": "Stratum", "type": "str"}, {"name": "Stratum size", "type": "str"}]
+                + ([{"name": "SD", "type": "str"}] if with_sd else [])
+                + [{"name": "Sample size", "type": "str"}, {"name": "To contact", "type": "str"}])
         alloc_table = table(
             "Allocation", cols, rows,
             footnote=("Proportional allocation: n_h = n N_h / N. " if alloc == "proportional"
@@ -2687,6 +2689,7 @@ def _survey(mode, p):
     return _attach_meta(
         res, "survey", mode, n_total=n, effect=hw, effect_scale="half-width",
         alpha=1 - cl / 100, target_power=0.0, achieved_power=0.0,
+        has_power=False, confidence=cl,
         assumptions=["margin-of-error precision for a survey estimate",
                      f"DEFF = {deff:g}", f"response rate = {rate:g}%"])
 
@@ -4137,7 +4140,7 @@ def _attach_meta(res, test_id, mode, *, n_total=None, n_per_group=None,
                  n_pairs=None, n_events=None, n_clusters=None,
                  effect=None, effect_scale="", alpha=0.05,
                  target_power=0.8, achieved_power=0.0, status=None,
-                 warnings=None, assumptions=None):
+                 warnings=None, assumptions=None, has_power=True, confidence=None):
     """Attach the structured primary result used by plots/reports/tests."""
     if status is None:
         status = "approximate" if test_id in _CAUTION_NOTES else "ok"
@@ -4159,6 +4162,8 @@ def _attach_meta(res, test_id, mode, *, n_total=None, n_per_group=None,
         target_power=float(target_power),
         achieved_power=float(achieved_power),
         status=status,
+        has_power=bool(has_power),
+        confidence=None if confidence is None else float(confidence),
         warnings=list(warnings or []),
         assumptions=list(assumptions or []),
     ).as_dict()

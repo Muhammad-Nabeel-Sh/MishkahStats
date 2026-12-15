@@ -156,11 +156,11 @@ def test_run_with_strata_table_and_population_note():
     tabs = _tables(res)
     alloc = tabs["Allocation"]
     assert [c["name"] for c in alloc["columns"]] == [
-        "Stratum", "N_h", "S_h", "n_h", "To contact"]
+        "Stratum", "Stratum size", "Sample size", "To contact"]
     rows = alloc["data"]
     # total N = 1000 -> n = 278; 600/400 -> 167 / 111 (166.8 / 111.2)
-    assert [r[3] for r in rows[:2]] == ["167", "111"]
-    assert [r[4] for r in rows[:2]] == [str(math.ceil(167 / 0.8)), str(math.ceil(111 / 0.8))]
+    assert [r[2] for r in rows[:2]] == ["167", "111"]
+    assert [r[3] for r in rows[:2]] == [str(math.ceil(167 / 0.8)), str(math.ceil(111 / 0.8))]
     text = " ".join(str(b.get("content", "")) for b in res["blocks"])
     assert "sum of the stratum sizes" in text and "N = 1000" in text
 
@@ -185,8 +185,8 @@ def test_contact_total_is_the_sum_of_per_stratum_contacts():
         param_type="Proportion", half_width=0.05, response_rate=90,
         allocation="proportional", strata="a, 1000\nb, 1000\nc, 1000"))
     alloc = _tables(res)["Allocation"]["data"]
-    assert [r[3] for r in alloc[:3]] == ["114", "114", "113"]
-    assert alloc[-1][4] == "380"
+    assert [r[2] for r in alloc[:3]] == ["114", "114", "113"]
+    assert alloc[-1][3] == "380"
     summ = {r[0]: r[1] for r in _tables(res)["Summary"]["data"]}
     assert summ["To contact"] == "380"
     assert "contact 380" in _text(res)
@@ -323,3 +323,35 @@ def test_neyman_label_says_optimal_before_rounding():
     assert "before rounding" in label
     strata = next(p for p in t["params"] if p["name"] == "strata")
     assert "before rounding" in strata["help"]
+
+
+def _any_params(tid, mode="A Priori", **kw):
+    p = {d["name"]: d["default"] for d in _TYPES[tid]["params"] if "default" in d}
+    p.update(type=tid, mode=mode, alpha=0.05, power=0.8, alternative="two-sided",
+             dropout_rate=0.0, n_total=50)
+    p.update(kw)
+    return p
+
+
+def test_meta_says_whether_there_is_power():
+    for tid, cl in (("survey", 90), ("precision", 90)):
+        meta = power_calculate(_any_params(tid, conf_level=cl))["meta"]
+        assert meta["has_power"] is False
+        assert meta["confidence"] == cl
+    # a calculator with power is unchanged, even when its power is near 0
+    meta = power_calculate(_any_params("two_means", "Post Hoc", effect_size=0.001,
+                                       n_total=20))["meta"]
+    assert meta["has_power"] is True and meta["confidence"] is None
+    assert meta["achieved_power"] < 0.06
+    # Precision's numbers are as before
+    res = power_calculate(_any_params("precision"))
+    assert res["meta"]["sample"]["n_total"] == 18
+
+
+def test_neyman_table_has_an_sd_column_and_proportional_does_not():
+    ney = power_calculate(_params(allocation="neyman", strata="a, 100, 2\nb, 300, 5"))
+    cols = [c["name"] for c in _tables(ney)["Allocation"]["columns"]]
+    assert cols == ["Stratum", "Stratum size", "SD", "Sample size", "To contact"]
+    assert [r[2] for r in _tables(ney)["Allocation"]["data"][:2]] == ["2", "5"]
+    prop = power_calculate(_params(allocation="proportional", strata="a, 100\nb, 300"))
+    assert "SD" not in [c["name"] for c in _tables(prop)["Allocation"]["columns"]]

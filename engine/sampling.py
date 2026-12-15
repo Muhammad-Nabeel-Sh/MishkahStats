@@ -70,6 +70,17 @@ def draw_sample(
     if replace and method in ("systematic", "cluster"):
         raise ValueError("Drawing with replacement is available for simple and stratified samples only.")
 
+    names = {"simple": "Simple random", "stratified": "Stratified",
+             "systematic": "Systematic", "cluster": "Cluster"}
+    if strata and method != "stratified":
+        raise ValueError(
+            f"You chose strata '{strata}' but the method is {names[method]}. "
+            "Choose the method Stratified, or clear Strata.")
+    if cluster and method != "cluster":
+        raise ValueError(
+            f"You chose cluster '{cluster}' but the method is {names[method]}. "
+            "Choose the method Cluster, or clear Cluster.")
+
     key = strata if method == "stratified" else cluster if method == "cluster" else None
     if method == "stratified" and not strata:
         raise ValueError("Choose the strata variable for a stratified sample.")
