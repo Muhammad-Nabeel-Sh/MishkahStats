@@ -13,6 +13,7 @@
     saveTypedTable,
   } from "../api";
   import { activeDatasetId, currentPage } from "../stores";
+  import { extendSeries, type SeriesOptions } from "../seriesFill";
   import { tablesFromResult } from "../report/blocks";
   import AddToReportButton from "./AddToReportButton.svelte";
   import BlockRenderer from "./BlockRenderer.svelte";
@@ -103,6 +104,7 @@
   let lastUndoTs = 0;
   let selectionDragging = $state(false);
   let fillDragging = $state(false);
+  let fillToggle = false;
   let fillTarget = $state<Cell | null>(null);
 
   let computeTimer: ReturnType<typeof setTimeout> | null = null;
@@ -672,16 +674,21 @@
     if (fillDragging) {
       const source = selectedRange();
       const target = fillTarget;
+      const fillOpts: SeriesOptions = fillToggle ? { toggle: true } : {};
       if (source && target) {
         if (target.r > source.r1) {
           fillRange(
             { r0: source.r0, c0: source.c0, r1: target.r, c1: source.c1 },
             "down",
+            source.r1 - source.r0 + 1,
+            fillOpts,
           );
         } else if (target.c > source.c1) {
           fillRange(
             { r0: source.r0, c0: source.c0, r1: source.r1, c1: target.c },
             "right",
+            source.c1 - source.c0 + 1,
+            fillOpts,
           );
         }
       }
@@ -696,6 +703,7 @@
     e.stopPropagation();
     if (!selectedRange()) return;
     fillDragging = true;
+    fillToggle = e.ctrlKey || e.metaKey;
     fillTarget = activeCell;
   }
 
@@ -785,21 +793,38 @@
     changed();
   }
 
-  function fillRange(range: CellRange, direction: "down" | "right") {
+  function fillRange(
+    range: CellRange,
+    direction: "down" | "right",
+    sourceLen: number,
+    opts: SeriesOptions = {},
+  ) {
     pushUndo();
     if (direction === "down") {
+      const count = range.r1 - range.r0 + 1 - sourceLen;
       for (let c = range.c0; c <= range.c1; c += 1) {
-        const source = current.rows[range.r0]?.[c] ?? "";
-        for (let r = range.r0 + 1; r <= range.r1; r += 1) {
-          current.rows[r][c] = source;
+        const source: string[] = [];
+        for (let r = range.r0; r < range.r0 + sourceLen; r += 1) {
+          source.push(current.rows[r]?.[c] ?? "");
         }
+        const values = extendSeries(source, count, opts);
+        values.forEach((v, i) => {
+          const row = current.rows[range.r0 + sourceLen + i];
+          if (row) row[c] = v;
+        });
       }
     } else {
+      const count = range.c1 - range.c0 + 1 - sourceLen;
       for (let r = range.r0; r <= range.r1; r += 1) {
-        const source = current.rows[r]?.[range.c0] ?? "";
-        for (let c = range.c0 + 1; c <= range.c1; c += 1) {
-          current.rows[r][c] = source;
+        const row = current.rows[r];
+        if (!row) continue;
+        const source: string[] = [];
+        for (let c = range.c0; c < range.c0 + sourceLen; c += 1) {
+          source.push(row[c] ?? "");
         }
+        extendSeries(source, count, opts).forEach((v, i) => {
+          row[range.c0 + sourceLen + i] = v;
+        });
       }
     }
     changed();
@@ -808,7 +833,7 @@
   function fillSelection(direction: "down" | "right") {
     const range = selectedRange();
     if (!range) return;
-    fillRange(range, direction);
+    fillRange(range, direction, 1, { repeat: true });
   }
 
   function onCellKey(e: KeyboardEvent, row: number, col: number) {
