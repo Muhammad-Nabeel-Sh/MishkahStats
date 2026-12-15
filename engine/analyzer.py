@@ -5236,6 +5236,8 @@ def analyze(test_id: str, dataset_id: str, params: dict, datasets) -> dict:
     # replayed and exported as code (audit P0 #1).
     if not result.get("cached"):
         log = getattr(datasets, "log_run", None)
+        # A step that chose a value itself (a drawn seed) records it, so a replay repeats the run.
+        params = {**params, **(result.pop("_logged_params", None) or {})}
         if callable(log):
             blocks = result.get("blocks") or []
             is_error = bool(blocks) and blocks[0].get("type") == "error"

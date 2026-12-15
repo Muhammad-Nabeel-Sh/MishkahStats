@@ -1057,13 +1057,19 @@ def prep_draw_sample(manager, dataset_id, **params):
     if s["excluded_missing"]:
         blocks.append(warning(f"{s['excluded_missing']:,} case(s) with a missing "
                               f"{'stratum' if method == 'stratified' else 'cluster'} value were left out of the frame."))
-    design = {"simple": "weights `sample_weight`, population `sample_population`",
-              "stratified": "weights `sample_weight`, strata `sample_stratum`, population `sample_population`",
-              "systematic": "weights `sample_weight`, population `sample_population`",
-              "cluster": "weights `sample_weight`, clusters `sample_cluster`, population `sample_population`"}[method]
-    blocks.append(info(f"Analyse it with Complex Samples: {design}. "
-                       "(For the full set: weights `sample_weight`, strata `sample_stratum`, "
-                       "clusters `sample_cluster`, population `sample_population`.)"))
+    parts = ["weights `sample_weight`"]
+    if method == "stratified":
+        parts.append("strata `sample_stratum`")
+    if method == "cluster":
+        parts.append("clusters `sample_cluster`")
+    if params.get("replace"):
+        note = ("Drawn with replacement: give no population / finite population correction "
+                "(a with-replacement design has none).")
+    else:
+        parts.append("population `sample_population`")
+        note = ""
+    blocks.append(info(f"Analyse it with Complex Samples: {', '.join(parts)}." + (f" {note}" if note else "")))
     res = result(test_id, "Draw a Sample", blocks, dataset_id=dataset_id)
     res["_seed"] = s["seed"]
+    res["_logged_params"] = {"seed": s["seed"]}  # replaying the logged run redraws this exact sample
     return res

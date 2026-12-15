@@ -149,6 +149,10 @@ def draw_sample(
             k = int(interval)
         else:
             size = _target_n(n, fraction, frame_n)
+            if size < 1:
+                raise ValueError("The sample size must be at least 1.")
+            if size > frame_n:
+                raise ValueError(f"The sample size ({size}) is larger than the {frame_n} cases available.")
             k = max(1, frame_n // size)
         if k < 1:
             raise ValueError("The sampling interval must be at least 1.")

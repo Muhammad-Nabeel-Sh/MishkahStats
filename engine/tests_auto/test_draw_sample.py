@@ -169,7 +169,7 @@ def test_prep_draw_sample_registers_new_dataset(tmp_path):
     before = manager.get_df(ds).copy()
     res = analyze("prep_draw_sample", ds, {"method": "stratified", "n": 10, "strata": "g", "seed": 4}, manager)
     assert res.get("title") != "Error", res
-    assert "sample" in json.dumps(res["blocks"]) and "4" in json.dumps(res["blocks"][0])
+    assert "sample" in json.dumps(res["blocks"]) and "seed 4" in json.dumps(res["blocks"][0])
     new = next(d["id"] for d in manager.list_datasets() if str(d["id"]).endswith("_sample"))
     assert new != ds
     sample = manager.get_df(new)
@@ -197,3 +197,45 @@ def test_prep_missing_stratum_variable_is_a_clear_error(tmp_path):
     ds = manager.register_dataframe(_frame(40), "pop")
     res = analyze("prep_draw_sample", ds, {"method": "stratified", "n": 5, "seed": 1}, manager)
     assert res["title"] == "Error" and "strat" in res["blocks"][0]["content"].lower()
+
+
+def test_systematic_with_a_sample_size_validates_it():
+    df = pd.DataFrame({"id": np.arange(100)})
+    out, _ = sampling.draw_sample(df, method="systematic", n=10, seed=1)
+    assert len(out) == 10 and (out["sample_prob"] == 0.1).all()
+    for bad in (0, -5, 101):
+        with pytest.raises(ValueError, match="sample size"):
+            sampling.draw_sample(df, method="systematic", n=bad, seed=1)
+
+
+def test_replaying_the_logged_params_redraws_the_same_sample(tmp_path):
+    manager = DatasetManager(data_dir=str(tmp_path / "data"))
+    ds = manager.register_dataframe(_frame(60), "pop")
+    analyze("prep_draw_sample", ds, {"method": "simple", "n": 8, "seed": "", "new_dataset_name": "first"}, manager)
+    logged = json.loads(manager.conn.execute(
+        "SELECT params_json FROM run_history WHERE ref = 'prep_draw_sample'").fetchone()[0])
+    assert isinstance(logged["seed"], int)
+    logged["new_dataset_name"] = "second"
+    analyze("prep_draw_sample", ds, logged, manager)
+    assert list(manager.get_df("first")["id"]) == list(manager.get_df("second")["id"])
+
+
+def test_note_gives_no_population_for_a_with_replacement_sample(tmp_path):
+    manager = DatasetManager(data_dir=str(tmp_path / "data"))
+    ds = manager.register_dataframe(_frame(40), "pop")
+    with_r = analyze("prep_draw_sample", ds, {"method": "simple", "n": 60, "replace": True, "seed": 1}, manager)
+    note = with_r["blocks"][-1]["content"]
+    assert "sample_weight" in note and "sample_population`" not in note and "no population" in note
+    plain = analyze("prep_draw_sample", ds, {"method": "simple", "n": 5, "seed": 1}, manager)
+    text = plain["blocks"][-1]["content"]
+    assert "sample_population" in text and "sample_stratum" not in text and "sample_cluster" not in text
+
+
+@pytest.mark.skipif(not r_bridge.r_available(), reason="R runtime not available")
+def test_complex_samples_on_a_with_replacement_sample_with_the_recommended_roles():
+    df = _frame(50)
+    out, _ = sampling.draw_sample(df, method="simple", n=80, replace=True, seed=2)
+    res = TEST_REGISTRY["r_complex_samples"]["run"](df=out, dataset_id="d", weight="sample_weight", variables=["y"])
+    assert res["title"] != "Error", res
+    block = next(b for b in res["blocks"] if str(b.get("title", "")).startswith("Weighted Means and Totals"))
+    assert block["data"][0][5] == pytest.approx((out["sample_weight"] * out["y"]).sum(), rel=1e-9)
