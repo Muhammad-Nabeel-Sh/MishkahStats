@@ -1290,7 +1290,7 @@ def precision_halfwidth_prop(n: float, p: float, conf_level: float = 95.0,
         max(design_effect, 1.0) * fpc * p * (1.0 - p) / n)
 
 
-# ── survey sample size (Cochran 1977 ch. 4-5; Lohr 2019 ch. 2-3) ─────────
+# ── survey sample size ───────────────────────────────────────────────────
 
 def _ceil_int(x: float) -> int:
     """ceil() that ignores floating-point noise just above an integer."""
@@ -1357,7 +1357,7 @@ def allocate(n: int, strata: list, method: str) -> list:
     return [(strata[i][0], base[i]) for i in range(len(strata))]
 
 
-def parse_strata(text: str) -> list:
+def parse_strata(text: str, *, allow_sd: bool = True) -> list:
     """Read one ``name, N_h[, S_h]`` per line; blank lines are skipped."""
     out: list = []
     seen: set = set()
@@ -1374,6 +1374,11 @@ def parse_strata(text: str) -> list:
             sh = float(parts[2]) if len(parts) == 3 else None
         except ValueError:
             raise ValueError(f"{where}: N_h and S_h must be numbers.") from None
+        if len(parts) == 3 and not allow_sd:
+            raise ValueError(
+                f"{where}: only Neyman allocation uses S_h; write 'name, N_h' for "
+                "proportional allocation. Write numbers without thousands "
+                "separators (1200, not 1,200).")
         if not isfinite(nh) or nh <= 0:
             raise ValueError(f"{where}: N_h must be a positive number.")
         if sh is not None and (not isfinite(sh) or sh <= 0):

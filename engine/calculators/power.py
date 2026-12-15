@@ -489,9 +489,6 @@ _FORMULAS: dict[str, dict[str, str]] = {
         "Post Hoc": r"w = \frac{z_{1-\alpha/2}\,\sigma}{\sqrt{n}} \quad \text{or} \quad w = \frac{z_{1-\alpha/2}\sqrt{p(1-p)}}{\sqrt{n}}",
         "Sensitivity": r"\sigma = \frac{w\sqrt{n}}{z_{1-\alpha/2}} \quad \text{or} \quad p(1-p) = \frac{w^2 n}{z_{1-\alpha/2}^2}",
     },
-    "survey": {
-        "A Priori": r"n_0 = \frac{z_{1-\alpha/2}^2\,p(1-p)}{e^2}, \quad n = \left\lceil \frac{n_0\,\text{DEFF}}{1 + (n_0\,\text{DEFF} - 1)/N} \right\rceil, \quad n_{\text{contact}} = \left\lceil \frac{n}{\text{response rate}} \right\rceil",
-    },
     "pilot": {
         "A Priori": r"n_{\text{pilot}} \approx \frac{n_{\text{main}}}{10} \quad \text{or} \quad n \approx 12 \text{ per group}",
         "Post Hoc": r"\text{Fraction of main} = n_{\text{pilot}} / n_{\text{main}}",
@@ -2588,6 +2585,17 @@ _t("precision", label="Sample Size for Precision (CI Width)",
 
 # ── 20b. Survey sample size ───────────────────────────────────────────────
 
+_SURVEY_FORMULA_PROP = (
+    r"n_0 = \frac{z_{1-\alpha/2}^2\,p(1-p)}{e^2}, \quad "
+    r"n = \left\lceil \frac{n_0\,\text{DEFF}}{1 + (n_0\,\text{DEFF} - 1)/N} \right\rceil, \quad "
+    r"n_{\text{contact}} = \left\lceil \frac{n}{\text{response rate}} \right\rceil")
+_SURVEY_FORMULA_MEAN = (
+    r"n_0 = \left(\frac{t_{1-\alpha/2,\,n_0-1}\,\sigma}{e}\right)^2 "
+    r"\text{ (solved iteratively, as in the Precision calculator)}, \quad "
+    r"n = \left\lceil \frac{n_0\,\text{DEFF}}{1 + (n_0\,\text{DEFF} - 1)/N} \right\rceil, \quad "
+    r"n_{\text{contact}} = \left\lceil \frac{n}{\text{response rate}} \right\rceil")
+
+
 def _survey(mode, p):
     ptype = p.get("param_type", "Proportion")
     hw, cl = float(p["half_width"]), float(p["conf_level"])
@@ -2599,18 +2607,16 @@ def _survey(mode, p):
     strata = None
     if alloc != "none":
         try:
-            strata = core.parse_strata(p.get("strata", ""))
+            strata = core.parse_strata(p.get("strata", ""), allow_sd=(alloc == "neyman"))
             if alloc == "neyman" and any(s is None for _, _, s in strata):
                 raise ValueError(
                     "Neyman allocation needs S_h on every line: 'name, N_h, S_h'.")
         except ValueError as exc:
             return result("power", "Power Analysis", [warning(str(exc))])
-        total_n = sum(nh for _, nh, _ in strata)
-        if pop:
-            notes.append(
-                f"Population size ({int(pop)}) is ignored: with strata the "
-                f"population is the sum of the stratum sizes, N = {total_n:g}.")
-        pop = total_n
+        pop = sum(nh for _, nh, _ in strata)
+        notes.append(
+            f"With strata the population is the sum of the stratum sizes, N = {pop:g}; "
+            "the finite-population correction uses it.")
     try:
         r = core.survey_n(param_type=ptype, half_width=hw, conf_level=cl,
                           prop=float(p.get("prop", 0.5)), sd=float(p.get("sd", 1.0)),
@@ -2618,51 +2624,57 @@ def _survey(mode, p):
     except ValueError as exc:
         return result("power", "Power Analysis", [warning(str(exc))])
     n = r["n"]
+    n_contact = r["n_contact"]
+    alloc_table, over = None, []
+    if strata:
+        parts = core.allocate(n, strata, alloc)
+        rows, tot_n, n_contact = [], 0, 0
+        for (name, nh, sh), (_, k) in zip(strata, parts):
+            contact = int(math.ceil(round(k / (rate / 100.0), 9)))
+            tot_n += k
+            n_contact += contact
+            if k > nh:
+                over.append(name)
+            rows.append([name, f"{nh:g}", "" if sh is None else f"{sh:g}", str(k),
+                         str(contact)])
+        rows.append(["Total", f"{pop:g}", "", str(tot_n), str(n_contact)])
+        cols = [{"name": "Stratum", "type": "str"}, {"name": "N_h", "type": "str"},
+                {"name": "S_h", "type": "str"}, {"name": "n_h", "type": "str"},
+                {"name": "To contact", "type": "str"}]
+        alloc_table = table(
+            "Allocation", cols, rows,
+            footnote=("Proportional allocation: n_h = n N_h / N. " if alloc == "proportional"
+                      else "Neyman allocation: n_h = n N_h S_h / \u03a3 N_h S_h. ")
+            + "Rounded by largest remainder so the n_h sum to n; the response rate "
+              "is applied and rounded up in each stratum, and the total to contact "
+              "is their sum.")
     what = "a mean" if ptype == "Mean" else "a proportion"
     expl = (f"Required sample size n = {n} to estimate {what} within \u00b1{hw:g} at "
-            f"{cl:g}% confidence; contact {r['n_contact']} to allow for a "
+            f"{cl:g}% confidence; contact {n_contact} to allow for a "
             f"{rate:g}% response rate.")
     summary = {
         "Parameter": ptype,
         "Initial n (n\u2080)": f"{r['n0']:.2f}",
         "After design effect (DEFF = " + f"{deff:g})": f"{r['n_deff']:.2f}",
-        "Population N": f"{int(pop)}" if pop else "\u2014 (infinite)",
+        "Population N": f"{pop:g}" if pop else "\u2014 (infinite)",
         "Sample size (n)": n,
         "Response rate": f"{rate:g}%",
-        "To contact": r["n_contact"],
+        "To contact": n_contact,
     }
-    res = _pack(mode, expl, None, summary)
-    if strata:
-        parts = core.allocate(n, strata, alloc)
-        rows, tot_n, tot_c, over = [], 0, 0, []
-        for (name, nh, sh), (_, k) in zip(strata, parts):
-            contact = int(math.ceil(round(k / (rate / 100.0), 9)))
-            tot_n += k
-            tot_c += contact
-            if k > nh:
-                over.append(name)
-            rows.append([name, f"{nh:g}", "" if sh is None else f"{sh:g}", str(k),
-                         str(contact)])
-        rows.append(["Total", f"{pop:g}", "", str(tot_n), str(tot_c)])
-        cols = [{"name": "Stratum", "type": "str"}, {"name": "N_h", "type": "str"},
-                {"name": "S_h", "type": "str"}, {"name": "n_h", "type": "str"},
-                {"name": "To contact", "type": "str"}]
-        res["blocks"].append(table(
-            "Allocation", cols, rows,
-            footnote=("Proportional allocation: n_h = n N_h / N. " if alloc == "proportional"
-                      else "Neyman allocation: n_h = n N_h S_h / \u03a3 N_h S_h. ")
-            + "Rounded by largest remainder so the n_h sum to n; contacts are "
-              "rounded up per stratum, so their total can exceed the overall contact count."))
-        if over:
-            res["blocks"].append(warning(
-                "The allocated sample is larger than the stratum itself for: "
-                + ", ".join(over) + ". Sample all of it, or reduce n."))
+    formula = _SURVEY_FORMULA_MEAN if ptype == "Mean" else _SURVEY_FORMULA_PROP
+    res = _pack(mode, expl, formula, summary)
+    if alloc_table:
+        res["blocks"].append(alloc_table)
+    if over:
+        res["blocks"].append(warning(
+            "The allocated sample is larger than the stratum itself for: "
+            + ", ".join(over) + ". Sample all of it, or reduce n."))
     for note in notes:
         res["blocks"].append(info(note))
     return _attach_meta(
         res, "survey", mode, n_total=n, effect=hw, effect_scale="half-width",
         alpha=1 - cl / 100, target_power=0.0, achieved_power=0.0,
-        assumptions=["survey precision; no power target",
+        assumptions=["margin-of-error precision for a survey estimate",
                      f"DEFF = {deff:g}", f"response rate = {rate:g}%"])
 
 
@@ -2689,6 +2701,7 @@ _t("survey", label="Survey Sample Size (Margin of Error)",
             "help": "1.0 for a simple random sample; larger for clustering or weighting."},
            {"name": "population_size", "label": "Population size N (0 = infinite)", "kind": "number",
             "default": 0, "min": 0, "max": 1000000000, "step": 1,
+            "when": {"allocation": "none"},
             "help": "Applies the finite-population correction n = n\u2080/(1 + (n\u2080 \u2212 1)/N)."},
            {"name": "response_rate", "label": "Expected response rate (%)", "kind": "number",
             "default": 100, "min": 1, "max": 100, "step": 1,
@@ -2702,7 +2715,7 @@ _t("survey", label="Survey Sample Size (Margin of Error)",
            {"name": "strata", "label": "Strata", "kind": "text",
             "default": "", "when": {"allocation": ["proportional", "neyman"]},
             "placeholder": "North, 1200, 4.5\nSouth, 800, 6.0",
-            "help": "One stratum per line: name, N_h, and S_h (needed for Neyman). N is the sum of the N_h and replaces the population size above."}],
+            "help": "One stratum per line: name, N_h (and S_h, for Neyman only). Write numbers without thousands separators (1200, not 1,200). N is the sum of the N_h."}],
    compute=_survey)
 
 
@@ -6277,8 +6290,13 @@ def power_calculate(params: dict) -> dict:  # noqa: F811 - wraps the core calcul
     sample = (meta.get("sample") or {}) if isinstance(meta.get("sample"), dict) else {}
     achieved = meta.get("achieved_power")
     alpha = params.get("alpha", 0.05)
+    solves = _SOLVES.get(mode, mode)
+    if type_id == "survey":
+        # a margin-of-error calculation: no power, no error rates
+        solves = "the sample size that estimates the quantity within the requested margin of error"
+        achieved = None
     steps = [
-        step(1, f"What is solved ({mode})", subresult=f"{label}: {_SOLVES.get(mode, mode)}."),
+        step(1, f"What is solved ({mode})", subresult=f"{label}: {solves}."),
         step(2, "Inputs", subresult=inputs or "as entered"),
     ]
     if formula:
@@ -6291,6 +6309,8 @@ def power_calculate(params: dict) -> dict:  # noqa: F811 - wraps the core calcul
             answer.append(f"power = {float(achieved):.4f}")
         except (TypeError, ValueError):
             pass
+    if type_id == "survey" and "To contact" in summary:
+        answer.append(f"to contact = {summary['To contact']}")
     if "Power" in summary and not achieved:
         answer.append(f"power = {summary['Power']}")
     steps.append(step(len(steps) + 1, "Answer", subresult="; ".join(answer) or "see the summary table"))

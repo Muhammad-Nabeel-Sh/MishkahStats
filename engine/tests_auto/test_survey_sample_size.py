@@ -1,21 +1,25 @@
 """Survey sample size calculator (Task 4, spec 2b).
 
-References:
-- Cochran (1977) Sampling Techniques, 3rd ed., section 4.4 (n0 = z^2 p q / e^2) and
-  section 4.5 (finite population correction n = n0 / (1 + (n0 - 1)/N)): the worked
-  case p = 0.5, e = 0.05, 95% gives n0 = 384.16 with z = 1.96 (384.15 with the exact
-  z), rounded up to 385. The FPC value follows from Cochran's formula by hand.
-- Neyman allocation n_h = n N_h S_h / sum(N_h S_h) (Cochran 1977 section 5.5; Lohr
-  2019 ch. 3), computed by hand from the formula on a small table below; samplingbook
-  is not in the bundled R library so no R run is available for it.
+What establishes the numbers:
+- Cochran's textbook case p = 0.5, e = 0.05, 95% gives n0 = 384.15, n = 385 (also
+  the figure printed in most sampling texts).
+- The finite-population sizes are checked against R's survey package (svydesign
+  with fpc, svymean) in test_fpc_against_r_survey.
+- Neyman allocation is checked by brute force over every integer allocation in
+  test_neyman_allocation_is_optimal_by_brute_force.
 - The no-extras case equals the existing Precision calculator.
 """
 
 from __future__ import annotations
 
 import math
+import os
+import subprocess
+import tempfile
 
 import pytest
+
+import r_bridge
 
 from calculators import power_core as core
 from calculators.power import SPEC, _TYPES, power_calculate
@@ -31,7 +35,7 @@ def test_cochran_proportion_example():
 def test_fpc_example():
     r = core.survey_n(param_type="Proportion", half_width=0.05, conf_level=95,
                       prop=0.5, population_size=1000)
-    # 384.146 / (1 + 383.146/1000) = 277.7 -> 278 (Cochran 1977 sec. 4.5 formula)
+    # 384.146 / (1 + 383.146/1000) = 277.7 -> 278
     assert r["n"] == 278
 
 
@@ -114,6 +118,9 @@ def test_calculator_spec_lists_survey_a_priori_only():
         assert n in names
     strata = next(p for p in t["params"] if p["name"] == "strata")
     assert strata["kind"] == "text" and strata["when"] == {"allocation": ["proportional", "neyman"]}
+    assert "thousands separators" in strata["help"]
+    pop = next(p for p in t["params"] if p["name"] == "population_size")
+    assert pop["when"] == {"allocation": "none"}
     # Precision is unchanged
     assert SPEC["types"]["precision"]["modes"] == ["A Priori", "Post Hoc", "Sensitivity"]
     assert SPEC["types"]["precision"]["validation"] == "heuristic"
@@ -155,10 +162,133 @@ def test_run_with_strata_table_and_population_note():
     assert [r[3] for r in rows[:2]] == ["167", "111"]
     assert [r[4] for r in rows[:2]] == [str(math.ceil(167 / 0.8)), str(math.ceil(111 / 0.8))]
     text = " ".join(str(b.get("content", "")) for b in res["blocks"])
-    assert "population size" in text.lower() and "ignored" in text.lower()
+    assert "sum of the stratum sizes" in text and "N = 1000" in text
 
 
 def test_run_bad_strata_is_a_warning():
     res = power_calculate(_params(allocation="neyman", strata="a, 10\nb, 20"))
     kinds = [b.get("type") for b in res["blocks"]]
     assert "warning" in kinds
+
+
+def _text(res):
+    out = [str(b.get("content", "")) for b in res["blocks"]]
+    for st in res.get("steps") or []:
+        out += [str(v) for v in st.values()]
+    return " ".join(out)
+
+
+def test_contact_total_is_the_sum_of_per_stratum_contacts():
+    # three equal strata, 90% response: unstratified ceil(341/0.9) = 379, but the
+    # allocation is 114/114/113 and ceil(114/.9)+ceil(114/.9)+ceil(113/.9) = 380
+    res = power_calculate(_params(
+        param_type="Proportion", half_width=0.05, response_rate=90,
+        allocation="proportional", strata="a, 1000\nb, 1000\nc, 1000"))
+    alloc = _tables(res)["Allocation"]["data"]
+    assert [r[3] for r in alloc[:3]] == ["114", "114", "113"]
+    assert alloc[-1][4] == "380"
+    summ = {r[0]: r[1] for r in _tables(res)["Summary"]["data"]}
+    assert summ["To contact"] == "380"
+    assert "contact 380" in _text(res)
+    assert core.survey_n(param_type="Proportion", half_width=0.05, conf_level=95,
+                         population_size=3000, response_rate=90)["n_contact"] == 379
+
+
+def test_formula_matches_the_parameter_type():
+    prop = power_calculate(_params(param_type="Proportion"))
+    mean = power_calculate(_params(param_type="Mean", sd=10, half_width=1.5))
+    ft = lambda r: next(str(b["content"]) for b in r["blocks"] if "Formula:" in str(b.get("content", "")))
+    assert "p(1-p)" in ft(prop) and "sigma" not in ft(prop)
+    assert r"\sigma" in ft(mean) and "p(1-p)" not in ft(mean) and "Precision calculator" in ft(mean)
+    model = lambda r: next(st for st in r["steps"] if st.get("title") == "Model" or "Model" in str(st.get("description", "")))
+    assert "p(1-p)" in str(model(prop)) and r"\sigma" in str(model(mean))
+    assert "p(1-p)" not in str(model(mean))
+
+
+@pytest.mark.parametrize("kw", [
+    dict(param_type="Proportion"),
+    dict(param_type="Mean", sd=10, half_width=1.5, response_rate=80),
+    dict(allocation="proportional", strata="a, 10\nb, 20", population_size=0),
+])
+def test_survey_text_makes_no_power_statements(kw):
+    res = power_calculate(_params(**kw))
+    txt = _text(res)
+    assert "power" not in txt.lower()
+    assert "\u03b2" not in txt and "reject" not in txt.lower()
+    assert res["steps"], "derivation steps are still given"
+
+
+def test_population_size_hidden_and_proportional_rejects_sd_column():
+    with pytest.raises(ValueError) as e:
+        core.parse_strata("North, 1,200", allow_sd=False)
+    assert "line 1" in str(e.value) and "thousands separators" in str(e.value)
+    res = power_calculate(_params(allocation="proportional", strata="North, 1,200\nSouth, 800"))
+    assert "warning" in [b.get("type") for b in res["blocks"]]
+    assert "line 1" in _text(res) and "thousands" in _text(res)
+    # Neyman still takes the third column
+    assert core.parse_strata("a, 10, 2", allow_sd=True) == [("a", 10.0, 2.0)]
+
+
+_R_FPC = """
+suppressMessages(library(survey))
+cases <- list(%s)
+for (cs in cases) {
+  n <- cs[1]; N <- cs[2]; p <- cs[3]
+  k <- round(p * n)
+  d <- svydesign(ids = ~1, fpc = rep(N, n),
+                 data = data.frame(x = c(rep(1, k), rep(0, n - k))))
+  cat(n, N, p, qnorm(0.975) * as.numeric(SE(svymean(~x, d))), "\\n")
+}
+"""
+
+
+def _r_halfwidths(cases):
+    fn = os.path.join(tempfile.mkdtemp(), "fpc.R")
+    body = ", ".join(f"c({n}, {N}, {p})" for n, N, p in cases)
+    with open(fn, "w") as fh:
+        fh.write(_R_FPC % body)
+    r = subprocess.run([r_bridge.find_rscript(), "--vanilla", fn], capture_output=True,
+                       text=True, env=r_bridge._r_env(), timeout=120)
+    assert r.returncode == 0, r.stderr[-500:]
+    return {(int(float(a)), int(float(b))): float(d)
+            for a, b, _, d in (ln.split() for ln in r.stdout.strip().splitlines())}
+
+
+@pytest.mark.skipif(not r_bridge.r_available(), reason="R runtime unavailable")
+def test_fpc_against_r_survey():
+    # Rule: survey::svymean uses the unbiased variance s^2 = n/(n-1) p^ q^ with the
+    # fpc (1 - n/N); the calculator uses p q for a known p. So compare
+    # z*SE*sqrt((n-1)/n), which is the calculator's half-width at p^ = k/n (k =
+    # round(p n), "as near as integers allow"), with e: it must be <= e at the
+    # calculator's n and > e at n - 1.
+    e = 0.05
+    cases = [(0.5, 1000), (0.5, 300), (0.5, 5000), (0.3, 2000), (0.2, 800)]
+    ns = {(p, N): core.survey_n(param_type="Proportion", half_width=e, conf_level=95,
+                                prop=p, population_size=N)["n"] for p, N in cases}
+    want = [(n, N, p) for (p, N), n in ns.items()] + [(n - 1, N, p) for (p, N), n in ns.items()]
+    got = _r_halfwidths(want)
+    for (p, N), n in ns.items():
+        adj = lambda m: got[(m, N)] * math.sqrt((m - 1) / m)
+        assert adj(n) <= e, (p, N, n, adj(n))
+        assert adj(n - 1) > e, (p, N, n - 1, adj(n - 1))
+
+
+def test_neyman_allocation_is_optimal_by_brute_force():
+    # Rule: with the FPC term constant, the variance of the stratified mean is
+    # minimised by minimising sum(N_h^2 S_h^2 / n_h) (Neyman). Enumerate every
+    # integer allocation (n_h >= 1) summing to n; the calculator's allocation must
+    # attain the minimum (to 1e-9 relative) in each case below.
+    cases = [(20, [(500, 3), (300, 7), (200, 9)]), (25, [(400, 5), (300, 10), (300, 5)]),
+             (31, [(1000, 2), (600, 8), (250, 15)]), (12, [(120, 4), (80, 6), (50, 12)]),
+             (47, [(900, 1.5), (450, 4), (120, 11)])]
+
+    def obj(st, ks):
+        return sum(N * N * S * S / k for (N, S), k in zip(st, ks))
+
+    for n, st in cases:
+        best = min(obj(st, (a, b, n - a - b))
+                   for a in range(1, n) for b in range(1, n - a) if n - a - b >= 1)
+        got = core.allocate(n, [(str(i), N, S) for i, (N, S) in enumerate(st)], "neyman")
+        ks = [k for _, k in got]
+        assert sum(ks) == n
+        assert obj(st, ks) <= best * (1 + 1e-9), (n, ks)
