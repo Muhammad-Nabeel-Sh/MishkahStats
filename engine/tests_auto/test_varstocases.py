@@ -1,0 +1,192 @@
+"""Variables to cases with several variable groups (SPSS VARSTOCASES).
+
+The two-group case is checked against R: tidyr::pivot_longer with
+names_to = c(".value", "index") is the independent reference.
+"""
+
+from __future__ import annotations
+
+import os
+import subprocess
+import tempfile
+
+import numpy as np
+import pandas as pd
+import pytest
+
+import r_bridge
+from datasets import DatasetManager
+from reshape_groups import cases_from_groups
+from tests.preparation import prep_pivot_longer
+
+R_OK = r_bridge.r_available()
+try:
+    TIDYR = R_OK and "tidyr" in r_bridge.r_packages_installed()
+except Exception:
+    TIDYR = False
+
+WIDE = pd.DataFrame({
+    "id": [1, 2, 3],
+    "a1": [1.0, 4.0, 7.0], "a2": [2.0, 5.0, 8.0], "a3": [3.0, 6.0, 9.0],
+    "b1": [10.0, 40.0, 70.0], "b2": [20.0, 50.0, 80.0], "b3": [30.0, 60.0, 90.0],
+})
+GROUPS = [{"name": "a", "columns": ["a1", "a2", "a3"]},
+          {"name": "b", "columns": ["b1", "b2", "b3"]}]
+
+
+@pytest.fixture()
+def manager(tmp_path):
+    return DatasetManager(data_dir=str(tmp_path))
+
+
+def _r_tidyr(df: pd.DataFrame) -> pd.DataFrame:
+    d = tempfile.mkdtemp()
+    csv = os.path.join(d, "wide.csv")
+    out = os.path.join(d, "long.csv")
+    df.to_csv(csv, index=False)
+    script = os.path.join(d, "ref.R")
+    with open(script, "w") as fh:
+        fh.write(f"""
+suppressMessages(library(tidyr))
+w <- read.csv("{csv.replace(os.sep, '/')}")
+l <- pivot_longer(w, cols = -id, names_to = c(".value", "index"),
+                  names_pattern = "(.)(.)")
+l$index <- as.integer(l$index)
+l <- l[order(l$id, l$index), ]
+write.csv(l, "{out.replace(os.sep, '/')}", row.names = FALSE)
+""")
+    r = subprocess.run([r_bridge.find_rscript(), "--vanilla", script], capture_output=True,
+                       text=True, env=r_bridge._r_env(), timeout=120)
+    assert r.returncode == 0, r.stderr[-500:]
+    return pd.read_csv(out)
+
+
+@pytest.mark.skipif(not TIDYR, reason="R/tidyr unavailable")
+def test_two_groups_match_tidyr():
+    ours = cases_from_groups(WIDE, GROUPS, index_name="index")
+    ref = _r_tidyr(WIDE)
+    assert list(ours.columns) == ["id", "index", "a", "b"]
+    assert list(ref.columns) == ["id", "index", "a", "b"]
+    ours = ours.sort_values(["id", "index"]).reset_index(drop=True)
+    pd.testing.assert_frame_equal(ours.astype(float), ref.astype(float), check_dtype=False)
+
+
+def test_row_order_is_case_by_case():
+    out = cases_from_groups(WIDE, GROUPS)
+    assert list(out["id"]) == [1, 1, 1, 2, 2, 2, 3, 3, 3]
+    assert list(out["index"]) == [1, 2, 3] * 3
+    assert list(out["a"][:4]) == [1.0, 2.0, 3.0, 4.0]
+
+
+def test_unequal_group_sizes_error_names_group():
+    groups = [{"name": "a", "columns": ["a1", "a2", "a3"]},
+              {"name": "b", "columns": ["b1", "b2"]}]
+    with pytest.raises(ValueError) as exc:
+        cases_from_groups(WIDE, groups)
+    assert "'b'" in str(exc.value)
+
+
+def test_column_in_two_groups_error():
+    groups = [{"name": "a", "columns": ["a1", "a2", "a3"]},
+              {"name": "b", "columns": ["b1", "b2", "a3"]}]
+    with pytest.raises(ValueError) as exc:
+        cases_from_groups(WIDE, groups)
+    msg = str(exc.value)
+    assert "a3" in msg and "'a'" in msg and "'b'" in msg
+
+
+def test_drop_empty_off_keeps_rows():
+    df = WIDE.copy()
+    df.loc[0, ["a3", "b3"]] = np.nan
+    out = cases_from_groups(df, GROUPS, drop_empty=False)
+    assert len(out) == 9
+
+
+def test_drop_empty_on_drops_all_missing_rows():
+    df = WIDE.copy()
+    df.loc[0, ["a3", "b3"]] = np.nan      # case 1, index 3: both groups empty
+    df.loc[1, ["a2"]] = np.nan            # case 2, index 2: only a empty, kept
+    out = cases_from_groups(df, GROUPS, drop_empty=True)
+    assert len(out) == 8
+    assert not ((out["id"] == 1) & (out["index"] == 3)).any()
+    assert ((out["id"] == 2) & (out["index"] == 2)).any()
+
+
+def test_custom_index_name_and_no_fixed_columns():
+    out = cases_from_groups(WIDE[["a1", "a2", "b1", "b2"]],
+                            [{"name": "a", "columns": ["a1", "a2"]},
+                             {"name": "b", "columns": ["b1", "b2"]}], index_name="wave")
+    assert list(out.columns) == ["wave", "a", "b"]
+    assert list(out["wave"]) == [1, 2] * 3
+
+
+def test_name_clash_with_fixed_column_error():
+    with pytest.raises(ValueError, match="id"):
+        cases_from_groups(WIDE, GROUPS, index_name="id")
+
+
+def _text(res):
+    return " ".join(str(b.get("content", "")) for b in res["blocks"])
+
+
+def test_step_replace_reports_counts_and_syntax(manager):
+    df = WIDE.copy()
+    df.loc[0, ["a3", "b3"]] = np.nan
+    did = manager.register_dataframe(df, "wide")
+    res = prep_pivot_longer(manager, did, groups=GROUPS, index_name="wave",
+                            drop_empty=True, output="replace")
+    text = _text(res)
+    assert "3 case(s)" in text and "8 row(s)" in text and "1 row(s) dropped" in text
+    assert "1..3" in text and "listed" in text
+    out = manager.get_df(did)
+    assert list(out.columns) == ["id", "wave", "a", "b"]
+    log = manager.syntax_log(did)[-1]["syntax"]
+    assert "a = a1 a2 a3" in log and "b = b1 b2 b3" in log
+    assert "INDEX wave" in log and "DROP EMPTY" in log
+
+
+def test_step_new_dataset_leaves_original(manager):
+    did = manager.register_dataframe(WIDE.copy(), "wide")
+    prep_pivot_longer(manager, did, groups=GROUPS, output="new", new_dataset_name="cases")
+    assert list(manager.get_df(did).columns) == list(WIDE.columns)
+    assert len(manager.get_df("cases")) == 9
+
+
+def test_step_group_error_is_reported(manager):
+    did = manager.register_dataframe(WIDE.copy(), "wide")
+    res = prep_pivot_longer(manager, did, groups=[
+        {"name": "a", "columns": ["a1", "a2", "a3"]},
+        {"name": "b", "columns": ["b1"]}])
+    assert "'b'" in _text(res)
+    assert list(manager.get_df(did).columns) == list(WIDE.columns)
+
+
+@pytest.mark.skipif(not TIDYR, reason="R/tidyr unavailable")
+def test_single_group_path_unchanged(manager):
+    wide = pd.DataFrame({"C1": [1.0, 2.0, 3.0], "C2": [10.0, 20.0, 30.0]})
+    long = pd.DataFrame({"Values": [1.0, 2.0, 3.0, 10.0, 20.0, 30.0],
+                         "Groups": ["C1", "C1", "C1", "C2", "C2", "C2"]})
+    did = manager.register_dataframe(wide, "wide")
+    res = prep_pivot_longer(manager, did, cols=["C1", "C2"], names_to="Groups",
+                            values_to="Values", output="replace", groups=[])
+    assert res["test_id"] == "prep_pivot_longer"
+    pd.testing.assert_frame_equal(manager.get_df(did).reset_index(drop=True), long,
+                                  check_dtype=False)
+
+
+def test_neither_cols_nor_groups_keeps_today_error(manager):
+    did = manager.register_dataframe(WIDE.copy(), "wide")
+    res = prep_pivot_longer(manager, did, cols=[], groups=[])
+    assert "Select at least one column to stack." in _text(res)
+
+
+def test_registry_groups_option_and_cols_not_required():
+    from analyzer import TEST_REGISTRY
+
+    spec = TEST_REGISTRY["prep_pivot_longer"]["spec"]
+    opt = {o["name"]: o for o in spec["options"]}
+    assert opt["groups"]["kind"] == "variable_groups" and opt["groups"]["default"] == []
+    assert opt["index_name"]["default"] == "index"
+    assert opt["drop_empty"]["default"] is False
+    cols = next(r for r in spec["roles"] if r["name"] == "cols")
+    assert not cols.get("required")

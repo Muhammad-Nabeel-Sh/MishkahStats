@@ -485,6 +485,13 @@ def _reshape_syntax(direction: str, params: dict) -> str:
             f"VALUE {params.get('values_to') or 'value'}")
 
 
+def _groups_syntax(groups, index_name, drop_empty) -> str:
+    parts = " ".join(
+        f"GROUP {g.get('name')} = {' '.join(g.get('columns') or [])}" for g in groups)
+    return (f"VARSTOCASES {parts} INDEX {index_name}"
+            f"{' DROP EMPTY' if drop_empty else ''}")
+
+
 def _jval(v):
     """JSON-safe scalar (NaN/NA -> None)."""
     if v is None:
@@ -536,7 +543,6 @@ def prep_run_reshape(manager, dataset_id, test_id, title, direction, params):
     """
     import pandas as pd
 
-    output = str(params.get("output") or "replace").lower()
     try:
         df = manager.get_df(dataset_id)
     except ValueError as exc:
@@ -578,6 +584,22 @@ def prep_run_reshape(manager, dataset_id, test_id, title, direction, params):
     if reshaped.shape[1] == 0:
         return error_result(test_id, "The reshape produced no columns.")
 
+    suffix = "wide" if direction == "wider" else "long"
+    label = "long → wide" if direction == "wider" else "wide → long"
+    return _finish_reshape(manager, dataset_id, test_id, title, df, reshaped, params,
+                           syntax, suffix, label)
+
+
+def _finish_reshape(manager, dataset_id, test_id, title, df, reshaped, params, syntax,
+                    suffix, label, notes=()):
+    """Write a reshaped frame back (replace / new / append) and build the result.
+
+    Shared by the tidyr reshape and the several-groups variables-to-cases step.
+    ``notes`` are extra info blocks shown after the history note.
+    """
+    import pandas as pd
+
+    output = str(params.get("output") or "replace").lower()
     df = df.reset_index(drop=True)
     reshaped = reshaped.reset_index(drop=True)
     if output == "append":
@@ -588,7 +610,6 @@ def prep_run_reshape(manager, dataset_id, test_id, title, direction, params):
         target, verb = dataset_id, "pasted the reshaped columns to the right"
     elif output == "new":
         name = (params.get("new_dataset_name") or "").strip()
-        suffix = "wide" if direction == "wider" else "long"
         target = manager.register_dataframe(reshaped, name or f"{dataset_id}_{suffix}")
         verb = f"created new dataset '{target}'"
     else:
@@ -597,14 +618,49 @@ def prep_run_reshape(manager, dataset_id, test_id, title, direction, params):
 
     meta = manager.meta(target)
     blocks = [
-        success(f"Reshaped ({'long → wide' if direction == 'wider' else 'wide → long'}): "
+        success(f"Reshaped ({label}): "
                 f"{verb} → {meta['n']:,} rows and {len(meta['variables'])} variables."),
         info("This step is recorded in the preparation history (Undo reverts it)."),
+        *notes,
     ]
     head = manager.window(target, limit=8, offset=0)
     if head["total"] and head["rows"]:
         blocks.append(_head_table(head))
     return result(test_id, title, blocks, dataset_id=dataset_id)
+
+
+def _run_groups_reshape(manager, dataset_id, test_id, title, params):
+    """Variables to cases with several groups (pure pandas, see reshape_groups)."""
+    from reshape_groups import cases_from_groups
+
+    try:
+        df = manager.get_df(dataset_id)
+    except ValueError as exc:
+        return error_result(test_id, str(exc))
+    if df.empty or not len(df.columns):
+        return error_result(test_id, "The dataset is empty.")
+    groups = params.get("groups") or []
+    index_name = (params.get("index_name") or "index").strip() or "index"
+    drop_empty = bool(params.get("drop_empty"))
+    try:
+        reshaped = cases_from_groups(df, groups, index_name=index_name,
+                                     drop_empty=drop_empty)
+    except ValueError as exc:
+        return error_result(test_id, str(exc))
+
+    k = len(groups[0]["columns"])
+    cases = len(df)
+    dropped = cases * k - len(reshaped)
+    syntax = _groups_syntax(groups, index_name, drop_empty) + "."
+    text = (f"{cases:,} case(s) in, {len(reshaped):,} row(s) out "
+            f"({k} per case).")
+    if drop_empty:
+        text += f" {dropped:,} row(s) dropped because every group value was missing."
+    text += (f" The index column '{index_name}' runs 1..{k} in the order the columns "
+             "were listed in each group.")
+    return _finish_reshape(manager, dataset_id, test_id, title, df, reshaped, params,
+                           syntax, "long", "wide → long, several groups",
+                           notes=[info(text)])
 
 
 def prep_pivot_wider(manager, dataset_id, **params):
@@ -613,6 +669,9 @@ def prep_pivot_wider(manager, dataset_id, **params):
 
 
 def prep_pivot_longer(manager, dataset_id, **params):
+    if params.get("groups"):
+        return _run_groups_reshape(manager, dataset_id, "prep_pivot_longer",
+                                   "Restructure: Wide → Long", params)
     return prep_run_reshape(manager, dataset_id, "prep_pivot_longer",
                             "Restructure: Wide → Long", "longer", params)
 

@@ -715,9 +715,15 @@ TEST_REGISTRY = {
         "prep_pivot_longer", "Restructure: Wide → Long",
         roles=[
             {"name": "cols", "label": "Columns to stack", "kind": "variables_multi",
-             "required": True, "min": 1},
+             "required": False},
         ],
         options=[
+            {"name": "groups", "label": "Variable groups (several new columns)",
+             "kind": "variable_groups", "default": []},
+            {"name": "index_name", "label": "Index column (groups only)", "kind": "text",
+             "default": "index"},
+            {"name": "drop_empty", "label": "Drop rows where every group value is missing",
+             "kind": "checkbox", "default": False},
             {"name": "names_to", "label": "New 'name' column", "kind": "text",
              "default": "variable"},
             {"name": "values_to", "label": "New 'value' column", "kind": "text",

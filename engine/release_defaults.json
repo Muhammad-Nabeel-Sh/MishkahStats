@@ -1136,6 +1136,9 @@
   "prep_pivot_longer": {
    "name": "Restructure: Wide → Long",
    "options": {
+    "drop_empty": false,
+    "groups": [],
+    "index_name": "index",
     "names_to": "variable",
     "new_dataset_name": null,
     "output": "replace",
@@ -2674,5 +2677,5 @@
   }
  },
  "count": 384,
- "sha256": "b371e356178ad4a903f925b0bb5dbb272cedf68615061dfed61d403cf40967e7"
+ "sha256": "04736d93a7a7588ea53054ccfd98ed3e126c2d822b3d308bbabb11c844ddb60a"
 }
