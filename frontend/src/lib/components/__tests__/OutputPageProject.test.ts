@@ -123,6 +123,15 @@ describe("opening a project", () => {
   });
 });
 
+describe("what opening a project reports", () => {
+  it("shows the engine's warnings about the opened datasets", async () => {
+    api.importProject.mockResolvedValue({ ...imported, warnings: ["d_imputed is multiply imputed, but..."] });
+    render(OutputPage);
+    await openFile();
+    expect(await screen.findByText(/d_imputed is multiply imputed/)).toBeTruthy();
+  });
+});
+
 describe("saving a project", () => {
   beforeEach(() => {
     runs.set([

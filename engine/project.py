@@ -12,7 +12,8 @@ A project is a zip archive::
     reports/media/<name>.png   the report figures, 300 dpi
     notes.md                   the project's notes
 
-A dataset's Select Cases, Weight Cases and Split File settings are saved with it.
+A dataset's Select Cases, Weight Cases, Split File and multiple-imputation settings are
+saved with it. Files written before 1.0 lack the last one: see ``_imputation_missing``.
 ``verify_project`` re-runs every saved result and compares its numbers, so a
 reopened project can show that it reproduces.
 
@@ -34,13 +35,14 @@ from datetime import datetime, timezone
 import pandas as pd
 
 import provenance
+from mi_pool import IMPUTATION_COLUMN
 
 FORMAT = "mishkah-stats-project"
 # Projects saved before the app was renamed (Statistics Desktop, .sdproj) still open.
 OLD_FORMATS = ("statistics-desktop-project",)
 EXTENSIONS = (".mishkah", ".sdproj")
 FORMAT_VERSION = 1
-CASE_KEYS = ("select", "weight", "split", "mr_sets")
+CASE_KEYS = ("select", "weight", "split", "imputation", "mr_sets")
 
 
 def export_project(manager, dataset_ids: list[str] | None = None) -> bytes:
@@ -126,6 +128,7 @@ def import_project(manager, raw: bytes) -> dict:
         states: dict[str, dict] = {}
         id_map: dict[str, str] = {}
         missing: list[str] = []
+        warnings: list[str] = []
         for item in manifest.get("datasets", []):
             did = item["id"]
             info = json.loads(zf.read(f"datasets/{did}.json"))
@@ -149,7 +152,18 @@ def import_project(manager, raw: bytes) -> dict:
                 syntax=info.get("syntax") or [],
             )
             id_map[did] = new_id
-            states[new_id] = info.get("state") or {}
+            states[new_id] = dict(info.get("state") or {})
+            found = _imputation_missing(df, info, states[new_id])
+            if found == "certain":
+                states[new_id]["imputation"] = IMPUTATION_COLUMN
+                warnings.append(
+                    f"{new_id} is multiply imputed, but this project file was saved without that setting. It was put "
+                    "back, so analyses are pooled over the imputations again. Results of this dataset that were made "
+                    "after an earlier version reopened the project counted each copy as a separate case: run them again.")
+            elif found == "possible":
+                warnings.append(
+                    f"{new_id} has a column {IMPUTATION_COLUMN} but is not set as multiply imputed, so its copies count "
+                    "as separate cases. If Multiple Imputation made it, make it again before analysing it.")
 
         entries = json.loads(zf.read("output.json")) if "output.json" in names else []
         typed_tables = (
@@ -197,11 +211,26 @@ def import_project(manager, raw: bytes) -> dict:
     return {
         "datasets": id_map,
         "missing_builtin": missing,
+        "warnings": warnings,
         "entries": manager.list_output(),
         "manifest": {k: manifest.get(k) for k in ("created", "app_version", "git_sha")},
         "notes": notes,
         "reports": manager.list_reports(),
     }
+
+
+def _imputation_missing(df: pd.DataFrame, info: dict, state: dict) -> str | None:
+    """Whether a dataset in the file lost its multiple-imputation setting: "certain", "possible" or None.
+
+    Certain: its log has the two lines that only Multiple Imputation writes one after the other (the
+    new dataset, then the name of the column that numbers the copies). A setting the user makes is
+    logged after a checkpoint line, so a split by that column does not look the same.
+    """
+    if state.get("imputation") or IMPUTATION_COLUMN not in df.columns or df[IMPUTATION_COLUMN].nunique() < 2:
+        return None
+    log = [str(line) for line in info.get("syntax") or []]
+    made = any(a.startswith("* Script output: ") and b == IMPUTATION_COLUMN for a, b in zip(log, log[1:]))
+    return "certain" if made else "possible"
 
 
 def _report_dataset_ids(doc: dict) -> list[str]:

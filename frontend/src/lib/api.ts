@@ -1965,6 +1965,8 @@ export async function deleteOutputArchive(): Promise<void> {
 export interface ProjectImportResult {
   datasets: Record<string, string>;
   missing_builtin: string[];
+  /** What the user should know about the opened datasets (a setting put back, or one that is lost). */
+  warnings?: string[];
   entries: RunEntry[];
   manifest: { created?: string; app_version?: string; git_sha?: string | null };
   notes?: string;

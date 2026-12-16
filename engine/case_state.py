@@ -26,6 +26,7 @@ from typing import Any, Callable
 import numpy as np
 import pandas as pd
 
+from mi_pool import IMPUTATION_COLUMN
 from results import error_result, info, warning
 
 MAX_WEIGHTED_ROWS = 5_000_000
@@ -106,9 +107,39 @@ def run(entry: dict, test_id: str, df: pd.DataFrame, dataset_id: str, params: di
                 f"Weight Cases by {state.weight} is on but was not applied: this analysis is unweighted, "
                 "so each row counts as one case."))
         return out
-    if not state.active or not _uses_columns(df, params):
+    if not _uses_columns(df, params):
         return analysis(df=df, dataset_id=dataset_id, **params)
-    if state.imputation and state.imputation in df.columns:
+    if state.imputation and state.imputation not in df.columns:
+        if IMPUTATION_COLUMN not in df.columns:
+            return error_result(test_id, (
+                f"this dataset holds multiply imputed copies of each case, but the column {state.imputation} that "
+                "numbers them was removed, so the copies would count as separate cases. Undo the step that removed "
+                "it, or make the dataset again with Multiple Imputation."))
+        state = replace(state, imputation=IMPUTATION_COLUMN)  # a rename that was undone
+    if not state.imputation and _unmarked_copies(df, params, state):
+        out = _with_settings(entry, test_id, df, dataset_id, params, state, datasets, analysis)
+        if out.get("title") != "Error" and out.get("blocks") is not None:
+            out["blocks"].insert(0, warning(
+                f"This dataset has a column {IMPUTATION_COLUMN}, so it probably holds imputed copies of each case, but "
+                "it is not set as multiply imputed: the copies were analysed as separate cases, which makes the "
+                "sample look larger and the p-values too small. Make it again with Multiple Imputation to pool the "
+                f"results, or use Split File by {IMPUTATION_COLUMN}."))
+        return out
+    return _with_settings(entry, test_id, df, dataset_id, params, state, datasets, analysis)
+
+
+def _unmarked_copies(df: pd.DataFrame, params: dict, state: CaseState) -> bool:
+    """Several imputations in the data that nothing tells apart: no setting, split, condition or role."""
+    col = IMPUTATION_COLUMN
+    return (col in df.columns and col not in state.split and col.casefold() not in state.select.casefold()
+            and not _uses_columns(df[[col]], params) and df[col].nunique() > 1)
+
+
+def _with_settings(entry: dict, test_id: str, df: pd.DataFrame, dataset_id: str, params: dict, state: CaseState,
+                   datasets: Any, analysis: Callable[..., dict]) -> dict:
+    if not state.active:
+        return analysis(df=df, dataset_id=dataset_id, **params)
+    if state.imputation:
         out = _run_imputed(entry, test_id, df, dataset_id, params, state, datasets, analysis)
     else:
         out = _run(entry, test_id, df, dataset_id, params, state, datasets, analysis)

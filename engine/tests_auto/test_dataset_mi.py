@@ -92,3 +92,99 @@ def test_the_imputation_number_cannot_be_analysed(imputed):
     manager, _, target = imputed
     out = analyze("one_sample_ttest", target, {"dv": "Imputation_"}, manager)
     assert out.get("title") == "Error" or "numbers the imputations" in str(out)
+
+
+# --- the setting survives a project file -------------------------------------
+
+def _strip_imputation(raw: bytes, drop_log: bool = False) -> bytes:
+    """The same project as a version that did not save the imputation setting wrote it."""
+    import io
+    import json
+    import zipfile
+
+    out = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(raw)) as src, zipfile.ZipFile(out, "w") as dst:
+        for name in src.namelist():
+            data = src.read(name)
+            if name.startswith("datasets/") and name.endswith(".json"):
+                info = json.loads(data)
+                info["state"].pop("imputation", None)
+                if drop_log:
+                    info["syntax"] = []
+                data = json.dumps(info)
+            dst.writestr(name, data)
+    return out.getvalue()
+
+
+def _tables(res):
+    return [b["data"] for b in res["blocks"] if b.get("type") == "table"]
+
+
+@pytest.mark.parametrize("old_file", [False, True])
+def test_an_imputed_dataset_is_still_pooled_after_reopening_a_project(imputed, tmp_path, old_file):
+    import project
+
+    manager, _, target = imputed
+    params = {"dv1": "post", "dv2": "y"}
+    before = analyze("paired_ttest", target, params, manager)
+    assert before["mi_pooled"]["m"] == 5
+    raw = project.export_project(manager, [target])
+    if old_file:
+        raw = _strip_imputation(raw)
+    other = DatasetManager(data_dir=str(tmp_path / "other"))
+    opened = project.import_project(other, raw)
+    new = opened["datasets"][target]
+    assert other.get_state(new, "imputation") == "Imputation_"
+    after = analyze("paired_ttest", new, params, other)
+    assert after["mi_pooled"]["m"] == 5
+    assert _tables(after) == _tables(before)
+    # An old file says that the setting was put back; a new one has nothing to say.
+    assert (len(opened["warnings"]) == 1) is old_file
+    if old_file:
+        assert new in opened["warnings"][0] and "multiply imputed" in opened["warnings"][0]
+
+
+def test_an_old_file_that_cannot_be_recognised_warns_and_so_does_every_analysis(imputed, tmp_path):
+    import project
+
+    manager, _, target = imputed
+    raw = _strip_imputation(project.export_project(manager, [target]), drop_log=True)
+    other = DatasetManager(data_dir=str(tmp_path / "other"))
+    opened = project.import_project(other, raw)
+    new = opened["datasets"][target]
+    assert not other.get_state(new, "imputation")
+    assert "Imputation_" in opened["warnings"][0] and "separate cases" in opened["warnings"][0]
+    res = analyze("paired_ttest", new, {"dv1": "post", "dv2": "y"}, other)
+    assert any(b["type"] == "warning" and "Imputation_" in b["content"] for b in res["blocks"])
+    # One run per imputation is a right way to use it, and a calculator does not read it.
+    other.set_state(new, "split", "Imputation_")
+    res = analyze("paired_ttest", new, {"dv1": "post", "dv2": "y"}, other)
+    assert not any("separate cases" in str(b.get("content")) for b in res["blocks"])
+
+
+def test_a_lost_imputation_column_is_an_error_not_an_ordinary_analysis(imputed):
+    manager, _, target = imputed
+    manager.transform(target, [{"op": "drop_columns", "columns": ["Imputation_"]}])
+    res = analyze("paired_ttest", target, {"dv1": "post", "dv2": "y"}, manager)
+    assert res["title"] == "Error" and "Imputation_" in res["blocks"][0]["content"]
+
+
+def test_renaming_the_imputation_column_keeps_the_pooling(imputed):
+    manager, _, target = imputed
+    before = analyze("paired_ttest", target, {"dv1": "post", "dv2": "y"}, manager)
+    analyze("prep_rename", target, {"rename_map": "Imputation_ = imp"}, manager)
+    assert "imp" in manager._columns(target)
+    after = analyze("paired_ttest", target, {"dv1": "post", "dv2": "y"}, manager)
+    assert _tables(after) == _tables(before)
+    manager.rollback(target)  # "Undo last prep" brings the old name back
+    assert "Imputation_" in manager._columns(target)
+    assert _tables(analyze("paired_ttest", target, {"dv1": "post", "dv2": "y"}, manager)) == _tables(before)
+
+
+def test_one_imputed_copy_can_be_analysed_on_its_own(imputed):
+    """Keep one copy, then delete the numbering: an ordinary dataset, as before."""
+    manager, _, target = imputed
+    manager.transform(target, [{"op": "filter", "expr": "Imputation_ = 1"},
+                               {"op": "drop_columns", "columns": ["Imputation_"]}])
+    res = analyze("paired_ttest", target, {"dv1": "post", "dv2": "y"}, manager)
+    assert res["title"] != "Error" and "mi_pooled" not in res

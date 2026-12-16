@@ -178,9 +178,10 @@
       const missing = res.missing_builtin.length
         ? ` Missing bundled datasets: ${res.missing_builtin.join(", ")}.`
         : "";
+      const warnings = (res.warnings ?? []).map((w) => ` ${w}`).join("");
       projectMessage = {
-        kind: res.missing_builtin.length ? "error" : "ok",
-        text: `Opened ${file.name}: ${res.entries.length} results, ${n} dataset${n === 1 ? "" : "s"}.${missing}`,
+        kind: missing || warnings ? "error" : "ok",
+        text: `Opened ${file.name}: ${res.entries.length} results, ${n} dataset${n === 1 ? "" : "s"}.${missing}${warnings}`,
       };
     } catch (e) {
       projectMessage = { kind: "error", text: e instanceof Error ? e.message : String(e) };

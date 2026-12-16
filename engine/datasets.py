@@ -1462,6 +1462,7 @@ class DatasetManager:
                 keep = [c for c in self._columns(dataset_id) if c not in drop]
                 if not keep:
                     raise ValueError("Cannot drop all columns")
+                self._imputation_dropped(dataset_id, drop)
                 keep_sql = ", ".join(f'"{c}"' for c in keep)
                 self._rebuild(dataset_id, f"SELECT {keep_sql} FROM {{src}}")
                 if drop:
@@ -1507,6 +1508,7 @@ class DatasetManager:
                     raise
                 import mr_sets
                 mr_sets.on_rename(self, dataset_id, column, new_name)
+                self._imputation_renamed(dataset_id, column, new_name)
                 self._log_op(dataset_id, "rename_column",
                              f"RENAME {column} TO {new_name}.")
             elif kind == "add_column":
@@ -1576,6 +1578,7 @@ class DatasetManager:
                     raise ValueError(f"Unknown columns: {missing}")
                 if not cols:
                     raise ValueError("select_columns requires non-empty 'columns'")
+                self._imputation_dropped(dataset_id, self._column_set(dataset_id) - set(cols))
                 cols_sql = ", ".join(f'"{c}"' for c in cols)
                 self._rebuild(dataset_id, f"SELECT {cols_sql} FROM {{src}}")
                 self._log_op(dataset_id, "select_columns",
@@ -1762,6 +1765,7 @@ class DatasetManager:
                 import mr_sets
                 for old, new in mapping.items():
                     mr_sets.on_rename(self, dataset_id, old, new)
+                    self._imputation_renamed(dataset_id, old, new)
                 self._log_op(
                     dataset_id, "rename",
                     f"RENAME VARIABLES ({' '.join(f'{k}={v}' for k, v in mapping.items())}).",
@@ -3052,6 +3056,20 @@ class DatasetManager:
         )
         self._log_op(dataset_id, key, value or "")
         return {"dataset_id": dataset_id, "key": key, "value": value or ""}
+
+    def _imputation_renamed(self, dataset_id: str, old: str, new: str) -> None:
+        """The multiple-imputation setting follows its column (it cannot be set again by hand)."""
+        if old != new and self.get_state(dataset_id, "imputation") == old:
+            self.set_state(dataset_id, "imputation", new)
+
+    def _imputation_dropped(self, dataset_id: str, gone: set[str]) -> None:
+        """Deleting the imputation numbers of a dataset that holds ONE imputation makes it an ordinary
+        dataset. With several, the setting stays and analyses refuse (``case_state.run``): the copies
+        of a case must not count as separate cases. Call before the column goes."""
+        col = self.get_state(dataset_id, "imputation")
+        if col and col in gone and self.conn.execute(
+                f'SELECT COUNT(DISTINCT "{col}") FROM "{dataset_id}"').fetchone()[0] <= 1:
+            self.set_state(dataset_id, "imputation", "")
 
     def _store_user_missing(self, dataset_id: str, spec: dict[str, list[dict]]):
         self.conn.execute(
