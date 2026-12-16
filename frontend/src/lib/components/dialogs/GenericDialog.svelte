@@ -31,6 +31,7 @@
     unmetRequirement,
   } from "../../runRequirements";
   import type { MrSet } from "../../mrSets";
+  import { missingColumnsMessage, restoreParams, savesToDataset } from "../../extraAnalyses";
   import { summarySpecFor } from "../../solvedExamples/comp/summarySpecs";
   import { addResultTablesToReport } from "../../tableUtils";
   import { fullFactorial, hasTerm, interactions, mainEffects, toggleTerm } from "../../modelTerms";
@@ -40,6 +41,8 @@
     datasetId,
     onPrepApplied,
     captureTarget = "output",
+    onParams,
+    initialParams,
   }: {
     test: TestInfo;
     datasetId: string;
@@ -47,6 +50,11 @@
     /** "output" appends the run to the Output log; "report" sends table blocks
      *  to the report instead. */
     captureTarget?: "output" | "report";
+    /** Set: the dialog only hands over its params. It never runs, logs, navigates,
+     *  changes the dataset or offers another one. */
+    onParams?: (params: Record<string, unknown>) => void;
+    /** With onParams: saved params to open with, instead of the guessed variables. */
+    initialParams?: Record<string, unknown>;
   } = $props();
 
   let meta = $state<DatasetMeta | null>(null);
@@ -56,6 +64,9 @@
   let mrSetsError = $state("");
   let params = $state<Record<string, unknown>>({});
   let error = $state("");
+  // onParams only: the fields are filled in, and what the saved params had that is gone.
+  let ready = $state(false);
+  let savedNotice = $state("");
   let running = $state(false);
   let elapsed = $state(0);
   let elapsedTimer: ReturnType<typeof setInterval> | null = null;
@@ -113,8 +124,10 @@
     levelOptions = {};
     params = {};
     error = "";
+    ready = false;
+    savedNotice = "";
     getMeta(id)
-      .then((m) => {
+      .then(async (m) => {
         meta = m;
         // Defaults for role/option fields only. Level fields populate when
         // the user picks the source variable (see onRoleChange) — the role
@@ -129,6 +142,12 @@
         for (const f of spec.levels) {
           params[f.name] = null;
         }
+        if (onParams) {
+          if (initialParams) await restoreSaved(initialParams);
+          else await applySmartDefaults(m);
+          ready = true;
+          return;
+        }
         // "Open in model builder" hands over the narrow analysis's variables.
         const handed = get(pendingParams);
         if (handed && handed.testId === test.id) {
@@ -140,6 +159,24 @@
       })
       .catch((e) => (error = String(e)));
   });
+
+  // Saved params can name a column or group the table no longer has: say so and leave the field empty.
+  async function restoreSaved(saved: Record<string, unknown>) {
+    const restored = restoreParams(spec, saved, (f) => varsFor(f).map((v) => v.name));
+    const notices = restored.missing.length ? [missingColumnsMessage(restored.missing)] : [];
+    Object.assign(params, restored.params);
+    for (const lf of spec.levels) {
+      const source = typeof lf.from === "string" ? params[lf.from] : undefined;
+      const level = params[lf.name] ?? null;
+      params[lf.name] = null;
+      if (typeof source !== "string" || !source) continue;
+      const { levels } = await getLevels(datasetId, source);
+      levelOptions[lf.name] = levels;
+      if (levels.includes(level)) params[lf.name] = level;
+      else if (level !== null) notices.push(`“${level}” (${lf.label}) is no longer in “${source}”.`);
+    }
+    if (notices.length) savedNotice = `${notices.join(" ")} Check the choices below.`;
+  }
 
   const usesMrSets = $derived(allFields.some((f) => f.kind === "mr_set"));
 
@@ -273,7 +310,7 @@
   });
 
   function hidden(f: SpecField): boolean {
-    return fieldHidden(allFields, f, params);
+    return fieldHidden(allFields, f, params) || (!!onParams && savesToDataset(f));
   }
 
   function canRun(): boolean {
@@ -393,7 +430,13 @@
     previewError = "";
   }
 
+  function submitParams() {
+    if (!ready || !canRun()) return;
+    onParams?.($state.snapshot(collectParams()));
+  }
+
   async function run() {
+    if (onParams) return submitParams();
     running = true;
     cancelled = false;
     elapsed = 0;
@@ -532,15 +575,20 @@
 <div class="card">
   <div class="dialog-title">
     <h3>{test.name} <ValidationBadge validation={test.validation} /></h3>
-    <button class="ghost small" onclick={() => openDatasetPicker(test.id)} title="Choose a dataset (recommended examples shown first)">
-      Choose dataset
-    </button>
+    {#if !onParams}
+      <button class="ghost small" onclick={() => openDatasetPicker(test.id)} title="Choose a dataset (recommended examples shown first)">
+        Choose dataset
+      </button>
+    {/if}
   </div>
   {#if error}
     <div class="sec sec-error">{error}</div>
   {/if}
+  {#if savedNotice}
+    <div class="sec sec-amber" role="status">{savedNotice}</div>
+  {/if}
 
-  {#if summaryDef && !isPrep}
+  {#if summaryDef && !isPrep && !onParams}
     <div class="tabs">
       <button class:active={tab === "data"} onclick={() => (tab = "data")}
         >Dataset</button
@@ -829,7 +877,11 @@
   {/if}
 
   <div style="margin-top: 16px">
-    {#if isPrep && previewable !== false}
+    {#if onParams}
+      <button onclick={submitParams} disabled={!ready || !canRun()}>
+        {initialParams ? "Save changes" : "Add to table"}
+      </button>
+    {:else if isPrep && previewable !== false}
       {#if preview && preview.ok}
         <button onclick={run} disabled={running}>Apply changes</button>
         <button class="secondary" onclick={cancelPreview} disabled={running}

@@ -4,6 +4,7 @@ import pandas as pd
 import pytest
 
 import project
+from analyzer import list_tests
 from datasets import DatasetManager
 
 
@@ -100,3 +101,41 @@ def test_deleted_table_dataset_is_kept_as_null(manager):
         "dataset_id": "not_a_dataset",
     })
     assert saved["dataset_id"] is None
+
+
+EXTRA = [{"id": "a_1", "test_id": "one_sample_ttest", "title": "One-sample t test",
+          "params": {"variable": "value", "mu": 5, "levels": ["A", "B"]}}]
+
+
+def test_added_analyses_survive_save_and_project_roundtrip(tmp_path):
+    source = DatasetManager(data_dir=str(tmp_path / "source"))
+    did = source.register_dataframe(pd.DataFrame({"value": [1.0, 2.0, 3.0]}), "tt_data")
+    saved = source.upsert_typed_table({
+        "id": "t_extra",
+        "name": "Extra",
+        "table": {**_table("Extra"), "datasetId": did, "extraAnalyses": EXTRA},
+        "dataset_id": did,
+    })
+    assert saved["table"]["extraAnalyses"] == EXTRA
+
+    target = DatasetManager(data_dir=str(tmp_path / "target"))
+    project.import_project(target, project.export_project(source, dataset_ids=[]))
+    assert target.list_typed_tables()[0]["table"]["extraAnalyses"] == EXTRA
+
+
+def test_options_that_save_columns_are_recognisable_by_name():
+    """The Data Tables panel reruns analyses live and drops options named save_*
+    (frontend/src/lib/extraAnalyses.ts). An option that saves columns under
+    another name would add them to the table's dataset on every edit.
+    """
+    found = 0
+    for test in list_tests():
+        if test["kind"] == "prep":
+            continue
+        for field in test["spec"]["options"]:
+            saves = field["label"].lower().startswith("save ")
+            assert saves == field["name"].startswith("save_"), (test["id"], field["name"])
+            if saves:
+                assert field["kind"] == "checkbox" and field["default"] is False, (test["id"], field["name"])
+                found += 1
+    assert found > 0

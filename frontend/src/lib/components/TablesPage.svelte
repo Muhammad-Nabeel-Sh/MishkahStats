@@ -17,8 +17,17 @@
   import { tablesFromResult } from "../report/blocks";
   import AddToReportButton from "./AddToReportButton.svelte";
   import BlockRenderer from "./BlockRenderer.svelte";
+  import TableAnalysisModal from "./TableAnalysisModal.svelte";
+  import {
+    canAddToTable,
+    engineError,
+    missingColumns,
+    missingColumnsMessage,
+    runnableParams,
+  } from "../extraAnalyses";
   import type {
     DatasetInfo,
+    DatasetMeta,
     Result,
     SpecField,
     TestInfo,
@@ -31,11 +40,13 @@
     cloneTable,
     cloneTemplate,
     columnSummaries,
+    copyExtraAnalyses,
     describeTable,
     formatTableText,
     groupedSummaries,
     hasAnyValue,
     kindLabel,
+    makeAnalysisId,
     newTable,
     parseClipboardGrid,
     parseNumber,
@@ -49,6 +60,7 @@
     tableIssues,
     tableToClipboard,
     type CellStyle,
+    type ExtraAnalysis,
     type StoredTable,
     type TableKind,
   } from "../dataTables";
@@ -72,6 +84,10 @@
   let current = $state<StoredTable>(newTable("column"));
   let analyses = $state<SuggestedAnalysis[]>([]);
   let results = $state<Record<string, Result>>({});
+  // Added analyses, by their own id: the result, or why there is none.
+  let extraOutcomes = $state<Record<string, { result?: Result; error?: string }>>({});
+  // The computeGeneration each card was last run for; any other value means its result is old.
+  let cardGeneration = $state<Record<string, number>>({});
   let live = $state(true);
   let busy = $state(false);
   let error = $state("");
@@ -87,6 +103,10 @@
   let legacyPick = $state("");
   let editingCell = $state<string | null>(null);
   let testCatalog = $state<TestInfo[]>([]);
+  let testCatalogError = $state("");
+  let analysisModal = $state<{ editing: ExtraAnalysis | null } | null>(null);
+  // The engine dataset holds exactly what the table shows now.
+  let datasetReady = $state(false);
   let configOpen = $state(false);
   let configAnalysis = $state<SuggestedAnalysis | null>(null);
   let configDraft = $state<Record<string, unknown>>({});
@@ -107,10 +127,12 @@
   let fillToggle = false;
   let fillTarget = $state<Cell | null>(null);
 
-  let computeTimer: ReturnType<typeof setTimeout> | null = null;
+  let computeTimer = $state<ReturnType<typeof setTimeout> | null>(null);
   let definitionTimer: ReturnType<typeof setTimeout> | null = null;
   let deleteTimer: ReturnType<typeof setTimeout> | null = null;
-  let computeGeneration = 0;
+  let computeGeneration = $state(0);
+  // The table has changes that no save request carries yet.
+  let definitionDirty = false;
 
   const kindInfo = $derived(
     TABLE_KINDS.find((k) => k.value === current.kind) ?? TABLE_KINDS[0],
@@ -132,6 +154,13 @@
     current.enabledAnalyses === null
       ? analyses
       : analyses.filter((a) => current.enabledAnalyses!.includes(a.test_id)),
+  );
+  const addBlockedReason = $derived(
+    !tableIsAnalyzable(current)
+      ? "Enter more data in the table first"
+      : !current.datasetId
+        ? "The table is not saved yet: choose “Analyze now” first"
+        : "",
   );
   const configTest = $derived(
     testCatalog.find((test) => test.id === configAnalysis?.test_id) ?? null,
@@ -193,14 +222,36 @@
   });
 
   onDestroy(() => {
-    computeGeneration += 1;
-    if (computeTimer) clearTimeout(computeTimer);
-    if (definitionTimer) clearTimeout(definitionTimer);
+    leaveTable();
     if (deleteTimer) clearTimeout(deleteTimer);
     window.removeEventListener("pointermove", onPointerMove);
     window.removeEventListener("pointerup", onPointerUp);
     syncLibraryCache();
   });
+
+  /** Before another table (or page) takes over: save what is not saved, and drop everything in flight. */
+  function leaveTable(save = true) {
+    if (save && (definitionDirty || busy)) {
+      persistTableDefinition(current).catch((e) => {
+        workspaceWarning = `Could not save a table to the project store: ${
+          e instanceof Error ? e.message : String(e)
+        }`;
+      });
+    }
+    if (computeTimer) clearTimeout(computeTimer);
+    if (definitionTimer) clearTimeout(definitionTimer);
+    computeTimer = null;
+    definitionTimer = null;
+    definitionDirty = false;
+    computeGeneration += 1;
+    busy = false;
+    datasetReady = false;
+    analysisModal = null;
+    // Undo steps hold one table's cells and analyses; they must not reach another table.
+    undoStack = [];
+    redoStack = [];
+    lastUndoTs = 0;
+  }
 
   /** Local cache only; the engine copy is written by persistDefinition(). */
   function syncLibraryCache() {
@@ -214,6 +265,7 @@
       enabledAnalyses: current.enabledAnalyses
         ? [...current.enabledAnalyses]
         : null,
+      extraAnalyses: copyExtraAnalyses(current.extraAnalyses),
     };
     if (library.some((t) => t.id === current.id)) {
       library = library.map((t) => (t.id === current.id ? snapshot : t));
@@ -224,6 +276,7 @@
   }
 
   function scheduleDefinitionSave() {
+    definitionDirty = true;
     if (definitionTimer) clearTimeout(definitionTimer);
     definitionTimer = setTimeout(() => {
       definitionTimer = null;
@@ -234,7 +287,13 @@
   async function persistDefinition() {
     // A scheduled/in-flight analysis save also writes the full definition; do
     // not let a slower metadata-only request overwrite its dataset id.
-    if (computeTimer || busy) return;
+    if (computeTimer) return;
+    if (busy) {
+      // Changed after that save was sent: try again when the run is over.
+      if (definitionDirty) scheduleDefinitionSave();
+      return;
+    }
+    definitionDirty = false;
     try {
       const rec = await persistTableDefinition(current);
       if (rec && rec.id === current.id) {
@@ -244,6 +303,7 @@
       }
       workspaceWarning = "";
     } catch (e) {
+      definitionDirty = true;
       workspaceWarning = `Could not save this table to the project store: ${
         e instanceof Error ? e.message : String(e)
       }`;
@@ -255,6 +315,7 @@
     // will not clear busy because it is no longer the current generation.
     computeGeneration += 1;
     busy = false;
+    datasetReady = false;
     syncLibraryCache();
     scheduleDefinitionSave();
     scheduleCompute();
@@ -278,6 +339,8 @@
   function resetResults() {
     analyses = [];
     results = {};
+    extraOutcomes = {};
+    cardGeneration = {};
     error = "";
     status = "";
     lastUpdated = null;
@@ -292,10 +355,13 @@
     if (!tableIsAnalyzable(current)) {
       resetResults();
       busy = false;
+      if (definitionDirty) scheduleDefinitionSave();
       return;
     }
     busy = true;
     error = "";
+    let saved = false;
+    definitionDirty = false;
     try {
       const out = await saveTypedTable({
         kind: current.kind,
@@ -306,14 +372,15 @@
         table_id: current.id,
         table: tableDefinition(current),
       });
+      saved = true;
       if (gen !== computeGeneration) return;
 
+      datasetReady = true;
       current.datasetId = out.dataset.id;
       current.serverUpdatedAt = out.table?.updatedAt ?? null;
       syncLibraryCache();
       analyses = Array.isArray(out.analyses) ? out.analyses : [];
 
-      const next: Record<string, Result> = {};
       const failures: string[] = [];
       const picked =
         current.enabledAnalyses === null
@@ -321,8 +388,9 @@
           : analyses.filter((a) => current.enabledAnalyses!.includes(a.test_id));
       for (const a of picked) {
         if (gen !== computeGeneration) return;
+        let result: Result | null = null;
         try {
-          next[a.test_id] = await analyze({
+          result = await analyze({
             test_id: a.test_id,
             dataset_id: out.dataset.id,
             params: analysisParamsFor(a),
@@ -330,17 +398,119 @@
         } catch (e) {
           failures.push(`${a.title}: ${e instanceof Error ? e.message : String(e)}`);
         }
+        if (gen !== computeGeneration) return;
+        if (result) results[a.test_id] = result;
+        else delete results[a.test_id];
+        cardGeneration[a.test_id] = gen;
       }
-      if (gen !== computeGeneration) return;
-      results = next;
+      for (const extra of copyExtraAnalyses(current.extraAnalyses)) {
+        const outcome = await runExtra(extra, out.dataset);
+        if (gen !== computeGeneration) return;
+        extraOutcomes[extra.id] = outcome;
+        cardGeneration[extraCard(extra.id)] = gen;
+      }
       lastUpdated = new Date();
       if (failures.length) error = failures.join("\n");
     } catch (e) {
       if (gen !== computeGeneration) return;
       error = e instanceof Error ? e.message : String(e);
+      // The engine refused the cells; the table itself must still be saved.
+      if (!saved) scheduleDefinitionSave();
     } finally {
       if (gen === computeGeneration) busy = false;
     }
+  }
+
+  // -------------------------------------------------------------------
+  // Analyses the user added to the table
+  // -------------------------------------------------------------------
+
+  async function loadTestCatalog() {
+    if (testCatalog.length) return;
+    testCatalogError = "";
+    try {
+      testCatalog = await getTests();
+    } catch (e) {
+      testCatalogError = e instanceof Error ? e.message : String(e);
+    }
+  }
+
+  /** Never throws: one failing analysis must not stop the others. */
+  async function runExtra(
+    extra: ExtraAnalysis,
+    dataset: DatasetMeta,
+  ): Promise<{ result?: Result; error?: string }> {
+    try {
+      await loadTestCatalog();
+      if (testCatalogError) return { error: testCatalogError };
+      const test = testCatalog.find((t) => t.id === extra.test_id);
+      if (!test) return { error: `This app has no analysis “${extra.test_id}”.` };
+      // A project file could name one, and a rerun would repeat its effect on every edit.
+      if (!canAddToTable(test)) {
+        return { error: "This step changes data, so it cannot run inside a table." };
+      }
+      const missing = missingColumns(
+        test.spec,
+        extra.params,
+        dataset.variables.map((v) => v.name),
+      );
+      if (missing.length) {
+        return { error: `${missingColumnsMessage(missing)} Choose Edit to use another column.` };
+      }
+      const result = await analyze({
+        test_id: extra.test_id,
+        dataset_id: dataset.id,
+        params: runnableParams(extra.params),
+      });
+      const failure = engineError(result);
+      return failure ? { error: failure } : { result };
+    } catch (e) {
+      return { error: e instanceof Error ? e.message : String(e) };
+    }
+  }
+
+  function extraCard(id: string): string {
+    return `extra:${id}`;
+  }
+
+  /** What to say about a card whose result is not from the current table, or "". */
+  function cardNote(card: string): string {
+    if (cardGeneration[card] === computeGeneration) return "";
+    if (busy || computeTimer) return "Updating…";
+    return cardGeneration[card] === undefined ? "" : "Out of date";
+  }
+
+  function openAnalysisModal(editing: ExtraAnalysis | null) {
+    if (addBlockedReason) return;
+    analysisModal = { editing };
+    void loadTestCatalog();
+    // The dialog offers the dataset's columns, so the dataset must match the table.
+    if (!datasetReady && !busy) void recompute();
+  }
+
+  function setExtraAnalyses(next: ExtraAnalysis[]) {
+    lastUndoTs = 0; // a step of its own, not part of the typing before or after it
+    pushUndo();
+    lastUndoTs = 0;
+    current.extraAnalyses = next;
+  }
+
+  function saveExtra(test: TestInfo, params: Record<string, unknown>) {
+    const editing = analysisModal?.editing;
+    analysisModal = null;
+    setExtraAnalyses(
+      editing
+        ? current.extraAnalyses.map((a) => (a.id === editing.id ? { ...a, params } : a))
+        : [...current.extraAnalyses, { id: makeAnalysisId(), test_id: test.id, params, title: test.name }],
+    );
+    changed();
+    if (!live) void recompute(); // asked for explicitly, so it runs without live updates too
+  }
+
+  function removeExtra(id: string) {
+    setExtraAnalyses(current.extraAnalyses.filter((a) => a.id !== id));
+    delete extraOutcomes[id];
+    metadataChanged();
   }
 
   function isUntouchedTemplate(table: StoredTable): boolean {
@@ -364,6 +534,7 @@
 
   function createTable(kind: TableKind = current.kind) {
     syncLibraryCache();
+    leaveTable();
     const table = newTable(kind, uniqueName(`${kindLabel(kind)} table`));
     library = [...library, table];
     current = table;
@@ -376,6 +547,7 @@
 
   function duplicateTable() {
     syncLibraryCache();
+    leaveTable();
     const copy = cloneTable(current, uniqueName(`${current.name} copy`));
     library = [...library, copy];
     current = copy;
@@ -402,6 +574,7 @@
     }
     const doomed = current;
     deleteArmed = false;
+    leaveTable(false);
     await deleteTypedTable(doomed.id).catch(() => {});
     if (doomed.datasetId) {
       if ($activeDatasetId === doomed.datasetId) activeDatasetId.set(null);
@@ -427,6 +600,7 @@
     syncLibraryCache();
     const found = library.find((t) => t.id === id);
     if (!found) return;
+    leaveTable();
     current = found;
     deleteArmed = false;
     resetResults();
@@ -562,6 +736,7 @@
       formats: current.formats,
       widths: current.widths,
       cellStyles: current.cellStyles,
+      extraAnalyses: current.extraAnalyses,
     });
   }
 
@@ -573,6 +748,7 @@
       formats: string[];
       widths: number[];
       cellStyles?: Record<string, CellStyle>;
+      extraAnalyses: ExtraAnalysis[];
     };
     current.columns = [...s.columns];
     current.rows = s.rows.map((row) => [...row]);
@@ -580,6 +756,7 @@
     current.formats = [...s.formats];
     current.widths = [...s.widths];
     current.cellStyles = JSON.parse(JSON.stringify(s.cellStyles ?? {}));
+    current.extraAnalyses = s.extraAnalyses;
     resetResults();
     changed();
   }
@@ -1160,6 +1337,7 @@
       const table = await importLegacyTable(id);
       if (!table) return;
       syncLibraryCache();
+      leaveTable();
       library = [...library, table];
       current = table;
       rememberSelectedTable(current.id);
@@ -1464,11 +1642,19 @@
     </button>
     <button
       class="secondary small"
+      onclick={() => openAnalysisModal(null)}
+      disabled={Boolean(addBlockedReason)}
+      title={addBlockedReason || "Add any analysis to this table; it reruns when a value changes"}
+    >
+      Add analysis
+    </button>
+    <button
+      class="secondary small"
       onclick={openInAnalyze}
       disabled={!current.datasetId}
       title="Run any catalogue analysis on this table's dataset"
     >
-      More analyses…
+      Open in Analyze
     </button>
     <button
       class="secondary small"
@@ -1798,24 +1984,39 @@
       </div>
     {/each}
     <span class="grow"></span>
+    <button
+      class="ghost small"
+      onclick={() => openAnalysisModal(null)}
+      disabled={Boolean(addBlockedReason)}
+      title={addBlockedReason || undefined}
+    >
+      Add analysis
+    </button>
     <button class="ghost small" onclick={openInAnalyze} disabled={!current.datasetId}>
-      More analyses in Analyze…
+      Open in Analyze
     </button>
   </div>
   {#each visibleAnalyses as a (a.test_id)}
-    {#if results[a.test_id]}
+    {@const note = cardNote(a.test_id)}
+    {#if results[a.test_id] || note}
       <section class="card result">
         <div class="result-head">
           <h4>{a.title}</h4>
-          <AddToReportButton
-            build={() => tablesForReport(results[a.test_id])}
-            label="Add tables to report"
-          />
+          {#if note}<span class="muted">{note}</span>{/if}
+          <span class="grow"></span>
+          {#if results[a.test_id]}
+            <AddToReportButton
+              build={() => tablesForReport(results[a.test_id])}
+              label="Add tables to report"
+            />
+          {/if}
         </div>
-        <BlockRenderer
-          blocks={results[a.test_id].blocks}
-          cacheKey={`table-${current.id}-${a.test_id}`}
-        />
+        {#if results[a.test_id]}
+          <BlockRenderer
+            blocks={results[a.test_id].blocks}
+            cacheKey={`table-${current.id}-${a.test_id}`}
+          />
+        {/if}
       </section>
     {/if}
   {/each}
@@ -1823,6 +2024,57 @@
   <p class="hint">
     Enter at least one numeric value to run the analyses suggested by this table type.
   </p>
+{/if}
+
+{#each current.extraAnalyses as a (a.id)}
+  {@const note = cardNote(extraCard(a.id))}
+  {@const outcome = extraOutcomes[a.id]}
+  <section class="card result">
+    <div class="result-head">
+      <h4>{a.title}</h4>
+      {#if note}<span class="muted">{note}</span>{/if}
+      <span class="grow"></span>
+      {#if outcome?.result && !note}
+        {@const result = outcome.result}
+        <AddToReportButton build={() => tablesForReport(result)} label="Add tables to report" />
+      {/if}
+      <button
+        class="ghost small"
+        onclick={() => openAnalysisModal(a)}
+        disabled={Boolean(addBlockedReason)}
+        title={addBlockedReason || undefined}
+        aria-label={`Edit ${a.title}`}>Edit</button
+      >
+      <button class="ghost small" onclick={() => removeExtra(a.id)} aria-label={`Remove ${a.title}`}
+        >Remove</button
+      >
+    </div>
+    {#if outcome?.error}
+      <div class="sec sec-error">{outcome.error}</div>
+    {:else if outcome?.result}
+      <BlockRenderer
+        blocks={outcome.result.blocks}
+        cacheKey={`table-${current.id}-extra-${a.id}`}
+      />
+    {:else if !note}
+      <p class="hint">
+        {addBlockedReason ? `${addBlockedReason}.` : "Not run yet: choose “Analyze now”."}
+      </p>
+    {/if}
+  </section>
+{/each}
+
+{#if analysisModal}
+  <TableAnalysisModal
+    tests={testCatalog}
+    catalogError={testCatalogError}
+    datasetId={current.datasetId}
+    {datasetReady}
+    tableError={!datasetReady && !busy ? error : ""}
+    editing={analysisModal.editing}
+    onsave={saveExtra}
+    onclose={() => (analysisModal = null)}
+  />
 {/if}
 
 {#if configOpen && configAnalysis}
@@ -2538,6 +2790,10 @@
     justify-content: space-between;
     gap: 10px;
     margin-bottom: 6px;
+  }
+
+  .result-head .grow {
+    flex: 1;
   }
 
   .result-head h4 {
