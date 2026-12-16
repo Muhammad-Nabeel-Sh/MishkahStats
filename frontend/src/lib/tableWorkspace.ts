@@ -9,6 +9,7 @@
 import {
   getDatasets,
   getMeta,
+  getSyntax,
   getTypedTables,
   getWindow,
   putTypedTable,
@@ -31,7 +32,6 @@ const SERVER_SEEN_KEY = "statsdesk.dataTables.serverSeen";
 
 export interface WorkspaceLoad {
   tables: StoredTable[];
-  legacy: DatasetInfo[];
   source: "server" | "local" | "empty";
   warning?: string;
 }
@@ -110,21 +110,64 @@ async function migrateLocal(
   return migrated;
 }
 
-export function legacyTables(datasets: DatasetInfo[]): DatasetInfo[] {
-  return datasets.filter(
-    (d) => d.source !== "builtin" && /^my_table(_\d+)?$/i.test(d.id),
-  );
+// What the old page stored for each of its table types.
+const GENERATED_LAYOUTS = new Set([
+  "X,Y,replicate",
+  "group,value",
+  "row_factor,column_factor,value",
+  "row,column",
+  "time,event,group",
+]);
+
+/**
+ * True when the stored history says the old page made this dataset and nobody changed it since:
+ * its first entry is a generated output (an import or a hand-made dataset has another one), the
+ * rest only replaced its rows or opened a project, and the columns are those of a table type.
+ */
+async function isGenerated(id: string): Promise<boolean> {
+  const [first, ...rest] = (await getSyntax(id)).map((entry) => entry.syntax);
+  if (!/^\* Script output: my_table(_\d+)?$/i.test(first ?? "")) return false;
+  if (!rest.every((s) => /^(REPLACE DATASET FROM SPREADSHEET\.|\* Opened from project file as )/.test(s))) {
+    return false;
+  }
+  const meta = await getMeta(id);
+  return GENERATED_LAYOUTS.has(meta.variables.map((v) => v.name).join(","));
+}
+
+/** Ids (lower case: the engine ignores case) of the datasets that saved tables use. Throws when unreadable. */
+export async function linkedDatasetIds(): Promise<Set<string>> {
+  const records = await getTypedTables();
+  const ids = [...records.flatMap((r) => [r.datasetId, r.table?.datasetId]), ...fromLocal().map((t) => t.datasetId)];
+  return new Set(ids.filter((id): id is string => typeof id === "string").map((id) => id.toLowerCase()));
+}
+
+/**
+ * Datasets left by the old Data Tables page that no table uses. `alsoLinked` adds links the page
+ * has and the engine may not have yet. Throws when a link or a history cannot be read, so that a
+ * dataset in use is never offered for deletion.
+ */
+export async function findLegacyDatasets(alsoLinked: (string | null)[] = []): Promise<DatasetInfo[]> {
+  const linked = await linkedDatasetIds();
+  for (const id of alsoLinked) if (id) linked.add(id.toLowerCase());
+  const out: DatasetInfo[] = [];
+  for (const d of await getDatasets()) {
+    if (d.source === "builtin" || !/^my_table(_\d+)?$/i.test(d.id)) continue;
+    if (!linked.has(d.id.toLowerCase()) && (await isGenerated(d.id))) out.push(d);
+  }
+  return out;
+}
+
+/** What the page offers to import or delete: none when dismissed, or when it is unsure which are in use. */
+export async function offeredLegacyDatasets(): Promise<DatasetInfo[]> {
+  if (legacyDismissed()) return [];
+  try {
+    return await findLegacyDatasets();
+  } catch {
+    return [];
+  }
 }
 
 export async function loadTableWorkspace(): Promise<WorkspaceLoad> {
-  let datasets: DatasetInfo[] = [];
-  try {
-    datasets = await getDatasets();
-  } catch {
-    /* legacy detection is best-effort */
-  }
-  const legacy = legacyDismissed() ? [] : legacyTables(datasets);
-
   try {
     const records = await getTypedTables();
     if (records.length) {
@@ -132,7 +175,7 @@ export async function loadTableWorkspace(): Promise<WorkspaceLoad> {
       const tables = records
         .map((record) => tableFromRecord(record))
         .filter((table): table is StoredTable => table !== null);
-      return { tables, legacy, source: "server" };
+      return { tables, source: "server" };
     }
     const local = fromLocal();
     // Migrate the pre-server browser library once. Once the engine-backed
@@ -141,16 +184,15 @@ export async function loadTableWorkspace(): Promise<WorkspaceLoad> {
       const migrated = await migrateLocal(local);
       if (migrated.length) {
         markServerSeen();
-        return { tables: migrated, legacy, source: "server" };
+        return { tables: migrated, source: "server" };
       }
     }
     markServerSeen();
-    return { tables: [], legacy, source: "empty" };
+    return { tables: [], source: "empty" };
   } catch (e) {
     const local = fromLocal();
     return {
       tables: local,
-      legacy,
       source: local.length ? "local" : "empty",
       warning: `Saved tables are browser-local for now: ${e instanceof Error ? e.message : String(e)}`,
     };

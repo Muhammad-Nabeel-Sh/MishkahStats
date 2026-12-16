@@ -67,7 +67,10 @@
   import {
     cacheWorkspace,
     dismissLegacy,
+    findLegacyDatasets,
     importLegacyTable,
+    linkedDatasetIds,
+    offeredLegacyDatasets,
     lastSelectedTable,
     loadTableWorkspace,
     persistTableDefinition,
@@ -188,8 +191,6 @@
   async function initWorkspace() {
     try {
       const loaded = await loadTableWorkspace();
-      legacy = loaded.legacy;
-      legacyPick = legacy[0]?.id ?? "";
       workspaceWarning = loaded.warning ?? "";
       if (loaded.tables.length) {
         library = loaded.tables;
@@ -204,6 +205,10 @@
       }
       rememberSelectedTable(current.id);
       syncLibraryCache();
+      void offeredLegacyDatasets().then((found) => {
+        legacy = found;
+        legacyPick = legacy[0]?.id ?? "";
+      });
     } catch (e) {
       error = e instanceof Error ? e.message : String(e);
     }
@@ -1354,18 +1359,51 @@
     }
   }
 
+  function knownLinks(): (string | null)[] {
+    return [current.datasetId, ...library.map((t) => t.datasetId)];
+  }
+
   async function removeLegacy() {
-    if (!window.confirm("Delete all old my_table_* datasets? This cannot be undone.")) return;
     legacyBusy = true;
+    legacyNote = "";
+    const gone: string[] = [];
+    const problems: string[] = [];
     try {
-      for (const d of legacy) {
-        await deleteDataset(d.id).catch(() => {});
+      // A table may use one of them by now, so look again instead of trusting the list on screen.
+      const offered = new Set(legacy.map((d) => d.id));
+      const found = (await findLegacyDatasets(knownLinks())).filter((d) => offered.has(d.id));
+      legacy = found;
+      legacyPick = legacy[0]?.id ?? "";
+      if (!found.length) {
+        legacyNote = "None of these datasets is left over any more: saved tables use them, or they were changed.";
+        return;
       }
-      legacy = [];
-      legacyPick = "";
-      legacyNote = "Old generated datasets deleted.";
-      dismissLegacy();
+      const names = found.map((d) => `${d.id} (${d.n} row${d.n === 1 ? "" : "s"})`).join("\n");
+      if (!window.confirm(`Delete these datasets? This cannot be undone.\n\n${names}`)) return;
+      for (const d of found) {
+        const linked = await linkedDatasetIds();
+        if (linked.has(d.id.toLowerCase()) || knownLinks().some((id) => id?.toLowerCase() === d.id.toLowerCase())) {
+          problems.push(`${d.id}: a table uses it now`);
+          legacy = legacy.filter((x) => x.id !== d.id);
+          continue;
+        }
+        try {
+          await deleteDataset(d.id);
+          gone.push(d.id);
+          legacy = legacy.filter((x) => x.id !== d.id);
+        } catch (e) {
+          problems.push(`${d.id}: ${e instanceof Error ? e.message : String(e)}`);
+        }
+      }
+    } catch (e) {
+      problems.push(`the saved tables could not be read (${e instanceof Error ? e.message : String(e)})`);
     } finally {
+      legacyPick = legacy[0]?.id ?? "";
+      if (gone.length || problems.length) {
+        legacyNote =
+          (gone.length ? `Deleted ${gone.length} old dataset${gone.length === 1 ? "" : "s"}.` : "Nothing was deleted.") +
+          (problems.length ? ` Not deleted: ${problems.join("; ")}.` : "");
+      }
       legacyBusy = false;
     }
   }
@@ -1501,9 +1539,9 @@
     <div>
       <strong>{legacy.length} old generated data-table dataset{legacy.length === 1 ? "" : "s"} found.</strong>
       <div class="muted">
-        Earlier versions created one dataset per Data Tables visit. Import one as
-        a saved table, or delete the whole legacy set. Nothing is deleted without
-        your confirmation.
+        Earlier versions created one dataset per Data Tables visit. No saved table uses
+        these. Import one as a saved table, or delete them all. Nothing is deleted
+        without your confirmation.
       </div>
     </div>
     <div class="legacy-controls">
