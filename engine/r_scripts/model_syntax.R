@@ -10,7 +10,8 @@
 .syn_q <- function(nm) {
   nm <- as.character(nm)
   ok <- make.names(nm) == nm & !grepl("^\\.", nm)
-  ifelse(ok, nm, paste0("`", gsub("`", "\\\\`", nm), "`"))
+  # A backslash escapes inside backticks too: left alone, a name could close its own quotes.
+  ifelse(ok, nm, paste0("`", gsub("([\\\\`])", "\\\\\\1", nm), "`"))
 }
 
 .syn_str <- function(x) paste(deparse(as.character(x), width.cutoff = 500L), collapse = "")

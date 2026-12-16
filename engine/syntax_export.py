@@ -13,6 +13,7 @@ a note at the top: apply them to the CSV first, or turn them off in the app.
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import replace
 from pathlib import Path
 from typing import Any
@@ -21,18 +22,29 @@ ENGINE_DIR = Path(__file__).resolve().parent
 R_SCRIPTS = ENGINE_DIR / "r_scripts"
 
 
+def comment_text(text: Any) -> str:
+    """Stored text (a condition, a variable or set name) made safe inside a one-line comment.
+
+    Datasets and projects are shared, so such text must never become code. Everything that ends a
+    line in Python, R or an editor becomes a space, and "coding:" is broken up: in the first two lines of a
+    Python file it would change how the rest of the file is read (PEP 263).
+    """
+    text = re.sub(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]+", " ", str(text))
+    return re.sub(r"(coding)(?=[:=])", r"\1 ", text, flags=re.IGNORECASE)
+
+
 def _case_note(state: Any, comment: str) -> str:
     if state is None or not state.active:
         return ""
     parts = []
     if state.select:
-        parts.append(f"Select Cases ({state.select})")
+        parts.append(f"Select Cases ({comment_text(state.select)})")
     if state.weight:
-        parts.append(f"Weight Cases by {state.weight}")
+        parts.append(f"Weight Cases by {comment_text(state.weight)}")
     if state.split:
-        parts.append(f"Split File by {', '.join(state.split)}")
+        parts.append(f"Split File by {comment_text(', '.join(state.split))}")
     if getattr(state, "imputation", ""):
-        parts.append(f"multiple imputation (one run per value of {state.imputation}, then pooled)")
+        parts.append(f"multiple imputation (one run per value of {comment_text(state.imputation)}, then pooled)")
     return (f"{comment} Note: in the app, {', '.join(parts)} was on for this dataset. This code uses every row of\n"
             f"{comment} data.csv, so keep only those cases (or repeat rows by their weight, or run per group) first.\n")
 
@@ -65,7 +77,7 @@ def _r_dispatch(entry: dict, test_id: str, params: dict) -> str:
     options = {o: _jsonable(params[o]) for o in call["options"] if params.get(o) is not None}
     folder = str(R_SCRIPTS).replace("\\", "/")
     return "\n".join([
-        f"# R code for: {entry.get('name', test_id)}",
+        f"# R code for: {comment_text(entry.get('name', test_id))}",
         "# Written by Mishkah Stats. It runs the app's own R code for this analysis on data.csv,",
         "# so the numbers are the app's. Save the dataset next to this file as data.csv (Data > Export > CSV).",
         f'app_r_scripts <- "{folder}"  # the R folder inside your Mishkah Stats installation',
@@ -89,7 +101,7 @@ def _r_dispatch(entry: dict, test_id: str, params: dict) -> str:
 def _python(entry: dict, test_id: str, params: dict) -> str:
     clean = {k: _jsonable(v) for k, v in params.items() if not str(k).startswith("_")}
     return "\n".join([
-        f"# Python code for: {entry.get('name', test_id)}",
+        f"# Python code for: {comment_text(entry.get('name', test_id))}",
         "# Written by Mishkah Stats. It runs the app's own engine on data.csv, so the numbers are the",
         "# app's. Run it with the engine's Python; save the dataset next to this file as data.csv.",
         "import json",
@@ -137,7 +149,7 @@ def export(test_id: str, params: dict, registry: dict, result: dict | None = Non
 
 
 def _comment_only(test_id: str, why: str) -> dict:
-    return {"language": "python", "filename": f"{test_id}.py", "code": f"# Cannot rebuild this analysis: {why}\n"}
+    return {"language": "python", "filename": f"{test_id}.py", "code": f"# Cannot rebuild this analysis: {comment_text(why)}\n"}
 
 
 def analysis_code(datasets, test_id: str, dataset_id: str | None, params: dict, run: dict | None = None) -> dict:
