@@ -80,8 +80,17 @@ The new dataset has extra columns that Complex Samples can use as they are:
 | `sample_stratum` | The stratum (stratified samples). |
 | `sample_cluster` | The cluster (cluster samples). |
 
+Labels, types, value labels, missing-value codes and multiple-response sets are copied to the
+sample.
+
+**Case settings.** With **Select Cases** on, the sample is drawn only from the selected cases, and
+the result says how many there are and the condition. `sample_prob` and `sample_population` refer to
+them. **Weight Cases** and **Split File** are not used: each row is one case, and the result says
+so. None of these settings is switched on in the sample. A dataset made by Multiple
+Imputation is refused, because its rows are copies of cases: draw from the original first, then impute.
+
 **The seed.** Leave **Seed** empty and the app draws one and shows it in the result. Run
-the step again with that seed and you get the same sample. The seed is also saved in the run
+the step again with that seed, on the same data and Select Cases condition, and you get the same sample. The seed is also saved in the run
 history.
 
 Example. A file has 12 respondents, 6 in each of two regions. Choose Stratified, Strata

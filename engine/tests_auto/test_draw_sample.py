@@ -269,3 +269,92 @@ def test_prep_strata_with_simple_method_creates_no_dataset(tmp_path):
     assert res["title"] == "Error"
     assert "strata 'g'" in res["blocks"][0]["content"] and "Simple random" in res["blocks"][0]["content"]
     assert len(manager.list_datasets()) == n_before
+
+
+# --- what the sample keeps, and the dataset's case settings ------------------
+
+def _annotated(tmp_path):
+    """A dataset with labels, types, user-missing codes and a multiple-response set."""
+    import mr_sets
+
+    manager = DatasetManager(data_dir=str(tmp_path / "data"))
+    n = 60
+    df = pd.DataFrame({"id": np.arange(n), "sex": np.arange(n) % 2, "age": 20 + np.arange(n),
+                       "w": np.arange(n) % 3 + 1, "q1": np.arange(n) % 2, "q2": (np.arange(n) // 2) % 2})
+    ds = manager.register_dataframe(df, "pop")
+    manager.update_variables(ds, [
+        {"name": "sex", "label": "Sex at birth", "kind": "binary", "value_labels": {"0": "Male", "1": "Female"}},
+        {"name": "age", "label": "Age in years", "kind": "discrete", "user_missing": [{"lo": 99, "hi": 99}]}])
+    mr_sets.save(manager, ds, [{"name": "use", "label": "Use", "type": "dichotomy", "variables": ["q1", "q2"],
+                                "counted_value": 1}])
+    return manager, ds, df
+
+
+def _drawn(manager, res):
+    assert res["title"] != "Error", res["blocks"][0]
+    return next(d["id"] for d in manager.list_datasets() if d["id"].endswith("_sample"))
+
+
+def test_the_sample_keeps_the_variables_definitions_and_sets(tmp_path):
+    import mr_sets
+
+    manager, ds, _ = _annotated(tmp_path)
+    new = _drawn(manager, analyze("prep_draw_sample", ds, {"method": "simple", "n": 20, "seed": 1}, manager))
+    meta, source = manager.variable_metadata(new), manager.variable_metadata(ds)
+    assert {c: meta[c] for c in source} == source
+    assert meta["sex"]["value_labels"] == {"0": "Male", "1": "Female"} and meta["sex"]["kind"] == "binary"
+    assert manager.user_missing(new) == manager.user_missing(ds) == {"age": [{"lo": 99, "hi": 99}]}
+    assert mr_sets.load(manager, new) == mr_sets.load(manager, ds) != []
+
+
+def test_select_cases_is_the_frame_and_is_not_applied_twice(tmp_path):
+    manager, ds, df = _annotated(tmp_path)
+    expr = "sex = 1 AND age < 60"
+    manager.set_state(ds, "select", expr)
+    chosen = df[(df.sex == 1) & (df.age < 60)]
+    res = analyze("prep_draw_sample", ds, {"method": "simple", "n": 8, "seed": 3}, manager)
+    new = _drawn(manager, res)
+    sample = manager.get_df(new)
+    assert set(sample["id"]) <= set(chosen["id"]) and len(sample) == 8
+    assert (sample["sample_population"] == len(chosen)).all()
+    assert sample["sample_weight"].sum() == pytest.approx(len(chosen))
+    by_hand, _ = sampling.draw_sample(chosen, method="simple", n=8, seed=3)
+    assert list(sample["id"]) == list(by_hand["id"])
+    text = json.dumps(res["blocks"])
+    assert expr in text and f"{len(chosen)} of the {len(df)}" in text
+    table = next(b for b in res["blocks"] if b.get("title") == "Sample")
+    assert dict(table["data"])["Cases in the frame"] == len(chosen)
+    for key in ("select", "weight", "split", "imputation"):
+        assert not manager.get_state(new, key)
+
+
+def test_select_cases_that_keeps_nobody_or_is_broken_is_a_clear_error(tmp_path):
+    manager, ds, _ = _annotated(tmp_path)
+    for expr in ("age > 500", "nothere = 1"):
+        manager.set_state(ds, "select", expr)
+        res = analyze("prep_draw_sample", ds, {"method": "simple", "n": 8, "seed": 3}, manager)
+        assert res["title"] == "Error" and "Select Cases" in res["blocks"][0]["content"]
+    assert len([d for d in manager.list_datasets() if d["id"].endswith("_sample")]) == 0
+
+
+def test_weight_and_split_file_are_reported_as_not_used(tmp_path):
+    manager, ds, df = _annotated(tmp_path)
+    manager.set_state(ds, "weight", "w")
+    manager.set_state(ds, "split", "sex")
+    res = analyze("prep_draw_sample", ds, {"method": "simple", "n": 8, "seed": 3}, manager)
+    by_hand, _ = sampling.draw_sample(df, method="simple", n=8, seed=3)
+    assert list(manager.get_df(_drawn(manager, res))["id"]) == list(by_hand["id"])
+    said = " ".join(str(b.get("content")) for b in res["blocks"] if b["type"] == "warning")
+    assert "Weight Cases by w" in said and "Split File by sex" in said and "not used" in said
+
+
+@pytest.mark.parametrize("marked", [True, False])
+def test_an_imputed_dataset_is_refused(tmp_path, marked):
+    manager = DatasetManager(data_dir=str(tmp_path / "data"))
+    df = pd.concat([_frame(20).assign(Imputation_=i) for i in (1, 2, 3)], ignore_index=True)
+    ds = manager.register_dataframe(df, "imp")
+    if marked:
+        manager.set_state(ds, "imputation", "Imputation_")
+    res = analyze("prep_draw_sample", ds, {"method": "simple", "n": 8, "seed": 3}, manager)
+    assert res["title"] == "Error" and "imputed" in res["blocks"][0]["content"]
+    assert len([d for d in manager.list_datasets() if d["id"].endswith("_sample")]) == 0

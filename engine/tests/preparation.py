@@ -1138,13 +1138,33 @@ def prep_draw_sample(manager, dataset_id, **params):
 
     The sample carries ``sample_prob``, ``sample_weight``, ``sample_population`` and
     the stratum / cluster, ready for Complex Samples. An empty seed draws one and
-    reports it, so the draw can be repeated."""
+    reports it, so the draw can be repeated.
+
+    With Select Cases on, the selected cases are the frame. The sample keeps the variables'
+    definitions and the multiple-response sets but no case setting: a copied one would be
+    applied a second time. Imputed datasets are refused (their rows are copies of cases)."""
     import secrets
 
+    import case_state
+    import mr_sets
     import sampling
 
     test_id = "prep_draw_sample"
     df = manager.get_df(dataset_id)
+    state = case_state.read(manager, dataset_id)
+    total = len(df)
+    if state.select:
+        try:
+            df = df[manager.case_mask(dataset_id, state.select)]
+        except ValueError as exc:
+            return error_result(test_id, f"Select Cases: {exc}")
+        if df.empty:
+            return error_result(test_id, f"Select Cases keeps no cases: {state.select}")
+    numbers = state.imputation if state.imputation in df.columns else case_state.IMPUTATION_COLUMN
+    if (df[numbers].nunique() > 1) if numbers in df.columns else state.imputation:
+        return error_result(test_id, (
+            "This dataset holds multiply imputed copies of each case, so its rows are not cases to sample from. "
+            "Draw the sample from the original dataset, then impute the sample."))
     method = str(params.get("method") or "simple")
     strata = params.get("strata") or None
     cluster = params.get("cluster") or None
@@ -1165,11 +1185,19 @@ def prep_draw_sample(manager, dataset_id, **params):
     except ValueError as exc:
         return error_result(test_id, str(exc))
     name = (params.get("new_dataset_name") or "").strip() or f"{dataset_id}_sample"
-    target = manager.register_dataframe(sample, name)
+    target = manager.register_dataframe(sample, name, extra=manager.variable_metadata(dataset_id))
+    user_missing = manager.user_missing(dataset_id)
+    if user_missing:
+        manager._write_user_missing(target, user_missing)
+    mr_sets.copy_to(manager, dataset_id, target)
     labels = {"simple": "simple random", "stratified": "stratified", "systematic": "systematic",
               "cluster": "cluster"}
     blocks = [success(f"Created '{target}': a {labels[method]} sample of {s['sample_n']:,} of the "
-                      f"{s['frame_n']:,} cases of '{dataset_id}' (seed {s['seed']}).")]
+                      f"{s['frame_n']:,} {'selected ' if state.select else ''}cases of '{dataset_id}' "
+                      f"(seed {s['seed']}).")]
+    if state.select:
+        blocks.append(info(f"Select Cases is on ({state.select}): the sample was drawn only from the {len(df):,} of the "
+                           f"{total:,} cases that it selects. The condition is not set on '{target}'."))
     rows = [["Cases in the frame", s["frame_n"]], ["Sample size", s["sample_n"]],
             ["Cases excluded (missing stratum or cluster)", s["excluded_missing"]],
             ["Seed", s["seed"]]]
@@ -1185,6 +1213,12 @@ def prep_draw_sample(manager, dataset_id, **params):
     if s["excluded_missing"]:
         blocks.append(warning(f"{s['excluded_missing']:,} case(s) with a missing "
                               f"{'stratum' if method == 'stratified' else 'cluster'} value were left out of the frame."))
+    unused = ([f"Weight Cases by {state.weight}"] if state.weight else []) + (
+        [f"Split File by {', '.join(state.split)}"] if state.split else [])
+    if unused:
+        blocks.append(warning(
+            f"{' and '.join(unused)} {'was' if len(unused) == 1 else 'were'} not used: each row of the dataset is one "
+            f"case in the frame, and the sample was drawn from all of them together. Not set on '{target}' either."))
     parts = ["weights `sample_weight`"]
     if method == "stratified":
         parts.append("strata `sample_stratum`")
