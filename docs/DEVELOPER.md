@@ -511,6 +511,11 @@ The page offers Prism-style typed tables (`TablesPage.svelte`).
   Opening a project re-registers each dataset (under its own id when free) and remaps
   the Output entries. **Verify** re-runs every result and lists any number that
   changed (`project.verify_project`). Projects autosave.
+
+  Only datasets that Output, a table or a report uses go in. `GET
+  /api/project/contents` lists the user's other datasets (`unused`); the Output page
+  asks which to add and passes them as `include` to `/api/project/export`. Autosave
+  never adds them.
 - **Audit trail.** `engine/audit_trail.py` is append-only and hash-chained, with
   signatures (authored, reviewed, approved). `engine/qualification.py` produces the
   IQ/OQ reports.

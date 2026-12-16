@@ -158,3 +158,59 @@ def test_archive_keeps_earlier_sessions_and_can_be_deleted(tmp_path):
         assert c.get("/api/output/archive").json() == {"count": 2}
         assert c.delete("/api/output/archive").json() == {"deleted": 2}
         assert c.post("/api/output/archive/restore").json()["entries"] == []
+
+
+def test_datasets_nothing_uses_are_named_and_saved_only_when_asked(tmp_path):
+    def saved_ids(raw):
+        with zipfile.ZipFile(io.BytesIO(raw)) as zf:
+            return [d["id"] for d in json.loads(zf.read("manifest.json"))["datasets"]]
+
+    with _client(tmp_path / "src") as c:
+        m = c.app.state.datasets
+        nothing = c.get("/api/project/contents").json()
+        assert nothing == {"empty": True, "used": [], "unused": []}
+        used = m.register_dataframe(pd.DataFrame({"x": [1.0, 2.0]}), "used")
+        sample = m.register_dataframe(pd.DataFrame({"x": [1.0]}), "used_sample", {"x": {"label": "Dose"}})
+        private = m.register_dataframe(pd.DataFrame({"x": [3.0]}), "private")
+        assert c.get("/api/project/contents").json()["empty"] is False  # data alone can be saved
+        c.put("/api/output/a", json={"entry": _entry(1, used)})
+        c.put("/api/output/b", json={"entry": _entry(2, "mtcars")})
+        contents = c.get("/api/project/contents").json()
+        assert contents["used"] == [used, "mtcars"]
+        assert contents["unused"] == [{"id": private, "label": m._label_for(private), "n": 1},
+                                      {"id": sample, "label": m._label_for(sample), "n": 1}]
+        # Nothing is included without being asked for; a bundled or unknown id is ignored.
+        assert saved_ids(c.get("/api/project/export").content) == [used, "mtcars"]
+        raw = c.get("/api/project/export", params={"include": [sample, "no_such"]}).content
+        assert saved_ids(raw) == [used, "mtcars", sample]
+    with _client(tmp_path / "dst") as c:
+        opened = c.post("/api/project/import", files={"file": ("p.mishkah", raw)}).json()["datasets"]
+        m = c.app.state.datasets
+        assert m.get_df(opened[sample])["x"].tolist() == [1.0]
+        assert m.variable_metadata(opened[sample])["x"]["label"] == "Dose"
+
+
+@pytest.mark.parametrize("what", ["notes", "table", "report"])
+def test_a_project_without_results_or_data_can_still_have_something_to_save(tmp_path, what):
+    with _client(tmp_path) as c:
+        m = c.app.state.datasets
+        if what == "notes":
+            c.put("/api/project/notes", json={"notes": "Plan"})
+        elif what == "table":
+            m.upsert_typed_table({"id": "t_1", "name": "T", "table": {"kind": "column"}})
+        else:
+            m.upsert_report({"id": "r_1", "title": "R", "blocks": []})
+        assert c.get("/api/project/contents").json()["empty"] is False
+
+
+def test_autosave_leaves_unused_datasets_out_without_asking(tmp_path):
+    import project
+
+    with _client(tmp_path / "data") as c:
+        m = c.app.state.datasets
+        m.register_dataframe(pd.DataFrame({"x": [1.0]}), "private")
+        target = tmp_path / "auto.mishkah"
+        assert c.put("/api/project/autosave", json={"path": str(target)}).status_code == 200
+        project.write_autosave(m)
+        with zipfile.ZipFile(target) as zf:
+            assert json.loads(zf.read("manifest.json"))["datasets"] == []

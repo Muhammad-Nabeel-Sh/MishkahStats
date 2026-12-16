@@ -7,6 +7,8 @@ const api = vi.hoisted(() => ({
   putTypedTable: vi.fn(),
   importProject: vi.fn(),
   exportProject: vi.fn(),
+  getProjectContents: vi.fn(),
+  setAutosave: vi.fn(),
   getProjectNotes: vi.fn(),
   getAutosave: vi.fn(),
   getTests: vi.fn(),
@@ -54,6 +56,7 @@ beforeEach(() => {
   api.getTests.mockResolvedValue([]);
   api.putTypedTable.mockImplementation(async (r) => r);
   api.importProject.mockResolvedValue(imported);
+  api.getProjectContents.mockResolvedValue({ empty: true, used: [], unused: [] });
   api.exportProject.mockResolvedValue({ blob: new Blob(["x"]), filename: "study.mishkah" });
   saveBlob.mockResolvedValue(true);
   confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
@@ -151,6 +154,59 @@ describe("saving a project", () => {
     slow.resolve({ id: "t_1", name: "first" });
     await screen.findByText("Saved study.mishkah.");
     expect(confirm).not.toHaveBeenCalled();
+  });
+
+  const unused = [{ id: "d_sample", label: "d_sample", n: 10 }, { id: "ds2", label: "Salaries", n: 1 }];
+
+  it("asks about datasets that nothing uses, and includes only the ticked ones", async () => {
+    api.getProjectContents.mockResolvedValue({ empty: false, used: ["d"], unused });
+    render(OutputPage);
+    await save();
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog.textContent).toContain("d_sample");
+    expect(dialog.textContent).toContain("Salaries (ds2)");
+    expect(api.exportProject).not.toHaveBeenCalled();
+    expect(screen.getByRole("button", { name: "Save without them" })).toBeTruthy();
+    await fireEvent.click(screen.getByRole("checkbox", { name: /d_sample/ }));
+    await fireEvent.click(screen.getByRole("button", { name: "Save with 1 dataset" }));
+    await screen.findByText("Saved study.mishkah. Not included: Salaries.");
+    expect(api.exportProject).toHaveBeenCalledExactlyOnceWith(["d_sample"]);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("saves without them, or not at all", async () => {
+    api.getProjectContents.mockResolvedValue({ empty: false, used: ["d"], unused });
+    render(OutputPage);
+    await save();
+    await fireEvent.click(await screen.findByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(api.exportProject).not.toHaveBeenCalled();
+    await save();
+    await fireEvent.click(await screen.findByRole("button", { name: "Save without them" }));
+    await screen.findByText("Saved study.mishkah. Not included: d_sample, Salaries.");
+    expect(api.exportProject).toHaveBeenCalledExactlyOnceWith([]);
+  });
+
+  it("can save whenever there is something to save, also without results", async () => {
+    runs.set([]);
+    const button = () => screen.getByRole("button", { name: "Save project…" }) as HTMLButtonElement;
+    const { unmount } = render(OutputPage);
+    await pause(20);
+    expect(button().disabled).toBe(true);
+    unmount();
+    api.getProjectContents.mockResolvedValue({ empty: false, used: [], unused });
+    render(OutputPage);
+    await waitFor(() => expect(button().disabled).toBe(false));
+  });
+
+  it("autosave does not ask, and says what it leaves out", async () => {
+    api.getProjectContents.mockResolvedValue({ empty: false, used: ["d"], unused });
+    api.setAutosave.mockResolvedValue("C:/a.mishkah");
+    render(OutputPage);
+    await fireEvent.input(screen.getByLabelText("Autosave file"), { target: { value: "C:/a.mishkah" } });
+    await fireEvent.click(screen.getByRole("button", { name: "Autosave here" }));
+    await screen.findByText(/Autosaving to C:\/a.mishkah. Not in that file, because nothing uses them: d_sample, Salaries/);
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("tries a failed save again at once", async () => {

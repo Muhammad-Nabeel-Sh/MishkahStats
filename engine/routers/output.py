@@ -12,7 +12,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel
 
@@ -90,11 +90,19 @@ def output_clear(datasets=Depends(get_datasets)):
 
 # ── project files (.mishkah) ─────────────────────────────────────────────────
 
+@router.get("/api/project/contents")
+def project_contents(datasets=Depends(get_datasets)):
+    """What saving would write, and the user's datasets it would leave out."""
+    return project.project_contents(datasets)
+
+
 @router.get("/api/project/export")
-def project_export(dataset_ids: str | None = None, datasets=Depends(get_datasets)):
-    """Download the project: datasets used by the Output log (or ``dataset_ids``)."""
+def project_export(dataset_ids: str | None = None, include: list[str] = Query(default=[]),
+                   datasets=Depends(get_datasets)):
+    """Download the project: datasets used by the Output log (or ``dataset_ids``), the data tables and
+    the reports, and the ones named in ``include``."""
     ids = [d for d in dataset_ids.split(",") if d] if dataset_ids else None
-    payload = project.export_project(datasets, ids)
+    payload = project.export_project(datasets, ids, include)
     stamp = datetime.now().strftime("%Y%m%d-%H%M")
     return Response(
         content=payload,

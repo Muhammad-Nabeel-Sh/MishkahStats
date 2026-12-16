@@ -45,20 +45,40 @@ FORMAT_VERSION = 1
 CASE_KEYS = ("select", "weight", "split", "imputation", "mr_sets")
 
 
-def export_project(manager, dataset_ids: list[str] | None = None) -> bytes:
-    """Build a ``.mishkah`` archive and return its bytes.
-
-    ``dataset_ids`` defaults to every dataset referenced by the Output log.
-    """
-    entries = manager.list_output()
-    typed_tables = manager.list_typed_tables()
-    reports = manager.list_reports()
-    ids = list(dict.fromkeys(
+def _used_ids(entries: list[dict], typed_tables: list[dict], reports: list[dict],
+              dataset_ids: list[str] | None = None) -> list[str]:
+    """The datasets a project needs: those of Output (or ``dataset_ids``), the data tables and the reports."""
+    return list(dict.fromkeys(
         (dataset_ids if dataset_ids is not None
          else [e["datasetId"] for e in entries if e.get("datasetId")])
         + [t["dataset_id"] for t in typed_tables if t.get("dataset_id")]
         + [d for r in reports for d in _report_dataset_ids(r)]
     ))
+
+
+def project_contents(manager) -> dict:
+    """What saving would write: ``used`` dataset ids, the user's own datasets that nothing uses
+    (``unused``: left out unless asked for), and whether there is nothing at all to save (``empty``)."""
+    entries, tables, reports = manager.list_output(), manager.list_typed_tables(), manager.list_reports()
+    datasets = manager.list_datasets()
+    known = {d["id"] for d in datasets}
+    used = [d for d in _used_ids(entries, tables, reports) if d in known]
+    unused = [{"id": d["id"], "label": d["label"], "n": d["n"]} for d in datasets
+              if d["source"] != "builtin" and d["id"] not in used]
+    return {"empty": not (entries or tables or reports or used or unused or manager.get_project_meta("notes").strip()),
+            "used": used, "unused": unused}
+
+
+def export_project(manager, dataset_ids: list[str] | None = None, include: list[str] | None = None) -> bytes:
+    """Build a ``.mishkah`` archive and return its bytes.
+
+    ``dataset_ids`` defaults to every dataset referenced by the Output log. Datasets that nothing
+    uses are left out, because a project may be shared: name them in ``include`` to add them.
+    """
+    entries = manager.list_output()
+    typed_tables = manager.list_typed_tables()
+    reports = manager.list_reports()
+    ids = list(dict.fromkeys(_used_ids(entries, typed_tables, reports, dataset_ids) + list(include or [])))
     known = {d["id"] for d in manager.list_datasets()}
     buf = io.BytesIO()
     contents = []
@@ -368,7 +388,10 @@ def set_autosave(manager, path: str | None) -> str | None:
 
 
 def write_autosave(manager) -> None:
-    """Write the project to the autosave file, atomically (a crash never leaves half a file)."""
+    """Write the project to the autosave file, atomically (a crash never leaves half a file).
+
+    Datasets that nothing uses are left out: there is nobody to ask (the Output page names them
+    when autosave is switched on)."""
     import os
     from pathlib import Path
 

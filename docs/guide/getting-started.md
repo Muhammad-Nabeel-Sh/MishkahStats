@@ -14,9 +14,10 @@ Mishkah Stats works in three steps, shown down the left-hand rail:
 
 ## Reproducing a session
 
-Save the session as a project (`.mishkah`, on the Output page): it holds the datasets, their settings and
-the results. On another computer, open it and press **Verify**: every result is rerun and compared with the
-saved numbers. Autosave keeps a project file up to date as you work.
+Save the session as a project (`.mishkah`, on the Output page): it holds the results, data tables and reports,
+with the datasets they use and their settings. If you have other datasets, such as a sample or an imported file
+you have not analysed yet, **Save project…** names them and asks which to include. On another computer, open it and press **Verify**: every result is rerun and compared with the
+saved numbers. Autosave keeps a project file up to date as you work; it does not ask, and leaves out datasets that nothing uses.
 
 ## Settings that apply to every analysis
 

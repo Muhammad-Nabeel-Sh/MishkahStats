@@ -2011,9 +2011,21 @@ export async function setAutosave(path: string | null): Promise<string | null> {
   return ((await res.json()) as { path: string | null }).path;
 }
 
-/** Download the current project (datasets used by the Output log + the log). */
-export async function exportProject(): Promise<{ blob: Blob; filename: string }> {
-  const res = await engineFetch(`${engineBase()}/api/project/export`);
+export interface UnusedDataset {
+  id: string;
+  label: string;
+  n: number;
+}
+
+/** What saving the project would write; `unused`: the user's datasets that it would leave out. */
+export function getProjectContents(): Promise<{ empty: boolean; used: string[]; unused: UnusedDataset[] }> {
+  return getJSON("/api/project/contents");
+}
+
+/** Download the current project: Output, tables, reports and the datasets they use, plus those in `include`. */
+export async function exportProject(include: string[] = []): Promise<{ blob: Blob; filename: string }> {
+  const query = include.length ? `?${new URLSearchParams(include.map((id) => ["include", id]))}` : "";
+  const res = await engineFetch(`${engineBase()}/api/project/export${query}`);
   if (!res.ok) throw new Error(`Saving the project failed (${res.status}): ${await errDetail(res)}`);
   const disposition = res.headers.get("Content-Disposition") ?? "";
   const filename = /filename="([^"]+)"/.exec(disposition)?.[1] ?? "analysis.mishkah";
