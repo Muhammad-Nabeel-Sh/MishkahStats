@@ -105,6 +105,9 @@
   let error = $state("");
   let status = $state("");
   let workspaceWarning = $state("");
+  // Nothing can be edited before the saved tables are here: it would belong to no table.
+  let loadState = $state<"loading" | "ready" | "failed">("loading");
+  let destroyed = false;
   let lastUpdated = $state<Date | null>(null);
   let deleteArmed = $state(false);
   let exporting = $state(false);
@@ -199,9 +202,15 @@
   });
 
   async function initWorkspace() {
+    loadState = "loading";
     try {
       const loaded = await loadTableWorkspace();
+      if (destroyed) return;
       workspaceWarning = loaded.warning ?? "";
+      if (loaded.source === "unavailable") {
+        loadState = "failed";
+        return;
+      }
       if (loaded.tables.length) {
         library = loaded.tables;
         const last = lastSelectedTable();
@@ -216,12 +225,16 @@
       }
       rememberSelectedTable(current.id);
       syncLibraryCache();
+      loadState = "ready";
       void offeredLegacyDatasets().then((found) => {
-        legacy = found;
+        const links = new Set(knownLinks().map((id) => id?.toLowerCase()));
+        legacy = found.filter((d) => !links.has(d.id.toLowerCase()));
         legacyPick = legacy[0]?.id ?? "";
       });
     } catch (e) {
-      error = e instanceof Error ? e.message : String(e);
+      workspaceWarning = e instanceof Error ? e.message : String(e);
+      loadState = "failed";
+      return;
     }
     void tick().then(() => {
       if (tableIsAnalyzable(current)) void recompute();
@@ -238,12 +251,18 @@
   });
 
   onDestroy(() => {
+    destroyed = true;
+    if (loadState !== "ready") return unlisten(); // no table was shown, so there is nothing to keep
     leaveTable();
     if (deleteTimer) clearTimeout(deleteTimer);
-    window.removeEventListener("pointermove", onPointerMove);
-    window.removeEventListener("pointerup", onPointerUp);
+    unlisten();
     syncLibraryCache();
   });
+
+  function unlisten() {
+    window.removeEventListener("pointermove", onPointerMove);
+    window.removeEventListener("pointerup", onPointerUp);
+  }
 
   /** Before another table (or page) takes over: save what is not saved, and drop everything in flight. */
   function leaveTable(save = true) {
@@ -300,7 +319,7 @@
     if (computeTimer || !definitionDirty) return;
     definitionDirty = false;
     const rec = await saveTableDefinition(current);
-    if (!rec) return; // shown, and tried again until it is saved
+    if (!rec || destroyed) return; // a failure is shown, and tried again until it is saved
     if (rec.id === current.id) {
       current.datasetId = rec.datasetId;
       current.serverUpdatedAt = rec.serverUpdatedAt ?? null;
@@ -316,7 +335,8 @@
 
   /** Save the cells to the table's dataset, after any save of this table still on its way. */
   function saveTableData() {
-    const id = current.id;
+    const table = current;
+    const id = table.id;
     const body = {
       kind: current.kind,
       name: current.name.trim() || "data_table",
@@ -325,9 +345,10 @@
       table_id: id,
       table: tableDefinition(current),
     };
-    return queueTableSave(id, async () => {
+    return queueTableSave(id, table, async (signal) => {
       // An earlier save may have made the dataset by now; a second one must not be made.
-      const out = await saveTypedTable({ ...body, dataset_id: knownDatasetId(id) });
+      const out = await saveTypedTable({ ...body, dataset_id: knownDatasetId(id) ?? table.datasetId }, signal);
+      table.datasetId = out.dataset.id; // also when it is no longer shown: deleting it needs this
       if (current.id === id) current.datasetId = out.dataset.id;
       library = library.map((t) => (t.id === id ? { ...t, datasetId: out.dataset.id } : t));
       return out;
@@ -603,7 +624,7 @@
     void tick().then(() => recompute());
   }
 
-  async function deleteTable() {
+  function deleteTable() {
     if (!deleteArmed) {
       deleteArmed = true;
       if (deleteTimer) clearTimeout(deleteTimer);
@@ -620,11 +641,8 @@
     const doomed = current;
     deleteArmed = false;
     leaveTable(false);
-    await deleteSavedTable(doomed.id).catch(() => {});
-    if (doomed.datasetId) {
-      if ($activeDatasetId === doomed.datasetId) activeDatasetId.set(null);
-      await deleteDataset(doomed.datasetId).catch(() => {});
-    }
+    // Put away at once: an edit made while the delete waits would save the table again.
+    void finishDelete(doomed);
     library = library.filter((t) => t.id !== doomed.id);
     if (library.length === 0) {
       const table = newTable("column", "My table");
@@ -638,6 +656,17 @@
     void tick().then(() => {
       if (tableIsAnalyzable(current)) void recompute();
     });
+  }
+
+  async function finishDelete(doomed: StoredTable) {
+    const outcome = await deleteSavedTable(doomed);
+    if (outcome === "kept" && !destroyed) {
+      library = [...library, doomed];
+      syncLibraryCache();
+    }
+    if (outcome !== "deleted" || !doomed.datasetId) return;
+    if ($activeDatasetId === doomed.datasetId) activeDatasetId.set(null);
+    await deleteDataset(doomed.datasetId).catch(() => {});
   }
 
   function selectTable(id: string) {
@@ -1610,11 +1639,15 @@
   <div class="sec sec-amber">{workspaceWarning}</div>
 {/if}
 
-{#each Object.entries($tableSaveFailures) as [id, failure] (id)}
-  <div class="sec sec-amber" role="alert">
-    “{failure.name}” is not saved to the project store yet: {failure.message} Trying again.
-  </div>
+{#each Object.entries($tableSaveFailures) as [id, text] (id)}
+  <div class="sec sec-amber" role="alert">{text}</div>
 {/each}
+
+{#if loadState === "loading"}
+  <p class="hint" role="status">Loading your tables…</p>
+{:else if loadState === "failed"}
+  <button class="secondary small" onclick={initWorkspace}>Try again</button>
+{:else}
 
 {#if legacy.length > 0}
   <div class="card legacy-banner">
@@ -2318,6 +2351,7 @@
       </div>
     </div>
   </div>
+{/if}
 {/if}
 
 <style>

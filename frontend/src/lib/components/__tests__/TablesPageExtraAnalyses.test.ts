@@ -97,6 +97,8 @@ beforeEach(() => {
   columns = ["group", "value"];
   api.getTests.mockResolvedValue(tests);
   api.getDatasets.mockResolvedValue([]);
+  api.deleteTypedTable.mockResolvedValue(undefined);
+  api.deleteDataset.mockResolvedValue(undefined);
   api.getTypedTables.mockImplementation(async () => stored.map(record));
   api.putTypedTable.mockImplementation(async (r) => ({ ...r, updatedAt: "2026-01-02" }));
   const meta = () => ({
@@ -116,7 +118,7 @@ beforeEach(() => {
 describe("analyses added to a data table", () => {
   it("adds one from the searchable list, runs it, and saves it with the table", async () => {
     open(table());
-    const add = screen.getAllByRole("button", { name: "Add analysis" })[0] as HTMLButtonElement;
+    const add = (await screen.findAllByRole("button", { name: "Add analysis" }))[0] as HTMLButtonElement;
     await waitFor(() => expect(add.disabled).toBe(false));
     await fireEvent.click(add);
     const dialog = screen.getByRole("dialog");
@@ -250,14 +252,14 @@ describe("analyses added to a data table", () => {
   it("cannot add to a table without data, and says why", async () => {
     open(table({ datasetId: null, rows: [["", ""]] }));
     await waitFor(() => expect(api.getTypedTables).toHaveBeenCalled());
-    const add = screen.getAllByRole("button", { name: "Add analysis" })[0] as HTMLButtonElement;
+    const add = (await screen.findAllByRole("button", { name: "Add analysis" }))[0] as HTMLButtonElement;
     expect(add.disabled).toBe(true);
     expect(add.title).toMatch(/enter/i);
   });
 
   it("Open in Analyze still goes to the Analyze page with the table's dataset", async () => {
     open(table());
-    const button = screen.getAllByRole("button", { name: "Open in Analyze" })[0] as HTMLButtonElement;
+    const button = (await screen.findAllByRole("button", { name: "Open in Analyze" }))[0] as HTMLButtonElement;
     await waitFor(() => expect(button.disabled).toBe(false));
     await fireEvent.click(button);
     expect(get(activeDatasetId)).toBe("tt");
@@ -441,5 +443,69 @@ describe("saving a table while another one takes over", () => {
     arrive();
     await waitFor(() => expect(api.saveTypedTable).toHaveBeenCalledTimes(2), LONG);
     expect(api.saveTypedTable.mock.calls[1][0].dataset_id).toBe("tt");
+  });
+
+  it("loads with what was typed when a save never returns, and says so", async () => {
+    const view = await start();
+    await ready();
+    api.putTypedTable.mockImplementation(() => new Promise(() => {}));
+    await remove();
+    view.unmount();
+    await waitFor(() => expect(puts("t_1")).toHaveLength(1));
+    render(TablesPage);
+    expect(screen.getByText(/Loading your tables/)).toBeTruthy();
+    expect(screen.queryByRole("combobox", { name: "Saved data table" })).toBeNull(); // nothing to type into yet
+    await waitFor(() => expect((picker() as HTMLSelectElement).value).toBe("t_1"), { timeout: 6000 });
+    expect(screen.queryByRole("heading", { name: "One-Sample t-Test" })).toBeNull();
+    expect(screen.getByText(/“Mine”.*not in the project store yet/)).toBeTruthy();
+  }, 12000);
+
+  it("offers to try again instead of a starter table when the tables cannot be read", async () => {
+    stored = [first()];
+    api.getTypedTables.mockRejectedValueOnce(new Error("engine down"));
+    render(TablesPage);
+    expect(await screen.findByText(/engine down/)).toBeTruthy();
+    expect(screen.queryByRole("combobox", { name: "Saved data table" })).toBeNull();
+    expect(api.putTypedTable).not.toHaveBeenCalled();
+    await fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect((picker() as HTMLSelectElement).value).toBe("t_1"));
+  });
+});
+
+describe("deleting a table", () => {
+  const picker = () => screen.getByRole("combobox", { name: "Saved data table" }) as HTMLSelectElement;
+  const names = () => [...picker().options].map((o) => o.textContent);
+  const remove = async () => {
+    localStorage.setItem("statsdesk.dataTables.lastTable", "t_1");
+    open(table(), table({ id: "t_2", name: "Second table", datasetId: "tt2" }));
+    await waitFor(() => expect(picker().value).toBe("t_1"));
+    await fireEvent.click(screen.getByRole("button", { name: /^Delete/ }));
+    await fireEvent.click(screen.getByRole("button", { name: /delete/i }));
+  };
+
+  it("puts the table away at once, so an edit cannot bring it back", async () => {
+    let finish: () => void = () => {};
+    api.deleteTypedTable.mockImplementation(() => new Promise<void>((r) => (finish = r)));
+    await remove();
+    await waitFor(() => expect(api.deleteTypedTable).toHaveBeenCalledOnce());
+    expect(names()).toEqual(["Second table"]);
+    const before = api.putTypedTable.mock.calls.length + api.saveTypedTable.mock.calls.length;
+    await fireEvent.input(document.querySelector('[data-r="0"][data-c="0"]')!, { target: { value: "9" } });
+    finish();
+    await waitFor(() => expect(api.deleteDataset).toHaveBeenCalledWith("tt"));
+    await new Promise((r) => setTimeout(r, 800));
+    const later = [...api.putTypedTable.mock.calls.map(([r]) => r.id), ...api.saveTypedTable.mock.calls.map(([r]) => r.table_id)];
+    expect(later.length).toBeGreaterThan(before);
+    expect(later.slice(-1)).toEqual(["t_2"]);
+    expect(names()).toEqual(["Second table"]);
+  });
+
+  it("keeps the table, its dataset and its edits, and says so, when the delete fails", async () => {
+    api.deleteTypedTable.mockRejectedValue(new Error("locked"));
+    await remove();
+    expect(await screen.findByText(/“Mine” could not be deleted.*locked/)).toBeTruthy();
+    expect(names()).toContain("Mine");
+    expect(api.putTypedTable.mock.calls.some(([r]) => r.id === "t_1")).toBe(true); // its last state is saved again
+    expect(api.deleteDataset).not.toHaveBeenCalled();
   });
 });

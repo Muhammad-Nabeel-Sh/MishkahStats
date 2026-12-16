@@ -2,7 +2,7 @@
   import { saveBlob, saveText } from "../download";
   import ValidationBadge from "./ValidationBadge.svelte";
   import { currentPage, runs, numberStyle, pendingParams, pendingTestId, activeDatasetId } from "../stores";
-  import { analysisCode, analyze, exportProject, getAutosave, getProjectNotes, importProject, setAutosave,
+  import { analysisCode, analyze, exportProject, getAutosave, getProjectNotes, setAutosave,
     setProjectNotes, verifyProject, type VerifyReport } from "../api";
   import { onMount } from "svelte";
   import {
@@ -26,7 +26,8 @@
   import ValidityCautions from "./ValidityCautions.svelte";
   import ProfilerPanel from "./ProfilerPanel.svelte";
   import { provenanceLine } from "../provenance";
-  import { clearTableWorkspaceCache } from "../tableWorkspace";
+  import { openProjectFile } from "../tableWorkspace";
+  import { settleTableSaves } from "../tableSaves";
 
   let collapsed = $state<Record<string, boolean>>({});
 
@@ -129,9 +130,19 @@
     projectBusy = true;
     projectMessage = null;
     try {
+      // The file is written from what the engine holds.
+      const missing = (await settleTableSaves(15000)).map((name) => `“${name}”`).join(", ");
+      if (missing && !window.confirm(
+        `The last changes to ${missing} could not be saved to the project store. Save the project without them?`,
+      )) {
+        projectMessage = { kind: "error", text: `Project not saved: the last changes to ${missing} are still being saved.` };
+        return;
+      }
       const { blob, filename } = await exportProject();
       if (!(await saveBlob(blob, filename))) return; // save dialog cancelled
-      projectMessage = { kind: "ok", text: `Saved ${filename}.` };
+      projectMessage = missing
+        ? { kind: "error", text: `Saved ${filename} without the last changes to ${missing}.` }
+        : { kind: "ok", text: `Saved ${filename}.` };
     } catch (e) {
       projectMessage = { kind: "error", text: e instanceof Error ? e.message : String(e) };
     } finally {
@@ -159,8 +170,7 @@
     projectBusy = true;
     projectMessage = null;
     try {
-      const res = await importProject(file);
-      clearTableWorkspaceCache();
+      const res = await openProjectFile(file);
       adoptOutput(res.entries);
       adoptReports(res.reports);
       notes = res.notes ?? "";

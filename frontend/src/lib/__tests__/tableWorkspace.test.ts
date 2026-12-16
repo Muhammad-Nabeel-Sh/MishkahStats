@@ -58,6 +58,14 @@ describe("old generated datasets", () => {
     expect(found.map((d) => d.id)).toEqual(["My_Table_2"]);
   });
 
+  it("reads the links after the list, so a dataset made in between is not offered", async () => {
+    api.getDatasets.mockImplementation(async () => {
+      api.getTypedTables.mockResolvedValue([{ id: "t_1", name: "My table", datasetId: "my_table", table: {} }]);
+      return [ds("my_table")];
+    });
+    expect(await ids()).toEqual([]);
+  });
+
   it("skips bundled, imported, hand-made and changed datasets, and other names", async () => {
     api.getDatasets.mockResolvedValue([
       ds("my_table", "builtin"), ds("my_table_2"), ds("my_table_3"), ds("my_table_4"), ds("my_table_5"),

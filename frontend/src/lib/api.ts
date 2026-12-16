@@ -130,7 +130,7 @@ export async function putTypedTable(record: {
   name: string;
   datasetId?: string | null;
   table: Record<string, unknown>;
-}): Promise<TypedTableRecord> {
+}, signal?: AbortSignal): Promise<TypedTableRecord> {
   const body: Record<string, unknown> = {
     name: record.name,
     table: record.table,
@@ -138,6 +138,7 @@ export async function putTypedTable(record: {
   if (record.datasetId) body.dataset_id = record.datasetId;
   const res = await engineFetch(`${engineBase()}/api/tables/${encodeURIComponent(record.id)}`, {
     method: "PUT",
+    signal,
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
@@ -145,9 +146,10 @@ export async function putTypedTable(record: {
   return typedTableFromWire(await res.json());
 }
 
-export async function deleteTypedTable(tableId: string): Promise<void> {
+export async function deleteTypedTable(tableId: string, signal?: AbortSignal): Promise<void> {
   const res = await engineFetch(`${engineBase()}/api/tables/${encodeURIComponent(tableId)}`, {
     method: "DELETE",
+    signal,
   });
   if (!res.ok) throw new Error(await errDetail(res));
 }
@@ -170,9 +172,11 @@ export interface TypedTableSaveResult {
 
 export async function saveTypedTable(
   body: TypedTableSaveBody,
+  signal?: AbortSignal,
 ): Promise<TypedTableSaveResult> {
   const res = await engineFetch(`${engineBase()}/api/tables/save`, {
     method: "POST",
+    signal,
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });

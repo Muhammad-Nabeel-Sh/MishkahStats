@@ -12,7 +12,9 @@ import {
   getSyntax,
   getTypedTables,
   getWindow,
+  importProject,
   putTypedTable,
+  type ProjectImportResult,
 } from "./api";
 import type { DatasetInfo } from "./types";
 import {
@@ -25,7 +27,7 @@ import {
   type StoredTable,
   type TableKind,
 } from "./dataTables";
-import { forgetTableSaves, tableSavesSettled, withUnsaved } from "./tableSaves";
+import { endsWithin, projectOpened, replaceWorkspace, settleTableSaves, withUnsaved } from "./tableSaves";
 
 export const LAST_TABLE_KEY = "statsdesk.dataTables.lastTable";
 export const LEGACY_DISMISSED_KEY = "statsdesk.dataTables.legacyDismissed";
@@ -33,7 +35,8 @@ const SERVER_SEEN_KEY = "statsdesk.dataTables.serverSeen";
 
 export interface WorkspaceLoad {
   tables: StoredTable[];
-  source: "server" | "local" | "empty";
+  /** "unavailable": nothing could be read, so there is nothing safe to edit yet. */
+  source: "server" | "local" | "empty" | "unavailable";
   warning?: string;
 }
 
@@ -148,14 +151,15 @@ export async function linkedDatasetIds(): Promise<Set<string>> {
  * dataset in use is never offered for deletion.
  */
 export async function findLegacyDatasets(alsoLinked: (string | null)[] = []): Promise<DatasetInfo[]> {
-  const linked = await linkedDatasetIds();
-  for (const id of alsoLinked) if (id) linked.add(id.toLowerCase());
-  const out: DatasetInfo[] = [];
+  const found: DatasetInfo[] = [];
   for (const d of await getDatasets()) {
     if (d.source === "builtin" || !/^my_table(_\d+)?$/i.test(d.id)) continue;
-    if (!linked.has(d.id.toLowerCase()) && (await isGenerated(d.id))) out.push(d);
+    if (await isGenerated(d.id)) found.push(d);
   }
-  return out;
+  // Last, so that a table saved in the meantime counts.
+  const linked = await linkedDatasetIds();
+  for (const id of alsoLinked) if (id) linked.add(id.toLowerCase());
+  return found.filter((d) => !linked.has(d.id.toLowerCase()));
 }
 
 /** What the page offers to import or delete: none when dismissed, or when it is unsure which are in use. */
@@ -168,16 +172,28 @@ export async function offeredLegacyDatasets(): Promise<DatasetInfo[]> {
   }
 }
 
+const SETTLE_LIMIT_MS = 3000;
+const READ_LIMIT_MS = 10000;
+
+async function readTables() {
+  const reading = getTypedTables();
+  if (!(await endsWithin(reading, READ_LIMIT_MS))) throw new Error("the engine did not answer");
+  return reading;
+}
+
 export async function loadTableWorkspace(): Promise<WorkspaceLoad> {
+  if (!(await projectOpened(READ_LIMIT_MS))) {
+    return { tables: [], source: "unavailable", warning: "A project is still being opened." };
+  }
   try {
-    await tableSavesSettled(); // the page may have been left a moment ago
-    const records = await getTypedTables();
-    if (records.length) {
+    await settleTableSaves(SETTLE_LIMIT_MS); // the page may have been left a moment ago
+    const records = await readTables();
+    const tables = withUnsaved(
+      records.map((record) => tableFromRecord(record)).filter((table): table is StoredTable => table !== null),
+    );
+    if (tables.length) {
       markServerSeen();
-      const tables = records
-        .map((record) => tableFromRecord(record))
-        .filter((table): table is StoredTable => table !== null);
-      return { tables: withUnsaved(tables), source: "server" };
+      return { tables, source: "server" };
     }
     const local = fromLocal();
     // Migrate the pre-server browser library once. Once the engine-backed
@@ -192,12 +208,11 @@ export async function loadTableWorkspace(): Promise<WorkspaceLoad> {
     markServerSeen();
     return { tables: [], source: "empty" };
   } catch (e) {
-    const local = fromLocal();
-    return {
-      tables: local,
-      source: local.length ? "local" : "empty",
-      warning: `Saved tables are browser-local for now: ${e instanceof Error ? e.message : String(e)}`,
-    };
+    const local = withUnsaved(fromLocal());
+    const message = e instanceof Error ? e.message : String(e);
+    return local.length
+      ? { tables: local, source: "local", warning: `Saved tables are browser-local for now: ${message}` }
+      : { tables: [], source: "unavailable", warning: `The saved tables could not be read: ${message}` };
   }
 }
 
@@ -206,11 +221,17 @@ export function cacheWorkspace(tables: StoredTable[]): void {
   saveTableLibrary(tables);
 }
 
-/** Opening a project replaces the workspace tables; drop the old browser cache. */
-export function clearTableWorkspaceCache(): void {
-  forgetTableSaves();
-  saveTableLibrary([]);
-  rememberSelectedTable(null);
+/**
+ * Open a project file. It replaces the workspace tables, so this is the only way to do it: no save
+ * of the old tables may reach the new ones, and the old browser copy goes.
+ */
+export function openProjectFile(file: File): Promise<ProjectImportResult> {
+  return replaceWorkspace(async () => {
+    const res = await importProject(file);
+    saveTableLibrary([]);
+    rememberSelectedTable(null);
+    return res;
+  });
 }
 
 // ---------------------------------------------------------------------------
