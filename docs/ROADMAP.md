@@ -18,13 +18,13 @@ are kept only where they explain what the app now does.
 
 | Inventory | Count |
 |---|---:|
-| Built-in analyses | 355 (237 in Python, 118 in R) |
+| Built-in analyses | 357 (239 in Python, 118 in R) |
 | Python analyses whose numbers now come from R, with a Python fallback | 95 |
-| Data-preparation steps | 28 |
-| Test Catalog pages | 305 (50 analyses have none yet, §3.7) |
+| Data-preparation steps | 29 |
+| Test Catalog pages | 307 (50 analyses have none yet, §3.7) |
 | Graph Builder chart types | 87 |
 | Graph Explorer teaching graphs | 76 |
-| Power and sample-size calculators | 45, plus 8 trial-design calculators |
+| Power and sample-size calculators | 46, plus 8 trial-design calculators |
 | Study-design reference pages | 71 |
 | Analyses that run from summary statistics | 48 |
 
@@ -189,8 +189,8 @@ simulation (3+3, CRM, BOIN).
 
 ### 3.4 Power and sample size
 
-All 45 calculators run in every advertised mode on one numerical kernel, and each
-one shows its status. 33 are **Validated** against R packages or published tables.
+All 46 calculators run in every advertised mode on one numerical kernel, and each
+one shows its status. 34 are **Validated** against R packages or published tables.
 **Mixed** (one): Fisher's exact test, whose exact two-sided option is validated.
 **Approximate** (eight): logistic regression, repeated-measures ANOVA, Cohen's kappa,
 cluster-randomised trial, Friedman, MANOVA, partial AUC and network meta-analysis.
@@ -209,22 +209,31 @@ Open:
 
 ### 3.5 Data
 
+Done for 1.0 (how to use each is in the [data guide](guide/data.md)):
+
+- **Series fill.** Dragging the fill handle continues numbers, dates and text with a
+  number; Ctrl swaps copy and series.
+- **Nested ANOVA in Data Tables.** A nested table suggests a nested one-way ANOVA
+  (outer level fixed, inner level random).
+- **Draw a Sample.** A data-preparation step: simple, stratified, systematic and
+  cluster samples, written to a new dataset with probability and weight columns.
+- **Survey sample size.** A calculator on the Power & Sample Size page, with design
+  effect, population size, response rate and allocation across strata.
+- **Variables to cases with several groups.** Restructure: Wide → Long takes named
+  variable groups.
+- **Multiple-response sets.** Defined in Variable View, imported from `.sav`, and
+  analysed by Multiple Response Frequencies and Multiple Response Crosstabs.
+- **Any analysis inside a data table.** "Add analysis" puts a catalog analysis on a
+  table; it reruns when the cells change.
+
+Open, planned for 1.x:
+
 - **Spreadsheet.**
   - Live formulas: formula cells save their result value; **Compute New Variable**
     is the reproducible path.
   - Per-cell colours, borders, fonts and number formats (bold, italic, underline and
     alignment are stored).
-  - Series drag-fill: dates and arithmetic sequences.
-- **Data Tables.**
-  - A nested or mixed ANOVA entry in the table picker. The Nested layout gives
-    descriptives, and Analyze has mixed models.
-  - Arbitrary catalog tests inside the table panel (today they open Analyze).
-- **Restructure.** SPSS-style "variables to cases" with several variable groups, and
-  multiple-response sets.
 - **Scale.** Server-side aggregation for very large datasets and large-data figures.
-- **Sampling.** No tool draws samples yet. A "Draw a sample" step (simple, stratified,
-  systematic, cluster) would sit with the Data page transforms, and survey sample
-  size with the Power & Sample Size page.
 
 ### 3.6 Quality, DOE and MSA
 

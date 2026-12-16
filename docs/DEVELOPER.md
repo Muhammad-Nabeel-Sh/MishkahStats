@@ -26,7 +26,7 @@ Frontend (Svelte 5 + TypeScript)
  └─ HTTP/JSON → FastAPI engine on localhost
 
 Engine (Python 3.14, FastAPI, uvicorn)
- ├─ TEST_REGISTRY: 355 analyses + 28 data-preparation steps → analyze()
+ ├─ TEST_REGISTRY: 357 analyses + 29 data-preparation steps → analyze()
  ├─ DuckDB dataset store (~/.mishkah-stats/datasets.duckdb)
  ├─ R bridge: a pool of persistent Rscript workers (JSON lines)
  └─ script, pipeline and scheduler runners (isolated child processes)
@@ -359,7 +359,25 @@ their types. A dataset typed in by hand behaves like an imported one everywhere.
 user-missing rules, and adds or removes variables. User-missing codes are masked for
 analyses but stay visible in the grid and in exports.
 
-### 6.3 Data preparation (28 steps)
+**Multiple-response sets** (`engine/mr_sets.py`, `MrSetsModal.svelte`). The
+**Multiple-response sets…** button in Variable View opens the editor.
+- **Storage.** A set is `{name, label, type: "dichotomy"|"category", variables,
+  counted_value}`. The list is JSON in `dataset_state` under the key `mr_sets`.
+  `GET` and `PUT /api/datasets/{id}/mr_sets` read and replace it.
+- **A set must stay valid.** At least two variables. A rename updates the set. A
+  delete drops the variable, and drops the set when fewer than two are left.
+  `load` returns only what fits the current columns and never rewrites storage, so an
+  undo that brings a column back brings the set back. Undo, redo and checkpoints keep
+  the sets with each snapshot (`mr_sets.snapshot`, `restore`).
+- **Counted value.** A dichotomy set counts a variable as chosen when
+  `mr_sets.chosen(series, counted_value)` says so. It compares each column by its own
+  type and never rewrites the stored value when a column type changes.
+- **Copies.** Cloned datasets, `.mishkah` projects and `.sav` imports carry the sets.
+  `from_sav` reads the SPSS `$` sets, including the counted value from the file's
+  dictionary record. An extended set, or a set it cannot read safely, is skipped with
+  a note. Notes come back as `import_notes` in the import response.
+
+### 6.3 Data preparation (29 steps)
 
 These are `kind: "prep"` registry entries, so they share the dialog, job, result and
 scripting paths. Each run is logged, and **Undo last** rolls back (5 checkpoints).
@@ -370,7 +388,8 @@ scripting paths. Each run is logged, and **Undo last** rolls back (5 checkpoints
 | Clean and filter | `prep_filter` (condition builder or SQL `WHERE`), `prep_select_vars`, `prep_drop_vars`, `prep_rename`, `prep_type_convert` (reports failed casts) |
 | Transform | `prep_compute` (41-function library), `prep_recode`, `prep_bin`, `prep_standardize`, `prep_scale_range`, `prep_math_transform`, `prep_rank`, `prep_dummy_code`, `prep_aggregate` |
 | Missing data | `prep_drop_missing`, `prep_fill_missing` (mean, median, mode, constant, LOCF), `prep_missing_indicator`, `prep_define_missing` (codes and ranges), `prep_multiple_imputation` (stacked imputed dataset) |
-| Restructure | `prep_sort`, `prep_merge` (append or join, with key diagnostics and a many-to-many warning), `prep_pivot_wider`, `prep_pivot_longer` |
+| Restructure | `prep_sort`, `prep_merge` (append or join, with key diagnostics and a many-to-many warning), `prep_pivot_wider`, `prep_pivot_longer` (also several variable groups) |
+| Sampling | `prep_draw_sample` (simple, stratified, systematic and cluster samples into a new dataset) |
 | Case settings | `prep_select_cases`, `prep_split_file`, `prep_weight` |
 | Data quality | `prep_validate_data` (duplicates, ranges, allowed values, required fields), `prep_cdisc_check` (SDTM/ADaM recognition, required variables, XPT v5 limits, ISO 8601 dates) |
 
@@ -380,7 +399,43 @@ scripting paths. Each run is logged, and **Undo last** rolls back (5 checkpoints
 - **Longer** stacks the chosen columns into value and name columns.
 - The output can replace the dataset, become a new dataset, or be pasted to the right.
 
-### 6.4 Explore and describe (13)
+**Variables to cases with several groups.** `prep_pivot_longer` takes `groups`, a list
+of `{name, columns}`, from the `variable_groups` dialog input. It then runs pure
+pandas (`engine/reshape_groups.py`), not tidyr. With no groups it runs the tidyr path
+above, and its results are unchanged.
+- Each group becomes one new column, and an index column (`index_name`, default
+  `index`) numbers the columns in the order they were listed. The other columns repeat.
+- `validate_groups` refuses an empty or repeated name, a column in two groups, a
+  column that is not in the dataset, groups of unequal size, and a new name that
+  clashes with a kept column. The message names the group.
+- A group that mixes number and text stacks as text, with a note. A date mixed with
+  another type is an error. A failed replace leaves the dataset as it was
+  (`DatasetManager.replace_dataframe` builds the new table first).
+- Labels, measure and user-missing codes of the kept columns carry over. A group
+  column takes the labels its columns share, and a note says when they differ.
+
+**Draw a Sample.** `engine/sampling.py` holds `draw_sample`, a pure function.
+`prep_draw_sample` writes the sample to a **new** dataset and never changes the source.
+- **Methods.** Simple random, stratified (proportional, equal or fixed allocation),
+  systematic and cluster. Simple and stratified can draw with replacement.
+- **Design columns.** `sample_prob`, `sample_weight` (its inverse), `sample_population`
+  (frame, stratum or number of clusters, for the finite population correction),
+  `sample_stratum` and `sample_cluster`. They are the inputs of Complex Samples. An
+  input that already has one of these names is an error.
+- **Seed.** An empty seed draws one. The step returns it (`_seed`, `_logged_params`),
+  so provenance and the run history record the seed that was really used and a replay
+  draws the same rows.
+- **Errors.** Cases with a missing stratum or cluster are left out and counted in the
+  result. A stratum smaller than its requested n is an error that names the stratum.
+
+**Survey sample size.** It is a type of the Power & Sample Size calculator
+(`survey`, `calculators/power.py`, with `survey_n` and `allocate` in `power_core.py`).
+It solves only for the sample size ("A Priori") and has no power. Without strata and
+extras it gives the same n as the Precision calculator. Design effect, population
+size (finite population correction), response rate and proportional or Neyman
+allocation are inputs.
+
+### 6.4 Explore and describe (16)
 
 These are read-only, follow split-file groups and honour case weights:
 - `explore_summary` and `explore_summary_by_group`;
@@ -388,7 +443,21 @@ These are read-only, follow split-file groups and honour case weights:
 - `explore_histogram`, `explore_boxplot`, `explore_violin` and `explore_qq`;
 - `explore_scatter` and `explore_corr_matrix`;
 - `explore_crosstab`, `explore_missing` and `explore_variable_overview` (a data
-  dictionary).
+  dictionary);
+- `custom_tables`;
+- `mr_frequencies` and `mr_crosstabs`, the two multiple-response analyses.
+
+**Multiple-response analyses** (`mr_sets.frequencies`, `crosstab`, `mr_frequencies`,
+`mr_crosstabs`). The `mr_set` dialog input lists the dataset's sets; a set is resolved
+to its definition before the result-cache key is made, so an edited set never gets an
+old result.
+- They are **unweighted**: the registry flag `unweighted` makes `case_state` ignore
+  Weight Cases and add a warning. Select Cases and Split File still apply.
+- There is no significance test. A case can be in several cells.
+- A code list is limited to `MAX_BY_VALUES` = 100 different codes in one dimension.
+- Run history keeps the definition used (`provenance.mr_resolved`), so
+  `GET /api/runs/{id}/code` rebuilds the analysis even if the set was edited later.
+- Checked against R `survey` (`tests_auto/test_mr_sets.py`); tier "cross-checked".
 
 ### 6.5 Data Tables
 
@@ -399,14 +468,27 @@ The page offers Prism-style typed tables (`TablesPage.svelte`).
   projects.
 - **Analyses.**
   - Live recomputation, or **Analyze now**.
-  - A table proposes analyses, and the user picks which run. **More analyses…** opens
-    Analyze on the table's dataset.
+  - A table proposes analyses, and the user picks which run. The nested layout also
+    proposes a nested one-way ANOVA (`r_mixed_model`, outer factor fixed, the
+    outer / inner combination random) when there are two or more outer levels and one
+    of them has two or more inner levels.
+  - **Add analysis** keeps any catalog analysis on the table (`extraAnalyses` in the
+    stored table; `TableAnalysisModal.svelte`, and the generic dialog in its
+    `onParams` mode, which only hands over the options). It saves and reruns like a
+    suggested card. Steps that write data (`kind: "prep"`, and the `save_*` options of
+    the model analyses) are not offered. A column or group that is gone is reported
+    on the card with **Edit** and **Remove**. **Open in Analyze** keeps the old
+    behaviour: it opens Analyze on the table's dataset.
   - Stale results cannot overwrite newer ones.
 - **Entry.**
   - Grouped tables have 1–10 replicate subcolumns, with mean, SD, SEM and n.
   - Each column has its own display format.
   - Pasting from Excel, Google Sheets or Prism works, including decimal commas.
   - Keyboard range work: fill down and right, undo and redo.
+  - Dragging the fill handle continues a series (`frontend/src/lib/seriesFill.ts`,
+    `extendSeries`): numbers with a constant step, ISO dates and text ending in a
+    number. Anything else copies cyclically, and a step is never guessed. **Ctrl**
+    swaps copy and series.
   - Cells are validated as the engine would validate them.
 - **Actions.** **Open in Data**, **Graph Builder** (with the table's dataset
   preselected), copy, CSV export and **Add tables to report**.

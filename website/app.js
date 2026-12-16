@@ -108,7 +108,7 @@
     ["Workflow", [
       ["data", "Data", "#14b8a6", "Import CSV, Excel, ODS, SPSS, Stata, SAS, R and Parquet; view, edit and profile"],
       ["tables", "Data Tables", "#0ea5e9", "Typed tables that rerun their analyses as you type"],
-      ["analyze", "Analyze", "#4da3ff", "355 analyses and 28 preparation steps in 21 categories"],
+      ["analyze", "Analyze", "#4da3ff", "357 analyses and 29 preparation steps in 21 categories"],
       ["output", "Output", "#22c55e", "Results log with derivations, saved between sessions"],
     ]],
     ["Calculators", [
@@ -252,8 +252,8 @@
 
   /* ---- 21 categories (counts as shown on the app's Analyze page) ---- */
   const CATS = [ // examples are real entries of each category (engine/catalog.py)
-    ["Data Preparation", "#14b8a6", 29, "Filter, recode, compute, reshape and impute before analysis.", ["Filter Cases", "Recode Values", "Restructure: Wide → Long", "Multiple Imputation (new dataset)"]],
-    ["Explore & Describe", "#22c55e", 14, "Summaries, distributions and relationships, before any test.", ["Summary Statistics", "Descriptives by Group", "Violin Plot", "Crosstabulation"]],
+    ["Data Preparation", "#14b8a6", 30, "Filter, recode, compute, reshape and impute before analysis.", ["Filter Cases", "Recode Values", "Restructure: Wide → Long", "Multiple Imputation (new dataset)"]],
+    ["Explore & Describe", "#22c55e", 16, "Summaries, distributions and relationships, before any test.", ["Summary Statistics", "Descriptives by Group", "Violin Plot", "Crosstabulation"]],
     ["Tabulation", "#0891b2", 17, "Frequency, contingency and summary tables.", ["Pivot Table", "2×2 Contingency Table", "Odds Ratio & Relative Risk", "Diagnostic Accuracy"]],
     ["Normality & Distribution", "#f59e0b", 11, "Normality, multivariate normality and sphericity checks.", ["Shapiro-Wilk Test", "Anderson-Darling Test", "Mardia's Test (Multivariate Normality)", "Mauchly's Test of Sphericity"]],
     ["Variance & Homogeneity", "#fb923c", 8, "Equal variances across groups, and constant variance of residuals.", ["Levene's Test", "Brown-Forsythe Test", "Bartlett's Test", "Breusch-Pagan Test"]],

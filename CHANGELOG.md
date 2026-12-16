@@ -23,6 +23,18 @@ a change to a locked default is always listed under **Changed defaults**.
   through the system prompt). Updates are signed, and the app installs only updates signed with the project's key.
 - `.msi` installs show the update notice with a link to the release page instead of updating in place.
 - An About screen, opened by clicking the logo: version, engine and R details, links, and **Check for updates**.
+- Data features, described in [docs/guide/data.md](docs/guide/data.md):
+  - Series fill in the Data Tables grid (Ctrl swaps copy and series).
+  - A nested one-way ANOVA suggestion for the Nested layout of Data Tables.
+  - **Draw a Sample (new dataset)**: simple, stratified, systematic and cluster samples with
+    probability and weight columns.
+  - **Survey Sample Size (Margin of Error)** on the Power & Sample Size page (46 calculators).
+  - **Restructure: Wide → Long** with several variable groups.
+  - Multiple-response sets (Variable View and `.sav` import) with **Multiple Response Frequencies**
+    and **Multiple Response Crosstabs**.
+  - **Add analysis** on Data Tables: any catalog analysis, rerun live, with Edit and Remove.
+  - Two new analyses (357 in all) and one new data-preparation step (29). Their options are in the
+    locked release defaults.
 
 ## [0.9.0-beta.2] — 2026-12-06
 

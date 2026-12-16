@@ -63,7 +63,7 @@ Navigation mirrors the app sidebar.
   non-destructive structural edits, undo/redo), and **Variable View**
   (labels/measures). A floating viewer stays open across pages.
   See [docs/DEVELOPER.md](docs/DEVELOPER.md#62-the-data-page).
-- **Analyze** — **355 analyses** plus 28 data-preparation steps, each labelled with its
+- **Analyze** — **357 analyses** plus 29 data-preparation steps, each labelled with its
   validation tier (see below) — grouped into Data
   Preparation, Explore & Describe,
   Assumptions & Diagnostics, Compare Groups (parametric/non-parametric/
@@ -97,7 +97,7 @@ Navigation mirrors the app sidebar.
 ### Reference
 
 - **Test Finder** — objective-driven decision wizard returning registry test ids.
-- **Test Catalog** — 305 detail pages with assumptions, formulae, decision rules
+- **Test Catalog** — 307 detail pages with assumptions, formulae, decision rules
   and interpretation.
 - **Glossary** — ~200 terms, KaTeX formulas, cross-references, search/favourites.
 - **Study Designs** — design recommendation, bias matrix/checklist, and a 28-function
@@ -144,10 +144,10 @@ See [docs/VALIDATION.md](docs/VALIDATION.md#4-validity-guardrails-readiness-and-
 
 | Area | Count |
 |---|---|
-| Registered analyses | 355 analyses and 28 data-preparation steps |
-| Validation tiers | 33 validated, 307 cross-checked, 15 experimental ([docs/VALIDATION.md](docs/VALIDATION.md#6-validation-tiers)) |
+| Registered analyses | 357 analyses and 29 data-preparation steps |
+| Validation tiers | 33 validated, 309 cross-checked, 15 experimental ([docs/VALIDATION.md](docs/VALIDATION.md#6-validation-tiers)) |
 | R-standardized migrations | 95 (same ids/specs/contracts, Python fallback) |
-| Catalog detail pages | 305 |
+| Catalog detail pages | 307 |
 | Teaching graphs / chart types | 76 / 87 |
 | Power calculators | 46 (43 tests + precision, survey and pilot planners) |
 | Distributions | 26 |
@@ -182,7 +182,7 @@ explore operations: [docs/DEVELOPER.md](docs/DEVELOPER.md).
 ```
 StatisticsDesktop/
 ├── engine/                 FastAPI sidecar
-│   ├── analyzer.py         TEST_REGISTRY (355 analyses + 28 prep steps) + analyze() dispatch
+│   ├── analyzer.py         TEST_REGISTRY (357 analyses + 29 prep steps) + analyze() dispatch
 │   ├── results.py          Result/block/step contract
 │   ├── tests/              statistical implementations (pure functions)
 │   ├── r_scripts/          R handlers (dispatch.R + domain files)
@@ -229,7 +229,7 @@ repository (`engine/validation_tiers.py`), so it cannot claim more than the test
 | Tier | Analyses | Meaning |
 |---|---|---|
 | **Validated** | 33 | Reproduces values printed in a published reference. |
-| **Cross-checked** | 307 | An automated test compares its numbers with another calculation (another library, a formula or an equivalent model). |
+| **Cross-checked** | 309 | An automated test compares its numbers with another calculation (another library, a formula or an equivalent model). |
 | **Experimental** | 15 | Not yet checked against an independent reference: check important results. |
 
 [docs/VALIDATION.md](docs/VALIDATION.md#6-validation-tiers) lists each analysis with its
