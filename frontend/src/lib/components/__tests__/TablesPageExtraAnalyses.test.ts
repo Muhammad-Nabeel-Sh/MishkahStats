@@ -232,6 +232,27 @@ describe("analyses added to a data table", () => {
     expect(card("One-Sample t-Test")).toBeTruthy();
   });
 
+  it("undoes and redoes a change of the table's type with its analyses and their settings", async () => {
+    const settings = { enabledAnalyses: ["suggested"], analysisParams: { suggested: { mu: 3 } } };
+    open(table(settings));
+    await waitFor(() => expect(screen.getByRole("heading", { level: 4, name: "Suggested one" })).toBeTruthy(), LONG);
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+    const saved = async () => {
+      const calls = api.saveTypedTable.mock.calls.length;
+      await waitFor(() => expect(api.saveTypedTable.mock.calls.length).toBeGreaterThan(calls), LONG);
+      const { kind, columns: names, table: stored } = api.saveTypedTable.mock.calls.at(-1)![0];
+      return { kind, names, enabledAnalyses: stored.enabledAnalyses, analysisParams: stored.analysisParams };
+    };
+    await fireEvent.click(screen.getByRole("button", { name: /^Survival/ }));
+    confirm.mockRestore();
+    const survival = await saved();
+    expect(survival).toMatchObject({ kind: "survival", enabledAnalyses: null, analysisParams: {} });
+    await fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+    expect(await saved()).toEqual({ kind: "column", names: ["A", "B"], ...settings });
+    await fireEvent.click(screen.getByRole("button", { name: "Redo" }));
+    expect(await saved()).toEqual(survival);
+  });
+
   it("saves a removal when the user leaves the page or the table at once", async () => {
     const second = table({ id: "t_2", name: "Second table", datasetId: "tt2" });
     const view = open(table({ extraAnalyses: [extra()], updatedAt: 1 }), second);

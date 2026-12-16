@@ -695,6 +695,7 @@
     )) {
       return;
     }
+    lastUndoTs = 0; // a step of its own: undo must bring back the type with its settings
     pushUndo();
     const tpl = cloneTemplate(kind);
     current.kind = kind;
@@ -804,6 +805,9 @@
 
   function snapshotState(): string {
     return JSON.stringify({
+      kind: current.kind,
+      enabledAnalyses: current.enabledAnalyses,
+      analysisParams: current.analysisParams,
       columns: current.columns,
       rows: current.rows,
       replicates: current.replicates,
@@ -815,7 +819,7 @@
   }
 
   function restoreState(raw: string) {
-    const s = JSON.parse(raw) as {
+    const s = JSON.parse(raw) as Pick<StoredTable, "kind" | "enabledAnalyses" | "analysisParams"> & {
       columns: string[];
       rows: string[][];
       replicates: number;
@@ -824,6 +828,13 @@
       cellStyles?: Record<string, CellStyle>;
       extraAnalyses: ExtraAnalysis[];
     };
+    // These settings go with the type. Within one type they are not undo steps of their own, so an
+    // undone cell edit must not take back what was configured after it.
+    if (s.kind !== current.kind) {
+      current.kind = s.kind;
+      current.enabledAnalyses = s.enabledAnalyses;
+      current.analysisParams = s.analysisParams;
+    }
     current.columns = [...s.columns];
     current.rows = s.rows.map((row) => [...row]);
     current.replicates = s.replicates;
