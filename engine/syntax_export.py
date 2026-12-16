@@ -134,3 +134,50 @@ def export(test_id: str, params: dict, registry: dict, result: dict | None = Non
         lines = code.split("\n")
         code = "\n".join(lines[:1]) + "\n" + note + "\n".join(lines[1:])
     return {"language": language, "code": code, "filename": f"{test_id}.{'R' if language == 'r' else 'py'}"}
+
+
+def _comment_only(test_id: str, why: str) -> dict:
+    return {"language": "python", "filename": f"{test_id}.py", "code": f"# Cannot rebuild this analysis: {why}\n"}
+
+
+def analysis_code(datasets, test_id: str, dataset_id: str | None, params: dict, run: dict | None = None) -> dict:
+    """``export`` for an analysis on a stored dataset: the dataset's case settings are noted, and the
+    set names of a multiple-response analysis become the sets' definitions (``mr_sets.resolve``).
+
+    ``run`` is given for a run-history record (its ``provenance``). The definitions saved with the run
+    are used as they are; for an older record, without them, today's definitions are used and a first
+    line says so. For a record, a missing set or dataset gives one comment line instead of an error.
+    Raises KeyError for an unknown test and ValueError for a prep step (or, without ``run``, a set problem)."""
+    import case_state
+    from analyzer import TEST_REGISTRY
+
+    entry = TEST_REGISTRY.get(test_id) or {}
+    params = params or {}
+    note = ""
+    if entry.get("mr_sets") and dataset_id:
+        import mr_sets
+
+        recorded = ((run or {}).get("provenance") or {}).get("mr_resolved")
+        if recorded:
+            params = {**params, **recorded}
+        else:
+            try:
+                params = mr_sets.resolve(datasets, dataset_id, params, entry["spec"])  # names -> definitions
+            except KeyError:
+                if run is None:
+                    raise
+                return _comment_only(test_id, f"the dataset {dataset_id} is no longer in the app.")
+            except ValueError as exc:
+                if run is None:
+                    raise
+                return _comment_only(test_id, str(exc))
+            if run is not None:
+                note = ("# This run did not keep the multiple-response set's definition: the definition below is the\n"
+                        "# current one, so it may differ from the set as it was when the analysis ran.\n")
+    try:
+        state = case_state.read(datasets, dataset_id) if dataset_id else None
+    except KeyError:
+        state = None
+    out = export(test_id, params, TEST_REGISTRY, state=state)
+    out["code"] = note + out["code"]
+    return out

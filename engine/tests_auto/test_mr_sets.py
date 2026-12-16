@@ -1199,3 +1199,126 @@ def test_surrounding_spaces_do_not_split_a_text_code():
     tab = mr_sets.crosstab(df, media, "g", labels)
     assert tab["col_labels"] == ["North", "s"] and tab["col_bases"] == [3, 1]
     assert mr_sets.chosen(df["a"], "tea").tolist() == [True, False, False, False]  # dichotomy matching is exact
+
+
+# --- run history: code, recipe, replay, batch, pipeline ---------------------
+
+def _unique():
+    # the analysis result cache is shared by the process and a cached run is not logged
+    import uuid
+
+    return "h" + uuid.uuid4().hex[:8]
+
+
+def _run_id(c, d, test_id, params):
+    r = c.post("/api/analyze", json={"test_id": test_id, "dataset_id": d, "params": params})
+    assert r.status_code == 200
+    runs = [x for x in c.get("/api/runs").json()["runs"] if x["ref"] == test_id and x["dataset_id"] == d]
+    return runs[0]["id"]
+
+
+def _run_outside(tmp_path, code):
+    import sys
+
+    _ten().to_csv(tmp_path / "data.csv", index=False)
+    (tmp_path / "h.py").write_text(code, encoding="utf-8")
+    return subprocess.run([sys.executable, "h.py"], cwd=tmp_path, capture_output=True, text=True, timeout=300,
+                          encoding="utf-8", env={**os.environ, "PYTHONIOENCODING": "utf-8"})
+
+
+@pytest.mark.parametrize("test_id,params,shown", [
+    ("mr_frequencies", {"set": "media"}, "['tv', 5,"),
+    ("mr_crosstabs", {"set": "media", "by": "sex"}, "['tv', 3, 2, 5]"),
+    ("mr_crosstabs", {"set": "media", "by_set": "media"}, "['tv', "),
+])
+def test_run_history_code_has_the_set_definition_and_runs(tmp_path, test_id, params, shown):
+    with TestClient(create_app(data_dir=str(tmp_path / "s")), base_url="http://127.0.0.1") as c:
+        d = _media(c.app.state.datasets, name=_unique())
+        rid = _run_id(c, d, test_id, params)
+        code = c.get(f"/api/runs/{rid}/code").json()["code"]
+    assert "variables" in code and "counted_value" in code
+    assert "Reproduces this analysis" not in code
+    run = _run_outside(tmp_path, code)
+    assert run.returncode == 0, run.stderr[-2000:]
+    assert shown in run.stdout
+
+
+def test_run_history_code_uses_the_definition_from_the_run_after_the_set_changes(tmp_path):
+    with TestClient(create_app(data_dir=str(tmp_path / "s")), base_url="http://127.0.0.1") as c:
+        m = c.app.state.datasets
+        d = _media(m, name=_unique())
+        rid = _run_id(c, d, "mr_frequencies", {"set": "media"})
+        mr_sets.save(m, d, [{**MEDIA, "variables": ["tv", "radio"]}])
+        body = c.get(f"/api/runs/{rid}/code")
+    assert body.status_code == 200
+    code = body.json()["code"]
+    assert "web" in code and "paper" in code
+    assert "current one" not in code
+    assert _run_outside(tmp_path, code).returncode == 0
+
+
+def test_run_history_code_of_an_old_record_uses_todays_definition_and_says_so(tmp_path):
+    with TestClient(create_app(data_dir=str(tmp_path / "s")), base_url="http://127.0.0.1") as c:
+        m = c.app.state.datasets
+        d = _media(m, name=_unique())
+        rid = m.log_run(kind="analysis", ref="mr_frequencies", dataset_id=d, language="engine",
+                        params={"set": "media"})  # a record without the definition
+        mr_sets.save(m, d, [{**MEDIA, "variables": ["tv", "radio"]}])
+        code = c.get(f"/api/runs/{rid}/code").json()["code"]
+    assert "current one" in "".join(code.split("\n")[:2]) and "may differ" in code.split("\n")[1]
+    assert "web" not in code
+    assert _run_outside(tmp_path, code).returncode == 0
+
+
+@pytest.mark.parametrize("remove", ["set", "dataset"])
+def test_run_history_code_when_the_set_or_dataset_is_gone_is_not_a_server_error(tmp_path, remove):
+    with TestClient(create_app(data_dir=str(tmp_path / "s")), base_url="http://127.0.0.1") as c:
+        m = c.app.state.datasets
+        d = _media(m, name=_unique())
+        rid = m.log_run(kind="analysis", ref="mr_frequencies", dataset_id=d, language="engine",
+                        params={"set": "media"})
+        if remove == "set":
+            mr_sets.save(m, d, [])
+        else:
+            m.delete_dataset(d)
+        r = c.get(f"/api/runs/{rid}/code")
+    assert r.status_code == 200
+    first = r.json()["code"].lstrip().split("\n")[0]
+    assert first.startswith("#") and ("media" in first or "dataset" in first.lower())
+
+
+def test_run_history_code_of_other_analyses_is_unchanged(tmp_path):
+    with TestClient(create_app(data_dir=str(tmp_path / "s")), base_url="http://127.0.0.1") as c:
+        m = c.app.state.datasets
+        rid = m.log_run(kind="analysis", ref="t_test", dataset_id="x", language="engine",
+                        params={"variable": "v", "group": "g"})
+        assert c.get(f"/api/runs/{rid}/code").json()["code"] == (
+            "# Reproduces this analysis with the statsdesk SDK.\n"
+            "# Load the dataset first, e.g. `data = pd.read_csv(...)`, then:\n"
+            "analyze(\"t_test\", data=data, group='g', variable='v')\n")
+
+
+def test_recipe_replay_batch_and_pipeline_run_a_set_analysis(tmp_path):
+    with TestClient(create_app(data_dir=str(tmp_path / "s")), base_url="http://127.0.0.1") as c:
+        d = _media(c.app.state.datasets, name=_unique())
+        rid = _run_id(c, d, "mr_crosstabs", {"set": "media", "by": "sex"})
+        recipe = c.get(f"/api/runs/{rid}/recipe").json()
+        assert recipe["params"]["set"] == "media"
+        assert c.post(f"/api/runs/{rid}/replay").json()["ok"] is True
+        assert c.post("/api/script/batch", json={"recipes": [recipe]}).json()["summary"]["ok"] == 1
+        assert c.post("/api/runs/batch", json={"run_ids": [rid]}).json()["summary"]["ok"] == 1
+        import pipelines
+
+        out = pipelines.run_pipeline({"dataset_id": d, "steps": [recipe]}, c.app.state.datasets)
+        assert out["summary"]["ok"] == 1
+
+
+def test_a_recipe_keeps_a_set_named_like_a_variable_label(tmp_path):
+    import recipes
+
+    m = DatasetManager(data_dir=str(tmp_path / "d"))
+    d = _media(m, name=_unique())
+    m.update_variables(d, [{"name": "sex", "label": "media"}])  # a column labelled like the set
+    out = recipes.run_recipe({"kind": "analysis", "test_id": "mr_frequencies", "dataset_id": d,
+                              "params": {"set": "media"}}, m)
+    assert out["ok"], out["error"]

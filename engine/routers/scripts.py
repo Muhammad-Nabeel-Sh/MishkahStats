@@ -273,7 +273,7 @@ def runs_clear(datasets=Depends(get_datasets)):
     return {"cleared": datasets.clear_runs()}
 
 
-def _run_code(rec: dict) -> dict:
+def _run_code(rec: dict, datasets=None) -> dict:
     """Generate runnable Python for a run record."""
     if rec.get("kind") == "script" or rec.get("source"):
         return {
@@ -281,6 +281,16 @@ def _run_code(rec: dict) -> dict:
             "code": script_runner.export_source(rec.get("source") or ""),
         }
     params = rec.get("params") or {}
+    import analyzer
+
+    if (analyzer.TEST_REGISTRY.get(rec.get("ref") or "") or {}).get("mr_sets"):
+        # The SDK needs the set's definition, not its name (see syntax_export.analysis_code).
+        import syntax_export
+
+        try:
+            return syntax_export.analysis_code(datasets, rec["ref"], rec.get("dataset_id"), params, run=rec)
+        except (KeyError, ValueError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
     args = ", ".join(f"{k}={v!r}" for k, v in params.items())
     ref = rec.get("ref") or ""
     call = f'analyze("{ref}", data=data' + (f", {args}" if args else "") + ")"
@@ -297,7 +307,7 @@ def runs_code(run_id: str, datasets=Depends(get_datasets)):
     rec = datasets.get_run(run_id)
     if rec is None:
         raise HTTPException(status_code=404, detail="Unknown run")
-    return _run_code(rec)
+    return _run_code(rec, datasets)
 
 
 @router.post("/api/runs/{run_id}/replay")

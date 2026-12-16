@@ -159,6 +159,13 @@ def finalize(result: dict, entry: dict, *, test_id: str, dataset_id: str | None,
         engine=engine, test_id=test_id, dataset_id=dataset_id,
         dataset_version=dataset_version, seed=seed, fallback_reason=reason,
     )
+    if entry.get("mr_sets"):
+        # The run record keeps only the set's name; its definition at the time of the run is kept
+        # here, so the run's code (/api/runs/{id}/code) can still give the set as it was.
+        roles = [r["name"] for r in (entry.get("spec") or {}).get("roles", []) if r.get("kind") == "mr_set"]
+        kept = {k: (params or {})[k] for k in roles + ["labels"] if isinstance((params or {}).get(k), dict)}
+        if kept:
+            result["provenance"]["mr_resolved"] = kept
     if reason and result.pop("_fallback_failed", False):
         result.setdefault("blocks", []).insert(0, warning(
             "**Computed with the Python implementation.** The R computation for this "

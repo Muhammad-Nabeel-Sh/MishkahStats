@@ -69,21 +69,12 @@ def analyze_endpoint(spec: AnalyzeSpec, datasets: DatasetManager = Depends(get_d
 @router.post("/api/analyze/code")
 def analyze_code(spec: AnalyzeSpec, datasets: DatasetManager = Depends(get_datasets)):
     """Code that reproduces an analysis outside the app (see syntax_export.py)."""
-    import case_state
     import syntax_export
-    from analyzer import TEST_REGISTRY
 
     if not spec.test_id:
         raise HTTPException(status_code=400, detail="test_id is required")
-    state = case_state.read(datasets, spec.dataset_id) if spec.dataset_id else None
-    params = spec.params or {}
-    entry = TEST_REGISTRY.get(spec.test_id) or {}
     try:
-        if entry.get("mr_sets") and spec.dataset_id:
-            import mr_sets
-
-            params = mr_sets.resolve(datasets, spec.dataset_id, params, entry["spec"])  # names -> definitions
-        return syntax_export.export(spec.test_id, params, TEST_REGISTRY, state=state)
+        return syntax_export.analysis_code(datasets, spec.test_id, spec.dataset_id, spec.params or {})
     except KeyError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
     except ValueError as exc:

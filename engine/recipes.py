@@ -57,12 +57,13 @@ def _analysis_envelope(result: dict) -> dict:
     }
 
 
-def _resolve_param_columns(params: dict, dataset_id: str | None, manager: Any) -> dict:
+def _resolve_param_columns(params: dict, dataset_id: str | None, manager: Any, keep: tuple = ()) -> dict:
     """Map param values that are variable *labels* to their column names.
 
     Pipeline/recipe JSON is hand-written and the UI shows friendly labels, so a
     user naturally types ``"Sex"`` instead of the column name ``sex``. Resolve
     unambiguous labels (a label is skipped if it is shared by several columns).
+    The parameters named in ``keep`` are left alone (they hold something other than a column).
     """
     if not params or not dataset_id or manager is None:
         return params
@@ -91,7 +92,7 @@ def _resolve_param_columns(params: dict, dataset_id: str | None, manager: Any) -
             return [fix(v) for v in value]
         return value
 
-    return {k: fix(v) for k, v in params.items()}
+    return {k: (v if k in keep else fix(v)) for k, v in params.items()}
 
 
 def run_recipe(
@@ -150,8 +151,13 @@ def run_recipe(
     # Default: analysis (analyzer logs the run itself).
     from analyzer import analyze
 
+    from analyzer import TEST_REGISTRY
+
+    roles = ((TEST_REGISTRY.get(recipe.get("test_id") or "") or {}).get("spec") or {}).get("roles") or []
+    # A multiple-response set is named, not a column: a set named like a variable's label stays a set.
     resolved = _resolve_param_columns(
-        recipe.get("params") or {}, recipe.get("dataset_id"), datasets_manager
+        recipe.get("params") or {}, recipe.get("dataset_id"), datasets_manager,
+        keep=tuple(r["name"] for r in roles if r.get("kind") == "mr_set"),
     )
     result = analyze(
         recipe.get("test_id") or "",
