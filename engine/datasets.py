@@ -946,9 +946,11 @@ class DatasetManager:
         )
 
     def clone_dataset(self, dataset_id: str, base: str) -> str:
-        """Copy a dataset (structure + variable metadata) under a new name.
+        """Copy a dataset (structure, variable metadata and case settings) under a new name.
 
-        Used by pipelines so destructive prep steps run on a copy.
+        Used by pipelines so destructive prep steps run on a copy. The copy keeps Select Cases,
+        Weight Cases, Split File, the multiple-imputation setting, user-missing codes and
+        multiple-response sets: without them its analyses would count other cases.
         """
         self._validate_id(dataset_id)
         name = self._next_free_name(sanitize_table_name(str(base)) or f"{dataset_id}_copy")
@@ -965,8 +967,15 @@ class DatasetManager:
             )
         import mr_sets
         mr_sets.copy_to(self, dataset_id, name)
+        kept = [k for k in ("select", "weight", "split", "imputation", "user_missing") if self.get_state(dataset_id, k)]
+        for key in kept:
+            self.conn.execute(
+                "INSERT INTO dataset_state (dataset_id, key, value) VALUES (?, ?, ?) "
+                "ON CONFLICT (dataset_id, key) DO UPDATE SET value = excluded.value",
+                [name, key, self.get_state(dataset_id, key)],
+            )
         self._bump_version(name)
-        self._log_op(name, "clone", f"* Clone of {dataset_id}")
+        self._log_op(name, "clone", f"* Clone of {dataset_id}" + (f", with its settings: {', '.join(kept)}" if kept else ""))
         return name
 
     def _sync_var_metadata(self, dataset_id: str, extra: dict[str, dict] | None = None):
