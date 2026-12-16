@@ -26,6 +26,7 @@ vi.mock("plotly.js-dist-min", () => ({ default: {} })); // needs a real canvas
 
 import TablesPage from "../TablesPage.svelte";
 import { activeDatasetId, currentPage, runs } from "../../stores";
+import { forgetTableSaves } from "../../tableSaves";
 import { newTable, tableDefinition, type ExtraAnalysis, type StoredTable } from "../../dataTables";
 
 const oneSample = {
@@ -36,8 +37,23 @@ const oneSample = {
     options: [{ name: "mu", label: "Test value", kind: "number", default: 0 }],
   },
 };
+const twoGroups = {
+  id: "two_groups", name: "Two groups", category: "", group: "Compare Means", kind: "dataset", params: {},
+  spec: {
+    roles: [
+      { name: "dv", label: "Test variable", kind: "variable", numeric: true, required: true },
+      { name: "group", label: "Grouping variable", kind: "variable", required: true },
+    ],
+    levels: [
+      { name: "group1", label: "Group 1 level", from: "group" },
+      { name: "group2", label: "Group 2 level", from: "group" },
+    ],
+    options: [],
+  },
+};
 const tests = [
   oneSample,
+  twoGroups,
   { ...oneSample, id: "other_test", name: "Other test" },
   { ...oneSample, id: "prep_filter", name: "Filter Cases", kind: "prep" },
 ];
@@ -48,6 +64,7 @@ const text = (content: string) => ({ title: "T", blocks: [{ type: "info", conten
 const engineFailure = (content: string) => ({ title: "Error", blocks: [{ type: "error", content }] });
 
 let columns: string[];
+let levels: unknown[];
 let stored: StoredTable[];
 
 function table(over: Partial<StoredTable> = {}): StoredTable {
@@ -65,12 +82,15 @@ const record = (t: StoredTable) => ({
 });
 const card = (name: string) =>
   screen.getByRole("heading", { level: 4, name }).closest("section") as HTMLElement;
-const lastPut = () => api.putTypedTable.mock.calls.at(-1)![0];
+const lastPut = () => api.putTypedTable.mock.calls.at(-1)?.[0];
 const LONG = { timeout: 3000 };
 
 beforeEach(() => {
   vi.resetAllMocks();
   localStorage.clear();
+  forgetTableSaves();
+  levels = ["A", "B"];
+  api.getLevels.mockImplementation(async () => ({ column: "group", levels }));
   runs.set([]);
   activeDatasetId.set(null);
   currentPage.set("tables");
@@ -220,7 +240,7 @@ describe("analyses added to a data table", () => {
     await waitFor(() => expect(within(card("One-Sample t-Test")).getByText(/ran/)).toBeTruthy(), LONG);
     await fireEvent.click(screen.getByRole("button", { name: "Remove One-Sample t-Test" }));
     await fireEvent.change(picker, { target: { value: "t_2" } });
-    expect(lastPut().id).toBe("t_1");
+    await waitFor(() => expect(lastPut()?.id).toBe("t_1"));
     expect(lastPut().table.extraAnalyses).toEqual([]);
     // the other table has no undo step from this one
     expect((screen.getByRole("button", { name: "Undo" }) as HTMLButtonElement).disabled).toBe(true);
@@ -242,5 +262,184 @@ describe("analyses added to a data table", () => {
     await fireEvent.click(button);
     expect(get(activeDatasetId)).toBe("tt");
     expect(get(currentPage)).toBe("analyze");
+  });
+});
+
+describe("a saved group that is gone from the table", () => {
+  const params = { dv: "value", group: "group", group1: "Drug", group2: "Control" };
+  const added = extra({ test_id: "two_groups", title: "Two groups", params });
+  const runsOf = (id: string) => api.analyze.mock.calls.filter(([s]) => s.test_id === id);
+
+  it.each([
+    ["renamed", ["Control", "Treated"]],
+    ["removed", ["Control"]],
+  ])("is named when it was %s, and nothing runs", async (_, now) => {
+    levels = now;
+    open(table({ extraAnalyses: [added] }));
+    await waitFor(() => expect(within(card("Two groups")).getByText(/“Drug” \(Group 1 level\)/)).toBeTruthy(), LONG);
+    expect(runsOf("two_groups")).toEqual([]);
+    expect(within(card("Two groups")).getByRole("button", { name: "Edit Two groups" })).toBeTruthy();
+  });
+
+  it.each([
+    ["unchanged", ["Control", "Drug"], params],
+    ["numeric-looking", ["1", "2.0"], { ...params, group1: "2.0", group2: "1" }],
+  ])("is not reported when it is %s", async (_, now, saved) => {
+    levels = now;
+    open(table({ extraAnalyses: [{ ...added, params: saved }] }));
+    await waitFor(() => expect(within(card("Two groups")).getByText(/ran two_groups/)).toBeTruthy(), LONG);
+    expect(runsOf("two_groups")[0][0].params).toEqual(saved);
+  });
+
+  it("is looked up again on every run, after the save", async () => {
+    levels = ["Control", "Drug"];
+    open(table({ extraAnalyses: [added] }));
+    await waitFor(() => expect(within(card("Two groups")).getByText(/ran/)).toBeTruthy(), LONG);
+    api.saveTypedTable.mockImplementationOnce(async () => {
+      levels = ["Control", "Treated"];
+      return { dataset: await api.getMeta(), analyses: [] };
+    });
+    await fireEvent.input(screen.getByLabelText("Column 2 title"), { target: { value: "Treated" } });
+    await waitFor(() => expect(within(card("Two groups")).getByText(/“Drug” \(Group 1 level\)/)).toBeTruthy(), LONG);
+    expect(runsOf("two_groups")).toHaveLength(1);
+  });
+
+  it("also stops a suggested analysis that was configured, until another group is chosen", async () => {
+    levels = ["Control", "Treated"];
+    api.saveTypedTable.mockImplementation(async () => ({
+      dataset: await api.getMeta(),
+      analyses: [{ test_id: "two_groups", params: { dv: "value", group: "group" }, title: "Unpaired t test" }],
+    }));
+    open(table({ analysisParams: { two_groups: params } }));
+    await waitFor(() => expect(within(card("Unpaired t test")).getByText(/“Drug” \(Group 1 level\)/)).toBeTruthy(), LONG);
+    expect(runsOf("two_groups")).toEqual([]);
+    await fireEvent.click(screen.getByRole("button", { name: "Configure Unpaired t test" }));
+    const choice = (await screen.findByLabelText(/Group 1 level/)) as HTMLSelectElement;
+    await within(choice).findByRole("option", { name: "Treated" });
+    expect(within(choice).getByRole("option", { name: "Drug (no longer in the table)" })).toBeTruthy();
+    await fireEvent.change(choice, {
+      target: { value: (within(choice).getByRole("option", { name: "Treated" }) as HTMLOptionElement).value },
+    });
+    await fireEvent.click(screen.getByRole("button", { name: "Save and rerun" }));
+    await waitFor(() => expect(runsOf("two_groups")).toHaveLength(1), LONG);
+    expect(runsOf("two_groups")[0][0].params).toEqual({ ...params, group1: "Treated" });
+  });
+
+  it("leaves a suggested analysis that was never configured as it was", async () => {
+    api.saveTypedTable.mockImplementation(async () => ({
+      dataset: await api.getMeta(),
+      analyses: [{ test_id: "two_groups", params: { dv: "value", group: "group" }, title: "Unpaired t test" }],
+    }));
+    open(table());
+    await waitFor(() => expect(within(card("Unpaired t test")).getByText(/ran two_groups/)).toBeTruthy(), LONG);
+    expect(api.getLevels).not.toHaveBeenCalled();
+  });
+});
+
+describe("saving a table while another one takes over", () => {
+  const first = () => table({ extraAnalyses: [extra()] });
+  const second = () => table({ id: "t_2", name: "Second table", datasetId: "tt2" });
+  const picker = () => screen.getByRole("combobox", { name: "Saved data table" });
+  const goTo = (id: string) => fireEvent.change(picker(), { target: { value: id } });
+  const remove = () => fireEvent.click(screen.getByRole("button", { name: "Remove One-Sample t-Test" }));
+  const puts = (id: string) => api.putTypedTable.mock.calls.filter(([r]) => r.id === id);
+  async function start() {
+    localStorage.setItem("statsdesk.dataTables.lastTable", "t_1");
+    const view = open(first(), second());
+    await waitFor(() => expect((picker() as HTMLSelectElement).value).toBe("t_1"));
+    return view;
+  }
+  const ready = () => waitFor(() => expect(within(card("One-Sample t-Test")).getByText(/ran/)).toBeTruthy(), LONG);
+
+  it("sends the last state after a save that is still on its way", async () => {
+    const save = api.saveTypedTable.getMockImplementation()!;
+    let arrive: () => void = () => {};
+    api.saveTypedTable.mockImplementationOnce(async (b) => {
+      await new Promise<void>((r) => (arrive = r));
+      return save(b);
+    });
+    await start();
+    await waitFor(() => expect(api.saveTypedTable).toHaveBeenCalledOnce());
+    await remove();
+    await goTo("t_2");
+    await new Promise((r) => setTimeout(r, 50));
+    expect(puts("t_1")).toEqual([]); // it would be overwritten by the older save
+    arrive();
+    await waitFor(() => expect(puts("t_1")).toHaveLength(1));
+    expect(puts("t_1")[0][0].table.extraAnalyses).toEqual([]);
+  });
+
+  it("tries a failed save again, and no other table's save hides the warning", async () => {
+    await start();
+    await ready();
+    api.putTypedTable.mockImplementation(async (r) => {
+      if (r.id === "t_1") throw new Error("disk full");
+      return r;
+    });
+    await remove();
+    await goTo("t_2");
+    const warning = await screen.findByText(/“Mine”.*disk full/);
+    await fireEvent.input(screen.getByPlaceholderText("my_table"), { target: { value: "Renamed" } });
+    await waitFor(() => expect(puts("t_2").length).toBeGreaterThan(0), LONG);
+    expect(warning.isConnected).toBe(true);
+    api.putTypedTable.mockImplementation(async (r) => r);
+    const before = puts("t_1").length;
+    await waitFor(() => expect(puts("t_1").length).toBeGreaterThan(before), { timeout: 8000 });
+    expect(puts("t_1").at(-1)![0].table.extraAnalyses).toEqual([]);
+    await waitFor(() => expect(screen.queryByText(/disk full/)).toBeNull());
+  }, 15000);
+
+  it("a definition save that fails after the switch is repeated for its own table only", async () => {
+    await start();
+    await ready();
+    let fail: (e: Error) => void = () => {};
+    api.putTypedTable.mockImplementationOnce(() => new Promise((_, reject) => (fail = reject)));
+    await remove();
+    await waitFor(() => expect(puts("t_1")).toHaveLength(1), LONG);
+    await goTo("t_2");
+    fail(new Error("engine busy"));
+    await waitFor(() => expect(puts("t_1")).toHaveLength(2), { timeout: 5000 });
+    expect(puts("t_1")[1][0].table.extraAnalyses).toEqual([]);
+    expect(puts("t_2")).toEqual([]);
+  }, 10000);
+
+  it("still saves the table when the engine refuses its cells", async () => {
+    await start();
+    await ready();
+    api.saveTypedTable.mockRejectedValue(new Error("'x' is not a number"));
+    await fireEvent.input(document.querySelector('[data-r="0"][data-c="0"]')!, { target: { value: "x" } });
+    await waitFor(() => expect(screen.getByText("'x' is not a number")).toBeTruthy(), LONG);
+    await waitFor(() => expect(puts("t_1").length).toBeGreaterThan(0), LONG);
+    expect(lastPut().table.rows[0][0]).toBe("x");
+    expect(lastPut().table.extraAnalyses).toHaveLength(1);
+    expect(within(card("One-Sample t-Test")).getByText("Out of date")).toBeTruthy();
+  });
+
+  it("opens with the unsaved state when the user comes back to the page", async () => {
+    const view = await start();
+    await ready();
+    api.putTypedTable.mockRejectedValue(new Error("disk full"));
+    await remove();
+    view.unmount();
+    await waitFor(() => expect(puts("t_1")).toHaveLength(1));
+    render(TablesPage); // the engine still has the old definition
+    await waitFor(() => expect((picker() as HTMLSelectElement).value).toBe("t_1"));
+    expect(screen.queryByRole("heading", { name: "One-Sample t-Test" })).toBeNull();
+  });
+
+  it("makes one dataset when the first two saves overlap", async () => {
+    const save = api.saveTypedTable.getMockImplementation()!;
+    let arrive: () => void = () => {};
+    api.saveTypedTable.mockImplementationOnce(async (b) => {
+      await new Promise<void>((r) => (arrive = r));
+      return save(b);
+    });
+    open(table({ datasetId: null }));
+    await waitFor(() => expect(api.saveTypedTable).toHaveBeenCalledOnce());
+    await fireEvent.input(document.querySelector('[data-r="0"][data-c="0"]')!, { target: { value: "9" } });
+    await new Promise((r) => setTimeout(r, 800));
+    arrive();
+    await waitFor(() => expect(api.saveTypedTable).toHaveBeenCalledTimes(2), LONG);
+    expect(api.saveTypedTable.mock.calls[1][0].dataset_id).toBe("tt");
   });
 });

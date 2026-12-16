@@ -25,6 +25,7 @@ import {
   type StoredTable,
   type TableKind,
 } from "./dataTables";
+import { forgetTableSaves, tableSavesSettled, withUnsaved } from "./tableSaves";
 
 export const LAST_TABLE_KEY = "statsdesk.dataTables.lastTable";
 export const LEGACY_DISMISSED_KEY = "statsdesk.dataTables.legacyDismissed";
@@ -169,13 +170,14 @@ export async function offeredLegacyDatasets(): Promise<DatasetInfo[]> {
 
 export async function loadTableWorkspace(): Promise<WorkspaceLoad> {
   try {
+    await tableSavesSettled(); // the page may have been left a moment ago
     const records = await getTypedTables();
     if (records.length) {
       markServerSeen();
       const tables = records
         .map((record) => tableFromRecord(record))
         .filter((table): table is StoredTable => table !== null);
-      return { tables, source: "server" };
+      return { tables: withUnsaved(tables), source: "server" };
     }
     const local = fromLocal();
     // Migrate the pre-server browser library once. Once the engine-backed
@@ -199,18 +201,6 @@ export async function loadTableWorkspace(): Promise<WorkspaceLoad> {
   }
 }
 
-export async function persistTableDefinition(
-  table: StoredTable,
-): Promise<StoredTable | null> {
-  const rec = await putTypedTable({
-    id: table.id,
-    name: table.name,
-    datasetId: table.datasetId,
-    table: tableDefinition(table),
-  });
-  return tableFromRecord(rec);
-}
-
 /** Cache for offline use; server persistence stays authoritative. */
 export function cacheWorkspace(tables: StoredTable[]): void {
   saveTableLibrary(tables);
@@ -218,6 +208,7 @@ export function cacheWorkspace(tables: StoredTable[]): void {
 
 /** Opening a project replaces the workspace tables; drop the old browser cache. */
 export function clearTableWorkspaceCache(): void {
+  forgetTableSaves();
   saveTableLibrary([]);
   rememberSelectedTable(null);
 }

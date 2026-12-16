@@ -117,9 +117,23 @@ describe("GenericDialog with onParams", () => {
     const save = screen.getByRole("button", { name: "Save changes" }) as HTMLButtonElement;
     expect(save.disabled).toBe(true);
     await fireEvent.change(select(/Test variable/), { target: { value: "other" } });
+    // the engine would pick a group by itself, so an empty one must be chosen first
+    expect(await screen.findByText(/Choose “Group 1”/)).toBeTruthy();
+    expect(save.disabled).toBe(true);
+    await fireEvent.change(select(/Group 1/), { target: { value: "B" } });
     await waitFor(() => expect(save.disabled).toBe(false));
     await fireEvent.click(save);
-    expect(onParams.mock.calls[0][0].dv).toBe("other");
+    expect(onParams.mock.calls[0][0]).toMatchObject({ dv: "other", level1: "B" });
+  });
+});
+
+describe("a group that was never chosen", () => {
+  it("stays the engine's choice and does not block saving", async () => {
+    const onParams = vi.fn();
+    render(GenericDialog, { test, datasetId: "tt", onParams, initialParams: { dv: "value", group: "group" } });
+    const save = screen.getByRole("button", { name: "Save changes" }) as HTMLButtonElement;
+    await waitFor(() => expect(save.disabled).toBe(false));
+    await fireEvent.click(save);
     expect(onParams.mock.calls[0][0].level1).toBeUndefined();
   });
 });

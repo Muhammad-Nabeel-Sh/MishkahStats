@@ -31,7 +31,12 @@
     unmetRequirement,
   } from "../../runRequirements";
   import type { MrSet } from "../../mrSets";
-  import { missingColumnsMessage, restoreParams, savesToDataset } from "../../extraAnalyses";
+  import {
+    missingColumnsMessage,
+    missingLevelsMessage,
+    restoreParams,
+    savesToDataset,
+  } from "../../extraAnalyses";
   import { summarySpecFor } from "../../solvedExamples/comp/summarySpecs";
   import { addResultTablesToReport } from "../../tableUtils";
   import { fullFactorial, hasTerm, interactions, mainEffects, toggleTerm } from "../../modelTerms";
@@ -67,6 +72,8 @@
   // onParams only: the fields are filled in, and what the saved params had that is gone.
   let ready = $state(false);
   let savedNotice = $state("");
+  // Level fields whose saved group is gone: left empty, the engine would pick one by itself.
+  let lostLevels = $state<string[]>([]);
   let running = $state(false);
   let elapsed = $state(0);
   let elapsedTimer: ReturnType<typeof setInterval> | null = null;
@@ -126,6 +133,7 @@
     error = "";
     ready = false;
     savedNotice = "";
+    lostLevels = [];
     getMeta(id)
       .then(async (m) => {
         meta = m;
@@ -173,7 +181,10 @@
       const { levels } = await getLevels(datasetId, source);
       levelOptions[lf.name] = levels;
       if (levels.includes(level)) params[lf.name] = level;
-      else if (level !== null) notices.push(`“${level}” (${lf.label}) is no longer in “${source}”.`);
+      else if (level !== null) {
+        notices.push(missingLevelsMessage([{ field: lf.label, level, column: source }]));
+        lostLevels.push(lf.name);
+      }
     }
     if (notices.length) savedNotice = `${notices.join(" ")} Check the choices below.`;
   }
@@ -282,6 +293,7 @@
       if (lf.from === f.name) {
         levelOptions[lf.name] = [];
         params[lf.name] = null;
+        lostLevels = lostLevels.filter((name) => name !== lf.name);
         if (value) {
           try {
             const res = await getLevels(datasetId, value);
@@ -313,8 +325,12 @@
     return fieldHidden(allFields, f, params) || (!!onParams && savesToDataset(f));
   }
 
+  const lostLevel = $derived(
+    spec.levels.find((lf) => lostLevels.includes(lf.name) && (params[lf.name] ?? null) === null),
+  );
+
   function canRun(): boolean {
-    if (groupsError) return false;
+    if (groupsError || lostLevel) return false;
     if (mrSetIssue(allFields, params, mrSets)) return false;
     if (unmetRequirement(spec.roles, spec.options, params, allFields)) return false;
     return rangeOk();
@@ -339,6 +355,7 @@
     if (setIssue) return setIssue;
     const unmet = unmetRequirement(spec.roles, spec.options, params, allFields);
     if (unmet) return unmet;
+    if (lostLevel) return `Choose “${lostLevel.label}” again: the saved one is gone.`;
     for (const f of allFields) {
       if (f.kind !== "number") continue;
       const v = params[f.name];

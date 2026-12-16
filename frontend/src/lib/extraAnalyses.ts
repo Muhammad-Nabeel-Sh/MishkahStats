@@ -56,6 +56,43 @@ export function missingColumnsMessage(missing: MissingColumn[]): string {
     : `This table has no suitable columns ${names} any more.`;
 }
 
+export interface MissingLevel {
+  /** Label of the field that chose the group. */
+  field: string;
+  level: unknown;
+  column: string;
+}
+
+/**
+ * Saved groups (levels of a column) that the column no longer has. The engine would silently use
+ * another group. It compares by value and type, so this does too: 1 equals 1.0 but not the text "1".
+ */
+export async function missingLevels(
+  spec: TestSpec | undefined,
+  params: Record<string, unknown>,
+  levelsOf: (column: string) => Promise<unknown[]>,
+): Promise<MissingLevel[]> {
+  const out: MissingLevel[] = [];
+  for (const f of spec?.levels ?? []) {
+    const column = typeof f.from === "string" ? params[f.from] : undefined;
+    if (typeof column !== "string" || !column) continue;
+    const value = params[f.name];
+    const chosen = (Array.isArray(value) ? value : [value]).filter((v) => v !== undefined && v !== null && v !== "");
+    if (!chosen.length) continue;
+    const levels = await levelsOf(column);
+    out.push(
+      ...chosen.filter((v) => !levels.includes(v)).map((level) => ({ field: f.label, level, column })),
+    );
+  }
+  return out;
+}
+
+export function missingLevelsMessage(missing: MissingLevel[]): string {
+  return missing
+    .map((m) => `“${m.level}” (${m.field}) is no longer in “${m.column}”.`)
+    .join(" ");
+}
+
 /** Saved params for the dialog, without the columns a field can no longer offer. */
 export function restoreParams(
   spec: TestSpec,

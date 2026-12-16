@@ -7,8 +7,8 @@
   import {
     analyze,
     deleteDataset,
-    deleteTypedTable,
     downloadDatasetCsv,
+    getLevels,
     getTests,
     saveTypedTable,
   } from "../api";
@@ -23,6 +23,8 @@
     engineError,
     missingColumns,
     missingColumnsMessage,
+    missingLevels,
+    missingLevelsMessage,
     runnableParams,
   } from "../extraAnalyses";
   import type {
@@ -73,9 +75,14 @@
     offeredLegacyDatasets,
     lastSelectedTable,
     loadTableWorkspace,
-    persistTableDefinition,
     rememberSelectedTable,
   } from "../tableWorkspace";
+  import {
+    deleteSavedTable,
+    queueTableSave,
+    saveTableDefinition,
+    tableSaveFailures,
+  } from "../tableSaves";
 
   interface SuggestedAnalysis {
     test_id: string;
@@ -88,6 +95,8 @@
   let analyses = $state<SuggestedAnalysis[]>([]);
   let results = $state<Record<string, Result>>({});
   // Added analyses, by their own id: the result, or why there is none.
+  // Suggested analyses that did not run because a configured group is gone, by test id.
+  let suggestedProblems = $state<Record<string, string>>({});
   let extraOutcomes = $state<Record<string, { result?: Result; error?: string }>>({});
   // The computeGeneration each card was last run for; any other value means its result is old.
   let cardGeneration = $state<Record<string, number>>({});
@@ -113,6 +122,7 @@
   let configOpen = $state(false);
   let configAnalysis = $state<SuggestedAnalysis | null>(null);
   let configDraft = $state<Record<string, unknown>>({});
+  let configLevels = $state<Record<string, unknown[]>>({});
   let configBusy = $state(false);
   let configError = $state("");
 
@@ -170,7 +180,7 @@
   );
   const configFields = $derived<SpecField[]>([
     ...(configTest?.spec?.options ?? []),
-    ...(configTest?.spec?.levels ?? []),
+    ...(configTest?.spec?.levels ?? []).map((f) => ({ ...f, kind: f.kind ?? ("levels" as const) })),
   ]);
   const selectionKeys = $derived.by(() => {
     const keys = new Set<string>();
@@ -201,6 +211,7 @@
       } else {
         current = newTable("column", "My table");
         library = [current];
+        definitionDirty = true;
         void persistDefinition();
       }
       rememberSelectedTable(current.id);
@@ -236,13 +247,8 @@
 
   /** Before another table (or page) takes over: save what is not saved, and drop everything in flight. */
   function leaveTable(save = true) {
-    if (save && (definitionDirty || busy)) {
-      persistTableDefinition(current).catch((e) => {
-        workspaceWarning = `Could not save a table to the project store: ${
-          e instanceof Error ? e.message : String(e)
-        }`;
-      });
-    }
+    // A data save on its way may still be refused, so it does not count as saved.
+    if (save && (definitionDirty || (busy && !datasetReady))) void saveTableDefinition(current);
     if (computeTimer) clearTimeout(computeTimer);
     if (definitionTimer) clearTimeout(definitionTimer);
     computeTimer = null;
@@ -290,29 +296,42 @@
   }
 
   async function persistDefinition() {
-    // A scheduled/in-flight analysis save also writes the full definition; do
-    // not let a slower metadata-only request overwrite its dataset id.
-    if (computeTimer) return;
-    if (busy) {
-      // Changed after that save was sent: try again when the run is over.
-      if (definitionDirty) scheduleDefinitionSave();
-      return;
-    }
+    // The scheduled run saves the whole definition too.
+    if (computeTimer || !definitionDirty) return;
     definitionDirty = false;
-    try {
-      const rec = await persistTableDefinition(current);
-      if (rec && rec.id === current.id) {
-        current.datasetId = rec.datasetId;
-        current.serverUpdatedAt = rec.serverUpdatedAt ?? null;
-        syncLibraryCache();
-      }
-      workspaceWarning = "";
-    } catch (e) {
-      definitionDirty = true;
-      workspaceWarning = `Could not save this table to the project store: ${
-        e instanceof Error ? e.message : String(e)
-      }`;
+    const rec = await saveTableDefinition(current);
+    if (!rec) return; // shown, and tried again until it is saved
+    if (rec.id === current.id) {
+      current.datasetId = rec.datasetId;
+      current.serverUpdatedAt = rec.serverUpdatedAt ?? null;
+      syncLibraryCache();
     }
+    workspaceWarning = "";
+  }
+
+  function knownDatasetId(tableId: string): string | null {
+    if (current.id === tableId) return current.datasetId;
+    return library.find((t) => t.id === tableId)?.datasetId ?? null;
+  }
+
+  /** Save the cells to the table's dataset, after any save of this table still on its way. */
+  function saveTableData() {
+    const id = current.id;
+    const body = {
+      kind: current.kind,
+      name: current.name.trim() || "data_table",
+      columns: [...current.columns],
+      rows: current.rows.map((row) => [...row]),
+      table_id: id,
+      table: tableDefinition(current),
+    };
+    return queueTableSave(id, async () => {
+      // An earlier save may have made the dataset by now; a second one must not be made.
+      const out = await saveTypedTable({ ...body, dataset_id: knownDatasetId(id) });
+      if (current.id === id) current.datasetId = out.dataset.id;
+      library = library.map((t) => (t.id === id ? { ...t, datasetId: out.dataset.id } : t));
+      return out;
+    });
   }
 
   function changed() {
@@ -344,6 +363,7 @@
   function resetResults() {
     analyses = [];
     results = {};
+    suggestedProblems = {};
     extraOutcomes = {};
     cardGeneration = {};
     error = "";
@@ -368,15 +388,7 @@
     let saved = false;
     definitionDirty = false;
     try {
-      const out = await saveTypedTable({
-        kind: current.kind,
-        name: current.name.trim() || "data_table",
-        columns: [...current.columns],
-        rows: current.rows.map((row) => [...row]),
-        dataset_id: current.datasetId,
-        table_id: current.id,
-        table: tableDefinition(current),
-      });
+      const out = await saveTableData();
       saved = true;
       if (gen !== computeGeneration) return;
 
@@ -394,18 +406,23 @@
       for (const a of picked) {
         if (gen !== computeGeneration) return;
         let result: Result | null = null;
+        let problem = "";
         try {
-          result = await analyze({
-            test_id: a.test_id,
-            dataset_id: out.dataset.id,
-            params: analysisParamsFor(a),
-          });
+          problem = await configuredGroupProblem(a, out.dataset);
+          if (!problem) {
+            result = await analyze({
+              test_id: a.test_id,
+              dataset_id: out.dataset.id,
+              params: analysisParamsFor(a),
+            });
+          }
         } catch (e) {
           failures.push(`${a.title}: ${e instanceof Error ? e.message : String(e)}`);
         }
         if (gen !== computeGeneration) return;
         if (result) results[a.test_id] = result;
         else delete results[a.test_id];
+        suggestedProblems[a.test_id] = problem;
         cardGeneration[a.test_id] = gen;
       }
       for (const extra of copyExtraAnalyses(current.extraAnalyses)) {
@@ -440,6 +457,25 @@
     }
   }
 
+  /** The dataset's own columns and groups, read now: it was saved for this very run. */
+  function groupsGone(test: TestInfo | undefined, params: Record<string, unknown>, dataset: DatasetMeta) {
+    return missingLevels(test?.spec, params, async (column) => {
+      // the engine names a column that is gone
+      if (!dataset.variables.some((v) => v.name === column)) return [];
+      return (await getLevels(dataset.id, column)).levels;
+    });
+  }
+
+  /** Why a configured suggested analysis cannot run as configured, or "". */
+  async function configuredGroupProblem(a: SuggestedAnalysis, dataset: DatasetMeta): Promise<string> {
+    if (!current.analysisParams[a.test_id]) return "";
+    const params = analysisParamsFor(a);
+    await loadTestCatalog();
+    if (testCatalogError) throw new Error(testCatalogError);
+    const gone = await groupsGone(testCatalog.find((t) => t.id === a.test_id), params, dataset);
+    return gone.length ? `${missingLevelsMessage(gone)} Choose Configure to use another group.` : "";
+  }
+
   /** Never throws: one failing analysis must not stop the others. */
   async function runExtra(
     extra: ExtraAnalysis,
@@ -461,6 +497,10 @@
       );
       if (missing.length) {
         return { error: `${missingColumnsMessage(missing)} Choose Edit to use another column.` };
+      }
+      const gone = await groupsGone(test, extra.params, dataset);
+      if (gone.length) {
+        return { error: `${missingLevelsMessage(gone)} Choose Edit to use another group.` };
       }
       const result = await analyze({
         test_id: extra.test_id,
@@ -580,7 +620,7 @@
     const doomed = current;
     deleteArmed = false;
     leaveTable(false);
-    await deleteTypedTable(doomed.id).catch(() => {});
+    await deleteSavedTable(doomed.id).catch(() => {});
     if (doomed.datasetId) {
       if ($activeDatasetId === doomed.datasetId) activeDatasetId.set(null);
       await deleteDataset(doomed.datasetId).catch(() => {});
@@ -1288,7 +1328,9 @@
     configAnalysis = analysis;
     configDraft = analysisParamsFor(analysis);
     configError = "";
+    configLevels = {};
     configOpen = true;
+    if (!datasetReady && !busy) void recompute(); // its groups are offered below
     if (testCatalog.length === 0) {
       configBusy = true;
       try {
@@ -1299,6 +1341,40 @@
         configBusy = false;
       }
     }
+  }
+
+  // Level field -> the column its groups come from, as text so that other edits do not reload them.
+  const configLevelColumns = $derived(
+    JSON.stringify(
+      configFields
+        .filter((f) => f.kind === "levels" && typeof f.from === "string")
+        .map((f) => [f.name, configDraft[f.from as string] ?? null]),
+    ),
+  );
+
+  $effect(() => {
+    const id = current.datasetId;
+    if (!configOpen || !datasetReady || !id) return;
+    for (const [name, column] of JSON.parse(configLevelColumns) as [string, string | null][]) {
+      if (!column) continue;
+      getLevels(id, column)
+        .then((res) => (configLevels[name] = res.levels))
+        .catch((e) => (configError = e instanceof Error ? e.message : String(e)));
+    }
+  });
+
+  /** The choices of a level field: the engine's own choice, the groups, and a saved one that is gone. */
+  function levelChoices(field: SpecField): { label: string; value: unknown }[] {
+    const levels = configLevels[field.name];
+    const saved = configValue(field) ?? null;
+    const choices = [
+      { label: "Automatic", value: null as unknown },
+      ...(levels ?? []).map((l) => ({ label: String(l), value: l })),
+    ];
+    if (saved !== null && saved !== "" && !levels?.includes(saved)) {
+      choices.push({ label: levels ? `${saved} (no longer in the table)` : String(saved), value: saved });
+    }
+    return choices;
   }
 
   function configValue(field: SpecField): unknown {
@@ -1533,6 +1609,12 @@
 {#if workspaceWarning}
   <div class="sec sec-amber">{workspaceWarning}</div>
 {/if}
+
+{#each Object.entries($tableSaveFailures) as [id, failure] (id)}
+  <div class="sec sec-amber" role="alert">
+    “{failure.name}” is not saved to the project store yet: {failure.message} Trying again.
+  </div>
+{/each}
 
 {#if legacy.length > 0}
   <div class="card legacy-banner">
@@ -2036,7 +2118,7 @@
   </div>
   {#each visibleAnalyses as a (a.test_id)}
     {@const note = cardNote(a.test_id)}
-    {#if results[a.test_id] || note}
+    {#if results[a.test_id] || suggestedProblems[a.test_id] || note}
       <section class="card result">
         <div class="result-head">
           <h4>{a.title}</h4>
@@ -2048,8 +2130,15 @@
               label="Add tables to report"
             />
           {/if}
+          {#if suggestedProblems[a.test_id]}
+            <button class="ghost small" onclick={() => openConfig(a)} aria-label={`Configure ${a.title}`}
+              >Configure</button
+            >
+          {/if}
         </div>
-        {#if results[a.test_id]}
+        {#if suggestedProblems[a.test_id]}
+          <div class="sec sec-error">{suggestedProblems[a.test_id]}</div>
+        {:else if results[a.test_id]}
           <BlockRenderer
             blocks={results[a.test_id].blocks}
             cacheKey={`table-${current.id}-${a.test_id}`}
@@ -2173,6 +2262,20 @@
                             : Number((e.currentTarget as HTMLInputElement).value),
                         )}
                     />
+                  {:else if field.kind === "levels"}
+                    {@const choices = levelChoices(field)}
+                    <select
+                      value={String(Math.max(0, choices.findIndex((c) => c.value === configValue(field))))}
+                      onchange={(e) =>
+                        setConfigValue(
+                          field,
+                          choices[Number((e.currentTarget as HTMLSelectElement).value)].value,
+                        )}
+                    >
+                      {#each choices as choice, i (i)}
+                        <option value={String(i)}>{choice.label}</option>
+                      {/each}
+                    </select>
                   {:else if field.kind === "select" || field.kind === "radio"}
                     <select
                       value={showConfigValue(configValue(field))}

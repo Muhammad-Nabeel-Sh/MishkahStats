@@ -4,6 +4,7 @@ import {
   engineError,
   missingColumns,
   missingColumnsMessage,
+  missingLevels,
   restoreParams,
   runnableParams,
 } from "../extraAnalyses";
@@ -60,6 +61,41 @@ describe("columns that no longer exist", () => {
     const out = restoreParams(spec, { dv: "Height", covariates: ["Age", "Weight"], alpha: 0.01 }, () => ["Weight"]);
     expect(out.params).toEqual({ covariates: ["Weight"], alpha: 0.01 });
     expect(out.missing.map((m) => m.column)).toEqual(["Height", "Age"]);
+  });
+});
+
+describe("groups that no longer exist", () => {
+  const groups: TestSpec = {
+    roles: [{ name: "group", label: "Grouping variable", kind: "variable" }],
+    levels: [
+      { name: "group1", label: "Group 1 level", from: "group" },
+      { name: "group2", label: "Group 2 level", from: "group" },
+    ] as TestSpec["levels"],
+    options: [],
+  };
+  const check = (params: Record<string, unknown>, levels: unknown[]) =>
+    missingLevels(groups, { group: "g", ...params }, async () => levels);
+
+  it("names each one with its field and column", async () => {
+    expect(await check({ group1: "Drug", group2: "Control" }, ["Control", "Treated"])).toEqual([
+      { field: "Group 1 level", level: "Drug", column: "g" },
+    ]);
+    expect(await check({ group1: ["A", "Gone"] }, ["A"])).toEqual([
+      { field: "Group 1 level", level: "Gone", column: "g" },
+    ]);
+  });
+
+  it("accepts groups that are there, and fields left to the engine", async () => {
+    expect(await check({ group1: "Drug", group2: null }, ["Drug"])).toEqual([]);
+    expect(await check({ group1: "" }, [])).toEqual([]);
+    expect(await missingLevels(groups, { group1: "x" }, async () => [])).toEqual([]);
+  });
+
+  it("compares as the engine does: 1 is 1.0, but the text 1 is neither", async () => {
+    expect(await check({ group1: 1 }, JSON.parse("[1.0, 2.0]"))).toEqual([]);
+    expect(await check({ group1: "1" }, [1, 2])).toHaveLength(1);
+    expect(await check({ group1: "1" }, ["1", "2"])).toEqual([]);
+    expect(await check({ group1: "1" }, ["1.0", "2"])).toHaveLength(1);
   });
 });
 
