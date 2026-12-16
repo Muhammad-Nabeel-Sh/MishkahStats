@@ -169,6 +169,11 @@ export function withUnsaved(tables: StoredTable[]): StoredTable[] {
   return [...known.values()];
 }
 
+/** Changes when a project is being opened or was opened: what was read before belongs to the old one. */
+export function currentWorkspace(): number {
+  return opening ? -1 : workspace;
+}
+
 /** Wait for a project that is being opened; false when it still is after the limit. */
 export async function projectOpened(limitMs: number): Promise<boolean> {
   return !opening || endsWithin(opening, limitMs);

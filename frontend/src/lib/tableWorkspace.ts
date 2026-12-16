@@ -13,7 +13,6 @@ import {
   getTypedTables,
   getWindow,
   importProject,
-  putTypedTable,
   type ProjectImportResult,
 } from "./api";
 import type { DatasetInfo } from "./types";
@@ -22,16 +21,24 @@ import {
   loadTableLibrary,
   newTable,
   saveTableLibrary,
-  tableDefinition,
   tableFromRecord,
   type StoredTable,
   type TableKind,
 } from "./dataTables";
-import { endsWithin, projectOpened, replaceWorkspace, settleTableSaves, withUnsaved } from "./tableSaves";
+import {
+  currentWorkspace,
+  endsWithin,
+  projectOpened,
+  replaceWorkspace,
+  saveTableDefinition,
+  settleTableSaves,
+  withUnsaved,
+} from "./tableSaves";
 
 export const LAST_TABLE_KEY = "statsdesk.dataTables.lastTable";
 export const LEGACY_DISMISSED_KEY = "statsdesk.dataTables.legacyDismissed";
 const SERVER_SEEN_KEY = "statsdesk.dataTables.serverSeen";
+const NOT_MOVED_KEY = "statsdesk.dataTables.notMoved";
 
 export interface WorkspaceLoad {
   tables: StoredTable[];
@@ -93,25 +100,48 @@ function fromLocal(): StoredTable[] {
   return loadTableLibrary();
 }
 
-async function migrateLocal(
-  local: StoredTable[],
-): Promise<StoredTable[]> {
-  const migrated: StoredTable[] = [];
-  for (const table of local) {
-    try {
-      const rec = await putTypedTable({
-        id: table.id,
-        name: table.name,
-        datasetId: table.datasetId,
-        table: tableDefinition(table),
-      });
-      const parsed = tableFromRecord(rec);
-      if (parsed) migrated.push(parsed);
-    } catch {
-      /* keep the local table; the next visit retries */
-    }
+function notMovedIds(): Set<string> {
+  try {
+    const ids: unknown = JSON.parse(localStorage.getItem(NOT_MOVED_KEY) ?? "[]");
+    return new Set(Array.isArray(ids) ? ids.map(String) : []);
+  } catch {
+    return new Set();
   }
-  return migrated;
+}
+
+function rememberNotMoved(ids: string[]): void {
+  try {
+    if (ids.length) localStorage.setItem(NOT_MOVED_KEY, JSON.stringify(ids));
+    else localStorage.removeItem(NOT_MOVED_KEY);
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+/**
+ * Browser tables from before the project store that it does not hold yet. A store with tables of
+ * its own only gets the ones that an earlier visit could not move.
+ */
+function tablesToMove(held: Set<string>): StoredTable[] {
+  if (serverSeen()) return [];
+  const refused = notMovedIds();
+  return fromLocal().filter((t) => !held.has(t.id) && (!held.size || refused.has(t.id)));
+}
+
+/**
+ * Save the tables to the store as any other save: with its time limit, for this workspace only, and
+ * repeated while the app runs. Returns the ones the store took, by id.
+ */
+async function moveTables(tables: StoredTable[]): Promise<Map<string, StoredTable>> {
+  const moved = new Map<string, StoredTable>();
+  const all = Promise.all(
+    tables.map(async (table) => {
+      const saved = await saveTableDefinition(table);
+      if (saved) moved.set(table.id, saved);
+    }),
+  );
+  await endsWithin(all, READ_LIMIT_MS);
+  return new Map(moved);
 }
 
 // What the old page stored for each of its table types.
@@ -185,28 +215,36 @@ export async function loadTableWorkspace(): Promise<WorkspaceLoad> {
   if (!(await projectOpened(READ_LIMIT_MS))) {
     return { tables: [], source: "unavailable", warning: "A project is still being opened." };
   }
+  const started = currentWorkspace();
   try {
     await settleTableSaves(SETTLE_LIMIT_MS); // the page may have been left a moment ago
     const records = await readTables();
     const tables = withUnsaved(
       records.map((record) => tableFromRecord(record)).filter((table): table is StoredTable => table !== null),
     );
-    if (tables.length) {
+    // Move the pre-server browser library. Only when the store holds every one of those tables is it
+    // authoritative, also when it is empty; until then the browser has the only copy of the others.
+    const toMove = currentWorkspace() === started ? tablesToMove(new Set(records.map((r) => r.id))) : [];
+    if (!toMove.length) {
+      rememberNotMoved([]);
       markServerSeen();
-      return { tables, source: "server" };
+      return tables.length ? { tables, source: "server" } : { tables: [], source: "empty" };
     }
-    const local = fromLocal();
-    // Migrate the pre-server browser library once. Once the engine-backed
-    // workspace has been seen, an empty server list is authoritative.
-    if (local.length && !serverSeen()) {
-      const migrated = await migrateLocal(local);
-      if (migrated.length) {
-        markServerSeen();
-        return { tables: migrated, source: "server" };
-      }
-    }
-    markServerSeen();
-    return { tables: [], source: "empty" };
+    rememberNotMoved(toMove.map((t) => t.id));
+    const shown = new Set(tables.map((t) => t.id)); // a save of these is already on its way
+    const moved = await moveTables(toMove.filter((t) => !shown.has(t.id)));
+    if (currentWorkspace() !== started) return loadTableWorkspace(); // a project took over meanwhile
+    const left = toMove.filter((t) => !moved.has(t.id));
+    rememberNotMoved(left.map((t) => t.id));
+    if (!left.length) markServerSeen();
+    return {
+      tables: [...tables, ...toMove.filter((t) => !shown.has(t.id)).map((t) => moved.get(t.id) ?? t)],
+      source: "server",
+      warning: left.length
+        ? `The project store did not take ${left.map((t) => `“${t.name}”`).join(", ")}. `
+          + "The tables are kept in this browser and tried again; a project file saved now does not have them."
+        : undefined,
+    };
   } catch (e) {
     const local = withUnsaved(fromLocal());
     const message = e instanceof Error ? e.message : String(e);
@@ -229,6 +267,7 @@ export function openProjectFile(file: File): Promise<ProjectImportResult> {
   return replaceWorkspace(async () => {
     const res = await importProject(file);
     saveTableLibrary([]);
+    rememberNotMoved([]);
     rememberSelectedTable(null);
     return res;
   });
