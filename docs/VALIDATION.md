@@ -30,8 +30,10 @@ Four layers, from the strongest evidence to the weakest:
    psych, cmprsk and others), scipy, statsmodels, scikit-learn, pandas, and the
    published formulas, including numerical integration for Bayes factors. They live
    in the files `test_cross_checks_*.py`, `test_cross_checks_prep.py` and the
-   per-tier migration tests. All 28 data-preparation steps are compared with pandas,
-   missing values included.
+   per-tier migration tests. 28 of the 29 data-preparation steps are compared with
+   pandas, missing values included. The 29th, Draw a Sample, is checked against the
+   textbook inclusion probabilities and weights (Cochran 1977) and, on its output, against
+   R `survey` (`tests_auto/test_draw_sample.py`).
 3. **R and Python parity.** The 95 analyses that moved from Python to R keep their
    Python implementation as a fallback. Each tier's tests run both on the same data
    and require the key statistics to agree; DEVELOPER.md §5 lists the conventions

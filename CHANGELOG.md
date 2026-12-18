@@ -36,6 +36,24 @@ a change to a locked default is always listed under **Changed defaults**.
   - Two new analyses (357 in all) and one new data-preparation step (29). Their options are in the
     locked release defaults.
 
+### Fixed
+
+- A project reopened with a multiply-imputed dataset analysed the m imputed copies as one big sample
+  (40 cases counted as 120, so p-values far too small). Projects now keep the imputation setting. An
+  older project file is recognised when its imputation is certain; otherwise opening it warns.
+- A pipeline with a data step ran its later analyses without the dataset's Weight Cases, Select Cases,
+  Split File, imputation and user-missing settings, so weighted, filtered, split or pooled results came
+  out unweighted, on all cases, or unpooled. The settings now carry over; if a step removes or renames a
+  column a setting uses, the analysis stops and says so.
+- Data Tables lost tables kept in the browser when the project store refused them while moving them over.
+  They are kept, never replaced by the starter table, and a warning names them.
+- Undo after changing a Data Table's type put the cells back under the wrong type and lost its analyses.
+- **Save project…** was off while the Output was empty, and datasets that nothing in the project used
+  (a sample, a cleaned copy, an import) were left out without a word. Saving now names them and asks.
+- Exported code: a newline or similar character in a Select Cases condition, weight or split name, or a
+  multiple-response set name, could turn text in a comment into code. A backslash or backtick in a
+  column name could break the R code of the model builder.
+
 ## [0.9.0-beta.2] — 2026-12-06
 
 ### Changed

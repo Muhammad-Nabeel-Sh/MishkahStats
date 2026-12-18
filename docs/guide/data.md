@@ -62,8 +62,8 @@ from is not changed.
 | Method | What it does | What you give |
 |---|---|---|
 | Simple random | Every case has the same chance. | **Sample size**, or a **sampling fraction** (0 to 1). |
-| Stratified | Draws inside each group of a variable. | **Strata** variable, the size, and an allocation: proportional to the group size, equal, or a fixed number per group. |
-| Systematic (every k-th case) | Takes every k-th case after a random start. | The interval **k**, or the size (then k is the whole part of cases divided by size). |
+| Stratified | Draws inside each group of a variable. | **Strata** variable, the size, and an allocation: proportional to the group size, equal, or a fixed number per group. For equal and fixed, the number goes in **Cases per stratum (equal / fixed)**. |
+| Systematic (every k-th case) | Takes every k-th case after a random start. | The interval **k**, or the size (then k is the whole part of cases divided by size, so the sample can have more rows than you asked for, up to nearly twice as many). |
 | Cluster (whole clusters) | Draws whole groups and keeps every case in them. | The **Cluster** variable and **Clusters to draw**. |
 
 **Draw with replacement** is available for simple and stratified samples. Choosing Strata
@@ -121,6 +121,8 @@ does not use power. It solves for the sample size only.
    - **Population size N**: leave 0 for a very large population. A smaller population needs
      fewer respondents.
    - **Expected response rate (%)**: the number to contact is n divided by the rate, rounded up.
+     With strata it is applied and rounded up in each stratum, and the number to contact is
+     the sum of those.
    - **Allocate across strata**: No strata, Proportional, or Neyman. For strata, write one
      per line: name, stratum size, and for Neyman also the SD. Write numbers without
      thousands separators (`1200`, not `1,200`). Then N is the sum of the stratum sizes.
@@ -136,7 +138,8 @@ Examples, all with 95% confidence:
 
 Limits. The calculation is for a simple formula (Cochran), with the design effect as a
 multiplier. It does not plan a complex design in detail. Neyman allocation is the best split
-before rounding to whole people.
+before rounding to whole people. The sample size is never more than the population. If the
+allocation gives a stratum no cases, a warning names it.
 
 ## Restructure: Wide to Long with variable groups
 
@@ -240,7 +243,7 @@ of the catalog on the table.
 2. Search the list, and choose an analysis.
 3. Fill in the dialog. Its variables are the columns of this table. Choose **Add to table**.
 
-The analysis gets its own card under **Analyses for this table**. It runs again whenever the
+The analysis gets its own card under **Analyses for this table**, after the proposed ones. It runs again whenever the
 values change, like the proposed ones, and the card shows **Updating…** or **Out of date**
 while it does. **Edit** opens the dialog with your choices, and **Remove** deletes the card.
 
@@ -253,6 +256,7 @@ you can fix it. The other cards keep running.
 Limits.
 - The list leaves out steps that change data, such as the Data Preparation steps. The options
   that save residuals or fitted values back to a dataset are not offered either.
-- **Add analysis** is off when the table has too little data to analyse.
+- **Add analysis** is off when the table has too little data to analyse, and until the table
+  has been saved.
 - A run that has already started is not cancelled when you edit the table again. Its result is
   dropped when the newer one arrives.

@@ -1,6 +1,6 @@
 # Roadmap and status
 
-**Updated:** 2026-12-14, for the 1.0 release.
+**Updated:** 2026-12-18, for the 1.0 release.
 
 This is the single place for what Mishkah Stats can do, what is still missing and
 what the 1.0 release needs. Two companion documents:

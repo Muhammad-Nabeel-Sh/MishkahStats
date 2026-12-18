@@ -171,7 +171,9 @@ result(test_id, title, blocks, dataset_id=..., citations=..., steps=...)
 - **`formula` is raw LaTeX** (no `$`). Catalog prose and callouts must delimit their
   math explicitly.
 - **Every result carries `provenance`**: engine, packages, versions, seed and any
-  fallback reason (`engine/provenance.py`).
+  fallback reason (`engine/provenance.py`), plus `case_settings` (the dataset's Select
+  Cases, Weight Cases, Split File and imputation settings when it ran) and, for the
+  `mr_*` analyses, `mr_resolved` (the sets' definitions).
 
 ### 3.3 Step-by-step and summary input
 
@@ -433,11 +435,13 @@ above, and its results are unchanged.
 It solves only for the sample size ("A Priori") and has no power. Without strata and
 extras it gives the same n as the Precision calculator. Design effect, population
 size (finite population correction), response rate and proportional or Neyman
-allocation are inputs.
+allocation are inputs. n is never more than N, and a stratum the allocation gives
+no cases is named in a warning.
 
 ### 6.4 Explore and describe (16)
 
-These are read-only, follow split-file groups and honour case weights:
+These are read-only and follow split-file groups. All but the two `mr_*` analyses honour
+case weights (those count unweighted cases and say so):
 - `explore_summary` and `explore_summary_by_group`;
 - `explore_frequencies` and `explore_numeric_bins`;
 - `explore_histogram`, `explore_boxplot`, `explore_violin` and `explore_qq`;
@@ -455,8 +459,10 @@ old result.
   Weight Cases and add a warning. Select Cases and Split File still apply.
 - There is no significance test. A case can be in several cells.
 - A code list is limited to `MAX_BY_VALUES` = 100 different codes in one dimension.
-- Run history keeps the definition used (`provenance.mr_resolved`), so
-  `GET /api/runs/{id}/code` rebuilds the analysis even if the set was edited later.
+- Run history keeps the definition used (`provenance.mr_resolved`) and the case
+  settings (`provenance.case_settings`), so `GET /api/runs/{id}/code` rebuilds the
+  analysis even if the set or the settings were changed later. For an older record
+  the code uses today's and says so.
 - Checked against R `survey` (`tests_auto/test_mr_sets.py`); tier "cross-checked".
 
 ### 6.5 Data Tables
