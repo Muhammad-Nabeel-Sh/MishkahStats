@@ -124,6 +124,7 @@
   let method = $state("REML");
   let knha = $state(false);
   let level = $state(95);
+  let smallValues = $state<"good" | "bad">("bad");
   let addCorrection = $state(0);
   let extraRaw = $state("");
   let rows = $state<Row[]>([]);
@@ -275,6 +276,9 @@
     };
     if (analysis === "rob") {
       req.tool = robTool;
+    }
+    if (analysis === "nma") {
+      req.small_values = smallValues;
     }
     if (analysis === "tsa") {
       const n = rows.map((r) => (r["n"] ? Number(r["n"]) : null));
@@ -539,6 +543,16 @@
         <input type="checkbox" bind:checked={knha} />
         <span>Knapp–Hartung adjustment</span>
       </label>
+
+      {#if analysis === "nma"}
+        <label class="field">
+          <span>Smaller effects are</span>
+          <select bind:value={smallValues}>
+            <option value="bad">Worse (rank larger effects first)</option>
+            <option value="good">Better (rank smaller effects first)</option>
+          </select>
+        </label>
+      {/if}
 
       <label class="field">
         <span>Extra columns (comma separated)</span>

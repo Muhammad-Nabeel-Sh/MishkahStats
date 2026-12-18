@@ -1495,6 +1495,7 @@ export interface MetaComputeRequest {
   effect?: number | null;
   n?: number[] | null;
   tool?: string;
+  small_values?: "good" | "bad";
 }
 
 export function getMetaMethods(): Promise<MetaMethodsCatalog> {
