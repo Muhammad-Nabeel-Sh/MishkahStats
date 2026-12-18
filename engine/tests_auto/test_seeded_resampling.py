@@ -9,7 +9,6 @@ that the output reports. The values themselves are cross-checked elsewhere
 different seed changes the draws.
 """
 
-import pandas as pd
 import pytest
 
 import analyzer
@@ -35,7 +34,6 @@ def _tables(res):
 
 
 def test_bayesian_posterior_is_reproducible(dm):
-    p = {"x": "mpg", "predictors": ["wt"], "dv": "mpg", "iterations": 2000}
     p = {"dv": "mpg", "predictors": ["wt", "hp"], "iterations": 2000}
     a = _tables(_run(dm, "r_bayes_regression", "mtcars", p))
     b = _tables(_run(dm, "r_bayes_regression", "mtcars", p))
@@ -55,11 +53,6 @@ def test_bayesian_ttest_toggle_is_reproducible(dm):
     ta = [t["data"] for t in a["blocks"] if t.get("type") == "table" and "Posterior" in t.get("title", "")]
     tb = [t["data"] for t in b["blocks"] if t.get("type") == "table" and "Posterior" in t.get("title", "")]
     assert ta and ta == tb
-
-
-def _cal_df():
-    d = pd.read_csv(analyzer.__file__.replace("analyzer.py", "data/datasets/pima_diabetes.csv"))
-    return d
 
 
 def test_calibration_bootstrap_is_reproducible(dm):
