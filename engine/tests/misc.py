@@ -349,6 +349,18 @@ def sensitivity_specificity(df, dataset_id, col1, col2, alpha: float = 0.05, **_
                   dataset_id=dataset_id, steps=steps)
 
 
+def _delong_se(pos: np.ndarray, neg: np.ndarray) -> float:
+    """DeLong, DeLong & Clarke-Pearson (1988) standard error of the AUC, from
+    the structural components computed with mid-ranks (Sun & Xu 2014)."""
+    m, n = len(pos), len(neg)
+    if m < 2 or n < 2:
+        return float("nan")
+    allr = sps.rankdata(np.concatenate([pos, neg]))
+    v10 = (allr[:m] - sps.rankdata(pos)) / n        # per positive case
+    v01 = 1 - (allr[m:] - sps.rankdata(neg)) / m    # per negative case
+    return float(np.sqrt(np.var(v10, ddof=1) / m + np.var(v01, ddof=1) / n))
+
+
 def roc_curve(df, dataset_id, dv, score, alpha: float = 0.05, **_):
     from sklearn.metrics import auc, roc_curve as sk_roc
 
@@ -363,6 +375,10 @@ def roc_curve(df, dataset_id, dv, score, alpha: float = 0.05, **_):
     y_scores = sub[score].to_numpy(dtype=float)
     fpr, tpr, _ = sk_roc(y_true, y_scores)
     roc_auc = auc(fpr, tpr)
+    se_auc = _delong_se(y_scores[y_true == 1], y_scores[y_true == 0])
+    z = sps.norm.ppf(1 - float(alpha) / 2)
+    ci_lo, ci_hi = max(0.0, roc_auc - z * se_auc), min(1.0, roc_auc + z * se_auc)
+    level = f"{100 * (1 - float(alpha)):g}%"
 
     blocks = [
         table(
@@ -370,6 +386,8 @@ def roc_curve(df, dataset_id, dv, score, alpha: float = 0.05, **_):
             [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
             [
                 ["AUC", num(roc_auc, ".4f")],
+                ["SE (DeLong)", num(se_auc, ".4f")],
+                [f"{level} CI (DeLong)", f"[{ci_lo:.4f}, {ci_hi:.4f}]"],
                 ["n", f"{len(sub)}"],
                 ["Events", f"{int(y_true.sum())}"],
             ],
