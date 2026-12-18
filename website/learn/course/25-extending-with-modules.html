@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>25. Extending with modules · Mishkah Stats Learn</title>
+<meta name="description" content="Installing trusted modules, the manifest and entry-function contract, a complete example module, packaging/testing checklist and limits">
+<link rel="icon" href="../assets/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/learn.css">
+<script src="../assets/learn.js" defer></script>
+</head>
+<body class="sec-course" data-root="../">
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <a class="brand" href="../index.html"><img src="../assets/logo.svg" alt="" width="30" height="30"><span>Mishkah Stats <b>Learn</b></span></a>
+  <nav aria-label="Learn sections"><a href="../course/index.html" class="nav-course on" aria-current="page">Course</a><a href="../labs/index.html" class="nav-labs">Labs</a><a href="../tutorials/index.html" class="nav-tutorials">Tutorials</a></nav>
+  <a class="site-link" href="../../index.html">Mishkah Stats website</a>
+</header>
+<div class="article-layout">
+  <aside class="side" aria-label="Course pages">
+    <a class="side-head" href="../course/index.html">Course</a>
+    <ol class="plain"><li><a href="01-introduction-and-interface.html"><span class="num">1</span>Introduction and the interface</a></li><li><a href="02-data-entry.html"><span class="num">2</span>Data entry and editing</a></li><li><a href="03-running-analyses.html"><span class="num">3</span>Running analyses</a></li><li><a href="04-reading-results.html"><span class="num">4</span>Reading results</a></li><li><a href="05-reports-and-graphs.html"><span class="num">5</span>Reports and graphs</a></li><li><a href="06-calculators-and-design-tools.html"><span class="num">6</span>Calculators and design tools</a></li><li><a href="07-reference-pages.html"><span class="num">7</span>Reference pages</a></li><li><a href="08-projects-and-automation.html"><span class="num">8</span>Projects and automation</a></li><li><a href="09-choosing-an-analysis.html"><span class="num">9</span>Choosing the right analysis</a></li><li><a href="10-preparing-and-cleaning-data.html"><span class="num">10</span>Preparing and cleaning data</a></li><li><a href="11-model-builder.html"><span class="num">11</span>Building regression models</a></li><li><a href="12-data-tables.html"><span class="num">12</span>Data Tables: typed tables</a></li><li><a href="13-interpreting-statistics.html"><span class="num">13</span>Interpreting statistics</a></li><li><a href="14-clinical-and-diagnostic-analysis.html"><span class="num">14</span>Clinical, diagnostic and survival analysis</a></li><li><a href="15-troubleshooting-and-faq.html"><span class="num">15</span>Troubleshooting and FAQ</a></li><li><a href="16-scripting-python.html"><span class="num">16</span>Scripting with Python</a></li><li><a href="17-scripting-r.html"><span class="num">17</span>Scripting with R</a></li><li><a href="18-meta-analysis-in-depth.html"><span class="num">18</span>Meta-analysis in depth</a></li><li><a href="19-quality-control-and-doe.html"><span class="num">19</span>Quality control and design of experiments</a></li><li><a href="20-publication-tables-and-exports.html"><span class="num">20</span>Publication tables and exports</a></li><li><a href="21-graph-gallery.html"><span class="num">21</span>Graph cookbook</a></li><li><a href="22-common-workflows.html"><span class="num">22</span>Common study workflows</a></li><li><a href="23-migrating-from-spss-stata-sas-r.html"><span class="num">23</span>Coming from SPSS, Stata, R or SAS</a></li><li><a href="24-settings-shortcuts-and-data.html"><span class="num">24</span>Settings, shortcuts and your data</a></li><li><a href="25-extending-with-modules.html" aria-current="page"><span class="num">25</span>Extending with modules</a></li><li><a href="26-for-instructors.html"><span class="num">26</span>For instructors</a></li><li><a href="27-bayesian-analysis.html"><span class="num">27</span>Bayesian analysis</a></li><li><a href="28-agreement-and-psychometrics.html"><span class="num">28</span>Agreement and psychometrics</a></li><li><a href="29-whats-new.html"><span class="num">29</span>What&#x27;s new</a></li></ol>
+  </aside>
+  <main id="main" class="article">
+    <p class="kicker"><a href="../course/index.html">Chapter 25</a></p>
+    <h1>Extending with modules</h1>
+    
+    <div class="prose">
+<p>Analysis <strong>modules</strong> add new analyses to Mishkah Stats without changing the app. A module is a small folder containing a <code>module.json</code> manifest and a Python file. Once installed, its analysis appears in <strong>Analyze</strong> under the <strong>Modules</strong> category and gets the same generated dialog, result blocks and citations as built-in analyses.</p>
+<p>This article is for users installing modules and for authors packaging one. For the SDK's complete technical reference see <a href="https://github.com/Muhammad-Nabeel-Sh/MishkahStats/blob/main/docs/guide/modules.md" rel="noopener" class="ext">Writing an analysis module</a>.</p>
+<h2 id="installing-an-existing-module">Installing an existing module</h2>
+<ol><li>Open <strong>Modules</strong> in the <strong>Reference</strong> group of the navigation rail (the page is titled <strong>Analysis Modules</strong>).</li><li>Press <strong>Install a module (.zip)</strong> and choose the module archive.</li><li>A message reports whether it installed. The module appears in the table with its <strong>Module</strong> name and description, <strong>Version</strong>, <strong>Author</strong>, <strong>License</strong> and <strong>Source</strong> (<code>installed</code>; bundled modules show <code>bundled</code>).</li></ol>
+<p>To remove an installed module, press <strong>Remove</strong> on its row. Bundled modules cannot be removed.</p>
+<p><strong>Trust warning.</strong> Modules are Python code and <strong>run with the app's permissions, like an R package</strong>. There is no sandbox: install only modules from authors or sources you trust.</p>
+<p>The table also lists <strong>Modules that did not load</strong> with the reason (for example an invalid manifest or an import error). A broken or invalid module is skipped as a whole; it never half-loads or breaks the app.</p>
+<h2 id="how-a-module-is-structured">How a module is structured</h2>
+<p>A module is a folder:</p>
+<div class="code"><span class="code-lang">text</span><pre><code class="language-text">my_module/
+├── module.json
+└── analysis.py</code></pre></div>
+<h3 id="the-manifest-modulejson">The manifest (<code>module.json</code>)</h3>
+<p>The manifest declares the analysis using the same concepts as the built-in analyses:</p>
+<div class="code"><span class="code-lang">json</span><pre><code class="language-json">{
+  "id": "mean_sd_report",
+  "name": "Mean and SD Report",
+  "version": "1.0.0",
+  "author": "Your Name",
+  "license": "MIT",
+  "description": "Mean, standard deviation and confidence interval for a numeric variable.",
+  "category": "Modules",
+  "entry": "analysis.py:run",
+  "roles": [
+    {
+      "name": "value",
+      "label": "Numeric variable",
+      "kind": "variable",
+      "required": true
+    }
+  ],
+  "options": [
+    {
+      "name": "conf",
+      "label": "Confidence level",
+      "kind": "select",
+      "default": "0.95",
+      "options": [
+        { "value": "0.95", "label": "95%" },
+        { "value": "0.99", "label": "99%" }
+      ]
+    }
+  ],
+  "citations": [
+    "Your method reference here."
+  ]
+}</code></pre></div>
+<p>Rules the manifest validator enforces:</p>
+<ul><li><strong>Required keys:</strong> <code>id</code>, <code>name</code>, <code>version</code>, <code>entry</code>, <code>roles</code>.</li><li>**<code>id</code>** must be lower-case letters, digits and underscores only, starting with a letter, 2–41 characters long (regular expression <code>^[a-z][a-z0-9_]{1,40}$</code>). The analysis is registered as <code>mod_&lt;id&gt;</code> (so it may not collide with an existing analysis).</li><li>**<code>entry</code>** must be <code>file.py:function</code>, with the file inside the module folder (path traversal is rejected).</li><li>**<code>roles</code>** entries need a unique <code>name</code> and one of the kinds:
+<ul><li><code>variable</code> — one column;</li><li><code>variables</code> — checklist of several columns;</li><li><code>variables_multi</code> — multi-column checklist.</li></ul></li><li>**<code>options</code>** entries need a unique <code>name</code> (shared with role names too) and one of the kinds: <code>checkbox</code>, <code>number</code>, <code>select</code>, <code>text</code>, <code>terms</code>. A <code>select</code> must provide its <code>options</code> list.</li><li>Optional metadata: <code>author</code>, <code>license</code>, <code>description</code>, <code>category</code> (default <code>Modules</code>), <code>citations</code>.</li></ul>
+<h3 id="the-entry-function-analysispy">The entry function (<code>analysis.py</code>)</h3>
+<p>The entry function receives the dataset as a **pandas <code>DataFrame</code>**, the dataset id, and the dialog's options as keyword arguments:</p>
+<div class="code"><span class="code-lang">python</span><pre><code class="language-python">import numpy as np
+from scipy import stats
+
+from results import ci, num, result, step, table
+
+
+def run(df, dataset_id, value=None, conf="0.95", **_):
+    x = df[value].dropna().astype(float)
+    n = len(x)
+    if n &lt; 2:
+        raise ValueError("Need at least two non-missing values.")
+    mean = float(x.mean())
+    sd = float(x.std(ddof=1))
+    se = sd / np.sqrt(n)
+    level = float(conf)
+    tcrit = stats.t.ppf(0.5 + level / 2, n - 1)
+    low, high = mean - tcrit * se, mean + tcrit * se
+
+    return result(
+        "mod_mean_sd_report",
+        "Mean and SD Report",
+        [
+            table(
+                "Summary",
+                [
+                    {"name": "Quantity", "type": "str"},
+                    {"name": "Value", "type": "str"},
+                ],
+                [
+                    ["N", str(n)],
+                    ["Mean", num(mean, ".4f")],
+                    ["SD", num(sd, ".4f")],
+                    [f"{int(round(level * 100))}% CI", ci(low, high, ".4f")],
+                ],
+                footnote="Confidence interval from the t distribution.",
+            )
+        ],
+        dataset_id=dataset_id,
+        steps=[
+            step(1, "Sample mean", r"\bar{x} = \frac{1}{n}\sum x_i = " + num(mean, ".4f")),
+            step(2, "Standard error", r"SE = s / \sqrt{n} = " + num(se, ".4f")),
+        ],
+    )</code></pre></div>
+<p><code>**_</code> absorbs any extra keyword arguments the engine passes. The wrapper the app installs around your function automatically:</p>
+<ul><li>adds the manifest's <strong>citations</strong> to the result;</li><li>attaches a <code>module</code> block with the module's <strong>id</strong>, <strong>version</strong> and <strong>author</strong>, so results are traceable to the module.</li></ul>
+<p>Use the helpers from <code>results</code> (<code>result</code>, <code>table</code>, <code>figure</code>, <code>text</code>/<code>info</code>/ <code>warning</code>/<code>error</code>, <code>step</code>, <code>num</code>, <code>ci</code>, …) so the module's output matches the app's result contract.</p>
+<h2 id="packaging-and-installing-your-module">Packaging and installing your module</h2>
+<ol><li>Test the module by putting its folder directly in the app's <code>&lt;data-dir&gt;/modules/</code> folder (or with the bundled example workflow) and restart/check the <strong>Modules</strong> page; no error should appear under <strong>Modules that did not load</strong>.</li><li>Zip the <strong>module folder</strong> so that <code>module.json</code> is either:
+<ul><li>at the root of the zip (<code>module.json</code>, <code>analysis.py</code>, …), or</li><li>one folder down (<code>my_module/module.json</code>, <code>my_module/analysis.py</code>, … — a single top-level folder).</li></ul></li><li>On <strong>Modules</strong>, use <strong>Install a module (.zip)</strong> and choose the zip. The archive is checked for an invalid manifest and unsafe paths (<code>../</code>); problems are reported and nothing is installed.</li><li>A reinstall of the same <code>id</code> replaces the installed copy and reloads the modules. Use <strong>Remove</strong> to uninstall.</li></ol>
+<p>The installed copy lives in the app data folder under <code>modules/&lt;id&gt;/</code>.</p>
+<h2 id="testing-checklist-for-module-authors">Testing checklist for module authors</h2>
+<ul><li><strong>Correctness against an independent reference.</strong> Run your analysis on a dataset and compare its numbers with an independent implementation, a published example or a hand calculation. The bundled example module <code>engine/modules/weighted_kappa</code> is cross-checked against a hand computation in the app's tests; follow that pattern.</li><li><strong>Manifest validation.</strong> Try an invalid id, a path outside the folder, a duplicate field name and an unknown role/option kind; all should be reported and the module skipped.</li><li><strong>Dialog defaults.</strong> Check that required roles and option defaults behave as expected and that options receive the types you expect (numbers vs strings; <code>select</code> values come as strings as written in <code>value</code>).</li><li><strong>Missing values and edge cases.</strong> Drop missing values for the columns you use, and raise a clear <code>ValueError</code> for impossible inputs (too few cases, constant data); the message is shown to the user.</li><li><strong>Output contract.</strong> Return one <code>result(...)</code> with <code>table</code>/<code>figure</code> blocks and optional <code>steps</code>. Avoid printing to stdout as a substitute for a result; console output is not saved with the result.</li><li><strong>Citations.</strong> Add references in the manifest's <code>citations</code> array; they are added automatically.</li></ul>
+<h2 id="limits-and-notes">Limits and notes</h2>
+<ul><li>Modules run with the app's permissions and are <strong>not sandboxed</strong>.</li><li>Built-in result features such as validation tiers are assigned to the app's own analyses; a module's evidence depends on what its author documents and tests.</li><li>Modules are not included in saved <code>.mishkah</code> projects; the recipient must install the module separately to re-run module results.</li><li>The <strong>Modules</strong> page and the built-in example are described in <a href="07-reference-pages.html#modules">Reference pages</a>.</li></ul>
+<p>Next article: <a href="26-for-instructors.html">26. For instructors</a>.</p>
+    </div>
+    <nav class="pager" aria-label="Previous and next"><a class="prev" href="24-settings-shortcuts-and-data.html"><span>Previous</span>Settings, shortcuts and your data</a><a class="next" href="26-for-instructors.html"><span>Next</span>For instructors</a></nav>
+  </main>
+  <nav class="toc" aria-label="On this page"><p>On this page</p><ul><li><a href="#installing-an-existing-module">Installing an existing module</a></li><li><a href="#how-a-module-is-structured">How a module is structured</a></li><li><a href="#packaging-and-installing-your-module">Packaging and installing your module</a></li><li><a href="#testing-checklist-for-module-authors">Testing checklist for module authors</a></li><li><a href="#limits-and-notes">Limits and notes</a></li></ul></nav>
+</div>
+<footer class="foot">
+  <p>Mishkah Stats learning materials. The numbers in them come from the app's bundled datasets; the source of every page is in the
+  <a href="https://github.com/Muhammad-Nabeel-Sh/MishkahStats/blob/main/docs" rel="noopener" class="ext">project repository</a>.</p>
+</footer>
+</body>
+</html>

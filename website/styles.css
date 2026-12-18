@@ -553,6 +553,17 @@ h3.sub{ font-family: var(--serif); font-size: 1.5rem; font-weight: 600; margin: 
 #dl-params{ display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
 #dl-params .slider input{ accent-color: #0ea5e9; }
 .also{ margin-top: 56px; color: #d6d9e2; }
+/* The Learn portal (learn/, built by scripts/build_learn.py): its three sections. */
+.portal-band{ margin-top: 36px; }
+.portal-lead{ color: #d6d9e2; margin-bottom: 14px; }
+.portal-links{ display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+.portal-link{ --c: #4da3ff; display: flex; flex-direction: column; gap: 2px; padding: 18px 20px; border-radius: 14px; text-decoration: none; color: var(--text); background: linear-gradient(180deg, color-mix(in srgb, var(--c) 13%, rgba(38,39,48,.6)), rgba(38,39,48,.5)); border: 1px solid var(--line-2); border-top: 3px solid var(--c); transition: border-color .15s ease; }
+.portal-link strong{ font-family: var(--serif); font-size: 1.45rem; font-weight: 600; color: var(--c); }
+.portal-link span{ color: var(--muted); font-size: 16px; line-height: 1.4; }
+.portal-link:hover{ border-color: color-mix(in srgb, var(--c) 70%, transparent); }
+.pl-labs{ --c: #9a8cff; }
+.pl-tutorials{ --c: #2fd06a; }
+@media (max-width: 860px){ .portal-links{ grid-template-columns: 1fr; } }
 
 /* automation */
 .auto-grid{ display: grid; grid-template-columns: 1.2fr 1fr; gap: 48px; margin-top: 40px; }

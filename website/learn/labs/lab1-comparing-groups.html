@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lab 1: comparing two groups · Mishkah Stats Learn</title>
+<meta name="description" content="Choose between Student&#x27;s and Welch&#x27;s t test; read a confidence interval and an effect size; check assumptions without over-reacting to them.">
+<link rel="icon" href="../assets/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/learn.css">
+<script src="../assets/learn.js" defer></script>
+</head>
+<body class="sec-labs" data-root="../">
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <a class="brand" href="../index.html"><img src="../assets/logo.svg" alt="" width="30" height="30"><span>Mishkah Stats <b>Learn</b></span></a>
+  <nav aria-label="Learn sections"><a href="../course/index.html" class="nav-course">Course</a><a href="../labs/index.html" class="nav-labs on" aria-current="page">Labs</a><a href="../tutorials/index.html" class="nav-tutorials">Tutorials</a></nav>
+  <a class="site-link" href="../../index.html">Mishkah Stats website</a>
+</header>
+<div class="article-layout">
+  <aside class="side" aria-label="Labs pages">
+    <a class="side-head" href="../labs/index.html">Labs</a>
+    <ol class="plain"><li><a href="lab1-comparing-groups.html" aria-current="page"><span class="num">1</span>Comparing two groups; assumptions; effect sizes</a></li><li><a href="lab2-regression.html"><span class="num">2</span>Multiple regression and its diagnostics</a></li><li><a href="lab3-survival.html"><span class="num">3</span>Kaplan-Meier curves and Cox regression</a></li><li><a href="lab04-data-tour-and-quality.html"><span class="num">4</span>Data tour and data quality</a></li><li><a href="lab05-describing-distributions.html"><span class="num">5</span>Describing distributions and choosing summaries</a></li><li><a href="lab06-cleaning-and-missing-data.html"><span class="num">6</span>Cleaning data and handling missing values</a></li><li><a href="lab07-categorical-and-simpson.html"><span class="num">7</span>Categorical association and Simpson&#x27;s paradox</a></li><li><a href="lab08-one-way-anova.html"><span class="num">8</span>One-way ANOVA and post-hoc comparisons</a></li><li><a href="lab09-two-way-anova-and-interactions.html"><span class="num">9</span>Two factors, interactions and marginal means</a></li><li><a href="lab10-correlation-causation.html"><span class="num">10</span>Correlation, causation and within-group relationships</a></li><li><a href="lab11-multiple-regression.html"><span class="num">11</span>Multiple regression and diagnostics</a></li><li><a href="lab12-logistic-regression.html"><span class="num">12</span>Logistic regression and prediction</a></li><li><a href="lab13-count-regression.html"><span class="num">13</span>Count regression: Poisson vs negative binomial</a></li><li><a href="lab14-repeated-measures-mixed-models.html"><span class="num">14</span>Repeated measures and mixed models</a></li><li><a href="lab15-mmrm-dropout-missing.html"><span class="num">15</span>MMRM, dropout and multiple imputation</a></li><li><a href="lab16-competing-risks.html"><span class="num">16</span>Competing risks and survival extensions</a></li><li><a href="lab17-diagnostic-accuracy.html"><span class="num">17</span>Diagnostic accuracy and clinical utility</a></li><li><a href="lab18-agreement-reliability.html"><span class="num">18</span>Agreement and reliability</a></li><li><a href="lab19-psychometrics-efa-cfa.html"><span class="num">19</span>Psychometrics: reliability → EFA → CFA</a></li><li><a href="lab20-irt-and-dif.html"><span class="num">20</span>IRT and differential item functioning</a></li><li><a href="lab21-meta-analysis.html"><span class="num">21</span>Meta-analysis from question to forest plot</a></li><li><a href="lab22-bayesian-analysis.html"><span class="num">22</span>Bayesian thinking and Bayes factors</a></li><li><a href="lab23-survey-sampling.html"><span class="num">23</span>Survey sampling, weights and complex samples</a></li><li><a href="lab24-data-tables-mini-studies.html"><span class="num">24</span>Data Tables mini-studies</a></li><li><a href="lab25-data-validation.html"><span class="num">25</span>Data validation and regulated-style checks</a></li><li><a href="lab26-spc-and-capability.html"><span class="num">26</span>SPC and process capability</a></li><li><a href="lab27-msa-and-doe.html"><span class="num">27</span>Measurement systems and DOE</a></li><li><a href="lab28-reporting-reproducibility-capstone.html"><span class="num">28</span>Reporting and reproducibility capstone</a></li><li><a href="lab29-automation-capstone.html"><span class="num">29</span>Automation capstone</a></li><li><a href="lab30-module-authoring.html"><span class="num">30</span>Module authoring workshop</a></li></ol>
+  </aside>
+  <main id="main" class="article">
+    <p class="kicker"><a href="../labs/index.html">1</a></p>
+    <h1>comparing two groups</h1>
+    
+    <div class="prose">
+<p><strong>Goals.</strong> Choose between Student's and Welch's t test; read a confidence interval and an effect size; check assumptions without over-reacting to them.</p>
+<p><strong>Data.</strong> <code>mtcars</code> (bundled): fuel economy (<code>mpg</code>) of 32 cars by transmission (<code>am</code>: 0 automatic, 1 manual).</p>
+<ol><li>On the Data page, open <code>mtcars</code>. In Analyze, run <strong>Student's t-test (Independent)</strong> with <code>mpg</code> as the <em>Test variable</em> and <code>am</code> as the <em>Grouping variable</em>.</li><li>Read the <em>Group Statistics</em> table: which transmission has the higher mean mpg, and by how much?</li><li>The <em>Test Results</em> table shows Student's and Welch's tests side by side. Which would you report, and why?</li><li>Read <em>Effect Size &amp; Assumption Check</em>: Cohen's d and Levene's test. Is the difference large?</li><li>Tick <strong>Bayesian: add Bayes factors</strong> and run again. What does BF₁₀ add to the p value?</li></ol>
+<p><strong>Questions for discussion.</strong> The cars were not randomised to their transmission. What could explain the difference other than the transmission itself? (Lab 2 returns to this.)</p>
+<p><strong>Answers.</strong> Means 17.15 (automatic, n = 19) and 24.39 (manual, n = 13); the difference (manual minus automatic) is 7.24 mpg. Welch: t = 3.77, df = 18.3, p = 0.0014, 95% CI 3.21 to 11.28. Student: t = 4.11, df = 30, p = 0.0003. Cohen's d = 1.48 (large). Levene's test gives F = 5.92, p = 0.021: the spreads differ (SD 3.83 against 6.17). Welch is the safer default: it does not assume equal variances and costs almost nothing when they are equal. The result also carries an "Unequal variances" caution in the <em>Validity &amp; assumptions</em> panel (variance ratio about 2.6), which points to Welch's test. BF₁₀ is about 87, very strong evidence for a difference; it adds how strongly the data favour an effect, not just whether p crosses 0.05. For the discussion: heavier, more powerful cars tend to be automatics, so weight confounds the comparison.</p>
+    </div>
+    <nav class="pager" aria-label="Previous and next"><span></span><a class="next" href="lab2-regression.html"><span>Next</span>Multiple regression and its diagnostics</a></nav>
+  </main>
+  
+</div>
+<footer class="foot">
+  <p>Mishkah Stats learning materials. The numbers in them come from the app's bundled datasets; the source of every page is in the
+  <a href="https://github.com/Muhammad-Nabeel-Sh/MishkahStats/blob/main/docs" rel="noopener" class="ext">project repository</a>.</p>
+</footer>
+</body>
+</html>

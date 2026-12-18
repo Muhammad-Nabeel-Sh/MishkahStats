@@ -76,3 +76,13 @@ sizes) and Amiri (its Arabic subset, for مشكاة). They come from the @fontso
 `<head>`: `<link rel="canonical" href="…">`, `og:url`, `og:image` with the absolute URL of
 `og-image.png`, change `twitter:card` to `summary_large_image`, and add a `sitemap.xml` and
 `robots.txt`.
+
+## Learn portal
+
+`learn/` holds the Course (the user manual, `docs/manual`), Labs (`docs/course`) and Tutorials
+(`docs/tutorials`, with `docs/cheat-sheets` as quick references) as static pages. Don't edit it by
+hand: change the Markdown, then run `python scripts/build_learn.py`. `engine/tests_auto/test_learn_portal.py`
+fails when `learn/` is out of date, when a link inside it is broken, or when the counts on `index.html`
+no longer match. The pages carry their own CSS, script, logo and fonts under `learn/assets/`, so the app
+bundles the same folder (`frontend/learn-portal.ts`) and opens it from the Course, Labs and Tutorials
+buttons on its start-up and About screens.
