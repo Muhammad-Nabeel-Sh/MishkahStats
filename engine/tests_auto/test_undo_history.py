@@ -235,17 +235,54 @@ def test_undo_restores_missing_codes_and_definitions_changed_in_a_step(manager):
     assert _state(manager, d) == before
 
 
-def test_an_edit_in_variable_view_after_the_snapshot_is_kept(manager):
+def _ui_row(manager, d, name, **change):
+    """The payload Variable View sends on Save: every field of each edited row."""
+    v = {**manager.variable_metadata(d)[name]}
+    row = {"name": name, "label": v["label"], "kind": v["kind"] or "continuous",
+           "measure": v["measure"], "value_labels": v["value_labels"],
+           "user_missing": manager.user_missing(d).get(name, [])}
+    row.update(change)
+    return row
+
+
+def test_rollback_after_a_variable_view_save_restores_the_codes_exactly(manager):
+    from analyzer import analyze
+
+    d = _defined(manager)
+    before = _state(manager, d)
+    res = analyze("prep_define_missing", d, {"columns": ["age"], "codes": "99"}, manager)
+    assert res.get("title") != "Error", res
+    manager.update_variables(d, [_ui_row(manager, d, "age", label="Age (years)")])
+    manager.rollback(d)
+    assert manager.get_df(d)["age"].tolist() == [34, 99, 41, 99]
+    assert _state(manager, d) == before                 # codes and label as at the checkpoint
+
+
+def test_undo_after_recode_and_relabel_restores_the_value_labels(manager):
+    d = _defined(manager)
+    before = _state(manager, d)
+    manager.mark(d)
+    manager.transform(d, [{"op": "recode", "column": "sex", "mapping": {"1": "0", "2": "1"}}])
+    manager.update_variables(d, [_ui_row(manager, d, "sex", value_labels={"0": "Male", "1": "Female"})])
+    after = _state(manager, d)
+    manager.undo(d)
+    assert manager.get_df(d)["sex"].tolist() == [1, 2, 1, 2]
+    assert _state(manager, d) == before
+    manager.redo(d)                                       # the later edit comes back with the step
+    assert _state(manager, d) == after
+
+
+def test_an_edit_in_variable_view_after_the_snapshot_is_undone_and_redone(manager):
     d = _defined(manager)
     before = _state(manager, d)
     manager.mark(d)
     manager.transform(d, [{"op": "drop_columns", "columns": ["sex"]}])
-    manager.update_variables(d, [{"name": "score", "label": "Final score"}])   # not a marked step
+    manager.update_variables(d, [_ui_row(manager, d, "score", label="Final score")])
     manager.undo(d)
-    meta, missing = _state(manager, d)
-    assert meta["score"]["label"] == "Final score"          # the later edit stays
-    assert meta["sex"] == before[0]["sex"]                   # the dropped column comes back defined
-    assert meta["age"] == before[0]["age"] and missing == before[1]
+    assert _state(manager, d) == before                  # exactly as at the snapshot
+    manager.redo(d)
+    assert manager.variable_metadata(d)["score"]["label"] == "Final score"
+    assert "sex" not in manager.variable_metadata(d)
 
 
 def test_definition_snapshots_are_cleaned_up(manager):
@@ -259,4 +296,4 @@ def test_definition_snapshots_are_cleaned_up(manager):
     manager.undo(d)
     assert set(manager._def_snaps[d]) == set(manager._undo[d]) | set(manager._redo[d]) | set(manager._checkpoints[d])
     manager.delete_dataset(d)
-    assert d not in manager._def_snaps and d not in manager._def_edits
+    assert d not in manager._def_snaps

@@ -274,10 +274,8 @@ class DatasetManager:
         # Multiple-response sets saved with each snapshot table: {dataset: {table: (revision, json)}}
         self._mr_snaps: dict[str, dict[str, tuple]] = {}
         self._mr_rev: dict[str, int] = {}
-        # Variable definitions and user-missing codes held with each snapshot table, and how many times
-        # each column's definitions ("vars") or codes ("missing") were edited in Variable View.
+        # Variable definitions and user-missing codes held with each snapshot table.
         self._def_snaps: dict[str, dict[str, tuple]] = {}
-        self._def_edits: dict[str, dict[tuple[str, str], int]] = {}
         self._undo: dict[str, list[str]] = {}
         self._redo: dict[str, list[str]] = {}
         self._summary_cache: dict[tuple[str, int], dict] = {}
@@ -1289,7 +1287,6 @@ class DatasetManager:
         self._mr_snaps.pop(dataset_id, None)
         self._mr_rev.pop(dataset_id, None)
         self._def_snaps.pop(dataset_id, None)
-        self._def_edits.pop(dataset_id, None)
 
     # ------------------------------------------------------------------
     # variables metadata
@@ -1332,8 +1329,6 @@ class DatasetManager:
                 " WHERE dataset_id = ? AND name = ?",
                 params,
             )
-            if label is not None or measure is not None or kind is not None or "value_labels" in var:
-                self._note_def_edit(dataset_id, "vars", name)
             if label:
                 self._log_op(dataset_id, "variable_label",
                              f'VARIABLE LABELS {name} "{label}".')
@@ -1348,7 +1343,6 @@ class DatasetManager:
         if missing_updates:
             spec = self.user_missing(dataset_id)
             for name, ranges in missing_updates.items():
-                self._note_def_edit(dataset_id, "missing", name)
                 if ranges:
                     clean = []
                     for r in ranges:
@@ -2392,19 +2386,13 @@ class DatasetManager:
         if snap is not None:
             mr_sets.restore(self, dataset_id, snap)
 
-    def _note_def_edit(self, dataset_id: str, part: str, column: str) -> None:
-        """Count an explicit Variable View edit of one column's definitions or missing codes."""
-        edits = self._def_edits.setdefault(dataset_id, {})
-        edits[(part, column)] = edits.get((part, column), 0) + 1
-
     def _defs_keep(self, dataset_id: str, table: str) -> None:
         """Remember the variable definitions and user-missing codes that go with a snapshot table."""
         rows = self.conn.execute(
             "SELECT name, label, measure, value_labels, kind FROM dataset_vars WHERE dataset_id = ?",
             [dataset_id],
         ).fetchall()
-        self._def_snaps.setdefault(dataset_id, {})[table] = (
-            dict(self._def_edits.get(dataset_id) or {}), rows, self.user_missing(dataset_id))
+        self._def_snaps.setdefault(dataset_id, {})[table] = (rows, self.user_missing(dataset_id))
 
     def _defs_forget(self, dataset_id: str, table: str) -> None:
         snaps = self._def_snaps.get(dataset_id)
@@ -2414,43 +2402,25 @@ class DatasetManager:
                 self._def_snaps.pop(dataset_id, None)
 
     def _defs_restore(self, dataset_id: str, table: str) -> None:
-        """Put a snapshot's definitions and missing codes back, and forget it.
+        """Put a snapshot's definitions and missing codes back exactly, and forget it.
 
-        A column's definitions (or its codes) edited in Variable View since the snapshot keep
-        that edit, as multiple-response sets do; everything else returns exactly as it was.
         Run after the table itself is restored; columns the table no longer has are pruned after.
+        A Variable View edit made after the snapshot is undone with it (the redo snapshot keeps it).
         """
         snap = (self._def_snaps.get(dataset_id) or {}).get(table)
         self._defs_forget(dataset_id, table)
         if snap is None:
             return
-        edits_then, rows, missing_then = snap
-        edits_now = self._def_edits.get(dataset_id) or {}
-
-        def edited(part: str, column: str) -> bool:
-            return edits_now.get((part, column), 0) != edits_then.get((part, column), 0)
-
-        current = {r[0]: r for r in self.conn.execute(
-            "SELECT name, label, measure, value_labels, kind FROM dataset_vars WHERE dataset_id = ?",
-            [dataset_id],
-        ).fetchall()}
-        keep = {name: row for name, row in current.items() if edited("vars", name)}
+        rows, missing = snap
         self.conn.execute("DELETE FROM dataset_vars WHERE dataset_id = ?", [dataset_id])
-        for name, label, measure, value_labels, kind in [*keep.values(),
-                                                         *(r for r in rows if r[0] not in keep)]:
+        for name, label, measure, value_labels, kind in rows:
             self.conn.execute(
                 "INSERT INTO dataset_vars (dataset_id, name, label, measure, value_labels, kind) "
                 "VALUES (?, ?, ?, ?, ?, ?)",
                 [dataset_id, name, label, measure, value_labels, kind],
             )
-        missing_now = self.user_missing(dataset_id)
-        spec = {}
-        for name in dict.fromkeys([*missing_then, *missing_now]):
-            source = missing_now if edited("missing", name) else missing_then
-            if source.get(name):
-                spec[name] = source[name]
-        if spec:
-            self._write_user_missing(dataset_id, spec)
+        if missing:
+            self._write_user_missing(dataset_id, missing)
         else:
             self.conn.execute(
                 "DELETE FROM dataset_state WHERE dataset_id = ? AND key = 'user_missing'", [dataset_id])
