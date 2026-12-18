@@ -61,7 +61,7 @@ a change to a locked default is always listed under **Changed defaults**.
   levels, value labels, types and missing-value codes: undoing a rename or a deleted column brought the column
   back with none of them, and undoing Define Missing Values left the codes declared. They now come back with the
   data, exactly as they were before the step; a Variable View edit made after the step is undone with it
-  (Redo brings it back).
+  (Redo brings it back; "Undo last prep" has no Redo, so there the later edit is lost).
 - A two-group analysis (22 of them, among them the t-tests, Mann-Whitney, Kaplan-Meier, log-rank, the
   two-sample proportion test and two-group effect sizes) asked for a group that was not in the data, for example after the level was renamed or
   removed by Select Cases, silently compared another group instead. It now stops and names the group, the
