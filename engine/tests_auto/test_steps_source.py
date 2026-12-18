@@ -14,7 +14,8 @@ from pathlib import Path
 TESTS_DIR = Path(__file__).resolve().parents[1] / "tests"
 
 # Result-producing functions that intentionally have no step-by-step derivation.
-_EXEMPT_EXACT = {"_apply_prep", "factor_analysis", "run_posthoc"}
+# _finish_reshape builds the result of the prep_reshape and prep_varstocases steps (prep steps carry no steps).
+_EXEMPT_EXACT = {"_apply_prep", "_finish_reshape", "factor_analysis", "run_posthoc"}
 _EXEMPT_PREFIXES = ("explore_", "prep_")
 
 
