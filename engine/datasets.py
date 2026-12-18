@@ -3355,7 +3355,7 @@ class DatasetManager:
             seen.add(name.casefold())
             final_cols.append(name)
 
-        old_vars = {v["name"]: v for v in self.meta(dataset_id)["variables"]}
+        old_vars = self.variable_metadata(dataset_id)
         df = pd.DataFrame(rows, columns=final_cols)
         tmp = self._next_free_name(f"__replace_{dataset_id}")
         self.conn.register("__replace_view", df)
@@ -3371,11 +3371,8 @@ class DatasetManager:
         self.conn.execute(f'ALTER TABLE "{tmp}" RENAME TO "{dataset_id}"')
 
         self.conn.execute("DELETE FROM dataset_vars WHERE dataset_id = ?", [dataset_id])
-        extra = {
-            name: {"label": old_vars[name]["label"]}
-            for name in final_cols
-            if name in old_vars and old_vars[name]["label"] != name
-        }
+        # A column that keeps its name keeps its label, measure, value labels and type.
+        extra = {name: old_vars[name] for name in final_cols if name in old_vars}
         self._sync_var_metadata(dataset_id, extra or None)
         self._log_op(dataset_id, "replace", "REPLACE DATASET FROM SPREADSHEET.")
         self._bump_version(dataset_id)

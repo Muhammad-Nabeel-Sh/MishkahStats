@@ -53,6 +53,10 @@ a change to a locked default is always listed under **Changed defaults**.
 - Exported code: a newline or similar character in a Select Cases condition, weight or split name, or a
   multiple-response set name, could turn text in a comment into code. A backslash or backtick in a
   column name could break the R code of the model builder.
+- **Define Missing Values** erased the label, measurement level, value labels and type of every variable in
+  the dataset, not only the ones it was used on. Pasting reshaped columns to the right of the data, and edits
+  made in the spreadsheet (inserting or deleting a column or row), did the same to the columns they kept.
+  Variables now keep their definitions; Define Missing Values changes only the missing-value codes.
 
 ## [0.9.0-beta.2] — 2026-12-06
 

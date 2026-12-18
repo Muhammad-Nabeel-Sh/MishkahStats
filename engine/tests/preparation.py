@@ -609,9 +609,9 @@ def _finish_reshape(manager, dataset_id, test_id, title, df, reshaped, params, s
         pasted = reshaped.rename(columns=_unique_columns(
             [str(c) for c in df.columns], [str(c) for c in reshaped.columns]))
         out = pd.concat([df, pasted], axis=1)
-        keep = None
+        # The current columns are kept as they are, definitions included.
+        keep = dict(manager.variable_metadata(dataset_id))
         if extra is not None:
-            keep = dict(manager.variable_metadata(dataset_id))
             ren = _unique_columns([str(c) for c in df.columns],
                                   [str(c) for c in reshaped.columns])
             keep.update({ren[c]: m for c, m in extra.items() if c in ren})
@@ -931,10 +931,12 @@ def prep_define_missing(manager, dataset_id, **params):
         counts.append([c, int(hit.sum())])
         df.loc[hit, c] = None
         spec[c] = ranges
+    # Only the user-missing spec changes: every variable keeps its definitions.
     manager.replace_dataframe(dataset_id, df, log="MISSING VALUES "
                               + " ".join(cols) + " (" + ", ".join(
                                   str(r["lo"]) if r["lo"] == r["hi"] else f"{r['lo']} THRU {r['hi']}"
-                                  for r in ranges) + ").")
+                                  for r in ranges) + ").",
+                              extra=manager.variable_metadata(dataset_id))
     manager._store_user_missing(dataset_id, spec)
     blocks = [success(f"User-missing codes declared for {len(cols)} variable(s); matching values are now missing."),
               table("Values set to missing", [{"name": "Variable", "type": "str"}, {"name": "Values", "type": "int"}],

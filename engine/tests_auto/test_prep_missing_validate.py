@@ -61,3 +61,39 @@ def test_join_reports_key_diagnostics(tmp_path):
     assert any("multiplied" in str(b.get("content")) for b in res["blocks"])
     unmatched = [v for k, v in rows.items() if "no match" in k]
     assert unmatched == ["2", "1"]  # left ids 1 and 3; right id 4
+
+
+def _labelled(tmp_path):
+    m = DatasetManager(data_dir=str(tmp_path / "defs"))
+    ds = m.register_dataframe(pd.DataFrame({"age": [34, 99, 41, 99], "sex": [1, 2, 1, 2]}), "people")
+    m.update_variables(ds, [
+        {"name": "sex", "label": "Sex of person", "measure": "nominal",
+         "value_labels": {"1": "Male", "2": "Female"}},
+        {"name": "age", "label": "Age in years", "kind": "discrete"},
+    ])
+    return m, ds
+
+
+def _defs(m, ds):
+    return {k: dict(v) for k, v in m.variable_metadata(ds).items()}
+
+
+def test_define_missing_keeps_every_variables_definitions(tmp_path):
+    m, ds = _labelled(tmp_path)
+    before = _defs(m, ds)
+    res = analyze("prep_define_missing", ds, {"columns": ["age"], "codes": "99"}, m)
+    assert res.get("title") != "Error", res
+    assert m.get_df(ds).age.isna().sum() == 2
+    assert _defs(m, ds) == before
+    assert before["sex"] == {"label": "Sex of person", "measure": "nominal", "kind": None,
+                             "value_labels": {"1": "Male", "2": "Female"}}
+    assert m.user_missing(ds) == {"age": [{"lo": 99.0, "hi": 99.0}]}
+
+
+def test_spreadsheet_replace_keeps_the_definitions_of_columns_it_keeps(tmp_path):
+    m, ds = _labelled(tmp_path)
+    before = _defs(m, ds)
+    m.replace_dataset(ds, ["age", "sex", "new"], [[30, 1, "a"], [40, 2, "b"]])
+    after = _defs(m, ds)
+    assert after["age"] == before["age"] and after["sex"] == before["sex"]
+    assert after["new"]["label"] == "new" and after["new"]["value_labels"] is None
