@@ -83,7 +83,7 @@ export const TABLE_KINDS: TableKindInfo[] = [
   {
     value: "nested",
     label: "Nested",
-    hint: "Outer factor, the inner factor nested inside it, and one value per observation. Formal nested models are available from Analyze.",
+    hint: "Outer factor, the inner factor nested inside it, and one value per observation. A nested ANOVA is suggested once an outer level has two inner levels and an inner level has two values.",
     firstColumn: "Outer factor",
     flexibleColumns: false,
   },

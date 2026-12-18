@@ -52,6 +52,15 @@ def test_nested_suggestion_omitted_when_no_outer_has_two_inners():
     assert [s["test_id"] for s in suggest] == ["explore_summary_by_group"]
 
 
+def test_nested_suggestion_omitted_when_every_inner_level_has_one_value():
+    spec = {o: {i: [float(ord(i))] for i in ("a", "b")} for o in ("X", "Y")}
+    _, suggest = to_long("nested", COLS, _rows(spec))
+    assert [s["test_id"] for s in suggest] == ["explore_summary_by_group"]
+    spec["Y"]["b"].append(5.0)  # one inner level with two values is enough
+    _, suggest = to_long("nested", COLS, _rows(spec))
+    assert suggest[1] == SUGGESTION
+
+
 def _fixed_row(res, term):
     block = next(b for b in res["blocks"] if str(b.get("title", "")).startswith("Tests of Fixed Effects"))
     return next(r for r in block["data"] if r[0] == term)

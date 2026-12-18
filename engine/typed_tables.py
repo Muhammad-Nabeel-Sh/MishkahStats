@@ -168,7 +168,8 @@ def to_long(kind: str, columns: list[str], rows: list[list[Any]]) -> tuple[pd.Da
             "title": "Descriptives by outer / inner level",
         }]
         if (df["outer"].nunique() >= 2
-                and (df.groupby("outer")["inner"].nunique() >= 2).any()):
+                and (df.groupby("outer")["inner"].nunique() >= 2).any()
+                and (df.groupby("group").size() >= 2).any()):  # else nothing estimates the within variance
             suggest.append({
                 "test_id": "r_mixed_model",
                 "params": {"dv": "value", "factors": ["outer"], "groups": ["group"]},

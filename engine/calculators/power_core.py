@@ -1329,6 +1329,8 @@ def survey_n(*, param_type: str, half_width: float, conf_level: float,
     else:
         n_fpc = n_deff
     n = max(_ceil_int(n_fpc), 3)
+    if population_size and population_size > 1:
+        n = min(n, int(population_size))  # never more than the whole population
     n_contact = _ceil_int(n / (response_rate / 100.0))
     return {"n0": n0, "n_deff": n_deff, "n": n, "n_contact": n_contact}
 

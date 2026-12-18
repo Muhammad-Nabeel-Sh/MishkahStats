@@ -355,3 +355,50 @@ def test_neyman_table_has_an_sd_column_and_proportional_does_not():
     assert [r[2] for r in _tables(ney)["Allocation"]["data"][:2]] == ["2", "5"]
     prop = power_calculate(_params(allocation="proportional", strata="a, 100\nb, 300"))
     assert "SD" not in [c["name"] for c in _tables(prop)["Allocation"]["columns"]]
+
+
+_R_TMEAN = """
+cases <- list(%s)
+for (k in cases) {
+  sd <- k[1]; e <- k[2]; cl <- k[3]
+  n <- 3
+  while (qt(1 - (1 - cl / 100) / 2, n - 1) * sd / sqrt(n) > e) n <- n + 1
+  cat(sd, e, cl, n, "\\n")
+}
+"""
+
+
+@pytest.mark.skipif(not r_bridge.r_available(), reason="R runtime unavailable")
+def test_mean_sample_size_against_an_r_t_search():
+    # Rule: the smallest n (at least 3) whose t-based half-width
+    # qt(1 - alpha/2, n - 1) * sd / sqrt(n) is <= e, found in R by counting up
+    # from 3; no DEFF, no population, 100% response.
+    cases = [(10, 1.5, 95), (15, 2, 99), (1, 0.5, 90), (2, 1.6, 95), (7.5, 0.8, 80), (40, 3, 99.9)]
+    fn = os.path.join(tempfile.mkdtemp(), "tmean.R")
+    with open(fn, "w") as fh:
+        fh.write(_R_TMEAN % ", ".join(f"c({a}, {b}, {c})" for a, b, c in cases))
+    r = subprocess.run([r_bridge.find_rscript(), "--vanilla", fn], capture_output=True,
+                       text=True, env=r_bridge._r_env(), timeout=120)
+    assert r.returncode == 0, r.stderr[-500:]
+    want = [int(ln.split()[3]) for ln in r.stdout.strip().splitlines()]
+    got = [core.survey_n(param_type="Mean", sd=a, half_width=b, conf_level=c)["n"] for a, b, c in cases]
+    assert got == want
+
+
+@pytest.mark.parametrize("ptype", ["Proportion", "Mean"])
+def test_sample_size_is_never_above_the_population(ptype):
+    for pop in (2, 3, 5):
+        r = core.survey_n(param_type=ptype, half_width=0.01, conf_level=95, sd=50, population_size=pop)
+        assert r["n"] <= pop, (pop, r)
+
+
+def test_a_stratum_allocated_no_cases_is_named_in_a_warning():
+    res = power_calculate(_params(param_type="Proportion", half_width=0.05,
+                                  allocation="proportional", strata="Big, 100000\nTiny, 10"))
+    alloc = _tables(res)["Allocation"]["data"]
+    assert alloc[1][2] == "0"
+    warn = " ".join(b["content"] for b in res["blocks"] if b.get("type") == "warning")
+    assert "Tiny" in warn and "no cases" in warn
+    ok = power_calculate(_params(param_type="Proportion", half_width=0.05,
+                                 allocation="proportional", strata="a, 600\nb, 400"))
+    assert not any(b.get("type") == "warning" for b in ok["blocks"])

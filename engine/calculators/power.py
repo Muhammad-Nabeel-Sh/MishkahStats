@@ -2634,7 +2634,7 @@ def _survey(mode, p):
         return result("power", "Power Analysis", [warning(str(exc))])
     n = r["n"]
     n_contact = r["n_contact"]
-    alloc_table, over = None, []
+    alloc_table, over, empty = None, [], []
     if strata:
         parts = core.allocate(n, strata, alloc)
         with_sd = alloc == "neyman"
@@ -2645,6 +2645,8 @@ def _survey(mode, p):
             n_contact += contact
             if k > nh:
                 over.append(name)
+            if k == 0:
+                empty.append(name)
             rows.append([name, _fmt_size(nh)] + ([f"{sh:g}"] if with_sd else [])
                         + [str(k), str(contact)])
         rows.append(["Total", _fmt_size(pop)] + ([""] if with_sd else [])
@@ -2684,6 +2686,10 @@ def _survey(mode, p):
         res["blocks"].append(warning(
             "The allocated sample is larger than the stratum itself for: "
             + ", ".join(over) + ". Sample all of it, or reduce n."))
+    if empty:
+        res["blocks"].append(warning(
+            "The allocation gives no cases to: " + ", ".join(empty) + ". A stratum with no "
+            "cases has no estimate; give it at least one or two, or increase n."))
     for note in notes:
         res["blocks"].append(info(note))
     return _attach_meta(
