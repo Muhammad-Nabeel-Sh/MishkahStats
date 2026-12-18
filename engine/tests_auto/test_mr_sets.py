@@ -1357,8 +1357,8 @@ def test_run_history_code_of_a_record_without_settings_says_they_are_todays(tmp_
     assert _run_outside(tmp_path, code).returncode == 0
 
 
-def test_a_stored_set_without_a_name_is_skipped_and_the_rest_can_be_saved():
-    m = DatasetManager()
+def test_a_stored_set_without_a_name_is_skipped_and_the_rest_can_be_saved(manager):
+    m = manager
     d = _media(m, name=_unique())
     good = {**MEDIA}
     nameless = {k: v for k, v in MEDIA.items() if k != "name"}

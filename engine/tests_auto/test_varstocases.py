@@ -381,8 +381,8 @@ def _tables(m):
     return {r[0] for r in m.conn.execute("SELECT table_name FROM information_schema.tables").fetchall()}
 
 
-def test_replace_dataset_uses_a_free_temporary_name_and_cleans_up():
-    m = DatasetManager()
+def test_replace_dataset_uses_a_free_temporary_name_and_cleans_up(tmp_path):
+    m = DatasetManager(data_dir=str(tmp_path / "data"))
     d = m.register_dataframe(pd.DataFrame({"x": [1, 2]}), "rep")
     m.conn.execute(f'CREATE TABLE "__replace_{d}" AS SELECT 42 AS keep')  # left by something else
     m.replace_dataset(d, ["x", "y"], [[1, "a"], [2, "b"]])
