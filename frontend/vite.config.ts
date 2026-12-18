@@ -3,11 +3,16 @@ import { svelte } from "@sveltejs/vite-plugin-svelte";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { engineAutostart } from "./engine-autostart";
+import { learnPortal } from "./learn-portal";
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
 
 export default defineConfig({
-  plugins: [svelte(), engineAutostart(path.resolve(dir, "../engine"))],
+  plugins: [
+    svelte(),
+    engineAutostart(path.resolve(dir, "../engine")),
+    learnPortal(path.resolve(dir, "../website/learn")),
+  ],
   clearScreen: false,
   resolve: {
     alias: [

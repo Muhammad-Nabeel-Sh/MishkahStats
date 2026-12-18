@@ -7,6 +7,8 @@
   import { startOutputSync } from "./lib/outputSync";
   import { startReportSync } from "./lib/report/store";
   import SplashScreen from "./lib/components/SplashScreen.svelte";
+  import LearnViewer from "./lib/components/LearnViewer.svelte";
+  import { learnOpen } from "./lib/learn";
   import UpdateNotice from "./lib/components/UpdateNotice.svelte";
   import { updatePending, startAutoCheck } from "./lib/updates";
   import Logo from "./lib/components/Logo.svelte";
@@ -309,6 +311,10 @@
 
 {#if aboutOpen}
   <SplashScreen mode="about" onClose={closeAbout} />
+{/if}
+
+{#if $learnOpen}
+  <LearnViewer section={$learnOpen} />
 {/if}
 
 {#if ready}
