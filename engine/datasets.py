@@ -1078,6 +1078,46 @@ class DatasetManager:
         allowed = (set(self._table_names()) - _META_TABLES) | {dataset_id}
         check_select(self.conn, select_sql.replace("{src}", f'"{dataset_id}"'), allowed)
 
+    _SQL_TOKEN = re.compile(r"""'(?:[^']|'')*'|"(?:[^"]|"")*"|[A-Za-z_][A-Za-z0-9_]*""")
+
+    def _quote_reserved_columns(self, dataset_id: str, expr: str) -> str:
+        """``expr`` with bare column names that are reserved SQL words (group,
+        order, end ...) put in double quotes. String literals and names that
+        are already quoted are left alone."""
+        reserved = {r[0].lower() for r in self.conn.execute(
+            "SELECT keyword_name FROM duckdb_keywords() WHERE keyword_category = 'reserved'").fetchall()}
+        cols = {c.lower(): c for c in self._columns(dataset_id) if c.lower() in reserved}
+        if not cols:
+            return expr
+
+        def repl(m):
+            tok = m.group(0)
+            if tok[0] in "'\"":
+                return tok
+            col = cols.get(tok.lower())
+            if col is None:
+                return tok
+            return '"' + col.replace('"', '""') + '"'
+
+        return self._SQL_TOKEN.sub(repl, expr)
+
+    def _user_condition(self, dataset_id: str, expr: str, template: str) -> str:
+        """The user's condition, checked inside ``template`` (which holds
+        ``{expr}`` and ``{src}``). If it does not parse only because it names
+        a column called after a reserved word, the quoted form is used."""
+        try:
+            self._check_user_sql(dataset_id, template.replace("{expr}", expr))
+            return expr
+        except ValueError as exc:
+            quoted = self._quote_reserved_columns(dataset_id, expr)
+            if quoted == expr or not str(exc).startswith("SQL syntax error"):
+                raise
+            try:
+                self._check_user_sql(dataset_id, template.replace("{expr}", quoted))
+            except ValueError:
+                raise exc from None
+            return quoted
+
     # ------------------------------------------------------------------
     # dataset listing / meta
     # ------------------------------------------------------------------
@@ -1472,8 +1512,8 @@ class DatasetManager:
                 expr = op.get("expr")
                 if not expr:
                     raise ValueError("filter requires 'expr'")
+                expr = self._user_condition(dataset_id, expr, "SELECT * FROM {src} WHERE {expr}")
                 select_sql = f"SELECT * FROM {{src}} WHERE {expr}"
-                self._check_user_sql(dataset_id, select_sql)
                 self._rebuild(dataset_id, select_sql)
                 self._log_op(dataset_id, "filter", f"FILTER CASES WHERE {expr}.")
             elif kind == "drop_columns":
@@ -1654,8 +1694,9 @@ class DatasetManager:
                 if column in self._column_set(dataset_id):
                     raise ValueError(f"Column already exists: {column} (drop it first)")
                 cols_sql = ", ".join(f'"{c}"' for c in self._columns(dataset_id))
+                expr = self._user_condition(
+                    dataset_id, expr, f"SELECT {cols_sql}, ({{expr}}) AS \"{column}\" FROM {{src}}")
                 select_sql = f"SELECT {cols_sql}, ({expr}) AS \"{column}\" FROM {{src}}"
-                self._check_user_sql(dataset_id, select_sql)
                 self._rebuild(dataset_id, select_sql)
                 self._sync_var_metadata(dataset_id)
                 self._log_op(dataset_id, "compute", f"COMPUTE {column} = {expr}.")
@@ -3241,11 +3282,12 @@ class DatasetManager:
         expr = (expr or "").strip()
         if not expr:
             raise ValueError("give a condition, e.g. age >= 18")
-        select_sql = f"SELECT COALESCE(CAST(({expr}) AS BOOLEAN), FALSE) AS keep FROM {{src}}"
+        template = "SELECT COALESCE(CAST(({expr}) AS BOOLEAN), FALSE) AS keep FROM {src}"
         with self._conn_lock:
             self._validate_id(dataset_id)
             try:
-                self._check_user_sql(dataset_id, select_sql)
+                expr = self._user_condition(dataset_id, expr, template)
+                select_sql = template.replace("{expr}", expr)
                 rows = self.conn.execute(select_sql.replace("{src}", f'"{dataset_id}"')).fetchall()
             except ValueError:
                 raise
