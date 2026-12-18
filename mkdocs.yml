@@ -13,6 +13,41 @@ markdown_extensions:
       permalink: true
 nav:
   - Getting started: guide/getting-started.md
+  - User manual:
+      - Manual overview: manual/README.md
+      - First steps:
+          - "1. Introduction and the interface": manual/01-introduction-and-interface.md
+          - "2. Data entry and editing": manual/02-data-entry.md
+          - "3. Running analyses": manual/03-running-analyses.md
+          - "4. Reading results": manual/04-reading-results.md
+          - "5. Reports and graphs": manual/05-reports-and-graphs.md
+          - "6. Calculators and design tools": manual/06-calculators-and-design-tools.md
+          - "7. Reference pages": manual/07-reference-pages.md
+          - "8. Projects and automation": manual/08-projects-and-automation.md
+      - Analysis guides:
+          - "9. Choosing the right analysis": manual/09-choosing-an-analysis.md
+          - "10. Preparing and cleaning data": manual/10-preparing-and-cleaning-data.md
+          - "11. Building regression models": manual/11-model-builder.md
+          - "12. Data Tables: typed tables": manual/12-data-tables.md
+          - "13. Interpreting statistics": manual/13-interpreting-statistics.md
+          - "14. Clinical, diagnostic and survival analysis": manual/14-clinical-and-diagnostic-analysis.md
+          - "15. Troubleshooting and FAQ": manual/15-troubleshooting-and-faq.md
+      - Advanced guides:
+          - "16. Scripting with Python": manual/16-scripting-python.md
+          - "17. Scripting with R": manual/17-scripting-r.md
+          - "18. Meta-analysis in depth": manual/18-meta-analysis-in-depth.md
+          - "19. Quality control and design of experiments": manual/19-quality-control-and-doe.md
+          - "20. Publication tables and exports": manual/20-publication-tables-and-exports.md
+          - "21. Graph cookbook": manual/21-graph-gallery.md
+          - "22. Common study workflows": manual/22-common-workflows.md
+          - "23. Coming from SPSS, Stata, R or SAS": manual/23-migrating-from-spss-stata-sas-r.md
+          - "24. Settings, shortcuts and your data": manual/24-settings-shortcuts-and-data.md
+      - Extending and reference:
+          - "25. Extending with modules": manual/25-extending-with-modules.md
+          - "26. For instructors": manual/26-for-instructors.md
+          - "27. Bayesian analysis": manual/27-bayesian-analysis.md
+          - "28. Agreement and psychometrics": manual/28-agreement-and-psychometrics.md
+          - "29. What's new": manual/29-whats-new.md
   - User guide:
       - The model builder: guide/model-builder.md
       - Data, cases and formats: guide/data.md
@@ -23,6 +58,166 @@ nav:
       - "Lab 1: comparing groups": course/lab1-comparing-groups.md
       - "Lab 2: regression and its checks": course/lab2-regression.md
       - "Lab 3: survival analysis": course/lab3-survival.md
+      - "Lab 4: data tour and data quality": course/lab04-data-tour-and-quality.md
+      - "Lab 5: describing distributions": course/lab05-describing-distributions.md
+      - "Lab 6: cleaning and missing values": course/lab06-cleaning-and-missing-data.md
+      - "Lab 7: categorical association and Simpson's paradox": course/lab07-categorical-and-simpson.md
+      - "Lab 8: one-way ANOVA": course/lab08-one-way-anova.md
+      - "Lab 9: two factors and interactions": course/lab09-two-way-anova-and-interactions.md
+      - "Lab 10: correlation and causation": course/lab10-correlation-causation.md
+      - "Lab 11: multiple regression": course/lab11-multiple-regression.md
+      - "Lab 12: logistic regression": course/lab12-logistic-regression.md
+      - "Lab 13: count regression": course/lab13-count-regression.md
+      - "Lab 14: repeated measures and mixed models": course/lab14-repeated-measures-mixed-models.md
+      - "Lab 15: MMRM and dropout": course/lab15-mmrm-dropout-missing.md
+      - "Lab 16: competing risks": course/lab16-competing-risks.md
+      - "Lab 17: diagnostic accuracy": course/lab17-diagnostic-accuracy.md
+      - "Lab 18: agreement and reliability": course/lab18-agreement-reliability.md
+      - "Lab 19: psychometrics, EFA and CFA": course/lab19-psychometrics-efa-cfa.md
+      - "Lab 20: IRT and DIF": course/lab20-irt-and-dif.md
+      - "Lab 21: meta-analysis": course/lab21-meta-analysis.md
+      - "Lab 22: Bayesian analysis": course/lab22-bayesian-analysis.md
+      - "Lab 23: survey sampling and weights": course/lab23-survey-sampling.md
+      - "Lab 24: Data Tables mini-studies": course/lab24-data-tables-mini-studies.md
+      - "Lab 25: data validation": course/lab25-data-validation.md
+      - "Lab 26: SPC and process capability": course/lab26-spc-and-capability.md
+      - "Lab 27: measurement systems and DOE": course/lab27-msa-and-doe.md
+      - "Lab 28: reporting and reproducibility": course/lab28-reporting-reproducibility-capstone.md
+      - "Lab 29: automation": course/lab29-automation-capstone.md
+      - "Lab 30: module authoring": course/lab30-module-authoring.md
+  - Tutorials:
+      - Overview: tutorials/README.md
+      - Tutorial and lab plan: tutorials/TUTORIAL_PLAN.md
+      - Track A — First steps and data:
+          - "Choose and open a dataset": tutorials/first-steps/choose-and-open-dataset.md
+          - "Importing CSV with delimiters, decimals, encodings and missing codes": tutorials/first-steps/import-csv.md
+          - "Importing SPSS, Stata and SAS files and checking labels": tutorials/first-steps/import-spss-stata-sas.md
+          - "Variable View: labels, value labels, types and missing codes": tutorials/first-steps/variable-view-labels.md
+          - "Fixing a wrong column type": tutorials/first-steps/fix-column-type.md
+          - "Filter Cases vs Select Cases": tutorials/first-steps/filter-vs-select-cases.md
+          - "Split File and Weight Cases": tutorials/first-steps/split-file-weight-cases.md
+          - "Finding missing values with Missing Values Report": tutorials/first-steps/missing-values-report.md
+          - "Multiple imputation in 5 minutes": tutorials/first-steps/multiple-imputation.md
+          - "Wide → Long with variable groups": tutorials/first-steps/wide-to-long.md
+          - "Creating and using multiple-response sets": tutorials/first-steps/multiple-response-sets.md
+          - "Exporting CSV, Excel, SPSS, Stata, SAS XPT and Parquet": tutorials/first-steps/export-formats.md
+      - Track B — Descriptives and exploration:
+          - "Summary statistics in 60 seconds": tutorials/descriptives/summary-statistics.md
+          - "Histogram, boxplot and violin in Graph Builder": tutorials/descriptives/histogram-boxplot-violin.md
+          - "Check data: reading the readiness scan": tutorials/descriptives/check-data-readiness.md
+          - "Frequency tables, crosstabs and Table 1 in Tabulation": tutorials/descriptives/frequency-tables-crosstabs-table1.md
+          - "Means with confidence intervals": tutorials/descriptives/means-confidence-intervals.md
+          - "Interpreting Q-Q plots and skewness": tutorials/descriptives/qq-plots-skewness.md
+          - "Nested one-way ANOVA in Data Tables": tutorials/descriptives/nested-one-way-anova-data-tables.md
+      - Track C — Group comparisons and categorical data:
+          - "Independent t-test vs Welch's": tutorials/comparisons/independent-vs-welch-t.md
+          - "Mann-Whitney U when normality fails": tutorials/comparisons/mann-whitney.md
+          - "One-way ANOVA + Tukey HSD": tutorials/comparisons/one-way-anova-tukey.md
+          - "Kruskal-Wallis + Dunn/Bonferroni": tutorials/comparisons/kruskal-wallis-dunn.md
+          - "Paired t-test vs Wilcoxon signed-rank": tutorials/comparisons/paired-t-wilcoxon.md
+          - "Chi-square vs Fisher's exact": tutorials/comparisons/chi-square-fisher.md
+          - "2×2 odds ratio, risk ratio and NNT": tutorials/comparisons/risk-odds-nnt.md
+          - "Correlation: Pearson vs Spearman vs Kendall": tutorials/comparisons/correlation-pearson-spearman-kendall.md
+      - Track D — Regression and models:
+          - "Linear regression in the model builder": tutorials/regression/linear-regression-model-builder.md
+          - "What Type I/II/III sums of squares do to your p-value": tutorials/regression/ss-types.md
+          - "Logistic regression and odds ratios": tutorials/regression/logistic-regression-odds-ratios.md
+          - "Poisson vs negative binomial": tutorials/regression/poisson-vs-negative-binomial.md
+          - "Random slopes in Mixed Models": tutorials/regression/random-slopes-mixed.md
+          - "MMRM covariance structures": tutorials/regression/mmrm-covariance.md
+          - "GEE vs mixed models": tutorials/regression/gee-vs-mixed.md
+          - "Cox regression + proportional hazards": tutorials/regression/cox-ph.md
+          - "Competing risks": tutorials/regression/competing-risks.md
+          - "Model comparison with AIC/BIC and blocks": tutorials/regression/model-comparison-aic-bic.md
+          - "Estimated marginal means and interactions": tutorials/regression/emmeans-interactions.md
+          - "Multiple imputation inside a model": tutorials/regression/multiple-imputation-in-model.md
+      - Track E — Clinical, diagnostic and laboratory:
+          - "ROC and optimal cut-off": tutorials/clinical/roc-optimal-cutoff.md
+          - "Calibration and decision curves": tutorials/clinical/calibration-decision-curves.md
+          - "Kappa vs Gwet's AC1": tutorials/clinical/kappa-vs-gwet-ac1.md
+          - "Bland-Altman and proportional bias": tutorials/clinical/bland-altman-proportional-bias.md
+          - "Reference intervals CLSI EP28": tutorials/clinical/reference-intervals-clsi.md
+          - "Laboratory QC and Westgard rules": tutorials/clinical/lab-qc-westgard.md
+          - "Designing a simple clinical study: power and sample size": tutorials/clinical/power-sample-size.md
+          - "E-value and unmeasured confounding": tutorials/clinical/e-value-confounding.md
+      - Track F — Psychometrics and measurement:
+          - "McDonald's omega vs Cronbach's alpha": tutorials/psychometrics/omega-vs-alpha.md
+          - "Item analysis and removing weak items": tutorials/psychometrics/item-analysis.md
+          - "EFA with parallel analysis": tutorials/psychometrics/efa-parallel-analysis.md
+          - "CFA with lavaan syntax": tutorials/psychometrics/cfa-lavaan.md
+          - "IRT: Rasch and 2PL": tutorials/psychometrics/irt-rasch-2pl.md
+          - "DIF in 10 minutes": tutorials/psychometrics/dif.md
+          - "ICC model choices: ICC(1,1), ICC(2,1), ICC(3,1)": tutorials/psychometrics/icc-models.md
+          - "SEM path model basics": tutorials/psychometrics/sem-path-model.md
+      - Track G — Evidence synthesis and Bayesian:
+          - "Pairwise meta-analysis from events/totals": tutorials/evidence/pairwise-meta-analysis.md
+          - "Heterogeneity: I², Q and tau²": tutorials/evidence/heterogeneity.md
+          - "Subgroup analysis by latitude": tutorials/evidence/subgroup-latitude.md
+          - "Meta-regression": tutorials/evidence/meta-regression.md
+          - "Publication bias and trim-and-fill": tutorials/evidence/publication-bias.md
+          - "Leave-one-out sensitivity": tutorials/evidence/leave-one-out.md
+          - "Diagnostic accuracy meta-analysis": tutorials/evidence/diagnostic-meta-analysis.md
+          - "Network meta-analysis from contrast data": tutorials/evidence/network-meta-analysis.md
+          - "Adding a Bayes factor to a t-test": tutorials/evidence/bayes-factor-t-test.md
+          - "Bayesian regression and all-subsets comparison": tutorials/evidence/bayesian-regression-subsets.md
+          - "Prior sensitivity: changing rscale": tutorials/evidence/prior-sensitivity-rscale.md
+      - Track H — Quality, DOE and reliability:
+          - "Xbar-R and I-MR control charts": tutorials/quality/xbar-r-imr.md
+          - "EWMA and CUSUM charts": tutorials/quality/ewma-cusum.md
+          - "p, np, c and u charts": tutorials/quality/attribute-charts.md
+          - "Process capability Cp/Cpk/Pp/Ppk": tutorials/quality/capability.md
+          - "Tolerance intervals": tutorials/quality/tolerance-intervals.md
+          - "Hotelling T² and MEWMA": tutorials/quality/hotelling-mewma.md
+          - "Gage R&R": tutorials/quality/gage-rr.md
+          - "Gage linearity and bias": tutorials/quality/gage-linearity.md
+          - "Attribute agreement": tutorials/quality/attribute-agreement.md
+          - "Factorial design analysis": tutorials/quality/factorial-design-analysis.md
+          - "Response surface analysis": tutorials/quality/response-surface-analysis.md
+          - "Generate a DOE run sheet and create a dataset": tutorials/quality/generate-doe-run-sheet.md
+          - "Acceptance sampling plan": tutorials/quality/acceptance-sampling.md
+          - "Reliability and survival for industrial data": tutorials/quality/reliability-life-data.md
+      - Track I — Time series, dose–response and curve fitting:
+          - "ACF/PACF and ARIMA forecasting": tutorials/timeseries/acf-pacf-arima.md
+          - "Stationarity and ADF test": tutorials/timeseries/stationarity-adf.md
+          - "Change point on the Nile flow": tutorials/timeseries/change-point-nile.md
+          - "Time series plots, run charts and calendar heatmaps": tutorials/timeseries/time-series-plots.md
+          - "Nonlinear curve fitting": tutorials/timeseries/nonlinear-curve-fitting.md
+          - "4-parameter logistic dose–response": tutorials/timeseries/dose-response-4pl.md
+          - "Comparing curves": tutorials/timeseries/comparing-curves.md
+      - Track J — Causal inference, multivariate and clustering:
+          - "Propensity-score matching and weighting": tutorials/causal-multivariate/propensity-score-matching.md
+          - "Mediation and moderation": tutorials/causal-multivariate/mediation-moderation.md
+          - "PCA and factor analysis": tutorials/causal-multivariate/pca-factor-analysis.md
+          - "K-means and hierarchical clustering": tutorials/causal-multivariate/kmeans-hierarchical.md
+          - "Discriminant analysis": tutorials/causal-multivariate/discriminant-analysis.md
+          - "Correlation and network exploration": tutorials/causal-multivariate/correlation-network-exploration.md
+      - Track K — Visualization and reporting:
+          - "Graph Builder essentials": tutorials/reporting/graph-builder-essentials.md
+          - "Making a publication figure": tutorials/reporting/publication-figure.md
+          - "Forest plot, ROC curve, Kaplan–Meier and Bland–Altman charts": tutorials/reporting/clinical-charts.md
+          - "Building Table 1 from the Report page": tutorials/reporting/table1-report.md
+          - "Exporting Word, PDF, PowerPoint, HTML, LaTeX and Markdown": tutorials/reporting/report-exports.md
+          - "Adding references and managing table/figure numbering": tutorials/reporting/references-numbering.md
+          - "Saving and verifying a project with Verify": tutorials/reporting/save-verify-project.md
+          - "Exporting ready-to-use code from any result": tutorials/reporting/export-code.md
+      - Track L — Automation and extension:
+          - "First Python script: data, table, figure": tutorials/automation/first-python-script.md
+          - "analyze() every catalogue test from Python": tutorials/automation/analyze-catalogue-python.md
+          - "DuckDB SQL inside a script": tutorials/automation/duckdb-sql-script.md
+          - "First R script with sd_table, sd_figure, sd_plot": tutorials/automation/first-r-script.md
+          - "Building and running a pipeline": tutorials/automation/building-running-pipeline.md
+          - "Scheduling a weekly QC pipeline": tutorials/automation/scheduling-weekly-qc.md
+          - "Packaging and installing a module": tutorials/automation/package-install-module.md
+          - "Command-line batch runs": tutorials/automation/cli-batch-runs.md
+  - Cheat sheets:
+      - Overview: cheat-sheets/README.md
+      - "Shortcut sheet by page": cheat-sheets/shortcuts-by-page.md
+      - "\"Which analysis should I use?\" decision flow": cheat-sheets/which-analysis-decision-flow.md
+      - "Model builder options at a glance": cheat-sheets/model-builder-options.md
+      - "Report export matrix": cheat-sheets/report-export-matrix.md
+      - "Data file formats and import/export": cheat-sheets/data-file-formats.md
+      - "Where data lives and backup/restore": cheat-sheets/data-folder-backup-restore.md
+      - "Desktop installation and updating essentials": cheat-sheets/desktop-install-update.md
   - Validation: VALIDATION.md
   - Roadmap: ROADMAP.md
   - Developer guide: DEVELOPER.md
