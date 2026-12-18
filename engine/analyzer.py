@@ -4446,13 +4446,15 @@ def _register_r_tests() -> None:
         _role("time", "Time (Cox)", required=False),
         _role("status", "Event status (Cox)", required=False),
         _preds()],
-       options=[model_type_opt, _num("B", "Bootstrap resamples", 200, 20, 2000, 10)],
+       options=[model_type_opt, _num("B", "Bootstrap resamples", 200, 20, 2000, 10),
+                _num("seed", "Random seed", 20261009, 1, 2147483647, 1)],
        group=PRED, category="Clinical Prediction Models")
     _r("Calibration Curve", "prediction_calibration",
        [_role("outcome", "Outcome (binary)"), _preds()],
        options=[_sel("model_type", "Model type",
                      [("logistic", "Logistic")], "logistic"),
-                _num("B", "Bootstrap resamples", 200, 20, 2000, 10)],
+                _num("B", "Bootstrap resamples", 200, 20, 2000, 10),
+                _num("seed", "Random seed", 20261009, 1, 2147483647, 1)],
        group=PRED, category="Clinical Prediction Models")
     _r("Decision Curve Analysis", "decision_curve",
        [_role("outcome", "Outcome (binary)", required=False),
@@ -4465,7 +4467,8 @@ def _register_r_tests() -> None:
     _r("Penalized Cox (Elastic Net)", "penalized_cox",
        [_role("time", "Time"), _role("status", "Event status"), _preds()],
        options=[_num("alpha", "Elastic-net alpha (1 = lasso)", 1, 0, 1, 0.1),
-                _num("nfolds", "CV folds", 10, 3, 20, 1)],
+                _num("nfolds", "CV folds", 10, 3, 20, 1),
+                _num("seed", "Random seed", 20261009, 1, 2147483647, 1)],
        group=PRED, category="Clinical Prediction Models")
     _r("ROC Comparison (DeLong)", "roc_compare",
        [_role("outcome", "Outcome (binary)"), _role("marker1", "Marker 1"),
@@ -4744,6 +4747,7 @@ def _register_r_tests() -> None:
 
     BAYES = "Bayesian"
     _draws = _num("iterations", "Posterior draws", 10000, 1000, 100000, 1000)
+    _seed = _num("seed", "Random seed", 20261009, 1, 2147483647, 1)
     _rscale = _num("rscale", "Prior scale (rscale)", 0.707, 0.001, 10, 0.001)
     _direction = _sel("direction", "Directional hypothesis", [
         ("greater", "Greater than 0 (one-sided)"),
@@ -4753,26 +4757,26 @@ def _register_r_tests() -> None:
        options=[_check("paired", "Paired samples"),
                 _num("mu", "Null value (one-sample)", 0),
                 _rscale,
-                _draws],
+                _draws, _seed],
        builder=_bayes_methods.assemble, group=BAYES, category="Bayesian Inference")
     _r("Bayesian ANOVA", "bayes_anova",
        [_role("dv", "Outcome"), _role("group", "Grouping variable")],
-       options=[_draws],
+       options=[_draws, _seed],
        builder=_bayes_methods.assemble, group=BAYES, category="Bayesian Inference")
     _r("Bayesian Linear Regression", "bayes_regression",
        [_role("dv", "Outcome"), _preds()],
-       options=[_draws],
+       options=[_draws, _seed],
        builder=_bayes_methods.assemble, group=BAYES, category="Bayesian Inference")
     _r("Bayesian Correlation", "bayes_correlation",
        [_role("x", "Variable X"), _role("y", "Variable Y")],
-       options=[_draws],
+       options=[_draws, _seed],
        builder=_bayes_methods.assemble, group=BAYES, category="Bayesian Inference")
     _r("Bayesian Binomial Test", "bayes_proportion",
        [],
        options=[_num("successes", "Successes", 1, 0, 1000000, 1),
                 _num("n", "Trials", 10, 1, 1000000, 1),
                 _num("p", "Null proportion", 0.5, 0.0001, 0.9999, 0.01),
-                _draws],
+                _draws, _seed],
        builder=_bayes_methods.assemble, group=BAYES, category="Bayesian Inference")
 
     # ── Bayesian inference — Tier 1 extensions ──
@@ -4782,7 +4786,7 @@ def _register_r_tests() -> None:
                 _num("mu", "Null value (one-sample)", 0),
                 _direction,
                 _rscale,
-                _draws],
+                _draws, _seed],
        builder=_bayes_methods.assemble, group=BAYES, category="Bayesian Inference")
     _r("Bayesian Contingency Table", "bayes_contingency",
        [_role("row", "Row variable (categorical)"),
@@ -4794,7 +4798,7 @@ def _register_r_tests() -> None:
            ("hypergeom", "Hypergeometric")], "jointMulti"),
            _sel("fixed_margin", "Fixed margin (independent multinomial)", [
                ("rows", "Rows fixed"), ("cols", "Columns fixed")], "rows"),
-           _draws],
+           _draws, _seed],
        builder=_bayes_methods.assemble, group=BAYES, category="Bayesian Inference")
     _r("Bayesian Meta-Analysis (t-tests)", "bayes_meta_ttest",
        [],
@@ -4804,22 +4808,22 @@ def _register_r_tests() -> None:
                       placeholder="20, 25, 30"),
                 _direction,
                 _rscale,
-                _draws],
+                _draws, _seed],
        builder=_bayes_methods.assemble, group=BAYES, category="Bayesian Inference")
     _r("Bayesian Random-Effects Linear Model", "bayes_mixed",
        [_role("dv", "Outcome"), _preds(),
         _role("random", "Random grouping variable")],
        options=[_num("rscale", "Prior scale (rscale)", 0.354, 0.001, 10, 0.001),
-                _draws],
+                _draws, _seed],
        builder=_bayes_methods.assemble, group=BAYES, category="Bayesian Inference")
     _r("Bayesian All-Subsets Regression", "bayes_regression_subsets",
        [_role("dv", "Outcome"), _preds()],
-       options=[_draws],
+       options=[_draws, _seed],
        builder=_bayes_methods.assemble, group=BAYES,
        category="Bayesian Model Comparison")
     _r("Bayesian General Linear Model", "bayes_general",
        [_role("dv", "Outcome"), _preds()],
-       options=[_draws],
+       options=[_draws, _seed],
        builder=_bayes_methods.assemble, group=BAYES,
        category="Bayesian Model Comparison")
 

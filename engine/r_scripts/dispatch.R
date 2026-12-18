@@ -42,6 +42,16 @@ suppressWarnings(suppressMessages({
   }
 }
 
+# Seed R's generator from the "seed" option (default 20261009, the app's usual
+# seed) so bootstrap and posterior draws repeat exactly; returns the seed so
+# the output can report it.
+.use_seed <- function(params, default = 20261009L) {
+  seed <- suppressWarnings(as.integer(.num(params[["seed"]], default)))
+  if (is.na(seed)) stop("the random seed must be a whole number", call. = FALSE)
+  set.seed(seed)
+  seed
+}
+
 .num <- function(x, default) {
   if (is.null(x) || length(x) == 0) return(default)
   v <- suppressWarnings(as.numeric(x[[1]]))

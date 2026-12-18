@@ -378,7 +378,7 @@ def assemble(action: str, r: dict[str, Any], params: dict[str, Any]) -> dict[str
     elif action == "prediction_validate":
         blocks.append(_indices_table(r))
         blocks.append(info(f"Bootstrap validation with B = {r.get('B')} on n = {r.get('n')} "
-                           f"({r.get('model_type')} model)."))
+                           f"({r.get('model_type')} model), random seed {r.get('seed')}."))
         citations.append(CITATIONS["rms"])
 
     elif action == "prediction_calibration":
@@ -394,7 +394,7 @@ def assemble(action: str, r: dict[str, Any], params: dict[str, Any]) -> dict[str
                 {"name": "Observed (bias-corrected)", "type": "float", "format": ".3f"},
             ], [[_fx(pred[i], 4), _fx(obs[i], 4), _fx(cor[i], 4) if i < len(cor) else "—"] for i in idx],
                 footnote=(f"Smoothed (lowess) observed risk at each predicted risk; bias correction by "
-                          f"{r.get('B')} bootstrap repetitions (rms::calibrate). "
+                          f"{r.get('B')} bootstrap repetitions (rms::calibrate), random seed {r.get('seed')}. "
                           f"Mean absolute error (corrected) = "
                           f"{_fx(sum(abs(c - q) for c, q in zip(cor, pred) if c is not None and q is not None) / max(len(cor), 1), 4)}.")))
         blocks.append(figure("Calibration curve", _calibration_figure(r, "Calibration curve")))
@@ -434,7 +434,8 @@ def assemble(action: str, r: dict[str, Any], params: dict[str, Any]) -> dict[str
             {"name": "Coefficient", "type": "float", "format": ".4f"},
         ], rows or [["(none retained)", "—"]],
             footnote=f"lambda.min = {_fx(r.get('lambda_min'), 4)}, "
-                     f"lambda.1se = {_fx(r.get('lambda_1se'), 4)}."))
+                     f"lambda.1se = {_fx(r.get('lambda_1se'), 4)}. Cross-validation folds "
+                     f"drawn with random seed {r.get('seed')}."))
         citations.append(CITATIONS["glmnet"])
 
     elif action == "roc_compare":

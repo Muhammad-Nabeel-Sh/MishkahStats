@@ -96,7 +96,19 @@
   ))
 }
 
-.register_actions(list(
+# Every Bayesian action samples (posterior draws, and Monte-Carlo Bayes
+# factors for some models), so each runs from a reported seed.
+.seeded <- function(fn) {
+  force(fn)
+  function(params) {
+    seed <- .use_seed(params)
+    out <- fn(params)
+    if (is.list(out)) out$seed <- seed
+    out
+  }
+}
+
+.register_actions(lapply(list(
   bayes_ttest = function(params) {
     .need("BayesFactor")
     x <- .numvec(.vec(params, "x"))
@@ -344,4 +356,4 @@
            method = "BayesFactor::lmBF (random effects)",
            random = rand, rscale = rscale), res)
   }
-))
+), .seeded))

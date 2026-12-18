@@ -331,6 +331,7 @@ prediction_validate <- function(params) {
   model_type <- params[["model_type"]] %||% "logistic"
   B <- as.integer(.num(params[["B"]], 200))
   ctx <- .rms_fit(params, model_type)
+  seed <- .use_seed(params)
   v <- rms::validate(ctx$fit, method = "boot", B = B)
   rn <- rownames(v)
   indices <- lapply(seq_len(nrow(v)), function(i) list(
@@ -339,7 +340,7 @@ prediction_validate <- function(params) {
     optimism = as.numeric(v[i, "optimism"]),
     corrected = as.numeric(v[i, "index.corrected"])
   ))
-  list(indices = indices, model_type = model_type, B = B, n = nrow(ctx$df))
+  list(indices = indices, model_type = model_type, B = B, n = nrow(ctx$df), seed = seed)
 }
 
 prediction_calibration <- function(params) {
@@ -350,12 +351,13 @@ prediction_calibration <- function(params) {
   }
   B <- as.integer(.num(params[["B"]], 200))
   ctx <- .rms_fit(params, model_type)
+  seed <- .use_seed(params)
   cal <- rms::calibrate(ctx$fit, method = "boot", B = B)
   list(
     predicted = as.numeric(cal[, "predy"]),
     observed = as.numeric(cal[, "calibrated.orig"]),
     corrected = as.numeric(cal[, "calibrated.corrected"]),
-    B = B, n = nrow(ctx$df)
+    B = B, n = nrow(ctx$df), seed = seed
   )
 }
 
@@ -408,6 +410,7 @@ penalized_cox <- function(params) {
   df <- .frame_of(params, preds)
   x <- stats::model.matrix(~ ., data = df)[, -1, drop = FALSE]
   y <- survival::Surv(time, status)
+  seed <- .use_seed(params)  # the cross-validation folds are random
   fit <- glmnet::cv.glmnet(x, y, family = "cox", alpha = alpha, nfolds = nfolds)
   co <- as.matrix(stats::coef(fit, s = "lambda.1se"))
   nz <- which(co[, 1] != 0)
