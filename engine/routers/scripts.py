@@ -291,7 +291,17 @@ def _run_code(rec: dict, datasets=None) -> dict:
             return syntax_export.analysis_code(datasets, rec["ref"], rec.get("dataset_id"), params, run=rec)
         except (KeyError, ValueError) as exc:
             raise HTTPException(status_code=400, detail=str(exc))
-    args = ", ".join(f"{k}={v!r}" for k, v in params.items())
+    # A key from a stored run (perhaps from a shared project) is data, never code: only a plain
+    # name becomes a keyword; any other key goes into a ** dictionary, as a quoted string.
+    import keyword
+
+    plain = {k: v for k, v in params.items()
+             if isinstance(k, str) and k.isidentifier() and not keyword.iskeyword(k) and k != "data"}
+    other = {str(k): v for k, v in params.items() if k not in plain}
+    parts = [f"{k}={v!r}" for k, v in plain.items()]
+    if other:
+        parts.append(f"**{other!r}")
+    args = ", ".join(parts)
     ref = rec.get("ref") or ""
     call = f'analyze("{ref}", data=data' + (f", {args}" if args else "") + ")"
     code = (
