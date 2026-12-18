@@ -1090,17 +1090,20 @@ def quality_mewma(df, dataset_id, variables, lam=0.1, alpha=0.05, n_sim=2000,
         raise ValueError("λ must be in (0, 1].")
     mu = X.mean(axis=0)
     S = np.cov(X, rowvar=False, ddof=1)
-    Sinv = np.linalg.pinv(S)
 
     def mev_series(Z):
-        # Z: (sims, n, p) -> max MEV per sim, or MEV series when sims=1
+        # Z: (sims, n, p). Phase I: each sample is centred on its own mean
+        # and standardised by its own covariance, as the observed data are.
         sims = Z.shape[0]
+        Zc = Z - Z.mean(axis=1, keepdims=True)
+        cov = np.einsum("sni,snj->sij", Zc, Zc) / (n - 1)
+        Sinv = np.linalg.pinv(cov)
         z = np.zeros((sims, p))
         out = np.zeros((sims, n))
         for i in range(n):
-            z = lam * Z[:, i, :] + (1 - lam) * z
+            z = lam * Zc[:, i, :] + (1 - lam) * z
             f = lam / (2 - lam) * (1 - (1 - lam) ** (2 * (i + 1)))
-            out[:, i] = np.einsum("ij,jk,ik->i", z, Sinv, z) / f
+            out[:, i] = np.einsum("si,sij,sj->s", z, Sinv, z) / f
         return out
 
     observed = mev_series(X[None, :, :])[0]
@@ -1118,9 +1121,16 @@ def quality_mewma(df, dataset_id, variables, lam=0.1, alpha=0.05, n_sim=2000,
             {"name": "Quantity", "type": "str"}, {"name": "Value", "type": "str"},
         ], [
             ["Variables", str(p)], ["λ", f"{lam}"],
+            ["First MEV", num(observed[0], ".6f")],
+            ["Largest MEV", num(observed.max(), ".6f")],
             ["UCL (simulated)", num(ucl, ".4f")], ["Simulations", str(n_sim)],
+            ["Seed", str(seed)],
             ["Out of control", str(len(flagged))],
-        ], footnote="UCL estimated by Monte-Carlo simulation of in-control data."),
+        ], footnote=("Observations are centred on the sample mean and scaled by "
+                     "the sample covariance (Phase I). UCL is the "
+                     f"{1 - alpha:.0%} quantile of the largest MEV in "
+                     "simulated in-control samples of the same size, each "
+                     "centred and scaled the same way.")),
         figure("MEWMA chart", control_chart_figure(
             observed, center, ucl, 0.0, title="Multivariate EWMA control chart",
             ylabel="MEV", violations=viol, series_name="MEV")),
@@ -1132,7 +1142,7 @@ def quality_mewma(df, dataset_id, variables, lam=0.1, alpha=0.05, n_sim=2000,
         blocks.append(success("Process appears in control (all MEV within limits)."))
     steps = [
         step(1, "Multivariate EWMA vector",
-             r"\mathbf{z}_i = \lambda \mathbf{x}_i + (1-\lambda)\mathbf{z}_{i-1}"),
+             r"\mathbf{z}_i = \lambda (\mathbf{x}_i - \bar{\mathbf{x}}) + (1-\lambda)\mathbf{z}_{i-1}"),
         step(2, "MEWMA statistic",
              r"\text{MEV}_i = \mathbf{z}_i' \mathbf{\Sigma}_{z_i}^{-1} \mathbf{z}_i"),
         step(3, "Control limit",

@@ -259,3 +259,29 @@ def test_rsm_three_factor_surface():
                         factors=["A", "B", "C"])
     titles = [b["title"] for b in res["blocks"] if b["type"] == "figure"]
     assert "Contour" in titles and "3D surface" in titles
+
+
+def test_mewma_is_centred_on_the_mean():
+    """MEWMA must subtract the in-control mean before smoothing. Reference
+    values from a hand computation in R (Lowry et al. 1992 recursion with
+    Sigma_z = lam/(2-lam)(1-(1-lam)^(2i)) S on the centred data): first MEV
+    5.824574, largest 7.871047 at observation 17."""
+    import os
+    path = os.path.join(os.path.dirname(__file__), "..", "data", "datasets",
+                        "spc_multivariate.csv")
+    df = pd.read_csv(path)
+    res = q.quality_mewma(df, "ds", variables=["length", "width", "thickness"],
+                          lam=0.1)
+    cells = _cells(res, "MEWMA")
+    assert float(cells["First MEV"][0]) == pytest.approx(5.824574, abs=1e-5)
+    assert float(cells["Largest MEV"][0]) == pytest.approx(7.871047, abs=1e-5)
+    assert cells["Out of control"][0] == "0"
+    ucl = float(cells["UCL (simulated)"][0])
+    assert 9 < ucl < 14
+
+    # A sustained shift in the second half is detected.
+    shifted = df.copy()
+    shifted.loc[40:, "length"] += 2 * df["length"].std()
+    res2 = q.quality_mewma(shifted, "ds",
+                           variables=["length", "width", "thickness"], lam=0.1)
+    assert int(_cells(res2, "MEWMA")["Out of control"][0]) > 0
