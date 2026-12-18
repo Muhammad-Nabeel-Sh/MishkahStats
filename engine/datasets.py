@@ -601,15 +601,9 @@ class DatasetManager:
             }
         )
 
-        self.conn.register("__synthetic_view", df)
-        self.conn.execute(
-            f'CREATE OR REPLACE TABLE "{name}" AS SELECT * FROM __synthetic_view'
-        )
-        self.conn.unregister("__synthetic_view")
-        self.builtin_names.add(name)
-
-        self._sync_var_metadata(
+        self._put_synthetic(
             name,
+            df,
             {
                 "group": {"label": "Treatment Group", "measure": "nominal"},
                 "sex": {"label": "Sex", "measure": "nominal"},
@@ -636,6 +630,11 @@ class DatasetManager:
         )
 
     def _put_synthetic(self, name: str, df: pd.DataFrame, extra: dict | None = None):
+        # Kept so Reset to original can restore a generated dataset, which
+        # has no CSV to re-read.
+        if not hasattr(self, "_synthetic"):
+            self._synthetic = {}
+        self._synthetic[name] = (df.copy(), extra)
         if name in self._table_names():
             self.conn.execute(f'DROP TABLE IF EXISTS "{name}"')
         self.conn.register("__syn_view", df)
@@ -1220,7 +1219,12 @@ class DatasetManager:
         invalidate.
         """
         self._validate_id(dataset_id)
-        if dataset_id in self.builtin_names:
+        synthetic = getattr(self, "_synthetic", {}).get(dataset_id)
+        if synthetic is not None:
+            self.conn.register("__syn_view", synthetic[0])
+            self.conn.execute(f'CREATE OR REPLACE TABLE "{dataset_id}" AS SELECT * FROM __syn_view')
+            self.conn.unregister("__syn_view")
+        elif dataset_id in self.builtin_names:
             csv_file = EMBEDDED_DATASETS_DIR / f"{dataset_id}.csv"
             if not csv_file.exists():
                 csv_file = self.legacy_dir / f"{dataset_id}.csv"
@@ -1246,7 +1250,9 @@ class DatasetManager:
                 f'CREATE OR REPLACE TABLE "{dataset_id}" AS SELECT * FROM "{snap}"'
             )
         extra = (self._registry.get(dataset_id) or {}).get("variables")
-        if dataset_id not in self.builtin_names:
+        if synthetic is not None:
+            extra = synthetic[1]
+        elif dataset_id not in self.builtin_names:
             saved = self.conn.execute(
                 "SELECT value FROM dataset_state WHERE dataset_id = ? AND key = 'original_vars'",
                 [dataset_id],
