@@ -93,11 +93,20 @@ def test_split_file_reports_the_missing_group_for_that_split_only(store):
     d2 = m.register_dataframe(frame, "split_groups")
     m.set_state(d2, "split", "site")
     res = analyze("independent_ttest", d2, _params("independent_ttest", group1="a", group2="b"), m)
-    text = _text(res)
-    assert "Split File: site = s1" in text.replace("**", "") or "s1" in text
-    assert "is not among the levels of 'grp'" in text          # the s2 split
-    tables = [b for b in res["blocks"] if b.get("type") == "table" and b.get("title") == "Group Statistics"]
-    assert len(tables) == 1                                     # the s1 split still ran
+    parts, current = {}, None
+    for b in res["blocks"]:
+        content = str(b.get("content") or "")
+        if content.startswith("**Split File: "):
+            current = content.split("**")[1].removeprefix("Split File: ")
+            parts[current] = []
+        elif current is not None:
+            parts[current].append(b)
+    assert set(parts) == {"site = s1", "site = s2"}
+    ran = [b for b in parts["site = s1"] if b.get("title") == "Group Statistics"]
+    assert [r[0] for r in ran[0]["data"]] == ["a", "b"]              # s1 compared a with b
+    s2 = " ".join(str(b.get("content") or "") for b in parts["site = s2"])
+    assert not any(b.get("title") == "Group Statistics" for b in parts["site = s2"])
+    assert "Group 2 'b' is not among the levels of 'grp'" in s2 and "a, c" in s2
 
 
 def test_no_named_group_keeps_the_first_two_levels(store):
@@ -108,8 +117,31 @@ def test_no_named_group_keeps_the_first_two_levels(store):
     assert [r[0] for r in stats["data"]] == ["a", "b"]
 
 
+def test_text_levels_match_only_as_written():
+    assert pick_two_levels(["01", "1", "1.0"], "code", "1", "01") == ("1", "01")
+    with pytest.raises(ValueError, match="Group 1 '1' is not among the levels of 'code'"):
+        pick_two_levels(["01", "1.0"], "code", "1", None)
+
+
+def test_only_group_2_named_compares_it_with_the_first_other_level():
+    assert pick_two_levels(["a", "b", "c"], "g", None, "a") == ("b", "a")
+
+
+@pytest.mark.parametrize("picked", ["2020-01-01", "2020-01-01T00:00:00"])
+def test_a_date_level_from_the_picker_matches_the_data(tmp_path, picked):
+    m = DatasetManager(data_dir=str(tmp_path / "dates"))
+    frame = pd.DataFrame({"y": FRAME["y"], "day": pd.to_datetime(["2020-01-01", "2020-01-02", "2020-01-03"] * (N // 3))})
+    d = m.register_dataframe(frame, "dates")
+    assert str(m.levels(d, "day")[0]).startswith("2020-01-01")
+    res = analyze("mann_whitney", d, {"dv": "y", "group": "day", "group1": "2020-01-03", "group2": picked}, m)
+    assert res.get("title") != "Error", _text(res)
+    stats = next(b for b in res["blocks"] if b.get("title") == "Group Statistics")
+    assert [r[0][:10] for r in stats["data"]] == ["2020-01-03", "2020-01-01"]
+
+
 def test_numeric_levels_match_their_text():
     assert pick_two_levels([1, 2, 3], "num", "3", 1.0) == (3, 1)
+    assert pick_two_levels([1, 2, 3], "num", "1.0", None) == (1, 2)
     assert pick_two_levels([1.0, 2.0], "num", 2, None) == (2.0, 1.0)
     assert pick_two_levels(["a", "b"], "g", "", None) == ("a", "b")
     with pytest.raises(ValueError, match="both 'a'"):
@@ -135,3 +167,25 @@ def _observed(client):
     r = client.post("/api/calculators/observed-effect",
                     json={"dataset_id": ds, "dv": "y", "group": "grp", "group1": "a", "group2": "zzz"})
     assert r.status_code == 400 and "'zzz'" in r.json()["detail"], r.text
+
+
+def _r_mw(group, **named):
+    import r_bridge
+
+    y = list(FRAME["y"][:len(group)])
+    return r_bridge.run_r("mann_whitney", {"data": {"dv": y, "group": group},
+                                           "roles": {"dv": ["y"], "group": ["grp"]}, "alpha": 0.05, **named})
+
+
+def test_r_picks_numeric_levels_by_value_and_text_levels_as_written():
+    import r_bridge
+
+    if not r_bridge.r_available():
+        pytest.skip("R runtime unavailable")
+    r = _r_mw([1, 2, 3] * 10, group1="3", group2="1.0")
+    assert (str(r["group1"]), str(r["group2"])) == ("3", "1")
+    with pytest.raises(r_bridge.RComputationError) as exc:
+        _r_mw(["01", "1.0", "2"] * 10, group1="1", group2="2")
+    msg = "; ".join(exc.value.errors)
+    assert ("Group 1 '1' is not among the levels of 'grp' in the data analysed (levels present: 01, 1.0, 2). "
+            "It may have been renamed or recoded") in msg

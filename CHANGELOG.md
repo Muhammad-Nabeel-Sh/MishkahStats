@@ -67,7 +67,9 @@ a change to a locked default is always listed under **Changed defaults**.
   removed by Select Cases, silently compared another group instead. It now stops and names the group, the
   variable and the levels present; under Split File only the splits without the group stop. The observed
   effect on the Power & Sample Size page does the same. With no group chosen, the first two levels are
-  still used.
+  still used. When only Group 2 is chosen and it is the first level, that level is now group 2 and the next
+  level group 1 (before, it was silently used as group 1), so the sign of a difference or effect from such a
+  run is the opposite of before.
 - **The sign of the Mann-Whitney rank-biserial r is reversed** to the usual convention (Kerby 2014, R
   `effectsize`, and the app's own Cliff's δ): it is now positive when group 1 tends to be higher, r = P(group 1
   > group 2) − P(group 1 < group 2). Results run before this version show the opposite sign; the size is
