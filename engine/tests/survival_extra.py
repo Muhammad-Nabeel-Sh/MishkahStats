@@ -14,6 +14,7 @@ import pandas as pd
 from scipy import stats as sps
 import plotly.graph_objects as go
 
+from group_levels import pick_two_levels
 from results import figure, format_p_value, info, result, step, success, table, warning, num
 
 
@@ -29,13 +30,11 @@ def _survival_data(df, time_col, event_col, group=None):
     return t, e, g
 
 
-def _two_levels(g, group1=None, group2=None):
+def _two_levels(g, group1=None, group2=None, group="the grouping variable"):
     levels = list(dict.fromkeys(g.tolist()))
     if len(levels) < 2:
         raise ValueError("The grouping variable needs at least two levels.")
-    g1 = group1 if group1 in levels else levels[0]
-    g2 = group2 if (group2 in levels and group2 != g1) else next(l for l in levels if l != g1)
-    return g1, g2
+    return pick_two_levels(levels, group, group1, group2)
 
 
 def _km_overall(t, e):
@@ -81,7 +80,7 @@ def weighted_logrank(df, dataset_id, time_col, event_col, group,
                      weights: str = "logrank", rho: float = 1.0, gamma: float = 0.0,
                      group1=None, group2=None, alpha: float = 0.05, **_):
     t, e, g = _survival_data(df, time_col, event_col, group)
-    g1, g2 = _two_levels(g, group1, group2)
+    g1, g2 = _two_levels(g, group1, group2, group)
     keep = (g == g1) | (g == g2)
     t, e, g = t[keep], e[keep], g[keep]
     lvl0 = g == g1
@@ -178,7 +177,7 @@ def nelson_aalen(df, dataset_id, time_col, event_col, group=None,
     tables = []
     groups = [None]
     if g is not None:
-        g1, g2 = _two_levels(g, group1, group2)
+        g1, g2 = _two_levels(g, group1, group2, group)
         groups = [(str(g1), g == g1), (str(g2), g == g2)]
     for item in groups:
         if item is None:

@@ -10,20 +10,14 @@ import pandas as pd
 import plotly.graph_objects as go
 from scipy import stats as sps
 
+from group_levels import pick_two_levels
 import cancellation
 from results import figure, format_p_value, info, result, step, success, table, warning, num
 
 
 def _resolve_groups(sub, dv, group, group1, group2):
     levels = sub[group].unique().tolist()
-    if group1 in levels:
-        g1 = group1
-    else:
-        g1 = levels[0] if levels else None
-    if group2 in levels and group2 != g1:
-        g2 = group2
-    else:
-        g2 = next((l for l in levels if l != g1), None)
+    g1, g2 = pick_two_levels(levels, group, group1, group2)
     if g1 is None or g2 is None:
         raise ValueError(f"Grouping variable '{group}' has fewer than 2 distinct levels.")
     a = sub[sub[group] == g1][dv].to_numpy(dtype=float)
@@ -807,9 +801,7 @@ def brunner_munzel(df, dataset_id, dv, group, group1=None, group2=None,
         raise ValueError("Column not found.")
     sub = df[[dv, group]].dropna()
     levels = sub[group].unique().tolist()
-    g1_val = group1 if group1 in levels else (levels[0] if levels else None)
-    g2_val = group2 if (group2 in levels and group2 != g1_val) else next(
-        (l for l in levels if l != g1_val), None)
+    g1_val, g2_val = pick_two_levels(levels, group, group1, group2)
     if g1_val is None or g2_val is None:
         raise ValueError(f"Grouping variable '{group}' has fewer than 2 distinct levels.")
     x = sub[sub[group] == g1_val][dv].to_numpy(dtype=float)
@@ -900,9 +892,7 @@ def two_sample_ks(df, dataset_id, dv, group, group1=None, group2=None,
         raise ValueError("Column not found.")
     sub = df[[dv, group]].dropna()
     levels = sub[group].unique().tolist()
-    g1_val = group1 if group1 in levels else (levels[0] if levels else None)
-    g2_val = group2 if (group2 in levels and group2 != g1_val) else next(
-        (l for l in levels if l != g1_val), None)
+    g1_val, g2_val = pick_two_levels(levels, group, group1, group2)
     if g1_val is None or g2_val is None:
         raise ValueError(f"Grouping variable '{group}' has fewer than 2 distinct levels.")
     s1 = sub[sub[group] == g1_val][dv].to_numpy(dtype=float)
@@ -1280,9 +1270,7 @@ def permutation_test(df, dataset_id, dv, group, group1=None, group2=None,
         raise ValueError("Column not found.")
     sub = df[[dv, group]].dropna()
     levels = sub[group].unique().tolist()
-    g1_val = group1 if group1 in levels else (levels[0] if levels else None)
-    g2_val = group2 if (group2 in levels and group2 != g1_val) else next(
-        (l for l in levels if l != g1_val), None)
+    g1_val, g2_val = pick_two_levels(levels, group, group1, group2)
     if g1_val is None or g2_val is None:
         raise ValueError(f"Grouping variable '{group}' has fewer than 2 distinct levels.")
     g1 = sub[sub[group] == g1_val][dv].to_numpy(dtype=float)

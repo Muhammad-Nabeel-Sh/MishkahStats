@@ -10,6 +10,7 @@ import numpy as np
 from scipy import stats as sps
 import plotly.graph_objects as go
 
+from group_levels import pick_two_levels
 from results import figure, format_p_value, info, result, step, success, table, warning, ci, num
 
 
@@ -21,8 +22,7 @@ def _two_groups(df, dv, group, group1=None, group2=None):
     levels = sub[group].unique().tolist()
     if len(levels) < 2:
         raise ValueError("The grouping variable needs at least two levels.")
-    g1 = group1 if group1 in levels else levels[0]
-    g2 = group2 if (group2 in levels and group2 != g1) else next(l for l in levels if l != g1)
+    g1, g2 = pick_two_levels(levels, group, group1, group2)
     a = sub[sub[group] == g1][dv].to_numpy(dtype=float)
     b = sub[sub[group] == g2][dv].to_numpy(dtype=float)
     if len(a) < 2 or len(b) < 2:

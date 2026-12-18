@@ -7,6 +7,7 @@ import pandas as pd
 from fastapi import APIRouter, Depends, HTTPException
 from scipy.stats import norm
 
+from group_levels import pick_named, pick_two_levels
 from calculators import calculate, get_spec, list_calculators
 from datasets import DatasetManager
 from routers.deps import get_datasets
@@ -163,15 +164,15 @@ def observed_effect(
     sub[body.dv] = pd.to_numeric(sub[body.dv], errors="coerce")
     sub = sub.dropna(subset=[body.dv])
     levels = [x for x in sub[body.group].unique().tolist()]
-    g1 = body.group1 if body.group1 in levels else None
-    g2 = body.group2 if body.group2 in levels else None
-    if g1 is None or g2 is None:
-        if len(levels) != 2:
-            raise HTTPException(
-                status_code=400,
-                detail="Select exactly two groups for the observed effect.",
-            )
-        g1, g2 = levels[0], levels[1]
+    if not (pick_named(body.group1) and pick_named(body.group2)) and len(levels) != 2:
+        raise HTTPException(
+            status_code=400,
+            detail="Select exactly two groups for the observed effect.",
+        )
+    try:
+        g1, g2 = pick_two_levels(levels, body.group, body.group1, body.group2)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     a = sub.loc[sub[body.group] == g1, body.dv].to_numpy(dtype=float)
     b = sub.loc[sub[body.group] == g2, body.dv].to_numpy(dtype=float)
     n1, n2 = len(a), len(b)

@@ -188,12 +188,6 @@ catalog entries, with tests that only checked that "something came back".
    Prism's worked examples, and Field's *Discovering Statistics* chapters to the
    printed decimals.
 5. **Publishing the dossier** with each release.
-6. **A missing group is replaced without a notice.** When the group that a two-group
-   analysis was asked for is not in the data (for example after the level was
-   renamed), Mann-Whitney and several other two-group analyses use another group.
-   The t-test only adds an information line. Saved recipes, pipelines and re-runs
-   carry the same risk. Not fixed yet. Data Tables check saved groups for the
-   analyses added to a table and report a group that is gone, but the engine does not.
 
 ---
 

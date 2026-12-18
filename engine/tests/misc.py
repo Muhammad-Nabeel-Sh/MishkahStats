@@ -12,6 +12,7 @@ import plotly.express as px
 import plotly.graph_objects as go
 from scipy import stats as sps
 
+from group_levels import pick_two_levels
 import cancellation
 from results import (
     figure,
@@ -107,9 +108,7 @@ def _survival_inputs(df, time_col, event_col, group, group1, group2):
     if len(sub) < 10:
         raise ValueError("Need at least 10 complete observations.")
     levels = sub[group].unique().tolist()
-    g1_val = group1 if group1 in levels else (levels[0] if levels else None)
-    g2_val = group2 if (group2 in levels and group2 != g1_val) else next(
-        (l for l in levels if l != g1_val), None)
+    g1_val, g2_val = pick_two_levels(levels, group, group1, group2)
     if g1_val is None or g2_val is None:
         raise ValueError(f"Grouping variable '{group}' has fewer than 2 distinct levels.")
     sub = sub[sub[group].isin([g1_val, g2_val])]

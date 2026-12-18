@@ -29,13 +29,7 @@
     lv <- unique(d$.g)
     if (length(lv) < 2) stop("the grouping variable needs at least two levels")
 
-    req1 <- .classical_chr(params[["group1"]], NULL)
-    req2 <- .classical_chr(params[["group2"]], NULL)
-    auto <- FALSE
-    g1 <- if (!is.null(req1) && req1 %in% lv) req1 else { auto <- TRUE; lv[[1]] }
-    g2 <- if (!is.null(req2) && req2 %in% lv && req2 != g1) req2 else {
-      auto <- TRUE; lv[lv != g1][[1]]
-    }
+    pk <- .classical_pick(params, lv); g1 <- pk$g1; g2 <- pk$g2; auto <- pk$auto
     x <- d$.y[d$.g == g1]; y <- d$.y[d$.g == g2]
     n1 <- length(x); n2 <- length(y)
     if (n1 < 2 || n2 < 2) stop("each group needs at least 2 observations")
@@ -339,6 +333,30 @@
 # ── shared helpers ──────────────────────────────────────────────────────────
 
 # Resolve the two groups for a dv/group test (auto-picking when needed).
+# The two levels to compare. A level the user named must be in the data (Python's
+# group_levels.pick_two_levels says the same); with none named, the first two levels.
+.classical_pick <- function(params, lv) {
+  req <- function(key) {
+    v <- .classical_chr(params[[key]], NULL)
+    if (is.null(v) || !nzchar(trimws(v))) NULL else v
+  }
+  req1 <- req("group1"); req2 <- req("group2")
+  gname <- .classical_chr(params[["roles"]][["group"]], "the grouping variable")
+  for (w in list(list("Group 1", req1), list("Group 2", req2))) {
+    if (!is.null(w[[2]]) && !(w[[2]] %in% lv)) {
+      stop(sprintf(paste0("%s '%s' is not among the levels of '%s' in the data analysed ",
+                          "(levels present: %s). Choose a level that is present."),
+                   w[[1]], w[[2]], gname, paste(utils::head(lv, 20), collapse = ", ")))
+    }
+  }
+  if (!is.null(req1) && !is.null(req2) && req1 == req2) {
+    stop(sprintf("Group 1 and Group 2 are both '%s': choose two different levels of '%s'.", req1, gname))
+  }
+  g1 <- if (!is.null(req1)) req1 else lv[lv != if (is.null(req2)) "" else req2][[1]]
+  g2 <- if (!is.null(req2)) req2 else lv[lv != g1][[1]]
+  list(g1 = g1, g2 = g2, auto = is.null(req1) || is.null(req2))
+}
+
 .classical_groups <- function(params) {
   dv <- .numvec(.vec(params, "dv")); grp <- .vec(params, "group")
   if (is.null(dv) || is.null(grp)) stop("select a test variable and a grouping variable")
@@ -346,9 +364,7 @@
   d <- d[stats::complete.cases(d), , drop = FALSE]
   lv <- unique(d$.g)
   if (length(lv) < 2) stop("the grouping variable needs at least two levels")
-  req1 <- .classical_chr(params[["group1"]], NULL); req2 <- .classical_chr(params[["group2"]], NULL)
-  g1 <- if (!is.null(req1) && req1 %in% lv) req1 else lv[[1]]
-  g2 <- if (!is.null(req2) && req2 %in% lv && req2 != g1) req2 else lv[lv != g1][[1]]
+  pk <- .classical_pick(params, lv); g1 <- pk$g1; g2 <- pk$g2
   list(x = d$.y[d$.g == g1], y = d$.y[d$.g == g2], g1 = g1, g2 = g2, levels = lv)
 }
 
