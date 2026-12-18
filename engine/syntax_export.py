@@ -186,10 +186,19 @@ def analysis_code(datasets, test_id: str, dataset_id: str | None, params: dict, 
             if run is not None:
                 note = ("# This run did not keep the multiple-response set's definition: the definition below is the\n"
                         "# current one, so it may differ from the set as it was when the analysis ran.\n")
-    try:
-        state = case_state.read(datasets, dataset_id) if dataset_id else None
-    except KeyError:
-        state = None
+    kept = ((run or {}).get("provenance") or {}).get("case_settings")
+    if isinstance(kept, dict):
+        state = case_state.CaseState(select=str(kept.get("select") or ""), weight=str(kept.get("weight") or ""),
+                                     split=[str(s) for s in kept.get("split") or []],
+                                     imputation=str(kept.get("imputation") or ""))
+    else:
+        try:
+            state = case_state.read(datasets, dataset_id) if dataset_id else None
+        except KeyError:
+            state = None
+        if run is not None:
+            note += ("# This run did not keep the dataset's Select Cases, Weight Cases and Split File settings: any\n"
+                     "# named below are the current ones, so they may differ from those when the analysis ran.\n")
     out = export(test_id, params, TEST_REGISTRY, state=state)
     out["code"] = note + out["code"]
     return out

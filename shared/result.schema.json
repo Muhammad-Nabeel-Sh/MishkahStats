@@ -87,7 +87,21 @@
         "dataset_id": { "type": ["string", "null"] },
         "dataset_version": { "type": ["integer", "null"] },
         "seed": { "type": ["integer", "null"] },
-        "timestamp": { "type": "string" }
+        "timestamp": { "type": "string" },
+        "case_settings": {
+          "type": "object",
+          "description": "The dataset's Select Cases, Weight Cases, Split File and imputation settings when the analysis ran",
+          "properties": {
+            "select": { "type": "string" },
+            "weight": { "type": "string" },
+            "split": { "type": "array", "items": { "type": "string" } },
+            "imputation": { "type": "string" }
+          }
+        },
+        "mr_resolved": {
+          "type": "object",
+          "description": "Multiple-response analyses: each set's definition (and the variables' labels) as used in the run"
+        }
       }
     },
     "Caution": {

@@ -1154,7 +1154,8 @@ def test_nobody_in_the_analysed_cases_does_not_blame_the_set(manager):
     d = _media(manager)
     manager.set_state(d, "select", "tv = 0 AND radio = 0 AND web = 0")
     msg = _text(analyze("mr_frequencies", d, {"set": "media"}, manager))
-    assert "None of the 1 case analysed has the counted value 1" in msg and "media" in msg
+    assert "The one case analysed does not have the counted value 1" in msg and "media" in msg
+    assert "None of the 1 case" not in msg
     assert "Select Cases is on" in msg and "Split File" not in msg
     manager.set_state(d, "select", "")
     df = _ten().assign(grp=["x"] * 8 + ["y"] * 2)
@@ -1322,3 +1323,64 @@ def test_a_recipe_keeps_a_set_named_like_a_variable_label(tmp_path):
     out = recipes.run_recipe({"kind": "analysis", "test_id": "mr_frequencies", "dataset_id": d,
                               "params": {"set": "media"}}, m)
     assert out["ok"], out["error"]
+
+
+def test_run_history_code_uses_the_case_settings_of_the_run(tmp_path):
+    with TestClient(create_app(data_dir=str(tmp_path / "s")), base_url="http://127.0.0.1") as c:
+        m = c.app.state.datasets
+        d = _media(m, name=_unique())
+        m.set_state(d, "select", "sex = 'f'")
+        rid = _run_id(c, d, "mr_frequencies", {"set": "media"})
+        assert m.get_run(rid)["provenance"]["case_settings"] == {"select": "sex = 'f'", "weight": "", "split": [],
+                                                                 "imputation": ""}
+        m.set_state(d, "select", "")
+        m.set_state(d, "split", "sex")
+        code = c.get(f"/api/runs/{rid}/code").json()["code"]
+    assert "Select Cases (sex = 'f')" in code and "Split File" not in code
+    assert "current" not in code
+    assert _run_outside(tmp_path, code).returncode == 0
+
+
+def test_run_history_code_of_a_record_without_settings_says_they_are_todays(tmp_path):
+    with TestClient(create_app(data_dir=str(tmp_path / "s")), base_url="http://127.0.0.1") as c:
+        m = c.app.state.datasets
+        d = _media(m, name=_unique())
+        rid = _run_id(c, d, "mr_frequencies", {"set": "media"})
+        prov = m.get_run(rid)["provenance"]
+        prov.pop("case_settings")
+        m.conn.execute("UPDATE run_history SET provenance_json = ? WHERE id = ?", [json.dumps(prov), rid])
+        m.set_state(d, "split", "sex")
+        code = c.get(f"/api/runs/{rid}/code").json()["code"]
+    head = "".join(code.split("\n")[:3])
+    assert "did not keep" in head and "Select Cases, Weight Cases and Split File" in head and "current" in head
+    assert "Split File by sex" in code
+    assert _run_outside(tmp_path, code).returncode == 0
+
+
+def test_a_stored_set_without_a_name_is_skipped_and_the_rest_can_be_saved():
+    m = DatasetManager()
+    d = _media(m, name=_unique())
+    good = {**MEDIA}
+    nameless = {k: v for k, v in MEDIA.items() if k != "name"}
+    mr_sets._write_raw(m, d, json.dumps([nameless, {**MEDIA, "name": ""}, {**MEDIA, "name": None}, good]))
+    assert [s["name"] for s in mr_sets.load(m, d)] == ["media"]
+    assert [s["name"] for s in mr_sets.load_with_problems(m, d)] == ["media"]
+    mr_sets.save(m, d, [{**MEDIA, "label": "Media used"}])
+    assert [s["label"] for s in mr_sets.load(m, d)] == ["Media used"]
+    res = analyze("mr_frequencies", d, {"set": "media"}, m)
+    assert not any(b.get("type") == "error" for b in res["blocks"])
+
+
+def test_messages_about_one_case_are_singular(manager):
+    d = _media(manager)
+    manager.set_state(d, "select", "web = 1 AND radio = 1")
+    freq = _text(analyze("mr_frequencies", d, {"set": "media"}, manager))
+    assert "uses the 1 valid case with at least one response" in freq
+    cross = _text(analyze("mr_crosstabs", d, {"set": "media", "by": "sex"}, manager))
+    assert "Total is the 1 valid case." in cross and "1 valid cases" not in cross
+    manager.set_state(d, "select", "sex IS NULL")  # case 8: a response, but no sex
+    msg = _text(analyze("mr_crosstabs", d, {"set": "media", "by": "sex"}, manager))
+    assert "The one case analysed cannot be used: it has" in msg, msg
+    df = pd.DataFrame({"a": [np.nan], "b": [np.nan]})
+    with pytest.raises(ValueError, match="The one case analysed has no response in the multiple-response set cats"):
+        mr_sets.frequencies(df, CATS)

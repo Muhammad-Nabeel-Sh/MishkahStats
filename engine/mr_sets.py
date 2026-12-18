@@ -47,7 +47,11 @@ def _stored(manager, dataset_id: str) -> list[dict]:
         value = json.loads(raw) if raw else []
     except json.JSONDecodeError:
         return []
-    return [s for s in value if isinstance(s, dict)] if isinstance(value, list) else []
+    if not isinstance(value, list):
+        return []
+    # A set without a name (a damaged or hand-edited project) cannot be shown, used or
+    # repaired, so it is skipped; saving the sets then drops it.
+    return [s for s in value if isinstance(s, dict) and isinstance(s.get("name"), str) and s["name"].strip()]
 
 
 def _write_raw(manager, dataset_id: str, raw: str) -> None:
@@ -335,8 +339,13 @@ def _codes(df, variables: list[str], labels: dict, too_many) -> tuple[list[str],
     return _distinct([names.get(k, str(k[1])) for k in keys], [str(k[1]) for k in keys]), matrix
 
 
-def _none_of(df) -> str:
-    return f"None of the {len(df)} case{'' if len(df) == 1 else 's'} analysed"
+def _none_of(df, many: str, one: str) -> str:
+    """"None of the n cases analysed <many>", or "The one case analysed <one>"."""
+    return f"The one case analysed {one}" if len(df) == 1 else f"None of the {len(df)} cases analysed {many}"
+
+
+def _valid(n: int) -> str:
+    return f"the {n} valid case{'' if n == 1 else 's'}"
 
 
 def _part_note(settings) -> str:
@@ -358,13 +367,15 @@ def _responses(df, s: dict, labels: dict, settings=()) -> tuple[list[str], "obje
             f"{MAX_BY_VALUES}. Check in Variable View that its variables hold category codes, not measurements "
             "or free text."))
         if not matrix.any():
-            raise ValueError(f"{_none_of(df)} has a response in the multiple-response set {s.get('name')}: "
+            where = f"in the multiple-response set {s.get('name')}"
+            raise ValueError(f"{_none_of(df, 'has a response ' + where, 'has no response ' + where)}: "
                              f"all its variables are blank or missing.{_part_note(settings)}")
         return names, matrix
     matrix = np.column_stack([chosen(df[v], s.get("counted_value")).to_numpy(dtype=bool) for v in s["variables"]])
     if not matrix.any():
-        raise ValueError(f"{_none_of(df)} has the counted value {_shown(s.get('counted_value'))} in any variable of "
-                         f"the multiple-response set {s.get('name')}.{_part_note(settings)} "
+        what = (f"the counted value {_shown(s.get('counted_value'))} in any variable of "
+                f"the multiple-response set {s.get('name')}")
+        raise ValueError(f"{_none_of(df, 'has ' + what, 'does not have ' + what)}.{_part_note(settings)} "
                          + ("If that is not the reason, check" if settings else "Check")
                          + " the set's counted value in Variable View.")
     names = [str((labels.get(v) or {}).get("label") or v) for v in s["variables"]]
@@ -414,7 +425,9 @@ def crosstab(df, mr_set: dict, by, labels: dict | None = None, settings=()) -> d
     has_row, has_col = rows.any(axis=1), cols.any(axis=1)
     used = has_row & has_col
     if not used.any():
-        raise ValueError(f"{_none_of(df)} can be used: each has {no_row} or {no_col}.{_part_note(settings)}")
+        why = f"{no_row} or {no_col}"
+        raise ValueError(f"{_none_of(df, 'can be used: each has ' + why, 'cannot be used: it has ' + why)}."
+                         f"{_part_note(settings)}")
     rows, cols = rows[used], cols[used]
     # Codes held only by excluded cases are not listed; a dichotomy set's variables always are.
     if mr_set["type"] == "category":
@@ -463,7 +476,7 @@ def mr_frequencies(df, dataset_id, set=None, labels=None, case_settings=(), **_)
               [{"name": "Response", "type": "str"}, {"name": "Count", "type": "int"},
                {"name": "% of Responses", "type": "float", "format": ".1f"},
                {"name": "% of Cases", "type": "float", "format": ".1f"}], rows,
-              footnote=f"Unweighted. Percent of cases uses the {valid} valid cases with at least one response. "
+              footnote=f"Unweighted. Percent of cases uses {_valid(valid)} with at least one response. "
                        "A case can give several responses, so it can add to more than 100%. "
                        f"Set: {_describe(set)}."),
     ]
@@ -501,7 +514,7 @@ def mr_crosstabs(df, dataset_id, set=None, by=None, by_set=None, labels=None, ca
     blocks = [
         _case_table(n, out["reasons"]),
         table(f"Counts: {title}", columns({"type": "int"}), counts + [[base_name, *bases, n]],
-              footnote=f"Unweighted. Cells are numbers of {cell}. Total is the {n} valid cases.{overlap} "
+              footnote=f"Unweighted. Cells are numbers of {cell}. Total is {_valid(n)}.{overlap} "
                        f"Set{'s' if by_set else ''}: {sets}."),
         table(f"Column Percentages: {title}", columns({"type": "float", "format": ".1f"}), pct,
               footnote="Unweighted. Percent of the valid cases within each column. A case can give several "

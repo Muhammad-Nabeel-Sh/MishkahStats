@@ -5,7 +5,12 @@ result from ``analyzer.analyze`` carries a ``provenance`` dict:
 
     {"app_version", "git_sha", "engine": "R" | "Python", "r_version",
      "r_library", "python_version", "python_packages", "fallback_reason",
-     "test_id", "dataset_id", "dataset_version", "seed", "timestamp"}
+     "test_id", "dataset_id", "dataset_version", "seed", "timestamp",
+     "case_settings", "mr_resolved"}
+
+``case_settings`` (added by ``analyzer``) holds the dataset's Select Cases, Weight
+Cases, Split File and imputation settings when the analysis ran; ``mr_resolved``
+the multiple-response sets' definitions. The run's code uses both (``syntax_export``).
 
 ``engine`` is decided by the runner. R-migrated tests mark which side actually
 ran (see ``r_migration``) through the private ``_engine`` / ``_fallback_reason``

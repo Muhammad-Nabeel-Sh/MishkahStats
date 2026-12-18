@@ -5398,6 +5398,10 @@ def _analyze_locked(test_id: str, dataset_id: str, params: dict, datasets, entry
 
     provenance.finalize(result, entry, test_id=test_id, dataset_id=dataset_id,
                         dataset_version=version, params=params)
+    if not is_prep:
+        # The dataset's case settings when it ran, so the run's code can apply them later (syntax_export).
+        result["provenance"]["case_settings"] = {"select": state.select, "weight": state.weight,
+                                                 "split": list(state.split), "imputation": state.imputation}
     result["cached"] = False
     if "save_columns" in result:
         # Saving happens once per run (see _save_columns), so never from a cache.

@@ -188,5 +188,21 @@ export interface Provenance {
   dataset_version?: number | null;
   seed?: number | null;
   timestamp: string;
+  /**
+   * The dataset's Select Cases, Weight Cases, Split File and imputation settings when the analysis ran
+   */
+  case_settings?: {
+    select?: string;
+    weight?: string;
+    split?: string[];
+    imputation?: string;
+    [k: string]: unknown;
+  };
+  /**
+   * Multiple-response analyses: each set's definition (and the variables' labels) as used in the run
+   */
+  mr_resolved?: {
+    [k: string]: unknown;
+  };
   [k: string]: unknown;
 }
