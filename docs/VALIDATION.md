@@ -194,10 +194,6 @@ catalog entries, with tests that only checked that "something came back".
    The t-test only adds an information line. Saved recipes, pipelines and re-runs
    carry the same risk. Not fixed yet. Data Tables check saved groups for the
    analyses added to a table and report a group that is gone, but the engine does not.
-7. **The sign of the rank-biserial r in Mann-Whitney is opposite to the usual
-   convention.** When group 1 is higher in every pair, the app shows r = -1, where
-   R `effectsize` and Cliff's delta give +1. Not fixed yet; read the sign with that
-   in mind.
 
 ---
 

@@ -31,6 +31,10 @@ def _resolve_groups(sub, dv, group, group1, group2):
     return str(g1), str(g2), a, b, levels
 
 
+_RB_NOTE = ("Rank-biserial r = P(group 1 > group 2) − P(group 1 < group 2): positive when group 1 "
+            "tends to be higher (0 = no effect, ±1 = complete separation; same as Cliff's δ).")
+
+
 def _rank_method(method, n, ties):
     """scipy method name and whether it is exact, following R's rule for "auto"."""
     if method == "asymptotic" or ties:
@@ -52,7 +56,9 @@ def mann_whitney(df, dataset_id, dv, group, group1=None, group2=None,
     sm, is_exact = _rank_method(method, len(pooled), len(np.unique(pooled)) < len(pooled))
     u_stat, p = sps.mannwhitneyu(a, b, alternative=alternative, method=sm)
     n1, n2 = len(a), len(b)
-    rb = 1 - (2 * u_stat) / (n1 * n2)  # rank-biserial correlation
+    # Rank-biserial r = P(X1 > X2) - P(X1 < X2): positive when group 1 tends to be higher
+    # (Kerby 2014; R effectsize::rank_biserial; equal to Cliff's delta). U is group 1's U.
+    rb = (2 * u_stat) / (n1 * n2) - 1
     med1, med2 = np.median(a), np.median(b)
 
     blocks = [
@@ -75,7 +81,7 @@ def mann_whitney(df, dataset_id, dv, group, group1=None, group2=None,
                 ["Method", "exact" if is_exact else "normal approximation (continuity-corrected)"],
                 ["Rank-biserial r", num(rb, ".3f")],
             ],
-            footnote="Rank-biserial r: effect size (0 = no effect, ±1 = complete separation).",
+            footnote=_RB_NOTE,
         ),
     ]
     if p < alpha:
@@ -108,7 +114,7 @@ def mann_whitney(df, dataset_id, dv, group, group1=None, group2=None,
         steps.append(step(5, "Decision",
                           rf"p = {p:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0."))
     steps.append(step(6, "Effect size (rank-biserial correlation)",
-                      rf"r_{{rb}} = 1 - \frac{{2U}}{{n_1 n_2}} = {rb:.4f}"))
+                      rf"r_{{rb}} = \frac{{2U}}{{n_1 n_2}} - 1 = {rb:.4f}"))
     return result("mann_whitney", "Mann-Whitney U Test", blocks,
                   dataset_id=dataset_id, steps=steps)
 

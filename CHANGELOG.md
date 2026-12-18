@@ -57,6 +57,10 @@ a change to a locked default is always listed under **Changed defaults**.
   the dataset, not only the ones it was used on. Pasting reshaped columns to the right of the data, and edits
   made in the spreadsheet (inserting or deleting a column or row), did the same to the columns they kept.
   Variables now keep their definitions; Define Missing Values changes only the missing-value codes.
+- **The sign of the Mann-Whitney rank-biserial r is reversed** to the usual convention (Kerby 2014, R
+  `effectsize`, and the app's own Cliff's δ): it is now positive when group 1 tends to be higher, r = P(group 1
+  > group 2) − P(group 1 < group 2). Results run before this version show the opposite sign; the size is
+  unchanged. The footnote and the step-by-step formula say which way it points.
 
 ## [0.9.0-beta.2] — 2026-12-06
 
