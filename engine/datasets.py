@@ -73,6 +73,14 @@ _MEASURE_BY_TYPE = {
     "DECIMAL": "scale", "DATE": "ordinal", "TIMESTAMP": "ordinal", "TIME": "ordinal",
 }
 
+def _type_family(duck_type: str) -> str:
+    """number, date or text: the kind of values a DuckDB column type holds."""
+    t = (duck_type or "").upper()
+    if t.startswith(_DATE_DUCK_PREFIXES):
+        return "date"
+    return "number" if _MEASURE_BY_TYPE.get(t) == "scale" or t.startswith("DECIMAL") else "text"
+
+
 # The variable types used across the app (Define variables, Variable View,
 # Test finder). Each sets the 3-level measure the analyses read; None keeps
 # the measure as it is (a date keeps its column's default).
@@ -3411,6 +3419,7 @@ class DatasetManager:
             final_cols.append(name)
 
         old_vars = self.variable_metadata(dataset_id)
+        old_types = {name: _type_family(t) for name, t, *_ in self._describe(dataset_id)}
         df = pd.DataFrame(rows, columns=final_cols)
         tmp = self._next_free_name(f"__replace_{dataset_id}")
         self.conn.register("__replace_view", df)
@@ -3426,8 +3435,17 @@ class DatasetManager:
         self.conn.execute(f'ALTER TABLE "{tmp}" RENAME TO "{dataset_id}"')
 
         self.conn.execute("DELETE FROM dataset_vars WHERE dataset_id = ?", [dataset_id])
-        # A column that keeps its name keeps its label, measure, value labels and type.
-        extra = {name: old_vars[name] for name in final_cols if name in old_vars}
+        # A column that keeps its name keeps its label; its measure, value labels and type too
+        # while it holds the same kind of values (number, text or date).
+        new_types = {name: _type_family(t) for name, t, *_ in self._describe(dataset_id)}
+        extra = {}
+        for name in final_cols:
+            if name not in old_vars:
+                continue
+            if old_types.get(name) == new_types.get(name):
+                extra[name] = old_vars[name]
+            else:
+                extra[name] = {"label": old_vars[name]["label"]}
         self._sync_var_metadata(dataset_id, extra or None)
         self._log_op(dataset_id, "replace", "REPLACE DATASET FROM SPREADSHEET.")
         self._bump_version(dataset_id)

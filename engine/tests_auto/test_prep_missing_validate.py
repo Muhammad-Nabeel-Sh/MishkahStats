@@ -97,3 +97,14 @@ def test_spreadsheet_replace_keeps_the_definitions_of_columns_it_keeps(tmp_path)
     after = _defs(m, ds)
     assert after["age"] == before["age"] and after["sex"] == before["sex"]
     assert after["new"]["label"] == "new" and after["new"]["value_labels"] is None
+
+
+def test_spreadsheet_replace_keeps_type_bound_definitions_only_for_the_same_kind_of_values(tmp_path):
+    m, ds = _labelled(tmp_path)
+    before = _defs(m, ds)
+    m.replace_dataset(ds, ["age", "sex"], [[30.5, "x"], [40.25, "y"]])   # age stays numeric, sex becomes text
+    after = _defs(m, ds)
+    assert after["age"] == before["age"]
+    assert after["sex"]["label"] == "Sex of person"
+    assert after["sex"]["value_labels"] is None and after["sex"]["kind"] is None
+    assert after["sex"]["measure"] == "nominal"                       # seeded for text, not carried
