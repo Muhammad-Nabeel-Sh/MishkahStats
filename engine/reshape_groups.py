@@ -24,9 +24,9 @@ def validate_groups(columns: list[str], groups: list[dict], index_name: str) -> 
         cols = [str(c) for c in (g.get("columns") or [])]
         if not name:
             raise ValueError("Every group needs a name for its new column.")
-        if name in seen_names:
+        if name.casefold() in seen_names:  # the engine does not tell names apart by case
             raise ValueError(f"Group name '{name}' is used twice.")
-        seen_names.add(name)
+        seen_names.add(name.casefold())
         if not cols:
             raise ValueError(f"Group '{name}' has no columns.")
         for c in cols:
@@ -53,12 +53,12 @@ def validate_groups(columns: list[str], groups: list[dict], index_name: str) -> 
 
     index_name = (index_name or "index").strip() or "index"
     fixed = [c for c in columns if c not in owner]
-    taken = set(fixed)
+    taken = {c.casefold() for c in fixed}  # DuckDB names ignore case: Score and score are one column
     for label in [index_name] + [g["name"] for g in clean]:
-        if label in taken:
+        if label.casefold() in taken:
             raise ValueError(f"The new column name '{label}' clashes with another "
                              "column; choose a different name.")
-        taken.add(label)
+        taken.add(label.casefold())
     return clean
 
 

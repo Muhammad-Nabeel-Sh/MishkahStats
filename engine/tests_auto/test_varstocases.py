@@ -363,3 +363,33 @@ def test_boolean_number_note_wording(manager):
     res = prep_pivot_longer(manager, did, output="replace",
                             groups=[{"name": "v", "columns": ["p1", "p2"]}])
     assert "number and yes/no" in _text(res) and "numbers and text" not in _text(res)
+
+
+@pytest.mark.parametrize("groups,index_name", [
+    ([{"name": "Score", "columns": ["a1", "a2"]}], "visit"),            # a column that stays
+    ([{"name": "x", "columns": ["a1", "a2"]}], "SCORE"),                # the index
+    ([{"name": "v", "columns": ["a1", "a2"]}, {"name": "V", "columns": ["b1", "b2"]}], "visit"),  # two groups
+])
+def test_names_that_differ_only_in_case_clash(groups, index_name):
+    from reshape_groups import validate_groups
+
+    with pytest.raises(ValueError, match="clashes|used twice"):
+        validate_groups(["score", "a1", "a2", "b1", "b2"], groups, index_name)
+
+
+def _tables(m):
+    return {r[0] for r in m.conn.execute("SELECT table_name FROM information_schema.tables").fetchall()}
+
+
+def test_replace_dataset_uses_a_free_temporary_name_and_cleans_up():
+    m = DatasetManager()
+    d = m.register_dataframe(pd.DataFrame({"x": [1, 2]}), "rep")
+    m.conn.execute(f'CREATE TABLE "__replace_{d}" AS SELECT 42 AS keep')  # left by something else
+    m.replace_dataset(d, ["x", "y"], [[1, "a"], [2, "b"]])
+    assert m.conn.execute(f'SELECT * FROM "{d}"').fetchall() == [(1, "a"), (2, "b")]
+    assert m.conn.execute(f'SELECT keep FROM "__replace_{d}"').fetchall() == [(42,)]
+    before = _tables(m)
+    with pytest.raises(Exception):
+        m.replace_dataset(d, ["x"], [[1.5], [pd.Timestamp("2020-01-01")]])  # DuckDB cannot cast these
+    assert _tables(m) == before
+    assert m.conn.execute(f'SELECT * FROM "{d}"').fetchall() == [(1, "a"), (2, "b")]

@@ -3357,10 +3357,14 @@ class DatasetManager:
 
         old_vars = {v["name"]: v for v in self.meta(dataset_id)["variables"]}
         df = pd.DataFrame(rows, columns=final_cols)
-        tmp = f"__replace_{dataset_id}"
+        tmp = self._next_free_name(f"__replace_{dataset_id}")
         self.conn.register("__replace_view", df)
         try:
-            self.conn.execute(f'CREATE TABLE "{tmp}" AS SELECT * FROM __replace_view')
+            try:
+                self.conn.execute(f'CREATE TABLE "{tmp}" AS SELECT * FROM __replace_view')
+            except Exception:
+                self.conn.execute(f'DROP TABLE IF EXISTS "{tmp}"')
+                raise
         finally:
             self.conn.unregister("__replace_view")
         self.conn.execute(f'DROP TABLE "{dataset_id}"')
