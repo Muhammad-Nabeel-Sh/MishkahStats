@@ -94,22 +94,36 @@ reporting_summary_table <- function(params) {
   }
   args <- list(data = df, include = vars, missing = params[["missing"]] %||% "ifany")
   if (!is.null(by_name)) args$by <- by_name
+  test <- params[["test"]] %||% "auto"
+  # Parametric tests compare means, so the table shows mean (SD) to match.
+  if (identical(test, "parametric")) {
+    args$statistic <- list(gtsummary::all_continuous() ~ "{mean} ({sd})")
+  }
   t <- do.call(gtsummary::tbl_summary, args)
 
-  test <- params[["test"]] %||% "auto"
+  tests_used <- list()
   if (!is.null(by_name) && !identical(params[["add_p"]], FALSE)) {
+    # Two-group tests (t, Wilcoxon) leave the p-value blank for 3+ groups,
+    # so pick the k-group version by the number of groups.
+    ng <- length(unique(stats::na.omit(df[[by_name]])))
     if (identical(test, "parametric")) {
       t <- gtsummary::add_p(t, test = list(
-        gtsummary::all_continuous() ~ "t.test",
+        gtsummary::all_continuous() ~ (if (ng > 2) "oneway.test" else "t.test"),
         gtsummary::all_categorical() ~ "chisq.test"
       ))
     } else if (identical(test, "nonparametric")) {
       t <- gtsummary::add_p(t, test = list(
-        gtsummary::all_continuous() ~ "wilcox.test",
+        gtsummary::all_continuous() ~ (if (ng > 2) "kruskal.test" else "wilcox.test"),
         gtsummary::all_categorical() ~ "fisher.test"
       ))
     } else {
       t <- gtsummary::add_p(t)
+    }
+    tb <- t$table_body
+    if (all(c("variable", "label", "test_name", "row_type") %in% names(tb))) {
+      lab <- tb[tb$row_type == "label", , drop = FALSE]
+      tests_used <- lapply(seq_len(nrow(lab)), function(i)
+        list(label = .clean_label(lab$label[i]), test = as.character(lab$test_name[i])))
     }
   }
   if (isTRUE(params[["add_overall"]])) t <- gtsummary::add_overall(t)
@@ -121,6 +135,7 @@ reporting_summary_table <- function(params) {
   g <- .gtsummary_grid(t)
   g$n <- nrow(df)
   g$stratified <- !is.null(by_name)
+  g$tests_used <- tests_used
   g
 }
 

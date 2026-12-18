@@ -54,6 +54,36 @@ def _p_cell(v: Any) -> Any:
         return _cell(v) if v not in (None, "") else ""
 
 
+_TEST_NAMES = {
+    "t.test": "Welch's t-test",
+    "oneway.test": "Welch's one-way ANOVA",
+    "aov": "one-way ANOVA",
+    "wilcox.test": "Wilcoxon rank-sum test",
+    "kruskal.test": "Kruskal-Wallis test",
+    "chisq.test": "Pearson's chi-squared test",
+    "chisq.test.no.correct": "Pearson's chi-squared test",
+    "fisher.test": "Fisher's exact test",
+}
+
+
+def _tests_note(tests_used: Any) -> str:
+    """'p: Age, Score: Kruskal-Wallis test; Sex: Pearson's chi-squared test.'"""
+    if isinstance(tests_used, dict):
+        tests_used = [tests_used]
+    by_test: dict[str, list[str]] = {}
+    for item in tests_used or []:
+        if not isinstance(item, dict) or not item.get("test"):
+            continue
+        name = item["test"]
+        name = name[0] if isinstance(name, list) else name
+        label = item.get("label")
+        label = label[0] if isinstance(label, list) else label
+        by_test.setdefault(_TEST_NAMES.get(str(name), str(name)), []).append(str(label))
+    if not by_test:
+        return ""
+    return " p-values: " + "; ".join(f"{', '.join(v)}: {k}" for k, v in by_test.items()) + "."
+
+
 def _grid_block(action: str, r: dict[str, Any]) -> dict[str, Any]:
     cols = [str(c) for c in r.get("columns", [])]
     is_p = [c.strip().lower() in ("p-value", "p", "q-value", "q") for c in cols]
@@ -65,7 +95,7 @@ def _grid_block(action: str, r: dict[str, Any]) -> dict[str, Any]:
     if action == "summary_table":
         footnote = f"n = {r.get('n')}."
         if r.get("stratified"):
-            footnote += " Stratified comparison with p-values."
+            footnote += " Stratified comparison with p-values." + _tests_note(r.get("tests_used"))
     elif action == "regression_table":
         footnote = f"{r.get('model_type')} model · n = {r.get('n')}."
     elif action == "continuous_table":

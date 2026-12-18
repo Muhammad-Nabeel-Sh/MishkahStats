@@ -33,7 +33,10 @@ R_REGISTRY_DETAILS: dict[str, dict] = {
         "formula": (
             "Continuous: $\\bar{x} \\pm s$ (or median [Q1, Q3]).\n"
             "Categorical: $n\\ (\\%)$.\n"
-            "Group test: t-test / Wilcoxon / $\\chi^2$ / Fisher as appropriate."
+            "Group test (Parametric): Welch's t-test for 2 groups, Welch's one-way ANOVA for 3+, "
+            "$\\chi^2$ for categories; continuous rows then show mean (SD).\n"
+            "Group test (Non-parametric): Wilcoxon rank-sum for 2 groups, Kruskal-Wallis for 3+, "
+            "Fisher's exact test for categories."
         ),
         "decision_rules": (
             "- Choose mean (SD) for symmetric data, median (IQR) otherwise.\n"
