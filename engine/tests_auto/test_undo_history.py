@@ -162,3 +162,101 @@ def test_a_cleanup_failure_does_not_stop_the_store_opening(tmp_path, monkeypatch
     monkeypatch.setattr(m.conn, "execute", flaky, raising=False)
     m._drop_leftover_snapshots()          # a failing drop is skipped too
     assert calls
+
+
+# --- variable definitions and user-missing codes travel with each snapshot ----------------
+
+def _defined(manager, name="defs"):
+    d = manager.register_dataframe(
+        pd.DataFrame({"age": [34, 99, 41, 99], "sex": [1, 2, 1, 2], "score": [1.5, 2.5, 3.5, 4.5]}), name)
+    manager.update_variables(d, [
+        {"name": "sex", "label": "Sex of person", "measure": "nominal",
+         "value_labels": {"1": "Male", "2": "Female"}},
+        {"name": "age", "label": "Age in years", "kind": "discrete", "user_missing": [{"lo": -9}]},
+        {"name": "score", "label": "Test score", "measure": "ordinal"},
+    ])
+    return d
+
+
+def _state(manager, d):
+    return manager.variable_metadata(d), manager.user_missing(d)
+
+
+def test_undo_and_redo_restore_definitions_after_a_rename(manager):
+    d = _defined(manager)
+    before = _state(manager, d)
+    manager.mark(d)
+    manager.transform(d, [{"op": "rename_column", "column": "sex", "to": "gender"}])
+    after = _state(manager, d)
+    assert after[0]["gender"] == before[0]["sex"]
+    manager.undo(d)
+    assert _state(manager, d) == before
+    manager.redo(d)
+    assert _state(manager, d) == after
+
+
+def test_undo_brings_a_dropped_column_back_with_its_definitions(manager):
+    d = _defined(manager)
+    before = _state(manager, d)
+    manager.mark(d)
+    manager.transform(d, [{"op": "drop_columns", "columns": ["sex", "age"]}])
+    assert set(manager.variable_metadata(d)) == {"score"}
+    manager.undo(d)
+    assert _state(manager, d) == before
+    manager.redo(d)
+    assert set(manager.variable_metadata(d)) == {"score"}
+    assert manager.variable_metadata(d)["score"] == before[0]["score"]
+
+
+def test_rollback_restores_definitions_and_missing_codes(manager):
+    from analyzer import analyze
+
+    d = _defined(manager)
+    before = _state(manager, d)
+    res = analyze("prep_define_missing", d, {"columns": ["age"], "codes": "99"}, manager)
+    assert res.get("title") != "Error", res
+    assert manager.user_missing(d)["age"] == [{"lo": 99.0, "hi": 99.0}]
+    manager.transform(d, [{"op": "drop_columns", "columns": ["sex"]}])   # same checkpoint
+    manager.rollback(d)
+    assert _state(manager, d) == before
+    assert manager.get_df(d)["age"].tolist() == [34, 99, 41, 99]
+
+
+def test_undo_restores_missing_codes_and_definitions_changed_in_a_step(manager):
+    d = _defined(manager)
+    before = _state(manager, d)
+    manager.mark(d)
+    manager.transform(d, [{"op": "rename_column", "column": "age", "to": "years"},
+                          {"op": "drop_columns", "columns": ["score"]}])
+    manager.mark(d)
+    manager.transform(d, [{"op": "rename_column", "column": "years", "to": "age"}])
+    manager.undo(d)
+    manager.undo(d)
+    assert _state(manager, d) == before
+
+
+def test_an_edit_in_variable_view_after_the_snapshot_is_kept(manager):
+    d = _defined(manager)
+    before = _state(manager, d)
+    manager.mark(d)
+    manager.transform(d, [{"op": "drop_columns", "columns": ["sex"]}])
+    manager.update_variables(d, [{"name": "score", "label": "Final score"}])   # not a marked step
+    manager.undo(d)
+    meta, missing = _state(manager, d)
+    assert meta["score"]["label"] == "Final score"          # the later edit stays
+    assert meta["sex"] == before[0]["sex"]                   # the dropped column comes back defined
+    assert meta["age"] == before[0]["age"] and missing == before[1]
+
+
+def test_definition_snapshots_are_cleaned_up(manager):
+    d = _defined(manager)
+    for _ in range(12):
+        manager.mark(d)
+    manager.checkpoint(d)
+    manager.checkpoint(d)
+    manager.discard_last_checkpoint(d)
+    assert set(manager._def_snaps[d]) == set(manager._undo[d]) | set(manager._checkpoints[d])
+    manager.undo(d)
+    assert set(manager._def_snaps[d]) == set(manager._undo[d]) | set(manager._redo[d]) | set(manager._checkpoints[d])
+    manager.delete_dataset(d)
+    assert d not in manager._def_snaps and d not in manager._def_edits

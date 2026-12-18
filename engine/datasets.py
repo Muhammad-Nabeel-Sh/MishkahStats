@@ -274,6 +274,10 @@ class DatasetManager:
         # Multiple-response sets saved with each snapshot table: {dataset: {table: (revision, json)}}
         self._mr_snaps: dict[str, dict[str, tuple]] = {}
         self._mr_rev: dict[str, int] = {}
+        # Variable definitions and user-missing codes held with each snapshot table, and how many times
+        # each column's definitions ("vars") or codes ("missing") were edited in Variable View.
+        self._def_snaps: dict[str, dict[str, tuple]] = {}
+        self._def_edits: dict[str, dict[tuple[str, str], int]] = {}
         self._undo: dict[str, list[str]] = {}
         self._redo: dict[str, list[str]] = {}
         self._summary_cache: dict[tuple[str, int], dict] = {}
@@ -1284,6 +1288,8 @@ class DatasetManager:
                 self.conn.execute(f'DROP TABLE IF EXISTS "{table}"')
         self._mr_snaps.pop(dataset_id, None)
         self._mr_rev.pop(dataset_id, None)
+        self._def_snaps.pop(dataset_id, None)
+        self._def_edits.pop(dataset_id, None)
 
     # ------------------------------------------------------------------
     # variables metadata
@@ -1326,6 +1332,8 @@ class DatasetManager:
                 " WHERE dataset_id = ? AND name = ?",
                 params,
             )
+            if label is not None or measure is not None or kind is not None or "value_labels" in var:
+                self._note_def_edit(dataset_id, "vars", name)
             if label:
                 self._log_op(dataset_id, "variable_label",
                              f'VARIABLE LABELS {name} "{label}".')
@@ -1340,6 +1348,7 @@ class DatasetManager:
         if missing_updates:
             spec = self.user_missing(dataset_id)
             for name, ranges in missing_updates.items():
+                self._note_def_edit(dataset_id, "missing", name)
                 if ranges:
                     clean = []
                     for r in ranges:
@@ -2327,12 +2336,12 @@ class DatasetManager:
         name = self._snap_name("ckpt", dataset_id)
         self.conn.execute(f'DROP TABLE IF EXISTS "{name}"')
         self.conn.execute(f'CREATE TABLE "{name}" AS SELECT * FROM "{dataset_id}"')
-        self._mr_keep(dataset_id, name)
+        self._snap_keep(dataset_id, name)
         stack.append(name)
         if len(stack) > 5:
             old = stack.pop(0)
             self.conn.execute(f'DROP TABLE IF EXISTS "{old}"')
-            self._mr_forget(dataset_id, old)
+            self._snap_forget(dataset_id, old)
         self._log_op(dataset_id, "checkpoint", "SAVE CHECKPOINT.")
         return {"dataset_id": dataset_id, "depth": len(stack)}
 
@@ -2346,7 +2355,7 @@ class DatasetManager:
         self._rebuild(dataset_id, f'SELECT * FROM "{name}"')
         stack.pop()  # only now: a failed rebuild keeps the checkpoint
         self.conn.execute(f'DROP TABLE IF EXISTS "{name}"')
-        self._mr_restore(dataset_id, name)
+        self._snap_restore(dataset_id, name)
         self._prune_stale_vars(dataset_id)
         self._sync_var_metadata(dataset_id)
         self._log_op(dataset_id, "rollback", "ROLLBACK TO CHECKPOINT.")
@@ -2361,7 +2370,7 @@ class DatasetManager:
             return
         name = stack.pop()
         self.conn.execute(f'DROP TABLE IF EXISTS "{name}"')
-        self._mr_forget(dataset_id, name)
+        self._snap_forget(dataset_id, name)
 
     def _mr_keep(self, dataset_id: str, table: str) -> None:
         """Remember the multiple-response sets that go with a snapshot table."""
@@ -2383,6 +2392,82 @@ class DatasetManager:
         if snap is not None:
             mr_sets.restore(self, dataset_id, snap)
 
+    def _note_def_edit(self, dataset_id: str, part: str, column: str) -> None:
+        """Count an explicit Variable View edit of one column's definitions or missing codes."""
+        edits = self._def_edits.setdefault(dataset_id, {})
+        edits[(part, column)] = edits.get((part, column), 0) + 1
+
+    def _defs_keep(self, dataset_id: str, table: str) -> None:
+        """Remember the variable definitions and user-missing codes that go with a snapshot table."""
+        rows = self.conn.execute(
+            "SELECT name, label, measure, value_labels, kind FROM dataset_vars WHERE dataset_id = ?",
+            [dataset_id],
+        ).fetchall()
+        self._def_snaps.setdefault(dataset_id, {})[table] = (
+            dict(self._def_edits.get(dataset_id) or {}), rows, self.user_missing(dataset_id))
+
+    def _defs_forget(self, dataset_id: str, table: str) -> None:
+        snaps = self._def_snaps.get(dataset_id)
+        if snaps is not None:
+            snaps.pop(table, None)
+            if not snaps:
+                self._def_snaps.pop(dataset_id, None)
+
+    def _defs_restore(self, dataset_id: str, table: str) -> None:
+        """Put a snapshot's definitions and missing codes back, and forget it.
+
+        A column's definitions (or its codes) edited in Variable View since the snapshot keep
+        that edit, as multiple-response sets do; everything else returns exactly as it was.
+        Run after the table itself is restored; columns the table no longer has are pruned after.
+        """
+        snap = (self._def_snaps.get(dataset_id) or {}).get(table)
+        self._defs_forget(dataset_id, table)
+        if snap is None:
+            return
+        edits_then, rows, missing_then = snap
+        edits_now = self._def_edits.get(dataset_id) or {}
+
+        def edited(part: str, column: str) -> bool:
+            return edits_now.get((part, column), 0) != edits_then.get((part, column), 0)
+
+        current = {r[0]: r for r in self.conn.execute(
+            "SELECT name, label, measure, value_labels, kind FROM dataset_vars WHERE dataset_id = ?",
+            [dataset_id],
+        ).fetchall()}
+        keep = {name: row for name, row in current.items() if edited("vars", name)}
+        self.conn.execute("DELETE FROM dataset_vars WHERE dataset_id = ?", [dataset_id])
+        for name, label, measure, value_labels, kind in [*keep.values(),
+                                                         *(r for r in rows if r[0] not in keep)]:
+            self.conn.execute(
+                "INSERT INTO dataset_vars (dataset_id, name, label, measure, value_labels, kind) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                [dataset_id, name, label, measure, value_labels, kind],
+            )
+        missing_now = self.user_missing(dataset_id)
+        spec = {}
+        for name in dict.fromkeys([*missing_then, *missing_now]):
+            source = missing_now if edited("missing", name) else missing_then
+            if source.get(name):
+                spec[name] = source[name]
+        if spec:
+            self._write_user_missing(dataset_id, spec)
+        else:
+            self.conn.execute(
+                "DELETE FROM dataset_state WHERE dataset_id = ? AND key = 'user_missing'", [dataset_id])
+
+    def _snap_keep(self, dataset_id: str, table: str) -> None:
+        """Everything a snapshot table brings back besides the data: MR sets and definitions."""
+        self._mr_keep(dataset_id, table)
+        self._defs_keep(dataset_id, table)
+
+    def _snap_forget(self, dataset_id: str, table: str) -> None:
+        self._mr_forget(dataset_id, table)
+        self._defs_forget(dataset_id, table)
+
+    def _snap_restore(self, dataset_id: str, table: str) -> None:
+        self._mr_restore(dataset_id, table)
+        self._defs_restore(dataset_id, table)
+
     # ------------------------------------------------------------------
     # undo / redo (spreadsheet edit history; separate from prep checkpoints)
     # ------------------------------------------------------------------
@@ -2394,15 +2479,15 @@ class DatasetManager:
         name = self._snap_name("undo", dataset_id)
         self.conn.execute(f'DROP TABLE IF EXISTS "{name}"')
         self.conn.execute(f'CREATE TABLE "{name}" AS SELECT * FROM "{dataset_id}"')
-        self._mr_keep(dataset_id, name)
+        self._snap_keep(dataset_id, name)
         stack.append(name)
         while len(stack) > 10:
             old = stack.pop(0)
             self.conn.execute(f'DROP TABLE IF EXISTS "{old}"')
-            self._mr_forget(dataset_id, old)
+            self._snap_forget(dataset_id, old)
         for stale in self._redo.pop(dataset_id, []):
             self.conn.execute(f'DROP TABLE IF EXISTS "{stale}"')
-            self._mr_forget(dataset_id, stale)
+            self._snap_forget(dataset_id, stale)
         self._log_op(dataset_id, "mark", "MARK FOR UNDO.")
         return {"dataset_id": dataset_id, "undo_depth": len(stack)}
 
@@ -2415,19 +2500,19 @@ class DatasetManager:
         name = self._snap_name("redo", dataset_id)
         self.conn.execute(f'DROP TABLE IF EXISTS "{name}"')
         self.conn.execute(f'CREATE TABLE "{name}" AS SELECT * FROM "{dataset_id}"')
-        self._mr_keep(dataset_id, name)
+        self._snap_keep(dataset_id, name)
         snapshot = ustack[-1]
         try:
             self._rebuild(dataset_id, f'SELECT * FROM "{snapshot}"')
         except Exception:
             # nothing changed: the step stays on the undo stack
             self.conn.execute(f'DROP TABLE IF EXISTS "{name}"')
-            self._mr_forget(dataset_id, name)
+            self._snap_forget(dataset_id, name)
             raise
         ustack.pop()
         rstack.append(name)
         self.conn.execute(f'DROP TABLE IF EXISTS "{snapshot}"')
-        self._mr_restore(dataset_id, snapshot)
+        self._snap_restore(dataset_id, snapshot)
         self._prune_stale_vars(dataset_id)
         self._sync_var_metadata(dataset_id)
         self._log_op(dataset_id, "undo", "UNDO.")
@@ -2443,18 +2528,18 @@ class DatasetManager:
         name = self._snap_name("undo", dataset_id)
         self.conn.execute(f'DROP TABLE IF EXISTS "{name}"')
         self.conn.execute(f'CREATE TABLE "{name}" AS SELECT * FROM "{dataset_id}"')
-        self._mr_keep(dataset_id, name)
+        self._snap_keep(dataset_id, name)
         snapshot = rstack[-1]
         try:
             self._rebuild(dataset_id, f'SELECT * FROM "{snapshot}"')
         except Exception:
             self.conn.execute(f'DROP TABLE IF EXISTS "{name}"')
-            self._mr_forget(dataset_id, name)
+            self._snap_forget(dataset_id, name)
             raise
         rstack.pop()
         ustack.append(name)
         self.conn.execute(f'DROP TABLE IF EXISTS "{snapshot}"')
-        self._mr_restore(dataset_id, snapshot)
+        self._snap_restore(dataset_id, snapshot)
         self._prune_stale_vars(dataset_id)
         self._sync_var_metadata(dataset_id)
         self._log_op(dataset_id, "redo", "REDO.")
