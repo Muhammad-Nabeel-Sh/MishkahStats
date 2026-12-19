@@ -42,7 +42,9 @@ MORE_REGISTRY_DETAILS: dict[str, dict] = {
         "decision_rules": (
             "- A pair differs when its **adjusted p < α** (the Alpha option, 0.05 by default).\n"
             "- For the parametric methods, a pair differs when its :orange[$100(1-\\alpha)\\%$] "
-            "confidence interval for the difference excludes 0.\n"
+            "confidence interval for the difference excludes 0. The intervals are adjusted like the "
+            "p-values (Bonferroni at :orange[$1-\\alpha/m$], Šidák at :orange[$(1-\\alpha)^{1/m}$]); "
+            "Holm adjusts p-values only, so its intervals are Bonferroni's.\n"
             "- Fisher LSD p-values are **not adjusted**; with several pairs the family-wise error "
             "rate exceeds α, and the output says so."
         ),
