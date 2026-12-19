@@ -113,10 +113,12 @@ def _survival_inputs(df, time_col, event_col, group, group1, group2):
         raise ValueError(f"Grouping variable '{group}' has fewer than 2 distinct levels.")
     sub = sub[sub[group].isin([g1_val, g2_val])]
     t = sub["_t"].to_numpy(dtype=float)
-    e = sub["_e"].to_numpy(dtype=float)
+    from event_coding import as_event01
+
+    e = as_event01(sub["_e"].to_numpy(dtype=float))
     g = np.array([0 if v == g1_val else 1 for v in sub[group]])
     if not (np.all(t >= 0) and np.isin(np.unique(e), [0, 1]).all()):
-        raise ValueError("Time must be non-negative and event must be 0/1.")
+        raise ValueError("Time must be non-negative and event must be 0/1 (or 1/2, 2 = event).")
     return t, e, g, str(g1_val), str(g2_val)
 
 

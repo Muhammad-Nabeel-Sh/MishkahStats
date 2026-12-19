@@ -963,10 +963,12 @@ def cox_regression(df, dataset_id, time_col, event_col, predictor,
     if len(sub) < 15:
         raise ValueError("Need at least 15 complete observations.")
     t = sub[time_col].to_numpy(dtype=float)
-    e = sub[event_col].to_numpy(dtype=float)
+    from event_coding import as_event01
+
+    e = as_event01(sub[event_col].to_numpy(dtype=float))
     x = sub[predictor].to_numpy(dtype=float)
     if not (np.all(t >= 0) and np.isin(np.unique(e), [0, 1]).all()):
-        raise ValueError("Time must be non-negative and event must be 0/1.")
+        raise ValueError("Time must be non-negative and event must be 0/1 (or 1/2, 2 = event).")
 
     # Efron's handling of tied times, as R's coxph and the Survival Models dialog.
     # (This used to sum risk over the sort order, so tied times were treated
