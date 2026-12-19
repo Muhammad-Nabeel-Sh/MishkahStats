@@ -43,7 +43,7 @@ The bundled R runtime lives in `engine/r/<platform>/`; no system R is needed.
 ## Running the tests
 
 ```sh
-# Engine: ~2,800 tests, about 30 minutes; the R-backed ones run when the bundled runtime is present
+# Engine: ~3,800 tests, about an hour; the R-backed ones run when the bundled runtime is present
 engine\.venv\Scripts\python.exe -m pytest engine\tests_auto -q
 
 # One file while you work

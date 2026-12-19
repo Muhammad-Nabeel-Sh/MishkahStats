@@ -65,6 +65,7 @@
     <a href="#automation">Automation</a>
     <a href="#accuracy">Accuracy</a>
     <a href="#name">The name</a>
+    <a href="#contribute">Contribute</a>
     <a href="#about">About</a>
     <a class="btn btn-ghost" href="https://github.com/Muhammad-Nabeel-Sh/MishkahStats">GitHub</a>
   </nav>
@@ -409,6 +410,73 @@ python main.py --run-script analysis.py --dataset clinical_example --out report.
       the assumption checks behind it, so you can see how it was reached, and everything runs on your
       own computer, out of the wind.</p>
     <p class="name-tag">Mishkah Stats: the open statistics workbench.</p>
+  </div>
+</section>
+
+<!-- ================= CONTRIBUTE ================= -->
+<section id="contribute">
+  <h2>Help make it better</h2>
+  <p>Mishkah Stats is open source, and the most useful help is the kind that makes its results more trustworthy:
+    a report of a wrong number, a test that checks an analysis against an independent reference, or a fix with
+    that test attached.</p>
+
+  <div class="auto-row">
+    <div>
+      <h3 class="sub">Report a problem</h3>
+      <p>A wrong result is the most serious bug, and it is answered first. Open a
+        <a href="https://github.com/Muhammad-Nabeel-Sh/MishkahStats/issues/new/choose">Wrong result</a> issue with the analysis and its options (the
+        <em>Reproduce</em> code under the result gives both), the data or a small example, and where the number
+        you expected comes from. Bugs and feature requests have their own templates; security problems go to
+        <a href="https://github.com/Muhammad-Nabeel-Sh/MishkahStats/blob/main/SECURITY.md">SECURITY.md</a>.</p>
+    </div>
+    <div>
+      <h3 class="sub">Check an analysis</h3>
+      <p>15 analyses are still labelled Experimental because no test yet compares their numbers with an
+        independent calculation. A cross-check test against R, scipy, statsmodels or a published example moves one
+        to Cross-checked or Validated. The <code>test_cross_checks_*.py</code> files show the pattern.</p>
+    </div>
+    <div>
+      <h3 class="sub">Contribute code or docs</h3>
+      <p><a href="https://github.com/Muhammad-Nabeel-Sh/MishkahStats/blob/main/CONTRIBUTING.md">CONTRIBUTING.md</a> covers setting up from source, running the tests, adding
+        an analysis and the style of result text. Pull requests keep the engine suite and the frontend checks green.
+        The course, labs and tutorials are Markdown in <code>docs/</code>, and corrections are welcome.</p>
+    </div>
+  </div>
+
+  <div class="auto-grid">
+    <div>
+      <h3 class="sub">Build an analysis module</h3>
+      <p>A module adds an analysis without changing the app: a folder with a <code>module.json</code> manifest that
+        declares its variables and options, and a Python function that receives the data as a pandas DataFrame and
+        returns tables, figures and steps. Once installed it appears under <strong>Analyze → Modules</strong> with
+        the same dialog, results and citations as a built-in analysis.</p>
+      <p>Zip the folder and install it from the <strong>Modules</strong> page with <strong>Install a module
+        (.zip)</strong>. Share the zip, or the folder in a repository, so others can install it the same way.
+        Modules run with the app's permissions, like an R package, so install only those you trust.</p>
+      <p>Start with <a href="learn/course/25-extending-with-modules.html">Extending with modules</a>, the
+        <a href="learn/labs/lab30-module-authoring.html">module-authoring lab</a> and the SDK reference,
+        <a href="https://github.com/Muhammad-Nabeel-Sh/MishkahStats/blob/main/docs/guide/modules.md">Writing an analysis module</a>. The bundled example,
+        <a href="https://github.com/Muhammad-Nabeel-Sh/MishkahStats/tree/main/engine/modules/weighted_kappa"><code>weighted_kappa</code></a>, is cross-checked
+        in the app's tests; follow its pattern.</p>
+    </div>
+    <div>
+      <pre class="code mini">my_module/
+├── module.json    # id, name, version, roles, options
+└── analysis.py    # def run(df, dataset_id, **options)
+
+# analysis.py
+from results import result, table
+
+def run(df, dataset_id, value=None, **_):
+    x = df[value].dropna().astype(float)
+    if len(x) &lt; 2:
+        raise ValueError("Need at least two values.")
+    return result("my_module", "My analysis", [
+        table("Summary",
+              [{"name": "n", "type": "int"},
+               {"name": "Mean", "type": "float"}],
+              [[len(x), float(x.mean())]])])</pre>
+    </div>
   </div>
 </section>
 
