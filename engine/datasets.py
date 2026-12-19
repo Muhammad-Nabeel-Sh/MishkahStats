@@ -3201,10 +3201,12 @@ class DatasetManager:
                          f"MISSING VALUES {col} ({', '.join(_fmt_missing(r) for r in ranges)}).")
 
     def user_missing(self, dataset_id: str) -> dict[str, list[dict]]:
-        """Declared user-missing codes per column (from an SPSS import).
+        """Declared user-missing codes per column.
 
-        The codes are already blanked in the data; this records what they were
-        so the definitions stay visible and can be exported again.
+        After an SPSS import the codes stay in the stored data and
+        ``get_analysis_df`` masks them for analyses; Define Missing Values
+        blanks the matching values in the data as well. Either way this
+        records the definitions so they stay visible and are exported again.
         """
         raw = self.get_state(dataset_id, "user_missing")
         try:

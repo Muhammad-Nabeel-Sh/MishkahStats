@@ -108,3 +108,20 @@ def test_spreadsheet_replace_keeps_type_bound_definitions_only_for_the_same_kind
     assert after["sex"]["label"] == "Sex of person"
     assert after["sex"]["value_labels"] is None and after["sex"]["kind"] is None
     assert after["sex"]["measure"] == "nominal"                       # seeded for text, not carried
+
+
+def test_colon_range_is_a_range_not_a_text_code(engine):
+    """'90:99' used to be stored silently as the text code "90:99"."""
+    m, ds = engine
+    res = analyze("prep_define_missing", ds, {"columns": ["age"], "codes": "90:99, -9"}, m)
+    assert res.get("title") != "Error", res
+    assert m.user_missing(ds)["age"] == [{"lo": 90.0, "hi": 99.0}, {"lo": -9.0, "hi": -9.0}]
+    assert m.get_df(ds).age.dropna().tolist() == [34, 150, 41]
+
+
+def test_text_code_on_a_numeric_variable_is_refused(engine):
+    m, ds = engine
+    res = analyze("prep_define_missing", ds, {"columns": ["age"], "codes": "90..99"}, m)
+    assert res["blocks"][0]["type"] == "error"
+    assert "not a number" in res["blocks"][0]["content"]
+    assert "age" not in m.user_missing(ds)

@@ -877,12 +877,12 @@ def prep_weight(manager, dataset_id, **params):
 
 
 def _parse_codes(text):
-    """"99, -9, 90-99, 'NA'" -> [{"lo": .., "hi": ..}] (a single code has lo == hi)."""
+    """"99, -9, 90-99, 90:99, 'NA'" -> [{"lo": .., "hi": ..}] (a single code has lo == hi)."""
     import re
 
     out = []
     for part in [t.strip() for t in str(text or "").split(",") if t.strip()]:
-        m = re.fullmatch(r"(-?\d+(?:\.\d+)?)\s*(?:-|to|thru)\s*(-?\d+(?:\.\d+)?)", part)
+        m = re.fullmatch(r"(-?\d+(?:\.\d+)?)\s*(?:-|:|to|thru)\s*(-?\d+(?:\.\d+)?)", part, re.IGNORECASE)
         if m:
             lo, hi = float(m.group(1)), float(m.group(2))
             if lo > hi:
@@ -920,6 +920,12 @@ def prep_define_missing(manager, dataset_id, **params):
     for c in cols:
         if c not in df.columns:
             return error_result(test_id, f"Column not found: {c}")
+        if pd.api.types.is_numeric_dtype(df[c]):
+            text = [r["lo"] for r in ranges if isinstance(r["lo"], str)]
+            if text:
+                return error_result(test_id, (
+                    f"'{text[0]}' is not a number, and {c} is numeric. Give single codes "
+                    "(99, -9) or a range written 90-99, 90:99 or 90 thru 99."))
         s = df[c]
         hit = pd.Series(False, index=s.index)
         for r in ranges:
