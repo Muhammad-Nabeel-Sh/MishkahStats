@@ -3254,7 +3254,7 @@ TEST_REGISTRY = {
         "spec": {
             "roles": [dict(QUALITY_MEASURE_ROLE)],
             "levels": [],
-            "options": [dict(EWMA_LAMBDA_OPT), dict(EWMA_L_OPT), dict(RULES_OPT)],
+            "options": [dict(EWMA_LAMBDA_OPT), dict(EWMA_L_OPT)],
         },
         "run": quality_ewma,
     },

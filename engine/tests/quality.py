@@ -461,23 +461,29 @@ def quality_ewma(df, dataset_id, measure, lam=0.2, L=3.0, mu0=None, sigma0=None,
     factor = np.sqrt(lam / (2 - lam) * (1 - (1 - lam) ** (2 * np.arange(1, len(x) + 1))))
     ucl = mu + L * sd * factor
     lcl = mu - L * sd * factor
-    viol = detect_runs_std((z - mu) / (sd * factor), _rules_from(rules))
+    # The EWMA series is autocorrelated, so the Western Electric / Nelson run
+    # rules would give false alarms; the chart signals only beyond its own
+    # limits (at the chosen L), as in Montgomery.
+    beyond = [i + 1 for i in range(len(z)) if z[i] > ucl[i] or z[i] < lcl[i]]
+    viol = [{"rule": 1, "label": "Beyond the EWMA limits", "indices": beyond}] if beyond else []
     blocks = [
         table("EWMA chart", [{"name": "Metric", "type": "str"},
                              {"name": "Value", "type": "str"}], [
             ["λ", f"{lam}"], ["L", f"{L}"],
             ["μ₀", num(mu, ".4f")], ["σ₀", num(sd, ".4f")],
             ["Final EWMA", num(z[-1], ".4f")],
-        ], footnote="σ₀ = MR̄/d₂ unless given; limits μ₀ ± L σ₀ √(λ/(2−λ)(1−(1−λ)^{2i}))."),
+        ], footnote=("σ₀ = MR̄/d₂ unless given; limits μ₀ ± L σ₀ √(λ/(2−λ)(1−(1−λ)^{2i})). "
+                     "Run rules are not applied: successive EWMA values are correlated.")),
         figure("EWMA chart", control_chart_figure(
             z, mu, float(ucl[-1]), float(lcl[-1]), title="EWMA control chart",
             ylabel="EWMA", sigma=None, violations=viol, series_name="EWMA",
             ucl_series=ucl, lcl_series=lcl)),
     ]
-    if viol:
-        blocks.append(warning(f"{len(viol)} run-rule violation(s) detected."))
+    if beyond:
+        blocks.append(warning(f"{len(beyond)} point(s) beyond the EWMA limits: "
+                              f"{', '.join(map(str, beyond))}."))
     else:
-        blocks.append(success("No rule violations."))
+        blocks.append(success("No points beyond the EWMA limits."))
     steps = [
         step(1, "Target and process sigma", subresult=f"μ₀ = {mu:.4f}, σ = {sd:.4f}"),
         step(2, "Exponentially weighted moving average", r"z_i = \lambda x_i + (1 - \lambda) z_{i-1},\quad z_0 = \mu_0",
@@ -486,7 +492,7 @@ def quality_ewma(df, dataset_id, measure, lam=0.2, L=3.0, mu0=None, sigma0=None,
              r"\mu_0 \pm L\sigma\sqrt{\frac{\lambda}{2-\lambda}\left[1 - (1-\lambda)^{2i}\right]}",
              subresult=f"L = {L:g}; steady-state limits {mu - L * sd * np.sqrt(lam / (2 - lam)):.4f} to "
                        f"{mu + L * sd * np.sqrt(lam / (2 - lam)):.4f}"),
-        step(4, "Signals", subresult=f"{len(viol)} rule violation(s)"),
+        step(4, "Signals", subresult=f"{len(beyond)} point(s) beyond the limits"),
     ]
     return result("quality_ewma", "EWMA Control Chart", blocks,
                   dataset_id=dataset_id, steps=steps)

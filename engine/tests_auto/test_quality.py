@@ -285,3 +285,36 @@ def test_mewma_is_centred_on_the_mean():
     res2 = q.quality_mewma(shifted, "ds",
                            variables=["length", "width", "thickness"], lam=0.1)
     assert int(_cells(res2, "MEWMA")["Out of control"][0]) > 0
+
+
+def test_ewma_signals_only_beyond_its_limits():
+    """Run rules do not apply to the autocorrelated EWMA series (Montgomery,
+    Introduction to SQC, 9.2): the chart signals when z_i is outside
+    mu0 +/- L sigma sqrt(lam/(2-lam)(1-(1-lam)^(2i))), at the user's L."""
+    import os
+    path = os.path.join(os.path.dirname(__file__), "..", "data", "datasets", "spc_individuals.csv")
+    df = pd.read_csv(path)
+    col = [c for c in df.columns if c not in ("observation", "sample", "id")][0]
+    res = q.quality_ewma(df, "ds", measure=col, lam=0.2, L=3.0)
+    assert not any(b["type"] == "warning" for b in res["blocks"])
+
+    # Hand recursion on data with a late shift, at L = 2.5.
+    rng = np.random.default_rng(11)
+    x = np.r_[rng.normal(10, 1, 40), rng.normal(11.2, 1, 20)]
+    d = pd.DataFrame({"x": x})
+    lam, L = 0.2, 2.5
+    mu = x.mean()
+    sd = np.mean(np.abs(np.diff(x))) / 1.128
+    z, prev, out = [], mu, []
+    for i, xi in enumerate(x, start=1):
+        prev = lam * xi + (1 - lam) * prev
+        h = L * sd * np.sqrt(lam / (2 - lam) * (1 - (1 - lam) ** (2 * i)))
+        if abs(prev - mu) > h:
+            out.append(i)
+    res = q.quality_ewma(d, "ds", measure="x", lam=lam, L=L)
+    msg = next(b["content"] for b in res["blocks"] if b["type"] in ("warning", "success"))
+    if out:
+        assert f"{len(out)} point(s) beyond the EWMA limits" in msg
+        assert ", ".join(map(str, out)) in msg
+    else:
+        assert "No points beyond" in msg
