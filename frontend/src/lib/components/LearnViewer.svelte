@@ -78,7 +78,7 @@
 <style>
   .learn {
     position: fixed;
-    inset: 0;
+    inset: var(--chrome-top, 0px) 0 0 0;
     z-index: 300;
     display: flex;
     flex-direction: column;

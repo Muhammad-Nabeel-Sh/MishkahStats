@@ -177,7 +177,7 @@
 <style>
   .dialog-backdrop {
     position: fixed;
-    inset: 0;
+    inset: var(--chrome-top, 0px) 0 0 0;
     z-index: 1000;
     background: rgba(0, 0, 0, 0.55);
     -webkit-backdrop-filter: blur(10px);

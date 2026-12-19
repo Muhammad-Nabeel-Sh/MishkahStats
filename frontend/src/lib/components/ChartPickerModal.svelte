@@ -190,7 +190,7 @@
 <style>
   .overlay {
     position: fixed;
-    inset: 0;
+    inset: var(--chrome-top, 0px) 0 0 0;
     z-index: 1500;
     background: rgba(10, 11, 15, 0.68);
     backdrop-filter: blur(10px);

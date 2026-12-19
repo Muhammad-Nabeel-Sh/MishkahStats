@@ -408,7 +408,7 @@
 <style>
   .pub-overlay {
     position: fixed;
-    inset: 0;
+    inset: var(--chrome-top, 0px) 0 0 0;
     z-index: 2100;
     display: grid;
     place-items: center;

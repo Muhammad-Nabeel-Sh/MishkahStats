@@ -198,7 +198,7 @@
 <style>
   .dv-backdrop {
     position: fixed;
-    inset: 0;
+    inset: var(--chrome-top, 0px) 0 0 0;
     z-index: 80;
     background: rgba(0, 0, 0, 0.55);
     display: flex;

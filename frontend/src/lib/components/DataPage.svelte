@@ -1560,7 +1560,7 @@
 
   .del-root {
     position: fixed;
-    inset: 0;
+    inset: var(--chrome-top, 0px) 0 0 0;
     z-index: 2000;
     display: flex;
     align-items: center;
@@ -1770,7 +1770,7 @@
 
   .cols-root {
     position: fixed;
-    inset: 0;
+    inset: var(--chrome-top, 0px) 0 0 0;
     z-index: 2000;
     display: flex;
     align-items: center;
