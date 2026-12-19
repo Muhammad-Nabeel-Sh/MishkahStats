@@ -1169,6 +1169,7 @@
           {/each}
         </nav>
 
+        <div class="epi-main">
         <section class="epi-panel" style="--grp: {epiCurrent?.color ?? 'var(--accent)'}">
           <header class="epi-panel-head">
             <h3>{epiCurrent?.label}</h3>
@@ -1383,7 +1384,6 @@
             {epiBusy ? "Computing…" : "Compute"}
           </button>
         </section>
-      </div>
 
       {#if epiResult}
         {#each epiResult.blocks ?? [] as block}
@@ -1425,6 +1425,8 @@
           <StepByStepPanel steps={epiResult.steps} />
         {/if}
       {/if}
+        </div>
+      </div>
     {:else if section === "detail" && selectedDesign}
       <!-- ── DESIGN DETAIL ───────────────────────────────────────── -->
       {@const where = familyOf(families, selectedDesign.id)}
@@ -2500,6 +2502,13 @@
     gap: 18px;
     align-items: start;
     margin: 6px 0 20px;
+  }
+
+  .epi-main {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
   }
 
   .epi-menu {

@@ -14,6 +14,7 @@ a change to a locked default is always listed under **Changed defaults**.
 
 ### Fixed
 
+- **Meta-Analysis and the Epidemiology Calculator show results in the main column.** The results (and Meta-Analysis's R script) spanned both columns under the settings and menu; they now sit under the study data or calculator they belong to.
 - **Test Finder keeps your refinement when you click Find My Test.** The choice under "Refine Test Selection" went back to "All matches" each time; it now stays, unless the new results no longer offer it.
 - **Columns added in the spreadsheet store numbers as numbers.** They were always created as text, so typed numbers were stored as text (and a fill series stepped through them by 1). A column added in the spreadsheet is now numeric; it becomes text when text is typed into it, and numeric again when it holds only numbers, until a type or measure is set for it in Variable View. Setting a text column that holds only numbers to Continuous now stores them as numbers.
 - **Spreadsheet undo and redo no longer empty the sheet.** Ctrl+Z, Ctrl+Y and the grid's own undo and redo arrows reached the grid's internal history, whose first step is the data being loaded, so undo blanked the sheet (the stored dataset was unaffected). They now run the dataset's undo and redo.

@@ -568,186 +568,188 @@
       </p>
     </aside>
 
-    <section class="panel data">
-      <div class="data-head">
-        <strong>Study data</strong>
-        <div class="actions">
-          <button class="ghost small" onclick={loadDemo}>Load demo data</button>
-          <button class="ghost small" onclick={addRow}>Add study</button>
-          <button class="ghost small" onclick={exportRevman}>Export RevMan</button>
-          <button
-            class="ghost small"
-            onclick={() => (importOpen = !importOpen)}
-          >Import RevMan</button>
-          <button
-            class="primary small"
-            onclick={run}
-            disabled={busy || !rReady}
-          >{busy ? "Computing…" : "Run analysis"}</button>
-        </div>
-      </div>
-
-      {#if importOpen}
-        <div class="revman-import">
-          <p class="hint">
-            Paste a RevMan 5 Data &amp; Analyses CSV (Study / events / totals, or
-            mean / SD / totals, or Effect + SE).
-          </p>
-          <textarea
-            bind:value={importText}
-            rows="5"
-            placeholder="Study,Experimental events,Experimental total,Control events,Control total"
-          ></textarea>
-          {#if importError}<p class="revman-err">{importError}</p>{/if}
+    <div class="main-col">
+      <section class="panel data">
+        <div class="data-head">
+          <strong>Study data</strong>
           <div class="actions">
-            <button class="primary small" onclick={doImport}>Import</button>
-            <button class="ghost small" onclick={() => (importOpen = false)}>Cancel</button>
+            <button class="ghost small" onclick={loadDemo}>Load demo data</button>
+            <button class="ghost small" onclick={addRow}>Add study</button>
+            <button class="ghost small" onclick={exportRevman}>Export RevMan</button>
+            <button
+              class="ghost small"
+              onclick={() => (importOpen = !importOpen)}
+            >Import RevMan</button>
+            <button
+              class="primary small"
+              onclick={run}
+              disabled={busy || !rReady}
+            >{busy ? "Computing…" : "Run analysis"}</button>
           </div>
         </div>
-      {/if}
 
-      <div class="table-scroll">
-        <table class="study-table">
-          <thead>
-            <tr>
-              <th>#</th>
-              <th>label</th>
-              {#each columns as c (c)}
-                <th>{c}</th>
-              {/each}
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            {#each rows as row, i (i)}
-              <tr>
-                <td class="idx">{i + 1}</td>
-                <td><input class="cell label-cell" aria-label="Study {i + 1} label" bind:value={row.label} /></td>
-                {#each columns as c (c)}
-                  <td>
-                    <input
-                      class="cell"
-                      inputmode={isNumeric(c) ? "decimal" : "text"}
-                      bind:value={row[c]}
-                    />
-                  </td>
-                {/each}
-                <td>
-                  <button
-                    class="ghost tiny"
-                    title="Remove study"
-                    onclick={() => removeRow(i)}
-                  >×</button>
-                </td>
-              </tr>
-            {/each}
-          </tbody>
-        </table>
-      </div>
-
-      {#if error}
-        <div class="banner err">{error}</div>
-      {/if}
-    </section>
-  </div>
-
-  {#if result}
-    <section class="results">
-      <div class="results-head">
-        <h3>{result.title}</h3>
-        <div class="actions">
-          {#if analysis === "rob"}
-            <select class="rob-tool" bind:value={robTool} title="RoB assessment tool">
-              <option value="ROB2">RoB 2 (5 domains)</option>
-              <option value="ROBINS-I">ROBINS-I (7 domains)</option>
-              <option value="QUADAS-2">QUADAS-2 (4 domains)</option>
-            </select>
-            <button class="ghost small" onclick={downloadRobvis} disabled={robBusy}>
-              {robBusy ? "Rendering…" : "Download robvis figure"}
-            </button>
-          {/if}
-          <button class="ghost small" onclick={copyScript}>
-            {scriptCopied ? "Copied ✓" : "Copy reproducible R script"}
-          </button>
-        </div>
-      </div>
-
-      {#each result.blocks as b, j (`blk-${j}`)}
-        {#if isCallout(b)}
-          <div class="callout {calloutClass(b.type)}"><RichText text={b.content} /></div>
-        {:else if isTable(b)}
-          <div class="card">
-            <div class="card-head"><h4><InlineText text={b.title} /></h4></div>
-            <div class="table-scroll">
-              <table class="block-table">
-                <thead>
-                  <tr>
-                    {#each b.columns as c, ci (ci)}
-                      <th scope="col"><InlineText text={c.name} /></th>
-                    {/each}
-                  </tr>
-                </thead>
-                <tbody>
-                  {#each b.data as row, ri}
-                    <tr>
-                      {#each row as cell, ci (ci)}
-                        <td>
-                          <InlineText
-                            text={cell == null
-                              ? "—"
-                              : formatCell(cell, b.columns[ci], cellFormat(b, ri, ci), $numberStyle)}
-                          />
-                        </td>
-                      {/each}
-                    </tr>
-                  {/each}
-                </tbody>
-              </table>
+        {#if importOpen}
+          <div class="revman-import">
+            <p class="hint">
+              Paste a RevMan 5 Data &amp; Analyses CSV (Study / events / totals, or
+              mean / SD / totals, or Effect + SE).
+            </p>
+            <textarea
+              bind:value={importText}
+              rows="5"
+              placeholder="Study,Experimental events,Experimental total,Control events,Control total"
+            ></textarea>
+            {#if importError}<p class="revman-err">{importError}</p>{/if}
+            <div class="actions">
+              <button class="primary small" onclick={doImport}>Import</button>
+              <button class="ghost small" onclick={() => (importOpen = false)}>Cancel</button>
             </div>
-            {#if b.footnote}<p class="muted">{b.footnote}</p>{/if}
-          </div>
-        {:else if isFigure(b)}
-          <FigureBlock block={b} cacheKey={`meta-${j}-${b.title}`} />
-        {:else if isImage(b)}
-          <div class="card">
-            <div class="card-head"><h4><InlineText text={b.title} /></h4></div>
-            <div class="image-wrap">
-              <img
-                src={`data:${b.mime ?? "image/png"};base64,${b.base64}`}
-                alt={b.title}
-              />
-            </div>
-            {#if b.caption}<p class="muted">{b.caption}</p>{/if}
           </div>
         {/if}
-      {/each}
 
-      {#if result.steps?.length}
-        <StepByStepPanel steps={result.steps} />
-      {/if}
+        <div class="table-scroll">
+          <table class="study-table">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>label</th>
+                {#each columns as c (c)}
+                  <th>{c}</th>
+                {/each}
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              {#each rows as row, i (i)}
+                <tr>
+                  <td class="idx">{i + 1}</td>
+                  <td><input class="cell label-cell" aria-label="Study {i + 1} label" bind:value={row.label} /></td>
+                  {#each columns as c (c)}
+                    <td>
+                      <input
+                        class="cell"
+                        inputmode={isNumeric(c) ? "decimal" : "text"}
+                        bind:value={row[c]}
+                      />
+                    </td>
+                  {/each}
+                  <td>
+                    <button
+                      class="ghost tiny"
+                      title="Remove study"
+                      onclick={() => removeRow(i)}
+                    >×</button>
+                  </td>
+                </tr>
+              {/each}
+            </tbody>
+          </table>
+        </div>
 
-      {#if result.citations?.length}
-        <details class="citations">
-          <summary>References</summary>
-          <ul>
-            {#each result.citations as c (c)}
-              <li><RichText text={c} /></li>
-            {/each}
-          </ul>
-        </details>
-      {/if}
-    </section>
-  {/if}
+        {#if error}
+          <div class="banner err">{error}</div>
+        {/if}
+      </section>
 
-  {#if showScript}
-    <section class="results">
-      <div class="results-head">
-        <h3>Reproducible R script</h3>
-        <button class="ghost small" onclick={() => (showScript = false)}>Close</button>
-      </div>
-      <pre class="script">{scriptText}</pre>
-    </section>
-  {/if}
+    {#if result}
+      <section class="results">
+        <div class="results-head">
+          <h3>{result.title}</h3>
+          <div class="actions">
+            {#if analysis === "rob"}
+              <select class="rob-tool" bind:value={robTool} title="RoB assessment tool">
+                <option value="ROB2">RoB 2 (5 domains)</option>
+                <option value="ROBINS-I">ROBINS-I (7 domains)</option>
+                <option value="QUADAS-2">QUADAS-2 (4 domains)</option>
+              </select>
+              <button class="ghost small" onclick={downloadRobvis} disabled={robBusy}>
+                {robBusy ? "Rendering…" : "Download robvis figure"}
+              </button>
+            {/if}
+            <button class="ghost small" onclick={copyScript}>
+              {scriptCopied ? "Copied ✓" : "Copy reproducible R script"}
+            </button>
+          </div>
+        </div>
+
+        {#each result.blocks as b, j (`blk-${j}`)}
+          {#if isCallout(b)}
+            <div class="callout {calloutClass(b.type)}"><RichText text={b.content} /></div>
+          {:else if isTable(b)}
+            <div class="card">
+              <div class="card-head"><h4><InlineText text={b.title} /></h4></div>
+              <div class="table-scroll">
+                <table class="block-table">
+                  <thead>
+                    <tr>
+                      {#each b.columns as c, ci (ci)}
+                        <th scope="col"><InlineText text={c.name} /></th>
+                      {/each}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {#each b.data as row, ri}
+                      <tr>
+                        {#each row as cell, ci (ci)}
+                          <td>
+                            <InlineText
+                              text={cell == null
+                                ? "—"
+                                : formatCell(cell, b.columns[ci], cellFormat(b, ri, ci), $numberStyle)}
+                            />
+                          </td>
+                        {/each}
+                      </tr>
+                    {/each}
+                  </tbody>
+                </table>
+              </div>
+              {#if b.footnote}<p class="muted">{b.footnote}</p>{/if}
+            </div>
+          {:else if isFigure(b)}
+            <FigureBlock block={b} cacheKey={`meta-${j}-${b.title}`} />
+          {:else if isImage(b)}
+            <div class="card">
+              <div class="card-head"><h4><InlineText text={b.title} /></h4></div>
+              <div class="image-wrap">
+                <img
+                  src={`data:${b.mime ?? "image/png"};base64,${b.base64}`}
+                  alt={b.title}
+                />
+              </div>
+              {#if b.caption}<p class="muted">{b.caption}</p>{/if}
+            </div>
+          {/if}
+        {/each}
+
+        {#if result.steps?.length}
+          <StepByStepPanel steps={result.steps} />
+        {/if}
+
+        {#if result.citations?.length}
+          <details class="citations">
+            <summary>References</summary>
+            <ul>
+              {#each result.citations as c (c)}
+                <li><RichText text={c} /></li>
+              {/each}
+            </ul>
+          </details>
+        {/if}
+      </section>
+    {/if}
+
+    {#if showScript}
+      <section class="results">
+        <div class="results-head">
+          <h3>Reproducible R script</h3>
+          <button class="ghost small" onclick={() => (showScript = false)}>Close</button>
+        </div>
+        <pre class="script">{scriptText}</pre>
+      </section>
+    {/if}
+    </div>
+  </div>
 </div>
 
 <style>
@@ -906,6 +908,12 @@
     min-width: 150px;
   }
 
+  .main-col {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    min-width: 0;
+  }
   .results {
     display: flex;
     flex-direction: column;
