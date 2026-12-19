@@ -186,9 +186,15 @@
     }
   }
 
+  // Keeps the refinement chosen under "Refine Test Selection" (a changed answer
+  // already clears it, in invalidate); one the new results no longer offer is dropped.
   async function find() {
-    selectedOption = "";
-    await request(null);
+    const keep = selectedOption;
+    await request(keep || null);
+    if (keep && !conditional()?.some((o) => o.label === keep)) {
+      selectedOption = "";
+      await request(null);
+    }
   }
 
   async function chooseRefinement(label: string) {
