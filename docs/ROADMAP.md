@@ -280,7 +280,8 @@ Open:
 
 - **Distribution.**
   - Code signing and notarization (blocked, §2).
-  - File associations, so a `.mishkah` file opens by double-click.
+  - ✅ File associations, so a `.mishkah` file opens by double-click (also when the
+    app is already open). Still to check in an installed build.
   - A core install with optional module packs: `engine/r/win-x64` is 1.1 GB.
 - **Ecosystem.**
   - The module SDK exists, with install from a zip and a weighted-kappa example. A
@@ -296,8 +297,8 @@ Open:
   - Semantic versioning of the result contract.
 - **Code health.**
   - Frontend code-splitting by page, with Plotly, Perspective and Univer loaded lazily.
-  - Declarative manifests for the built-in registry: `analyzer.py` (about 5.3k
-    lines) and `power.py` (about 5.9k) still hold specs in code.
+  - Declarative manifests for the built-in registry: `analyzer.py` (about 5.4k
+    lines) and `calculators/power.py` (about 6.4k) still hold specs in code.
   - Glossary and catalog prose are still in code.
   - Retire the duplicate fixed-effect helper in `engine/study_designs.py`.
 

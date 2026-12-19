@@ -22,6 +22,9 @@ a change to a locked default is always listed under **Changed defaults**.
 - One-click updates for the Windows `.exe` installer, macOS and the Linux `.deb` (Linux asks for your password
   through the system prompt). Updates are signed, and the app installs only updates signed with the project's key.
 - `.msi` installs show the update notice with a link to the release page instead of updating in place.
+- `.mishkah` project files open by double-click (and "Open with"). The installer registers the file type. With
+  the app already open, the project goes to that window instead of starting a second copy, and it asks before
+  replacing results already on the Output page.
 - An About screen, opened by clicking the logo: version, engine and R details, links, and **Check for updates**.
 - Data features, described in [docs/guide/data.md](docs/guide/data.md):
   - Series fill in the Data Tables grid (Ctrl swaps copy and series).

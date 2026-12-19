@@ -9,7 +9,7 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
-use tauri::{Manager, State};
+use tauri::{Emitter, Manager, State};
 
 // camelCase so the webview receives `baseUrl` / `token` (frontend/src/main.ts).
 #[derive(Clone, Serialize)]
@@ -24,6 +24,59 @@ struct EngineState {
     /// Why the engine did not start, shown in the app.
     error: Mutex<Option<String>>,
     child: Mutex<Option<Child>>,
+}
+
+/// A `.mishkah` project the app was asked to open (double-click, "Open with"),
+/// waiting for the frontend to read it.
+struct OpenedProject {
+    /// Path given by the OS, not yet taken by the frontend.
+    pending: Mutex<Option<PathBuf>>,
+    /// Path the frontend took; only this file can be read by `opened_project_bytes`.
+    taken: Mutex<Option<PathBuf>>,
+}
+
+/// The first `.mishkah` file among the arguments after the program name.
+/// Windows and Linux pass a double-clicked file as an argument.
+fn project_arg<I, S>(args: I) -> Option<PathBuf>
+where
+    I: IntoIterator<Item = S>,
+    S: Into<std::ffi::OsString>,
+{
+    args.into_iter().skip(1).map(|a| PathBuf::from(a.into())).find(|p| {
+        p.extension()
+            .and_then(|e| e.to_str())
+            .is_some_and(|e| e.eq_ignore_ascii_case("mishkah"))
+    })
+}
+
+/// Queue a project to open and tell a running frontend about it.
+fn queue_project(app: &tauri::AppHandle, path: PathBuf) {
+    let state: State<'_, OpenedProject> = app.state();
+    *state.pending.lock().unwrap() = Some(strip_verbatim(path));
+    let _ = app.emit("project-opened", ());
+    if let Some(win) = app.get_webview_window("main") {
+        let _ = win.unminimize();
+        let _ = win.set_focus();
+    }
+}
+
+/// The file name of the project waiting to be opened, if any. Taking it moves
+/// it to `taken`, so it is opened once.
+#[tauri::command]
+fn take_opened_project(state: State<'_, OpenedProject>) -> Option<String> {
+    let path = state.pending.lock().unwrap().take()?;
+    let name = path.file_name().map(|n| n.to_string_lossy().into_owned());
+    *state.taken.lock().unwrap() = Some(path);
+    name
+}
+
+/// The bytes of the project last taken by `take_opened_project`.
+#[tauri::command]
+fn opened_project_bytes(state: State<'_, OpenedProject>) -> Result<tauri::ipc::Response, String> {
+    let path = state.taken.lock().unwrap().take().ok_or("No project is waiting to be opened.")?;
+    std::fs::read(&path)
+        .map(tauri::ipc::Response::new)
+        .map_err(|e| format!("Could not read {}: {e}", path.display()))
 }
 
 /// Where the engine sources and its Python interpreter live.
@@ -376,7 +429,7 @@ fn disable_browser_accelerators(app: &tauri::AppHandle) {
 
 #[cfg(test)]
 mod tests {
-    use super::{kind_name, strip_verbatim};
+    use super::{kind_name, project_arg, strip_verbatim};
     use std::path::PathBuf;
     use tauri::utils::config::BundleType;
 
@@ -432,6 +485,18 @@ mod tests {
     }
 
     #[test]
+    fn finds_the_project_argument() {
+        assert_eq!(project_arg(["app.exe"]), None);
+        assert_eq!(project_arg(["app.exe", "--flag", "notes.txt"]), None);
+        assert_eq!(
+            project_arg(["app.exe", r"C:\Users\a\My Study.MISHKAH"]),
+            Some(PathBuf::from(r"C:\Users\a\My Study.MISHKAH"))
+        );
+        // The program itself is never taken, even with that extension.
+        assert_eq!(project_arg(["x.mishkah", "b.mishkah"]), Some(PathBuf::from("b.mishkah")));
+    }
+
+    #[test]
     fn finds_plain_extensions() {
         assert_eq!(super::extension_of("data.csv"), Some("csv"));
         assert_eq!(super::extension_of("figure_6x4in.svg"), Some("svg"));
@@ -453,6 +518,17 @@ mod tests {
 
 pub fn run() {
     tauri::Builder::default()
+        // Must be the first plugin. A second launch (double-clicking a project
+        // while the app is open) hands its arguments to this instance and exits,
+        // so a second engine never starts.
+        .plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+            if let Some(path) = project_arg(argv) {
+                queue_project(app, path);
+            } else if let Some(win) = app.get_webview_window("main") {
+                let _ = win.unminimize();
+                let _ = win.set_focus();
+            }
+        }))
         // The updater exits the process itself when it installs, which skips
         // RunEvent::Exit, and its Builder has no before-exit hook; the frontend
         // calls `stop_engine` first.
@@ -466,6 +542,10 @@ pub fn run() {
             config: Mutex::new(None),
             error: Mutex::new(None),
             child: Mutex::new(None),
+        })
+        .manage(OpenedProject {
+            pending: Mutex::new(project_arg(std::env::args_os()).map(strip_verbatim)),
+            taken: Mutex::new(None),
         })
         .setup(|app| {
             let handle = app.handle().clone();
@@ -493,7 +573,9 @@ pub fn run() {
             engine_error,
             stop_engine,
             install_kind,
-            save_export
+            save_export,
+            take_opened_project,
+            opened_project_bytes
         ])
         .build(tauri::generate_context!())
         .expect("error while building tauri application")
@@ -502,6 +584,15 @@ pub fn run() {
             // process keeps the port / DuckDB lock held.
             if matches!(event, tauri::RunEvent::Exit) {
                 stop_engine_in_state(app_handle);
+            }
+            // macOS passes a double-clicked file as an Opened event, not an argument.
+            #[cfg(any(target_os = "macos", target_os = "ios"))]
+            if let tauri::RunEvent::Opened { urls } = &event {
+                if let Some(path) = urls.iter().filter_map(|u| u.to_file_path().ok()).find(|p| {
+                    p.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("mishkah"))
+                }) {
+                    queue_project(app_handle, path);
+                }
             }
         });
 }

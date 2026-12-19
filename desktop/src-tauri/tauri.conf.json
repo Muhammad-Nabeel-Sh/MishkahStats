@@ -59,6 +59,15 @@
     "licenseFile": "../../LICENSE",
     "targets": "all",
     "createUpdaterArtifacts": true,
+    "fileAssociations": [
+      {
+        "ext": ["mishkah"],
+        "name": "Mishkah Stats project",
+        "description": "Mishkah Stats project",
+        "mimeType": "application/x-mishkah",
+        "role": "Editor"
+      }
+    ],
     "windows": {
       "wix": {
         "version": "0.9.3"

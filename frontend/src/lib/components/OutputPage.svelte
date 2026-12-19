@@ -28,6 +28,8 @@
   import SaveProjectDialog from "./SaveProjectDialog.svelte";
   import { provenanceLine } from "../provenance";
   import { openProjectFile } from "../tableWorkspace";
+  import { pendingProject } from "../openedProject";
+  import { engineOnline } from "../health";
   import { settleTableSaves } from "../tableSaves";
 
   let collapsed = $state<Record<string, boolean>>({});
@@ -196,6 +198,27 @@
     const file = input.files?.[0];
     input.value = "";
     if (!file) return;
+    await openProjectFrom(file);
+  }
+
+  // A project opened from the OS (double-click). With an empty Output it opens at
+  // once; otherwise it waits for the user to confirm replacing the current output.
+  let osProject = $state<File | null>(null);
+  $effect(() => {
+    const file = $pendingProject;
+    if (!file || !$engineOnline || projectBusy) return;
+    pendingProject.set(null);
+    if ($runs.length === 0) void openProjectFrom(file);
+    else osProject = file;
+  });
+
+  function confirmOsProject() {
+    const file = osProject;
+    osProject = null;
+    if (file) void openProjectFrom(file);
+  }
+
+  async function openProjectFrom(file: File) {
     projectBusy = true;
     projectMessage = null;
     try {
@@ -501,6 +524,14 @@
   </span>
   <span class="project-bar-end"><NumberStyleSelect /></span>
 </div>
+
+{#if osProject}
+  <div class="project-bar os-project" role="alert">
+    <span>Open <strong>{osProject.name}</strong>? It replaces the current output.</span>
+    <button class="ghost small danger" onclick={confirmOsProject} disabled={projectBusy}>Open project</button>
+    <button class="ghost small" onclick={() => (osProject = null)}>Cancel</button>
+  </div>
+{/if}
 
 {#if saveQuestion}
   <SaveProjectDialog datasets={saveQuestion.datasets} onanswer={saveQuestion.answer} />

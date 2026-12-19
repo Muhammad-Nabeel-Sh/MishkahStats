@@ -41,6 +41,7 @@
   import LaunchPrompt from "./lib/components/LaunchPrompt.svelte";
   import DefineVariablesModal from "./lib/components/DefineVariablesModal.svelte";
   import { launchStage } from "./lib/launch";
+  import { watchOpenedProjects } from "./lib/openedProject";
 
   // Running inside the Tauri desktop shell (not a plain browser).
   const inDesktop = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
@@ -228,7 +229,17 @@
     startHealthPolling();
     const minT = setTimeout(() => (minElapsed = true), 1100);
     const maxT = setTimeout(() => (forceReady = true), 9000);
+    // A .mishkah file double-clicked to start the app, or while it runs.
+    let unlistenProjects: (() => void) | null = null;
+    let disposed = false;
+    if (inDesktop) {
+      watchOpenedProjects()
+        .then((u) => (disposed ? u() : (unlistenProjects = u)))
+        .catch((e) => console.error("Project file opening is unavailable:", e));
+    }
     return () => {
+      disposed = true;
+      unlistenProjects?.();
       clearTimeout(minT);
       clearTimeout(maxT);
     };
