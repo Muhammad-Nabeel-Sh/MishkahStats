@@ -83,7 +83,7 @@ every number it reports must be checked against an independent reference.
 |---|---|---|
 | 1 | Finish the spreadsheet fixes: row and column changes reach the dataset where they were made, and rows stay addressable after deletes | ✅ Done (branch `v1-fixes`) |
 | 2 | Merge `audit-fixes` (PR #15) and `v1-fixes` into `main` | ✅ Both merged |
-| 3 | Harden the updater and release pipeline: version-bound signatures, manifest guard, pinned third-party actions, MSI versions for release candidates and 1.x | ✅ Done. Tag builds run in the GitHub environment `release`, which only `v*` tags may use; the signing secrets are to be copied into it and the repository-level copies removed (the repository owner) |
+| 3 | Harden the updater and release pipeline: version-bound signatures, manifest guard, pinned third-party actions, MSI versions for release candidates and 1.x | ✅ Done. Tag builds run in the GitHub environment `release`, which only `v*` tags may use; the signing secrets live only there (moved 2026-12-19) |
 | 4 | Decide the 1.0 scope (below) | Open: the maintainer's decision |
 | 4a | Check the learning materials (manual, labs, tutorials, cheat sheets) against the app, fix the engine bugs found, and publish them as the Learn portal on the website and in the app | ✅ Done (branch `v1-fixes`) |
 | 5 | Validation pass: bring the 15 experimental analyses to cross-checked, or label them clearly; regenerate the dossier for 1.0 ([VALIDATION.md §3](VALIDATION.md#3-what-is-still-open)) | Open |
