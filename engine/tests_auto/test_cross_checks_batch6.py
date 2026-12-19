@@ -612,3 +612,16 @@ out <- list(slope = slope, int = y[1] - slope * x[1], qx = range(qqnorm(d$v, plo
     assert slope == pytest.approx(ref["slope"], rel=1e-9)
     assert y0 - slope * x0 == pytest.approx(ref["int"], rel=1e-9)
     assert [x0, x1] == pytest.approx(ref["qx"], rel=1e-9)
+
+
+def test_explore_scatter_matrix_needs_no_webgl(w6):
+    """The matrix uses plain scatter plots with histograms on the diagonal, so it draws
+    without WebGL (Plotly's Splom is WebGL-only) and its note is true."""
+    d = w6[["w1", "w2"]].copy()
+    d["w3"] = d.w1 * 2 + 1
+    res = _run("explore_scatter", d, variables=["w1", "w2", "w3"])
+    fig = next(b for b in res["blocks"] if b.get("type") == "figure")
+    traces = fig["plotly"]["data"] if "plotly" in fig else fig["figure"]["data"]
+    assert sorted({t["type"] for t in traces}) == ["histogram", "scatter"]
+    assert [t["type"] for t in traces].count("histogram") == 3
+    assert "Diagonal shows distributions" in str(res["blocks"])

@@ -1083,12 +1083,29 @@ def explore_scatter(
 
     else:
         # Scatter matrix (SPLOM)
+        # Drawn as ordinary scatter plots, not Plotly's WebGL-only Splom, so it shows
+        # on machines without WebGL (virtual machines, remote desktops); histograms
+        # on the diagonal.
+        from plotly.subplots import make_subplots
         sub = df[variables].dropna()
-        fig = go.Figure(data=go.Splom(
-            dimensions=[dict(label=v, values=sub[v].tolist()) for v in variables],
-            marker=dict(color=_PRIMARY, size=3, opacity=0.5),
-        ))
-        _dark(fig, height=max(500, 120 * n_vars), title="Scatter Matrix")
+        fig = make_subplots(rows=n_vars, cols=n_vars, horizontal_spacing=0.03,
+                            vertical_spacing=0.03)
+        for i, yv in enumerate(variables):
+            for j, xv in enumerate(variables):
+                if i == j:
+                    trace = go.Histogram(x=sub[xv].tolist(), name=xv,
+                                         marker=dict(color=_PRIMARY), opacity=0.75)
+                else:
+                    trace = go.Scatter(x=sub[xv].tolist(), y=sub[yv].tolist(),
+                                       mode="markers", name=f"{yv} vs {xv}",
+                                       marker=dict(color=_PRIMARY, size=3, opacity=0.5))
+                fig.add_trace(trace, row=i + 1, col=j + 1)
+                if i == n_vars - 1:
+                    fig.update_xaxes(title_text=xv, row=i + 1, col=j + 1)
+                if j == 0:
+                    fig.update_yaxes(title_text=yv, row=i + 1, col=j + 1)
+        fig.update_layout(showlegend=False)
+        _dark(fig, height=max(500, 160 * n_vars), title="Scatter Matrix")
         blocks = [figure("Scatter Matrix", fig)]
         blocks.append(info(
             f"Scatter matrix for {n_vars} variables (N = {len(sub)}). "

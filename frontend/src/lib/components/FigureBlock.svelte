@@ -1,6 +1,7 @@
 <script lang="ts">
   import { saveDataUrl } from "../download";
   import Plotly from "plotly.js-dist-min";
+  import { withoutWebGL } from "../webglFallback";
   import type { FigureBlock } from "../types";
   import type { SourceRef } from "../report/model";
   import { cachePng, plotlyPngCache } from "../plotlyCache";
@@ -162,7 +163,8 @@
     const data = JSON.parse(JSON.stringify(block.plotly.data ?? []));
     const layout = JSON.parse(JSON.stringify(chartLayout()));
     try {
-      Plotly.react(chart, data, layout, { responsive: true, displaylogo: false });
+      const fig = withoutWebGL(data, layout);
+      Plotly.react(chart, fig.data, fig.layout, { responsive: true, displaylogo: false });
     } catch (e) {
       console.error("overlay render failed", e);
     }
@@ -250,8 +252,8 @@
       d: unknown;
       l: Record<string, unknown>;
     };
-    const layout = themeLayout(parsed.l);
-    Plotly.react(el, parsed.d, layout, {
+    const fig = withoutWebGL(parsed.d, themeLayout(parsed.l));
+    Plotly.react(el, fig.data, fig.layout, {
       responsive: true,
       displaylogo: false,
     }).then(() => {

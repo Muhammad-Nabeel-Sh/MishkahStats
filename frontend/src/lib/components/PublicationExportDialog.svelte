@@ -6,6 +6,7 @@
    * live preview. See ../publicationFigure.ts for the restyling rules.
    */
   import Plotly from "plotly.js-dist-min";
+  import { withoutWebGL } from "../webglFallback";
   import { createFocusTrap } from "../focus-trap";
   import AddToReportButton from "./AddToReportButton.svelte";
   import { figureBlock } from "../report/blocks";
@@ -122,7 +123,8 @@
     if (!previewEl || !valid) return;
     const fig = publicationFigure(data, layout, s);
     try {
-      Plotly.react(previewEl, fig.data, fig.layout, { staticPlot: true, displayModeBar: false });
+      const svg = withoutWebGL(fig.data, fig.layout);
+      Plotly.react(previewEl, svg.data, svg.layout, { staticPlot: true, displayModeBar: false });
       error = "";
     } catch (e) {
       error = `Preview failed: ${e instanceof Error ? e.message : String(e)}`;
@@ -190,7 +192,8 @@
     try {
       const fig = publicationFigure(data, layout, s);
       const g = fig.geometry;
-      await Plotly.newPlot(holder, fig.data, fig.layout, { staticPlot: true });
+      const svg = withoutWebGL(fig.data, fig.layout);
+      await Plotly.newPlot(holder, svg.data, svg.layout, { staticPlot: true });
       const url = await Plotly.toImage(holder, { format: "png", width: g.cssWidth, height: g.cssHeight, scale: g.scale });
       const bytes = setPngDpi(dataUrlBytes(url), s.dpi);
       let bin = "";
@@ -227,7 +230,8 @@
     try {
       const fig = publicationFigure(data, layout, s);
       const g = fig.geometry;
-      await Plotly.newPlot(holder, fig.data, fig.layout, { staticPlot: true });
+      const svg = withoutWebGL(fig.data, fig.layout);
+      await Plotly.newPlot(holder, svg.data, svg.layout, { staticPlot: true });
       const url = await Plotly.toImage(holder, {
         format,
         width: g.cssWidth,

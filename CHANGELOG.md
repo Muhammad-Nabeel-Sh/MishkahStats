@@ -8,6 +8,10 @@ a change to a locked default is always listed under **Changed defaults**.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Charts draw without WebGL.** Some machines have no WebGL (virtual machines, Remote Desktop, some graphics drivers), and Plotly then showed "WebGL is not supported" instead of a scatter matrix. The Scatter Plot analysis now draws its matrix from ordinary scatter plots with histograms on the diagonal, as its note says (the diagonal used to plot each variable against itself). Other WebGL charts (Graph Builder's SPLOM, fast WebGL scatters) are redrawn the ordinary way when WebGL is missing.
+
 ## [1.0.0-rc.1] — 2026-12-19
 
 The first release candidate for 1.0. It includes everything since 0.9.0-beta.2 (0.9.0-beta.3 was not released).
