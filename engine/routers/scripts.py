@@ -241,10 +241,12 @@ def script_session():
 
 @router.post("/api/script/export")
 def script_export(req: ScriptExportRequest):
-    code = script_runner.export_source(req.source)
+    is_r = str(req.language).lower() == "r"
+    code = script_runner.export_source(req.source, "r" if is_r else "python")
+    ext = ".R" if is_r else ".py"
     filename = req.filename or "statistics_script"
-    if not filename.endswith(".py"):
-        filename += ".py"
+    if not filename.lower().endswith(ext.lower()):
+        filename += ext
     return {"filename": filename, "code": code, "language": req.language}
 
 
@@ -278,7 +280,7 @@ def _run_code(rec: dict, datasets=None) -> dict:
     if rec.get("kind") == "script" or rec.get("source"):
         return {
             "language": rec.get("language") or "python",
-            "code": script_runner.export_source(rec.get("source") or ""),
+            "code": script_runner.export_source(rec.get("source") or "", rec.get("language") or "python"),
         }
     params = rec.get("params") or {}
     import analyzer

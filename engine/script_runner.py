@@ -461,6 +461,18 @@ provides `data`, `table`, `figure`, `analyze`, `sql`, `r_call`, and
 '''
 
 
-def export_source(source: str) -> str:
+_R_PREAMBLE = """# Runnable R script exported by Mishkah Stats.
+#
+# Paste it into the in-app Script editor (language R), where `data` holds the
+# active dataset and sd_table(), sd_figure(), sd_plot(), sd_text() and
+# sd_save() send results to the app.
+#
+# When run outside the app, load the dataset yourself, e.g.:
+#   data <- read.csv("your_data.csv")
+"""
+
+
+def export_source(source: str, language: str = "python") -> str:
     """Wrap a script body with a standalone preamble for download."""
-    return _PREAMBLE + "\n\n" + (source or "").rstrip() + "\n"
+    pre = _R_PREAMBLE if str(language).lower() == "r" else _PREAMBLE
+    return pre + "\n\n" + (source or "").rstrip() + "\n"

@@ -158,6 +158,16 @@ def test_script_export(client):
     assert "text('hi')" in body["code"]
 
 
+def test_r_script_export_is_an_r_file(client):
+    """R scripts were exported as .py files with a Python docstring header."""
+    r = client.post("/api/script/export", json={"source": "sd_text('hi')", "language": "r"})
+    body = r.json()
+    assert body["filename"].endswith(".R")
+    assert '"""' not in body["code"]
+    assert all(line.startswith("#") or not line.strip() for line in body["code"].splitlines()[:-1])
+    assert body["code"].rstrip().endswith("sd_text('hi')")
+
+
 # ── run history: list / code / replay ───────────────────────────────────────
 
 def test_run_history_script_record_and_replay(client):
