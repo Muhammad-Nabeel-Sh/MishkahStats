@@ -193,8 +193,9 @@ analysis.
      condition is not set on the new dataset.
    - **Weight Cases** is set on the new dataset too, so its analyses count each
      case by its weight. The imputation model itself counts each row once.
-   - **Split File** is not carried over: results split into groups are not yet
-     pooled over the imputations. The message says so.
+   - **Split File** is set on the new dataset too. Its analyses run within each
+     group, and each group is pooled over the imputations on its own. The
+     imputation model itself uses all the cases together.
 4. **Analyse the new dataset normally.** Any analysis of an imputed dataset
    runs once per imputation and is pooled: Rubin's rules where a table gives
    an estimate with its standard error, otherwise the median and range over

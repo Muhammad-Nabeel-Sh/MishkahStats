@@ -394,9 +394,13 @@ def test_weight_cases_carries_over_to_the_imputed_dataset(tmp_path):
     assert int(dict(stats_table["data"])["n"]) == int(df.w.sum())  # weighted cases in each imputation
 
 
-def test_split_file_is_not_carried_over_and_the_result_says_so(tmp_path):
-    manager, ds, _ = _source(tmp_path)
+def test_split_file_carries_over_and_each_group_is_pooled(tmp_path):
+    manager, ds, df = _source(tmp_path)
     manager.set_state(ds, "split", "g")
     target, res = _impute(manager, ds)
-    assert not manager.get_state(target, "split")
-    assert any("Split File by g is not set" in str(b.get("content")) for b in res["blocks"])
+    assert manager.get_state(target, "split") == "g"
+    assert any("Split File by g carries over" in str(b.get("content")) for b in res["blocks"])
+    out = analyze("one_sample_ttest", target, {"dv": "y"}, manager)
+    assert out["mi_pooled"]["m"] == 3
+    heads = [str(b["content"]) for b in out["blocks"] if str(b.get("content", "")).startswith("**Split File: g = ")]
+    assert [h.split("**")[1] for h in heads] == ["Split File: g = 1", "Split File: g = 2"]

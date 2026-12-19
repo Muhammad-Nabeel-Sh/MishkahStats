@@ -1028,9 +1028,9 @@ def prep_multiple_imputation(manager, dataset_id, **params):
     state makes every analysis run once per imputation and pool (``mi_pool``).
 
     With Select Cases on, only the selected cases are imputed (and the condition is not
-    set on the new dataset). Weight Cases carries over, as do the variables' definitions,
-    user-missing codes and multiple-response sets; Split File does not (split results are
-    not pooled).
+    set on the new dataset). Weight Cases and Split File carry over (each split group is
+    pooled on its own), as do the variables' definitions, user-missing codes and
+    multiple-response sets.
     """
     import pandas as pd
 
@@ -1095,8 +1095,9 @@ def prep_multiple_imputation(manager, dataset_id, **params):
         kept.append(f"Weight Cases by {state.weight} is set on '{target}' too, so its analyses count each case by its "
                     "weight; the imputation model itself counted each row once.")
     if state.split:
-        kept.append(f"Split File by {', '.join(state.split)} is not set on '{target}': results split into groups "
-                    "cannot be pooled over the imputations yet. The imputation model used all the cases together.")
+        manager.set_state(target, "split", ",".join(state.split))
+        kept.append(f"Split File by {', '.join(state.split)} carries over to '{target}': its analyses run within each "
+                    "group and pool each group over the imputations. The imputation model used all the cases together.")
     variables = r.get("variables") or []
     variables = variables if isinstance(variables, list) else [variables]
     methods = r.get("methods") or []

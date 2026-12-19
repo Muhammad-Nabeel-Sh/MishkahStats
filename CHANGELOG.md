@@ -38,6 +38,10 @@ a change to a locked default is always listed under **Changed defaults**.
   - **Add analysis** on Data Tables: any catalog analysis, rerun live, with Edit and Remove.
   - Two new analyses (357 in all) and one new data-preparation step (29). Their options are in the
     locked release defaults.
+- A Test Catalog page for each of the 50 analyses that had none, so every analysis (357) now has one: the Explore
+  graphs and summaries, the Tabulation tables, post-hoc tests, curve fitting, PROCESS, spectral analysis and
+  cross-correlation, the laboratory and quality-control analyses, and others. The Test Finder can now recommend
+  16 of them; the rest say on their page where to find them.
 
 ### Fixed
 
@@ -55,8 +59,16 @@ a change to a locked default is always listed under **Changed defaults**.
 - **Multiple Imputation (new dataset)** wrote a bare dataset: variable labels, measurement levels, value labels,
   user-missing codes and multiple-response sets were lost, and Weight Cases with them. It also imputed every
   row with Select Cases on. The new dataset now keeps the definitions and Weight Cases, and only the selected
-  cases are imputed; the message says what carried over. Split File is not carried over, because split results
-  are not yet pooled over the imputations.
+  cases are imputed; the message says what carried over. Split File carries over too, and each split group is
+  pooled on its own (see below).
+- Split File on a multiply-imputed dataset was not pooled: each analysis showed the first imputation's tables,
+  marked as differing between imputations. Each Split File group is now pooled over the imputations by Rubin's
+  rules, as an unsplit analysis is, and checked against R's `mice::pool()`. Each group says how many cases it has
+  in each imputation; tables without a standard error show their median and range for each group.
+- **Zone Chart** with a subgroup column stopped with an error. It now charts the subgroup means, with the sigma
+  of the mean.
+- **Multiple Testing Correction** (Tabulation) showed no corrections with its default, "all". It now shows
+  Bonferroni, Holm and Benjamini–Hochberg, as the option says.
 - Edits to a built-in dataset (cells, added columns, labels and other variable definitions) were not saved in
   projects: a reopened project showed the dataset as shipped, and its results no longer matched its data. An
   edited built-in dataset is now saved with its data, and its definitions are always saved. Opening a project

@@ -91,9 +91,9 @@ every number it reports must be checked against an independent reference.
 | 7 | Release 1.0.0 | Open |
 
 **Recommended 1.0 scope.** Ship what exists, validated. Everything in §3 goes into
-1.x releases, except that the 50 missing catalog pages (§3.7) should be written
-before 1.0, because the Test Finder and Test Catalog cannot recommend what they do
-not describe.
+1.x releases. The 50 missing catalog pages (§3.7), which had to come before 1.0
+because the Test Finder and Test Catalog cannot recommend what they do not
+describe, are written.
 
 ### Blocked (needs the maintainer, other machines or outside output)
 
@@ -226,6 +226,9 @@ Done for 1.0 (how to use each is in the [data guide](guide/data.md)):
   analysed by Multiple Response Frequencies and Multiple Response Crosstabs.
 - ✅ **Any analysis inside a data table.** "Add analysis" puts a catalog analysis on a
   table; it reruns when the cells change.
+- ✅ **Split File on a multiply-imputed dataset.** Each split group is pooled over the
+  imputations by Rubin's rules, checked against `mice::pool()`; Multiple Imputation
+  carries Split File over to the new dataset.
 
 Open, planned for 1.x:
 
