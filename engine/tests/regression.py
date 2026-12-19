@@ -552,8 +552,10 @@ def simple_linear_regression(df, dataset_id, dv, predictor, alpha: float = 0.05,
                           rf"p = {p:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0."))
     steps.append(step(8, "Coefficient of determination",
                       rf"R^2 = {r2:.4f}"))
-    return result("simple_linear_regression", "Simple Linear Regression", blocks,
-                  dataset_id=dataset_id, steps=steps)
+    res = result("simple_linear_regression", "Simple Linear Regression", blocks,
+                 dataset_id=dataset_id, steps=steps)
+    res["dfcom"] = float(n - 2)  # residual df, for pooling over imputations (mi_pool)
+    return res
 
 
 def multiple_linear_regression(df, dataset_id, dv, predictors, alpha: float = 0.05,
@@ -656,8 +658,10 @@ def multiple_linear_regression(df, dataset_id, dv, predictors, alpha: float = 0.
         steps.append(step(6, "Decision",
                           rf"F\ p = {model.f_pvalue:.6f} \geq \alpha = {alpha} "
                           rf"\rightarrow \text{{fail to reject }} H_0."))
-    return result("multiple_linear_regression", "Multiple Linear Regression", blocks,
-                  dataset_id=dataset_id, steps=steps)
+    res = result("multiple_linear_regression", "Multiple Linear Regression", blocks,
+                 dataset_id=dataset_id, steps=steps)
+    res["dfcom"] = float(model.df_resid)  # residual df, for pooling over imputations (mi_pool)
+    return res
 
 
 def multinomial_logistic(df, dataset_id, dv, predictor, alpha: float = 0.05, **_):

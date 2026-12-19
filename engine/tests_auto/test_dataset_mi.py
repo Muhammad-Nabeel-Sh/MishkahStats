@@ -101,6 +101,20 @@ def test_independent_t_is_pooled_by_rubins_rules_as_mice_pools_it(imputed, tmp_p
     assert float(rows["df"][2]) == pytest.approx(r["df"], rel=1e-3)
 
 
+def test_simple_regression_is_pooled_with_mices_default_df(imputed, tmp_path):
+    manager, _, target = imputed
+    out = analyze("simple_linear_regression", target, {"dv": "y", "predictor": "x"}, manager)
+    coef = next(b for b in out["blocks"] if str(b.get("title", "")).startswith("Regression Coefficients"))
+    assert "Barnard & Rubin" in coef["footnote"] and "dfcom" not in out
+    ref = _mice_by_group(tmp_path, manager.get_df(target).assign(one="all"), "one", "y ~ x", "")["all"]
+    rows = {str(r[0]): r for r in coef["data"]}
+    for term, label in (("(Intercept)", "Intercept (β₀)"), ("x", "Slope (β₁, x)")):
+        est, se, _, p = ref[term]
+        assert rows[label][1] == pytest.approx(est, rel=1e-9)
+        assert rows[label][2] == pytest.approx(se, rel=1e-9)
+        assert float(rows[label][4]) == pytest.approx(p, rel=1e-6)
+
+
 def test_rubin_matches_the_textbook_formulas():
     q = np.array([1.0, 1.2, 0.9, 1.1])
     u = np.array([0.04, 0.05, 0.045, 0.05])
@@ -292,13 +306,13 @@ def imputed_split(tmp_path):
 
 @pytest.mark.parametrize("split", ["s", "region"])
 def test_split_regression_is_pooled_per_group_as_mice_pools_it(imputed_split, tmp_path, split):
-    """Each group's coefficients: Rubin's rules over the imputations, as mice::pool(). The table has no
-    complete-data df, so the df is Rubin's (1987), which is mice's with dfcom = Inf."""
+    """Each group's coefficients: Rubin's rules over the imputations, as mice::pool() with its default
+    df (Barnard & Rubin, with the residual df of the first imputation's fit)."""
     manager, target = imputed_split
     manager.set_state(target, "split", split)
     out = analyze("multiple_linear_regression", target, {"dv": "y", "predictors": ["x"]}, manager)
     assert out.get("mi_pooled", {}).get("m") == 5, out
-    ref = _mice_by_group(tmp_path, manager.get_df(target), split, "y ~ x", ", dfcom = Inf")
+    ref = _mice_by_group(tmp_path, manager.get_df(target), split, "y ~ x", "")
     groups = _group_tables(out, split)
     assert sorted(groups) == sorted(ref)
     for g, tables in groups.items():

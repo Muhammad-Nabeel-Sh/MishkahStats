@@ -150,6 +150,7 @@ def finalize(result: dict, entry: dict, *, test_id: str, dataset_id: str | None,
     """Attach ``provenance`` to ``result`` and surface any R→Python fallback."""
     from results import warning
 
+    result.pop("dfcom", None)  # used only to pool over imputations (mi_pool)
     engine = result.pop("_engine", None) or ("R" if entry.get("kind") == "r" else "Python")
     reason = result.pop("_fallback_reason", None)
     drawn = result.pop("_seed", None)  # a seed the step drew itself (empty seed option)

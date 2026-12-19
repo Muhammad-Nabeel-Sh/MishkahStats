@@ -69,6 +69,18 @@ a change to a locked default is always listed under **Changed defaults**.
   of the mean.
 - **Multiple Testing Correction** (Tabulation) showed no corrections with its default, "all". It now shows
   Bonferroni, Holm and Benjamini–Hochberg, as the option says.
+- **Post-hoc Tests** counted significant pairs at 0.05 and drew 95% intervals whatever Alpha was set to. Both
+  now follow Alpha, and the interval columns name their level.
+- **Effect Size Table** and **Multiple Testing Correction** (Tabulation) silently used only the first two
+  groups of the grouping variable. The Effect Size Table now compares every pair of groups; Multiple Testing
+  Correction tests each variable across all groups (a one-way ANOVA when there are more than two).
+- **Q-Q Plot** (Explore) drew its reference line as y = x, which fits only standardised data, so data on any
+  other scale looked far from normal. The line now goes through the quartiles, as R's `qqline()`.
+- On a multiply-imputed dataset, the **Independent Samples t-test** showed the median and range over the
+  imputations instead of pooling. Student's and Welch's results are now each pooled by Rubin's rules.
+- On a multiply-imputed dataset, pooled **Simple** and **Multiple Linear Regression** used Rubin's 1987
+  degrees of freedom, so their p-values were slightly smaller than R's `mice`. They now use Barnard and
+  Rubin's degrees of freedom with the residual df, as `mice::pool()` does.
 - Edits to a built-in dataset (cells, added columns, labels and other variable definitions) were not saved in
   projects: a reopened project showed the dataset as shipped, and its results no longer matched its data. An
   edited built-in dataset is now saved with its data, and its definitions are always saved. Opening a project

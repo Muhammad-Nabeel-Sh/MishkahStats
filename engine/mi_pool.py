@@ -167,7 +167,9 @@ def _pool_metric_table(tables: list[dict]) -> dict | None:
     return out
 
 
-def _pool_rubin_table(tables: list[dict]) -> dict | None:
+def _pool_rubin_table(tables: list[dict], dfcom: float | None = None) -> dict | None:
+    """``dfcom``: the complete-data df for tables without a df column (an analysis's residual df, as
+    mice::pool() takes it); with it the df is Barnard & Rubin's, without it Rubin's (1987)."""
     cols = [c["name"] for c in tables[0]["columns"]]
     if _norm(cols[0]) == "metric" and len(cols) >= 2:
         return _pool_metric_table(tables)
@@ -186,8 +188,7 @@ def _pool_rubin_table(tables: list[dict]) -> dict | None:
         if any(v is None for v in q) or any(v is None for v in s):
             rows.append(new)
             continue
-        dfcom = _num(row[idf]) if idf is not None else None
-        r = rubin(np.array(q), np.array(s) ** 2, dfcom)
+        r = rubin(np.array(q), np.array(s) ** 2, _num(row[idf]) if idf is not None else dfcom)
         stat = r["est"] / r["se"] if r["se"] > 0 else math.nan
         new[ie], new[ise] = r["est"], r["se"]
         if ist is not None:
@@ -204,7 +205,8 @@ def _pool_rubin_table(tables: list[dict]) -> dict | None:
     out["data"] = rows
     out["title"] = f"{tables[0].get('title', '')} (pooled, Rubin's rules)"
     note = (f"Pooled over m = {m} imputations by Rubin's rules: estimate = mean; variance = W̄ + (1 + 1/m)B; "
-            + ("df by Barnard & Rubin (1999)" if idf is not None else "df by Rubin (1987)")
+            + ("df by Barnard & Rubin (1999)" if idf is not None else
+               f"df by Barnard & Rubin (1999) with {dfcom:g} complete-data df" if dfcom else "df by Rubin (1987)")
             + "; test, p-value" + (" and confidence limits" if ilo is not None and ihi is not None else "")
             + " recomputed from them.")
     out["footnote"] = (str(tables[0].get("footnote") or "") + " " + note).strip()
@@ -260,7 +262,10 @@ def pool(results: list[dict], m: int, column: str, header: bool = True) -> dict:
         failed = len(results) - len(ok)
     else:
         failed = 0
-    base = {k: v for k, v in ok[0].items() if k not in ("blocks", "save_columns")}
+    base = {k: v for k, v in ok[0].items() if k not in ("blocks", "save_columns", "dfcom")}
+    # An analysis may give its complete-data df (e.g. a regression's residual df); mice::pool() takes the
+    # first imputation's.
+    dfcom = ok[0].get("dfcom")
     by_title: dict[str, list[dict]] = {}
     for r in ok:
         for b in r["blocks"]:
@@ -284,7 +289,7 @@ def pool(results: list[dict], m: int, column: str, header: bool = True) -> dict:
             if len(group) != len(ok) or not _same_shape(group):
                 blocks.append(dict(b, title=f"{title} (imputation 1; the tables differ between imputations)"))
                 continue
-            pooled = _pool_rubin_table(group)
+            pooled = _pool_rubin_table(group, dfcom)
             blocks.append(pooled if pooled is not None else _pool_summary_table(group))
         elif kind == "figure":
             blocks.append(b)
