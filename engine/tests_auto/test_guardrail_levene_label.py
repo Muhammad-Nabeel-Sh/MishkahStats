@@ -22,3 +22,11 @@ def test_caution_names_the_median_centred_test():
     assert stats.levene(a, b, center="mean").pvalue == pytest.approx(0.0211, abs=1e-4)
     src = open(guardrails.__file__, encoding="utf-8").read()
     assert "Levene p = {lev" not in src and "Brown–Forsythe (median-centred Levene)" in src
+
+
+def test_constant_size_column_of_a_p_chart_is_not_flagged():
+    df = pd.DataFrame({"def": [3, 5, 2, 4, 6, 3, 2, 5, 4, 3, 4, 2], "n": [50] * 12, "flat": [1] * 12})
+    ids = {c["code"] for c in guardrails.check("quality_p_chart", df, {"defectives": "def", "size_col": "n"})}
+    assert "data.constant" not in ids
+    ids = {c["code"] for c in guardrails.check("one_sample_ttest", df, {"dv": "flat"})}
+    assert "data.constant" in ids

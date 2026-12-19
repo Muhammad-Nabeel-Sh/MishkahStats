@@ -103,7 +103,8 @@ def _generic(df: pd.DataFrame, params: dict, cautions: list[dict], test_id: str)
                 f"{miss * 100:.0f}% of “{col}” is missing; most methods drop those rows (complete-case).",
                 "Consider imputation or check whether missingness is related to the outcome."))
         nunique = series.dropna().nunique()
-        if nunique <= 1:
+        # A sample-size column of a p or u chart may be constant on purpose.
+        if nunique <= 1 and not (col == params.get("size_col") and test_id.startswith("quality_")):
             cautions.append(_caution(HIGH, "data.constant", f"“{col}” is constant",
                                      "A variable with a single value carries no information."))
 
