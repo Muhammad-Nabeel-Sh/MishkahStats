@@ -5,7 +5,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Mishkah Stats</title>
   </head>
-  <body>
+  <body style="margin:0;background:#0d0e13">
+    <!-- Shown from the first frame while the desktop app's engine starts; removed
+         when the app mounts (its own splash screen takes over). -->
+    <div id="boot" style="position:fixed;inset:0;display:grid;place-items:center;background:radial-gradient(120% 110% at 50% 10%,#171923 0%,#0d0e13 62%,#090a0e 100%);color:#8a8fa3;font:15px 'Segoe UI',system-ui,sans-serif;letter-spacing:.02em">
+      <div>Starting Mishkah Stats…</div>
+    </div>
     <div id="app"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>

@@ -5,6 +5,7 @@
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -24,6 +25,11 @@ struct EngineState {
     /// Why the engine did not start, shown in the app.
     error: Mutex<Option<String>>,
     child: Mutex<Option<Child>>,
+    /// True while the engine is being started (on a background thread, so the
+    /// window can show the splash screen meanwhile).
+    starting: AtomicBool,
+    /// The app is closing: an engine that finishes starting now is stopped.
+    exiting: AtomicBool,
 }
 
 /// A `.mishkah` project the app was asked to open (double-click, "Open with"),
@@ -279,6 +285,12 @@ fn engine_config(state: State<'_, EngineState>) -> Option<EngineConfig> {
     state.config.lock().unwrap().clone()
 }
 
+/// Whether the engine is still starting; the frontend waits until it is not.
+#[tauri::command]
+fn engine_starting(state: State<'_, EngineState>) -> bool {
+    state.starting.load(Ordering::SeqCst)
+}
+
 #[tauri::command]
 fn engine_error(state: State<'_, EngineState>) -> Option<String> {
     state.error.lock().unwrap().clone()
@@ -308,6 +320,7 @@ fn stop_engine_tree(mut child: Child) {
 /// Stop the engine held in the app state, if any. Safe to call twice.
 fn stop_engine_in_state(app: &tauri::AppHandle) {
     if let Some(state) = app.try_state::<EngineState>() {
+        state.exiting.store(true, Ordering::SeqCst);
         let child = state.child.lock().unwrap().take();
         if let Some(child) = child {
             stop_engine_tree(child);
@@ -542,6 +555,8 @@ pub fn run() {
             config: Mutex::new(None),
             error: Mutex::new(None),
             child: Mutex::new(None),
+            starting: AtomicBool::new(true),
+            exiting: AtomicBool::new(false),
         })
         .manage(OpenedProject {
             pending: Mutex::new(project_arg(std::env::args_os()).map(strip_verbatim)),
@@ -554,22 +569,36 @@ pub fn run() {
             let resource_dir = app.path().resource_dir().ok().map(strip_verbatim);
             let layout = engine_layout(resource_dir.as_deref());
             let r_home = r_home(resource_dir.as_deref(), &layout.dir);
-            match spawn_engine(&layout, r_home) {
-                Ok((child, config)) => {
-                    let state: State<'_, EngineState> = handle.state();
-                    *state.config.lock().unwrap() = Some(config);
-                    *state.child.lock().unwrap() = Some(child);
+            // Started off the main thread: waiting here for the engine to report
+            // its port (several seconds) kept the window black, with no splash.
+            std::thread::spawn(move || {
+                let started = spawn_engine(&layout, r_home);
+                let state: State<'_, EngineState> = handle.state();
+                match started {
+                    Ok((child, config)) => {
+                        // Checked under the child lock, which closing also takes
+                        // after setting `exiting`, so the engine is never left behind.
+                        let mut slot = state.child.lock().unwrap();
+                        if state.exiting.load(Ordering::SeqCst) {
+                            drop(slot);
+                            stop_engine_tree(child);
+                        } else {
+                            *state.config.lock().unwrap() = Some(config);
+                            *slot = Some(child);
+                        }
+                    }
+                    Err(e) => {
+                        eprintln!("engine spawn failed: {e}");
+                        *state.error.lock().unwrap() = Some(e);
+                    }
                 }
-                Err(e) => {
-                    eprintln!("engine spawn failed: {e}");
-                    let state: State<'_, EngineState> = handle.state();
-                    *state.error.lock().unwrap() = Some(e);
-                }
-            }
+                state.starting.store(false, Ordering::SeqCst);
+            });
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             engine_config,
+            engine_starting,
             engine_error,
             stop_engine,
             install_kind,

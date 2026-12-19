@@ -17,6 +17,11 @@ declare global {
 
 if ("__TAURI_INTERNALS__" in window) {
   const { invoke } = await import("@tauri-apps/api/core");
+  // The shell starts the engine in the background; wait for it (index.html shows
+  // a start-up screen meanwhile).
+  while (await invoke<boolean>("engine_starting").catch(() => false)) {
+    await new Promise((r) => setTimeout(r, 100));
+  }
   window.__ENGINE__ = (await invoke<{ baseUrl: string; token?: string }>("engine_config").catch(() => null)) ?? undefined;
   if (!window.__ENGINE__) {
     window.__ENGINE_ERROR__ =
@@ -28,3 +33,4 @@ if ("__TAURI_INTERNALS__" in window) {
 mount(App, {
   target: document.getElementById("app")!,
 });
+document.getElementById("boot")?.remove();

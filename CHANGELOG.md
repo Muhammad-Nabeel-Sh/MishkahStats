@@ -10,6 +10,9 @@ a change to a locked default is always listed under **Changed defaults**.
 
 ### Fixed
 
+- **Spreadsheet undo and redo no longer empty the sheet.** Ctrl+Z, Ctrl+Y and the grid's own undo and redo arrows reached the grid's internal history, whose first step is the data being loaded, so undo blanked the sheet (the stored dataset was unaffected). They now run the dataset's undo and redo.
+- **The window controls no longer cover dialogs and full-window views.** Dialogs, Maximize, expanded charts and other full-window views start below the band that holds minimise, maximise and close.
+- **No black window at start-up.** The desktop app started its analysis engine before the window could draw, so it stayed black for a few seconds and the splash screen only flashed. The engine now starts in the background: the window opens at once on a start-up screen, and the splash shows until the engine is ready.
 - **Charts draw without WebGL.** Some machines have no WebGL (virtual machines, Remote Desktop, some graphics drivers), and Plotly then showed "WebGL is not supported" instead of a scatter matrix. The Scatter Plot analysis now draws its matrix from ordinary scatter plots with histograms on the diagonal, as its note says (the diagonal used to plot each variable against itself). Other WebGL charts (Graph Builder's SPLOM, fast WebGL scatters) are redrawn the ordinary way when WebGL is missing.
 
 ## [1.0.0-rc.1] — 2026-12-19
