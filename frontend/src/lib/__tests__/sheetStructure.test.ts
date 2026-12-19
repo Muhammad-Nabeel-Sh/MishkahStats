@@ -46,7 +46,7 @@ describe("SheetStructure columns", () => {
     const s = new SheetStructure(1, ["a", "b"]);
     s.insertCols(1, 1);
     expect(s.plan(["a", "col_2", "b"]).ops).toEqual([
-      { op: "add_column", name: "col_2", dtype: "VARCHAR" },
+      { op: "add_column", name: "col_2", dtype: "AUTO" },
       { op: "select_columns", columns: ["a", "col_2", "b"] },
     ]);
   });
@@ -55,7 +55,7 @@ describe("SheetStructure columns", () => {
     const s = new SheetStructure(1, ["a", "b"]);
     s.insertCols(0, 1);
     expect(s.plan(["id", "a", "b"]).ops).toEqual([
-      { op: "add_column", name: "col_1", dtype: "VARCHAR" },
+      { op: "add_column", name: "col_1", dtype: "AUTO" },
       { op: "select_columns", columns: ["col_1", "a", "b"] },
       { op: "rename_column", column: "col_1", to: "id" },
     ]);
@@ -64,7 +64,7 @@ describe("SheetStructure columns", () => {
   it("needs no reorder for a column appended at the end", () => {
     const s = new SheetStructure(1, ["a"]);
     s.insertCols(1, 1);
-    expect(s.plan(["a", "col_2"]).ops).toEqual([{ op: "add_column", name: "col_2", dtype: "VARCHAR" }]);
+    expect(s.plan(["a", "col_2"]).ops).toEqual([{ op: "add_column", name: "col_2", dtype: "AUTO" }]);
   });
 
   it("reorders after a column move", () => {
@@ -80,7 +80,7 @@ describe("SheetStructure columns", () => {
     const s = new SheetStructure(1, ["a", "b"]);
     expect(s.plan(["a", "weight", "height"]).ops).toEqual([
       { op: "rename_column", column: "b", to: "weight" },
-      { op: "add_column", name: "height", dtype: "VARCHAR" },
+      { op: "add_column", name: "height", dtype: "AUTO" },
     ]);
     expect(new SheetStructure(1, ["a", "b"]).plan(["a", "b"]).ops).toEqual([]);
   });

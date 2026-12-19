@@ -1382,7 +1382,10 @@ class DatasetManager:
 
     def update_variables(self, dataset_id: str, variables: list[dict]):
         self._validate_id(dataset_id)
-        known = {v["name"] for v in self.meta(dataset_id)["variables"]}
+        meta_vars = self.meta(dataset_id)["variables"]
+        known = {v["name"] for v in meta_vars}
+        types = {v["name"]: str(v["type"]) for v in meta_vars}
+        auto = self._auto_typed(dataset_id)
         for var in variables:
             name = var.get("name")
             if name not in known:
@@ -1417,6 +1420,13 @@ class DatasetManager:
                 " WHERE dataset_id = ? AND name = ?",
                 params,
             )
+            if measure is not None or kind is not None:
+                auto.discard(name)  # the user chose: the type no longer follows the contents
+            # Continuous (scale) on a text column that holds only numbers: store numbers,
+            # or analyses and the spreadsheet keep treating them as text.
+            if (measure == "scale" and types[name].upper().startswith("VARCHAR")
+                    and self._all_numeric(dataset_id, name)):
+                self._to_double(dataset_id, name)
             if label:
                 self._log_op(dataset_id, "variable_label",
                              f'VARIABLE LABELS {name} "{label}".')
@@ -1446,6 +1456,7 @@ class DatasetManager:
                 else:
                     spec.pop(name, None)
             self._store_user_missing(dataset_id, spec)
+        self._auto_typed_set(dataset_id, auto)
         self._bump_version(dataset_id)
         return self.meta(dataset_id)
 
@@ -1609,6 +1620,7 @@ class DatasetManager:
                 import mr_sets
                 mr_sets.on_rename(self, dataset_id, column, new_name)
                 self._imputation_renamed(dataset_id, column, new_name)
+                self._auto_typed_renamed(dataset_id, column, new_name)
                 self._log_op(dataset_id, "rename_column",
                              f"RENAME {column} TO {new_name}.")
             elif kind == "add_column":
@@ -1617,15 +1629,20 @@ class DatasetManager:
                     raise ValueError("add_column requires 'name'")
                 if name in self._column_set(dataset_id):
                     raise ValueError(f"Column already exists: {name}")
+                requested = str(op.get("dtype", "VARCHAR")).upper()
+                # AUTO (a column added in the spreadsheet): numeric until text is
+                # typed into it; its type follows what it holds (_retype_auto).
+                auto = requested == "AUTO"
                 duck_type = (
-                    op.get("dtype", "VARCHAR").upper()
-                    if str(op.get("dtype", "VARCHAR")).upper()
-                    in ("VARCHAR", "DOUBLE", "BIGINT", "BOOLEAN", "DATE", "INTEGER")
+                    "DOUBLE" if auto else requested
+                    if requested in ("VARCHAR", "DOUBLE", "BIGINT", "BOOLEAN", "DATE", "INTEGER")
                     else "VARCHAR"
                 )
                 self.conn.execute(
                     f'ALTER TABLE "{dataset_id}" ADD COLUMN "{name}" {duck_type}'
                 )
+                if auto:
+                    self._auto_typed_set(dataset_id, self._auto_typed(dataset_id) | {name})
                 self._sync_var_metadata(dataset_id)
                 self._log_op(dataset_id, "add_column", f"ADD VARIABLE {name} ({duck_type}).")
             elif kind == "insert_rows":
@@ -1867,6 +1884,7 @@ class DatasetManager:
                 for old, new in mapping.items():
                     mr_sets.on_rename(self, dataset_id, old, new)
                     self._imputation_renamed(dataset_id, old, new)
+                    self._auto_typed_renamed(dataset_id, old, new)
                 self._log_op(
                     dataset_id, "rename",
                     f"RENAME VARIABLES ({' '.join(f'{k}={v}' for k, v in mapping.items())}).",
@@ -3422,6 +3440,56 @@ class DatasetManager:
                 raise ValueError(f"'{value}' is not a valid date")
         return value
 
+    # Columns added in the spreadsheet whose type follows their contents until the
+    # user sets a type or measure for them in Variable View.
+    def _auto_typed(self, dataset_id: str, present: bool = True) -> set[str]:
+        raw = self.get_state(dataset_id, "auto_typed")
+        try:
+            names = set(json.loads(raw)) if raw else set()
+        except (json.JSONDecodeError, TypeError):
+            names = set()
+        return names & self._column_set(dataset_id) if present else names
+
+    def _auto_typed_renamed(self, dataset_id: str, old: str, new: str) -> None:
+        auto = self._auto_typed(dataset_id, present=False)
+        if old in auto:
+            self._auto_typed_set(dataset_id, (auto - {old}) | {new})
+
+    def _auto_typed_set(self, dataset_id: str, names: set[str]) -> None:
+        self.conn.execute(
+            "INSERT INTO dataset_state (dataset_id, key, value) VALUES (?, 'auto_typed', ?) "
+            "ON CONFLICT (dataset_id, key) DO UPDATE SET value = excluded.value",
+            [dataset_id, json.dumps(sorted(names))],
+        )
+
+    def _all_numeric(self, dataset_id: str, col: str) -> bool:
+        """Every value of the column reads as a number (and there is at least one)."""
+        n, bad = self.conn.execute(
+            f'SELECT COUNT("{col}"), COUNT(*) FILTER (WHERE "{col}" IS NOT NULL AND '
+            f'TRY_CAST(TRIM(CAST("{col}" AS VARCHAR)) AS DOUBLE) IS NULL) FROM "{dataset_id}"'
+        ).fetchone()
+        return n > 0 and bad == 0
+
+    def _to_double(self, dataset_id: str, col: str) -> None:
+        self._rebuild(dataset_id, f'SELECT * REPLACE (TRY_CAST(TRIM("{col}") AS DOUBLE) AS "{col}") FROM {{src}}')
+        self._log_op(dataset_id, "alter_type", f"ALTER TYPE {col} (DOUBLE).")
+
+    def _to_text(self, dataset_id: str, col: str) -> None:
+        # Whole numbers read 5, not 5.0.
+        self._rebuild(
+            dataset_id,
+            f'SELECT * REPLACE (CASE WHEN "{col}" = TRUNC("{col}") AND ABS("{col}") < 1e15 '
+            f'THEN CAST(CAST("{col}" AS BIGINT) AS VARCHAR) ELSE CAST("{col}" AS VARCHAR) END '
+            f'AS "{col}") FROM {{src}}',
+        )
+        self._log_op(dataset_id, "alter_type", f"ALTER TYPE {col} (VARCHAR).")
+
+    def _set_measure(self, dataset_id: str, col: str, measure: str) -> None:
+        self.conn.execute(
+            "UPDATE dataset_vars SET measure = ?, kind = NULL WHERE dataset_id = ? AND name = ?",
+            [measure, dataset_id, col],
+        )
+
     def update_cells(self, dataset_id: str, edits: list[dict], offset: int = 0) -> dict:
         """Write spreadsheet edits back to DuckDB by rowid.
 
@@ -3438,6 +3506,24 @@ class DatasetManager:
         describe = self._describe(dataset_id)
         cols = [row[0] for row in describe]
         types = {row[0]: row[1] for row in describe}
+        # A spreadsheet-added column still numeric becomes text when text is typed in.
+        auto = self._auto_typed(dataset_id)
+        touched_auto: set[str] = set()
+        for edit in edits:
+            for col_idx, val in (edit.get("values") or {}).items():
+                i = int(col_idx)
+                if not (0 <= i < len(cols)) or cols[i] not in auto:
+                    continue
+                col = cols[i]
+                touched_auto.add(col)
+                if (isinstance(val, str) and val.strip()
+                        and types[col].upper().split("(")[0] in _NUMERIC_DUCK_TYPES):
+                    try:
+                        float(val.strip())
+                    except ValueError:
+                        self._to_text(dataset_id, col)
+                        self._set_measure(dataset_id, col, "nominal")
+                        types[col] = "VARCHAR"
         updated = 0
         errors: list[dict] = []
         for edit in edits:
@@ -3475,6 +3561,11 @@ class DatasetManager:
                     errors.append(
                         {"row": data_row, "column": col, "message": str(exc)}
                     )
+        # ...and numeric again once every value it holds is a number.
+        for col in touched_auto:
+            if types[col].upper().startswith("VARCHAR") and self._all_numeric(dataset_id, col):
+                self._to_double(dataset_id, col)
+                self._set_measure(dataset_id, col, "scale")
         if updated:
             self._log_op(
                 dataset_id, "edit_cells",

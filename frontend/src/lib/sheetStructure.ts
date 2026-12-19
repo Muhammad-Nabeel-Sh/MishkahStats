@@ -13,7 +13,7 @@ export type StructOp =
   | { op: "delete_rows"; rowids: number[] }
   | { op: "insert_rows"; count: number; at?: number }
   | { op: "drop_columns"; columns: string[] }
-  | { op: "add_column"; name: string; dtype: "VARCHAR" }
+  | { op: "add_column"; name: string; dtype: "AUTO" }
   | { op: "select_columns"; columns: string[] }
   | { op: "rename_column"; column: string; to: string };
 
@@ -80,7 +80,7 @@ export class SheetStructure {
     for (let k = 0; k < count; k++) {
       const name = this.freeName(start + k + 1);
       names.push(name);
-      this.ops.push({ op: "add_column", name, dtype: "VARCHAR" });
+      this.ops.push({ op: "add_column", name, dtype: "AUTO" });
     }
     this.cols.splice(start, 0, ...names);
     if (start < this.cols.length - count) this.reorder = true;
@@ -119,7 +119,7 @@ export class SheetStructure {
     ops.push(...renames);
     for (let i = cols.length; i < header.length; i++) {
       if (header[i] && !taken.has(header[i])) {
-        ops.push({ op: "add_column", name: header[i], dtype: "VARCHAR" });
+        ops.push({ op: "add_column", name: header[i], dtype: "AUTO" });
         taken.add(header[i]);
         cols.push(header[i]);
       }
