@@ -214,3 +214,89 @@ def test_autosave_leaves_unused_datasets_out_without_asking(tmp_path):
         project.write_autosave(m)
         with zipfile.ZipFile(target) as zf:
             assert json.loads(zf.read("manifest.json"))["datasets"] == []
+
+
+# --- built-in datasets: edits are saved with the project ------------------------
+
+def _edit_mtcars(c, label="Miles per gallon (US)"):
+    m = c.app.state.datasets
+    m.replace_dataframe("mtcars", m.get_df("mtcars").assign(kpl=lambda d: (d.mpg * 0.425).round(3)),
+                        extra=m.variable_metadata("mtcars"))
+    m.update_variables("mtcars", [{"name": "mpg", "label": label}])
+    return m.get_df("mtcars")
+
+
+def _open(c, raw):
+    r = c.post("/api/project/import", files={"file": ("p.mishkah", raw, "application/zip")})
+    assert r.status_code == 200, r.text
+    return r.json()
+
+
+def test_every_built_in_dataset_starts_as_its_original(tmp_path):
+    with _client(tmp_path) as c:
+        m = c.app.state.datasets
+        assert [d for d in sorted(m.builtin_names) if not m.builtin_is_original(d)] == []
+
+
+def test_an_edited_built_in_dataset_is_saved_with_its_data(tmp_path):
+    with _client(tmp_path / "src") as c:
+        edited = _edit_mtcars(c)
+        c.put("/api/output/a", json={"entry": _entry(1, "mtcars")})
+        raw = c.get("/api/project/export").content
+    names = set(zipfile.ZipFile(io.BytesIO(raw)).namelist())
+    assert "datasets/mtcars.parquet" in names
+    with _client(tmp_path / "dst") as c:
+        body = _open(c, raw)
+        assert body["datasets"]["mtcars"] == "mtcars" and body["missing_builtin"] == []
+        m = c.app.state.datasets
+        pd.testing.assert_frame_equal(m.get_df("mtcars"), edited, check_dtype=False)
+        meta = {v["name"]: v for v in m.meta("mtcars")["variables"]}
+        assert meta["mpg"]["label"] == "Miles per gallon (US)"
+        assert body["entries"][0]["datasetId"] == "mtcars"
+
+
+def test_a_built_in_dataset_with_edited_definitions_only_gets_them_back(tmp_path):
+    with _client(tmp_path / "src") as c:
+        c.app.state.datasets.update_variables("mtcars", [{"name": "mpg", "label": "Fuel economy", "measure": "ordinal"}])
+        c.put("/api/output/a", json={"entry": _entry(1, "mtcars")})
+        raw = c.get("/api/project/export").content
+    assert "datasets/mtcars.parquet" not in set(zipfile.ZipFile(io.BytesIO(raw)).namelist())
+    with _client(tmp_path / "dst") as c:
+        _open(c, raw)
+        meta = {v["name"]: v for v in c.app.state.datasets.meta("mtcars")["variables"]}
+        assert meta["mpg"]["label"] == "Fuel economy" and meta["mpg"]["measure"] == "ordinal"
+
+
+def test_opening_never_overwrites_a_built_in_dataset_edited_in_this_session(tmp_path):
+    with _client(tmp_path / "src") as c:
+        c.put("/api/output/a", json={"entry": _entry(1, "mtcars")})
+        pristine_project = c.get("/api/project/export").content
+        _edit_mtcars(c)
+        edited_project = c.get("/api/project/export").content
+    with _client(tmp_path / "dst") as c:
+        m = c.app.state.datasets
+        mine = m.get_df("mtcars").assign(mpg=lambda d: d.mpg + 1)
+        m.replace_dataframe("mtcars", mine, extra=m.variable_metadata("mtcars"))
+        for raw, has_kpl in ((edited_project, True), (pristine_project, False)):
+            body = _open(c, raw)
+            new_id = body["datasets"]["mtcars"]
+            assert new_id != "mtcars"
+            assert ("kpl" in m.get_df(new_id).columns) is has_kpl
+            assert body["entries"][0]["datasetId"] == new_id
+            pd.testing.assert_frame_equal(m.get_df("mtcars"), mine, check_dtype=False)  # left as it was
+        pristine = m.get_df(body["datasets"]["mtcars"])
+        pd.testing.assert_frame_equal(pristine, m.builtin_original_df("mtcars"), check_dtype=False)
+
+
+def test_an_edited_built_in_dataset_the_app_lacks_is_still_opened(tmp_path):
+    with _client(tmp_path / "src") as c:
+        edited = _edit_mtcars(c)
+        c.put("/api/output/a", json={"entry": _entry(1, "mtcars")})
+        raw = c.get("/api/project/export").content
+    with _client(tmp_path / "dst") as c:
+        m = c.app.state.datasets
+        m.builtin_names.discard("mtcars")
+        m.conn.execute('DROP TABLE "mtcars"')
+        body = _open(c, raw)
+        assert body["missing_builtin"] == []
+        pd.testing.assert_frame_equal(m.get_df(body["datasets"]["mtcars"]), edited, check_dtype=False)

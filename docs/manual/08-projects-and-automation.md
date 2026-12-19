@@ -15,6 +15,11 @@ the **Output** page's project bar:
 - **Open project…** loads a project file (`.mishkah`, or a legacy `.sdproj`
   from older versions). If the current output has content, it asks **Replace
   current output?** before loading.
+- **Built-in datasets** are saved with their variable definitions, and with their
+  data too once you have edited the data. Opening the project puts them back
+  on the app's own copy. If you have edited that copy since the app started,
+  your copy is left as it is and the project's version opens under a new name
+  (for example `mtcars_2`), with the project's results pointing to it.
 - **Verify: re-run every result** (in the *Project notes, autosave and
   reproducibility* panel) re-runs every analysis and compares each number
   with the saved result. It reports how many are **identical**, **equal to 9

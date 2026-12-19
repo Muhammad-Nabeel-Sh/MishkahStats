@@ -170,6 +170,18 @@ def _connect_store(path: Path):
     return duckdb.connect(str(path))
 
 
+def same_frame(a: pd.DataFrame, b: pd.DataFrame) -> bool:
+    """Same columns, rows and values (dtypes may differ, e.g. after a Parquet round trip)."""
+    if list(map(str, a.columns)) != list(map(str, b.columns)) or a.shape != b.shape:
+        return False
+    try:
+        pd.testing.assert_frame_equal(a.reset_index(drop=True), b.reset_index(drop=True),
+                                      check_dtype=False, check_exact=True)
+    except AssertionError:
+        return False
+    return True
+
+
 def _apply_user_missing(df: pd.DataFrame, missing_ranges: dict) -> dict[str, list[dict]]:
     """Blank SPSS user-missing codes in place; return the spec per column.
 
@@ -1211,6 +1223,28 @@ class DatasetManager:
         self.conn.execute(
             f'CREATE TABLE "{snap}" AS SELECT * FROM "{dataset_id}"'
         )
+
+    def builtin_original_df(self, dataset_id: str) -> pd.DataFrame:
+        """A built-in dataset's data as the app ships it (read the way the store reads it)."""
+        self._validate_id(dataset_id)
+        if dataset_id not in self.builtin_names:
+            raise ValueError(f"'{dataset_id}' is not a built-in dataset")
+        synthetic = getattr(self, "_synthetic", {}).get(dataset_id)
+        with self._conn_lock:
+            if synthetic is not None:
+                self.conn.register("__orig_view", synthetic[0])
+                try:
+                    return self.conn.execute("SELECT * FROM __orig_view").fetchdf()
+                finally:
+                    self.conn.unregister("__orig_view")
+            csv_file = EMBEDDED_DATASETS_DIR / f"{dataset_id}.csv"
+            if not csv_file.exists():
+                csv_file = self.legacy_dir / f"{dataset_id}.csv"
+            return self.conn.execute("SELECT * FROM read_csv_auto(?)", [str(csv_file)]).fetchdf()
+
+    def builtin_is_original(self, dataset_id: str) -> bool:
+        """Whether a built-in dataset still holds the data it ships with (its definitions aside)."""
+        return same_frame(self.get_df(dataset_id), self.builtin_original_df(dataset_id))
 
     def reset(self, dataset_id: str) -> dict:
         """Reset a dataset to its import-time state (or re-read builtin CSV).
