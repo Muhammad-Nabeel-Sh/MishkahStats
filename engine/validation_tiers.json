@@ -339,7 +339,8 @@
   "effect_sizes_two_group": {
    "tier": "cross-checked",
    "evidence": [
-    "tests_auto/test_effects.py::test_two_group_effect_sizes"
+    "tests_auto/test_effects.py::test_two_group_effect_sizes",
+    "tests_auto/test_rank_biserial_sign.py::test_rank_biserial_agrees_with_cliffs_delta"
    ]
   },
   "explore_boxplot": {
@@ -489,7 +490,8 @@
   "gwets_ac1": {
    "tier": "cross-checked",
    "evidence": [
-    "tests_auto/test_cross_checks_common.py::test_gwet_ac1_matches_the_formula"
+    "tests_auto/test_cross_checks_common.py::test_gwet_ac1_matches_the_formula",
+    "tests_auto/test_gwet_message.py::test_message_matches_table_label"
    ]
   },
   "hierarchical_clustering": {
@@ -654,7 +656,8 @@
   "log_rank": {
    "tier": "cross-checked",
    "evidence": [
-    "tests_auto/test_cross_checks_common.py::test_kaplan_meier_and_log_rank_match_survival"
+    "tests_auto/test_cross_checks_common.py::test_kaplan_meier_and_log_rank_match_survival",
+    "tests_auto/test_status_12_coding.py::test_log_rank_on_lung_status_12"
    ]
   },
   "logistic_regression": {
@@ -1041,7 +1044,8 @@
   "quality_mewma": {
    "tier": "cross-checked",
    "evidence": [
-    "tests_auto/test_cross_checks_batch6.py::test_mewma_statistic_and_signals_match_the_recursion"
+    "tests_auto/test_cross_checks_batch6.py::test_mewma_statistic_and_signals_match_the_recursion",
+    "tests_auto/test_quality.py::test_mewma_is_centred_on_the_mean"
    ]
   },
   "quality_np_chart": {
@@ -1268,7 +1272,8 @@
   "r_continuous_table": {
    "tier": "cross-checked",
    "evidence": [
-    "tests_auto/test_cross_checks_batch4.py::test_continuous_table_matches_welch"
+    "tests_auto/test_cross_checks_batch4.py::test_continuous_table_matches_welch",
+    "tests_auto/test_table1_group_tests.py::test_continuous_table_row_is_named_after_the_variable"
    ]
   },
   "r_cox_assumptions": {
@@ -1697,7 +1702,10 @@
   "r_summary_table": {
    "tier": "cross-checked",
    "evidence": [
-    "tests_auto/test_cross_checks_batch3.py::test_summary_table_matches_the_underlying_tests"
+    "tests_auto/test_cross_checks_batch3.py::test_summary_table_matches_the_underlying_tests",
+    "tests_auto/test_table1_group_tests.py::test_nonparametric_four_groups",
+    "tests_auto/test_table1_group_tests.py::test_parametric_four_groups",
+    "tests_auto/test_table1_group_tests.py::test_parametric_two_groups_is_welch_t"
    ]
   },
   "r_survival_curves": {
@@ -1863,7 +1871,8 @@
   "roc_curve": {
    "tier": "cross-checked",
    "evidence": [
-    "tests_auto/test_cross_checks_common.py::test_roc_auc_equals_the_mann_whitney_probability"
+    "tests_auto/test_cross_checks_common.py::test_roc_auc_equals_the_mann_whitney_probability",
+    "tests_auto/test_roc_auc_ci.py::test_auc_delong_ci_matches_proc"
    ]
   },
   "roc_cutpoints": {
