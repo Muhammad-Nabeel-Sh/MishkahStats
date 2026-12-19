@@ -1739,10 +1739,11 @@ def tab_multiple_testing(
         raise ValueError("Grouping variable must have at least 2 levels.")
     g1, g2 = groups[0], groups[1]
 
-    if corrections is None:
-        corrections = ["bonferroni", "holm", "bh"]
-    elif isinstance(corrections, str):
+    if isinstance(corrections, str):
         corrections = [corrections]
+    # The option's default, "all", means every correction (as its label says).
+    if not corrections or "all" in corrections:
+        corrections = ["bonferroni", "holm", "bh"]
 
     pvals = []
     for v in variables:

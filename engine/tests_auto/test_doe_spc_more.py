@@ -107,3 +107,19 @@ def test_precontrol_rules():
     assert ev[2].startswith("adjust")
     assert ev[3].startswith("qualified again")
     assert ev[4].startswith("stop: yellows on opposite sides")
+
+
+def test_zone_chart_with_subgroups_charts_means_with_sigma_of_the_mean():
+    """With a subgroup column the zone chart plots subgroup means, with
+    sigma = s-bar / c4(n) / sqrt(n); c4 from its gamma-function definition."""
+    import math
+    rng = np.random.default_rng(5)
+    df = pd.DataFrame({"sg": np.repeat(np.arange(20), 5), "m": rng.normal(10, 1, 100)})
+    res = _run("quality_zone_chart", df, measure="m", subgroup="sg")
+    assert res.get("title") == "Zone Chart", _text(res)
+    groups = [g["m"].to_numpy() for _, g in df.groupby("sg")]
+    sbar = np.mean([g.std(ddof=1) for g in groups])
+    c4 = math.sqrt(2 / 4) * math.gamma(5 / 2) / math.gamma(4 / 2)
+    sigma = sbar / c4 / math.sqrt(5)
+    zone = next(b for b in res["blocks"] if b.get("title") == "Zone chart" and b.get("type") == "table")
+    assert f"σ {sigma:.4f}" in zone["footnote"]

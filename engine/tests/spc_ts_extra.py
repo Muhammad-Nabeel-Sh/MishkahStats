@@ -424,8 +424,11 @@ def zone_scores(x, center, sigma, scores=ZONE_SCORES):
 
 
 def quality_zone_chart(df, dataset_id, measure, subgroup=None, alpha=0.05, **_):
-    from quality_methods import c4
     from tests.quality import _subgroups
+
+    def c4(m: int) -> float:
+        # Unbiasing constant for s: c4 = sqrt(2/(m-1)) Γ(m/2) / Γ((m-1)/2).
+        return math.sqrt(2 / (m - 1)) * math.exp(math.lgamma(m / 2) - math.lgamma((m - 1) / 2))
 
     if measure not in df.columns:
         raise ValueError(f"Column not found: {measure}")

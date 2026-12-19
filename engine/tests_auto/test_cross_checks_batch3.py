@@ -562,6 +562,22 @@ def test_tabulation_multiple_testing_matches_statsmodels(d3):
         assert got == pytest.approx(list(multipletests(raw, method=method)[1]), rel=1e-10)
 
 
+
+@pytest.mark.parametrize("choice,titles", [
+    ("all", ["Bonferroni", "Holm", "Benjamini"]),
+    ("bonferroni", ["Bonferroni"]), ("holm", ["Holm"]), ("bh", ["Benjamini"])])
+def test_tabulation_multiple_testing_honours_the_corrections_option(d3, choice, titles):
+    """The option's default, "all", must give all three corrected tables, as its label says."""
+    res = _run("tab_multiple_testing", d3, variables=["y", "x", "x2"], group="g2", corrections=choice)
+    shown = [b.get("title", "") for b in res["blocks"] if b.get("type") == "table"]
+    for t in ("Bonferroni", "Holm", "Benjamini"):
+        assert any(s.startswith(t) for s in shown) == (t in titles), (choice, shown)
+    raw = [_num(r[1]) for r in _table(res, "Uncorrected")["data"][:3]]
+    method = {"Bonferroni": "bonferroni", "Holm": "holm", "Benjamini": "fdr_bh"}
+    for t in titles:
+        got = [_num(r[2]) for r in _table(res, t)["data"]]
+        assert got == pytest.approx(list(multipletests(raw, method=method[t])[1]), rel=1e-10)
+
 def test_tabulation_diagnostic_accuracy_gives_a_real_cutoff(d3):
     res = _run("tab_diagnostic_accuracy", d3, test="m1", reference="out")
     y, s = d3.out.to_numpy(), d3.m1.to_numpy()
