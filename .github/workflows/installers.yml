@@ -111,9 +111,23 @@ jobs:
           echo "r_version=$($py -c "import json;print(json.load(open('engine/r/r-lock.json'))['r_version'])")" >> "$GITHUB_OUTPUT"
 
       - uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
+        # On Intel macOS setup-r first runs `brew install qpdf ghostscript ...`, which
+        # Homebrew now builds from source there (no Intel bottles) and which never
+        # finishes; R is installed from CRAN's package instead (next step).
+        if: matrix.platform != 'macos-x64'
         with:
           r-version: ${{ steps.lock.outputs.r_version }}
           use-public-rspm: false
+
+      - name: Install R from CRAN (Intel macOS)
+        if: matrix.platform == 'macos-x64'
+        shell: bash
+        run: |
+          v="${{ steps.lock.outputs.r_version }}"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/R.pkg" \
+            "https://cloud.r-project.org/bin/macosx/big-sur-x86_64/base/R-${v}-x86_64.pkg"
+          sudo installer -pkg "$RUNNER_TEMP/R.pkg" -target /
+          test "$(Rscript -e 'cat(as.character(getRversion()))')" = "$v"
 
       - name: System libraries for the R packages (Linux)
         if: runner.os == 'Linux'
