@@ -1,0 +1,26 @@
+[
+  {
+    "os": "windows-latest",
+    "platform": "win-x64",
+    "python": "x86_64-pc-windows-msvc",
+    "python_sha256": "b062f2d8879a72b3d624697534aa8f736bf5eaf200ffbb1274602891a0e9e964"
+  },
+  {
+    "os": "macos-15",
+    "platform": "macos-arm64",
+    "python": "aarch64-apple-darwin",
+    "python_sha256": "4fc4f7f83df874d623ae6aa700d6024a10bc7c401ef35df8b1117778616ec420"
+  },
+  {
+    "os": "macos-15-intel",
+    "platform": "macos-x64",
+    "python": "x86_64-apple-darwin",
+    "python_sha256": "2a0d2817398655c545e0e1005f18b41c7909822a8638d8ccef03f10430cc220c"
+  },
+  {
+    "os": "ubuntu-24.04",
+    "platform": "linux-x64",
+    "python": "x86_64-unknown-linux-gnu",
+    "python_sha256": "bfa2f9fe1691f14a98c37e206641058ad7116db117ac924fdcab744987107ad8"
+  }
+]

@@ -32,6 +32,7 @@ on:
   pull_request:
     paths:
       - .github/workflows/installers.yml
+      - .github/installer-platforms.json
       - scripts/build_engine_bundle.sh
       - scripts/build_engine_bundle.ps1
       - scripts/build_r_bundle.sh
@@ -44,8 +45,32 @@ permissions:
   contents: read
 
 jobs:
+  plan:
+    # Which installers to build: all of them, unless a manual run picked one.
+    name: Platforms
+    runs-on: ubuntu-24.04
+    outputs:
+      include: ${{ steps.pick.outputs.include }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github
+      - id: pick
+        shell: python
+        env:
+          PLATFORM: ${{ inputs.platform || 'all' }}
+        run: |
+          import json, os
+          rows = json.load(open(".github/installer-platforms.json", encoding="utf-8"))
+          want = os.environ["PLATFORM"]
+          rows = [r for r in rows if want == "all" or r["platform"] == want]
+          assert rows, f"no platform {want!r}"
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as out:
+              out.write("include=" + json.dumps(rows) + "\n")
+
   installer:
     name: ${{ matrix.platform }}
+    needs: plan
     runs-on: ${{ matrix.os }}
     timeout-minutes: 180
     # Tag builds run in the "release" environment, which only v* tags may use and which holds the
@@ -53,27 +78,10 @@ jobs:
     environment: ${{ startsWith(github.ref, 'refs/tags/v') && 'release' || '' }}
     strategy:
       fail-fast: false
+      # The platforms are listed in .github/installer-platforms.json; the plan job
+      # passes all of them, or the one a manual run picked.
       matrix:
-        include:
-          - os: windows-latest
-            platform: win-x64
-            python: x86_64-pc-windows-msvc
-            python_sha256: b062f2d8879a72b3d624697534aa8f736bf5eaf200ffbb1274602891a0e9e964
-          - os: macos-15
-            platform: macos-arm64
-            python: aarch64-apple-darwin
-            python_sha256: 4fc4f7f83df874d623ae6aa700d6024a10bc7c401ef35df8b1117778616ec420
-          - os: macos-15-intel
-            platform: macos-x64
-            python: x86_64-apple-darwin
-            python_sha256: 2a0d2817398655c545e0e1005f18b41c7909822a8638d8ccef03f10430cc220c
-          - os: ubuntu-24.04
-            platform: linux-x64
-            python: x86_64-unknown-linux-gnu
-            python_sha256: bfa2f9fe1691f14a98c37e206641058ad7116db117ac924fdcab744987107ad8
-        # A manual run may pick one platform: the others are left out. Tag pushes
-        # and pull requests have no input and build all four.
-        exclude: ${{ fromJSON('{"all":[],"win-x64":[{"platform":"macos-arm64"},{"platform":"macos-x64"},{"platform":"linux-x64"}],"macos-arm64":[{"platform":"win-x64"},{"platform":"macos-x64"},{"platform":"linux-x64"}],"macos-x64":[{"platform":"win-x64"},{"platform":"macos-arm64"},{"platform":"linux-x64"}],"linux-x64":[{"platform":"win-x64"},{"platform":"macos-arm64"},{"platform":"macos-x64"}]}')[inputs.platform || 'all'] }}
+        include: ${{ fromJSON(needs.plan.outputs.include) }}
     env:
       # The CPython the engine is locked on (engine/requirements.lock), as a
       # relocatable build: https://github.com/astral-sh/python-build-standalone/releases/tag/20261124

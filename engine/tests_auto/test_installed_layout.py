@@ -114,8 +114,12 @@ def test_installers_workflow_builds_and_signs_all():
     triggers = wf.get("on", wf.get(True))  # PyYAML reads a bare `on` as True
     assert triggers["push"]["tags"] == ["v*"]
     job = wf["jobs"]["installer"]
-    assert {m["platform"] for m in job["strategy"]["matrix"]["include"]} == {
+    assert job["strategy"]["matrix"]["include"] == "${{ fromJSON(needs.plan.outputs.include) }}"
+    platforms = json.loads((REPO / ".github" / "installer-platforms.json").read_text(encoding="utf-8"))
+    assert {m["platform"] for m in platforms} == {
         "win-x64", "macos-arm64", "macos-x64", "linux-x64"}
+    # A tag push has no input, so it builds every platform.
+    assert "inputs.platform || 'all'" in yaml.dump(wf["jobs"]["plan"])
     builds = [st for st in job["steps"] if "build_engine_bundle" in st.get("run", "")]
     assert len(builds) == 2  # Windows (pwsh) and macOS/Linux (bash)
     for build in builds:
