@@ -3615,6 +3615,13 @@ class DatasetManager:
             return cached
         with self._conn_lock:
             rows = self.conn.execute(f'SUMMARIZE "{dataset_id}"').fetchall()
+            # SUMMARIZE's approx_unique is a HyperLogLog estimate (33 distinct
+            # names in mtcars's 32 rows); count exactly instead.
+            names = [r[0] for r in rows]
+            exact = {}
+            if names:
+                sel = ", ".join('COUNT(DISTINCT "' + n.replace('"', '""') + '")' for n in names)
+                exact = dict(zip(names, self.conn.execute(f'SELECT {sel} FROM "{dataset_id}"').fetchone()))
         cols = [
             "column_name", "column_type", "min", "max", "approx_unique",
             "avg", "std", "q25", "q50", "q75", "count", "null_percentage",
@@ -3628,7 +3635,7 @@ class DatasetManager:
                     "type": d["column_type"],
                     "min": d["min"],
                     "max": d["max"],
-                    "distinct": int(d["approx_unique"]) if d["approx_unique"] is not None else None,
+                    "distinct": int(exact[d["column_name"]]) if d["column_name"] in exact else None,
                     "mean": d["avg"],
                     "std": d["std"],
                     "q25": d["q25"],
