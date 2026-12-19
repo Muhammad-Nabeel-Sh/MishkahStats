@@ -67,6 +67,40 @@ def test_paired_t_is_pooled_by_rubins_rules(imputed):
     assert float(rows["p-value"]) == pytest.approx(2 * stats.t.sf(abs(r["est"] / r["se"]), r["df"]), rel=1e-3)
 
 
+def test_independent_t_is_pooled_by_rubins_rules_as_mice_pools_it(imputed, tmp_path):
+    """Student's column is lm(x ~ g) pooled by mice (Barnard–Rubin df with n − 2); Welch's column is
+    Rubin's rules on each imputation's Welch difference and SE, with the first imputation's Welch df."""
+    manager, _, target = imputed
+    stacked = manager.get_df(target)
+    out = analyze("independent_ttest", target, {"dv": "x", "group": "g"}, manager)
+    table = next(b for b in out["blocks"] if str(b.get("title", "")).startswith("Test Results"))
+    assert "pooled, Rubin's rules" in table["title"]
+    rows = {r[0]: r for r in table["data"]}
+    stacked = stacked.assign(one="all")
+    est, se, df, p = _mice_by_group(tmp_path, stacked, "one", "x ~ g", "")["all"]["gb"]
+    g1, g2 = [r[0] for r in next(b for b in out["blocks"] if str(b.get("title", "")).startswith("Group Statistics"))["data"]]
+    sign = 1 if (g1, g2) == ("b", "a") else -1  # lm's coefficient gb is mean(b) - mean(a)
+    assert float(rows["Difference (G1 - G2)"][1]) == pytest.approx(sign * est, rel=1e-5)
+    assert float(rows["SE of Difference"][1]) == pytest.approx(se, rel=1e-5)
+    assert float(rows["df"][1]) == pytest.approx(df, rel=1e-3)
+    assert float(rows["p-value"][1]) == pytest.approx(p, rel=1e-3)
+    lo, hi = float(rows["95% CI Lower"][1]), float(rows["95% CI Upper"][1])
+    assert (lo + hi) / 2 == pytest.approx(sign * est, rel=1e-5)
+    assert (hi - lo) / 2 == pytest.approx(stats.t.ppf(0.975, df) * se, rel=1e-3)
+    q, u, dfs = [], [], []
+    for i in range(1, 6):
+        d = stacked[stacked.Imputation_ == i]
+        a, b = d.x[d.g == g1], d.x[d.g == g2]
+        va, vb = a.var(ddof=1) / len(a), b.var(ddof=1) / len(b)
+        q.append(a.mean() - b.mean())
+        u.append(va + vb)
+        dfs.append((va + vb) ** 2 / (va ** 2 / (len(a) - 1) + vb ** 2 / (len(b) - 1)))
+    r = mi_pool.rubin(np.array(q), np.array(u), dfs[0])
+    assert float(rows["Difference (G1 - G2)"][2]) == pytest.approx(r["est"], rel=1e-5)
+    assert float(rows["SE of Difference"][2]) == pytest.approx(r["se"], rel=1e-5)
+    assert float(rows["df"][2]) == pytest.approx(r["df"], rel=1e-3)
+
+
 def test_rubin_matches_the_textbook_formulas():
     q = np.array([1.0, 1.2, 0.9, 1.1])
     u = np.array([0.04, 0.05, 0.045, 0.05])
@@ -307,13 +341,13 @@ def test_split_analyses_that_cannot_be_pooled_say_so_in_each_group(imputed_split
     unsplit; none is shown as one imputation's table."""
     manager, target = imputed_split
     manager.set_state(target, "split", "s")
-    out = analyze("independent_ttest", target, {"dv": "x", "group": "g"}, manager)
+    out = analyze("pearson_correlation", target, {"x_col": "x", "y_col": "y"}, manager)
     groups = _group_tables(out, "s")
     assert sorted(groups) == ["north", "south"]
     for g, tables in groups.items():
         assert tables, g
         for t in tables:
-            assert "median and range over 5 imputations" in t["title"] or "pooled" in t["title"], (g, t["title"])
+            assert "median and range over 5 imputations" in t["title"], (g, t["title"])
             assert "differ between imputations" not in t["title"]
     text = " ".join(str(b.get("content", "")) for b in out["blocks"])
     assert text.count("**Multiple imputation:**") == 1
