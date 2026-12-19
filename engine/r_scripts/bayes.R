@@ -96,7 +96,24 @@
   ))
 }
 
-.register_actions(list(
+# Sample size for the table: both group sizes for a two-sample test.
+.ttest_n <- function(x, y, test) {
+  if (startsWith(test, "two-sample")) paste(length(x), "+", length(y)) else length(x)
+}
+
+# Every Bayesian action samples (posterior draws, and Monte-Carlo Bayes
+# factors for some models), so each runs from a reported seed.
+.seeded <- function(fn) {
+  force(fn)
+  function(params) {
+    seed <- .use_seed(params)
+    out <- fn(params)
+    if (is.list(out)) out$seed <- seed
+    out
+  }
+}
+
+.register_actions(lapply(list(
   bayes_ttest = function(params) {
     .need("BayesFactor")
     x <- .numvec(.vec(params, "x"))
@@ -123,7 +140,7 @@
       test <- "one-sample"
     }
     res <- .bf_result(bf, it)
-    c(list(test = test, n = length(x), method = "BayesFactor::ttestBF",
+    c(list(test = test, n = .ttest_n(x, y, test), method = "BayesFactor::ttestBF",
            rscale = rscale), res)
   },
 
@@ -203,7 +220,7 @@
     # bf[1]: delta in the interval vs delta = 0; bf[2]: the complement vs delta = 0.
     exb <- as.numeric(BayesFactor::extractBF(bf)$bf)
     res$bf_vs_complement <- if (length(exb) >= 2 && exb[2] > 0) exb[1] / exb[2] else NA_real_
-    c(list(test = test, n = length(x),
+    c(list(test = test, n = .ttest_n(x, y, test),
            method = "BayesFactor::ttestBF (interval null)",
            null_interval = ni, direction = paste(ni, collapse = ".."),
            rscale = rscale), res)
@@ -344,4 +361,4 @@
            method = "BayesFactor::lmBF (random effects)",
            random = rand, rscale = rscale), res)
   }
-))
+), .seeded))

@@ -20,9 +20,16 @@ OPTION = {"name": "bayesian", "label": "Bayesian: add Bayes factors (JZS default
 
 def _two_groups(df: pd.DataFrame, p: dict) -> tuple[pd.DataFrame, dict] | None:
     g = df[p["group"]].dropna()
-    levels = sorted(g.unique(), key=str)
-    if len(levels) != 2:
-        return None
+    order = p.get("_group_order")
+    if order and len(order) == 2:
+        # The classical test's Group 1 and Group 2, so x - y has its sign.
+        levels = [next((v for v in g.unique() if str(v) == str(o)), None) for o in order]
+        if any(v is None for v in levels):
+            return None
+    else:
+        levels = sorted(g.unique(), key=str)
+        if len(levels) != 2:
+            return None
     a = pd.to_numeric(df.loc[df[p["group"]] == levels[0], p["dv"]], errors="coerce").dropna().to_numpy()
     b = pd.to_numeric(df.loc[df[p["group"]] == levels[1], p["dv"]], errors="coerce").dropna().to_numpy()
     n = max(len(a), len(b))
@@ -52,6 +59,11 @@ def attach(test_id: str, result: dict, df: pd.DataFrame, params: dict, registry:
     if not params.get("bayesian") or test_id not in MAP or result.get("title") == "Error":
         return
     target, build = MAP[test_id]
+    params = dict(params)
+    stats_tbl = next((b for b in result.get("blocks") or []
+                      if b.get("type") == "table" and b.get("title") == "Group Statistics"), None)
+    if stats_tbl and len(stats_tbl.get("data") or []) >= 2:
+        params["_group_order"] = [stats_tbl["data"][0][0], stats_tbl["data"][1][0]]
     try:
         built = build(df, params)
         if built is None:

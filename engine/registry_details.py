@@ -1970,6 +1970,75 @@ for _tid, _legacy in LEGACY_REGISTRY_DETAILS.items():
         _entry.setdefault(_key, _value)
 
 REGISTRY_DETAILS.update({
+    "mr_frequencies": {
+        "name": "Multiple Response Frequencies",
+        "test_id": "mr_frequencies",
+        "explanation": (
+            "Summarises a **\"choose all that apply\"** question stored in several variables (a "
+            "multiple-response set, defined in Variable View). It counts how many cases gave each "
+            "response and shows it as a percentage of all responses and of all valid cases."
+        ),
+        "formula": (
+            "$$ \\%\\text{ of responses} = 100\\,\\frac{n_j}{\\sum_k n_k}, \\qquad "
+            "\\%\\text{ of cases} = 100\\,\\frac{n_j}{N_{\\text{valid}}} $$\n\n"
+            "where :orange[$n_j$] is the number of cases that gave response $j$ and "
+            ":orange[$N_{valid}$] the number of cases with at least one response."
+        ),
+        "decision_rules": (
+            "- This is a description: there is no hypothesis test.\n"
+            "- Percent of cases answers \"what share of people chose this?\" and can add to more than 100%.\n"
+            "- Percent of responses answers \"what share of all choices is this?\" and adds to 100%."
+        ),
+        "core_assumptions": (
+            "- **Dichotomy set**: one variable per choice; a case chose it when the variable has the set's "
+            "counted value. Rows follow the order of the variables.\n"
+            "- **Category set**: each variable holds one answer code. A code repeated within a case counts "
+            "once; 1, 1.0 and \"1\" are the same code, and spaces around a text code do not count. Rows are "
+            "in code order, only codes found in the data are listed, and at most 100 codes are allowed.\n"
+            "- Blank, missing and user-missing values are not responses. A case with no response is left out "
+            "of the percentages and reported.\n"
+            "- Select Cases and Split File apply. Weight Cases does not: the counts are unweighted."
+        ),
+        "interpretation": (
+            "Say which percentage you report and its base, e.g. \"62.5% of the 8 respondents who chose at "
+            "least one medium chose TV\"."
+        ),
+        "example": "A survey asks which news sources people use (TV, radio, web, paper) and lets them tick several.",
+        "realworld_apps": "Market research, health surveys (symptoms, risk factors), and course evaluations.",
+    },
+    "mr_crosstabs": {
+        "name": "Multiple Response Crosstabs",
+        "test_id": "mr_crosstabs",
+        "explanation": (
+            "Crosses a multiple-response set with a categorical variable, or with another set. Each cell "
+            "counts **cases**: those in the column that gave the row's response, or, for two sets, those "
+            "that chose both."
+        ),
+        "formula": (
+            "$$ \\%_{ij} = 100\\,\\frac{n_{ij}}{N_j} $$\n\n"
+            "where :orange[$n_{ij}$] is the number of cases in column $j$ that gave response $i$ and "
+            ":orange[$N_j$] the number of valid cases in column $j$."
+        ),
+        "decision_rules": (
+            "- No significance test is given. The ordinary **chi-square test is not valid** here: it needs "
+            "each case in one cell, and a case with several responses is in several.\n"
+            "- A column can add to more than 100%, because a case can give several responses.\n"
+            "- To test one response, cross that single variable with the group (2×2 or R×C table)."
+        ),
+        "core_assumptions": (
+            "- A case is used when it has at least one response in the set **and** a value in the column "
+            "variable (or a response in the second set). The others are counted and the reason is given.\n"
+            "- Responses are counted as in Multiple Response Frequencies: once per case, with blank and "
+            "user-missing values left out.\n"
+            "- Select Cases and Split File apply. Weight Cases does not: the counts are unweighted."
+        ),
+        "interpretation": (
+            "Compare a row's percentages across columns: each is the share of that column's valid cases "
+            "(its base, shown under the counts) that gave the response."
+        ),
+        "example": "Which news sources do women and men use, when everyone can tick several?",
+        "realworld_apps": "Market research banners, symptom profiles by patient group, and needs assessments.",
+    },
     "effect_sizes_two_group": {
         "name": "Effect Sizes (Two Groups)",
         "test_id": "effect_sizes_two_group",
@@ -2743,3 +2812,11 @@ REGISTRY_DETAILS.update({
         "realworld_apps": "Single-arm trials, conversion rates, diagnostic yield.",
     },
 })
+# Catalog pages for the analyses that had none (post-hoc tests, laboratory,
+# SPC, reliability, time series, Explore & Describe and Tabulation).
+from registry_details_more import MORE_REGISTRY_DETAILS  # noqa: E402
+
+for _tid, _page in MORE_REGISTRY_DETAILS.items():
+    if _tid in REGISTRY_DETAILS:
+        raise ValueError(f"duplicate catalog page: {_tid}")
+    REGISTRY_DETAILS[_tid] = _page

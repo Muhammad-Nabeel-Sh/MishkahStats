@@ -485,6 +485,14 @@ def _reshape_syntax(direction: str, params: dict) -> str:
             f"VALUE {params.get('values_to') or 'value'}")
 
 
+def _groups_syntax(groups, index_name, drop_empty) -> str:
+    parts = " ".join(
+        f"GROUP {str(g.get('name') or '').strip()} = {' '.join(g.get('columns') or [])}"
+        for g in groups)
+    return (f"VARSTOCASES {parts} INDEX {index_name}"
+            f"{' DROP EMPTY' if drop_empty else ''}")
+
+
 def _jval(v):
     """JSON-safe scalar (NaN/NA -> None)."""
     if v is None:
@@ -536,7 +544,6 @@ def prep_run_reshape(manager, dataset_id, test_id, title, direction, params):
     """
     import pandas as pd
 
-    output = str(params.get("output") or "replace").lower()
     try:
         df = manager.get_df(dataset_id)
     except ValueError as exc:
@@ -578,33 +585,151 @@ def prep_run_reshape(manager, dataset_id, test_id, title, direction, params):
     if reshaped.shape[1] == 0:
         return error_result(test_id, "The reshape produced no columns.")
 
+    suffix = "wide" if direction == "wider" else "long"
+    label = "long → wide" if direction == "wider" else "wide → long"
+    return _finish_reshape(manager, dataset_id, test_id, title, df, reshaped, params,
+                           syntax, suffix, label)
+
+
+def _finish_reshape(manager, dataset_id, test_id, title, df, reshaped, params, syntax,
+                    suffix, label, notes=(), extra=None, user_missing=None):
+    """Write a reshaped frame back (replace / new / append) and build the result.
+
+    Shared by the tidyr reshape and the several-groups variables-to-cases step.
+    ``notes`` are extra info blocks shown after the history note. ``extra`` is
+    variable metadata for the reshaped columns and ``user_missing`` the user-missing
+    spec to keep; both are given by the groups step, which carries labels over.
+    """
+    import pandas as pd
+
+    output = str(params.get("output") or "replace").lower()
     df = df.reset_index(drop=True)
     reshaped = reshaped.reset_index(drop=True)
     if output == "append":
         pasted = reshaped.rename(columns=_unique_columns(
             [str(c) for c in df.columns], [str(c) for c in reshaped.columns]))
         out = pd.concat([df, pasted], axis=1)
-        manager.replace_dataframe(dataset_id, out, log=syntax + " (added columns).")
+        # The current columns are kept as they are, definitions included.
+        keep = dict(manager.variable_metadata(dataset_id))
+        if extra is not None:
+            ren = _unique_columns([str(c) for c in df.columns],
+                                  [str(c) for c in reshaped.columns])
+            keep.update({ren[c]: m for c, m in extra.items() if c in ren})
+        manager.replace_dataframe(dataset_id, out, log=syntax + " (added columns).",
+                                  extra=keep)
         target, verb = dataset_id, "pasted the reshaped columns to the right"
     elif output == "new":
         name = (params.get("new_dataset_name") or "").strip()
-        suffix = "wide" if direction == "wider" else "long"
-        target = manager.register_dataframe(reshaped, name or f"{dataset_id}_{suffix}")
+        target = manager.register_dataframe(reshaped, name or f"{dataset_id}_{suffix}",
+                                            extra=extra)
+        if user_missing:
+            manager._write_user_missing(target, user_missing)
         verb = f"created new dataset '{target}'"
     else:
-        manager.replace_dataframe(dataset_id, reshaped, log=syntax)
+        manager.replace_dataframe(dataset_id, reshaped, log=syntax, extra=extra,
+                                  user_missing=user_missing if extra is not None else None)
         target, verb = dataset_id, "replaced the dataset"
 
     meta = manager.meta(target)
     blocks = [
-        success(f"Reshaped ({'long → wide' if direction == 'wider' else 'wide → long'}): "
+        success(f"Reshaped ({label}): "
                 f"{verb} → {meta['n']:,} rows and {len(meta['variables'])} variables."),
         info("This step is recorded in the preparation history (Undo reverts it)."),
+        *notes,
     ]
     head = manager.window(target, limit=8, offset=0)
     if head["total"] and head["rows"]:
         blocks.append(_head_table(head))
     return result(test_id, title, blocks, dataset_id=dataset_id)
+
+
+def _run_groups_reshape(manager, dataset_id, test_id, title, params):
+    """Variables to cases with several groups (pure pandas, see reshape_groups)."""
+    from reshape_groups import cases_from_groups
+
+    try:
+        df = manager.get_df(dataset_id)
+    except ValueError as exc:
+        return error_result(test_id, str(exc))
+    if df.empty or not len(df.columns):
+        return error_result(test_id, "The dataset is empty.")
+    groups = params.get("groups") or []
+    index_name = (params.get("index_name") or "index").strip() or "index"
+    drop_empty = bool(params.get("drop_empty"))
+    try:
+        reshaped = cases_from_groups(df, groups, index_name=index_name,
+                                     drop_empty=drop_empty)
+    except ValueError as exc:
+        return error_result(test_id, str(exc))
+
+    from reshape_groups import family_description, text_groups, validate_groups
+
+    clean = validate_groups([str(c) for c in df.columns], groups, index_name)
+    k = len(clean[0]["columns"])
+    cases = len(df)
+    dropped = cases * k - len(reshaped)
+    syntax = _groups_syntax(clean, index_name, drop_empty) + "."
+    text = (f"{cases:,} case(s) in, {len(reshaped):,} row(s) out "
+            f"({k} per case).")
+    if drop_empty:
+        text += f" {dropped:,} row(s) dropped because every group value was missing."
+    text += (f" The index column '{index_name}' runs 1..{k} in the order the columns "
+             "were listed in each group.")
+    notes = [info(text)]
+    for g in text_groups(df, clean):
+        what = family_description(df, next(c for c in clean if c["name"] == g["name"]))
+        notes.append(info(
+            f"Group '{g['name']}' mixes {what} values, so it is stacked as text "
+            f"(converted: {', '.join(g['columns'])})."))
+
+    extra, user_missing, differed = _carry_metadata(manager, dataset_id, df, clean)
+    for what, names in differed.items():
+        if names:
+            notes.append(info(
+                f"The {what} of the columns differed within group(s) "
+                f"{', '.join(repr(n) for n in names)}, so those new columns do not "
+                f"carry a {what.rstrip('s')} from the source columns."))
+    return _finish_reshape(manager, dataset_id, test_id, title, df, reshaped, params,
+                           syntax, "long", "wide → long, several groups",
+                           notes=notes, extra=extra, user_missing=user_missing)
+
+
+def _carry_metadata(manager, dataset_id, df, clean):
+    """Variable metadata for the output of a several-groups reshape.
+
+    Fixed columns keep their label, measure, value labels and user-missing codes.
+    A group column takes the value labels (and measure) its source columns share;
+    when they differ nothing is carried and the group is reported.
+    """
+    meta = manager.variable_metadata(dataset_id)
+    um = manager.user_missing(dataset_id)
+    grouped = {c for g in clean for c in g["columns"]}
+    extra, kept_um = {}, {}
+    for c in df.columns:
+        c = str(c)
+        if c not in grouped:
+            if c in meta:
+                extra[c] = dict(meta[c])
+            if c in um:
+                kept_um[c] = um[c]
+    differed = {"value labels": [], "measures": []}
+    for g in clean:
+        src = [meta.get(c) or {} for c in g["columns"]]
+        vls = [m.get("value_labels") or None for m in src]
+        measures = [m.get("measure") for m in src]
+        entry = {}
+        if all(v == vls[0] for v in vls):
+            if vls[0]:
+                entry["value_labels"] = vls[0]
+        else:
+            differed["value labels"].append(g["name"])
+        if len(set(measures)) == 1 and measures[0]:
+            entry["measure"] = measures[0]
+        elif len(set(measures)) > 1:
+            differed["measures"].append(g["name"])
+        if entry:
+            extra[g["name"]] = entry
+    return extra, kept_um, differed
 
 
 def prep_pivot_wider(manager, dataset_id, **params):
@@ -613,6 +738,9 @@ def prep_pivot_wider(manager, dataset_id, **params):
 
 
 def prep_pivot_longer(manager, dataset_id, **params):
+    if params.get("groups"):
+        return _run_groups_reshape(manager, dataset_id, "prep_pivot_longer",
+                                   "Restructure: Wide → Long", params)
     return prep_run_reshape(manager, dataset_id, "prep_pivot_longer",
                             "Restructure: Wide → Long", "longer", params)
 
@@ -749,12 +877,12 @@ def prep_weight(manager, dataset_id, **params):
 
 
 def _parse_codes(text):
-    """"99, -9, 90-99, 'NA'" -> [{"lo": .., "hi": ..}] (a single code has lo == hi)."""
+    """"99, -9, 90-99, 90:99, 'NA'" -> [{"lo": .., "hi": ..}] (a single code has lo == hi)."""
     import re
 
     out = []
     for part in [t.strip() for t in str(text or "").split(",") if t.strip()]:
-        m = re.fullmatch(r"(-?\d+(?:\.\d+)?)\s*(?:-|to|thru)\s*(-?\d+(?:\.\d+)?)", part)
+        m = re.fullmatch(r"(-?\d+(?:\.\d+)?)\s*(?:-|:|to|thru)\s*(-?\d+(?:\.\d+)?)", part, re.IGNORECASE)
         if m:
             lo, hi = float(m.group(1)), float(m.group(2))
             if lo > hi:
@@ -792,6 +920,12 @@ def prep_define_missing(manager, dataset_id, **params):
     for c in cols:
         if c not in df.columns:
             return error_result(test_id, f"Column not found: {c}")
+        if pd.api.types.is_numeric_dtype(df[c]):
+            text = [r["lo"] for r in ranges if isinstance(r["lo"], str)]
+            if text:
+                return error_result(test_id, (
+                    f"'{text[0]}' is not a number, and {c} is numeric. Give single codes "
+                    "(99, -9) or a range written 90-99, 90:99 or 90 thru 99."))
         s = df[c]
         hit = pd.Series(False, index=s.index)
         for r in ranges:
@@ -803,10 +937,12 @@ def prep_define_missing(manager, dataset_id, **params):
         counts.append([c, int(hit.sum())])
         df.loc[hit, c] = None
         spec[c] = ranges
+    # Only the user-missing spec changes: every variable keeps its definitions.
     manager.replace_dataframe(dataset_id, df, log="MISSING VALUES "
                               + " ".join(cols) + " (" + ", ".join(
                                   str(r["lo"]) if r["lo"] == r["hi"] else f"{r['lo']} THRU {r['hi']}"
-                                  for r in ranges) + ").")
+                                  for r in ranges) + ").",
+                              extra=manager.variable_metadata(dataset_id))
     manager._store_user_missing(dataset_id, spec)
     blocks = [success(f"User-missing codes declared for {len(cols)} variable(s); matching values are now missing."),
               table("Values set to missing", [{"name": "Variable", "type": "str"}, {"name": "Values", "type": "int"}],
@@ -890,15 +1026,31 @@ def prep_multiple_imputation(manager, dataset_id, **params):
     The new dataset has every row m times, numbered by an ``Imputation_`` column,
     with the missing values of the selected variables filled in. Its imputation
     state makes every analysis run once per imputation and pool (``mi_pool``).
+
+    With Select Cases on, only the selected cases are imputed (and the condition is not
+    set on the new dataset). Weight Cases and Split File carry over (each split group is
+    pooled on its own), as do the variables' definitions, user-missing codes and
+    multiple-response sets.
     """
     import pandas as pd
 
+    import case_state
+    import mr_sets
     from mi_pool import IMPUTATION_COLUMN
 
     test_id = "prep_multiple_imputation"
     cols = params.get("variables") or []
     cols = [cols] if isinstance(cols, str) else [str(c) for c in cols]
     df = manager.get_df(dataset_id)
+    state = case_state.read(manager, dataset_id)
+    total = len(df)
+    if state.select:
+        try:
+            df = df[manager.case_mask(dataset_id, state.select)].reset_index(drop=True)
+        except ValueError as exc:
+            return error_result(test_id, f"Select Cases: {exc}")
+        if df.empty:
+            return error_result(test_id, f"Select Cases keeps no cases: {state.select}")
     cols = [c for c in cols if c in df.columns]
     if len(cols) < 2:
         return error_result(test_id, "Select at least two variables: the ones to impute and those that predict them.")
@@ -929,8 +1081,23 @@ def prep_multiple_imputation(manager, dataset_id, **params):
         copies.append(copy)
     stacked = pd.concat(copies, ignore_index=True)
     name = (params.get("new_dataset_name") or "").strip() or f"{dataset_id}_imputed"
-    target = manager.register_dataframe(stacked, name)
+    definitions = manager.variable_metadata(dataset_id)
+    definitions[IMPUTATION_COLUMN] = {"label": "Imputation number", "measure": "nominal"}
+    target = manager.register_dataframe(stacked, name, extra=definitions)
+    user_missing = manager.user_missing(dataset_id)
+    if user_missing:
+        manager._write_user_missing(target, user_missing)
+    mr_sets.copy_to(manager, dataset_id, target)
     manager.set_state(target, "imputation", IMPUTATION_COLUMN)
+    kept = []
+    if state.weight:
+        manager.set_state(target, "weight", state.weight)
+        kept.append(f"Weight Cases by {state.weight} is set on '{target}' too, so its analyses count each case by its "
+                    "weight; the imputation model itself counted each row once.")
+    if state.split:
+        manager.set_state(target, "split", ",".join(state.split))
+        kept.append(f"Split File by {', '.join(state.split)} carries over to '{target}': its analyses run within each "
+                    "group and pool each group over the imputations. The imputation model used all the cases together.")
     variables = r.get("variables") or []
     variables = variables if isinstance(variables, list) else [variables]
     methods = r.get("methods") or []
@@ -948,6 +1115,9 @@ def prep_multiple_imputation(manager, dataset_id, **params):
               footnote=(f"mice, {r.get('m')} imputations, {r.get('maxit')} iterations, seed {r.get('seed')}; "
                         f"each imputed variable is predicted by all the other selected variables "
                         f"({', '.join(cols)}). Include the outcome of later analyses here.")),
+        *([info(f"Select Cases is on ({state.select}): only the {len(df):,} of the {total:,} cases that it selects "
+                f"were imputed. The condition is not set on '{target}'.")] if state.select else []),
+        *[info(note) for note in kept],
         info(f"Every analysis of '{target}' runs once per imputation and is pooled: Rubin's rules where a table "
              "gives an estimate with its standard error, otherwise the median and range over the imputations. "
              "The model builder's own imputation option is the better choice for regression models: it imputes "
@@ -997,3 +1167,113 @@ def preview_prep(manager: Any, dataset_id: str, test_id: str, params: dict) -> d
         }
     ops, _msg, _syntax = PREP_BUILDERS[test_id](params or {})
     return manager.preview_transform(dataset_id, ops)
+
+
+def _optional_number(value, kind=int):
+    if value is None or (isinstance(value, str) and not value.strip()):
+        return None
+    return kind(float(value))
+
+
+def prep_draw_sample(manager, dataset_id, **params):
+    """Draw a simple, stratified, systematic or cluster sample into a NEW dataset.
+
+    The sample carries ``sample_prob``, ``sample_weight``, ``sample_population`` and
+    the stratum / cluster, ready for Complex Samples. An empty seed draws one and
+    reports it, so the draw can be repeated.
+
+    With Select Cases on, the selected cases are the frame. The sample keeps the variables'
+    definitions and the multiple-response sets but no case setting: a copied one would be
+    applied a second time. Imputed datasets are refused (their rows are copies of cases)."""
+    import secrets
+
+    import case_state
+    import mr_sets
+    import sampling
+
+    test_id = "prep_draw_sample"
+    df = manager.get_df(dataset_id)
+    state = case_state.read(manager, dataset_id)
+    total = len(df)
+    if state.select:
+        try:
+            df = df[manager.case_mask(dataset_id, state.select)]
+        except ValueError as exc:
+            return error_result(test_id, f"Select Cases: {exc}")
+        if df.empty:
+            return error_result(test_id, f"Select Cases keeps no cases: {state.select}")
+    numbers = state.imputation if state.imputation in df.columns else case_state.IMPUTATION_COLUMN
+    if (df[numbers].nunique() > 1) if numbers in df.columns else state.imputation:
+        return error_result(test_id, (
+            "This dataset holds multiply imputed copies of each case, so its rows are not cases to sample from. "
+            "Draw the sample from the original dataset, then impute the sample."))
+    method = str(params.get("method") or "simple")
+    strata = params.get("strata") or None
+    cluster = params.get("cluster") or None
+    try:
+        seed = _optional_number(params.get("seed"))
+        if seed is None:
+            seed = secrets.randbelow(2**31)
+        sample, s = sampling.draw_sample(
+            df, method=method,
+            n=_optional_number(params.get("n")),
+            fraction=_optional_number(params.get("fraction"), float),
+            replace=bool(params.get("replace")),
+            strata=strata, allocation=str(params.get("allocation") or "proportional"),
+            n_per_stratum=_optional_number(params.get("n_per_stratum")),
+            interval=_optional_number(params.get("interval")),
+            cluster=cluster, n_clusters=_optional_number(params.get("n_clusters")),
+            seed=seed)
+    except ValueError as exc:
+        return error_result(test_id, str(exc))
+    name = (params.get("new_dataset_name") or "").strip() or f"{dataset_id}_sample"
+    target = manager.register_dataframe(sample, name, extra=manager.variable_metadata(dataset_id))
+    user_missing = manager.user_missing(dataset_id)
+    if user_missing:
+        manager._write_user_missing(target, user_missing)
+    mr_sets.copy_to(manager, dataset_id, target)
+    labels = {"simple": "simple random", "stratified": "stratified", "systematic": "systematic",
+              "cluster": "cluster"}
+    blocks = [success(f"Created '{target}': a {labels[method]} sample of {s['sample_n']:,} of the "
+                      f"{s['frame_n']:,} {'selected ' if state.select else ''}cases of '{dataset_id}' "
+                      f"(seed {s['seed']}).")]
+    if state.select:
+        blocks.append(info(f"Select Cases is on ({state.select}): the sample was drawn only from the {len(df):,} of the "
+                           f"{total:,} cases that it selects. The condition is not set on '{target}'."))
+    rows = [["Cases in the frame", s["frame_n"]], ["Sample size", s["sample_n"]],
+            ["Cases excluded (missing stratum or cluster)", s["excluded_missing"]],
+            ["Seed", s["seed"]]]
+    blocks.append(table("Sample", [{"name": "Quantity", "type": "str"}, {"name": "Value", "type": "int"}], rows,
+                        footnote="Draw again with the same seed to repeat this sample exactly."))
+    if method in ("stratified", "cluster"):
+        what = "Stratum" if method == "stratified" else "Cluster"
+        cols = ([{"name": what, "type": "str"}, {"name": "Cases in frame", "type": "int"},
+                 {"name": "Cases sampled", "type": "int"}] if method == "stratified"
+                else [{"name": what, "type": "str"}, {"name": "Cases", "type": "int"},
+                      {"name": "Cases sampled", "type": "int"}])
+        blocks.append(table(f"Per {what.lower()}", cols, [[g, int(a), int(b)] for g, a, b in s["per_group"]]))
+    if s["excluded_missing"]:
+        blocks.append(warning(f"{s['excluded_missing']:,} case(s) with a missing "
+                              f"{'stratum' if method == 'stratified' else 'cluster'} value were left out of the frame."))
+    unused = ([f"Weight Cases by {state.weight}"] if state.weight else []) + (
+        [f"Split File by {', '.join(state.split)}"] if state.split else [])
+    if unused:
+        blocks.append(warning(
+            f"{' and '.join(unused)} {'was' if len(unused) == 1 else 'were'} not used: each row of the dataset is one "
+            f"case in the frame, and the sample was drawn from all of them together. Not set on '{target}' either."))
+    parts = ["weights `sample_weight`"]
+    if method == "stratified":
+        parts.append("strata `sample_stratum`")
+    if method == "cluster":
+        parts.append("clusters `sample_cluster`")
+    if params.get("replace"):
+        note = ("Drawn with replacement: give no population / finite population correction "
+                "(a with-replacement design has none).")
+    else:
+        parts.append("population `sample_population`")
+        note = ""
+    blocks.append(info(f"Analyse it with Complex Samples: {', '.join(parts)}." + (f" {note}" if note else "")))
+    res = result(test_id, "Draw a Sample", blocks, dataset_id=dataset_id)
+    res["_seed"] = s["seed"]
+    res["_logged_params"] = {"seed": s["seed"]}  # replaying the logged run redraws this exact sample
+    return res

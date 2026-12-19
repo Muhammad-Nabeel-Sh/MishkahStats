@@ -61,3 +61,67 @@ def test_join_reports_key_diagnostics(tmp_path):
     assert any("multiplied" in str(b.get("content")) for b in res["blocks"])
     unmatched = [v for k, v in rows.items() if "no match" in k]
     assert unmatched == ["2", "1"]  # left ids 1 and 3; right id 4
+
+
+def _labelled(tmp_path):
+    m = DatasetManager(data_dir=str(tmp_path / "defs"))
+    ds = m.register_dataframe(pd.DataFrame({"age": [34, 99, 41, 99], "sex": [1, 2, 1, 2]}), "people")
+    m.update_variables(ds, [
+        {"name": "sex", "label": "Sex of person", "measure": "nominal",
+         "value_labels": {"1": "Male", "2": "Female"}},
+        {"name": "age", "label": "Age in years", "kind": "discrete"},
+    ])
+    return m, ds
+
+
+def _defs(m, ds):
+    return {k: dict(v) for k, v in m.variable_metadata(ds).items()}
+
+
+def test_define_missing_keeps_every_variables_definitions(tmp_path):
+    m, ds = _labelled(tmp_path)
+    before = _defs(m, ds)
+    res = analyze("prep_define_missing", ds, {"columns": ["age"], "codes": "99"}, m)
+    assert res.get("title") != "Error", res
+    assert m.get_df(ds).age.isna().sum() == 2
+    assert _defs(m, ds) == before
+    assert before["sex"] == {"label": "Sex of person", "measure": "nominal", "kind": None,
+                             "value_labels": {"1": "Male", "2": "Female"}}
+    assert m.user_missing(ds) == {"age": [{"lo": 99.0, "hi": 99.0}]}
+
+
+def test_spreadsheet_replace_keeps_the_definitions_of_columns_it_keeps(tmp_path):
+    m, ds = _labelled(tmp_path)
+    before = _defs(m, ds)
+    m.replace_dataset(ds, ["age", "sex", "new"], [[30, 1, "a"], [40, 2, "b"]])
+    after = _defs(m, ds)
+    assert after["age"] == before["age"] and after["sex"] == before["sex"]
+    assert after["new"]["label"] == "new" and after["new"]["value_labels"] is None
+
+
+def test_spreadsheet_replace_keeps_type_bound_definitions_only_for_the_same_kind_of_values(tmp_path):
+    m, ds = _labelled(tmp_path)
+    before = _defs(m, ds)
+    m.replace_dataset(ds, ["age", "sex"], [[30.5, "x"], [40.25, "y"]])   # age stays numeric, sex becomes text
+    after = _defs(m, ds)
+    assert after["age"] == before["age"]
+    assert after["sex"]["label"] == "Sex of person"
+    assert after["sex"]["value_labels"] is None and after["sex"]["kind"] is None
+    assert after["sex"]["measure"] == "nominal"                       # seeded for text, not carried
+
+
+def test_colon_range_is_a_range_not_a_text_code(engine):
+    """'90:99' used to be stored silently as the text code "90:99"."""
+    m, ds = engine
+    res = analyze("prep_define_missing", ds, {"columns": ["age"], "codes": "90:99, -9"}, m)
+    assert res.get("title") != "Error", res
+    assert m.user_missing(ds)["age"] == [{"lo": 90.0, "hi": 99.0}, {"lo": -9.0, "hi": -9.0}]
+    assert m.get_df(ds).age.dropna().tolist() == [34, 150, 41]
+
+
+def test_text_code_on_a_numeric_variable_is_refused(engine):
+    m, ds = engine
+    res = analyze("prep_define_missing", ds, {"columns": ["age"], "codes": "90..99"}, m)
+    assert res["blocks"][0]["type"] == "error"
+    assert "not a number" in res["blocks"][0]["content"]
+    assert "age" not in m.user_missing(ds)

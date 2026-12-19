@@ -5,7 +5,7 @@ Fields mirror the shapes the desktop client has always sent, so switching to
 these schemas is behavior-preserving (unknown keys are still ignored).
 """
 
-from typing import Any
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -351,6 +351,9 @@ class MetaComputeRequest(MetaConvertRequest):
     tool: str | None = None
     effect: float | None = None
     n: list[float] | None = None
+    # Network meta-analysis ranking: "bad" ranks larger effects first,
+    # "good" ranks smaller effects first (netmeta small.values).
+    small_values: Literal["good", "bad"] = "bad"
 
 
 class MetaScriptRequest(MetaComputeRequest):

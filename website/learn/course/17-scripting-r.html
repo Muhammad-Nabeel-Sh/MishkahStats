@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>17. Scripting with R · Mishkah Stats Learn</title>
+<meta name="description" content="R scripts in the bundled runtime: sdtable, sdfigure (ggplot2), sdplot, sdshow, sdsave, and differences from Python">
+<link rel="icon" href="../assets/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/learn.css">
+<script src="../assets/learn.js" defer></script>
+</head>
+<body class="sec-course" data-root="../">
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <a class="brand" href="../index.html"><img src="../assets/logo.svg" alt="" width="30" height="30"><span>Mishkah Stats <b>Learn</b></span></a>
+  <nav aria-label="Learn sections"><a href="../course/index.html" class="nav-course on" aria-current="page">Course</a><a href="../labs/index.html" class="nav-labs">Labs</a><a href="../tutorials/index.html" class="nav-tutorials">Tutorials</a></nav>
+  <a class="site-link" href="../../index.html">Mishkah Stats website</a>
+</header>
+<div class="article-layout">
+  <aside class="side" aria-label="Course pages">
+    <a class="side-head" href="../course/index.html">Course</a>
+    <ol class="plain"><li><a href="01-introduction-and-interface.html"><span class="num">1</span>Introduction and the interface</a></li><li><a href="02-data-entry.html"><span class="num">2</span>Data entry and editing</a></li><li><a href="03-running-analyses.html"><span class="num">3</span>Running analyses</a></li><li><a href="04-reading-results.html"><span class="num">4</span>Reading results</a></li><li><a href="05-reports-and-graphs.html"><span class="num">5</span>Reports and graphs</a></li><li><a href="06-calculators-and-design-tools.html"><span class="num">6</span>Calculators and design tools</a></li><li><a href="07-reference-pages.html"><span class="num">7</span>Reference pages</a></li><li><a href="08-projects-and-automation.html"><span class="num">8</span>Projects and automation</a></li><li><a href="09-choosing-an-analysis.html"><span class="num">9</span>Choosing the right analysis</a></li><li><a href="10-preparing-and-cleaning-data.html"><span class="num">10</span>Preparing and cleaning data</a></li><li><a href="11-model-builder.html"><span class="num">11</span>Building regression models</a></li><li><a href="12-data-tables.html"><span class="num">12</span>Data Tables: typed tables</a></li><li><a href="13-interpreting-statistics.html"><span class="num">13</span>Interpreting statistics</a></li><li><a href="14-clinical-and-diagnostic-analysis.html"><span class="num">14</span>Clinical, diagnostic and survival analysis</a></li><li><a href="15-troubleshooting-and-faq.html"><span class="num">15</span>Troubleshooting and FAQ</a></li><li><a href="16-scripting-python.html"><span class="num">16</span>Scripting with Python</a></li><li><a href="17-scripting-r.html" aria-current="page"><span class="num">17</span>Scripting with R</a></li><li><a href="18-meta-analysis-in-depth.html"><span class="num">18</span>Meta-analysis in depth</a></li><li><a href="19-quality-control-and-doe.html"><span class="num">19</span>Quality control and design of experiments</a></li><li><a href="20-publication-tables-and-exports.html"><span class="num">20</span>Publication tables and exports</a></li><li><a href="21-graph-gallery.html"><span class="num">21</span>Graph cookbook</a></li><li><a href="22-common-workflows.html"><span class="num">22</span>Common study workflows</a></li><li><a href="23-migrating-from-spss-stata-sas-r.html"><span class="num">23</span>Coming from SPSS, Stata, R or SAS</a></li><li><a href="24-settings-shortcuts-and-data.html"><span class="num">24</span>Settings, shortcuts and your data</a></li><li><a href="25-extending-with-modules.html"><span class="num">25</span>Extending with modules</a></li><li><a href="26-for-instructors.html"><span class="num">26</span>For instructors</a></li><li><a href="27-bayesian-analysis.html"><span class="num">27</span>Bayesian analysis</a></li><li><a href="28-agreement-and-psychometrics.html"><span class="num">28</span>Agreement and psychometrics</a></li><li><a href="29-whats-new.html"><span class="num">29</span>What&#x27;s new</a></li></ol>
+  </aside>
+  <main id="main" class="article">
+    <p class="kicker"><a href="../course/index.html">Chapter 17</a></p>
+    <h1>Scripting with R</h1>
+    
+    <div class="prose">
+<p>The <strong>Script editor</strong> also runs R. You write R code against the active dataset, build tables and figures, and save new datasets — all inside the app's bundled R runtime, with no system R installation needed.</p>
+<h2 id="before-you-start">Before you start</h2>
+<ul><li>The app ships a fixed R runtime and library. If the runtime is missing, R scripts and R-backed analyses report that; reinstall the app or rebuild the runtime (developers: <code>scripts\build_r_bundle.ps1</code> / <code>.sh</code>, see <a href="https://github.com/Muhammad-Nabeel-Sh/MishkahStats/blob/main/docs/DEVELOPER.md#9-scripting-and-automation" rel="noopener" class="ext">DEVELOPER.md</a>).</li><li>To write your own R code, choose <strong>Language: R</strong> on the Script editor. To run an R-backed catalogue method, use <strong>Analyze</strong> instead (many methods carry an <strong>R</strong> badge in Test finder).</li></ul>
+<h2 id="the-script-editor-page-r-mode">The Script editor page (R mode)</h2>
+<p>The toolbar is shared with Python:</p>
+<div class="table-wrap"><table><thead><tr><th>Control</th><th>What it does</th></tr></thead><tbody><tr><td><strong>Language</strong></td><td>Choose <strong>R</strong>.</td></tr><tr><td><strong>Dataset</strong></td><td>The dataset passed to your script as <code>data</code> (a <code>data.frame</code>).</td></tr><tr><td><strong>Timeout (s)</strong></td><td>Maximum run time, 1–900 seconds.</td></tr><tr><td><strong>Seed</strong></td><td>Optional integer; when set, R's <code>set.seed()</code> is applied before your code runs, making random output reproducible. <strong>Run history</strong> records the seed.</td></tr><tr><td><strong>Examples…</strong></td><td>Searchable gallery of bundled Python and R scripts; pick one to load it.</td></tr><tr><td><strong>Run ▶ / Stop</strong></td><td>Runs the script (<strong>Ctrl+Enter</strong> / ⌘+Enter in the editor) or stops a running job.</td></tr><tr><td><strong>Export / Save / Load</strong></td><td><strong>Export</strong> downloads the script as an <code>.R</code> file with a short header of <code>#</code> comments on top; outside the app, load the data yourself (for example <code>data &lt;- read.csv("your_data.csv")</code>). <strong>Save</strong> / <strong>Load</strong> keep and restore the current script locally.</td></tr></tbody></table></div>
+<p>The right side has <strong>Result</strong> (the tables and images your script produced), <strong>Console</strong> (R output, warnings, errors and traceback), and <strong>Saved</strong> (new datasets created with <code>sd_save</code>, with <strong>Open in Data</strong>).</p>
+<h2 id="what-is-in-the-r-namespace">What is in the R namespace</h2>
+<p>When the script starts, the app creates an R environment with:</p>
+<div class="table-wrap"><table><thead><tr><th>Name</th><th>What it is</th></tr></thead><tbody><tr><td><code>data</code></td><td>The selected dataset as a <code>data.frame</code> read from CSV; numeric columns are numeric, others character.</td></tr><tr><td><code>datasets</code></td><td>A named list of any extra datasets supplied to the run (usually empty on the Script editor page).</td></tr><tr><td><code>dataset_name</code></td><td>The dataset id/name.</td></tr><tr><td><code>case_settings</code></td><td>The dataset's Select Cases, Weight Cases, Split File and imputation settings: a list with <code>select</code>, <code>weight</code>, <code>split</code>, <code>imputation</code> and <code>selected</code> (one <code>TRUE</code>/<code>FALSE</code> per row of <code>data</code> when Select Cases is on, otherwise <code>NULL</code>). <code>data</code> holds every row, so apply them yourself, e.g. <code>data[unlist(case_settings$selected), ]</code>.</td></tr><tr><td><code>params</code></td><td>A list of parameters passed by a caller (for example a pipeline/recipe).</td></tr><tr><td><code>sd_*</code> functions</td><td>The scripting helpers listed below.</td></tr></tbody></table></div>
+<p>You can call any function from the bundled R packages with <code>library(...)</code>. The runtime includes a fixed set of commonly used statistics and graphing packages (for example <code>ggplot2</code>) — see <code>engine/r/manifest.json</code> for the exact pinned list in your version. Packages outside the bundle can't be installed into the app runtime; use <strong>Script editor</strong> in Python or contact the maintainer if a method needs a new package.</p>
+<h2 id="the-r-sdk-functions">The R SDK functions</h2>
+<div class="table-wrap"><table><thead><tr><th>Function</th><th>What it does</th></tr></thead><tbody><tr><td><code>sd_text(x)</code>, <code>sd_info(x)</code>, <code>sd_success(x)</code>, <code>sd_warning(x)</code>, <code>sd_error(x)</code></td><td>Add a text block or coloured callout. <code>x</code> is collapsed with newlines.</td></tr><tr><td><code>sd_table(obj, title = "Table")</code></td><td>Add a table from a <code>data.frame</code>, matrix, named list or vector. Numeric columns are formatted; p-value-like names get p formatting.</td></tr><tr><td><code>sd_figure(plot, title = "Figure", width = 800, height = 500)</code></td><td>Add a <strong>ggplot</strong> object as an image. It needs <code>ggplot2</code>; width and height are pixels (rendered at 110 dpi).</td></tr><tr><td><code>sd_plot({ code }, title = "Figure", width = 800, height = 500)</code></td><td>Draw base R graphics from <code>code</code> on a PNG device. Use this for <code>plot()</code>, <code>boxplot()</code>, <code>hist()</code>, <code>barplot()</code> and similar.</td></tr><tr><td><code>sd_show(x)</code></td><td>Print an object with <code>capture.output(print(x))</code> into a text block.</td></tr><tr><td><code>sd_save(name, df = NULL)</code></td><td>Save a <code>data.frame</code> as a new dataset in the app. If <code>df</code> is omitted, <code>data</code> is saved. Returns the data frame invisibly.</td></tr></tbody></table></div>
+<p>Table blocks from <code>sd_table</code> and image blocks from <code>sd_figure</code>/<code>sd_plot</code> are displayed in order on the <strong>Result</strong> tab. Unlike Python's <code>figure()</code>, R figures are PNG images (not interactive Plotly charts).</p>
+<h2 id="how-a-run-works">How a run works</h2>
+<ul><li>R code runs in a child process through the bundled <code>Rscript</code> runtime, with the timeout and <strong>Stop</strong> cancellation from the toolbar.</li><li>The active dataset is transferred as CSV, so column types are inferred from the values; variable labels and value-label metadata are not carried into the R data frame. If you need labelled output, rename values or add labels in the script.</li><li>All console output, warnings and errors go to the <strong>Console</strong> tab. A failed script shows the traceback and adds an error block to Result.</li><li>Datasets saved with <code>sd_save</code> are written as CSV and imported back into the app; they appear on <strong>Saved</strong> and can be opened in <strong>Data</strong>.</li><li>The footer records the R version used.</li></ul>
+<h2 id="worked-examples">Worked examples</h2>
+<h3 id="1-summary-table">1. Summary table</h3>
+<div class="code"><span class="code-lang">r</span><pre><code class="language-r"># Mean and SD of score by group
+means &lt;- aggregate(score ~ group, data = data, FUN = mean)
+sds &lt;- aggregate(score ~ group, data = data, FUN = sd)
+out &lt;- data.frame(
+  Group = means$group,
+  N = as.numeric(table(data$group)[as.character(means$group)]),
+  Mean = round(means$score, 2),
+  SD = round(sds$score, 2)
+)
+sd_table(out, title = "Score by group")</code></pre></div>
+<h3 id="2-base-r-figure">2. Base R figure</h3>
+<div class="code"><span class="code-lang">r</span><pre><code class="language-r">sd_plot({
+  boxplot(score ~ group, data = data,
+          main = "Score by group", xlab = "Group", ylab = "Score")
+}, title = "Score distribution")</code></pre></div>
+<h3 id="3-ggplot2-figure">3. ggplot2 figure</h3>
+<div class="code"><span class="code-lang">r</span><pre><code class="language-r">library(ggplot2)
+p &lt;- ggplot(data, aes(x = group, y = score, fill = group)) +
+  geom_boxplot(outlier.size = 0.8) +
+  labs(x = "Group", y = "Score", title = "Score by group") +
+  theme_minimal()
+sd_figure(p, title = "Score by group", width = 700, height = 450)</code></pre></div>
+<h3 id="4-save-a-cleaned-dataset">4. Save a cleaned dataset</h3>
+<div class="code"><span class="code-lang">r</span><pre><code class="language-r">clean &lt;- data[!is.na(data$score) &amp; !is.na(data$group), ]
+clean$score_z &lt;- as.numeric(scale(clean$score))
+sd_save("study_clean", clean)
+sd_info(paste("Saved", nrow(clean), "complete cases."))</code></pre></div>
+<p><code>clean</code> appears on the <strong>Saved</strong> tab with <strong>Open in Data</strong>; the <code>sd_info</code> message appears as a blue information block in Result.</p>
+<h3 id="5-text-output-check">5. Text output check</h3>
+<div class="code"><span class="code-lang">r</span><pre><code class="language-r">sd_show(summary(data))</code></pre></div>
+<p><code>sd_show</code> adds the printed summary as a text block. Normal R output from <code>print()</code> is captured in the <strong>Console</strong> tab instead.</p>
+<h2 id="differences-from-the-python-editor">Differences from the Python editor</h2>
+<div class="table-wrap"><table><thead><tr><th>Topic</th><th>Python</th><th>R</th></tr></thead><tbody><tr><td>Data transfer</td><td>Parquet, pandas DataFrame</td><td>CSV, base <code>data.frame</code></td></tr><tr><td>Interactive Plotly chart</td><td><code>figure(px/plotly/matplotlib)</code></td><td><code>sd_figure()</code> (ggplot) and <code>sd_plot()</code> (base) render PNG images</td></tr><tr><td>Run a catalogue analysis</td><td><code>analyze("test_id", ...)</code></td><td>Not provided — use Analyze or an R package directly</td></tr><tr><td>SQL</td><td><code>sql("SELECT …")</code></td><td>Not provided in the R SDK; use R data manipulation or Python</td></tr><tr><td>Call other R actions</td><td><code>r_call(action, params)</code></td><td>Already in R</td></tr><tr><td>Steps</td><td><code>step(...)</code></td><td>Not provided in the R SDK</td></tr><tr><td>Save dataset</td><td><code>save_dataset(name, df)</code></td><td><code>sd_save(name, df)</code></td></tr></tbody></table></div>
+<p>Both editors share the same toolbar, timeout, seed, history and export controls.</p>
+<h2 id="tips">Tips</h2>
+<ul><li>Use <code>str(data)</code> or <code>head(data)</code> when you first use a dataset to check column names and types.</li><li>Wrap long output in a summary or <code>sd_table()</code>; raw <code>print()</code> goes to the console, not Result.</li><li>R's default <code>stringsAsFactors = FALSE</code> is used, so text stays character; convert factors as needed.</li><li>Set <strong>Seed</strong> when doing random draws (permutation tests, bootstrap, random samples) so the run is repeatable.</li><li>The bundled runtime is fixed; avoid <code>install.packages()</code> — it cannot modify the app's R library.</li><li>R scripts can also be used as <strong>Pipeline</strong> script steps (<code>language: "r"</code>) and are listed in <strong>Run history</strong>.</li></ul>
+<p>Next article: <a href="18-meta-analysis-in-depth.html">18. Meta-analysis in depth</a>.</p>
+    </div>
+    <nav class="pager" aria-label="Previous and next"><a class="prev" href="16-scripting-python.html"><span>Previous</span>Scripting with Python</a><a class="next" href="18-meta-analysis-in-depth.html"><span>Next</span>Meta-analysis in depth</a></nav>
+  </main>
+  <nav class="toc" aria-label="On this page"><p>On this page</p><ul><li><a href="#before-you-start">Before you start</a></li><li><a href="#the-script-editor-page-r-mode">The Script editor page (R mode)</a></li><li><a href="#what-is-in-the-r-namespace">What is in the R namespace</a></li><li><a href="#the-r-sdk-functions">The R SDK functions</a></li><li><a href="#how-a-run-works">How a run works</a></li><li><a href="#worked-examples">Worked examples</a></li><li><a href="#differences-from-the-python-editor">Differences from the Python editor</a></li><li><a href="#tips">Tips</a></li></ul></nav>
+</div>
+<footer class="foot">
+  <p>Mishkah Stats learning materials. The numbers in them come from the app's bundled datasets; the source of every page is in the
+  <a href="https://github.com/Muhammad-Nabeel-Sh/MishkahStats/blob/main/docs" rel="noopener" class="ext">project repository</a>.</p>
+</footer>
+</body>
+</html>

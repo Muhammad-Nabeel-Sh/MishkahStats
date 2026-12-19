@@ -805,6 +805,14 @@
     "alpha": 0.05
    }
   },
+  "mr_crosstabs": {
+   "name": "Multiple Response Crosstabs",
+   "options": {}
+  },
+  "mr_frequencies": {
+   "name": "Multiple Response Frequencies",
+   "options": {}
+  },
   "multinomial_logistic": {
    "name": "Multinomial Logistic Regression",
    "options": {
@@ -1054,6 +1062,21 @@
     "codes": null
    }
   },
+  "prep_draw_sample": {
+   "name": "Draw a Sample (new dataset)",
+   "options": {
+    "allocation": "proportional",
+    "fraction": null,
+    "interval": null,
+    "method": "simple",
+    "n": null,
+    "n_clusters": null,
+    "n_per_stratum": null,
+    "new_dataset_name": null,
+    "replace": false,
+    "seed": null
+   }
+  },
   "prep_drop_missing": {
    "name": "Drop Cases with Missing",
    "options": {
@@ -1121,6 +1144,9 @@
   "prep_pivot_longer": {
    "name": "Restructure: Wide → Long",
    "options": {
+    "drop_empty": false,
+    "groups": [],
+    "index_name": "index",
     "names_to": "variable",
     "new_dataset_name": null,
     "output": "replace",
@@ -1250,8 +1276,7 @@
    "name": "EWMA Control Chart",
    "options": {
     "L": 3.0,
-    "lam": 0.2,
-    "rules": true
+    "lam": 0.2
    }
   },
   "quality_factorial": {
@@ -1401,7 +1426,8 @@
   "r_bayes_anova": {
    "name": "Bayesian ANOVA",
    "options": {
-    "iterations": 10000
+    "iterations": 10000,
+    "seed": 20261009
    }
   },
   "r_bayes_contingency": {
@@ -1409,19 +1435,22 @@
    "options": {
     "fixed_margin": "rows",
     "iterations": 10000,
-    "sampling": "jointMulti"
+    "sampling": "jointMulti",
+    "seed": 20261009
    }
   },
   "r_bayes_correlation": {
    "name": "Bayesian Correlation",
    "options": {
-    "iterations": 10000
+    "iterations": 10000,
+    "seed": 20261009
    }
   },
   "r_bayes_general": {
    "name": "Bayesian General Linear Model",
    "options": {
-    "iterations": 10000
+    "iterations": 10000,
+    "seed": 20261009
    }
   },
   "r_bayes_meta_ttest": {
@@ -1431,6 +1460,7 @@
     "iterations": 10000,
     "n": "",
     "rscale": 0.707,
+    "seed": 20261009,
     "t": ""
    }
   },
@@ -1438,7 +1468,8 @@
    "name": "Bayesian Random-Effects Linear Model",
    "options": {
     "iterations": 10000,
-    "rscale": 0.354
+    "rscale": 0.354,
+    "seed": 20261009
    }
   },
   "r_bayes_proportion": {
@@ -1447,19 +1478,22 @@
     "iterations": 10000,
     "n": 10,
     "p": 0.5,
+    "seed": 20261009,
     "successes": 1
    }
   },
   "r_bayes_regression": {
    "name": "Bayesian Linear Regression",
    "options": {
-    "iterations": 10000
+    "iterations": 10000,
+    "seed": 20261009
    }
   },
   "r_bayes_regression_subsets": {
    "name": "Bayesian All-Subsets Regression",
    "options": {
-    "iterations": 10000
+    "iterations": 10000,
+    "seed": 20261009
    }
   },
   "r_bayes_ttest": {
@@ -1468,7 +1502,8 @@
     "iterations": 10000,
     "mu": 0,
     "paired": false,
-    "rscale": 0.707
+    "rscale": 0.707,
+    "seed": 20261009
    }
   },
   "r_bayes_ttest_directional": {
@@ -1478,7 +1513,8 @@
     "iterations": 10000,
     "mu": 0,
     "paired": false,
-    "rscale": 0.707
+    "rscale": 0.707,
+    "seed": 20261009
    }
   },
   "r_bhapkar": {
@@ -1984,7 +2020,8 @@
    "name": "Penalized Cox (Elastic Net)",
    "options": {
     "alpha": 1,
-    "nfolds": 10
+    "nfolds": 10,
+    "seed": 20261009
    }
   },
   "r_phillips_perron": {
@@ -2015,14 +2052,16 @@
    "name": "Calibration Curve",
    "options": {
     "B": 200,
-    "model_type": "logistic"
+    "model_type": "logistic",
+    "seed": 20261009
    }
   },
   "r_prediction_validate": {
    "name": "Prediction Model Validation",
    "options": {
     "B": 200,
-    "model_type": "logistic"
+    "model_type": "logistic",
+    "seed": 20261009
    }
   },
   "r_ps_match": {
@@ -2658,6 +2697,6 @@
    }
   }
  },
- "count": 383,
- "sha256": "5e491010e045d231aaa043386b4e5e4c6701ec910d280cf2b76f98ea48962f54"
+ "count": 386,
+ "sha256": "1cee0eff5110cec9980d22c2376bc844ffc8621f55ad86aa3ca72f20d7676589"
 }

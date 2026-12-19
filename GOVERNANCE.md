@@ -20,7 +20,7 @@ When a proposal involves a trade-off, these come first, in this order:
 2. **Honest labels.** The output says exactly what was computed, which method and
    which defaults, and how well each analysis is checked (its validation tier).
 3. **Reproducibility.** Every result can be reproduced from its saved project or its
-   exported code, and the defaults of a release are locked (`RELEASE_DEFAULTS.md`).
+   exported code, and the defaults of a release are locked (`docs/VALIDATION.md` §5).
 4. **Ease of use** for people who are not statisticians.
 5. **Breadth:** more analyses.
 

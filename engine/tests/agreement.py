@@ -63,12 +63,9 @@ def gwets_ac1(df, dataset_id, col1, col2, alpha: float = 0.05, **_):
             footnote="AC1 is less affected by prevalence than Cohen's κ.",
         ),
     ]
-    if ac1 > 0.8:
-        blocks.append(success("High agreement between raters."))
-    elif ac1 > 0.4:
-        blocks.append(info("Moderate agreement between raters."))
-    else:
-        blocks.append(info("Low agreement between raters."))
+    # Same Landis & Koch label as the table's Interpretation row.
+    msg = f"{_kappa_interpretation(ac1)} between raters (AC1 = {ac1:.3f}, Landis & Koch)."
+    blocks.append(success(msg) if ac1 > 0.6 else info(msg))
 
     blocks.append(figure("Agreement matrix",
                          _contingency_figure(t, labels, labels,

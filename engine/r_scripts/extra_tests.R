@@ -1,4 +1,4 @@
-# Analyses added from docs/ADDITIONS_BACKLOG.md (second tier).
+# Analyses added from the additions backlog (now docs/ROADMAP.md) (second tier).
 #
 #   competing_risks   cmprsk::cuminc — Aalen-Johansen cumulative incidence and Gray's test
 #   case_crossover    survival::clogit — conditional logistic regression on case/control periods

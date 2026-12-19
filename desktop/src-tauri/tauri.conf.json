@@ -33,7 +33,7 @@
         "worker-src": "'self' blob:",
         "media-src": "'self' blob: data:",
         "object-src": "'none'",
-        "frame-ancestors": "'none'",
+        "frame-ancestors": "'self'",
         "base-uri": "'self'",
         "form-action": "'self'"
       },
@@ -47,7 +47,7 @@
         "worker-src": "'self' blob:",
         "media-src": "'self' blob: data:",
         "object-src": "'none'",
-        "frame-ancestors": "'none'",
+        "frame-ancestors": "'self'",
         "base-uri": "'self'",
         "form-action": "'self'"
       }
@@ -59,6 +59,15 @@
     "licenseFile": "../../LICENSE",
     "targets": "all",
     "createUpdaterArtifacts": true,
+    "fileAssociations": [
+      {
+        "ext": ["mishkah"],
+        "name": "Mishkah Stats project",
+        "description": "Mishkah Stats project",
+        "mimeType": "application/x-mishkah",
+        "role": "Editor"
+      }
+    ],
     "windows": {
       "wix": {
         "version": "0.9.3"
@@ -81,6 +90,7 @@
       "endpoints": [
         "https://github.com/Muhammad-Nabeel-Sh/MishkahStats/releases/download/updater/latest.json"
       ],
+      "requireSignedVersion": true,
       "windows": {
         "installMode": "passive"
       }

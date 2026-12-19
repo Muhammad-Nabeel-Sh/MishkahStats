@@ -100,6 +100,20 @@ def test_wider_append_columns(manager):
     assert "C1" in cols and "C2" in cols
 
 
+def test_wider_append_keeps_the_current_columns_definitions(manager):
+    did = manager.register_dataframe(LONG.copy(), "long")
+    manager.update_variables(did, [
+        {"name": "Groups", "label": "Treatment group", "measure": "nominal",
+         "value_labels": {"C1": "Control", "C2": "Drug"}},
+        {"name": "Values", "label": "Score", "kind": "continuous"},
+    ])
+    before = manager.variable_metadata(did)
+    prep_pivot_wider(manager, did, names_from="Groups", values_from="Values",
+                     output="append")
+    after = manager.variable_metadata(did)
+    assert after["Groups"] == before["Groups"] and after["Values"] == before["Values"]
+
+
 def test_wider_requires_columns(manager):
     did = manager.register_dataframe(LONG.copy(), "long")
     res = prep_pivot_wider(manager, did, names_from="", values_from="Values")

@@ -9,9 +9,11 @@
 import {
   getDatasets,
   getMeta,
+  getSyntax,
   getTypedTables,
   getWindow,
-  putTypedTable,
+  importProject,
+  type ProjectImportResult,
 } from "./api";
 import type { DatasetInfo } from "./types";
 import {
@@ -19,20 +21,29 @@ import {
   loadTableLibrary,
   newTable,
   saveTableLibrary,
-  tableDefinition,
   tableFromRecord,
   type StoredTable,
   type TableKind,
 } from "./dataTables";
+import {
+  currentWorkspace,
+  endsWithin,
+  projectOpened,
+  replaceWorkspace,
+  saveTableDefinition,
+  settleTableSaves,
+  withUnsaved,
+} from "./tableSaves";
 
 export const LAST_TABLE_KEY = "statsdesk.dataTables.lastTable";
 export const LEGACY_DISMISSED_KEY = "statsdesk.dataTables.legacyDismissed";
 const SERVER_SEEN_KEY = "statsdesk.dataTables.serverSeen";
+const NOT_MOVED_KEY = "statsdesk.dataTables.notMoved";
 
 export interface WorkspaceLoad {
   tables: StoredTable[];
-  legacy: DatasetInfo[];
-  source: "server" | "local" | "empty";
+  /** "unavailable": nothing could be read, so there is nothing safe to edit yet. */
+  source: "server" | "local" | "empty" | "unavailable";
   warning?: string;
 }
 
@@ -89,84 +100,158 @@ function fromLocal(): StoredTable[] {
   return loadTableLibrary();
 }
 
-async function migrateLocal(
-  local: StoredTable[],
-): Promise<StoredTable[]> {
-  const migrated: StoredTable[] = [];
-  for (const table of local) {
-    try {
-      const rec = await putTypedTable({
-        id: table.id,
-        name: table.name,
-        datasetId: table.datasetId,
-        table: tableDefinition(table),
-      });
-      const parsed = tableFromRecord(rec);
-      if (parsed) migrated.push(parsed);
-    } catch {
-      /* keep the local table; the next visit retries */
-    }
+function notMovedIds(): Set<string> {
+  try {
+    const ids: unknown = JSON.parse(localStorage.getItem(NOT_MOVED_KEY) ?? "[]");
+    return new Set(Array.isArray(ids) ? ids.map(String) : []);
+  } catch {
+    return new Set();
   }
-  return migrated;
 }
 
-export function legacyTables(datasets: DatasetInfo[]): DatasetInfo[] {
-  return datasets.filter(
-    (d) => d.source !== "builtin" && /^my_table(_\d+)?$/i.test(d.id),
+function rememberNotMoved(ids: string[]): void {
+  try {
+    if (ids.length) localStorage.setItem(NOT_MOVED_KEY, JSON.stringify(ids));
+    else localStorage.removeItem(NOT_MOVED_KEY);
+  } catch {
+    /* storage unavailable */
+  }
+}
+
+/**
+ * Browser tables from before the project store that it does not hold yet. A store with tables of
+ * its own only gets the ones that an earlier visit could not move.
+ */
+function tablesToMove(held: Set<string>): StoredTable[] {
+  if (serverSeen()) return [];
+  const refused = notMovedIds();
+  return fromLocal().filter((t) => !held.has(t.id) && (!held.size || refused.has(t.id)));
+}
+
+/**
+ * Save the tables to the store as any other save: with its time limit, for this workspace only, and
+ * repeated while the app runs. Returns the ones the store took, by id.
+ */
+async function moveTables(tables: StoredTable[]): Promise<Map<string, StoredTable>> {
+  const moved = new Map<string, StoredTable>();
+  const all = Promise.all(
+    tables.map(async (table) => {
+      const saved = await saveTableDefinition(table);
+      if (saved) moved.set(table.id, saved);
+    }),
   );
+  await endsWithin(all, READ_LIMIT_MS);
+  return new Map(moved);
+}
+
+// What the old page stored for each of its table types.
+const GENERATED_LAYOUTS = new Set([
+  "X,Y,replicate",
+  "group,value",
+  "row_factor,column_factor,value",
+  "row,column",
+  "time,event,group",
+]);
+
+/**
+ * True when the stored history says the old page made this dataset and nobody changed it since:
+ * its first entry is a generated output (an import or a hand-made dataset has another one), the
+ * rest only replaced its rows or opened a project, and the columns are those of a table type.
+ */
+async function isGenerated(id: string): Promise<boolean> {
+  const [first, ...rest] = (await getSyntax(id)).map((entry) => entry.syntax);
+  if (!/^\* Script output: my_table(_\d+)?$/i.test(first ?? "")) return false;
+  if (!rest.every((s) => /^(REPLACE DATASET FROM SPREADSHEET\.|\* Opened from project file as )/.test(s))) {
+    return false;
+  }
+  const meta = await getMeta(id);
+  return GENERATED_LAYOUTS.has(meta.variables.map((v) => v.name).join(","));
+}
+
+/** Ids (lower case: the engine ignores case) of the datasets that saved tables use. Throws when unreadable. */
+export async function linkedDatasetIds(): Promise<Set<string>> {
+  const records = await getTypedTables();
+  const ids = [...records.flatMap((r) => [r.datasetId, r.table?.datasetId]), ...fromLocal().map((t) => t.datasetId)];
+  return new Set(ids.filter((id): id is string => typeof id === "string").map((id) => id.toLowerCase()));
+}
+
+/**
+ * Datasets left by the old Data Tables page that no table uses. `alsoLinked` adds links the page
+ * has and the engine may not have yet. Throws when a link or a history cannot be read, so that a
+ * dataset in use is never offered for deletion.
+ */
+export async function findLegacyDatasets(alsoLinked: (string | null)[] = []): Promise<DatasetInfo[]> {
+  const found: DatasetInfo[] = [];
+  for (const d of await getDatasets()) {
+    if (d.source === "builtin" || !/^my_table(_\d+)?$/i.test(d.id)) continue;
+    if (await isGenerated(d.id)) found.push(d);
+  }
+  // Last, so that a table saved in the meantime counts.
+  const linked = await linkedDatasetIds();
+  for (const id of alsoLinked) if (id) linked.add(id.toLowerCase());
+  return found.filter((d) => !linked.has(d.id.toLowerCase()));
+}
+
+/** What the page offers to import or delete: none when dismissed, or when it is unsure which are in use. */
+export async function offeredLegacyDatasets(): Promise<DatasetInfo[]> {
+  if (legacyDismissed()) return [];
+  try {
+    return await findLegacyDatasets();
+  } catch {
+    return [];
+  }
+}
+
+const SETTLE_LIMIT_MS = 3000;
+const READ_LIMIT_MS = 10000;
+
+async function readTables() {
+  const reading = getTypedTables();
+  if (!(await endsWithin(reading, READ_LIMIT_MS))) throw new Error("the engine did not answer");
+  return reading;
 }
 
 export async function loadTableWorkspace(): Promise<WorkspaceLoad> {
-  let datasets: DatasetInfo[] = [];
-  try {
-    datasets = await getDatasets();
-  } catch {
-    /* legacy detection is best-effort */
+  if (!(await projectOpened(READ_LIMIT_MS))) {
+    return { tables: [], source: "unavailable", warning: "A project is still being opened." };
   }
-  const legacy = legacyDismissed() ? [] : legacyTables(datasets);
-
+  const started = currentWorkspace();
   try {
-    const records = await getTypedTables();
-    if (records.length) {
+    await settleTableSaves(SETTLE_LIMIT_MS); // the page may have been left a moment ago
+    const records = await readTables();
+    const tables = withUnsaved(
+      records.map((record) => tableFromRecord(record)).filter((table): table is StoredTable => table !== null),
+    );
+    // Move the pre-server browser library. Only when the store holds every one of those tables is it
+    // authoritative, also when it is empty; until then the browser has the only copy of the others.
+    const toMove = currentWorkspace() === started ? tablesToMove(new Set(records.map((r) => r.id))) : [];
+    if (!toMove.length) {
+      rememberNotMoved([]);
       markServerSeen();
-      const tables = records
-        .map((record) => tableFromRecord(record))
-        .filter((table): table is StoredTable => table !== null);
-      return { tables, legacy, source: "server" };
+      return tables.length ? { tables, source: "server" } : { tables: [], source: "empty" };
     }
-    const local = fromLocal();
-    // Migrate the pre-server browser library once. Once the engine-backed
-    // workspace has been seen, an empty server list is authoritative.
-    if (local.length && !serverSeen()) {
-      const migrated = await migrateLocal(local);
-      if (migrated.length) {
-        markServerSeen();
-        return { tables: migrated, legacy, source: "server" };
-      }
-    }
-    markServerSeen();
-    return { tables: [], legacy, source: "empty" };
-  } catch (e) {
-    const local = fromLocal();
+    rememberNotMoved(toMove.map((t) => t.id));
+    const shown = new Set(tables.map((t) => t.id)); // a save of these is already on its way
+    const moved = await moveTables(toMove.filter((t) => !shown.has(t.id)));
+    if (currentWorkspace() !== started) return loadTableWorkspace(); // a project took over meanwhile
+    const left = toMove.filter((t) => !moved.has(t.id));
+    rememberNotMoved(left.map((t) => t.id));
+    if (!left.length) markServerSeen();
     return {
-      tables: local,
-      legacy,
-      source: local.length ? "local" : "empty",
-      warning: `Saved tables are browser-local for now: ${e instanceof Error ? e.message : String(e)}`,
+      tables: [...tables, ...toMove.filter((t) => !shown.has(t.id)).map((t) => moved.get(t.id) ?? t)],
+      source: "server",
+      warning: left.length
+        ? `The project store did not take ${left.map((t) => `“${t.name}”`).join(", ")}. `
+          + "The tables are kept in this browser and tried again; a project file saved now does not have them."
+        : undefined,
     };
+  } catch (e) {
+    const local = withUnsaved(fromLocal());
+    const message = e instanceof Error ? e.message : String(e);
+    return local.length
+      ? { tables: local, source: "local", warning: `Saved tables are browser-local for now: ${message}` }
+      : { tables: [], source: "unavailable", warning: `The saved tables could not be read: ${message}` };
   }
-}
-
-export async function persistTableDefinition(
-  table: StoredTable,
-): Promise<StoredTable | null> {
-  const rec = await putTypedTable({
-    id: table.id,
-    name: table.name,
-    datasetId: table.datasetId,
-    table: tableDefinition(table),
-  });
-  return tableFromRecord(rec);
 }
 
 /** Cache for offline use; server persistence stays authoritative. */
@@ -174,10 +259,18 @@ export function cacheWorkspace(tables: StoredTable[]): void {
   saveTableLibrary(tables);
 }
 
-/** Opening a project replaces the workspace tables; drop the old browser cache. */
-export function clearTableWorkspaceCache(): void {
-  saveTableLibrary([]);
-  rememberSelectedTable(null);
+/**
+ * Open a project file. It replaces the workspace tables, so this is the only way to do it: no save
+ * of the old tables may reach the new ones, and the old browser copy goes.
+ */
+export function openProjectFile(file: File): Promise<ProjectImportResult> {
+  return replaceWorkspace(async () => {
+    const res = await importProject(file);
+    saveTableLibrary([]);
+    rememberNotMoved([]);
+    rememberSelectedTable(null);
+    return res;
+  });
 }
 
 // ---------------------------------------------------------------------------

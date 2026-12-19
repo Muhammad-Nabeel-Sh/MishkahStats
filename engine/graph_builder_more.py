@@ -42,9 +42,12 @@ def _event_frame(df, time, event, chart):
     ev = frame[event]
     if pd.api.types.is_bool_dtype(ev):
         ev = ev.astype(int)
+    if pd.api.types.is_numeric_dtype(ev):
+        from event_coding import as_event01
+        ev = pd.Series(as_event01(ev.to_numpy()), index=ev.index)
     if not pd.api.types.is_numeric_dtype(ev) or not set(np.unique(ev)) <= {0, 1}:
         raise ChartError(f"{chart}: the event variable '{event}' must be coded 0/1 "
-                         "(1 = event occurred, 0 = censored).")
+                         "(1 = event occurred, 0 = censored) or 1/2 (2 = event).")
     if (frame[time] < 0).any():
         raise ChartError(f"{chart}: '{time}' contains negative times.")
     if frame.empty:

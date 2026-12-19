@@ -552,8 +552,10 @@ def simple_linear_regression(df, dataset_id, dv, predictor, alpha: float = 0.05,
                           rf"p = {p:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0."))
     steps.append(step(8, "Coefficient of determination",
                       rf"R^2 = {r2:.4f}"))
-    return result("simple_linear_regression", "Simple Linear Regression", blocks,
-                  dataset_id=dataset_id, steps=steps)
+    res = result("simple_linear_regression", "Simple Linear Regression", blocks,
+                 dataset_id=dataset_id, steps=steps)
+    res["dfcom"] = float(n - 2)  # residual df, for pooling over imputations (mi_pool)
+    return res
 
 
 def multiple_linear_regression(df, dataset_id, dv, predictors, alpha: float = 0.05,
@@ -656,8 +658,10 @@ def multiple_linear_regression(df, dataset_id, dv, predictors, alpha: float = 0.
         steps.append(step(6, "Decision",
                           rf"F\ p = {model.f_pvalue:.6f} \geq \alpha = {alpha} "
                           rf"\rightarrow \text{{fail to reject }} H_0."))
-    return result("multiple_linear_regression", "Multiple Linear Regression", blocks,
-                  dataset_id=dataset_id, steps=steps)
+    res = result("multiple_linear_regression", "Multiple Linear Regression", blocks,
+                 dataset_id=dataset_id, steps=steps)
+    res["dfcom"] = float(model.df_resid)  # residual df, for pooling over imputations (mi_pool)
+    return res
 
 
 def multinomial_logistic(df, dataset_id, dv, predictor, alpha: float = 0.05, **_):
@@ -963,10 +967,12 @@ def cox_regression(df, dataset_id, time_col, event_col, predictor,
     if len(sub) < 15:
         raise ValueError("Need at least 15 complete observations.")
     t = sub[time_col].to_numpy(dtype=float)
-    e = sub[event_col].to_numpy(dtype=float)
+    from event_coding import as_event01
+
+    e = as_event01(sub[event_col].to_numpy(dtype=float))
     x = sub[predictor].to_numpy(dtype=float)
     if not (np.all(t >= 0) and np.isin(np.unique(e), [0, 1]).all()):
-        raise ValueError("Time must be non-negative and event must be 0/1.")
+        raise ValueError("Time must be non-negative and event must be 0/1 (or 1/2, 2 = event).")
 
     # Efron's handling of tied times, as R's coxph and the Survival Models dialog.
     # (This used to sum risk over the sort order, so tied times were treated

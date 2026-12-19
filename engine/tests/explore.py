@@ -984,11 +984,16 @@ def explore_qq(
         x=theoretical.tolist(), y=sample.tolist(), mode="markers",
         marker=dict(color=_PRIMARY, size=5), name="Observed",
     ))
-    m = min(theoretical.min(), sample.min())
-    M = max(theoretical.max(), sample.max())
+    # Reference line as R's qqline(): through the first and third quartiles (type 7), so it fits
+    # data on any scale, not only standardised data.
+    q1, q3 = np.quantile(data, [0.25, 0.75])
+    z1, z3 = sps.norm.ppf([0.25, 0.75])
+    slope = (q3 - q1) / (z3 - z1)
+    intercept = q1 - slope * z1
+    lo, hi = float(theoretical.min()), float(theoretical.max())
     fig.add_trace(go.Scatter(
-        x=[m, M], y=[m, M], mode="lines",
-        line=dict(color=_CONTRAST, dash="dash"), name="Reference",
+        x=[lo, hi], y=[intercept + slope * lo, intercept + slope * hi], mode="lines",
+        line=dict(color=_CONTRAST, dash="dash"), name="Reference (through the quartiles)",
     ))
     _dark(fig, height=400, title=f"Q-Q Plot — {variable}")
     fig.update_layout(
@@ -1002,7 +1007,7 @@ def explore_qq(
     blocks = [figure(f"Q-Q Plot — {variable}", fig)]
     if r < 0.95:
         blocks.append(warning(
-            f"Points deviate from the reference line (correlation = {r:.4f}). "
+            f"Points deviate from a straight line (correlation = {r:.4f}). "
             "The distribution may not be normal. Consider Shapiro-Wilk test."
         ))
     else:

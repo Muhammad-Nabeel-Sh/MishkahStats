@@ -76,9 +76,13 @@ export interface SpecField {
     | "text"
     | "terms"
     | "checkbox"
-    | "radio";
+    | "radio"
+    | "variable_groups"
+    | "mr_set";
   numeric?: boolean;
   required?: boolean;
+  /** Fields that share this name are alternatives: exactly one of them is needed. */
+  one_of?: string;
   /** false: never pre-select a variable, because a wrong guess would give a wrong model. */
   auto?: boolean;
   min?: number;
@@ -148,6 +152,8 @@ export interface DatasetMeta {
   label: string;
   n: number;
   variables: VariableInfo[];
+  /** Set by an import: things the file had that could not be kept (shown to the user). */
+  import_notes?: string[];
 }
 
 export interface VariableSummary {

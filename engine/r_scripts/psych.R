@@ -60,7 +60,9 @@ psych_reliability <- function(params) {
   al <- tryCatch(psych::alpha(df, warnings = FALSE), error = function(e) NULL)
   list(
     omega_total = if (!is.null(om)) .safe(om$omega.tot) else NA_real_,
-    omega_hierarchical = if (!is.null(om)) .safe(om$omega_h) else NA_real_,
+    # psych: "Omega_h for 1 factor is not meaningful, just omega_t".
+    omega_hierarchical = if (!is.null(om) && nf >= 2) .safe(om$omega_h) else NA_real_,
+    nfactors = nf,
     # Cronbach's alpha from the covariances (psych::alpha's raw_alpha); omega()'s alpha is
     # computed from the correlations, i.e. the standardized alpha.
     alpha = if (!is.null(al)) .safe(al$total$raw_alpha) else if (!is.null(om)) .safe(om$alpha) else NA_real_,

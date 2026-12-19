@@ -259,3 +259,62 @@ def test_rsm_three_factor_surface():
                         factors=["A", "B", "C"])
     titles = [b["title"] for b in res["blocks"] if b["type"] == "figure"]
     assert "Contour" in titles and "3D surface" in titles
+
+
+def test_mewma_is_centred_on_the_mean():
+    """MEWMA must subtract the in-control mean before smoothing. Reference
+    values from a hand computation in R (Lowry et al. 1992 recursion with
+    Sigma_z = lam/(2-lam)(1-(1-lam)^(2i)) S on the centred data): first MEV
+    5.824574, largest 7.871047 at observation 17."""
+    import os
+    path = os.path.join(os.path.dirname(__file__), "..", "data", "datasets",
+                        "spc_multivariate.csv")
+    df = pd.read_csv(path)
+    res = q.quality_mewma(df, "ds", variables=["length", "width", "thickness"],
+                          lam=0.1)
+    cells = _cells(res, "MEWMA")
+    assert float(cells["First MEV"][0]) == pytest.approx(5.824574, abs=1e-5)
+    assert float(cells["Largest MEV"][0]) == pytest.approx(7.871047, abs=1e-5)
+    assert cells["Out of control"][0] == "0"
+    ucl = float(cells["UCL (simulated)"][0])
+    assert 9 < ucl < 14
+
+    # A sustained shift in the second half is detected.
+    shifted = df.copy()
+    shifted.loc[40:, "length"] += 2 * df["length"].std()
+    res2 = q.quality_mewma(shifted, "ds",
+                           variables=["length", "width", "thickness"], lam=0.1)
+    assert int(_cells(res2, "MEWMA")["Out of control"][0]) > 0
+
+
+def test_ewma_signals_only_beyond_its_limits():
+    """Run rules do not apply to the autocorrelated EWMA series (Montgomery,
+    Introduction to SQC, 9.2): the chart signals when z_i is outside
+    mu0 +/- L sigma sqrt(lam/(2-lam)(1-(1-lam)^(2i))), at the user's L."""
+    import os
+    path = os.path.join(os.path.dirname(__file__), "..", "data", "datasets", "spc_individuals.csv")
+    df = pd.read_csv(path)
+    col = [c for c in df.columns if c not in ("observation", "sample", "id")][0]
+    res = q.quality_ewma(df, "ds", measure=col, lam=0.2, L=3.0)
+    assert not any(b["type"] == "warning" for b in res["blocks"])
+
+    # Hand recursion on data with a late shift, at L = 2.5.
+    rng = np.random.default_rng(11)
+    x = np.r_[rng.normal(10, 1, 40), rng.normal(11.2, 1, 20)]
+    d = pd.DataFrame({"x": x})
+    lam, L = 0.2, 2.5
+    mu = x.mean()
+    sd = np.mean(np.abs(np.diff(x))) / 1.128
+    z, prev, out = [], mu, []
+    for i, xi in enumerate(x, start=1):
+        prev = lam * xi + (1 - lam) * prev
+        h = L * sd * np.sqrt(lam / (2 - lam) * (1 - (1 - lam) ** (2 * i)))
+        if abs(prev - mu) > h:
+            out.append(i)
+    res = q.quality_ewma(d, "ds", measure="x", lam=lam, L=L)
+    msg = next(b["content"] for b in res["blocks"] if b["type"] in ("warning", "success"))
+    if out:
+        assert f"{len(out)} point(s) beyond the EWMA limits" in msg
+        assert ", ".join(map(str, out)) in msg
+    else:
+        assert "No points beyond" in msg

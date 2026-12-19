@@ -5,7 +5,12 @@ result from ``analyzer.analyze`` carries a ``provenance`` dict:
 
     {"app_version", "git_sha", "engine": "R" | "Python", "r_version",
      "r_library", "python_version", "python_packages", "fallback_reason",
-     "test_id", "dataset_id", "dataset_version", "seed", "timestamp"}
+     "test_id", "dataset_id", "dataset_version", "seed", "timestamp",
+     "case_settings", "mr_resolved"}
+
+``case_settings`` (added by ``analyzer``) holds the dataset's Select Cases, Weight
+Cases, Split File and imputation settings when the analysis ran; ``mr_resolved``
+the multiple-response sets' definitions. The run's code uses both (``syntax_export``).
 
 ``engine`` is decided by the runner. R-migrated tests mark which side actually
 ran (see ``r_migration``) through the private ``_engine`` / ``_fallback_reason``
@@ -145,9 +150,13 @@ def finalize(result: dict, entry: dict, *, test_id: str, dataset_id: str | None,
     """Attach ``provenance`` to ``result`` and surface any R→Python fallback."""
     from results import warning
 
+    result.pop("dfcom", None)  # used only to pool over imputations (mi_pool)
     engine = result.pop("_engine", None) or ("R" if entry.get("kind") == "r" else "Python")
     reason = result.pop("_fallback_reason", None)
+    drawn = result.pop("_seed", None)  # a seed the step drew itself (empty seed option)
     seed = (params or {}).get("seed")
+    if seed is None or seed == "":
+        seed = drawn
     try:
         seed = int(seed) if seed is not None and seed != "" else None
     except (TypeError, ValueError):
@@ -156,6 +165,13 @@ def finalize(result: dict, entry: dict, *, test_id: str, dataset_id: str | None,
         engine=engine, test_id=test_id, dataset_id=dataset_id,
         dataset_version=dataset_version, seed=seed, fallback_reason=reason,
     )
+    if entry.get("mr_sets"):
+        # The run record keeps only the set's name; its definition at the time of the run is kept
+        # here, so the run's code (/api/runs/{id}/code) can still give the set as it was.
+        roles = [r["name"] for r in (entry.get("spec") or {}).get("roles", []) if r.get("kind") == "mr_set"]
+        kept = {k: (params or {})[k] for k in roles + ["labels"] if isinstance((params or {}).get(k), dict)}
+        if kept:
+            result["provenance"]["mr_resolved"] = kept
     if reason and result.pop("_fallback_failed", False):
         result.setdefault("blocks", []).insert(0, warning(
             "**Computed with the Python implementation.** The R computation for this "

@@ -187,9 +187,7 @@
     d <- d[stats::complete.cases(d), , drop = FALSE]
     lv <- unique(d$g)
     if (length(lv) < 2) stop("grouping variable needs at least two levels")
-    req1 <- .classical_chr(params[["group1"]], NULL); req2 <- .classical_chr(params[["group2"]], NULL)
-    g1 <- if (!is.null(req1) && req1 %in% lv) req1 else lv[[1]]
-    g2 <- if (!is.null(req2) && req2 %in% lv && req2 != g1) req2 else lv[lv != g1][[1]]
+    pk <- .classical_pick(params, lv, is.numeric(g)); g1 <- pk$g1; g2 <- pk$g2
     ylv <- unique(d$y)
     success <- .classical_chr(params[["success"]], NULL)
     sv <- if (!is.null(success) && success %in% ylv) success else ylv[[1]]

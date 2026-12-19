@@ -10,25 +10,23 @@ import pandas as pd
 import plotly.graph_objects as go
 from scipy import stats as sps
 
+from group_levels import pick_two_levels
 import cancellation
 from results import figure, format_p_value, info, result, step, success, table, warning, num
 
 
 def _resolve_groups(sub, dv, group, group1, group2):
     levels = sub[group].unique().tolist()
-    if group1 in levels:
-        g1 = group1
-    else:
-        g1 = levels[0] if levels else None
-    if group2 in levels and group2 != g1:
-        g2 = group2
-    else:
-        g2 = next((l for l in levels if l != g1), None)
+    g1, g2 = pick_two_levels(levels, group, group1, group2)
     if g1 is None or g2 is None:
         raise ValueError(f"Grouping variable '{group}' has fewer than 2 distinct levels.")
     a = sub[sub[group] == g1][dv].to_numpy(dtype=float)
     b = sub[sub[group] == g2][dv].to_numpy(dtype=float)
     return str(g1), str(g2), a, b, levels
+
+
+_RB_NOTE = ("Rank-biserial r = P(group 1 > group 2) − P(group 1 < group 2): positive when group 1 "
+            "tends to be higher (0 = no effect, ±1 = complete separation; same as Cliff's δ).")
 
 
 def _rank_method(method, n, ties):
@@ -52,7 +50,9 @@ def mann_whitney(df, dataset_id, dv, group, group1=None, group2=None,
     sm, is_exact = _rank_method(method, len(pooled), len(np.unique(pooled)) < len(pooled))
     u_stat, p = sps.mannwhitneyu(a, b, alternative=alternative, method=sm)
     n1, n2 = len(a), len(b)
-    rb = 1 - (2 * u_stat) / (n1 * n2)  # rank-biserial correlation
+    # Rank-biserial r = P(X1 > X2) - P(X1 < X2): positive when group 1 tends to be higher
+    # (Kerby 2014; R effectsize::rank_biserial; equal to Cliff's delta). U is group 1's U.
+    rb = (2 * u_stat) / (n1 * n2) - 1
     med1, med2 = np.median(a), np.median(b)
 
     blocks = [
@@ -75,7 +75,7 @@ def mann_whitney(df, dataset_id, dv, group, group1=None, group2=None,
                 ["Method", "exact" if is_exact else "normal approximation (continuity-corrected)"],
                 ["Rank-biserial r", num(rb, ".3f")],
             ],
-            footnote="Rank-biserial r: effect size (0 = no effect, ±1 = complete separation).",
+            footnote=_RB_NOTE,
         ),
     ]
     if p < alpha:
@@ -108,7 +108,7 @@ def mann_whitney(df, dataset_id, dv, group, group1=None, group2=None,
         steps.append(step(5, "Decision",
                           rf"p = {p:.6f} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0."))
     steps.append(step(6, "Effect size (rank-biserial correlation)",
-                      rf"r_{{rb}} = 1 - \frac{{2U}}{{n_1 n_2}} = {rb:.4f}"))
+                      rf"r_{{rb}} = \frac{{2U}}{{n_1 n_2}} - 1 = {rb:.4f}"))
     return result("mann_whitney", "Mann-Whitney U Test", blocks,
                   dataset_id=dataset_id, steps=steps)
 
@@ -801,9 +801,7 @@ def brunner_munzel(df, dataset_id, dv, group, group1=None, group2=None,
         raise ValueError("Column not found.")
     sub = df[[dv, group]].dropna()
     levels = sub[group].unique().tolist()
-    g1_val = group1 if group1 in levels else (levels[0] if levels else None)
-    g2_val = group2 if (group2 in levels and group2 != g1_val) else next(
-        (l for l in levels if l != g1_val), None)
+    g1_val, g2_val = pick_two_levels(levels, group, group1, group2)
     if g1_val is None or g2_val is None:
         raise ValueError(f"Grouping variable '{group}' has fewer than 2 distinct levels.")
     x = sub[sub[group] == g1_val][dv].to_numpy(dtype=float)
@@ -894,9 +892,7 @@ def two_sample_ks(df, dataset_id, dv, group, group1=None, group2=None,
         raise ValueError("Column not found.")
     sub = df[[dv, group]].dropna()
     levels = sub[group].unique().tolist()
-    g1_val = group1 if group1 in levels else (levels[0] if levels else None)
-    g2_val = group2 if (group2 in levels and group2 != g1_val) else next(
-        (l for l in levels if l != g1_val), None)
+    g1_val, g2_val = pick_two_levels(levels, group, group1, group2)
     if g1_val is None or g2_val is None:
         raise ValueError(f"Grouping variable '{group}' has fewer than 2 distinct levels.")
     s1 = sub[sub[group] == g1_val][dv].to_numpy(dtype=float)
@@ -1274,9 +1270,7 @@ def permutation_test(df, dataset_id, dv, group, group1=None, group2=None,
         raise ValueError("Column not found.")
     sub = df[[dv, group]].dropna()
     levels = sub[group].unique().tolist()
-    g1_val = group1 if group1 in levels else (levels[0] if levels else None)
-    g2_val = group2 if (group2 in levels and group2 != g1_val) else next(
-        (l for l in levels if l != g1_val), None)
+    g1_val, g2_val = pick_two_levels(levels, group, group1, group2)
     if g1_val is None or g2_val is None:
         raise ValueError(f"Grouping variable '{group}' has fewer than 2 distinct levels.")
     g1 = sub[sub[group] == g1_val][dv].to_numpy(dtype=float)

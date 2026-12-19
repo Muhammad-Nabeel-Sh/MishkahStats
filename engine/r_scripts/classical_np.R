@@ -44,7 +44,8 @@
       mean_rank1 = mean(r[seq_len(n1)]),
       mean_rank2 = mean(r[(n1 + 1):(n1 + n2)]),
       u = u, p_value = w$p.value,
-      rank_biserial = 1 - (2 * u) / (n1 * n2),
+      # P(a > b) - P(a < b): positive when group 1 tends to be higher (u is group 1's W).
+      rank_biserial = (2 * u) / (n1 * n2) - 1,
       exact = ww$exact, p_exact = ww$p_exact, p_asymptotic = ww$p_asymptotic,
       exact_unavailable = ww$exact_unavailable,
       values1 = a, values2 = b,

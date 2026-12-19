@@ -159,7 +159,11 @@ def assemble(action: str, r: dict[str, Any], params: dict[str, Any]) -> dict[str
         blocks.append(table("Reliability coefficients", [
             {"name": "Coefficient", "type": "str"},
             {"name": "Value", "type": "float", "format": ".3f"},
-        ], rows, footnote=f"{r.get('n_items')} items · n = {r.get('n')}."))
+        ], rows, footnote=f"{r.get('n_items')} items · n = {r.get('n')}." + (
+            " ω hierarchical needs a general factor plus group factors, so it is given "
+            "only for two or more factors (usually 3)." if (r.get("nfactors") or 1) < 2 else
+            f" ω from a bifactor (Schmid-Leiman) solution with {r.get('nfactors')} group factors."
+        )))
 
     elif action == "item_analysis":
         rows = [[

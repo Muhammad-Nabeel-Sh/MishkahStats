@@ -429,6 +429,18 @@ def _catalog_reason(test_id: str, detail: dict) -> str:
                 "guardrails rather than the primary-test wizard.")
     if test_id in _REPORTING_IDS:
         return "Reporting table: use the Reporting or Tabulation workflow."
+    if test_id in ("mr_frequencies", "mr_crosstabs", "custom_tables") or test_id.startswith(
+            ("explore_", "prep_")):
+        return "Descriptive table or graph with no test to recommend: find it under Explore & Describe."
+    if test_id.startswith("tab_"):
+        return ("Tabulation table: a quick report of a test or summary; use the "
+                "Tabulation workflow, or the full analysis the finder recommends.")
+    if test_id == "reference_intervals":
+        return ("Laboratory method: find it under Method Comparison & Laboratory "
+                "(the finder has no reference-interval objective).")
+    if test_id == "degradation":
+        return ("Reliability analysis of degradation measurements: find it under "
+                "Reliability, next to Life Data Analysis.")
     if test_id.startswith("quality_"):
         return ("Quality/SPC analysis: a dedicated Quality objective is "
                 "planned for the finder.")

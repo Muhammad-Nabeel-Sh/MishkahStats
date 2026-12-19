@@ -5,6 +5,7 @@
     getJob,
     getLevels,
     getMeta,
+    getMrSets,
     previewPrep,
     summaryCompute,
     submitJob,
@@ -20,6 +21,22 @@
     VariableInfo,
   } from "../../types";
   import InlineText from "../InlineText.svelte";
+  import VariableGroupsInput from "./VariableGroupsInput.svelte";
+  import { validateGroups, type VariableGroup } from "../../variableGroups";
+  import {
+    NO_MR_SETS,
+    defaultSets,
+    fieldHidden,
+    mrSetIssue,
+    unmetRequirement,
+  } from "../../runRequirements";
+  import type { MrSet } from "../../mrSets";
+  import {
+    missingColumnsMessage,
+    missingLevelsMessage,
+    restoreParams,
+    savesToDataset,
+  } from "../../extraAnalyses";
   import { summarySpecFor } from "../../solvedExamples/comp/summarySpecs";
   import { addResultTablesToReport } from "../../tableUtils";
   import { fullFactorial, hasTerm, interactions, mainEffects, toggleTerm } from "../../modelTerms";
@@ -29,6 +46,8 @@
     datasetId,
     onPrepApplied,
     captureTarget = "output",
+    onParams,
+    initialParams,
   }: {
     test: TestInfo;
     datasetId: string;
@@ -36,12 +55,25 @@
     /** "output" appends the run to the Output log; "report" sends table blocks
      *  to the report instead. */
     captureTarget?: "output" | "report";
+    /** Set: the dialog only hands over its params. It never runs, logs, navigates,
+     *  changes the dataset or offers another one. */
+    onParams?: (params: Record<string, unknown>) => void;
+    /** With onParams: saved params to open with, instead of the guessed variables. */
+    initialParams?: Record<string, unknown>;
   } = $props();
 
   let meta = $state<DatasetMeta | null>(null);
   let levelOptions = $state<Record<string, unknown[]>>({});
+  // The dataset's multiple-response sets, for "mr_set" fields; null until they were read.
+  let mrSets = $state<MrSet[] | null>(null);
+  let mrSetsError = $state("");
   let params = $state<Record<string, unknown>>({});
   let error = $state("");
+  // onParams only: the fields are filled in, and what the saved params had that is gone.
+  let ready = $state(false);
+  let savedNotice = $state("");
+  // Level fields whose saved group is gone: left empty, the engine would pick one by itself.
+  let lostLevels = $state<string[]>([]);
   let running = $state(false);
   let elapsed = $state(0);
   let elapsedTimer: ReturnType<typeof setInterval> | null = null;
@@ -99,8 +131,11 @@
     levelOptions = {};
     params = {};
     error = "";
+    ready = false;
+    savedNotice = "";
+    lostLevels = [];
     getMeta(id)
-      .then((m) => {
+      .then(async (m) => {
         meta = m;
         // Defaults for role/option fields only. Level fields populate when
         // the user picks the source variable (see onRoleChange) — the role
@@ -115,6 +150,12 @@
         for (const f of spec.levels) {
           params[f.name] = null;
         }
+        if (onParams) {
+          if (initialParams) await restoreSaved(initialParams);
+          else await applySmartDefaults(m);
+          ready = true;
+          return;
+        }
         // "Open in model builder" hands over the narrow analysis's variables.
         const handed = get(pendingParams);
         if (handed && handed.testId === test.id) {
@@ -125,6 +166,49 @@
         void applySmartDefaults(m);
       })
       .catch((e) => (error = String(e)));
+  });
+
+  // Saved params can name a column or group the table no longer has: say so and leave the field empty.
+  async function restoreSaved(saved: Record<string, unknown>) {
+    const restored = restoreParams(spec, saved, (f) => varsFor(f).map((v) => v.name));
+    const notices = restored.missing.length ? [missingColumnsMessage(restored.missing)] : [];
+    Object.assign(params, restored.params);
+    for (const lf of spec.levels) {
+      const source = typeof lf.from === "string" ? params[lf.from] : undefined;
+      const level = params[lf.name] ?? null;
+      params[lf.name] = null;
+      if (typeof source !== "string" || !source) continue;
+      const { levels } = await getLevels(datasetId, source);
+      levelOptions[lf.name] = levels;
+      if (levels.includes(level)) params[lf.name] = level;
+      else if (level !== null) {
+        notices.push(missingLevelsMessage([{ field: lf.label, level, column: source }]));
+        lostLevels.push(lf.name);
+      }
+    }
+    if (notices.length) savedNotice = `${notices.join(" ")} Check the choices below.`;
+  }
+
+  const usesMrSets = $derived(allFields.some((f) => f.kind === "mr_set"));
+
+  $effect(() => {
+    const id = datasetId;
+    mrSets = null;
+    mrSetsError = "";
+    if (!usesMrSets || !id) return;
+    let stale = false; // the dataset changed while its sets were being read
+    getMrSets(id)
+      .then((sets) => {
+        if (stale) return;
+        mrSets = sets;
+        Object.assign(params, defaultSets(spec.roles, params, sets));
+      })
+      .catch((e) => {
+        if (!stale) mrSetsError = e instanceof Error ? e.message : String(e);
+      });
+    return () => {
+      stale = true;
+    };
   });
 
   // Pre-select the most likely variables for required roles from the dataset's
@@ -139,7 +223,7 @@
       vars.find((v) => pred(v) && !used.has(v.name));
 
     for (const f of spec.roles) {
-      if (f.auto === false) continue;
+      if (f.auto === false || f.kind === "mr_set") continue;
       if (f.kind === "variables" || f.kind === "variables_multi") {
         const want = f.min ?? (f.kind === "variables" ? 2 : 1);
         const cur = (params[f.name] as string[]) ?? [];
@@ -209,6 +293,7 @@
       if (lf.from === f.name) {
         levelOptions[lf.name] = [];
         params[lf.name] = null;
+        lostLevels = lostLevels.filter((name) => name !== lf.name);
         if (value) {
           try {
             const res = await getLevels(datasetId, value);
@@ -225,22 +310,29 @@
     }
   }
 
+  // Variable groups (Wide to Long): the first problem with them, or "".
+  const groupsError = $derived.by(() => {
+    const cols = (meta?.variables ?? []).map((v) => v.name);
+    for (const f of allFields) {
+      if (f.kind !== "variable_groups") continue;
+      const msg = validateGroups((params[f.name] as VariableGroup[]) ?? [], cols);
+      if (msg) return msg;
+    }
+    return "";
+  });
+
+  function hidden(f: SpecField): boolean {
+    return fieldHidden(allFields, f, params) || (!!onParams && savesToDataset(f));
+  }
+
+  const lostLevel = $derived(
+    spec.levels.find((lf) => lostLevels.includes(lf.name) && (params[lf.name] ?? null) === null),
+  );
+
   function canRun(): boolean {
-    for (const f of spec.roles) {
-      const v = params[f.name];
-      if (f.kind === "variables" || f.kind === "variables_multi") {
-        const min = f.min ?? (f.kind === "variables" ? 2 : 1);
-        if (((v as string[]) ?? []).length < min) return false;
-        continue;
-      }
-      if (f.required && (v === undefined || v === null || v === ""))
-        return false;
-    }
-    for (const f of spec.options) {
-      const v = params[f.name];
-      if (f.required && (v === undefined || v === null || v === ""))
-        return false;
-    }
+    if (groupsError || lostLevel) return false;
+    if (mrSetIssue(allFields, params, mrSets)) return false;
+    if (unmetRequirement(spec.roles, spec.options, params, allFields)) return false;
     return rangeOk();
   }
 
@@ -258,25 +350,12 @@
   // First unsatisfied requirement, surfaced as an inline hint instead of a
   // silently disabled Run button.
   const runHint = $derived.by(() => {
-    for (const f of spec.roles) {
-      const v = params[f.name];
-      if (f.kind === "variables" || f.kind === "variables_multi") {
-        const min = f.min ?? (f.kind === "variables" ? 2 : 1);
-        if (((v as string[]) ?? []).length < min) {
-          return `Select at least ${min} variable${min > 1 ? "s" : ""} for “${f.label}”.`;
-        }
-        continue;
-      }
-      if (f.required && (v === undefined || v === null || v === "")) {
-        return `“${f.label}” is required.`;
-      }
-    }
-    for (const f of spec.options) {
-      const v = params[f.name];
-      if (f.required && (v === undefined || v === null || v === "")) {
-        return `“${f.label}” is required.`;
-      }
-    }
+    if (groupsError) return groupsError;
+    const setIssue = mrSetIssue(allFields, params, mrSets);
+    if (setIssue) return setIssue;
+    const unmet = unmetRequirement(spec.roles, spec.options, params, allFields);
+    if (unmet) return unmet;
+    if (lostLevel) return `Choose “${lostLevel.label}” again: the saved one is gone.`;
     for (const f of allFields) {
       if (f.kind !== "number") continue;
       const v = params[f.name];
@@ -336,7 +415,9 @@
       }
     }
     const clean: Record<string, unknown> = {};
+    const skip = new Set(allFields.filter(hidden).map((f) => f.name));
     for (const [k, v] of Object.entries(params)) {
+      if (skip.has(k)) continue;
       if (v !== undefined && v !== null && v !== "") clean[k] = v;
     }
     return clean;
@@ -366,7 +447,13 @@
     previewError = "";
   }
 
+  function submitParams() {
+    if (!ready || !canRun()) return;
+    onParams?.($state.snapshot(collectParams()));
+  }
+
   async function run() {
+    if (onParams) return submitParams();
     running = true;
     cancelled = false;
     elapsed = 0;
@@ -505,15 +592,20 @@
 <div class="card">
   <div class="dialog-title">
     <h3>{test.name} <ValidationBadge validation={test.validation} /></h3>
-    <button class="ghost small" onclick={() => openDatasetPicker(test.id)} title="Choose a dataset (recommended examples shown first)">
-      Choose dataset
-    </button>
+    {#if !onParams}
+      <button class="ghost small" onclick={() => openDatasetPicker(test.id)} title="Choose a dataset (recommended examples shown first)">
+        Choose dataset
+      </button>
+    {/if}
   </div>
   {#if error}
     <div class="sec sec-error">{error}</div>
   {/if}
+  {#if savedNotice}
+    <div class="sec sec-amber" role="status">{savedNotice}</div>
+  {/if}
 
-  {#if summaryDef && !isPrep}
+  {#if summaryDef && !isPrep && !onParams}
     <div class="tabs">
       <button class:active={tab === "data"} onclick={() => (tab = "data")}
         >Dataset</button
@@ -527,7 +619,44 @@
   {#if !summaryDef || tab === "data"}
   <div class="dialog-grid">
     {#each allFields as f (f.name)}
-      {#if f.kind === "number"}
+      {#if hidden(f)}
+        <!-- ignored by the engine while groups are (not) defined -->
+      {:else if f.kind === "variable_groups"}
+        <div class="groups-field">
+          <label for={`vg-${f.name}-name-0`}><InlineText text={labelFor(f)} /></label>
+          <VariableGroupsInput
+            idPrefix={`vg-${f.name}`}
+            value={(params[f.name] as VariableGroup[]) ?? []}
+            columns={(meta?.variables ?? []).map((v) => v.name)}
+            onchange={(v) => (params[f.name] = v)}
+          />
+          {#if f.help}<p class="field-help">{f.help}</p>{/if}
+        </div>
+      {:else if f.kind === "mr_set"}
+        <div>
+          <label for={`f-${f.name}`}><InlineText text={labelFor(f)} /></label>
+          <select
+            id={`f-${f.name}`}
+            bind:value={params[f.name]}
+            disabled={!mrSets?.length}
+            aria-describedby={mrSetsError || mrSets?.length === 0 ? `h-${f.name}` : undefined}
+          >
+            <option value={undefined}>Select…</option>
+            {#each mrSets ?? [] as s (s.name)}
+              <option value={s.name}
+                >{s.label && s.label !== s.name ? `${s.label} (${s.name})` : s.name}{s.problem
+                  ? " (needs fixing)"
+                  : ""}</option
+              >
+            {/each}
+          </select>
+          {#if mrSetsError}
+            <p class="field-help" id={`h-${f.name}`}>The sets could not be read: {mrSetsError}</p>
+          {:else if mrSets?.length === 0}
+            <p class="field-help" id={`h-${f.name}`}>{NO_MR_SETS}</p>
+          {/if}
+        </div>
+      {:else if f.kind === "number"}
         <div>
           <label for={`f-${f.name}`}><InlineText text={labelFor(f)} /></label>
           <input
@@ -765,7 +894,11 @@
   {/if}
 
   <div style="margin-top: 16px">
-    {#if isPrep && previewable !== false}
+    {#if onParams}
+      <button onclick={submitParams} disabled={!ready || !canRun()}>
+        {initialParams ? "Save changes" : "Add to table"}
+      </button>
+    {:else if isPrep && previewable !== false}
       {#if preview && preview.ok}
         <button onclick={run} disabled={running}>Apply changes</button>
         <button class="secondary" onclick={cancelPreview} disabled={running}
@@ -892,6 +1025,10 @@
 
   .var-tools .tiny:hover {
     background: rgba(255, 255, 255, 0.12);
+  }
+
+  .groups-field {
+    grid-column: 1 / -1;
   }
 
   .terms-field {

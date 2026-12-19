@@ -63,6 +63,19 @@ def _is_ratio(measure: str, log_scale: bool) -> bool:
     return bool(log_scale) or measure.upper() in RATIO_MEASURES
 
 
+NMA_RATIO_MEASURES = {"OR", "RR", "HR", "IRR", "ROM"}
+
+
+def _on_scale(value: Any, log_scale: bool) -> Any:
+    """An estimate on the scale the pooled tables use: exp() of a log ratio."""
+    if value is None or not log_scale:
+        return value
+    try:
+        return float(np.exp(float(value)))
+    except (TypeError, ValueError):
+        return value
+
+
 def _fx(value: Any, nd: int = 3) -> str:
     if value is None:
         return "—"
@@ -679,14 +692,19 @@ def assemble(analysis: str, r: dict[str, Any], request: dict[str, Any]) -> dict[
         blocks.append(_pooled_table(r))
     elif analysis == "subgroup":
         blocks.append(figure("Subgroup estimates", group_figure(r, "Subgroup estimates")))
-        rows = [[str(g.get("label")), str(g.get("k")), _fx(g.get("estimate")), _fci(g.get("ci_low"), g.get("ci_high")), _fp(g.get("p"))] for g in r.get("groups", [])]
+        lg = bool(r.get("log_scale"))
+        rows = [[str(g.get("label")), str(g.get("k")), _fx(_on_scale(g.get("estimate"), lg)),
+                 _fci(_on_scale(g.get("ci_low"), lg), _on_scale(g.get("ci_high"), lg)), _fp(g.get("p"))]
+                for g in r.get("groups", [])]
+        mlabel = MEASURE_LABELS.get(r.get("measure", ""), "Estimate")
         blocks.append(table("Subgroup results", [
             {"name": "Subgroup", "type": "str"},
             {"name": "k", "type": "str"},
-            {"name": "Estimate", "type": "float", "format": ".3f"},
+            {"name": mlabel, "type": "float", "format": ".3f"},
             {"name": _ci_label(request.get("level")), "type": "str"},
             {"name": "p", "type": "str"},
-        ], rows))
+        ], rows, footnote=("Pooled within each subgroup (random effects); ratios are shown on "
+                           "their natural scale (exponentiated)." if lg else None)))
         blocks.append(info(f"Test for subgroup differences: QM = {_fx(r.get('QM'), 2)}, df = {_fx(r.get('QM_df'), 0)}, {_fp(r.get('QM_p'))}"))
     elif analysis == "metareg":
         rows = [[c.get("term"), _fx(c.get("estimate"), 4), _fx(c.get("se"), 4), _fx(c.get("z"), 2), _fp(c.get("p")), _fci(c.get("ci_low"), c.get("ci_high"), 4)] for c in r.get("coefficients", [])]
@@ -709,15 +727,18 @@ def assemble(analysis: str, r: dict[str, Any], request: dict[str, Any]) -> dict[
             blocks.append(info(f"Begg's rank test: τ = {_fx(b.get('tau'), 3)}, {_fp(b.get('p'))}"))
         if r.get("trimfill"):
             t = r["trimfill"]
+            lg = bool(r.get("log_scale"))
+            mlabel = MEASURE_LABELS.get(r.get("measure", ""), "estimate")
             blocks.append(table("Trim-and-fill", [
                 {"name": "Quantity", "type": "str"},
                 {"name": "Value", "type": "str"},
             ], [
                 ["Imputed studies", str(t.get("k0", 0))],
-                ["Adjusted estimate", _fx(t.get("estimate"))],
-                [_ci_label(request.get("level")), _fci(t.get("ci_low"), t.get("ci_high"))],
+                [f"Adjusted {mlabel}", _fx(_on_scale(t.get("estimate"), lg))],
+                [_ci_label(request.get("level")),
+                 _fci(_on_scale(t.get("ci_low"), lg), _on_scale(t.get("ci_high"), lg))],
                 ["p", _fp(t.get("p"))],
-            ]))
+            ], footnote=("Ratios are shown on their natural scale (exponentiated)." if lg else None)))
         citations += [CITATIONS["egger"], CITATIONS["begg"], CITATIONS["trimfill"]]
     elif analysis == "sensitivity":
         blocks.append(figure("Leave-one-out", loo_figure(r, "Leave-one-out")))
@@ -783,22 +804,29 @@ def assemble(analysis: str, r: dict[str, Any], request: dict[str, Any]) -> dict[
         pscore = r.get("pscore") or {}
         rows = [[t, _fx(pscore.get(t) if isinstance(pscore, dict) else None, 3)]
                 for t in trts]
+        better = ("smaller effects are better" if r.get("small_values") == "good"
+                  else "larger effects are better")
         blocks.append(table("P-scores (higher = better)", [
             {"name": "Treatment", "type": "str"},
             {"name": "P-score", "type": "float", "format": ".3f"},
         ], rows, footnote=(f"{r.get('n_trts', '—')} treatments, {r.get('k', '—')} "
                            f"comparisons · Q = {_fx(r.get('Q'), 2)}, "
-                           f"τ² = {_fx(r.get('tau2'), 4)}. Measure: {r.get('sm')}.")))
-        comp_rows = [[c.get("a"), c.get("b"), _fx(c.get("te"), 3),
-                      _fci(c.get("low"), c.get("high"), 3)]
+                           f"τ² = {_fx(r.get('tau2'), 4)}. Measure: {r.get('sm')}. "
+                           f"Ranked with {better} (option \"Smaller effects are\").")))
+        lg = str(r.get("sm", "")).upper() in NMA_RATIO_MEASURES
+        comp_rows = [[c.get("a"), c.get("b"), _fx(_on_scale(c.get("te"), lg), 3),
+                      _fci(_on_scale(c.get("low"), lg), _on_scale(c.get("high"), lg), 3)]
                      for c in r.get("comparisons", [])]
         if comp_rows:
             blocks.append(table("Network estimates", [
                 {"name": "A", "type": "str"},
                 {"name": "B", "type": "str"},
-                {"name": "Estimate", "type": "float", "format": ".3f"},
+                {"name": MEASURE_LABELS.get(str(r.get("sm", "")).upper(), "Estimate"),
+                 "type": "float", "format": ".3f"},
                 {"name": "95% CI", "type": "str"},
-            ], comp_rows))
+            ], comp_rows, footnote=("A versus B (random effects). Ratios are shown on their "
+                                    "natural scale (exponentiated)." if lg
+                                    else "A versus B (random effects).")))
     elif analysis == "dta":
         blocks.append(figure("SROC (study points)", sroc_figure(r, "SROC")))
         blocks.append(table("Pooled diagnostic accuracy", [

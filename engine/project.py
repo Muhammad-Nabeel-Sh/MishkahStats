@@ -3,7 +3,7 @@
 A project is a zip archive::
 
     manifest.json              format, app/engine versions, contents
-    datasets/<id>.parquet      the data (imported/edited datasets only)
+    datasets/<id>.parquet      the data (not for a bundled dataset that still holds its own)
     datasets/<id>.json         variables (label, measure, value labels,
                                user-missing codes) and the preparation log
     output.json                Output page entries (full result contract)
@@ -12,14 +12,18 @@ A project is a zip archive::
     reports/media/<name>.png   the report figures, 300 dpi
     notes.md                   the project's notes
 
-A dataset's Select Cases, Weight Cases and Split File settings are saved with it.
+A dataset's Select Cases, Weight Cases, Split File and multiple-imputation settings are
+saved with it. Files written before 1.0 lack the last one: see ``_imputation_missing``.
 ``verify_project`` re-runs every saved result and compares its numbers, so a
 reopened project can show that it reproduces.
 
-Bundled datasets ship with the app, so they are recorded by id only. Opening a
-project registers each dataset under its own id when free (otherwise the next
-free name), remaps the Output entries to the ids actually used, and replaces
-the Output log.
+Bundled datasets ship with the app, so one whose data is unchanged is recorded by id and
+its variable definitions only; one whose data was edited is saved with its data
+(``"edited": true``). Opening a project puts a bundled dataset's saved state on the app's
+own copy when that copy still holds the shipped data, and otherwise registers it under
+the next free name, so data edited in this session is never overwritten. Every other
+dataset is registered under its own id when free (otherwise the next free name). The
+Output entries are remapped to the ids actually used, and the Output log is replaced.
 """
 
 from __future__ import annotations
@@ -34,29 +38,51 @@ from datetime import datetime, timezone
 import pandas as pd
 
 import provenance
+from datasets import same_frame
+from mi_pool import IMPUTATION_COLUMN
 
 FORMAT = "mishkah-stats-project"
 # Projects saved before the app was renamed (Statistics Desktop, .sdproj) still open.
 OLD_FORMATS = ("statistics-desktop-project",)
 EXTENSIONS = (".mishkah", ".sdproj")
 FORMAT_VERSION = 1
-CASE_KEYS = ("select", "weight", "split")
+CASE_KEYS = ("select", "weight", "split", "imputation", "mr_sets")
 
 
-def export_project(manager, dataset_ids: list[str] | None = None) -> bytes:
-    """Build a ``.mishkah`` archive and return its bytes.
-
-    ``dataset_ids`` defaults to every dataset referenced by the Output log.
-    """
-    entries = manager.list_output()
-    typed_tables = manager.list_typed_tables()
-    reports = manager.list_reports()
-    ids = list(dict.fromkeys(
+def _used_ids(entries: list[dict], typed_tables: list[dict], reports: list[dict],
+              dataset_ids: list[str] | None = None) -> list[str]:
+    """The datasets a project needs: those of Output (or ``dataset_ids``), the data tables and the reports."""
+    return list(dict.fromkeys(
         (dataset_ids if dataset_ids is not None
          else [e["datasetId"] for e in entries if e.get("datasetId")])
         + [t["dataset_id"] for t in typed_tables if t.get("dataset_id")]
         + [d for r in reports for d in _report_dataset_ids(r)]
     ))
+
+
+def project_contents(manager) -> dict:
+    """What saving would write: ``used`` dataset ids, the user's own datasets that nothing uses
+    (``unused``: left out unless asked for), and whether there is nothing at all to save (``empty``)."""
+    entries, tables, reports = manager.list_output(), manager.list_typed_tables(), manager.list_reports()
+    datasets = manager.list_datasets()
+    known = {d["id"] for d in datasets}
+    used = [d for d in _used_ids(entries, tables, reports) if d in known]
+    unused = [{"id": d["id"], "label": d["label"], "n": d["n"]} for d in datasets
+              if d["source"] != "builtin" and d["id"] not in used]
+    return {"empty": not (entries or tables or reports or used or unused or manager.get_project_meta("notes").strip()),
+            "used": used, "unused": unused}
+
+
+def export_project(manager, dataset_ids: list[str] | None = None, include: list[str] | None = None) -> bytes:
+    """Build a ``.mishkah`` archive and return its bytes.
+
+    ``dataset_ids`` defaults to every dataset referenced by the Output log. Datasets that nothing
+    uses are left out, because a project may be shared: name them in ``include`` to add them.
+    """
+    entries = manager.list_output()
+    typed_tables = manager.list_typed_tables()
+    reports = manager.list_reports()
+    ids = list(dict.fromkeys(_used_ids(entries, typed_tables, reports, dataset_ids) + list(include or [])))
     known = {d["id"] for d in manager.list_datasets()}
     buf = io.BytesIO()
     contents = []
@@ -66,10 +92,12 @@ def export_project(manager, dataset_ids: list[str] | None = None) -> bytes:
                 continue
             meta = manager.meta(did)
             builtin = did in manager.builtin_names
+            edited = builtin and not manager.builtin_is_original(did)
             info = {
                 "id": did,
                 "label": meta.get("label"),
                 "builtin": builtin,
+                "edited": edited,
                 "n": meta.get("n"),
                 "variables": [
                     {k: v.get(k) for k in ("name", "type", "label", "measure",
@@ -79,12 +107,12 @@ def export_project(manager, dataset_ids: list[str] | None = None) -> bytes:
                 "syntax": [e["syntax"] for e in manager.syntax_log(did)],
                 "state": {k: manager.get_state(did, k) for k in CASE_KEYS if manager.get_state(did, k)},
             }
-            if not builtin:
+            if edited or not builtin:
                 pq = io.BytesIO()
                 manager.get_df(did).to_parquet(pq, index=False)
                 zf.writestr(f"datasets/{did}.parquet", pq.getvalue())
             zf.writestr(f"datasets/{did}.json", json.dumps(info, default=str, indent=1))
-            contents.append({"id": did, "builtin": builtin, "n": meta.get("n")})
+            contents.append({"id": did, "builtin": builtin, "edited": edited, "n": meta.get("n")})
         zf.writestr("output.json", json.dumps(entries, default=str))
         zf.writestr("typed_tables.json", json.dumps(typed_tables, default=str))
         zf.writestr("reports.json", json.dumps(_reports_out(reports, zf), default=str))
@@ -126,30 +154,56 @@ def import_project(manager, raw: bytes) -> dict:
         states: dict[str, dict] = {}
         id_map: dict[str, str] = {}
         missing: list[str] = []
+        warnings: list[str] = []
         for item in manifest.get("datasets", []):
             did = item["id"]
             info = json.loads(zf.read(f"datasets/{did}.json"))
+            saved = f"datasets/{did}.parquet" in names
+            df = pd.read_parquet(io.BytesIO(zf.read(f"datasets/{did}.parquet"))) if saved else None
             if info.get("builtin"):
-                if did in known:
+                if did not in known or did not in manager.builtin_names:
+                    if df is None:
+                        missing.append(did)
+                        continue
+                elif manager.builtin_is_original(did):
+                    # The app's copy is as shipped: give it the project's data and definitions.
+                    if df is not None:
+                        manager.replace_dataframe(did, df, extra=_definitions(info),
+                                                  user_missing=_user_missing(info))
+                        manager._log_op(did, "project", f"* Opened from project file: the edited {did}.")
+                    else:
+                        _apply_definitions(manager, did, info)
                     id_map[did] = did
                     states[did] = info.get("state") or {}
+                    continue
                 else:
-                    missing.append(did)
-                continue
-            df = pd.read_parquet(io.BytesIO(zf.read(f"datasets/{did}.parquet")))
-            extra = {
-                v["name"]: {"label": v.get("label"), "measure": v.get("measure"),
-                            "value_labels": v.get("value_labels")}
-                for v in info.get("variables", [])
-            }
+                    current = manager.get_df(did)
+                    if df is not None and same_frame(current, df):
+                        _apply_definitions(manager, did, info)
+                        id_map[did] = did
+                        states[did] = info.get("state") or {}
+                        continue
+                    # Edited in this session and different from the project's: keep it, open a copy.
+                    if df is None:
+                        df = manager.builtin_original_df(did)
             new_id = manager.register_project_dataset(
-                df, did, extra,
-                user_missing={v["name"]: v["user_missing"]
-                              for v in info.get("variables", []) if v.get("user_missing")},
+                df, did, _definitions(info),
+                user_missing=_user_missing(info),
                 syntax=info.get("syntax") or [],
             )
             id_map[did] = new_id
-            states[new_id] = info.get("state") or {}
+            states[new_id] = dict(info.get("state") or {})
+            found = _imputation_missing(df, info, states[new_id])
+            if found == "certain":
+                states[new_id]["imputation"] = IMPUTATION_COLUMN
+                warnings.append(
+                    f"{new_id} is multiply imputed, but this project file was saved without that setting. It was put "
+                    "back, so analyses are pooled over the imputations again. Results of this dataset that were made "
+                    "after an earlier version reopened the project counted each copy as a separate case: run them again.")
+            elif found == "possible":
+                warnings.append(
+                    f"{new_id} has a column {IMPUTATION_COLUMN} but is not set as multiply imputed, so its copies count "
+                    "as separate cases. If Multiple Imputation made it, make it again before analysing it.")
 
         entries = json.loads(zf.read("output.json")) if "output.json" in names else []
         typed_tables = (
@@ -197,11 +251,51 @@ def import_project(manager, raw: bytes) -> dict:
     return {
         "datasets": id_map,
         "missing_builtin": missing,
+        "warnings": warnings,
         "entries": manager.list_output(),
         "manifest": {k: manifest.get(k) for k in ("created", "app_version", "git_sha")},
         "notes": notes,
         "reports": manager.list_reports(),
     }
+
+
+def _definitions(info: dict) -> dict[str, dict]:
+    return {v["name"]: {"label": v.get("label"), "measure": v.get("measure"), "value_labels": v.get("value_labels")}
+            for v in info.get("variables", [])}
+
+
+def _user_missing(info: dict) -> dict[str, list[dict]]:
+    return {v["name"]: v["user_missing"] for v in info.get("variables", []) if v.get("user_missing")}
+
+
+def _apply_definitions(manager, dataset_id: str, info: dict) -> None:
+    """Put the project's labels, measurement levels, value labels and user-missing codes on a dataset."""
+    current = {v["name"]: v for v in manager.meta(dataset_id).get("variables", [])}
+    changes = []
+    for v in info.get("variables", []):
+        now = current.get(v.get("name"))
+        if now is None:
+            continue
+        change = {k: v.get(k) for k in ("label", "measure", "value_labels", "user_missing")
+                  if v.get(k) != now.get(k)}
+        if change:
+            changes.append({"name": v["name"], **change})
+    if changes:
+        manager.update_variables(dataset_id, changes)
+
+
+def _imputation_missing(df: pd.DataFrame, info: dict, state: dict) -> str | None:
+    """Whether a dataset in the file lost its multiple-imputation setting: "certain", "possible" or None.
+
+    Certain: its log has the two lines that only Multiple Imputation writes one after the other (the
+    new dataset, then the name of the column that numbers the copies). A setting the user makes is
+    logged after a checkpoint line, so a split by that column does not look the same.
+    """
+    if state.get("imputation") or IMPUTATION_COLUMN not in df.columns or df[IMPUTATION_COLUMN].nunique() < 2:
+        return None
+    log = [str(line) for line in info.get("syntax") or []]
+    made = any(a.startswith("* Script output: ") and b == IMPUTATION_COLUMN for a, b in zip(log, log[1:]))
+    return "certain" if made else "possible"
 
 
 def _report_dataset_ids(doc: dict) -> list[str]:
@@ -339,7 +433,10 @@ def set_autosave(manager, path: str | None) -> str | None:
 
 
 def write_autosave(manager) -> None:
-    """Write the project to the autosave file, atomically (a crash never leaves half a file)."""
+    """Write the project to the autosave file, atomically (a crash never leaves half a file).
+
+    Datasets that nothing uses are left out: there is nobody to ask (the Output page names them
+    when autosave is switched on)."""
     import os
     from pathlib import Path
 

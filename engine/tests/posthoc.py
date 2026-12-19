@@ -69,7 +69,7 @@ def _pooled_stats(groups):
     return n, means, vars_, pooled_var, df
 
 
-def _raw_pairwise_t(groups):
+def _raw_pairwise_t(groups, conf=0.95):
     n, means, vars_, pooled_var, df = _pooled_stats(groups)
     labels = [f"Group {i+1}" for i in range(len(groups))]
     results = []
@@ -78,26 +78,26 @@ def _raw_pairwise_t(groups):
         se = np.sqrt(pooled_var * (1 / n[i] + 1 / n[j]))
         t_stat = diff / se if se > 0 else 0
         p = 2 * (sps.t.sf(abs(t_stat), df))
-        cl = diff - sps.t.ppf(0.975, df) * se
-        cu = diff + sps.t.ppf(0.975, df) * se
+        cl = diff - sps.t.ppf(0.5 + conf / 2, df) * se
+        cu = diff + sps.t.ppf(0.5 + conf / 2, df) * se
         results.append(_pairwise_result(labels[i], labels[j], i, j, diff, p, cl, cu))
     return results
 
 
-def _fisher_lsd(groups):
-    return _raw_pairwise_t(groups)
+def _fisher_lsd(groups, conf=0.95):
+    return _raw_pairwise_t(groups, conf)
 
 
-def _bonferroni(groups):
-    results = _raw_pairwise_t(groups)
+def _bonferroni(groups, conf=0.95):
+    results = _raw_pairwise_t(groups, conf)
     n = len(results)
     for r in results:
         r["p"] = np.clip(r["p"] * n, 0, 1)
     return results
 
 
-def _holm_bonferroni(groups):
-    results = _raw_pairwise_t(groups)
+def _holm_bonferroni(groups, conf=0.95):
+    results = _raw_pairwise_t(groups, conf)
     p_vals = [r["p"] for r in results]
     adjusted = _apply_holm(p_vals)
     for r, p in zip(results, adjusted):
@@ -105,22 +105,22 @@ def _holm_bonferroni(groups):
     return results
 
 
-def _sidak(groups):
-    results = _raw_pairwise_t(groups)
+def _sidak(groups, conf=0.95):
+    results = _raw_pairwise_t(groups, conf)
     m = len(results)
     for r in results:
         r["p"] = np.clip(1 - (1 - r["p"]) ** m, 0, 1)
     return results
 
 
-def _tukey_hsd(groups):
+def _tukey_hsd(groups, conf=0.95):
     """Tukey HSD with the Tukey–Kramer standard error, so unequal group sizes are handled."""
     from scipy.stats import studentized_range
 
     n, means, vars_, pooled_var, df = _pooled_stats(groups)
     n_groups = len(groups)
     labels = [f"Group {i+1}" for i in range(n_groups)]
-    q_crit = studentized_range.ppf(0.95, n_groups, df)
+    q_crit = studentized_range.ppf(conf, n_groups, df)
     results = []
     for (i, j) in combinations(range(n_groups), 2):
         diff = means[i] - means[j]
@@ -132,7 +132,7 @@ def _tukey_hsd(groups):
     return results
 
 
-def _scheffe(groups):
+def _scheffe(groups, conf=0.95):
     n, means, vars_, pooled_var, df_w = _pooled_stats(groups)
     n_groups = len(groups)
     labels = [f"Group {i+1}" for i in range(n_groups)]
@@ -143,14 +143,14 @@ def _scheffe(groups):
         se = np.sqrt(pooled_var * (1 / n[i] + 1 / n[j]))
         f_stat = (diff**2) / ((df_b) * se**2) if se > 0 else 0
         p = sps.f.sf(f_stat, df_b, df_w)
-        crit = np.sqrt(df_b * sps.f.ppf(0.95, df_b, df_w))
+        crit = np.sqrt(df_b * sps.f.ppf(conf, df_b, df_w))
         cl = diff - crit * se
         cu = diff + crit * se
         results.append(_pairwise_result(labels[i], labels[j], i, j, diff, p, cl, cu))
     return results
 
 
-def _dunnett(groups, control=0):
+def _dunnett(groups, control=0, conf=0.95):
     """Dunnett's many-to-one comparisons: two-sided p-values and simultaneous 95% CIs
     from the multivariate t distribution (scipy.stats.dunnett)."""
     n_groups = len(groups)
@@ -161,7 +161,7 @@ def _dunnett(groups, control=0):
     except TypeError:  # older scipy
         res = sps.dunnett(*[groups[j] for j in others], control=groups[control],
                           random_state=np.random.default_rng(12345))
-    ci = res.confidence_interval(0.95)
+    ci = res.confidence_interval(conf)
     results = []
     for k, j in enumerate(others):
         diff = float(np.mean(groups[j]) - np.mean(groups[control]))
@@ -170,7 +170,7 @@ def _dunnett(groups, control=0):
     return results
 
 
-def _games_howell(groups):
+def _games_howell(groups, conf=0.95):
     """Games–Howell: Welch standard errors and df, studentized-range p-values."""
     from scipy.stats import studentized_range
 
@@ -188,14 +188,14 @@ def _games_howell(groups):
         df = df_num / df_den if df_den > 0 else 1
         t_stat = abs(diff) / se if se > 0 else 0
         p = studentized_range.sf(t_stat * np.sqrt(2), n_groups, df)
-        q_crit = studentized_range.ppf(0.95, n_groups, df) / np.sqrt(2)
+        q_crit = studentized_range.ppf(conf, n_groups, df) / np.sqrt(2)
         cl = diff - q_crit * se
         cu = diff + q_crit * se
         results.append(_pairwise_result(labels[i], labels[j], i, j, diff, p, cl, cu))
     return results
 
 
-def _newman_keuls(groups):
+def _newman_keuls(groups, conf=0.95):
     """Student–Newman–Keuls: the studentized range over the number of means the pair
     spans (Tukey–Kramer standard error)."""
     from scipy.stats import studentized_range
@@ -210,7 +210,7 @@ def _newman_keuls(groups):
         diff = means[i] - means[j]
         se = np.sqrt(pooled_var / 2 * (1 / n[i] + 1 / n[j]))
         step = abs(rank[i] - rank[j]) + 1
-        q_crit = studentized_range.ppf(0.95, step, df)
+        q_crit = studentized_range.ppf(conf, step, df)
         p = studentized_range.sf(abs(diff) / se if se > 0 else 0, step, df)
         results.append(_pairwise_result(labels[i], labels[j], i, j, diff, p,
                                         diff - q_crit * se, diff + q_crit * se))
@@ -221,38 +221,38 @@ def _newman_keuls(groups):
 # PARAMETRIC — REPEATED MEASURES
 # =========================
 
-def _paired_ttest(x, y):
+def _paired_ttest(x, y, conf=0.95):
     d = np.array(x) - np.array(y)
     n = len(d)
     mean_d = d.mean()
     se_d = d.std(ddof=1) / np.sqrt(n)
     t_stat = mean_d / se_d if se_d > 0 else 0
     p = 2 * (sps.t.sf(abs(t_stat), n - 1))
-    cl = mean_d - sps.t.ppf(0.975, n - 1) * se_d
-    cu = mean_d + sps.t.ppf(0.975, n - 1) * se_d
+    cl = mean_d - sps.t.ppf(0.5 + conf / 2, n - 1) * se_d
+    cu = mean_d + sps.t.ppf(0.5 + conf / 2, n - 1) * se_d
     return mean_d, p, cl, cu
 
 
-def _pairwise_paired(groups):
+def _pairwise_paired(groups, conf=0.95):
     n_groups = len(groups)
     labels = [f"Time {i+1}" for i in range(n_groups)]
     results = []
     for (i, j) in combinations(range(n_groups), 2):
-        diff, p, cl, cu = _paired_ttest(groups[i], groups[j])
+        diff, p, cl, cu = _paired_ttest(groups[i], groups[j], conf)
         results.append(_pairwise_result(labels[i], labels[j], i, j, diff, p, cl, cu))
     return results
 
 
-def _bonferroni_paired(groups):
-    results = _pairwise_paired(groups)
+def _bonferroni_paired(groups, conf=0.95):
+    results = _pairwise_paired(groups, conf)
     n = len(results)
     for r in results:
         r["p"] = np.clip(r["p"] * n, 0, 1)
     return results
 
 
-def _holm_paired(groups):
-    results = _pairwise_paired(groups)
+def _holm_paired(groups, conf=0.95):
+    results = _pairwise_paired(groups, conf)
     p_vals = [r["p"] for r in results]
     adjusted = _apply_holm(p_vals)
     for r, p in zip(results, adjusted):
@@ -540,8 +540,15 @@ def run_posthoc(method: str, groups: list[np.ndarray], labels: list[str],
     if len(labels) != len(groups):
         raise ValueError("labels must match the number of groups.")
 
-    results = _relabel(entry["fn"](groups), [str(l) for l in labels])
-    n_sig = sum(1 for r in results if r["p"] < 0.05)
+    alpha = float(alpha)
+    if not 0 < alpha < 1:
+        raise ValueError("Alpha must be between 0 and 1.")
+    conf = 1 - alpha
+    raw = entry["fn"](groups, conf=conf) if entry["ci"] else entry["fn"](groups)
+    results = _relabel(raw, [str(l) for l in labels])
+    n_sig = sum(1 for r in results if r["p"] < alpha)
+    a = f"{alpha:g}"
+    level = f"{100 * conf:g}%"
     name = next((k for k, v in POST_HOC_METHODS.items() if v is entry), method)
 
     unadj = bool(entry.get("unadjusted"))
@@ -549,15 +556,15 @@ def run_posthoc(method: str, groups: list[np.ndarray], labels: list[str],
         info(
             f"{name} post-hoc test on {len(results)} pairwise comparisons "
             f"({entry['type']}, context: {entry['context']}). "
-            f"{n_sig} comparison(s) significant at α = 0.05."
+            f"{n_sig} comparison(s) significant at α = {a}."
         ),
         table(
             "Pairwise Comparisons",
             [{"name": "Pair", "type": "str"},
              {"name": "Difference", "type": "float", "format": ".3f"},
              {"name": "p (unadjusted)" if unadj else "Adjusted p", "type": "str"},
-             {"name": "CI lower", "type": "float", "format": ".3f"},
-             {"name": "CI upper", "type": "float", "format": ".3f"}],
+             {"name": f"{level} CI lower", "type": "float", "format": ".3f"},
+             {"name": f"{level} CI upper", "type": "float", "format": ".3f"}],
             [[r["Pair"], r["Diff"], format_p_value(r["p"]), r["CI_low"], r["CI_high"]]
              for r in results],
             footnote=(("These p-values are not adjusted for multiple comparisons; with "
@@ -574,10 +581,10 @@ def run_posthoc(method: str, groups: list[np.ndarray], labels: list[str],
     ]
     if n_sig > 0:
         blocks.append(success(f"{n_sig} pairwise comparison(s) significant "
-                              f"({'unadjusted' if unadj else 'adjusted'} p < 0.05)."))
+                              f"({'unadjusted' if unadj else 'adjusted'} p < {a})."))
     else:
         blocks.append(info("No pairwise comparison is significant"
-                           f"{'' if unadj else ' after adjustment'} (α = 0.05)."))
+                           f"{'' if unadj else ' after adjustment'} (α = {a})."))
 
     k = len(groups)
     m = k * (k - 1) // 2
@@ -587,7 +594,7 @@ def run_posthoc(method: str, groups: list[np.ndarray], labels: list[str],
         step(2, "All pairwise comparisons", r"m = \binom{k}{2} = \frac{k(k-1)}{2}", subresult=f"k = {k}, m = {m}"),
         step(3, f"Method: {name}", subresult=POST_HOC_NOTES.get(
             name, "each pair's difference is tested with the method's control of error across the m pairs")),
-        step(4, "Decision", subresult=f"{n_sig} of {len(results)} pair(s) differ at α = {alpha}"),
+        step(4, "Decision", subresult=f"{n_sig} of {len(results)} pair(s) differ at α = {a}"),
     ]
     return result(test_id, title, blocks, dataset_id=dataset_id, steps=steps)
 

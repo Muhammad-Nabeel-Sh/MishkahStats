@@ -89,7 +89,8 @@ jobs:
             frontend/package-lock.json
             desktop/package-lock.json
 
-      - uses: dtolnay/rust-toolchain@stable
+      # Third-party actions pinned to a commit: this job holds the signing key.
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable, 2026-12-10
 
       - name: Tauri system libraries (Linux)
         if: runner.os == 'Linux'
@@ -105,7 +106,7 @@ jobs:
           py=python3; command -v python3 >/dev/null || py=python  # Windows has only python
           echo "r_version=$($py -c "import json;print(json.load(open('engine/r/r-lock.json'))['r_version'])")" >> "$GITHUB_OUTPUT"
 
-      - uses: r-lib/actions/setup-r@v2
+      - uses: r-lib/actions/setup-r@f9a764fea8d5c63df6ef9a5c7795bf7deb5d7e05 # v2.14.0
         with:
           r-version: ${{ steps.lock.outputs.r_version }}
           use-public-rspm: false
@@ -179,7 +180,8 @@ jobs:
         id: out
         shell: bash
         env:
-          # Without the signing key (pull requests, forks) there are no updater packages.
+          # Without the signing key (pull requests, forks) nothing is signed and no
+          # macOS .app.tar.gz (made only for the updater) is built.
           SIGNED: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
         run: |
           mkdir -p dist
@@ -231,6 +233,7 @@ jobs:
           # Tauri stores both the public key and the signature base64-encoded.
           python3 -c "import json;print(json.load(open('desktop/src-tauri/tauri.conf.json'))['plugins']['updater']['pubkey'])" | base64 -d > "$RUNNER_TEMP/updater.pub"
           deb="$(ls dist/*.deb | head -1)"
+          [ -f "$deb.sig" ] || { echo "::error::A release tag must be signed, but this run has no signing key (TAURI_SIGNING_PRIVATE_KEY is not available to it)."; exit 1; }
           base64 -d "$deb.sig" > "$RUNNER_TEMP/deb.minisig"
           minisign -V -p "$RUNNER_TEMP/updater.pub" -x "$RUNNER_TEMP/deb.minisig" -m "$deb"             || { echo "::error::The CI signing key does not match plugins.updater.pubkey in tauri.conf.json."; exit 1; }
 

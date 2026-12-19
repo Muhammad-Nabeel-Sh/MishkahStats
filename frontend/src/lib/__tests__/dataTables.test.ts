@@ -189,6 +189,7 @@ describe("summaries", () => {
     formats: ["auto", "auto"],
     widths: [160, 160],
     cellStyles: {},
+    extraAnalyses: [],
     datasetId: null,
     updatedAt: 0,
   };
@@ -344,5 +345,74 @@ describe("summaries", () => {
       rows: [["5", "", "A"]],
     };
     expect(tableIsAnalyzable(survival)).toBe(false);
+  });
+});
+
+describe("analyses the user added to a table", () => {
+  const added = {
+    id: "a_1",
+    test_id: "one_sample_ttest",
+    title: "One-sample t test",
+    params: { variable: "value", mu: 5, list: ["value"] },
+  };
+
+  it("starts empty, and an older record without the field loads as none", () => {
+    const table = newTable("column", "T");
+    expect(table.extraAnalyses).toEqual([]);
+    const old: Record<string, unknown> = { ...tableDefinition(table) };
+    delete old.extraAnalyses;
+    expect(normalizeTable(old)?.extraAnalyses).toEqual([]);
+    expect(normalizeTable({ ...old, extraAnalyses: "x" })?.extraAnalyses).toEqual([]);
+  });
+
+  it("survives normalise, the saved definition and the browser copy", () => {
+    const table = { ...newTable("column", "T"), extraAnalyses: [added] };
+    expect(normalizeTable(table)?.extraAnalyses).toEqual([added]);
+    const record = { id: table.id, name: "T", table: JSON.parse(JSON.stringify(tableDefinition(table))) };
+    expect(tableFromRecord(record)?.extraAnalyses).toEqual([added]);
+    const store = memoryStore();
+    saveTableLibrary([table], store);
+    expect(loadTableLibrary(store)[0].extraAnalyses).toEqual([added]);
+  });
+
+  it("drops malformed entries and keeps the good ones", () => {
+    const raw = {
+      ...newTable("column", "T"),
+      extraAnalyses: [
+        null,
+        "text",
+        { id: "a_2", title: "No test id", params: {} },
+        { id: "a_3", test_id: "  ", params: {} },
+        { id: "a_4", test_id: "x", params: ["not", "params"] },
+        added,
+      ],
+    };
+    expect(normalizeTable(raw)?.extraAnalyses).toEqual([added]);
+  });
+
+  it("gives every entry an id of its own and a title", () => {
+    const out = normalizeTable({
+      ...newTable("column", "T"),
+      extraAnalyses: [added, { ...added }, { test_id: "chi", params: {} }],
+    })!.extraAnalyses;
+    expect(out).toHaveLength(3);
+    expect(new Set(out.map((a) => a.id)).size).toBe(3);
+    expect(out[0].id).toBe("a_1");
+    expect(out[2].title).toBe("chi");
+  });
+
+  it("copies share no params with the original", () => {
+    const table = { ...newTable("column", "T"), extraAnalyses: [structuredClone(added)] };
+    const copies = [
+      cloneTable(table).extraAnalyses,
+      normalizeTable(table)!.extraAnalyses,
+      tableDefinition(table).extraAnalyses as typeof table.extraAnalyses,
+    ];
+    for (const copy of copies) {
+      expect(copy).toEqual([added]);
+      (copy[0].params.list as string[]).push("changed");
+      copy[0].params.mu = 9;
+    }
+    expect(table.extraAnalyses).toEqual([added]);
   });
 });

@@ -35,6 +35,18 @@
         "website"
       ],
       "port": 4173
+    },
+    {
+      "name": "app-build",
+      "runtimeExecutable": "python",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "4175",
+        "--directory",
+        "frontend/dist"
+      ],
+      "port": 4175
     }
   ]
 }

@@ -1320,68 +1320,81 @@ def tab_effect_sizes(
     if len(groups) < 2:
         raise ValueError("Grouping variable must have at least 2 levels.")
 
-    g1 = groups[0]
-    g2 = groups[1]
+    from itertools import combinations
 
+    pairs = list(combinations(groups, 2))
     blocks = []
+    first = None  # the first comparison made, shown in the steps
     for v in variables:
-        s1 = _num_col(df[df[group] == g1], v).dropna()
-        s2 = _num_col(df[df[group] == g2], v).dropna()
+        for g1, g2 in pairs:
+            s1 = _num_col(df[df[group] == g1], v).dropna()
+            s2 = _num_col(df[df[group] == g2], v).dropna()
 
-        if len(s1) < 2 or len(s2) < 2:
-            blocks.append(warning(f"Insufficient data for {v}."))
-            continue
+            if len(s1) < 2 or len(s2) < 2:
+                blocks.append(warning(f"Insufficient data for {v} ({g1} vs {g2})."))
+                continue
 
-        n1, n2 = len(s1), len(s2)
-        m1, m2 = s1.mean(), s2.mean()
-        s1_std, s2_std = s1.std(ddof=1), s2.std(ddof=1)
+            n1, n2 = len(s1), len(s2)
+            m1, m2 = s1.mean(), s2.mean()
+            s1_std, s2_std = s1.std(ddof=1), s2.std(ddof=1)
 
-        # Pooled SD
-        pooled_sd = np.sqrt(((n1 - 1) * s1_std ** 2 + (n2 - 1) * s2_std ** 2) / (n1 + n2 - 2))
-        cohens_d = (m1 - m2) / pooled_sd if pooled_sd > 0 else 0
-        # Hedges' g correction
-        hedges_g = cohens_d * (1 - 3 / (4 * (n1 + n2) - 9)) if (n1 + n2) > 2 else cohens_d
-        # Glass's delta
-        glass_delta = (m1 - m2) / s2_std if s2_std > 0 else 0
+            # Pooled SD
+            pooled_sd = np.sqrt(((n1 - 1) * s1_std ** 2 + (n2 - 1) * s2_std ** 2) / (n1 + n2 - 2))
+            cohens_d = (m1 - m2) / pooled_sd if pooled_sd > 0 else 0
+            # Hedges' g correction
+            hedges_g = cohens_d * (1 - 3 / (4 * (n1 + n2) - 9)) if (n1 + n2) > 2 else cohens_d
+            # Glass's delta
+            glass_delta = (m1 - m2) / s2_std if s2_std > 0 else 0
 
-        # t-test
-        t_stat, t_p = sps.ttest_ind(s1, s2, equal_var=True)
+            # t-test
+            t_stat, t_p = sps.ttest_ind(s1, s2, equal_var=True)
 
-        # Common language effect size
-        cles = sps.norm.cdf(cohens_d / np.sqrt(2)) if pooled_sd > 0 else 0.5
+            # Common language effect size
+            cles = sps.norm.cdf(cohens_d / np.sqrt(2)) if pooled_sd > 0 else 0.5
 
-        es_cols = [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}]
-        es_rows = [
-            ["Group 1", str(g1)], ["Group 2", str(g2)],
-            ["N₁", str(n1)], ["N₂", str(n2)],
-            ["Mean₁", num(m1, ".4f")], ["Mean₂", num(m2, ".4f")],
-            ["SD₁", num(s1_std, ".4f")], ["SD₂", num(s2_std, ".4f")],
-            ["Cohen's d", num(cohens_d, ".4f")],
-            ["Hedges' g", num(hedges_g, ".4f")],
-            ["Glass's Δ", num(glass_delta, ".4f")],
-            ["CLES", num(cles, ".4f")],
-            ["t-statistic", num(t_stat, ".3f")],
-            ["p-value", format_p_value(t_p)],
-        ]
+            es_cols = [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}]
+            es_rows = [
+                ["Group 1", str(g1)], ["Group 2", str(g2)],
+                ["N₁", str(n1)], ["N₂", str(n2)],
+                ["Mean₁", num(m1, ".4f")], ["Mean₂", num(m2, ".4f")],
+                ["SD₁", num(s1_std, ".4f")], ["SD₂", num(s2_std, ".4f")],
+                ["Cohen's d", num(cohens_d, ".4f")],
+                ["Hedges' g", num(hedges_g, ".4f")],
+                ["Glass's Δ", num(glass_delta, ".4f")],
+                ["CLES", num(cles, ".4f")],
+                ["t-statistic", num(t_stat, ".3f")],
+                ["p-value", format_p_value(t_p)],
+            ]
 
-        # Interpretation of d
-        abs_d = abs(cohens_d)
-        if abs_d < 0.2:
-            interp = "negligible"
-        elif abs_d < 0.5:
-            interp = "small"
-        elif abs_d < 0.8:
-            interp = "medium"
-        else:
-            interp = "large"
-        es_rows.append(["Effect Size", interp])
+            # Interpretation of d
+            abs_d = abs(cohens_d)
+            if abs_d < 0.2:
+                interp = "negligible"
+            elif abs_d < 0.5:
+                interp = "small"
+            elif abs_d < 0.8:
+                interp = "medium"
+            else:
+                interp = "large"
+            es_rows.append(["Effect Size", interp])
 
-        blocks.append(table(f"Effect Sizes — {v} ({g1} vs {g2})", es_cols, es_rows))
+            blocks.append(table(f"Effect Sizes — {v} ({g1} vs {g2})", es_cols, es_rows))
+            if first is None:
+                first = dict(g1=g1, g2=g2, n1=n1, n2=n2, m1=m1, m2=m2, pooled_sd=pooled_sd, cohens_d=cohens_d,
+                             hedges_g=hedges_g, t_stat=t_stat, t_p=t_p, interp=interp, v=v)
 
+    if first is None:
+        raise ValueError("No comparison has at least 2 cases in each group.")
+    which = (f"{pairs[0][0]} vs {pairs[0][1]}" if len(pairs) == 1 else
+             f"each pair of the {len(groups)} groups of {group} ({len(pairs)} pairs)")
     blocks.append(info(
-        f"Effect sizes comparing {g1} vs {g2} across {len(variables)} variable(s). "
+        f"Effect sizes comparing {which} across {len(variables)} variable(s). "
         "Cohen's d: < 0.2 negligible, 0.2–0.5 small, 0.5–0.8 medium, > 0.8 large."
+        + (" The p-values are not adjusted for the number of pairs." if len(pairs) > 1 else "")
     ))
+    g1, g2, n1, n2, m1, m2 = (first[k] for k in ("g1", "g2", "n1", "n2", "m1", "m2"))
+    pooled_sd, cohens_d, hedges_g = first["pooled_sd"], first["cohens_d"], first["hedges_g"]
+    t_stat, t_p, interp = first["t_stat"], first["t_p"], first["interp"]
     steps = [
         step(1, "Compare the group means",
              subresult=f"{g1}: M = {m1:.4f} (N = {n1}); {g2}: M = {m2:.4f} (N = {n2})."),
@@ -1737,22 +1750,25 @@ def tab_multiple_testing(
     groups = sorted(df[group].dropna().unique(), key=str)
     if len(groups) < 2:
         raise ValueError("Grouping variable must have at least 2 levels.")
-    g1, g2 = groups[0], groups[1]
 
-    if corrections is None:
-        corrections = ["bonferroni", "holm", "bh"]
-    elif isinstance(corrections, str):
+    if isinstance(corrections, str):
         corrections = [corrections]
+    # The option's default, "all", means every correction (as its label says).
+    if not corrections or "all" in corrections:
+        corrections = ["bonferroni", "holm", "bh"]
 
+    # One test per variable across all the groups: Student's t for two groups, one-way ANOVA for more.
+    test_name = "Student's t-test" if len(groups) == 2 else "one-way ANOVA"
     pvals = []
     for v in variables:
-        s1 = _num_col(df[df[group] == g1], v).dropna()
-        s2 = _num_col(df[df[group] == g2], v).dropna()
-        if len(s1) < 2 or len(s2) < 2:
+        samples = [_num_col(df[df[group] == g], v).dropna() for g in groups]
+        samples = [x for x in samples if len(x) >= 2]
+        if len(samples) < 2:
             pvals.append(np.nan)
+        elif len(groups) == 2:
+            pvals.append(sps.ttest_ind(*samples)[1])
         else:
-            _, p = sps.ttest_ind(s1, s2)
-            pvals.append(p)
+            pvals.append(sps.f_oneway(*samples)[1])
 
     pvals = np.array(pvals)
     m = np.sum(~np.isnan(pvals))
@@ -1814,7 +1830,8 @@ def tab_multiple_testing(
         blocks.append(table(f"{label} Correction", corr_cols, corr_rows))
 
     blocks.append(info(
-        f"Multiple testing correction across {m} tests. "
+        f"Multiple testing correction across {m} tests, each a {test_name} of the variable across the "
+        f"{len(groups)} groups of {group}. "
         f"Bonferroni: most conservative; BH: controls FDR; Holm: uniformly better than Bonferroni."
     ))
     steps = [

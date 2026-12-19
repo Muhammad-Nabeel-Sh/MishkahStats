@@ -76,3 +76,39 @@ def test_a_broken_or_unsafe_zip_is_refused(tmp_path):
             zf.writestr("../escape.py", "x = 1")
         r = c.post("/api/modules/install", files={"file": ("m.zip", buf.getvalue())})
         assert r.status_code == 400 and "unsafe path" in r.json()["detail"]
+
+
+def test_a_refused_reinstall_keeps_the_installed_copy(tmp_path):
+    """A zip refused for an unsafe path, or one whose code does not load,
+    must leave no partial files and keep the module that was installed."""
+    user_dir = tmp_path / "modules"
+    user_dir.mkdir()
+    registry = {}
+    module_sdk.install_zip(_zip(), user_dir, registry)
+    good = (user_dir / "mean_plus" / "analysis.py").read_text()
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("module.json", json.dumps({"id": "mean_plus", "name": "e", "version": "2",
+                                               "entry": "analysis.py:run", "roles": []}))
+        zf.writestr("analysis.py", "x = 1")
+        zf.writestr("../escape.py", "x = 1")
+    with pytest.raises(ValueError, match="unsafe path"):
+        module_sdk.install_zip(buf.getvalue(), user_dir, registry)
+    assert (user_dir / "mean_plus" / "analysis.py").read_text() == good
+    assert not (tmp_path / "escape.py").exists()
+
+    with pytest.raises(ValueError):
+        module_sdk.install_zip(_zip(code="def run(:\n"), user_dir, registry)
+    assert (user_dir / "mean_plus" / "analysis.py").read_text() == good
+    assert "mod_mean_plus" in module_sdk.LOADED
+    assert sorted(p.name for p in user_dir.iterdir()) == ["mean_plus"]
+    module_sdk.uninstall("mean_plus", user_dir, registry)
+
+
+def test_a_refused_first_install_leaves_nothing(tmp_path):
+    user_dir = tmp_path / "modules"
+    user_dir.mkdir()
+    with pytest.raises(ValueError):
+        module_sdk.install_zip(_zip(code="def run(:\n"), user_dir, {})
+    assert list(user_dir.iterdir()) == []

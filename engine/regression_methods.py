@@ -149,7 +149,10 @@ def _assemble_simple(r: dict[str, Any], params: dict[str, Any]) -> dict:
         steps.append(step(7, "Decision",
                           rf"p = {_f(p, 6)} \geq \alpha = {alpha} \rightarrow \text{{fail to reject }} H_0."))
     steps.append(step(8, "Coefficient of determination", rf"R^2 = {_f(r2)}"))
-    return result("simple_linear_regression", "Simple Linear Regression", blocks, steps=steps)
+    res = result("simple_linear_regression", "Simple Linear Regression", blocks, steps=steps)
+    if n is not None:
+        res["dfcom"] = float(n) - 2  # residual df, for pooling over imputations (mi_pool)
+    return res
 
 
 def _assemble_multiple(r: dict[str, Any], params: dict[str, Any]) -> dict:
@@ -258,7 +261,10 @@ def _assemble_multiple(r: dict[str, Any], params: dict[str, Any]) -> dict:
         steps.append(step(6, "Decision",
                           rf"F\ p = {_f(f_p, 6)} \geq \alpha = {alpha} "
                           rf"\rightarrow \text{{fail to reject }} H_0."))
-    return result("multiple_linear_regression", "Multiple Linear Regression", blocks, steps=steps)
+    res = result("multiple_linear_regression", "Multiple Linear Regression", blocks, steps=steps)
+    if r.get("n") is not None:
+        res["dfcom"] = float(r["n"]) - len(terms)  # residual df (estimated coefficients), for mi_pool
+    return res
 
 
 def _assemble_polynomial(r: dict[str, Any], params: dict[str, Any]) -> dict:

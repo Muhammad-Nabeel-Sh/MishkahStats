@@ -11,6 +11,7 @@ import pandas as pd
 import plotly.graph_objects as go
 from scipy import stats as sps
 
+from group_levels import pick_two_levels
 from results import (
     ci,
     figure,
@@ -948,9 +949,7 @@ def two_sample_proportion(df, dataset_id, dv, group, success=None, group1=None,
             raise ValueError(f"Column not found: {col}")
     sub = df[[dv, group]].dropna()
     levels = sub[group].unique().tolist()
-    g1_val = group1 if group1 in levels else (levels[0] if levels else None)
-    g2_val = group2 if (group2 in levels and group2 != g1_val) else next(
-        (l for l in levels if l != g1_val), None)
+    g1_val, g2_val = pick_two_levels(levels, group, group1, group2)
     if g1_val is None or g2_val is None:
         raise ValueError(f"Grouping variable '{group}' has fewer than 2 distinct levels.")
     success_val = _resolve_success(sub, dv, success)

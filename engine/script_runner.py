@@ -135,6 +135,27 @@ def _materialize(
     return active_path, frames, active_name
 
 
+def _case_settings(manager: Any, dataset_id: str | None) -> dict:
+    """The active dataset's Select Cases, Weight Cases, Split File and imputation settings.
+
+    ``selected`` holds Select Cases' row mask (computed here, where the condition can be
+    evaluated), so ``analyze()`` in the script can apply the settings as the app does.
+    """
+    out: dict[str, Any] = {"select": "", "weight": "", "split": [], "imputation": "", "selected": None}
+    if not dataset_id or manager is None:
+        return out
+    import case_state
+
+    state = case_state.read(manager, dataset_id)
+    out.update(select=state.select, weight=state.weight, split=list(state.split), imputation=state.imputation)
+    if state.select:
+        try:
+            out["selected"] = [bool(v) for v in manager.case_mask(dataset_id, state.select)]
+        except ValueError as exc:
+            out["select_error"] = str(exc)
+    return out
+
+
 def _import_saved(saved: list[dict], manager: Any) -> list[dict]:
     """Register datasets the script produced; return client-facing metadata."""
     import pandas as pd
@@ -220,6 +241,7 @@ def _run_r(
             "data_path": data_path,
             "datasets": frames,
             "dataset_name": ds_name,
+            "case_settings": _case_settings(datasets_manager, dataset_id),
             "save_dir": str(save_dir),
             "tmp_dir": str(tmpdir),
             "seed": seed,
@@ -343,6 +365,7 @@ def run(
             "data_path": data_path,
             "datasets": frames,
             "dataset_name": ds_name,
+            "case_settings": _case_settings(datasets_manager, dataset_id),
             "params": params or {},
             "save_dir": str(save_dir),
             "seed": seed,
@@ -461,6 +484,18 @@ provides `data`, `table`, `figure`, `analyze`, `sql`, `r_call`, and
 '''
 
 
-def export_source(source: str) -> str:
+_R_PREAMBLE = """# Runnable R script exported by Mishkah Stats.
+#
+# Paste it into the in-app Script editor (language R), where `data` holds the
+# active dataset and sd_table(), sd_figure(), sd_plot(), sd_text() and
+# sd_save() send results to the app.
+#
+# When run outside the app, load the dataset yourself, e.g.:
+#   data <- read.csv("your_data.csv")
+"""
+
+
+def export_source(source: str, language: str = "python") -> str:
     """Wrap a script body with a standalone preamble for download."""
-    return _PREAMBLE + "\n\n" + (source or "").rstrip() + "\n"
+    pre = _R_PREAMBLE if str(language).lower() == "r" else _PREAMBLE
+    return pre + "\n\n" + (source or "").rstrip() + "\n"

@@ -69,6 +69,10 @@ class PowerResult:
     target_power: float = 0.8
     achieved_power: float = 0.0
     status: str = "ok"           # ok | approximate | not_achievable | unsupported
+    # False for margin-of-error calculators (Precision, Survey): there is no power
+    # to show, and ``confidence`` (percent) is the level that applies instead.
+    has_power: bool = True
+    confidence: float | None = None
     warnings: list[str] = field(default_factory=list)
     assumptions: list[str] = field(default_factory=list)
 
@@ -84,6 +88,8 @@ class PowerResult:
             "target_power": self.target_power,
             "achieved_power": self.achieved_power,
             "status": self.status,
+            "has_power": self.has_power,
+            "confidence": self.confidence,
             "warnings": list(self.warnings),
             "assumptions": list(self.assumptions),
         }
@@ -1288,6 +1294,110 @@ def precision_halfwidth_prop(n: float, p: float, conf_level: float = 95.0,
     fpc = max(0.0, 1.0 - (n / population_size if population_size else 0.0))
     return norm.ppf(1 - ca / 2.0) * sqrt(
         max(design_effect, 1.0) * fpc * p * (1.0 - p) / n)
+
+
+# ── survey sample size ───────────────────────────────────────────────────
+
+def _ceil_int(x: float) -> int:
+    """ceil() that ignores floating-point noise just above an integer."""
+    return int(ceil(round(float(x), 9)))
+
+
+def survey_n(*, param_type: str, half_width: float, conf_level: float,
+             prop: float = 0.5, sd: float = 1.0, design_effect: float = 1.0,
+             population_size: float = 0.0, response_rate: float = 100.0) -> dict:
+    """Sample size to estimate a proportion or mean to a margin of error.
+
+    n0 = z^2 p(1-p)/e^2 (proportion) or z^2 sd^2/e^2 (mean; t-based, as in the
+    Precision calculator), times DEFF, then the finite-population correction
+    n = n0/(1 + (n0 - 1)/N), rounded up; contacts = ceil(n / response rate).
+    """
+    require(half_width > 0, "Margin of error must be positive.")
+    require(0 < conf_level < 100, "Confidence level must be between 0 and 100.")
+    require(0 < response_rate <= 100, "Response rate must be between 0 and 100.")
+    ca = 1.0 - conf_level / 100.0
+    if param_type == "Mean":
+        require(sd > 0, "SD must be positive.")
+        n0 = float(precision_n_mean(sd, half_width, conf_level))
+    else:
+        require(0 < prop < 1, "Expected proportion must be between 0 and 1.")
+        z = norm.ppf(1 - ca / 2.0)
+        n0 = z * z * prop * (1.0 - prop) / (half_width ** 2)
+    n_deff = n0 * max(float(design_effect), 1.0)
+    if population_size and population_size > 1:
+        n_fpc = n_deff / (1.0 + (n_deff - 1.0) / population_size)
+    else:
+        n_fpc = n_deff
+    n = max(_ceil_int(n_fpc), 3)
+    if population_size and population_size > 1:
+        n = min(n, int(population_size))  # never more than the whole population
+    n_contact = _ceil_int(n / (response_rate / 100.0))
+    return {"n0": n0, "n_deff": n_deff, "n": n, "n_contact": n_contact}
+
+
+def allocate(n: int, strata: list, method: str) -> list:
+    """Split n across strata (name, N_h, S_h) by largest remainder.
+
+    "proportional": n_h = n N_h / N.  "neyman": n_h = n N_h S_h / sum(N_h S_h).
+    """
+    if method not in ("proportional", "neyman"):
+        raise ValueError(f"Unknown allocation method {method!r}.")
+    if not strata:
+        raise ValueError("At least one stratum is needed.")
+    if method == "neyman":
+        for name, _, s_h in strata:
+            if s_h is None:
+                raise ValueError(
+                    f"Stratum {name!r} has no S_h; Neyman allocation needs a "
+                    "standard deviation for every stratum.")
+        weights = [nh * s for _, nh, s in strata]
+    else:
+        weights = [nh for _, nh, _ in strata]
+    total = sum(weights)
+    if total <= 0:
+        raise ValueError("Stratum sizes must be positive.")
+    exact = [n * w / total for w in weights]
+    base = [int(x // 1) for x in exact]
+    # largest remainder; ties go to the earlier stratum
+    order = sorted(range(len(exact)), key=lambda i: (-(exact[i] - base[i]), i))
+    for i in order[: int(n) - sum(base)]:
+        base[i] += 1
+    return [(strata[i][0], base[i]) for i in range(len(strata))]
+
+
+def parse_strata(text: str, *, allow_sd: bool = True) -> list:
+    """Read one ``name, N_h[, S_h]`` per line; blank lines are skipped."""
+    out: list = []
+    seen: set = set()
+    for lineno, raw in enumerate(str(text or "").splitlines(), start=1):
+        line = raw.strip()
+        if not line:
+            continue
+        parts = [p.strip() for p in line.split(",")]
+        where = f"Strata line {lineno} ({line!r})"
+        if len(parts) not in (2, 3) or not parts[0]:
+            raise ValueError(f"{where}: expected 'name, N_h' or 'name, N_h, S_h'.")
+        try:
+            nh = float(parts[1])
+            sh = float(parts[2]) if len(parts) == 3 else None
+        except ValueError:
+            raise ValueError(f"{where}: N_h and S_h must be numbers.") from None
+        if len(parts) == 3 and not allow_sd:
+            raise ValueError(
+                f"{where}: only Neyman allocation uses S_h; write 'name, N_h' for "
+                "proportional allocation. Write numbers without thousands "
+                "separators (1200, not 1,200).")
+        if not isfinite(nh) or nh <= 0:
+            raise ValueError(f"{where}: N_h must be a positive number.")
+        if sh is not None and (not isfinite(sh) or sh <= 0):
+            raise ValueError(f"{where}: S_h must be a positive number.")
+        if parts[0] in seen:
+            raise ValueError(f"{where}: stratum name {parts[0]!r} is repeated.")
+        seen.add(parts[0])
+        out.append((parts[0], nh, sh))
+    if not out:
+        raise ValueError("Enter at least one stratum, one 'name, N_h[, S_h]' per line.")
+    return out
 
 
 # ── validation helpers ───────────────────────────────────────────────────

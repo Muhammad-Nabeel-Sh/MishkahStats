@@ -12,6 +12,7 @@ import plotly.express as px
 import plotly.graph_objects as go
 from scipy import stats as sps
 
+from group_levels import pick_two_levels
 import cancellation
 from results import (
     figure,
@@ -107,17 +108,17 @@ def _survival_inputs(df, time_col, event_col, group, group1, group2):
     if len(sub) < 10:
         raise ValueError("Need at least 10 complete observations.")
     levels = sub[group].unique().tolist()
-    g1_val = group1 if group1 in levels else (levels[0] if levels else None)
-    g2_val = group2 if (group2 in levels and group2 != g1_val) else next(
-        (l for l in levels if l != g1_val), None)
+    g1_val, g2_val = pick_two_levels(levels, group, group1, group2)
     if g1_val is None or g2_val is None:
         raise ValueError(f"Grouping variable '{group}' has fewer than 2 distinct levels.")
     sub = sub[sub[group].isin([g1_val, g2_val])]
     t = sub["_t"].to_numpy(dtype=float)
-    e = sub["_e"].to_numpy(dtype=float)
+    from event_coding import as_event01
+
+    e = as_event01(sub["_e"].to_numpy(dtype=float))
     g = np.array([0 if v == g1_val else 1 for v in sub[group]])
     if not (np.all(t >= 0) and np.isin(np.unique(e), [0, 1]).all()):
-        raise ValueError("Time must be non-negative and event must be 0/1.")
+        raise ValueError("Time must be non-negative and event must be 0/1 (or 1/2, 2 = event).")
     return t, e, g, str(g1_val), str(g2_val)
 
 
@@ -350,6 +351,18 @@ def sensitivity_specificity(df, dataset_id, col1, col2, alpha: float = 0.05, **_
                   dataset_id=dataset_id, steps=steps)
 
 
+def _delong_se(pos: np.ndarray, neg: np.ndarray) -> float:
+    """DeLong, DeLong & Clarke-Pearson (1988) standard error of the AUC, from
+    the structural components computed with mid-ranks (Sun & Xu 2014)."""
+    m, n = len(pos), len(neg)
+    if m < 2 or n < 2:
+        return float("nan")
+    allr = sps.rankdata(np.concatenate([pos, neg]))
+    v10 = (allr[:m] - sps.rankdata(pos)) / n        # per positive case
+    v01 = 1 - (allr[m:] - sps.rankdata(neg)) / m    # per negative case
+    return float(np.sqrt(np.var(v10, ddof=1) / m + np.var(v01, ddof=1) / n))
+
+
 def roc_curve(df, dataset_id, dv, score, alpha: float = 0.05, **_):
     from sklearn.metrics import auc, roc_curve as sk_roc
 
@@ -364,6 +377,10 @@ def roc_curve(df, dataset_id, dv, score, alpha: float = 0.05, **_):
     y_scores = sub[score].to_numpy(dtype=float)
     fpr, tpr, _ = sk_roc(y_true, y_scores)
     roc_auc = auc(fpr, tpr)
+    se_auc = _delong_se(y_scores[y_true == 1], y_scores[y_true == 0])
+    z = sps.norm.ppf(1 - float(alpha) / 2)
+    ci_lo, ci_hi = max(0.0, roc_auc - z * se_auc), min(1.0, roc_auc + z * se_auc)
+    level = f"{100 * (1 - float(alpha)):g}%"
 
     blocks = [
         table(
@@ -371,6 +388,8 @@ def roc_curve(df, dataset_id, dv, score, alpha: float = 0.05, **_):
             [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
             [
                 ["AUC", num(roc_auc, ".4f")],
+                ["SE (DeLong)", num(se_auc, ".4f")],
+                [f"{level} CI (DeLong)", f"[{ci_lo:.4f}, {ci_hi:.4f}]"],
                 ["n", f"{len(sub)}"],
                 ["Events", f"{int(y_true.sum())}"],
             ],

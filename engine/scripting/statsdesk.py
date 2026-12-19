@@ -33,6 +33,7 @@ __all__ = [
     "datasets",
     "params",
     "dataset_name",
+    "case_settings",
     "text",
     "info",
     "success",
@@ -56,6 +57,10 @@ datasets: dict[str, Any] = {}
 params: dict[str, Any] = {}
 dataset_name: str | None = None
 save_dir: str | None = None
+# The active dataset's Select Cases, Weight Cases, Split File and imputation settings, with
+# ``selected`` (Select Cases' row mask, or None). ``data`` holds every row; ``analyze()`` on it
+# applies these settings as the app does.
+case_settings: dict[str, Any] = {}
 
 _blocks: list[dict] = []
 _steps: list[dict] = []
@@ -67,11 +72,12 @@ _configured = False
 
 def reset() -> None:
     """Clear all collected output (called once per run)."""
-    global data, datasets, params, dataset_name, save_dir, _script_ns, _configured
+    global data, datasets, params, dataset_name, save_dir, case_settings, _script_ns, _configured
     data = None
     datasets = {}
     params = {}
     dataset_name = None
+    case_settings = {}
     save_dir = None
     _script_ns = None
     _configured = False
@@ -88,9 +94,11 @@ def configure(
     datasets: dict[str, Any] | None = None,
     params: dict[str, Any] | None = None,
     save_dir: str | None = None,
+    case_settings: dict[str, Any] | None = None,
 ) -> None:
     """Bind the run's inputs. Called by the bootstrap before executing code."""
     global _configured
+    globals()["case_settings"] = dict(case_settings or {})
     globals()["dataset_name"] = dataset_name
     globals()["data"] = data
     globals()["datasets"] = dict(datasets or {})
@@ -423,7 +431,7 @@ def analyze(test_id: str, data: Any = None, **kwargs: Any) -> dict:
     frame = data if data is not None else _active_data()
     if frame is None:
         raise ValueError("No dataset is loaded; pass data=... to analyze().")
-    res = entry["run"](df=frame, dataset_id=globals().get("dataset_name"), **kwargs)
+    res = _run_with_settings(entry, test_id, frame, kwargs)
     import provenance
 
     provenance.finalize(res, entry, test_id=test_id,
@@ -431,6 +439,49 @@ def analyze(test_id: str, data: Any = None, **kwargs: Any) -> dict:
     _blocks.extend(res.get("blocks") or [])
     if res.get("steps"):
         _steps.extend(res["steps"])
+    return res
+
+
+class _SelectedRows:
+    """Stands in for the dataset manager: Select Cases' mask, computed by the app."""
+
+    def __init__(self, settings: dict):
+        self._settings = settings
+
+    def case_mask(self, dataset_id: Any, expr: str) -> list[bool]:
+        if self._settings.get("select_error"):
+            raise ValueError(self._settings["select_error"])
+        return list(self._settings.get("selected") or [])
+
+
+def _settings_state():
+    import case_state
+
+    s = globals().get("case_settings") or {}
+    return case_state.CaseState(select=str(s.get("select") or ""), weight=str(s.get("weight") or ""),
+                                split=[str(v) for v in s.get("split") or []],
+                                imputation=str(s.get("imputation") or ""))
+
+
+def _run_with_settings(entry: dict, test_id: str, frame: Any, kwargs: dict) -> dict:
+    """Run on the active dataset under its case settings, as the app does; a frame the
+    script made is analysed as given, with a note when the dataset has settings."""
+    import case_state
+    from results import info
+
+    dataset_id = globals().get("dataset_name")
+    state = _settings_state()
+    if frame is globals().get("data"):
+        return case_state.run(entry, test_id, frame, dataset_id, dict(kwargs), state,
+                              _SelectedRows(globals().get("case_settings") or {}))
+    res = entry["run"](df=frame, dataset_id=dataset_id, **kwargs)
+    if state.active and isinstance(res.get("blocks"), list):
+        on = [label for label, v in (("Select Cases", state.select), ("Weight Cases", state.weight),
+                                     ("Split File", ", ".join(state.split)), ("Multiple imputation", state.imputation))
+              if v]
+        res["blocks"].insert(0, info(
+            f"{', '.join(on)} {'is' if len(on) == 1 else 'are'} on for '{dataset_id}' but not applied: this analysis "
+            "ran on the data frame the script passed, as given. Pass the dataset itself (data) to apply them."))
     return res
 
 
@@ -543,6 +594,7 @@ def script_namespace() -> dict:
     ns["datasets"] = datasets
     ns["params"] = params
     ns["dataset_name"] = dataset_name
+    ns["case_settings"] = case_settings
     ns["__name__"] = "__main__"
     ns["__builtins__"] = __builtins__
     # Convenience libraries so scripts are ergonomic without imports.

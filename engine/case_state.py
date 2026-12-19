@@ -10,6 +10,7 @@ it. Every analysis that reads the dataset's columns runs on:
   so every analysis treats them alike. Fractional weights are refused (they are
   not counts); a model's own Weights role takes precision weights instead. Cases
   with a missing, zero or negative weight are left out, as SPSS does.
+  An analysis marked ``unweighted`` in the registry ignores the weight and says so.
 * **Split File**: the analysis is run once for each combination of the split
   variables' values (missing is a group of its own), with a heading per group.
 
@@ -19,12 +20,13 @@ under Weight Cases nothing is saved, because a repeated row is not a case.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any, Callable
 
 import numpy as np
 import pandas as pd
 
+from mi_pool import IMPUTATION_COLUMN
 from results import error_result, info, warning
 
 MAX_WEIGHTED_ROWS = 5_000_000
@@ -84,6 +86,19 @@ def _group_label(names: list[str], values: tuple) -> str:
     return ", ".join(f"{n} = {show(v)}" for n, v in zip(names, values))
 
 
+def _split_groups(work: pd.DataFrame, split: list[str]) -> list[tuple[tuple, np.ndarray]]:
+    """The Split File groups of ``work``: (values, row positions), in display order (missing last)."""
+    keys = work[split].astype(object).where(work[split].notna(), None)
+    groups: dict[tuple, list[int]] = {}
+    for i, row in enumerate(keys.itertuples(index=False, name=None)):
+        groups.setdefault(row, []).append(i)
+    return [(k, np.asarray(groups[k])) for k in sorted(groups, key=_group_order)]
+
+
+def _group_order(k: tuple) -> tuple:
+    return tuple((v is None, str(type(v)), v if v is not None else 0) for v in k)
+
+
 def _place(result: dict, positions: np.ndarray, n_total: int) -> None:
     """Map saved per-row values from the analysed rows back to dataset rows."""
     for col in result.get("save_columns") or []:
@@ -98,9 +113,46 @@ def run(entry: dict, test_id: str, df: pd.DataFrame, dataset_id: str, params: di
         datasets: Any) -> dict:
     """Run one analysis under the dataset's case settings."""
     analysis: Callable[..., dict] = entry["run"]
-    if not state.active or not _uses_columns(df, params):
+    if entry.get("unweighted") and state.weight:
+        out = run(entry, test_id, df, dataset_id, params, replace(state, weight=""), datasets)
+        if out.get("title") != "Error":
+            out["blocks"].insert(0, warning(
+                f"Weight Cases by {state.weight} is on but was not applied: this analysis is unweighted, "
+                "so each row counts as one case."))
+        return out
+    if not _uses_columns(df, params):
         return analysis(df=df, dataset_id=dataset_id, **params)
-    if state.imputation and state.imputation in df.columns:
+    if state.imputation and state.imputation not in df.columns:
+        if IMPUTATION_COLUMN not in df.columns:
+            return error_result(test_id, (
+                f"this dataset holds multiply imputed copies of each case, but the column {state.imputation} that "
+                "numbers them was removed, so the copies would count as separate cases. Undo the step that removed "
+                "it, or make the dataset again with Multiple Imputation."))
+        state = replace(state, imputation=IMPUTATION_COLUMN)  # a rename that was undone
+    if not state.imputation and _unmarked_copies(df, params, state):
+        out = _with_settings(entry, test_id, df, dataset_id, params, state, datasets, analysis)
+        if out.get("title") != "Error" and out.get("blocks") is not None:
+            out["blocks"].insert(0, warning(
+                f"This dataset has a column {IMPUTATION_COLUMN}, so it probably holds imputed copies of each case, but "
+                "it is not set as multiply imputed: the copies were analysed as separate cases, which makes the "
+                "sample look larger and the p-values too small. Make it again with Multiple Imputation to pool the "
+                f"results, or use Split File by {IMPUTATION_COLUMN}."))
+        return out
+    return _with_settings(entry, test_id, df, dataset_id, params, state, datasets, analysis)
+
+
+def _unmarked_copies(df: pd.DataFrame, params: dict, state: CaseState) -> bool:
+    """Several imputations in the data that nothing tells apart: no setting, split, condition or role."""
+    col = IMPUTATION_COLUMN
+    return (col in df.columns and col not in state.split and col.casefold() not in state.select.casefold()
+            and not _uses_columns(df[[col]], params) and df[col].nunique() > 1)
+
+
+def _with_settings(entry: dict, test_id: str, df: pd.DataFrame, dataset_id: str, params: dict, state: CaseState,
+                   datasets: Any, analysis: Callable[..., dict]) -> dict:
+    if not state.active:
+        return analysis(df=df, dataset_id=dataset_id, **params)
+    if state.imputation:
         out = _run_imputed(entry, test_id, df, dataset_id, params, state, datasets, analysis)
     else:
         out = _run(entry, test_id, df, dataset_id, params, state, datasets, analysis)
@@ -131,8 +183,10 @@ def _run_imputed(entry: dict, test_id: str, df: pd.DataFrame, dataset_id: str, p
         notes.append(f"Select Cases: {state.select}.")
     if any(col in (v if isinstance(v, (list, tuple)) else [v]) for v in params.values()):
         return error_result(test_id, f"{col} numbers the imputations; it cannot be an analysis variable.")
-    inner = CaseState(weight=state.weight, split=list(state.split))
     levels = sorted(pd.unique(work[col].dropna()))
+    if state.split:
+        return _run_imputed_split(entry, test_id, work, dataset_id, params, state, datasets, analysis, levels, notes)
+    inner = CaseState(weight=state.weight)
     results = []
     for level in levels:
         sub = work[work[col] == level].drop(columns=[col]).reset_index(drop=True)
@@ -153,6 +207,74 @@ def _run_imputed(entry: dict, test_id: str, df: pd.DataFrame, dataset_id: str, p
     if out.get("title") == "Error":
         out["title"] = entry.get("name", test_id)
     return out
+
+
+def _run_imputed_split(entry: dict, test_id: str, work: pd.DataFrame, dataset_id: str, params: dict,
+                       state: CaseState, datasets: Any, analysis: Callable[..., dict], levels: list,
+                       notes: list[str]) -> dict:
+    """Split File on a multiply imputed dataset: each group is analysed in every imputation and its m
+    results are pooled (``mi_pool``), as an unsplit imputed analysis is. A split variable that was
+    imputed can put a case in different groups in different imputations; each imputation's groups
+    are its own."""
+    import mi_pool
+
+    col = state.imputation
+    missing = [c for c in state.split if c not in work.columns]
+    if missing:
+        return error_result(test_id, f"the split variable '{missing[0]}' is not in the dataset; turn Split File off")
+    if col in state.split:
+        return error_result(test_id, f"{col} numbers the imputations; to analyse each imputation on its own, "
+                                     "make a copy of the dataset that is not set as multiply imputed.")
+    inner = CaseState(weight=state.weight)
+    per_group: dict[tuple, list[dict]] = {}
+    sizes: dict[tuple, list[int]] = {}
+    saved = False
+    for level in levels:
+        sub = work[work[col] == level].drop(columns=[col]).reset_index(drop=True)
+        for key, idx in _split_groups(sub, state.split):
+            data = sub.iloc[idx].reset_index(drop=True)
+            if inner.active:
+                res = _run(entry, test_id, data, dataset_id, params, inner, datasets, analysis)
+            else:
+                try:
+                    res = analysis(df=data, dataset_id=dataset_id, **params)
+                except (KeyError, ValueError) as exc:
+                    res = error_result(test_id, str(exc))
+            saved = saved or bool(res.get("save_columns"))
+            per_group.setdefault(key, []).append(res)
+            sizes.setdefault(key, []).append(len(idx))
+    if not per_group:
+        return error_result(test_id, "no imputations to analyse")
+    m = len(levels)
+    keys = sorted(per_group, key=_group_order)
+    blocks: list[dict] = [info(
+        f"**Multiple imputation:** this dataset holds {m} imputed copies ({col}). The analysis ran on each, "
+        "within each Split File group, and each group is pooled below: Rubin's rules where a table gives an "
+        "estimate with its standard error, otherwise the median and range over the imputations. Figures are "
+        "from imputation 1.")]
+    combined: dict[str, Any] | None = None
+    for key in keys:
+        results = per_group[key]
+        pooled = mi_pool.pool(results, len(results), col, header=False)
+        if combined is None or combined.get("title") == "Error":
+            combined = {k: v for k, v in pooled.items() if k not in ("blocks", "save_columns")}
+        lo, hi = min(sizes[key]), max(sizes[key])
+        count = (f"{lo:,} cases in each imputation" if lo == hi else
+                 f"{lo:,} to {hi:,} cases; the group's size differs between imputations")
+        blocks.append(info(f"**Split File: {_group_label(state.split, key)}** ({count})"))
+        if len(results) < m:
+            blocks.append(warning(f"This group has no cases in {m - len(results)} of the {m} imputations; it is "
+                                  f"pooled over the {len(results)} that have it."))
+        blocks.extend(pooled.get("blocks") or [])
+    assert combined is not None
+    notes.append(f"Split File by {', '.join(state.split)}: {len(keys)} groups.")
+    if saved:
+        blocks.append(warning("Nothing was saved to the dataset: each imputation would give different values."))
+    combined["blocks"] = [info(" ".join(notes))] + blocks
+    combined["mi_pooled"] = {"m": m, "column": col}
+    if combined.get("title") == "Error":
+        combined["title"] = entry.get("name", test_id)
+    return combined
 
 
 def _run(entry: dict, test_id: str, df: pd.DataFrame, dataset_id: str, params: dict, state: CaseState,
@@ -217,19 +339,11 @@ def _run(entry: dict, test_id: str, df: pd.DataFrame, dataset_id: str, params: d
     missing = [c for c in state.split if c not in work.columns]
     if missing:
         return error_result(test_id, f"the split variable '{missing[0]}' is not in the dataset; turn Split File off")
-    keys = work[state.split].astype(object).where(work[state.split].notna(), None)
-    groups: dict[tuple, list[int]] = {}
-    for i, row in enumerate(keys.itertuples(index=False, name=None)):
-        groups.setdefault(row, []).append(i)
-
-    def order(k: tuple) -> tuple:
-        return tuple((v is None, str(type(v)), v if v is not None else 0) for v in k)
-
+    groups = _split_groups(work, state.split)
     combined: dict[str, Any] | None = None
     blocks: list[dict] = []
     saves: dict[str, dict] = {}
-    for k in sorted(groups, key=order):
-        idx = np.asarray(groups[k])
+    for k, idx in groups:
         out = one(work.iloc[idx].reset_index(drop=True), positions[idx])
         if combined is None:
             combined = {key: v for key, v in out.items() if key not in ("blocks", "save_columns")}

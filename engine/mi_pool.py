@@ -96,43 +96,82 @@ def _summary(values: list[float], fmt: str = ".4g") -> str:
     return f"{format(med, fmt)} ({format(lo, fmt)} to {format(hi, fmt)})"
 
 
+def _row_kind(label: str) -> str | None:
+    """What a Metric row holds, from its label ("Difference (G1 - G2)" reads as "difference")."""
+    low = label.strip().lower()
+    base = re.sub(r"\s*\(.*\)\s*$", "", low)
+    if low in _EST or base in _EST:
+        return "est"
+    if re.match(r"(se|s\.e\.|std\. error|standard error)\b", low) or base in _SE:
+        return "se"
+    if low in _STAT or base in _STAT:
+        return "stat"
+    if low in _DF or base in _DF:
+        return "df"
+    if low in _P or base in _P:
+        return "p"
+    if re.search(r"\bci\b.*\blower\b|\blower\b.*\bci\b", low):
+        return "lo"
+    if re.search(r"\bci\b.*\bupper\b|\bupper\b.*\bci\b", low):
+        return "hi"
+    return None
+
+
 def _pool_metric_table(tables: list[dict]) -> dict | None:
-    """A Metric/Value table with an estimate row and its SE row (e.g. a paired t-test)."""
+    """A Metric table with an estimate row and its SE row, in one or more value columns (a paired
+    t-test has one; an independent t-test has Student's and Welch's). Each column is pooled on its own."""
     labels = [str(r[0]).strip() for r in tables[0]["data"]]
-    low = [l.lower() for l in labels]
-    ie = next((i for i, l in enumerate(low) if l in _EST), None)
-    ise = next((i for i, l in enumerate(low) if l.startswith("se") or l.startswith("std. error")), None)
-    if ie is None or ise is None:
+    kinds = [_row_kind(l) for l in labels]
+    if "est" not in kinds or "se" not in kinds:
         return None
-    q = [_num(t["data"][ie][1]) for t in tables]
-    se = [_num(t["data"][ise][1]) for t in tables]
-    if any(v is None for v in q + se):
+    ie, ise = kinds.index("est"), kinds.index("se")
+    ncol = len(tables[0]["columns"])
+    pooled = []
+    for c in range(1, ncol):
+        q = [_num(t["data"][ie][c]) for t in tables]
+        se = [_num(t["data"][ise][c]) for t in tables]
+        if any(v is None for v in q + se):
+            continue
+        # The complete-data df of the first imputation, as mice::pool() takes it.
+        dfcom = _num(tables[0]["data"][kinds.index("df")][c]) if "df" in kinds else None
+        pooled.append((c, rubin(np.array(q), np.array(se) ** 2, dfcom)))
+    if not pooled:
         return None
-    idf = next((i for i, l in enumerate(low) if l in _DF), None)
-    dfcom = _num(tables[0]["data"][idf][1]) if idf is not None else None
-    r = rubin(np.array(q), np.array(se) ** 2, dfcom)
-    stat = r["est"] / r["se"] if r["se"] > 0 else math.nan
     out = _pool_summary_table(tables)
     rows = out["data"]
-    rows[ie][1] = format(r["est"], ".6g")
-    rows[ise][1] = format(r["se"], ".6g")
-    for i, l in enumerate(low):
-        if l in _STAT:
-            rows[i][1] = format(stat, ".6g")
-        elif l in _DF:
-            rows[i][1] = format(r["df"], ".4g") if math.isfinite(r["df"]) else "∞"
-        elif l in _P:
-            rows[i][1] = format(_p_two(stat, r["df"]), ".4g")
+    for c, r in pooled:
+        stat = r["est"] / r["se"] if r["se"] > 0 else math.nan
+        df = r["df"]
+        for i, kind in enumerate(kinds):
+            label = labels[i]
+            if kind == "est":
+                rows[i][c] = format(r["est"], ".6g")
+            elif kind == "se":
+                rows[i][c] = format(r["se"], ".6g")
+            elif kind == "stat":
+                rows[i][c] = format(stat, ".6g")
+            elif kind == "df":
+                rows[i][c] = format(df, ".4g") if math.isfinite(df) else "∞"
+            elif kind == "p":
+                rows[i][c] = format(_p_two(stat, df), ".4g")
+            elif kind in ("lo", "hi"):
+                level = re.search(r"(\d+(?:\.\d+)?)\s*%", label)
+                conf = float(level.group(1)) / 100 if level else 0.95
+                crit = sps.norm.ppf(0.5 + conf / 2) if not math.isfinite(df) else sps.t.ppf(0.5 + conf / 2, df)
+                rows[i][c] = format(r["est"] + (-crit if kind == "lo" else crit) * r["se"], ".6g")
     out["title"] = f"{tables[0].get('title', '')} (pooled, Rubin's rules)"
     out["footnote"] = (str(tables[0].get("footnote") or "") + " "
-                       + f"{labels[ie]}, its SE, the test, df and p are pooled over m = {len(tables)} imputations by "
-                         "Rubin's rules (df by Barnard & Rubin 1999); other rows are the median (min to max).").strip()
+                       + f"{labels[ie]}, its SE, the test, df, p and confidence limits are pooled over "
+                         f"m = {len(tables)} imputations by Rubin's rules (df by Barnard & Rubin 1999); "
+                         "other rows are the median (min to max).").strip()
     return out
 
 
-def _pool_rubin_table(tables: list[dict]) -> dict | None:
+def _pool_rubin_table(tables: list[dict], dfcom: float | None = None) -> dict | None:
+    """``dfcom``: the complete-data df for tables without a df column (an analysis's residual df, as
+    mice::pool() takes it); with it the df is Barnard & Rubin's, without it Rubin's (1987)."""
     cols = [c["name"] for c in tables[0]["columns"]]
-    if [_norm(c) for c in cols] == ["metric", "value"]:
+    if _norm(cols[0]) == "metric" and len(cols) >= 2:
         return _pool_metric_table(tables)
     ie, ise = _find(cols, _EST), _find(cols, _SE)
     if ie is None or ise is None:
@@ -149,8 +188,7 @@ def _pool_rubin_table(tables: list[dict]) -> dict | None:
         if any(v is None for v in q) or any(v is None for v in s):
             rows.append(new)
             continue
-        dfcom = _num(row[idf]) if idf is not None else None
-        r = rubin(np.array(q), np.array(s) ** 2, dfcom)
+        r = rubin(np.array(q), np.array(s) ** 2, _num(row[idf]) if idf is not None else dfcom)
         stat = r["est"] / r["se"] if r["se"] > 0 else math.nan
         new[ie], new[ise] = r["est"], r["se"]
         if ist is not None:
@@ -167,7 +205,8 @@ def _pool_rubin_table(tables: list[dict]) -> dict | None:
     out["data"] = rows
     out["title"] = f"{tables[0].get('title', '')} (pooled, Rubin's rules)"
     note = (f"Pooled over m = {m} imputations by Rubin's rules: estimate = mean; variance = W̄ + (1 + 1/m)B; "
-            + ("df by Barnard & Rubin (1999)" if idf is not None else "df by Rubin (1987)")
+            + ("df by Barnard & Rubin (1999)" if idf is not None else
+               f"df by Barnard & Rubin (1999) with {dfcom:g} complete-data df" if dfcom else "df by Rubin (1987)")
             + "; test, p-value" + (" and confidence limits" if ilo is not None and ihi is not None else "")
             + " recomputed from them.")
     out["footnote"] = (str(tables[0].get("footnote") or "") + " " + note).strip()
@@ -213,8 +252,9 @@ def _same_shape(tables: list[dict]) -> bool:
                and [str(r[0]) for r in t["data"]] == [str(r[0]) for r in first["data"]] for t in tables)
 
 
-def pool(results: list[dict], m: int, column: str) -> dict:
-    """One result from m per-imputation results of the same analysis."""
+def pool(results: list[dict], m: int, column: str, header: bool = True) -> dict:
+    """One result from m per-imputation results of the same analysis. ``header=False`` leaves out the
+    note that explains the pooling (Split File gives it once for all its groups)."""
     ok = [r for r in results if r.get("title") != "Error" and r.get("blocks") is not None]
     if not ok:
         return results[0]
@@ -222,7 +262,10 @@ def pool(results: list[dict], m: int, column: str) -> dict:
         failed = len(results) - len(ok)
     else:
         failed = 0
-    base = {k: v for k, v in ok[0].items() if k not in ("blocks", "save_columns")}
+    base = {k: v for k, v in ok[0].items() if k not in ("blocks", "save_columns", "dfcom")}
+    # An analysis may give its complete-data df (e.g. a regression's residual df); mice::pool() takes the
+    # first imputation's.
+    dfcom = ok[0].get("dfcom")
     by_title: dict[str, list[dict]] = {}
     for r in ok:
         for b in r["blocks"]:
@@ -231,7 +274,7 @@ def pool(results: list[dict], m: int, column: str) -> dict:
     blocks: list[dict] = [info(
         f"**Multiple imputation:** this dataset holds {m} imputed copies ({column}). The analysis ran on each "
         "and is pooled below: Rubin's rules where a table gives an estimate with its standard error, otherwise "
-        "the median and range over the imputations. Figures are from imputation 1.")]
+        "the median and range over the imputations. Figures are from imputation 1.")] if header else []
     if failed:
         blocks.append(warning(f"The analysis failed on {failed} of {m} imputations; the others are pooled."))
     done: set[str] = set()
@@ -246,7 +289,7 @@ def pool(results: list[dict], m: int, column: str) -> dict:
             if len(group) != len(ok) or not _same_shape(group):
                 blocks.append(dict(b, title=f"{title} (imputation 1; the tables differ between imputations)"))
                 continue
-            pooled = _pool_rubin_table(group)
+            pooled = _pool_rubin_table(group, dfcom)
             blocks.append(pooled if pooled is not None else _pool_summary_table(group))
         elif kind == "figure":
             blocks.append(b)

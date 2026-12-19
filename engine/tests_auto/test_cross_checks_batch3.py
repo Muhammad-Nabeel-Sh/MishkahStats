@@ -562,6 +562,22 @@ def test_tabulation_multiple_testing_matches_statsmodels(d3):
         assert got == pytest.approx(list(multipletests(raw, method=method)[1]), rel=1e-10)
 
 
+
+@pytest.mark.parametrize("choice,titles", [
+    ("all", ["Bonferroni", "Holm", "Benjamini"]),
+    ("bonferroni", ["Bonferroni"]), ("holm", ["Holm"]), ("bh", ["Benjamini"])])
+def test_tabulation_multiple_testing_honours_the_corrections_option(d3, choice, titles):
+    """The option's default, "all", must give all three corrected tables, as its label says."""
+    res = _run("tab_multiple_testing", d3, variables=["y", "x", "x2"], group="g2", corrections=choice)
+    shown = [b.get("title", "") for b in res["blocks"] if b.get("type") == "table"]
+    for t in ("Bonferroni", "Holm", "Benjamini"):
+        assert any(s.startswith(t) for s in shown) == (t in titles), (choice, shown)
+    raw = [_num(r[1]) for r in _table(res, "Uncorrected")["data"][:3]]
+    method = {"Bonferroni": "bonferroni", "Holm": "holm", "Benjamini": "fdr_bh"}
+    for t in titles:
+        got = [_num(r[2]) for r in _table(res, t)["data"]]
+        assert got == pytest.approx(list(multipletests(raw, method=method[t])[1]), rel=1e-10)
+
 def test_tabulation_diagnostic_accuracy_gives_a_real_cutoff(d3):
     res = _run("tab_diagnostic_accuracy", d3, test="m1", reference="out")
     y, s = d3.out.to_numpy(), d3.m1.to_numpy()
@@ -678,3 +694,45 @@ out <- list(scale = unname(exp(coef(w))), shape = 1 / w$scale, llw = w$loglik[1]
     rows = {str(r[0]).rstrip(" ★"): _num(r[1]) for r in _table(res, "Distribution Comparison")["data"]}
     assert rows["Weibull"] == pytest.approx(ref["llw"], rel=1e-6)
     assert rows["Exponential"] == pytest.approx(ref["lle"], rel=1e-6)
+
+
+@pytest.mark.parametrize("alpha", [0.05, 0.01, 0.10])
+def test_posthoc_counts_significance_and_sets_its_intervals_at_the_chosen_alpha(d3, alpha):
+    """Alpha sets both the significance count and the interval level (Tukey, against statsmodels)."""
+    from statsmodels.stats.multicomp import pairwise_tukeyhsd
+
+    res = _run("posthoc", d3, dv="y", group="g3", method="tukey_hsd", alpha=alpha)
+    level = f"{100 * (1 - alpha):g}%"
+    tab = _table(res, "Pairwise Comparisons")
+    names = [c["name"] for c in tab["columns"]]
+    assert f"{level} CI lower" in names and f"{level} CI upper" in names
+    ref = pairwise_tukeyhsd(d3.y, d3.g3, alpha=alpha)
+    widths = sorted((_num(r[4]) - _num(r[3])) / 2 for r in tab["data"])
+    assert widths == pytest.approx(sorted((ref.confint[:, 1] - ref.confint[:, 0]) / 2), rel=1e-6)
+    p = [_num(r[2]) for r in tab["data"]]
+    n_sig = sum(v < alpha for v in p)
+    text = " ".join(str(b.get("content", "")) for b in res["blocks"])
+    assert f"{n_sig} comparison(s) significant at α = {alpha:g}" in text
+    assert "0.05" not in text or alpha == 0.05
+
+
+def test_tabulation_multiple_testing_uses_every_group(d3):
+    """With three groups, each variable's test is a one-way ANOVA over all three, not a t-test of two."""
+    res = _run("tab_multiple_testing", d3, variables=["y", "x", "x2"], group="g3", corrections="holm")
+    raw = [_num(r[1]) for r in _table(res, "Uncorrected")["data"][:3]]
+    ref = [stats.f_oneway(*[d3.loc[d3.g3 == g, v] for g in ("a", "b", "c")]).pvalue for v in ("y", "x", "x2")]
+    assert raw == pytest.approx(ref, rel=1e-6)
+    got = [_num(r[2]) for r in _table(res, "Holm")["data"]]
+    assert got == pytest.approx(list(multipletests(ref, method="holm")[1]), rel=1e-6)
+    assert any("one-way ANOVA" in str(b.get("content", "")) for b in res["blocks"])
+
+
+def test_tabulation_effect_sizes_compare_every_pair_of_groups(d3):
+    res = _run("tab_effect_sizes", d3, group="g3", variables=["y"])
+    titles = [b["title"] for b in res["blocks"] if b.get("type") == "table"]
+    assert titles == ["Effect Sizes — y (a vs b)", "Effect Sizes — y (a vs c)", "Effect Sizes — y (b vs c)"]
+    b, c = d3.y[d3.g3 == "b"], d3.y[d3.g3 == "c"]
+    sp = math.sqrt(((len(b) - 1) * b.var() + (len(c) - 1) * c.var()) / (len(b) + len(c) - 2))
+    assert _metric(res, "Effect Sizes — y (b vs c)", "Cohen's d") == pytest.approx((b.mean() - c.mean()) / sp, abs=1e-4)
+    p = _metric(res, "Effect Sizes — y (b vs c)", "p-value")
+    assert p == pytest.approx(stats.ttest_ind(b, c).pvalue, rel=1e-3, abs=1e-4)

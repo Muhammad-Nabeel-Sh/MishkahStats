@@ -241,10 +241,12 @@ def script_session():
 
 @router.post("/api/script/export")
 def script_export(req: ScriptExportRequest):
-    code = script_runner.export_source(req.source)
+    is_r = str(req.language).lower() == "r"
+    code = script_runner.export_source(req.source, "r" if is_r else "python")
+    ext = ".R" if is_r else ".py"
     filename = req.filename or "statistics_script"
-    if not filename.endswith(".py"):
-        filename += ".py"
+    if not filename.lower().endswith(ext.lower()):
+        filename += ext
     return {"filename": filename, "code": code, "language": req.language}
 
 
@@ -273,15 +275,35 @@ def runs_clear(datasets=Depends(get_datasets)):
     return {"cleared": datasets.clear_runs()}
 
 
-def _run_code(rec: dict) -> dict:
+def _run_code(rec: dict, datasets=None) -> dict:
     """Generate runnable Python for a run record."""
     if rec.get("kind") == "script" or rec.get("source"):
         return {
             "language": rec.get("language") or "python",
-            "code": script_runner.export_source(rec.get("source") or ""),
+            "code": script_runner.export_source(rec.get("source") or "", rec.get("language") or "python"),
         }
     params = rec.get("params") or {}
-    args = ", ".join(f"{k}={v!r}" for k, v in params.items())
+    import analyzer
+
+    if (analyzer.TEST_REGISTRY.get(rec.get("ref") or "") or {}).get("mr_sets"):
+        # The SDK needs the set's definition, not its name (see syntax_export.analysis_code).
+        import syntax_export
+
+        try:
+            return syntax_export.analysis_code(datasets, rec["ref"], rec.get("dataset_id"), params, run=rec)
+        except (KeyError, ValueError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
+    # A key from a stored run (perhaps from a shared project) is data, never code: only a plain
+    # name becomes a keyword; any other key goes into a ** dictionary, as a quoted string.
+    import keyword
+
+    plain = {k: v for k, v in params.items()
+             if isinstance(k, str) and k.isidentifier() and not keyword.iskeyword(k) and k != "data"}
+    other = {str(k): v for k, v in params.items() if k not in plain}
+    parts = [f"{k}={v!r}" for k, v in plain.items()]
+    if other:
+        parts.append(f"**{other!r}")
+    args = ", ".join(parts)
     ref = rec.get("ref") or ""
     call = f'analyze("{ref}", data=data' + (f", {args}" if args else "") + ")"
     code = (
@@ -297,7 +319,7 @@ def runs_code(run_id: str, datasets=Depends(get_datasets)):
     rec = datasets.get_run(run_id)
     if rec is None:
         raise HTTPException(status_code=404, detail="Unknown run")
-    return _run_code(rec)
+    return _run_code(rec, datasets)
 
 
 @router.post("/api/runs/{run_id}/replay")

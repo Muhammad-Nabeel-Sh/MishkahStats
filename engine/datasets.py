@@ -16,6 +16,7 @@ grid via Arrow IPC.
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import shutil
@@ -72,6 +73,14 @@ _MEASURE_BY_TYPE = {
     "DECIMAL": "scale", "DATE": "ordinal", "TIMESTAMP": "ordinal", "TIME": "ordinal",
 }
 
+def _type_family(duck_type: str) -> str:
+    """number, date or text: the kind of values a DuckDB column type holds."""
+    t = (duck_type or "").upper()
+    if t.startswith(_DATE_DUCK_PREFIXES):
+        return "date"
+    return "number" if _MEASURE_BY_TYPE.get(t) == "scale" or t.startswith("DECIMAL") else "text"
+
+
 # The variable types used across the app (Define variables, Variable View,
 # Test finder). Each sets the 3-level measure the analyses read; None keeps
 # the measure as it is (a date keeps its column's default).
@@ -117,6 +126,11 @@ WINDOW_FUNCS = {
 }
 
 
+def is_numeric_type(dtype: str) -> bool:
+    """True for a DuckDB numeric type, including parameterised ones such as DECIMAL(10,2)."""
+    return str(dtype or "").upper().split("(")[0].strip() in _NUMERIC_DUCK_TYPES
+
+
 def sanitize_table_name(name: str) -> str:
     cleaned = re.sub(r"[^A-Za-z0-9_]", "_", name).strip("_")
     if not cleaned:
@@ -154,6 +168,18 @@ def _connect_store(path: Path):
     finally:
         mem.close()
     return duckdb.connect(str(path))
+
+
+def same_frame(a: pd.DataFrame, b: pd.DataFrame) -> bool:
+    """Same columns, rows and values (dtypes may differ, e.g. after a Parquet round trip)."""
+    if list(map(str, a.columns)) != list(map(str, b.columns)) or a.shape != b.shape:
+        return False
+    try:
+        pd.testing.assert_frame_equal(a.reset_index(drop=True), b.reset_index(drop=True),
+                                      check_dtype=False, check_exact=True)
+    except AssertionError:
+        return False
+    return True
 
 
 def _apply_user_missing(df: pd.DataFrame, missing_ranges: dict) -> dict[str, list[dict]]:
@@ -264,16 +290,43 @@ class DatasetManager:
         self.legacy_dir = Path(legacy_dir) if legacy_dir else DEFAULT_LEGACY_DATASETS
         self.builtin_names: set[str] = set()
         self._checkpoints: dict[str, list[str]] = {}
+        self._snap_seq = 0  # snapshot tables are numbered from this, so a name is never reused
+        # Multiple-response sets saved with each snapshot table: {dataset: {table: (revision, json)}}
+        self._mr_snaps: dict[str, dict[str, tuple]] = {}
+        self._mr_rev: dict[str, int] = {}
+        # Variable definitions and user-missing codes held with each snapshot table.
+        self._def_snaps: dict[str, dict[str, tuple]] = {}
         self._undo: dict[str, list[str]] = {}
         self._redo: dict[str, list[str]] = {}
         self._summary_cache: dict[tuple[str, int], dict] = {}
         self._registry: dict[str, dict] = _load_registry()
         self._init_meta_tables()
+        self._drop_leftover_snapshots()
         self._register_builtins()
 
     # ------------------------------------------------------------------
     # setup
     # ------------------------------------------------------------------
+
+    _SNAPSHOT_PREFIXES = ("__undo_", "__redo_", "__ckpt_")
+
+    def _drop_leftover_snapshots(self):
+        """Drop undo, redo and checkpoint tables left by an earlier session.
+
+        Their stacks lived in memory, so nothing can use them any more. The prefixes are matched
+        literally (not with LIKE, where "_" is a wildcard); a dataset name never starts with "__"
+        (sanitize_table_name strips it), so no user dataset can match. Never stops the app starting.
+        """
+        try:
+            names = [n for n in self._table_names() if n.startswith(self._SNAPSHOT_PREFIXES)]
+        except Exception as exc:
+            logging.getLogger(__name__).warning("could not list leftover snapshots: %s", exc)
+            return
+        for name in names:
+            try:
+                self.conn.execute(f'DROP TABLE IF EXISTS "{name.replace(chr(34), chr(34) * 2)}"')
+            except Exception as exc:
+                logging.getLogger(__name__).warning("could not drop %s: %s", name, exc)
 
     def _init_meta_tables(self):
         self.conn.execute(
@@ -560,15 +613,9 @@ class DatasetManager:
             }
         )
 
-        self.conn.register("__synthetic_view", df)
-        self.conn.execute(
-            f'CREATE OR REPLACE TABLE "{name}" AS SELECT * FROM __synthetic_view'
-        )
-        self.conn.unregister("__synthetic_view")
-        self.builtin_names.add(name)
-
-        self._sync_var_metadata(
+        self._put_synthetic(
             name,
+            df,
             {
                 "group": {"label": "Treatment Group", "measure": "nominal"},
                 "sex": {"label": "Sex", "measure": "nominal"},
@@ -595,6 +642,11 @@ class DatasetManager:
         )
 
     def _put_synthetic(self, name: str, df: pd.DataFrame, extra: dict | None = None):
+        # Kept so Reset to original can restore a generated dataset, which
+        # has no CSV to re-read.
+        if not hasattr(self, "_synthetic"):
+            self._synthetic = {}
+        self._synthetic[name] = (df.copy(), extra)
         if name in self._table_names():
             self.conn.execute(f'DROP TABLE IF EXISTS "{name}"')
         self.conn.register("__syn_view", df)
@@ -861,29 +913,65 @@ class DatasetManager:
         self._bump_version(name)
         return name
 
-    def replace_dataframe(self, dataset_id: str, df, log: str | None = None) -> dict:
+    def replace_dataframe(self, dataset_id: str, df, log: str | None = None,
+                          extra: dict[str, dict] | None = None,
+                          user_missing: dict[str, list[dict]] | None = None) -> dict:
         """Replace a dataset's contents with a DataFrame (same id, new schema).
 
-        Used by the tidyr-backed long<->wide reshape recipes.
+        Used by the tidyr-backed long<->wide reshape recipes. The new table is
+        built under a temporary name first, so a frame DuckDB cannot store
+        leaves the original table, variables and version untouched.
+        ``extra`` seeds variable metadata (see ``_sync_var_metadata``) and
+        ``user_missing``, when given, replaces the stored user-missing spec.
         """
         self._validate_id(dataset_id)
+        tmp = self._next_free_name(f"__replace_{dataset_id}")
         self.conn.register("__reshape_view", df)
         try:
-            self.conn.execute(f'DROP TABLE IF EXISTS "{dataset_id}"')
-            self.conn.execute("DELETE FROM dataset_vars WHERE dataset_id = ?", [dataset_id])
-            self.conn.execute(f'CREATE TABLE "{dataset_id}" AS SELECT * FROM __reshape_view')
+            try:
+                self.conn.execute(f'CREATE TABLE "{tmp}" AS SELECT * FROM __reshape_view')
+            except Exception:
+                self.conn.execute(f'DROP TABLE IF EXISTS "{tmp}"')
+                raise
         finally:
             self.conn.unregister("__reshape_view")
-        self._sync_var_metadata(dataset_id)
+        self.conn.execute(f'DROP TABLE IF EXISTS "{dataset_id}"')
+        self.conn.execute(f'ALTER TABLE "{tmp}" RENAME TO "{dataset_id}"')
+        self.conn.execute("DELETE FROM dataset_vars WHERE dataset_id = ?", [dataset_id])
+        self._sync_var_metadata(dataset_id, extra)
+        if user_missing is not None:
+            self._write_user_missing(dataset_id, user_missing)
         if log:
             self._log_op(dataset_id, "pivot", log)
         self._bump_version(dataset_id)
         return self.meta(dataset_id)
 
-    def clone_dataset(self, dataset_id: str, base: str) -> str:
-        """Copy a dataset (structure + variable metadata) under a new name.
+    def variable_metadata(self, dataset_id: str) -> dict[str, dict]:
+        """Per-variable label / measure / value labels / kind, keyed by name."""
+        self._validate_id(dataset_id)
+        out: dict[str, dict] = {}
+        for name, label, measure, vl, kind in self.conn.execute(
+            "SELECT name, label, measure, value_labels, kind FROM dataset_vars "
+            "WHERE dataset_id = ?", [dataset_id]
+        ).fetchall():
+            out[name] = {"label": label, "measure": measure, "kind": kind,
+                         "value_labels": json.loads(vl) if vl else None}
+        return out
 
-        Used by pipelines so destructive prep steps run on a copy.
+    def _write_user_missing(self, dataset_id: str, spec: dict[str, list[dict]]):
+        """Store the user-missing spec without logging (a carried-over copy)."""
+        self.conn.execute(
+            "INSERT INTO dataset_state (dataset_id, key, value) VALUES (?, 'user_missing', ?) "
+            "ON CONFLICT (dataset_id, key) DO UPDATE SET value = excluded.value",
+            [dataset_id, json.dumps(spec)],
+        )
+
+    def clone_dataset(self, dataset_id: str, base: str) -> str:
+        """Copy a dataset (structure, variable metadata and case settings) under a new name.
+
+        Used by pipelines so destructive prep steps run on a copy. The copy keeps Select Cases,
+        Weight Cases, Split File, the multiple-imputation setting, user-missing codes and
+        multiple-response sets: without them its analyses would count other cases.
         """
         self._validate_id(dataset_id)
         name = self._next_free_name(sanitize_table_name(str(base)) or f"{dataset_id}_copy")
@@ -898,8 +986,17 @@ class DatasetManager:
                 "VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (dataset_id, name) DO NOTHING",
                 [name, col, label, measure, value_labels, kind],
             )
+        import mr_sets
+        mr_sets.copy_to(self, dataset_id, name)
+        kept = [k for k in ("select", "weight", "split", "imputation", "user_missing") if self.get_state(dataset_id, k)]
+        for key in kept:
+            self.conn.execute(
+                "INSERT INTO dataset_state (dataset_id, key, value) VALUES (?, ?, ?) "
+                "ON CONFLICT (dataset_id, key) DO UPDATE SET value = excluded.value",
+                [name, key, self.get_state(dataset_id, key)],
+            )
         self._bump_version(name)
-        self._log_op(name, "clone", f"* Clone of {dataset_id}")
+        self._log_op(name, "clone", f"* Clone of {dataset_id}" + (f", with its settings: {', '.join(kept)}" if kept else ""))
         return name
 
     def _sync_var_metadata(self, dataset_id: str, extra: dict[str, dict] | None = None):
@@ -974,10 +1071,63 @@ class DatasetManager:
             raise
         self.conn.execute(f'DROP TABLE "{tmp}"')
 
+    def _compact_rows(self, dataset_id: str):
+        """Renumber rows 0..n-1 in their current order.
+
+        DuckDB keeps a deleted row's rowid as a gap, but spreadsheet edits
+        (update_cells) and delete_rows address rows by position, which is
+        rowid only while rowids have no gaps. Call after deleting rows.
+        """
+        n, top = self.conn.execute(
+            f'SELECT COUNT(*), MAX(rowid) FROM "{dataset_id}"'
+        ).fetchone()
+        if n and top is not None and top + 1 != n:
+            self._rebuild(dataset_id, "SELECT * FROM {src} ORDER BY rowid")
+
     def _check_user_sql(self, dataset_id: str, select_sql: str):
         """Reject user SQL that is not a single SELECT over datasets (sql_guard)."""
         allowed = (set(self._table_names()) - _META_TABLES) | {dataset_id}
         check_select(self.conn, select_sql.replace("{src}", f'"{dataset_id}"'), allowed)
+
+    _SQL_TOKEN = re.compile(r"""'(?:[^']|'')*'|"(?:[^"]|"")*"|[A-Za-z_][A-Za-z0-9_]*""")
+
+    def _quote_reserved_columns(self, dataset_id: str, expr: str) -> str:
+        """``expr`` with bare column names that are reserved SQL words (group,
+        order, end ...) put in double quotes. String literals and names that
+        are already quoted are left alone."""
+        reserved = {r[0].lower() for r in self.conn.execute(
+            "SELECT keyword_name FROM duckdb_keywords() WHERE keyword_category = 'reserved'").fetchall()}
+        cols = {c.lower(): c for c in self._columns(dataset_id) if c.lower() in reserved}
+        if not cols:
+            return expr
+
+        def repl(m):
+            tok = m.group(0)
+            if tok[0] in "'\"":
+                return tok
+            col = cols.get(tok.lower())
+            if col is None:
+                return tok
+            return '"' + col.replace('"', '""') + '"'
+
+        return self._SQL_TOKEN.sub(repl, expr)
+
+    def _user_condition(self, dataset_id: str, expr: str, template: str) -> str:
+        """The user's condition, checked inside ``template`` (which holds
+        ``{expr}`` and ``{src}``). If it does not parse only because it names
+        a column called after a reserved word, the quoted form is used."""
+        try:
+            self._check_user_sql(dataset_id, template.replace("{expr}", expr))
+            return expr
+        except ValueError as exc:
+            quoted = self._quote_reserved_columns(dataset_id, expr)
+            if quoted == expr or not str(exc).startswith("SQL syntax error"):
+                raise
+            try:
+                self._check_user_sql(dataset_id, template.replace("{expr}", quoted))
+            except ValueError:
+                raise exc from None
+            return quoted
 
     # ------------------------------------------------------------------
     # dataset listing / meta
@@ -1074,6 +1224,28 @@ class DatasetManager:
             f'CREATE TABLE "{snap}" AS SELECT * FROM "{dataset_id}"'
         )
 
+    def builtin_original_df(self, dataset_id: str) -> pd.DataFrame:
+        """A built-in dataset's data as the app ships it (read the way the store reads it)."""
+        self._validate_id(dataset_id)
+        if dataset_id not in self.builtin_names:
+            raise ValueError(f"'{dataset_id}' is not a built-in dataset")
+        synthetic = getattr(self, "_synthetic", {}).get(dataset_id)
+        with self._conn_lock:
+            if synthetic is not None:
+                self.conn.register("__orig_view", synthetic[0])
+                try:
+                    return self.conn.execute("SELECT * FROM __orig_view").fetchdf()
+                finally:
+                    self.conn.unregister("__orig_view")
+            csv_file = EMBEDDED_DATASETS_DIR / f"{dataset_id}.csv"
+            if not csv_file.exists():
+                csv_file = self.legacy_dir / f"{dataset_id}.csv"
+            return self.conn.execute("SELECT * FROM read_csv_auto(?)", [str(csv_file)]).fetchdf()
+
+    def builtin_is_original(self, dataset_id: str) -> bool:
+        """Whether a built-in dataset still holds the data it ships with (its definitions aside)."""
+        return same_frame(self.get_df(dataset_id), self.builtin_original_df(dataset_id))
+
     def reset(self, dataset_id: str) -> dict:
         """Reset a dataset to its import-time state (or re-read builtin CSV).
 
@@ -1081,7 +1253,12 @@ class DatasetManager:
         invalidate.
         """
         self._validate_id(dataset_id)
-        if dataset_id in self.builtin_names:
+        synthetic = getattr(self, "_synthetic", {}).get(dataset_id)
+        if synthetic is not None:
+            self.conn.register("__syn_view", synthetic[0])
+            self.conn.execute(f'CREATE OR REPLACE TABLE "{dataset_id}" AS SELECT * FROM __syn_view')
+            self.conn.unregister("__syn_view")
+        elif dataset_id in self.builtin_names:
             csv_file = EMBEDDED_DATASETS_DIR / f"{dataset_id}.csv"
             if not csv_file.exists():
                 csv_file = self.legacy_dir / f"{dataset_id}.csv"
@@ -1107,7 +1284,9 @@ class DatasetManager:
                 f'CREATE OR REPLACE TABLE "{dataset_id}" AS SELECT * FROM "{snap}"'
             )
         extra = (self._registry.get(dataset_id) or {}).get("variables")
-        if dataset_id not in self.builtin_names:
+        if synthetic is not None:
+            extra = synthetic[1]
+        elif dataset_id not in self.builtin_names:
             saved = self.conn.execute(
                 "SELECT value FROM dataset_state WHERE dataset_id = ? AND key = 'original_vars'",
                 [dataset_id],
@@ -1188,6 +1367,14 @@ class DatasetManager:
         # All state goes (label, weight, filter, split, ...), so a new dataset
         # created later under the same id starts clean.
         self.conn.execute("DELETE FROM dataset_state WHERE dataset_id = ?", [dataset_id])
+        # The history goes too: a dataset created later under this id must not undo into this one.
+        for stack in (self._undo.pop(dataset_id, []), self._redo.pop(dataset_id, []),
+                      self._checkpoints.pop(dataset_id, [])):
+            for table in stack:
+                self.conn.execute(f'DROP TABLE IF EXISTS "{table}"')
+        self._mr_snaps.pop(dataset_id, None)
+        self._mr_rev.pop(dataset_id, None)
+        self._def_snaps.pop(dataset_id, None)
 
     # ------------------------------------------------------------------
     # variables metadata
@@ -1280,6 +1467,7 @@ class DatasetManager:
         with tempfile.NamedTemporaryFile(suffix=ext or ".csv", delete=False) as tmp:
             tmp.write(raw)
             tmp_path = tmp.name
+        import_notes: list[str] = []
         try:
             if ext in (".sav", ".zsav"):
                 # Read the raw codes so the declared user-missing values can be
@@ -1301,6 +1489,11 @@ class DatasetManager:
                 self._sync_var_metadata(name, extra)
                 if user_missing:
                     self._store_user_missing(name, user_missing)
+                import mr_sets
+                sets, import_notes = mr_sets.from_sav(
+                    getattr(sav_meta, "mr_sets", None) or {}, self._columns(name),
+                    mr_sets.read_records(raw))
+                import_notes = mr_sets.store_imported(self, name, sets, import_notes)
             elif ext in (".csv", ".tsv", ".txt", "") and not data_io.has_text_options(options) and ext != ".tsv":
                 name = self._next_free_name(stem)
                 self.conn.execute(
@@ -1321,7 +1514,10 @@ class DatasetManager:
             os.unlink(tmp_path)
         self._log_op(name, "import", f"GET FILE = '{filename}'.")
         self._snapshot_original(name)
-        return self.meta(name)
+        out = self.meta(name)
+        if import_notes:
+            out["import_notes"] = import_notes
+        return out
 
     # ------------------------------------------------------------------
     # transforms
@@ -1344,7 +1540,7 @@ class DatasetManager:
         for col in columns:
             if col not in self._column_set(dataset_id):
                 raise ValueError(f"Unknown column: {col}")
-            if self._col_type(dataset_id, col) not in _NUMERIC_DUCK_TYPES:
+            if not is_numeric_type(self._col_type(dataset_id, col)):
                 raise ValueError(f"Column is not numeric: {col}")
 
     def transform(self, dataset_id: str, ops: list[dict]) -> dict:
@@ -1356,8 +1552,8 @@ class DatasetManager:
                 expr = op.get("expr")
                 if not expr:
                     raise ValueError("filter requires 'expr'")
+                expr = self._user_condition(dataset_id, expr, "SELECT * FROM {src} WHERE {expr}")
                 select_sql = f"SELECT * FROM {{src}} WHERE {expr}"
-                self._check_user_sql(dataset_id, select_sql)
                 self._rebuild(dataset_id, select_sql)
                 self._log_op(dataset_id, "filter", f"FILTER CASES WHERE {expr}.")
             elif kind == "drop_columns":
@@ -1366,6 +1562,7 @@ class DatasetManager:
                 keep = [c for c in self._columns(dataset_id) if c not in drop]
                 if not keep:
                     raise ValueError("Cannot drop all columns")
+                self._imputation_dropped(dataset_id, drop)
                 keep_sql = ", ".join(f'"{c}"' for c in keep)
                 self._rebuild(dataset_id, f"SELECT {keep_sql} FROM {{src}}")
                 if drop:
@@ -1374,6 +1571,9 @@ class DatasetManager:
                         f"({','.join('?' * len(drop))})",
                         [dataset_id, *drop],
                     )
+                import mr_sets
+                for gone in drop:
+                    mr_sets.on_delete(self, dataset_id, gone)
                 self._log_op(dataset_id, "drop_columns",
                              f"DELETE VARIABLES {' '.join(sorted(drop))}.")
             elif kind == "rename_column":
@@ -1406,6 +1606,9 @@ class DatasetManager:
                         [column, dataset_id, new_name],
                     )
                     raise
+                import mr_sets
+                mr_sets.on_rename(self, dataset_id, column, new_name)
+                self._imputation_renamed(dataset_id, column, new_name)
                 self._log_op(dataset_id, "rename_column",
                              f"RENAME {column} TO {new_name}.")
             elif kind == "add_column":
@@ -1429,12 +1632,33 @@ class DatasetManager:
                 count = int(op.get("count") or 1)
                 if count < 1:
                     raise ValueError("insert_rows requires count >= 1")
-                ncols = len(self._column_set(dataset_id))
-                nulls = ", ".join(["NULL"] * ncols)
-                self.conn.execute(
-                    f'INSERT INTO "{dataset_id}" SELECT {nulls} FROM range(?)',
-                    [count],
-                )
+                at = op.get("at")
+                total = self.conn.execute(f'SELECT COUNT(*) FROM "{dataset_id}"').fetchone()[0]
+                if at is not None and not 0 <= int(at) <= total:
+                    raise ValueError(f"insert_rows: 'at' must be between 0 and {total}")
+                if at is None or int(at) == total:
+                    ncols = len(self._column_set(dataset_id))
+                    nulls = ", ".join(["NULL"] * ncols)
+                    self.conn.execute(
+                        f'INSERT INTO "{dataset_id}" SELECT {nulls} FROM range(?)',
+                        [count],
+                    )
+                else:
+                    # Blank rows before position `at` (0-based): the rows from
+                    # `at` on move down; rowids stay gap-free.
+                    self._compact_rows(dataset_id)
+                    at = int(at)
+                    cols = self._describe(dataset_id)
+                    col_sql = ", ".join(f'"{c[0]}"' for c in cols)
+                    nulls = ", ".join(f'CAST(NULL AS {c[1]}) AS "{c[0]}"' for c in cols)
+                    self._rebuild(
+                        dataset_id,
+                        f"SELECT {col_sql} FROM ("
+                        f"SELECT {col_sql}, CASE WHEN rowid < {at} THEN rowid "
+                        f"ELSE rowid + {count} END AS __pos FROM {{src}} "
+                        f"UNION ALL SELECT {nulls}, {at} + range AS __pos FROM range({count})"
+                        f") ORDER BY __pos",
+                    )
                 self._log_op(dataset_id, "insert_rows", f"INSERT {count} ROW(S).")
             elif kind == "delete_rows":
                 rowids = [int(r) for r in (op.get("rowids") or [])]
@@ -1445,6 +1669,7 @@ class DatasetManager:
                     f'DELETE FROM "{dataset_id}" WHERE rowid IN ({placeholders})',
                     rowids,
                 )
+                self._compact_rows(dataset_id)
                 self._log_op(dataset_id, "delete_rows", f"DELETE {len(rowids)} ROW(S).")
             elif kind == "select_columns":
                 cols = op.get("columns") or []
@@ -1453,6 +1678,7 @@ class DatasetManager:
                     raise ValueError(f"Unknown columns: {missing}")
                 if not cols:
                     raise ValueError("select_columns requires non-empty 'columns'")
+                self._imputation_dropped(dataset_id, self._column_set(dataset_id) - set(cols))
                 cols_sql = ", ".join(f'"{c}"' for c in cols)
                 self._rebuild(dataset_id, f"SELECT {cols_sql} FROM {{src}}")
                 self._log_op(dataset_id, "select_columns",
@@ -1508,8 +1734,9 @@ class DatasetManager:
                 if column in self._column_set(dataset_id):
                     raise ValueError(f"Column already exists: {column} (drop it first)")
                 cols_sql = ", ".join(f'"{c}"' for c in self._columns(dataset_id))
+                expr = self._user_condition(
+                    dataset_id, expr, f"SELECT {cols_sql}, ({{expr}}) AS \"{column}\" FROM {{src}}")
                 select_sql = f"SELECT {cols_sql}, ({expr}) AS \"{column}\" FROM {{src}}"
-                self._check_user_sql(dataset_id, select_sql)
                 self._rebuild(dataset_id, select_sql)
                 self._sync_var_metadata(dataset_id)
                 self._log_op(dataset_id, "compute", f"COMPUTE {column} = {expr}.")
@@ -1526,6 +1753,7 @@ class DatasetManager:
                 else:
                     raise ValueError(f"Bad drop_na mode: {mode} (use 'any' or 'all')")
                 self.conn.execute(f'DELETE FROM "{dataset_id}" WHERE {where}')
+                self._compact_rows(dataset_id)
                 self._log_op(
                     dataset_id, "drop_na",
                     f"SELECT IF (NOT MISSING({' '.join(cols)})) ({mode.upper()}).",
@@ -1635,6 +1863,10 @@ class DatasetManager:
                         "UPDATE dataset_vars SET name = ? WHERE dataset_id = ? AND name = ?",
                         [new, dataset_id, old],
                     )
+                import mr_sets
+                for old, new in mapping.items():
+                    mr_sets.on_rename(self, dataset_id, old, new)
+                    self._imputation_renamed(dataset_id, old, new)
                 self._log_op(
                     dataset_id, "rename",
                     f"RENAME VARIABLES ({' '.join(f'{k}={v}' for k, v in mapping.items())}).",
@@ -2174,17 +2406,25 @@ class DatasetManager:
             "head": head,
         }
 
+    def _snap_name(self, kind: str, dataset_id: str) -> str:
+        """A new snapshot table name; a number is never used twice, so trimming a history
+        stack can never make a new snapshot overwrite one that is still in use."""
+        self._snap_seq += 1
+        return f"__{kind}_{dataset_id}_{self._snap_seq}"
+
     def checkpoint(self, dataset_id: str) -> dict:
         """Save an in-memory checkpoint of the current dataset state."""
         self._validate_id(dataset_id)
         stack = self._checkpoints.setdefault(dataset_id, [])
-        name = f"__ckpt_{dataset_id}_{len(stack)}"
+        name = self._snap_name("ckpt", dataset_id)
         self.conn.execute(f'DROP TABLE IF EXISTS "{name}"')
         self.conn.execute(f'CREATE TABLE "{name}" AS SELECT * FROM "{dataset_id}"')
+        self._snap_keep(dataset_id, name)
         stack.append(name)
         if len(stack) > 5:
             old = stack.pop(0)
             self.conn.execute(f'DROP TABLE IF EXISTS "{old}"')
+            self._snap_forget(dataset_id, old)
         self._log_op(dataset_id, "checkpoint", "SAVE CHECKPOINT.")
         return {"dataset_id": dataset_id, "depth": len(stack)}
 
@@ -2194,9 +2434,11 @@ class DatasetManager:
         stack = self._checkpoints.get(dataset_id) or []
         if not stack:
             raise ValueError(f"No checkpoint available for '{dataset_id}'")
-        name = stack.pop()
+        name = stack[-1]
         self._rebuild(dataset_id, f'SELECT * FROM "{name}"')
+        stack.pop()  # only now: a failed rebuild keeps the checkpoint
         self.conn.execute(f'DROP TABLE IF EXISTS "{name}"')
+        self._snap_restore(dataset_id, name)
         self._prune_stale_vars(dataset_id)
         self._sync_var_metadata(dataset_id)
         self._log_op(dataset_id, "rollback", "ROLLBACK TO CHECKPOINT.")
@@ -2211,6 +2453,79 @@ class DatasetManager:
             return
         name = stack.pop()
         self.conn.execute(f'DROP TABLE IF EXISTS "{name}"')
+        self._snap_forget(dataset_id, name)
+
+    def _mr_keep(self, dataset_id: str, table: str) -> None:
+        """Remember the multiple-response sets that go with a snapshot table."""
+        import mr_sets
+        self._mr_snaps.setdefault(dataset_id, {})[table] = mr_sets.snapshot(self, dataset_id)
+
+    def _mr_forget(self, dataset_id: str, table: str) -> None:
+        snaps = self._mr_snaps.get(dataset_id)
+        if snaps is not None:
+            snaps.pop(table, None)
+            if not snaps:
+                self._mr_snaps.pop(dataset_id, None)
+
+    def _mr_restore(self, dataset_id: str, table: str) -> None:
+        """Bring back a snapshot's sets (unless the user saved sets since) and forget it."""
+        import mr_sets
+        snap = (self._mr_snaps.get(dataset_id) or {}).get(table)
+        self._mr_forget(dataset_id, table)
+        if snap is not None:
+            mr_sets.restore(self, dataset_id, snap)
+
+    def _defs_keep(self, dataset_id: str, table: str) -> None:
+        """Remember the variable definitions and user-missing codes that go with a snapshot table."""
+        rows = self.conn.execute(
+            "SELECT name, label, measure, value_labels, kind FROM dataset_vars WHERE dataset_id = ?",
+            [dataset_id],
+        ).fetchall()
+        self._def_snaps.setdefault(dataset_id, {})[table] = (rows, self.user_missing(dataset_id))
+
+    def _defs_forget(self, dataset_id: str, table: str) -> None:
+        snaps = self._def_snaps.get(dataset_id)
+        if snaps is not None:
+            snaps.pop(table, None)
+            if not snaps:
+                self._def_snaps.pop(dataset_id, None)
+
+    def _defs_restore(self, dataset_id: str, table: str) -> None:
+        """Put a snapshot's definitions and missing codes back exactly, and forget it.
+
+        Run after the table itself is restored; columns the table no longer has are pruned after.
+        A Variable View edit made after the snapshot is undone with it (the redo snapshot keeps it).
+        """
+        snap = (self._def_snaps.get(dataset_id) or {}).get(table)
+        self._defs_forget(dataset_id, table)
+        if snap is None:
+            return
+        rows, missing = snap
+        self.conn.execute("DELETE FROM dataset_vars WHERE dataset_id = ?", [dataset_id])
+        for name, label, measure, value_labels, kind in rows:
+            self.conn.execute(
+                "INSERT INTO dataset_vars (dataset_id, name, label, measure, value_labels, kind) "
+                "VALUES (?, ?, ?, ?, ?, ?)",
+                [dataset_id, name, label, measure, value_labels, kind],
+            )
+        if missing:
+            self._write_user_missing(dataset_id, missing)
+        else:
+            self.conn.execute(
+                "DELETE FROM dataset_state WHERE dataset_id = ? AND key = 'user_missing'", [dataset_id])
+
+    def _snap_keep(self, dataset_id: str, table: str) -> None:
+        """Everything a snapshot table brings back besides the data: MR sets and definitions."""
+        self._mr_keep(dataset_id, table)
+        self._defs_keep(dataset_id, table)
+
+    def _snap_forget(self, dataset_id: str, table: str) -> None:
+        self._mr_forget(dataset_id, table)
+        self._defs_forget(dataset_id, table)
+
+    def _snap_restore(self, dataset_id: str, table: str) -> None:
+        self._mr_restore(dataset_id, table)
+        self._defs_restore(dataset_id, table)
 
     # ------------------------------------------------------------------
     # undo / redo (spreadsheet edit history; separate from prep checkpoints)
@@ -2220,14 +2535,18 @@ class DatasetManager:
         """Snapshot the dataset before a mutation so it can be undone."""
         self._validate_id(dataset_id)
         stack = self._undo.setdefault(dataset_id, [])
-        name = f"__undo_{dataset_id}_{len(stack)}"
+        name = self._snap_name("undo", dataset_id)
         self.conn.execute(f'DROP TABLE IF EXISTS "{name}"')
         self.conn.execute(f'CREATE TABLE "{name}" AS SELECT * FROM "{dataset_id}"')
+        self._snap_keep(dataset_id, name)
         stack.append(name)
         while len(stack) > 10:
-            self.conn.execute(f'DROP TABLE IF EXISTS "{stack.pop(0)}"')
+            old = stack.pop(0)
+            self.conn.execute(f'DROP TABLE IF EXISTS "{old}"')
+            self._snap_forget(dataset_id, old)
         for stale in self._redo.pop(dataset_id, []):
             self.conn.execute(f'DROP TABLE IF EXISTS "{stale}"')
+            self._snap_forget(dataset_id, stale)
         self._log_op(dataset_id, "mark", "MARK FOR UNDO.")
         return {"dataset_id": dataset_id, "undo_depth": len(stack)}
 
@@ -2237,13 +2556,22 @@ class DatasetManager:
         if not ustack:
             raise ValueError(f"Nothing to undo for '{dataset_id}'")
         rstack = self._redo.setdefault(dataset_id, [])
-        name = f"__redo_{dataset_id}_{len(rstack)}"
+        name = self._snap_name("redo", dataset_id)
         self.conn.execute(f'DROP TABLE IF EXISTS "{name}"')
         self.conn.execute(f'CREATE TABLE "{name}" AS SELECT * FROM "{dataset_id}"')
+        self._snap_keep(dataset_id, name)
+        snapshot = ustack[-1]
+        try:
+            self._rebuild(dataset_id, f'SELECT * FROM "{snapshot}"')
+        except Exception:
+            # nothing changed: the step stays on the undo stack
+            self.conn.execute(f'DROP TABLE IF EXISTS "{name}"')
+            self._snap_forget(dataset_id, name)
+            raise
+        ustack.pop()
         rstack.append(name)
-        snapshot = ustack.pop()
-        self._rebuild(dataset_id, f'SELECT * FROM "{snapshot}"')
         self.conn.execute(f'DROP TABLE IF EXISTS "{snapshot}"')
+        self._snap_restore(dataset_id, snapshot)
         self._prune_stale_vars(dataset_id)
         self._sync_var_metadata(dataset_id)
         self._log_op(dataset_id, "undo", "UNDO.")
@@ -2256,13 +2584,21 @@ class DatasetManager:
         if not rstack:
             raise ValueError(f"Nothing to redo for '{dataset_id}'")
         ustack = self._undo.setdefault(dataset_id, [])
-        name = f"__undo_{dataset_id}_{len(ustack)}"
+        name = self._snap_name("undo", dataset_id)
         self.conn.execute(f'DROP TABLE IF EXISTS "{name}"')
         self.conn.execute(f'CREATE TABLE "{name}" AS SELECT * FROM "{dataset_id}"')
+        self._snap_keep(dataset_id, name)
+        snapshot = rstack[-1]
+        try:
+            self._rebuild(dataset_id, f'SELECT * FROM "{snapshot}"')
+        except Exception:
+            self.conn.execute(f'DROP TABLE IF EXISTS "{name}"')
+            self._snap_forget(dataset_id, name)
+            raise
+        rstack.pop()
         ustack.append(name)
-        snapshot = rstack.pop()
-        self._rebuild(dataset_id, f'SELECT * FROM "{snapshot}"')
         self.conn.execute(f'DROP TABLE IF EXISTS "{snapshot}"')
+        self._snap_restore(dataset_id, snapshot)
         self._prune_stale_vars(dataset_id)
         self._sync_var_metadata(dataset_id)
         self._log_op(dataset_id, "redo", "REDO.")
@@ -2874,6 +3210,20 @@ class DatasetManager:
         self._log_op(dataset_id, key, value or "")
         return {"dataset_id": dataset_id, "key": key, "value": value or ""}
 
+    def _imputation_renamed(self, dataset_id: str, old: str, new: str) -> None:
+        """The multiple-imputation setting follows its column (it cannot be set again by hand)."""
+        if old != new and self.get_state(dataset_id, "imputation") == old:
+            self.set_state(dataset_id, "imputation", new)
+
+    def _imputation_dropped(self, dataset_id: str, gone: set[str]) -> None:
+        """Deleting the imputation numbers of a dataset that holds ONE imputation makes it an ordinary
+        dataset. With several, the setting stays and analyses refuse (``case_state.run``): the copies
+        of a case must not count as separate cases. Call before the column goes."""
+        col = self.get_state(dataset_id, "imputation")
+        if col and col in gone and self.conn.execute(
+                f'SELECT COUNT(DISTINCT "{col}") FROM "{dataset_id}"').fetchone()[0] <= 1:
+            self.set_state(dataset_id, "imputation", "")
+
     def _store_user_missing(self, dataset_id: str, spec: dict[str, list[dict]]):
         self.conn.execute(
             "INSERT INTO dataset_state (dataset_id, key, value) VALUES (?, 'user_missing', ?) "
@@ -2885,10 +3235,12 @@ class DatasetManager:
                          f"MISSING VALUES {col} ({', '.join(_fmt_missing(r) for r in ranges)}).")
 
     def user_missing(self, dataset_id: str) -> dict[str, list[dict]]:
-        """Declared user-missing codes per column (from an SPSS import).
+        """Declared user-missing codes per column.
 
-        The codes are already blanked in the data; this records what they were
-        so the definitions stay visible and can be exported again.
+        After an SPSS import the codes stay in the stored data and
+        ``get_analysis_df`` masks them for analyses; Define Missing Values
+        blanks the matching values in the data as well. Either way this
+        records the definitions so they stay visible and are exported again.
         """
         raw = self.get_state(dataset_id, "user_missing")
         try:
@@ -2972,11 +3324,12 @@ class DatasetManager:
         expr = (expr or "").strip()
         if not expr:
             raise ValueError("give a condition, e.g. age >= 18")
-        select_sql = f"SELECT COALESCE(CAST(({expr}) AS BOOLEAN), FALSE) AS keep FROM {{src}}"
+        template = "SELECT COALESCE(CAST(({expr}) AS BOOLEAN), FALSE) AS keep FROM {src}"
         with self._conn_lock:
             self._validate_id(dataset_id)
             try:
-                self._check_user_sql(dataset_id, select_sql)
+                expr = self._user_condition(dataset_id, expr, template)
+                select_sql = template.replace("{expr}", expr)
                 rows = self.conn.execute(select_sql.replace("{src}", f'"{dataset_id}"')).fetchall()
             except ValueError:
                 raise
@@ -3080,6 +3433,8 @@ class DatasetManager:
         grid can highlight the offending cell.
         """
         self._validate_id(dataset_id)
+        # Rows deleted in place (by an older version) leave rowid gaps.
+        self._compact_rows(dataset_id)
         describe = self._describe(dataset_id)
         cols = [row[0] for row in describe]
         types = {row[0]: row[1] for row in describe}
@@ -3147,23 +3502,34 @@ class DatasetManager:
             seen.add(name.casefold())
             final_cols.append(name)
 
-        old_vars = {v["name"]: v for v in self.meta(dataset_id)["variables"]}
+        old_vars = self.variable_metadata(dataset_id)
+        old_types = {name: _type_family(t) for name, t, *_ in self._describe(dataset_id)}
         df = pd.DataFrame(rows, columns=final_cols)
-        tmp = f"__replace_{dataset_id}"
+        tmp = self._next_free_name(f"__replace_{dataset_id}")
         self.conn.register("__replace_view", df)
         try:
-            self.conn.execute(f'CREATE TABLE "{tmp}" AS SELECT * FROM __replace_view')
+            try:
+                self.conn.execute(f'CREATE TABLE "{tmp}" AS SELECT * FROM __replace_view')
+            except Exception:
+                self.conn.execute(f'DROP TABLE IF EXISTS "{tmp}"')
+                raise
         finally:
             self.conn.unregister("__replace_view")
         self.conn.execute(f'DROP TABLE "{dataset_id}"')
         self.conn.execute(f'ALTER TABLE "{tmp}" RENAME TO "{dataset_id}"')
 
         self.conn.execute("DELETE FROM dataset_vars WHERE dataset_id = ?", [dataset_id])
-        extra = {
-            name: {"label": old_vars[name]["label"]}
-            for name in final_cols
-            if name in old_vars and old_vars[name]["label"] != name
-        }
+        # A column that keeps its name keeps its label; its measure, value labels and type too
+        # while it holds the same kind of values (number, text or date).
+        new_types = {name: _type_family(t) for name, t, *_ in self._describe(dataset_id)}
+        extra = {}
+        for name in final_cols:
+            if name not in old_vars:
+                continue
+            if old_types.get(name) == new_types.get(name):
+                extra[name] = old_vars[name]
+            else:
+                extra[name] = {"label": old_vars[name]["label"]}
         self._sync_var_metadata(dataset_id, extra or None)
         self._log_op(dataset_id, "replace", "REPLACE DATASET FROM SPREADSHEET.")
         self._bump_version(dataset_id)
@@ -3283,6 +3649,13 @@ class DatasetManager:
             return cached
         with self._conn_lock:
             rows = self.conn.execute(f'SUMMARIZE "{dataset_id}"').fetchall()
+            # SUMMARIZE's approx_unique is a HyperLogLog estimate (33 distinct
+            # names in mtcars's 32 rows); count exactly instead.
+            names = [r[0] for r in rows]
+            exact = {}
+            if names:
+                sel = ", ".join('COUNT(DISTINCT "' + n.replace('"', '""') + '")' for n in names)
+                exact = dict(zip(names, self.conn.execute(f'SELECT {sel} FROM "{dataset_id}"').fetchone()))
         cols = [
             "column_name", "column_type", "min", "max", "approx_unique",
             "avg", "std", "q25", "q50", "q75", "count", "null_percentage",
@@ -3296,7 +3669,7 @@ class DatasetManager:
                     "type": d["column_type"],
                     "min": d["min"],
                     "max": d["max"],
-                    "distinct": int(d["approx_unique"]) if d["approx_unique"] is not None else None,
+                    "distinct": int(exact[d["column_name"]]) if d["column_name"] in exact else None,
                     "mean": d["avg"],
                     "std": d["std"],
                     "q25": d["q25"],

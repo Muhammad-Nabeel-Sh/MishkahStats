@@ -1,4 +1,4 @@
-"""Power and sample size: calculators added from docs/ADDITIONS_BACKLOG.md
+"""Power and sample size: calculators added from the additions backlog (now docs/ROADMAP.md)
 (P-01, P-03, P-04, P-07, P-08, P-09).
 
 Each calculator is described once in ``GENERIC`` (its power at N, its sample

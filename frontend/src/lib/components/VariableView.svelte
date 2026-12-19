@@ -2,6 +2,7 @@
   import { addColumn, removeColumns, updateVariables } from "../api";
   import type { VariableInfo } from "../types";
   import { MEASURE_FOR_TYPE, TYPE_HINTS, VAR_TYPES, kindOf, type VarType } from "../defineVariables";
+  import MrSetsModal from "./MrSetsModal.svelte";
   import { datasetEdited, spreadsheetReload, variablesUpdated } from "../stores";
 
   let {
@@ -15,6 +16,7 @@
       { label: string; kind: VarType; value_labels: string; user_missing: string }
     >
   >({});
+  let showSets = $state(false);
   let busy = $state(false);
   let error = $state("");
   let saved = $state(false);
@@ -180,6 +182,7 @@
   <div style="display: flex; align-items: center; gap: 10px">
     <h3 style="margin: 0">Variable View</h3>
     <span style="flex: 1"></span>
+    <button class="ghost" onclick={() => (showSets = true)}>Multiple-response sets…</button>
     {#if Object.keys(edits).length > 0}
       <button onclick={save} disabled={busy}>{busy ? "Saving…" : "Save changes"}</button>
     {/if}
@@ -298,6 +301,10 @@
     </tbody>
   </table>
 </div>
+
+{#if showSets}
+  <MrSetsModal {datasetId} {variables} onclose={() => (showSets = false)} />
+{/if}
 
 <style>
   .user-missing {

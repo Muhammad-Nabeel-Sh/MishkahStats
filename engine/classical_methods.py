@@ -799,7 +799,8 @@ def _assemble_mann_whitney(r: dict[str, Any], params: dict[str, Any]) -> dict:
             [{"name": "Metric", "type": "str"}, {"name": "Value", "type": "str"}],
             [["U", _f(r.get("u"))], *_p_rows(r),
              ["Rank-biserial r", _f(r.get("rank_biserial"), 3)]],
-            footnote="Rank-biserial r: effect size (0 = no effect, ±1 = complete separation).",
+            footnote=("Rank-biserial r = P(group 1 > group 2) − P(group 1 < group 2): positive when group 1 "
+                      "tends to be higher (0 = no effect, ±1 = complete separation; same as Cliff's δ)."),
         ),
         *_exact_note(r),
     ]
@@ -827,7 +828,8 @@ def _assemble_mann_whitney(r: dict[str, Any], params: dict[str, Any]) -> dict:
         step(5, "Decision",
              subresult=(f"reject H₀ (p < {alpha})" if (p is not None and p < alpha)
                         else f"fail to reject H₀ (p ≥ {alpha})")),
-        step(6, "Effect size (rank-biserial r)", rf"r_{{rb}} = {_f(r.get('rank_biserial'))}"),
+        step(6, "Effect size (rank-biserial r)",
+             rf"r_{{rb}} = \frac{{2U}}{{n_1 n_2}} - 1 = {_f(r.get('rank_biserial'))}"),
     ]
     return result("mann_whitney", "Mann-Whitney U Test", blocks, steps=steps)
 

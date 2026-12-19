@@ -162,11 +162,20 @@ def to_long(kind: str, columns: list[str], rows: list[list[Any]]) -> tuple[pd.Da
             if outer and inner and value is not None:
                 recs.append((outer, inner, f"{outer} / {inner}", value))
         df = pd.DataFrame(recs, columns=["outer", "inner", "group", "value"])
-        return df, [{
+        suggest = [{
             "test_id": "explore_summary_by_group",
             "params": {"variables": ["value"], "group": "group"},
             "title": "Descriptives by outer / inner level",
         }]
+        if (df["outer"].nunique() >= 2
+                and (df.groupby("outer")["inner"].nunique() >= 2).any()
+                and (df.groupby("group").size() >= 2).any()):  # else nothing estimates the within variance
+            suggest.append({
+                "test_id": "r_mixed_model",
+                "params": {"dv": "value", "factors": ["outer"], "groups": ["group"]},
+                "title": "Nested one-way ANOVA (inner level random)",
+            })
+        return df, suggest
     if kind == "multiple":
         variables: list[tuple[str, list[float | None]]] = []
         seen: set[str] = set()

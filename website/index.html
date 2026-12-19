@@ -4,14 +4,14 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Mishkah Stats: the open statistics workbench</title>
-<meta name="description" content="Import data, run 355 analyses and read every result with its derivation and validity checks. Power and sample size, study design, teaching tools and automation in one open-source app that works offline.">
+<meta name="description" content="Import data, run 357 analyses and read every result with its derivation and validity checks. Power and sample size, study design, teaching tools and automation in one open-source app that works offline.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Mishkah Stats">
 <meta property="og:title" content="Mishkah Stats: the open statistics workbench">
-<meta property="og:description" content="Import data, run 355 analyses and read every result with its derivation and validity checks. Power and sample size, study design, teaching tools and automation in one open-source app that works offline.">
+<meta property="og:description" content="Import data, run 357 analyses and read every result with its derivation and validity checks. Power and sample size, study design, teaching tools and automation in one open-source app that works offline.">
 <meta name="twitter:card" content="summary">
 <meta name="twitter:title" content="Mishkah Stats: the open statistics workbench">
-<meta name="twitter:description" content="Import data, run 355 analyses and read every result with its derivation and validity checks. Power and sample size, study design, teaching tools and automation in one open-source app that works offline.">
+<meta name="twitter:description" content="Import data, run 357 analyses and read every result with its derivation and validity checks. Power and sample size, study design, teaching tools and automation in one open-source app that works offline.">
 <!-- Once the site has its address, add: <link rel="canonical">, og:url, og:image (og-image.png, 1200×630)
      and twitter:card "summary_large_image". Those need absolute URLs. See README.md. -->
 <script type="application/ld+json">
@@ -20,7 +20,7 @@
   "@type": "SoftwareApplication",
   "name": "Mishkah Stats",
   "alternateName": "Statistics Desktop",
-  "description": "Import data, run 355 analyses and read every result with its derivation and validity checks. Power and sample size, study design, teaching tools and automation in one open-source app that works offline.",
+  "description": "Import data, run 357 analyses and read every result with its derivation and validity checks. Power and sample size, study design, teaching tools and automation in one open-source app that works offline.",
   "applicationCategory": "ScienceApplication",
   "operatingSystem": "Windows (x64), macOS (Apple silicon and Intel), Linux (x64, .deb)",
   "softwareVersion": "0.9.0-beta.2",
@@ -61,9 +61,11 @@
     <a href="#categories">Analyses</a>
     <a href="#power">Power</a>
     <a href="#learn">Learn</a>
+    <a href="learn/index.html">Course &amp; tutorials</a>
     <a href="#automation">Automation</a>
     <a href="#accuracy">Accuracy</a>
     <a href="#name">The name</a>
+    <a href="#contribute">Contribute</a>
     <a href="#about">About</a>
     <a class="btn btn-ghost" href="https://github.com/Muhammad-Nabeel-Sh/MishkahStats">GitHub</a>
   </nav>
@@ -77,7 +79,7 @@
   <div class="hero-copy">
     <p class="beta">Public beta 0.9.0</p>
     <h1>Statistics that show their working.</h1>
-    <p class="lede">Mishkah Stats is an open statistics workbench. Import a dataset, pick from 355 analyses and get tables, charts and a plain-language
+    <p class="lede">Mishkah Stats is an open statistics workbench. Import a dataset, pick from 357 analyses and get tables, charts and a plain-language
       interpretation — each with the step-by-step derivation and the assumption checks behind it.
       Your data never leaves your machine.</p>
     <div class="cta">
@@ -152,7 +154,7 @@
 <section class="band" id="categories">
   <div class="band-copy">
     <h2>21 categories of tests, from data preparation to complex analyses</h2>
-    <p>The Analyze page groups 383 entries — 355 analyses and 28 data-preparation steps — into 21 categories,
+    <p>The Analyze page groups 386 entries — 357 analyses and 29 data-preparation steps — into 21 categories,
       ordered the way an analysis usually goes: prepare and describe the data, check assumptions, compare groups,
       then model, predict and report. Each category has its own colour on the Analyze page and in the Test Catalog.</p>
     <p class="small muted">The counts are for what ships with the app. Add-on analyses you install as modules
@@ -182,7 +184,7 @@
   <h2>Power and sample size for 43 tests</h2>
   <p>Plan a study before collecting data, or find the smallest effect a planned design could detect. The calculators
     solve for the sample size (a priori), the power (post hoc), the detectable effect (sensitivity), \(\alpha\) (criterion)
-    or a balance of \(\alpha\) and \(\beta\) (compromise), and draw the power curve. Two more planners cover precision-based and
+    or a balance of \(\alpha\) and \(\beta\) (compromise), and draw the power curve. Three more planners cover precision-based, survey and
     pilot-study sample sizes.</p>
 
   <div class="pw-lab glass">
@@ -217,6 +219,15 @@
   <h2>Learn statistics while you use it</h2>
   <p>Reference and teaching tools sit next to the analyses, so the explanation is never more than a click away.</p>
 
+  <div class="portal-band">
+    <p class="portal-lead">Or learn it properly, at your own pace, with the app's datasets:</p>
+    <div class="portal-links">
+      <a class="portal-link pl-course" href="learn/course/index.html"><strong>Course</strong><span>29 chapters on the whole app, in reading order</span></a>
+      <a class="portal-link pl-labs" href="learn/labs/index.html"><strong>Labs</strong><span>30 classroom labs with instructor answers</span></a>
+      <a class="portal-link pl-tutorials" href="learn/tutorials/index.html"><strong>Tutorials</strong><span>109 five-to-fifteen-minute tasks, plus quick references</span></a>
+    </div>
+  </div>
+
   <!-- Test finder -->
   <div class="learn-row" id="finder">
     <div class="learn-copy">
@@ -235,7 +246,7 @@
   <div class="learn-row flip">
     <div class="learn-copy">
       <h3 class="sub">Test Catalog</h3>
-      <p>305 reference pages, one for each of 305 of the 355 analyses: what the test is for, a worked example, the formula, the decision rule, its assumptions
+      <p>357 reference pages, one for each of the 357 analyses: what the test is for, a worked example, the formula, the decision rule, its assumptions
         and how to read the result — plus how well the app's implementation is checked.</p>
     </div>
     <article class="glass catalog-card">
@@ -358,15 +369,15 @@ python main.py --run-script analysis.py --dataset clinical_example --out report.
       <div><dt>122</dt><dd>pinned R packages, bundled</dd></div>
     </dl>
   </div>
-  <div class="tiers" aria-label="Validation tiers across 355 analyses">
+  <div class="tiers" aria-label="Validation tiers across 357 analyses">
     <div class="tier-bar">
       <span class="tb-v" style="flex:33"></span>
-      <span class="tb-x" style="flex:307"></span>
+      <span class="tb-x" style="flex:309"></span>
       <span class="tb-e" style="flex:15"></span>
     </div>
     <ul class="tier-key">
       <li><span class="tier tier-v">Validated</span> 33 analyses reproduce values printed in a published reference.</li>
-      <li><span class="tier tier-x">Cross-checked</span> 307 are compared by an automated test with another calculation: another library, a formula or an equivalent model.</li>
+      <li><span class="tier tier-x">Cross-checked</span> 309 are compared by an automated test with another calculation: another library, a formula or an equivalent model.</li>
       <li><span class="tier tier-e">Experimental</span> 15 are not yet checked against an independent reference; check important results.</li>
     </ul>
   </div>
@@ -399,6 +410,73 @@ python main.py --run-script analysis.py --dataset clinical_example --out report.
       the assumption checks behind it, so you can see how it was reached, and everything runs on your
       own computer, out of the wind.</p>
     <p class="name-tag">Mishkah Stats: the open statistics workbench.</p>
+  </div>
+</section>
+
+<!-- ================= CONTRIBUTE ================= -->
+<section id="contribute">
+  <h2>Help make it better</h2>
+  <p>Mishkah Stats is open source, and the most useful help is the kind that makes its results more trustworthy:
+    a report of a wrong number, a test that checks an analysis against an independent reference, or a fix with
+    that test attached.</p>
+
+  <div class="auto-row">
+    <div>
+      <h3 class="sub">Report a problem</h3>
+      <p>A wrong result is the most serious bug, and it is answered first. Open a
+        <a href="https://github.com/Muhammad-Nabeel-Sh/MishkahStats/issues/new/choose">Wrong result</a> issue with the analysis and its options (the
+        <em>Reproduce</em> code under the result gives both), the data or a small example, and where the number
+        you expected comes from. Bugs and feature requests have their own templates; security problems go to
+        <a href="https://github.com/Muhammad-Nabeel-Sh/MishkahStats/blob/main/SECURITY.md">SECURITY.md</a>.</p>
+    </div>
+    <div>
+      <h3 class="sub">Check an analysis</h3>
+      <p>15 analyses are still labelled Experimental because no test yet compares their numbers with an
+        independent calculation. A cross-check test against R, scipy, statsmodels or a published example moves one
+        to Cross-checked or Validated. The <code>test_cross_checks_*.py</code> files show the pattern.</p>
+    </div>
+    <div>
+      <h3 class="sub">Contribute code or docs</h3>
+      <p><a href="https://github.com/Muhammad-Nabeel-Sh/MishkahStats/blob/main/CONTRIBUTING.md">CONTRIBUTING.md</a> covers setting up from source, running the tests, adding
+        an analysis and the style of result text. Pull requests keep the engine suite and the frontend checks green.
+        The course, labs and tutorials are Markdown in <code>docs/</code>, and corrections are welcome.</p>
+    </div>
+  </div>
+
+  <div class="auto-grid">
+    <div>
+      <h3 class="sub">Build an analysis module</h3>
+      <p>A module adds an analysis without changing the app: a folder with a <code>module.json</code> manifest that
+        declares its variables and options, and a Python function that receives the data as a pandas DataFrame and
+        returns tables, figures and steps. Once installed it appears under <strong>Analyze → Modules</strong> with
+        the same dialog, results and citations as a built-in analysis.</p>
+      <p>Zip the folder and install it from the <strong>Modules</strong> page with <strong>Install a module
+        (.zip)</strong>. Share the zip, or the folder in a repository, so others can install it the same way.
+        Modules run with the app's permissions, like an R package, so install only those you trust.</p>
+      <p>Start with <a href="learn/course/25-extending-with-modules.html">Extending with modules</a>, the
+        <a href="learn/labs/lab30-module-authoring.html">module-authoring lab</a> and the SDK reference,
+        <a href="https://github.com/Muhammad-Nabeel-Sh/MishkahStats/blob/main/docs/guide/modules.md">Writing an analysis module</a>. The bundled example,
+        <a href="https://github.com/Muhammad-Nabeel-Sh/MishkahStats/tree/main/engine/modules/weighted_kappa"><code>weighted_kappa</code></a>, is cross-checked
+        in the app's tests; follow its pattern.</p>
+    </div>
+    <div>
+      <pre class="code mini">my_module/
+├── module.json    # id, name, version, roles, options
+└── analysis.py    # def run(df, dataset_id, **options)
+
+# analysis.py
+from results import result, table
+
+def run(df, dataset_id, value=None, **_):
+    x = df[value].dropna().astype(float)
+    if len(x) &lt; 2:
+        raise ValueError("Need at least two values.")
+    return result("my_module", "My analysis", [
+        table("Summary",
+              [{"name": "n", "type": "int"},
+               {"name": "Mean", "type": "float"}],
+              [[len(x), float(x.mean())]])])</pre>
+    </div>
   </div>
 </section>
 

@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>16. Scripting with Python · Mishkah Stats Learn</title>
+<meta name="description" content="The Script editor, the statsdesk SDK (table, figure, analyze, sql, rcall, savedataset, step), work with pandas and examples">
+<link rel="icon" href="../assets/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../assets/learn.css">
+<script src="../assets/learn.js" defer></script>
+</head>
+<body class="sec-course" data-root="../">
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <a class="brand" href="../index.html"><img src="../assets/logo.svg" alt="" width="30" height="30"><span>Mishkah Stats <b>Learn</b></span></a>
+  <nav aria-label="Learn sections"><a href="../course/index.html" class="nav-course on" aria-current="page">Course</a><a href="../labs/index.html" class="nav-labs">Labs</a><a href="../tutorials/index.html" class="nav-tutorials">Tutorials</a></nav>
+  <a class="site-link" href="../../index.html">Mishkah Stats website</a>
+</header>
+<div class="article-layout">
+  <aside class="side" aria-label="Course pages">
+    <a class="side-head" href="../course/index.html">Course</a>
+    <ol class="plain"><li><a href="01-introduction-and-interface.html"><span class="num">1</span>Introduction and the interface</a></li><li><a href="02-data-entry.html"><span class="num">2</span>Data entry and editing</a></li><li><a href="03-running-analyses.html"><span class="num">3</span>Running analyses</a></li><li><a href="04-reading-results.html"><span class="num">4</span>Reading results</a></li><li><a href="05-reports-and-graphs.html"><span class="num">5</span>Reports and graphs</a></li><li><a href="06-calculators-and-design-tools.html"><span class="num">6</span>Calculators and design tools</a></li><li><a href="07-reference-pages.html"><span class="num">7</span>Reference pages</a></li><li><a href="08-projects-and-automation.html"><span class="num">8</span>Projects and automation</a></li><li><a href="09-choosing-an-analysis.html"><span class="num">9</span>Choosing the right analysis</a></li><li><a href="10-preparing-and-cleaning-data.html"><span class="num">10</span>Preparing and cleaning data</a></li><li><a href="11-model-builder.html"><span class="num">11</span>Building regression models</a></li><li><a href="12-data-tables.html"><span class="num">12</span>Data Tables: typed tables</a></li><li><a href="13-interpreting-statistics.html"><span class="num">13</span>Interpreting statistics</a></li><li><a href="14-clinical-and-diagnostic-analysis.html"><span class="num">14</span>Clinical, diagnostic and survival analysis</a></li><li><a href="15-troubleshooting-and-faq.html"><span class="num">15</span>Troubleshooting and FAQ</a></li><li><a href="16-scripting-python.html" aria-current="page"><span class="num">16</span>Scripting with Python</a></li><li><a href="17-scripting-r.html"><span class="num">17</span>Scripting with R</a></li><li><a href="18-meta-analysis-in-depth.html"><span class="num">18</span>Meta-analysis in depth</a></li><li><a href="19-quality-control-and-doe.html"><span class="num">19</span>Quality control and design of experiments</a></li><li><a href="20-publication-tables-and-exports.html"><span class="num">20</span>Publication tables and exports</a></li><li><a href="21-graph-gallery.html"><span class="num">21</span>Graph cookbook</a></li><li><a href="22-common-workflows.html"><span class="num">22</span>Common study workflows</a></li><li><a href="23-migrating-from-spss-stata-sas-r.html"><span class="num">23</span>Coming from SPSS, Stata, R or SAS</a></li><li><a href="24-settings-shortcuts-and-data.html"><span class="num">24</span>Settings, shortcuts and your data</a></li><li><a href="25-extending-with-modules.html"><span class="num">25</span>Extending with modules</a></li><li><a href="26-for-instructors.html"><span class="num">26</span>For instructors</a></li><li><a href="27-bayesian-analysis.html"><span class="num">27</span>Bayesian analysis</a></li><li><a href="28-agreement-and-psychometrics.html"><span class="num">28</span>Agreement and psychometrics</a></li><li><a href="29-whats-new.html"><span class="num">29</span>What&#x27;s new</a></li></ol>
+  </aside>
+  <main id="main" class="article">
+    <p class="kicker"><a href="../course/index.html">Chapter 16</a></p>
+    <h1>Scripting with Python</h1>
+    
+    <div class="prose">
+<p>The <strong>Script editor</strong> (first item in the <strong>Automation</strong> group) runs Python against your datasets. You can inspect and reshape data, produce tables and figures, call any registered analysis, run SQL, and save new datasets back to the app.</p>
+<h2 id="the-script-editor-page">The Script editor page</h2>
+<p>The toolbar across the top sets the run:</p>
+<div class="table-wrap"><table><thead><tr><th>Control</th><th>What it does</th></tr></thead><tbody><tr><td><strong>Language</strong></td><td><strong>Python</strong> or <strong>R</strong> (this article is Python; see <a href="17-scripting-r.html">Scripting with R</a>).</td></tr><tr><td><strong>Dataset</strong></td><td>The dataset passed to your script as <code>data</code> (or <code>— none —</code>).</td></tr><tr><td><strong>Timeout (s)</strong></td><td>Maximum run time, 1–900 seconds (default 60).</td></tr><tr><td><strong>Seed</strong></td><td>An optional integer. When set, Python's <code>random</code> module and NumPy's global random state (<code>np.random.*</code>) are seeded, making that random output repeatable. A generator you create yourself with <code>np.random.default_rng()</code> is not seeded; pass the seed to it explicitly. Leave the box blank for no seeding. The seed you enter is recorded in <strong>Run history</strong>.</td></tr><tr><td><strong>Examples…</strong></td><td>Opens the searchable gallery of bundled Python and R scripts. Pick one to load it into the editor.</td></tr><tr><td><strong>Run ▶</strong></td><td>Runs the script. <strong>Ctrl+Enter</strong> (⌘+Enter on macOS) also runs from the editor.</td></tr><tr><td><strong>Stop</strong></td><td>While running, stops the job and its child process.</td></tr><tr><td><strong>Export</strong></td><td>Downloads the script as a <code>.py</code> file (an <code>.R</code> file in R mode), with a short header comment added at the top.</td></tr><tr><td><strong>Save</strong> / <strong>Load</strong></td><td>Keeps the current script on this computer in the local one-slot store, and loads it again later.</td></tr></tbody></table></div>
+<p>The page is split in two:</p>
+<ul><li>on the left, a syntax-highlighted code editor with line numbers;</li><li>on the right, three tabs:
+<ul><li><strong>Result</strong> — the tables, figures and text blocks your script produced, rendered like an Output result;</li><li><strong>Console</strong> — everything written to standard output, plus errors and the traceback if the script failed;</li><li><strong>Saved</strong> — datasets the script saved with <code>save_dataset(...)</code>, each with its name, row and column count and an <strong>Open in Data</strong> button.</li></ul></li></ul>
+<p>At the bottom of the page the footer shows <strong>Completed</strong> or <strong>Failed</strong>, the duration, and the Python (and R) version used.</p>
+<h2 id="how-a-script-runs">How a script runs</h2>
+<p>Your code executes in an <strong>isolated child process</strong>, not inside the app's engine process, with:</p>
+<ul><li>a timeout (above) and a Stop/cancel action that kills the process tree;</li><li><code>stdout</code>/<code>stderr</code> captured for the <strong>Console</strong> tab;</li><li>a fresh Python interpreter containing the app's packages (NumPy, pandas, SciPy, statsmodels, scikit-learn, Plotly, matplotlib, DuckDB and others in the bundled environment).</li></ul>
+<p>The script runs with your user permissions, so only run code you trust.</p>
+<h3 id="what-is-already-in-the-namespace">What is already in the namespace</h3>
+<p>You do not need to import these; they are provided before your code runs:</p>
+<div class="table-wrap"><table><thead><tr><th>Name</th><th>What it is</th></tr></thead><tbody><tr><td><code>data</code></td><td>The active dataset as a pandas <code>DataFrame</code> (or <code>None</code> if no dataset is chosen), with every row: Select Cases does not remove rows from it.</td></tr><tr><td><code>datasets</code></td><td>A dictionary of any extra datasets supplied to the run (name → <code>DataFrame</code>). The Script editor page normally passes only the chosen dataset as <code>data</code>.</td></tr><tr><td><code>dataset_name</code></td><td>The dataset id/name, or <code>None</code>.</td></tr><tr><td><code>case_settings</code></td><td>The dataset's Select Cases, Weight Cases, Split File and imputation settings: a dictionary with <code>select</code>, <code>weight</code>, <code>split</code> (a list), <code>imputation</code> and <code>selected</code> (one <code>True</code>/<code>False</code> per row of <code>data</code> when Select Cases is on, otherwise <code>None</code>).</td></tr><tr><td><code>params</code></td><td>A dictionary of parameters passed by a caller (for example a recipe or pipeline step).</td></tr><tr><td><code>np</code>, <code>pd</code>, <code>plt</code>, <code>px</code>, <code>go</code></td><td><code>numpy</code>, <code>pandas</code>, <code>matplotlib.pyplot</code> (headless Agg backend), <code>plotly.express</code>, <code>plotly.graph_objects</code>.</td></tr></tbody></table></div>
+<p>You can <code>import</code> anything else installed in the engine's Python environment (a standard-library module, <code>scipy.stats</code>, <code>statsmodels</code>, …).</p>
+<h3 id="building-output">Building output</h3>
+<p>Output blocks are appended in the order you call the functions:</p>
+<div class="table-wrap"><table><thead><tr><th>Function</th><th>Output</th></tr></thead><tbody><tr><td><code>table(obj, title="Table", columns=None, footnote=None)</code></td><td>A table block from a DataFrame, Series, dict, list of rows/records or list. Floats are formatted automatically; p-value-like columns get p formatting; pass <code>columns=[...]</code> to name columns for lists of rows.</td></tr><tr><td><code>figure(plotly_or_matplotlib_fig, title="Figure")</code></td><td>A figure block from a Plotly figure or dict, or a matplotlib figure or axes. matplotlib runs headless (Agg), so <code>plt.show()</code> is not needed. Open matplotlib figures are captured automatically at the end of the script. A matplotlib figure that can be converted becomes an interactive Plotly figure; otherwise it is shown as a PNG image.</td></tr><tr><td><code>text(x)</code>, <code>info(x)</code>, <code>success(x)</code>, <code>warning(x)</code>, <code>error(x)</code></td><td>Text blocks and coloured callouts. Each accepts any value (converted to string).</td></tr><tr><td><code>step(num, title, formula=None, subresult=None, table=None)</code></td><td>Adds an entry to the <strong>Step-by-step explanation</strong> of the result. <code>formula</code> can be LaTeX.</td></tr><tr><td><code>show(obj)</code></td><td>A notebook-style inspection block: DataFrames/Series print to text (first 50 rows), other objects print as <code>repr</code>.</td></tr></tbody></table></div>
+<p>All of these return <code>None</code> and render through the same Output renderers as a normal analysis.</p>
+<h3 id="running-analyses">Running analyses</h3>
+<p><code>analyze(test_id, data=None, **kwargs)</code> runs any registered, non-mutating analysis from the catalogue on <code>data</code> (or the current <code>data</code>) and appends its blocks and steps to the script's output. It returns the analysis result dictionary, so you can inspect values.</p>
+<div class="code"><span class="code-lang">python</span><pre><code class="language-python"># Run the app's independent-samples t-test on the active data
+res = analyze("independent_ttest", data=data, dv="score", group="group")</code></pre></div>
+<p>Run on the active dataset (<code>data</code>, or no <code>data=</code> at all), <code>analyze()</code> applies the dataset's Select Cases, Weight Cases, Split File and multiple-imputation settings exactly as the Analyze page does, also when the script is a step of a pipeline. A data frame the script made itself (for example <code>data[data.age &gt; 30]</code>, or <code>data</code> after <code>data = data.dropna()</code>) is analysed as given; if the dataset has settings, a note at the top of the result says they were not applied.</p>
+<p>The keyword arguments are the role and option names of that analysis. The easiest way to see them is to run the analysis once in <strong>Analyze</strong>, then open the run's <strong>Recipe</strong> or <strong>Code</strong> in <strong>Run history</strong>. Data-preparation steps are refused (they raise an error) because scripts must not change the dataset in place.</p>
+<h3 id="sql-with-duckdb">SQL with DuckDB</h3>
+<p><code>sql(query)</code> runs a DuckDB query over the loaded frames and returns a pandas DataFrame. The active dataset is registered under its own (safe) name and as <code>data</code>; entries in <code>datasets</code> are registered by name.</p>
+<div class="code"><span class="code-lang">python</span><pre><code class="language-python">high = sql("""
+    SELECT "group", count(*) AS n
+    FROM data
+    WHERE score &gt; 50
+    GROUP BY "group"
+    ORDER BY n DESC
+""")
+table(high, title="Participants with score &gt; 50")</code></pre></div>
+<p><code>group</code> is a reserved word in SQL, so a column with that name must be written in double quotes, as above. Do the same for any column named <code>order</code>, <code>select</code> and similar words.</p>
+<p>This is useful for joins, aggregations and window functions without leaving the script.</p>
+<h3 id="calling-r">Calling R</h3>
+<p><code>r_call(action, params=None)</code> invokes a registered R action through the bundled R runtime and returns its JSON-decoded result. This is for advanced use when you need a package that only exists in the bundled R library; remember that it runs as an R subprocess and needs a working runtime. Normally prefer <code>analyze()</code> for a catalogue method and the R script editor for R work.</p>
+<h3 id="saving-datasets">Saving datasets</h3>
+<p><code>save_dataset(name, df=None)</code> hands a DataFrame back to the app as a new saved dataset. It:</p>
+<ul><li>writes the frame to a Parquet file in the run's output area;</li><li>registers it in the app so it appears on the <strong>Saved</strong> tab with <strong>Open in Data</strong>;</li><li>adds it to the script's <code>datasets</code> dictionary under a sanitised name;</li><li>returns the frame so you can continue working.</li></ul>
+<p>If <code>df</code> is omitted, the current <code>data</code> is saved. Names are sanitised to letters, digits and underscores (and cannot start with a digit).</p>
+<h3 id="steps-and-session">Steps and session</h3>
+<p><code>step(...)</code> entries show under <strong>Step-by-step explanation</strong> in the Result tab. <code>session()</code> returns a dictionary of the Python and key package versions for the run record; you rarely need to call it yourself.</p>
+<h2 id="worked-examples">Worked examples</h2>
+<h3 id="1-describe-and-reshape">1. Describe and reshape</h3>
+<div class="code"><span class="code-lang">python</span><pre><code class="language-python">import pandas as pd
+
+missing = data.isna().mean().mul(100).round(1)
+missing_df = missing.rename("Percent missing").reset_index()
+missing_df.columns = ["Variable", "Percent missing"]
+table(missing_df, title="Missingness", footnote="Percent of rows missing per column.")
+
+# Group means and SDs
+summary = (data.groupby("group")["score"]
+              .agg(n="count", mean="mean", sd="std")
+              .round(2)
+              .reset_index())
+table(summary, title="Score by group")
+
+# Save a cleaned copy back to the app
+clean = data.dropna(subset=["score", "group"]).copy()
+save_dataset("study_clean", clean)</code></pre></div>
+<p>The table appears under <strong>Result</strong>; <code>study_clean</code> appears under <strong>Saved</strong> and can be opened in <strong>Data</strong>.</p>
+<h3 id="2-plot-and-run-an-analysis">2. Plot and run an analysis</h3>
+<div class="code"><span class="code-lang">python</span><pre><code class="language-python">import plotly.express as px
+
+fig = px.box(data, x="group", y="score", points="all",
+             title="Score by group")
+figure(fig, title="Score distribution")
+
+analyze("independent_ttest", data=data, dv="score", group="group")</code></pre></div>
+<p>The script's output contains the Plotly figure, then the t-test's tables and other result blocks, and its step-by-step derivation, as if the analysis had been run from the Analyze page.</p>
+<h3 id="3-sql-aggregation-and-a-saved-summary">3. SQL aggregation and a saved summary</h3>
+<div class="code"><span class="code-lang">python</span><pre><code class="language-python">by_site = sql("""
+    SELECT site,
+           count(*) AS n,
+           avg(score) AS mean_score,
+           stddev_samp(score) AS sd_score
+    FROM data
+    GROUP BY site
+    ORDER BY mean_score DESC
+""")
+table(by_site, title="Mean score by site")
+
+# Long format: average per group and visit
+means = (data.groupby(["group", "visit"])["score"].mean()
+             .reset_index())
+save_dataset("means_by_visit", means)</code></pre></div>
+<h2 id="the-example-gallery">The example gallery</h2>
+<p><strong>Examples…</strong> opens a searchable set of ready-made Python and R scripts covering common tasks: summaries, hypothesis tests, regression, figures, data cleaning, SQL, mixed models and more. Loading an example replaces the editor content; adjust the dataset and variable names to match your data. Each example is a normal script you can edit freely.</p>
+<h2 id="tips-and-limits">Tips and limits</h2>
+<ul><li><strong>Check variable names first.</strong> Column names must match exactly. In Python use <code>data.columns.tolist()</code> or <code>print(data.head())</code>; the <strong>Console</strong> tab shows output.</li><li><strong>Keep output focused.</strong> Every <code>table()</code> and <code>figure()</code> becomes a block on the Result tab; print debugging text to the Console instead.</li><li><strong>One script, one process.</strong> Local variables do not persist between runs, and each run starts from a fresh interpreter. Use <code>save_dataset()</code> to pass a DataFrame to later work.</li><li><strong>Timeouts.</strong> Long simulations or computations should stay within the timeout; raise it (up to 900 s) or reduce the work. Use <strong>Stop</strong> to cancel.</li><li><strong>Randomness.</strong> Set <strong>Seed</strong> for reproducible random draws from <code>random</code> and <code>np.random.*</code>; <strong>Run history</strong> records the seed you entered.</li><li><strong>File paths.</strong> The script runs on your machine; do not rely on a working directory. Build paths explicitly from <code>os.path</code> / <code>pathlib</code> if you read or write your own files. Saved datasets use the app's own handoff and should be created with <code>save_dataset()</code>.</li><li><strong>Trust.</strong> The code runs with your permissions. Only run scripts you understand.</li><li><strong>R scripts</strong> use the <code>sd_*</code> functions and produce PNG images rather than interactive Plotly charts; see the next article.</li></ul>
+<h2 id="results-history-and-automation">Results, history and automation</h2>
+<p>Script runs are recorded in <strong>Run history</strong> with their source, console output, duration, and <strong>Code</strong> / <strong>Recipe</strong> actions. A script can also be part of a <strong>Pipeline</strong> step (language and source saved in the step) and can be scheduled through the Scheduler. The <strong>Pipelines</strong> page's <strong>+ Script step</strong> accepts Python or R code with the same SDK.</p>
+<p>Next article: <a href="17-scripting-r.html">17. Scripting with R</a>.</p>
+    </div>
+    <nav class="pager" aria-label="Previous and next"><a class="prev" href="15-troubleshooting-and-faq.html"><span>Previous</span>Troubleshooting and FAQ</a><a class="next" href="17-scripting-r.html"><span>Next</span>Scripting with R</a></nav>
+  </main>
+  <nav class="toc" aria-label="On this page"><p>On this page</p><ul><li><a href="#the-script-editor-page">The Script editor page</a></li><li><a href="#how-a-script-runs">How a script runs</a></li><li><a href="#worked-examples">Worked examples</a></li><li><a href="#the-example-gallery">The example gallery</a></li><li><a href="#tips-and-limits">Tips and limits</a></li><li><a href="#results-history-and-automation">Results, history and automation</a></li></ul></nav>
+</div>
+<footer class="foot">
+  <p>Mishkah Stats learning materials. The numbers in them come from the app's bundled datasets; the source of every page is in the
+  <a href="https://github.com/Muhammad-Nabeel-Sh/MishkahStats/blob/main/docs" rel="noopener" class="ext">project repository</a>.</p>
+</footer>
+</body>
+</html>

@@ -13,6 +13,7 @@
   import { updateState, autoCheckEnabled, checkForUpdates } from "../updates";
   import UpdateNotice from "./UpdateNotice.svelte";
   import { externalLink } from "../openExternal";
+  import { LEARN_SECTIONS, learnOpen, type LearnSection } from "../learn";
 
   export let mode: "startup" | "about" = "startup";
   export let onClose: (() => void) | undefined = undefined;
@@ -46,6 +47,12 @@
     appVersion =
       fromShell.status === "fulfilled" ? fromShell.value : (about?.app_version ?? "unknown");
     loaded = true;
+  }
+
+  // The Learn buttons open the bundled course, labs and tutorials (LearnViewer, in App.svelte).
+  function openLearn(section: LearnSection) {
+    if (mode === "about") onClose?.();
+    learnOpen.set(section);
   }
 
   function checkNow() {
@@ -152,6 +159,17 @@
   </svg>
 {/snippet}
 
+{#snippet learnButtons()}
+  <nav class="learn-row" aria-label="Learn Mishkah Stats">
+    {#each LEARN_SECTIONS as s (s.id)}
+      <button class="learn-btn learn-{s.id}" onclick={() => openLearn(s.id)}>
+        <span class="lb-name">{s.label}</span>
+        <span class="lb-hint">{s.hint}</span>
+      </button>
+    {/each}
+  </nav>
+{/snippet}
+
 <!-- About is a dialog: its backdrop closes it and does not move the window
      (the titlebar band and the sidebar do). The start-up screen's does. -->
 {#if mode === "about"}
@@ -193,6 +211,7 @@
       </dd>
     </dl>
     <p class="developer">Developed by Muhammad Nabeel Shaesha</p>
+    {@render learnButtons()}
 
     <div class="updates">
       <button class="skip" onclick={checkNow} disabled={phase === "checking"}>Check for updates</button>
@@ -235,6 +254,7 @@
     {#if onSkip}
       <button class="skip" onclick={onSkip}>Continue anyway</button>
     {/if}
+    {@render learnButtons()}
   </div>
 
   <p class="foot">Runs on this computer, with R and DuckDB built in</p>
@@ -612,6 +632,67 @@
     .curve {
       animation: none;
       stroke-dashoffset: 0;
+    }
+  }
+  /* Learn: course, labs and tutorials (bundled pages, LearnViewer). */
+  .learn-row {
+    display: flex;
+    gap: 10px;
+    margin-top: 26px;
+    opacity: 0;
+    animation: fade 0.5s ease-out 1s forwards;
+  }
+  .about .learn-row {
+    margin: 0 0 22px;
+    animation: none;
+    opacity: 1;
+  }
+  .learn-btn {
+    --c: #4da3ff;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1px;
+    width: 152px;
+    padding: 9px 13px 10px;
+    text-align: left;
+    color: var(--text);
+    font: inherit;
+    background: linear-gradient(180deg, color-mix(in srgb, var(--c) 14%, rgba(38, 39, 48, 0.55)), rgba(38, 39, 48, 0.4));
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-top: 2px solid var(--c);
+    border-radius: 10px;
+    cursor: pointer;
+  }
+  .learn-btn:hover {
+    border-color: color-mix(in srgb, var(--c) 65%, transparent);
+  }
+  .learn-btn:focus-visible {
+    outline: 2px solid var(--c);
+    outline-offset: 2px;
+  }
+  .learn-labs {
+    --c: #9a8cff;
+  }
+  .learn-tutorials {
+    --c: #2fd06a;
+  }
+  .lb-name {
+    font-size: 14px;
+    font-weight: 700;
+    color: var(--c);
+  }
+  .lb-hint {
+    font-size: 11.5px;
+    color: var(--muted);
+    line-height: 1.3;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .learn-row {
+      animation: none;
+      opacity: 1;
     }
   }
 </style>

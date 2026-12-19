@@ -375,3 +375,36 @@ describe("updates", () => {
     expect(checkMock).not.toHaveBeenCalled();
   });
 });
+
+describe("isVerificationError", () => {
+  it("knows every signature failure the updater reports", async () => {
+    const { isVerificationError } = await import("../updates");
+    for (const m of [
+      "The signature verification failed",
+      "Invalid encoding in minisign data",
+      "Unexpected signature algorithm",
+      "The signature abc could not be decoded, please check if it is a valid base64 string.",
+      "The update was signed for version 1.0.0 but the update endpoint announced version 1.0.1.",
+      "The update signature does not specify the version it was signed for, which `requireSignedVersion` requires.",
+      "Invalid symbol 45, offset 3.",
+      "Invalid last symbol 66, offset 10.",
+      "Invalid input length: 7",
+      "Invalid padding",
+      "Overflow",
+      "Invalid input",
+    ])
+      expect(isVerificationError(m), m).toBe(true);
+  });
+
+  it("leaves network and disk errors alone", async () => {
+    const { isVerificationError } = await import("../updates");
+    for (const m of [
+      "error sending request for url (https://github.com/...)",
+      "operation timed out",
+      "Could not fetch a valid release JSON from the remote",
+      "I/O error: The system cannot find the path specified. (os error 3)",
+      "failed to create temporary directory",
+    ])
+      expect(isVerificationError(m), m).toBe(false);
+  });
+});

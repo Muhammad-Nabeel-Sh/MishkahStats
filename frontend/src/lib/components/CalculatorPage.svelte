@@ -43,7 +43,7 @@
     type: string;
     mode: string;
     values: Record<string, any>;
-    summary: { n?: number; power?: number; alpha?: number; status?: string };
+    summary: { n?: number; power?: number | null; alpha?: number; confidence?: number | null; status?: string };
   }
 
   const SCENARIO_KEY = "statsdesk.powerScenarios";
@@ -233,7 +233,8 @@
   const solvedLabel = $derived(() => {
     if (!typeDef) return "";
     const p = typeDef.params.find((pp: any) => pp.name === modeSolveFor);
-    return p?.label ?? modeSolveFor;
+    if (p?.label) return p.label;
+    return modeSolveFor === "n_total" ? "Total sample size (N)" : modeSolveFor;
   });
 
   function initValues() {
@@ -442,7 +443,8 @@
         !(p.name === "dropout_rate" && typeNames.has("dropout_rate")) &&
         !(p.name === "cost_ratio" && selectedMode !== "Compromise") &&
         !(["mc_method", "num_tests"].includes(p.name) &&
-          ["precision", "pilot", "simulation"].includes(selectedType)),
+          ["precision", "pilot", "simulation", "survey"].includes(selectedType)) &&
+        !(p.name === "dropout_rate" && selectedType === "survey"),
     );
   });
 
@@ -615,8 +617,10 @@
     if (!meta) return null;
     return {
       n: meta.sample?.n_total,
-      power: meta.achieved_power,
-      alpha: meta.alpha,
+      // margin-of-error calculators (Precision, Survey) have no power; confidence applies
+      power: meta.has_power === false ? null : meta.achieved_power,
+      alpha: meta.has_power === false ? null : meta.alpha,
+      confidence: meta.has_power === false ? meta.confidence : null,
       status: meta.status,
     };
   });
@@ -674,6 +678,7 @@
       ["N", a.n, b.n],
       ["Power", a.power, b.power],
       ["Alpha", a.alpha, b.alpha],
+      ["Confidence", a.confidence ?? null, b.confidence ?? null],
       ["Status", a.status, b.status],
     ];
     return rows.filter(([, left, right]) => left !== right);
@@ -1040,6 +1045,15 @@
                   <option value={opt.value}>{opt.label}</option>
                 {/each}
               </select>
+            {:else if p.kind === "text"}
+              <textarea
+                id="calc-{p.name}"
+                rows="5"
+                spellcheck="false"
+                placeholder={p.placeholder ?? ""}
+                bind:value={values[p.name]}
+                onchange={autoRun}
+              ></textarea>
             {:else if p.name === "alpha" || p.name === "power"}
               <div class="slider-row">
                 <input
@@ -1242,6 +1256,9 @@
           {/if}
           {#if resultSummary.power !== null && resultSummary.power !== undefined}
             <span>Power = {(resultSummary.power * 100).toFixed(1)}%</span>
+          {/if}
+          {#if resultSummary.confidence !== null && resultSummary.confidence !== undefined}
+            <span>Confidence = {renderValue(resultSummary.confidence)}%</span>
           {/if}
           {#if resultSummary.alpha !== null && resultSummary.alpha !== undefined}
             <span>α = {renderValue(resultSummary.alpha)}</span>
@@ -1551,9 +1568,31 @@
   }
 
   .form-panel select,
-  .form-panel input {
+  .form-panel input,
+  .form-panel textarea {
     width: 100%;
     box-sizing: border-box;
+  }
+
+  .form-panel textarea {
+    font: inherit;
+    color: var(--text);
+    background: rgba(38, 39, 48, 0.5);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    border-radius: var(--radius);
+    padding: 6px 12px;
+    resize: vertical;
+  }
+
+  .form-panel textarea:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px var(--accent);
+  }
+
+  .form-panel textarea::placeholder {
+    color: var(--muted);
+    opacity: 0.7;
   }
 
   .solve-for {

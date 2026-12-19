@@ -57,7 +57,8 @@ def test_website_registry_counts():
         f"pick from {n} analyses",
         f"run {n} analyses",                      # meta description
         f"Validation tiers across {n} analyses",
-        f"{c['catalog']} reference pages, one for each of {c['catalog']} of the {n} analyses",
+        (f"{n} reference pages, one for each of the {n} analyses" if c["catalog"] == n else
+         f"{c['catalog']} reference pages, one for each of {c['catalog']} of the {n} analyses"),
     ]
     assert not _missing(SITE, phrases), _missing(SITE, phrases)
 
@@ -125,3 +126,17 @@ def test_readme_secondary_counts_match():
     assert not _missing(README, phrases), _missing(README, phrases)
     d = _dossier()
     assert f"{d['passed']} checks pass, and the {d['no_conv']} cases" in README
+
+
+def test_website_power_section_counts_the_tests_and_the_planners():
+    from calculators.power import _TYPES
+
+    planners = ("precision", "survey", "pilot")
+    assert set(planners) <= set(_TYPES)
+    words = {2: "Two", 3: "Three", 4: "Four"}
+    phrases = [
+        f"Power and sample size for {len(_TYPES) - len(planners)} tests",
+        f"{words[len(planners)]} more planners cover precision-based, survey and",
+        "pilot-study sample sizes.</p>",
+    ]
+    assert not _missing(SITE, phrases), _missing(SITE, phrases)

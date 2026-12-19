@@ -592,3 +592,23 @@ def test_explore_variable_overview_counts(w6):
     assert _num(rows["w1"][3]) == pytest.approx(float(d.w1.notna().sum()))
     assert _num(rows["w1"][4]) == pytest.approx(2.0)
     assert _num(rows["g2"][5]) == pytest.approx(2.0)
+
+
+@needs_r
+def test_explore_qq_reference_line_is_rs_qqline_on_any_scale(tmp_path):
+    """The line goes through the quartiles, as R's qqline(), so data far from mean 0 and SD 1 still lie on it."""
+    rng = np.random.default_rng(3)
+    d = pd.DataFrame({"v": 120 + 15 * rng.normal(size=60)})
+    res = _run("explore_qq", d, variable="v")
+    fig = next(b["plotly"] for b in res["blocks"] if b.get("type") == "figure")
+    line = next(t for t in fig["data"] if str(t.get("name", "")).startswith("Reference"))
+    (x0, x1), (y0, y1) = line["x"], line["y"]
+    slope = (y1 - y0) / (x1 - x0)
+    ref = _r(tmp_path, d, """
+y <- quantile(d$v, c(0.25, 0.75), names = FALSE); x <- qnorm(c(0.25, 0.75))
+slope <- diff(y) / diff(x)   # the body of stats::qqline (type 7 quantiles)
+out <- list(slope = slope, int = y[1] - slope * x[1], qx = range(qqnorm(d$v, plot.it = FALSE)$x))
+""")
+    assert slope == pytest.approx(ref["slope"], rel=1e-9)
+    assert y0 - slope * x0 == pytest.approx(ref["int"], rel=1e-9)
+    assert [x0, x1] == pytest.approx(ref["qx"], rel=1e-9)

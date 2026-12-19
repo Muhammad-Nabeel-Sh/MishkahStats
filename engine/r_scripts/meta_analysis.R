@@ -201,8 +201,21 @@ meta_convert_es <- function(params) {
   if (m %in% c("OR", "RR", "RD", "AS")) m else "OR"
 }
 
+# Prediction interval for a random-effects fit. metafor 5.x keeps it only in
+# predict(), not on the fit (fit$pi.lb is NULL). A fixed-effect, MH or Peto
+# fit has no between-study variance, so it gets no prediction interval.
+.prediction_interval <- function(fit, model) {
+  none <- c(NA_real_, NA_real_)
+  if (!(model %in% c("random", "re")) || !inherits(fit, "rma.uni")) return(none)
+  if (identical(fit$method, "FE") || identical(fit$method, "EE")) return(none)
+  p <- tryCatch(stats::predict(fit), error = function(e) NULL)
+  if (is.null(p) || is.null(p$pi.lb)) return(none)
+  c(.safe(p$pi.lb), .safe(p$pi.ub))
+}
+
 .pool_result <- function(fit, es, model, method) {
   beta <- .safe(fit$beta)
+  pi <- .prediction_interval(fit, model)
   ci_lb <- .safe(fit$ci.lb); ci_ub <- .safe(fit$ci.ub)
   tau2 <- .safe(fit$tau2)
   out <- list(
@@ -226,8 +239,8 @@ meta_convert_es <- function(params) {
     Q_p = .safe(fit$QEp),
     I2 = .safe(fit$I2),
     H2 = .safe(fit$H2),
-    pi_low = .safe(fit$pi.lb),
-    pi_high = .safe(fit$pi.ub),
+    pi_low = pi[1],
+    pi_high = pi[2],
     studies = as.list(es$studies)
   )
   if (isTRUE(es$log_scale)) {
@@ -300,10 +313,17 @@ meta_heterogeneity <- function(params) {
   .need("metafor")
   es <- .resolve_effects(params)
   method <- toupper(params[["method"]] %||% "REML")
-  fit <- metafor::rma(yi = es$yi, vi = es$vi, method = method)
+  level <- .num(params[["level"]], 95)
+  test <- if (isTRUE(params[["knha"]])) "knha" else "z"
+  fit <- metafor::rma(yi = es$yi, vi = es$vi, method = method, test = test, level = level)
   out <- .pool_result(fit, es, "random", method)
   list(
-    k = out$k, Q = out$Q, Q_df = out$Q_df, Q_p = out$Q_p,
+    k = out$k, estimate = out$estimate, se = out$se,
+    ci_low = out$ci_low, ci_high = out$ci_high, z = out$z, p = out$p,
+    conf_level = out$conf_level, model = out$model, method = out$method,
+    display = out$display, display_ci_low = out$display_ci_low,
+    display_ci_high = out$display_ci_high,
+    Q = out$Q, Q_df = out$Q_df, Q_p = out$Q_p,
     I2 = out$I2, H2 = out$H2, tau2 = out$tau2, tau = out$tau,
     pi_low = out$pi_low, pi_high = out$pi_high,
     display_pi_low = out$display_pi_low, display_pi_high = out$display_pi_high,

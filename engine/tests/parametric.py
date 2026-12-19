@@ -13,6 +13,7 @@ import plotly.express as px
 import plotly.graph_objects as go
 from scipy import stats as sps
 
+from group_levels import pick_named, pick_two_levels
 from results import (
     anova_table,
     ci,
@@ -115,17 +116,8 @@ def independent_ttest(
 
     # Level resolution: invalid/stale values (or omitted ones) fall back to
     # the first two distinct levels — the analysis never blocks on UI state.
-    auto_picked = False
-    if group1 in levels:
-        g1_val = group1
-    else:
-        g1_val = levels[0] if levels else None
-        auto_picked = True
-    if group2 in levels and group2 != g1_val:
-        g2_val = group2
-    else:
-        g2_val = next((l for l in levels if l != g1_val), None)
-        auto_picked = True
+    auto_picked = not (pick_named(group1) and pick_named(group2))
+    g1_val, g2_val = pick_two_levels(levels, group, group1, group2)
     if g1_val is None or g2_val is None:
         raise ValueError(f"Grouping variable '{group}' has fewer than 2 distinct levels.")
 
@@ -625,9 +617,7 @@ def welch_ttest(
         raise ValueError("Column not found.")
     sub = df[[dv, group]].dropna()
     levels = sub[group].unique().tolist()
-    g1_val = group1 if group1 in levels else (levels[0] if levels else None)
-    g2_val = group2 if (group2 in levels and group2 != g1_val) else next(
-        (l for l in levels if l != g1_val), None)
+    g1_val, g2_val = pick_two_levels(levels, group, group1, group2)
     if g1_val is None or g2_val is None:
         raise ValueError(f"Grouping variable '{group}' has fewer than 2 distinct levels.")
     g1 = sub[sub[group] == g1_val][dv].to_numpy(dtype=float)
@@ -744,9 +734,7 @@ def f_test_variances(
         raise ValueError("Column not found.")
     sub = df[[dv, group]].dropna()
     levels = sub[group].unique().tolist()
-    g1_val = group1 if group1 in levels else (levels[0] if levels else None)
-    g2_val = group2 if (group2 in levels and group2 != g1_val) else next(
-        (l for l in levels if l != g1_val), None)
+    g1_val, g2_val = pick_two_levels(levels, group, group1, group2)
     if g1_val is None or g2_val is None:
         raise ValueError(f"Grouping variable '{group}' has fewer than 2 distinct levels.")
     g1 = sub[sub[group] == g1_val][dv].to_numpy(dtype=float)
@@ -1575,9 +1563,7 @@ def tost_equivalence(df, dataset_id, dv, group, group1=None, group2=None,
         raise ValueError("Column not found.")
     sub = df[[dv, group]].dropna()
     levels = sub[group].unique().tolist()
-    g1_val = group1 if group1 in levels else (levels[0] if levels else None)
-    g2_val = group2 if (group2 in levels and group2 != g1_val) else next(
-        (l for l in levels if l != g1_val), None)
+    g1_val, g2_val = pick_two_levels(levels, group, group1, group2)
     if g1_val is None or g2_val is None:
         raise ValueError(f"Grouping variable '{group}' has fewer than 2 distinct levels.")
     g1 = sub[sub[group] == g1_val][dv].to_numpy(dtype=float)
@@ -1693,9 +1679,7 @@ def yuen_ttest(df, dataset_id, dv, group, group1=None, group2=None,
         raise ValueError("Column not found.")
     sub = df[[dv, group]].dropna()
     levels = sub[group].unique().tolist()
-    g1_val = group1 if group1 in levels else (levels[0] if levels else None)
-    g2_val = group2 if (group2 in levels and group2 != g1_val) else next(
-        (l for l in levels if l != g1_val), None)
+    g1_val, g2_val = pick_two_levels(levels, group, group1, group2)
     if g1_val is None or g2_val is None:
         raise ValueError(f"Grouping variable '{group}' has fewer than 2 distinct levels.")
     g1 = sub[sub[group] == g1_val][dv].to_numpy(dtype=float)
@@ -1806,9 +1790,7 @@ def hotelling_t2(df, dataset_id, variables, group, group1=None, group2=None,
             raise ValueError(f"Column not found: {col}")
     sub = df[variables + [group]].dropna()
     levels = sub[group].unique().tolist()
-    g1_val = group1 if group1 in levels else (levels[0] if levels else None)
-    g2_val = group2 if (group2 in levels and group2 != g1_val) else next(
-        (l for l in levels if l != g1_val), None)
+    g1_val, g2_val = pick_two_levels(levels, group, group1, group2)
     if g1_val is None or g2_val is None:
         raise ValueError(f"Grouping variable '{group}' has fewer than 2 distinct levels.")
     g1 = sub[sub[group] == g1_val][variables].to_numpy(dtype=float)
@@ -2001,9 +1983,7 @@ def non_inferiority(df, dataset_id, dv, group, group1=None, group2=None,
         raise ValueError("Column not found.")
     sub = df[[dv, group]].dropna()
     levels = sub[group].unique().tolist()
-    g1_val = group1 if group1 in levels else (levels[0] if levels else None)
-    g2_val = group2 if (group2 in levels and group2 != g1_val) else next(
-        (l for l in levels if l != g1_val), None)
+    g1_val, g2_val = pick_two_levels(levels, group, group1, group2)
     if g1_val is None or g2_val is None:
         raise ValueError(f"Grouping variable '{group}' has fewer than 2 distinct levels.")
     g1 = sub[sub[group] == g1_val][dv].to_numpy(dtype=float)

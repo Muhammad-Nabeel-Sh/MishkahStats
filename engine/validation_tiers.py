@@ -26,7 +26,7 @@ from pathlib import Path
 
 ENGINE = Path(__file__).resolve().parent
 TIERS_FILE = ENGINE / "validation_tiers.json"
-DOC_FILE = ENGINE.parent / "docs" / "VALIDATION_TIERS.md"
+DOC_SECTION = "tiers"  # in docs/VALIDATION.md (doc_sections)
 
 LABELS = {
     "validated": "Validated",
@@ -217,13 +217,14 @@ def markdown(data: dict) -> str:
 def write() -> dict:
     data = derive()
     TIERS_FILE.write_text(json.dumps(data, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
-    DOC_FILE.write_text(markdown(data), encoding="utf-8")
+    from doc_sections import VALIDATION, write_section
+    write_section(VALIDATION, DOC_SECTION, markdown(data), "engine/validation_tiers.py")
     return data
 
 
 if __name__ == "__main__":
     if "--write" in sys.argv:
         d = write()
-        print("wrote", TIERS_FILE.name, "and", DOC_FILE.name, d["counts"])
+        print("wrote", TIERS_FILE.name, "and the tiers in docs/VALIDATION.md", d["counts"])
     else:
         print(derive()["counts"])

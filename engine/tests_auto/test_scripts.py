@@ -158,6 +158,16 @@ def test_script_export(client):
     assert "text('hi')" in body["code"]
 
 
+def test_r_script_export_is_an_r_file(client):
+    """R scripts were exported as .py files with a Python docstring header."""
+    r = client.post("/api/script/export", json={"source": "sd_text('hi')", "language": "r"})
+    body = r.json()
+    assert body["filename"].endswith(".R")
+    assert '"""' not in body["code"]
+    assert all(line.startswith("#") or not line.strip() for line in body["code"].splitlines()[:-1])
+    assert body["code"].rstrip().endswith("sd_text('hi')")
+
+
 # ── run history: list / code / replay ───────────────────────────────────────
 
 def test_run_history_script_record_and_replay(client):
@@ -249,3 +259,37 @@ def test_run_recipe_and_batch(client):
     assert batch["summary"]["ok"] == 1, batch
     assert batch["results"][0]["recipe"]["title"] == "B1"
     client.delete(f"/api/datasets/{did}")
+
+
+def test_run_code_never_turns_a_parameter_key_into_code():
+    """A parameter key from a shared project is data: the exported call must keep it in a string."""
+    import ast
+
+    from routers.scripts import _run_code
+
+    evil = "alpha=0.05)\nimport os; os.system('x')\nanalyze('t', data=data, beta"
+    rec = {"kind": "analysis", "ref": "explore_summary",
+           "params": {"columns": ["x"], evil: 1, "class": 2, "ok_key": 0.5}}
+    code = _run_code(rec)["code"]
+    tree = ast.parse(code)
+    calls = [n for n in tree.body if isinstance(n, ast.Expr)]
+    assert len(tree.body) == 1 and len(calls) == 1, code
+    call = calls[0].value
+    assert isinstance(call, ast.Call) and call.func.id == "analyze"
+    kw = {k.arg: ast.literal_eval(k.value) for k in call.keywords if k.arg and k.arg != "data"}
+    extra = [k.value for k in call.keywords if k.arg is None]
+    assert kw["columns"] == ["x"] and kw["ok_key"] == 0.5
+    assert len(extra) == 1 and ast.literal_eval(extra[0]) == {evil: 1, "class": 2}
+
+
+def test_tests_never_use_the_real_data_folder():
+    import os
+    import tempfile
+    from pathlib import Path
+
+    from datasets import DatasetManager, default_data_dir
+
+    d = DatasetManager().data_dir.resolve()
+    assert d != default_data_dir().resolve()
+    assert str(d).startswith(str(Path(tempfile.gettempdir()).resolve()))
+    assert os.environ["MISHKAH_DATA_DIR"]

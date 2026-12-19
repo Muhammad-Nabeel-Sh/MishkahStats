@@ -325,4 +325,4 @@ def test_new_specs_are_consistent_for_the_form():
 
 
 def test_calculator_count():
-    assert len(_TYPES) == 45 and len(SPEC["types"]) == 45
+    assert len(_TYPES) == 46 and len(SPEC["types"]) == 46

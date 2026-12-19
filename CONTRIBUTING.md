@@ -28,7 +28,7 @@ Security problems go to [SECURITY.md](SECURITY.md), never to a public issue.
 
 ## Setting up
 
-See [docs/RUNNING.md](docs/RUNNING.md) for the full instructions. In short (Windows paths;
+See [docs/DEVELOPER.md](docs/DEVELOPER.md#2-running-from-source) for the full instructions. In short (Windows paths;
 use `.venv/bin/python` on macOS and Linux):
 
 ```sh
@@ -43,7 +43,7 @@ The bundled R runtime lives in `engine/r/<platform>/`; no system R is needed.
 ## Running the tests
 
 ```sh
-# Engine: ~2,800 tests, about 30 minutes; the R-backed ones run when the bundled runtime is present
+# Engine: ~3,800 tests, about an hour; the R-backed ones run when the bundled runtime is present
 engine\.venv\Scripts\python.exe -m pytest engine\tests_auto -q
 
 # One file while you work
@@ -66,7 +66,7 @@ Every pull request must keep the full engine suite and the frontend checks green
   tests.
 - `frontend/`: the Svelte 5 interface; `desktop/`: the Tauri shell.
 
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) explains the design in more detail.
+[docs/DEVELOPER.md](docs/DEVELOPER.md) explains the design in more detail.
 
 ## Adding or changing an analysis
 

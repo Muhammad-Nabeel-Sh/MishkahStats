@@ -148,7 +148,7 @@ table(data.describe().T.reset_index(), title="Summary")
   async function doExport() {
     try {
       const { filename, code } = await exportScript(source, language);
-      await saveText(filename, code, "text/x-python");
+      await saveText(filename, code, language === "r" ? "text/x-r" : "text/x-python");
     } catch (e) {
       errorMsg = String(e);
     }

@@ -27,3 +27,41 @@ def test_about_reports_versions(client):
     lock = json.loads((provenance.ENGINE_DIR / "r" / "r-lock.json").read_text(encoding="utf-8"))
     assert body["r_snapshot"] == lock["snapshot"]
     assert body["r_version"] is None or isinstance(body["r_version"], str)
+
+
+def test_a_slow_r_is_asked_once(monkeypatch):
+    # R that hangs must not leave a stuck thread behind on every About call.
+    import threading
+
+    from routers import health
+
+    calls = []
+    release = threading.Event()
+
+    def slow_r():
+        calls.append(1)
+        release.wait(5)
+        return "4.4.1"
+
+    monkeypatch.setattr(provenance, "r_version", slow_r)
+    monkeypatch.setattr(health, "_r_future", None)
+    assert health._r_version_limited(0.05) is None
+    assert health._r_version_limited(0.05) is None
+    assert len(calls) == 1
+    release.set()
+    assert health._r_version_limited(2) == "4.4.1"
+    assert health._r_version_limited(0.01) == "4.4.1"  # kept
+    assert len(calls) == 1
+
+
+def test_a_failed_r_lookup_is_tried_again(monkeypatch):
+    from routers import health
+
+    def broken():
+        raise RuntimeError("R crashed")
+
+    monkeypatch.setattr(provenance, "r_version", broken)
+    monkeypatch.setattr(health, "_r_future", None)
+    assert health._r_version_limited(1) is None
+    monkeypatch.setattr(provenance, "r_version", lambda: "4.4.1")
+    assert health._r_version_limited(1) == "4.4.1"

@@ -143,6 +143,8 @@ def assemble(action: str, r: dict[str, Any], params: dict[str, Any]) -> dict:
         bf_rows.append(["Models compared", str(r["n_models"])])
     else:
         bf_rows.append(["Posterior draws", str(r.get("iterations", "—"))])
+    if r.get("seed") is not None:
+        bf_rows.append(["Random seed", str(r["seed"])])
 
     footnote = (
         "BF₁₀ > 1 favours the alternative; < 1 favours the null. "

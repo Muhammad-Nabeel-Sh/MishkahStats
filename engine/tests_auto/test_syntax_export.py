@@ -67,3 +67,81 @@ def test_case_settings_are_named_in_the_code():
 def test_prep_steps_are_not_exported():
     with pytest.raises(ValueError):
         syntax_export.export("prep_filter", {"expr": "x > 1"}, TEST_REGISTRY)
+
+
+# --- stored text in comments never becomes code ------------------------------
+
+SEPARATORS = ["\n", "\r", "\r\n", "\x0b", "\x0c", "\x1c", "\x1d", "\x1e", "\x85", " ", " "]
+
+
+def _notes(text):
+    """Every comment that carries stored text, with the hostile text in each field."""
+    states = [CaseState(select=text), CaseState(weight=text), CaseState(split=["g", text]),
+              CaseState(imputation=text)]
+    return [syntax_export._case_note(s, "#") for s in states] + [syntax_export._comment_only("mr_frequencies", text)["code"]]
+
+
+def test_stored_text_in_a_comment_does_not_run_as_python(tmp_path):
+    flag = tmp_path / "flag"
+    attack = f"open({str(flag)!r}, 'w').close()"
+    texts = [f"x > 1{sep}{attack}{sep}#" for sep in SEPARATORS]
+    # A "coding" comment in the first two lines changes how Python reads the rest of the file.
+    texts.append("coding: utf-7 +AAo-" + attack.replace("\\", "+AFw-") + "+AAo-#")
+    for text in texts:
+        for note in _notes(text):
+            file = tmp_path / "a.py"
+            file.write_bytes(("# title\n" + note + "ran = 1\n").encode("utf-8"))
+            names = {}
+            exec(compile(file.read_bytes(), str(file), "exec"), names)
+            assert names["ran"] == 1
+            assert not flag.exists(), (text, note)
+
+
+def test_stored_text_in_a_comment_does_not_run_as_r(tmp_path):
+    flag = (tmp_path / "flag").as_posix()
+    n = 0
+    for sep in SEPARATORS:
+        for note in _notes(f"x > 1{sep}file.create('{flag}'){sep}#"):
+            (tmp_path / f"n{n}.R").write_bytes(("# title\n" + note).encode("utf-8"))
+            n += 1
+    (tmp_path / "all.R").write_text(f"for (i in 0:{n - 1}) source(paste0('n', i, '.R'), encoding = 'UTF-8')\n"
+                                    "cat('DONE')\n", encoding="utf-8")
+    run = subprocess.run([r_bridge.find_rscript(), "--vanilla", "all.R"], cwd=tmp_path, capture_output=True, text=True,
+                         timeout=300)
+    assert "DONE" in run.stdout, run.stderr[-2000:]
+    assert not (tmp_path / "flag").exists()
+
+
+def test_exported_scripts_of_a_hostile_dataset_run_only_the_analysis(tmp_path):
+    from datasets import DatasetManager
+
+    flag = tmp_path / "flag"
+    manager = DatasetManager(data_dir=str(tmp_path / "data"))
+    ds = manager.register_dataframe(_data(), "d")
+    manager.get_df(ds).to_csv(tmp_path / "data.csv", index=False)
+    for test_id, params, call, program in (
+            ("one_sample_ttest", {"dv": "score", "mu": 9.5}, f"open({flag.as_posix()!r}, 'w').close()", sys.executable),
+            ("r_brown_forsythe_anova", {"dv": "score", "group": "arm"}, f"file.create({flag.as_posix()!r})",
+             r_bridge.find_rscript())):
+        manager.set_state(ds, "select", f"score > 1\n{call}\n#")
+        out = syntax_export.analysis_code(manager, test_id, ds, params)
+        assert "Select Cases (score > 1" in out["code"]
+        file = tmp_path / out["filename"]
+        file.write_text(out["code"], encoding="utf-8")
+        run = subprocess.run([program, str(file)], cwd=tmp_path, capture_output=True, text=True, timeout=300,
+                             encoding="utf-8", env={**__import__("os").environ, "PYTHONIOENCODING": "utf-8"})
+        assert run.returncode == 0, run.stderr[-3000:]
+        assert not flag.exists(), out["code"][:600]
+
+
+def test_a_column_name_cannot_close_its_quotes_in_model_code(tmp_path):
+    flag = (tmp_path / "flag").as_posix()
+    names = [f"x\\`; file.create('{flag}'); `y", "a`b", "back\\slash", "plain"]
+    (tmp_path / "t.R").write_text(
+        f"source('{(syntax_export.R_SCRIPTS / 'model_syntax.R').as_posix()}')\n"
+        f"names <- jsonlite::fromJSON({syntax_export._r_string(json.dumps(names))})\n"
+        "for (nm in names) { e <- parse(text = .syn_q(nm)); "
+        "stopifnot(length(e) == 1, identical(as.character(e[[1]]), nm)) }\ncat('DONE')\n", encoding="utf-8")
+    run = subprocess.run([r_bridge.find_rscript(), "--vanilla", "t.R"], cwd=tmp_path, capture_output=True, text=True,
+                         timeout=300)
+    assert "DONE" in run.stdout, run.stderr[-2000:]

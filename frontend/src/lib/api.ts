@@ -1,3 +1,4 @@
+import type { MrSet } from "./mrSets";
 import type {
   DatasetInfo,
   DatasetMeta,
@@ -129,7 +130,7 @@ export async function putTypedTable(record: {
   name: string;
   datasetId?: string | null;
   table: Record<string, unknown>;
-}): Promise<TypedTableRecord> {
+}, signal?: AbortSignal): Promise<TypedTableRecord> {
   const body: Record<string, unknown> = {
     name: record.name,
     table: record.table,
@@ -137,6 +138,7 @@ export async function putTypedTable(record: {
   if (record.datasetId) body.dataset_id = record.datasetId;
   const res = await engineFetch(`${engineBase()}/api/tables/${encodeURIComponent(record.id)}`, {
     method: "PUT",
+    signal,
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
@@ -144,9 +146,10 @@ export async function putTypedTable(record: {
   return typedTableFromWire(await res.json());
 }
 
-export async function deleteTypedTable(tableId: string): Promise<void> {
+export async function deleteTypedTable(tableId: string, signal?: AbortSignal): Promise<void> {
   const res = await engineFetch(`${engineBase()}/api/tables/${encodeURIComponent(tableId)}`, {
     method: "DELETE",
+    signal,
   });
   if (!res.ok) throw new Error(await errDetail(res));
 }
@@ -169,9 +172,11 @@ export interface TypedTableSaveResult {
 
 export async function saveTypedTable(
   body: TypedTableSaveBody,
+  signal?: AbortSignal,
 ): Promise<TypedTableSaveResult> {
   const res = await engineFetch(`${engineBase()}/api/tables/save`, {
     method: "POST",
+    signal,
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
@@ -278,6 +283,26 @@ export async function setGridState(
     }
   );
   if (!res.ok) throw new Error(await errDetail(res));
+}
+
+/** The dataset's multiple-response sets that are valid against its current columns. */
+export async function getMrSets(datasetId: string): Promise<MrSet[]> {
+  const r = await getJSON(`/api/datasets/${encodeURIComponent(datasetId)}/mr_sets`);
+  return (r as { sets: MrSet[] }).sets;
+}
+
+/** Replace the dataset's multiple-response sets; the engine's message names a bad one. */
+export async function saveMrSets(datasetId: string, sets: MrSet[]): Promise<MrSet[]> {
+  const res = await engineFetch(
+    `${engineBase()}/api/datasets/${encodeURIComponent(datasetId)}/mr_sets`,
+    {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sets }),
+    }
+  );
+  if (!res.ok) throw new Error(await errDetail(res));
+  return ((await res.json()) as { sets: MrSet[] }).sets;
 }
 
 /** Sheet names of an Excel or OpenDocument file, for the import options. */
@@ -1470,6 +1495,7 @@ export interface MetaComputeRequest {
   effect?: number | null;
   n?: number[] | null;
   tool?: string;
+  small_values?: "good" | "bad";
 }
 
 export function getMetaMethods(): Promise<MetaMethodsCatalog> {
@@ -1940,6 +1966,8 @@ export async function deleteOutputArchive(): Promise<void> {
 export interface ProjectImportResult {
   datasets: Record<string, string>;
   missing_builtin: string[];
+  /** What the user should know about the opened datasets (a setting put back, or one that is lost). */
+  warnings?: string[];
   entries: RunEntry[];
   manifest: { created?: string; app_version?: string; git_sha?: string | null };
   notes?: string;
@@ -1984,9 +2012,21 @@ export async function setAutosave(path: string | null): Promise<string | null> {
   return ((await res.json()) as { path: string | null }).path;
 }
 
-/** Download the current project (datasets used by the Output log + the log). */
-export async function exportProject(): Promise<{ blob: Blob; filename: string }> {
-  const res = await engineFetch(`${engineBase()}/api/project/export`);
+export interface UnusedDataset {
+  id: string;
+  label: string;
+  n: number;
+}
+
+/** What saving the project would write; `unused`: the user's datasets that it would leave out. */
+export function getProjectContents(): Promise<{ empty: boolean; used: string[]; unused: UnusedDataset[] }> {
+  return getJSON("/api/project/contents");
+}
+
+/** Download the current project: Output, tables, reports and the datasets they use, plus those in `include`. */
+export async function exportProject(include: string[] = []): Promise<{ blob: Blob; filename: string }> {
+  const query = include.length ? `?${new URLSearchParams(include.map((id) => ["include", id]))}` : "";
+  const res = await engineFetch(`${engineBase()}/api/project/export${query}`);
   if (!res.ok) throw new Error(`Saving the project failed (${res.status}): ${await errDetail(res)}`);
   const disposition = res.headers.get("Content-Disposition") ?? "";
   const filename = /filename="([^"]+)"/.exec(disposition)?.[1] ?? "analysis.mishkah";

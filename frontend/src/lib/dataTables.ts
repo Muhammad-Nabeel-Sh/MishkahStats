@@ -83,7 +83,7 @@ export const TABLE_KINDS: TableKindInfo[] = [
   {
     value: "nested",
     label: "Nested",
-    hint: "Outer factor, the inner factor nested inside it, and one value per observation. Formal nested models are available from Analyze.",
+    hint: "Outer factor, the inner factor nested inside it, and one value per observation. A nested ANOVA is suggested once an outer level has two inner levels and an inner level has two values.",
     firstColumn: "Outer factor",
     flexibleColumns: false,
   },
@@ -172,6 +172,14 @@ export interface CellStyle {
   align?: "left" | "center" | "right";
 }
 
+/** An analysis the user added to a table; it reruns with the suggested ones. */
+export interface ExtraAnalysis {
+  id: string;
+  test_id: string;
+  params: Record<string, unknown>;
+  title: string;
+}
+
 export interface StoredTable {
   /** Stable local id (also used to keep the library entry unique). */
   id: string;
@@ -185,6 +193,8 @@ export interface StoredTable {
   enabledAnalyses: string[] | null;
   /** User-edited analysis parameters, keyed by test id. */
   analysisParams: Record<string, Record<string, unknown>>;
+  /** Analyses the user added, in the order they are shown. */
+  extraAnalyses: ExtraAnalysis[];
   /** Display/export number format per column ("auto", ".2f", ...). */
   formats: string[];
   /** Column widths in CSS pixels. */
@@ -236,16 +246,51 @@ export function cloneTemplate(kind: TableKind): TableTemplate {
 
 let idCounter = 0;
 
-export function makeTableId(): string {
+export function makeTableId(prefix = "t"): string {
   try {
     if (typeof crypto !== "undefined" && crypto.randomUUID) {
-      return `t_${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`;
+      return `${prefix}_${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`;
     }
   } catch {
     /* fall through */
   }
   idCounter += 1;
-  return `t_${Date.now().toString(36)}_${idCounter}`;
+  return `${prefix}_${Date.now().toString(36)}_${idCounter}`;
+}
+
+/** An id for an analysis added to a table. */
+export function makeAnalysisId(): string {
+  return makeTableId("a");
+}
+
+/** A copy that shares no params with the original. */
+export function copyExtraAnalyses(list: ExtraAnalysis[] | undefined): ExtraAnalysis[] {
+  return JSON.parse(JSON.stringify(list ?? []));
+}
+
+function normalizeExtraAnalyses(raw: unknown): ExtraAnalysis[] {
+  if (!Array.isArray(raw)) return [];
+  const out: ExtraAnalysis[] = [];
+  const ids = new Set<string>();
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const r = item as Record<string, unknown>;
+    const testId = typeof r.test_id === "string" ? r.test_id.trim() : "";
+    if (!testId) continue;
+    const params = r.params ?? {};
+    if (typeof params !== "object" || Array.isArray(params)) continue;
+    let id = typeof r.id === "string" ? r.id.trim() : "";
+    if (!id || ids.has(id)) id = makeAnalysisId();
+    ids.add(id);
+    const title = typeof r.title === "string" ? r.title.trim() : "";
+    out.push({
+      id,
+      test_id: testId,
+      params: JSON.parse(JSON.stringify(params)),
+      title: title || testId,
+    });
+  }
+  return out;
 }
 
 export function kindLabel(kind: TableKind): string {
@@ -263,6 +308,7 @@ export function newTable(kind: TableKind = "column", name?: string): StoredTable
     replicates: 1,
     enabledAnalyses: null,
     analysisParams: {},
+    extraAnalyses: [],
     formats: tpl.columns.map(() => "auto"),
     widths: tpl.columns.map(() => 160),
     cellStyles: {},
@@ -281,6 +327,7 @@ export function cloneTable(table: StoredTable, name?: string): StoredTable {
     replicates: table.replicates,
     enabledAnalyses: table.enabledAnalyses ? [...table.enabledAnalyses] : null,
     analysisParams: JSON.parse(JSON.stringify(table.analysisParams ?? {})),
+    extraAnalyses: copyExtraAnalyses(table.extraAnalyses),
     formats: [...table.formats],
     widths: [...table.widths],
     cellStyles: JSON.parse(JSON.stringify(table.cellStyles ?? {})),
@@ -374,6 +421,7 @@ export function normalizeTable(raw: unknown): StoredTable | null {
     replicates,
     enabledAnalyses,
     analysisParams,
+    extraAnalyses: normalizeExtraAnalyses(r.extraAnalyses),
     formats,
     widths,
     cellStyles,
@@ -399,6 +447,7 @@ export function tableDefinition(
     replicates: table.replicates,
     enabledAnalyses: table.enabledAnalyses ? [...table.enabledAnalyses] : null,
     analysisParams: JSON.parse(JSON.stringify(table.analysisParams ?? {})),
+    extraAnalyses: copyExtraAnalyses(table.extraAnalyses),
     formats: [...table.formats],
     widths: [...table.widths],
     cellStyles: JSON.parse(JSON.stringify(table.cellStyles ?? {})),

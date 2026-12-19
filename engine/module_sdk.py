@@ -36,6 +36,7 @@ import io
 import json
 import re
 import shutil
+import tempfile
 import zipfile
 from pathlib import Path
 from typing import Any
@@ -135,7 +136,9 @@ def load_all(registry: dict, user_dir: Path | None = None) -> None:
     PROBLEMS.clear()
     for base, source in ((BUNDLED, "bundled"), (user_dir, "installed")):
         if base and base.is_dir():
-            for folder in sorted(p for p in base.iterdir() if p.is_dir() and (p / "module.json").exists()):
+            for folder in sorted(p for p in base.iterdir()
+                                 if p.is_dir() and not p.name.startswith(".")
+                                 and (p / "module.json").exists()):
                 _load_one(folder, registry, source)
 
 
@@ -154,23 +157,53 @@ def install_zip(raw: bytes, user_dir: Path, registry: dict) -> dict:
     errs = validate(manifest)
     if errs:
         raise ValueError("invalid module.json: " + "; ".join(errs))
-    target = user_dir / manifest["id"]
-    if target.exists():
-        shutil.rmtree(target)
-    target.mkdir(parents=True)
+    # Check every path before anything touches the disk.
+    members = []
     for n in names:
         if not n.startswith(prefix) or n.endswith("/"):
             continue
         rel = Path(n[len(prefix):])
-        if rel.is_absolute() or ".." in rel.parts:
+        if rel.is_absolute() or rel.drive or ".." in rel.parts:
             raise ValueError(f"unsafe path in the zip: {n}")
-        out = target / rel
-        out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_bytes(zf.read(n))
-    load_all(registry, user_dir)
-    if f"mod_{manifest['id']}" not in LOADED:
-        raise ValueError(PROBLEMS.get(manifest["id"], "the module did not load"))
-    return LOADED[f"mod_{manifest['id']}"]
+        members.append((n, rel))
+    module_id = manifest["id"]
+    target = user_dir / module_id
+    # Unpack beside the target (a dot folder load_all never reads), and only
+    # replace the installed copy once the new one has loaded.
+    user_dir.mkdir(parents=True, exist_ok=True)
+    staging = Path(tempfile.mkdtemp(prefix=f".install-{module_id}-", dir=user_dir))
+    backup = None
+    try:
+        for n, rel in members:
+            out = staging / rel
+            out.parent.mkdir(parents=True, exist_ok=True)
+            out.write_bytes(zf.read(n))
+        if target.exists():
+            backup = user_dir / f".previous-{module_id}"
+            if backup.exists():
+                shutil.rmtree(backup)
+            target.rename(backup)
+        staging.rename(target)
+        load_all(registry, user_dir)
+        if f"mod_{module_id}" not in LOADED:
+            problem = PROBLEMS.get(module_id, "the module did not load")
+            shutil.rmtree(target, ignore_errors=True)
+            if backup is not None:
+                backup.rename(target)
+                backup = None
+            load_all(registry, user_dir)
+            raise ValueError(problem)
+    except Exception:
+        if backup is not None and not target.exists():
+            backup.rename(target)
+            backup = None
+            load_all(registry, user_dir)
+        raise
+    finally:
+        shutil.rmtree(staging, ignore_errors=True)
+        if backup is not None:
+            shutil.rmtree(backup, ignore_errors=True)
+    return LOADED[f"mod_{module_id}"]
 
 
 def uninstall(module_id: str, user_dir: Path, registry: dict) -> bool:

@@ -44,6 +44,10 @@ CHECKLISTS: list[tuple[str, str, list[str]]] = [
         "Is the relation monotonic (Spearman) or linear (Pearson)? Plot it.",
         "Could a third variable, or a restricted range, explain the correlation?",
         "Are there outliers that create or hide the correlation?"]),
+    (r"^mr_", "multiple responses", [
+        "Do all the variables of the set belong to one \"choose all that apply\" question?",
+        "Is a case without any response a real \"none of these\" answer, or was the question skipped? It is left out of the percentages.",
+        "Do you report which percentage you use (of cases or of responses) and its base?"]),
     (r"chi|fisher|contingency|crosstab|mcnemar|cochran", "contingency table", [
         "Is every subject counted once, in one cell?",
         "Are the expected counts large enough (≥ 5) for χ², or is an exact test used?",

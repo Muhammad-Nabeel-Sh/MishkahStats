@@ -2552,7 +2552,7 @@ def _precision(mode, p):
     return _attach_meta(
         res, "precision", mode, n_total=n_total,
         effect=hw, effect_scale="half-width", alpha=ca,
-        target_power=0.0, achieved_power=0.0,
+        target_power=0.0, achieved_power=0.0, has_power=False, confidence=cl,
         assumptions=["confidence-interval precision; no power target",
                      f"DEFF = {deff:.2f}"])
 
@@ -2581,6 +2581,164 @@ _t("precision", label="Sample Size for Precision (CI Width)",
             "help": "Apply a finite-population correction when sampling a large fraction of a known population."},
            _N],
    compute=_precision)
+
+
+# ── 20b. Survey sample size ───────────────────────────────────────────────
+
+_SURVEY_FORMULA_PROP = (
+    r"n_0 = \frac{z_{1-\alpha/2}^2\,p(1-p)}{e^2}, \quad "
+    r"n = \left\lceil \frac{n_0\,\text{DEFF}}{1 + (n_0\,\text{DEFF} - 1)/N} \right\rceil, \quad "
+    r"n_{\text{contact}} = \left\lceil \frac{n}{\text{response rate}} \right\rceil")
+_SURVEY_FORMULA_MEAN = (
+    r"n_0 = \left(\frac{t_{1-\alpha/2,\,n_0-1}\,\sigma}{e}\right)^2 "
+    r"\text{ (solved iteratively, as in the Precision calculator)}, \quad "
+    r"n = \left\lceil \frac{n_0\,\text{DEFF}}{1 + (n_0\,\text{DEFF} - 1)/N} \right\rceil, \quad "
+    r"n_{\text{contact}} = \left\lceil \frac{n}{\text{response rate}} \right\rceil")
+
+
+def _fmt_size(x) -> str:
+    """A population or stratum size in full: whole numbers without exponent or
+    lost digits, fractions trimmed."""
+    x = float(x)
+    if x == int(x):
+        return str(int(x))
+    return f"{x:.6f}".rstrip("0").rstrip(".")
+
+
+def _survey(mode, p):
+    ptype = p.get("param_type", "Proportion")
+    hw, cl = float(p["half_width"]), float(p["conf_level"])
+    deff = max(float(p.get("design_effect", 1.0)), 1.0)
+    pop = max(float(p.get("population_size", 0.0) or 0.0), 0.0)
+    rate = float(p.get("response_rate", 100.0))
+    alloc = p.get("allocation", "none") or "none"
+    notes = []
+    strata = None
+    if alloc != "none":
+        try:
+            strata = core.parse_strata(p.get("strata", ""), allow_sd=(alloc == "neyman"))
+            if alloc == "neyman" and any(s is None for _, _, s in strata):
+                raise ValueError(
+                    "Neyman allocation needs S_h on every line: 'name, N_h, S_h'.")
+        except ValueError as exc:
+            return result("power", "Power Analysis", [warning(str(exc))])
+        pop = sum(nh for _, nh, _ in strata)
+        notes.append(
+            f"With strata the population is the sum of the stratum sizes, N = {_fmt_size(pop)}; "
+            "the finite-population correction uses it.")
+    try:
+        r = core.survey_n(param_type=ptype, half_width=hw, conf_level=cl,
+                          prop=float(p.get("prop", 0.5)), sd=float(p.get("sd", 1.0)),
+                          design_effect=deff, population_size=pop, response_rate=rate)
+    except ValueError as exc:
+        return result("power", "Power Analysis", [warning(str(exc))])
+    n = r["n"]
+    n_contact = r["n_contact"]
+    alloc_table, over, empty = None, [], []
+    if strata:
+        parts = core.allocate(n, strata, alloc)
+        with_sd = alloc == "neyman"
+        rows, tot_n, n_contact = [], 0, 0
+        for (name, nh, sh), (_, k) in zip(strata, parts):
+            contact = int(math.ceil(round(k / (rate / 100.0), 9)))
+            tot_n += k
+            n_contact += contact
+            if k > nh:
+                over.append(name)
+            if k == 0:
+                empty.append(name)
+            rows.append([name, _fmt_size(nh)] + ([f"{sh:g}"] if with_sd else [])
+                        + [str(k), str(contact)])
+        rows.append(["Total", _fmt_size(pop)] + ([""] if with_sd else [])
+                    + [str(tot_n), str(n_contact)])
+        cols = ([{"name": "Stratum", "type": "str"}, {"name": "Stratum size", "type": "str"}]
+                + ([{"name": "SD", "type": "str"}] if with_sd else [])
+                + [{"name": "Sample size", "type": "str"}, {"name": "To contact", "type": "str"}])
+        alloc_table = table(
+            "Allocation", cols, rows,
+            footnote=("Proportional allocation: n_h = n N_h / N. " if alloc == "proportional"
+                      else "Neyman allocation: n_h = n N_h S_h / \u03a3 N_h S_h (optimal before rounding to whole units). ")
+            + "Rounded by largest remainder so the n_h sum to n; the response rate "
+              "is applied and rounded up in each stratum, and the total to contact "
+              "is their sum.")
+    what = "a mean" if ptype == "Mean" else "a proportion"
+    expl = (f"Required sample size n = {n} to estimate {what} within \u00b1{hw:g} at "
+            f"{cl:g}% confidence; contact {n_contact} to allow for a "
+            f"{rate:g}% response rate.")
+    summary = {
+        "Parameter": ptype,
+        "Initial n (n\u2080)": f"{r['n0']:.2f}",
+        "After design effect (DEFF = " + f"{deff:g})": f"{r['n_deff']:.2f}",
+        "Population N": _fmt_size(pop) if pop else "\u2014 (infinite)",
+        "Sample size (n)": n,
+        "Response rate": f"{rate:g}%",
+        "To contact": n_contact,
+    }
+    formula = _SURVEY_FORMULA_MEAN if ptype == "Mean" else _SURVEY_FORMULA_PROP
+    if strata:
+        head = formula.rsplit(r", \quad n_{\text{contact}}", 1)[0]
+        formula = (head + r", \quad n_{\text{contact}} = \sum_h \left\lceil "
+                   r"\frac{n_h}{\text{response rate}} \right\rceil")
+    res = _pack(mode, expl, formula, summary)
+    if alloc_table:
+        res["blocks"].append(alloc_table)
+    if over:
+        res["blocks"].append(warning(
+            "The allocated sample is larger than the stratum itself for: "
+            + ", ".join(over) + ". Sample all of it, or reduce n."))
+    if empty:
+        res["blocks"].append(warning(
+            "The allocation gives no cases to: " + ", ".join(empty) + ". A stratum with no "
+            "cases has no estimate; give it at least one or two, or increase n."))
+    for note in notes:
+        res["blocks"].append(info(note))
+    return _attach_meta(
+        res, "survey", mode, n_total=n, effect=hw, effect_scale="half-width",
+        alpha=1 - cl / 100, target_power=0.0, achieved_power=0.0,
+        has_power=False, confidence=cl,
+        assumptions=["margin-of-error precision for a survey estimate",
+                     f"DEFF = {deff:g}", f"response rate = {rate:g}%"])
+
+
+_t("survey", label="Survey Sample Size (Margin of Error)",
+   params=[{"name": "param_type", "label": "Estimate a", "kind": "select",
+            "default": "Proportion", "options": [
+                {"value": "Proportion", "label": "Proportion"},
+                {"value": "Mean", "label": "Mean"},
+            ]},
+           {"name": "half_width", "label": "Margin of error (e)", "kind": "number",
+            "default": 0.05, "min": 0.0001, "max": 1000, "step": 0.005,
+            "help": "Half-width of the confidence interval, in the units of the estimate (0.05 = 5 points for a proportion)."},
+           {"name": "conf_level", "label": "Confidence level (%)", "kind": "number",
+            "default": 95, "min": 50, "max": 99.9, "step": 0.5},
+           {"name": "prop", "label": "Expected proportion (p)", "kind": "number",
+            "default": 0.5, "min": 0.001, "max": 0.999, "step": 0.01,
+            "when": {"param_type": "Proportion"},
+            "help": "0.5 is the most cautious value and gives the largest n."},
+           {"name": "sd", "label": "SD (\u03c3)", "kind": "number",
+            "default": 1.0, "min": 0.0001, "max": 1000000, "step": 0.1,
+            "when": {"param_type": "Mean"}},
+           {"name": "design_effect", "label": "Design effect (DEFF)", "kind": "number",
+            "default": 1.0, "min": 1.0, "max": 20.0, "step": 0.05,
+            "help": "1.0 for a simple random sample; larger for clustering or weighting."},
+           {"name": "population_size", "label": "Population size N (0 = infinite)", "kind": "number",
+            "default": 0, "min": 0, "max": 1000000000, "step": 1,
+            "when": {"allocation": "none"},
+            "help": "Applies the finite-population correction n = n\u2080/(1 + (n\u2080 \u2212 1)/N)."},
+           {"name": "response_rate", "label": "Expected response rate (%)", "kind": "number",
+            "default": 100, "min": 1, "max": 100, "step": 1,
+            "help": "The number to contact is n divided by the response rate, rounded up."},
+           {"name": "allocation", "label": "Allocate across strata", "kind": "select",
+            "default": "none", "options": [
+                {"value": "none", "label": "No strata"},
+                {"value": "proportional", "label": "Proportional"},
+                {"value": "neyman", "label": "Neyman (optimal before rounding)"},
+            ]},
+           {"name": "strata", "label": "Strata", "kind": "text",
+            "default": "", "when": {"allocation": ["proportional", "neyman"]},
+            "placeholder": "North, 1200, 4.5\nSouth, 800, 6.0",
+            "help": "One stratum per line: name, N_h (and S_h, for Neyman only). Neyman allocation is optimal before rounding to whole units. Write numbers without thousands separators (1200, not 1,200). N is the sum of the N_h."}],
+   compute=_survey)
 
 
 # ── 21. Pilot study ───────────────────────────────────────────────────────
@@ -3723,6 +3881,7 @@ _MODE_SUPPORT: dict[str, list[str]] = {
     "simulation": ["A Priori", "Post Hoc"],
     "precision": ["A Priori", "Post Hoc", "Sensitivity"],
     "pilot": ["A Priori"],
+    "survey": ["A Priori"],
     "assurance": ["A Priori", "Post Hoc", "Criterion"],
 }
 
@@ -3759,7 +3918,9 @@ def _build_spec():
     types = {}
     for tid, tdef in _TYPES.items():
         modes = _MODE_SUPPORT.get(tid, _DEFAULT_MODES)
-        if tid in ("precision", "pilot", "simulation"):
+        if tid == "survey":
+            validation = "validated"
+        elif tid in ("precision", "pilot", "simulation"):
             validation = "heuristic"
         elif tid == "fisher":
             validation = "mixed"
@@ -3985,7 +4146,7 @@ def _attach_meta(res, test_id, mode, *, n_total=None, n_per_group=None,
                  n_pairs=None, n_events=None, n_clusters=None,
                  effect=None, effect_scale="", alpha=0.05,
                  target_power=0.8, achieved_power=0.0, status=None,
-                 warnings=None, assumptions=None):
+                 warnings=None, assumptions=None, has_power=True, confidence=None):
     """Attach the structured primary result used by plots/reports/tests."""
     if status is None:
         status = "approximate" if test_id in _CAUTION_NOTES else "ok"
@@ -4007,6 +4168,8 @@ def _attach_meta(res, test_id, mode, *, n_total=None, n_per_group=None,
         target_power=float(target_power),
         achieved_power=float(achieved_power),
         status=status,
+        has_power=bool(has_power),
+        confidence=None if confidence is None else float(confidence),
         warnings=list(warnings or []),
         assumptions=list(assumptions or []),
     ).as_dict()
@@ -4189,7 +4352,7 @@ def _compute_power_for_n(type_id, params, n, alpha):
             return core.permutation_power(
                 params["effect_size"], n, alpha,
                 params.get("alternative", "two-sided"))
-        elif type_id in ("precision", "pilot"):
+        elif type_id in ("precision", "pilot", "survey"):
             # These are precision/pilot calculators, not hypothesis tests;
             # no power curve is rendered for them.
             return 0.0
@@ -5265,6 +5428,12 @@ def power_calculate(params: dict) -> dict:
             "simulation-based power. The empirical power above is the Monte Carlo estimate."))
         return res
 
+    if type_id == "survey":
+        # A survey sample size is a margin-of-error calculation: no power curve,
+        # sensitivity table, MDE or attrition adjustment applies.
+        _inject_formula(res, type_id, mode)
+        return res
+
     if type_id == "pilot":
         # Pilot studies are heuristic; adding a power curve or an MDE for a
         # future trial would be misleading.
@@ -5428,7 +5597,7 @@ def _post_process(res, type_id, params, alpha, power_val, alternative,
     exact_enumeration = exact_fisher or exact_two_prop
 
     # ── Power curve ─────────────────────────────────────────────────────
-    if type_id not in ("precision", "pilot") and n_total >= 2:
+    if type_id not in ("precision", "pilot", "survey") and n_total >= 2:
         try:
             if exact_fisher:
                 fig = _exact_fisher_curve_fig(params, n_total, alpha, power_val)
@@ -5463,7 +5632,7 @@ def _post_process(res, type_id, params, alpha, power_val, alternative,
             f"Distribution plot could not be rendered: {exc}"))
 
     # ── Sensitivity table ───────────────────────────────────────────────
-    if type_id not in ("precision", "pilot"):
+    if type_id not in ("precision", "pilot", "survey"):
         try:
             if exact_fisher:
                 sens = _fisher_exact_sensitivity_table(params, n_total, alpha)
@@ -5701,7 +5870,7 @@ def _allocation_pie(type_id, params, n_total):
 
 def _mde_analysis(type_id, params, alpha, power_val, alternative, n_total):
     """Exact inverse of the power kernel at the current N."""
-    if type_id in ("precision", "pilot", "simulation"):
+    if type_id in ("precision", "pilot", "simulation", "survey"):
         return None
     if n_total is None or n_total < 3:
         return None
@@ -6145,8 +6314,13 @@ def power_calculate(params: dict) -> dict:  # noqa: F811 - wraps the core calcul
     sample = (meta.get("sample") or {}) if isinstance(meta.get("sample"), dict) else {}
     achieved = meta.get("achieved_power")
     alpha = params.get("alpha", 0.05)
+    solves = _SOLVES.get(mode, mode)
+    if type_id == "survey":
+        # a margin-of-error calculation: no power, no error rates
+        solves = "the sample size that estimates the quantity within the requested margin of error"
+        achieved = None
     steps = [
-        step(1, f"What is solved ({mode})", subresult=f"{label}: {_SOLVES.get(mode, mode)}."),
+        step(1, f"What is solved ({mode})", subresult=f"{label}: {solves}."),
         step(2, "Inputs", subresult=inputs or "as entered"),
     ]
     if formula:
@@ -6159,6 +6333,8 @@ def power_calculate(params: dict) -> dict:  # noqa: F811 - wraps the core calcul
             answer.append(f"power = {float(achieved):.4f}")
         except (TypeError, ValueError):
             pass
+    if type_id == "survey" and "To contact" in summary:
+        answer.append(f"to contact = {summary['To contact']}")
     if "Power" in summary and not achieved:
         answer.append(f"power = {summary['Power']}")
     steps.append(step(len(steps) + 1, "Answer", subresult="; ".join(answer) or "see the summary table"))

@@ -196,6 +196,7 @@ from tests.preparation import (
     prep_type_convert,
     prep_weight,
     prep_multiple_imputation,
+    prep_draw_sample,
     prep_define_missing,
     prep_validate_data,
 )
@@ -714,9 +715,15 @@ TEST_REGISTRY = {
         "prep_pivot_longer", "Restructure: Wide → Long",
         roles=[
             {"name": "cols", "label": "Columns to stack", "kind": "variables_multi",
-             "required": True, "min": 1},
+             "required": False},
         ],
         options=[
+            {"name": "groups", "label": "Variable groups (several new columns)",
+             "kind": "variable_groups", "default": []},
+            {"name": "index_name", "label": "Index column (groups only)", "kind": "text",
+             "default": "index"},
+            {"name": "drop_empty", "label": "Drop rows where every group value is missing",
+             "kind": "checkbox", "default": False},
             {"name": "names_to", "label": "New 'name' column", "kind": "text",
              "default": "variable"},
             {"name": "values_to", "label": "New 'value' column", "kind": "text",
@@ -833,6 +840,35 @@ TEST_REGISTRY = {
                   "step": 1},
                  {"name": "seed", "label": "Seed", "kind": "number", "default": 1, "step": 1},
                  {"name": "new_dataset_name", "label": "New dataset name (blank: <name>_imputed)", "kind": "text"}],
+        previewable=False,
+    ),
+    "prep_draw_sample": _prep_entry(
+        "prep_draw_sample", "Draw a Sample (new dataset)",
+        roles=[{"name": "strata", "label": "Strata (stratified sample)", "kind": "variable", "required": False},
+               {"name": "cluster", "label": "Cluster (cluster sample)", "kind": "variable", "required": False}],
+        options=[{"name": "method", "label": "Method", "kind": "select", "default": "simple",
+                  "options": [{"value": "simple", "label": "Simple random"},
+                              {"value": "stratified", "label": "Stratified"},
+                              {"value": "systematic", "label": "Systematic (every k-th case)"},
+                              {"value": "cluster", "label": "Cluster (whole clusters)"}]},
+                 {"name": "n", "label": "Sample size (cases; stratified: total)", "kind": "number", "min": 1,
+                  "step": 1},
+                 {"name": "fraction", "label": "or sampling fraction (0-1, used when size is empty)",
+                  "kind": "number", "min": 0, "max": 1, "step": 0.01},
+                 {"name": "replace", "label": "Draw with replacement", "kind": "checkbox", "default": False},
+                 {"name": "allocation", "label": "Stratified allocation", "kind": "select",
+                  "default": "proportional",
+                  "options": [{"value": "proportional", "label": "Proportional to stratum size"},
+                              {"value": "equal", "label": "Equal (cases per stratum, or total split equally)"},
+                              {"value": "fixed", "label": "Fixed cases per stratum"}]},
+                 {"name": "n_per_stratum", "label": "Cases per stratum (equal / fixed)", "kind": "number",
+                  "min": 1, "step": 1},
+                 {"name": "interval", "label": "Systematic interval k (or leave empty and give the size)",
+                  "kind": "number", "min": 1, "step": 1},
+                 {"name": "n_clusters", "label": "Clusters to draw (cluster sample)", "kind": "number",
+                  "min": 1, "step": 1},
+                 {"name": "seed", "label": "Seed (empty: draw one and report it)", "kind": "number", "step": 1},
+                 {"name": "new_dataset_name", "label": "New dataset name (blank: <name>_sample)", "kind": "text"}],
         previewable=False,
     ),
     "prep_weight": _prep_entry(
@@ -3218,7 +3254,7 @@ TEST_REGISTRY = {
         "spec": {
             "roles": [dict(QUALITY_MEASURE_ROLE)],
             "levels": [],
-            "options": [dict(EWMA_LAMBDA_OPT), dict(EWMA_L_OPT), dict(RULES_OPT)],
+            "options": [dict(EWMA_LAMBDA_OPT), dict(EWMA_L_OPT)],
         },
         "run": quality_ewma,
     },
@@ -4410,13 +4446,15 @@ def _register_r_tests() -> None:
         _role("time", "Time (Cox)", required=False),
         _role("status", "Event status (Cox)", required=False),
         _preds()],
-       options=[model_type_opt, _num("B", "Bootstrap resamples", 200, 20, 2000, 10)],
+       options=[model_type_opt, _num("B", "Bootstrap resamples", 200, 20, 2000, 10),
+                _num("seed", "Random seed", 20261009, 1, 2147483647, 1)],
        group=PRED, category="Clinical Prediction Models")
     _r("Calibration Curve", "prediction_calibration",
        [_role("outcome", "Outcome (binary)"), _preds()],
        options=[_sel("model_type", "Model type",
                      [("logistic", "Logistic")], "logistic"),
-                _num("B", "Bootstrap resamples", 200, 20, 2000, 10)],
+                _num("B", "Bootstrap resamples", 200, 20, 2000, 10),
+                _num("seed", "Random seed", 20261009, 1, 2147483647, 1)],
        group=PRED, category="Clinical Prediction Models")
     _r("Decision Curve Analysis", "decision_curve",
        [_role("outcome", "Outcome (binary)", required=False),
@@ -4429,7 +4467,8 @@ def _register_r_tests() -> None:
     _r("Penalized Cox (Elastic Net)", "penalized_cox",
        [_role("time", "Time"), _role("status", "Event status"), _preds()],
        options=[_num("alpha", "Elastic-net alpha (1 = lasso)", 1, 0, 1, 0.1),
-                _num("nfolds", "CV folds", 10, 3, 20, 1)],
+                _num("nfolds", "CV folds", 10, 3, 20, 1),
+                _num("seed", "Random seed", 20261009, 1, 2147483647, 1)],
        group=PRED, category="Clinical Prediction Models")
     _r("ROC Comparison (DeLong)", "roc_compare",
        [_role("outcome", "Outcome (binary)"), _role("marker1", "Marker 1"),
@@ -4708,6 +4747,7 @@ def _register_r_tests() -> None:
 
     BAYES = "Bayesian"
     _draws = _num("iterations", "Posterior draws", 10000, 1000, 100000, 1000)
+    _seed = _num("seed", "Random seed", 20261009, 1, 2147483647, 1)
     _rscale = _num("rscale", "Prior scale (rscale)", 0.707, 0.001, 10, 0.001)
     _direction = _sel("direction", "Directional hypothesis", [
         ("greater", "Greater than 0 (one-sided)"),
@@ -4717,26 +4757,26 @@ def _register_r_tests() -> None:
        options=[_check("paired", "Paired samples"),
                 _num("mu", "Null value (one-sample)", 0),
                 _rscale,
-                _draws],
+                _draws, _seed],
        builder=_bayes_methods.assemble, group=BAYES, category="Bayesian Inference")
     _r("Bayesian ANOVA", "bayes_anova",
        [_role("dv", "Outcome"), _role("group", "Grouping variable")],
-       options=[_draws],
+       options=[_draws, _seed],
        builder=_bayes_methods.assemble, group=BAYES, category="Bayesian Inference")
     _r("Bayesian Linear Regression", "bayes_regression",
        [_role("dv", "Outcome"), _preds()],
-       options=[_draws],
+       options=[_draws, _seed],
        builder=_bayes_methods.assemble, group=BAYES, category="Bayesian Inference")
     _r("Bayesian Correlation", "bayes_correlation",
        [_role("x", "Variable X"), _role("y", "Variable Y")],
-       options=[_draws],
+       options=[_draws, _seed],
        builder=_bayes_methods.assemble, group=BAYES, category="Bayesian Inference")
     _r("Bayesian Binomial Test", "bayes_proportion",
        [],
        options=[_num("successes", "Successes", 1, 0, 1000000, 1),
                 _num("n", "Trials", 10, 1, 1000000, 1),
                 _num("p", "Null proportion", 0.5, 0.0001, 0.9999, 0.01),
-                _draws],
+                _draws, _seed],
        builder=_bayes_methods.assemble, group=BAYES, category="Bayesian Inference")
 
     # ── Bayesian inference — Tier 1 extensions ──
@@ -4746,7 +4786,7 @@ def _register_r_tests() -> None:
                 _num("mu", "Null value (one-sample)", 0),
                 _direction,
                 _rscale,
-                _draws],
+                _draws, _seed],
        builder=_bayes_methods.assemble, group=BAYES, category="Bayesian Inference")
     _r("Bayesian Contingency Table", "bayes_contingency",
        [_role("row", "Row variable (categorical)"),
@@ -4758,7 +4798,7 @@ def _register_r_tests() -> None:
            ("hypergeom", "Hypergeometric")], "jointMulti"),
            _sel("fixed_margin", "Fixed margin (independent multinomial)", [
                ("rows", "Rows fixed"), ("cols", "Columns fixed")], "rows"),
-           _draws],
+           _draws, _seed],
        builder=_bayes_methods.assemble, group=BAYES, category="Bayesian Inference")
     _r("Bayesian Meta-Analysis (t-tests)", "bayes_meta_ttest",
        [],
@@ -4768,22 +4808,22 @@ def _register_r_tests() -> None:
                       placeholder="20, 25, 30"),
                 _direction,
                 _rscale,
-                _draws],
+                _draws, _seed],
        builder=_bayes_methods.assemble, group=BAYES, category="Bayesian Inference")
     _r("Bayesian Random-Effects Linear Model", "bayes_mixed",
        [_role("dv", "Outcome"), _preds(),
         _role("random", "Random grouping variable")],
        options=[_num("rscale", "Prior scale (rscale)", 0.354, 0.001, 10, 0.001),
-                _draws],
+                _draws, _seed],
        builder=_bayes_methods.assemble, group=BAYES, category="Bayesian Inference")
     _r("Bayesian All-Subsets Regression", "bayes_regression_subsets",
        [_role("dv", "Outcome"), _preds()],
-       options=[_draws],
+       options=[_draws, _seed],
        builder=_bayes_methods.assemble, group=BAYES,
        category="Bayesian Model Comparison")
     _r("Bayesian General Linear Model", "bayes_general",
        [_role("dv", "Outcome"), _preds()],
-       options=[_draws],
+       options=[_draws, _seed],
        builder=_bayes_methods.assemble, group=BAYES,
        category="Bayesian Model Comparison")
 
@@ -4866,6 +4906,46 @@ TEST_REGISTRY["custom_tables"] = {
         ],
     },
     "run": custom_tables,
+}
+
+
+from mr_sets import mr_crosstabs, mr_frequencies  # noqa: E402
+
+# "mr_sets": the set names in the parameters are replaced by their definitions before the run
+# (mr_sets.resolve). "unweighted": Weight Cases is not applied, and the output says so.
+_MR_SET_ROLE = {"name": "set", "label": "Multiple-response set", "kind": "mr_set", "required": True}
+TEST_REGISTRY["mr_frequencies"] = {
+    "name": "Multiple Response Frequencies",
+    "category": "Descriptive Statistics",
+    "group": "Explore & Describe",
+    "sub": "Frequencies",
+    "kind": "dataset",
+    "mr_sets": True,
+    "unweighted": True,
+    "spec": {"roles": [dict(_MR_SET_ROLE)], "levels": [], "options": []},
+    "run": mr_frequencies,
+}
+TEST_REGISTRY["mr_crosstabs"] = {
+    "name": "Multiple Response Crosstabs",
+    "category": "Descriptive Statistics",
+    "group": "Explore & Describe",
+    "sub": "Cross-tabulation",
+    "kind": "dataset",
+    "mr_sets": True,
+    "unweighted": True,
+    "spec": {
+        "roles": [
+            dict(_MR_SET_ROLE, label="Rows: multiple-response set"),
+            # one_of: exactly one of the fields that share the name is needed.
+            {"name": "by", "label": "Columns: a variable", "kind": "variable", "required": False,
+             "one_of": "columns"},
+            {"name": "by_set", "label": "Columns: another multiple-response set", "kind": "mr_set",
+             "required": False, "one_of": "columns"},
+        ],
+        "levels": [],
+        "options": [],
+    },
+    "run": mr_crosstabs,
 }
 
 
@@ -5206,6 +5286,8 @@ def analyze(test_id: str, dataset_id: str, params: dict, datasets) -> dict:
     # replayed and exported as code (audit P0 #1).
     if not result.get("cached"):
         log = getattr(datasets, "log_run", None)
+        # A step that chose a value itself (a drawn seed) records it, so a replay repeats the run.
+        params = {**params, **(result.pop("_logged_params", None) or {})}
         if callable(log):
             blocks = result.get("blocks") or []
             is_error = bool(blocks) and blocks[0].get("type") == "error"
@@ -5252,6 +5334,15 @@ def _analyze_locked(test_id: str, dataset_id: str, params: dict, datasets, entry
     except KeyError as exc:
         return error_result(test_id, str(exc))
 
+    if entry.get("mr_sets"):
+        # Before the cache key, so an edited set (or label) is never served an old result.
+        import mr_sets
+
+        try:
+            params = mr_sets.resolve(datasets, dataset_id, params, entry["spec"])
+        except ValueError as exc:
+            return error_result(test_id, str(exc))
+
     is_prep = entry.get("kind") == "prep"
     # Select Cases / Weight Cases / Split File are dataset settings, not data, so
     # they are part of what a cached result depends on.
@@ -5277,6 +5368,9 @@ def _analyze_locked(test_id: str, dataset_id: str, params: dict, datasets, entry
                 df=df, dataset_id=dataset_id, manager=datasets, **params
             )
         else:
+            if entry.get("mr_sets"):
+                params = {**params, "case_settings": [
+                    name for name, on in (("Select Cases", state.select), ("Split File", state.split)) if on]}
             if entry.get("labels"):
                 df, params = _with_labels(df, params, dataset_id, datasets)
             result = case_state.run(entry, test_id, df, dataset_id, params, state, datasets)
@@ -5308,6 +5402,10 @@ def _analyze_locked(test_id: str, dataset_id: str, params: dict, datasets, entry
 
     provenance.finalize(result, entry, test_id=test_id, dataset_id=dataset_id,
                         dataset_version=version, params=params)
+    if not is_prep:
+        # The dataset's case settings when it ran, so the run's code can apply them later (syntax_export).
+        result["provenance"]["case_settings"] = {"select": state.select, "weight": state.weight,
+                                                 "split": list(state.split), "imputation": state.imputation}
     result["cached"] = False
     if "save_columns" in result:
         # Saving happens once per run (see _save_columns), so never from a cache.

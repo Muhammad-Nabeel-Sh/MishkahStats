@@ -103,7 +103,8 @@ def _generic(df: pd.DataFrame, params: dict, cautions: list[dict], test_id: str)
                 f"{miss * 100:.0f}% of “{col}” is missing; most methods drop those rows (complete-case).",
                 "Consider imputation or check whether missingness is related to the outcome."))
         nunique = series.dropna().nunique()
-        if nunique <= 1:
+        # A sample-size column of a p or u chart may be constant on purpose.
+        if nunique <= 1 and not (col == params.get("size_col") and test_id.startswith("quality_")):
             cautions.append(_caution(HIGH, "data.constant", f"“{col}” is constant",
                                      "A variable with a single value carries no information."))
 
@@ -125,7 +126,7 @@ def _ttest(df: pd.DataFrame, params: dict, cautions: list[dict], test_id: str) -
     if test_id == "independent_ttest" and (
         (lev is not None and lev < 0.05) or (var_ratio > 4 and n_ratio > 1.5)
     ):
-        lev_txt = f", Levene p = {lev:.3f}" if lev is not None else ""
+        lev_txt = (f", Brown–Forsythe (median-centred Levene) p = {lev:.3f}" if lev is not None else "")
         cautions.append(_caution(
             HIGH, "ttest.unequal_variance", "Unequal variances",
             f"Variance ratio ≈ {var_ratio:.1f}, n ratio ≈ {n_ratio:.1f}{lev_txt}.",
@@ -164,7 +165,7 @@ def _anova(df: pd.DataFrame, params: dict, cautions: list[dict], test_id: str) -
     if lev is not None and lev < 0.05 and test_id == "one_way_anova":
         cautions.append(_caution(
             HIGH, "anova.unequal_variance", "Unequal variances",
-            f"Levene's test p = {lev:.3f} across {len(arrays)} groups.",
+            f"Brown–Forsythe (median-centred Levene) test p = {lev:.3f} across {len(arrays)} groups.",
             "Welch's ANOVA is more robust to unequal variances.",
             _rerun("welch_anova", {"dv": dv, "group": group})))
     if int(ns.min()) < 15 and any(_shapiro_violates(a) for a in arrays):

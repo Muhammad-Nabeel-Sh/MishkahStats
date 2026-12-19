@@ -2,8 +2,8 @@
   import { saveBlob, saveText } from "../download";
   import ValidationBadge from "./ValidationBadge.svelte";
   import { currentPage, runs, numberStyle, pendingParams, pendingTestId, activeDatasetId } from "../stores";
-  import { analysisCode, analyze, exportProject, getAutosave, getProjectNotes, importProject, setAutosave,
-    setProjectNotes, verifyProject, type VerifyReport } from "../api";
+  import { analysisCode, analyze, exportProject, getAutosave, getProjectContents, getProjectNotes, setAutosave,
+    setProjectNotes, verifyProject, type UnusedDataset, type VerifyReport } from "../api";
   import { onMount } from "svelte";
   import {
     adoptOutput,
@@ -25,13 +25,21 @@
   import StepByStepPanel from "./StepByStepPanel.svelte";
   import ValidityCautions from "./ValidityCautions.svelte";
   import ProfilerPanel from "./ProfilerPanel.svelte";
+  import SaveProjectDialog from "./SaveProjectDialog.svelte";
   import { provenanceLine } from "../provenance";
-  import { clearTableWorkspaceCache } from "../tableWorkspace";
+  import { openProjectFile } from "../tableWorkspace";
+  import { pendingProject } from "../openedProject";
+  import { engineOnline } from "../health";
+  import { settleTableSaves } from "../tableSaves";
 
   let collapsed = $state<Record<string, boolean>>({});
 
-  // ── project files (.mishkah): datasets used by the log + the log itself ──
+  // ── project files (.mishkah): the log, tables and reports, and the datasets they use ──
   let projectBusy = $state(false);
+  // The store has something to save besides the results and notes on this page (data, tables, reports).
+  let storeHasContent = $state(false);
+  // The question about datasets that nothing uses, while it is open.
+  let saveQuestion = $state<{ datasets: UnusedDataset[]; answer: (include: string[] | null) => void } | null>(null);
   let projectMessage = $state<{ kind: "ok" | "error"; text: string } | null>(null);
   let projectInput = $state<HTMLInputElement | null>(null);
   let confirmOpen = $state(false);
@@ -46,7 +54,16 @@
   let report = $state<VerifyReport | null>(null);
   let notesTimer: ReturnType<typeof setTimeout> | null = null;
 
+  async function refreshHasContent() {
+    try {
+      storeHasContent = !(await getProjectContents()).empty;
+    } catch {
+      /* the engine may still be starting */
+    }
+  }
+
   onMount(async () => {
+    void refreshHasContent();
     try {
       notes = await getProjectNotes();
       autosaveActive = await getAutosave();
@@ -107,7 +124,14 @@
   async function applyAutosave(off = false) {
     try {
       autosaveActive = await setAutosave(off ? null : autosavePath.trim() || null);
-      projectMessage = { kind: "ok", text: autosaveActive ? `Autosaving to ${autosaveActive}.` : "Autosave off." };
+      const contents = autosaveActive ? await getProjectContents().catch(() => null) : null;
+      const left = (contents?.unused ?? []).map((d) => d.label).join(", ");
+      projectMessage = {
+        kind: "ok",
+        text: autosaveActive
+          ? `Autosaving to ${autosaveActive}.${left ? ` Not in that file, because nothing uses them: ${left}.` : ""}`
+          : "Autosave off.",
+      };
     } catch (e) {
       projectMessage = { kind: "error", text: e instanceof Error ? e.message : String(e) };
     }
@@ -129,9 +153,27 @@
     projectBusy = true;
     projectMessage = null;
     try {
-      const { blob, filename } = await exportProject();
+      // The file is written from what the engine holds.
+      const missing = (await settleTableSaves(15000)).map((name) => `“${name}”`).join(", ");
+      if (missing && !window.confirm(
+        `The last changes to ${missing} could not be saved to the project store. Save the project without them?`,
+      )) {
+        projectMessage = { kind: "error", text: `Project not saved: the last changes to ${missing} are still being saved.` };
+        return;
+      }
+      const { unused } = await getProjectContents();
+      const include = unused.length
+        ? await new Promise<string[] | null>((answer) => (saveQuestion = { datasets: unused, answer }))
+        : [];
+      saveQuestion = null;
+      if (!include) return; // cancelled
+      const left = unused.filter((d) => !include.includes(d.id)).map((d) => d.label).join(", ");
+      const { blob, filename } = await exportProject(include);
       if (!(await saveBlob(blob, filename))) return; // save dialog cancelled
-      projectMessage = { kind: "ok", text: `Saved ${filename}.` };
+      const without = left ? ` Not included: ${left}.` : "";
+      projectMessage = missing
+        ? { kind: "error", text: `Saved ${filename} without the last changes to ${missing}.${without}` }
+        : { kind: "ok", text: `Saved ${filename}.${without}` };
     } catch (e) {
       projectMessage = { kind: "error", text: e instanceof Error ? e.message : String(e) };
     } finally {
@@ -156,21 +198,43 @@
     const file = input.files?.[0];
     input.value = "";
     if (!file) return;
+    await openProjectFrom(file);
+  }
+
+  // A project opened from the OS (double-click). With an empty Output it opens at
+  // once; otherwise it waits for the user to confirm replacing the current output.
+  let osProject = $state<File | null>(null);
+  $effect(() => {
+    const file = $pendingProject;
+    if (!file || !$engineOnline || projectBusy) return;
+    pendingProject.set(null);
+    if ($runs.length === 0) void openProjectFrom(file);
+    else osProject = file;
+  });
+
+  function confirmOsProject() {
+    const file = osProject;
+    osProject = null;
+    if (file) void openProjectFrom(file);
+  }
+
+  async function openProjectFrom(file: File) {
     projectBusy = true;
     projectMessage = null;
     try {
-      const res = await importProject(file);
-      clearTableWorkspaceCache();
+      const res = await openProjectFile(file);
       adoptOutput(res.entries);
       adoptReports(res.reports);
       notes = res.notes ?? "";
+      void refreshHasContent();
       const n = Object.keys(res.datasets).length;
       const missing = res.missing_builtin.length
         ? ` Missing bundled datasets: ${res.missing_builtin.join(", ")}.`
         : "";
+      const warnings = (res.warnings ?? []).map((w) => ` ${w}`).join("");
       projectMessage = {
-        kind: res.missing_builtin.length ? "error" : "ok",
-        text: `Opened ${file.name}: ${res.entries.length} results, ${n} dataset${n === 1 ? "" : "s"}.${missing}`,
+        kind: missing || warnings ? "error" : "ok",
+        text: `Opened ${file.name}: ${res.entries.length} results, ${n} dataset${n === 1 ? "" : "s"}.${missing}${warnings}`,
       };
     } catch (e) {
       projectMessage = { kind: "error", text: e instanceof Error ? e.message : String(e) };
@@ -427,7 +491,11 @@
 </details>
 
 <div class="project-bar">
-  <button class="ghost small" onclick={saveProject} disabled={projectBusy || $runs.length === 0}>
+  <button
+    class="ghost small"
+    onclick={saveProject}
+    disabled={projectBusy || !(storeHasContent || $runs.length > 0 || notes.trim())}
+  >
     Save project…
   </button>
   <button
@@ -456,6 +524,18 @@
   </span>
   <span class="project-bar-end"><NumberStyleSelect /></span>
 </div>
+
+{#if osProject}
+  <div class="project-bar os-project" role="alert">
+    <span>Open <strong>{osProject.name}</strong>? It replaces the current output.</span>
+    <button class="ghost small danger" onclick={confirmOsProject} disabled={projectBusy}>Open project</button>
+    <button class="ghost small" onclick={() => (osProject = null)}>Cancel</button>
+  </div>
+{/if}
+
+{#if saveQuestion}
+  <SaveProjectDialog datasets={saveQuestion.datasets} onanswer={saveQuestion.answer} />
+{/if}
 
 {#if $runs.length === 0}
   <div class="sec sec-blue">No results yet. Run an analysis from the Analyze tab.</div>
