@@ -72,3 +72,12 @@ def test_parametric_two_groups_is_welch_t(dm):
     ref = stats.ttest_ind(f, m, equal_var=False)
     assert float(rows["Age (years)"][-1]) == pytest.approx(ref.pvalue, rel=1e-4)
     assert rows["Age (years)"][0] == f"{f.mean():.0f} ({f.std():.0f})"
+
+
+def test_continuous_table_row_is_named_after_the_variable(dm):
+    df = dm.get_df("clinical_example")
+    res = analyze("r_continuous_table", "clinical_example", {"outcome": "score", "by": "group"}, dm)
+    t, rows = _table(res)
+    assert "Outcome Score" in rows and "y" not in rows
+    w = anova_oneway(_groups(df, "score"), use_var="unequal")
+    assert float(rows["Outcome Score"][-1]) == pytest.approx(w.pvalue, rel=1e-4)

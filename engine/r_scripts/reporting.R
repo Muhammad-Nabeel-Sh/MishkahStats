@@ -161,7 +161,11 @@ reporting_continuous_table <- function(params) {
   by <- .vec(params, "by")
   if (is.null(y) || is.null(by)) stop("outcome and grouping variable are required")
   df <- .labelled_pair(params, list(y = y, by = by), c(y = "outcome", by = "by"))
+  # Keep the numeric outcome and its label (the variable label or name),
+  # which gtsummary shows as the row name.
+  lab <- attr(df$y, "label")
   df$y <- y
+  attr(df$y, "label") <- lab
   t <- gtsummary::tbl_summary(
     df, by = "by", include = "y",
     statistic = list(y ~ "{mean} ({sd})")
