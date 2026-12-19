@@ -8,6 +8,10 @@ a change to a locked default is always listed under **Changed defaults**.
 
 ## [Unreleased]
 
+### Changed
+
+- **Test Finder: "Infer types from active dataset" asks which variables to use.** It used to pick an outcome and a predictor by itself from the types present. It now asks you to choose the outcome (Y) and, optionally, a predictor or grouping variable (X); their types fill the answers, and a grouping variable's number of levels sets the number of groups.
+
 ### Fixed
 
 - **Test Finder keeps your refinement when you click Find My Test.** The choice under "Refine Test Selection" went back to "All matches" each time; it now stays, unless the new results no longer offer it.

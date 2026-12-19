@@ -5,8 +5,14 @@
     getFinderCatalog,
     getFinderDefinition,
     getMeta,
+    getSummary,
   } from "../api";
-  import { buildFinderDecision, buildFinderPayload } from "../finder";
+  import {
+    answersFromVariables,
+    buildFinderDecision,
+    buildFinderPayload,
+    type FinderVariable,
+  } from "../finder";
   import { FINDER_ANSWER, kindOf } from "../defineVariables";
   import {
     activeDatasetId,
@@ -106,7 +112,12 @@
   let prefillNote = $state("");
 
   // Deliberately a type/inference helper, not an automatic analysis choice:
-  // the user still confirms the objective and sees the ranked matches.
+  // the user picks the variables, then still confirms the answers and sees
+  // the ranked matches.
+  let chooser = $state<{ vars: FinderVariable[]; n: number } | null>(null);
+  let chooseY = $state("");
+  let chooseX = $state("");
+
   async function prefillFromDataset() {
     prefillNote = "";
     const id = $activeDatasetId;
@@ -115,26 +126,42 @@
       return;
     }
     try {
-      const meta = await getMeta(id);
-      // The dataset's variable types, in the finder's words (the same 8
-      // types as Define variables and Variable View).
-      const present = new Set(
-        meta.variables.map((v) => FINDER_ANSWER[kindOf(v)]).filter(Boolean) as string[],
+      const [meta, summary] = await Promise.all([
+        getMeta(id),
+        getSummary(id).catch(() => null),
+      ]);
+      const distinct = new Map(
+        (summary?.variables ?? []).map((v) => [v.name, v.distinct] as const),
       );
-      const pick = (order: string[]) => order.find((a) => present.has(a));
-      const outcome = pick(["Continuous", "Discrete", "Binary/Dichotomous", "Ordinal", "Categorical"]);
-      const predictor = pick(["Categorical", "Binary/Dichotomous", "Ordinal", "Continuous", "Discrete"]);
-      const next = { ...answers };
-      if (!schema?.fixed?.dependent_var && outcome) next.dependent_var = outcome;
-      if (predictor) next.independent_var = predictor;
-      if (next.independent_var && "groups" in next) next.groups = "2";
-      if ("distribution" in next) next.distribution = "Unsure";
-      answers = next;
-      invalidate();
-      prefillNote = `Prefilled types from ${meta.n.toLocaleString()} rows. Review them before finding a test.`;
+      // The dataset's variable types, in the finder's words (the same 8
+      // types as Define variables and Variable View); IDs, text and dates have none.
+      const vars = meta.variables.flatMap((v): FinderVariable[] => {
+        const answer = FINDER_ANSWER[kindOf(v)];
+        return answer ? [{ name: v.name, answer, distinct: distinct.get(v.name) ?? null }] : [];
+      });
+      if (vars.length === 0) {
+        prefillNote = "The active dataset has no variables the finder can use.";
+        return;
+      }
+      chooseY = vars[0].name;
+      chooseX = "";
+      chooser = { vars, n: meta.n };
     } catch (e) {
       prefillNote = String(e);
     }
+  }
+
+  function applyChosen() {
+    if (!chooser || !schema) return;
+    const y = chooser.vars.find((v) => v.name === chooseY);
+    if (!y) return;
+    const x = chooser.vars.find((v) => v.name === chooseX && v.name !== chooseY) ?? null;
+    answers = answersFromVariables(answers, schema, y, x);
+    invalidate();
+    prefillNote = x
+      ? `Types from ${y.name} (outcome) and ${x.name} (predictor). Review them before finding a test.`
+      : `Types from ${y.name} (outcome), no predictor. Review them before finding a test.`;
+    chooser = null;
   }
 
   onMount(async () => {
@@ -290,6 +317,28 @@
           </button>
           {#if prefillNote}<span class="hint">{prefillNote}</span>{/if}
         </div>
+        {#if chooser}
+          <div class="sec sec-blue infer-chooser" role="group" aria-label="Choose variables">
+            <p class="hint">Choose the variables to analyse; their types fill in the answers above.</p>
+            <label for="f-infer-y">Outcome (Y)</label>
+            <select id="f-infer-y" bind:value={chooseY}>
+              {#each chooser.vars as v (v.name)}
+                <option value={v.name}>{v.name} ({v.answer})</option>
+              {/each}
+            </select>
+            <label for="f-infer-x">Predictor / grouping (X)</label>
+            <select id="f-infer-x" bind:value={chooseX}>
+              <option value="">None</option>
+              {#each chooser.vars.filter((v) => v.name !== chooseY) as v (v.name)}
+                <option value={v.name}>{v.name} ({v.answer})</option>
+              {/each}
+            </select>
+            <div class="prefill-row">
+              <button onclick={applyChosen}>Use these variables</button>
+              <button class="secondary" onclick={() => (chooser = null)}>Cancel</button>
+            </div>
+          </div>
+        {/if}
       {/if}
 
       {#each activeHints as h (h)}

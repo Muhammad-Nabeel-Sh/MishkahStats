@@ -44,3 +44,41 @@ export function buildFinderDecision(
     selected_at: now.toISOString(),
   };
 }
+
+/** A dataset variable as the finder's "Infer types" chooser offers it. */
+export interface FinderVariable {
+  name: string;
+  /** The finder's word for its type (Continuous, Categorical, …). */
+  answer: string;
+  /** Distinct non-missing values, when known. */
+  distinct: number | null;
+}
+
+const GROUPING = new Set(["Binary/Dichotomous", "Categorical", "Ordinal"]);
+
+/**
+ * The finder answers implied by the variables the user chose: the outcome's
+ * type, the predictor's type (None without one) and, for a grouping predictor,
+ * the number of groups from its levels. Answers a field does not offer, and
+ * the objective's fixed answers, are left as they were.
+ */
+export function answersFromVariables(
+  answers: Record<string, string>,
+  schema: { fixed?: Record<string, string>; options: Record<string, string[]> },
+  outcome: FinderVariable,
+  predictor: FinderVariable | null,
+): Record<string, string> {
+  const next = { ...answers };
+  const set = (field: string, value: string) => {
+    if (!(field in next) || schema.fixed?.[field] !== undefined) return;
+    if ((schema.options[field] ?? []).includes(value)) next[field] = value;
+  };
+  set("dependent_var", outcome.answer);
+  set("independent_var", predictor ? predictor.answer : "None");
+  if (!predictor) set("groups", "1");
+  else if (predictor.answer === "Binary/Dichotomous") set("groups", "2");
+  else if (GROUPING.has(predictor.answer) && predictor.distinct != null && predictor.distinct >= 2)
+    set("groups", predictor.distinct === 2 ? "2" : "More than 2");
+  set("distribution", "Unsure");
+  return next;
+}
