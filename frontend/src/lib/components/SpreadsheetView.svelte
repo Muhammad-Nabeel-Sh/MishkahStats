@@ -185,7 +185,10 @@
       e.preventDefault();
       syncAll();
     } else if (mod && e.key.toLowerCase() === "z" && !e.shiftKey) {
+      // Not passed on to the grid: its own undo history starts with the data
+      // being loaded into it, so its undo would blank the sheet.
       e.preventDefault();
+      e.stopPropagation();
       doUndo();
     } else if (
       mod &&
@@ -193,6 +196,7 @@
         (e.key.toLowerCase() === "z" && e.shiftKey))
     ) {
       e.preventDefault();
+      e.stopPropagation();
       doRedo();
     } else if (e.key === "Escape" && fullscreen) {
       fullscreen = false;
@@ -412,6 +416,19 @@
   }
 
   function subscribeEdits() {
+    // The grid's own undo and redo (its toolbar arrows) would replay its history,
+    // which starts with the data being loaded, and blank the sheet. They run the
+    // dataset's undo and redo instead.
+    for (const [ev, run] of [
+      [univerAPI.Event.BeforeUndo, () => doUndo()],
+      [univerAPI.Event.BeforeRedo, () => doRedo()],
+    ] as const) {
+      const sub = univerAPI.addEvent(ev, (e: { cancel?: boolean }) => {
+        e.cancel = true;
+        run();
+      });
+      disposers.push(() => sub.dispose());
+    }
     disposers.push(
       univerAPI.addEvent(univerAPI.Event.SheetValueChanged, (params: any) => {
         if (applying) return;
@@ -1178,7 +1195,7 @@
 
   .fs-host {
     position: fixed;
-    inset: 0;
+    inset: var(--chrome-top, 0px) 0 0 0;
     z-index: 9999;
     background: var(--bg);
     border: none;
