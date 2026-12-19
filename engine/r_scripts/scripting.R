@@ -5,7 +5,7 @@
 # renders through the same contract as Python scripts (results.py blocks).
 #
 # Params: { source, data_path, datasets: {name: path}, dataset_name,
-#           save_dir, tmp_dir, seed }
+#           case_settings, save_dir, tmp_dir, seed }
 #
 # Figures: ggplot objects via ``sd_figure()``; base graphics via
 # ``sd_plot({ ... })``. Both render to PNG (base64 -> an "image" block), since
@@ -143,6 +143,9 @@
     }
     env$params <- params
     env$dataset_name <- params[["dataset_name"]] %||% NULL
+    # Select Cases, Weight Cases, Split File and imputation of the active dataset: data holds
+    # every row; case_settings$selected is Select Cases' row mask (NULL when it is off).
+    env$case_settings <- params[["case_settings"]] %||% list()
     for (fn in c("sd_text", "sd_info", "sd_success", "sd_warning", "sd_error",
                  "sd_table", "sd_figure", "sd_plot", "sd_show", "sd_save")) {
       assign(fn, get(fn), envir = env)

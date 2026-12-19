@@ -41,6 +41,7 @@ When the script starts, the app creates an R environment with:
 | `data` | The selected dataset as a `data.frame` read from CSV; numeric columns are numeric, others character. |
 | `datasets` | A named list of any extra datasets supplied to the run (usually empty on the Script editor page). |
 | `dataset_name` | The dataset id/name. |
+| `case_settings` | The dataset's Select Cases, Weight Cases, Split File and imputation settings: a list with `select`, `weight`, `split`, `imputation` and `selected` (one `TRUE`/`FALSE` per row of `data` when Select Cases is on, otherwise `NULL`). `data` holds every row, so apply them yourself, e.g. `data[unlist(case_settings$selected), ]`. |
 | `params` | A list of parameters passed by a caller (for example a pipeline/recipe). |
 | `sd_*` functions | The scripting helpers listed below. |
 

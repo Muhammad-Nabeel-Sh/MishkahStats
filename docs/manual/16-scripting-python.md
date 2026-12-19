@@ -54,9 +54,10 @@ You do not need to import these; they are provided before your code runs:
 
 | Name | What it is |
 |---|---|
-| `data` | The active dataset as a pandas `DataFrame` (or `None` if no dataset is chosen). |
+| `data` | The active dataset as a pandas `DataFrame` (or `None` if no dataset is chosen), with every row: Select Cases does not remove rows from it. |
 | `datasets` | A dictionary of any extra datasets supplied to the run (name → `DataFrame`). The Script editor page normally passes only the chosen dataset as `data`. |
 | `dataset_name` | The dataset id/name, or `None`. |
+| `case_settings` | The dataset's Select Cases, Weight Cases, Split File and imputation settings: a dictionary with `select`, `weight`, `split` (a list), `imputation` and `selected` (one `True`/`False` per row of `data` when Select Cases is on, otherwise `None`). |
 | `params` | A dictionary of parameters passed by a caller (for example a recipe or pipeline step). |
 | `np`, `pd`, `plt`, `px`, `go` | `numpy`, `pandas`, `matplotlib.pyplot` (headless Agg backend), `plotly.express`, `plotly.graph_objects`. |
 
@@ -89,6 +90,13 @@ dictionary, so you can inspect values.
 # Run the app's independent-samples t-test on the active data
 res = analyze("independent_ttest", data=data, dv="score", group="group")
 ```
+
+Run on the active dataset (`data`, or no `data=` at all), `analyze()` applies the
+dataset's Select Cases, Weight Cases, Split File and multiple-imputation settings
+exactly as the Analyze page does, also when the script is a step of a pipeline. A
+data frame the script made itself (for example `data[data.age > 30]`, or `data`
+after `data = data.dropna()`) is analysed as given; if the dataset has settings, a
+note at the top of the result says they were not applied.
 
 The keyword arguments are the role and option names of that analysis. The
 easiest way to see them is to run the analysis once in **Analyze**, then open

@@ -45,6 +45,10 @@ a change to a locked default is always listed under **Changed defaults**.
   Split File, imputation and user-missing settings, so weighted, filtered, split or pooled results came
   out unweighted, on all cases, or unpooled. The settings now carry over; if a step removes or renames a
   column a setting uses, the analysis stops and says so.
+- `analyze()` in a Python script, and so in a script step of a pipeline, ignored the dataset's Select Cases,
+  Weight Cases, Split File and imputation settings: it ran on every row, unweighted and unpooled. On the active
+  dataset it now applies them as the Analyze page does. A data frame the script made itself is analysed as given,
+  with a note when the dataset has settings. Python and R scripts can read the settings as `case_settings`.
 - Data Tables lost tables kept in the browser when the project store refused them while moving them over.
   They are kept, never replaced by the starter table, and a warning names them.
 - Undo after changing a Data Table's type put the cells back under the wrong type and lost its analyses.

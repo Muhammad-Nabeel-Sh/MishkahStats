@@ -567,8 +567,10 @@ User code never runs in the FastAPI process.
   (`blocks`, `steps`, `stdout`, `saved_datasets`, `session`).
 - **Python SDK** (`statsdesk`): `data`, `datasets`, `table`, `figure`, callouts,
   `step`, `show`, `analyze()` (any registered analysis), `sql()` (DuckDB), `r_call()`,
-  `save_dataset()` and `session()`.
-- **R SDK** (`sd_*`): `data`, `datasets`, `sd_table`, `sd_figure` (ggplot),
+  `save_dataset()` and `session()`. `analyze()` on the active `data` runs through
+  `case_state.run` with the dataset's settings; the runner passes them, with Select
+  Cases' row mask, as `case_settings` (also given to R scripts).
+- **R SDK** (`sd_*`): `data`, `datasets`, `case_settings`, `sd_table`, `sd_figure` (ggplot),
   `sd_plot` (base graphics), `sd_show` and `sd_save`.
 - **Examples.** A searchable gallery of Python and R examples
   (`engine/script_examples.py`, `engine/pipeline_examples.py`).
