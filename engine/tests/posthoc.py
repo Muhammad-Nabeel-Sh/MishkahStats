@@ -88,8 +88,17 @@ def _fisher_lsd(groups, conf=0.95):
     return _raw_pairwise_t(groups, conf)
 
 
+def _n_pairs(groups) -> int:
+    return len(groups) * (len(groups) - 1) // 2
+
+
+def _bonferroni_conf(conf: float, m: int) -> float:
+    """Each interval at 1 − α/m, so the m intervals hold together with confidence ≥ 1 − α."""
+    return 1 - (1 - conf) / m
+
+
 def _bonferroni(groups, conf=0.95):
-    results = _raw_pairwise_t(groups, conf)
+    results = _raw_pairwise_t(groups, _bonferroni_conf(conf, _n_pairs(groups)))
     n = len(results)
     for r in results:
         r["p"] = np.clip(r["p"] * n, 0, 1)
@@ -97,7 +106,8 @@ def _bonferroni(groups, conf=0.95):
 
 
 def _holm_bonferroni(groups, conf=0.95):
-    results = _raw_pairwise_t(groups, conf)
+    # Holm adjusts p-values only; its intervals are Bonferroni's (as R's emmeans does).
+    results = _raw_pairwise_t(groups, _bonferroni_conf(conf, _n_pairs(groups)))
     p_vals = [r["p"] for r in results]
     adjusted = _apply_holm(p_vals)
     for r, p in zip(results, adjusted):
@@ -106,7 +116,7 @@ def _holm_bonferroni(groups, conf=0.95):
 
 
 def _sidak(groups, conf=0.95):
-    results = _raw_pairwise_t(groups, conf)
+    results = _raw_pairwise_t(groups, conf ** (1 / _n_pairs(groups)))
     m = len(results)
     for r in results:
         r["p"] = np.clip(1 - (1 - r["p"]) ** m, 0, 1)
@@ -244,7 +254,7 @@ def _pairwise_paired(groups, conf=0.95):
 
 
 def _bonferroni_paired(groups, conf=0.95):
-    results = _pairwise_paired(groups, conf)
+    results = _pairwise_paired(groups, _bonferroni_conf(conf, _n_pairs(groups)))
     n = len(results)
     for r in results:
         r["p"] = np.clip(r["p"] * n, 0, 1)
@@ -252,7 +262,8 @@ def _bonferroni_paired(groups, conf=0.95):
 
 
 def _holm_paired(groups, conf=0.95):
-    results = _pairwise_paired(groups, conf)
+    # Holm adjusts p-values only; its intervals are Bonferroni's (as R's emmeans does).
+    results = _pairwise_paired(groups, _bonferroni_conf(conf, _n_pairs(groups)))
     p_vals = [r["p"] for r in results]
     adjusted = _apply_holm(p_vals)
     for r, p in zip(results, adjusted):
@@ -570,7 +581,8 @@ def run_posthoc(method: str, groups: list[np.ndarray], labels: list[str],
             footnote=(("These p-values are not adjusted for multiple comparisons; with "
                        f"{len(results)} comparisons the family-wise error rate exceeds α. "
                        "Choose a Bonferroni, Holm or Tukey method to control it.") if unadj else
-                      "Adjusted p-values control the family-wise error rate across comparisons."
+                      ("Adjusted p-values and intervals control the family-wise error rate across comparisons."
+                       + (" Holm adjusts p-values only; the intervals are Bonferroni's." if "holm" in name else ""))
                       if entry["ci"] else None),
         ),
         figure("Confidence Intervals",

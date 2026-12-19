@@ -71,6 +71,9 @@ a change to a locked default is always listed under **Changed defaults**.
   Bonferroni, Holm and Benjamini–Hochberg, as the option says.
 - **Post-hoc Tests** counted significant pairs at 0.05 and drew 95% intervals whatever Alpha was set to. Both
   now follow Alpha, and the interval columns name their level.
+- Post-hoc **Bonferroni**, **Holm** and **Šidák** intervals were plain t intervals, narrower than their adjusted
+  p-values imply. They are now adjusted (Bonferroni at 1 − α/m, Šidák at (1 − α)^(1/m)); Holm's are Bonferroni's,
+  as in R's emmeans. This also applies to the Tabulation post-hoc table and the repeated-measures versions.
 - **Effect Size Table** and **Multiple Testing Correction** (Tabulation) silently used only the first two
   groups of the grouping variable. The Effect Size Table now compares every pair of groups; Multiple Testing
   Correction tests each variable across all groups (a one-way ANOVA when there are more than two).

@@ -736,3 +736,32 @@ def test_tabulation_effect_sizes_compare_every_pair_of_groups(d3):
     assert _metric(res, "Effect Sizes — y (b vs c)", "Cohen's d") == pytest.approx((b.mean() - c.mean()) / sp, abs=1e-4)
     p = _metric(res, "Effect Sizes — y (b vs c)", "p-value")
     assert p == pytest.approx(stats.ttest_ind(b, c).pvalue, rel=1e-3, abs=1e-4)
+
+
+@needs_r
+@pytest.mark.parametrize("method,adjust", [("bonferroni", "bonferroni"), ("sidak", "sidak"),
+                                           ("holm_bonferroni", "bonferroni")])
+@pytest.mark.parametrize("alpha", [0.05, 0.01])
+def test_posthoc_adjusted_intervals_match_emmeans(d3, tmp_path, method, adjust, alpha):
+    """Bonferroni and Šidák intervals are adjusted like their p-values; Holm's are Bonferroni's, as emmeans
+    gives them (emmeans changes adjust = "holm" to "bonferroni" for intervals)."""
+    res = _run("posthoc", d3, dv="y", group="g3", method=method, alpha=alpha)
+    tab = _table(res, "Pairwise Comparisons")
+    got = {r[0]: ((_num(r[4]) - _num(r[3])) / 2) for r in tab["data"]}
+    ref = _r(tmp_path, d3[["y", "g3"]], f"""
+suppressMessages(library(emmeans))
+ci <- confint(pairs(emmeans(lm(y ~ g3, data = d), ~ g3), adjust = "{adjust}"), level = {1 - alpha})
+out <- as.list(setNames((ci$upper.CL - ci$lower.CL) / 2, as.character(ci$contrast)))
+""")
+    assert sorted(got.values()) == pytest.approx(sorted(ref.values()), rel=1e-6)
+
+
+def test_posthoc_paired_bonferroni_intervals_are_adjusted(d3):
+    cols = ["w1", "w2", "w3"]
+    res = _run("posthoc_repeated", d3, variables=cols, method="bonferroni_paired", alpha=0.05)
+    tab = _table(res, "Pairwise Comparisons")
+    half = sorted((_num(r[4]) - _num(r[3])) / 2 for r in tab["data"])
+    n, m = len(d3), 3
+    want = sorted(stats.t.ppf(1 - 0.05 / (2 * m), n - 1) * (d3[a] - d3[b]).std(ddof=1) / math.sqrt(n)
+                  for a, b in (("w1", "w2"), ("w1", "w3"), ("w2", "w3")))
+    assert half == pytest.approx(want, rel=1e-9)
