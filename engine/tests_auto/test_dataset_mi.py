@@ -188,3 +188,147 @@ def test_one_imputed_copy_can_be_analysed_on_its_own(imputed):
                                {"op": "drop_columns", "columns": ["Imputation_"]}])
     res = analyze("paired_ttest", target, {"dv1": "post", "dv2": "y"}, manager)
     assert res["title"] != "Error" and "mi_pooled" not in res
+
+
+# --- Split File on an imputed dataset: each group pooled over the imputations ----
+
+def _mice_by_group(tmp_path, stacked: pd.DataFrame, split: str, formula: str, dfcom: str) -> dict:
+    """mice::pool() of lm(formula) fitted to each imputation within each split group (the same
+    imputations the app pooled), as {group: {term: (estimate, se, df, p)}}."""
+    import json
+    import subprocess
+
+    stacked.to_csv(tmp_path / "stacked.csv", index=False)
+    code = f'''
+suppressMessages(library(mice))
+d <- read.csv("stacked.csv", stringsAsFactors = FALSE)
+out <- list()
+for (g in sort(unique(d${split}))) {{
+  fits <- lapply(sort(unique(d$Imputation_)), function(i) lm({formula}, data = d[d$Imputation_ == i & d${split} == g, ]))
+  s <- summary(pool(as.mira(fits){dfcom}))
+  out[[g]] <- lapply(seq_len(nrow(s)), function(k) list(term = as.character(s$term[k]), est = s$estimate[k],
+                     se = s$std.error[k], df = s$df[k], p = s$p.value[k]))
+}}
+cat("RESULT", jsonlite::toJSON(out, digits = NA, auto_unbox = TRUE), "\\n")
+'''
+    (tmp_path / "pool.R").write_text(code, encoding="utf-8")
+    run = subprocess.run([r_bridge.find_rscript(), "--vanilla", "pool.R"], cwd=tmp_path, capture_output=True,
+                         text=True, timeout=900)
+    assert run.returncode == 0, run.stderr[-3000:]
+    raw = json.loads(next(x for x in run.stdout.splitlines() if x.startswith("RESULT"))[len("RESULT"):])
+    return {g: {r["term"]: (r["est"], r["se"], r["df"], r["p"]) for r in rows} for g, rows in raw.items()}
+
+
+def _group_tables(out: dict, split: str) -> dict:
+    """{group value: [tables]} from the Split File headings of a result."""
+    groups, current = {}, None
+    for b in out["blocks"]:
+        content = str(b.get("content", ""))
+        if b.get("type") == "info" and content.startswith(f"**Split File: {split} = "):
+            current = content.split(" = ", 1)[1].split("**")[0]
+            groups[current] = []
+        elif b.get("type") == "table" and current is not None:
+            groups[current].append(b)
+    return groups
+
+
+@pytest.fixture()
+def imputed_split(tmp_path):
+    rng = np.random.default_rng(21)
+    n = 240
+    x = rng.normal(0, 1, n)
+    s = np.where(rng.random(n) < 0.5, "north", "south")
+    df = pd.DataFrame({"x": x, "y": 1 + np.where(s == "north", 0.5, 1.5) * x + rng.normal(0, 1, n), "s": s,
+                       "g": np.where(rng.random(n) < 0.5, "a", "b")})
+    df["post"] = df.y + np.where(s == "north", 0.3, 0.8) + rng.normal(0, 0.6, n)
+    # A split variable with missing values, imputed too (related to s, not a copy of it).
+    df["region"] = np.where(rng.random(n) < 0.8, df.s, np.where(df.s == "north", "south", "north"))
+    df.loc[rng.choice(n, 60, replace=False), "x"] = np.nan
+    df.loc[rng.choice(n, 40, replace=False), "post"] = np.nan
+    df.loc[rng.choice(n, 30, replace=False), "region"] = np.nan
+    df.to_csv(tmp_path / "d.csv", index=False)
+    manager = DatasetManager(data_dir=str(tmp_path / "data"))
+    ds = manager.import_file((tmp_path / "d.csv").read_bytes(), "d.csv")["id"]
+    res = analyze("prep_multiple_imputation", ds,
+                  {"variables": ["x", "y", "post", "s", "g", "region"], "m": 5, "seed": 4}, manager)
+    assert res.get("title") != "Error", res
+    target = next(d["id"] for d in manager.list_datasets() if str(d["id"]).endswith("_imputed"))
+    return manager, target
+
+
+@pytest.mark.parametrize("split", ["s", "region"])
+def test_split_regression_is_pooled_per_group_as_mice_pools_it(imputed_split, tmp_path, split):
+    """Each group's coefficients: Rubin's rules over the imputations, as mice::pool(). The table has no
+    complete-data df, so the df is Rubin's (1987), which is mice's with dfcom = Inf."""
+    manager, target = imputed_split
+    manager.set_state(target, "split", split)
+    out = analyze("multiple_linear_regression", target, {"dv": "y", "predictors": ["x"]}, manager)
+    assert out.get("mi_pooled", {}).get("m") == 5, out
+    ref = _mice_by_group(tmp_path, manager.get_df(target), split, "y ~ x", ", dfcom = Inf")
+    groups = _group_tables(out, split)
+    assert sorted(groups) == sorted(ref)
+    for g, tables in groups.items():
+        coef = next(t for t in tables if t["title"].startswith("Regression Coefficients"))
+        assert coef["title"].endswith("(pooled, Rubin's rules)"), coef["title"]
+        rows = {str(r[0]): r for r in coef["data"]}
+        for term, label in (("(Intercept)", "Intercept (β₀)"), ("x", "x")):
+            est, se, df_, p = ref[g][term]
+            _, e, s_, t, pv = rows[label]
+            assert e == pytest.approx(est, rel=1e-9)
+            assert s_ == pytest.approx(se, rel=1e-9)
+            assert t == pytest.approx(est / se, rel=1e-9)
+            assert pv == pytest.approx(p, rel=1e-6)
+
+
+@pytest.mark.parametrize("split", ["s", "region"])
+def test_split_paired_t_is_pooled_per_group_with_barnard_rubin_df(imputed_split, tmp_path, split):
+    """The paired t-test table gives its complete-data df (n - 1), so the pooled df is Barnard &
+    Rubin's (1999): mice::pool() of lm(post - y ~ 1), whose df.residual is n - 1."""
+    manager, target = imputed_split
+    manager.set_state(target, "split", split)
+    out = analyze("paired_ttest", target, {"dv1": "post", "dv2": "y"}, manager)
+    assert out.get("mi_pooled", {}).get("m") == 5, out
+    ref = _mice_by_group(tmp_path, manager.get_df(target), split, "I(post - y) ~ 1", "")
+    groups = _group_tables(out, split)
+    assert sorted(groups) == sorted(ref)
+    for g, tables in groups.items():
+        test = next(t for t in tables if t["title"].startswith("Paired Samples Test"))
+        assert "(pooled, Rubin's rules)" in test["title"]
+        rows = {row[0]: row[1] for row in test["data"]}
+        est, se, df_, p = ref[g]["(Intercept)"]
+        assert float(rows["Mean difference"]) == pytest.approx(est, rel=1e-5)
+        assert float(rows["SE of differences"]) == pytest.approx(se, rel=1e-5)
+        assert float(rows["df"]) == pytest.approx(df_, rel=1e-3)
+        assert float(rows["p-value"]) == pytest.approx(p, rel=1e-3)
+
+
+def test_split_analyses_that_cannot_be_pooled_say_so_in_each_group(imputed_split):
+    """Tables with no standard error are the median and range over the imputations, per group, as
+    unsplit; none is shown as one imputation's table."""
+    manager, target = imputed_split
+    manager.set_state(target, "split", "s")
+    out = analyze("independent_ttest", target, {"dv": "x", "group": "g"}, manager)
+    groups = _group_tables(out, "s")
+    assert sorted(groups) == ["north", "south"]
+    for g, tables in groups.items():
+        assert tables, g
+        for t in tables:
+            assert "median and range over 5 imputations" in t["title"] or "pooled" in t["title"], (g, t["title"])
+            assert "differ between imputations" not in t["title"]
+    text = " ".join(str(b.get("content", "")) for b in out["blocks"])
+    assert text.count("**Multiple imputation:**") == 1
+    assert "Split File by s: 2 groups" in text
+
+
+def test_split_groups_are_counted_per_imputation(imputed_split):
+    """With an imputed split variable, a group's size can differ between imputations; say so."""
+    manager, target = imputed_split
+    manager.set_state(target, "split", "region")
+    out = analyze("paired_ttest", target, {"dv1": "post", "dv2": "y"}, manager)
+    stacked = manager.get_df(target)
+    sizes = stacked.groupby(["region", "Imputation_"]).size()
+    for g in ("north", "south"):
+        head = next(str(b["content"]) for b in out["blocks"]
+                    if str(b.get("content", "")).startswith(f"**Split File: region = {g}**"))
+        lo, hi = int(sizes[g].min()), int(sizes[g].max())
+        assert (f"{lo:,} to {hi:,} cases" if lo != hi else f"{lo:,} cases") in head, head

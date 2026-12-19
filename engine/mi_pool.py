@@ -213,8 +213,9 @@ def _same_shape(tables: list[dict]) -> bool:
                and [str(r[0]) for r in t["data"]] == [str(r[0]) for r in first["data"]] for t in tables)
 
 
-def pool(results: list[dict], m: int, column: str) -> dict:
-    """One result from m per-imputation results of the same analysis."""
+def pool(results: list[dict], m: int, column: str, header: bool = True) -> dict:
+    """One result from m per-imputation results of the same analysis. ``header=False`` leaves out the
+    note that explains the pooling (Split File gives it once for all its groups)."""
     ok = [r for r in results if r.get("title") != "Error" and r.get("blocks") is not None]
     if not ok:
         return results[0]
@@ -231,7 +232,7 @@ def pool(results: list[dict], m: int, column: str) -> dict:
     blocks: list[dict] = [info(
         f"**Multiple imputation:** this dataset holds {m} imputed copies ({column}). The analysis ran on each "
         "and is pooled below: Rubin's rules where a table gives an estimate with its standard error, otherwise "
-        "the median and range over the imputations. Figures are from imputation 1.")]
+        "the median and range over the imputations. Figures are from imputation 1.")] if header else []
     if failed:
         blocks.append(warning(f"The analysis failed on {failed} of {m} imputations; the others are pooled."))
     done: set[str] = set()
