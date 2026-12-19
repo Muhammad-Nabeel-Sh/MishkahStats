@@ -74,3 +74,20 @@ def test_validation_bootstrap_is_reproducible(dm):
     assert [t["data"] for t in a["blocks"] if t.get("type") == "table"] == \
            [t["data"] for t in b["blocks"] if t.get("type") == "table"]
     assert any("seed 20261009" in str(blk.get("content", "")) for blk in a["blocks"])
+
+
+def test_two_sample_bayes_table_shows_both_group_sizes(dm):
+    # mtcars: am = 0 has 19 cars, am = 1 has 13.
+    res = _run(dm, "independent_ttest", "mtcars", {"dv": "mpg", "group": "am", "bayesian": True})
+    bf = next(b for b in res["blocks"] if b.get("type") == "table" and b.get("title") == "Bayes factor")
+    assert {r[0]: r[1] for r in bf["data"]}["n"] in ("13 + 19", "19 + 13")
+
+
+def test_bayesian_difference_has_the_classical_sign(dm):
+    # Classical: Group 1 = '1' (mean 24.39) minus Group 2 = '0' (17.15) = +7.24.
+    res = _run(dm, "independent_ttest", "mtcars", {"dv": "mpg", "group": "am", "bayesian": True})
+    post = next(b for b in res["blocks"] if b.get("type") == "table" and "Posterior" in b.get("title", ""))
+    beta = {r[0]: r[1] for r in post["data"]}["beta (x - y)"]
+    assert beta > 0
+    bf = next(b for b in res["blocks"] if b.get("type") == "table" and b.get("title") == "Bayes factor")
+    assert {r[0]: r[1] for r in bf["data"]}["n"] == "13 + 19"
