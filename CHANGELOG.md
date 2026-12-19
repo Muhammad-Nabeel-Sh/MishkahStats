@@ -8,6 +8,10 @@ a change to a locked default is always listed under **Changed defaults**.
 
 ## [Unreleased]
 
+## [1.0.0-rc.1] — 2026-12-19
+
+The first release candidate for 1.0. It includes everything since 0.9.0-beta.2 (0.9.0-beta.3 was not released).
+
 ### Changed
 
 - The window can be moved by dragging anywhere along the top of the app, and double-clicking there maximises
