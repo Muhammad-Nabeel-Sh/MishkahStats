@@ -56,29 +56,50 @@ export interface FinderVariable {
 
 const GROUPING = new Set(["Binary/Dichotomous", "Categorical", "Ordinal"]);
 
+function groupsOf(v: FinderVariable): string | null {
+  if (v.answer === "Binary/Dichotomous") return "2";
+  if (v.distinct == null || v.distinct < 2) return null;
+  return v.distinct === 2 ? "2" : "More than 2";
+}
+
 /**
  * The finder answers implied by the variables the user chose: the outcome's
- * type, the predictor's type (None without one) and, for a grouping predictor,
- * the number of groups from its levels. Answers a field does not offer, and
- * the objective's fixed answers, are left as they were.
+ * type, the predictors' type and, for grouping predictors, the number of
+ * groups. Several predictors are described the way the finder's tests are:
+ * all grouping (two-way ANOVA) Categorical with more than 2 groups; all
+ * numeric Multiple Continuous; a grouping variable with numeric covariates
+ * Categorical when comparing groups (ANCOVA), otherwise Multiple Continuous
+ * (a regression). Answers a field does not offer, and the objective's fixed
+ * answers, are left as they were.
  */
 export function answersFromVariables(
   answers: Record<string, string>,
-  schema: { fixed?: Record<string, string>; options: Record<string, string[]> },
+  schema: { objective?: string; fixed?: Record<string, string>; options: Record<string, string[]> },
   outcome: FinderVariable,
-  predictor: FinderVariable | null,
+  predictors: FinderVariable[],
 ): Record<string, string> {
   const next = { ...answers };
-  const set = (field: string, value: string) => {
-    if (!(field in next) || schema.fixed?.[field] !== undefined) return;
+  const set = (field: string, value: string | null) => {
+    if (value == null || !(field in next) || schema.fixed?.[field] !== undefined) return;
     if ((schema.options[field] ?? []).includes(value)) next[field] = value;
   };
   set("dependent_var", outcome.answer);
-  set("independent_var", predictor ? predictor.answer : "None");
-  if (!predictor) set("groups", "1");
-  else if (predictor.answer === "Binary/Dichotomous") set("groups", "2");
-  else if (GROUPING.has(predictor.answer) && predictor.distinct != null && predictor.distinct >= 2)
-    set("groups", predictor.distinct === 2 ? "2" : "More than 2");
+  const grouping = predictors.filter((p) => GROUPING.has(p.answer));
+  if (predictors.length === 0) {
+    set("independent_var", "None");
+    set("groups", "1");
+  } else if (predictors.length === 1) {
+    set("independent_var", predictors[0].answer);
+    if (grouping.length === 1) set("groups", groupsOf(grouping[0]));
+  } else if (grouping.length === predictors.length) {
+    set("independent_var", "Categorical");
+    set("groups", "More than 2");
+  } else if (grouping.length > 0 && schema.objective === "Comparison") {
+    set("independent_var", "Categorical");
+    set("groups", grouping.length === 1 ? groupsOf(grouping[0]) : "More than 2");
+  } else {
+    set("independent_var", "Multiple Continuous");
+  }
   set("distribution", "Unsure");
   return next;
 }

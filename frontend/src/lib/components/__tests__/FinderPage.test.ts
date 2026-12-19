@@ -104,6 +104,7 @@ describe("FinderPage infer types", () => {
         { name: "id", type: "BIGINT", kind: "id" },
         { name: "score", type: "DOUBLE", measure: "scale" },
         { name: "site", type: "VARCHAR", measure: "nominal" },
+        { name: "sex", type: "VARCHAR", kind: "binary" },
       ],
     } as any);
     vi.mocked(getSummary).mockResolvedValue({
@@ -117,14 +118,17 @@ describe("FinderPage infer types", () => {
     const y = (await screen.findByLabelText("Outcome (Y)")) as HTMLSelectElement;
     // Nothing is filled in before the user chooses; IDs are not offered.
     expect((document.getElementById("f-dependent_var") as HTMLSelectElement).value).toBe("Binary/Dichotomous");
-    expect([...y.options].map((o) => o.value)).toEqual(["score", "site"]);
+    expect([...y.options].map((o) => o.value)).toEqual(["score", "site", "sex"]);
     await fireEvent.change(y, { target: { value: "score" } });
-    await fireEvent.change(screen.getByLabelText("Predictor / grouping (X)"), { target: { value: "site" } });
+    await fireEvent.click(screen.getByLabelText("site (Categorical)"));
+    await fireEvent.click(screen.getByLabelText("sex (Binary/Dichotomous)"));
     await fireEvent.click(screen.getByText("Use these variables"));
 
     await waitFor(() => expect(screen.queryByLabelText("Outcome (Y)")).toBeNull());
     expect((document.getElementById("f-dependent_var") as HTMLSelectElement).value).toBe("Continuous");
+    // Two grouping predictors: a factorial design.
     expect((document.getElementById("f-independent_var") as HTMLSelectElement).value).toBe("Categorical");
     expect((document.getElementById("f-groups") as HTMLSelectElement).value).toBe("More than 2");
+    expect(screen.getByText(/site, sex \(predictors\)/)).toBeTruthy();
   });
 });

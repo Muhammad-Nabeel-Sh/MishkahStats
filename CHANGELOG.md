@@ -10,7 +10,7 @@ a change to a locked default is always listed under **Changed defaults**.
 
 ### Changed
 
-- **Test Finder: "Infer types from active dataset" asks which variables to use.** It used to pick an outcome and a predictor by itself from the types present. It now asks you to choose the outcome (Y) and, optionally, a predictor or grouping variable (X); their types fill the answers, and a grouping variable's number of levels sets the number of groups.
+- **Test Finder: "Infer types from active dataset" asks which variables to use.** It used to pick an outcome and a predictor by itself from the types present. It now asks you to choose the outcome (Y) and any number of predictors or grouping variables (X); their types fill the answers, and a grouping variable's number of levels sets the number of groups. Several grouping variables are answered as a factorial design (two-way ANOVA), several numeric ones as Multiple Continuous, and a grouping variable with numeric covariates as ANCOVA when comparing groups, otherwise as a regression.
 
 ### Fixed
 

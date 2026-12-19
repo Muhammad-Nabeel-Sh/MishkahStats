@@ -116,7 +116,7 @@
   // the ranked matches.
   let chooser = $state<{ vars: FinderVariable[]; n: number } | null>(null);
   let chooseY = $state("");
-  let chooseX = $state("");
+  let chooseX = $state<string[]>([]);
 
   async function prefillFromDataset() {
     prefillNote = "";
@@ -144,7 +144,7 @@
         return;
       }
       chooseY = vars[0].name;
-      chooseX = "";
+      chooseX = [];
       chooser = { vars, n: meta.n };
     } catch (e) {
       prefillNote = String(e);
@@ -155,11 +155,12 @@
     if (!chooser || !schema) return;
     const y = chooser.vars.find((v) => v.name === chooseY);
     if (!y) return;
-    const x = chooser.vars.find((v) => v.name === chooseX && v.name !== chooseY) ?? null;
-    answers = answersFromVariables(answers, schema, y, x);
+    const xs = chooser.vars.filter((v) => chooseX.includes(v.name) && v.name !== chooseY);
+    answers = answersFromVariables(answers, schema, y, xs);
     invalidate();
-    prefillNote = x
-      ? `Types from ${y.name} (outcome) and ${x.name} (predictor). Review them before finding a test.`
+    const names = xs.map((v) => v.name).join(", ");
+    prefillNote = xs.length
+      ? `Types from ${y.name} (outcome) and ${names} (${xs.length === 1 ? "predictor" : "predictors"}). Review them before finding a test.`
       : `Types from ${y.name} (outcome), no predictor. Review them before finding a test.`;
     chooser = null;
   }
@@ -326,13 +327,15 @@
                 <option value={v.name}>{v.name} ({v.answer})</option>
               {/each}
             </select>
-            <label for="f-infer-x">Predictor / grouping (X)</label>
-            <select id="f-infer-x" bind:value={chooseX}>
-              <option value="">None</option>
+            <fieldset class="infer-x">
+              <legend>Predictors / grouping (X), none or several</legend>
               {#each chooser.vars.filter((v) => v.name !== chooseY) as v (v.name)}
-                <option value={v.name}>{v.name} ({v.answer})</option>
+                <label class="radio-row">
+                  <input type="checkbox" value={v.name} bind:group={chooseX} />
+                  <span>{v.name} ({v.answer})</span>
+                </label>
               {/each}
-            </select>
+            </fieldset>
             <div class="prefill-row">
               <button onclick={applyChosen}>Use these variables</button>
               <button class="secondary" onclick={() => (chooser = null)}>Cancel</button>
@@ -516,6 +519,18 @@
     margin-top: 10px;
   }
 
+  .infer-x {
+    max-height: 220px;
+    overflow-y: auto;
+    border: 1px solid var(--border, rgba(255, 255, 255, 0.12));
+    border-radius: 6px;
+    padding: 6px 10px;
+    margin: 8px 0 0;
+  }
+  .infer-x legend {
+    font-size: 0.8rem;
+    padding: 0 4px;
+  }
   .prefill-row {
     display: flex;
     align-items: center;
