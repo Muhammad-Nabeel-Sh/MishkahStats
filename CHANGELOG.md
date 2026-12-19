@@ -49,6 +49,11 @@ a change to a locked default is always listed under **Changed defaults**.
   Weight Cases, Split File and imputation settings: it ran on every row, unweighted and unpooled. On the active
   dataset it now applies them as the Analyze page does. A data frame the script made itself is analysed as given,
   with a note when the dataset has settings. Python and R scripts can read the settings as `case_settings`.
+- **Multiple Imputation (new dataset)** wrote a bare dataset: variable labels, measurement levels, value labels,
+  user-missing codes and multiple-response sets were lost, and Weight Cases with them. It also imputed every
+  row with Select Cases on. The new dataset now keeps the definitions and Weight Cases, and only the selected
+  cases are imputed; the message says what carried over. Split File is not carried over, because split results
+  are not yet pooled over the imputations.
 - Data Tables lost tables kept in the browser when the project store refused them while moving them over.
   They are kept, never replaced by the starter table, and a warning names them.
 - Undo after changing a Data Table's type put the cells back under the wrong type and lost its analyses.
