@@ -1,6 +1,6 @@
 # Roadmap and status
 
-**Updated:** 2026-12-18, for the 1.0 release.
+**Updated:** 2026-12-19, for the 1.0 release. ✅ marks a finished step.
 
 This is the single place for what Mishkah Stats can do, what is still missing and
 what the 1.0 release needs. Two companion documents:
@@ -38,17 +38,17 @@ in step.
 **Settled since the first review (October 2026).** Each of these was a gap and is
 now done:
 
-- **Security.** A per-launch bearer token, strict CORS and Host checks, and guarded
+- ✅ **Security.** A per-launch bearer token, strict CORS and Host checks, and guarded
   SQL and filters. A malicious web page cannot reach the engine (tested).
-- **Provenance.** Every result records the engine, packages, versions and seed. A
+- ✅ **Provenance.** Every result records the engine, packages, versions and seed. A
   fallback from R to Python is visible on the result.
-- **Persistence.** `.mishkah` projects hold datasets, results, analysis specs and
+- ✅ **Persistence.** `.mishkah` projects hold datasets, results, analysis specs and
   notes, with autosave. Opening a project re-runs every analysis and lists any
   number that changed. There is an append-only, hash-chained audit trail with
   signatures.
-- **Speed.** A persistent R worker pool (a warm t-test on 10k rows takes about 0.14 s),
+- ✅ **Speed.** A persistent R worker pool (a warm t-test on 10k rows takes about 0.14 s),
   a concurrent job queue with cancellation, and binary column transport.
-- **Models.**
+- ✅ **Models.**
   - Linear, generalized linear, mixed, generalized mixed, survival and GEE models
     share one specification: factors, interactions, nesting, contrasts, SS I/II/III,
     marginal means, blocks, robust SEs, save-back and a prediction profiler.
@@ -57,18 +57,18 @@ now done:
     respects interactions.
   - Complex samples, Custom Tables, PROCESS models, a Bayesian option on the core
     tests, and DOE, SPC, MSA, reliability and time-series depth.
-- **Reporting.** Whole-report export to Word, PowerPoint, HTML, Markdown, LaTeX and
+- ✅ **Reporting.** Whole-report export to Word, PowerPoint, HTML, Markdown, LaTeX and
   PDF. Every result has runnable R or Python code, journal figure themes and
   number styles (APA 7, AMA, NEJM).
-- **Regulated use.**
+- ✅ **Regulated use.**
   - SAS XPT import and export, and CDISC SDTM/ADaM checks.
   - IQ/OQ reports.
   - Release defaults locked per release ([VALIDATION.md §5](VALIDATION.md#5-release-defaults)).
-- **Updates.** Signed in-app updates.
+- ✅ **Updates.** Signed in-app updates.
   - The update must be signed for the exact version the manifest announces.
   - An older release cannot replace the published manifest.
   - Signature failures are reported as such.
-- **Audits.** The statistical and factual audit of 2026-12-11 is fixed
+- ✅ **Audits.** The statistical and factual audit of 2026-12-11 is fixed
   (S-01–S-18, T-01–T-18, D-01–D-10). So are the power-calculator and test-finder
   audits. See [VALIDATION.md §2](VALIDATION.md#2-audits-and-what-they-fixed).
 
@@ -81,10 +81,11 @@ every number it reports must be checked against an independent reference.
 
 | # | Step | State |
 |---|---|---|
-| 1 | Finish the spreadsheet fixes: row and column changes reach the dataset where they were made, and rows stay addressable after deletes | Done (branch `v1-fixes`) |
-| 2 | Merge `audit-fixes` (PR #15) and `v1-fixes` into `main` | Open |
-| 3 | Harden the updater and release pipeline: version-bound signatures, manifest guard, pinned third-party actions, MSI versions for release candidates and 1.x | Done on `v1-fixes`; signing secrets still to move to a GitHub Environment limited to `v*` tags (needs the repository owner) |
+| 1 | Finish the spreadsheet fixes: row and column changes reach the dataset where they were made, and rows stay addressable after deletes | ✅ Done (branch `v1-fixes`) |
+| 2 | Merge `audit-fixes` (PR #15) and `v1-fixes` into `main` | `audit-fixes`: ✅ merged (PR #15). `v1-fixes`: open |
+| 3 | Harden the updater and release pipeline: version-bound signatures, manifest guard, pinned third-party actions, MSI versions for release candidates and 1.x | ✅ Done on `v1-fixes`; signing secrets still to move to a GitHub Environment limited to `v*` tags (needs the repository owner) |
 | 4 | Decide the 1.0 scope (below) | Open: the maintainer's decision |
+| 4a | Check the learning materials (manual, labs, tutorials, cheat sheets) against the app, fix the engine bugs found, and publish them as the Learn portal on the website and in the app | ✅ Done (branch `v1-fixes`) |
 | 5 | Validation pass: bring the 15 experimental analyses to cross-checked, or label them clearly; regenerate the dossier for 1.0 ([VALIDATION.md §3](VALIDATION.md#3-what-is-still-open)) | Open |
 | 6 | Release-candidate rehearsal: tag `v1.0.0-rc.1`, install on clean Windows, macOS and Ubuntu machines, update from the last beta | Open |
 | 7 | Release 1.0.0 | Open |
@@ -211,19 +212,19 @@ Open:
 
 Done for 1.0 (how to use each is in the [data guide](guide/data.md)):
 
-- **Series fill.** Dragging the fill handle continues numbers, dates and text with a
+- ✅ **Series fill.** Dragging the fill handle continues numbers, dates and text with a
   number; Ctrl swaps copy and series.
-- **Nested ANOVA in Data Tables.** A nested table suggests a nested one-way ANOVA
+- ✅ **Nested ANOVA in Data Tables.** A nested table suggests a nested one-way ANOVA
   (outer level fixed, inner level random).
-- **Draw a Sample.** A data-preparation step: simple, stratified, systematic and
+- ✅ **Draw a Sample.** A data-preparation step: simple, stratified, systematic and
   cluster samples, written to a new dataset with probability and weight columns.
-- **Survey sample size.** A calculator on the Power & Sample Size page, with design
+- ✅ **Survey sample size.** A calculator on the Power & Sample Size page, with design
   effect, population size, response rate and allocation across strata.
-- **Variables to cases with several groups.** Restructure: Wide → Long takes named
+- ✅ **Variables to cases with several groups.** Restructure: Wide → Long takes named
   variable groups.
-- **Multiple-response sets.** Defined in Variable View, imported from `.sav`, and
+- ✅ **Multiple-response sets.** Defined in Variable View, imported from `.sav`, and
   analysed by Multiple Response Frequencies and Multiple Response Crosstabs.
-- **Any analysis inside a data table.** "Add analysis" puts a catalog analysis on a
+- ✅ **Any analysis inside a data table.** "Add analysis" puts a catalog analysis on a
   table; it reruns when the cells change.
 
 Open, planned for 1.x:
