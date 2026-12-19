@@ -68,7 +68,7 @@ You will use two bundled datasets:
    `ca`/`thal` have missing text values, so keep them out for now).
 2. Run **Analyze → Prediction & Accuracy → ROC Curve Analysis** with
    **Outcome (binary)** = `disease` and **Test score (continuous)** =
-   `oldpeak`. Record AUC, n and events.
+   `oldpeak`. Record AUC, its 95% CI, n and events.
 3. Repeat with `thalach` as the test score. Why is the AUC below 0.5 for a
    clinically useful variable? Check the direction of the relationship
    (lower maximum heart rate in disease); how would you present the ROC for
@@ -89,7 +89,8 @@ You will use two bundled datasets:
    **Outcome** = `disease`, **Predictors** = `age`, `sex`, `oldpeak`,
    `exang` and set **Bootstrap resamples** = 100 (or use the default 200 if your
    instructor asks). The bias-corrected column and the error are
-   bootstrapped, so they change a little each time you run it. Read the
+   bootstrapped with a fixed **Random seed** (20261009 by default, named in
+   the footnote), so they repeat. Read the
    predicted vs observed risk table and the **Mean absolute error (corrected)** in the
    footnote.
 2. Run **Decision Curve Analysis** with the same outcome and predictors,
@@ -147,8 +148,8 @@ You will use two bundled datasets:
     use ROC Criterion Analysis for the text outcome (or recode outcome to
     0/1 first).
 - `heart_disease`: n = 303; disease 0 = 164, 1 = 139 (45.9% events).
-  - ROC Curve Analysis `disease` ~ `oldpeak`: **AUC 0.735** (n 303, events
-    139) → acceptable discrimination (0.7–0.8). No missing values in these
+  - ROC Curve Analysis `disease` ~ `oldpeak`: **AUC 0.735** (SE 0.0288,
+    95% DeLong CI 0.679 to 0.792; n 303, events 139) → acceptable discrimination (0.7–0.8). No missing values in these
     columns.
   - `thalach`: **AUC 0.255** when higher is treated as positive. Lower
     maximum heart rate is associated with disease, so the test's direction is
@@ -182,8 +183,9 @@ You will use two bundled datasets:
 positive/negative) and prevalence dependence. The asah `outcome` text coding
 is a useful practical lesson: always check the outcome coding/direction
 before ROC. For the calibration and decision-curve commands, tell students
-that the bias-corrected values and the error change slightly from run to
-run (the bootstrap is not seeded; more resamples smooths them).
+that the bias-corrected values and the error come from a seeded bootstrap:
+they repeat with the same seed and resamples, and change a little with
+another seed (more resamples smooths them).
 
 **Extension.** Use **ROC Criterion Analysis** on `ndka` (the other biomarker)
 and compare AUC/cut-offs with `s100b`; or use **ROC Comparison (DeLong)** on

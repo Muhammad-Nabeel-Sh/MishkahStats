@@ -147,7 +147,8 @@ the answer.
    selected variable flagging whether the value was missing, so you can
    include missingness as a predictor.
 2. **Mark user-missing codes.** **Define Missing Values** takes codes such as
-   `99, -9, 90-99` (separated by commas; a range uses a hyphen) for the chosen
+   `99, -9, 90-99` (separated by commas; a range uses a hyphen or a colon,
+   `90:99`; a text code such as `NA` is refused for a numeric variable) for the chosen
    variables. The step blanks those values in the dataset and keeps the
    definition, so it shows in **Variable View** and is written back on SPSS
    export; **Undo last prep** restores the original codes. Entering codes in

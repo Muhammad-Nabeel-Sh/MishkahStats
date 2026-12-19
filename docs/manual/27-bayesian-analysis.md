@@ -207,7 +207,9 @@ documents its own settings.
   as the models and priors compared; other priors can change conclusions,
   especially with small samples or near the null.
 - The simulation-based posterior summaries have Monte Carlo error; increasing
-  **Posterior draws** reduces it for final analyses.
+  **Posterior draws** reduces it for final analyses. Each run uses the
+  **Random seed** option (default 20261009), shown in the Bayes factor table,
+  so a result repeats exactly; change the seed to see the Monte Carlo spread.
 - The Bayesian analyses are independent of the app's interval/validation
   badge system unless listed; see each result's badge and
   [VALIDATION.md](../VALIDATION.md).

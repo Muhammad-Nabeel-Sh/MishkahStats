@@ -22,7 +22,7 @@ Compare Student's and Welch's independent t-tests for `mpg` by transmission (`am
 - Difference (group 1 − group 0): **7.245**, SE 1.764.
 - Student's t = **4.106**, df **30**, p = **.000285** (< .001), 95% CI **3.64–10.85**.
 - Welch's t = **3.767**, df **18.33**, p = **.00137**, 95% CI **3.21–11.28**.
-- Cohen's d = **1.478** (large), Hedges' g = 1.441; Levene's F = **5.921, p = .021** (mean-centred), so equal variances are questionable. The **Validity & assumptions** panel raises an **Unequal variances** caution and offers Welch's, which is the safer default anyway. The panel's own Levene check is median-centred and gives p ≈ .050, so its number differs slightly from the table.
+- Cohen's d = **1.478** (large), Hedges' g = 1.441; Levene's F = **5.921, p = .021** (mean-centred), so equal variances are questionable. The **Validity & assumptions** panel raises an **Unequal variances** caution and offers Welch's, which is the safer default anyway. The caution's check is the median-centred Brown–Forsythe version of Levene's test and gives p ≈ .050, so its number differs slightly from the table's mean-centred Levene.
 - Both tests agree on a significant difference; Welch's CI is wider because it accounts for unequal variances/smaller effective df.
 
 ## Common pitfalls

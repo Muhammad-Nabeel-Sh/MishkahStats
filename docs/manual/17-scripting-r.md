@@ -26,7 +26,7 @@ The toolbar is shared with Python:
 | **Seed** | Optional integer; when set, R's `set.seed()` is applied before your code runs, making random output reproducible. **Run history** records the seed. |
 | **Examples…** | Searchable gallery of bundled Python and R scripts; pick one to load it. |
 | **Run ▶ / Stop** | Runs the script (**Ctrl+Enter** / ⌘+Enter in the editor) or stops a running job. |
-| **Export / Save / Load** | **Export** downloads the script text under a `.py` file name (even in R mode) with a short Python-style header comment on top; rename the file to `.R` and delete the header if you want to run it in R. **Save** / **Load** keep and restore the current script locally. |
+| **Export / Save / Load** | **Export** downloads the script as an `.R` file with a short header of `#` comments on top; outside the app, load the data yourself (for example `data <- read.csv("your_data.csv")`). **Save** / **Load** keep and restore the current script locally. |
 
 The right side has **Result** (the tables and images your script produced),
 **Console** (R output, warnings, errors and traceback), and **Saved** (new

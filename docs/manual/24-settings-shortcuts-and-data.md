@@ -169,7 +169,7 @@ saved wherever you choose them.
 | `project.mishkah` | Saved work: results, data tables, reports, notes, and the datasets they use with their settings |
 | `*.csv`, `*.sav`, `*.dta`, `*.xlsx`, `*.parquet`, `*.xpt` | Exported datasets in the chosen format |
 | `*.docx`, `*.pptx`, `*.html`, `*.md`, `*.tex`, and CSV files of the tables | Exported reports (PDF is made from the print dialog) |
-| `*.py` | Scripts exported from the Script editor (even R scripts download with a `.py` name; rename to `.R` if you need to) |
+| `*.py`, `*.R` | Scripts exported from the Script editor (Python scripts as `.py`, R scripts as `.R`) |
 | `module.zip` | Analysis module package you install on the **Modules** page |
 
 Preferences (number style, spreadsheet look, update switch, glossary

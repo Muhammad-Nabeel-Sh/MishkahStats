@@ -68,7 +68,8 @@ Two quality datasets:
 
 - Report I-MR chart limits (Individuals center/UCL/LCL; Moving range
   center/UCL/LCL), n, σ̂ and whether any rule violation is flagged.
-- Report EWMA μ₀, σ₀, final EWMA and the number of run-rule violations.
+- Report EWMA μ₀, σ₀, final EWMA and whether any point is beyond the EWMA
+  limits.
   Why can EWMA flag a process I-MR did not flag?
 - What does the EWMA weighting λ correspond to? What is the trade-off of
   larger λ vs smaller λ?
@@ -130,8 +131,8 @@ Two quality datasets:
   **6.0904**, LCL 0; σ̂ = **1.6527**; message **"Process appears in control
   (no rule violations)."**
 - **EWMA** on `spc_individuals` (λ = .2, L = 3): μ₀ = **50.0257**, σ₀ =
-  **1.6527**, final EWMA = **50.4836**; **warning: 2 run-rule violations
-  detected.** EWMA weights recent observations more heavily and can detect
+  **1.6527**, final EWMA = **50.4836**; **"No points beyond the EWMA
+  limits."** (EWMA applies no run rules: its values are correlated.) EWMA weights recent observations more heavily and can detect
   small persistent deviations that point-level Shewhart/IMR rules miss.
   Smaller λ smooths more and targets smaller shifts but responds more slowly;
   larger λ reacts faster but is noisier. EWMA limits depend on λ and time
@@ -172,13 +173,13 @@ time.
 = 2.5 vs 3; compare rule flags. Run **Tolerance Interval** on `measurement`
 with coverage .95 and confidence .95 to contrast with capability. Use
 `spc_attribute` with **p-Chart** and **np-Chart**, or `spc_defects` with
-**u-Chart**/**c-Chart**, if time (constant-size `size` variable produces a
-generic "constant column" caution that is expected for p-chart).
+**u-Chart**/**c-Chart**, if time (a constant `size` column is fine for a
+p-chart and raises no caution).
 
 **Checklist for marking.**
 
 - [ ] Correct X̄-R limits, σ̂ and in-control conclusion.
-- [ ] Correct I-MR limits, EWMA values and 2 run-rule violations; explains
+- [ ] Correct I-MR limits, EWMA values and no EWMA signal; explains
       chart sensitivity.
 - [ ] Capability indices, PPM, within vs overall σ, interpretation and
       stability/spec-limit caveats correct.

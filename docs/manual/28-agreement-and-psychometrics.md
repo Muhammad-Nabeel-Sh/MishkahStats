@@ -96,8 +96,9 @@ runtime.
 
 - **Reliability (omega / alpha)** — roles: **Items** (several numeric item
   columns); option **Factors** (default 1). Reports **McDonald's omega**
-  (total and hierarchical) and **Cronbach's alpha** (plus standardised
-  alpha), with item-level reliability information.
+  (total, and hierarchical when **Factors** is 2 or more; with one factor
+  it is not defined and shows a dash) and **Cronbach's alpha** (plus
+  standardised alpha), with item-level reliability information.
 - **Item Analysis** — roles: items. Summarises item performance (item-total
   relationships and reliability if items are dropped; use it to spot weak or
   redundant items before revising a scale).

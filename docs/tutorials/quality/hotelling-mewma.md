@@ -13,11 +13,12 @@ Monitor three correlated measurements jointly with a Hotelling T² chart, read i
 1. On **Data**, choose **spc_multivariate** (80 observations; `observation`, `length`, `width`, `thickness`).
 2. Open **Analyze → Quality & SPC → Hotelling T² Control Chart**. Set **Measured variables (2+)** = `length`, `width`, `thickness`; leave **Baseline observations (m)** blank (all rows are the baseline; or enter a Phase I count) and **Alpha** = 0.05. Run. Read the **Hotelling T² chart** table (variables, observations, baseline, UCL for baseline points, out-of-control count) and the message.
 3. Notice that the T² chart uses the covariance structure among the variables; compare with univariate charts that would ignore the correlations.
-4. The **Multivariate EWMA (MEWMA) Chart** (same **Measured variables (2+)**, **Smoothing λ** = 0.1) is the multivariate counterpart of EWMA: it smooths the vector of measurements over time, so it reacts faster than T² to small sustained shifts. Its control limit is found by simulation. This page gives no MEWMA numbers to check.
+4. The **Multivariate EWMA (MEWMA) Chart** (same **Measured variables (2+)**, **Smoothing λ** = 0.1) is the multivariate counterpart of EWMA: it smooths the vector of measurements over time, so it reacts faster than T² to small sustained shifts. Run it. Its control limit is found by simulating in-control samples of the same size; the run is seeded, so the numbers repeat.
 
 ## What you should see
 
 - **Hotelling T²** (3 variables, 80 observations, baseline 80): **UCL, baseline points (Phase I, beta) = 7.5764**; **1 observation out of control: observation 7**. Footnote: baseline points are judged against the beta limit (Tracy, Young & Mason 1992); later points against the F limit. With the baseline left blank every point is a baseline point, so the F-limit row reads “— (no later points)”.
+- **MEWMA** (λ = 0.1, 3 variables, 80 observations): **First MEV = 5.8246**, **Largest MEV = 7.8710**, **UCL (simulated) = 12.355** from 2000 simulations with **Seed** 20261009; **0 observations out of control**. The footnote says the observations are centred on the sample mean and scaled by the sample covariance (Phase I). MEWMA flags no point here, while T² flags observation 7: a single unusual point is diluted by the smoothing, which is built for small sustained shifts.
 - Multivariate charts detect shifts in the joint mean vector; a process can look in-control on each univariate chart yet be out of control multivariately (or vice versa).
 
 ## Common pitfalls

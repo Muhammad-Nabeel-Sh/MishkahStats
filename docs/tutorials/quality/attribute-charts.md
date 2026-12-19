@@ -21,7 +21,7 @@ Choose and read attribute control charts for defectives (p/np) and defects (c/u)
 - **np-chart** (n=100): **center 4.15**, **UCL 10.1333**, LCL 0; same conclusion. np chart requires a constant/known subgroup size; p chart handles varying n.
 - **c-chart** (`spc_defects`, 25 units, size 1): **c̄ = 4.6**, **UCL 11.0343**, LCL **0**; message in control (no rule violations).
 - **u-chart**: **ū = 4.6**, **UCL 11.0343**, LCL 0 (same as c here because size=1 everywhere). Use u when unit sizes differ; c when each sample has the same opportunity area/size.
-- The p-chart and u-chart tables report the UCL and LCL at the average subgroup size; when subgroup sizes differ, the limits drawn on the chart vary by subgroup. Here every size is the same, so the limits are flat. `spc_attribute` has `size` = 100 in every row, so the app may show a caution that `size` is constant; that is expected for this exercise.
+- The p-chart and u-chart tables report the UCL and LCL at the average subgroup size; when subgroup sizes differ, the limits drawn on the chart vary by subgroup. Here every size is the same, so the limits are flat. `spc_attribute` has `size` = 100 in every row, which is fine for a sample-size column (no caution is shown for it).
 
 ## Common pitfalls
 

@@ -22,14 +22,14 @@ Enter a small connected network of treatment contrasts, run network meta-analysi
    | S5 | A | C | 0.70 | 0.21 |
    | S6 | C | D | −0.10 | 0.19 |
 
-3. Set **Analysis** = **Network meta-analysis (P-scores, network graph)** and leave **Model** at Random effects. Press **Run analysis**.
+3. Set **Analysis** = **Network meta-analysis (P-scores, network graph)** and leave **Model** at Random effects. **Smaller effects are** sets the direction of the ranking: keep **Worse (rank larger effects first)** for this example. Press **Run analysis**.
 4. Read the **Network graph** (nodes are treatments, edges are direct comparisons), the **P-scores (higher = better)** table (its footnote gives the number of treatments and comparisons, Q and τ²) and the **Network estimates** table (every pair, estimate and 95% CI). **Copy reproducible R script** shows the `netmeta` code.
 
 ## What you should see
 
 - A connected network graph with nodes A–D and edges A–B (2 studies), B–C (2), A–C (1) and C–D (1); footnote: 4 treatments, 6 comparisons, Q = 0.94, τ² = 0.
-- **P-scores** run from 0 to 1 (not 0–100): A **0.997**, B **0.633**, D **0.270**, C **0.100**. The app treats larger effects as better, so with log ORs entered as `treat1` vs `treat2` the ordering depends on that direction convention; decide beforehand whether a high OR is good or bad for your outcome and read the ranking accordingly.
-- **Network estimates** are shown on the **log-OR scale**, not as ORs: A vs B 0.330 (0.090–0.571), A vs C 0.721 (0.432–1.011), A vs D 0.621 (0.150–1.093), B vs C 0.391 (0.134–0.648), B vs D 0.291 (−0.162–0.744), C vs D −0.100 (−0.472–0.272). Exponentiate to get ORs, for example exp(0.721) = 2.06 for A vs C, which blends the direct A–C result (0.70) with indirect evidence through B.
+- **P-scores** run from 0 to 1 (not 0–100): A **0.997**, B **0.633**, D **0.270**, C **0.100**. The footnote says which direction was used (here, larger effects are better). Decide beforehand whether a high OR is good or bad for your outcome and set **Smaller effects are** to match: with **Better (rank smaller effects first)** the order reverses (C **0.900**, D **0.730**, B **0.367**, A **0.003**).
+- **Network estimates** are shown as odds ratios (the column is **Odds ratio**): A vs B 1.392 (1.094–1.770), A vs C 2.057 (1.541–2.747), A vs D 1.862 (1.162–2.983), B vs C 1.478 (1.143–1.912), B vs D 1.338 (0.851–2.103), C vs D 0.905 (0.624–1.313). A vs C (log OR 0.721) blends the direct A–C result (0.70) with indirect evidence through B.
 - A P-score should be read alongside the estimates and CIs and the certainty of evidence, not as a definitive “best treatment”.
 - Network meta-analysis assumes transitivity and consistency. With 6 rows and a single loop, the app reports no separate inconsistency test, and estimates are imprecise.
 

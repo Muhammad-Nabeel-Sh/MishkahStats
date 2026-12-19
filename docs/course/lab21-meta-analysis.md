@@ -135,8 +135,9 @@ banner/remediation).
 
 - **Pooled effect** (`Load example (BCG)`, random effects, REML, OR):
   **k = 13**; pooled **OR = 0.475** (95% CI **0.330 to 0.683**),
-  z = −4.006, **p < .001**. Odds of TB are about 52% lower in the vaccinated
-  group overall. Remember random-effects estimates are on the log scale then
+  z = −4.006, **p < .001**; **prediction interval 0.144 to 1.570** (the
+  Overall effect table). Odds of TB are about 52% lower in the vaccinated
+  group overall. Remember random-effects estimates are computed on the log scale then
   back-transformed; per-study first rows display ORs (Aronson 0.391, CI
   0.121–1.262; etc.).
 - **Heterogeneity:** **Q(12) = 163.16, p < .001**; **I² = 92.1%**; **τ² =
@@ -145,8 +146,8 @@ banner/remediation).
   model is reasonable but heterogeneity should be investigated/interpreted.
 - **Publication bias:** Egger intercept **−0.157**, z = −1.507, **p = .160**;
   Begg τ = .0256, **p = .952**; trim-and-fill **k0 = 0** imputed studies
-  (the table shows the adjusted estimate on the log-OR scale, −0.745, 95%
-  CI −1.110 to −0.381, which is OR 0.475, unchanged). No statistical evidence of
+  (the table shows **Adjusted Odds ratio 0.475**, 95% CI 0.330 to 0.683,
+  unchanged). No statistical evidence of
   small-study effects in these 13 studies; tests have low power and asymmetry
   can have other causes; inspect funnel plot.
 - **Sensitivity (leave-one-out):** display pooled OR ranges from **0.437**

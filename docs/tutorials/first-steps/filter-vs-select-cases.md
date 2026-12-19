@@ -11,7 +11,7 @@ Use **Filter Cases** for a permanent subset and **Select Cases** for a reversibl
 ## Steps
 
 1. On **Data**, choose **Clinical Example (synthetic)** (`clinical_example`, 240 rows).
-2. First make a **Select Cases** setting. Open **Analyze**, expand **Data Preparation**, open **Select Cases**, enter the condition `"group" = 'A'` and press **Apply to dataset**. Write `group` in double quotes: it is a reserved word in SQL, and without the quotes the condition fails with a syntax error. The result says `Select cases: 73 of 240 cases`. Go to **Data** and note that the row count still shows 240.
+2. First make a **Select Cases** setting. Open **Analyze**, expand **Data Preparation**, open **Select Cases**, enter the condition `"group" = 'A'` and press **Apply to dataset**. `group` is a reserved word in SQL, so the double quotes are the standard way to write it; the app also accepts `group = 'A'`. The result says `Select cases: 73 of 240 cases`. Go to **Data** and note that the row count still shows 240.
 3. Open **Analyze → Explore & Describe → Summary Statistics** (under **Descriptives**), choose `score` and run it. The first note reads `Select Cases: "group" = 'A' (73 of 240 cases)` and the table reports N = 73.
 4. Turn Select Cases off: open **Select Cases** again, leave the condition empty and apply. Run **Summary Statistics** again: N is back to 240.
 5. Now use **Filter Cases** (under **Clean & Filter**) with `"group" = 'B'`. This removes the other rows from the working dataset: the result says the dataset now has 57 rows. Open **Preparation history** (at the top of the **Data Preparation** section) and press **Undo last prep** to get the 240 rows back.

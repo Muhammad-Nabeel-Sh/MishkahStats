@@ -214,7 +214,9 @@ dataset is used.
   C 55, D 55; the table gives continuous variables as median (Q1, Q3): age 48 (29, 64)
   overall and p = .185 between groups; Outcome Score 46 (34, 58) overall,
   A 30 (25, 35), B 44 (38, 46), C 52 (50, 58), D 66 (62, 71), p < .001 (the
-  raw age mean and SD are 47.85 and 18.55, but they are not in this table).
+  raw age mean and SD are 47.85 and 18.55, but they are not in this table;
+  set Group test = **Parametric** to get mean (SD) with Welch's one-way ANOVA,
+  age p = .196). The footnote names the test used for each row.
   **Continuous outcome by group** reports mean (SD) per group (A 30 (7),
   B 42 (7), C 53 (7), D 66 (8)) with p < .001 from a Welch one-way ANOVA, so
   it agrees with the Fisher one-way ANOVA in conclusion, not in the exact F. The exact

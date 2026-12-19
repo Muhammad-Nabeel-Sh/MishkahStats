@@ -129,8 +129,8 @@ this dataset.
 **Extension.** Ask students to tick **Bayesian: add Bayes factors** in the one-way
 ANOVA dialog and compare the Bayes factor (BF₁₀ is astronomically large, of the order of
 10⁷⁵) with the ANOVA p-value (the synthetic separation is strong). Or
-re-run with **Select Cases** `"group" IN ('A', 'B')` (the double quotes are
-needed because `group` is a reserved SQL word) and
+re-run with **Select Cases** `"group" IN ('A', 'B')` (`group` is a reserved SQL
+word; the app also accepts it unquoted) and
 compare an independent t-test / Welch test with the Tukey comparison.
 
 **Checklist for marking.**

@@ -13,7 +13,7 @@ What is stored where, what to back up, and how to move safely. Full details: [Se
 | **Projects (`.mishkah`)** | Anywhere you choose via **Output → Save project…** |
 | **Autosave file** | Path you type in **Output → Project notes, autosave and reproducibility** then **Autosave here**; **Stop autosave** disables |
 | **Exports** | Anywhere you choose: datasets (`*.csv`, `.xlsx`, `.sav`, `.dta`, `.xpt`, `.parquet`) and reports (`*.docx`, `.pptx`, `.html`, `.md`, `.tex`, table CSVs; PDF through the print dialog) |
-| **Scripts** | Exported from Script editor (`*.py`; R scripts also download with a `.py` name); one saved local slot in browser/app storage via **Save/Load** |
+| **Scripts** | Exported from Script editor (`*.py`, or `*.R` for R scripts); one saved local slot in browser/app storage via **Save/Load** |
 | **Preferences** | Local to this installation/computer: number style, spreadsheet look, update switch, glossary favourites, saved script, Graph Builder/Data Tables state, calculator scenarios |
 | **Data Tables workspace** | Tables autosave in your workspace; last selected table remembered; do not become active dataset until **Open in Data** |
 

@@ -24,7 +24,8 @@ Data: a **reference condition** (disease present/absent, binary) and an
     predictive values, F1, likelihood ratios and the diagnostic odds ratio,
     with a confusion-matrix figure.
   - **ROC Curve Analysis** — from a continuous test score and a binary
-    outcome. Plots the ROC curve and reports the AUC and number of events.
+    outcome. Plots the ROC curve and reports the AUC with its DeLong
+    standard error and confidence interval, n and the number of events.
   - **Likelihood Ratio Analysis** — likelihood ratios from a binary test
     result and the outcome.
   - **ROC Criterion Analysis** (in **Advanced / Specialized**) — finds cut-offs and reports sensitivity,

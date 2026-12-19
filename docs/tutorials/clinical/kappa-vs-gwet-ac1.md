@@ -19,7 +19,7 @@ Compare Cohen's kappa and Gwet's AC1 for two raters on `psych_diagnoses`, and ex
 
 - `rater1` vs `rater2`: observed agreement **pₒ = .733**.
 - **Cohen's κ = .651** (SE .0997, 95% CI **.456–.847**, z=7.00, p<.001), interpretation **Substantial Agreement**; PABAK = .667.
-- **Gwet's AC1 = .672** (chance agreement pₑ = .1868 vs κ's pₑ = .2356), interpretation **Substantial Agreement**; the message below the table reads “Moderate agreement between raters.” because it uses coarser cut-offs (it says moderate for any AC1 from .4 to .8), so rely on the number and the table's label
+- **Gwet's AC1 = .672** (chance agreement pₑ = .1868 vs κ's pₑ = .2356), interpretation **Substantial Agreement**; the message below the table reads “Substantial Agreement between raters (AC1 = 0.672, Landis & Koch).”, the same label as the table
 - AC1's chance agreement is lower than κ's here, so AC1 (.672) exceeds κ (.651); the difference is small for this pair, but AC1 is less affected by skewed prevalence/marginal distributions (the “kappa paradox”).
 - Both coefficients show substantial but imperfect agreement; chance-corrected values should be reported with CIs and the observed agreement table.
 

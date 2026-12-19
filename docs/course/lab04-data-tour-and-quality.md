@@ -72,8 +72,9 @@ patients are represented.
 ## Part 3 — Select Cases, clearing, and reset
 
 1. Open **Analyze** and expand **Data Preparation**. Choose **Select Cases**.
-   Enter the condition `"group" = 'A'` (the double quotes are needed because
-   `group` is a reserved SQL word) and apply it. Read the confirmation: how
+   Enter the condition `"group" = 'A'` and apply it (`group` is a reserved
+   SQL word; the app accepts it without the double quotes too, but quoting it
+   is the safe SQL habit). Read the confirmation: how
    many cases are selected?
 2. Open **Analyze → Explore & Describe → Summary Statistics** (or return to
    Data → Summary) with the selection on. Look for the note that a case
@@ -126,8 +127,8 @@ patients are represented.
   high-collinearity warnings in this dataset.
 - **Select Cases** `"group" = 'A'`: **73 of 240 cases**. The message notes the
   other cases stay in the dataset; the selection is a setting, and analyses
-  record it. Without the double quotes the condition fails with an SQL syntax error,
-  because `group` is a reserved word. Running Select Cases with an empty condition reports **"Select
+  record it. `group = 'A'` without the double quotes gives the same result: the app
+  quotes reserved-word column names when a condition would not parse. Running Select Cases with an empty condition reports **"Select
   cases off: analyses use all cases."** Filter Cases instead changes the
   dataset's rows (and is saved in preparation history/undo).
 - **Reset to original** restores the imported data (and discards edits);

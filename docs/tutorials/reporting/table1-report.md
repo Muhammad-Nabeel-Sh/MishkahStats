@@ -18,8 +18,9 @@ Create a formatted baseline characteristics Table 1 in the Report page, add a ca
 
 ## What you should see
 
-- The table header reads **Overall N = 240**, **A N = 73**, **B N = 57**, **C N = 55**, **D N = 55**, with a column for N and a **p-value** column. The footnote reads "n = 240. Stratified comparison with p-values."
+- The table header reads **Overall N = 240**, **A N = 73**, **B N = 57**, **C N = 55**, **D N = 55**, with a column for N and a **p-value** column. The footnote reads "n = 240. Stratified comparison with p-values." and then names the test used for each variable (Kruskal–Wallis for age and score, chi-square for sex and response).
 - With **Group test** = Automatic, continuous variables are shown as **median (Q1, Q3)**, not mean (SD). Age: overall **48 (29, 64)**, groups 47 (29, 63), 47 (28, 62), 46 (28, 66) and 53 (37, 69), p = **.185**. Score: overall **46 (34, 58)**, groups 30 (25, 35), 44 (38, 46), 52 (50, 58) and 66 (62, 71), p < **.001**.
+- With **Group test** = **Parametric**, continuous rows show **mean (SD)** and are compared by Welch's one-way ANOVA (age p = **.196**, score p < .001); categorical rows keep the chi-square test. **Non-parametric** keeps median (Q1, Q3) with Kruskal–Wallis and uses Fisher's exact test for categorical rows. The footnote says which test each p-value comes from.
 - Categorical rows show n (%): Sex F 123 (51%), M 117 (49%), p = **.095**; Response Fail 69 (29%), Success 171 (71%), p = **.986**.
 - For comparison, the One-way ANOVA of `score` by `group` gives means 30.06, 42.18, 53.30 and 66.17 (SDs 6.85, 7.29, 6.50, 7.97) and F(3, 236) = 291.05, p < .001; overall age is mean 47.85 (SD 18.55). Table 1 and the ANOVA answer the same question in different forms (medians with a Kruskal–Wallis test versus means with ANOVA).
 - Table blocks get automatic numbers (Table 1, Table 2…) in document order; tables and figures are numbered **separately**. Caption = display title; analysis footnote = inherited methods/statistic note; Your note = custom text printed after it.

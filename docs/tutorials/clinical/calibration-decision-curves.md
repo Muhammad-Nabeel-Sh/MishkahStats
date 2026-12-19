@@ -17,7 +17,7 @@ Fit a prediction model for heart disease, assess calibration and net benefit wit
 
 ## What you should see
 
-- Calibration curve (10 predicted-risk rows; predictors age/sex/oldpeak/exang): predicted risk spans **0.042–0.897** and apparent observed risk **0.016–0.887** (both the same on every run). The bias-corrected column and the **mean absolute error (corrected)** come from a bootstrap that is not seeded, so they change a little from run to run: expect bias-corrected values near 0.03–0.04 at the low end and 0.87–0.88 at the high end, and a corrected mean absolute error of about **0.014** (0.0136 to 0.0146 in three of our runs with B = 100 and 200). Apparent calibration is good in this sample.
+- Calibration curve (10 predicted-risk rows; predictors age/sex/oldpeak/exang): predicted risk spans **0.042–0.897** and apparent observed risk **0.016–0.887** (both the same on every run). The bias-corrected column and the **mean absolute error (corrected)** come from a bootstrap with a fixed **Random seed** (20261009 by default; the footnote names it), so they repeat: with the default 200 resamples the bias-corrected values run from **0.0317** to **0.8763** and the corrected mean absolute error is **0.0142** (with 100 resamples: 0.0356 to 0.8750, error 0.0160). Another seed changes them slightly. Apparent calibration is good in this sample.
 - Decision curve: net benefit model vs treat-all:
   - threshold .05: .4315 vs .4303
   - .10: .4030 vs .3986

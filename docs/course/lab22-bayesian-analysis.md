@@ -46,10 +46,10 @@ bundled R runtime and BayesFactor. Notes:
 
 - Report the classical mean difference and t-test p-value. Is the
   equal-variance assumption supported? (Recall Levene from Lab 1.)
-- Report BF₁₀ and BF₀₁ for the Bayesian block (these are exact and
-  repeat every run; the posterior summary below them comes from sampling and
-  changes slightly from run to run, so expect small differences in the second
-  or third digit). What does BF₁₀ = 86.6 mean in
+- Report BF₁₀ and BF₀₁ for the Bayesian block (these are exact; the
+  posterior summary below them comes from sampling, but the run is seeded,
+  so it repeats exactly. The **Random seed** row shows the seed, 20261009 by
+  default; a different seed changes the second or third digit). What does BF₁₀ = 86.6 mean in
   words? What is the Jeffreys evidence label?
 - What are the posterior median and 95% credible interval for the
   standardized effect `delta` (and for the mean difference beta)? How do you
@@ -129,23 +129,23 @@ bundled R runtime and BayesFactor. Notes:
 - **t-test with Bayesian checkbox (`mtcars`, `mpg` by `am`):** classical:
   group `am=1` mean 24.39 (n=13), `am=0` mean 17.15 (n=19); Welch t(18.3) =
   3.77, p = .0014; mean diff 7.245 (95% CI 3.210 to 11.280); Cohen's d =
-  1.48. Levene p = .021 → caution suggests Welch.
+  1.48. Levene p = .021 (mean-centred); the caution, which uses the
+  median-centred Brown–Forsythe version (p = .050), suggests Welch.
   Bayesian block: **BF₁₀ = 86.58**, **BF₀₁ = 0.01155**, label **very strong
   evidence for H₁** (JZS/CAUCHY prior scale 0.707, 10,000 draws; the
-  helper table's n display is from BayesFactor internals; the groups are 13
-  vs 19). Posterior median `beta (x - y)` about **−6.5** (95% CrI about −10.2 to
-  −2.8; the label x − y orders the groups opposite to the classic G1 − G2
-  difference, so read magnitude and direction relative to the label);
-  standardized effect `delta` median about **−1.30** (95% CrI about −2.1 to
-  −0.5); `mu` about 20.7 (CrI about 18.9 to 22.5). These posterior numbers
-  come from sampling and change slightly between runs. Interpretation: consistently strong
+  table's n reads 13 + 19; seed 20261009). Posterior median `beta (x - y)`
+  **6.47** (95% CrI 2.68 to 10.17), in the same direction as the classical
+  G1 − G2 difference; it is smaller than 7.245 because the prior shrinks the
+  effect toward 0. Standardized effect `delta` median **1.30** (95% CrI 0.48
+  to 2.14); `mu` 20.70 (CrI 18.90 to 22.52). With the default seed these
+  numbers repeat exactly. Interpretation: consistently strong
   evidence for a difference; the CI/credible interval for effect excludes 0.
 - **Bayesian ANOVA (`warpbreaks`, tension):** **BF₁₀ = 21.45**, BF₀₁ =
   0.0466, **strong evidence for H₁**; method BayesFactor::anovaBF; n = 54;
-  draws 10,000. Posterior summary (approximate, from sampling): `mu` median about
-  28.2 (CrI about 25.0 to 31.4); tension-H about **−5.4** (CrI about −10.0
-  to −1.0), tension-L about **+6.9** (CrI about 2.3 to 11.6), tension-M
-  about −1.4 (CrI about −5.7 to +2.6). The tension terms are deviations of
+  draws 10,000; seed 20261009. Posterior summary (medians): `mu` 28.16
+  (CrI 24.86 to 31.39); tension-H **−5.39** (CrI −10.00 to −1.11),
+  tension-L **+6.88** (CrI 2.34 to 11.64), tension-M −1.44 (CrI −5.73 to
+  +2.67). The tension terms are deviations of
   each level from the overall mean `mu` (shrunk a little toward 0 by the
   prior; the raw deviations are −6.48, +8.24 and −1.76); the H and L
   intervals exclude 0 and M includes 0. These align with the cell means from Lab 9: tension L mean
@@ -153,9 +153,8 @@ bundled R runtime and BayesFactor. Notes:
   quantifies evidence for an effect (BF₁₀ = 21) rather than a p-value under the null.
 - **Bayesian Correlation (`mpg` vs `wt`):** **BF₁₀ ≈ 1.33 × 10⁷**
   (13,286,626), BF₀₁ ≈ 7.53 × 10⁻⁸, **extreme evidence for H₁**;
-  posterior median **rho about −0.82** (95% CrI about −0.90 to −0.56), zeta
-  median about −1.14 (95% CrI about −1.49 to −0.63); these vary a little
-  between runs, and the interval is fairly wide on the upper side. The 95% CrI
+  posterior median **rho −0.81** (95% CrI −0.90 to −0.65), zeta median
+  −1.13 (95% CrI −1.49 to −0.78), with the default seed 20261009. The 95% CrI
   excludes 0 by a wide margin. Contrast Pearson r = −.868; the posterior
   median is shrunk slightly toward 0 by the prior.
 - **Bayesian Linear Regression (`mpg ~ wt + hp`):** **BF₁₀ = 7.89 × 10⁸**
@@ -182,9 +181,9 @@ bundled R runtime and BayesFactor. Notes:
   assumptions matter; posterior summary and BF should be read with design.
 
 **Teaching notes.** `mtcars` group `am` has auto-selected order; the
-Bayesian block's `beta (x − y)` sign may look opposite the classic mean
-difference—check the row label and group order rather than treating sign
-mismatch as error. In the dedicated Bayesian t-test dialog, roles are raw
+Bayesian block uses the same group order as the classical test, so
+`beta (x − y)` has the sign of the classic mean difference (its size is a
+little smaller, from the prior's shrinkage). In the dedicated Bayesian t-test dialog, roles are raw
 columns (Sample 1, optional Sample 2), not a grouping variable; the checkbox
 on classical t-test is the group-column route. Remind students the Bayesian
 analyses need R runtime. Posterior summary labels come from BayesFactor;

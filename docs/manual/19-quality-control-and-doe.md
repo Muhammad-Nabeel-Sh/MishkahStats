@@ -36,7 +36,8 @@ not supply a subgroup column. The X̄-R, X̄-S and I-MR dialogs also take
 **Lower spec limit (LSL)**, **Upper spec limit (USL)** and **Target**. The
 **Apply run rules (WE + Nelson)** checkbox, which flags Western Electric and
 Nelson rule violations, is ticked by default on the X̄-R, X̄-S, I-MR, Short-Run,
-p, np, c, u and EWMA charts. When points violate a rule, the result lists them
+p, np, c and u charts. The EWMA chart has no run rules: its values are
+correlated, so it signals only beyond its own limits at the chosen L. When points violate a rule, the result lists them
 with the rule labels.
 
 **Reading a control chart:** first check the process is in-control (no rule

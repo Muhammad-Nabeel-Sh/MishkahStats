@@ -18,7 +18,7 @@ The toolbar across the top sets the run:
 | **Examples…** | Opens the searchable gallery of bundled Python and R scripts. Pick one to load it into the editor. |
 | **Run ▶** | Runs the script. **Ctrl+Enter** (⌘+Enter on macOS) also runs from the editor. |
 | **Stop** | While running, stops the job and its child process. |
-| **Export** | Downloads the script as a `.py` file, with a short header comment added at the top. |
+| **Export** | Downloads the script as a `.py` file (an `.R` file in R mode), with a short header comment added at the top. |
 | **Save** / **Load** | Keeps the current script on this computer in the local one-slot store, and loads it again later. |
 
 The page is split in two:

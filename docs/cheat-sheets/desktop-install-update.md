@@ -49,6 +49,6 @@ Quick checklist for installing, running offline, updating and troubleshooting th
 ## Backups and clean-up
 
 - Save **`.mishkah` projects** to a backed-up folder; optionally set **Autosave file** + **Autosave here** (remember to **Stop autosave** when done). Projects include used datasets; unused datasets can be chosen explicitly on **Save project…**.
-- Keep code/scripts (`Copy code`, Run history Code/Recipe, exported `.py` scripts) and exported datasets (SPSS `.sav`/Stata `.dta`/Parquet keep labels better than CSV).
+- Keep code/scripts (`Copy code`, Run history Code/Recipe, exported `.py`/`.R` scripts) and exported datasets (SPSS `.sav`/Stata `.dta`/Parquet keep labels better than CSV).
 - Move to another computer: copy `.mishkah` → **Open project…** → **Verify**; install any needed modules and re-check.
 - Whole-folder copy: close app first, copy entire `.mishkah-stats`. See [Where data lives and backup/restore](data-folder-backup-restore.md).
