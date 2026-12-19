@@ -699,9 +699,10 @@ licence and links.
 **The signing key.**
 - It is a minisign key made with `npx tauri signer generate`.
 - The private key stays on the maintainer's machine (`$HOME\.mishkah-updater.key`)
-  and in the GitHub secrets `TAURI_SIGNING_PRIVATE_KEY` and
-  `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`. Only the public key is in the repository
-  (`plugins.updater.pubkey`).
+  and in the secrets `TAURI_SIGNING_PRIVATE_KEY` and
+  `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` of the GitHub environment `release`, which only
+  `v*` tags may use (the installer job enters it on tag runs). Only the public key is
+  in the repository (`plugins.updater.pubkey`).
 - Never commit the private key, and back it up.
 - **If it is lost, installed apps can never accept another update.**
 

@@ -6,10 +6,11 @@ name: Installers
 # the signatures of its updater packages and a SHA-256 file as the artifact
 # mishkah-stats-<platform>, with the files named MishkahStats_<version>_<arch>.<ext>.
 #
-# Updater packages are signed with the repository secrets TAURI_SIGNING_PRIVATE_KEY
-# and TAURI_SIGNING_PRIVATE_KEY_PASSWORD. Pull requests from forks do not get
-# secrets, so their builds have no updater packages and no .sig files (same-repo
-# branches and manual runs do get them). A tag run refuses the placeholder public
+# Updater packages are signed with TAURI_SIGNING_PRIVATE_KEY and
+# TAURI_SIGNING_PRIVATE_KEY_PASSWORD, kept as secrets of the "release" environment,
+# which only v* tags can use. Other runs get the key only while repository-level
+# copies of those secrets exist, and pull requests from forks never get secrets;
+# without the key a build has no updater packages and no .sig files. A tag run refuses the placeholder public
 # key and checks the signing key against the shipped one. A v* tag also drafts a
 # GitHub pre-release holding every artifact.
 #
@@ -41,6 +42,9 @@ jobs:
     name: ${{ matrix.platform }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 180
+    # Tag builds run in the "release" environment, which only v* tags may use and which holds the
+    # updater signing key. Other runs (by hand, pull requests) use no environment.
+    environment: ${{ startsWith(github.ref, 'refs/tags/v') && 'release' || '' }}
     strategy:
       fail-fast: false
       matrix:
