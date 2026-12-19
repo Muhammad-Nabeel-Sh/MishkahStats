@@ -20,6 +20,12 @@ name: Installers
 
 on:
   workflow_dispatch:
+    inputs:
+      platform:
+        description: "Build one platform only (a test build); all builds every installer"
+        type: choice
+        default: all
+        options: [all, win-x64, macos-arm64, macos-x64, linux-x64]
   push:
     tags: ["v*"]
   # Also when a pull request changes how the installers are built.
@@ -65,6 +71,9 @@ jobs:
             platform: linux-x64
             python: x86_64-unknown-linux-gnu
             python_sha256: bfa2f9fe1691f14a98c37e206641058ad7116db117ac924fdcab744987107ad8
+        # A manual run may pick one platform: the others are left out. Tag pushes
+        # and pull requests have no input and build all four.
+        exclude: ${{ fromJSON('{"all":[],"win-x64":[{"platform":"macos-arm64"},{"platform":"macos-x64"},{"platform":"linux-x64"}],"macos-arm64":[{"platform":"win-x64"},{"platform":"macos-x64"},{"platform":"linux-x64"}],"macos-x64":[{"platform":"win-x64"},{"platform":"macos-arm64"},{"platform":"linux-x64"}],"linux-x64":[{"platform":"win-x64"},{"platform":"macos-arm64"},{"platform":"macos-x64"}]}')[inputs.platform || 'all'] }}
     env:
       # The CPython the engine is locked on (engine/requirements.lock), as a
       # relocatable build: https://github.com/astral-sh/python-build-standalone/releases/tag/20261124
@@ -312,10 +321,11 @@ jobs:
           if-no-files-found: error
 
   release:
-    # A v* tag: draft a pre-release holding every installer, signature and checksum.
+    # A v* tag (pushed, or a manual run on the tag): draft a pre-release holding
+    # every installer built, its signature and checksum.
     name: Draft release
     needs: installer
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
     permissions:
       contents: write

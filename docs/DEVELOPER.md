@@ -664,6 +664,11 @@ release overlay (`desktop/src-tauri/tauri.bundle.conf.json`, plus a generated
 2. **Merge to `main`, then push the tag** `vX` (for example `v1.0.0-rc.1`). The
    publish workflow runs from the default branch. A tag run stops if the updater
    public key is still the placeholder.
+   - **A test build for one platform** (a release candidate tried on Windows only,
+     say): push the tag, cancel the four-platform run it starts, then run
+     `gh workflow run installers.yml --ref vX -f platform=win-x64`. The run builds
+     that installer and drafts the release with it. Do not publish such a draft
+     as a final release: the other platforms' users would get no update.
 3. **Check the draft release.** It needs every installer, its `.sig` and
    `SHA256SUMS.txt`.
 4. **Publish it.** `update-manifest.yml` builds `latest.json` from the signatures
