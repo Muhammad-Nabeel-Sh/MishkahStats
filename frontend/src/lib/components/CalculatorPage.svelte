@@ -1000,6 +1000,7 @@
       </div>
     </div>
 
+    <div class="calc-main">
     <div class="right-split">
       <div class="card form-panel">
         {#if typeDef}
@@ -1243,164 +1244,164 @@
         {/if}
       </div>
     </div>
-  </div>
-
-  {#if result}
-    <div class="result-panel" aria-live="polite" aria-busy={loading}>
-      <h3>Results</h3>
-      {#if resultSummary}
-        <div class="sticky-summary">
-          <strong>{typeDef?.label ?? "Power result"}</strong>
-          {#if resultSummary.n !== null && resultSummary.n !== undefined}
-            <span>N = {renderValue(resultSummary.n)}</span>
-          {/if}
-          {#if resultSummary.power !== null && resultSummary.power !== undefined}
-            <span>Power = {(resultSummary.power * 100).toFixed(1)}%</span>
-          {/if}
-          {#if resultSummary.confidence !== null && resultSummary.confidence !== undefined}
-            <span>Confidence = {renderValue(resultSummary.confidence)}%</span>
-          {/if}
-          {#if resultSummary.alpha !== null && resultSummary.alpha !== undefined}
-            <span>α = {renderValue(resultSummary.alpha)}</span>
-          {/if}
-          {#if resultSummary.status && resultSummary.status !== "ok"}
-            <span class="summary-status">{resultSummary.status}</span>
-          {/if}
-          <div class="result-actions">
-            {#if protocolText}
-              <button class="ghost-btn" onclick={copyProtocol}>
-                {copied ? "Copied" : "Copy protocol"}
-              </button>
+    {#if result}
+      <div class="result-panel" aria-live="polite" aria-busy={loading}>
+        <h3>Results</h3>
+        {#if resultSummary}
+          <div class="sticky-summary">
+            <strong>{typeDef?.label ?? "Power result"}</strong>
+            {#if resultSummary.n !== null && resultSummary.n !== undefined}
+              <span>N = {renderValue(resultSummary.n)}</span>
             {/if}
-            <button class="ghost-btn" onclick={exportSummaryCsv}>
-              Summary CSV
-            </button>
-            <button class="ghost-btn" onclick={exportAllCsv}>
-              All CSV
-            </button>
-            <button class="ghost-btn" onclick={printResult}>
-              Print / PDF
-            </button>
-            <AddToReportButton
-              disabled={!result}
-              build={() => (result ? calculatorBlocks(result, typeDef?.label ?? selectedType, $state.snapshot(values), `power:${selectedType}`) : [])}
-            />
-            <button class="ghost-btn" onclick={sendToOutput}>
-              Send to Output
-            </button>
-            <button class="ghost-btn" onclick={saveScenario}>
-              Save scenario
-            </button>
-          </div>
-        </div>
-      {/if}
-      {#if scenarios.length}
-        <details class="scenario-panel">
-          <summary>Saved scenarios ({scenarios.length})</summary>
-          <div class="scenario-list">
-            {#each scenarios as s (s.id)}
-              <div class="scenario-row">
-                <button class="scenario-load" onclick={() => loadScenario(s)}>
-                  {s.label}
-                  <span class="muted">
-                    N={s.summary.n ?? "—"} · power={s.summary.power != null
-                      ? (s.summary.power * 100).toFixed(1) + "%"
-                      : "—"}
-                  </span>
+            {#if resultSummary.power !== null && resultSummary.power !== undefined}
+              <span>Power = {(resultSummary.power * 100).toFixed(1)}%</span>
+            {/if}
+            {#if resultSummary.confidence !== null && resultSummary.confidence !== undefined}
+              <span>Confidence = {renderValue(resultSummary.confidence)}%</span>
+            {/if}
+            {#if resultSummary.alpha !== null && resultSummary.alpha !== undefined}
+              <span>α = {renderValue(resultSummary.alpha)}</span>
+            {/if}
+            {#if resultSummary.status && resultSummary.status !== "ok"}
+              <span class="summary-status">{resultSummary.status}</span>
+            {/if}
+            <div class="result-actions">
+              {#if protocolText}
+                <button class="ghost-btn" onclick={copyProtocol}>
+                  {copied ? "Copied" : "Copy protocol"}
                 </button>
-                <button
-                  class="ghost-btn"
-                  class:active={compareId === s.id}
-                  onclick={() => (compareId = compareId === s.id ? null : s.id)}
-                >
-                  Compare
-                </button>
-                <button class="ghost-btn" onclick={() => removeScenario(s.id)}>
-                  Remove
-                </button>
-              </div>
-            {/each}
-          </div>
-          {#if comparedScenario}
-            <div class="scenario-diff">
-              <strong>Current vs {comparedScenario.label}</strong>
-              {#if scenarioDiff.length}
-                {#each scenarioDiff as [label, oldValue, newValue] (label)}
-                  <span>{label}: {oldValue ?? "—"} → {newValue ?? "—"}</span>
-                {/each}
-              {:else}
-                <span>No summary differences.</span>
               {/if}
+              <button class="ghost-btn" onclick={exportSummaryCsv}>
+                Summary CSV
+              </button>
+              <button class="ghost-btn" onclick={exportAllCsv}>
+                All CSV
+              </button>
+              <button class="ghost-btn" onclick={printResult}>
+                Print / PDF
+              </button>
+              <AddToReportButton
+                disabled={!result}
+                build={() => (result ? calculatorBlocks(result, typeDef?.label ?? selectedType, $state.snapshot(values), `power:${selectedType}`) : [])}
+              />
+              <button class="ghost-btn" onclick={sendToOutput}>
+                Send to Output
+              </button>
+              <button class="ghost-btn" onclick={saveScenario}>
+                Save scenario
+              </button>
             </div>
-          {/if}
-          {#if scenarioMessage}<p class="param-help">{scenarioMessage}</p>{/if}
-        </details>
-      {/if}
-      {#each resultFormula as block (block)}
-        <div class="formula-hero"><RichText text={block.content} /></div>
-      {/each}
-      {#if result?.steps?.length}
-        <StepByStepPanel steps={result.steps} />
-      {/if}
-      <div class="result-split">
-        <div class="result-col">
-          {#each resultLeft as block, i (block)}
-            {#if block.type === "text"}
-              <div class="sec {sectionClass(block, i)}">
-                <RichText text={block.content} />
-              </div>
-            {:else if block.type === "table"}
-              <div class="table-wrap">
-                {#if block.title}
-                  <h4 class="table-title">{block.title}</h4>
+          </div>
+        {/if}
+        {#if scenarios.length}
+          <details class="scenario-panel">
+            <summary>Saved scenarios ({scenarios.length})</summary>
+            <div class="scenario-list">
+              {#each scenarios as s (s.id)}
+                <div class="scenario-row">
+                  <button class="scenario-load" onclick={() => loadScenario(s)}>
+                    {s.label}
+                    <span class="muted">
+                      N={s.summary.n ?? "—"} · power={s.summary.power != null
+                        ? (s.summary.power * 100).toFixed(1) + "%"
+                        : "—"}
+                    </span>
+                  </button>
+                  <button
+                    class="ghost-btn"
+                    class:active={compareId === s.id}
+                    onclick={() => (compareId = compareId === s.id ? null : s.id)}
+                  >
+                    Compare
+                  </button>
+                  <button class="ghost-btn" onclick={() => removeScenario(s.id)}>
+                    Remove
+                  </button>
+                </div>
+              {/each}
+            </div>
+            {#if comparedScenario}
+              <div class="scenario-diff">
+                <strong>Current vs {comparedScenario.label}</strong>
+                {#if scenarioDiff.length}
+                  {#each scenarioDiff as [label, oldValue, newValue] (label)}
+                    <span>{label}: {oldValue ?? "—"} → {newValue ?? "—"}</span>
+                  {/each}
+                {:else}
+                  <span>No summary differences.</span>
                 {/if}
-                <table>
-                  <thead>
-                    <tr>
-                      {#each block.columns as col}
-                        <th><InlineText text={col.name} /></th>
-                      {/each}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {#each block.data as row}
+              </div>
+            {/if}
+            {#if scenarioMessage}<p class="param-help">{scenarioMessage}</p>{/if}
+          </details>
+        {/if}
+        {#each resultFormula as block (block)}
+          <div class="formula-hero"><RichText text={block.content} /></div>
+        {/each}
+        {#if result?.steps?.length}
+          <StepByStepPanel steps={result.steps} />
+        {/if}
+        <div class="result-split">
+          <div class="result-col">
+            {#each resultLeft as block, i (block)}
+              {#if block.type === "text"}
+                <div class="sec {sectionClass(block, i)}">
+                  <RichText text={block.content} />
+                </div>
+              {:else if block.type === "table"}
+                <div class="table-wrap">
+                  {#if block.title}
+                    <h4 class="table-title">{block.title}</h4>
+                  {/if}
+                  <table>
+                    <thead>
                       <tr>
-                        {#each row as cell}
-                          <td><InlineText text={cell} /></td>
+                        {#each block.columns as col}
+                          <th><InlineText text={col.name} /></th>
                         {/each}
                       </tr>
-                    {/each}
-                  </tbody>
-                </table>
-                {#if block.footnote}
-                  <p class="table-footnote">
-                    <InlineText text={block.footnote} />
-                  </p>
-                {/if}
-              </div>
-            {:else if block.type === "info"}
-              <div class="sec sec-blue"><RichText text={block.content} /></div>
-            {:else if block.type === "success"}
-              <div class="sec sec-teal">
-                <RichText text={block.content} />
-              </div>
-            {:else if block.type === "warning"}
-              <div class="sec sec-amber">
-                <RichText text={block.content} />
-              </div>
-            {:else if block.type === "error"}
-              <div class="sec sec-error"><RichText text={block.content} /></div>
-            {/if}
-          {/each}
-        </div>
-        <div class="result-col">
-          {#each resultRight as block (block)}
-            <FigureBlock {block} bare reportSource={{ kind: "calculator", label: "Power curve" }} />
-          {/each}
+                    </thead>
+                    <tbody>
+                      {#each block.data as row}
+                        <tr>
+                          {#each row as cell}
+                            <td><InlineText text={cell} /></td>
+                          {/each}
+                        </tr>
+                      {/each}
+                    </tbody>
+                  </table>
+                  {#if block.footnote}
+                    <p class="table-footnote">
+                      <InlineText text={block.footnote} />
+                    </p>
+                  {/if}
+                </div>
+              {:else if block.type === "info"}
+                <div class="sec sec-blue"><RichText text={block.content} /></div>
+              {:else if block.type === "success"}
+                <div class="sec sec-teal">
+                  <RichText text={block.content} />
+                </div>
+              {:else if block.type === "warning"}
+                <div class="sec sec-amber">
+                  <RichText text={block.content} />
+                </div>
+              {:else if block.type === "error"}
+                <div class="sec sec-error"><RichText text={block.content} /></div>
+              {/if}
+            {/each}
+          </div>
+          <div class="result-col">
+            {#each resultRight as block (block)}
+              <FigureBlock {block} bare reportSource={{ kind: "calculator", label: "Power curve" }} />
+            {/each}
+          </div>
         </div>
       </div>
+    {/if}
     </div>
-  {/if}
+  </div>
 {/if}
 
 <style>
@@ -1412,6 +1413,12 @@
     margin-top: 14px;
   }
 
+  .calc-main {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    min-width: 0;
+  }
   .right-split {
     display: grid;
     grid-template-columns: 1.08fr 0.92fr;

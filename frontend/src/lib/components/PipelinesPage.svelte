@@ -301,6 +301,7 @@
     {/if}
   </aside>
 
+  <div class="pipe-main">
   <section class="pipe-editor">
     <div class="row">
       <label>Name <input bind:value={name} /></label>
@@ -405,37 +406,37 @@
       </select>
     </div>
   </section>
-</div>
-
-{#if runResult}
-  <div class="panel">
-    <div class="panel-head">
-      <strong>Pipeline result</strong>
-      <span class="muted">
-        {runResult.summary.ok} ok · {runResult.summary.failed} failed ·
-        {runResult.summary.ran} of {runResult.summary.total}
-      </span>
-      {#if runResult.output_dataset_id}
-        <button class="ghost small" onclick={() => openDataset(runResult!.output_dataset_id)}>
-          Open output dataset ({runResult.output_dataset_id})
-        </button>
-      {/if}
-      <button class="ghost small" onclick={() => (runResult = null)}>Close</button>
+  {#if runResult}
+    <div class="panel">
+      <div class="panel-head">
+        <strong>Pipeline result</strong>
+        <span class="muted">
+          {runResult.summary.ok} ok · {runResult.summary.failed} failed ·
+          {runResult.summary.ran} of {runResult.summary.total}
+        </span>
+        {#if runResult.output_dataset_id}
+          <button class="ghost small" onclick={() => openDataset(runResult!.output_dataset_id)}>
+            Open output dataset ({runResult.output_dataset_id})
+          </button>
+        {/if}
+        <button class="ghost small" onclick={() => (runResult = null)}>Close</button>
+      </div>
+      {#each runResult.results as env, i (i)}
+        <details class="pipe-result" open={runResult.results.length <= 3}>
+          <summary>
+            <span class="status {env.ok ? 'done' : 'error'}">{env.ok ? "ok" : "failed"}</span>
+            {env.recipe?.title || env.title || `Step ${i + 1}`}
+          </summary>
+          {#if !env.ok && env.error}<div class="sec sec-error">{env.error}</div>{/if}
+          <BlockRenderer blocks={env.blocks} cacheKey={`pipe-${i}`} />
+          {#if env.steps?.length}<StepByStepPanel steps={env.steps ?? null} />{/if}
+          {#if env.stdout}<pre class="code">{env.stdout}</pre>{/if}
+        </details>
+      {/each}
     </div>
-    {#each runResult.results as env, i (i)}
-      <details class="pipe-result" open={runResult.results.length <= 3}>
-        <summary>
-          <span class="status {env.ok ? 'done' : 'error'}">{env.ok ? "ok" : "failed"}</span>
-          {env.recipe?.title || env.title || `Step ${i + 1}`}
-        </summary>
-        {#if !env.ok && env.error}<div class="sec sec-error">{env.error}</div>{/if}
-        <BlockRenderer blocks={env.blocks} cacheKey={`pipe-${i}`} />
-        {#if env.steps?.length}<StepByStepPanel steps={env.steps ?? null} />{/if}
-        {#if env.stdout}<pre class="code">{env.stdout}</pre>{/if}
-      </details>
-    {/each}
+  {/if}
   </div>
-{/if}
+</div>
 
 {#if examplesOpen}
   <PipelineExamplesModal
@@ -464,6 +465,12 @@
     color: var(--text);
     background: rgba(0, 0, 0, 0.3);
     border: 1px solid rgba(255, 255, 255, 0.09);
+  }
+  .pipe-main {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    min-width: 0;
   }
   .pipe-layout {
     display: grid;
