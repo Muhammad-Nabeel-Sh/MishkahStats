@@ -2812,3 +2812,11 @@ REGISTRY_DETAILS.update({
         "realworld_apps": "Single-arm trials, conversion rates, diagnostic yield.",
     },
 })
+# Catalog pages for the analyses that had none (post-hoc tests, laboratory,
+# SPC, reliability, time series, Explore & Describe and Tabulation).
+from registry_details_more import MORE_REGISTRY_DETAILS  # noqa: E402
+
+for _tid, _page in MORE_REGISTRY_DETAILS.items():
+    if _tid in REGISTRY_DETAILS:
+        raise ValueError(f"duplicate catalog page: {_tid}")
+    REGISTRY_DETAILS[_tid] = _page

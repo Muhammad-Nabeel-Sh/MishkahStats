@@ -21,7 +21,7 @@ are kept only where they explain what the app now does.
 | Built-in analyses | 357 (239 in Python, 118 in R) |
 | Python analyses whose numbers now come from R, with a Python fallback | 95 |
 | Data-preparation steps | 29 |
-| Test Catalog pages | 307 (50 analyses have none yet, §3.7) |
+| Test Catalog pages | 357 (one for every analysis) |
 | Graph Builder chart types | 87 |
 | Graph Explorer teaching graphs | 76 |
 | Power and sample-size calculators | 46, plus 8 trial-design calculators |
@@ -253,16 +253,13 @@ Open:
 
 ### 3.7 Content, finder and reporting
 
-- **50 analyses have no Test Catalog page.** Most are Explore graphs and summaries,
-  the 17 Tabulation tables, post-hoc tests, method comparison, laboratory QC,
-  reference intervals, ROC criteria, spectral analysis, Taguchi and the newer SPC
-  charts. To list them:
-  ```python
-  import analyzer, registry_details
-  analyses = {k for k, v in analyzer.TEST_REGISTRY.items()
-              if v.get("kind") in ("dataset", "r") and not v.get("module")}
-  print(sorted(analyses - set(registry_details.REGISTRY_DETAILS)))
-  ```
+- ✅ **Every analysis has a Test Catalog page.** The 50 that had none now have one:
+  full pages for the post-hoc tests, method comparison, laboratory QC, reference
+  intervals, ROC criteria, tolerance intervals, spectral analysis, cross-correlation,
+  curve fitting, life data and degradation, Taguchi, desirability, the newer SPC charts,
+  mediation and moderation (PROCESS) and Custom Tables, and shorter pages for the
+  Explore graphs and summaries and the 17 Tabulation tables. The Test Finder can now
+  recommend 16 of them; the rest say in the catalog why the finder leaves them out. `test_catalog.py` fails if an analysis is added without a page.
 - **Test Finder.**
   - Branching questions beyond the one refinement step; this needs new authored
     dimensions, not just another widget.

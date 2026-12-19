@@ -97,7 +97,7 @@ Navigation mirrors the app sidebar.
 ### Reference
 
 - **Test Finder** — objective-driven decision wizard returning registry test ids.
-- **Test Catalog** — 307 detail pages with assumptions, formulae, decision rules
+- **Test Catalog** — 357 detail pages with assumptions, formulae, decision rules
   and interpretation.
 - **Glossary** — ~200 terms, KaTeX formulas, cross-references, search/favourites.
 - **Study Designs** — design recommendation, bias matrix/checklist, and a 28-function
@@ -147,7 +147,7 @@ See [docs/VALIDATION.md](docs/VALIDATION.md#4-validity-guardrails-readiness-and-
 | Registered analyses | 357 analyses and 29 data-preparation steps |
 | Validation tiers | 33 validated, 309 cross-checked, 15 experimental ([docs/VALIDATION.md](docs/VALIDATION.md#6-validation-tiers)) |
 | R-standardized migrations | 95 (same ids/specs/contracts, Python fallback) |
-| Catalog detail pages | 307 |
+| Catalog detail pages | 357 |
 | Teaching graphs / chart types | 76 / 87 |
 | Power calculators | 46 (43 tests + precision, survey and pilot planners) |
 | Distributions | 26 |

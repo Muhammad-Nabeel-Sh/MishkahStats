@@ -57,7 +57,8 @@ def test_website_registry_counts():
         f"pick from {n} analyses",
         f"run {n} analyses",                      # meta description
         f"Validation tiers across {n} analyses",
-        f"{c['catalog']} reference pages, one for each of {c['catalog']} of the {n} analyses",
+        (f"{n} reference pages, one for each of the {n} analyses" if c["catalog"] == n else
+         f"{c['catalog']} reference pages, one for each of {c['catalog']} of the {n} analyses"),
     ]
     assert not _missing(SITE, phrases), _missing(SITE, phrases)
 

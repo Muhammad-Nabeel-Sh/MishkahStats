@@ -7,7 +7,7 @@ content to the report.
 ## Test Catalog
 
 **Test Catalog** is the library of reference pages for the analyses in the
-app (307 at present). The page has a **Search tests** box and the same
+app, one for each analysis. The page has a **Search tests** box and the same
 workflow sections as **Analyze**; expand a section to list its analyses and
 click one to open its detail page.
 

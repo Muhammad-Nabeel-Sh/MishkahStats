@@ -486,3 +486,59 @@ def test_match_endpoint_enforces_fixed_fields(client):
     })
     assert ok.status_code == 200, ok.text
     assert ok.json()["matches"]
+
+
+_NEW_PAGES = ["posthoc", "method_comparison", "lab_qc", "reference_intervals", "roc_criteria",
+              "tolerance_interval", "spectral_analysis", "taguchi_analysis", "quality_zone_chart",
+              "process", "explore_boxplot", "tab_crosstab_2x2"]
+
+
+@pytest.mark.parametrize("test_id", _NEW_PAGES)
+def test_definition_endpoint_serves_the_new_catalog_pages(client, test_id):
+    """The Test Catalog's detail view loads /api/finder/definition/<id>."""
+    r = client.get(f"/api/finder/definition/{test_id}")
+    assert r.status_code == 200, test_id
+    page = r.json()
+    assert page["test_id"] == test_id
+    for field in ("explanation", "formula", "decision_rules", "core_assumptions",
+                  "interpretation", "example", "realworld_apps"):
+        assert isinstance(page[field], str) and page[field].strip(), (test_id, field)
+
+
+@pytest.mark.parametrize("answers,refinement,expected", [
+    ({"objective": "Comparison", "dependent_var": "Continuous", "independent_var": "Categorical",
+      "groups": "More than 2", "relation": "Independent", "distribution": "Normal"},
+     "Which groups differ, after a significant ANOVA — Post-hoc Tests", "posthoc"),
+    ({"objective": "Comparison", "dependent_var": "Continuous", "independent_var": "Categorical",
+      "groups": "More than 2", "relation": "Dependent", "distribution": "Non-normal"},
+     "Which conditions differ, after Friedman — Post-hoc Tests (Nemenyi, Conover)", "posthoc_repeated"),
+    ({"objective": "Agreement / Reliability", "dependent_var": "Continuous"},
+     "Method comparison report (CLSI EP09: Bland–Altman, Passing–Bablok, Deming)", "method_comparison"),
+    ({"objective": "Quality / SPC", "dependent_var": "Continuous"},
+     "Laboratory QC (Levey–Jennings, Westgard rules, sigma metric)", "lab_qc"),
+    ({"objective": "Quality / SPC", "dependent_var": "Continuous"},
+     "Tolerance interval (limits for a proportion of the population)", "tolerance_interval"),
+    ({"objective": "Quality / SPC", "dependent_var": "Multiple Continuous"},
+     "Optimise several responses at once — Desirability", "doe_desirability"),
+    ({"objective": "Trend / Time Series", "dependent_var": "Continuous"},
+     "Hidden periodic cycle — Spectral Analysis (periodogram)", "spectral_analysis"),
+    ({"objective": "Prediction", "dependent_var": "Continuous", "independent_var": "Continuous"},
+     "Nonlinear equation (dose-response, decay, kinetics) — Curve Fitting", "curve_fit_pro"),
+    ({"objective": "Causal Inference", "dependent_var": "Continuous", "independent_var": "Continuous",
+      "groups": "2", "relation": "Independent"},
+     "Mediation / moderation with OLS paths — PROCESS models 1, 4, 6, 7, 14", "process"),
+])
+def test_finder_recommends_the_new_analyses(client, answers, refinement, expected):
+    r = client.post("/api/finder/match", json={**answers, "refinement": refinement})
+    assert r.status_code == 200, r.text
+    ids = [m["test_id"] if isinstance(m, dict) else m for m in r.json()["matches"]]
+    assert expected in ids, (expected, ids)
+
+
+@pytest.mark.parametrize("answers,expected", [
+    ({"objective": "Diagnostic Accuracy", "dependent_var": "Binary/Dichotomous",
+      "independent_var": "Continuous"}, "roc_criteria"),
+    ({"objective": "Survival Analysis", "independent_var": "None", "groups": "1"}, "life_data"),
+])
+def test_finder_matches_the_new_analyses_without_a_refinement(answers, expected):
+    assert expected in find_matching_tests(answers)

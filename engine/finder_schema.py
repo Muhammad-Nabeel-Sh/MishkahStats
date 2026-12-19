@@ -193,6 +193,7 @@ _COMPARISON = [
             "One categorical independent variable — One-way ANOVA": ["One-way ANOVA"],
             "Two categorical independent variables — Two-way ANOVA": ["Two-way ANOVA"],
             "One categorical IV with continuous covariate(s) — ANCOVA": ["ANCOVA"],
+            "Which groups differ, after a significant ANOVA — Post-hoc Tests": ["posthoc"],
         },
     },
     {
@@ -203,6 +204,7 @@ _COMPARISON = [
         "options": {
             "Equal group shapes — Kruskal-Wallis Test": ["Kruskal-Wallis Test"],
             "Unequal shapes / outliers — Mood's Median Test": ["Mood's Median Test"],
+            "Which groups differ, after Kruskal-Wallis — Post-hoc Tests (Dunn, Conover)": ["posthoc"],
         },
     },
     {
@@ -213,6 +215,8 @@ _COMPARISON = [
         "options": {
             "Unordered repeated measures — Friedman Test": ["Friedman Test"],
             "Ordered (dose-response) hypothesis — Page Test": ["Page Test"],
+            "Which conditions differ, after Friedman — Post-hoc Tests (Nemenyi, Conover)":
+                ["posthoc_repeated"],
         },
     },
     {
@@ -290,6 +294,8 @@ _PREDICTION = [
             "Curved relationship — Polynomial Regression": ["Polynomial Regression"],
             "Prediction bounds for a new case — Prediction Interval":
                 ["Prediction Interval"],
+            "Nonlinear equation (dose-response, decay, kinetics) — Curve Fitting":
+                ["curve_fit_pro"],
         },
     },
 ]
@@ -387,6 +393,8 @@ _AGREEMENT = [
             "Measurement error (SEM / MDC)": ["SEM & MDC (Measurement Error)"],
             "Scale reliability (McDonald's ω / Cronbach's α)": ["r_reliability"],
             "Item analysis (item-total, α-if-deleted)": ["r_item_analysis"],
+            "Method comparison report (CLSI EP09: Bland–Altman, Passing–Bablok, Deming)":
+                ["method_comparison"],
         },
     },
     {
@@ -412,6 +420,8 @@ _TREND = [
         "options": {
             "Test for randomness — Runs Test": ["Runs Test for Randomness"],
             "Detect monotonic trend — Mann-Kendall": ["Mann-Kendall Trend Test"],
+            "Hidden periodic cycle — Spectral Analysis (periodogram)": ["spectral_analysis"],
+            "Two series: does one lead the other? — Cross-Correlation & Granger": ["cross_correlation"],
         },
     },
 ]
@@ -437,6 +447,7 @@ _CAUSAL = [
         "question": "Which causal-inference method for a continuous exposure?",
         "options": {
             "Causal mediation (natural indirect effect)": ["r_mediation"],
+            "Mediation / moderation with OLS paths — PROCESS models 1, 4, 6, 7, 14": ["process"],
             "DAG — minimal sufficient adjustment set": ["r_dag"],
         },
     },
@@ -547,9 +558,14 @@ _QUALITY = [
                 "quality_xbar_r", "quality_xbar_s", "quality_imr",
                 "quality_ewma", "quality_cusum",
             ],
+            "Short runs, zone scores or pre-control (Z-MR / Zone / Pre-Control)": [
+                "quality_short_run", "quality_zone_chart", "quality_precontrol",
+            ],
+            "Laboratory QC (Levey–Jennings, Westgard rules, sigma metric)": ["lab_qc"],
             "Process capability (Cp / Cpk / Pp / Ppk)": ["quality_capability"],
-            "Design of experiments (factorial / response surface)": [
-                "quality_factorial", "quality_rsm",
+            "Tolerance interval (limits for a proportion of the population)": ["tolerance_interval"],
+            "Design of experiments (factorial / response surface / Taguchi)": [
+                "quality_factorial", "quality_rsm", "taguchi_analysis",
             ],
             "Measurement systems analysis (Gage R&R / linearity)": [
                 "quality_gage_rr", "quality_gage_linearity",
@@ -581,6 +597,7 @@ _QUALITY = [
             "Multivariate control chart (Hotelling / MEWMA)": [
                 "quality_hotelling_t2_chart", "quality_mewma",
             ],
+            "Optimise several responses at once — Desirability": ["doe_desirability"],
         },
     },
 ]
