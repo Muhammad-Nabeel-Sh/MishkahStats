@@ -922,7 +922,8 @@ MORE_REGISTRY_DETAILS.update({
         "explore_qq", "Q-Q Plot (Normal)",
         explanation=(
             "Plots the sorted values against normal quantiles at R's plotting positions, with a "
-            "reference line, and reports the correlation between the two."
+            "reference line through the first and third quartiles (as R's qqline), and reports "
+            "the correlation between the two."
         ),
         formula="$$ q_i = \\Phi^{-1}\\!\\left(\\dfrac{i - a}{n + 1 - 2a}\\right), \\quad a = 3/8 \\ (n \\le 10),\\ 1/2 \\ \\text{otherwise} $$",
         decision_rules="- A correlation below 0.95 is flagged as a departure from normality; check with Shapiro-Wilk.",
