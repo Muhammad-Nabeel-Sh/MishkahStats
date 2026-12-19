@@ -40,9 +40,9 @@ MORE_REGISTRY_DETAILS: dict[str, dict] = {
             "Holm applies the multipliers $m, m-1, \\ldots, 1$ to the ordered p-values."
         ),
         "decision_rules": (
-            "- A pair differs when its **adjusted p < 0.05**.\n"
-            "- For the parametric methods, a pair differs when its confidence interval for the "
-            "difference excludes 0.\n"
+            "- A pair differs when its **adjusted p < α** (the Alpha option, 0.05 by default).\n"
+            "- For the parametric methods, a pair differs when its :orange[$100(1-\\alpha)\\%$] "
+            "confidence interval for the difference excludes 0.\n"
             "- Fisher LSD p-values are **not adjusted**; with several pairs the family-wise error "
             "rate exceeds α, and the output says so."
         ),
@@ -93,7 +93,8 @@ MORE_REGISTRY_DETAILS: dict[str, dict] = {
             "$m, m-1, \\ldots, 1$ to the ordered p-values."
         ),
         "decision_rules": (
-            "- A pair of measurements differs when its **adjusted p < 0.05**.\n"
+            "- A pair of measurements differs when its **adjusted p < α** (the Alpha option, 0.05 "
+            "by default); the paired confidence intervals are at :orange[$100(1-\\alpha)\\%$].\n"
             "- The unadjusted paired t-tests do not control the family-wise error rate."
         ),
         "core_assumptions": (
@@ -1183,13 +1184,14 @@ MORE_REGISTRY_DETAILS.update({
     "tab_effect_sizes": _short(
         "tab_effect_sizes", "Effect Size Table",
         explanation=(
-            "Effect sizes for the difference between the **first two groups** of the grouping "
-            "variable (in sort order), for each numeric variable: group n, means and SDs, Cohen's "
-            "d, Hedges' g, Glass's Δ and the common-language effect size, among others."
+            "Effect sizes for the difference between **each pair of groups** of the grouping "
+            "variable, for each numeric variable: group n, means and SDs, Cohen's d, Hedges' g, "
+            "Glass's Δ and the common-language effect size, with a Student t-test. With more than "
+            "two groups the pairs' p-values are not adjusted for their number."
         ),
         formula="$$ d = \\dfrac{\\bar{x}_1 - \\bar{x}_2}{s_p}, \\quad g = d\\left(1 - \\dfrac{3}{4(n_1 + n_2) - 9}\\right) $$",
         decision_rules="- Cohen's d: below 0.2 negligible, 0.2–0.5 small, 0.5–0.8 medium, above 0.8 large.",
-        core_assumptions="- A grouping variable with at least two groups; only the first two are compared.",
+        core_assumptions="- A grouping variable with at least two groups; every pair of groups is compared.",
         interpretation="Report an effect size alongside every p-value.",
         example="Setosa vs versicolor sepal length: d = −2.10.",
         realworld_apps="Reporting and meta-analysis.",
@@ -1226,13 +1228,14 @@ MORE_REGISTRY_DETAILS.update({
     "tab_multiple_testing": _short(
         "tab_multiple_testing", "Multiple Testing Correction",
         explanation=(
-            "For each numeric variable, a Student t-test between the **first two groups** of the "
-            "grouping variable (in sort order), then the p-values corrected for multiple testing: "
+            "For each numeric variable, one test across **all the groups** of the grouping "
+            "variable (a Student t-test for two groups, a one-way ANOVA for more), then the "
+            "p-values corrected for multiple testing: "
             "Bonferroni, Holm and Benjamini-Hochberg (all by default), or one of them."
         ),
         formula="$$ p_{Bonf} = \\min(1, m\\,p), \\quad p_{(i)}^{BH} = \\min_{j \\ge i}\\left(\\dfrac{m}{j}\\,p_{(j)}\\right) $$",
         decision_rules="- A corrected p < 0.05 is significant. Bonferroni and Holm control the family-wise error rate; BH the false discovery rate.",
-        core_assumptions="- A grouping variable with at least two groups; only the first two are compared.",
+        core_assumptions="- A grouping variable with at least two groups; each variable's test uses all of them.",
         interpretation="Holm is never less powerful than Bonferroni; BH finds more effects at the cost of some false discoveries.",
         example="Three flower measurements compared between two species.",
         realworld_apps="Several outcomes or biomarkers tested at once.",
