@@ -515,7 +515,10 @@ The page offers Prism-style typed tables (`TablesPage.svelte`).
   - `output.json`, the typed tables and the report.
 
   Opening a project re-registers each dataset (under its own id when free) and remaps
-  the Output entries. **Verify** re-runs every result and lists any number that
+  the Output entries. A built-in dataset is saved by id with its variables; its
+  data go in too once they differ from the shipped data (`builtin_is_original`). On
+  opening, the saved state goes onto the app's copy only while that copy is still as
+  shipped; otherwise it opens under the next free name. **Verify** re-runs every result and lists any number that
   changed (`project.verify_project`). Projects autosave.
 
   Only datasets that Output, a table or a report uses go in. `GET
@@ -567,8 +570,10 @@ User code never runs in the FastAPI process.
   (`blocks`, `steps`, `stdout`, `saved_datasets`, `session`).
 - **Python SDK** (`statsdesk`): `data`, `datasets`, `table`, `figure`, callouts,
   `step`, `show`, `analyze()` (any registered analysis), `sql()` (DuckDB), `r_call()`,
-  `save_dataset()` and `session()`.
-- **R SDK** (`sd_*`): `data`, `datasets`, `sd_table`, `sd_figure` (ggplot),
+  `save_dataset()` and `session()`. `analyze()` on the active `data` runs through
+  `case_state.run` with the dataset's settings; the runner passes them, with Select
+  Cases' row mask, as `case_settings` (also given to R scripts).
+- **R SDK** (`sd_*`): `data`, `datasets`, `case_settings`, `sd_table`, `sd_figure` (ggplot),
   `sd_plot` (base graphics), `sd_show` and `sd_save`.
 - **Examples.** A searchable gallery of Python and R examples
   (`engine/script_examples.py`, `engine/pipeline_examples.py`).

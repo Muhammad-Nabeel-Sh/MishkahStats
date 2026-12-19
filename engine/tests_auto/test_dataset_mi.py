@@ -332,3 +332,71 @@ def test_split_groups_are_counted_per_imputation(imputed_split):
                     if str(b.get("content", "")).startswith(f"**Split File: region = {g}**"))
         lo, hi = int(sizes[g].min()), int(sizes[g].max())
         assert (f"{lo:,} to {hi:,} cases" if lo != hi else f"{lo:,} cases") in head, head
+
+
+# --- the new dataset keeps the source's definitions and settings --------------
+
+def _source(tmp_path):
+    rng = np.random.default_rng(11)
+    n = 80
+    x = rng.normal(0, 1, n)
+    df = pd.DataFrame({"x": x, "y": 2 + x + rng.normal(0, 1, n), "g": np.where(np.arange(n) % 2, 1, 2),
+                       "w": (np.arange(n) % 3 + 1).astype(float)})
+    df.loc[rng.choice(n, 20, replace=False), "x"] = np.nan
+    csv = tmp_path / "s.csv"
+    df.to_csv(csv, index=False)
+    manager = DatasetManager(data_dir=str(tmp_path / "data"))
+    ds = manager.import_file(csv.read_bytes(), "s.csv")["id"]
+    return manager, ds, manager.get_df(ds)
+
+
+def _impute(manager, ds, name="s_mi"):
+    res = analyze("prep_multiple_imputation", ds,
+                  {"variables": ["x", "y"], "m": 3, "seed": 5, "new_dataset_name": name}, manager)
+    assert res.get("title") != "Error", res
+    return name, res
+
+
+def test_the_imputed_dataset_keeps_the_variable_definitions(tmp_path):
+    manager, ds, _ = _source(tmp_path)
+    manager.update_variables(ds, [
+        {"name": "x", "label": "Exposure score", "measure": "scale", "user_missing": [{"lo": -99}]},
+        {"name": "g", "label": "Group", "measure": "nominal", "value_labels": {"1": "Control", "2": "Treated"}}])
+    target, _ = _impute(manager, ds)
+    before, after = manager.variable_metadata(ds), manager.variable_metadata(target)
+    for col in ("x", "y", "g", "w"):
+        assert after[col] == before[col], col
+    assert manager.user_missing(target) == manager.user_missing(ds)
+    assert after["Imputation_"]["label"] == "Imputation number"
+
+
+def test_select_cases_imputes_only_the_selected_cases(tmp_path):
+    manager, ds, df = _source(tmp_path)
+    manager.set_state(ds, "select", "g = 1")
+    target, res = _impute(manager, ds)
+    stacked = manager.get_df(target)
+    assert len(stacked) == 3 * int((df.g == 1).sum())
+    assert set(stacked.g) == {1}
+    assert not manager.get_state(target, "select")
+    assert any("Select Cases" in str(b.get("content")) for b in res["blocks"])
+
+
+def test_weight_cases_carries_over_to_the_imputed_dataset(tmp_path):
+    manager, ds, df = _source(tmp_path)
+    manager.set_state(ds, "weight", "w")
+    target, res = _impute(manager, ds)
+    assert manager.get_state(target, "weight") == "w"
+    assert manager.get_state(target, "imputation") == "Imputation_"
+    assert any("Weight Cases by w" in str(b.get("content")) for b in res["blocks"])
+    out = analyze("one_sample_ttest", target, {"dv": "y"}, manager)
+    assert out["mi_pooled"]["m"] == 3
+    stats_table = next(b for b in out["blocks"] if str(b.get("title", "")).startswith("One-Sample Statistics"))
+    assert int(dict(stats_table["data"])["n"]) == int(df.w.sum())  # weighted cases in each imputation
+
+
+def test_split_file_is_not_carried_over_and_the_result_says_so(tmp_path):
+    manager, ds, _ = _source(tmp_path)
+    manager.set_state(ds, "split", "g")
+    target, res = _impute(manager, ds)
+    assert not manager.get_state(target, "split")
+    assert any("Split File by g is not set" in str(b.get("content")) for b in res["blocks"])

@@ -206,3 +206,62 @@ def test_a_copy_has_its_own_settings(engine):
     copy = manager.clone_dataset(ds, "copy")
     manager.set_state(copy, "select", "")
     assert manager.get_state(ds, "select") == "sex = 'F'"
+
+
+# --- scripts: analyze() on the dataset honours its settings -------------------
+
+def _script(source):
+    return {"kind": "script", "language": "python", "source": source}
+
+
+SCRIPT_TTEST = _script("analyze('one_sample_ttest', dv='y')")
+
+
+@pytest.mark.parametrize("key,value", [("select", "sex = 'F'"), ("weight", "count"), ("split", "site")])
+@pytest.mark.parametrize("source", [
+    "analyze('one_sample_ttest', dv='y')",
+    "analyze('one_sample_ttest', data=data, dv='y')",
+])
+def test_a_script_step_analyses_under_the_case_settings(engine, key, value, source):
+    manager, ds, _ = engine
+    manager.set_state(ds, key, value)
+    direct = _tables(analyze("one_sample_ttest", ds, {"dv": "y"}, manager))
+    for steps in ([_script(source)], [STEP, _script(source)]):
+        out = _pipe(manager, ds, *steps)
+        assert out["summary"]["ok"] == len(steps), out
+        assert _tables(out["results"][-1]) == direct
+
+
+def test_a_script_step_pools_an_imputed_dataset(tmp_path):
+    rng = np.random.default_rng(4)
+    one = pd.DataFrame({"y": rng.normal(1, 1, 30)})
+    stacked = pd.concat([one.assign(Imputation_=i, y=one.y + i / 50) for i in (1, 2, 3)], ignore_index=True)
+    manager = DatasetManager(data_dir=str(tmp_path / "data"))
+    ds = manager.register_dataframe(stacked, "imp")
+    manager.set_state(ds, "imputation", "Imputation_")
+    direct = analyze("one_sample_ttest", ds, {"dv": "y"}, manager)
+    out = _pipe(manager, ds, SCRIPT_TTEST)
+    assert out["summary"]["ok"] == 1, out
+    assert _tables(out["results"][0]) == _tables(direct)
+
+
+def test_a_frame_the_script_made_is_analysed_as_given_and_says_so(engine):
+    manager, ds, df = engine
+    manager.set_state(ds, "select", "sex = 'F'")
+    out = _pipe(manager, ds, _script("analyze('one_sample_ttest', data=data[data.x > 0], dv='y')"))
+    res = out["results"][0]
+    assert res["ok"], res
+    n, _, _ = _stats(res)
+    assert int(n) == int((df.x > 0).sum())
+    assert any("Select Cases" in str(b.get("content")) and "not applied" in str(b.get("content"))
+               for b in res["blocks"])
+
+
+def test_a_script_sees_the_case_settings(engine):
+    manager, ds, df = engine
+    manager.set_state(ds, "select", "sex = 'F'")
+    manager.set_state(ds, "weight", "count")
+    out = _pipe(manager, ds, _script(
+        "print(case_settings['select'], case_settings['weight'], sum(case_settings['selected']))"))
+    assert out["results"][0]["ok"], out
+    assert out["results"][0]["stdout"].split() == ["sex", "=", "'F'", "count", str(int((df.sex == "F").sum()))]

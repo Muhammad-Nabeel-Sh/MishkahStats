@@ -3,7 +3,7 @@
 A project is a zip archive::
 
     manifest.json              format, app/engine versions, contents
-    datasets/<id>.parquet      the data (imported/edited datasets only)
+    datasets/<id>.parquet      the data (not for a bundled dataset that still holds its own)
     datasets/<id>.json         variables (label, measure, value labels,
                                user-missing codes) and the preparation log
     output.json                Output page entries (full result contract)
@@ -17,10 +17,13 @@ saved with it. Files written before 1.0 lack the last one: see ``_imputation_mis
 ``verify_project`` re-runs every saved result and compares its numbers, so a
 reopened project can show that it reproduces.
 
-Bundled datasets ship with the app, so they are recorded by id only. Opening a
-project registers each dataset under its own id when free (otherwise the next
-free name), remaps the Output entries to the ids actually used, and replaces
-the Output log.
+Bundled datasets ship with the app, so one whose data is unchanged is recorded by id and
+its variable definitions only; one whose data was edited is saved with its data
+(``"edited": true``). Opening a project puts a bundled dataset's saved state on the app's
+own copy when that copy still holds the shipped data, and otherwise registers it under
+the next free name, so data edited in this session is never overwritten. Every other
+dataset is registered under its own id when free (otherwise the next free name). The
+Output entries are remapped to the ids actually used, and the Output log is replaced.
 """
 
 from __future__ import annotations
@@ -35,6 +38,7 @@ from datetime import datetime, timezone
 import pandas as pd
 
 import provenance
+from datasets import same_frame
 from mi_pool import IMPUTATION_COLUMN
 
 FORMAT = "mishkah-stats-project"
@@ -88,10 +92,12 @@ def export_project(manager, dataset_ids: list[str] | None = None, include: list[
                 continue
             meta = manager.meta(did)
             builtin = did in manager.builtin_names
+            edited = builtin and not manager.builtin_is_original(did)
             info = {
                 "id": did,
                 "label": meta.get("label"),
                 "builtin": builtin,
+                "edited": edited,
                 "n": meta.get("n"),
                 "variables": [
                     {k: v.get(k) for k in ("name", "type", "label", "measure",
@@ -101,12 +107,12 @@ def export_project(manager, dataset_ids: list[str] | None = None, include: list[
                 "syntax": [e["syntax"] for e in manager.syntax_log(did)],
                 "state": {k: manager.get_state(did, k) for k in CASE_KEYS if manager.get_state(did, k)},
             }
-            if not builtin:
+            if edited or not builtin:
                 pq = io.BytesIO()
                 manager.get_df(did).to_parquet(pq, index=False)
                 zf.writestr(f"datasets/{did}.parquet", pq.getvalue())
             zf.writestr(f"datasets/{did}.json", json.dumps(info, default=str, indent=1))
-            contents.append({"id": did, "builtin": builtin, "n": meta.get("n")})
+            contents.append({"id": did, "builtin": builtin, "edited": edited, "n": meta.get("n")})
         zf.writestr("output.json", json.dumps(entries, default=str))
         zf.writestr("typed_tables.json", json.dumps(typed_tables, default=str))
         zf.writestr("reports.json", json.dumps(_reports_out(reports, zf), default=str))
@@ -152,23 +158,37 @@ def import_project(manager, raw: bytes) -> dict:
         for item in manifest.get("datasets", []):
             did = item["id"]
             info = json.loads(zf.read(f"datasets/{did}.json"))
+            saved = f"datasets/{did}.parquet" in names
+            df = pd.read_parquet(io.BytesIO(zf.read(f"datasets/{did}.parquet"))) if saved else None
             if info.get("builtin"):
-                if did in known:
+                if did not in known or did not in manager.builtin_names:
+                    if df is None:
+                        missing.append(did)
+                        continue
+                elif manager.builtin_is_original(did):
+                    # The app's copy is as shipped: give it the project's data and definitions.
+                    if df is not None:
+                        manager.replace_dataframe(did, df, extra=_definitions(info),
+                                                  user_missing=_user_missing(info))
+                        manager._log_op(did, "project", f"* Opened from project file: the edited {did}.")
+                    else:
+                        _apply_definitions(manager, did, info)
                     id_map[did] = did
                     states[did] = info.get("state") or {}
+                    continue
                 else:
-                    missing.append(did)
-                continue
-            df = pd.read_parquet(io.BytesIO(zf.read(f"datasets/{did}.parquet")))
-            extra = {
-                v["name"]: {"label": v.get("label"), "measure": v.get("measure"),
-                            "value_labels": v.get("value_labels")}
-                for v in info.get("variables", [])
-            }
+                    current = manager.get_df(did)
+                    if df is not None and same_frame(current, df):
+                        _apply_definitions(manager, did, info)
+                        id_map[did] = did
+                        states[did] = info.get("state") or {}
+                        continue
+                    # Edited in this session and different from the project's: keep it, open a copy.
+                    if df is None:
+                        df = manager.builtin_original_df(did)
             new_id = manager.register_project_dataset(
-                df, did, extra,
-                user_missing={v["name"]: v["user_missing"]
-                              for v in info.get("variables", []) if v.get("user_missing")},
+                df, did, _definitions(info),
+                user_missing=_user_missing(info),
                 syntax=info.get("syntax") or [],
             )
             id_map[did] = new_id
@@ -237,6 +257,31 @@ def import_project(manager, raw: bytes) -> dict:
         "notes": notes,
         "reports": manager.list_reports(),
     }
+
+
+def _definitions(info: dict) -> dict[str, dict]:
+    return {v["name"]: {"label": v.get("label"), "measure": v.get("measure"), "value_labels": v.get("value_labels")}
+            for v in info.get("variables", [])}
+
+
+def _user_missing(info: dict) -> dict[str, list[dict]]:
+    return {v["name"]: v["user_missing"] for v in info.get("variables", []) if v.get("user_missing")}
+
+
+def _apply_definitions(manager, dataset_id: str, info: dict) -> None:
+    """Put the project's labels, measurement levels, value labels and user-missing codes on a dataset."""
+    current = {v["name"]: v for v in manager.meta(dataset_id).get("variables", [])}
+    changes = []
+    for v in info.get("variables", []):
+        now = current.get(v.get("name"))
+        if now is None:
+            continue
+        change = {k: v.get(k) for k in ("label", "measure", "value_labels", "user_missing")
+                  if v.get(k) != now.get(k)}
+        if change:
+            changes.append({"name": v["name"], **change})
+    if changes:
+        manager.update_variables(dataset_id, changes)
 
 
 def _imputation_missing(df: pd.DataFrame, info: dict, state: dict) -> str | None:

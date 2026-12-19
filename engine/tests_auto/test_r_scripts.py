@@ -75,3 +75,15 @@ def test_r_timeout(manager):
     )
     assert env["ok"] is False
     assert "timed out" in (env["error"] or "").lower()
+
+
+def test_r_script_sees_the_case_settings(manager):
+    did = manager.register_dataframe(
+        pd.DataFrame({"x": [1.0, 2.0, 3.0, 4.0], "w": [1, 2, 1, 3]}), "r_settings")
+    manager.set_state(did, "select", "x > 1.5")
+    manager.set_state(did, "weight", "w")
+    env = script_runner.run(
+        "cat(case_settings$select, case_settings$weight, sum(unlist(case_settings$selected)))",
+        datasets_manager=manager, dataset_id=did, language="r", timeout=60)
+    assert env["ok"], env.get("error")
+    assert env["stdout"].split() == ["x", ">", "1.5", "w", "3"]

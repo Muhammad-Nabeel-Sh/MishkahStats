@@ -1026,15 +1026,31 @@ def prep_multiple_imputation(manager, dataset_id, **params):
     The new dataset has every row m times, numbered by an ``Imputation_`` column,
     with the missing values of the selected variables filled in. Its imputation
     state makes every analysis run once per imputation and pool (``mi_pool``).
+
+    With Select Cases on, only the selected cases are imputed (and the condition is not
+    set on the new dataset). Weight Cases carries over, as do the variables' definitions,
+    user-missing codes and multiple-response sets; Split File does not (split results are
+    not pooled).
     """
     import pandas as pd
 
+    import case_state
+    import mr_sets
     from mi_pool import IMPUTATION_COLUMN
 
     test_id = "prep_multiple_imputation"
     cols = params.get("variables") or []
     cols = [cols] if isinstance(cols, str) else [str(c) for c in cols]
     df = manager.get_df(dataset_id)
+    state = case_state.read(manager, dataset_id)
+    total = len(df)
+    if state.select:
+        try:
+            df = df[manager.case_mask(dataset_id, state.select)].reset_index(drop=True)
+        except ValueError as exc:
+            return error_result(test_id, f"Select Cases: {exc}")
+        if df.empty:
+            return error_result(test_id, f"Select Cases keeps no cases: {state.select}")
     cols = [c for c in cols if c in df.columns]
     if len(cols) < 2:
         return error_result(test_id, "Select at least two variables: the ones to impute and those that predict them.")
@@ -1065,8 +1081,22 @@ def prep_multiple_imputation(manager, dataset_id, **params):
         copies.append(copy)
     stacked = pd.concat(copies, ignore_index=True)
     name = (params.get("new_dataset_name") or "").strip() or f"{dataset_id}_imputed"
-    target = manager.register_dataframe(stacked, name)
+    definitions = manager.variable_metadata(dataset_id)
+    definitions[IMPUTATION_COLUMN] = {"label": "Imputation number", "measure": "nominal"}
+    target = manager.register_dataframe(stacked, name, extra=definitions)
+    user_missing = manager.user_missing(dataset_id)
+    if user_missing:
+        manager._write_user_missing(target, user_missing)
+    mr_sets.copy_to(manager, dataset_id, target)
     manager.set_state(target, "imputation", IMPUTATION_COLUMN)
+    kept = []
+    if state.weight:
+        manager.set_state(target, "weight", state.weight)
+        kept.append(f"Weight Cases by {state.weight} is set on '{target}' too, so its analyses count each case by its "
+                    "weight; the imputation model itself counted each row once.")
+    if state.split:
+        kept.append(f"Split File by {', '.join(state.split)} is not set on '{target}': results split into groups "
+                    "cannot be pooled over the imputations yet. The imputation model used all the cases together.")
     variables = r.get("variables") or []
     variables = variables if isinstance(variables, list) else [variables]
     methods = r.get("methods") or []
@@ -1084,6 +1114,9 @@ def prep_multiple_imputation(manager, dataset_id, **params):
               footnote=(f"mice, {r.get('m')} imputations, {r.get('maxit')} iterations, seed {r.get('seed')}; "
                         f"each imputed variable is predicted by all the other selected variables "
                         f"({', '.join(cols)}). Include the outcome of later analyses here.")),
+        *([info(f"Select Cases is on ({state.select}): only the {len(df):,} of the {total:,} cases that it selects "
+                f"were imputed. The condition is not set on '{target}'.")] if state.select else []),
+        *[info(note) for note in kept],
         info(f"Every analysis of '{target}' runs once per imputation and is pooled: Rubin's rules where a table "
              "gives an estimate with its standard error, otherwise the median and range over the imputations. "
              "The model builder's own imputation option is the better choice for regression models: it imputes "

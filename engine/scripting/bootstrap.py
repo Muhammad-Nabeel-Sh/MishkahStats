@@ -96,6 +96,7 @@ def main() -> None:
             datasets=frames,
             params=spec.get("params") or {},
             save_dir=spec.get("save_dir"),
+            case_settings=spec.get("case_settings"),
         )
 
         source = Path(spec["source_path"]).read_text(encoding="utf-8")

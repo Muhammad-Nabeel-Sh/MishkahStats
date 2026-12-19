@@ -186,7 +186,15 @@ analysis.
 3. The result message confirms the new dataset. It has every original row
    `m` times, numbered by an **`Imputation_`** column containing 1..m, with
    the selected variables filled in by chained equations (`mice`). The
-   original dataset is not changed.
+   original dataset is not changed. The new dataset keeps the variables'
+   labels, measurement levels, value labels, user-missing codes and
+   multiple-response sets; `Imputation_` is labelled *Imputation number*.
+   - With **Select Cases** on, only the selected cases are imputed, and the
+     condition is not set on the new dataset.
+   - **Weight Cases** is set on the new dataset too, so its analyses count each
+     case by its weight. The imputation model itself counts each row once.
+   - **Split File** is not carried over: results split into groups are not yet
+     pooled over the imputations. The message says so.
 4. **Analyse the new dataset normally.** Any analysis of an imputed dataset
    runs once per imputation and is pooled: Rubin's rules where a table gives
    an estimate with its standard error, otherwise the median and range over

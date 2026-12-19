@@ -48,6 +48,20 @@ a change to a locked default is always listed under **Changed defaults**.
   Split File, imputation and user-missing settings, so weighted, filtered, split or pooled results came
   out unweighted, on all cases, or unpooled. The settings now carry over; if a step removes or renames a
   column a setting uses, the analysis stops and says so.
+- `analyze()` in a Python script, and so in a script step of a pipeline, ignored the dataset's Select Cases,
+  Weight Cases, Split File and imputation settings: it ran on every row, unweighted and unpooled. On the active
+  dataset it now applies them as the Analyze page does. A data frame the script made itself is analysed as given,
+  with a note when the dataset has settings. Python and R scripts can read the settings as `case_settings`.
+- **Multiple Imputation (new dataset)** wrote a bare dataset: variable labels, measurement levels, value labels,
+  user-missing codes and multiple-response sets were lost, and Weight Cases with them. It also imputed every
+  row with Select Cases on. The new dataset now keeps the definitions and Weight Cases, and only the selected
+  cases are imputed; the message says what carried over. Split File is not carried over, because split results
+  are not yet pooled over the imputations.
+- Edits to a built-in dataset (cells, added columns, labels and other variable definitions) were not saved in
+  projects: a reopened project showed the dataset as shipped, and its results no longer matched its data. An
+  edited built-in dataset is now saved with its data, and its definitions are always saved. Opening a project
+  never overwrites a built-in dataset you have edited since the app started; the project's version opens under
+  a new name instead.
 - Data Tables lost tables kept in the browser when the project store refused them while moving them over.
   They are kept, never replaced by the starter table, and a warning names them.
 - Undo after changing a Data Table's type put the cells back under the wrong type and lost its analyses.
