@@ -1560,12 +1560,13 @@
 
   .del-root {
     position: fixed;
-    inset: var(--chrome-top, 0px) 0 0 0;
+    inset: 0;
     z-index: 2000;
     display: flex;
     align-items: center;
     justify-content: center;
     padding: 24px;
+    padding-top: calc(var(--chrome-top, 0px) + 24px);
   }
 
   .del-backdrop {
@@ -1770,12 +1771,13 @@
 
   .cols-root {
     position: fixed;
-    inset: var(--chrome-top, 0px) 0 0 0;
+    inset: 0;
     z-index: 2000;
     display: flex;
     align-items: center;
     justify-content: center;
     padding: 24px;
+    padding-top: calc(var(--chrome-top, 0px) + 24px);
   }
   .cols-backdrop {
     position: absolute;

@@ -11,6 +11,7 @@ a change to a locked default is always listed under **Changed defaults**.
 ### Fixed
 
 - **Check for updates no longer blames your internet connection when no update has been published.** Until a release is published there is no update list on GitHub, and the check said "Check your internet connection". It now says the app is up to date; the connection message is kept for real network failures.
+- **Dialogs dim the whole window again.** In the desktop app a strip along the top stayed undimmed and sharp while a dialog was open, which cut the sidebar logo in half. The dim now covers the whole window; the dialog itself still starts below the window controls.
 
 ## [1.0.0-rc.2] — 2026-12-19
 

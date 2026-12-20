@@ -177,7 +177,7 @@
 <style>
   .dialog-backdrop {
     position: fixed;
-    inset: var(--chrome-top, 0px) 0 0 0;
+    inset: 0;
     z-index: 1000;
     background: rgba(0, 0, 0, 0.55);
     -webkit-backdrop-filter: blur(10px);
@@ -186,6 +186,7 @@
     align-items: center;
     justify-content: center;
     padding: 24px;
+    padding-top: calc(var(--chrome-top, 0px) + 24px);
   }
   .dialog-modal {
     background: rgba(38, 39, 48, 0.35);

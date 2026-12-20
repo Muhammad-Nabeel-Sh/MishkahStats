@@ -257,7 +257,7 @@
   }
   .overlay {
     position: fixed;
-    inset: var(--chrome-top, 0px) 0 0 0;
+    inset: 0;
     z-index: 1500;
     background: rgba(10, 11, 15, 0.68);
     backdrop-filter: blur(10px);
@@ -266,6 +266,7 @@
     align-items: flex-start;
     justify-content: center;
     padding: 4vh 18px;
+    padding-top: calc(var(--chrome-top, 0px) + 4vh);
   }
   .modal {
     width: min(1080px, 100%);

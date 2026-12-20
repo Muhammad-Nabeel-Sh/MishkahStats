@@ -198,12 +198,13 @@
 <style>
   .dv-backdrop {
     position: fixed;
-    inset: var(--chrome-top, 0px) 0 0 0;
+    inset: 0;
     z-index: 80;
     background: rgba(0, 0, 0, 0.55);
     display: flex;
     align-items: center;
     justify-content: center;
+    padding-top: var(--chrome-top, 0px);
   }
   .dv-modal {
     width: 680px;

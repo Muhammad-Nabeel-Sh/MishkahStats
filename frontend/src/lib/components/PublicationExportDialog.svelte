@@ -408,13 +408,14 @@
 <style>
   .pub-overlay {
     position: fixed;
-    inset: var(--chrome-top, 0px) 0 0 0;
+    inset: 0;
     z-index: 2100;
     display: grid;
     place-items: center;
     background: rgba(10, 11, 15, 0.72);
     -webkit-backdrop-filter: blur(14px);
     backdrop-filter: blur(14px);
+    padding-top: var(--chrome-top, 0px);
   }
   .pub-dialog {
     width: min(1080px, 94vw);

@@ -78,12 +78,13 @@
 <style>
   .learn {
     position: fixed;
-    inset: var(--chrome-top, 0px) 0 0 0;
+    inset: 0;
     z-index: 300;
     display: flex;
     flex-direction: column;
     background: #15171f;
     animation: fade 0.18s ease-out both;
+    padding-top: var(--chrome-top, 0px);
   }
   .bar {
     display: flex;

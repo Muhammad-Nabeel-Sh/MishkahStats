@@ -598,11 +598,12 @@ fig.show()`;
      must be global (not scoped) selectors. */
   :global(.expand-overlay) {
     position: fixed;
-    inset: var(--chrome-top, 0px) 0 0 0;
+    inset: 0;
     z-index: 2000;
     background: rgba(10, 11, 15, 0.72);
     backdrop-filter: blur(20px);
     -webkit-backdrop-filter: blur(20px);
+    padding-top: var(--chrome-top, 0px);
   }
   :global(.expand-modal) {
     position: fixed;

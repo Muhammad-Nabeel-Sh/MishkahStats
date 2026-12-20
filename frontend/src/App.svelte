@@ -46,7 +46,8 @@
   // Running inside the Tauri desktop shell (not a plain browser).
   const inDesktop = typeof window !== "undefined" && "__TAURI_INTERNALS__" in window;
   // The window controls sit in a 36px band across the top (.titlebar); full-window
-  // views (dialogs, Maximize) start below it so the controls never cover them.
+  // views (dialogs, Maximize) cover the whole window but pad their content below
+  // it, so the dim reaches the top and the controls never cover a dialog.
   if (inDesktop) document.documentElement.style.setProperty("--chrome-top", "36px");
 
   const navGroups: { heading: string; items: { id: Page; label: string }[] }[] = [

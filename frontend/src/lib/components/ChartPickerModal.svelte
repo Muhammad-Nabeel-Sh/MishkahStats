@@ -190,7 +190,7 @@
 <style>
   .overlay {
     position: fixed;
-    inset: var(--chrome-top, 0px) 0 0 0;
+    inset: 0;
     z-index: 1500;
     background: rgba(10, 11, 15, 0.68);
     backdrop-filter: blur(10px);
@@ -199,6 +199,7 @@
     align-items: center;
     justify-content: center;
     padding: 24px;
+    padding-top: calc(var(--chrome-top, 0px) + 24px);
   }
   .modal {
     width: min(960px, calc(100vw - 48px));

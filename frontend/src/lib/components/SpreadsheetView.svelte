@@ -1195,7 +1195,7 @@
 
   .fs-host {
     position: fixed;
-    inset: var(--chrome-top, 0px) 0 0 0;
+    inset: 0;
     z-index: 9999;
     background: var(--bg);
     border: none;
@@ -1203,6 +1203,7 @@
     margin: 0;
     display: flex;
     flex-direction: column;
+    padding-top: var(--chrome-top, 0px);
   }
 
   .fs-host .univer-container {
