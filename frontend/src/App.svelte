@@ -314,6 +314,12 @@
 </script>
 
 <WindowControls />
+<!-- Desktop app: the strip beside the window controls always moves the window
+     (double-click maximises), above dialogs and full-window views too. It
+     starts right of the sidebar so the logo button stays clickable. -->
+{#if inDesktop}
+  <div class="drag-strip" data-tauri-drag-region aria-hidden="true"></div>
+{/if}
 
 {#if splashMounted}
   <SplashScreen
@@ -433,10 +439,10 @@
       </div>
     {/if}
     <div class="workspace">
-      <!-- Desktop app: a band across the top that moves the window (double-click
-           maximises). It does not scroll, so it is always there to grab. -->
+      <!-- Desktop app: keeps the page below the window controls; .drag-strip
+           above it is what moves the window. -->
       {#if inDesktop}
-        <div class="titlebar" data-tauri-drag-region aria-hidden="true"></div>
+        <div class="titlebar" aria-hidden="true"></div>
       {/if}
       <main id="main-content" tabindex="-1" class:desktop={inDesktop}>
         {#if $engineOnline === false}
@@ -871,6 +877,15 @@
   .titlebar {
     flex: none;
     height: 36px;
+  }
+
+  .drag-strip {
+    position: fixed;
+    top: 0;
+    left: 74px;
+    right: 0;
+    height: var(--chrome-top, 36px);
+    z-index: 10000;
   }
 
   main {

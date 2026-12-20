@@ -2,7 +2,7 @@
   // Window controls for the frameless desktop window (tauri.conf.json sets
   // `decorations: false`). There is no title bar: minimise, maximise/restore
   // and close sit as small icons in the top-right corner of the app. The window
-  // is dragged by the band across the top of the app (App.svelte `.titlebar`),
+  // is dragged by the strip across the top of the app (App.svelte `.drag-strip`, above dialogs too),
   // the empty part of the sidebar and the start-up screen
   // (`data-tauri-drag-region`); double-clicking them toggles maximise. Nothing
   // renders in a plain browser.
@@ -65,7 +65,7 @@
     position: fixed;
     top: 7px;
     right: 10px;
-    z-index: 10000;
+    z-index: 10001;
     display: flex;
     gap: 2px;
     padding: 2px;
