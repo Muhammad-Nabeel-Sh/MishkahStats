@@ -83,6 +83,16 @@ describe("updates", () => {
     expect(s.error).toContain("Couldn't check for updates");
   });
 
+  it("no update list published yet -> none, not a connection error", async () => {
+    // tauri-plugin-updater's Error::ReleaseNotFound, from a 404 on latest.json.
+    checkMock.mockRejectedValue("Could not fetch a valid release JSON from the remote");
+    const u = await load();
+    await u.checkForUpdates({ userInitiated: true });
+    const s = get(u.updateState);
+    expect(s.phase).toBe("none");
+    expect(s.error).toBeUndefined();
+  });
+
   it("no update -> none", async () => {
     checkMock.mockResolvedValue(null);
     const u = await load();

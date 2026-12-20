@@ -131,7 +131,14 @@ async function doCheck(opts: { userInitiated: boolean }): Promise<void> {
       notesUrl: RELEASES_URL + update.version,
       installKind: kind,
     });
-  } catch {
+  } catch (e) {
+    // GitHub answered but has no update list: none is published yet (the list
+    // is made when a release is published), so there is nothing newer.
+    if (/valid release JSON/i.test(String(e))) {
+      pending = null;
+      updateState.set({ phase: "none", installKind: await readInstallKind().catch(() => undefined) });
+      return;
+    }
     if (previous?.phase === "available" && pending) {
       updateState.set(previous); // keep the update we already know about
     } else if (opts.userInitiated) {

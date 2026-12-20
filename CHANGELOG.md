@@ -8,6 +8,10 @@ a change to a locked default is always listed under **Changed defaults**.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Check for updates no longer blames your internet connection when no update has been published.** Until a release is published there is no update list on GitHub, and the check said "Check your internet connection". It now says the app is up to date; the connection message is kept for real network failures.
+
 ## [1.0.0-rc.2] — 2026-12-19
 
 ### Changed
