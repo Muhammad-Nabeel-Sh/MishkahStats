@@ -14,12 +14,14 @@ abstract: >-
   checked against the NIST Statistical Reference Datasets and published worked
   examples. Mishkah Stats was called Statistics Desktop before December 2026.
 authors:
-  - given-names: Muhammad Nabeel
+  - given-names: Mohamed Nabil
     family-names: Shaesha
+    orcid: "https://orcid.org/0009-0004-7190-1364"
+    affiliation: "Pharos University in Alexandria"
 repository-code: "https://github.com/Muhammad-Nabeel-Sh/MishkahStats"
 license: AGPL-3.0-or-later
 version: 1.0.0
-date-released: 2026-12-20
+date-released: 2026-12-21
 keywords:
   - statistics
   - biostatistics

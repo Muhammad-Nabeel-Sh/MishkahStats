@@ -8,7 +8,7 @@ a change to a locked default is always listed under **Changed defaults**.
 
 ## [Unreleased]
 
-## [1.0.0] — 2026-12-20
+## [1.0.0] — 2026-12-21
 
 The first stable release. It is 1.0.0-rc.2 with the fixes below.
 
