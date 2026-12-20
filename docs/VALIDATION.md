@@ -219,7 +219,7 @@ catalog entries, with tests that only checked that "something came back".
    that the other calculation does not copy the same formula, which is how the audit's
    V-01–V-05 slipped through. For 1.0, review the cross-checks for mirrors: an R
    handler that re-implements the Python formula is not a reference.
-3. **The dossier in §7 was generated for 1.0.0-rc.1.** Regenerate it for each
+3. **The dossier in §7 was generated for 1.0.0.** Regenerate it for each
    release (`scripts/generate_validation_dossier.py`, with the bundled R).
 4. **Golden files from other packages** (blocked; ROADMAP.md §2). This means SPSS,
    Stata or SAS output for the defaults that differ between packages, MedCalc's and

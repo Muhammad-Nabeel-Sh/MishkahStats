@@ -18,8 +18,8 @@ authors:
     family-names: Shaesha
 repository-code: "https://github.com/Muhammad-Nabeel-Sh/MishkahStats"
 license: AGPL-3.0-or-later
-version: 0.9.0-beta.2
-date-released: 2026-12-06
+version: 1.0.0
+date-released: 2026-12-20
 keywords:
   - statistics
   - biostatistics

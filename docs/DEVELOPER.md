@@ -642,8 +642,9 @@ release overlay (`desktop/src-tauri/tauri.bundle.conf.json`, plus a generated
   - It checks that the bundled R starts with every locked package, with the runner's
     own R hidden.
   - It uploads each installer with its SHA-256.
-  - On a tag it also creates a draft pre-release, and the Linux job checks the
-    signing key against the shipped public key.
+  - On a tag it also creates a draft release, marked pre-release when the version
+    has a suffix such as `-rc.1`, and the Linux job checks the signing key against
+    the shipped public key.
   - Third-party actions are pinned to commits, because this job holds the signing
     key.
 - **`update-manifest.yml`** runs when a release is published (§10.4).

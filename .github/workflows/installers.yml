@@ -353,5 +353,8 @@ jobs:
           cat SHA256SUMS-*.txt > SHA256SUMS.txt
           rm SHA256SUMS-*.txt
           ls -la
-          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft --prerelease \
+          # A version with a suffix (-rc.1, -beta.2) is a pre-release; 1.0.0 is not.
+          pre=""
+          case "$GITHUB_REF_NAME" in *-*) pre="--prerelease" ;; esac
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft $pre \
             --title "Mishkah Stats ${GITHUB_REF_NAME#v}" --verify-tag *
