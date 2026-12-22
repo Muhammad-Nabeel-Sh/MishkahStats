@@ -15,6 +15,11 @@ declare global {
   }
 }
 
+// The app's code is loaded, so the start-up screen's logo animation can run
+// smoothly (src/boot.css) while the engine starts.
+const boot = document.getElementById("boot");
+boot?.classList.add("play");
+
 if ("__TAURI_INTERNALS__" in window) {
   const { invoke } = await import("@tauri-apps/api/core");
   // The shell starts the engine in the background; wait for it (index.html shows
@@ -30,7 +35,11 @@ if ("__TAURI_INTERNALS__" in window) {
   }
 }
 
+// The splash screen carries on the start-up screen's logo animation from here.
+const played = Number(boot?.querySelector(".flame")?.getAnimations()[0]?.currentTime ?? 0);
+document.documentElement.style.setProperty("--boot-elapsed", `${(played / 1000).toFixed(3)}s`);
+
 mount(App, {
   target: document.getElementById("app")!,
 });
-document.getElementById("boot")?.remove();
+boot?.remove();

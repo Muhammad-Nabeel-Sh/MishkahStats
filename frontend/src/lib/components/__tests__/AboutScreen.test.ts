@@ -61,7 +61,7 @@ describe("SplashScreen in About mode", () => {
         "Mishkah Stats only goes online to check for and download updates. Your data never leaves this computer.",
       ),
     ).toBeTruthy();
-    expect(screen.getByText("Developed by Muhammad Nabeel Shaesha")).toBeTruthy();
+    expect(screen.getByText("Developed by Mohamed Nabil Shaesha")).toBeTruthy();
     expect(screen.queryByText(/Starting/)).toBeNull();
   });
 

@@ -4,6 +4,10 @@
   // light fills the room. The sequence fits inside the 1.1 s minimum display
   // time set in App.svelte; after that the flame only breathes until ready.
   //
+  // In the desktop app index.html plays the same sequence (#boot, src/boot.css)
+  // while the engine starts. main.ts passes on how far it got as --boot-elapsed,
+  // so this screen carries on from there. Keep the two in step.
+  //
   // mode "about": the same mark, wordmark and tagline over the app, with the
   // versions, links and update controls in place of the loader (opened from
   // the sidebar logo; Esc or the backdrop closes it).
@@ -210,7 +214,7 @@
         <a href={CITATION_URL} target="_blank" rel="noreferrer" onclick={externalLink}>How to cite (CITATION.cff)</a>
       </dd>
     </dl>
-    <p class="developer">Developed by Muhammad Nabeel Shaesha</p>
+    <p class="developer">Developed by Mohamed Nabil Shaesha</p>
     {@render learnButtons()}
 
     <div class="updates">
@@ -291,7 +295,7 @@
     border-radius: 50%;
     background: radial-gradient(closest-side, rgba(255, 180, 80, 0.24), rgba(255, 164, 33, 0.08) 45%, transparent 72%);
     opacity: 0;
-    animation: room 1.4s ease-out 0.75s forwards;
+    animation: room 1.4s ease-out calc(0.75s - var(--boot-elapsed, 0s)) forwards;
     pointer-events: none;
   }
 
@@ -315,44 +319,44 @@
   /* 1. The niche appears. */
   .niche,
   .bars {
-    animation: fade 0.45s ease-out both;
+    animation: fade 0.45s ease-out calc(0s - var(--boot-elapsed, 0s)) both;
   }
 
   /* 2. The bell curve draws itself, left to right. */
   .curve {
     stroke-dasharray: 100;
     stroke-dashoffset: 100;
-    animation: draw 0.6s cubic-bezier(0.45, 0, 0.25, 1) 0.15s forwards;
+    animation: draw 0.6s cubic-bezier(0.45, 0, 0.25, 1) calc(0.15s - var(--boot-elapsed, 0s)) forwards;
   }
   .area {
     opacity: 0;
-    animation: fade 0.4s ease-out 0.55s forwards;
+    animation: fade 0.4s ease-out calc(0.55s - var(--boot-elapsed, 0s)) forwards;
   }
   .peak {
     opacity: 0;
     transform-origin: 64px 52px;
-    animation: pop 0.25s ease-out 0.7s forwards;
+    animation: pop 0.25s ease-out calc(0.7s - var(--boot-elapsed, 0s)) forwards;
   }
 
   /* 3. The lamp is lit and its light fills the niche. */
   .lamp {
     opacity: 0;
     transform-origin: 64px 50px;
-    animation: ignite 0.4s cubic-bezier(0.2, 0.9, 0.3, 1.3) 0.8s forwards;
+    animation: ignite 0.4s cubic-bezier(0.2, 0.9, 0.3, 1.3) calc(0.8s - var(--boot-elapsed, 0s)) forwards;
   }
   .lit {
     opacity: 0;
-    animation: fade 0.6s ease-out 0.85s forwards;
+    animation: fade 0.6s ease-out calc(0.85s - var(--boot-elapsed, 0s)) forwards;
   }
 
   /* 4. While the engine starts, the flame breathes. */
   .flame {
     transform-origin: 64px 47px;
-    animation: breathe 2.6s ease-in-out 1.3s infinite;
+    animation: breathe 2.6s ease-in-out calc(1.3s - var(--boot-elapsed, 0s)) infinite;
   }
   .halo {
     transform-origin: 64px 42px;
-    animation: breathe-halo 2.6s ease-in-out 1.3s infinite;
+    animation: breathe-halo 2.6s ease-in-out calc(1.3s - var(--boot-elapsed, 0s)) infinite;
   }
 
   .wordmark {
@@ -362,7 +366,7 @@
     letter-spacing: -0.02em;
     line-height: 1.1;
     color: var(--text);
-    animation: rise 0.6s cubic-bezier(0.22, 1, 0.36, 1) 0.35s both;
+    animation: rise 0.6s cubic-bezier(0.22, 1, 0.36, 1) calc(0.35s - var(--boot-elapsed, 0s)) both;
   }
 
   .tagline {
@@ -370,7 +374,7 @@
     color: var(--muted);
     font-size: 15px;
     line-height: 1.5;
-    animation: rise 0.6s cubic-bezier(0.22, 1, 0.36, 1) 0.45s both;
+    animation: rise 0.6s cubic-bezier(0.22, 1, 0.36, 1) calc(0.45s - var(--boot-elapsed, 0s)) both;
   }
 
   .loader {
@@ -378,7 +382,7 @@
     flex-direction: column;
     align-items: center;
     gap: 12px;
-    animation: fade 0.4s ease-out 0.6s both;
+    animation: fade 0.4s ease-out calc(0.6s - var(--boot-elapsed, 0s)) both;
   }
 
   .track {
@@ -394,7 +398,7 @@
     height: 100%;
     border-radius: 999px;
     background: linear-gradient(90deg, transparent, #ffc45c 40%, #ffa421 60%, transparent);
-    animation: beam 1.6s cubic-bezier(0.65, 0.05, 0.36, 1) infinite;
+    animation: beam 1.6s cubic-bezier(0.65, 0.05, 0.36, 1) calc(0s - var(--boot-elapsed, 0s)) infinite;
   }
 
   .status {

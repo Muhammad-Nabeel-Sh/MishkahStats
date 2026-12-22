@@ -1,0 +1,190 @@
+/* The start-up screen in index.html, shown while the desktop app's engine starts.
+   Same look and timing as SplashScreen.svelte, which takes over from it. The
+   niche, name and status show from the first frame; the logo sequence waits for
+   main.ts to add .play, since loading the app's code would swallow its frames. */
+#boot {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: radial-gradient(120% 110% at 50% 10%, #171923 0%, #0d0e13 62%, #090a0e 100%);
+  font-family: var(--font-ui, "Segoe UI", system-ui, sans-serif);
+}
+
+#boot .room-light {
+  position: absolute;
+  left: 50%;
+  top: 38%;
+  width: 900px;
+  height: 900px;
+  margin: -450px 0 0 -450px;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(255, 180, 80, 0.24), rgba(255, 164, 33, 0.08) 45%, transparent 72%);
+  opacity: 0;
+  animation: boot-room 1.4s ease-out 0.75s forwards;
+  pointer-events: none;
+}
+
+#boot .stage {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  /* 100px more than the splash screen's, for its row of Learn buttons, so the
+     logo does not move when that screen takes over. */
+  padding: 32px 32px 132px;
+}
+
+#boot .mark {
+  width: 200px;
+  height: 200px;
+  margin-bottom: 22px;
+  overflow: visible;
+  filter: drop-shadow(0 24px 40px rgba(0, 0, 0, 0.55));
+}
+
+#boot:not(.play) :is(.room-light, .mark *) {
+  animation-play-state: paused;
+}
+
+#boot .curve {
+  stroke-dasharray: 100;
+  stroke-dashoffset: 100;
+  animation: boot-draw 0.6s cubic-bezier(0.45, 0, 0.25, 1) 0.15s forwards;
+}
+
+#boot .area {
+  opacity: 0;
+  animation: boot-fade 0.4s ease-out 0.55s forwards;
+}
+
+#boot .peak {
+  opacity: 0;
+  transform-origin: 64px 52px;
+  animation: boot-pop 0.25s ease-out 0.7s forwards;
+}
+
+#boot .lamp {
+  opacity: 0;
+  transform-origin: 64px 50px;
+  animation: boot-ignite 0.4s cubic-bezier(0.2, 0.9, 0.3, 1.3) 0.8s forwards;
+}
+
+#boot .lit {
+  opacity: 0;
+  animation: boot-fade 0.6s ease-out 0.85s forwards;
+}
+
+#boot .flame {
+  transform-origin: 64px 47px;
+  animation: boot-breathe 2.6s ease-in-out 1.3s infinite;
+}
+
+#boot .halo {
+  transform-origin: 64px 42px;
+  animation: boot-breathe-halo 2.6s ease-in-out 1.3s infinite;
+}
+
+#boot .wordmark {
+  margin: 0;
+  font-size: 2.2rem;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.1;
+  color: var(--text);
+}
+
+#boot .tagline {
+  margin: 10px 0 30px;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+#boot .loader {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+
+#boot .track {
+  width: 220px;
+  height: 3px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.08);
+  overflow: hidden;
+}
+
+#boot .beam {
+  width: 36%;
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, transparent, #ffc45c 40%, #ffa421 60%, transparent);
+  animation: boot-beam 1.6s cubic-bezier(0.65, 0.05, 0.36, 1) 0s infinite;
+}
+
+#boot .status {
+  margin: 0;
+  min-height: 1.2em;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+#boot .foot {
+  position: absolute;
+  bottom: 22px;
+  margin: 0;
+  color: rgba(163, 168, 184, 0.7);
+  font-size: 12.5px;
+}
+
+@keyframes boot-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes boot-draw {
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes boot-pop {
+  from { opacity: 0; transform: scale(0.3); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes boot-ignite {
+  from { opacity: 0; transform: scale(0.2); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+@keyframes boot-room {
+  to { opacity: 1; }
+}
+
+@keyframes boot-breathe {
+  0%, 100% { transform: scale(1, 1); }
+  50% { transform: scale(0.94, 1.06); }
+}
+
+@keyframes boot-breathe-halo {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.75; transform: scale(1.12); }
+}
+
+@keyframes boot-beam {
+  0% { transform: translateX(-120%); }
+  100% { transform: translateX(300%); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #boot * {
+    animation: none !important;
+    opacity: 1;
+  }
+  #boot .curve {
+    stroke-dashoffset: 0;
+  }
+}
