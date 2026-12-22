@@ -11,7 +11,7 @@ authors:
     surname: Shaesha
     affiliation: 1
 affiliations:
-  - name: Independent researcher
+  - name: Pharos University in Alexandria
     index: 1
 date: 5 December 2026
 bibliography: paper.bib
