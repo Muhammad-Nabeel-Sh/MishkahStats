@@ -1039,9 +1039,8 @@
 </script>
 
 <div
-  class="card"
+  class="card sheet-card"
   class:fs-host={fullscreen}
-  style="padding: 0; overflow: hidden"
 >
   <div class="sheet-toolbar">
     <div class="sheet-info">
@@ -1137,6 +1136,12 @@
 </div>
 
 <style>
+  /* Not an inline style: that would cancel .fs-host's room for the window controls. */
+  .sheet-card {
+    padding: 0;
+    overflow: hidden;
+  }
+
   .sheet-toolbar {
     container-type: inline-size;
     display: flex;
