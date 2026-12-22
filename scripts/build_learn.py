@@ -626,6 +626,24 @@ def build() -> dict[str, bytes]:
     return {k: (v.replace(b"\r\n", b"\n") if not k.endswith(".woff2") else v) for k, v in files.items()}
 
 
+def seo_files(files: dict[str, bytes]) -> dict[str, bytes]:
+    """sitemap.xml and robots.txt for the website root, at the address in index.html's canonical link."""
+    site = re.search(r'<link rel="canonical" href="([^"]+/)">', _read(WEBSITE / "index.html")).group(1)
+    paths = [""] + sorted("learn/" + k for k in files if k.endswith(".html"))
+    urls = "".join(f"  <url><loc>{esc(site + p)}</loc></url>\n" for p in paths)
+    return {
+        "sitemap.xml": ('<?xml version="1.0" encoding="UTF-8"?>\n'
+                        '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+                        f"{urls}</urlset>\n").encode("utf-8"),
+        "robots.txt": f"User-agent: *\nAllow: /\n\nSitemap: {site}sitemap.xml\n".encode("utf-8"),
+    }
+
+
+def stale_seo_files(files: dict[str, bytes]) -> list[str]:
+    return [name for name, data in seo_files(files).items()
+            if not (WEBSITE / name).exists() or (WEBSITE / name).read_bytes().replace(b"\r\n", b"\n") != data]
+
+
 def existing() -> dict[str, bytes]:
     if not OUT.exists():
         return {}
@@ -640,7 +658,7 @@ def main() -> int:
     files = build()
     if args.check:
         have = existing()
-        stale = sorted(k for k in files if have.get(k) != files[k])
+        stale = sorted(k for k in files if have.get(k) != files[k]) + stale_seo_files(files)
         extra_files = sorted(k for k in have if k not in files)
         if stale or extra_files:
             print("website/learn is out of date; run: python scripts/build_learn.py")
@@ -657,6 +675,8 @@ def main() -> int:
         dest = OUT / rel
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_bytes(data)
+    for name, data in seo_files(files).items():
+        (WEBSITE / name).write_bytes(data)
     n_pages = sum(1 for k in files if k.endswith(".html"))
     print(f"wrote {len(files)} files ({n_pages} pages) to {OUT.relative_to(ROOT)}")
     return 0

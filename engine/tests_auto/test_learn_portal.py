@@ -22,7 +22,7 @@ def test_portal_is_up_to_date() -> None:
     b = _builder()
     files = b.build()
     have = b.existing()
-    stale = sorted(k for k in files if have.get(k) != files[k])
+    stale = sorted(k for k in files if have.get(k) != files[k]) + b.stale_seo_files(files)
     extra = sorted(k for k in have if k not in files)
     assert not stale and not extra, (
         "website/learn is out of date; run: python scripts/build_learn.py\n"

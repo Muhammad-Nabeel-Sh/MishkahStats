@@ -53,8 +53,8 @@ the hero fetches its pages, which browsers block for `file://` pages.
 
 ## Publish
 
-Any static host works, for example GitHub Pages (publish the `website/` folder) or
-Netlify/Vercel with `website` as the output directory and no build command.
+Vercel publishes the site from `main` (see Fonts and sharing). Any static host works, with
+`website` as the folder to publish and no build command.
 
 ## Keeping numbers current
 
@@ -77,10 +77,10 @@ All fonts are self-hosted from `fonts/` (SIL OFL 1.1, licences alongside), so th
 third-party requests for fonts: Source Sans 3, Source Code Pro, Source Serif 4 (variable, with optical
 sizes) and Amiri (its Arabic subset, for مشكاة). They come from the @fontsource packages.
 
-`og-image.png` (1200×630) is ready for link previews. Once the site has its address, add to the
-`<head>`: `<link rel="canonical" href="…">`, `og:url`, `og:image` with the absolute URL of
-`og-image.png`, change `twitter:card` to `summary_large_image`, and add a `sitemap.xml` and
-`robots.txt`.
+The site is at https://mishkah-stats.vercel.app, a Vercel project with `website` as its root directory:
+every push to `main` publishes it. `og-image.png` (1200×630) is the picture shown when the link is shared.
+If the address changes, replace it in `index.html` (canonical link, `og:` and `twitter:` tags, JSON-LD) and
+run `python scripts/build_learn.py`, which also writes `sitemap.xml` and `robots.txt`.
 
 ## Learn portal
 
