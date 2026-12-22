@@ -398,15 +398,15 @@ def step(num: int, title: str, formula: str | None = None,
 
 
 def show(obj: Any) -> None:
-    """Print a repr (DataFrame-aware) as a text block, notebook-style."""
+    """Print a repr (DataFrame-aware) as a text block, notebook-style.
+
+    Text blocks are Markdown, which collapses runs of spaces, so the text goes
+    in a code fence: it is shown in a monospaced font with its columns aligned.
+    """
     import pandas as pd
 
-    if isinstance(obj, pd.DataFrame):
-        text(obj.to_string(max_rows=50))
-    elif isinstance(obj, pd.Series):
-        text(obj.to_string(max_rows=50))
-    else:
-        text(repr(obj))
+    printed = obj.to_string(max_rows=50) if isinstance(obj, (pd.DataFrame, pd.Series)) else repr(obj)
+    text(f"```\n{printed}\n```")
 
 
 # ── engine integration ──────────────────────────────────────────────────────

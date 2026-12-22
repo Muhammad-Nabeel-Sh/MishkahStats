@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import html
 import json
+import re
 from pathlib import Path
 
 import recipes
@@ -60,7 +61,10 @@ def blocks_to_html(blocks: list[dict], *, _state: dict | None = None, style: str
             css = {
                 "success": "sec-teal", "warning": "sec-amber", "error": "sec-error",
             }.get(kind, "")
-            parts.append(f'<div class="sec {css}">{html.escape(str(b.get("content","")))}</div>')
+            content = html.escape(str(b.get("content", "")))
+            # A fenced block (a script's show()) keeps its spacing and drops the fence.
+            fenced = re.fullmatch(r"```\n(.*)\n```", content, re.S)
+            parts.append(f"<pre>{fenced[1]}</pre>" if fenced else f'<div class="sec {css}">{content}</div>')
         elif kind == "table":
             header, *body = table_text(b, style)
             head = "".join(f"<th>{html.escape(h)}</th>" for h in header)

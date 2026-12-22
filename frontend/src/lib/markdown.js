@@ -85,7 +85,8 @@ function tableCells(s) {
     .map((c) => c.trim());
 }
 
-const DISPLAY_MATH_RE = /\$\$([\s\S]+?)\$\$/g;
+// A fenced code block is matched first (and left alone), so `$$` inside it is not a formula.
+const DISPLAY_MATH_RE = /^[ \t]*```[^\n]*\n[\s\S]*?^[ \t]*```|\$\$([\s\S]+?)\$\$/gm;
 
 /**
  * Parse a full markdown document into blocks.
@@ -105,6 +106,7 @@ export function parseMarkdown(text) {
   let m;
   DISPLAY_MATH_RE.lastIndex = 0;
   while ((m = DISPLAY_MATH_RE.exec(src)) !== null) {
+    if (m[1] === undefined) continue;
     if (m.index > last) {
       blocks.push(...parseMarkdownLines(src.slice(last, m.index)));
     }

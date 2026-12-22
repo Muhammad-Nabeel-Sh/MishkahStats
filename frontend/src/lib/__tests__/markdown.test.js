@@ -59,3 +59,10 @@ describe("parseMarkdown display math", () => {
     expect(parts.filter((p) => p.kind === "text").map((p) => p.text).join(" ")).not.toContain("\\frac");
   });
 });
+
+describe("parseMarkdown fenced code", () => {
+  it("keeps spacing, and does not read $$ inside it as a formula", () => {
+    const code = "   a      b\n0  $$1$$  2";
+    expect(parseMarkdown("```\n" + code + "\n```")).toEqual([{ type: "code", lang: "", code }]);
+  });
+});

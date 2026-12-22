@@ -8,6 +8,10 @@ a change to a locked default is always listed under **Changed defaults**.
 
 ## [Unreleased]
 
+### Fixed
+
+- **`show()` in a Python script prints tables with their columns aligned.** The spaces between columns were lost, so `show(data.head())` came out as run-together text. It is now shown in a monospaced box, on the page and in exported HTML.
+
 ## [1.0.0] — 2026-12-22
 
 The first stable release. It is 1.0.0-rc.2 with the changes below.

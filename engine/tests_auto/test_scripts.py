@@ -61,6 +61,23 @@ def test_sdk_sql():
     assert list(out["g"]) == ["a", "b"]
 
 
+def test_sdk_show_keeps_the_columns_aligned():
+    """A text block is Markdown, which collapses runs of spaces, so show() fences its text."""
+    df = pd.DataFrame({"mpg": [21.0, 22.8], "cyl": [6, 4]})
+    for obj, printed in ((df, df.to_string()), (df["mpg"], df["mpg"].to_string()), ({"a": 1}, "{'a': 1}")):
+        statsdesk.reset()
+        statsdesk.show(obj)
+        assert statsdesk.blocks() == [{"type": "text", "content": f"```\n{printed}\n```"}]
+
+
+def test_html_report_prints_shown_data_as_preformatted_text():
+    from cli import blocks_to_html
+
+    out = blocks_to_html([{"type": "text", "content": "```\n   a  b\n0  1  <\n```"}])
+    assert "<pre>   a  b\n0  1  &lt;</pre>" in out
+    assert "```" not in out
+
+
 # ── API: run ────────────────────────────────────────────────────────────────
 
 def test_script_run_blocks_stdout_and_save(client):

@@ -74,7 +74,7 @@ Output blocks are appended in the order you call the functions:
 | `figure(plotly_or_matplotlib_fig, title="Figure")` | A figure block from a Plotly figure or dict, or a matplotlib figure or axes. matplotlib runs headless (Agg), so `plt.show()` is not needed. Open matplotlib figures are captured automatically at the end of the script. A matplotlib figure that can be converted becomes an interactive Plotly figure; otherwise it is shown as a PNG image. |
 | `text(x)`, `info(x)`, `success(x)`, `warning(x)`, `error(x)` | Text blocks and coloured callouts. Each accepts any value (converted to string). |
 | `step(num, title, formula=None, subresult=None, table=None)` | Adds an entry to the **Step-by-step explanation** of the result. `formula` can be LaTeX. |
-| `show(obj)` | A notebook-style inspection block: DataFrames/Series print to text (first 50 rows), other objects print as `repr`. |
+| `show(obj)` | A notebook-style inspection block: DataFrames/Series print to monospaced text (longer ones show the first and last rows), other objects print as `repr`. |
 
 All of these return `None` and render through the same Output renderers as a
 normal analysis.

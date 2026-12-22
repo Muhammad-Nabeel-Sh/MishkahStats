@@ -117,6 +117,11 @@
 {/each}
 
 <style>
+  /* Printed data keeps its columns: a long line scrolls inside the box instead of wrapping. */
+  pre code {
+    white-space: pre;
+  }
+
   .rt-p {
     margin: 0 0 8px;
     line-height: 1.6;

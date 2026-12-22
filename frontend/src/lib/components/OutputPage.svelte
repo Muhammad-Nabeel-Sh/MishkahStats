@@ -367,7 +367,11 @@
       }
       for (const b of entry.result.blocks) {
         if (isCallout(b)) {
-          parts.push(`<div class="sec ${calloutSec(b.type)}">${escapeHtml(b.content).replace(/\n/g, "<br>")}</div>`);
+          // A fenced block (a script's show()) keeps its spacing and drops the fence.
+          const fenced = /^```\n([\s\S]*)\n```$/.exec(b.content);
+          parts.push(fenced
+            ? `<pre>${escapeHtml(fenced[1])}</pre>`
+            : `<div class="sec ${calloutSec(b.type)}">${escapeHtml(b.content).replace(/\n/g, "<br>")}</div>`);
         } else if (isTable(b)) {
           const [header, ...rows] = tableText(b, $numberStyle);
           parts.push(`<div class="head">${escapeHtml(b.title)}</div><table>`);
