@@ -51,7 +51,7 @@ build steps and troubleshooting: [docs/DEVELOPER.md](docs/DEVELOPER.md#2-running
 | Storage | DuckDB (embedded) |
 | Science | NumPy, SciPy, pandas, PyArrow, statsmodels, scikit-learn |
 | Files | CSV/Excel/SPSS/SAS/text import; CSV/Arrow export |
-| R | subprocess bridge (`Rscript --vanilla`, JSON), 122 pinned CRAN packages |
+| R | subprocess bridge (`Rscript --vanilla`, JSON), 123 pinned CRAN packages |
 
 ## What's inside
 
@@ -156,7 +156,7 @@ See [docs/VALIDATION.md](docs/VALIDATION.md#4-validity-guardrails-readiness-and-
 | Epidemiology functions | 28 |
 | Script examples | 166 (84 Python + 82 R) |
 | Preset pipelines | 12 |
-| Bundled R packages | 122 (pinned in `engine/r/manifest.json`) |
+| Bundled R packages | 123 (pinned in `engine/r/manifest.json`) |
 
 ## Architecture
 

@@ -1,6 +1,7 @@
 # 29. What's new
 
-This page is a short, user-oriented tour of recent changes in Mishkah Stats.
+This page is a short, user-oriented tour of what is new in Mishkah Stats 1.0.0,
+released on 22 December 2026, and in the betas before it.
 The authoritative, complete list — including locked default changes — is in
 [CHANGELOG.md](../../CHANGELOG.md); the installed version, revision and
 engine versions are shown on the **About** screen (click the logo).
@@ -147,13 +148,12 @@ release-defaults lock.
 - **Experimental analyses** (15 of the 357) are listed in
   [VALIDATION.md](../VALIDATION.md#6-validation-tiers); check important results
   from them against another package.
-- **Installers may not be code-signed yet.** Windows SmartScreen and macOS
+- **Installers are not code-signed yet.** Windows SmartScreen and macOS
   Gatekeeper can warn; verify the published SHA-256 checksums and follow your
   IT policy.
 - **English only**; the earlier partial translation was removed.
 - **A full screen-reader audit** of every dialog is still to do.
-- **The road to 1.0:** plans for validation, code signing, clean-machine
-  installs and 1.x features are in [ROADMAP.md](../ROADMAP.md).
+- **What comes next:** the plans for 1.x are in [ROADMAP.md](../ROADMAP.md).
 
 ## Staying current
 

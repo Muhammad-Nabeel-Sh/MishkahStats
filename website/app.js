@@ -112,7 +112,7 @@
       ["output", "Output", "#22c55e", "Results log with derivations, saved between sessions"],
     ]],
     ["Calculators", [
-      ["power", "Power & Sample Size", "#f59e0b", "43 tests plus precision and pilot planners"],
+      ["power", "Power & Sample Size", "#f59e0b", "43 tests plus precision, survey and pilot planners"],
       ["dist", "Distributions", "#0ea5e9", "26 distributions, CLT simulator, fitting"],
       ["meta", "Meta-Analysis", "#a855f7", "Forest and funnel plots, NMA, GRADE, RevMan import"],
     ]],
@@ -122,15 +122,15 @@
     ]],
     ["Reference", [
       ["finder", "Test finder", "#8b5cf6", "Describe your study, get ranked tests"],
-      ["catalog", "Test Catalog", "#6366f1", "291 pages of formulas and decision rules"],
+      ["catalog", "Test Catalog", "#6366f1", "357 pages of formulas and decision rules"],
       ["glossary", "Glossary", "#f43f5e", "191 terms in 18 sections"],
       ["study", "Study designs", "#06b6d4", "Design wizard, bias tools, epi calculator"],
       ["modules", "Modules", "#a855f7", "Install add-on analyses as .zip modules"],
     ]],
     ["Reporting", [
-      ["graph", "Graph Builder", "#f97316", "Over 50 chart types; PNG, SVG, JPEG, HTML, CSV"],
+      ["graph", "Graph Builder", "#f97316", "87 chart types; PNG, SVG, JPEG, HTML, CSV"],
       ["explorer", "Graph Explorer", "#ec4899", "76 interactive teaching graphs"],
-      ["pubtables", "Publication Tables", "#eab308", "Table 1 and regression tables for journals"],
+      ["pubtables", "Report", "#eab308", "Table 1, regression tables and results in one document"],
       ["tabulation", "Tabulation", "#10b981", "Frequencies, crosstabs, pivots"],
     ]],
     ["Automation", [
@@ -453,14 +453,20 @@ sd_save(<span class="s">"clinical_40plus"</span>, older)`,
   buildEffect();
   drawPower();
 
-  const CALCS = ["One-Sample t-Test", "Independent Two-Sample t-Test", "Paired-Samples t-Test", "One-Sample Proportion Test", "Two-Sample Proportion Test",
-    "One-Way ANOVA", "Correlation (Pearson \\(r\\))", "Multiple Regression (\\(R^2\\))", "Logistic Regression (OR)|Approx.", "Chi-Square Goodness-of-Fit",
-    "Mann-Whitney U Test", "Log-Rank Test (Survival)", "Cox Proportional Hazards", "Equivalence / TOST", "Repeated-Measures ANOVA|Approx.",
-    "Two-Way ANOVA", "ROC / AUC Analysis", "ROC: Compare Two AUCs", "Acceptance Sampling Plan (AQL / LTPD)", "Cohen's Kappa (Agreement)|Approx.",
-    "Cluster Randomised Trial|Approx.", "Sample Size for Precision (CI Width)|Heuristic", "Pilot / Feasibility Study|Heuristic", "Wilcoxon Signed-Rank Test",
-    "Kruskal-Wallis Test", "Friedman Test|Approx.", "McNemar's Test", "Fisher's Exact Test|Exact option", "MANOVA|Approx.", "Binomial Exact Test",
-    "Simulation-based Power (Monte Carlo)|Heuristic", "Non-Inferiority Test", "Mixed ANOVA (Between × Within)", "Polynomial Regression",
-    "Parametric Survival Model", "General Permutation Test"];
+  const CALCS = [
+    "One-Sample t-Test", "Independent Two-Sample t-Test", "Paired-Samples t-Test", "One-Sample Proportion Test",
+    "Two-Sample Proportion Test", "One-Way ANOVA", "Correlation (Pearson \\(r\\))", "Multiple Regression (\\(R^2\\))",
+    "Logistic Regression (OR)|Approx.", "Chi-Square Goodness-of-Fit", "Mann-Whitney U Test", "Log-Rank Test (Survival)",
+    "Cox Proportional Hazards", "Equivalence / TOST", "Repeated-Measures ANOVA|Approx.", "Two-Way ANOVA",
+    "ROC / AUC Analysis", "ROC: Compare Two AUCs", "Acceptance Sampling Plan (AQL / LTPD)", "Cohen's Kappa (Agreement)|Approx.",
+    "Cluster Randomised Trial|Approx.", "RMST Difference (Survival)", "GEE / Longitudinal (Two Groups)", "Sample Size for Precision (CI Width)|Heuristic",
+    "Survey Sample Size (Margin of Error)", "Pilot / Feasibility Study|Heuristic", "Wilcoxon Signed-Rank Test", "Kruskal-Wallis Test",
+    "Friedman Test|Approx.", "McNemar's Test", "Fisher's Exact Test|Exact option", "MANOVA|Approx.",
+    "Binomial Exact Test", "Simulation-based Power (Monte Carlo)|Heuristic", "Non-Inferiority Test", "Mixed ANOVA (Between × Within)",
+    "Polynomial Regression", "Parametric Survival Model", "General Permutation Test", "Survival Non-Inferiority / Equivalence (HR margin)",
+    "Ordinal Outcome (Proportional Odds)", "Intraclass Correlation (ICC)", "Partial AUC (ROC)|Approx.", "Longitudinal Mixed Model (Slopes, 2- or 3-Level)",
+    "Bayesian Assurance", "Network Meta-Analysis (A vs B)|Approx.",
+  ];
   $("#calc-list").innerHTML = CALCS.map((c) => { const [n, tag] = c.split("|"); return `<li>${n}${tag ? ` <span class="tag">${tag}</span>` : ""}</li>`; }).join("");
 
   /* ================= Guardrails ================= */

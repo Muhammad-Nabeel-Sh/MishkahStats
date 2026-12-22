@@ -23,7 +23,8 @@
   "description": "Import data, run 357 analyses and read every result with its derivation and validity checks. Power and sample size, study design, teaching tools and automation in one open-source app that works offline.",
   "applicationCategory": "ScienceApplication",
   "operatingSystem": "Windows (x64), macOS (Apple silicon and Intel), Linux (x64, .deb)",
-  "softwareVersion": "0.9.0-beta.2",
+  "softwareVersion": "1.0.0",
+  "datePublished": "2026-12-22",
   "license": "https://www.gnu.org/licenses/agpl-3.0.html",
   "isAccessibleForFree": true,
   "offers": {
@@ -31,12 +32,17 @@
     "price": "0",
     "priceCurrency": "USD"
   },
-  "downloadUrl": "https://github.com/Muhammad-Nabeel-Sh/MishkahStats/releases/tag/v0.9.0-beta.2",
+  "downloadUrl": "https://github.com/Muhammad-Nabeel-Sh/MishkahStats/releases/tag/v1.0.0",
   "codeRepository": "https://github.com/Muhammad-Nabeel-Sh/MishkahStats",
   "author": {
     "@type": "Person",
     "name": "Mohamed Nabil Shaesha",
-    "url": "https://github.com/Muhammad-Nabeel-Sh"
+    "url": "https://github.com/Muhammad-Nabeel-Sh",
+    "sameAs": "https://orcid.org/0009-0004-7190-1364",
+    "affiliation": {
+      "@type": "Organization",
+      "name": "Pharos University in Alexandria"
+    }
   }
 }
 </script>
@@ -67,6 +73,7 @@
     <a href="#name">The name</a>
     <a href="#contribute">Contribute</a>
     <a href="#about">About</a>
+    <a href="#download">Download</a>
     <a class="btn btn-ghost" href="https://github.com/Muhammad-Nabeel-Sh/MishkahStats">GitHub</a>
   </nav>
 </header>
@@ -77,17 +84,16 @@
 <section class="hero" id="top">
   <div class="hero-top">
   <div class="hero-copy">
-    <p class="beta">Public beta 0.9.0</p>
+    <p class="release">Version 1.0.0 is out</p>
     <h1>Statistics that show their working.</h1>
     <p class="lede">Mishkah Stats is an open statistics workbench. Import a dataset, pick from 357 analyses and get tables, charts and a plain-language
       interpretation — each with the step-by-step derivation and the assumption checks behind it.
       Your data never leaves your machine.</p>
     <div class="cta">
-      <a class="btn btn-primary" href="https://github.com/Muhammad-Nabeel-Sh/MishkahStats/releases/tag/v0.9.0-beta.2">Download 0.9.0 beta</a>
+      <a class="btn btn-primary" href="#download">Download 1.0.0</a>
       <a class="btn btn-ghost" href="#categories">See what it covers</a>
     </div>
-    <p class="dl-note">Installers for Windows, macOS (Apple silicon and Intel) and Linux (.deb), each about 0.75–1 GB: R, Python and their packages ship inside.
-      <a href="https://github.com/Muhammad-Nabeel-Sh/MishkahStats/releases/tag/v0.9.0-beta.2">Release notes and SHA-256 checksums</a></p>
+    <p class="dl-note">Free for Windows, macOS and Linux. R, Python and their packages ship inside, so each installer is 0.75 to 1.05 GB.</p>
   </div>
   <div class="hero-mark" aria-hidden="true">
     <svg viewBox="0 0 320 400" fill="none">
@@ -355,18 +361,18 @@ python main.py --run-script analysis.py --dataset clinical_example --out report.
     <div class="acc-lead">
       <p>The validation dossier runs the same analyses you run in the app on 58 NIST Statistical Reference
         Datasets (831 certified values, computed to 15 significant digits) and on 29 published worked examples
-        (116 published values). For 0.9.0-beta.1 it reports 913 checks passed and no failures. Where a nonlinear
+        (116 published values). For 1.0.0 it reports 913 checks passed and no failures. Where a nonlinear
         fit started far from the solution does not converge, the app says so; those 34 cases are listed in the
         dossier, not counted as passes.</p>
       <p><a href="https://github.com/Muhammad-Nabeel-Sh/MishkahStats/blob/main/docs/VALIDATION.md">Read the validation dossier</a>
-        <span class="muted">(generated 4 December 2026 for 0.9.0-beta.1)</span></p>
+        <span class="muted">(generated 20 December 2026 for 1.0.0)</span></p>
       <p>Every analysis is labelled with how well it is checked — in its dialog, on each result and in the Test Catalog.
         A tier describes the analysis, not your data: a validated analysis can still be the wrong one for your question.</p>
     </div>
     <dl class="facts">
       <div><dt>58</dt><dd>NIST reference datasets</dd></div>
       <div><dt>913</dt><dd>checks passed, 0 failed</dd></div>
-      <div><dt>122</dt><dd>pinned R packages, bundled</dd></div>
+      <div><dt>123</dt><dd>pinned R packages, bundled</dd></div>
     </dl>
   </div>
   <div class="tiers" aria-label="Validation tiers across 357 analyses">
@@ -488,14 +494,16 @@ def run(df, dataset_id, value=None, **_):
       <span class="author-avatar" aria-hidden="true">MN</span>
       <div>
         <p class="author-name">Mohamed Nabil Shaesha</p>
-        <p class="muted">Author and maintainer</p>
-        <a href="https://github.com/Muhammad-Nabeel-Sh">github.com/Muhammad-Nabeel-Sh</a>
+        <p class="muted">Author and maintainer<br>Pharos University in Alexandria</p>
+        <a href="https://github.com/Muhammad-Nabeel-Sh">github.com/Muhammad-Nabeel-Sh</a><br>
+        <a href="https://orcid.org/0009-0004-7190-1364">ORCID 0009-0004-7190-1364</a>
       </div>
     </div>
     <div class="author-text">
-      <p>Mishkah Stats is designed, written and maintained by Mohamed Nabil Shaesha. To cite it,
-        use <a href="https://github.com/Muhammad-Nabeel-Sh/MishkahStats/blob/main/CITATION.cff">CITATION.cff</a>
-        in the repository.</p>
+      <p>Mishkah Stats is designed, written and maintained by Mohamed Nabil Shaesha. To cite
+        version 1.0.0, use its DOI, <a href="https://doi.org/10.5281/zenodo.25528542">10.5281/zenodo.25528542</a>;
+        <a href="https://github.com/Muhammad-Nabeel-Sh/MishkahStats/blob/main/CITATION.cff">CITATION.cff</a>
+        has the full reference.</p>
       <p>It was built with the help of AI coding assistants: <strong>Claude</strong> (Anthropic) and
         <strong>OpenCode</strong>. They were used to write and review code. The results do not rest on them: each
         analysis's page shows how it was checked (against published reference values or an independent
@@ -508,24 +516,30 @@ def run(df, dataset_id, value=None, **_):
 </section>
 
 <!-- ================= CLOSE ================= -->
-<section class="closing">
+<section class="closing" id="download">
   <img src="logo.svg" alt="" width="72" height="72">
   <h2>Free, open source and works offline</h2>
   <p>Mishkah Stats is released under the GNU AGPL v3. Your data stays in a local DuckDB file;
     R ships inside the app, so there is nothing else to install.
     It goes online only to check for and download updates, and you can turn that off.</p>
-  <div class="cta center">
-    <a class="btn btn-primary" href="https://github.com/Muhammad-Nabeel-Sh/MishkahStats/releases/tag/v0.9.0-beta.2">Download 0.9.0 beta</a>
-    <a class="btn btn-ghost" href="https://github.com/Muhammad-Nabeel-Sh/MishkahStats/issues/new/choose">Report an issue</a>
-  </div>
-  <p class="dl-note center">Installers for Windows, macOS (Apple silicon and Intel) and Linux (.deb), each about 0.75–1 GB: R, Python and their packages ship inside.
-      <a href="https://github.com/Muhammad-Nabeel-Sh/MishkahStats/releases/tag/v0.9.0-beta.2">Release notes and SHA-256 checksums</a></p>
+  <h3 class="sub">Download version 1.0.0</h3>
+  <ul class="dl-list">
+    <li><a href="https://github.com/Muhammad-Nabeel-Sh/MishkahStats/releases/download/v1.0.0/MishkahStats_1.0.0_x64-setup.exe"><strong>Windows</strong><span>Installer (.exe), 64&#8209;bit</span><span class="dl-size">760 MB</span></a></li>
+    <li><a href="https://github.com/Muhammad-Nabeel-Sh/MishkahStats/releases/download/v1.0.0/MishkahStats_1.0.0_x64_en-US.msi"><strong>Windows</strong><span>For managed installs (.msi), 64&#8209;bit</span><span class="dl-size">962 MB</span></a></li>
+    <li><a href="https://github.com/Muhammad-Nabeel-Sh/MishkahStats/releases/download/v1.0.0/MishkahStats_1.0.0_aarch64.dmg"><strong>macOS</strong><span>Apple silicon (.dmg)</span><span class="dl-size">949 MB</span></a></li>
+    <li><a href="https://github.com/Muhammad-Nabeel-Sh/MishkahStats/releases/download/v1.0.0/MishkahStats_1.0.0_x64.dmg"><strong>macOS</strong><span>Intel (.dmg)</span><span class="dl-size">968 MB</span></a></li>
+    <li><a href="https://github.com/Muhammad-Nabeel-Sh/MishkahStats/releases/download/v1.0.0/MishkahStats_1.0.0_amd64.deb"><strong>Linux</strong><span>Debian and Ubuntu (.deb), 64&#8209;bit</span><span class="dl-size">1.05 GB</span></a></li>
+  </ul>
+  <p class="dl-note center">Released 22 December 2026. The installers are not code-signed yet, so Windows or macOS may show a warning the first time;
+    you can check your download against the <a href="https://github.com/Muhammad-Nabeel-Sh/MishkahStats/releases/download/v1.0.0/SHA256SUMS.txt">SHA-256 checksums</a>.
+    <a href="https://github.com/Muhammad-Nabeel-Sh/MishkahStats/releases/tag/v1.0.0">Release page</a> · <a href="https://github.com/Muhammad-Nabeel-Sh/MishkahStats/blob/main/CHANGELOG.md">What changed</a> ·
+    <a href="https://github.com/Muhammad-Nabeel-Sh/MishkahStats/issues/new/choose">Report an issue</a></p>
 </section>
 
 </main>
 
 <footer class="site-foot">
-  <span>Mishkah Stats 0.9.0-beta.2: the open statistics workbench</span>
+  <span>Mishkah Stats 1.0.0: the open statistics workbench</span>
   <span>By Mohamed Nabil Shaesha, with Claude and OpenCode</span>
   <span>Built with Tauri, Svelte, Python, DuckDB and R</span>
   <a href="https://github.com/Muhammad-Nabeel-Sh/MishkahStats">Source on GitHub</a>

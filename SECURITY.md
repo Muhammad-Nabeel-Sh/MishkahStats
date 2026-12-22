@@ -2,11 +2,12 @@
 
 ## Supported versions
 
-Mishkah Stats is in public beta. Security fixes go into the latest release only.
+Security fixes go into the latest release only.
 
 | Version | Supported |
 |---|---|
-| 0.9.x (beta) | Yes |
+| 1.0.x | Yes |
+| 0.9.x betas and 1.0.0 release candidates | No: please update |
 | earlier development builds | No |
 
 ## Reporting a vulnerability

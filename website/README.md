@@ -24,7 +24,8 @@ example datasets: Welch's t-test of Outcome Score, B against A; the BCG meta-ana
 a 2 × 2 table of Sex × Treatment Response; Table 1 by treatment group; a
 group-sequential design; a 2³ factorial; the Clinical comparison pipeline.
 They are pictures of the app, not a live copy: retake them when the app's look or
-output changes. Below the hero: the 21 test categories, validity guardrails, a Power
+output changes. They were last taken from 1.0.0 with `scripts/capture_hero.js`, whose
+first lines say how. Below the hero: the 21 test categories, validity guardrails, a Power
 & Sample Size section, a Learn section (Test Finder, Test Catalog, study design and
 epidemiology calculator, distributions) and an Automation section (scripts,
 pipelines, scheduler, run history, CLI).
@@ -63,8 +64,12 @@ catalog pages, and the dossier's NIST and published-example figures) are checked
 changes a number, that test fails and names the phrase to update in `index.html`, `app.js` or
 `README.md`. Counts are for what ships with the app: add-on modules are not counted.
 
-Numbers the test does not cover (34 power calculators, 26 distributions, 76 teaching graphs,
+Numbers the test does not cover (46 power calculators, 123 R packages, 87 chart types, 26 distributions, 76 teaching graphs,
 191 glossary terms, 28 epidemiology functions, the toolkit list) are kept by hand.
+
+For each release, also update by hand in `index.html`: `softwareVersion`, `datePublished` and `downloadUrl`
+in the JSON-LD block, the version above the headline and on its button, the download list (links and
+sizes), the version DOI under "Who makes it", the dossier's version and date, and the footer.
 
 ## Fonts and sharing
 
