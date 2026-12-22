@@ -1,6 +1,8 @@
 # Mishkah Stats
 
-> **Public beta (0.9.0-beta.2).** Every analysis shows how well it is checked; please
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25528541.svg)](https://doi.org/10.5281/zenodo.25528541)
+
+> **Version 1.0.0** ([download](https://github.com/Muhammad-Nabeel-Sh/MishkahStats/releases/latest)). Every analysis shows how well it is checked; please
 > report any result that differs from another package or a textbook — see
 > [CONTRIBUTING.md](CONTRIBUTING.md).
 
@@ -245,7 +247,9 @@ family as jamovi and JASP). Bundled components keep their own licences; see
 `scripts/generate_third_party_notices.py`).
 
 If you use it in research, cite it via [CITATION.cff](CITATION.cff) (GitHub's
-"Cite this repository" button) and report the per-result provenance line
+"Cite this repository" button). The DOI [10.5281/zenodo.25528541](https://doi.org/10.5281/zenodo.25528541)
+covers every version; 1.0.0 itself is [10.5281/zenodo.25528542](https://doi.org/10.5281/zenodo.25528542).
+Also report the per-result provenance line
 (engine and package versions) shown under each analysis.
 
 ## Contributing

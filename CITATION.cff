@@ -18,6 +18,14 @@ authors:
     family-names: Shaesha
     orcid: "https://orcid.org/0009-0004-7190-1364"
     affiliation: "Pharos University in Alexandria"
+doi: 10.5281/zenodo.25528541
+identifiers:
+  - type: doi
+    value: 10.5281/zenodo.25528541
+    description: All versions
+  - type: doi
+    value: 10.5281/zenodo.25528542
+    description: Version 1.0.0
 repository-code: "https://github.com/Muhammad-Nabeel-Sh/MishkahStats"
 license: AGPL-3.0-or-later
 version: 1.0.0
