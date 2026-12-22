@@ -417,9 +417,9 @@ sd_save(<span class="s">"clinical_40plus"</span>, older)`,
   function buildEffect() {
     const cfg = PW[pwKey].eff;
     $("#pw-effect").innerHTML = cfg.pair
-      ? `<label class="slider">Proportion, group 1 (\\(p_1\\)) <output id="e1-out">0.30</output><input type="range" id="e1" min="0.05" max="0.95" step="0.01" value="0.30"></label>
-         <label class="slider">Proportion, group 2 (\\(p_2\\)) <output id="e2-out">0.50</output><input type="range" id="e2" min="0.05" max="0.95" step="0.01" value="0.50"></label>`
-      : `<label class="slider">${cfg.label} <output id="e1-out">${cfg.v.toFixed(2)}</output><input type="range" id="e1" min="${cfg.min}" max="${cfg.max}" step="${cfg.step}" value="${cfg.v}"></label>`;
+      ? `<label class="slider"><span>Proportion, group 1 (\\(p_1\\))</span> <output id="e1-out">0.30</output><input type="range" id="e1" min="0.05" max="0.95" step="0.01" value="0.30"></label>
+         <label class="slider"><span>Proportion, group 2 (\\(p_2\\))</span> <output id="e2-out">0.50</output><input type="range" id="e2" min="0.05" max="0.95" step="0.01" value="0.50"></label>`
+      : `<label class="slider"><span>${cfg.label}</span> <output id="e1-out">${cfg.v.toFixed(2)}</output><input type="range" id="e1" min="${cfg.min}" max="${cfg.max}" step="${cfg.step}" value="${cfg.v}"></label>`;
     $$("#pw-effect input").forEach((i) => i.addEventListener("input", drawPower));
   }
   function drawPower() {
@@ -544,7 +544,7 @@ sd_save(<span class="s">"clinical_40plus"</span>, older)`,
   seg($("#dl-pick"), (v) => { dlKey = v; buildDL(); });
   function buildDL() {
     $("#dl-params").innerHTML = DL[dlKey].params.map(([n, mn, mx, st, v], i) =>
-      `<label class="slider">\\(${n}\\) <output id="dlp${i}-out">${v}</output><input type="range" id="dlp${i}" min="${mn}" max="${mx}" step="${st}" value="${v}" aria-label="${DL[dlKey].name}: ${PNAME[n] || n}"></label>`).join("");
+      `<label class="slider"><span>\\(${n}\\)</span> <output id="dlp${i}-out">${v}</output><input type="range" id="dlp${i}" min="${mn}" max="${mx}" step="${st}" value="${v}" aria-label="${DL[dlKey].name}: ${PNAME[n] || n}"></label>`).join("");
     $$("#dl-params input").forEach((i) => i.addEventListener("input", drawDL));
     drawDL();
   }
