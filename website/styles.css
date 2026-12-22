@@ -397,6 +397,14 @@ output{ font-variant-numeric: tabular-nums; color: var(--amber); font-weight: 70
 .author a { color: #8fc1ff; }
 @media (max-width: 980px) { .author-grid { grid-template-columns: 1fr; gap: 24px; } }
 
+/* Acknowledgements */
+.thanks { margin-top: 56px; }
+.thanks p { margin: 0; max-width: 65ch; color: #d6d9e2; }
+.thanks-list { list-style: none; margin: 24px 0 0; padding: 0; display: grid; grid-template-columns: repeat(4, 1fr); gap: 0 32px; }
+.thanks-list li { padding: 18px 0; border-top: 1px solid var(--line-2); font-family: var(--serif); font-size: 22px; font-weight: 600; }
+@media (max-width: 1080px) { .thanks-list { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 520px) { .thanks-list { grid-template-columns: 1fr; } }
+
 /* ---------- closing + footer ---------- */
 .closing{ text-align: center; padding-bottom: 96px !important; }
 .closing h2, .closing p{ margin-left: auto; margin-right: auto; }
